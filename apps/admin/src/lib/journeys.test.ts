@@ -71,7 +71,7 @@ describe('pageChangesNote', () => {
     const note = pageChangesNote({ map: map(true), pageChanges: { ...missing, countsFrom: null, newerVisits: 6 } })!
     expect(note.kind).toBe('missing')
     expect(note.label).toBe('Ways between pages: not measured yet')
-    expect(note.sentence).toBe('66 of the 70 longer visits show only their first page. Mushi Mushi missed pages opened by a full page load; new visits count them. Pages per visit and the map follow once 10 newer ones are in (6 of 10).')
+    expect(note.sentence).toBe('66 of the 70 longer visits show only their first page. Mushi Mushi may have missed pages opened by a full page load (new visits count them); an app with only one page looks like this too. Pages per visit and the map follow once 10 newer ones are in (6 of 10).')
     expect(note.hint).toContain('5 minutes or more')
     // Never the app's fault, and no call to send a bug report about it.
     expect(note.sentence).not.toMatch(/98%|1\.06|your app|SDK|report/i)

@@ -28,7 +28,9 @@ import { Link } from 'react-router-dom'
 import { Btn, Callout, Checkbox, CodeValue, Input, SelectField, Textarea } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { LINK_ACCENT } from '../../lib/chipTone'
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
 import { useToast } from '../../lib/toast'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { RunResult } from './AiProbesResults'
 import {
   PROBE_COUNT,
@@ -45,12 +47,15 @@ import {
 } from '../../lib/aiProbesView'
 import { HelpNote } from '../ui/HelpNote'
 import { StatusGlyph } from '../signal/StatusGlyph'
-import { SettingsList, SettingsRow } from '../settings/SettingsRow'
+import { SettingsList, SettingsRow, SettingValue } from '../settings/SettingsRow'
 
 export function AiProbesSection({ projectId, data, reload, onRunStarted }: { projectId: string | null; data: AiProbesResponse | null; reload: () => void; onRunStarted?: () => void }) {
   const toast = useToast()
   const [busy, setBusy] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
+  // A viewer reads where the endpoint stands. The sign-in code and "runs no tools" are an owner's or admin's.
+  const { canEditProject, projectRole } = useEntitlements()
+  const maySettle = mayManageActiveOrg(projectRole)
   if (!projectId || !data || !data.available) return null
   const path = `/v1/admin/projects/${projectId}/ai-probes`
   const step = probeStep(data)
@@ -142,7 +147,10 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
           <span className="max-w-reading" data-testid="ai-probes-status">{status.text}</span>
         </p>
 
-        {(step === 'set_up' || editing) && (
+        {step === 'set_up' && !canEditProject ? (
+          <SettingsRow title="Your endpoint" purpose="Where your app sends chat messages." action={<SettingValue>Not set</SettingValue>} />
+        ) : null}
+        {canEditProject && (step === 'set_up' || editing) && (
           <SettingsRow title="Your endpoint" purpose="Where your app sends chat messages.">
             <TargetForm data={data} busy={busy === 'save'} onSave={save} onCancel={t ? () => setEditing(false) : undefined} />
           </SettingsRow>
@@ -154,9 +162,11 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
             <p className="text-fg-secondary">
               Endpoint: <code className="wrap-anywhere text-fg">{t.endpointUrl}</code>
               {SENT_AS[t.authMode] ? ` (${SENT_AS[t.authMode].trim()})` : ''}.{' '}
-              <button type="button" className={`font-medium ${LINK_ACCENT}`} onClick={() => setEditing(true)}>
-                Change
-              </button>
+              {canEditProject ? (
+                <button type="button" className={`font-medium ${LINK_ACCENT}`} onClick={() => setEditing(true)}>
+                  Change
+                </button>
+              ) : null}
             </p>
             {t.proof && <p className="mt-1 text-fg-secondary">Yours: proved by {PROOF_LABEL[t.proof]}.</p>}
             {(t.headerNames?.length ?? 0) > 0 && (
@@ -170,13 +180,15 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
                 At most {t.dailyLimit} messages a day{typeof data.sentToday === 'number' ? `: ${Math.min(data.sentToday, t.dailyLimit)} used today` : ''}. The rest waits for the next day.
               </p>
             ) : null}
-            {t.authMode === 'qa_mailbox' && data.qaMailbox?.address && <QaMailbox projectId={projectId} address={data.qaMailbox.address} />}
+            {t.authMode === 'qa_mailbox' && data.qaMailbox?.address && <QaMailbox projectId={projectId} address={data.qaMailbox.address} maySeeCode={maySettle} />}
             {t.noToolsAt && (
               <p className="mt-1 text-fg-secondary" data-testid="ai-probes-no-tools">
                 You said this endpoint runs no tools on the server ({t.noToolsAt.slice(0, 10)}).{' '}
-                <button type="button" className={LINK_ACCENT} disabled={busy === 'no-tools'} onClick={() => setNoTools(false)}>
-                  Undo
-                </button>
+                {maySettle ? (
+                  <button type="button" className={LINK_ACCENT} disabled={busy === 'no-tools'} onClick={() => setNoTools(false)}>
+                    Undo
+                  </button>
+                ) : null}
               </p>
             )}
             {t.marker && (
@@ -186,14 +198,16 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
             )}
           </div>
 
-        {step === 'prove' && <ProveStep t={t} supabaseRef={data.supabaseRef ?? null} busy={busy === 'verify'} onVerify={verify} />}
-        {step === 'agree' && <AgreeStep data={data} busy={busy === 'run'} onAgree={run} />}
+        {canEditProject && step === 'prove' && <ProveStep t={t} supabaseRef={data.supabaseRef ?? null} busy={busy === 'verify'} onVerify={verify} />}
+        {canEditProject && step === 'agree' && <AgreeStep data={data} busy={busy === 'run'} onAgree={run} />}
 
         {(step === 'ready' || step === 'running') && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Btn kind="run" size="sm" onClick={() => run()} disabled={busy === 'run' || step === 'running' || spent || Boolean(data.budget?.nextAt)} aria-busy={busy === 'run' || undefined}>
-              {waiting ? `Run the ${waiting.count} waiting` : 'Run probes'}
-            </Btn>
+            {canEditProject ? (
+              <Btn kind="run" size="sm" variant="ghost" onClick={() => run()} disabled={busy === 'run' || step === 'running' || spent || Boolean(data.budget?.nextAt)} aria-busy={busy === 'run' || undefined}>
+                {waiting ? `Run the ${waiting.count} waiting` : 'Run probes'}
+              </Btn>
+            ) : null}
             {spent && waiting ? (
               <span className="text-xs text-fg-secondary" data-testid="ai-probes-spent">
                 Today{"'"}s {t.dailyLimit} messages are used. The rest goes by itself after {waiting.day} 00:00 UTC.
@@ -206,7 +220,7 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
         </div>
         )}
         {/* Last and apart: it takes the endpoint and the agreement away. */}
-        {t && !editing ? (
+        {t && !editing && canEditProject ? (
           <SettingsRow
             title="Stop probing this endpoint"
             purpose="Removes it and your agreement. Findings stay."
@@ -223,9 +237,9 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
         <RunResult
           summary={data.lastRun.summary}
           finishedAt={data.lastRun.finishedAt}
-          onGetMarker={t && !t.marker ? getMarker : undefined}
+          onGetMarker={canEditProject && t && !t.marker ? getMarker : undefined}
           markerBusy={busy === 'marker'}
-          onNoTools={t && !t.noToolsAt ? () => setNoTools(true) : undefined}
+          onNoTools={maySettle && t && !t.noToolsAt ? () => setNoTools(true) : undefined}
           noToolsBusy={busy === 'no-tools'}
         />
       )}
@@ -313,7 +327,7 @@ function TargetForm({ data, busy, onSave, onCancel }: { data: AiProbesResponse; 
  * ADR 0114: the app's QA address, and the newest code mailed to it, so a person
  * can sign in to their app once as the QA user and finish any setup it needs.
  */
-function QaMailbox({ projectId, address }: { projectId: string | null; address: string }) {
+function QaMailbox({ projectId, address, maySeeCode }: { projectId: string | null; address: string; maySeeCode: boolean }) {
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const [got, setGot] = useState<{ code: string | null; link: string | null; at: string | null } | null>(null)
@@ -329,13 +343,13 @@ function QaMailbox({ projectId, address }: { projectId: string | null; address: 
       <HelpNote>
         QA address: <CodeValue inline value={address} />. Each run, Mushi Mushi asks your app for a sign-in code for it, reads the code here and signs in. Nothing that signs in is kept.
       </HelpNote>
-      <p className="mt-1">
+      {maySeeCode ? <p className="mt-1">
         First time: in your app, enter this address and ask for a sign-in code. Then{' '}
         <button type="button" className={`font-medium ${LINK_ACCENT}`} disabled={busy} onClick={() => void show()}>
           {busy ? 'Waiting for the code…' : 'Show the latest code'}
         </button>
         : Mushi Mushi checks with your app and shows the code it sent. Sign in with it and finish any setup your app asks for.
-      </p>
+      </p> : null}
       {got && (
         <p className="mt-1" data-testid="ai-probes-qa-code">
           {got.code ? (

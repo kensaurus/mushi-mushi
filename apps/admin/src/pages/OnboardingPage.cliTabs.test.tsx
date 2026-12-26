@@ -87,7 +87,7 @@ vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => {} }))
 vi.mock('../lib/copy', () => ({ usePageCopy: () => null }))
 vi.mock('../lib/realtime', () => ({ useRealtimeReload: () => {} }))
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ user: null }) }))
-vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ isOperator: state.operator }) }))
+vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ isOperator: state.operator, canEditProject: true, projectRole: 'owner' }) }))
 vi.mock('../lib/startingPoint', () => ({
   rememberStartingPointFlag: state.remember,
   setStartingPoint: vi.fn(),
@@ -157,7 +157,7 @@ function mountAt(initialEntry: string) {
   })
 }
 
-const row = (step: string) => host.querySelector<HTMLButtonElement>(`#setup-step-${step} > button`)!
+const row = (step: string) => host.querySelector<HTMLButtonElement>(`[data-step="${step}"] > button`)!
 /** The open step; the page shows one at a time. */
 function openStep(): string | null {
   const open = Array.from(host.querySelectorAll<HTMLElement>('[data-testid="setup-steps"] > li')).filter((li) => li.querySelector('button')?.getAttribute('aria-expanded') === 'true')

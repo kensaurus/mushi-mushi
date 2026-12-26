@@ -16,6 +16,8 @@ import { StatusWord } from '../ui/StatusWord'
 import { CopyPromptButton } from '../gates/CopyFixPromptButton'
 import { apiFetchMutate } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
 import { HelpNote } from '../ui/HelpNote'
 import { pqRows, pqSummary, type PqReadinessResponse } from '../../lib/pqReadinessView'
@@ -44,6 +46,8 @@ export function compactPqSentence(sentence: string): string | null {
 export function EncryptionSection({ projectId, data, reload, now = () => new Date() }: { projectId: string | null; data: PqReadinessResponse | null; reload: () => void; now?: () => Date }) {
   const toast = useToast()
   const [busy, setBusy] = useState(false)
+  const { canEditProject, projectRole } = useEntitlements()
+  const mayRun = mayManageActiveOrg(projectRole)
   // The checkedAt shown when Check now was pressed: a different one is the new result (no clock compare).
   const [runningFrom, setRunningFrom] = useState<{ checkedAt: string | null } | null>(null)
   const checkedAt = data?.checkedAt ?? null
@@ -95,7 +99,7 @@ export function EncryptionSection({ projectId, data, reload, now = () => new Dat
       <Section
         title="Encryption"
         action={
-          <Btn kind="run" size="sm" variant={checkedAt ? 'ghost' : 'primary'} onClick={() => void checkNow()} disabled={busy || running} aria-busy={busy || running || undefined} data-testid="encryption-check-now">
+          !mayRun ? (canEditProject ? <span className="text-sm text-fg-secondary">An owner or admin can run it.</span> : undefined) : <Btn kind="run" size="sm" variant={checkedAt ? 'ghost' : 'primary'} onClick={() => void checkNow()} disabled={busy || running} aria-busy={busy || running || undefined} data-testid="encryption-check-now">
             Check now
           </Btn>
         }

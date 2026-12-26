@@ -11,7 +11,7 @@ description: The App blueprint page in the Mushi Mushi console shows what this a
 is a list: risk checks that are not met, then the parts of your app, each worst first. Pick a
 row and the pane beside it says what is wrong and how to fix it.
 
-> **Scenario:** A fix should follow this app's own tokens and tables, and you are not sure what is connected. Open App blueprint and start with the first row under **Parts of your app**: a red **Not checked** (its check did not finish), then **Needs you**.
+> **Scenario:** A fix should follow this app's own tokens and tables, and you are not sure what is connected. Open App blueprint and start with the first row under **Parts of your app to look at**: a red **Not checked** (its check did not finish), then **Needs you**.
 
 App blueprint is the Mushi Mushi console screen for one project's recipe: what the app is made of, and whether each part works. With no project selected it says **No project selected**. How the recipe is stored is on the [App recipe](/concepts/app-recipe) concept page.
 
@@ -37,7 +37,7 @@ When the pane already shows that check or part, the button is only there.
 | Group | What is in it |
 |-------|---------------|
 | **Risk checks to look at** | Every check that is not met, that could not finish, or that is only suspected, worst first |
-| **Parts of your app** | The eight parts and the recipe file, worst first. The number at the right is every finding on them, the one Checks shows for App blueprint |
+| **Parts of your app to look at** | The parts that are not OK, worst first; the plan above the list shows all eight, and the fine ones are folded under **Parts that are OK**. The number at the right is every finding on them, the one Checks shows for App blueprint |
 | **Risk checks not checked yet** | Never a pass. Folded until you open it |
 | **Risk checks passing** | Folded until you open it |
 
@@ -74,7 +74,7 @@ The pane shows the part's state, check time, open problems and reason, a button 
 
 **More detail** opens the other fields.
 
-**Change** is on Automated checks, Environment variables, and Pages and user flows. It opens a drawer: you edit the files read from the branch, press **Preview diff**, then **Open draft PR**. The preview writes nothing. Changes ship only as a reviewed draft pull request: one draft with exactly that diff, left in draft so CI does not run until you mark it ready, and nothing on the default branch changes until you merge. An open Mushi Mushi draft for the same change has to be finished or closed first. Owners and admins of the project's team can open the PR; anyone else can still preview it.
+**Change** is on Automated checks, Environment variables, and Pages and user flows. It opens a drawer: you edit the files read from the branch, press **Preview diff**, then **Open draft PR**. The preview writes nothing. Changes ship only as a reviewed draft pull request: one draft with exactly that diff, left in draft until you mark it ready, and nothing on the default branch changes until you merge. An open Mushi Mushi draft for the same change has to be finished or closed first. Owners and admins of the project's team can open the PR; anyone else can still preview it.
 
 **Recipe file** says whether `mushi.recipe.json` was found, at which commit and when it was read, and lists every problem in it: fix them in the repo, then press Refresh. Without the file, the page is built from what Mushi Mushi already sees; add it at the repo root to declare design tokens, deploy targets and budgets.
 

@@ -111,6 +111,17 @@ describe('UxRunsPage, the run’s pull request', () => {
     expect(host.textContent).not.toContain('Kept changes are on')
   })
 
+  it('makes the merge the page’s one filled button, or reading it while it cannot merge', () => {
+    const filled = () => [...host.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent?.trim())
+    render(WITH_PR, pullRequest([check('build', 'success')]))
+    expect(filled()).toEqual(['Merge to main'])
+    act(() => button('Merge to main')?.click())
+    expect(filled()).toEqual(['Confirm merge'])
+    act(() => button('Cancel')?.click())
+    render(WITH_PR, pullRequest([check('build', 'failure')]))
+    expect(filled()).toEqual(['Read it on GitHub'])
+  })
+
   it('disables Merge with the reason when a required check is failing', () => {
     render(WITH_PR, pullRequest([check('build', 'success'), check('test', 'failure')]))
     expect(button('Merge to main')?.disabled).toBe(true)

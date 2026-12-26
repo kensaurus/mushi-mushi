@@ -36,6 +36,7 @@ export type GithubJob =
   | 'merge'
   | 'merge_queue'
   | 'fix_worker'
+  | 'upkeep'
   | 'pr_review'
   | 'fix_verifier'
   | 'revert_pr'
@@ -96,6 +97,13 @@ export const GITHUB_JOB_PERMISSIONS: Readonly<Record<GithubJob, JobPermissions>>
    * no workflows permission.
    */
   fix_worker: { permissions: { contents: 'write', pull_requests: 'write' } },
+
+  /**
+   * skill-runs, at the end of an upkeep run (ADR 0161): reads the run's commits, creates the run's branch at the
+   * last of them, opens the one pull request, and marks it ready and labels it when the app's setting allows. It
+   * pushes no commit, changes no branch that exists and merges nothing.
+   */
+  upkeep: { permissions: { contents: 'write', pull_requests: 'write' } },
 
   /**
    * agent-pr-review: reads the PR and its diff, posts or edits its one
@@ -204,6 +212,8 @@ export function githubPermissionLabel(key: string, level: GithubPermissionLevel)
     actions: 'Actions',
     administration: 'Administration',
     issues: 'Issues',
+    secrets: 'Secrets',
+    actions_variables: 'Variables',
   }
   const name = words[key] ?? key
   return `${name}: ${level === 'write' ? 'Read and write' : 'Read'}`

@@ -22,6 +22,7 @@
  *       POST /v1/admin/orgs/:orgId/connector-actions   (ask; nothing runs)
  */
 
+import { useOrgCanManage } from '../../lib/useOrgCanManage'
 import { useState } from 'react'
 import { Btn, Callout, CopyButton, Section } from '../ui'
 import { TimedLoading } from './TimedLoading'
@@ -72,6 +73,7 @@ const RULE_MARK: Record<MonetizationAppView['rules'][number]['state'], RunStatus
 export function MonetizationCard({ orgId, iconFor }: { orgId: string; iconFor?: IconFor }) {
   const path = `/v1/admin/orgs/${orgId}/monetization`
   const { data, loading, error, reload } = usePageData<MonetizationResponse>(path)
+  const { mayAsk } = useOrgCanManage(orgId)
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ tone: 'info' | 'danger'; text: string } | null>(null)
 
@@ -106,7 +108,7 @@ export function MonetizationCard({ orgId, iconFor }: { orgId: string; iconFor?: 
       {data && (
         <div className="flex flex-col gap-3 divide-y divide-edge-subtle [&>*:not(:first-child)]:pt-3">
           {data.hubs.map((hub) => (
-            <HubBlock key={hub.rcProjectId} hub={hub} busy={busy} onAsk={ask} iconFor={iconFor} planned={data.planned} />
+            <HubBlock key={hub.rcProjectId} hub={hub} busy={busy} onAsk={mayAsk === false ? undefined : ask} iconFor={iconFor} planned={data.planned} />
           ))}
           {data.outsideHub.length > 0 && (
             <div className="border-t border-edge-subtle pt-2">
@@ -134,7 +136,7 @@ export function MonetizationCard({ orgId, iconFor }: { orgId: string; iconFor?: 
 
 type AskFn = (hub: MonetizationHubView, finding: MonetizationFinding, projectId: string | null, key: string) => void
 
-function HubBlock({ hub, busy, onAsk, iconFor, planned }: { hub: MonetizationHubView; busy: string | null; onAsk: AskFn; iconFor?: IconFor; planned: readonly string[] }) {
+function HubBlock({ hub, busy, onAsk, iconFor, planned }: { hub: MonetizationHubView; busy: string | null; onAsk?: AskFn; iconFor?: IconFor; planned: readonly string[] }) {
   return (
     <div className="flex flex-col gap-2" data-testid={`payments-hub-${hub.rcProjectId}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -231,7 +233,7 @@ function CatalogLine({ catalog }: { catalog: MonetizationHubView['catalog'] }) {
   )
 }
 
-function AppBlock({ hub, app, busy, onAsk, iconFor, planned }: { hub: MonetizationHubView; app: MonetizationAppView; busy: string | null; onAsk: AskFn; iconFor?: IconFor; planned: readonly string[] }) {
+function AppBlock({ hub, app, busy, onAsk, iconFor, planned }: { hub: MonetizationHubView; app: MonetizationAppView; busy: string | null; onAsk?: AskFn; iconFor?: IconFor; planned: readonly string[] }) {
   const mark = appStatus(app, planned)
   const groups = groupMonetizationFindings(app.findings, appProducts(app))
   // Something to fix opens the app (amber warnings too, not only red failures).

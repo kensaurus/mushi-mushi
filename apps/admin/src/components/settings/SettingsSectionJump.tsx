@@ -6,6 +6,7 @@
  *          sections fit a few screens.
  */
 
+import { usePhone } from '../../lib/phone'
 import { SETTINGS_SECTION_IDS } from '../../lib/settingsTabs'
 
 /** General's sections, in page order (ids set on each SettingsList / card). */
@@ -19,8 +20,10 @@ const GENERAL_SECTIONS: ReadonlyArray<{ id: string; label: string }> = [
 ]
 
 export function SettingsSectionJump({ sections = GENERAL_SECTIONS }: { sections?: ReadonlyArray<{ id: string; label: string }> }) {
+  // Not only hidden: a hidden one is still the first thing on the tab, and the section after it draws a line.
+  if (!usePhone()) return null
   return (
-    <div className="sticky top-0 z-10 -mx-1 bg-page px-1 py-1.5 sm:hidden" data-testid="settings-section-jump">
+    <div className="sticky top-[var(--under-views,0px)] z-10 -mx-4 border-b border-rule-subtle bg-page px-4 py-1.5 sm:hidden" data-under-views="" data-testid="settings-section-jump">
       <label className="flex items-center gap-2 text-xs text-fg-secondary">
         <span className="shrink-0">Jump to</span>
         <select

@@ -1,25 +1,28 @@
+// mushi-mushi-allowlist: opens with the question field, no posture stack (award console 2026-12-25)
 import { NoAppState } from '../components/NoAppState'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
+import { useEntitlements } from '../lib/useEntitlements'
 import { usePageData } from '../lib/usePageData'
 import { usePageCopy } from '../lib/copy'
 import { usePublishPageContext } from '../lib/pageContext'
 import { tabbedPageTitle } from '../lib/pageTitle'
 import { useRealtimeReload } from '../lib/realtime'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
-import { QueryStatusBanner } from '../components/query/QueryStatusBanner'
-import { QuerySnapshotStrip } from '../components/query/QuerySnapshotStrip'
+import { AnswerBarsChart } from '../components/query/AnswerBarsChart'
+import { StatusMark } from '../components/signal/StatusMark'
 import { QueryReadout } from '../components/query/QueryReadout'
 import { QUERY_TABS, collapseRepeats, defaultLibraryTab, resolveQueryTab, type QueryLibraryTab } from '../components/query/queryTabs'
 import { QueryCopyButton } from '../components/query/QueryCopyButton'
 import { QueryResultsTable } from '../components/query/QueryResultsTable'
 import { HistoryItem, TeamItem } from '../components/query/QueryHistoryPanel'
 import { PageLoadError } from '../components/PageLoadError'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { describeApiError } from '../lib/humanizeApiError'
 import { questionTooLong } from '../lib/questionLimit'
-import { QueryPromptLibrary, PROMPT_CATEGORIES } from '../components/query/QueryPromptLibrary'
+import { QueryPromptLibrary } from '../components/query/QueryPromptLibrary'
 import {
   EMPTY_QUERY_STATS,
   type HistoryRow,
@@ -31,7 +34,6 @@ import {
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { IconChevronDown } from '../components/icons'
 import { PageState } from '../components/PageState'
-import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import {
   Card,
   Btn,
@@ -44,11 +46,6 @@ import {
   PanelGroup,
   Section,
 } from '../components/ui'
-import {
-  ContainedBlock,
-  InlineProof,
-  SignalChip,
-} from '../components/report-detail/ReportSurface'
 import { EmptySectionMessage } from '../components/report-detail/ReportClassification'
 import { useToast } from '../lib/toast'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -137,7 +134,10 @@ export function QueryPage() {
   const [searchParams, setSearchParams] = useSearchParams()
 
   const tabParam = searchParams.get('tab')
-  const activeTab = resolveQueryTab(tabParam)
+  // The server answers no question of a viewer, so they start with what was asked before.
+  const { canEditProject: mayAsk } = useEntitlements()
+  const asked = resolveQueryTab(tabParam)
+  const activeTab = asked === 'ask' && !mayAsk ? 'history' : asked
   const activeTabMeta = QUERY_TABS.find((t) => t.id === activeTab) ?? QUERY_TABS[0]
 
   const statsPath = activeProjectId ? '/v1/admin/query/stats' : null
@@ -312,7 +312,7 @@ export function QueryPage() {
 
   const saved = useMemo(() => history.filter((h) => h.is_saved), [history])
   const recent = useMemo(() => collapseRepeats(history.filter((h) => !h.is_saved)), [history])
-  const sidebarTab: SidebarTab = sidebarChoice ?? defaultLibraryTab(saved.length, recent.length)
+  const sidebarTab: SidebarTab = sidebarChoice ?? defaultLibraryTab(saved.length, recent.length, !mayAsk && team.length > 0)
 
   usePublishPageContext({
     route: '/query',
@@ -323,11 +323,7 @@ export function QueryPage() {
 
   const tabOptions = useMemo(
     () => [
-      {
-        id: 'ask' as const,
-        label: 'Ask',
-        count: stats.runs24h > 0 ? stats.runs24h : undefined,
-      },
+      ...(mayAsk ? [{ id: 'ask' as const, label: 'Ask', count: stats.runs24h > 0 ? stats.runs24h : undefined }] : []),
       {
         id: 'history' as const,
         label: 'History',
@@ -335,7 +331,7 @@ export function QueryPage() {
       },
       { id: 'schema' as const, label: 'Schema' },
     ],
-    [stats.runs24h, saved.length, recent.length],
+    [mayAsk, stats.runs24h, saved.length, recent.length],
   )
 
   // Map prompt → boolean so a run card can render "Saved" once the row
@@ -398,55 +394,28 @@ export function QueryPage() {
         helpUseCases={copy?.help?.useCases ?? []}
         helpHowToUse={copy?.help?.howToUse ?? 'Use the Ask tab to run queries. History pins favorites. Schema lists approved tables.'}
       >
-        {stats.errors24h > 0 || stats.runs24h > 0 ? (
-          <Badge tone={stats.errors24h > 0 ? 'danger' : 'ok'}>
-            {stats.errors24h > 0 ? `${stats.errors24h} failed today` : `${stats.runs24h} asked today`}
-          </Badge>
-        ) : null}
+        {stats.errors24h > 0 ? <Badge tone="danger">{`${stats.errors24h} failed today`}</Badge> : null}
       </PageHeaderBar>
       </div>
 
+      <div data-first-section="">
       <PanelGroup>
-      <PagePosture
-        slots={[
-          {
-            priority: POSTURE_PRIORITY.status,
-            show: stats.schemaDegraded || stats.errors24h > 0,
-            children: (
-              <QueryStatusBanner
-                stats={stats}
-                onTab={setActiveTab}
-                onViewErrors={() => {
-                  setActiveTab('history')
-                  setSidebarTab('recent')
-                }}
-              />
-            ),
-          },
-          {
-            priority: POSTURE_PRIORITY.heroOrSnapshot,
-            children: (
-              <QuerySnapshotStrip
-                stats={stats}
-                statsFetchedAt={statsFetchedAt}
-                statsValidating={statsValidating}
-                statLabels={copy?.statLabels}
-              />
-            ),
-          },
-        ]}
-      />
+      <ReadOnlyLine />
+      {stats.schemaDegraded && activeTab !== 'schema' ? (
+        <p className="layout-section flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-secondary" data-testid="query-history-pending">
+          <StatusMark status="waiting" label="Needs you" />
+          <span>Saved and earlier questions can't be read until the database is updated. Asking works.</span>
+          <Btn kind="open" to="/health" size="sm" variant="link">Check migrations</Btn>
+        </p>
+      ) : null}
 
       {activeTab === 'schema' && (
-        <Card>
-          <h2 className="mb-2 text-sm font-semibold text-fg">Approved tables</h2>
-          <ContainedBlock tone="muted" className="mb-3">
-            <p className="text-xs leading-relaxed text-fg-muted">
-              Raw SQL mode accepts SELECT-only statements. Bind your project with <code className="text-brand">$1</code> — max 100 rows returned.
-            </p>
-          </ContainedBlock>
-          <SchemaTableList className="rounded-sm border border-edge-subtle overflow-hidden" />
-        </Card>
+        <Section title="Tables you can ask about">
+          <p className="mb-2 text-sm text-fg-secondary">
+            Raw SQL takes SELECT only. Bind your project with <code className="text-brand">$1</code>. At most 100 rows come back.
+          </p>
+          <SchemaTableList />
+        </Section>
       )}
 
       {/* Developer details (endpoints, schema-cache health) used to be the only thing on an
@@ -464,38 +433,35 @@ export function QueryPage() {
       {activeTab === 'ask' && (
       <>
       {/* ── Composer ─────────────────────────────────────────────────────── */}
-      <Card>
-        <div className="flex items-center justify-between gap-3 mb-3">
-          <SegmentedControl<QueryMode>
-            value={queryMode}
-            onChange={(next) => {
-              setQueryMode(next)
-              if (next === 'raw') setTimeout(() => rawTextareaRef.current?.focus(), 0)
-            }}
-            size="sm"
-            ariaLabel="Query composer mode"
-            options={[
-              { id: 'nl', label: 'Natural language' },
-              { id: 'raw', label: 'Raw SQL' },
-            ]}
-          />
-          {queryMode === 'raw' && (
-            <Btn kind="open" glyph="down"
-              variant="ghost"
+      <Section
+        title={queryMode === 'nl' ? 'Ask a question about your bug data' : 'Write SQL about your bug data'}
+        action={
+          <>
+            {queryMode === 'raw' && (
+              <Btn kind="open" glyph="down" variant="link" size="sm" onClick={() => setSchemaOpen((o) => !o)} aria-expanded={schemaOpen}>
+                Tables
+              </Btn>
+            )}
+            <SegmentedControl<QueryMode>
+              value={queryMode}
+              onChange={(next) => {
+                setQueryMode(next)
+                if (next === 'raw') setTimeout(() => rawTextareaRef.current?.focus(), 0)
+              }}
               size="sm"
-              onClick={() => setSchemaOpen((o) => !o)}
-              aria-expanded={schemaOpen}
-              className="text-xs inline-flex items-center gap-1 hover:-translate-y-0"
-            >
-              Schema
-            </Btn>
-          )}
-        </div>
-
+              ariaLabel="Query composer mode"
+              options={[
+                { id: 'nl', label: 'In words' },
+                { id: 'raw', label: 'Raw SQL' },
+              ]}
+            />
+          </>
+        }
+      >
         {/* Schema reference — shown only in raw SQL mode */}
         {queryMode === 'raw' && schemaOpen && (
-          <div className="mb-3 rounded-sm border border-edge-subtle bg-surface-raised/50 overflow-hidden">
-            <div className="px-3 py-2 border-b border-edge-subtle/50 flex items-center justify-between">
+          <div className="mb-3 border-y border-edge-subtle">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 border-b border-edge-subtle py-2">
               <span className="text-xs font-medium text-fg-secondary">Approved tables · <code className="text-brand">$1</code> = your project_id</span>
               <span className="text-xs text-fg-secondary">severity: critical=P0 high=P1 medium=P2 low=P3</span>
             </div>
@@ -506,9 +472,6 @@ export function QueryPage() {
         <div className="flex flex-col gap-3" data-dav-anchor="query:act">
           {queryMode === 'nl' ? (
             <>
-              <label htmlFor="query-composer" className="block text-xs font-medium text-fg-muted">
-                Ask a question about your bug data
-              </label>
               {/* Phone (2026-11-18): two rows beside the button clipped the placeholder behind
                   an inner scrollbar. Three rows, and the button drops under the field. */}
               <div className="flex flex-col gap-2 items-stretch sm:flex-row">
@@ -526,8 +489,10 @@ export function QueryPage() {
                   aria-label="Question composer"
                 />
                 <Btn kind="run"
-                  onClick={() => handleSubmit()}
-                  disabled={loading || !question.trim()}
+                  variant="primary"
+                  // Pressed with nothing written it puts the cursor in the field, so the page's first step is never dead.
+                  onClick={() => (question.trim() ? void handleSubmit() : document.getElementById('query-composer')?.focus())}
+                  disabled={loading}
                   loading={loading}
                   className="px-6 text-sm shrink-0 self-stretch"
                 >
@@ -536,8 +501,7 @@ export function QueryPage() {
               </div>
               <div className="flex items-center justify-between gap-2 text-xs text-fg-secondary flex-wrap">
                 <span className="inline-flex items-center gap-1.5">
-                  <Kbd>↵</Kbd><span>to run</span>
-                  <span className="opacity-40">·</span>
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap max-sm:hidden"><Kbd>↵</Kbd> to run ·</span>
                   <span>Read-only · sandboxed · every query is logged</span>
                 </span>
                 {question.trim() && (
@@ -554,9 +518,6 @@ export function QueryPage() {
             </>
           ) : (
             <>
-              <label htmlFor="raw-sql-composer" className="block text-xs font-medium text-fg-muted">
-                Write SQL directly — use <code className="text-brand">$1</code> for your project_id
-              </label>
               <div className="flex gap-2 items-stretch">
                 <textarea
                   id="raw-sql-composer"
@@ -573,6 +534,7 @@ export function QueryPage() {
                   aria-label="Raw SQL composer"
                 />
                 <Btn kind="run"
+                  variant="primary"
                   onClick={() => handleSubmit()}
                   disabled={loading || !rawSql.trim()}
                   loading={loading}
@@ -583,8 +545,7 @@ export function QueryPage() {
               </div>
               <div className="flex items-center justify-between gap-2 text-xs text-fg-secondary flex-wrap">
                 <span className="inline-flex items-center gap-1.5">
-                  <Kbd>⌘↵</Kbd><span>to run</span>
-                  <span className="opacity-40">·</span>
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap max-sm:hidden"><Kbd>⌘↵</Kbd> to run ·</span>
                   <span>SELECT only · $1 = project_id · max 100 rows · every query is logged</span>
                 </span>
                 <Btn
@@ -599,40 +560,18 @@ export function QueryPage() {
             </>
           )}
         </div>
-
-        {/* Quick-fire suggestion chips: NL mode, and only once the prompt
-            library below has made way for results. On an empty page both
-            listed the same questions (console sweep, 2026-10-28). */}
-        {queryMode === 'nl' && runs.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 mt-3 pt-3 border-t border-edge-subtle/50">
-            {PROMPT_CATEGORIES.flatMap((c) => c.prompts)
-              .slice(0, 5)
-              .map((p) => (
-                <Btn
-                  key={p.prompt}
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => { setQuestion(p.prompt); handleSubmit(p.prompt, 'nl') }}
-                  disabled={loading}
-                  className="text-xs px-2.5 py-1 hover:-translate-y-0"
-                >
-                  {p.prompt.length > 48 ? p.prompt.slice(0, 48) + '…' : p.prompt}
-                </Btn>
-              ))}
-          </div>
-        )}
-      </Card>
+      </Section>
       </>
       )}
 
       {/* The Library lives on History only: on Ask it was a second copy of the History tab beside an
           empty page (round 3). */}
-      <div className="grid gap-3">
+      <>
         {activeTab === 'ask' && (
-        <div className="space-y-3 min-w-0">
-          {/* Run results — live results push down, prompt library hides when runs exist */}
+        <>
+          {/* The newest answer first, the questions to start with under them. */}
           {runs.length > 0 ? (
-            <div className="space-y-2">
+            <>
               {runs.map((run) => {
                 const alreadySaved = run.mode === 'nl' && (isSavedPrompt.get(run.question) ?? false)
                 const rowCount = run.result?.results?.length ?? run.result?.rowCount ?? 0
@@ -645,16 +584,16 @@ export function QueryPage() {
                           {run.mode === 'raw' && (
                             <Badge tone="warn">SQL</Badge>
                           )}
-                          <p className="text-sm text-fg font-medium break-words line-clamp-3">
+                          <p className="text-sm text-fg-secondary break-words line-clamp-3">
                             {run.question}
                           </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         {run.latencyMs != null && (
-                          <Badge title={run.mode === 'raw' ? 'Query latency' : 'LLM + SQL latency'}>
-                            {run.latencyMs}ms
-                          </Badge>
+                          <span className="text-sm text-fg-secondary tabular-nums" title={run.mode === 'raw' ? 'Time of the query' : 'Time of the AI and the query'}>
+                            {(run.latencyMs / 1000).toFixed(1)} s
+                          </span>
                         )}
                         {run.result && run.mode === 'nl' && (
                           <Tooltip content={alreadySaved ? 'Already in Saved' : 'Pin to Saved'} side="left">
@@ -684,11 +623,10 @@ export function QueryPage() {
 
                     {/* Error */}
                     {run.error && (
-                      <ContainedBlock tone="warn">
-                        <p className="text-xs text-danger">
-                          <strong>Error.</strong> {run.error}
-                        </p>
-                      </ContainedBlock>
+                      <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-fg">
+                        <StatusMark status="failed" label="No answer" />
+                        <span className="min-w-0 break-words">{run.error}</span>
+                      </p>
                     )}
 
                     {/* Success */}
@@ -699,23 +637,23 @@ export function QueryPage() {
                           <div className="space-y-1" data-testid="query-ai-answer" {...AI_ATTR}>
                             <AiPanelNotice />
                             {run.result.summary && (
-                              <p className="text-sm text-fg leading-relaxed font-medium">{run.result.summary}</p>
+                              <p className="max-w-reading text-base font-semibold text-fg text-pretty">{run.result.summary}</p>
                             )}
                             {run.result.explanation && (
-                              <InlineProof className="italic">{run.result.explanation}</InlineProof>
+                              <p className="max-w-reading text-sm text-fg-secondary">{run.result.explanation}</p>
                             )}
                           </div>
                         )}
 
+                        {/* Drawn when the answer is names and amounts; the rows stand under it either way. */}
+                        {rowCount > 0 && <AnswerBarsChart rows={run.result.results} />}
                         {/* Results table (shown before SQL so users see data first) */}
                         {rowCount > 0 && (
                           <div className="overflow-hidden border-t border-rule-subtle">
                             <QueryResultsTable rows={run.result.results} />
-                            <div className="flex items-center justify-between gap-2 border-t border-rule-subtle py-1.5">
-                              <SignalChip tone="neutral">
-                                {rowCount} row{rowCount === 1 ? '' : 's'}
-                              </SignalChip>
-                            </div>
+                            <p className="border-t border-rule-subtle py-1.5 text-sm text-fg-secondary tabular-nums">
+                              {rowCount} row{rowCount === 1 ? '' : 's'}
+                            </p>
                           </div>
                         )}
                         {rowCount === 0 && !run.error && (
@@ -748,26 +686,19 @@ export function QueryPage() {
                   </Card>
                 )
               })}
-            </div>
-          ) : (
-            queryMode === 'nl' ? (
-              <QueryPromptLibrary
-                onInsert={(p) => setQuestion(p)}
-                onRun={(p) => { setQuestion(p); handleSubmit(p, 'nl') }}
-              />
-            ) : (
-              <ContainedBlock tone="muted" className="py-4 text-center">
-                <p className="text-xs italic text-fg-muted">
-                  Write a SQL query above and press <Kbd>⌘↵</Kbd> or click Run.
-                </p>
-              </ContainedBlock>
-            )
+            </>
+          ) : null}
+          {queryMode === 'nl' && (
+            <QueryPromptLibrary
+              busy={loading}
+              onInsert={(p) => { setQuestion(p); document.getElementById('query-composer')?.focus() }}
+              onRun={(p) => handleSubmit(p, 'nl')}
+            />
           )}
-        </div>
+        </>
         )}
 
         {activeTab === 'history' && (
-        <div className="space-y-3">
           <Section title="Library">
             {/* Only the lists that hold something, and the one open; packed left, not spread across 1440 (round 3). */}
             <SegmentedControl<SidebarTab>
@@ -803,7 +734,7 @@ export function QueryPage() {
                   ) : (
                     <ul className="divide-y divide-rule-subtle" data-dav-anchor="query:decide">
                       {saved.map((h) => (
-                        <HistoryItem key={h.id} row={h} onRerun={() => rerunFromLibrary(h.prompt, h.mode ?? 'nl')} onToggleSave={() => toggleSaved(h)} onDelete={() => setPendingDeleteHistory(h)} />
+                        <HistoryItem key={h.id} row={h} onRerun={mayAsk ? () => rerunFromLibrary(h.prompt, h.mode ?? 'nl') : undefined} onToggleSave={() => toggleSaved(h)} onDelete={() => setPendingDeleteHistory(h)} />
                       ))}
                     </ul>
                   )}
@@ -825,13 +756,13 @@ export function QueryPage() {
                   ) : recent.length === 0 ? (
                     <LibraryEmpty
                       text="No recent queries"
-                      hint="Ask a question — the prompt + row count land here."
+                      hint={mayAsk ? 'Ask a question — the prompt + row count land here.' : ''}
                     />
                   ) : (
                     // The page scrolls, not a box (round 3).
                     <ul className="divide-y divide-rule-subtle" data-dav-anchor="query:verify">
                       {recent.map((h) => (
-                        <HistoryItem key={h.id} row={h} onRerun={() => rerunFromLibrary(h.prompt, h.mode ?? 'nl')} onToggleSave={() => toggleSaved(h)} onDelete={() => setPendingDeleteHistory(h)} />
+                        <HistoryItem key={h.id} row={h} onRerun={mayAsk ? () => rerunFromLibrary(h.prompt, h.mode ?? 'nl') : undefined} onToggleSave={() => toggleSaved(h)} onDelete={() => setPendingDeleteHistory(h)} />
                       ))}
                     </ul>
                   )}
@@ -858,7 +789,7 @@ export function QueryPage() {
                   ) : (
                     <ul className="divide-y divide-rule-subtle">
                       {team.map((row) => (
-                        <TeamItem key={row.id} row={row} onRerun={() => rerunFromLibrary(row.prompt, row.mode ?? 'nl')} />
+                        <TeamItem key={row.id} row={row} onRerun={mayAsk ? () => rerunFromLibrary(row.prompt, row.mode ?? 'nl') : undefined} />
                       ))}
                     </ul>
                   )}
@@ -866,13 +797,13 @@ export function QueryPage() {
               )}
             </div>
           </Section>
-        </div>
         )}
-      </div>
+      </>
       </>
       )}
 
       </PanelGroup>
+      </div>
 
       {pendingDeleteHistory && (
         <ConfirmDialog confirmKind="destructive"

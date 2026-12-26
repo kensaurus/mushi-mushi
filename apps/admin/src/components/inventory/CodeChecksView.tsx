@@ -35,11 +35,12 @@ export interface GateRun {
 
 const FIRST = 40
 
-export function CodeChecksView({ projectId, head, instead, hasMap, findings, others, runs, actions, onDismissed }: {
+export function CodeChecksView({ projectId, head, instead, firstStep, findings, others, runs, actions, onDismissed }: {
   projectId: string
   head: ReactNode
   instead: ReactNode
-  hasMap: boolean
+  /** With no map: what is missing and the one step. Null with one. */
+  firstStep: ReactNode
   /** Open findings of the map's own checks. */
   findings: readonly MapFinding[]
   /** How many more the risk and setup checks have. */
@@ -71,11 +72,18 @@ export function CodeChecksView({ projectId, head, instead, hasMap, findings, oth
     )
   }
 
+  const elsewhere = others > 0 ? (
+    <p className="px-4 py-3 text-sm text-fg-secondary" data-testid="inventory-other-findings">
+      {others} more {others === 1 ? 'finding' : 'findings'} from the risk and setup checks:{' '}
+      <Link to="/fullstack-audit" className={LINK_ACCENT}>Full-stack audit</Link>
+    </p>
+  ) : null
+
   return (
     <PaneBody
       bodyRef={bodyRef}
       wide={wide}
-      instead={instead}
+      instead={instead ?? (firstStep && findings.length === 0 ? <>{firstStep}{elsewhere}</> : null)}
       id="inventory"
       listName="finding list"
       listRef={inHand.listRef}
@@ -123,12 +131,7 @@ export function CodeChecksView({ projectId, head, instead, hasMap, findings, oth
           <div data-testid="inventory-gate-status">
             {quiet.map((g) => <PaneGroup key={g} title={gateLabel(g)} count={0} after={after(g)}>{null}</PaneGroup>)}
           </div>
-          {others > 0 ? (
-            <p className="px-4 py-3 text-sm text-fg-secondary" data-testid="inventory-other-findings">
-              {others} more {others === 1 ? 'finding' : 'findings'} from the risk and setup checks:{' '}
-              <Link to="/fullstack-audit" className={LINK_ACCENT}>Full-stack audit</Link>
-            </p>
-          ) : null}
+          {elsewhere}
         </>
       }
       label="The selected finding"
@@ -137,7 +140,7 @@ export function CodeChecksView({ projectId, head, instead, hasMap, findings, oth
         <FindingPane finding={inHand.row} gone={inHand.gone} projectId={projectId} run={runs.find((r) => r.id === inHand.row?.gate_run_id)} action={actions.find((a) => a.nodeId !== null && a.nodeId === inHand.row?.node_id)} onDismissed={(id) => { inHand.settled(id); show(null); onDismissed() }} />
       ) : (
         <p className="max-w-reading text-sm text-fg-secondary" data-testid="inventory-no-findings">
-          {hasMap ? 'No open findings from the user-story and route checks.' : 'Nothing to compare yet: accept drafted stories on Discovery, or save a map file, then press Crawl the app.'}
+          No open findings from the user-story and route checks.
         </p>
       )}
       back={opened && !inHand.missing ? { label: 'Back to findings', noun: 'finding', onBack: () => show(null), onPrevious: inHand.onPrevious, onNext: inHand.onNext } : null}

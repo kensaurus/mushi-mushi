@@ -19,7 +19,7 @@ export function useFreshScreenshot(reportId: string | null | undefined, url: str
   const onError = useCallback(async () => {
     if (tried.current || !reportId) return
     tried.current = true
-    const res = await apiFetch<{ screenshot_url?: string | null }>(`/v1/admin/reports/${reportId}`, { cache: 'no-store' })
+    const res = await apiFetch<{ screenshot_url?: string | null }>(`/v1/admin/reports/${reportId}?seen=0`, { cache: 'no-store' })
     const next = res.ok ? (res.data?.screenshot_url ?? null) : null
     if (next) setSrc(next)
   }, [reportId])

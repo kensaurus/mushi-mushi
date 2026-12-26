@@ -134,6 +134,14 @@ describe('one status per job', () => {
     expect(view(late, [])).toMatchObject({ word: 'Needs you', tone: 'warn', late: true, reason: 'Last ran 4 days ago; it runs every 24 h' })
   })
 
+  it('says how often a job runs and after how long it is late, and late starts there', () => {
+    const hourly = (min: number) => view(job('mushi-ci-sync-hourly', '0 * * * *', { last_cron_at: ago(min), last_cron_status: 'succeeded' }), [])
+    expect(hourly(180)).toMatchObject({ everyMin: 60, lateAfterMin: 180, late: false })
+    expect(hourly(181)).toMatchObject({ everyMin: 60, lateAfterMin: 180, late: true })
+    expect(view(job('mushi-tick', '* * * * *'), [])).toMatchObject({ everyMin: 1, lateAfterMin: 11 })
+    expect(view(job('mushi-odd', '@reboot'), [])).toMatchObject({ everyMin: null, lateAfterMin: null })
+  })
+
   it('Not checked when nothing ran yet', () => {
     expect(view(job('mushi-new-job', '0 * * * *'), [])).toMatchObject({ word: 'Not checked', reason: 'No run on record yet' })
   })

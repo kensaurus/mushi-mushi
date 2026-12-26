@@ -97,7 +97,7 @@ export function ScreenHistory({ projectId, surfaceKey, canEdit, isOperator }: { 
       </div>
 
       {at.length === 0 ? (
-        <EmptyState title="No pinned shots of this screen yet" description="Pin the current screens to a release, and this screen's shot shows up here. Each later release adds one." />
+        <EmptyState title="No pinned shots of this screen yet" description={canEdit ? "Pin the current screens to a release, and this screen's shot shows up here. Each later release adds one." : 'Pinned shots of this screen show up here, one a release.'} />
       ) : left?.url && right?.url ? (
         <CompareSlider screen={h.surface.label} mobile={viewport === 'mobile'} before={{ url: left.url, label: left.version }} after={{ url: right.url, label: right.version }} />
       ) : right?.url ? (
@@ -200,7 +200,7 @@ export function ScreenHistory({ projectId, surfaceKey, canEdit, isOperator }: { 
                     {ch.what || 'A kept change'}
                     {' · '}
                     {ch.run && isOperator ? (
-                      <Link className="text-brand underline underline-offset-2" to={`/ux-runs?run=${encodeURIComponent(ch.run)}`}>
+                      <Link className="text-link underline underline-offset-2" to={`/ux-runs?run=${encodeURIComponent(ch.run)}`}>
                         {formatRelative(ch.at)}
                       </Link>
                     ) : (

@@ -12,11 +12,29 @@ export const OPEN_BUG_LINE_ID = 'open-bug-line'
 /** On a phone, the foot of the open bug: its one main step stands there. */
 export const OPEN_BUG_FOOT_ID = 'open-bug-foot'
 
+/** What a person decided about the open bug, said only once the server took it. */
+export interface BugDecision {
+  reportId: string
+  /** The app's name, for the note above the next bug. */
+  app: string | null
+  /** 'sent' and 'deleted': the page that did it says so itself. */
+  kind: 'fix' | 'merged' | 'closed' | 'sent' | 'deleted'
+  /** 'closed': the server's words for what the close did. */
+  line?: string
+  /** 'fix': the run that Stop ends. */
+  dispatchId?: string
+}
+
 export interface BugPane {
   /** The bug changed on the server: read the list again. */
   onChanged: () => void
   /** The bug was read, so its row is no longer unseen. */
   onSeen: (reportId: string) => void
+  /**
+   * The person decided, and the server agreed. True: this pane says so and brings the next bug, so the page
+   * neither says it again nor reads the bug again. Never called for a refusal or for a change that decides nothing.
+   */
+  onDecided?: (decision: BugDecision) => boolean
 }
 
 export function useBugPane(): BugPane | null {

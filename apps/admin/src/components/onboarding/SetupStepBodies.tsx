@@ -29,22 +29,24 @@ function KeyError({ message }: { message: string | null }) {
 }
 
 /** Step 1 once the app is named: which app this is, and the way to another one. */
-export function AppNamed({ project }: { project: SetupProject }) {
+export function AppNamed({ project, mayManage }: { project: SetupProject; mayManage: boolean }) {
   return (
     <p className="text-sm text-fg-secondary">
       These steps are for <span className="font-medium text-fg">{project.project_name}</span>.{' '}
-      <Link to="/projects?tab=list" className={LINK_ACCENT}>Rename it</Link> or{' '}
+      {mayManage ? <><Link to="/projects?tab=list" className={LINK_ACCENT}>Rename it</Link> or{' '}</> : 'You can '}
       <Link to="/projects?tab=create" className={LINK_ACCENT}>add another app</Link>.
     </p>
   )
 }
 
 /** Step 2: make the key; the key just made; or, for a key made earlier, why it is not shown. */
-export function KeyStep({ project, apiKey, hasKey, onMintKey, minting, error }: {
+export function KeyStep({ project, apiKey, hasKey, mayManage, onMintKey, minting, error }: {
   project: SetupProject
   /** A key made on this visit, in full. */
   apiKey: string | null
   hasKey: boolean
+  /** An app's keys are made by its owners and admins. */
+  mayManage: boolean
   onMintKey: () => void
   minting: boolean
   error: string | null
@@ -75,6 +77,9 @@ export function KeyStep({ project, apiKey, hasKey, onMintKey, minting, error }: 
       </div>
     )
   }
+  if (!mayManage) {
+    return <p className="text-sm text-fg-secondary">{hasKey ? 'Your app has a key.' : 'Your app has no key yet.'} An owner or admin of this app makes its keys.</p>
+  }
   if (!hasKey) {
     return (
       <div className="space-y-2">
@@ -103,10 +108,11 @@ export function KeyStep({ project, apiKey, hasKey, onMintKey, minting, error }: 
 }
 
 /** Step 3: is the button live, then the code that puts it there. */
-export function ReportButtonStep({ project, rail, apiKey, onMintKey, minting, error, full, onFull, onKeyMade, onProblem }: {
+export function ReportButtonStep({ project, rail, apiKey, mayManage, onMintKey, minting, error, full, onFull, onKeyMade, onProblem }: {
   project: SetupProject
   rail: SetupRail
   apiKey: string | null
+  mayManage: boolean
   onMintKey: () => void
   minting: boolean
   error: string | null
@@ -136,7 +142,7 @@ export function ReportButtonStep({ project, rail, apiKey, onMintKey, minting, er
           onKeyMade={onKeyMade}
         />
       ) : (
-        <SnippetStep project={project} apiKey={apiKey} onMore={onFull} onProblem={onProblem} onMintKey={onMintKey} minting={minting} />
+        <SnippetStep project={project} apiKey={apiKey} mayManage={mayManage} onMore={onFull} onProblem={onProblem} onMintKey={onMintKey} minting={minting} />
       )}
       <KeyError message={error} />
     </div>
@@ -155,10 +161,13 @@ export interface TestReportResult {
  * on offer, second once one has arrived (owner's walk, 2026-12-01: the flow ended on "Mushi Mushi
  * has not heard from your app yet").
  */
-export function TestReportStep({ project, rail, hasKey, onSendTest, test, operator, onOpenKey, onOpenButton }: {
+export function TestReportStep({ project, rail, hasKey, mayManage, mayTest, onSendTest, test, operator, onOpenKey, onOpenButton }: {
   project: SetupProject
   rail: SetupRail
   hasKey: boolean
+  mayManage: boolean
+  /** A test report is for members and up. */
+  mayTest: boolean
   onSendTest: () => void
   test: TestReportResult
   operator: boolean
@@ -169,7 +178,7 @@ export function TestReportStep({ project, rail, hasKey, onSendTest, test, operat
     return (
       <p className="text-sm text-fg-secondary">
         Your app needs a key first.{' '}
-        <button type="button" onClick={onOpenKey} className={LINK_ACCENT}>Make an app key</button>
+        {mayManage ? <button type="button" onClick={onOpenKey} className={LINK_ACCENT}>Make an app key</button> : 'An owner or admin of this app makes it.'}
       </p>
     )
   }
@@ -191,7 +200,7 @@ export function TestReportStep({ project, rail, hasKey, onSendTest, test, operat
           Open your app, press the report button, write one line and send it. It shows here within a minute, with a plain-English diagnosis.
         </HelpNote>
       )}
-      <div className="flex flex-wrap items-center gap-3">
+      {mayTest && <div className="flex flex-wrap items-center gap-3">
         <Btn kind="run" glyph="plane" size="sm" variant={sawTest || fromApp || test.status === 'pass' ? 'ghost' : 'primary'} onClick={onSendTest} loading={testing} disabled={testing}>
           {sawTest || fromApp || test.status === 'pass' ? 'Send another test report' : 'Send a test report from here'}
         </Btn>
@@ -200,7 +209,7 @@ export function TestReportStep({ project, rail, hasKey, onSendTest, test, operat
             {testing ? 'Sending the test report…' : test.status === 'pass' ? 'Mushi Mushi got it. It is on the Bugs page.' : test.error || 'It was not sent. Try again.'}
           </ResultChip>
         )}
-      </div>
+      </div>}
       {test.status === 'pass' ? (
         <div className="flex flex-wrap items-center gap-3" data-testid="setup-follow-test">
           {/* /reports reads no `filter` param, so ?filter=test showed every report (QA bug 263): open the report itself. */}
@@ -225,6 +234,7 @@ export function TestReportStep({ project, rail, hasKey, onSendTest, test, operat
 function SnippetStep({
   project,
   apiKey,
+  mayManage,
   onMore,
   onProblem,
   onMintKey,
@@ -232,6 +242,7 @@ function SnippetStep({
 }: {
   project: SetupProject
   apiKey: string | null
+  mayManage: boolean
   onMore: () => void
   onProblem: () => void
   onMintKey: () => void
@@ -242,7 +253,7 @@ function SnippetStep({
   // waits for the one press that makes a key and fills it in; someone who
   // already has their key can still open it with a placeholder.
   const [showWithoutKey, setShowWithoutKey] = useState(false)
-  const showCode = Boolean(apiKey) || showWithoutKey
+  const showCode = Boolean(apiKey) || showWithoutKey || !mayManage
   // Same read as SdkInstallCard: the connected repo's package.json picks the
   // framework and, for Vite or Next, the env-var snippet, so this step and
   // Connect never show two different snippets for one app (live pass 2026-10-30).
@@ -271,9 +282,11 @@ function SnippetStep({
       <p className="text-xs text-fg-secondary">
         {apiKey
           ? 'Paste this into your app, in every page or in its layout.'
-          : 'The code for your app needs a key, and a key is shown only once. One press makes a new one and shows the code with it filled in. Your other keys keep working.'}
+          : !mayManage
+            ? 'Put your app\u2019s key where the code says so. An owner or admin of this app makes its keys.'
+            : 'The code for your app needs a key, and a key is shown only once. One press makes a new one and shows the code with it filled in. Your other keys keep working.'}
       </p>
-      {apiKey ? null : (
+      {apiKey || !mayManage ? null : (
         <div className="flex flex-wrap items-center gap-3">
           <Btn kind="save" glyph="key" size="sm" variant="primary" onClick={onMintKey} loading={minting} disabled={minting} data-testid="setup-snippet-make-key">
             Make a key and show the code

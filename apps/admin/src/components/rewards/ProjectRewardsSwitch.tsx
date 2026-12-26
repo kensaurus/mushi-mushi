@@ -11,7 +11,7 @@ import { useCallback, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { plainApiError } from '../../lib/humanizeApiError'
-import { Btn, Card } from '../ui'
+import { Btn } from '../ui'
 
 /** PUT the project's rewards flag; resolves to an error sentence or null. */
 async function setProjectRewardsEnabled(projectId: string, enabled: boolean): Promise<string | null> {
@@ -57,24 +57,27 @@ export function ProjectRewardsSwitch({
   projectName,
   enabled,
   canEdit,
+  needsPlan = !canEdit,
   onChanged,
 }: {
   projectId: string | null
   projectName: string | null
   enabled: boolean
   canEdit: boolean
+  /** The team's plan has no rewards. With the plan, only a role is missing, and the page says so. */
+  needsPlan?: boolean
   onChanged: () => void
 }) {
   const { busy, toggle } = useProjectRewardsToggle(onChanged)
   if (!projectId) return null
   const name = projectName ?? 'this project'
   return (
-    <Card className="mb-4 flex flex-wrap items-center justify-between gap-3 p-3" data-testid="project-rewards-switch">
+    <div className="flex flex-wrap items-center justify-between gap-3 pb-4" data-testid="project-rewards-switch">
       <div className="min-w-0">
-        <p className="text-xs font-medium text-fg">
+        <p className="text-sm font-semibold text-fg">
           Rewards for {name}: {enabled ? 'on' : 'off'}
         </p>
-        <p className="text-xs text-fg-muted">
+        <p className="text-sm text-fg-secondary">
           {enabled
             ? 'Activity your app sends through the SDK earns points under the rules below.'
             : 'Activity your app sends is accepted but earns no points until you turn rewards on.'}
@@ -89,9 +92,9 @@ export function ProjectRewardsSwitch({
         >
           {enabled ? 'Turn off' : 'Turn on rewards'}
         </Btn>
-      ) : (
-        <span className="text-2xs text-fg-faint">Upgrade to Builder or higher to change this.</span>
-      )}
-    </Card>
+      ) : needsPlan ? (
+        <span className="text-xs text-fg-secondary">Upgrade to Builder or higher to change this.</span>
+      ) : null}
+    </div>
   )
 }

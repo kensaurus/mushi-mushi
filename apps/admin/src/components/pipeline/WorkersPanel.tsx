@@ -63,13 +63,16 @@ import {
   type QueueAdd,
   type QueueMove,
   type RunStage,
+  type WorkerFlag,
+  type WorkerFlagAction,
   type WorkerHost,
   type WorkerIdleKey,
   type WorkerLane,
   type WorkLanesData,
 } from '../../lib/workers'
 import { WorkerFlags, flagTone, flagsSentence } from './WorkerFlags'
-import { WorkerKeyForm } from './WorkerKeyForm'
+import { useMayChangeApps } from './useMayChangeApps'
+import { useWorkerKeyApps, WorkerKeyForm } from './WorkerKeyForm'
 import { WorkerLaneCard, commonLaneSettings, commonSettingsLine } from './WorkerLaneCard'
 import { SwitchCursorAccountDialog } from './SwitchCursorAccount'
 import { WorkerUpdateHint, WorkerUpdateLink } from './WorkerUpdateHint'
@@ -514,6 +517,7 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
  * it), online, offline or revoked, and its one action: "Resume all N paused lanes" while any is
  * paused, else "Pause all lanes". One request for the machine (19 toggles before, 2026-12-04);
  * the result stays under the heading: what changed, and each lane left as it was with why.
+ * The action counts only the lanes you may change; with none, there is no action.
  */
 function LaneMachineGroup({ group, children }: { group: LaneGroup; children: ReactNode }) {
   const { host, label, lanes } = group
@@ -524,8 +528,12 @@ function LaneMachineGroup({ group, children }: { group: LaneGroup; children: Rea
   const toast = useToast()
   const testId = `workers-group-${host?.id ?? 'unknown'}`
   const paused = lanes.filter((l) => l.config.paused).length
-  const resume = paused > 0
+  const mine = lanes.filter((l) => l.canChange !== false)
+  const every = mine.length === lanes.length
+  const minePaused = mine.filter((l) => l.config.paused).length
+  const resume = minePaused > 0
   const live = !!host && !host.revoked
+  const laneWord = (n: number) => `lane${n === 1 ? '' : 's'}`
   const run = async (pause: boolean) => {
     if (!host) return
     setBusy(true)
@@ -553,14 +561,14 @@ function LaneMachineGroup({ group, children }: { group: LaneGroup; children: Rea
           {lanes.length} lane{lanes.length === 1 ? '' : 's'}
           {paused > 0 ? `, ${paused} paused` : ''}
         </span>
-        {live && (
+        {live && mine.length > 0 && (
           <span className="ml-auto flex items-center gap-1.5">
             <Btn kind="save" size="sm" variant={resume ? 'primary' : 'ghost'} loading={busy} disabled={busy} onClick={() => setAsking(!resume)} data-testid={`${testId}-${resume ? 'resume' : 'pause'}-all`}>
-              {resume ? `Resume all ${paused} paused lane${paused === 1 ? '' : 's'}` : 'Pause all lanes'}
+              {resume ? `Resume ${every ? 'all ' : ''}${minePaused} paused ${laneWord(minePaused)}` : every ? 'Pause all lanes' : `Pause ${mine.length} ${laneWord(mine.length)}`}
             </Btn>
-            {resume && paused < lanes.length && (
+            {resume && minePaused < mine.length && (
               <Btn kind="save" size="sm" variant="ghost" disabled={busy} onClick={() => setAsking(true)} data-testid={`${testId}-pause-all`}>
-                Pause all
+                {every ? 'Pause all' : `Pause ${mine.length} ${laneWord(mine.length)}`}
               </Btn>
             )}
           </span>
@@ -586,13 +594,13 @@ function LaneMachineGroup({ group, children }: { group: LaneGroup; children: Rea
       </ul>
       {asking !== null && host && (
         <ConfirmDialog confirmKind="save"
-          title={asking ? `Pause every lane on ${label}` : `Resume every paused lane on ${label}`}
+          title={asking ? `Pause ${every ? 'every lane' : `${mine.length} ${laneWord(mine.length)}`} on ${label}` : `Resume ${every ? 'every paused lane' : `${minePaused} paused ${laneWord(minePaused)}`} on ${label}`}
           body={
             asking
               ? 'Each lane finishes nothing new: runs in progress go on, and no lane takes another report until you resume it. The machine reads this within a minute.'
               : 'Each paused lane starts taking reports again within a minute, on its own settings (model, Takes, runs at once). A lane whose stop date passed stays paused; the result says which.'
           }
-          confirmLabel={asking ? 'Pause all' : 'Resume all'}
+          confirmLabel={every ? (asking ? 'Pause all' : 'Resume all') : asking ? 'Pause' : 'Resume'}
           loading={busy}
           onConfirm={() => void run(asking)}
           onCancel={() => setAsking(null)}
@@ -605,7 +613,7 @@ function LaneMachineGroup({ group, children }: { group: LaneGroup; children: Rea
 /**
  * Worker keys no machine uses: minted and never installed, or left when a machine
  * was set up again. Only machines were listed here, so such a key stayed live
- * unseen (revocable only from the MCP page's account keys).
+ * unseen (revocable only from Editor agents' account keys).
  */
 function IdleWorkerKeys({ keys, now, onChanged }: { keys: WorkerIdleKey[]; now: number; onChanged: () => void }) {
   const [asking, setAsking] = useState<WorkerIdleKey | null>(null)
@@ -657,6 +665,8 @@ function revokedMachinesLabel(n: number): string {
   return `${n} revoked machine${n === 1 ? '' : 's'}`
 }
 
+const NO_APPS: WorkLanesData['projects'] = []
+
 export function WorkersPanel({ projectId, now }: Props) {
   const path = projectId ? `/v1/admin/work/lanes?projectId=${encodeURIComponent(projectId)}` : '/v1/admin/work/lanes'
   const page = usePageData<WorkLanesData>(path, { scope: projectId ? 'project' : 'enumeration' })
@@ -665,6 +675,8 @@ export function WorkersPanel({ projectId, now }: Props) {
   // Lanes of revoked machines stay folded until asked for (2026-12-04).
   const [showOld, setShowOld] = useState(false)
   const toast = useToast()
+  const mayChangeApp = useMayChangeApps()
+  const canMakeKey = useWorkerKeyApps(data?.projects ?? NO_APPS).length > 0
 
   const onPatch = useCallback(
     async (lane: WorkerLane, patch: LaneSettings) => {
@@ -730,7 +742,13 @@ export function WorkersPanel({ projectId, now }: Props) {
   )
 
   const flags = Array.isArray(data.flags) ? data.flags : []
-  const flagList = <WorkerFlags flags={flags} onChanged={reload} />
+  // A run and a lane belong to whoever may change the lane; a machine's account to its owner.
+  const mayRun = (flag: WorkerFlag, action: WorkerFlagAction): boolean => {
+    if (action.kind === 'stop_run' || action.kind === 'pause_lane') return data.lanes.find((l) => l.id === flag.laneId)?.canChange !== false
+    if (action.kind === 'recheck_account' || action.kind === 'switch_account') return hosts.get(action.hostId)?.mine !== false
+    return true
+  }
+  const flagList = <WorkerFlags flags={flags} onChanged={reload} mayRun={mayRun} />
   const idleKeys = <IdleWorkerKeys keys={Array.isArray(data.idleKeys) ? data.idleKeys : []} now={now} onChanged={reload} />
 
   if (data.hosts.length === 0) {
@@ -738,7 +756,7 @@ export function WorkersPanel({ projectId, now }: Props) {
       <div className="space-y-3" data-testid="workers-empty">
         {flags.length > 0 && <p className="text-sm font-semibold text-fg">{flagsSentence(flags)}</p>}
         {flagList}
-        <Section title="Set up a worker" id="workers-setup" icon={<IconServer />} action={help}>
+        {canMakeKey ? <Section title="Set up a worker" id="workers-setup" icon={<IconServer />} action={help}>
           <div className="space-y-2 text-xs text-fg-muted">
             {/* A solid line with its one action, not a dashed box with a paragraph (round-3 review, 2026-11-19). */}
             <p className="flex flex-wrap items-center gap-2" data-testid="workers-first-step">
@@ -757,7 +775,13 @@ export function WorkersPanel({ projectId, now }: Props) {
             <CodeValue value={cliCommand('mushi worker install --lanes-conf ./lanes.conf --clone-root ~/.cache/mushi-work')} className="w-full" />
             {showKeyForm && <WorkerKeyForm projects={data.projects} onCreated={reload} />}
           </div>
-        </Section>
+        </Section> : (
+          <Section title="Workers" id="workers-setup" icon={<IconServer />} action={help}>
+            <p className="text-sm text-fg-secondary" data-testid="workers-none-read-only">
+              No worker yet. An owner, admin or member can set one up on their own computer.
+            </p>
+          </Section>
+        )}
         {idleKeys}
       </div>
     )
@@ -788,14 +812,16 @@ export function WorkersPanel({ projectId, now }: Props) {
         action={
           <span className="flex flex-wrap items-center gap-2">
             {help}
-            <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setShowKeyForm((v) => !v)} data-testid="workers-new-key">
-              {showKeyForm ? 'Close' : 'New worker key'}
-            </Btn>
+            {canMakeKey && (
+              <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setShowKeyForm((v) => !v)} data-testid="workers-new-key">
+                {showKeyForm ? 'Close' : 'New worker key'}
+              </Btn>
+            )}
           </span>
         }
       />
       {flagList}
-      {showKeyForm && (
+      {showKeyForm && canMakeKey && (
         <Section title="New worker key" id="workers-new-key-form">
           <WorkerKeyForm projects={data.projects} onCreated={reload} />
         </Section>
@@ -842,7 +868,7 @@ export function WorkersPanel({ projectId, now }: Props) {
               {lanesView.groups.map((g) => (
                 <LaneMachineGroup key={g.host?.id ?? 'unknown'} group={g}>
                   {g.lanes.map((l) => (
-                    <WorkerLaneCard key={`${l.id}:${JSON.stringify(l.config)}:${l.reviewModel ?? ''}:${l.agent ?? ''}:${l.minSeverity ?? ''}`} lane={l} host={hosts.get(l.hostId)} now={now} showApp={showApp} common={common} onPatch={onPatch} onQueue={onQueue} onMove={onMove} onChanged={reload} moveTargets={myLanesFor(data, l.projectId).filter((t) => t.id !== l.id)} />
+                    <WorkerLaneCard key={`${l.id}:${JSON.stringify(l.config)}:${l.reviewModel ?? ''}:${l.agent ?? ''}:${l.minSeverity ?? ''}`} lane={l} host={hosts.get(l.hostId)} now={now} showApp={showApp} mayQueue={mayChangeApp(l.projectId)} common={common} onPatch={onPatch} onQueue={onQueue} onMove={onMove} onChanged={reload} moveTargets={myLanesFor(data, l.projectId).filter((t) => t.id !== l.id)} />
                   ))}
                 </LaneMachineGroup>
               ))}

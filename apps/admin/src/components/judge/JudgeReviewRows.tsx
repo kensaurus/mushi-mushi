@@ -48,6 +48,7 @@ export function JudgeReviewRows({
   'data-testid': testId = 'judge-review-rows',
 }: {
   rows: readonly ReviewRow[]
+  /** False for a viewer: the row then only opens its report. */
   canEdit: boolean
   /** Reload the list and the counts after a decision. */
   onChanged: () => void
@@ -117,16 +118,16 @@ export function JudgeReviewRows({
         const changes = patchWords(r.grader_patch)
         const positions = disagreementPositions(r)
         return (
-          <li key={r.id} className="flex min-w-0 flex-col gap-1 py-1.5 sm:flex-row sm:items-center sm:gap-3" data-testid="judge-review-row" data-reviewed={reviewed || undefined}>
+          <li key={r.id} className="flex min-w-0 flex-col gap-1 py-1.5 lg:flex-row lg:items-center lg:gap-3" data-testid="judge-review-row" data-reviewed={reviewed || undefined}>
             <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-2 max-sm:items-start">
-                <Link to={`/reports/${r.report_id}`} className={`min-w-0 text-sm font-semibold max-sm:py-3 max-sm:break-words sm:truncate ${LINK_ACCENT}`} title={r.report_summary ?? undefined}>
+              <div className="flex min-w-0 items-center gap-2 max-lg:items-start">
+                <Link to={`/reports/${r.report_id}`} className={`min-w-0 text-sm font-semibold max-lg:py-3 max-lg:break-words lg:truncate ${LINK_ACCENT}`} title={r.report_summary ?? undefined}>
                   {r.report_summary?.trim() || 'Untitled report'}
                 </Link>
                 {grade != null ? (
                   // A disagreement can still earn a high grade, so the bar is neutral, not red.
                   // The number is a grade: a bare "49%" does not say so.
-                  <BarCell value={grade} max={100} text={`Grade ${grade}%`} widthClass="w-12" className="shrink-0 max-sm:py-3" />
+                  <BarCell value={grade} max={100} text={`Grade ${grade}%`} widthClass="w-12" className="shrink-0 max-lg:py-3" />
                 ) : null}
               </div>
               {positions ? (
@@ -135,7 +136,7 @@ export function JudgeReviewRows({
                 </p>
               ) : null}
               {reason ? (
-                <p className="text-sm text-fg-secondary max-sm:break-words sm:line-clamp-2" title={r.judge_reasoning ?? undefined} data-testid="judge-review-reason">
+                <p className="text-sm text-fg-secondary max-lg:break-words lg:line-clamp-2" title={r.judge_reasoning ?? undefined} data-testid="judge-review-reason">
                   {reason}
                 </p>
               ) : null}
@@ -150,31 +151,31 @@ export function JudgeReviewRows({
                       Kept (not verified)
                     </span>
                   ) : null}
-                  {accept ? (
+                  {canEdit && accept ? (
                     <Btn kind="save"
                       size="sm"
                       variant="ghost"
                       loading={busy === `${r.id}:accept`}
-                      disabled={!canEdit || busy !== null}
-                      title={canEdit ? `${changes}. ${CONFIRMS}` : 'Viewers can read grades but cannot change reports.'}
+                      disabled={busy !== null}
+                      title={`${changes}. ${CONFIRMS}`}
                       onClick={() => void decide(r, 'accept')}
                     >
                       Accept grader&apos;s view
                     </Btn>
                   ) : null}
-                  {keep ? (
+                  {canEdit && keep ? (
                     <Btn kind="save"
                       size="sm"
                       variant="ghost"
                       loading={busy === `${r.id}:keep`}
-                      disabled={!canEdit || busy !== null}
-                      title={canEdit ? `Keep the current diagnosis. ${CONFIRMS}` : 'Viewers can read grades but cannot change reports.'}
+                      disabled={busy !== null}
+                      title={`Keep the current diagnosis. ${CONFIRMS}`}
                       onClick={() => void decide(r, 'keep')}
                     >
                       Keep diagnosis
                     </Btn>
                   ) : null}
-                  {!accept && !keep ? (
+                  {!canEdit || (!accept && !keep) ? (
                     <Btn kind="open" size="sm" variant="ghost" to={`/reports/${r.report_id}`}>
                       Open report
                     </Btn>

@@ -11,7 +11,7 @@ description: Explicit enumeration of Mushi Mushi's privacy boundaries, the gaps 
 
 This page is the single-source citation for the privacy claims made on the Mushi Mushi landing page. It enumerates exactly what Mushi Mushi promises, which controls enforce each promise, and which gaps have been closed or documented as follow-ups.
 
-  **Short version:** Your reports are RLS-isolated per project. Screenshots sit in a private bucket and open through links that work for an hour. Common PII patterns are scrubbed before writing to Postgres and before the diagnosis models see a report. Code snippets reach a model only for diagnosis and fixes, and cloud coding agents work in your repo under your own account. With BYOK, model calls run on your provider account instead of ours.
+  **Short version:** Your reports are RLS-isolated per project. Screenshots sit in a private bucket and open through links that work for an hour. Common PII patterns are scrubbed before writing to Postgres and before the diagnosis models see a report. Code snippets and, for a fix, whole files go to a model for diagnosis, fixes, reviews and code search, and cloud coding agents work in your repo under your own account. Diagnoses and fixes run on your own AI keys first. If your own keys fail, Mushi Mushi's keys take over, unless AI privacy is set to **Keep nothing**.
 
 ---
 
@@ -45,11 +45,11 @@ This page is the single-source citation for the privacy claims made on the Mushi
 
 ## BYOK — your API keys run against your account
 
-**What "BYOK" means:** Mushi Mushi does not train models on your bug reports. When you add your own Anthropic or OpenAI key (**Settings → AI keys**), the classify, fix and judge calls use your key and your account first. Mushi Mushi's platform key is used only for a provider where you have no key.
+**What "BYOK" means:** Mushi Mushi does not train models on your bug reports. When you add your own Anthropic or OpenAI key (**Settings → AI keys**), the classify, fix and judge calls use your key and your account first. If your own keys fail, Mushi Mushi's keys take over, unless AI privacy is set to **Keep nothing**. Search and finding similar bugs need OpenAI. Without an OpenAI or OpenRouter key of your own, they run on Mushi Mushi's key, with the same exception. The console's assistant can still run on Mushi Mushi's keys.
 
 **What happens without BYOK:** LLM calls fall back to Mushi Mushi's platform Anthropic/OpenAI account. Your prompt content (the scrubbed bug description, code context, diff) flows through that account. This is recorded as `llm_invocations.key_source = 'env'`.
 
-**No hard "BYOK only" switch yet (Wave 5 Gap D):** `project_settings.require_byok` exists in the schema, but no edge function reads it today, so it does not block the platform-key fallback. To keep every call on your accounts, add both an Anthropic and an OpenAI key.
+**Keeping Mushi Mushi's keys out:** AI privacy on **Keep nothing** (**Settings → AI keys**) is the one setting for it. It covers the work on that app: diagnoses, fixes, reviews and finding similar bugs. The console's assistant can still run on Mushi Mushi's keys. `project_settings.require_byok` exists in the schema, but it does not block the platform-key fallback today.
 
 **Vault encryption:** BYOK key values are stored as `vault://<id>` references pointing to Supabase Vault (`vault.secrets`). `dereferenceKey()` in `_shared/byok.ts` rejects a raw (non-vault) key reference when the environment is `production`.
 
@@ -59,7 +59,7 @@ This page is the single-source citation for the privacy claims made on the Mushi
 
 There are two fix paths, and they treat code differently:
 
-- **Mushi Mushi's own `fix-worker` model call** reads your codebase through a vector index (`project_codebase_files`) built by `mushi index` or the GitHub indexer. Indexed chunks keep a short `content_preview` for the console plus an embedding for search, are RLS-isolated by `project_id`, and are deleted with the project (`ON DELETE CASCADE`). Only the retrieved snippets go into the prompt, not whole files.
+- **Mushi Mushi's own `fix-worker` model call** reads your codebase through a vector index (`project_codebase_files`). The GitHub indexer fills it once indexing is on for the app's connected repo. Files you send with `mushi index` are stored there too, and diagnoses read them as soon as they are there, also without a connected repo. While indexing is turned off for the app's repo, nothing is read from this index, uploaded files included; in an app with several repos, only the files of the repo that is off are left out. The switch covers the stored index only: a fix still reads the files it may change straight from GitHub. Indexed chunks keep a short `content_preview` for the console plus an embedding for search, are RLS-isolated by `project_id`, and are deleted with the project (`ON DELETE CASCADE`). The prompt holds the matching snippets and the files the fix may change, read from your GitHub repo at that moment: up to eight whole files for one bug, up to 16 when one fix covers several. Of a very large file it gets only a part.
 - **Cloud coding agents** (Cursor (now Grok Build), GitHub's agent) work directly in your repository under your own key or account, the same as when you run them yourself. Mushi Mushi sends them the report and its diagnosis.
 
 ---

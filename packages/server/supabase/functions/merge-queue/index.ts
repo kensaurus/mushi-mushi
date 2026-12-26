@@ -47,6 +47,7 @@ import {
 import { gatedMergePullRequest, gatedTrainMerge, mergeWithoutCiAllowed } from '../_shared/gated-merge.ts'
 import { diffReadGateForPr, REVIEW_RECHECK_MS } from '../_shared/diff-read-db.ts'
 import { finalizeFixMerge } from '../_shared/fix-merge.ts'
+import { upkeepHeld } from '../_shared/upkeep-held.ts'
 import { requeueReviewForNewHead } from '../_shared/fix-review-db.ts'
 import { cursorKeyForNewWork, markCursorKeyExhausted } from '../_shared/agent-adapters.ts'
 import { cursorKeyById, cursorModelsCached, loadFollowupSettings } from '../_shared/review-followup-db.ts'
@@ -259,6 +260,7 @@ const trainDeps: NonNullable<MergeQueueDeps['train']> = {
     return 'merge'
   },
   trainMerge: gatedTrainMerge,
+  upkeepHeld,
   // ADR 0102: a rolled-back release freezes its repo until the revert merges or a person lifts it.
   frozen: async (db, projectId, repo, token) => {
     const [owner, name] = repo.split('/')

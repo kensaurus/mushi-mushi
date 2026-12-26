@@ -3,7 +3,7 @@
  * PURPOSE: The database side of the local worker's `conflicts` mode (ADR
  *          0049, amends ADR 0032, under ADR 0041's cap of 2 conflict agents
  *          per PR, cloud and local counted together). Used by
- *          api/routes/work.ts (served by `api-ext`).
+ *          api/routes/work.ts (served by `api-work`).
  *
  *          A claim takes a fix_merge_queue row with one compare-and-set that
  *          the merge-queue tick's own row lease also respects (it compares
@@ -17,6 +17,8 @@
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
 import { fixesWithActiveAsk } from './person-changes-db.ts'
+import { UPKEEP_CONFLICT } from './upkeep-link.ts'
+import { upkeepAmongFixes } from './upkeep-link-db.ts'
 import { requeueReviewForNewHead } from './fix-review-db.ts'
 import type { ClaimDone } from './work-lanes.ts'
 import { conflictClaimBlock, conflictRowAfterRun, conflictSlotBack, rankConflictRows, type ConflictQueueRow } from './work-modes.ts'
@@ -66,6 +68,22 @@ export interface ConflictClaim {
 }
 
 /**
+ * After a rename a clone still names the former address, and the worker refuses a PR of any other repository than
+ * its clone's (ADR 0165). So the lane gets no claim but the command that settles it. Null: no rename, or a failed read.
+ */
+async function renamedClone(db: Db, projectId: string, reported: string): Promise<string | null> {
+  const { data } = await db.from('project_repos').select('repo_url, former_names, github_repo_id').eq('project_id', projectId).limit(50)
+  const rows = ((data ?? []) as Array<{ repo_url: string | null; former_names?: string[] | null; github_repo_id?: number | null }>)
+    .map((r) => ({ name: /github\.com\/([^/\s]+\/[^/\s#?]+?)(?:\.git)?\/?$/i.exec(r.repo_url ?? '')?.[1], former: r.former_names, id: r.github_repo_id }))
+  // A repository that has this name today wins over one that had it before. A row that the rename retired
+  // keeps its old address, and is no such repository: the row in use has its number and lists the name.
+  const retired = (r: (typeof rows)[number]) => rows.some((o) => o !== r && o.id != null && o.id === r.id && o.former?.includes(reported))
+  if (rows.some((r) => r.name?.toLowerCase() === reported && !retired(r))) return null
+  const now = rows.find((r) => r.name && r.former?.includes(reported))?.name
+  return now ? `${reported} is now called ${now}, and this lane's clone still uses the former name. Run this in the clone: git remote set-url origin https://github.com/${now}.git` : null
+}
+
+/**
  * Claim the oldest conflict this lane may take: the claim row first (its
  * partial unique index lets one lane win a row), then one compare-and-set on
  * the queue row that also requires no cloud agent, no other local claim, the
@@ -89,30 +107,34 @@ export async function claimConflict(
     .order('queued_at', { ascending: true })
     .limit(100)
   if (error) throw new Error(`merge queue read failed: ${error.message}`)
-  const rows = ((data ?? []) as QueueRow[]).filter((r) => r.repo.toLowerCase() === lane.repo)
-  if (rows.length === 0) return { reason: `No PR of ${lane.repo} waits for a conflict agent.` }
+  const laneRepo = lane.repo
+  const rows = ((data ?? []) as QueueRow[]).filter((r) => r.repo.toLowerCase() === laneRepo)
+  if (rows.length === 0) return { reason: (await renamedClone(db, lane.project_id, laneRepo)) ?? `No PR of ${laneRepo} waits for a conflict agent.` }
 
   const [attempts, recent] = await Promise.all([
-    db.from('fix_attempts').select('id, branch, pr_url').in('id', rows.map((r) => r.fix_attempt_id)),
+    db.from('fix_attempts').select('id, branch, pr_url, agent').in('id', rows.map((r) => r.fix_attempt_id)),
     db.from('work_claims').select('merge_queue_id, finished_at, status').in('merge_queue_id', rows.map((r) => r.id)).neq('status', 'active').order('finished_at', { ascending: false }),
   ])
   if (attempts.error) throw new Error(`fix attempts read failed: ${attempts.error.message}`)
   if (recent.error) throw new Error(`conflict claims read failed: ${recent.error.message}`)
-  const attemptById = new Map(((attempts.data ?? []) as Array<{ id: string; branch: string | null; pr_url: string | null }>).map((a) => [a.id, a]))
+  const attemptById = new Map(((attempts.data ?? []) as Array<{ id: string; branch: string | null; pr_url: string | null; agent: string | null }>).map((a) => [a.id, a]))
   const lastEnd = new Map<string, string>()
   for (const c of (recent.data ?? []) as Array<{ merge_queue_id: string; finished_at: string | null }>) {
     if (c.finished_at && !lastEnd.has(c.merge_queue_id)) lastEnd.set(c.merge_queue_id, c.finished_at)
   }
   // A person's ask for changes is being made on the PR (MB-007): no second agent on its branch.
   const asked = await fixesWithActiveAsk(db as never, rows.map((r) => r.fix_attempt_id), now)
+  const { upkeep } = await upkeepAmongFixes(db as never, [...attemptById.values()])
   const reasons: string[] = []
   const free = rankConflictRows(rows).filter((r) => {
     const a = attemptById.get(r.fix_attempt_id)
     const block = !a?.branch
       ? 'Mushi Mushi did not record the PR\'s branch.'
+      : upkeep.has(r.fix_attempt_id)
+      ? UPKEEP_CONFLICT
       : asked.has(r.fix_attempt_id)
       ? 'A person asked for changes to this PR, and an agent is making them.'
-      : conflictClaimBlock(r, { laneRepo: lane.repo, branch: a.branch, lastLocalEndAt: lastEnd.get(r.id) ?? null, now })
+      : conflictClaimBlock(r, { laneRepo, branch: a.branch, lastLocalEndAt: lastEnd.get(r.id) ?? null, now })
     if (block) reasons.push(block)
     return !block
   })

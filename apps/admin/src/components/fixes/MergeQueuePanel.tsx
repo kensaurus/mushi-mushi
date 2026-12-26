@@ -57,7 +57,11 @@ import {
 import { QualityGateSettings } from './QualityGateSettings'
 import { PrCheckLink } from './PrCheckSettings'
 import { ReleaseRollbackList } from './ReleaseRollbackList'
+import { UpkeepAlong } from '../upkeep/UpkeepAlong'
+import type { UpkeepOffer } from '../../lib/upkeep'
 import { useIdleGatedReload } from '../../lib/userIdle'
+import { useEntitlements } from '../../lib/useEntitlements'
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
 
 /** A queue row's state as a mark: moving rows run, held rows fail until someone acts. */
 const QUEUE_ROW_STATUS: Record<MergeQueueRow['state'], RunStatus> = {
@@ -112,6 +116,9 @@ const QUEUE_ROWS_FIRST = 4
 
 export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
   const toast = useToast()
+  // Any member releases and removes; the four rules below are an owner's or admin's (server merge-queue.ts).
+  const { canEditProject, projectRole } = useEntitlements()
+  const setsRules = mayManageActiveOrg(projectRole)
   const [rows, setRows] = useState<MergeQueueRow[]>([])
   const [showMerged, setShowMerged] = useState(false)
   const [showAllRows, setShowAllRows] = useState(false)
@@ -120,6 +127,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
   const [confirmRemove, setConfirmRemove] = useState<MergeQueueRow | null>(null)
   const [trains, setTrains] = useState<ReleaseTrain[]>([])
   const [release, setRelease] = useState<ReleaseSettings | null>(null)
+  const [upkeep, setUpkeep] = useState<UpkeepOffer[] | undefined>()
   const [saving, setSaving] = useState(false)
   /** Decide for me waiting for its reason: the value the person picked. */
   const proof = useVerifyItsYou()
@@ -137,6 +145,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
     if (!res.ok || !res.data) return
     rememberNonEmpty(projectId, res.data.rows.some((r) => r.state !== 'removed'))
     setTrains(res.data.trains ?? [])
+    setUpkeep(res.data.upkeep)
     setRelease(res.data.release?.find((r) => r.projectId === projectId) ?? null)
     setRows((prev) => {
       const mergedBefore = new Set(prev.filter((r) => r.state === 'merged').map((r) => r.id))
@@ -149,6 +158,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
     setRows([])
     setTrains([])
     setRelease(null)
+    setUpkeep(undefined)
     setLoaded(false)
     void load()
   }, [load, refreshKey])
@@ -194,7 +204,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
   }
 
   const undo = async (row: MergeQueueRow) => {
-    const res = await restoreToMergeQueue(row.id)
+    const res = await restoreToMergeQueue(row.id, row.head_sha)
     if (!res.ok) {
       toast.push({ tone: 'error', message: res.error?.message ?? 'Could not put it back in the queue.' })
       return
@@ -290,7 +300,10 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
         <h3 className="text-xs font-semibold text-fg-secondary">Merge queue</h3>
         <p className="text-xs text-fg-muted">{mergeQueueSummary([...active, ...merged])}</p>
       </div>
-      {release && (
+      {release && !canEditProject && (
+        <p className="text-xs text-fg-secondary">Release: {batching ? `Merge batch, ${intervalLabel(release.intervalMinutes)}` : 'Each PR on its own'}</p>
+      )}
+      {release && canEditProject && (
         <div className="flex flex-wrap items-center gap-2">
           <SegmentedControl
             label="Release"
@@ -315,6 +328,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
               </select>
             </label>
           )}
+          {setsRules && (<>
           <SettingMarkChip marks={marks.marks} keys={['decide_for_me']} />
           <Toggle
             label="Decide for me"
@@ -351,7 +365,15 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
             onChange={(ownerMergesOnly) => void saveRelease({ ownerMergesOnly })}
           />
           <SettingMarkChip marks={marks.marks} keys={['owner_merges_only']} />
+          </>)}
         </div>
+      )}
+      {release && !setsRules && (
+        <p className="text-xs text-fg-secondary" data-testid="merge-rules">
+          {([['Decide for me', release.autoDecide], ['Merge without CI', release.mergeWithoutCi], ['Ready worker drafts', release.readyLocalDrafts], ['Only the owner merges', release.ownerMergesOnly]] as const)
+            .map(([label, on]) => `${label}: ${on ? 'on' : 'off'}`)
+            .join(' · ')}
+        </p>
       )}
       {decidePending !== null && (
         <form
@@ -459,6 +481,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
           ))}
         </ul>
       )}
+      <UpkeepAlong offers={upkeep} projectId={projectId} ask={proof.ask} onDone={() => void load()} />
       <ReleaseRollbackList trains={trains} rollbackWorkflow={rollbackWorkflow} />
       {shown.length === 0 && <p className="text-xs text-fg-muted">Nothing in the merge queue.</p>}
       {listed.length > 0 && (
@@ -493,7 +516,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
                     <a href={prLink(g)} target="_blank" rel="noreferrer" className="min-w-0 max-w-full wrap-anywhere text-2xs text-fg-secondary hover:text-fg hover:underline">
                       {i === 0 ? `${g.repo}#${g.pr_number}` : `#${g.pr_number}`}
                     </a>
-                    {many && (
+                    {many && canEditProject && (
                       <Btn kind="destructive" glyph="none" variant="ghost" size="sm" className="!px-1 !text-3xs pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label={`Remove #${g.pr_number} from the queue`} title="Remove from the queue" loading={removing === g.id} onClick={() => setConfirmRemove(g)}>
                         ✕
                       </Btn>
@@ -508,7 +531,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
                 )}{' '}
                 <span className="text-fg-faint">· <RelativeTime value={r.updated_at} /></span>
               </span>
-              {!many && (
+              {!many && canEditProject && (
                 <Btn kind="destructive" variant="ghost" size="sm" className="shrink-0 pointer-coarse:min-h-11" aria-label={`Remove #${r.pr_number} from the queue`} loading={removing === r.id} onClick={() => setConfirmRemove(r)}>
                   Remove
                 </Btn>

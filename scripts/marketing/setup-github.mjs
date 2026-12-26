@@ -2,7 +2,7 @@
 //
 // One-shot retail-readiness pass on the GitHub repo chrome:
 //   - Sets the About description and homepage URL
-//   - Replaces topics with the 22-topic set from docs/marketing/STOREFRONTS.md
+//   - Replaces topics with the 20-topic set from docs/marketing/STOREFRONTS.md
 //   - Opens (or updates) the "Submit Mushi to an awesome-* list" good-first-issue
 //     so contributors have a one-click way to help with the launch
 //
@@ -37,36 +37,35 @@ const REPO = process.env.MARKETING_REPO || 'kensaurus/mushi-mushi'
 // when STOREFRONTS.md changes, update both.
 const ABOUT = {
   description:
-    'The friendly user-friction layer that complements Sentry. LLM-native, auto-fixes via draft PRs.',
-  homepage: 'https://kensaur.us/mushi-mushi/',
+    'Mushi Mushi: the bug button for apps built with AI. A user taps it; you get the cause in plain English and a fix prompt in your editor. npx mushi-mushi',
+  homepage: 'https://kensaur.us/mushi-mushi/?src=github-about',
 }
 
 // GitHub caps repository topics at 20 (`HTTP 422: A repository cannot have
-// more than 20 topics`). The two trimmed from the original storefront
-// shortlist are `shake-to-report` and `pdca` — both are niche internal
-// terms with negligible GitHub-topic search volume; the broader cousins
-// (`feedback-widget`, `observability`) carry the same audience signal.
+// more than 20 topics`). Matches the topics on the repository since
+// 2026-12-25: `user-friction` (2 repositories used it) and `code-quality`
+// made way for `bug-tracker` and `error-tracking`, which people search for.
 const TOPICS = [
-  'sentry',
-  'bug-reporting',
-  'user-feedback',
-  'user-friction',
-  'llm',
-  'llm-ops',
-  'ai-agent',
+  'mcp',
+  'mcp-server',
+  'claude-code',
+  'cursor',
+  'lovable',
+  'vibe-coding',
+  'ai-agents',
   'auto-fix',
-  'observability',
-  'session-replay',
+  'bug-reporting',
+  'bug-tracker',
+  'error-tracking',
   'feedback-widget',
-  'typescript',
+  'user-feedback',
+  'sentry',
+  'supabase',
   'react',
+  'react-native',
   'vue',
   'svelte',
   'angular',
-  'react-native',
-  'supabase',
-  'mcp',
-  'claude-code',
 ]
 
 const GOOD_FIRST_ISSUE = {

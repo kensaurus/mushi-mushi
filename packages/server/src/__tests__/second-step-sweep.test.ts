@@ -12,7 +12,7 @@ import { Hono } from 'hono'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 
-const FUNCTIONS = ['api', 'api-ext', 'api-loop', 'api-more', 'api-repo'] as const
+const FUNCTIONS = ['api', 'api-ext', 'api-loop', 'api-more', 'api-repo', 'api-work'] as const
 type Fn = (typeof FUNCTIONS)[number]
 const USER = 'c1000000-0000-4000-8000-0000000000aa'
 const ID = 'd1000000-0000-4000-8000-0000000000aa'

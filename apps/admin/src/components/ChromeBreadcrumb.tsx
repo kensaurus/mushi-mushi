@@ -1,7 +1,7 @@
 /**
  * FILE: ChromeBreadcrumb.tsx
- * PURPOSE: Breadcrumb trail in the desktop top bar, following the sidebar the
- *          user sees (lib/sidebarTree.ts):
+ * PURPOSE: The page's name in the frame's one bar, with the way back before it, following the sidebar
+ *          the user sees (lib/sidebarTree.ts). The page's own title is for screen readers there:
  *            - a core page is one crumb: "Bugs", "Settings";
  *            - a page listed under a core page is "Parent › Page":
  *              "Apps › Overview", "Checks › Scheduled tests";
@@ -22,6 +22,7 @@ import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { usePageContext } from '../lib/pageContext'
 import { BUILDER_CORE_NAV_PATHS, CORE_NAV_PATHS, MISSING_PAGE_TITLE, NAV_REGISTRY, routeChromeLabel, routeFallbackTitle, routeSection } from '../lib/navRegistry'
+import { PageIcon } from './ui/titleIcons'
 import { NAV_CHILDREN, activeParent, isNavPathActive } from '../lib/sidebarTree'
 
 function registryLabel(path: string): string | null {
@@ -126,8 +127,9 @@ export function ChromeBreadcrumb() {
   return (
     <nav
       aria-label="Breadcrumb"
-      className="hidden xl:flex items-center gap-1.5 min-w-0 max-w-64 text-2xs text-fg-muted shrink"
+      className="flex min-w-0 max-w-64 shrink items-center gap-1.5 text-sm text-fg-secondary"
     >
+      <span className="shrink-0 text-fg-muted [&>svg]:size-4" aria-hidden="true"><PageIcon pathname={pathname} /></span>
       {parent ? (
         <>
           {parent.to ? (
@@ -143,7 +145,7 @@ export function ChromeBreadcrumb() {
           <span aria-hidden className="text-fg-faint">›</span>
         </>
       ) : null}
-      <span className="text-fg-secondary font-medium truncate" aria-current="page" title={current}>
+      <span className="truncate text-base font-semibold tracking-tight text-fg" aria-current="page" title={current}>
         {current}
       </span>
     </nav>

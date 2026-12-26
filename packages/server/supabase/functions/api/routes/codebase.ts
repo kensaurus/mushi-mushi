@@ -5,7 +5,6 @@ import { streamSSE } from 'npm:hono@4/streaming';
 import { toSseEvent, sanitizeSseString, sseHeartbeat } from '../../_shared/sse.ts';
 import { AguiEmitter } from '../../_shared/agui.ts';
 import { getServiceClient } from '../../_shared/db.ts';
-import { log } from '../../_shared/logger.ts';
 import { reportError } from '../../_shared/sentry.ts';
 import { apiKeyAuth, jwtAuth, adminOrApiKey, requireApiKeyScope } from '../../_shared/auth.ts';
 import { limitBody } from '../../_shared/body-limit.ts';
@@ -33,7 +32,6 @@ import { executeNaturalLanguageQuery } from '../../_shared/nl-query.ts';
 import { getPlan, listPlans } from '../../_shared/plans.ts';
 import { ANTHROPIC_SONNET } from '../../_shared/models.ts';
 import { dbError, ownedProjectIds, callerProjectIds } from '../shared.ts';
-import { pgSafeSlice, pgSafeText } from '../../_shared/pg-text.ts';
 import {
   canManageProjectSdkConfig,
   coerceSdkConfigUpdate,
@@ -95,55 +93,14 @@ export function registerCodebaseRoutes(app: Hono<{ Variables: Variables }>): voi
       );
     }
 
-    const { chunk, shouldIndex, sha256Hex } = await import('../../_shared/code-indexer.ts');
-    const { createEmbedding } = await import('../../_shared/embeddings.ts');
-    const { upsertCodebaseChunks } = await import('../../_shared/codebase-chunk-upsert.ts');
-    const { extractImportSpecifiers } = await import('../../_shared/import-resolve.ts');
-    const { noteUploadedFile } = await import('../../_shared/codebase-index-run.ts');
-
+    const { shouldIndex } = await import('../../_shared/code-indexer.ts');
     if (!shouldIndex(normalizedPath)) {
       return c.json({ ok: true, chunks: 0, skipped: 'unsupported_extension' });
     }
-
-    const db = getServiceClient();
-    const safeSource = pgSafeText(body.source);
-    const chunks = chunk(normalizedPath, safeSource);
-    const imports = extractImportSpecifiers(safeSource);
-    let inserted = 0;
-    for (const ch of chunks) {
-      try {
-        const text = `${body.filePath}::${ch.symbolName ?? 'whole'}\n${ch.body}`;
-        const embedding = await createEmbedding(text, { projectId, functionName: 'codebase-index' });
-        const contentHash = await sha256Hex(ch.body);
-        // Through upsert_codebase_chunks like the GitHub indexer: it stores
-        // only the 768-d search vector (embedding_768), never the legacy
-        // 1536-d `embedding` column (2026-11-11 cost audit).
-        const { error } = await upsertCodebaseChunks(db, [
-          {
-            project_id: projectId,
-            file_path: body.filePath,
-            symbol_name: ch.symbolName,
-            signature: ch.signature,
-            line_start: ch.lineStart,
-            line_end: ch.lineEnd,
-            language: ch.language,
-            content_hash: contentHash,
-            content_preview: pgSafeSlice(ch.body, 600),
-            imports,
-            embedding,
-            embedding_model: 'text-embedding-3-small',
-            last_modified: new Date().toISOString(),
-            tombstoned_at: null,
-          },
-        ]);
-        if (error) throw new Error(error.message);
-        inserted++;
-      } catch (err) {
-        // best-effort per chunk; continue
-        log.warn('chunk upload failed', { err: String(err) });
-      }
-    }
-    if (inserted > 0) await noteUploadedFile(db, projectId, body.filePath);
-    return c.json({ ok: true, chunks: inserted });
+    const { storeUpload } = await import('../../_shared/codebase-upload.ts');
+    const stored = await storeUpload(getServiceClient(), {
+      projectId, path: normalizedPath, source: body.source, functionName: 'codebase-index',
+    });
+    return c.json({ ok: true, ...stored });
   });
 }

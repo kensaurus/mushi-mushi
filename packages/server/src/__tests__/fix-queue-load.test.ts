@@ -290,20 +290,45 @@ describe('loadFixQueues and GET /v1/admin/needs-you/counts', () => {
     expect([p.counts.needs_you, q.counts.needs_you]).toEqual([1, 2])
   })
 
+  it('the list says when a read inside the loader failed, though the loader goes on without its rows', async () => {
+    const { Hono } = await import('hono')
+    const { registerNeedsYouCountsRoutes } = await import('../../supabase/functions/api/routes/needs-you-counts.ts')
+    const app = new Hono()
+    registerNeedsYouCountsRoutes(app as never)
+    routeState.ids = [P, Q]
+    const list = async () => (await (await app.request('/v1/admin/needs-you')).json()) as { ok: boolean; data: { needs_you: Array<{ project_id: string }>; look_only: Array<{ project_id: string }>; incomplete: boolean } }
+    // P is this person's own; in Q they can only read.
+    const t = twoApps()
+    routeState.db = fakeDb({ ...t, projects: t.projects.map((p) => (p.id === P ? { ...p, owner_id: 'u1' } : p)) })
+    const whole = await list()
+    expect(whole.data.incomplete).toBe(false)
+    expect(whole.data.needs_you.map((r) => r.project_id)).toEqual([P])
+    expect(whole.data.look_only.map((r) => r.project_id)).toEqual([Q, Q])
+    const good = fakeDb(twoApps()) as { from: (t: string) => unknown }
+    const broken = (): unknown => new Proxy({}, { get: (_, k) => (k === 'then' ? (ok: (v: unknown) => unknown) => Promise.resolve({ data: null, error: { message: 'timeout' } }).then(ok) : broken) })
+    routeState.db = { from: (t: string) => (t === 'reports' ? broken() : good.from(t)) } as never
+    const cut = await list()
+    expect(cut.ok).toBe(true)
+    expect(cut.data.incomplete).toBe(true)
+  })
+
   it('the route returns every accessible app with its count', async () => {
     const { Hono } = await import('hono')
     const { registerNeedsYouCountsRoutes } = await import('../../supabase/functions/api/routes/needs-you-counts.ts')
     const app = new Hono()
     registerNeedsYouCountsRoutes(app as never)
-    routeState.db = fakeDb(twoApps())
+    // P is this person's own; in Q they can only read.
+    const t = twoApps()
+    routeState.db = fakeDb({ ...t, projects: t.projects.map((p) => (p.id === P ? { ...p, owner_id: 'u1' } : p)) })
     routeState.ids = [P, Q]
     const res = await app.request('/v1/admin/needs-you/counts')
-    const body = (await res.json()) as { data: { counts: Record<string, number> } }
+    const body = (await res.json()) as { data: { counts: Record<string, number>; read_only: string[] } }
     expect(res.status).toBe(200)
     // NOW is fixed in the loader tests; the route uses the real clock, so compare with the loader at that clock.
     const p = await loadFixQueue(fakeDb(twoApps()), P, { countsOnly: true })
     const q = await loadFixQueue(fakeDb(twoApps()), Q, { countsOnly: true })
     expect(body.data.counts).toEqual({ [P]: p.counts.needs_you, [Q]: q.counts.needs_you })
+    expect(body.data.read_only).toEqual([Q])
   })
 })
 

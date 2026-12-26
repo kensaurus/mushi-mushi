@@ -130,7 +130,7 @@ const ESTABLISHED: Fixture = {
 /** Ratchet: the established app's count after ADR 0069 (lower it when it drops). */
 const ESTABLISHED_CONTROLS = 11
 
-const state = vi.hoisted(() => ({ fx: null as unknown as Fixture, loading: new Set<string>() }))
+const state = vi.hoisted(() => ({ fx: null as unknown as Fixture, loading: new Set<string>(), failed: new Set<string>() }))
 const pageData = (data: unknown) => ({ data, loading: false, error: null, errorMessage: null, isValidating: false, lastFetchedAt: null, reload: vi.fn() })
 
 function dataFor(path: string): unknown {
@@ -146,7 +146,7 @@ function dataFor(path: string): unknown {
 }
 
 vi.mock('../lib/usePageData', () => ({
-  usePageData: (path: string | null) => (path && state.loading.has(path) ? { ...pageData(null), loading: true } : pageData(path ? dataFor(path) : null)),
+  usePageData: (path: string | null) => (path && state.failed.has(path) ? { ...pageData(null), error: 'no answer' } : path && state.loading.has(path) ? { ...pageData(null), loading: true } : pageData(path ? dataFor(path) : null)),
 }))
 vi.mock('../lib/supabase', () => ({
   apiFetch: vi.fn(async (path: string) => ({ ok: true, data: dataFor(path) })),
@@ -234,6 +234,7 @@ describe('Connect control budget (ADR 0069)', () => {
     Element.prototype.scrollIntoView ??= function scrollIntoView() {}
     try { localStorage.clear() } catch { /* no storage */ }
     state.loading.clear()
+    state.failed.clear()
   })
 
   afterEach(() => {
@@ -296,6 +297,22 @@ describe('Connect control budget (ADR 0069)', () => {
     root = createRoot(container)
     await mountConnect(ESTABLISHED)
     expect(step('sdk').textContent).toContain('App checked in 1 hour ago')
+  })
+
+  it('a step whose state could not be read is not shown as missing, and can be read again', async () => {
+    state.failed.add('/v1/admin/mcp/stats')
+    await mountConnect(ESTABLISHED)
+    expect(step('editor').textContent).toContain('Could not be read')
+    expect(step('editor').textContent).not.toMatch(/Start|Lets your editor read each bug/)
+    expect(container.querySelector('[data-testid="numbers-unread"]')?.textContent).toContain('Retry')
+    expect(step('sdk').textContent).toContain('App checked in 1 hour ago')
+  })
+
+  it('apps that could not be read do not send an app that is connected back to its first step', async () => {
+    state.failed.add('/v1/admin/projects')
+    await mountConnect(ESTABLISHED)
+    expect(step('sdk').textContent).toContain('Could not be read')
+    expect(step('sdk').textContent).not.toMatch(/Start|Lets users report bugs/)
   })
 
   it('keeps every step reachable on a brand-new app', async () => {

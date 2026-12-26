@@ -116,7 +116,7 @@ describe('the steps and the mark never say two things', () => {
 
   it('a state the steps already say has no mark', () => {
     at('diagnosed', 'Diagnosed', 'classified')
-    expect([steps(), mark()]).toEqual(['Status: Classified, step 2 of 5', null])
+    expect([steps(), mark()]).toEqual(['Status: Sorted, step 2 of 5', null])
     at('drafting', 'Drafting', 'classified')
     expect([steps(), mark()]).toEqual(['Status: Fixing, step 3 of 5', null])
   })
@@ -128,11 +128,11 @@ describe('the steps and the mark never say two things', () => {
     expect([steps(), mark()]).toEqual(['Status: Live, step 4 of 5', 'Live'])
   })
 
-  it('a failed fix, a sorted report, a reopened bug and a closed one keep their mark', () => {
+  it('a failed fix, a reopened bug and a closed one keep their mark; a report that was only sorted is said by the step and the line', () => {
     at('fix_failed', 'Fix failed', 'fixing')
     expect(mark()).toBe('Fix failed')
     at('diagnosed', 'Sorted', 'classified')
-    expect(mark()).toBe('Sorted')
+    expect([steps(), mark(), byTestId('bug-state-line')!.textContent]).toEqual(['Status: Sorted, step 2 of 5', null, 'A line.'])
     at('diagnosed', 'Reopened', 'reopened', { reopened: { pr_number: 7, shipped_at: null, reopened_at: null, line: 'It came back.' } })
     expect(mark()).toBe('Reopened')
     at('closed', 'Closed', 'dismissed')

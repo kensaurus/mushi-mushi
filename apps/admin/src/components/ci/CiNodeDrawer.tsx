@@ -12,7 +12,7 @@ import type { ComponentProps, ReactNode } from 'react'
 import { StageDrawer } from '../flow-primitives/StageDrawer'
 import { IconExternalLink } from '../icons'
 import { Btn, RelativeTime } from '../ui'
-import { useCiDebug } from './CiJobDebug'
+import { useCiDebug, useCiMayChange } from './CiJobDebug'
 import type { CiJob, CiOverview } from '../../lib/ciTypes'
 import { ciActivity, formatPercent, formatSeconds, runnerFamily, runnerKey } from '../../lib/ciView'
 import { GITHUB_HOST_ID, GITHUB_RUNNER_ID, GITHUB_RUNNERS_NAME, UNKNOWN_HOST_ID } from './ciMapContext'
@@ -268,7 +268,7 @@ function hostContent(o: CiOverview, key: string, onSelect: Select) {
   }
 }
 
-function content(o: CiOverview, nodeId: string, onSelect: Select, onDebug?: (jobId: string) => void): { title: string; subtitle: string; body: ReactNode } | null {
+function content(o: CiOverview, nodeId: string, onSelect: Select, mayChange: (projectId: string) => boolean, onDebug?: (jobId: string) => void): { title: string; subtitle: string; body: ReactNode } | null {
   const [kind, ...rest] = nodeId.split(':')
   const key = rest.join(':')
 
@@ -385,7 +385,7 @@ function content(o: CiOverview, nodeId: string, onSelect: Select, onDebug?: (job
           </DrawerSection>
           {onDebug && (j.status !== 'completed' || ['code_failure', 'runner_lost', 'queue_expired', 'cancelled'].includes(j.ciKind)) && (
             <Btn kind="open" size="sm" variant="primary" className="mt-3" onClick={() => onDebug(j.id)} data-testid="ci-node-debug">
-              {j.status === 'completed' ? 'Why it failed: log and cause' : 'Inspect: live steps and Cancel'}
+              {j.status === 'completed' ? 'Why it failed: log and cause' : `Inspect: live steps${mayChange(j.projectId) ? ' and Cancel' : ''}`}
             </Btn>
           )}
           {j.infraDetail && <p className="mt-3 text-xs text-fg-secondary">{j.infraDetail}</p>}
@@ -405,6 +405,7 @@ function content(o: CiOverview, nodeId: string, onSelect: Select, onDebug?: (job
 
 export function CiNodeDrawer({ overview, nodeId, onClose, onSelect }: Props) {
   const debug = useCiDebug()
+  const mayChange = useCiMayChange()
   // The debug drawer replaces this one: two drawers open at once fight over focus.
   const onDebug = debug
     ? (jobId: string) => {
@@ -412,7 +413,7 @@ export function CiNodeDrawer({ overview, nodeId, onClose, onSelect }: Props) {
         debug.open(jobId)
       }
     : undefined
-  const c = nodeId ? content(overview, nodeId, onSelect, onDebug) : null
+  const c = nodeId ? content(overview, nodeId, onSelect, mayChange, onDebug) : null
   return (
     <StageDrawer open={c != null} onClose={onClose} title={c?.title ?? ''} subtitle={c?.subtitle}>
       {c?.body}

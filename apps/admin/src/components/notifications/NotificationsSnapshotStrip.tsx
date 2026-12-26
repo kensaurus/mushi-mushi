@@ -19,10 +19,14 @@ interface Props {
   isValidating?: boolean
   statLabels?: Record<string, string>
   onTab?: (tab: NotificationTabId) => void
+  /** The open tab: a button to the tab that is open does nothing. */
+  activeTab?: NotificationTabId
+  /** Only an owner or admin turns updates on. */
+  mayChange: boolean
 }
 
-export function NotificationsSnapshotStrip({ stats, fetchedAt, isValidating, statLabels, onTab }: Props) {
-  const action = notificationsStatusAction(stats)
+export function NotificationsSnapshotStrip({ stats, fetchedAt, isValidating, statLabels, onTab, activeTab, mayChange }: Props) {
+  const action = notificationsStatusAction(stats, mayChange)
   const sentence = notificationsStatusSentence(stats, stats.lastNotificationAt ? formatRelative(stats.lastNotificationAt) : null)
   // Zero-only strips hide until there is data (owner's sieve rule, ADR 0081 amended 2026-12-06):
   // the page's empty state comes first.
@@ -34,7 +38,7 @@ export function NotificationsSnapshotStrip({ stats, fetchedAt, isValidating, sta
       sentence={sentence}
       freshness={{ at: fetchedAt, isValidating }}
       action={
-        action && onTab ? (
+        action && onTab && action.tab !== activeTab ? (
           <Btn kind="open" size="sm" variant={action.primary ? 'primary' : 'ghost'} onClick={() => onTab(action.tab)} data-testid="notifications-status-action">
             {action.label}
           </Btn>

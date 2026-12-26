@@ -16,6 +16,8 @@
 
 import { Fragment, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
+import { useEntitlements } from '../../lib/useEntitlements'
 import type { McpClientDef } from '@mushi-mushi/mcp/clients'
 import {
   ConnectLanePicker,
@@ -181,6 +183,7 @@ export function ConnectStudio({ projectId, projectName, connectedEditor }: Conne
     selectClient,
   } = useConnectSelection({ storageKey: ADMIN_STORAGE_KEY })
 
+  const mayMakeKeys = mayManageActiveOrg(useEntitlements().projectRole)
   const effectiveProjectId = projectId ?? undefined
   const effectiveProjectName = projectName ?? 'My Project'
   // The picked editor always shows, even when it is not one of the three.
@@ -215,6 +218,7 @@ export function ConnectStudio({ projectId, projectName, connectedEditor }: Conne
             variant="primary"
             size="md"
             accessChoice
+            mayMakeKey={mayMakeKeys}
           />
         ) : (
           <div className="border-l-2 border-rule pl-3 text-xs text-fg-muted">

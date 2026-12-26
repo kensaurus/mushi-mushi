@@ -7,6 +7,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { creditBought, periodOf, type AttemptRow, type CreditBought, type DecisionRow, type KeyRow, type ReviewRow } from './credit-bought.ts'
+import { isBugFix } from './upkeep-link.ts'
 
 type Db = Pick<SupabaseClient, 'from'>
 const CHUNK = 100
@@ -63,7 +64,7 @@ export async function loadCreditBought(db: Db, keys: readonly KeyRow[], projectI
     if (decisions.length >= MAX_DECISIONS) throw new Error('credit bought: too many routed runs to count in one period')
   }
 
-  const attemptCols = 'id, report_id, pr_url, pr_state, merged_at, shipped_at, merged_via_pr_number, created_at'
+  const attemptCols = 'id, agent, report_id, pr_url, pr_state, merged_at, shipped_at, merged_via_pr_number, created_at'
   const routedIds = decisions.map((d) => d.fix_attempt_id).filter((id): id is string => !!id)
   const routed = await inChunks<AttemptRow>(routedIds, (part) => db.from('fix_attempts').select(attemptCols).in('id', part), 'fixes')
   // The period's other attempts, for the "not routed" group.
@@ -72,8 +73,8 @@ export async function loadCreditBought(db: Db, keys: readonly KeyRow[], projectI
     for (let from = 0; ; from += PAGE) {
       const { data, error } = await db.from('fix_attempts').select(attemptCols).in('project_id', part).gte('created_at', since).order('id').range(from, from + PAGE - 1)
       if (error) fail('fixes of the period', error)
-      const page = (data ?? []) as AttemptRow[]
-      loose.push(...page)
+      const page = (data ?? []) as Array<AttemptRow & { agent?: string | null }>
+      loose.push(...page.filter(isBugFix))
       if (page.length < PAGE) break
     }
   }

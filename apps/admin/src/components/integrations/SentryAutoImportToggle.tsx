@@ -12,13 +12,16 @@ import { useState } from 'react'
 import { apiFetchMutate } from '../../lib/supabase'
 import { ErrorAlert, Toggle } from '../ui'
 import { formatRelative } from '../ui/metrics'
+import { Readout } from '../settings/SettingsRow'
 
 interface Props {
   enabled: boolean
   lastRunAt: string | null
+  /** False for a member or viewer: they read On or Off, an owner or admin changes it. */
+  canManage?: boolean
 }
 
-export function SentryAutoImportToggle({ enabled, lastRunAt }: Props) {
+export function SentryAutoImportToggle({ enabled, lastRunAt, canManage = true }: Props) {
   const [on, setOn] = useState(enabled)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -40,19 +43,25 @@ export function SentryAutoImportToggle({ enabled, lastRunAt }: Props) {
 
   return (
     <div className="border-t border-rule-subtle mt-3 pt-3 space-y-1">
-      <Toggle
-        label="Import new Sentry issues automatically"
-        checked={on}
-        onChange={(next) => void save(next)}
-        disabled={saving}
-        helpId="integrations.sentry.auto_import"
-      />
+      {canManage ? (
+        <Toggle
+          label="Import new Sentry issues automatically"
+          checked={on}
+          onChange={(next) => void save(next)}
+          disabled={saving}
+          helpId="integrations.sentry.auto_import"
+        />
+      ) : (
+        <Readout items={[['Import new Sentry issues automatically', on ? 'On' : 'Off']]} />
+      )}
       <p className="text-xs text-fg-faint leading-snug">
         {on
           ? `Every 15 minutes, new unresolved issues become reports, and a fixed report reopens if its issue fires again. No Sentry webhook needed.${
               lastRunAt ? ` Last checked ${formatRelative(lastRunAt)}.` : ' The first check runs within 15 minutes.'
             }`
-          : 'Off: new issues arrive only through a Sentry alert webhook or the import below. Turn on to check every 15 minutes, no webhook needed. Each new issue is diagnosed like any report.'}
+          : !canManage
+            ? 'New issues arrive only through a Sentry alert webhook or an import someone starts. Each one is diagnosed like any report.'
+            : 'Off: new issues arrive only through a Sentry alert webhook or the import below. Turn on to check every 15 minutes, no webhook needed. Each new issue is diagnosed like any report.'}
       </p>
       {error && <ErrorAlert title="Not saved" message={error} />}
     </div>

@@ -39,6 +39,8 @@ interface Props {
   f: SecFindingView
   /** It left the list while it was being read. */
   gone: boolean
+  /** False for a viewer: the finding is there to read, without its buttons. */
+  mayChange: boolean
   /** Its Fix it is the page's one main button. */
   primary: boolean
   busy: boolean
@@ -49,7 +51,7 @@ interface Props {
   sharedDb?: { apps: string[]; elsewhere: number } | null
 }
 
-export function FindingPane({ f, gone, primary, busy, onFix, onChooseFix, onRetest, onDecide, sharedDb = null }: Props) {
+export function FindingPane({ f, gone, mayChange, primary, busy, onFix, onChooseFix, onRetest, onDecide, sharedDb = null }: Props) {
   // A database other apps share. A scan that sorted the objects by owner (f.drift) offers only this app's
   // own for removal and lists the unclaimed ones read-only; an older report stays read-only as a whole.
   const attributed = f.ruleId === 'live_only' && f.drift != null
@@ -106,18 +108,22 @@ export function FindingPane({ f, gone, primary, busy, onFix, onChooseFix, onRete
             Fix it writes them into a migration as they are, so your repo matches. Set any that should not exist to Remove.
           </HelpNote>
           <Details className="mt-1" summary={`Review the ${objectsWord(objects.length)}${remove.size ? ` (${remove.size} to remove)` : ''}`}>
-            <DriftObjectsTable
-              objects={objects}
-              saved={saved}
-              remove={remove}
-              busy={busy}
-              onToggle={(target, on) => setRemove((cur) => {
-                const next = new Set(cur)
-                if (on) next.add(target)
-                else next.delete(target)
-                return next
-              })}
-            />
+            {mayChange ? (
+              <DriftObjectsTable
+                objects={objects}
+                saved={saved}
+                remove={remove}
+                busy={busy}
+                onToggle={(target, on) => setRemove((cur) => {
+                  const next = new Set(cur)
+                  if (on) next.add(target)
+                  else next.delete(target)
+                  return next
+                })}
+              />
+            ) : (
+              <DriftList objects={objects} />
+            )}
           </Details>
         </div>
       )}
@@ -139,17 +145,17 @@ export function FindingPane({ f, gone, primary, busy, onFix, onChooseFix, onRete
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        {action && (
+        {mayChange && action && (
           <Btn kind={action === 'fix' ? 'fix' : 'run'} size="sm" variant={action === 'fix' && primary ? 'primary' : 'ghost'} onClick={act} disabled={busy} aria-busy={busy || undefined} data-testid="security-fix">
             {action === 'fix' ? 'Fix it' : 'Re-test'}
           </Btn>
         )}
-        {f.state === 'later' && (
+        {mayChange && f.state === 'later' && (
           <Btn kind="save" glyph="undo" size="sm" variant="ghost" disabled={busy} onClick={() => onDecide('reopen', null, null)}>
             Bring back now
           </Btn>
         )}
-        {canDecide(f) && <DecideOne busy={busy} onDecide={onDecide} />}
+        {mayChange && canDecide(f) && <DecideOne busy={busy} onDecide={onDecide} />}
         <Btn kind="open" size="sm" variant="ghost" to={`/reports/${f.reportId}`}>Open the bug report</Btn>
       </div>
       {/* The objects the advisor named, so nobody accepts a lint without seeing what it is about (F13). */}

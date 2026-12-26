@@ -18,11 +18,10 @@ interface Props extends BugActionsProps {
   inHand: DisplayRow | null
   activeProjectId: string | null
   showApp: boolean
-  onSeen: (reportId: string) => void
 }
 
-export function BugSidePanel({ loading, previewId, inHand, activeProjectId, showApp, onSeen, ...actions }: Props) {
-  const preview = useReportPreview(previewId, onSeen)
+export function BugSidePanel({ loading, previewId, inHand, activeProjectId, showApp, ...actions }: Props) {
+  const preview = useReportPreview(previewId)
   const bug = inHand?.row ?? (preview.report as ReportRow | null)
   const group = inHand?.groupKey && !inHand.isVariantOf ? { key: inHand.groupKey, count: inHand.variantCount ?? 1, apps: inHand.appCount ?? 1, expanded: Boolean(inHand.expanded) } : null
   return (

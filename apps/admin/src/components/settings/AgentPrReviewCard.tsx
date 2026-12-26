@@ -12,14 +12,16 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { ErrorAlert, Toggle } from '../ui'
 import { ConfigHelp } from '../ConfigHelp'
 import { Details } from '../ui/Details'
-import { SettingsList, SettingsRow } from './SettingsRow'
+import { Readout, SettingsList, SettingsRow, SettingValue } from './SettingsRow'
 import { ClaudeModelSelect } from './ClaudeModelSelect'
-import { modelLabel } from '../../lib/claudeModels'
+import { effectiveModelId, modelLabel } from '../../lib/claudeModels'
 
 interface AgentPrReviewSettings {
   agent_pr_review_enabled?: boolean
@@ -28,6 +30,8 @@ interface AgentPrReviewSettings {
 
 export function AgentPrReviewCard({ projectId }: { projectId: string | null }) {
   const toast = useToast()
+  // The server takes this from an owner or admin; anyone else reads what is saved.
+  const maySettle = mayManageActiveOrg(useEntitlements().projectRole)
   const [enabled, setEnabled] = useState<boolean | null>(null)
   // False when the server has no such column yet (migration not applied).
   const [available, setAvailable] = useState(true)
@@ -101,15 +105,20 @@ export function AgentPrReviewCard({ projectId }: { projectId: string | null }) {
           </Details>
         }
         action={
-          <Toggle
-            ariaLabel="Review cloud agent pull requests"
-            checked={enabled === true}
-            disabled={enabled === null || saving || !available}
-            onChange={(next) => void change(next)}
-          />
+          maySettle ? (
+            <Toggle
+              ariaLabel="Review cloud agent pull requests"
+              checked={enabled === true}
+              disabled={enabled === null || saving || !available}
+              onChange={(next) => void change(next)}
+            />
+          ) : enabled !== null && available ? (
+            <SettingValue>{enabled ? 'On' : 'Off'}</SettingValue>
+          ) : null
         }
       >
-        {available && enabled !== null ? (
+        {available && enabled !== null && !maySettle ? <Readout items={[['Review model', modelLabel(effectiveModelId(model, 'pr_review'))]]} /> : null}
+        {available && enabled !== null && maySettle ? (
           <ClaudeModelSelect role="pr_review" label="Review model" value={model} onChange={(id) => void changeModel(id)} />
         ) : null}
         {!available && enabled !== null ? (

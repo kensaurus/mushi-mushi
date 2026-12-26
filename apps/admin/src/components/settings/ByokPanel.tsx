@@ -23,6 +23,7 @@ import { ConfigHelp } from '../ConfigHelp';
 import { PanelSkeleton } from '../skeletons/PanelSkeleton';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { isByokLocked, useEntitlements } from '../../lib/useEntitlements';
+import { mayManageActiveOrg } from '../../lib/orgPermissions';
 import { UpgradePrompt } from '../billing/UpgradePrompt';
 import { LINK_ACCENT } from '../../lib/chipTone';
 import { prepareByokSecret } from '../../lib/byokKeyRules';
@@ -295,14 +296,16 @@ function focusCaps(keyId: string) {
 }
 
 // A cell with nothing to say ("—") takes no room on a phone.
-const CELL = 'px-4 py-2 align-middle max-sm:block max-sm:min-w-0 max-sm:p-0! max-sm:has-[[data-nothing]]:hidden';
-const HEAD = 'px-4 py-1.5 text-2xs font-semibold text-fg-secondary';
-// On a phone: the name, then its state, use and last use on one line that wraps; the ⋯ or the button at the right.
-const ROW = 'border-t border-rule-subtle max-sm:relative max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-4 max-sm:gap-y-1 max-sm:px-4 max-sm:py-3';
+const CELL = 'px-4 py-2 first:pl-0 last:pr-0 align-middle max-lg:block max-lg:min-w-0 max-lg:p-0! max-lg:has-[[data-nothing]]:hidden';
+const HEAD = 'px-4 py-1.5 first:pl-0 last:pr-0 text-2xs font-semibold text-fg-secondary';
+// Below 1024 px (a phone, or a tablet beside the menu): the name, then its state, use and last use on one line that wraps; the ⋯ or the button at the right.
+const ROW = 'border-t border-rule-subtle max-lg:relative max-lg:flex max-lg:flex-wrap max-lg:items-center max-lg:gap-x-4 max-lg:gap-y-1 max-lg:py-3 phone:px-4';
 
 export function ByokPanel() {
   const entitlements = useEntitlements();
   const byokLocked = isByokLocked(entitlements);
+  // A viewer reads which keys are saved and how they do; adding, testing and changing them is not offered.
+  const mayEdit = entitlements.canEditProject;
   // The saved "Run AI on" choice, so each key card says what it does under it.
   const [aiProvider, setAiProvider] = useState<AiProvider | null>(null);
   const pool = useByokPool(!byokLocked);
@@ -666,6 +669,7 @@ export function ByokPanel() {
   // An organization key changes every app in it: owners and admins manage
   // it. A universal key changes every app of its owner: only they do.
   const readOnlyKey = (k: ManagedKey): boolean => {
+    if (!mayEdit) return true;
     if (isLegacyKey(k)) return false;
     return (k.scope === 'organization' && !sharing?.canManage) || (k.scope === 'universal' && !k.ownedByMe);
   };
@@ -704,8 +708,8 @@ export function ByokPanel() {
   /** A row under a key or a service: what a menu item opened, the add form, or a result. */
   function underRow(id: string, body: ReactNode) {
     return (
-      <tr key={id} className="max-sm:block" data-testid="byok-under-row">
-        <td colSpan={5} className="px-4 pt-1 pb-4 max-sm:block">
+      <tr key={id} className="max-lg:block" data-testid="byok-under-row">
+        <td colSpan={5} className="pt-1 pb-4 max-lg:block phone:px-4">
           <div className="space-y-3">{body}</div>
         </td>
       </tr>
@@ -714,6 +718,7 @@ export function ByokPanel() {
 
   /** Why someone may not change this key, and what they can do. */
   function readOnlyWhy(k: PoolKey): string {
+    if (!mayEdit && (k.scope ?? 'project') === 'project') return 'Everyone on your team except viewers.';
     if (k.scope !== 'universal') return 'Shared by your organization. An owner or admin can change or remove it.';
     return k.movableByMe
       ? 'You added this key on a test account. Move it to this workspace to manage it here.'
@@ -724,7 +729,7 @@ export function ByokPanel() {
     const poolKey = isLegacyKey(k) ? null : k;
     const readOnly = readOnlyKey(k);
     if (kind === 'spend' && poolKey) {
-      return <SpendDownSection canManageShared={Boolean(sharing?.canManage)} status={spendDown} keyId={poolKey.id} />;
+      return <SpendDownSection canManageShared={Boolean(sharing?.canManage)} canManageApp={mayManageActiveOrg(entitlements.projectRole)} status={spendDown} keyId={poolKey.id} />;
     }
     if (kind === 'meter' && poolKey) {
       return <MeterReasonForm saving={meterSaving === poolKey.id} onSave={(patch) => void saveUsage(poolKey, patch)} onCancel={() => setPanel(null)} />;
@@ -806,7 +811,7 @@ export function ByokPanel() {
   /** The one button a row shows beside its ⋯: what its state asks for, unless the alert above already offers it. */
   function rowButton(k: ManagedKey, view: KeyStatusView): ReactNode {
     const name = keyName(k);
-    if (alert?.keyId === k.id) return null;
+    if (alert?.keyId === k.id || !mayEdit) return null;
     if (view.action === 'replace' || view.action === 'add_backup') {
       return (
         <Btn kind="save" glyph="key" size="sm" variant="ghost" type="button" onClick={() => showAddForm(k.provider_slug)}>
@@ -857,7 +862,7 @@ export function ByokPanel() {
     const items: MoreAction[] = [];
     if (!readOnly) items.push({ key: 'test', label: 'Test', title: 'Check this key with the provider now', busy: testPending === k.id, onSelect: () => void testKey(k) });
     items.push({ key: 'details', label: 'Details', onSelect: () => openPanel(k.id, 'details') });
-    items.push({ key: 'add', label: 'Add another key', onSelect: () => showAddForm(k.provider_slug) });
+    if (mayEdit) items.push({ key: 'add', label: 'Add another key', onSelect: () => showAddForm(k.provider_slug) });
     if (scopes.length > 1) items.push({ key: 'scope', label: 'Where it is used…', testId: 'byok-scope', onSelect: () => openPanel(k.id, 'scope') });
     // "Move to this workspace" (owner, 2026-12-01): a user-level key becomes this organization's.
     if (poolKey && keyScope === 'universal' && poolKey.movableByMe && sharing?.canManage) {
@@ -909,9 +914,9 @@ export function ByokPanel() {
     return (
       <Fragment key={k.id}>
         <tr className={ROW} data-testid="byok-key-row" data-key-id={k.id}>
-          <th scope="row" className={`${CELL} text-left font-medium text-fg max-sm:basis-full max-sm:pr-12`}>
+          <th scope="row" className={`${CELL} text-left font-medium text-fg max-lg:basis-full max-lg:pr-12`}>
             <ServiceCell provider={k.provider_slug}>
-              <span className="block truncate max-sm:whitespace-normal" title={keyName(k)}>{keyName(k)}</span>
+              <span className="block truncate max-lg:whitespace-normal" title={keyName(k)}>{keyName(k)}</span>
               <span className="block text-2xs font-normal text-fg-faint" title={poolKey ? scopeChipLabel(poolKey, sharing) : undefined}>
                 {poolKey ? scopeChipLabel(poolKey, null) : 'legacy credential'}
                 {/* A name tells two keys apart; without one, or with the same name twice, the key's own ends do. */}
@@ -935,14 +940,14 @@ export function ByokPanel() {
             />
           </td>
           <td className={`${CELL} text-fg-secondary`}>
-            <span className="sm:hidden">Last used: </span>
+            <span className="lg:hidden">Last used: </span>
             {used ? used.replace(/^./, (c) => c.toUpperCase()) : 'Not yet'}
-            {used && usedHere(k.provider_slug) === false ? <span className="block text-2xs text-fg-faint max-sm:inline"> by another app</span> : null}
+            {used && usedHere(k.provider_slug) === false ? <span className="block text-2xs text-fg-faint max-lg:inline"> by another app</span> : null}
           </td>
-          <td className={`${CELL} max-sm:ml-auto`}>
+          <td className={`${CELL} max-lg:ml-auto`}>
             <div className="flex items-center justify-end gap-1">
               {rowButton(k, view)}
-              <span className="max-sm:absolute max-sm:top-2 max-sm:right-3">{rowMenu(k)}</span>
+              <span className="max-lg:absolute max-lg:top-2 max-lg:right-3">{rowMenu(k)}</span>
             </div>
           </td>
         </tr>
@@ -957,7 +962,7 @@ export function ByokPanel() {
     const isOpen = addProvider === provider && addAt === 'row';
     return (
       <tr className={ROW} data-testid="byok-empty-row">
-        <th scope="row" className={`${CELL} text-left font-medium text-fg max-sm:basis-full`}>
+        <th scope="row" className={`${CELL} text-left font-medium text-fg max-lg:basis-full`}>
           <ServiceCell provider={provider}>
             <span className="flex items-center gap-1">
               {providerShortName(provider)}
@@ -978,19 +983,21 @@ export function ByokPanel() {
         <td className={CELL}>
           <UsedCell keyRow={null} counted={SPEND_PROVIDERS.has(provider)} spend={spend30d} provider={provider} first sayMissingBalance={false} now={now} />
         </td>
-        <td className={`${CELL} text-fg-faint max-sm:hidden`}>—</td>
-        <td className={`${CELL} max-sm:ml-auto`}>
+        <td className={`${CELL} text-fg-faint max-lg:hidden`}>—</td>
+        <td className={`${CELL} max-lg:ml-auto`}>
           <div className="flex justify-end">
-            <Btn kind={isOpen ? 'quiet' : 'save'} glyph={isOpen ? undefined : 'key'}
-              size="sm"
-              variant="ghost"
-              type="button"
-              aria-expanded={isOpen}
-              aria-label={isOpen ? `Cancel adding a key for ${meta.name}` : `Add key for ${meta.name}`}
-              onClick={() => openAddForm(provider)}
-            >
-              <span className="whitespace-nowrap">{isOpen ? 'Cancel' : 'Add key'}</span>
-            </Btn>
+            {mayEdit ? (
+              <Btn kind={isOpen ? 'quiet' : 'save'} glyph={isOpen ? undefined : 'key'}
+                size="sm"
+                variant="ghost"
+                type="button"
+                aria-expanded={isOpen}
+                aria-label={isOpen ? `Cancel adding a key for ${meta.name}` : `Add key for ${meta.name}`}
+                onClick={() => openAddForm(provider)}
+              >
+                <span className="whitespace-nowrap">{isOpen ? 'Cancel' : 'Add key'}</span>
+              </Btn>
+            ) : null}
           </div>
         </td>
       </tr>
@@ -1179,7 +1186,7 @@ export function ByokPanel() {
             title={alert.title}
             subtitle={alert.body}
             action={
-              alert.action !== 'test' ? (
+              !mayEdit ? null : alert.action !== 'test' ? (
                 <Btn kind="save" glyph="key" size="sm" variant="ghost" type="button" onClick={() => showAddForm(alert.provider)}>
                   {alert.action === 'replace' ? 'Replace key' : 'Add a backup key'}
                 </Btn>
@@ -1212,11 +1219,11 @@ export function ByokPanel() {
             />
           </span>
           {/* The open form has its own Cancel. */}
-          {noKeys || topForm ? null : <div className="ml-auto">{addButton}</div>}
+          {noKeys || topForm || !mayEdit ? null : <div className="ml-auto">{addButton}</div>}
         </div>
-        {noKeys && !topForm ? (
+        {noKeys && !topForm && mayEdit ? (
           // A new app: one clear next step over the list of services, never an empty table.
-          <div className="-mx-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-rule-subtle px-4 py-3" data-testid="byok-first-key">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-rule-subtle py-3 phone:-mx-4 phone:px-4" data-testid="byok-first-key">
             <div className="min-w-0 flex-1 basis-64">
               <p className="text-sm font-medium text-fg">Add your first key</p>
               <div className="max-w-md text-xs text-fg-faint">One Claude or OpenAI key is enough. Until then Mushi Mushi uses its shared key.</div>
@@ -1224,12 +1231,12 @@ export function ByokPanel() {
             {addButton}
           </div>
         ) : null}
-        {topForm && addProvider ? <div className="-mx-4 border-t border-rule-subtle px-4 py-3">{addForm(addProvider, true)}</div> : null}
-        <div className="-mx-4 -mb-3">
+        {topForm && addProvider ? <div className="border-t border-rule-subtle py-3 phone:-mx-4 phone:px-4">{addForm(addProvider, true)}</div> : null}
+        <div className="phone:-mx-4 phone:-mb-3">
           <ResponsiveTable ariaLabel="Saved keys">
-          <table className="w-full text-left text-sm max-sm:block sm:table-fixed">
+          <table className="w-full text-left text-sm max-lg:block lg:table-fixed">
             <caption className="sr-only">Saved keys and the services you can connect</caption>
-            <thead className="border-t border-rule-subtle bg-surface max-sm:sr-only">
+            <thead className="border-t border-rule-subtle max-lg:sr-only">
               <tr>
                 <th scope="col" className={`${HEAD} w-1/4`}>Key</th>
                 <th scope="col" className={`${HEAD} w-1/5`}>{noKeys ? 'Until you add one' : 'State'}</th>
@@ -1251,7 +1258,7 @@ export function ByokPanel() {
               const result = noticeHere(`provider:${provider}`);
               return (
                 // One body per service: its keys stay together, and links to #key-<service> land on it.
-                <tbody key={provider} id={`key-${provider}`} className="scroll-mt-20 max-sm:block">
+                <tbody key={provider} id={`key-${provider}`} className="scroll-mt-20 max-lg:block">
                   {own.length > 0 ? own.map((k, i) => keyRow(k, i === 0)) : emptyRow(provider)}
                   {isOpen || result ? underRow(`${provider}:under`, <>{result}{isOpen ? addForm(provider, false) : null}</>) : null}
                 </tbody>
@@ -1259,8 +1266,8 @@ export function ByokPanel() {
             })}
           </table>
           </ResponsiveTable>
-          {rows.some((r) => readOnlyKey(r.key)) ? (
-            <div className="border-t border-rule-subtle px-4 py-2 text-sm text-fg-secondary" data-testid="byok-who-can">
+          {mayEdit && rows.some((r) => readOnlyKey(r.key)) ? (
+            <div className="border-t border-rule-subtle py-2 text-sm text-fg-secondary phone:px-4" data-testid="byok-who-can">
               An owner or admin can change or remove shared keys.
             </div>
           ) : null}

@@ -17,18 +17,20 @@ import { ActionsView } from '../components/inventory/ActionsView'
 import { APP_MAP_GATES, CodeChecksView, type GateRun } from '../components/inventory/CodeChecksView'
 import { DiscoveryTab } from '../components/inventory/DiscoveryTab'
 import { INVENTORY_HELP } from '../components/inventory/inventoryCopy'
-import { INVENTORY_TABS, inventoryTab, tabSearch, type InventoryTab, type MapFinding } from '../components/inventory/inventoryView'
-import { joinMap, type StoryNode } from '../components/inventory/mapActions'
+import { INVENTORY_TABS, inventoryTab, MAP_LIVE, tabSearch, type InventoryTab, type MapFinding } from '../components/inventory/inventoryView'
+import { joinMap, stateCounts, type StoryNode } from '../components/inventory/mapActions'
 import { MapFilePanel } from '../components/inventory/MapFilePanel'
 import { StoriesView } from '../components/inventory/StoriesView'
 import type { YamlIssue } from '../components/inventory/YamlIssues'
 import { NoAppState } from '../components/NoAppState'
+import { StatusMark } from '../components/signal/StatusMark'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { Btn, ErrorAlert, Loading, PanelGroup, SegmentedControl } from '../components/ui'
 import { PageFirstStep } from '../components/ui/page-first-step'
+import { PageEmpty } from '../components/ui/page-layout'
 import { usePageCopy } from '../lib/copy'
 import { pluralize } from '../lib/format'
 import { PAGE_CONTENT_STACK, PANE_PAD, TOP_LINE_CLASS } from '../lib/pageLayout'
@@ -45,7 +47,7 @@ import { useSetupStatus } from '../lib/useSetupStatus'
 
 interface InventoryPayload {
   snapshot: { id: string; raw_yaml?: string; parsed?: Record<string, unknown>; validation_errors?: unknown } | null
-  summary: { total?: number; verified?: number; stub?: number; regressed?: number } | null
+  summary: { total?: number; verified?: number; wired?: number; mocked?: number; stub?: number; regressed?: number; unknown?: number } | null
 }
 
 interface FindingsPayload {
@@ -112,7 +114,7 @@ function UserStories({ projectId }: { projectId: string }) {
   const snapshot = main.data?.snapshot ?? null
   const hasMap = snapshot !== null
   // With no map yet, a draft may already wait on Discovery: the first step then points at it.
-  const drafts = usePageData<{ proposals: Array<{ id: string; status: string }> }>(tab === 'stories' && main.data && !hasMap ? `${base}/proposals` : null, { deps: [projectId, tab, hasMap ? 'some' : 'none'] })
+  const drafts = usePageData<{ proposals: Array<{ id: string; status: string }> }>(panes && main.data && !hasMap ? `${base}/proposals` : null, { deps: [projectId, panes ? 'lists' : 'page', hasMap ? 'some' : 'none'] })
   const waiting = (drafts.data?.proposals ?? []).filter((p) => p.status === 'draft').length
 
   const { reload: reloadMain } = main
@@ -165,8 +167,8 @@ function UserStories({ projectId }: { projectId: string }) {
   }
 
   const failed = main.error && !main.data ? <PageLoadError error={main.error} onRetry={main.reload} resource="the inventory" endpoint={base} /> : null
-  // The tabs come once there is something to show: under the first step they read as more to set up.
-  const tabs = main.data && (hasMap || tab !== 'stories' || open.length > 0) ? (
+  // From the first paint, with a map or without: a line that came with the data pushed the page down 40 px.
+  const tabs = (
     <SegmentedControl<InventoryTab>
       appearance="tabs"
       size="sm"
@@ -176,11 +178,12 @@ function UserStories({ projectId }: { projectId: string }) {
       onChange={(next) => setParams((now) => new URLSearchParams(tabSearch(now, next)), { replace: true })}
       options={INVENTORY_TABS.map((t) => (t.id === 'gates' && open.length > 0 ? { ...t, count: open.length } : t))}
     />
-  ) : null
+  )
 
   if (!panes) {
     return (
       <Frame panes={false} tabs={tabs} appName={appName}>
+        <ReadOnlyLine />
         {failed ?? (!main.data ? (
           <PanelGroup><Loading text="Loading your user stories…" /></PanelGroup>
         ) : tab === 'discovery' ? (
@@ -198,21 +201,33 @@ function UserStories({ projectId }: { projectId: string }) {
   const verified = Number(summary.verified ?? 0)
   const regressed = Number(summary.regressed ?? 0)
   const stub = Number(summary.stub ?? 0)
-  const head = hasMap ? (
+  const states = stateCounts(summary)
+  const headWith = ({ first, quiet }: { first: ReactNode; quiet: boolean }) => hasMap ? (
     <div className="layout-nested flex shrink-0 flex-col bg-surface-raised">
       <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-rule-subtle px-4 py-1.5 text-sm" data-testid="inventory-status">
         <p className="min-w-0 flex-1 basis-64 text-fg">
           {inventorySentence({ total, verified, regressed, stub })}
-          {regressed + stub > 0 ? <span className="text-fg-secondary tabular-nums"> {verified} of {total} {verified === 1 ? 'is' : 'are'} proven by a test.</span> : null}
         </p>
-        {locked ? null : <span className="flex flex-wrap items-center gap-2" data-dav-anchor="inventory:act">
-          <Btn kind="run" size="sm" variant="primary" onClick={() => void start('gates/run')}>
+        <span className="flex flex-wrap items-center gap-2" data-dav-anchor="inventory:act">
+          {first}
+          {locked ? null : <><Btn kind="run" size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={() => void start('gates/run')}>
             Check every action
           </Btn>
           <Btn kind="run" size="sm" variant="ghost" onClick={() => void start('reconcile')}>
             Crawl the app
-          </Btn>
-        </span>}
+          </Btn></>}
+        </span>
+        {/* What each shape in the list means, with how many there are. */}
+        {states.length > 1 || regressed + stub > 0 ? (
+          <p className="flex w-full flex-wrap items-center gap-x-4 gap-y-0.5 text-fg-secondary" data-testid="inventory-states">
+            {states.map((s) => (
+              <span key={s.state} className="inline-flex items-center gap-1 whitespace-nowrap">
+                <StatusMark status={s.mark} />
+                <span className="font-semibold text-fg tabular-nums">{s.count}</span> {s.words}
+              </span>
+            ))}
+          </p>
+        ) : null}
       </div>
       {locked ? <div className="border-b border-rule-subtle px-4 py-2"><ReadOnlyLine /></div> : null}
       {main.error ? <div className="border-b border-rule-subtle px-4 py-3"><ErrorAlert message={main.error} onRetry={main.reload} /></div> : null}
@@ -220,6 +235,35 @@ function UserStories({ projectId }: { projectId: string }) {
       {checks.error && !checks.data && tab !== 'gates' ? <div className="border-b border-rule-subtle px-4 py-3"><ErrorAlert message={`The open findings could not be read: ${checks.error}`} onRetry={checks.reload} /></div> : null}
     </div>
   ) : null
+  const head = headWith({ first: null, quiet: false })
+
+  // With no map, every list says what is missing and leads to the same step.
+  const missing = tab === 'tree' ? { title: 'No actions yet', them: 'their actions' } : tab === 'gates' ? { title: 'No code checks yet', them: 'their checks' } : { title: 'No user stories yet', them: 'them' }
+  const firstStep = locked ? (
+    <PageEmpty
+      title={missing.title}
+      sentence="They show here once somebody who can change this app maps its live site and accepts the draft."
+      action={<ReadOnlyLine />}
+      data-testid="inventory-first-step"
+    />
+  ) : waiting > 0 ? (
+    <PageFirstStep
+      title={waiting === 1 ? 'Your user stories are drafted' : `${waiting} drafts of your user stories are waiting`}
+      sentence={`Mushi Mushi drafted your user stories. Review the draft in Discovery and accept it to see ${missing.them} here.`}
+      action={{ label: 'Review the draft', to: '/inventory?tab=discovery' }}
+      placement="page"
+      data-testid="inventory-first-step"
+    />
+  ) : (
+    <PageFirstStep
+      title={missing.title}
+      sentence="Mushi Mushi crawls your live site and drafts your user stories for you to accept. Nothing to write by hand, and no SDK change."
+      action={{ label: 'Map my live site', to: MAP_LIVE }}
+      learnMore={{ label: 'Or write the map file yourself', to: '/inventory?tab=yaml' }}
+      placement="page"
+      data-testid="inventory-first-step"
+    />
+  )
 
   if (tab === 'gates') {
     return (
@@ -227,8 +271,8 @@ function UserStories({ projectId }: { projectId: string }) {
         <CodeChecksView
           projectId={projectId}
           head={head}
-          instead={failed ?? (checks.data ? null : checks.error ? <ErrorAlert message={checks.error} onRetry={checks.reload} /> : loading)}
-          hasMap={hasMap}
+          instead={failed ?? (!main.data ? loading : checks.data ? null : checks.error ? <ErrorAlert message={checks.error} onRetry={checks.reload} /> : loading)}
+          firstStep={hasMap ? null : firstStep}
           findings={open}
           others={others}
           runs={runs ?? []}
@@ -241,37 +285,20 @@ function UserStories({ projectId }: { projectId: string }) {
 
   const instead = failed ?? (!main.data || (hasMap && !nodes.data && !nodes.error) ? loading : hasMap && !nodes.data ? (
     <ErrorAlert message={nodes.error ?? ''} onRetry={nodes.reload} />
-  ) : hasMap ? null : tab === 'tree' ? undefined : waiting > 0 ? (
-    <PageFirstStep
-      title={waiting === 1 ? 'Your user stories are drafted' : `${waiting} drafts of your user stories are waiting`}
-      sentence="Mushi Mushi drafted your user stories. Review the draft in Discovery and accept it to see them here."
-      action={{ label: 'Review the draft', to: '/inventory?tab=discovery' }}
-      placement="page"
-      data-testid="inventory-first-step"
-    />
-  ) : (
-    <PageFirstStep
-      title="No user stories yet"
-      sentence="Mushi Mushi crawls your live site and drafts your user stories for you to accept. Nothing to write by hand, and no SDK change."
-      action={{ label: 'Map my live site', to: '/inventory?tab=discovery&map=1#map-live' }}
-      learnMore={{ label: 'Or write the map file yourself', to: '/inventory?tab=yaml' }}
-      placement="page"
-      data-testid="inventory-first-step"
-    />
-  ))
+  ) : hasMap ? null : firstStep)
 
   return (
     <Frame panes tabs={tabs} appName={appName}>
       {tab === 'tree' ? (
         <ActionsView projectId={projectId} head={head} instead={instead} actions={map.actions} counted={total} findingsOf={byNode} />
       ) : (
-        <StoriesView projectId={projectId} head={head} instead={instead} stories={map.stories} findingsOf={byNode} locked={locked} onCheck={(id) => void start('gates/run', id)} onCrawl={(id) => void start('reconcile', id)} />
+        <StoriesView projectId={projectId} head={headWith} instead={instead} stories={map.stories} findingsOf={byNode} locked={locked} onCheck={(id) => void start('gates/run', id)} onCrawl={(id) => void start('reconcile', id)} />
       )}
     </Frame>
   )
 }
 
-/** Exported for tests; page modules are knip entries, so it carries no tag. The status line: what is broken first, then how much is proven. */
+/** Exported for tests; page modules are knip entries, so it carries no tag. The status line: what is broken, else how much is proven. The counts under it say how. */
 export function inventorySentence({
   total,
   verified,
@@ -286,11 +313,7 @@ export function inventorySentence({
   if (total === 0) return 'The map file has no actions yet. Accept a discovery draft to fill it.'
   const broken = regressed + stub
   if (broken > 0) {
-    const parts = [
-      regressed > 0 ? `${regressed} stopped working` : null,
-      stub > 0 ? `${stub} ${stub === 1 ? 'has' : 'have'} no code behind ${stub === 1 ? 'it' : 'them'} yet` : null,
-    ].filter(Boolean)
-    return `${broken} of ${total} ${pluralize(total, 'action')} ${broken === 1 ? 'is' : 'are'} broken: ${parts.join(', ')}.`
+    return `${broken} of ${total} ${pluralize(total, 'action')} ${broken === 1 ? 'is' : 'are'} broken.`
   }
   if (verified === total) return `All ${total} ${pluralize(total, 'action')} work and a test proves each one.`
   return `Nothing is broken. ${verified} of ${total} ${pluralize(total, 'action')} ${verified === 1 ? 'has' : 'have'} a test that proves ${verified === 1 ? 'it works' : 'they work'}.`

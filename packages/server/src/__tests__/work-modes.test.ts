@@ -124,6 +124,8 @@ describe('a claim ends with an outcome of its own kind', () => {
     expect(outcomeKindRefusal('pr_opened', 'conflict')).toMatch(/Only a fix claim/)
     expect(outcomeKindRefusal('pushed', 'fix')).toMatch(/Only a conflict claim/)
     expect(outcomeKindRefusal('refused', 'audit')).toMatch(/Only a conflict claim/)
+    expect(outcomeKindRefusal('pushed', 'upkeep')).toBeNull()
+    expect(outcomeKindRefusal('pr_opened', 'upkeep')).toMatch(/Only a fix claim/)
     expect(outcomeKindRefusal('filed', 'conflict')).toMatch(/Only an audit claim/)
     expect(outcomeKindRefusal('no_change', 'audit')).toBeNull()
     expect(outcomeKindRefusal('failed', 'conflict')).toBeNull()

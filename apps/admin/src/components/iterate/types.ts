@@ -90,16 +90,3 @@ export function pdcaModelOptions(lists: ClaudeModelLists | null | undefined): Ar
     ...current.map((o) => ({ value: o.id, label: o.label })),
   ]
 }
-
-function scoreTone(pct: number): 'ok' | 'warn' | 'danger' {
-  if (pct >= 70) return 'ok'
-  if (pct >= 50) return 'warn'
-  return 'danger'
-}
-
-export function scoreBarClass(pct: number): string {
-  const tone = scoreTone(pct)
-  if (tone === 'ok') return 'bg-ok'
-  if (tone === 'warn') return 'bg-warn'
-  return 'bg-danger'
-}

@@ -8,10 +8,14 @@
  *          report has (the screenshot, the fix prompt, Sentry) once somebody opened the bug.
  */
 
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Btn, btnClassName, CopyButton, Loading, ProseBlock, Tooltip } from '../ui'
+import type { ReportDetail } from '../report-detail/types'
+import { CopyPromptButton, LEAD_WIDTH } from './CopyPromptButton'
+import { usePhone } from '../../lib/phone'
+import { PosthogReplayLink } from '../report-detail/PosthogReplayLink'
 import { SentryContextPanel } from '../report-detail/SentryContextPanel'
+import { posthogReplayLink } from '../../lib/posthogReplayLink'
 import { EvidenceLadder } from '../evidence/EvidenceLadder'
 import { StatusPill } from '../signal/StatusMark'
 import { VitalText } from '../signal/VitalText'
@@ -27,7 +31,7 @@ import { CATEGORY_LABELS } from '../../lib/tokens'
 import type { PreflightState } from '../../lib/useDispatchPreflight'
 import { BugFactsBeside, Fact } from './BugFacts'
 import { bugStory } from './bugStory'
-import { BlastRadiusMeter, LookFirstChip, RowSeverity } from './ReportMetricCells'
+import { LookFirstChip, RowSeverity } from './ReportMetricCells'
 import { BreakdownLink, FiledBy, reportWhere } from './ReportRowSummaryMeta'
 import { FIX_VIEWER_LINE, type FixGate } from '../../lib/fixGate'
 import { DispatchFixPreflight } from './DispatchFixPreflight'
@@ -82,7 +86,7 @@ export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, g
     <div className="flex min-w-0 flex-col gap-3" data-testid="bug-panel-body">
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <RowSeverity row={bug} />
+          <RowSeverity row={bug} explain />
           {bug.status === 'reopened' ? <StatusPill status="failed" label="Reopened" /> : null}
           {state && !SAID_BY_STEPS.has(state.state) && bug.status !== 'reopened' ? <BugStateBadge state={state.state} label={bugStateLabel(state)} /> : null}
           {hasUnseenReporterReply(bug) ? <Badge tone="accent" dot title="The reporter replied. Open the report to read it.">New reply</Badge> : null}
@@ -94,7 +98,7 @@ export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, g
 
       <StatusStepper status={bugStepStatus(state, bug.status) ?? bug.status} />
 
-      <BugActions key={bug.id} bug={bug} detailPath={detailPath} people={people} {...actions} />
+      <BugActions key={bug.id} bug={bug} detailPath={detailPath} people={people} preview={preview} {...actions} />
       {/* The button already says it; its hover says why. */}
       {state?.action.label === 'Check the evidence' ? null : <LookFirstChip bugState={state} row={bug} />}
 
@@ -103,14 +107,8 @@ export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, g
         <Fact label="How it broke">{bug.eb_primary && bug.eb_primary !== 'none' ? <BreakdownLink row={bug} /> : null}</Fact>
         <Fact label="Known by">{knownByWords(bug)}</Fact>
         <Fact label="How sure"><HowSure bug={bug} preview={preview} /></Fact>
-        <Fact label="Reached">
-          {people > 1 ? (
-            <BlastRadiusMeter
-              value={people}
-              tooltip={(bug.unique_users ?? 0) > 0 ? `${people} people ran into this, in ${bug.dedup_count ?? 1} reports.` : `${people} reports of this.`}
-            />
-          ) : null}
-        </Fact>
+        <Fact label="Reached">{(bug.unique_users ?? 0) > 1 ? `${people} people${(bug.dedup_count ?? 1) > 1 ? `, in ${bug.dedup_count} reports` : ''}` : null}</Fact>
+        <Fact label="Reports">{(bug.unique_users ?? 0) < 2 && (bug.dedup_count ?? 1) > 1 ? bug.dedup_count : null}</Fact>
         <Fact label="App">{showApp ? bug.project_name : null}</Fact>
         <Fact label="Filed by"><FiledBy row={bug} /></Fact>
         <Fact label="Where">{reportWhere(bug)}</Fact>
@@ -170,11 +168,15 @@ function HowSure({ bug, preview }: { bug: ReportRow; preview?: ReportPreviewStat
     ? reportEvidence(preview.report)
     : gradedHappenedEvidence({ ...bug, custom_metadata: bug.metadata_source ? { source: bug.metadata_source } : null })
   if (!evidence) return <span className="text-fg-muted">Not rated yet</span>
-  return <EvidenceLadder value={evidence} testId="preview-evidence" />
+  return <EvidenceLadder value={evidence} testId="preview-evidence" className="max-w-full flex-wrap" />
 }
 
-/** One black button, the bug's next step, and one quiet one. */
-function BugActions({ bug, detailPath, people, onDismiss, onDispatchFix, onOpen, dispatchBusy = false, preflight, dispatchScopeNote = null, readOnly = false, fixGate = 'can' }: BugActionsProps & { bug: ReportRow; detailPath: string; people: number }) {
+/**
+ * One black button, the bug's next step, then the quiet ones. As on the bug's own page (ADR 0163): on a wide
+ * screen the prompt leads, because the coding agent is open beside it; on a phone nobody pastes, so the fix leads.
+ */
+function BugActions({ bug, preview, detailPath, people, onDismiss, onDispatchFix, onOpen, dispatchBusy = false, preflight, dispatchScopeNote = null, readOnly = false, fixGate = 'can' }: BugActionsProps & { bug: ReportRow; preview?: ReportPreviewState; detailPath: string; people: number }) {
+  const phone = usePhone()
   if (reportIsClosed(bug.status)) return null
   if (readOnly || fixGate === 'viewer') {
     return (
@@ -187,13 +189,19 @@ function BugActions({ bug, detailPath, people, onDismiss, onDispatchFix, onOpen,
   if (fixGate === 'loading') return null
   const action = bug.bug_state?.action
   const review = action?.kind === 'review_pr' && action.url ? { label: action.label, url: action.url } : null
-  const primary = btnClassName({ variant: 'primary', size: 'md', className: 'min-w-0 flex-1 max-sm:min-h-11' })
+  const primary = btnClassName({ variant: 'primary', size: 'md', className: LEAD_WIDTH })
+  const mayFix = !review && rowOffersFix(bug)
+  // A diagnosed bug has its prompt even where no fix of ours may start; an older API says no action.
+  const prompt = !review && (action ? action.kind === 'fix' : mayFix)
   return (
-    <div className="flex min-w-0 items-center gap-2" data-testid="bug-actions">
+    <div className="flex min-w-0 flex-wrap items-center gap-2" data-testid="bug-actions">
+      {/* The preview reads the same address as the bug's page, so it is the whole report. */}
+      {prompt ? <CopyPromptButton reportId={bug.id} loaded={(preview?.report ?? null) as unknown as ReportDetail | null} lead={!phone || !mayFix} /> : null}
       {review ? (
         <a href={review.url} target="_blank" rel="noopener noreferrer" className={primary} data-button-strength="main">{review.label}</a>
-      ) : rowOffersFix(bug) ? (
+      ) : mayFix ? (
         <DispatchFixPreflight
+          second={prompt && !phone}
           busy={dispatchBusy}
           severity={bug.severity}
           blastRadius={people}
@@ -204,7 +212,7 @@ function BugActions({ bug, detailPath, people, onDismiss, onDispatchFix, onOpen,
           preflight={dispatchScopeNote ? undefined : preflight}
           repoUrl={dispatchScopeNote ? null : (preflight?.repoUrl ?? null)}
         />
-      ) : (
+      ) : prompt ? null : (
         <Link to={detailPath} className={primary} title={bug.bug_state?.fix_offer_reason} data-button-strength="main" data-testid="bug-triage">
           {action?.kind === 'triage' && action.label ? action.label : 'Triage'}
         </Link>
@@ -221,15 +229,16 @@ function PreviewEvidence({ preview: { report, loading, error, shot }, story }: {
   if (loading) return <Loading text="Loading the screenshot and logs…" />
   if (error) return <p role="alert" className="text-sm text-fg-secondary">The screenshot and logs could not be loaded. {error}</p>
   if (!report) return null
+  const posthogReplay = posthogReplayLink(report.custom_metadata)
   return (
     <div className="flex min-w-0 flex-col gap-3 border-t border-rule-subtle pt-3" data-testid="bug-evidence">
-      {report.fix_packet ? <CopyFixPromptButton packet={report.fix_packet} /> : null}
       {report.description && report.description.trim() !== story ? <ProseBlock value={report.description} mode="auto" maxWidth="max-w-none" /> : null}
       {shot.src ? (
         <img src={shot.src} onError={shot.onError} alt="Report screenshot" className="max-h-80 w-auto max-w-full self-start rounded-sm border border-edge/60" />
       ) : (
         <p className="text-sm text-fg-muted">No screenshot came with this report.</p>
       )}
+      {posthogReplay ? <PosthogReplayLink href={posthogReplay} /> : null}
       <SentryContextPanel
         mushiBreadcrumbs={report.breadcrumbs}
         sentryContext={report.custom_metadata?.sentry}
@@ -243,23 +252,5 @@ function PreviewEvidence({ preview: { report, loading, error, shot }, story }: {
         tags={report.tags}
       />
     </div>
-  )
-}
-
-function CopyFixPromptButton({ packet }: { packet: string }) {
-  const [copied, setCopied] = useState(false)
-  const onCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(packet)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
-    } catch {
-      // Clipboard blocked: the full report's launcher is the fallback.
-    }
-  }
-  return (
-    <Btn kind="bring" glyph="copy" variant="ghost" size="sm" onClick={onCopy} className="self-start">
-      {copied ? 'Copied' : 'Copy fix prompt'}
-    </Btn>
   )
 }

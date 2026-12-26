@@ -11,14 +11,15 @@
  *          the status sentence above still says what was sent.
  */
 
-import { Card } from '../ui'
+import { Link } from 'react-router-dom'
+import { Section } from '../ui'
+import { sentTypeWord } from '../../lib/notificationsView'
 import type { ReporterFunnel } from './types'
 
 interface Stage {
   key: 'told' | 'opened' | 'replied'
   label: string
   value: number
-  bar: string
 }
 
 /** @internal Exported for tests. Share of told reports, rounded; 0 when nothing was told. */
@@ -61,6 +62,7 @@ export function ReporterUpdateFunnel({
   totalUpdates,
   sampled,
   sampleSize,
+  byType = {},
   unopenedShownAbove = false,
 }: {
   funnel: ReporterFunnel
@@ -69,18 +71,21 @@ export function ReporterUpdateFunnel({
   /** The server says the funnel read only the latest `sampleSize` updates. */
   sampled?: boolean
   sampleSize?: number
+  /** How many updates of each kind were sent; each opens those in Sent. */
+  byType?: Record<string, number>
   /** The banner already says how many are not opened: the bars carry it, no sentence. */
   unopenedShownAbove?: boolean
 }) {
   const stages: Stage[] = [
-    { key: 'told', label: 'Told', value: funnel.told, bar: 'bg-info' },
-    { key: 'opened', label: 'Opened', value: funnel.opened, bar: 'bg-brand' },
-    { key: 'replied', label: 'Replied', value: funnel.replied, bar: 'bg-ok' },
+    { key: 'told', label: 'Told', value: funnel.told },
+    { key: 'opened', label: 'Opened', value: funnel.opened },
+    { key: 'replied', label: 'Replied', value: funnel.replied },
   ]
+  // One kind is the total again.
+  const types = Object.entries(byType).filter(([, n]) => n > 0).sort(([, a], [, b]) => b - a)
   return (
-    <Card className="p-4" data-testid="reporter-update-funnel">
-      <h2 className="text-sm font-semibold text-fg">Did reporters hear back?</h2>
-      <p className="mb-3 text-xs text-fg-muted">
+    <Section title="Did reporters hear back?" data-testid="reporter-update-funnel">
+      <p className="mb-3 text-sm text-fg-secondary">
         Counted in bug reports a person sent you{funnelScope(totalUpdates, sampled, sampleSize) ? `, ${funnelScope(totalUpdates, sampled, sampleSize)}` : ''}.
       </p>
       <dl className="space-y-2">
@@ -90,28 +95,38 @@ export function ReporterUpdateFunnel({
             <div
               key={s.key}
               // mushi-mushi-allowlist: label / bar / count columns; the label column fits the longest stage name
-              className="grid grid-cols-[4.5rem_1fr_auto] items-center gap-2"
+              className="grid grid-cols-[4.5rem_1fr_6rem] items-center gap-2 text-sm"
             >
-              <dt className="text-xs text-fg-secondary">{s.label}</dt>
-              <div aria-hidden="true" className="h-2.5 min-w-0 overflow-hidden rounded-full bg-surface-overlay">
-                <div className={`h-full rounded-full ${s.bar}`} style={{ width: `${s.key === 'told' ? (funnel.told > 0 ? 100 : 0) : pct}%` }} />
+              <dt className="text-fg-secondary">{s.label}</dt>
+              <div aria-hidden="true" className="h-3 min-w-0 overflow-hidden rounded-xs bg-surface-overlay">
+                <div className="h-full rounded-xs bg-accent" style={{ width: `${s.key === 'told' ? (funnel.told > 0 ? 100 : 0) : pct}%` }} />
               </div>
-              <dd className="m-0 text-right text-xs tabular-nums text-fg">
+              <dd className="m-0 text-right font-semibold tabular-nums text-fg">
                 {s.value}
-                {s.key !== 'told' && funnel.told > 0 ? <span className="ml-1 text-fg-faint">({pct}%)</span> : null}
+                {s.key !== 'told' && funnel.told > 0 ? <span className="ml-1.5 font-normal text-fg-secondary">{pct}%</span> : null}
               </dd>
             </div>
           )
         })}
       </dl>
       {unopenedShownAbove && funnel.opened < funnel.told ? null : (
-        <p className="mt-3 text-xs text-fg-secondary">{funnelSentence(funnel)}</p>
+        <p className="mt-3 text-sm text-fg-secondary">{funnelSentence(funnel)}</p>
       )}
       {leftOutSentence(funnel.leftOut) ? (
-        <p className="mt-2 text-xs text-fg-muted" data-testid="reporter-update-funnel-left-out">
+        <p className="mt-2 text-sm text-fg-secondary" data-testid="reporter-update-funnel-left-out">
           {leftOutSentence(funnel.leftOut)}
         </p>
       ) : null}
-    </Card>
+      {types.length > 1 ? (
+        <p className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-fg-secondary" data-testid="reporter-update-types">
+          <span>What they were told:</span>
+          {types.map(([type, count]) => (
+            <Link key={type} to={`/notifications?tab=inbox&type=${encodeURIComponent(type)}`} className="tap whitespace-nowrap hover:text-fg hover:underline underline-offset-2">
+              <span className="font-semibold tabular-nums text-fg">{count}</span> {sentTypeWord(type)}
+            </Link>
+          ))}
+        </p>
+      ) : null}
+    </Section>
   )
 }

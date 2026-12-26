@@ -23,7 +23,7 @@ import { Hono } from 'npm:hono@4'
 import { adminOrApiKey, keyGrantsAnyScope } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { readAllPages } from '../../_shared/paged-read.ts'
-import { GATE_IDS } from '../../_shared/gate-ids.ts'
+import { CI_UPKEEP_GATE, GATE_IDS, UPKEEP_GATE } from '../../_shared/gate-ids.ts'
 import { loadLatestGateRuns } from '../../_shared/latest-gate-runs.ts'
 import { resolveSupabasePat, getSupabaseAdvisors, getLogs, listTables } from '../../_shared/supabase-mcp-client.ts'
 import { resolveOwnedProject } from '../shared.ts'
@@ -318,6 +318,8 @@ export async function readLatestGateRuns(
         .from('gate_runs')
         .select('id, gate, status, findings_count, started_at, completed_at', { count })
         .eq('project_id', projectId)
+        .neq('gate', UPKEEP_GATE)
+        .neq('gate', CI_UPKEEP_GATE)
         .gte('started_at', since)
         .order('started_at', { ascending: false })
         .order('id', { ascending: true })

@@ -7,7 +7,7 @@
  *
  * This file has NO imports and is kept byte-identical in two places:
  *   packages/server/supabase/functions/_shared/secret-patterns.ts
- *   packages/cli/src/radar/secret-patterns.ts
+ *   packages/cli/src/upkeep/shared/secret-patterns.ts
  * (asserted by packages/server/src/__tests__/secret-patterns.test.ts).
  * Edit both together.
  */

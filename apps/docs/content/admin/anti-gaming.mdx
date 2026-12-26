@@ -36,7 +36,7 @@ the flag only marks the device for review.
 ## The page
 
 - **Numbers:** at the top: Tracked devices, Flagged, Cross-account, Reports received (test reports included; Bugs and Progress leave them out).
-- **Device list:** switch between flagged and all tracked devices, group by **Flat**,
+- **Device list:** each device with how many reports it sent, as a bar on the scale of the busiest one, and how many accounts are behind it. Switch between flagged and all tracked devices, group by **Flat**,
   **Date** or **Status** (Cross-account, Flagged, Tracked), and search by fingerprint,
   token, IP or reason. On a wide window the device you pick is read beside the list, with its
   buttons; press `j` and `k` to move. On a narrow window each row opens in place.

@@ -35,7 +35,8 @@ project API key). Content checks lists the ones that need review:
 | `high_downvote_ratio` | Downvotes dominate |
 
 The list stands by content type and language. Pick a row (`/content?issue=:id`;
-older `/content/:id` links still work) to read why it is here, what users wrote,
+older `/content/:id` links still work) to read why it is here (its score, stars and
+how many like it, each on its own ruler, the one behind the reason in bold), what users wrote,
 what your app says about it, and a link to it in your app when you sent
 `source_deeplink`. **Regenerate & push** asks your app for a new version. Your app
 judges it and promotes it only if the score improves; the answer shows on the

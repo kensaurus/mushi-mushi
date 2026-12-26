@@ -41,12 +41,12 @@ import {
   normalizeSyncStatus,
   toStoredStatus,
 } from '../../_shared/report-status.ts'
-import { pgSafeSlice, pgSafeText } from '../../_shared/pg-text.ts'
 import { buildUnifiedReportTimeline } from '../../_shared/unified-timeline.ts'
 import { postReporterReply, postTeamNote, computeTwoWayHealth } from '../../_shared/reporter-comms.ts'
 import { isSdkKey } from '../../_shared/setup-signals.ts'
 import { REQUIRED_SETUP_STEPS, requiredSetupProgress, requiredStepsDone } from '../../_shared/setup-steps.ts'
 import { signStoredObject } from '../../_shared/report-objects.ts'
+import { NO_UPKEEP_FIXES, NO_UPKEEP_REPORTS } from '../../_shared/upkeep-link.ts'
 
 // ─── Zod schemas ──────────────────────────────────────────────────────────────
 
@@ -112,7 +112,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
     // clone that is none of them, so one project's reports never get "fixed"
     // in another app's repo (found 2026-11-11).
     const [totalResult, openResult, reposResult] = await Promise.all([
-      db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', projectId),
+      db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', projectId).or(NO_UPKEEP_REPORTS),
       db.from('reports').select('id', { count: 'exact', head: true })
         .eq('project_id', projectId)
         .in('status', ['new', 'triaged', 'in_progress']),
@@ -179,7 +179,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
         Promise.all(
           STATUS_BUCKETS.map((s) =>
             db.from('reports').select('id', { count: 'exact', head: true })
-              .eq('project_id', projectId).eq('status', s)
+              .eq('project_id', projectId).or(NO_UPKEEP_REPORTS).eq('status', s)
               .then((r) => {
                 if (r.error) throw new Error(`stats status ${s}: ${r.error.message}`)
                 return { key: s as string, count: r.count ?? 0 }
@@ -189,7 +189,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
         Promise.all(
           SEVERITY_BUCKETS.map((sev) =>
             db.from('reports').select('id', { count: 'exact', head: true })
-              .eq('project_id', projectId).eq('severity', sev)
+              .eq('project_id', projectId).or(NO_UPKEEP_REPORTS).eq('severity', sev)
               .then((r) => {
                 if (r.error) throw new Error(`stats severity ${sev}: ${r.error.message}`)
                 return { key: sev as string, count: r.count ?? 0 }
@@ -198,14 +198,14 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
         ),
         // Count reports with no severity assigned yet (NULL severity).
         db.from('reports').select('id', { count: 'exact', head: true })
-          .eq('project_id', projectId).is('severity', null)
+          .eq('project_id', projectId).or(NO_UPKEEP_REPORTS).is('severity', null)
           .then((r) => {
             if (r.error) throw new Error(`stats severity unset: ${r.error.message}`)
             return r
           }),
         // Fix attempts live in fix_attempts; a merged one has merged_at (there is no 'merged' status).
-        db.from('fix_attempts').select('id', { count: 'exact', head: true }).eq('project_id', projectId),
-        db.from('fix_attempts').select('id', { count: 'exact', head: true }).eq('project_id', projectId).not('merged_at', 'is', null),
+        db.from('fix_attempts').select('id', { count: 'exact', head: true }).eq('project_id', projectId).or(NO_UPKEEP_FIXES),
+        db.from('fix_attempts').select('id', { count: 'exact', head: true }).eq('project_id', projectId).or(NO_UPKEEP_FIXES).not('merged_at', 'is', null),
         db.from('lessons').select('id', { count: 'exact', head: true }).eq('project_id', projectId).is('retired_at', null),
       ])
 
@@ -562,8 +562,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
   // requires a Supabase JWT — this sync variant accepts the SDK API key so
   // that CI pipelines don't need a browser session.
   //
-  // Delegates to the same code-indexer + createEmbedding pipeline as the admin
-  // route so both write to `project_codebase_files` with proper embeddings.
+  // Both routes store the file through storeUpload (_shared/codebase-upload.ts).
   app.post('/v1/sync/codebase/upload', apiKeyAuth, requireApiKeyScope('mcp:write'), limitBody('report'), async (c) => {
     const db = getServiceClient()
     const projectId = c.get('projectId') as string
@@ -587,73 +586,13 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
       return c.json({ ok: false, error: { code: 'TOO_LARGE', message: 'Source > 500 KB; skip large generated files' } }, 413)
     }
 
-    const { chunk, shouldIndex, sha256Hex } = await import('../../_shared/code-indexer.ts')
-    const { createEmbedding } = await import('../../_shared/embeddings.ts')
-    const { upsertCodebaseChunks } = await import('../../_shared/codebase-chunk-upsert.ts')
-    const { extractImportSpecifiers } = await import('../../_shared/import-resolve.ts')
-    const { clearFormerUpload, noteUploadedFile } = await import('../../_shared/codebase-index-run.ts')
-
+    const { shouldIndex } = await import('../../_shared/code-indexer.ts')
     if (!shouldIndex(filePath)) {
       return c.json({ ok: true, data: { chunks: 0, file_path: filePath, skipped: 'unsupported_extension' } })
     }
-
-    const safeSource = pgSafeText(source)
-    const chunks = chunk(filePath, safeSource)
-    const imports = extractImportSpecifiers(safeSource)
-    let inserted = 0
-    const chunkErrors: string[] = []
-    for (const ch of chunks) {
-      try {
-        const text = `${filePath}::${ch.symbolName ?? 'whole'}\n${ch.body}`
-        const embedding = await createEmbedding(text, { projectId, functionName: 'codebase-sync' })
-        const contentHash = await sha256Hex(ch.body)
-        // Through upsert_codebase_chunks like the GitHub indexer: it stores
-        // only the 768-d search vector (embedding_768), never the legacy
-        // 1536-d `embedding` column (2026-11-11 cost audit).
-        const { error } = await upsertCodebaseChunks(db, [
-          {
-            project_id: projectId,
-            file_path: filePath,
-            symbol_name: ch.symbolName,
-            signature: ch.signature,
-            line_start: ch.lineStart,
-            line_end: ch.lineEnd,
-            language: ch.language,
-            content_hash: contentHash,
-            content_preview: pgSafeSlice(ch.body, 500),
-            imports,
-            embedding,
-            last_modified: new Date().toISOString(),
-            tombstoned_at: null,
-          },
-        ])
-        if (error) {
-          chunkErrors.push(`${filePath}#${ch.symbolName ?? 'whole'}: ${error.message}`)
-        } else {
-          inserted++
-        }
-      } catch (err) {
-        // Individual chunk failures don't abort the whole file. Collect errors
-        // so the response includes a partial-success payload and callers can
-        // detect degraded indexing without silent data loss.
-        const msg = err instanceof Error ? err.message : String(err)
-        chunkErrors.push(`${filePath}#${ch.symbolName ?? 'whole'}: ${msg}`)
-      }
-    }
-
-    if (inserted > 0) {
-      await noteUploadedFile(db, projectId, filePath)
-      if (formerPath) await clearFormerUpload(db, projectId, filePath, formerPath)
-    }
-
-    return c.json({
-      ok: true,
-      data: {
-        chunks: inserted,
-        file_path: filePath,
-        ...(chunkErrors.length > 0 ? { chunk_errors: chunkErrors } : {}),
-      },
-    })
+    const { storeUpload } = await import('../../_shared/codebase-upload.ts')
+    const stored = await storeUpload(db, { projectId, path: filePath, source, formerPath, functionName: 'codebase-sync' })
+    return c.json({ ok: true, data: { file_path: filePath, ...stored } })
   })
 
   // ── GET /v1/sync/ingest-setup ─────────────────────────────────────────────

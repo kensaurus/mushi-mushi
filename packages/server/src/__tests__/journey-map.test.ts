@@ -98,6 +98,9 @@ describe('buildJourneyMap from visits', () => {
     // /report links only to site navigation; /faq links on to /contact.
     expect(kinds['/report']).toBe('dead_end')
     expect(kinds['/faq']).toBe('high_exit')
+    // Both count visits, not people (2026-12-25).
+    const said = map.findings.find((f) => f.pages[0] === '/faq' && f.kind === 'high_exit')!
+    expect([said.title, said.detail]).toEqual(['100% of the visits to /faq end there', '10 of the 10 visits that reached /faq ended there.'])
   })
 
   it('does not flag pages where leaving is the point', () => {

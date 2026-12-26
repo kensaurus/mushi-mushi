@@ -44,6 +44,7 @@ import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PhoneLead } from '../components/phone/PhoneBar'
 import { PageLoadError } from '../components/PageLoadError'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Badge, Btn, EmptyState, Loading, PageColumns, PageEmpty, PanelGroup, Section, SegmentedControl } from '../components/ui'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -54,6 +55,7 @@ import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { withParam } from '../lib/usePaneList'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { useToast } from '../lib/toast'
+import { useEntitlements } from '../lib/useEntitlements'
 import { AiScanSection } from '../components/security/AiScanSection'
 import { AiProbesStatus } from '../components/security/AiProbesStatus'
 import type { SecurityDecision } from '../components/security/FindingPane'
@@ -121,6 +123,7 @@ export function SecurityPage() {
   const qFixes = usePageData<{ rows: QualityFixRow[] }>(projectId ? `/v1/admin/quality/fixes?projectId=${projectId}` : null)
   const qPolicy = usePageData<{ installed: boolean; freezes: Array<{ message?: string | null }> }>(projectId ? `/v1/admin/projects/${projectId}/quality-policy` : null)
   const toast = useToast()
+  const { canEditProject } = useEntitlements()
   const [busy, setBusy] = useState<string | null>(null)
   const [showClosed, setShowClosed] = useState(false)
   const [watchingSince, setWatchingSince] = useState<number | null>(null)
@@ -363,8 +366,9 @@ export function SecurityPage() {
     <div className={TOP_LINE_CLASS[panes ? 'panes' : 'page']}>
       <PageHeaderBar
         title="Security"
+        // From the first paint, with an app chosen: a line that came with the data pushed the page down 40 px.
         strip={
-          data ? (
+          projectId ? (
             <SegmentedControl<SecurityView>
               appearance="tabs"
               size="sm"
@@ -381,7 +385,7 @@ export function SecurityPage() {
         helpHowToUse="Read Ready to ship? first: one row per check, and where to go for any that blocks or did not run. Scan now runs every check your connections allow. Fix the open findings from the top, or Fix all. Tick the ones that are meant to be this way and accept them with one reason, or set them for later. After a fix merges and the migration is applied, Mushi Mushi re-tests it."
       >
         <PhoneLead>
-        {scanSteps.supabase || scanSteps.ai ? (
+        {canEditProject && (scanSteps.supabase || scanSteps.ai) ? (
           <Btn kind="run" size="sm" variant={primary === 'scan' ? 'primary' : 'ghost'} onClick={scan} disabled={busy === 'scan' || scanSteps.running} aria-busy={busy === 'scan' || undefined}>
             Scan now
           </Btn>
@@ -492,6 +496,7 @@ export function SecurityPage() {
       {header}
       {waiting ?? (
         <PanelGroup>
+          <ReadOnlyLine />
           {outcome}
           <ShipLine verdict={verdict} details={details} row={VIEW_ROW[pageView] ?? null} />
 
@@ -561,7 +566,7 @@ export function SecurityPage() {
                           <Link to={`/reports/${f.reportId}`} className={LINK_ACCENT}>{f.title}</Link>
                           {f.proof ? <span className="text-fg-secondary"> — {f.proof}</span> : null}
                           {f.state === 'accepted' && f.accepted?.reason ? <span className="text-fg-secondary"> — {f.accepted.reason}</span> : null}
-                          {f.state === 'accepted' && (
+                          {canEditProject && f.state === 'accepted' && (
                             <>
                               {' '}
                               <Btn kind="save" glyph="undo" size="sm" variant="ghost" disabled={busy !== null} onClick={() => decide('reopen', [f.reportId], null, null)}>

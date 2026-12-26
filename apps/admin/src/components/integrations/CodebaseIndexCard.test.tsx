@@ -86,6 +86,26 @@ describe('CodebaseIndexCard', () => {
     })
   }
 
+  it('says that uploaded files are read, without a connected repo', async () => {
+    await render({ ...STATS, codebase_index_enabled: false, code_index_use: 'upload', repo_url: null, coverage: null, has_webhook_secret: false, push_webhook_path: null })
+    expect(container.querySelector('[data-testid="codebase-uploaded"]')!.textContent).toContain('Diagnoses read the files you sent')
+    expect(container.textContent).toContain('Uploaded code')
+    expect(container.textContent).toContain('Connect a repo')
+  })
+
+  it('says what is read, not what the setting is', async () => {
+    const badge = async (stats: Record<string, unknown>) => {
+      await render({ ...STATS, ...stats })
+      return container.querySelector('h4')!.parentElement!.textContent
+    }
+    expect(await badge({ code_index_use: 'off' })).toBe('Codebase indexingOff')
+    act(() => root.unmount()); root = createRoot(container)
+    // A repo added by hand never set the setting.
+    expect(await badge({ code_index_use: 'repo', codebase_index_enabled: false })).toBe('Codebase indexingOn')
+    act(() => root.unmount()); root = createRoot(container)
+    expect(await badge({ code_index_use: 'unknown' })).toBe('Codebase indexingNot checked')
+  })
+
   it('shows the plan limit and capped coverage in files, never "undefined"', async () => {
     await render(STATS)
     const text = container.textContent ?? ''
@@ -108,6 +128,31 @@ describe('CodebaseIndexCard', () => {
     const callout = container.querySelector('[data-testid="codebase-coverage-callout"]')
     expect(callout?.textContent).toContain('Still filling')
     expect(container.textContent).not.toContain('Limit reached')
+  })
+
+  it('says that it waits for GitHub and goes on by itself, also before the first file is in', async () => {
+    const goesOn = () => container.querySelector('[data-testid="codebase-goes-on"]')?.textContent
+    await render({ ...STATS, indexed_files: 0, indexed_chunks: 0, coverage: null, index_swept_at: null, continues: true, files_behind: null })
+    expect(goesOn()).toBe('There may be files still to be read. Mushi Mushi goes on by itself, every 10 minutes. When few GitHub calls are left for the hour, it waits for GitHub and goes on after that.')
+    act(() => root.unmount())
+    root = createRoot(container)
+    await render({ ...STATS, coverage: { ...STATS.coverage, state: 'filling' }, continues: true, files_behind: 1240 })
+    expect(goesOn()).toContain('1,240 files are still to be read.')
+    // A sweep that goes on with nothing counted behind it never claims that files are left.
+    act(() => root.unmount())
+    root = createRoot(container)
+    await render({ ...STATS, continues: true, files_behind: 0 })
+    expect(goesOn()).toContain('There may be files still to be read. Mushi Mushi goes on by itself')
+    act(() => root.unmount())
+    root = createRoot(container)
+    await render({ ...STATS, coverage: { ...STATS.coverage, state: 'filling' }, continues: true, files_behind: 1240 })
+    // The numbers stay in the Coverage row; the hourly line is not said twice.
+    expect(container.textContent).toContain('300 of 4,700 files')
+    expect(container.textContent).not.toContain('Still filling')
+    act(() => root.unmount())
+    root = createRoot(container)
+    await render({ ...STATS, continues: false, files_behind: 0 })
+    expect(goesOn()).toBeUndefined()
   })
 
   it('shows a stalled index with the reason, not as filling', async () => {

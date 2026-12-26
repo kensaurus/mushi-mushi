@@ -93,7 +93,7 @@ export function ExploreDiagramPublishCard({ projectId, publication, onChanged, c
             <>
               <p className="text-xs text-fg-muted">
                 Live at{' '}
-                <a className="text-brand underline" href={publication.url} target="_blank" rel="noreferrer">
+                <a className="text-link underline" href={publication.url} target="_blank" rel="noreferrer">
                   {publication.url}
                 </a>{' '}
                 · commit <code>{publication.commit_sha.slice(0, 7)}</code>
@@ -126,7 +126,7 @@ export function ExploreDiagramPublishCard({ projectId, publication, onChanged, c
             {publication.markdown_url && (
               <p className="text-xs text-fg-muted">
                 Markdown copy for AI agents:{' '}
-                <a className="text-brand underline" href={publication.markdown_url} target="_blank" rel="noreferrer">
+                <a className="text-link underline" href={publication.markdown_url} target="_blank" rel="noreferrer">
                   {publication.markdown_url}
                 </a>
               </p>

@@ -3,8 +3,8 @@
  * PURPOSE: The building blocks every Settings tab is made of, so each tab is
  *          one panel per topic holding a clean list of rows (ADR 0147):
  *
- *   SettingsList     one panel per topic, rows divided by a hairline that runs
- *                    to the panel's edges
+ *   SettingsList     one section per topic, rows divided by a hairline. Where there is room its name
+ *                    stands in a column at the left, so a control stays near the name it belongs to
  *   SettingsRow      what it is and one 12 px line on the left, its control on
  *                    the right; a form that needs the room goes underneath
  *   Readout          a form's saved values in words, for who may not change them
@@ -21,14 +21,21 @@
 
 import type { ReactNode } from 'react'
 import { Card, InfoHint } from '../ui'
+import { PanelErrorBoundary } from '../PanelErrorBoundary'
 import { panelIcon } from '../ui/titleIcons'
 import { ConnectionStatus, type ConnectionState } from '../ui/ConnectionStatus'
 import { StatusPill, type RunStatus } from '../signal/StatusMark'
 
+/**
+ * Rows with a hairline between them. On a phone a section is a panel to the screen's edges, so its
+ * lines run to them and the 16 px stand in the row; on a wide screen the section has no edge to meet.
+ */
+export const SETTINGS_ROWS = 'divide-y divide-rule-subtle phone:-mx-4 phone:[&>*]:px-4'
+
 /** The panel's icon (ui/titleIcons), with the gap its title needs. */
 function PanelGlyph({ title }: { title: string }) {
   const glyph = panelIcon(title)
-  return glyph ? <span className="mr-1 inline-flex" aria-hidden="true">{glyph}</span> : null
+  return glyph ? <span className="mr-1 inline-flex h-lh shrink-0 items-center" aria-hidden="true">{glyph}</span> : null
 }
 
 export function SettingsList({
@@ -52,18 +59,25 @@ export function SettingsList({
 }) {
   const hint = typeof description === 'string' ? description : null
   return (
-    <Card id={id} className="scroll-mt-6">
-      <div className="mb-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-        <h2 className="flex items-center gap-1 text-sm font-semibold text-fg">
-          <PanelGlyph title={title} />
-          {title}
-          {hint ? <InfoHint content={hint} /> : null}
-        </h2>
-        {description && !hint ? <span className="text-xs text-fg-faint">{description}</span> : null}
-        {action ? <div className="ml-auto flex max-w-full shrink-0 items-center gap-2 max-sm:flex-wrap max-sm:has-[>*+*]:ml-0">{action}</div> : null}
+    <Card id={id} className="@container scroll-mt-6">
+      <div className="@4xl:flex @4xl:gap-8">
+        <div className="mb-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 @4xl:mb-0 @4xl:w-52 @4xl:shrink-0 @4xl:content-start">
+          {/* A name on two lines: its icon stands at the first, its (i) after the last word. */}
+          <h2 className="flex items-start gap-1 text-sm font-semibold text-fg">
+            <PanelGlyph title={title} />
+            <span className="min-w-0">
+              {title}
+              {hint ? <span className="ml-1 inline-flex align-middle"><InfoHint content={hint} /></span> : null}
+            </span>
+          </h2>
+          {description && !hint ? <span className="text-xs text-fg-faint">{description}</span> : null}
+          {action ? <div className="ml-auto flex max-w-full shrink-0 items-center gap-2 max-sm:flex-wrap max-sm:has-[>*+*]:ml-0 @4xl:mt-1 @4xl:ml-0 @4xl:flex-wrap">{action}</div> : null}
+        </div>
+        <div className={`${SETTINGS_ROWS} border-t border-rule-subtle phone:-mb-3 @4xl:min-w-0 @4xl:flex-1 @4xl:border-t-0 @4xl:[&>[data-settings-row]:first-child]:pt-0`}>
+          {/* Rows that break say so under their own name; the other sections stay. */}
+          <PanelErrorBoundary label={title} headed>{children}</PanelErrorBoundary>
+        </div>
       </div>
-      {/* Rows run to the panel's edges and keep its 16 px inset, so the hairlines meet the frame. */}
-      <div className="-mx-4 -mb-3 divide-y divide-rule-subtle border-t border-rule-subtle [&>*]:px-4">{children}</div>
     </Card>
   )
 }

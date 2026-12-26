@@ -29,6 +29,8 @@ interface Props {
   onReviewed: () => void
   /** In the review queue: the row names the submission, its state and its tester, and the page says the rules once. */
   inQueue?: boolean
+  /** In the queue only the first one's Accept is filled. */
+  first?: boolean
 }
 
 /** What each grade gives, said once per page. */
@@ -59,12 +61,15 @@ function testerStatusConfig(status: string): { label: string; tone: 'neutral' | 
 
 type ReviewAction = 'accept' | 'informative' | 'duplicate' | 'spam'
 
-const ACTIONS: Array<{ action: ReviewAction; label: string; variant: 'primary' | 'success' | 'ghost' | 'danger'; description: string }> = [
-  { action: 'accept',      label: 'Accept',        variant: 'primary',   description: 'Full bounty awarded, +7 rep' },
-  { action: 'informative', label: 'Informative',   variant: 'ghost',     description: '50% bounty, +0 rep' },
-  { action: 'duplicate',   label: 'Duplicate',     variant: 'ghost',     description: 'No points, +2 rep' },
-  { action: 'spam',        label: 'Spam',           variant: 'danger',    description: 'No points, −10 rep' },
+const ACTIONS: Array<{ action: ReviewAction; label: string; description: string }> = [
+  { action: 'accept',      label: 'Accept',        description: 'Full bounty awarded, +7 rep' },
+  { action: 'informative', label: 'Informative',   description: '50% bounty, +0 rep' },
+  { action: 'duplicate',   label: 'Duplicate',     description: 'No points, +2 rep' },
+  { action: 'spam',        label: 'Spam',           description: 'No points, −10 rep' },
 ]
+
+/** Accept is the page's one filled button, and in a queue only on the submission that comes first. */
+const gradeVariant = (action: ReviewAction, first: boolean) => (action === 'accept' && first ? 'primary' : 'ghost')
 
 const REVIEW_SUCCESS_LABEL: Record<ReviewAction, string> = {
   accept: 'accepted',
@@ -84,7 +89,7 @@ function reviewActionsFor(status: TesterSub['status']): ReviewAction[] {
   return []
 }
 
-export function TesterSubmissionCard({ submission, onReviewed, inQueue = false }: Props) {
+export function TesterSubmissionCard({ submission, onReviewed, inQueue = false, first = !inQueue }: Props) {
   const toast = useToast()
   const mayChange = useMayChangeReport()
   const [reviewing, setReviewing] = useState<ReviewAction | null>(null)
@@ -183,11 +188,11 @@ export function TesterSubmissionCard({ submission, onReviewed, inQueue = false }
           )}
 
           <div className="flex flex-wrap gap-2">
-            {ACTIONS.filter(({ action }) => available.includes(action)).map(({ action, label, variant, description }) => (
+            {ACTIONS.filter(({ action }) => available.includes(action)).map(({ action, label, description }) => (
               <Btn kind={action === 'spam' ? 'destructive' : action === 'duplicate' ? 'save' : 'send'} glyph={action === 'accept' || action === 'informative' ? 'pay' : undefined}
                 key={action}
                 size="sm"
-                variant={variant}
+                variant={gradeVariant(action, first)}
                 disabled={!!reviewing}
                 // Spam takes 10 reputation from the tester: confirm first.
                 onClick={() => (action === 'spam' ? setConfirmSpam(true) : handleReview(action))}

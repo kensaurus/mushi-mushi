@@ -3,6 +3,7 @@ import { apiFetch } from '../../lib/supabase'
 import { apiErrorMessage } from '../../lib/humanizeApiError'
 import { Btn, Card } from '../ui'
 import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
+import { Readout } from '../settings/SettingsRow'
 
 interface ScopeSettings {
   scope_paths: string[] | null
@@ -19,6 +20,8 @@ interface AnalyzeJob {
 
 interface Props {
   projectId: string
+  /** False for a viewer: they read the saved scope. */
+  mayChange: boolean
   /** The saved scope after each load and save, so the readout above agrees. */
   onScopeChange?: (scopePaths: string[]) => void
 }
@@ -27,7 +30,7 @@ interface Props {
 // The same wait before giving up as 30 polls at 2 s were (MB-089: 10 s while watched).
 const ANALYZE_POLLS = 6
 
-export function ExploreIndexScopePanel({ projectId, onScopeChange }: Props) {
+export function ExploreIndexScopePanel({ projectId, mayChange, onScopeChange }: Props) {
   const [scopePaths, setScopePaths] = useState('')
   const [excludeGlobs, setExcludeGlobs] = useState('')
   const [outputLanguage, setOutputLanguage] = useState('en')
@@ -35,6 +38,7 @@ export function ExploreIndexScopePanel({ projectId, onScopeChange }: Props) {
   const [analyzing, setAnalyzing] = useState(false)
   const [job, setJob] = useState<AnalyzeJob | null>(null)
   const [saved, setSaved] = useState(false)
+  const [loaded, setLoaded] = useState(false)
   const [notice, setNotice] = useState<{ tone: 'danger' | 'muted'; text: string } | null>(null)
 
   const loadSettings = useCallback(async () => {
@@ -48,6 +52,7 @@ export function ExploreIndexScopePanel({ projectId, onScopeChange }: Props) {
     setScopePaths((res.data.scope_paths ?? []).join('\n'))
     setExcludeGlobs((res.data.exclude_globs ?? []).join('\n'))
     setOutputLanguage(res.data.output_language ?? 'en')
+    setLoaded(true)
   }, [projectId, onScopeChange])
 
   useEffect(() => {
@@ -121,6 +126,24 @@ export function ExploreIndexScopePanel({ projectId, onScopeChange }: Props) {
       })
     }
   }, [projectId])
+
+  if (!mayChange) {
+    return (
+      <Card className="p-4 space-y-3">
+        <p className="text-sm font-medium text-fg">Index scope</p>
+        {notice && <p className="text-xs text-danger" role="status">{notice.text}</p>}
+        {loaded && (
+          <Readout
+            items={[
+              ['Scope paths', scopePaths || 'The whole repo'],
+              ['Exclude globs', excludeGlobs || 'None'],
+              ['LLM output language', outputLanguage],
+            ]}
+          />
+        )}
+      </Card>
+    )
+  }
 
   return (
     <Card className="p-4 space-y-3">

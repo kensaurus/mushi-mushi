@@ -30,6 +30,7 @@ import type { getServiceClient } from './db.ts'
 import { canonicalJson } from './connectors/canonical.ts'
 import { sha256Hex } from './connectors/jwt.ts'
 import { getConnector } from './connectors/index.ts'
+import { githubRefusalOf, isPermissionRefusal } from './github-refusal.ts'
 import { resolveCredential } from './connectors/credentials.ts'
 import { isStoreMediaAction, USE_RELEASE_KIT_MESSAGE, type ApprovedConnectorAction, type ConnectorActionResult, type StoreMediaActs } from './connectors/types.ts'
 import { placementGithubToken } from './github.ts'
@@ -46,7 +47,7 @@ type Db = ReturnType<typeof getServiceClient>
 export const APPROVAL_TTL_MS = 60 * 60 * 1000
 export const REQUEST_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
-export type ActionOutcome<T> = { ok: true; value: T } | { ok: false; code: string; message: string; status: 400 | 403 | 404 | 409 | 410 | 502 }
+export type ActionOutcome<T> = { ok: true; value: T } | { ok: false; code: string; message: string; status: 400 | 403 | 404 | 409 | 410 | 429 | 502 }
 
 /** Postgres / PostgREST: the column or NOT NULL this needs is not applied yet (20261022052438_ci_placement). */
 function migrationPending(error: { code?: string; message?: string } | null | undefined): boolean {
@@ -247,6 +248,9 @@ export async function executeConnectorAction(db: Db, id: string, organizationId:
     } catch (err) {
       result = { ok: false, detail: ((err as Error)?.message ?? String(err)).slice(0, 300) }
     }
+    // The connector knows a missing permission; GitHub may have refused for another reason.
+    const why = githubRefusalOf(result.refused, now)
+    if (why && !isPermissionRefusal(why)) result = { ok: false, code: why.code, status: why.status, detail: why.message }
     await finish(result)
     return result.ok ? { ok: true, value: result } : { ok: false, code: result.code ?? 'ACTION_FAILED', message: result.detail, status: result.status ?? 502 }
   }

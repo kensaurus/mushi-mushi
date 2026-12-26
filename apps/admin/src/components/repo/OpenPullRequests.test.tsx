@@ -132,7 +132,7 @@ describe('PR list: every PR and its CI', () => {
 describe('OpenPullRequests', () => {
   it('merges only after the confirmation, with the chosen method', async () => {
     const { reload } = render([pr(7, [check('gate', 'success')])])
-    // The checks sentence is the CI chip's tooltip; the row shows the chip (owner 2026-12-15: text walls).
+    // The checks sentence is the drawn step's tooltip (owner 2026-12-15: text walls).
     expect(host.innerHTML).toContain('its required check passed')
     act(() => button('Merge')?.click())
     expect(mocks.apiFetchMutate).not.toHaveBeenCalled()
@@ -229,8 +229,14 @@ describe('OpenPullRequests', () => {
     const held = { ...pr(9, [check('gate', 'success')]), review: { state: 'hold', label: 'AI review: hold', fixId: null, verdict: 'hold' } }
     expect(openPrMergeBlocker(held as never)).toBe('The AI review says hold: open the fix to read the findings.')
     render([held, { ...pr(10, [check('gate', 'success')]), review: { state: 'merge', label: 'AI review: merge', fixId: null, verdict: 'merge' } }])
-    expect(host.textContent).toContain('AI review: hold')
-    expect(host.textContent).toContain('AI review: merge')
+    // As on Sign-offs: "AI: hold", never a bare word beside a button of the same name.
+    expect(host.textContent).toContain('AI: hold')
+    // What passed is drawn, not written: the line reaches Merge only for the one nothing holds.
+    expect(host.textContent).not.toMatch(/AI(?: review)?: merge/)
+    const joints = (group: string) => [...host.querySelectorAll(`[data-testid="open-prs-${group}"] [data-joint]`)].map((j) => j.getAttribute('data-joint'))
+    expect(joints('mergeable')).toEqual(['done', 'done', 'done'])
+    expect(joints('hold')).toEqual(['done', 'done', 'ahead'])
+    expect(host.querySelector('[data-testid="open-prs-hold"]')!.textContent).toContain('Waits for a person: the AI review said hold.')
     const mergeIn = (group: string) => [...host.querySelectorAll(`[data-testid="open-prs-${group}"] button`)].find((b) => b.textContent?.trim() === 'Merge') as HTMLButtonElement
     expect(mergeIn('hold')).toBeUndefined()
     expect(host.querySelector('[data-testid="open-prs-hold"] [data-testid="open-pr-merge-off"]')!.textContent).toBe('Merge off · Held by review')
@@ -324,7 +330,7 @@ describe('Ask for changes beside Merge', () => {
     renderRouted([fixPr(21, FIX)])
     const ask = host.querySelector('[data-testid="fix-ask-for-changes"]') as HTMLButtonElement | null
     expect(ask?.textContent).toBe('Ask for changes')
-    expect(button('Merge')?.parentElement).toBe(ask!.parentElement)
+    expect(button('Merge')?.closest('[data-list-row-line]')).toBe(ask!.closest('[data-list-row-line]'))
     await act(async () => ask!.click())
     // This page's data stands in for the ask options: no word that it continues, so nothing closes and nothing is sent.
     expect(document.body.textContent).toContain('Mushi Mushi cannot add changes to pull request #21 yet. It stays open.')

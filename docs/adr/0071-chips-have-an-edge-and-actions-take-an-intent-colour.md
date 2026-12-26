@@ -4,6 +4,7 @@ Status: Accepted 2026-11-27. The owner asked for the change and accepted
 it ("approved on all lines"). Decision 1 is superseded for labels by the proposed
 [0077](0077-labels-are-a-dot-and-a-word-not-a-tinted-box.md) (2026-12-01): a label is a
 dot and a word, a tag is outlined, and the tinted recipe is for surfaces only.
+Decision 4 is amended by [0163](0163-one-white-sheet-one-dark-button-and-the-bugs-way.md) (2026-12-25): the intent's colour is in the icon, not in the fill.
 Date: 2026-11-27
 
 Related:

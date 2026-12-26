@@ -62,6 +62,7 @@ import {
 import { loadSecurityProof } from '../../_shared/security-proof-db.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
+import { runForRequestMethod } from '../../_shared/request-write-scope.ts'
 import { projectOrgRow } from '../../_shared/project-org.ts'
 
 const klog = log.child('release-kits')
@@ -177,7 +178,7 @@ async function withKit(c: Context, deps: ReleaseKitRouteDeps, mode: 'read' | 'wr
   try {
     const release = await loadRelease(db as never, projectId, releaseId)
     if (!release) return jsonError(c, 'NOT_FOUND', 'No such release in this project.', 404)
-    const kit = await ensureKit(db as never, release, userId ?? null)
+    const kit = await ensureKit(db as never, release, userId ?? null, async () => (await runForRequestMethod('POST', () => deps.callerCanAccessProject(c, db, userId, projectId))).allowed)
     return await handler(c, deps, { db, projectId, release, kit, userId })
   } catch (err) {
     if (err instanceof KitMigrationPending) return jsonError(c, 'MIGRATION_PENDING', err.message, 409)

@@ -32,7 +32,9 @@ describe('report page order', () => {
     expect(card).toContain('<BugStateBar')
     expect(page.split('<BugStateBar').length).toBe(2)
     expect(title).toBeLessThan(at('id="report-fix-actions"'))
-    expect(title).toBeLessThan(at('<MergeFixPreflight'))
+    // Merge is made once and drawn here; on a phone it stands at the foot instead (mergeAtFoot).
+    expect(title).toBeLessThan(at(') : mergeButton}'))
+    expect(page.split('<MergeFixPreflight').length).toBe(2)
     expect(title).toBeLessThan(at('<ReportShippedIn '))
   })
 
@@ -53,7 +55,7 @@ describe('report page order', () => {
     }
     // One Evidence area: every source is a row in it, none a panel of its own after it.
     const evidence = at('id="report-evidence"')
-    for (const source of ['id="report-screenshot"', 'id="report-user-report"', 'id="report-classification"', 'id="report-console-logs"', 'id="report-network"', 'id="report-sentry"', 'id="report-replay"']) {
+    for (const source of ['<EvidenceFold id="report-screenshot"', 'id="report-user-report"', 'id="report-classification"', 'id="report-console-logs"', 'id="report-network"', 'id="report-sentry"', 'id="report-replay"']) {
       expect(at(source), source).toBeGreaterThan(evidence)
       expect(at(source), source).toBeLessThan(at('<ReportComments'))
     }

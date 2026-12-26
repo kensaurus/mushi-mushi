@@ -44,7 +44,8 @@ import { isValidProjectId, setActiveProjectIdSnapshot } from '../lib/activeProje
 import { reportDetailPath, skillTriagePermalink } from '../lib/reportUrl'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
-import { OPEN_BUG_LINE_ID, useBugPane } from '../lib/bugPane'
+import { OPEN_BUG_LINE_ID, useBugPane, type BugDecision } from '../lib/bugPane'
+import { usePhone } from '../lib/phone'
 import { useToast } from '../lib/toast'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import {
@@ -93,7 +94,8 @@ import { ReportDetailHeader } from '../components/report-detail/ReportDetailHead
 import { BugStateBar } from '../components/report-detail/BugStateBar'
 import { bugStateForPage, reportIsClosed } from '../lib/bugState'
 import { reportHeading } from '../lib/clipText'
-import { bugCause } from '../components/report-detail/bugCause'
+import { CauseAndFix } from '../components/report-detail/CauseAndFix'
+import { bugCause, stepTimes } from '../components/report-detail/bugCause'
 import { useCopyFixPrompt } from '../components/report-detail/useCopyFixPrompt'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -118,6 +120,7 @@ import { BeforeAfterCard } from '../components/report-detail/BeforeAfterCard'
 import { ReportBranchGraph } from '../components/report-detail/ReportBranchGraph'
 import { usePlatformIntegrations } from '../lib/usePlatformIntegrations'
 import { recordVisit } from '../lib/recentEntities'
+import { reportName } from '../lib/bugGroups'
 import {
   ClassificationFields,
   ScreenshotHero,
@@ -147,6 +150,8 @@ import { sentryLastEventAt } from '../components/report-detail/sentryLastEvent'
 import { ReportReplayPlayer } from '../components/report-detail/ReportReplayPlayer'
 import { AgentTracePanel, agentTraceRows } from '../components/report-detail/AgentTracePanel'
 import { EvidenceFold } from '../components/report-detail/EvidenceFold'
+import { PosthogReplayLink } from '../components/report-detail/PosthogReplayLink'
+import { posthogReplayLink } from '../lib/posthogReplayLink'
 import { countWords, evidenceCounts } from '../components/report-detail/evidenceCounts'
 import { TraceWaterfall } from '../components/report-detail/TraceWaterfall'
 import { CodeFramePanel } from '../components/report-detail/CodeFramePanel'
@@ -208,6 +213,12 @@ export function ReportDetailPage() {
   useEffect(() => {
     if (serverReport?.id) paneRef.current?.onSeen(serverReport.id)
   }, [serverReport?.id])
+  // A decision the server took, told to the pane round this bug: on a phone it brings the next one.
+  const project = serverReport?.project_name ?? null
+  const decided = useCallback(
+    (d: Omit<BugDecision, 'reportId' | 'app'>) => (id ? paneRef.current?.onDecided?.({ ...d, reportId: id, app: project }) ?? false : false),
+    [id, project],
+  )
   const [report, setReport] = useState<ReportDetail | null>(null)
   const [saving, setSaving] = useState(false)
   const [savedAt, setSavedAt] = useState<number | null>(null)
@@ -271,7 +282,7 @@ export function ReportDetailPage() {
     recordVisit({
       kind: 'report',
       id: serverReport.id,
-      label: serverReport.description?.slice(0, 80) ?? `Report ${serverReport.id.slice(0, 8)}`,
+      label: reportName(serverReport).name || `Report ${serverReport.id.slice(0, 8)}`,
       url: reportDetailPath(serverReport.id, serverReport.project_id),
     })
   }, [serverReport])
@@ -331,8 +342,9 @@ export function ReportDetailPage() {
       setSavedAt(Date.now())
       // The server says what closing stopped (ADR 0104), e.g. a fix running on a worker.
       const summary = closeResultLine(describeTriageUpdate(updates) ?? '', res.data)
-      if (summary) toast.success('Triage saved', summary)
       if (res.data?.warning) toast.error('Part of it was not saved', res.data.warning)
+      if (updates.status && reportIsClosed(updates.status) && decided({ kind: 'closed', line: summary })) return
+      if (summary) toast.success('Triage saved', summary)
       // A status change moves the server's bug_state (the header): the optimistic patch above cannot,
       // so read the report again, or the header kept its old state until a manual reload (F7).
       if (updates.status) reload()
@@ -377,7 +389,7 @@ export function ReportDetailPage() {
 
   if (!report) return <DetailSkeleton label="Loading report" />
 
-  return <ReportDetailView report={report} onTriage={handleTriage} saving={saving} savedAt={savedAt} onReload={reload} />
+  return <ReportDetailView report={report} onTriage={handleTriage} saving={saving} savedAt={savedAt} onReload={reload} onDecided={decided} />
 }
 
 /**
@@ -445,6 +457,8 @@ interface ReportDetailViewProps {
   saving: boolean
   savedAt: number | null
   onReload: () => void
+  /** The server took a decision. True: the pane round this bug says so and goes on. */
+  onDecided?: (decision: Omit<BugDecision, 'reportId' | 'app'>) => boolean
 }
 
 /**
@@ -603,9 +617,12 @@ function readFoldedInto(report: ReportDetail, fix: ReportFixAttempt | null | und
   return fold ? { number: fold.number, url: fold.url } : null
 }
 
+const NOBODY_GOES_ON = () => false
+
 /** @internal Exported for the page-order test (ReportDetailPage.order.test.tsx). */
-export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: ReportDetailViewProps) {
+export function ReportDetailView({ report, onTriage, saving, savedAt, onReload, onDecided = NOBODY_GOES_ON }: ReportDetailViewProps) {
   const toast = useToast()
+  const phone = usePhone()
   // A machine guess's one button (ADR 0075 §7): promote it to a bug, then reload.
   const promoteSignal = usePromoteSignal(onReload)
   // Start or retry a fix: a viewer of this report's app is told who can (lib/fixGate).
@@ -617,14 +634,24 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
   // retry) goes to the repo chosen in the triage bar's Repo select.
   const repoChoice = useDispatchTargetRepo(report.project_id, report.sentry_release)
   const { dispatchTargetRepoId } = repoChoice
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => { here.current = false }
+  }, [])
   const dispatch = useCallback(
-    (input?: { instructions?: string; cursorKeyId?: string }) =>
-      dispatchFix({
+    async (input?: { instructions?: string; cursorKeyId?: string }) => {
+      const started = await dispatchFix({
         ...(dispatchTargetRepoId ? { targetRepoId: dispatchTargetRepoId } : {}),
         ...(input?.instructions ? { instructions: input.instructions } : {}),
         ...(input?.cursorKeyId ? { cursorKeyId: input.cursorKeyId } : {}),
-      }),
-    [dispatchFix, dispatchTargetRepoId],
+      })
+      if (started.ok) onDecided({ kind: 'fix', dispatchId: started.dispatchId })
+      // The page shows a refusal itself, but not to a person who is on another bug by now, and on a phone
+      // it stands far below the button that was pressed.
+      else if (!here.current || phone) toast.error('Fix not started', started.error)
+    },
+    [dispatchFix, dispatchTargetRepoId, onDecided, phone, toast],
   )
   // One comment subscription for the page: the recommendation's count and the
   // triage thread below read the same fetch + realtime channel (REPORT C).
@@ -696,9 +723,9 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
   // "Stuck · Failing: gate" block. With the server's status, Merge shows only
   // when the PR is ready; otherwise it is disabled and says why.
   const mergeHold = bugState ? mergeHoldReason(bugState.state) : null
-  // U9: one retry button. When the header's main button is "Try again", the
+  // U9: one retry button. When the header's main button is "Retry", the
   // triage bar's Dispatch would be a second one for the same action.
-  // A repo check that blocks every fix (ADR 0131 N3/N4) keeps Try again in the header as its second control.
+  // A repo check that blocks every fix (ADR 0131 N3/N4) keeps Retry in the header as its second control.
   const headerRetries = bugState?.action.kind === 'retry' || Boolean(bugState?.repo_check)
 
   // Autofix opens a PR, so its Dispatch shows once GitHub is connected (ADR 0069). Hidden only
@@ -777,6 +804,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
   const replayEvents = (report.custom_metadata?.replayEvents as unknown[] | undefined) ?? null
   const replayPath = (report.custom_metadata?.replayPath as string | undefined) ?? null
   const hasReplay = Boolean(replayEvents?.length) || Boolean(replayPath)
+  const posthogReplay = posthogReplayLink(report.custom_metadata)
   const traceRows = agentTraceRows(report)
   const traceFailed = traceRows.filter((r) => r.status !== 'success').length
   // Pipeline internals (model names, latency, stored field names, reporter
@@ -786,6 +814,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
 
   const handleMerged = useCallback(
     (reportStatus: string | null) => {
+      if (onDecided({ kind: 'merged' })) return
       toast.success(
         'PR merged',
         reportStatus === 'fixed'
@@ -794,8 +823,39 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
       )
       onReload()
     },
-    [onReload, toast],
+    [onReload, onDecided, toast],
   )
+
+  // On a phone a pull request that can be merged now is merged at the foot of the screen (BugStateBar), not
+  // further down the page: the same button with the same checks, in one place.
+  const mergeAtFoot = phone && mayChange && Boolean(mergeTarget) && !mergeHold && bugState?.action.kind === 'review_pr'
+  const mergeButton = mergeTarget ? (
+    <MergeFixPreflight
+      fixId={mergeTarget.id}
+      prUrl={mergeTarget.pr_url!}
+      prNumber={mergeTarget.pr_number}
+      summary={null}
+      ciConclusion={mergeTarget.check_run_conclusion}
+      ciStatus={mergeTarget.check_run_status}
+      ciUpdatedAt={mergeTarget.check_run_updated_at}
+      ciInfra={mergeTarget.ci_infra}
+      projectId={report.project_id}
+      prState={mergeTarget.pr_state}
+      mergeableState={mergeTarget.pr_mergeable_state ?? null}
+      baseRef={mergeTarget.pr_base_ref ?? null}
+      agent={mergeTarget.agent}
+      onMerged={handleMerged}
+      atFoot={mergeAtFoot}
+    />
+  ) : null
+  const askForChanges = (atFoot: boolean, prefill?: string) => latestFix ? (
+    <AskForChanges
+      fix={{ id: latestFix.id, agent: latestFix.agent, project_id: report.project_id, pr_url: latestFix.pr_url ?? undefined, pr_number: latestFix.pr_number ?? undefined, pr_state: latestFix.pr_state ?? 'open', merged_at: latestFix.merged_at ?? null }}
+      onDone={() => { if (!onDecided({ kind: 'sent' })) onReload() }}
+      prefill={prefill}
+      atFoot={atFoot}
+    />
+  ) : null
 
   return (
     <MayChangeReport value={mayChange}>
@@ -867,11 +927,19 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
         showInternals={showInternals}
         stateInHeader={Boolean(bugState)}
         onChanged={onReload}
+        onDecided={onDecided}
+        picture={phone && report.screenshot_url ? (
+          <div id="report-screenshot" className="scroll-mt-20">
+            <ScreenshotHero url={report.screenshot_url} reportId={report.id} />
+          </div>
+        ) : null}
         state={
           bugState ? (
               <BugStateBar
                 bugState={bugState}
                 status={report.status}
+                heart={<CauseAndFix {...above} />}
+                when={stepTimes(report)}
                 onDispatch={requestDispatch}
                 fixGate={fixGate}
                 onCopyPrompt={() => void promptCopy.copy('fix')}
@@ -881,16 +949,22 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
                 dispatchBlockedReason={dispatchBlockState.blocked ? dispatchBlockState.reason : null}
                 githubConnected={githubConnected}
                 fixOffered={offerFix}
+                unsure={above.cause != null && above.unsure}
                 hasFixActions={Boolean(latestFix?.pr_url && !latestFix.merged_at && latestFix.pr_state !== 'merged' && latestFix.pr_state !== 'closed')}
                 onPromote={() => void promoteSignal.promote(report.id)}
                 promoteBusy={promoteSignal.busyId === report.id}
-                decide={{ reportId: report.id, projectId: report.project_id ?? null, onDone: onReload, source: report.source ?? null }}
+                decide={{ reportId: report.id, projectId: report.project_id ?? null, onDone: onReload, source: report.source ?? null, hasReporter: reportHasReporter(report) }}
+                onDecided={onDecided}
+                mergeAtFoot={mergeAtFoot ? <>{mergeButton}{askForChanges(true)}</> : null}
                 onReopen={closed ? (reason) => void onTriage({ status: 'reopened', ...(reason ? { note: reason } : {}) }) : undefined}
                 prClause={prClause}
                 notInMerge={notInMergeReason(latestFix, report.status)}
                 stop={stopTarget ? { target: stopTarget, onDone: onReload } : null}
               />
-          ) : null
+          ) : (
+            // An API without bug_state draws no bar: the cause and the fix still stand here.
+            <CauseAndFix {...above} />
+          )
         }
       />
       {report.restricted_at && (
@@ -985,32 +1059,15 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
             statusInHeader={Boolean(bugState)}
             // F5: when the review says not to merge, its findings and "Ask for changes" (the same PR continues).
             // One "Ask for changes" (report eac8064d): it starts from the review's findings, and the person edits them.
-            askForChanges={!mayChange ? undefined : ({ prefill }) => <AskForChanges fix={{ id: latestFix.id, project_id: report.project_id, pr_url: latestFix.pr_url ?? undefined, pr_number: latestFix.pr_number ?? undefined, pr_state: latestFix.pr_state ?? 'open', merged_at: latestFix.merged_at ?? null }} onDone={onReload} prefill={prefill} />}
+            askForChanges={!mayChange ? undefined : ({ prefill }) => mergeAtFoot && !prefill ? null : askForChanges(false, prefill)}
           >
-            {!mayChange ? null : mergeTarget && mergeHold ? (
+            {!mayChange || mergeAtFoot ? null : mergeTarget && mergeHold ? (
               <>
                 <MergeHoldNote reason={mergeHold} />
                 {/* D22 (report eac8064d): the review held it; a person who read it can still merge it, with a reason. */}
                 {bugState?.state === 'needs_you' && mergeTarget.pr_url ? <MergeAnyway fixId={mergeTarget.id} prUrl={mergeTarget.pr_url} label={mergeTarget.pr_number ? `Pull request #${mergeTarget.pr_number}: ${report.summary ?? 'this fix'}` : undefined} onMerged={handleMerged} /> : null}
               </>
-            ) : mergeTarget ? (
-          <MergeFixPreflight
-            fixId={mergeTarget.id}
-            prUrl={mergeTarget.pr_url!}
-            prNumber={mergeTarget.pr_number}
-            summary={null}
-            ciConclusion={mergeTarget.check_run_conclusion}
-            ciStatus={mergeTarget.check_run_status}
-            ciUpdatedAt={mergeTarget.check_run_updated_at}
-            ciInfra={mergeTarget.ci_infra}
-            projectId={report.project_id}
-            prState={mergeTarget.pr_state}
-            mergeableState={mergeTarget.pr_mergeable_state ?? null}
-            baseRef={mergeTarget.pr_base_ref ?? null}
-            agent={mergeTarget.agent}
-            onMerged={handleMerged}
-          />
-            ) : null}
+            ) : mergeButton}
           </ReportFixActions>
         </div>
       ) : null}
@@ -1169,7 +1226,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
           Each row is one line with what it holds ("Console · 3 errors"). Only the screenshot (what the
           reporter saw) and a row that shows an error start open; a link to a row's anchor opens it. */}
       <Section id="report-evidence" title="Evidence" icon={<IconStory />}>
-        {report.screenshot_url ? (
+        {report.screenshot_url && !phone ? (
           <EvidenceFold id="report-screenshot" testId="evidence-screenshot" title="Screenshot" icon={<IconCamera />} defaultOpen>
             <ScreenshotHero url={report.screenshot_url} reportId={report.id} />
           </EvidenceFold>
@@ -1334,6 +1391,12 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
         {hasReplay ? (
           <EvidenceFold id="report-replay" testId="evidence-replay" title="Session replay" icon={<IconPlay />}>
             <ReportReplayPlayer events={replayEvents} reportId={report.id} replayPath={replayPath} bare />
+          </EvidenceFold>
+        ) : null}
+
+        {posthogReplay ? (
+          <EvidenceFold id="report-posthog-replay" testId="evidence-posthog-replay" title="PostHog replay" icon={<IconPlay />}>
+            <PosthogReplayLink href={posthogReplay} />
           </EvidenceFold>
         ) : null}
 

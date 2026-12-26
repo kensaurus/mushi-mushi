@@ -15,6 +15,7 @@ import { BarCell } from '../signal/BarCell'
 import { Chip } from '../signal/Chip'
 import { apiFetchMutate } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { TENANCY_MARK_LABEL, type TenancyChoice, type TenancyRun } from '../../lib/securityCheckView'
 
 /** Rules whose finding is low (hygiene): drawn orange, not red. */
@@ -65,6 +66,7 @@ export function TenancySection({ projectId, run, choice, proposed, onSaved }: {
 }) {
   const toast = useToast()
   const [saving, setSaving] = useState(false)
+  const { canEditProject } = useEntitlements()
   if (!run) return null
   const model = run.summary?.model ?? null
 
@@ -97,7 +99,7 @@ export function TenancySection({ projectId, run, choice, proposed, onSaved }: {
           ) : (
             <span className="text-fg-secondary" data-testid="security-tenancy-none">{markedNone ? 'Marked as an app with no tenants.' : run.reason ?? 'No tenant column.'}</span>
           )}
-          <span className="ml-auto flex items-center gap-1">
+          {canEditProject ? <span className="ml-auto flex items-center gap-1">
             {model && !confirmed && !markedNone && (
               <>
                 <Btn kind="save" size="sm" variant="primary" disabled={saving} onClick={() => void save({ column: model.column, root: model.root }, `Tenancy confirmed: ${model.column}. The next scan files its findings.`)} data-testid="security-tenancy-confirm">
@@ -118,7 +120,7 @@ export function TenancySection({ projectId, run, choice, proposed, onSaved }: {
                 Change
               </Btn>
             )}
-          </span>
+          </span> : null}
         </div>
 
         {run.summary && (

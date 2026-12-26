@@ -6,7 +6,8 @@
  *
  *   GET  /v1/admin/projects/:id/fixes/:fixId/ask-options
  *   → { continues, runner, builtin, lanes: [{ id, name, ready }], laneId, startWith, repoId }
- *     What the dialog offers. `continues` false: an ask would be refused, so
+ *     What the dialog offers. `refused`: no agent works on this one at all, and why.
+ *     `continues` false: an ask would be refused, so
  *     the dialog says so and offers only Start over (POST .../fixes/redo).
  *     `startWith`: the Cursor account that paid for the fix ('integrations' =
  *     the app's own Cursor connection).
@@ -35,6 +36,8 @@ import { enqueueReports } from '../../_shared/work-claims.ts'
 import { readPullLive, type ReadPull } from '../../_shared/work-asks.ts'
 import { releaseFlagOn } from '../../_shared/rollout.ts'
 import { OUTSIDE_FIX_AGENT } from '../../_shared/auto-decide.ts'
+import { UPKEEP_NO_CHANGES } from '../../_shared/upkeep-link.ts'
+import { noAgentForUpkeep } from '../../_shared/upkeep-link-db.ts'
 import { jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { defaultFixTogetherDeps, fixHeld, myFixLanes, type FixTogetherDeps } from './fix-together.ts'
@@ -136,9 +139,11 @@ async function open(c: Context, deps: FixTogetherDeps, write: boolean): Promise<
 export async function askOptions(c: Context, deps: FixTogetherDeps, ask: FixAskDeps): Promise<Response> {
   const o = await open(c, deps, false)
   if (o instanceof Response) return o
-  if (!(await ask.flagOn(o.db, o.projectId))) return c.json({ ok: true, data: { continues: false } })
   const f = await loadFix(c, o.db, o.projectId, c.req.param('fixId'))
   if (f instanceof Response) return f
+  // Nor may it be started over, so this comes before the flag.
+  if (await noAgentForUpkeep(o.db as never, f.fix, f.reportIds)) return c.json({ ok: true, data: { continues: false, refused: UPKEEP_NO_CHANGES } })
+  if (!(await ask.flagOn(o.db, o.projectId))) return c.json({ ok: true, data: { continues: false } })
   const lanes = (await myFixLanes(o.db, o.projectId, o.userId)).map((l) => ({ id: l.id, name: l.name, ready: l.longAnswers }))
   const made = lanes.find((l) => l.id === f.madeOnLane) ?? null
   const builtin = f.reportIds.length === 1 && f.fix.agent !== OUTSIDE_FIX_AGENT
@@ -150,16 +155,18 @@ export async function askForChanges(c: Context, deps: FixTogetherDeps, ask: FixA
   const o = await open(c, deps, true)
   if (o instanceof Response) return o
   const { db, projectId, userId } = o
-  if (!(await ask.flagOn(db, projectId))) return jsonError(c, 'NOT_AVAILABLE', 'This app does not continue pull requests yet. Use Start over.', 409)
   const body = (await c.req.json().catch(() => ({}))) as { fixId?: unknown; answer?: unknown; runner?: unknown; laneId?: unknown; cursorKeyId?: unknown }
+  const f = await loadFix(c, db, projectId, body.fixId)
+  if (f instanceof Response) return f
+  const { fix, reportIds } = f
+  // Before the switch below, which offers "Start over": upkeep refuses that as well.
+  if (await noAgentForUpkeep(db as never, fix, reportIds)) return jsonError(c, 'UPKEEP_FIX', UPKEEP_NO_CHANGES, 409)
+  if (!(await ask.flagOn(db, projectId))) return jsonError(c, 'NOT_AVAILABLE', 'This app does not continue pull requests yet. Use Start over.', 409)
   const parsed = parsePersonAnswer(body.answer)
   if (!parsed.ok) return jsonError(c, 'INVALID_ANSWER', parsed.message, 400)
   if (!parsed.text) return jsonError(c, 'INVALID_ANSWER', 'Write what to change.', 400)
   const runner = RUNNERS.find((r) => r === body.runner)
   if (!runner) return jsonError(c, 'VALIDATION_ERROR', `runner must be one of ${RUNNERS.join(', ')}.`, 400)
-  const f = await loadFix(c, db, projectId, body.fixId)
-  if (f instanceof Response) return f
-  const { fix, reportIds } = f
   if (fix.merged_at) return jsonError(c, 'ALREADY_MERGED', 'This fix is merged. Reopen the report to fix it again.', 409)
   const pr = fix.pr_url ? parsePullRequestUrl(fix.pr_url) : null
   if (!pr || (fix.pr_state !== 'open' && fix.pr_state !== 'draft')) return jsonError(c, 'NO_OPEN_PR', 'This fix has no open pull request to change. Use Retry, or Fix it again from the report.', 409)

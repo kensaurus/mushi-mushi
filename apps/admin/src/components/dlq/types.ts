@@ -4,6 +4,11 @@
  *          subcomponents. Keeps the page focused on orchestration.
  */
 
+import type { RunStatus } from '../signal/StatusMark'
+
+/** A job's stored status as the console's one state sign (ADR 0077). */
+export const JOB_SIGN: Record<string, RunStatus> = { pending: 'waiting', running: 'running', completed: 'passed', failed: 'slow', dead_letter: 'failed' }
+
 export interface QueueItem {
   id: string
   report_id: string

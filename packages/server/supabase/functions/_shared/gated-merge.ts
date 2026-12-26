@@ -70,6 +70,8 @@ import { safetyCheck } from './safety-stops.ts'
 import { activeFreezes, freezeMessage, readQualityMode, readStoredVerdict } from './quality-gate-read.ts'
 import { OWNER_MERGES_MESSAGE, ownerMergesOnly } from './owner-merges.ts'
 import { isAgentAccount } from './fix-decisions.ts'
+import { UPKEEP_PERSON_ONLY } from './upkeep-link.ts'
+import { isUpkeepFixId } from './upkeep-link-db.ts'
 import { mushiCheckMergeRefusals } from './pr-check-read.ts'
 import { activeAskRefusal } from './person-changes-db.ts'
 import { type ProofRefusal } from './person-proof.ts'
@@ -161,7 +163,7 @@ async function untestedRefusal(db: SupabaseClient, token: string, ref: GithubRep
  * fix-verifier computes the same gate for its own merges; this holds the
  * merge queue, auto-decide and the trains, whatever agent wrote the PR, to it.
  */
-async function weakenedTestsRefusal(
+export async function weakenedTestsRefusal(
   db: SupabaseClient,
   token: string,
   ref: GithubRepoRef,
@@ -306,6 +308,8 @@ async function agentAccountRefusal(
     overridable: false,
   })
   if (!input.attemptId) return refuse('this pull request is not a fix Mushi Mushi checked.')
+  // Upkeep (ADR 0161) goes on only when a person sends it on, whatever its verdict.
+  if (await isUpkeepFixId(db, input.attemptId)) return { code: 'PERSON_ONLY', message: UPKEEP_PERSON_ONLY, overridable: false }
   try {
     const stored = await readStoredVerdict(db, input.attemptId, input.headSha)
     if (stored?.verdict === 'ship' || (input.personApprovalCounts && stored?.approvedAt)) return null

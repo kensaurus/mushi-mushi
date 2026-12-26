@@ -55,6 +55,8 @@ export interface WebPushPayload {
   icon?: string
   /** True when an AI wrote part of the body; the service worker keeps it in the notification data (EU AI Act Art. 50(2)). */
   aiGenerated?: boolean
+  /** What needs this person in all their apps now: the number on the app's icon. */
+  waiting?: number
 }
 
 export interface VapidConfig {

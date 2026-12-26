@@ -332,6 +332,13 @@ describe('dispatchFixForReport with attention_budget on (ring 0)', () => {
     expect(await run('automatic')).toMatchObject({ ok: false, code: 'WAITING_FOR_TIME' })
   })
 
+  it('held upkeep (ADR 0161) is no debt of the fixes', async () => {
+    const d = db({ budget: 60, held: 3 })
+    d.table('fix_attempts').find((a) => a.id === 'fa-held-0')!.agent = 'upkeep'
+    d.table('skill_runs').push({ id: 'fa-held-0', kind: 'upkeep' })
+    expect(await attn.ownerDebt(state.db as never, OWNER)).toMatchObject({ openHeldMinutes: 60, openHeld: 2 })
+  })
+
   it('a low-risk fix the review held is no debt: its findings go back to the agent', async () => {
     db({ budget: 60, held: 3, heldRisk: 'low' })
     // Their files are high risk whatever the review said, so these still count.

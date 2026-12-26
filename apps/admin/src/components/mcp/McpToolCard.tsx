@@ -61,7 +61,7 @@ export function toolLeadClause(text: string): string {
 }
 
 /** Slim outlined chip (ADR 0077): a label is never a tinted box. */
-const ROW_CHIP = 'shrink-0 rounded-sm border px-1 text-2xs'
+const ROW_CHIP = 'shrink-0 rounded-sm border px-1 text-xs'
 
 function chipOutline(label: string): string {
   if (label === 'destructive') return 'border-danger/40 text-danger'
@@ -82,9 +82,8 @@ export function McpToolCard({ tool }: { tool: ToolSpec }) {
   return (
     <details className="group border-b border-edge-subtle last:border-b-0" data-testid="mcp-tool-row">
       <summary className="flex min-w-0 cursor-pointer list-none items-center gap-x-2 gap-y-0.5 py-1 pr-1 max-sm:flex-wrap hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 [&::-webkit-details-marker]:hidden">
-        <span className={`h-3.5 w-0.5 shrink-0 rounded-sm ${writes ? 'bg-warn' : 'bg-info'}`} aria-hidden="true" />
         <code className="min-w-0 font-mono text-xs font-semibold text-fg wrap-break-word sm:shrink-0">{tool.name}</code>
-        <span className="line-clamp-1 min-w-0 flex-1 text-xs text-fg-muted max-sm:order-last max-sm:basis-full" title={tool.description}>
+        <span className="line-clamp-1 min-w-0 flex-1 text-xs text-fg-secondary max-sm:order-last max-sm:basis-full" title={tool.description}>
           {toolLeadClause(tool.description)}
         </span>
         {writes ? (
@@ -97,18 +96,18 @@ export function McpToolCard({ tool }: { tool: ToolSpec }) {
             {chip.label}
           </span>
         ))}
-        <span className="shrink-0 text-2xs text-fg-faint group-open:rotate-90 motion-safe:transition-transform" aria-hidden="true">
+        <span className="shrink-0 text-xs text-fg-secondary group-open:rotate-90 motion-safe:transition-transform" aria-hidden="true">
           ›
         </span>
       </summary>
-      <div className="space-y-1 pb-2 pl-2.5 text-xs leading-snug [overflow-wrap:anywhere]">
+      <div className="space-y-1 pb-2 text-xs leading-snug [overflow-wrap:anywhere]">
         <p className="font-medium text-fg">{tool.title}</p>
         <p className="text-fg-secondary">
           <span className="text-accent">“</span>
           {tool.useCase}
           <span className="text-accent">”</span>
         </p>
-        <p className="text-fg-muted">{tool.description}</p>
+        <p className="text-fg-secondary">{tool.description}</p>
       </div>
     </details>
   )

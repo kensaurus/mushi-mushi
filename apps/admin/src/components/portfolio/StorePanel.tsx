@@ -44,7 +44,7 @@ const RISK: Record<string, { label: string; tone: BadgeTone }> = {
   unknown: { label: 'Not checked', tone: 'neutral' },
 }
 
-export function StorePanel({ projectId }: { projectId: string }) {
+export function StorePanel({ projectId, mayRun = true }: { projectId: string; /** False for a viewer. */ mayRun?: boolean }) {
   const path = `/v1/admin/projects/${projectId}/store`
   const { data, loading, error, reload } = usePageData<StoreStatus>(path)
   const [running, setRunning] = useState(false)
@@ -63,7 +63,7 @@ export function StorePanel({ projectId }: { projectId: string }) {
   }
 
   return (
-    <Section title="Store review" action={<Btn kind="run" size="sm" variant="ghost" onClick={run} loading={running} disabled={running}>Run store review</Btn>}>
+    <Section title="Store review" action={mayRun ? <Btn kind="run" size="sm" variant="ghost" onClick={run} loading={running} disabled={running}>Run store review</Btn> : undefined}>
       <HelpNote className="mb-3">Checks your store listing against your code and against what is live, before a reviewer does. A check against the code, not legal advice.</HelpNote>
       {notice && (
         <Callout tone={notice.tone}>

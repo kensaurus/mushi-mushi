@@ -50,7 +50,7 @@ function JobResult({ job, onDone }: { job: RecipeChangeJobView; onDone: () => vo
                 {' '}on <code>{job.branch}</code>
               </>
             ) : null}{' '}
-            — stays in draft so your CI does not run until you mark it ready. Nothing changes until you merge.
+            — stays a draft until you mark it ready. Nothing changes until you merge.
           </p>
         </Callout>
       ) : alreadyOpen ? (

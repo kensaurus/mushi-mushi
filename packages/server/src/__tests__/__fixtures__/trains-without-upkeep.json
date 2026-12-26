@@ -1,0 +1,1425 @@
+{
+ "a train of three starts": {
+  "answer": "started",
+  "log": [
+   [
+    "createBranch",
+    "t",
+    "mushi/train/20261024-0600",
+    "base1"
+   ],
+   [
+    "mergeInto",
+    "mushi/train/20261024-0600",
+    "h1",
+    "Merge #1 into the release train"
+   ],
+   [
+    "mergeInto",
+    "mushi/train/20261024-0600",
+    "h2",
+    "Merge #2 into the release train"
+   ],
+   [
+    "mergeInto",
+    "mushi/train/20261024-0600",
+    "h3",
+    "Merge #3 into the release train"
+   ],
+   [
+    "openPr",
+    "t",
+    {
+     "head": "mushi/train/20261024-0600",
+     "base": "main",
+     "title": "fix: release train, 3 fixes (2026-10-24)",
+     "body": "Mushi Mushi release train: 3 pull requests the AI review approved, merged together so they ship as one deploy and one release (ADR 0044).\n\n- #1 fix: thing 1\n- #2 fix: thing 2\n- #3 fix: thing 3\n\nMerging this PR with a merge commit marks every PR above as merged. Do not squash it."
+    }
+   ],
+   [
+    "release_trains",
+    "insert",
+    {
+     "project_id": "p1",
+     "repo": "o/r",
+     "branch": "mushi/train/20261024-0600",
+     "base_ref": "main",
+     "pr_number": 901,
+     "head_sha": "t-h3",
+     "state": "testing",
+     "members": [
+      {
+       "rowId": "q1",
+       "fixAttemptId": "fa1",
+       "prNumber": 1,
+       "headSha": "h1"
+      },
+      {
+       "rowId": "q2",
+       "fixAttemptId": "fa2",
+       "prNumber": 2,
+       "headSha": "h2"
+      },
+      {
+       "rowId": "q3",
+       "fixAttemptId": "fa3",
+       "prNumber": 3,
+       "headSha": "h3"
+      }
+     ],
+     "attempt": 1,
+     "detail": "3 fixes; CI is running."
+    }
+   ],
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q1",
+     "q2",
+     "q3"
+    ],
+    {
+     "state": "waiting",
+     "train_id": "release_trains-1",
+     "detail": "In release train #901 with 2 other fixes; CI runs once for all of them.",
+     "updated_at": "now",
+     "claimed_until": null
+    }
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa1",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "pending",
+     "label": "Release train started",
+     "detail": "PR #901 carries 3 fixes; CI runs once.",
+     "at": "now",
+     "dedupe_key": "train-start:release_trains-1:fa1",
+     "payload": {
+      "repo": "o/r",
+      "pr": 1
+     }
+    }
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa2",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "pending",
+     "label": "Release train started",
+     "detail": "PR #901 carries 3 fixes; CI runs once.",
+     "at": "now",
+     "dedupe_key": "train-start:release_trains-1:fa2",
+     "payload": {
+      "repo": "o/r",
+      "pr": 2
+     }
+    }
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa3",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "pending",
+     "label": "Release train started",
+     "detail": "PR #901 carries 3 fixes; CI runs once.",
+     "at": "now",
+     "dedupe_key": "train-start:release_trains-1:fa3",
+     "payload": {
+      "repo": "o/r",
+      "pr": 3
+     }
+    }
+   ]
+  ]
+ },
+ "more are ready than fit": {
+  "answer": "started",
+  "log": [
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q3"
+    ],
+    {
+     "detail": "Waits for the next release train.",
+     "updated_at": "now",
+     "claimed_until": null
+    }
+   ],
+   [
+    "createBranch",
+    "t",
+    "mushi/train/20261024-0600",
+    "base1"
+   ],
+   [
+    "mergeInto",
+    "mushi/train/20261024-0600",
+    "h1",
+    "Merge #1 into the release train"
+   ],
+   [
+    "mergeInto",
+    "mushi/train/20261024-0600",
+    "h2",
+    "Merge #2 into the release train"
+   ],
+   [
+    "openPr",
+    "t",
+    {
+     "head": "mushi/train/20261024-0600",
+     "base": "main",
+     "title": "fix: release train, 2 fixes (2026-10-24)",
+     "body": "Mushi Mushi release train: 2 pull requests the AI review approved, merged together so they ship as one deploy and one release (ADR 0044).\n\n- #1 fix: thing 1\n- #2 fix: thing 2\n\n1 more approved pull request wait for the next train (conflict, or the batch was full).\nMerging this PR with a merge commit marks every PR above as merged. Do not squash it."
+    }
+   ],
+   [
+    "release_trains",
+    "insert",
+    {
+     "project_id": "p1",
+     "repo": "o/r",
+     "branch": "mushi/train/20261024-0600",
+     "base_ref": "main",
+     "pr_number": 901,
+     "head_sha": "t-h2",
+     "state": "testing",
+     "members": [
+      {
+       "rowId": "q1",
+       "fixAttemptId": "fa1",
+       "prNumber": 1,
+       "headSha": "h1"
+      },
+      {
+       "rowId": "q2",
+       "fixAttemptId": "fa2",
+       "prNumber": 2,
+       "headSha": "h2"
+      }
+     ],
+     "attempt": 1,
+     "detail": "2 fixes; CI is running."
+    }
+   ],
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q1",
+     "q2"
+    ],
+    {
+     "state": "waiting",
+     "train_id": "release_trains-1",
+     "detail": "In release train #901 with 1 other fix; CI runs once for all of them.",
+     "updated_at": "now",
+     "claimed_until": null
+    }
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa1",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "pending",
+     "label": "Release train started",
+     "detail": "PR #901 carries 2 fixes; CI runs once.",
+     "at": "now",
+     "dedupe_key": "train-start:release_trains-1:fa1",
+     "payload": {
+      "repo": "o/r",
+      "pr": 1
+     }
+    }
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa2",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "pending",
+     "label": "Release train started",
+     "detail": "PR #901 carries 2 fixes; CI runs once.",
+     "at": "now",
+     "dedupe_key": "train-start:release_trains-1:fa2",
+     "payload": {
+      "repo": "o/r",
+      "pr": 2
+     }
+    }
+   ]
+  ]
+ },
+ "one conflicts with the others": {
+  "answer": "started",
+  "log": [
+   [
+    "createBranch",
+    "t",
+    "mushi/train/20261024-0600",
+    "base1"
+   ],
+   [
+    "mergeInto",
+    "mushi/train/20261024-0600",
+    "h1",
+    "Merge #1 into the release train"
+   ],
+   [
+    "mergeInto",
+    "mushi/train/20261024-0600",
+    "h2",
+    "Merge #2 into the release train"
+   ],
+   [
+    "mergeInto",
+    "mushi/train/20261024-0600",
+    "h3",
+    "Merge #3 into the release train"
+   ],
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q2"
+    ],
+    {
+     "state": "queued",
+     "train_id": null,
+     "detail": "Conflicts with the other fixes in this release train; it goes in a later one.",
+     "updated_at": "now",
+     "claimed_until": null
+    }
+   ],
+   [
+    "openPr",
+    "t",
+    {
+     "head": "mushi/train/20261024-0600",
+     "base": "main",
+     "title": "fix: release train, 2 fixes (2026-10-24)",
+     "body": "Mushi Mushi release train: 2 pull requests the AI review approved, merged together so they ship as one deploy and one release (ADR 0044).\n\n- #1 fix: thing 1\n- #3 fix: thing 3\n\n1 more approved pull request wait for the next train (conflict, or the batch was full).\nMerging this PR with a merge commit marks every PR above as merged. Do not squash it."
+    }
+   ],
+   [
+    "release_trains",
+    "insert",
+    {
+     "project_id": "p1",
+     "repo": "o/r",
+     "branch": "mushi/train/20261024-0600",
+     "base_ref": "main",
+     "pr_number": 901,
+     "head_sha": "t-h3",
+     "state": "testing",
+     "members": [
+      {
+       "rowId": "q1",
+       "fixAttemptId": "fa1",
+       "prNumber": 1,
+       "headSha": "h1"
+      },
+      {
+       "rowId": "q3",
+       "fixAttemptId": "fa3",
+       "prNumber": 3,
+       "headSha": "h3"
+      }
+     ],
+     "attempt": 1,
+     "detail": "2 fixes; CI is running."
+    }
+   ],
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q1",
+     "q3"
+    ],
+    {
+     "state": "waiting",
+     "train_id": "release_trains-1",
+     "detail": "In release train #901 with 1 other fix; CI runs once for all of them.",
+     "updated_at": "now",
+     "claimed_until": null
+    }
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa1",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "pending",
+     "label": "Release train started",
+     "detail": "PR #901 carries 2 fixes; CI runs once.",
+     "at": "now",
+     "dedupe_key": "train-start:release_trains-1:fa1",
+     "payload": {
+      "repo": "o/r",
+      "pr": 1
+     }
+    }
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa3",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "pending",
+     "label": "Release train started",
+     "detail": "PR #901 carries 2 fixes; CI runs once.",
+     "at": "now",
+     "dedupe_key": "train-start:release_trains-1:fa3",
+     "payload": {
+      "repo": "o/r",
+      "pr": 3
+     }
+    }
+   ]
+  ]
+ },
+ "one conflicts with main": {
+  "answer": "started",
+  "log": [
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q2"
+    ],
+    {
+     "state": "resolving",
+     "cursor_agent_id": null,
+     "detail": "Conflicts with the base branch; a Cursor agent merges it in, then it rides a release train.",
+     "updated_at": "now",
+     "claimed_until": null
+    }
+   ],
+   [
+    "createBranch",
+    "t",
+    "mushi/train/20261024-0600",
+    "base1"
+   ],
+   [
+    "mergeInto",
+    "mushi/train/20261024-0600",
+    "h1",
+    "Merge #1 into the release train"
+   ],
+   [
+    "openPr",
+    "t",
+    {
+     "head": "mushi/train/20261024-0600",
+     "base": "main",
+     "title": "fix: release train, 1 fix (2026-10-24)",
+     "body": "Mushi Mushi release train: 1 pull request the AI review approved, merged together so they ship as one deploy and one release (ADR 0044).\n\n- #1 fix: thing 1\n\nMerging this PR with a merge commit marks every PR above as merged. Do not squash it."
+    }
+   ],
+   [
+    "release_trains",
+    "insert",
+    {
+     "project_id": "p1",
+     "repo": "o/r",
+     "branch": "mushi/train/20261024-0600",
+     "base_ref": "main",
+     "pr_number": 901,
+     "head_sha": "t-h1",
+     "state": "testing",
+     "members": [
+      {
+       "rowId": "q1",
+       "fixAttemptId": "fa1",
+       "prNumber": 1,
+       "headSha": "h1"
+      }
+     ],
+     "attempt": 1,
+     "detail": "1 fixes; CI is running."
+    }
+   ],
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q1"
+    ],
+    {
+     "state": "waiting",
+     "train_id": "release_trains-1",
+     "detail": "In release train #901 with 0 other fixes; CI runs once for all of them.",
+     "updated_at": "now",
+     "claimed_until": null
+    }
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa1",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "pending",
+     "label": "Release train started",
+     "detail": "PR #901 carries 1 fixes; CI runs once.",
+     "at": "now",
+     "dedupe_key": "train-start:release_trains-1:fa1",
+     "payload": {
+      "repo": "o/r",
+      "pr": 1
+     }
+    }
+   ]
+  ]
+ },
+ "one is a draft, one has red checks": {
+  "answer": "started",
+  "log": [
+   [
+    "ready",
+    "t",
+    1
+   ],
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q1"
+    ],
+    {
+     "state": "queued",
+     "detail": "Marked ready for review so its CI runs; it rides a release train once CI is green.",
+     "updated_at": "now",
+     "claimed_until": null
+    }
+   ],
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q2"
+    ],
+    {
+     "state": "blocked",
+     "detail": "CI fails on its own commit (\"unit\"). With review follow-ups on, a CI-repair agent fixes it; it rides a release train once its CI is green.",
+     "updated_at": "now",
+     "claimed_until": null
+    }
+   ],
+   [
+    "createBranch",
+    "t",
+    "mushi/train/20261024-0600",
+    "base1"
+   ],
+   [
+    "mergeInto",
+    "mushi/train/20261024-0600",
+    "h3",
+    "Merge #3 into the release train"
+   ],
+   [
+    "openPr",
+    "t",
+    {
+     "head": "mushi/train/20261024-0600",
+     "base": "main",
+     "title": "fix: release train, 1 fix (2026-10-24)",
+     "body": "Mushi Mushi release train: 1 pull request the AI review approved, merged together so they ship as one deploy and one release (ADR 0044).\n\n- #3 fix: thing 3\n\nMerging this PR with a merge commit marks every PR above as merged. Do not squash it."
+    }
+   ],
+   [
+    "release_trains",
+    "insert",
+    {
+     "project_id": "p1",
+     "repo": "o/r",
+     "branch": "mushi/train/20261024-0600",
+     "base_ref": "main",
+     "pr_number": 901,
+     "head_sha": "t-h3",
+     "state": "testing",
+     "members": [
+      {
+       "rowId": "q3",
+       "fixAttemptId": "fa3",
+       "prNumber": 3,
+       "headSha": "h3"
+      }
+     ],
+     "attempt": 1,
+     "detail": "1 fixes; CI is running."
+    }
+   ],
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q3"
+    ],
+    {
+     "state": "waiting",
+     "train_id": "release_trains-1",
+     "detail": "In release train #901 with 0 other fixes; CI runs once for all of them.",
+     "updated_at": "now",
+     "claimed_until": null
+    }
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa3",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "pending",
+     "label": "Release train started",
+     "detail": "PR #901 carries 1 fixes; CI runs once.",
+     "at": "now",
+     "dedupe_key": "train-start:release_trains-1:fa3",
+     "payload": {
+      "repo": "o/r",
+      "pr": 3
+     }
+    }
+   ]
+  ]
+ },
+ "one failed alone before": {
+  "answer": "started",
+  "log": [
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q1"
+    ],
+    {
+     "state": "blocked",
+     "detail": "It failed CI alone in release train #800 at this commit (unit). It rides again after a new commit; a CI-repair agent may push one.",
+     "updated_at": "now",
+     "claimed_until": null
+    }
+   ],
+   [
+    "createBranch",
+    "t",
+    "mushi/train/20261024-0600",
+    "base1"
+   ],
+   [
+    "mergeInto",
+    "mushi/train/20261024-0600",
+    "h2",
+    "Merge #2 into the release train"
+   ],
+   [
+    "openPr",
+    "t",
+    {
+     "head": "mushi/train/20261024-0600",
+     "base": "main",
+     "title": "fix: release train, 1 fix (2026-10-24)",
+     "body": "Mushi Mushi release train: 1 pull request the AI review approved, merged together so they ship as one deploy and one release (ADR 0044).\n\n- #2 fix: thing 2\n\nMerging this PR with a merge commit marks every PR above as merged. Do not squash it."
+    }
+   ],
+   [
+    "release_trains",
+    "insert",
+    {
+     "project_id": "p1",
+     "repo": "o/r",
+     "branch": "mushi/train/20261024-0600",
+     "base_ref": "main",
+     "pr_number": 901,
+     "head_sha": "t-h2",
+     "state": "testing",
+     "members": [
+      {
+       "rowId": "q2",
+       "fixAttemptId": "fa2",
+       "prNumber": 2,
+       "headSha": "h2"
+      }
+     ],
+     "attempt": 1,
+     "detail": "1 fixes; CI is running."
+    }
+   ],
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q2"
+    ],
+    {
+     "state": "waiting",
+     "train_id": "release_trains-1",
+     "detail": "In release train #901 with 0 other fixes; CI runs once for all of them.",
+     "updated_at": "now",
+     "claimed_until": null
+    }
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa2",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "pending",
+     "label": "Release train started",
+     "detail": "PR #901 carries 1 fixes; CI runs once.",
+     "at": "now",
+     "dedupe_key": "train-start:release_trains-1:fa2",
+     "payload": {
+      "repo": "o/r",
+      "pr": 2
+     }
+    }
+   ]
+  ]
+ },
+ "a green train merges": {
+  "answer": "merged",
+  "log": [
+   [
+    "trainMerge"
+   ],
+   [
+    "release_trains",
+    "update",
+    [
+     "tr1"
+    ],
+    {
+     "state": "merged",
+     "merged_at": "now",
+     "merge_sha": "msha",
+     "updated_at": "now",
+     "detail": "Merged 2 fixes."
+    }
+   ],
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q1",
+     "q2"
+    ],
+    {
+     "state": "merged",
+     "merged_at": "now",
+     "detail": "Merged in release train #900.",
+     "updated_at": "now",
+     "claimed_until": null
+    }
+   ],
+   [
+    "finalize"
+   ],
+   [
+    "finalize"
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa1",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "ok",
+     "label": "Merged in a release train",
+     "detail": "Release train #900 merged 2 fixes as one release.",
+     "at": "now",
+     "dedupe_key": "train-merged:tr1:fa1",
+     "payload": {
+      "repo": "o/r",
+      "pr": 1
+     }
+    }
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa2",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "ok",
+     "label": "Merged in a release train",
+     "detail": "Release train #900 merged 2 fixes as one release.",
+     "at": "now",
+     "dedupe_key": "train-merged:tr1:fa2",
+     "payload": {
+      "repo": "o/r",
+      "pr": 2
+     }
+    }
+   ]
+  ]
+ },
+ "a red train runs its checks again": {
+  "answer": "rerun",
+  "log": [
+   [
+    "rerunFailed",
+    "t",
+    "th"
+   ],
+   [
+    "release_trains",
+    "update",
+    [
+     "tr1"
+    ],
+    {
+     "ci_reruns": 1,
+     "updated_at": "now",
+     "detail": "Re-running the failed checks once: \"unit\"."
+    }
+   ]
+  ]
+ },
+ "a red train of four is halved": {
+  "answer": "started",
+  "log": [
+   [
+    "closePr",
+    "t",
+    900,
+    "CI failed: \"unit\". Mushi Mushi retries part of this train to find the pull request that breaks it."
+   ],
+   [
+    "deleteBranch",
+    "t",
+    "mushi/train/a"
+   ],
+   [
+    "release_trains",
+    "update",
+    [
+     "tr1"
+    ],
+    {
+     "state": "failed",
+     "updated_at": "now",
+     "detail": "Members failed CI: \"unit\"."
+    }
+   ],
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q3",
+     "q4"
+    ],
+    {
+     "state": "queued",
+     "train_id": null,
+     "detail": "Its release train failed CI; it goes in a later one while Mushi Mushi finds the cause.",
+     "updated_at": "now",
+     "claimed_until": null
+    }
+   ],
+   [
+    "createBranch",
+    "t",
+    "mushi/train/20261024-0600",
+    "base1"
+   ],
+   [
+    "mergeInto",
+    "mushi/train/20261024-0600",
+    "h1",
+    "Merge #1 into the release train"
+   ],
+   [
+    "mergeInto",
+    "mushi/train/20261024-0600",
+    "h2",
+    "Merge #2 into the release train"
+   ],
+   [
+    "openPr",
+    "t",
+    {
+     "head": "mushi/train/20261024-0600",
+     "base": "main",
+     "title": "fix: release train, 2 fixes (2026-10-24), retry 2",
+     "body": "Mushi Mushi release train: 2 pull requests the AI review approved, merged together so they ship as one deploy and one release (ADR 0044).\n\n- #1 fix: thing 1\n- #2 fix: thing 2\n\n2 more approved pull requests wait for the next train (conflict, or the batch was full).\nMerging this PR with a merge commit marks every PR above as merged. Do not squash it."
+    }
+   ],
+   [
+    "release_trains",
+    "insert",
+    {
+     "project_id": "p1",
+     "repo": "o/r",
+     "branch": "mushi/train/20261024-0600",
+     "base_ref": "main",
+     "pr_number": 901,
+     "head_sha": "t-h2",
+     "state": "testing",
+     "members": [
+      {
+       "rowId": "q1",
+       "fixAttemptId": "fa1",
+       "prNumber": 1,
+       "headSha": "h1"
+      },
+      {
+       "rowId": "q2",
+       "fixAttemptId": "fa2",
+       "prNumber": 2,
+       "headSha": "h2"
+      }
+     ],
+     "attempt": 2,
+     "detail": "2 fixes; CI is running."
+    }
+   ],
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q1",
+     "q2"
+    ],
+    {
+     "state": "waiting",
+     "train_id": "release_trains-1",
+     "detail": "In release train #901 with 1 other fix; CI runs once for all of them.",
+     "updated_at": "now",
+     "claimed_until": null
+    }
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa1",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "pending",
+     "label": "Release train started",
+     "detail": "PR #901 carries 2 fixes; CI runs once.",
+     "at": "now",
+     "dedupe_key": "train-start:release_trains-1:fa1",
+     "payload": {
+      "repo": "o/r",
+      "pr": 1
+     }
+    }
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa2",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "pending",
+     "label": "Release train started",
+     "detail": "PR #901 carries 2 fixes; CI runs once.",
+     "at": "now",
+     "dedupe_key": "train-start:release_trains-1:fa2",
+     "payload": {
+      "repo": "o/r",
+      "pr": 2
+     }
+    }
+   ]
+  ]
+ },
+ "a red train of one": {
+  "answer": "held",
+  "log": [
+   [
+    "closePr",
+    "t",
+    900,
+    "CI failed: \"unit\". Mushi Mushi retries part of this train to find the pull request that breaks it."
+   ],
+   [
+    "deleteBranch",
+    "t",
+    "mushi/train/a"
+   ],
+   [
+    "release_trains",
+    "update",
+    [
+     "tr1"
+    ],
+    {
+     "state": "failed",
+     "updated_at": "now",
+     "detail": "Members failed CI: \"unit\"."
+    }
+   ],
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q1"
+    ],
+    {
+     "state": "blocked",
+     "train_id": null,
+     "head_sha": "h1",
+     "detail": "CI failed: \"unit\". It failed alone in a release train; a CI-repair agent may fix it.",
+     "updated_at": "now",
+     "claimed_until": null
+    }
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa1",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "fail",
+     "label": "Release train: this fix breaks CI",
+     "detail": "CI failed: \"unit\".",
+     "at": "now",
+     "dedupe_key": "train-alone:tr1:fa1",
+     "payload": {
+      "repo": "o/r",
+      "pr": 1
+     }
+    }
+   ]
+  ]
+ },
+ "main is red too": {
+  "answer": "base_red",
+  "log": [
+   [
+    "closePr",
+    "t",
+    900,
+    "main is red too (\"unit\"); the train waits for it to pass. No pull request in it is blamed; they ride the next train."
+   ],
+   [
+    "deleteBranch",
+    "t",
+    "mushi/train/a"
+   ],
+   [
+    "release_trains",
+    "update",
+    [
+     "tr1"
+    ],
+    {
+     "state": "failed",
+     "updated_at": "now",
+     "detail": "main is red too (\"unit\"); the train waits for it to pass."
+    }
+   ],
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q1",
+     "q2"
+    ],
+    {
+     "state": "queued",
+     "train_id": null,
+     "detail": "main is red too (\"unit\"); the train waits for it to pass.",
+     "updated_at": "now",
+     "claimed_until": null
+    }
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa1",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "pending",
+     "label": "Release train waits for the base branch",
+     "detail": "main is red too (\"unit\"); the train waits for it to pass.",
+     "at": "now",
+     "dedupe_key": "train-base-red:tr1:fa1",
+     "payload": {
+      "repo": "o/r",
+      "pr": 1
+     }
+    }
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa2",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "pending",
+     "label": "Release train waits for the base branch",
+     "detail": "main is red too (\"unit\"); the train waits for it to pass.",
+     "at": "now",
+     "dedupe_key": "train-base-red:tr1:fa2",
+     "payload": {
+      "repo": "o/r",
+      "pr": 2
+     }
+    }
+   ]
+  ]
+ },
+ "the queue starts a train": {
+  "answer": {
+   "train_started": 1
+  },
+  "log": [
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q1"
+    ],
+    {
+     "claimed_until": "2026-10-24T06:04:00.000Z"
+    }
+   ],
+   [
+    "createBranch",
+    "t",
+    "mushi/train/20261024-0600",
+    "base1"
+   ],
+   [
+    "mergeInto",
+    "mushi/train/20261024-0600",
+    "h1",
+    "Merge #1 into the release train"
+   ],
+   [
+    "mergeInto",
+    "mushi/train/20261024-0600",
+    "h2",
+    "Merge #2 into the release train"
+   ],
+   [
+    "openPr",
+    "t",
+    {
+     "head": "mushi/train/20261024-0600",
+     "base": "main",
+     "title": "fix: release train, 2 fixes (2026-10-24)",
+     "body": "Mushi Mushi release train: 2 pull requests the AI review approved, merged together so they ship as one deploy and one release (ADR 0044).\n\n- #1 fix: thing 1\n- #2 fix: thing 2\n\nMerging this PR with a merge commit marks every PR above as merged. Do not squash it."
+    }
+   ],
+   [
+    "release_trains",
+    "insert",
+    {
+     "project_id": "p1",
+     "repo": "o/r",
+     "branch": "mushi/train/20261024-0600",
+     "base_ref": "main",
+     "pr_number": 901,
+     "head_sha": "t-h2",
+     "state": "testing",
+     "members": [
+      {
+       "rowId": "q1",
+       "fixAttemptId": "fa1",
+       "prNumber": 1,
+       "headSha": "h1"
+      },
+      {
+       "rowId": "q2",
+       "fixAttemptId": "fa2",
+       "prNumber": 2,
+       "headSha": "h2"
+      }
+     ],
+     "attempt": 1,
+     "detail": "2 fixes; CI is running."
+    }
+   ],
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q1",
+     "q2"
+    ],
+    {
+     "state": "waiting",
+     "train_id": "release_trains-1",
+     "detail": "In release train #901 with 1 other fix; CI runs once for all of them.",
+     "updated_at": "now",
+     "claimed_until": null
+    }
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa1",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "pending",
+     "label": "Release train started",
+     "detail": "PR #901 carries 2 fixes; CI runs once.",
+     "at": "now",
+     "dedupe_key": "train-start:release_trains-1:fa1",
+     "payload": {
+      "repo": "o/r",
+      "pr": 1
+     }
+    }
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa2",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "pending",
+     "label": "Release train started",
+     "detail": "PR #901 carries 2 fixes; CI runs once.",
+     "at": "now",
+     "dedupe_key": "train-start:release_trains-1:fa2",
+     "payload": {
+      "repo": "o/r",
+      "pr": 2
+     }
+    }
+   ],
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q1"
+    ],
+    {
+     "claimed_until": null
+    }
+   ]
+  ]
+ },
+ "the queue sends a conflict to an agent": {
+  "answer": {
+   "resolving": 1
+  },
+  "log": [
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q1"
+    ],
+    {
+     "claimed_until": "2026-10-24T06:04:00.000Z"
+    }
+   ],
+   [
+    "createAgent",
+    "ck",
+    {
+     "prompt": "This pull request has merge conflicts with `main`: https://github.com/o/r/pull/1\n\n1. On branch `fix/1`, merge the latest `main` (`git fetch origin main && git merge origin/main`).\n2. Resolve every conflict so both this pull request's change and what `main` added since are kept. Do not drop either side to make the merge easy.\n3. Run the project's type check, lint and the tests for the files you touched; fix what the merge broke.\n4. Push the merge commit to the same branch. Do not open a new pull request, change anything unrelated, or weaken a test.\n\nIf a conflict needs a product decision (both sides change the same behaviour in incompatible ways), push nothing and make the first line of your final message `Mushi verdict: needs_human`, then say which files and why.",
+     "repoUrl": "https://github.com/o/r",
+     "prUrl": "https://github.com/o/r/pull/1",
+     "workOnCurrentBranch": true,
+     "autoCreatePR": false,
+     "agentId": "bc-52363bd1-0145-570c-a0cc-f782ee769f8b",
+     "name": "Mushi Mushi merge conflict #1",
+     "model": "m1"
+    }
+   ],
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q1"
+    ],
+    {
+     "state": "resolving",
+     "detail": "Merge conflict: a Cursor agent is merging the base branch into the PR.",
+     "head_sha": "h1",
+     "cursor_agent_id": "bc-52363bd1-0145-570c-a0cc-f782ee769f8b",
+     "agent_started_at": "2026-10-24T06:00:00.000Z",
+     "agent_head_sha": "h1",
+     "conflict_agents": 1,
+     "updated_at": "2026-10-24T06:00:00.000Z",
+     "claimed_until": null
+    }
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa1",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "pending",
+     "label": "Merge queue: conflict sent to an agent",
+     "detail": "A Cursor agent is merging the base branch into this PR and resolving the conflict.",
+     "at": "now",
+     "dedupe_key": "mq-conflict:q1:h1",
+     "payload": {
+      "repo": "o/r",
+      "pr": 1
+     }
+    }
+   ]
+  ]
+ },
+ "one by one, a conflict": {
+  "answer": {
+   "resolving": 1
+  },
+  "log": [
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q1"
+    ],
+    {
+     "claimed_until": "2026-10-24T06:04:00.000Z"
+    }
+   ],
+   [
+    "createAgent",
+    "ck",
+    {
+     "prompt": "This pull request has merge conflicts with `main`: https://github.com/o/r/pull/1\n\n1. On branch `fix/1`, merge the latest `main` (`git fetch origin main && git merge origin/main`).\n2. Resolve every conflict so both this pull request's change and what `main` added since are kept. Do not drop either side to make the merge easy.\n3. Run the project's type check, lint and the tests for the files you touched; fix what the merge broke.\n4. Push the merge commit to the same branch. Do not open a new pull request, change anything unrelated, or weaken a test.\n\nIf a conflict needs a product decision (both sides change the same behaviour in incompatible ways), push nothing and make the first line of your final message `Mushi verdict: needs_human`, then say which files and why.",
+     "repoUrl": "https://github.com/o/r",
+     "prUrl": "https://github.com/o/r/pull/1",
+     "workOnCurrentBranch": true,
+     "autoCreatePR": false,
+     "agentId": "bc-52363bd1-0145-570c-a0cc-f782ee769f8b",
+     "name": "Mushi Mushi merge conflict #1",
+     "model": "m1"
+    }
+   ],
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q1"
+    ],
+    {
+     "state": "resolving",
+     "detail": "Merge conflict: a Cursor agent is merging the base branch into the PR.",
+     "head_sha": "h1",
+     "cursor_agent_id": "bc-52363bd1-0145-570c-a0cc-f782ee769f8b",
+     "agent_started_at": "2026-10-24T06:00:00.000Z",
+     "agent_head_sha": "h1",
+     "conflict_agents": 1,
+     "updated_at": "2026-10-24T06:00:00.000Z",
+     "claimed_until": null
+    }
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa1",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "pending",
+     "label": "Merge queue: conflict sent to an agent",
+     "detail": "A Cursor agent is merging the base branch into this PR and resolving the conflict.",
+     "at": "now",
+     "dedupe_key": "mq-conflict:q1:h1",
+     "payload": {
+      "repo": "o/r",
+      "pr": 1
+     }
+    }
+   ]
+  ]
+ },
+ "one by one, a merge": {
+  "answer": {
+   "merged": 1
+  },
+  "log": [
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q1"
+    ],
+    {
+     "claimed_until": "2026-10-24T06:04:00.000Z"
+    }
+   ],
+   [
+    "merge"
+   ],
+   [
+    "fix_merge_queue",
+    "update",
+    [
+     "q1"
+    ],
+    {
+     "state": "merged",
+     "detail": "Merged.",
+     "merged_at": "2026-10-24T06:00:00.000Z",
+     "head_sha": "h1",
+     "updated_at": "2026-10-24T06:00:00.000Z",
+     "claimed_until": null
+    }
+   ],
+   [
+    "finalize"
+   ],
+   [
+    "fix_events",
+    "insert",
+    {
+     "fix_attempt_id": "fa1",
+     "project_id": "p1",
+     "kind": "merge_queue",
+     "status": "ok",
+     "label": "Merged from the queue",
+     "detail": "Squash-merged h1 after CI passed.",
+     "at": "now",
+     "dedupe_key": "mq-merged:q1",
+     "payload": {
+      "repo": "o/r",
+      "pr": 1
+     }
+    }
+   ]
+  ]
+ }
+}

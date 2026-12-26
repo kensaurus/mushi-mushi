@@ -30,7 +30,7 @@ import type { Variables } from '../types.ts'
 import { z } from 'npm:zod@3'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
-import { recordLlmUsage } from '../../_shared/llm-usage.ts'
+import { createEmbedding, searchRefusal } from '../../_shared/embeddings.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { projectConfigDenied } from '../helpers.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
@@ -764,41 +764,16 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
       return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'No access to this project' } }, 403)
     }
 
-    // Embed the diff text
-    const openaiKey = Deno.env.get('OPENAI_API_KEY')
-    if (!openaiKey) {
-      return c.json({ ok: false, error: { code: 'EMBEDDINGS_UNAVAILABLE', message: 'Lesson search is not set up on this server (no embeddings key). Ask the operator to configure it.' } }, 503)
-    }
-
-    // Platform key, so key_source 'env'; embeddings record cost but are not
-    // debited from the hosted wallet (skipHostedBilling).
-    const embedUsage = {
-      functionName: 'lessons-query',
-      stage: 'embedding',
-      projectId: project_id,
-      model: 'text-embedding-3-small',
-      keySource: 'env',
-      startedAt: Date.now(),
-      skipHostedBilling: true,
-    } as const
-    const embedRes = await fetch('https://api.openai.com/v1/embeddings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${openaiKey}` },
-      body: JSON.stringify({ model: 'text-embedding-3-small', input: diff_text.slice(0, 8000) }),
-    })
-
-    if (!embedRes.ok) {
-      const err = await embedRes.text()
-      log.warn('lessons_query_embedding_failed', { status: embedRes.status, body: err.slice(0, 300) })
-      void recordLlmUsage(db, embedUsage, { error: new Error(`Embedding API error: ${embedRes.status}`) })
-      return c.json({ ok: false, error: { code: 'EMBEDDINGS_FAILED', message: 'The search service did not answer. Try again in a minute.' } }, 502)
-    }
-
-    const embedData = await embedRes.json() as { data: Array<{ embedding: number[] }>; usage?: { prompt_tokens?: number } }
-    void recordLlmUsage(db, embedUsage, { result: embedData, usage: { outputTokens: 0 } })
-    const queryEmbedding = embedData.data[0]?.embedding
-    if (!queryEmbedding) {
-      return c.json({ ok: false, error: { code: 'EMBEDDINGS_FAILED', message: 'The search service did not answer. Try again in a minute.' } }, 502)
+    // Embed the diff text: on the app's own key when it has one, else ours, under
+    // the app's AI privacy setting. createEmbedding records the call itself.
+    let queryEmbedding: number[]
+    try {
+      queryEmbedding = await createEmbedding(diff_text.slice(0, 8000), { projectId: project_id, functionName: 'lessons-query', maxRetries: 0 })
+    } catch (err) {
+      const { status, code, message } = searchRefusal(err, 'Lesson search') ??
+        { status: 502 as const, code: 'EMBEDDINGS_FAILED', message: 'The search service did not answer. Try again in a minute.' }
+      log.warn('lessons_query_embedding_failed', { code, error: String(err).slice(0, 300) })
+      return c.json({ ok: false, error: { code, message } }, status)
     }
 
     // Stage 1: bi-encoder retrieval via match_lessons RPC

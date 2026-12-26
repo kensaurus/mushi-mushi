@@ -113,7 +113,7 @@ describe('ListRow', () => {
   it('shares one set of columns across the list: mark, title, meta, actions', () => {
     render(row())
     expect(host.querySelector('ul')!.getAttribute('class')).toContain(LIST_ROWS_GRID)
-    expect(LIST_ROWS_GRID).toContain('sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]')
+    expect(LIST_ROWS_GRID).toContain('sm:grid-cols-[auto_minmax(min(16rem,40%),1fr)_auto_auto]')
     const li = host.querySelector('[data-testid="row"]')!
     expect(classes(li)).toEqual(expect.arrayContaining(['sm:col-span-full', 'sm:grid', 'sm:grid-cols-subgrid']))
     expect(li.textContent).toContain('Anyone can read it')

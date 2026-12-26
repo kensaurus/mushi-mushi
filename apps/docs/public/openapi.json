@@ -12993,6 +12993,17 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/ReportId"
+          },
+          {
+            "name": "seen",
+            "in": "query",
+            "description": "`0`: read it without marking the reporter’s newest reply as seen. Only a read from the console marks it.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0"
+              ]
+            }
           }
         ],
         "responses": {
@@ -20919,6 +20930,63 @@
       }
     },
     "/v1/push/subscriptions": {
+      "get": {
+        "summary": "Web Push — the devices registered for the signed-in user",
+        "description": "By endpoint. A browser has one endpoint for all accounts on it, so this says whose notices it gets.",
+        "operationId": "pushDevices",
+        "tags": [
+          "push"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The devices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "endpoints"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "endpoints": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uri"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "endpoints": [
+                    "https://fcm.googleapis.com/fcm/send/example"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
       "post": {
         "summary": "Web Push — register this device for the signed-in console user",
         "description": "Send what the browser’s PushSubscription gives you. The endpoint host must be a known push service (fcm.googleapis.com, *.push.services.mozilla.com, *.push.apple.com, *.notify.windows.com); anything else is refused. Sending the same endpoint again updates it.",
@@ -21053,8 +21121,8 @@
         }
       },
       "delete": {
-        "summary": "Web Push — unregister one endpoint for the signed-in user",
-        "description": "Safe to repeat: `removed` is 0 when the endpoint was not registered.",
+        "summary": "Web Push — unregister one or all devices of the signed-in user",
+        "description": "Send `endpoint` for one device, or `all: true` for every device of yours. Safe to repeat: `removed` is 0 when nothing was registered.",
         "operationId": "pushUnsubscribe",
         "tags": [
           "push"
@@ -21070,13 +21138,14 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "endpoint"
-                ],
                 "properties": {
                   "endpoint": {
                     "type": "string",
                     "format": "uri"
+                  },
+                  "all": {
+                    "type": "boolean",
+                    "const": true
                   }
                 }
               },

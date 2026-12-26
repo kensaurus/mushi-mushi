@@ -11,7 +11,7 @@ description: The Health page in the Mushi Mushi console shows every automatic ch
 
 Is my app OK, and which check is red? Every automatic check Mushi Mushi runs on this app, in one list, failing checks first. The line at the top counts the checks that need you. Click anywhere on a row to open its check.
 
-Each row has a mark, what the check covers, when it last ran and a state:
+Each row has a mark, when it last ran and a state. A check that failed or found something says what is wrong. A check that is not set up or has not run says what it covers:
 
 | Mark | State | Meaning |
 | --- | --- | --- |
@@ -39,8 +39,8 @@ Is the app itself sound: scheduled tests, user stories, audits, its blueprint, d
 | [CI runners](/admin/ci) | `/ci` | Where your tests run, how long they wait for a machine, and what slows your fixes down. |
 | [Full-stack audit](/admin/fullstack-audit) | `/fullstack-audit` | An end-to-end audit across the frontend, the API and the database. |
 | [User stories](/admin/inventory) | `/inventory` | The things users can do in your app, found by crawling it, and which ones broke. |
-| App blueprint | `/recipe` | What this app is built from — database, design system, routes, CI, deploy, env and integrations — and what changed. |
-| Design system | `/design` | Design tokens, contrast pairs, type scale and off-token code. Token and rule edits open a draft pull request. |
+| App blueprint | `/recipe` | What your app is built from, such as its database and hosting, and what changed. |
+| Design system | `/design` | The colors, type sizes and spacing of your app, and where the code does not follow them. An edit there opens a draft pull request. |
 | [Content checks](/admin/content) | `/content` | AI-generated and user-submitted content flagged as wrong or low quality. |
 | First-time user test | `/first-user-test` | An AI that has never seen your app tries to sign up and use it; where a new user gets stuck and how long it takes. See [UX runs](/admin/ux-runs#first-time-user-test). |
 

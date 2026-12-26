@@ -12,17 +12,20 @@
 import { useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { HelpNote } from '../ui/HelpNote'
+import { Readout } from '../settings/SettingsRow'
 import { ResultChip, Toggle } from '../ui'
 
 interface Props {
   enabled: boolean
   /** Reload the page's stats after a change. */
   onChanged: () => void
+  /** False: the saved choice in words. */
+  mayChange?: boolean
 }
 
 type Outcome = { ok: boolean; text: string; at: string }
 
-export function ReporterNotificationsToggle({ enabled, onChanged }: Props) {
+export function ReporterNotificationsToggle({ enabled, onChanged, mayChange = true }: Props) {
   const [saving, setSaving] = useState(false)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
 
@@ -68,13 +71,17 @@ export function ReporterNotificationsToggle({ enabled, onChanged }: Props) {
 
   return (
     <div className="space-y-2">
-      <Toggle
-        // The switch shows on or off; the label names it, it doesn't restate it (2026-11-19).
-        label="Reporter updates"
-        checked={enabled}
-        disabled={saving}
-        onChange={(v) => void setEnabled(v)}
-      />
+      {mayChange ? (
+        <Toggle
+          // The switch shows on or off; the label names it, it doesn't restate it (2026-11-19).
+          label="Reporter updates"
+          checked={enabled}
+          disabled={saving}
+          onChange={(v) => void setEnabled(v)}
+        />
+      ) : (
+        <Readout items={[['Reporter updates', enabled ? 'On' : 'Off']]} />
+      )}
       <HelpNote>
         When it is on, people who reported a bug see when it is triaged, fixed and shipped, in the bug widget.
       </HelpNote>

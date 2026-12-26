@@ -22,8 +22,8 @@ export function CrawlerSettingsCard({ projectId, locked, className }: { projectI
     <Section
       title="Crawler and live probes"
       className={className}
-      action={data ? (
-        <Btn kind="save" glyph="edit" size="sm" variant="ghost" disabled={locked !== null} title={locked ?? undefined} onClick={() => setEditing(true)}>
+      action={data && !locked ? (
+        <Btn kind="save" glyph="edit" size="sm" variant="ghost" onClick={() => setEditing(true)}>
           {data.crawler_base_url ? 'Edit' : 'Set up'}
         </Btn>
       ) : undefined}

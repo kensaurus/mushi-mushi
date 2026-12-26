@@ -24,6 +24,7 @@ import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { apiErrorText } from '../lib/apiErrorText'
 import { useEntitlements } from '../lib/useEntitlements'
+import { mayManageActiveOrg } from '../lib/orgPermissions'
 import { usePageData } from '../lib/usePageData'
 import { statsWithProjectPresence } from '../lib/projectPresence'
 import { useRealtimeReload } from '../lib/realtime'
@@ -68,6 +69,7 @@ import {
 import { IconReleases } from '../components/icons'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { PhoneLead } from '../components/phone/PhoneBar'
 import { PageState } from '../components/PageState'
 import { TabbedSubNav } from '../components/TabbedSubNav'
@@ -75,6 +77,7 @@ import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { StorePanel } from '../components/portfolio/StorePanel'
 import { StoreReviewsPanel } from '../components/portfolio/StoreReviewsPanel'
 import { PageLoadError } from '../components/PageLoadError'
+import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 
 function listRows<T>(payload: T[] | { data: T[] } | null | undefined): T[] {
   if (!payload) return []
@@ -103,7 +106,7 @@ function explicitReleasesTab(value: string | null): ReleasesTabId | null {
   return null
 }
 
-function DraftForm({ onCreated, projectName, canEdit }: { onCreated: () => void; projectName: string | null; canEdit: boolean }) {
+function DraftForm({ onCreated, projectName }: { onCreated: () => void; projectName: string | null }) {
   const [version, setVersion] = useState('')
   const [title, setTitle] = useState('')
   const [windowDays, setWindowDays] = useState(30)
@@ -166,8 +169,6 @@ function DraftForm({ onCreated, projectName, canEdit }: { onCreated: () => void;
             variant="primary"
             loading={loading}
             onClick={handleDraft}
-            disabled={!canEdit}
-            title={canEdit ? undefined : 'Viewers have read-only access and cannot draft releases.'}
             leadingIcon={<IconReleases className="h-3.5 w-3.5" aria-hidden="true" />}
           >
             Generate draft with AI
@@ -366,6 +367,7 @@ function AppVideosView({ projectId }: { projectId: string | null }) {
         ) : null}
       </PageHeaderBar>
       </div>
+      <ReadOnlyLine />
       {projectId ? (
         <AppVideos projectId={projectId} canEdit={canEditProject} read={read} connect={canConnect ? { start: lazycow.connect, busy: lazycow.busy } : null} />
       ) : (
@@ -378,7 +380,7 @@ function AppVideosView({ projectId }: { projectId: string | null }) {
 
 function ReleaseNotesView() {
   const copy = usePageCopy('/releases')
-  const { canEditProject } = useEntitlements()
+  const { canEditProject, projectRole } = useEntitlements()
   const [searchParams, setSearchParams] = useSearchParams()
   const activeProjectId = useActiveProjectId()
   const setup = useSetupStatus(activeProjectId)
@@ -399,7 +401,9 @@ function ReleaseNotesView() {
   const emptyFirstStep = Boolean(statsData) && releasesFirstStep(stats)
   // Every mode lands on the work tab that matches the posture; the URL wins.
   const postureTab = resolveReleasesLandingTab(stats)
-  const activeTab: ReleasesTabId = explicitReleasesTab(searchParams.get('tab')) ?? (postureTab === 'overview' ? 'drafts' : postureTab)
+  const askedTab: ReleasesTabId = explicitReleasesTab(searchParams.get('tab')) ?? (postureTab === 'overview' ? 'drafts' : postureTab)
+  // A viewer cannot write a draft, so a link to the form opens the drafts.
+  const activeTab: ReleasesTabId = askedTab === 'draft' && !canEditProject ? 'drafts' : askedTab
 
   const listPath = activeProjectId && (activeTab === 'drafts' || activeTab === 'published')
     // With who was told, so each row can say it (credit_summary).
@@ -458,7 +462,7 @@ function ReleaseNotesView() {
 
   const tabOptions = useMemo(
     () =>
-      TABS.map((t) => ({
+      TABS.filter((t) => canEditProject || t.id !== 'draft').map((t) => ({
         id: t.id,
         label:
           t.id === 'store' || t.id === 'batch'
@@ -475,7 +479,7 @@ function ReleaseNotesView() {
               ? stats.publishedCount
               : undefined,
       })),
-    [stats.draftCount, stats.publishedCount, copy?.tabLabels],
+    [canEditProject, stats.draftCount, stats.publishedCount, copy?.tabLabels],
   )
 
   usePublishPageContext({
@@ -490,17 +494,7 @@ function ReleaseNotesView() {
   })
 
   if ((statsLoading && !statsData) || (deploys.loading && !deploys.data && !deploys.error)) {
-    return (
-      <div className="space-y-4 animate-pulse" aria-hidden role="status" aria-label="Loading releases">
-        <div className="h-8 w-48 rounded bg-surface-raised" />
-        <div className="h-16 rounded bg-surface-raised/60" />
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-20 rounded bg-surface-raised" />
-          ))}
-        </div>
-      </div>
-    )
+    return <PageState><PanelSkeleton label="Loading the releases" inCard={false} /></PageState>
   }
 
   if (statsError) {
@@ -556,6 +550,7 @@ function ReleaseNotesView() {
               statsFetchedAt={statsFetchedAt}
               statsValidating={statsValidating}
               statLabels={copy?.statLabels}
+              mayDraft={canEditProject}
               onDraft={() => setActiveTab('draft')}
             />
           ),
@@ -590,6 +585,7 @@ function ReleaseNotesView() {
         statsFetchedAt={statsFetchedAt}
         statsValidating={statsValidating}
         statLabels={copy?.statLabels}
+        mayDraft={canEditProject}
         onDraft={() => setActiveTab('draft')}
       />
     )}
@@ -598,7 +594,7 @@ function ReleaseNotesView() {
       !activeProjectId ? (
         <NoAppState purpose="draft its next release" />
       ) : (
-        <DraftForm onCreated={reloadAll} projectName={projectName} canEdit={canEditProject} />
+        <DraftForm onCreated={reloadAll} projectName={projectName} />
       )
     )}
 
@@ -620,7 +616,7 @@ function ReleaseNotesView() {
       )
     )}
 
-    {activeTab === 'drafts' && activeProjectId ? <AutoReleaseCard projectId={activeProjectId} /> : null}
+    {activeTab === 'drafts' && activeProjectId ? <AutoReleaseCard projectId={activeProjectId} canManage={mayManageActiveOrg(projectRole)} /> : null}
 
     {activeTab === 'batch' ? <ReleaseBatchTab projectId={activeProjectId ?? null} /> : null}
 
@@ -629,7 +625,7 @@ function ReleaseNotesView() {
         <NoAppState purpose="run its store checks" />
       ) : (
         <>
-          <StorePanel projectId={activeProjectId} />
+          <StorePanel projectId={activeProjectId} mayRun={canEditProject} />
           <StoreReviewsPanel projectId={activeProjectId} />
         </>
       )
@@ -659,7 +655,7 @@ function ReleaseNotesView() {
         </Btn>
         {/* One Draft action per view: the empty snapshot's own button on the lists, none on the draft form itself. */}
         <PhoneLead>
-        {activeTab !== 'draft' && !(emptyFirstStep && releasesListTab(activeTab)) && (
+        {canEditProject && activeTab !== 'draft' && !(emptyFirstStep && releasesListTab(activeTab)) && (
           <Btn kind="open" glyph="none" size="sm" variant="primary" className="whitespace-nowrap" onClick={() => setActiveTab('draft')}>
             + Draft
           </Btn>
@@ -671,6 +667,7 @@ function ReleaseNotesView() {
       {/* Desktop (2026-12-10, the lead on the owner's delegation): what is live and its deploys in the
           main column; the release notes and the AI draft beside them. The Batch and App stores views are
           wide work of their own, so they take the page's full width under what is live. */}
+      <ReadOnlyLine />
       <PageColumns asideLabel="Release notes" asideWidth="panel" aside={notesBeside ? <PanelGroup>{releaseNotes}</PanelGroup> : null}>
         {activeProjectId ? <DeployTimeline data={deploys.data} loading={deploys.loading} error={deploys.error} /> : null}
         {notesBeside ? null : <PanelGroup>{releaseNotes}</PanelGroup>}

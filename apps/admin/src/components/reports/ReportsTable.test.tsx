@@ -98,10 +98,10 @@ describe('Bugs list as a table', () => {
   it('names its columns, and the status only where the tab does not say it', async () => {
     const head = () => [...container.querySelectorAll('thead th')].map((th) => th.textContent?.replace(/[↑↓]/, ''))
     await render([row('a')])
-    expect(head()).toEqual(['', 'Severity', 'Bug', 'How it broke', 'Age', 'More'])
-    expect(container.querySelectorAll('colgroup col')).toHaveLength(6)
+    expect(head()).toEqual(['', 'Severity', 'Bug', 'How it broke', 'Progress', 'Age', 'More'])
+    expect(container.querySelectorAll('colgroup col')).toHaveLength(7)
     await render([row('a')], { showStatus: true })
-    expect(head()).toEqual(['', 'Severity', 'Bug', 'How it broke', 'Status', 'Age', 'More'])
+    expect(head()).toEqual(['', 'Severity', 'Bug', 'How it broke', 'Status', 'Progress', 'Age', 'More'])
     expect(container.querySelector('tbody')!.textContent).toContain('New')
   })
 
@@ -109,12 +109,12 @@ describe('Bugs list as a table', () => {
   it('leaves "How it broke" out where the list has none to show, also while it loads', async () => {
     const head = () => [...container.querySelectorAll('thead th')].map((th) => th.textContent?.replace(/[↑↓]/, ''))
     await render([row('a')], { showBroke: false, showStatus: true })
-    expect(head()).toEqual(['', 'Severity', 'Bug', 'Status', 'Age', 'More'])
-    expect(container.querySelectorAll('colgroup col')).toHaveLength(6)
-    expect(container.querySelectorAll('tbody tr:first-child td')).toHaveLength(6)
+    expect(head()).toEqual(['', 'Severity', 'Bug', 'Status', 'Progress', 'Age', 'More'])
+    expect(container.querySelectorAll('colgroup col')).toHaveLength(7)
+    expect(container.querySelectorAll('tbody tr:first-child td')).toHaveLength(7)
     await act(async () => root.render(createElement(ReportsTableSkeleton, { showStatus: false, showBroke: false, sort: 'severity', dir: 'desc' })))
-    expect(head()).toEqual(['', 'Severity', 'Bug', 'Age', 'More'])
-    expect(container.querySelectorAll('tbody tr:first-child td')).toHaveLength(5)
+    expect(head()).toEqual(['', 'Severity', 'Bug', 'Progress', 'Age', 'More'])
+    expect(container.querySelectorAll('tbody tr:first-child td')).toHaveLength(6)
   })
 
   // ADR 0133, 0134: a model's own number is never shown, in a row or a column.

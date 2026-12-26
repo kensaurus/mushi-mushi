@@ -132,19 +132,19 @@ describe('CiPage', () => {
   const headings = () => Array.from(host.querySelectorAll('h2, h3')).map((h) => h.textContent ?? '')
   const hasHeading = (t: string) => headings().some((h) => h.startsWith(t))
 
-  it('opens on Now: the header line, the summary, then the queue and the timeline, and nothing else', async () => {
+  it('opens on Now: the header line, the machines with their time bars, the summary, then the finished jobs, and nothing else', async () => {
     await render()
     expect(host.querySelector('h1')!.textContent).toBe('CI runners')
     expect(host.textContent).toContain('Where your tests run, how long they wait, and what slows them down.')
-    const order = ['Finished jobs', 'Timeline'].map((t) => headings().findIndex((h) => h.startsWith(t)))
-    expect(order.every((i) => i >= 0)).toBe(true)
-    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    // The machines and what they did are one list, first under "Right now" (ADR 0163): one timeline, no second one below.
+    expect(host.querySelectorAll('[data-testid="ci-timeline"]')).toHaveLength(1)
+    expect(q('ci-status-board')!.contains(q('ci-timeline'))).toBe(true)
     // "Which machine, what is slow, when will it finish, what broke" (2026-11-16): the plain status
     // board opens Now, above the week's numbers, which sit above the queue.
     const board = q('ci-status-board')!
     expect(hasHeading('Right now')).toBe(true)
     expect(q('ci-status-headline')!.textContent!.length).toBeGreaterThan(10)
-    for (const t of ['Machines right now', 'Running now', 'What broke in the last 2 hours', 'Where the time goes this week']) expect(hasHeading(t)).toBe(true)
+    for (const t of ['Machines', 'Finished jobs', 'Running now', 'What broke in the last 2 hours', 'Where the time goes this week']) expect(hasHeading(t)).toBe(true)
     const summary = q('ci-summary')!
     // What is wrong comes first (2026-11-17): the ranked alerts sit above the board.
     expect(q('ci-alerts')!.compareDocumentPosition(board) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -171,8 +171,8 @@ describe('CiPage', () => {
     await render()
     const card = q('ci-alert-queue-wait')!
     expect(card).not.toBeNull()
-    expect(card.textContent).toContain('2 apps: 1 job in 20 waits 39 min')
-    expect(card.textContent).toContain('Over the last 7 days, 1 job in 20 waits this long for a machine.')
+    expect(card.textContent).toContain('39 minIn the slowest of 2 apps, 1 job in 20 waited over 39 min for a machine')
+    expect(card.textContent).toContain('Over the last 7 days, not right now.')
     expect(card.textContent).not.toContain('wait for a machine')
     expect(card.textContent).toContain('25 min')
   })

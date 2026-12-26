@@ -22,6 +22,12 @@ describe('telegramRowStatus', () => {
     expect(telegramRowStatus(true, { webhook_registered: true, bindings: [] }).detail).toMatch(/No chat linked/)
   })
 
+  it('does not call a connection missing that could not be read, or is being read', () => {
+    expect(telegramRowStatus(true, null, 'failed')).toMatchObject({ state: 'checking', label: 'Could not be read' })
+    expect(telegramRowStatus(false, null, 'failed').state).toBe('checking')
+    expect(telegramRowStatus(true, null, 'loading').state).toBe('checking')
+  })
+
   it('is working with a registered webhook and a linked chat', () => {
     const view = telegramRowStatus(true, { webhook_registered: true, bindings: [{}] })
     expect(view).toEqual({ state: 'working', detail: 'Webhook connected · 1 chat linked.' })

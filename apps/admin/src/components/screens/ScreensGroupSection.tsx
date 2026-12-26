@@ -18,25 +18,24 @@ import { IconChevronRight } from '../icons'
 import { StatusGlyph } from '../signal/StatusGlyph'
 import { groupNote, groupSign, screenGroupHeadingId, unscoredReasons, type OverviewScreen, type ScreenGroup, type ScreenLayout } from '../../lib/screensOverview'
 
-/**
- * The group's share of every screen, at the heading row's right end (text walls, owner 2026-12-15):
- * the width the explanations used to fill now holds data. A bar (svg, so it is ink) and "N of M".
- */
-function GroupShare({ count, total }: { count: number; total: number }) {
-  if (total <= 0) return null
-  const w = Math.max(count > 0 ? 2 : 0, Math.round((count / total) * 120))
+/** A closed group's screens, small and on one line: what does not fit is cut, and the count beside the name says how many there are. */
+function GroupPictures<T extends OverviewScreen & { url?: string | null }>({ items, onFocus }: { items: readonly T[]; onFocus: (key: string) => void }) {
+  const shown = items.filter((s) => s.url).slice(0, 12)
+  if (shown.length === 0) return null
   return (
-    <span className="ml-auto inline-flex shrink-0 items-center gap-2 text-xs tabular-nums text-fg-muted" data-testid="screens-group-share">
-      <svg width="120" height="6" viewBox="0 0 120 6" aria-hidden="true" className="max-sm:hidden">
-        <rect width="120" height="6" rx="3" className="fill-surface-overlay" />
-        <rect width={w} height="6" rx="3" className="fill-fg-muted" />
-      </svg>
-      {count} of {total}
-    </span>
+    <ul className="mt-1 flex h-14 flex-wrap gap-2 overflow-hidden pl-5" data-testid="screens-group-pictures">
+      {shown.map((s) => (
+        <li key={s.key}>
+          <button type="button" onClick={() => onFocus(s.key)} title={s.label} className="block border border-rule hover:border-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60">
+            <img src={s.url!} alt={s.label} loading="lazy" className="h-13 w-auto max-w-24 bg-surface-overlay object-cover object-top" />
+          </button>
+        </li>
+      ))}
+    </ul>
   )
 }
 
-export function ScreensGroupSection<T extends OverviewScreen>({
+export function ScreensGroupSection<T extends OverviewScreen & { url?: string | null }>({
   group: g,
   open,
   heldNote,
@@ -49,7 +48,6 @@ export function ScreensGroupSection<T extends OverviewScreen>({
   renderTile,
   caption,
   action,
-  total = 0,
 }: {
   group: ScreenGroup<T>
   open: boolean
@@ -65,8 +63,6 @@ export function ScreensGroupSection<T extends OverviewScreen>({
   renderTile: (screen: T) => ReactNode
   caption: (screen: T) => string
   action: ReactNode
-  /** Every screen across the groups, for the share at the heading row's right end. */
-  total?: number
 }) {
   const headingText = (
     <span className="text-sm font-semibold text-fg">
@@ -149,7 +145,6 @@ export function ScreensGroupSection<T extends OverviewScreen>({
       <IconChevronRight size={14} className="shrink-0 text-fg-muted motion-safe:transition-transform group-open:rotate-90" />
       {/* A scored group's name is the h2 beside this control. The summary stays a disclosure, not the heading. */}
       {g.collapsed ? headingText : <span className="sr-only">{heldNote ?? (open ? `Hide ${g.label}` : `Show ${g.label}`)}</span>}
-      {g.collapsed ? <GroupShare count={g.count} total={total} /> : null}
     </summary>
   )
   // A heading inside a closed details, or inside the summary, drops out of heading navigation.
@@ -178,12 +173,10 @@ export function ScreensGroupSection<T extends OverviewScreen>({
           <details className="group order-1 shrink-0 text-sm" open={open} data-testid={`screens-group-section-${g.id}`}>
             {summary}
           </details>
-          <span className="order-3 ml-auto">
-            <GroupShare count={g.count} total={total} />
-          </span>
         </div>
         {held}
         {open ? null : extra}
+        {open || layout !== 'tiles' ? null : <GroupPictures items={g.items} onFocus={onFocus} />}
         <div className="mt-2" hidden={!open}>
           {open ? extra : null}
           {body}

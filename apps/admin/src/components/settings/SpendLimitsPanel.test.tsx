@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({ apiFetch: vi.fn() }))
 
 vi.mock('../../lib/supabase', () => api)
 
+import type { SettingMarks } from '../../lib/settingMarks'
 import { SpendLimitsPanel } from './SpendLimitsPanel'
 
 async function flush(): Promise<void> {
@@ -77,9 +78,9 @@ describe('SpendLimitsPanel', () => {
     container.remove()
   })
 
-  async function render(): Promise<void> {
+  async function render(marks: SettingMarks | null = null): Promise<void> {
     await act(async () => {
-      root.render(createElement(SpendLimitsPanel))
+      root.render(createElement(SpendLimitsPanel, { marks }))
       await flush()
     })
   }
@@ -92,6 +93,16 @@ describe('SpendLimitsPanel', () => {
     // A row's purpose sits behind the (i) beside its title (text walls round 2), still reachable in full.
     const hints = Array.from(container.querySelectorAll('h3 button[aria-label]')).map((b) => b.getAttribute('aria-label'))
     expect(hints.some((h) => h?.includes('Fixes you start yourself still run'))).toBe(true)
+  })
+
+  // "Not verified" stood beside every row, limits that were never set included.
+  it('says once that nobody is on record, and names who set a limit on its own row', async () => {
+    await render({})
+    expect(container.textContent!.match(/Not verified/g)).toHaveLength(1)
+    expect(container.textContent).toContain('nobody is on record for these limits')
+    await render({ 'ai_budget.autofix_max_spend_usd': { setAt: '2026-12-20T09:00:00Z', setBy: 'owner', verified: true } })
+    expect(container.textContent).toContain('Set by the owner, verified')
+    expect(container.textContent).toContain('nobody is on record for Automatic fixes per day.')
   })
 
   it('PATCHes only the changed fields', async () => {

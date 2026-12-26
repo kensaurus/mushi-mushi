@@ -24,6 +24,8 @@ export interface DispatchReadiness {
    */
   agent?: { ready: boolean; label: string; hint: string } | null;
   hasCodebase: boolean;
+  /** Why not: switched off by a person, or not checked because the database did not answer. */
+  codeIndexUse?: 'repo' | 'upload' | 'off' | 'none' | 'unknown';
   hasAutofix: boolean;
   /**
    * An embedding key resolves (BYOK OpenAI or the platform fallback). RAG
@@ -89,7 +91,9 @@ export function buildDryRunResult(r: DispatchReadiness): DryRunResult {
       // Mirrors fix-worker's context floor gate: with no code context and no
       // web snippets it skips the attempt rather than call the LLM ungrounded.
       detail: !r.hasCodebase
-        ? 'Codebase indexing is off — a live dispatch has no code to ground on and is skipped unless a web search supplies context.'
+        ? r.codeIndexUse === 'unknown'
+          ? 'Mushi Mushi could not check whether the code index may be read. Try again in a minute.'
+          : 'Codebase indexing is off — a live dispatch has no code to ground on and is skipped unless a web search supplies context.'
         : !r.hasEmbedding
           ? 'No OpenAI embedding key resolves (BYOK or platform) — the RAG lookup fails and a live dispatch is skipped as context_assembly_failed.'
           : `Codebase index enabled · embeddings via the ${r.embeddingSource ?? 'unknown'} key.`,

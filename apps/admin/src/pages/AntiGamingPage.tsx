@@ -20,6 +20,7 @@ import { useEntitlements } from '../lib/useEntitlements'
 import { useToast } from '../lib/toast'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { AntiGamingStatusBanner } from '../components/anti-gaming/AntiGamingStatusBanner'
 import {
@@ -39,8 +40,9 @@ import { NextStep } from '../components/NextStep'
 import { ConfigHelp } from '../components/ConfigHelp'
 import { ConfirmDialog, PromptDialog } from '../components/ConfirmDialog'
 import { plainApiError } from '../lib/humanizeApiError'
-import { pluralizeWithCount } from '../lib/format'
-import { agoWords } from '../components/reports/types'
+import { consoleDate, pluralizeWithCount } from '../lib/format'
+import { BarCell } from '../components/signal/BarCell'
+import { agoWords, shortAge } from '../components/reports/types'
 import { IconChevronUp, IconEye } from '../components/icons'
 import { REPORTS_RECEIVED } from '../lib/numberNames'
 import { PageLoadError } from '../components/PageLoadError'
@@ -113,7 +115,7 @@ export function AntiGamingPage() {
   }, [devicesQuery, eventsQuery, statsQuery])
 
   // Mushi Bounties: withheld tester redemptions (the endpoint is super-admin only, so nobody else asks).
-  const { isSuperAdmin } = useEntitlements()
+  const { isSuperAdmin, canEditProject } = useEntitlements()
   const withheldQuery = usePageData<{ count: number; items: WithheldRedemption[] }>(isSuperAdmin ? '/v1/admin/tester-redemptions/withheld' : null)
   const withheld = withheldQuery.data?.items ?? []
 
@@ -304,6 +306,7 @@ export function AntiGamingPage() {
   }
 
   const decisions = (d: ReporterDevice) => ({
+    mayDecide: canEditProject,
     busy: busy === d.id,
     onFlag: () => setFlagTarget(d.id),
     onUnflag: () => setUnflagTarget(d.id),
@@ -353,6 +356,7 @@ export function AntiGamingPage() {
   const head = (
     <div className="layout-nested flex shrink-0 flex-col gap-2 border-b border-rule-subtle bg-surface-raised px-4 py-3">
       {status}
+      <ReadOnlyLine />
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <Input
           placeholder="Search devices…"
@@ -388,6 +392,7 @@ export function AntiGamingPage() {
     </div>
   )
 
+  const mostReports = Math.max(0, ...devices.map((d) => d.report_count))
   const row = (d: ReporterDevice): ReactNode => {
     if (wide) {
       return (
@@ -399,9 +404,9 @@ export function AntiGamingPage() {
           mark={<DeviceSign device={d} />}
           title={deviceTitle(d)}
           fullTitle={deviceTitle(d)}
-          note={pluralizeWithCount(d.report_count, 'report')}
+          note={d.distinct_user_count > 1 && !d.flagged_as_suspicious && !d.cross_account_flagged ? `${d.distinct_user_count} accounts` : undefined}
           to={{ search: withParam(withParam(params, 'tab', null), 'device', d.id).toString() }}
-          at={d.updated_at}
+          end={<ReportsSent device={d} most={mostReports} />}
           onPick={() => inHand.pick(d.id)}
         />
       )
@@ -413,8 +418,9 @@ export function AntiGamingPage() {
           <DeviceSign device={d} />
           <p className="text-sm font-medium text-fg wrap-break-word">{deviceTitle(d)}</p>
           <p className="text-xs text-fg-secondary">
-            {pluralizeWithCount(d.report_count, 'report')} · {pluralizeWithCount(d.reporter_tokens.length, 'token')} · {pluralizeWithCount(d.ip_addresses.length, 'IP')} · {agoWords(d.updated_at)}
+            {pluralizeWithCount(d.reporter_tokens.length, 'token')} · {pluralizeWithCount(d.ip_addresses.length, 'IP')} · {agoWords(d.updated_at)}
           </p>
+          <BarCell value={d.report_count} max={mostReports} text={pluralizeWithCount(d.report_count, 'report')} widthClass="w-24" />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Btn
@@ -578,6 +584,16 @@ export function AntiGamingPage() {
         />
       )}
     </div>
+  )
+}
+
+/** How many reports it sent, on the scale of the list's busiest device, and when it last did. */
+function ReportsSent({ device: d, most }: { device: ReporterDevice; most: number }) {
+  return (
+    <span className="inline-flex items-center gap-3">
+      <BarCell value={d.report_count} max={most} text={<span className="text-fg">{pluralizeWithCount(d.report_count, 'report')}</span>} />
+      <time dateTime={d.updated_at} title={consoleDate(d.updated_at, { time: true })} aria-label={agoWords(d.updated_at)} className="w-14 text-right">{shortAge(d.updated_at)}</time>
+    </span>
   )
 }
 

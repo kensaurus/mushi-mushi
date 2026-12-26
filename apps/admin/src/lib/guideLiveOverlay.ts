@@ -3,6 +3,7 @@
  * Keeps guide rows aligned with StatusBanner / PageHero without duplicating page logic.
  */
 
+import { codeIndexUseOf, codeIsRead, type CodeIndexUse } from './codebaseCoverage'
 import { pluralizeWithCount } from './format'
 
 export type WorkflowPosture = 'clear' | 'open' | 'warn' | 'danger' | 'info' | 'ok'
@@ -122,39 +123,6 @@ export function healthProbeOverlay(
       : { posture: 'clear', metric: 'Quiet' }
   }
   return { posture: 'info' }
-}
-
-/** Judge pipeline step overlay. */
-export function judgeStageOverlay(
-  stepId: string,
-  stats: {
-    totalEvaluations: number
-    disagreementCount: number
-    disagreementRatePct: number | null
-    latestWeekScore: number | null
-    topPriority: string
-  },
-): WorkflowStageOverlay {
-  if (stepId === 'classifier') {
-    return { posture: 'clear', metric: 'Always on' }
-  }
-  if (stepId === 'judge') {
-    if (stats.totalEvaluations === 0) {
-      return { posture: 'open', metric: 'No evals', actionLine: 'Run judge to baseline quality.' }
-    }
-    if (stats.topPriority === 'disagreements' && stats.disagreementCount > 0) {
-      return {
-        posture: 'danger',
-        metric: `${stats.disagreementCount} disagree`,
-        actionLine: stats.disagreementRatePct != null ? `${stats.disagreementRatePct}% mismatch rate` : undefined,
-      }
-    }
-    if (stats.topPriority === 'low_score' && stats.latestWeekScore != null) {
-      return { posture: 'warn', metric: `Score ${stats.latestWeekScore}` }
-    }
-    return { posture: 'ok', metric: `${stats.totalEvaluations} evals` }
-  }
-  return { posture: 'clear' }
 }
 
 /** Projects hub health signal overlay. */
@@ -291,15 +259,19 @@ export function exploreTabOverlay(
     symbolCount: number
     topPriority: string
     codebaseIndexEnabled: boolean
+    codeIndexUse?: CodeIndexUse
   },
 ): WorkflowStageOverlay {
+  const use = codeIndexUseOf(stats.codeIndexUse, stats.codebaseIndexEnabled)
   if (tabId === 'overview' || tabId === 'index') {
-    if (!stats.codebaseIndexEnabled) return { posture: 'open', metric: 'Disabled' }
+    if (use === 'unknown') return { posture: 'info', metric: 'Not checked' }
+    if (!codeIsRead(use)) return { posture: 'open', metric: 'Disabled' }
     if (stats.topPriority === 'indexing') return { posture: 'info', metric: 'Indexing…' }
     if (stats.topPriority === 'error') return { posture: 'danger', metric: 'Error' }
     if (stats.indexedFiles === 0) return { posture: 'open', metric: 'Empty' }
     return { posture: 'ok', metric: `${stats.indexedFiles} files` }
   }
+  if (use === 'off' && (tabId === 'ask' || tabId === 'tour' || tabId === 'domains')) return { posture: 'open', metric: 'Index is off' }
   if (tabId === 'search' || tabId === 'ask') {
     return stats.symbolCount > 0
       ? { posture: 'ok', metric: `${stats.symbolCount} symbols` }
@@ -317,20 +289,6 @@ export function rewardsConceptOverlay(
     return { posture: 'open', metric: 'Review' }
   }
   return { posture: 'clear', metric: 'Configured' }
-}
-
-/** SSO protocol overlay. */
-export function ssoProtocolOverlay(
-  protocolId: string,
-  flags: { samlConfigured: boolean; oidcConfigured: boolean },
-): WorkflowStageOverlay {
-  if (protocolId === 'saml') {
-    return flags.samlConfigured ? { posture: 'clear', metric: 'Configured' } : { posture: 'info', metric: 'Not set' }
-  }
-  if (protocolId === 'oidc') {
-    return flags.oidcConfigured ? { posture: 'clear', metric: 'Configured' } : { posture: 'info', metric: 'Not set' }
-  }
-  return { posture: 'info', metric: 'Optional' }
 }
 
 /** Compliance concept overlay. */

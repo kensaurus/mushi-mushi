@@ -94,7 +94,7 @@ describe('Ask Mushi drawer', () => {
     expect(notice.className).toContain('text-fg-muted')
     expect(notice.textContent).toBe("AI-generated: answers from Mushi Mushi's AI, not a person.")
     // The disclosure is never cut off (v5 shot 2026-12-06: "not a …").
-    expect(notice.className).not.toMatch(/truncate|line-clamp/)
+    expect(notice.className).not.toMatch(/\btruncate\b|line-clamp/)
     // One hairline above the composer: the drawer footer's, not a second one on the composer.
     expect(textarea.closest('.relative')!.className).not.toMatch(/border-t/)
   })

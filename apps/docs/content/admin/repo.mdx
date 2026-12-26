@@ -114,6 +114,19 @@ update the GitHub token, repository URL and default branch. You can also press *
 linked repo here. A new default branch that GitHub does not have is refused, and the message
 names the repo's real one.
 
+### When a repository is renamed or moved
+
+With the GitHub App connected, Mushi Mushi knows a repository by GitHub's number of it, so a rename does not break the
+connection. The new name arrives with the next push, pull request or job, or at once if the App is subscribed to
+**Repository** events. Linked repos shows the former name for 30 days, and the audit log keeps a `repo.renamed` row.
+Open pull requests, checks and the merge queue move along; CI history stays under the name it ran with.
+
+- **Moved to another account or organization:** the App has another installation there. Linked repos asks you to
+  connect GitHub again. The app keeps its history.
+- **A machine with a clone (`mushi work`, a worker):** a clone keeps the address it was made with, and a worker takes only
+  work of its own clone's repository. Run `git remote set-url origin https://github.com/<owner>/<new-name>.git` in it once.
+- **Connected with a token only:** change the address under **Edit repo** yourself.
+
 ---
 
 ## API

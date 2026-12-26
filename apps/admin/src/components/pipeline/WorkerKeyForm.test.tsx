@@ -8,12 +8,13 @@
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
   calls: [] as Array<{ projectIds: string[]; label: string; days: number | null }>,
   expiresAt: null as string | null,
-  allApps: undefined as Array<{ id: string; name: string }> | undefined,
+  allApps: undefined as Array<{ id: string; name: string; organization_role?: string }> | undefined,
 }))
 
 // Every app the person can open (GET /v1/admin/projects).
@@ -54,7 +55,7 @@ const q = <T extends Element>(id: string) => container.querySelector<T>(`[data-t
 
 async function render() {
   await act(async () => {
-    root.render(createElement(WorkerKeyForm, { projects: [{ id: 'p1', name: 'glot.it' }] }))
+    root.render(createElement(MemoryRouter, null, createElement(WorkerKeyForm, { projects: [{ id: 'p1', name: 'glot.it' }] })))
   })
 }
 
@@ -113,5 +114,13 @@ describe('WorkerKeyForm apps', () => {
     expect(labels.slice(0, 3)).toEqual(['glot.it', 'Solo Boss', 'yen-yen'])
     await create()
     expect(state.calls[0]!.projectIds).toEqual(['p1'])
+  })
+
+  it('leaves out an app the person only views, also when it is the one on the page', async () => {
+    state.allApps = [{ id: 'p1', name: 'glot.it', organization_role: 'viewer' }, { id: 'p2', name: 'Solo Boss', organization_role: 'member' }]
+    await render()
+    const labels = [...container.querySelectorAll('label')].map((l) => l.textContent?.trim()).filter((t) => t && !/name|Expires/i.test(t))
+    expect(labels).toEqual(['Solo Boss'])
+    expect(q<HTMLButtonElement>('worker-key-create')!.disabled).toBe(true)
   })
 })

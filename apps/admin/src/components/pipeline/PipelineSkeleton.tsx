@@ -23,12 +23,11 @@ export function PipelineSkeleton({ label = 'Reading the pipeline…' }: { label?
         </Card>
       </div>
       <div className="@container" aria-hidden="true">
-        <ol className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-edge bg-edge @md:grid-cols-4 @4xl:grid-cols-8">
+        <ol className="flex flex-col gap-2 @3xl:flex-row">
           {STAGE_NAMES.map((name) => (
-            <li key={name} className="min-w-0 space-y-1.5 bg-surface-raised p-2.5">
-              <span className="block truncate text-2xs font-medium text-fg-muted">{name}</span>
-              <Skeleton className="h-5 w-10" />
-              <Skeleton className="h-2.5 w-16" />
+            <li key={name} className="flex min-w-0 flex-1 items-center gap-2 @3xl:flex-col @3xl:items-start">
+              <Skeleton className="size-7 shrink-0 rounded-full" />
+              <span className="text-sm text-fg-muted">{name}</span>
             </li>
           ))}
         </ol>

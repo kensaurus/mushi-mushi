@@ -12,29 +12,32 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { HelpNote } from '../ui/HelpNote'
+import { Readout } from '../settings/SettingsRow'
 import { ResultChip, Toggle } from '../ui'
+import { NumbersUnread } from '../ui/numbers-unread'
 
 type Outcome = { ok: boolean; text: string; at: string }
 type SettingsRow = { reporter_fix_link?: boolean | null }
 
-export function ReporterFixLinkToggle() {
+export function ReporterFixLinkToggle({ mayChange = true }: { /** False: the saved choice in words. */ mayChange?: boolean }) {
   const [enabled, setEnabled] = useState(false)
-  const [loaded, setLoaded] = useState(false)
+  const [read, setRead] = useState<'loading' | 'ok' | 'failed'>('loading')
+  const [readAgain, setReadAgain] = useState(0)
   const [saving, setSaving] = useState(false)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
 
   useEffect(() => {
     let live = true
+    setRead('loading')
     void apiFetch<SettingsRow>('/v1/admin/settings').then((res) => {
       if (!live) return
       if (res.ok) setEnabled(res.data?.reporter_fix_link === true)
-      else setOutcome({ ok: false, text: "Couldn't load this setting. Reload the page to try again.", at: new Date().toISOString() })
-      setLoaded(true)
+      setRead(res.ok ? 'ok' : 'failed')
     })
     return () => {
       live = false
     }
-  }, [])
+  }, [readAgain])
 
   async function save(next: boolean) {
     setSaving(true)
@@ -68,14 +71,22 @@ export function ReporterFixLinkToggle() {
     )
   }
 
+  // Not read is not "off": the switch waits for the answer.
+  if (read === 'failed') return <NumbersUnread what="whether reporters get a link to the fix" failed onRetry={() => setReadAgain((n) => n + 1)} />
+  const loaded = read === 'ok'
+
   return (
     <div className="space-y-2">
-      <Toggle
-        label="Link reporters to the fix PR"
-        checked={enabled}
-        disabled={saving || !loaded}
-        onChange={(v) => void save(v)}
-      />
+      {mayChange ? (
+        <Toggle
+          label="Link reporters to the fix PR"
+          checked={enabled}
+          disabled={saving || !loaded}
+          onChange={(v) => void save(v)}
+        />
+      ) : loaded && !outcome ? (
+        <Readout items={[['Link reporters to the fix PR', enabled ? 'On' : 'Off']]} />
+      ) : null}
       <HelpNote>
         Off by default. When it is on, a fixed report in the bug widget links to the pull request that fixed it. That
         page shows the fix, the report&apos;s summary and, for a combined fix, other reports&apos; summaries. Turn it on

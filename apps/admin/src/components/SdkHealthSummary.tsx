@@ -49,6 +49,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Card, Btn, Badge, DetailRows } from './ui'
 import { SignalChip } from './report-detail/ReportSurface'
+import { StatusGlyph } from './signal/StatusGlyph'
 import { IconHealth, IconNetwork, IconGlobe, IconKey } from './icons'
 import { Sign } from './signal/Sign'
 import { usePhone } from '../lib/phone'
@@ -738,19 +739,12 @@ export function SdkHealthSummary({
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm font-semibold leading-snug text-fg">{tone.headline}</p>
-            <SignalChip
-              tone={
-                status === 'healthy'
-                  ? 'ok'
-                  : status === 'endpoint-mismatch'
-                    ? 'danger'
-                    : status === 'stale' || status === 'cold'
-                      ? 'warn'
-                      : 'neutral'
-              }
-            >
-              {statusChipLabel}
-            </SignalChip>
+            {/* "Feedback widget is connected" says it already: a chip "Connected" beside it said it twice. */}
+            {status === 'healthy' ? <StatusGlyph tone="ok" /> : (
+              <SignalChip tone={status === 'endpoint-mismatch' ? 'danger' : status === 'stale' || status === 'cold' ? 'warn' : 'neutral'}>
+                {statusChipLabel}
+              </SignalChip>
+            )}
           </div>
           <p className="text-xs leading-relaxed text-fg-secondary">{tone.subtitle}</p>
           {!compact && (

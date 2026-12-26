@@ -16,6 +16,7 @@ import type { SetupGap, SetupGapsResponse } from '../../lib/setupGaps'
 
 const state = vi.hoisted(() => ({ data: null as unknown, error: null as string | null, loading: false, paths: [] as Array<string | null>, reload: vi.fn() }))
 
+vi.mock('../../lib/useEntitlements', () => ({ useEntitlements: () => ({ projectRole: 'owner', canEditProject: true }) }))
 vi.mock('../../lib/usePageData', () => ({
   usePageData: (path: string | null) => {
     state.paths.push(path)

@@ -139,10 +139,11 @@ describe('the groups moved in release 15 keep their auth behind the forward', ()
   })
 
   it('browser notifications: each signed-in person their own; no API key', async () => {
-    for (const [method, path] of [['POST', '/v1/push/subscriptions'], ['DELETE', '/v1/push/subscriptions'], ['POST', '/v1/push/test']] as const) {
-      expect(await call('api-ext', method, path, {}, {}), path).toBe('401 MISSING_AUTH')
-      expect(await call('api-ext', method, path, { key: KEYS.account }, {}), path).toBe('401 MISSING_AUTH')
-      expect(await call('api-ext', method, path, { user: 'viewer' }, {}), path).not.toMatch(/^(401|403|404 NOT_FOUND)/)
+    for (const [method, path] of [['GET', '/v1/push/subscriptions'], ['POST', '/v1/push/subscriptions'], ['DELETE', '/v1/push/subscriptions'], ['POST', '/v1/push/test']] as const) {
+      const body = method === 'GET' ? undefined : {}
+      expect(await call('api-ext', method, path, {}, body), path).toBe('401 MISSING_AUTH')
+      expect(await call('api-ext', method, path, { key: KEYS.account }, body), path).toBe('401 MISSING_AUTH')
+      expect(await call('api-ext', method, path, { user: 'viewer' }, body), path).not.toMatch(/^(401|403|404 NOT_FOUND)/)
     }
   })
 })

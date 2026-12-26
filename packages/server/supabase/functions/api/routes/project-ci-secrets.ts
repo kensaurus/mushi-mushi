@@ -45,6 +45,7 @@ import { jwtAuth } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { dbError, callerCanAccessProject } from '../shared.ts'
 import { resolveProjectGithubToken, parseGithubRepoUrl } from '../../_shared/github.ts'
+import { githubRefusalOf, isPermissionRefusal } from '../../_shared/github-refusal.ts'
 import { listRepoSecretNames, listRepoVariableNames, putRepoSecret, putRepoVariable } from '../../_shared/github-actions-secrets.ts'
 import {
   buildCiVars,
@@ -389,11 +390,13 @@ export function registerProjectCiSecretsRoutes(app: Hono<{ Variables: Variables 
         written.push(v.name)
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err)
-        if (msg.includes('403')) {
+        const why = githubRefusalOf(err)
+        clog.warn('ci secrets: GitHub did not take a value', { projectId, name: v.name, code: why?.code ?? null, err: msg.slice(0, 200) })
+        if (why && isPermissionRefusal(why)) {
           ghForbidden = true
           failed.push({ name: v.name, reason: 'GitHub returned 403 — token lacks Secrets/Variables write permission.' })
         } else {
-          failed.push({ name: v.name, reason: msg })
+          failed.push({ name: v.name, reason: why?.message ?? 'GitHub did not finish the request. Try again in a few minutes.' })
         }
       }
     }

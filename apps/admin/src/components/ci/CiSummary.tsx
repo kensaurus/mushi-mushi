@@ -7,13 +7,12 @@
  *          (ciOutcome.tsx) with counts in words.
  */
 
-import type { ComponentType, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { CiOverview } from '../../lib/ciTypes'
 import { ciVerdict, ciWindowCounts, formatPercent, formatSeconds, type CiJobOutcome } from '../../lib/ciView'
-import { IconAlertTriangle, IconCheck, IconGauge, IconInfo, IconPlay } from '../icons'
+import { IconAlertTriangle, IconCheck, IconInfo } from '../icons'
 import { CI_OUTCOME_STYLE, CiOutcomeLegend } from './ciOutcome'
 import { CiWeekHeat } from './CiWeekHeat'
-import { CHIP_TONE } from '../../lib/chipTone'
 
 const VERDICT_TONE = {
   ok: { Icon: IconCheck, icon: 'text-ok' },
@@ -23,18 +22,14 @@ const VERDICT_TONE = {
 } as const
 
 function Tile({
-  Icon,
   label,
   value,
   detail,
-  tone,
   href,
 }: {
-  Icon: ComponentType<{ size?: number; className?: string }>
   label: string
   value: ReactNode
   detail: string
-  tone: string
   href: string
 }) {
   return (
@@ -42,13 +37,10 @@ function Tile({
       href={href}
       className="group flex min-w-0 items-start gap-2.5 rounded-sm py-1 hover:bg-surface-overlay/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
     >
-      <span className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${tone}`}>
-        <Icon size={14} />
-      </span>
       <span className="min-w-0">
-        <span className="block text-2xs text-fg-muted">{label}</span>
-        <span className="block text-lg font-semibold leading-tight text-fg tabular-nums">{value}</span>
-        <span className="block text-3xs leading-snug text-fg-muted group-hover:text-fg-secondary">{detail}</span>
+        <span className="block text-sm text-fg-secondary">{label}</span>
+        <span className="block text-2xl font-semibold leading-8 text-fg tabular-nums">{value}</span>
+        <span className="block text-xs leading-snug text-fg-secondary">{detail}</span>
       </span>
     </a>
   )
@@ -97,21 +89,18 @@ export function CiSummary({ overview }: { overview: CiOverview }) {
       )}
 
       {/* Waiting and running now are the status board's, right above: the week only. */}
-      <div className="grid grid-cols-2 gap-x-4 gap-y-2 border-b border-edge-subtle pb-2.5">
+      <div className="@container"><div className="grid gap-x-10 gap-y-3 @4xl:grid-cols-2">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-2">
         <Tile
-          Icon={IconGauge}
           label="Half the jobs wait at most"
           value={formatSeconds(stats.queueP50s)}
           detail={`1 job in 20 waits ${formatSeconds(stats.queueP95s)} or more`}
-          tone={stats.queueP95s != null && stats.queueP95s >= 600 ? `${CHIP_TONE.warn}` : CI_OUTCOME_STYLE.waiting.chip}
           href="#ci-timeline"
         />
         <Tile
-          Icon={IconPlay}
           label="Half the jobs finish within"
           value={formatSeconds(stats.durationP50s)}
           detail={`Across every job type this week; 1 in 20 take ${formatSeconds(stats.durationP95s)} or more`}
-          tone={CI_OUTCOME_STYLE.waiting.chip}
           href="#ci-slow"
         />
       </div>
@@ -155,6 +144,7 @@ export function CiSummary({ overview }: { overview: CiOverview }) {
         </ul>
         {/* "Not a code failure" is said once, in the alert strip above; the legend below holds the meaning. */}
       </div>
+      </div></div>
 
       {/* Real per-hour counts (stats.hourly); older servers do not send them and this stays out. */}
       <CiWeekHeat hourly={stats.hourly} hourlyFrom={stats.hourlyFrom} now={Date.parse(overview.generatedAt)} />

@@ -55,7 +55,7 @@ export function DependencyHolesTable({ rows }: { rows: readonly HoleRow[] }) {
               const sev = SEVERITY_TONE[r.severity]
               return (
                 <tr key={r.key} className={r.dev ? 'text-fg-secondary' : ''} data-testid="dependency-hole-row">
-                  <th scope="row" className="border-t border-edge-subtle py-2 pr-2 text-left font-normal">
+                  <th scope="row" className="w-full max-w-0 border-t border-edge-subtle py-2 pr-2 text-left font-normal">
                     <span className="flex min-w-0 items-center gap-1.5">
                       <StatusGlyph tone={sev.glyph} label={sev.word} />
                       <span className="truncate font-bold text-fg" title={r.where.join(', ') || undefined}>{r.name}</span>

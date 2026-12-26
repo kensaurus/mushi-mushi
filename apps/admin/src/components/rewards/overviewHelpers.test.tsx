@@ -1,8 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * Rewards (report 5f2ab6c5): the header chip follows the open app's switch,
- * the tier panel never denies a tester with points, the "last 24 h" feed
+ * Rewards (report 5f2ab6c5): the tier panel never denies a tester with points, the "last 24 h" feed
  * lists only the last 24 hours, and the overview opens on top testers,
  * payouts waiting and quests.
  */
@@ -11,8 +10,9 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { eventsInLast24h, groupActivityEvents, rewardsHeaderChip, sortTiersByLadder, testerLabel, tierEmptyMessage } from './overviewHelpers'
-import { rewardsSentence } from './RewardsSnapshotStrip'
+import { eventsInLast24h, groupActivityEvents, testerLabel, tierEmptyMessage } from './overviewHelpers'
+import { rewardsLead } from './rewardsLead'
+import { tierSteps } from './TierSteps'
 import { EMPTY_REWARDS_STATS } from './types'
 
 const pages = vi.hoisted(() => ({ data: {} as Record<string, unknown> }))
@@ -23,22 +23,6 @@ vi.mock('../../lib/usePageData', () => ({
 import { RewardsOverviewHighlights } from './RewardsOverviewHighlights'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-
-describe('rewardsHeaderChip', () => {
-  it('never says active while the app has rewards off', () => {
-    expect(rewardsHeaderChip({ entitled: true, projectEnabled: false, hasProject: true })).toEqual({ label: 'Off for this app', tone: 'off' })
-    expect(rewardsHeaderChip({ entitled: true, projectEnabled: true, hasProject: true })).toEqual({ label: 'On for this app', tone: 'active' })
-    expect(rewardsHeaderChip({ entitled: false, projectEnabled: true, hasProject: true }).tone).toBe('readonly')
-  })
-
-  // Walk r8 #6: "Free — read-only" on a Studio team. The chip names the plan the server
-  // answered and claims nothing while that read is out.
-  it('names the real plan, never an assumed Free', () => {
-    expect(rewardsHeaderChip({ entitled: false, projectEnabled: true, hasProject: true, planName: 'Builder' }).label).toBe('Builder — read-only')
-    expect(rewardsHeaderChip({ entitled: false, projectEnabled: true, hasProject: true }).label).not.toContain('Free')
-    expect(rewardsHeaderChip({ entitled: false, projectEnabled: true, hasProject: true, planName: 'Free', planLoading: true })).toEqual({ label: 'Checking plan…', tone: 'off' })
-  })
-})
 
 describe('tierEmptyMessage', () => {
   it('does not say "No contributors yet" when someone earned points', () => {
@@ -111,11 +95,11 @@ describe('rewards overview fresh-eyes fixes (2026-11-18)', () => {
     expect(testerLabel(null)).toBe('Anonymous tester')
   })
 
-  it('sorts tiers in ladder order, by threshold when known', () => {
-    const entries: Array<[string, number]> = [['explorer', 487], ['champion', 9], ['contributor', 4]]
-    expect(sortTiersByLadder(entries).map(([s]) => s)).toEqual(['explorer', 'contributor', 'champion'])
-    const tiers = [{ slug: 'explorer', points_threshold: 0 }, { slug: 'contributor', points_threshold: 5000 }, { slug: 'champion', points_threshold: 100 }]
-    expect(sortTiersByLadder(entries, tiers).map(([s]) => s)).toEqual(['explorer', 'champion', 'contributor'])
+  it('orders the steps by the points they take, with the people on each', () => {
+    const tier = (slug: string, points_threshold: number, enabled = true) => ({ id: slug, slug, display_name: slug, display_order: 0, points_threshold, perks: {}, host_credit_payload: null, monetary_reward_usd: null, enabled })
+    const steps = tierSteps([tier('champion', 500), tier('explorer', 0), tier('contributor', 100), tier('old', 50, false), tier('kept', 70, false)], { champion: 9, explorer: 487, kept: 2, gone: 1 })
+    // A tier that is off shows only while somebody holds it; one the ladder lost comes last, with no points.
+    expect(steps.map((t) => [t.slug, t.points, t.people])).toEqual([['explorer', 0, 487], ['kept', 70, 2], ['contributor', 100, 0], ['champion', 500, 9], ['gone', null, 1]])
   })
 
   it('groups the 24 h feed by tester and action, newest group first', () => {
@@ -137,12 +121,21 @@ describe('rewards overview fresh-eyes fixes (2026-11-18)', () => {
     expect(groups[1]!.latest.id).toBe('b')
   })
 
-  it('states the program without repeating the 30-day counters', () => {
-    const off = rewardsSentence({ ...EMPTY_REWARDS_STATS, projectRewardsEnabled: false, activeContributors30d: 92, pointsAwarded30d: 1017 })
-    expect(off).toBe('Rewards are off for this app, so its new activity earns no points. The counts cover all your apps.')
-    const named = rewardsSentence({ ...EMPTY_REWARDS_STATS, projectRewardsEnabled: false, projectName: 'kensaur.us' })
-    expect(named).toContain('Rewards are off for kensaur.us')
-    const on = rewardsSentence({ ...EMPTY_REWARDS_STATS, projectRewardsEnabled: true, activeContributors30d: 92, pointsAwarded30d: 1017 })
-    expect(on).not.toMatch(/92|1,017/)
+  it('says who earned what once, in the line, now that no tiles repeat it', () => {
+    const say = (over: object) => rewardsLead({ stats: { ...EMPTY_REWARDS_STATS, organizationId: 'o', projectId: 'p', topPriority: 'healthy', ...over }, entitled: true }).sentence
+    expect(say({ projectRewardsEnabled: true, activeContributors30d: 92, pointsAwarded30d: 1017 })).toBe('Rewards are on: 92 testers earned 1,017 points in 30 days, in all your apps.')
+    expect(say({ projectRewardsEnabled: true, activeContributors30d: 1, pointsAwarded30d: 20, pendingPayoutLiabilityUsd: 12.5 })).toContain('1 tester earned 20 points in 30 days, in all your apps. $12.50 waits to be paid.')
+    // Off is about this app's new activity, and its line carries no counts of other apps.
+    expect(say({ projectRewardsEnabled: false, activeContributors30d: 92 })).toBe('Rewards are off for this app, so its new activity earns no points.')
+    expect(say({ projectRewardsEnabled: false, projectName: 'Harbour shop' })).toContain('Rewards are off for Harbour shop')
+  })
+
+  it('offers no step that this person may not take', () => {
+    const next = (over: object, input: object) => rewardsLead({ stats: { ...EMPTY_REWARDS_STATS, organizationId: 'o', projectId: 'p', projectRewardsEnabled: true, ...over }, entitled: true, ...input }).next
+    expect(next({ projectRewardsEnabled: false }, { mayManage: false })).toBeNull()
+    expect(next({ topPriority: 'no_contributors' }, { maySimulate: false })).toBeNull()
+    expect(next({ topPriority: 'no_rules' }, { mayManage: false })).toMatchObject({ label: 'See the rules' })
+    // The plan is still being read: no lock is claimed (walk r8 #6).
+    expect(next({ topPriority: 'healthy' }, { entitled: false, planLoading: true })).toBeNull()
   })
 })

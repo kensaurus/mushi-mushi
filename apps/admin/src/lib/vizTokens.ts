@@ -12,25 +12,12 @@
 /** Used when there is no document, or the custom property was not emitted. */
 const UNSET_VIZ = 'oklch(0.55 0.01 285)'
 
-const STEP_STATUS_TOKEN: Record<string, string> = {
-  pending: 'viz-step-pending',
-  running: 'viz-step-running',
-  passed: 'viz-step-passed',
-  failed: 'viz-step-failed',
-  skipped: 'viz-step-skipped',
-}
-
 /** Read a `--color-*` token from the document root. */
 export function readVizToken(name: string, fallback?: string): string {
   const fb = fallback ?? UNSET_VIZ
   if (typeof document === 'undefined') return fb
   const v = getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim()
   return v || fb
-}
-
-export function stepStatusColor(status: string): string {
-  const key = STEP_STATUS_TOKEN[status] ?? 'viz-step-pending'
-  return readVizToken(key)
 }
 
 export function langVizColor(lang: string): string {

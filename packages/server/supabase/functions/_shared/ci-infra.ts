@@ -122,6 +122,9 @@ const CRASH_SIGNAL: Record<string, string> = {
   '139': 'a segmentation fault (SIGSEGV)',
 }
 
+/** GitHub's note on a job that its `timeout-minutes` stopped; its conclusion is only "cancelled". */
+const TIME_LIMIT_RE = /exceeded the maximum execution time/i
+export const PAST_TIME_LIMIT = 'The job ran past its time limit.'
 const GITHUB_HOSTED_LABEL_RE = /^(?:ubuntu|windows|macos)-[\w.-]+$/i
 /** The runner group GitHub puts every standard GitHub-hosted runner in. */
 export const GITHUB_HOSTED_GROUP = 'GitHub Actions'
@@ -249,12 +252,12 @@ export function classifyCiJob(
         return verdict('queue_expired', `Cancelled after ${minutes(waited)} waiting for a runner.`)
       }
     }
-    return verdict('cancelled')
+    return verdict('cancelled', (opts.annotations ?? []).some((a) => TIME_LIMIT_RE.test(a)) ? PAST_TIME_LIMIT : null)
   }
 
   if (conclusion === 'action_required') return verdict('code_failure', 'GitHub needs someone to approve this run.')
   // failure, timed_out, startup_failure and anything unknown: the code or the workflow.
-  return verdict('code_failure', conclusion === 'timed_out' ? 'The job ran past its time limit.' : null)
+  return verdict('code_failure', conclusion === 'timed_out' ? PAST_TIME_LIMIT : null)
 }
 
 /** One verdict for a set of jobs (a run, or every run on a PR head). */

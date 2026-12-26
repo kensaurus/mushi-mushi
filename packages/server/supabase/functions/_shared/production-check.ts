@@ -49,8 +49,11 @@
 import { crawlerAntibotError, errorPageReason } from './home-thumbnail.ts'
 import { monitorScrapeBody, untagMonitorUrl } from './monitor-url.ts'
 import { assertProviderAddress, webFetchProviderOf } from './web-fetch-provider.ts'
+import { decodeEntities, notFoundScreen, placeholderParts, readAnchorHrefs, readHtmlMeta, readScriptSrcs, visibleText, type PageResult } from './production-check-page.ts'
 import { BlockedUrlError, checkPublicUrl, guardedFetch, type DnsResolver } from './public-url-guard.ts'
 import { htmlImageSrcs, isBrokenStatus, isUnreadableRender } from './site-audit.ts'
+
+export { decodeEntities, notFoundScreen, placeholderParts, readHtmlMeta, readScriptSrcs, type PageResult } from './production-check-page.ts'
 
 export type Severity = 'high' | 'medium' | 'low'
 
@@ -69,29 +72,6 @@ export interface Finding {
   prompt?: string
   /** Paths (or path + status) the finding is about, at most 20. */
   where?: string[]
-}
-
-export interface PageResult {
-  url: string
-  statusCode: number | null
-  title: string | null
-  description: string | null
-  language: string | null
-  markdown: string
-  links: string[]
-  /** Set when the page could not be read at all. */
-  error?: string
-  /** Firecrawl rendered this page in a browser (false or unset: plain fetch only). */
-  rendered?: boolean
-  /** Firecrawl's own render had no title, description or lang: it did not really read the page. */
-  renderUnreadable?: boolean
-  /** The rendered HTML (Firecrawl rawHtml, capped), or the plain fetch's HTML when not rendered. */
-  html?: string
-  /** The server's own HTML for the home page (the plain fetch), when it was rendered too. */
-  staticHtml?: string
-  ogImage?: string | null
-  /** Firecrawl's `metadata.error` for the page. */
-  loadError?: string | null
 }
 
 /** Why no page of the site could be read at all. */
@@ -237,84 +217,6 @@ function pathOf(url: string): string {
   }
 }
 
-/** @internal Exported for tests only. `&amp;` last, so "&amp;lt;" reads "&lt;", never "<". */
-export function decodeEntities(s: string): string {
-  return s
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&amp;/g, '&')
-    .trim()
-}
-
-/** Title, meta description, og:image and <html lang> from raw HTML. */
-export function readHtmlMeta(html: string): { title: string | null; description: string | null; language: string | null; ogImage: string | null } {
-  const head = html.slice(0, 200_000)
-  const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(head)?.[1]
-  const contentOf = (tag: string) => /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag)?.slice(1).find((v) => v !== undefined) ?? null
-  let description: string | null | undefined
-  let ogImage: string | null | undefined
-  for (const tag of head.match(/<meta\b[^>]*>/gi) ?? []) {
-    if (description === undefined && /\bname\s*=\s*["']?description["']?/i.test(tag)) description = contentOf(tag)
-    // og:image itself, never og:image:width or og:image:alt.
-    else if (ogImage === undefined && /\b(?:property|name)\s*=\s*["']?og:image["']?(?=[\s/>])/i.test(tag)) ogImage = contentOf(tag)
-    if (description !== undefined && ogImage !== undefined) break
-  }
-  const language = /<html\b[^>]*\blang\s*=\s*["']?([A-Za-z0-9-]+)/i.exec(head)?.[1] ?? null
-  const clean = (v: string | null | undefined) => (v && decodeEntities(v) ? decodeEntities(v) : null)
-  return { title: clean(title), description: clean(description), language: clean(language), ogImage: clean(ogImage) }
-}
-
-/** The words a visitor would read in a rendered page's markdown: no image or link syntax, no URLs. */
-export function visibleText(markdown: string): string {
-  return markdown
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/https?:\/\/\S+/g, ' ')
-    .replace(/[#>*_`|~=\\-]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-const NOT_FOUND_TEXT = /\b404\b|\bpage (?:was )?not found\b|\bcould not be found\b|\bcouldn['’]t be found\b|\b(?:page|route) (?:does not|doesn['’]t) exist\b/i
-
-/**
- * A short rendered page that says "page not found" (single-page apps answer
- * every path with HTTP 200 and let the router show this). Pages over 400
- * visible characters are not judged: they are content that mentions a 404.
- */
-export function notFoundScreen(markdown: string): boolean {
-  const text = visibleText(markdown)
-  return text.length > 0 && text.length < 400 && NOT_FOUND_TEXT.test(text)
-}
-
-/**
- * Starter-template titles and descriptions (Lovable, Bolt, Vite, Create React
- * App, Create Next App, v0, editors' "Document"), compared whole, any case.
- * Lovable's template (checked 2026-11-11) ships description "Lovable
- * Generated Project" and og:image on lovable.dev.
- */
-const PLACEHOLDER_TITLE = /^(?:lovable app|lovable generated project|vite \+ (?:react|vue|svelte|preact|lit|solid|qwik)(?: \+ ts)?|vite app|react app|create next app|my bolt app|v0 app|my v0 project|welcome to astro\.?|document|untitled(?: document)?|welcome to nginx!?)$/i
-const PLACEHOLDER_DESCRIPTION = /^(?:lovable generated project|generated by create next app|web site created using create-react-app|created with v0)$/i
-const PLACEHOLDER_IMAGE_HOST = /(^|\.)lovable\.dev$/i
-
-export function placeholderParts(p: Pick<PageResult, 'title' | 'description' | 'ogImage'>): string[] {
-  const out: string[] = []
-  if (p.title && PLACEHOLDER_TITLE.test(p.title.trim())) out.push(`title "${p.title.trim().slice(0, 60)}"`)
-  if (p.description && PLACEHOLDER_DESCRIPTION.test(p.description.trim())) out.push(`description "${p.description.trim().slice(0, 60)}"`)
-  if (p.ogImage) {
-    try {
-      const u = new URL(p.ogImage)
-      if (PLACEHOLDER_IMAGE_HOST.test(u.hostname)) out.push(`share image from ${u.hostname}`)
-    } catch {
-      // not a URL
-    }
-  }
-  return out
-}
-
 /** Tags whose http:// file the browser refuses to load on an https page (scripts, styles, frames). */
 const ACTIVE_TAGS = new Set(['script', 'iframe', 'frame', 'object', 'embed', 'link'])
 
@@ -345,24 +247,6 @@ export function mixedContent(html: string): { active: string[]; passive: string[
     ;(isActive ? active : passive).add(url.slice(0, 120))
   }
   return { active: [...active], passive: [...passive] }
-}
-
-/** `<script src>` values from raw HTML, in order. */
-export function readScriptSrcs(html: string): string[] {
-  const out: string[] = []
-  for (const m of html.matchAll(/<script\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))[^>]*>/gi)) {
-    out.push(decodeEntities(m[1] ?? m[2] ?? m[3] ?? ''))
-  }
-  return out.filter(Boolean)
-}
-
-/** `<a href>` values from raw HTML (fallback when Firecrawl could not read the page). */
-export function readAnchorHrefs(html: string): string[] {
-  const out: string[] = []
-  for (const m of html.matchAll(/<a\b[^>]*\bhref\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/gi)) {
-    out.push(decodeEntities(m[1] ?? m[2] ?? m[3] ?? ''))
-  }
-  return out.filter(Boolean)
 }
 
 /** A script body refers to a source map (`//# sourceMappingURL=`, or the old `//@`). */

@@ -3,8 +3,8 @@
  * PURPOSE: Pure view logic for Team › Storage (round-2 review 2026-11-18):
  *          a failing bucket leads the page as its own row (it was the last
  *          clause of a calm sentence), the per-app list sorts problems first,
- *          the form shows only the fields the chosen provider uses, and the
- *          usage table sorts by screenshots with zero rows last.
+ *          and
+ *          the form shows only the fields the chosen provider uses.
  */
 
 type StorageProvider = 'supabase' | 's3' | 'r2' | 'gcs' | 'minio'
@@ -160,11 +160,6 @@ export function storageFieldsFor(row: Pick<StorageRowLike, 'provider' | 'region'
     accessKeys: base.accessKeys || Boolean(row.access_key_vault_ref) || Boolean(row.secret_key_vault_ref),
     kms: base.kms || Boolean(row.kms_key_id),
   }
-}
-
-/** Usage rows: most screenshots first, then by name; zero rows sink to the end. */
-export function sortUsageRows<T extends { name: string; objects: number }>(rows: readonly T[]): T[] {
-  return [...rows].sort((a, b) => b.objects - a.objects || a.name.localeCompare(b.name))
 }
 
 /** A health check older than a week is called out, not shown as current. */

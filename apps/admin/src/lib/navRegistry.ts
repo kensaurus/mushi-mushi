@@ -658,7 +658,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     sectionId: 'check',
     pdcaStage: 'check',
     iconKey: 'pipeline',
-    paletteDescription: 'What this app is built from — database, design system, routes, CI, deploy, env and integrations — and what changed.',
+    paletteDescription: 'What your app is built from, such as its database and hosting, and what changed.',
     paletteKeywords: ['recipe', 'app recipe', 'blueprint', 'stack', 'design system', 'tokens', 'gates', 'ci', 'deploy', 'env', 'integrations', 'manifest', 'mushi.recipe.json'],
     navGroup: 'health-scans',
   },
@@ -697,7 +697,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     kind: 'status',
     operatorOnly: true,
     cloudOnly: true,
-    // What every Kensaurus app and Tsumagoi earned, from Stripe and the app
+    // What every app earned, from Stripe and the app
     // stores (kensaurus-ops ?view=revenue, 2026-12-20). Route-guarded too.
     label: 'Payments & revenue',
     sectionId: 'check',
@@ -732,7 +732,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     sectionId: 'check',
     pdcaStage: 'check',
     iconKey: 'sliders',
-    paletteDescription: 'Design tokens, contrast pairs, type scale and the deviance score for off-token code; token and rule edits open a draft PR.',
+    paletteDescription: 'The colors, type sizes and spacing of your app, and where the code does not follow them.',
     paletteKeywords: ['design', 'design system', 'tokens', 'dtcg', 'colors', 'contrast', 'typography', 'spacing', 'radius', 'deviance', 'off-token', 'rules'],
     navGroup: 'health-scans',
   },
@@ -997,6 +997,20 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'gauge',
     paletteDescription: 'Bundle-size trends and very large files, pushed from your repo’s CI.',
     paletteKeywords: ['code health', 'bundle', 'loc', 'god file', 'refactor', 'gzip', 'ci', 'budget', 'file size'],
+    navGroup: 'health-scans',
+  },
+  {
+    id: 'nav:upkeep',
+    path: '/health?view=upkeep',
+    kind: 'status',
+    label: 'Upkeep',
+    // A view of a hub page (lib/pageHubs.ts): searchable, not a sidebar entry.
+    inSidebar: false,
+    sectionId: 'check',
+    pdcaStage: 'check',
+    iconKey: 'gauge',
+    paletteDescription: 'Your agent tidies the code in small steps: unused and copied code, one pull request per run.',
+    paletteKeywords: ['upkeep', 'unused code', 'copied code', 'dead code', 'clean up', 'refactor', 'duplicate'],
     navGroup: 'health-scans',
   },
   {
@@ -1524,29 +1538,3 @@ export const HEALTH_CARD_PATHS: readonly string[] = [
   '/qa-coverage', '/first-user-test', '/inventory', '/fullstack-audit', '/recipe', '/design', '/content',
   '/ci', '/health', '/providers', '/judge', '/lessons', '/prompt-lab',
 ]
-
-const SECTION_BY_STAGE: Record<PdcaStageId, NavSectionId> = {
-  plan: 'plan',
-  do: 'do',
-  check: 'check',
-  act: 'act',
-}
-
-/**
- * A stage chip in the user's words: the cycle step it belongs to (ADR 0027),
- * e.g. "Verify", "step 4", never "PDCA stage: Check".
- */
-function cycleStepForStage(stage: PdcaStageId): { step: number; title: string; hint: string } {
-  const meta = NAV_SECTION_META[SECTION_BY_STAGE[stage]]
-  return { step: meta.step ?? 0, title: meta.title, hint: meta.hint }
-}
-
-/** Words for the header's stage chip: cycle step number, title and hint. */
-export function stageChipCopy(chip: 'overview' | PdcaStageId): { glyph: string; label: string; hint: string; ariaLabel: string } {
-  if (chip === 'overview') {
-    const hint = 'Everything that needs you across your bugs, fixes and releases.'
-    return { glyph: '∞', label: 'Home', hint, ariaLabel: `Home: ${hint}` }
-  }
-  const { step, title, hint } = cycleStepForStage(chip)
-  return { glyph: String(step), label: title, hint, ariaLabel: `Step ${step}: ${title}. ${hint}` }
-}

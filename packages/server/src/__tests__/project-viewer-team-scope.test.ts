@@ -34,22 +34,26 @@ let db: FakeDb
 let currentUser = VIEWER
 /** Send the next calls as the user's account key (authMethod apiKey, no bound project). */
 let asAccountKey = false
+let keyScopes = ['mcp:read']
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
   return { log: noop }
 })
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
-vi.mock('../../supabase/functions/_shared/auth.ts', async () => {
+vi.mock('../../supabase/functions/_shared/auth.ts', async (importOriginal) => {
   // As the real jwtAuth: a changing request runs in the write scope (request-write-scope.ts).
   const { runForRequestMethod } = await import('../../supabase/functions/_shared/request-write-scope.ts')
   const pass = async (c: { set: (k: string, v: unknown) => void; req: { method: string } }, next: () => Promise<void>) => {
     c.set('userId', currentUser)
     c.set('authMethod', asAccountKey ? 'apiKey' : 'jwt')
+    c.set('userEmail', 'person@example.com')
     if (asAccountKey) c.set('isOrgScopedKey', true)
+    if (asAccountKey) c.set('apiKeyScopes', keyScopes)
     await runForRequestMethod(c.req.method, next)
   }
-  return { jwtAuth: pass, apiKeyAuth: pass, adminOrApiKey: () => pass, timingSafeEqual: (a: string, b: string) => a === b, requireServiceRoleAuth: () => null }
+  const { keyGrantsAnyScope } = await importOriginal<typeof import('../../supabase/functions/_shared/auth.ts')>()
+  return { keyGrantsAnyScope, jwtAuth: pass, apiKeyAuth: pass, adminOrApiKey: () => pass, timingSafeEqual: (a: string, b: string) => a === b, requireServiceRoleAuth: () => null }
 })
 vi.mock('../../supabase/functions/_shared/entitlements.ts', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
@@ -74,7 +78,9 @@ beforeAll(async () => {
   const pass = async (c: { set: (k: string, v: unknown) => void; req: { method: string } }, next: () => Promise<void>) => {
     c.set('userId', currentUser)
     c.set('authMethod', asAccountKey ? 'apiKey' : 'jwt')
+    c.set('userEmail', 'person@example.com')
     if (asAccountKey) c.set('isOrgScopedKey', true)
+    if (asAccountKey) c.set('apiKeyScopes', keyScopes)
     await runForRequestMethod(c.req.method, next)
   }
   const routes = [
@@ -95,6 +101,7 @@ beforeAll(async () => {
     await import('../../supabase/functions/api/routes/recipe-changes.ts').then((m) => m.registerRecipeChangeRoutes),
     await import('../../supabase/functions/api/routes/lifecycle-emails.ts').then((m) => m.registerLifecycleEmailRoutes),
     await import('../../supabase/functions/api/routes/codebase-understand.ts').then((m) => m.registerCodebaseUnderstandRoutes),
+    await import('../../supabase/functions/api/routes/project-codebase.ts').then((m) => m.registerProjectCodebaseRoutes),
     await import('../../supabase/functions/api/routes/reports.ts').then((m) => m.registerReportsRoutes),
     await import('../../supabase/functions/api/routes/billing-change-plan.ts').then((m) => m.registerBillingChangePlanRoutes),
     await import('../../supabase/functions/api/routes/repo-digest.ts').then((m) => m.registerRepoDigestRoutes),
@@ -566,13 +573,81 @@ describe('round 3: account keys, task writes, GETs that write, own rows', () => 
     expect(db.tables.project_codebase_domains ?? []).toEqual([])
   })
 
-  it('W2: a viewer opening a report does not mark it seen for the team; the owner does', async () => {
+  it('support: a viewer writes about the app they can read, and about no other', async () => {
+    const write = (who: string, project_id?: string) => call(who, 'POST', '/v1/support/contact', { subject: 'A question', body: 'How do I read this page?', category: 'other', project_id }, onApp)
+    const sent = await write(VIEWER, P1)
+    expect(sent.status).toBe(200)
+    expect(db.tables.support_tickets).toMatchObject([{ project_id: P1, user_id: VIEWER, subject: 'A question' }])
+    for (const other of [P2, Q1]) expect((await write(VIEWER, other)).status).toBe(403)
+    expect((await write(U_OWNER, P1)).status).toBe(403)
+    expect(db.tables.support_tickets).toHaveLength(1)
+  })
+
+  it('code search: whoever only reads the app searches by name; by meaning is for its members', async () => {
+    ;(db.tables.project_codebase_files ??= []).push({ id: 'f1', project_id: P1, file_path: 'src/pay.ts', symbol_name: null, tombstoned_at: null })
+    ;(db.tables.project_members ??= []).push({ project_id: P1, user_id: U_OWNER, role: 'admin', invited_by: T_OWNER })
+    const search = (who: string, mode?: string) => call(who, 'POST', `/v1/admin/projects/${P1}/codebase/search`, { query: 'pay', mode }, onApp)
+    for (const who of [VIEWER, U_OWNER, T_MEMBER]) {
+      const byName = await search(who, 'name')
+      expect(byName.status).toBe(200)
+      expect(byName.json.data.results.map((h: { file_path: string }) => h.file_path)).toEqual(['src/pay.ts'])
+    }
+    for (const mode of ['semantic', undefined]) {
+      expect((await search(VIEWER, mode)).json.error.code).toBe('NAME_SEARCH_ONLY')
+      expect((await search(U_OWNER, mode)).json.error.code).toBe('NAME_SEARCH_ONLY')
+      expect((await search(T_MEMBER, mode)).json.error?.code).not.toBe('NAME_SEARCH_ONLY')
+    }
+    db.tables.project_members = (db.tables.project_members ?? []).filter((m) => (m as { user_id: string }).user_id !== U_OWNER)
+    expect((await search(U_OWNER, 'name')).json.error).toMatchObject({ code: 'FORBIDDEN', message: 'Not a member of this project' })
+  })
+
+  it('a file explanation: whoever only reads the app gets the stored one, with its date', async () => {
+    ;(db.tables.project_settings ??= []).push({ project_id: P1, codebase_index_enabled: true })
+    const file = (file_path: string, symbol_name: string | null = null) => ({ project_id: P1, file_path, symbol_name, content_hash: 'now', content_preview: 'x', signature: null, tombstoned_at: null })
+    ;(db.tables.project_codebase_files ??= []).push(file('pay.ts'), file('pay.ts', 'total'), file('new.ts'))
+    const stored = (symbol_name: string | null, content_hash: string) => ({ project_id: P1, file_path: 'pay.ts', symbol_name, summary: `about ${symbol_name}`, model: 'm', content_hash, updated_at: '2026-12-01' })
+    ;(db.tables.project_codebase_summaries ??= []).push(stored(null, 'before'), stored('total', 'now'))
+    ;(db.tables.project_members ??= []).push({ project_id: P1, user_id: U_OWNER, role: 'admin', invited_by: T_OWNER })
+    const before = JSON.stringify(db.tables.project_codebase_summaries)
+    const read = async (who: string, query: string) => (await call(who, 'GET', `/v1/admin/projects/${P1}/codebase/summary?${query}`, undefined, onApp)).json.data
+    // The viewer of the app, and a guest: an app row without the team.
+    for (const who of [VIEWER, U_OWNER]) {
+      for (const force of ['', '&force=1']) {
+        expect(await read(who, `file_path=pay.ts${force}`)).toMatchObject({ summary: 'about null', cached: true, outdated: true, updated_at: '2026-12-01' })
+        expect(await read(who, `file_path=pay.ts&symbol_name=total${force}`)).toMatchObject({ summary: 'about total', cached: true, outdated: false })
+        expect(await read(who, `file_path=new.ts${force}`)).toMatchObject({ summary: null, cached: false, updated_at: null })
+      }
+      const again = await call(who, 'POST', `/v1/admin/projects/${P1}/codebase/summary`, { file_path: 'pay.ts' }, onApp)
+      expect(again.status).toBe(403)
+      expect(again.json.error.message).toBe('You can read this app, not change it. Ask an owner or member.')
+    }
+    expect(JSON.stringify(db.tables.project_codebase_summaries)).toBe(before)
+    // A member gets the stored one while it fits, and is past it (here: no AI key) when the file changed.
+    expect(await read(T_MEMBER, 'file_path=pay.ts&symbol_name=total')).toMatchObject({ summary: 'about total', cached: true })
+    expect((await call(T_MEMBER, 'GET', `/v1/admin/projects/${P1}/codebase/summary?file_path=pay.ts`, undefined, onApp)).json.error.code).toBe('NO_LLM_KEY')
+    // A key that only reads does not renew an answer that still fits; one that writes does.
+    asAccountKey = true
+    try {
+      expect(await read(T_MEMBER, 'file_path=pay.ts&symbol_name=total&force=1')).toMatchObject({ summary: 'about total', cached: true })
+      keyScopes = ['mcp:write']
+      expect((await call(T_MEMBER, 'GET', `/v1/admin/projects/${P1}/codebase/summary?file_path=pay.ts&symbol_name=total&force=1`, undefined, onApp)).json.error.code).toBe('NO_LLM_KEY')
+    } finally {
+      asAccountKey = false
+      keyScopes = ['mcp:read']
+    }
+  })
+
+  it('W2: a viewer opening a report, or a read with seen=0, does not mark it seen for the team; the owner opening it does', async () => {
     const R = 'd0000000-0000-4000-8000-000000000001'
     ;(db.tables.reports ??= []).push({ id: R, project_id: P1, status: 'new', summary: 'x', created_at: '2026-12-10' })
     const settle = () => new Promise((r) => setTimeout(r, 20))
     // The fake database stops this route after the stamp is decided (an rpc it does not model), so
     // only the stamp is checked here.
     await call(VIEWER, 'GET', `/v1/admin/reports/${R}`, undefined, onApp)
+    await settle()
+    expect((db.tables.reports as Array<{ id: string; admin_seen_at?: string }>).find((r) => r.id === R)!.admin_seen_at).toBeUndefined()
+    // Copying the fix prompt from the list reads the report too, and shows nobody the reply.
+    await call(T_OWNER, 'GET', `/v1/admin/reports/${R}?seen=0`, undefined, onApp)
     await settle()
     expect((db.tables.reports as Array<{ id: string; admin_seen_at?: string }>).find((r) => r.id === R)!.admin_seen_at).toBeUndefined()
     await call(T_OWNER, 'GET', `/v1/admin/reports/${R}`, undefined, onApp)

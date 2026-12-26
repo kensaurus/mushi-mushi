@@ -50,6 +50,81 @@ function sentence(text: string): string {
   return /[.!?…]$/.test(capped) ? capped : `${capped}.`
 }
 
+/** `[text](url)` and `![alt](url)` to their text. One pass: a "[" that has no link is not searched from again. */
+function stripLinks(s: string): string {
+  let out = ''
+  let from = 0
+  for (let open = s.indexOf('['); open !== -1; ) {
+    const close = s.indexOf(']', open + 1)
+    if (close === -1) break
+    if (s[close + 1] !== '(') {
+      open = s.indexOf('[', close)
+      continue
+    }
+    const end = s.indexOf(')', close + 2)
+    if (end === -1) break
+    const start = open > from && s[open - 1] === '!' ? open - 1 : open
+    out += s.slice(from, start) + s.slice(open + 1, close)
+    from = end + 1
+    open = s.indexOf('[', from)
+  }
+  return out + s.slice(from)
+}
+
+/**
+ * Drops a mark ("## ", "> ", "- ") that opens a line, with the space before it; `afterSentence` also after ". " or ": ".
+ * A run of space is read once. A pattern that starts at each newline of the run reads the run again from each one,
+ * and 100,000 newlines stopped the tab for 20 seconds (BL-294).
+ */
+function dropMarks(s: string, mark: RegExp, afterSentence = false): string {
+  const space = /^\s*|\s+/g
+  const at = new RegExp(mark.source, 'y')
+  let out = ''
+  let from = 0
+  for (let m = space.exec(s); m; m = space.exec(s)) {
+    const end = m.index + m[0].length
+    const line = m[0].indexOf('\n')
+    // How much of the space stays: none at the start, one after a sentence, else up to the first newline.
+    const keep = m.index === 0 ? 0 : afterSentence && /[.!?:]/.test(s[m.index - 1]!) ? 1 : line + 1
+    if (m[0] === '') space.lastIndex = 1
+    if (m.index > 0 && keep === 0) continue
+    at.lastIndex = end
+    const found = at.exec(s)
+    if (!found) continue
+    out += s.slice(from, m.index + keep)
+    from = end + found[0].length
+    space.lastIndex = from
+  }
+  return out + s.slice(from)
+}
+
+/** `**bold**` and `__bold__` at word edges lose their marks. One pass: the search for a closing mark only goes forward. */
+function stripBold(s: string): string {
+  const nextClose = { '**': 0, __: 0 }
+  let nextLine = -1
+  let out = ''
+  let from = 0
+  for (let i = 0; i < s.length - 1; i++) {
+    const mark = s.startsWith('**', i) ? '**' : s.startsWith('__', i) ? '__' : null
+    if (!mark || !/[^\s*_]/.test(s[i + 2] ?? ' ')) continue
+    // At the start, or after a character that is no part of a word, a mark or the pair before.
+    if (i > 0 && (i <= from || /[\w*]/.test(s[i - 1]!))) continue
+    let close = Math.max(nextClose[mark], i + 3)
+    while (close < s.length && !(s.startsWith(mark, close) && /[^\s*_]/.test(s[close - 1]!) && !/[\w*]/.test(s[close + 2] ?? ' '))) close++
+    nextClose[mark] = close
+    if (nextLine < i) {
+      const n = s.indexOf('\n', i)
+      nextLine = n === -1 ? s.length : n
+    }
+    // No closing mark, or only on another line.
+    if (close === s.length || nextLine < close) continue
+    out += s.slice(from, i) + s.slice(i + 2, close)
+    from = close + 2
+    i = from - 1
+  }
+  return out + s.slice(from)
+}
+
 /**
  * Markdown to plain text: no code fences, `**`, backticks, headings, quote
  * marks, link syntax or list markers. The Fixes queue showed "1. **script"
@@ -57,15 +132,14 @@ function sentence(text: string): string {
  * plainTitle.ts reads it for one-line PR titles.
  */
 export function plainText(md: string): string {
-  const blocks = md
+  const noFences = md
     .replace(/```[\s\S]*?```/g, ' ')
     // A fence the stored text cut open runs to the end.
     .replace(/```[\s\S]*$/, ' ')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/(^|\n)\s*#{1,6}\s+/g, '$1')
-    .replace(/(^|\n)\s*>\s?/g, '$1')
-    // A list marker at a line start or after a sentence or colon ("passes. - npx …", "missing: 1. …").
-    .replace(/(^|\n|[.!?:]\s)\s*(?:[-+•*]|\d{1,2}[.)])\s+/g, '$1')
+  const noHeadings = dropMarks(stripLinks(noFences), /#{1,6}\s+/)
+  const noQuotes = dropMarks(noHeadings, />\s?/)
+  // A list marker at a line start or after a sentence or colon ("passes. - npx …", "missing: 1. …").
+  const blocks = dropMarks(noQuotes, /(?:[-+•*]|\d{1,2}[.)])\s+/, true)
   return inlinePlain(blocks).replace(/\s+/g, ' ').trim()
 }
 
@@ -79,8 +153,7 @@ export function plainText(md: string): string {
 function inlinePlain(s: string): string {
   const spans: string[] = []
   const held = s.replace(/\u0000/g, ' ').replace(/`+([^`\n]+?)`+/g, (_m, c: string) => `\u0000${spans.push(c) - 1}\u0000`).replace(/`/g, '')
-  const plain = held
-    .replace(/(^|[^\w*])(\*\*|__)(?=[^\s*_])([^\n]*?[^\s*_])\2(?![\w*])/g, '$1$3')
+  const plain = stripBold(held)
     .replace(/(^|[^\w*])\*(?=[^\s*).,;:])([^*\n]*?[^\s*])\*(?![\w*])/g, '$1$2')
     .replace(/(^|[^\w])_(?=[^\s_])([^_\n]*?[^\s_])_(?!\w)/g, '$1$2')
     // A bold mark the stored text cut open ("1. **script").

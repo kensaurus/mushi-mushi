@@ -20,7 +20,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { uxCommandLine } from '../commands/ux.js'
+import { uxCommandLine, uxFolder } from '../commands/ux.js'
 import { failureTail, runProc, type Proc } from '../commands/work.js'
 import { freshEyesEnv } from './fresh-eyes.js'
 import type { WebCaptureTarget } from './capture-protocol.js'
@@ -104,7 +104,7 @@ export async function runWebCaptureClaim(
         ? `exploring ${t.runId}: ${new URL(t.url).host}${t.explore.persona ? ` as ${t.explore.persona.label}` : ''}, at most ${t.explore.budget.maxStates} states${t.account ? ', with a test account' : ', signed out'}${opts.repoDir ? ', code routes from this computer' : ''}`
         : `signed-in pages ${t.runId}: ${t.pages.length} page(s) of ${new URL(t.url).host}${t.account ? ', with a test account' : ', signed out'}`,
     )
-    const r = await run(cap.cmd, cap.argv, { env: webCaptureEnv(base), input: webCaptureStdin(t, opts.repoDir ?? null), timeoutMs: CAPTURE_TIMEOUT_MS, signal: opts.signal })
+    const r = await run(cap.cmd, cap.argv, { cwd: uxFolder(), env: webCaptureEnv(base), input: webCaptureStdin(t, opts.repoDir ?? null), timeoutMs: CAPTURE_TIMEOUT_MS, signal: opts.signal })
     if (opts.signal.aborted) return webCaptureOutcome('capture', null, { aborted: true })
     if (r.timedOut || r.code !== 0) return webCaptureOutcome('capture', r)
     if (exploreNotUnderstood(t, r.stdout)) {
@@ -117,7 +117,7 @@ export async function runWebCaptureClaim(
     // --file: the check files its top causes as reports, as "Check my site" does (at most 5 a run, the app's open cap).
     const up = uxCommandLine(['upload', out, '--platform', 'web', '--source', 'playwright', '--device', webCaptureDevice(t.viewport), '--file'], base)
     if (up.shell) return { result: 'failed', failureKind: 'infra', detail: NO_UX }
-    const u = await run(up.cmd, up.argv, { env: freshEyesEnv(base, { apiKey: opts.apiKey, projectId: opts.projectId, endpoint: opts.endpoint }), timeoutMs: UPLOAD_TIMEOUT_MS, signal: opts.signal })
+    const u = await run(up.cmd, up.argv, { cwd: uxFolder(), env: freshEyesEnv(base, { apiKey: opts.apiKey, projectId: opts.projectId, endpoint: opts.endpoint }), timeoutMs: UPLOAD_TIMEOUT_MS, signal: opts.signal })
     if (opts.signal.aborted) return webCaptureOutcome('upload', null, { aborted: true })
     if (u.timedOut || u.code !== 0) return webCaptureOutcome('upload', u)
     const summary = u.stdout.split('\n').map((l) => l.trim()).find((l) => /^Run \d{8}-\d{6}-[a-z0-9]{4}:/.test(l)) ?? null

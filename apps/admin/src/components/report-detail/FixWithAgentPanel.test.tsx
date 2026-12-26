@@ -75,7 +75,7 @@ describe('FixWithAgentPanel', () => {
   // Sweep 2026-11-18: a red "Copy fix prompt" argued with "a fix agent usually can't act on it".
   it('leads with Copy fix prompt only when the report names code to change', () => {
     act(() => root.render(createElement(FixWithAgentPanel, { report: REPORT })))
-    expect(container.querySelector('[data-testid="copy-fix-prompt"]')?.getAttribute('variant')).toBe('ghost')
+    expect(container.querySelector('[data-testid="copy-fix-prompt"]')?.getAttribute('variant')).toBe('tonal')
     act(() => root.render(createElement(FixWithAgentPanel, { report: { ...REPORT, component: 'src/home/FeaturedLessonCard.tsx' } as ReportDetail })))
     expect(container.querySelector('[data-testid="copy-fix-prompt"]')?.getAttribute('variant')).toBe('primary')
   })

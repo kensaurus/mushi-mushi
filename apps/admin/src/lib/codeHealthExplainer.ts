@@ -26,8 +26,8 @@ export const CODE_HEALTH_METRIC_DEFINITIONS: CodeHealthMetricDefinition[] = [
   {
     id: 'ingest',
     label: 'CI ingest key',
-    plain: 'Mint MUSHI_INGEST_KEY on Projects and add it to GitHub Actions secrets so pushes appear here automatically.',
-    source: 'Connect → Native app CI secrets or Projects → SDK ingest key',
+    plain: 'Create MUSHI_INGEST_KEY on Manage apps and add it to GitHub Actions secrets so pushes appear here automatically.',
+    source: 'Connect → Native app CI secrets or Manage apps → SDK ingest key',
   },
 ]
 

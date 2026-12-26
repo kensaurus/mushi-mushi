@@ -9,7 +9,6 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
 import { StatusMark, StatusPill } from '../signal/StatusMark'
-import { READ_ONLY_LINE } from '../ReadOnlyLine'
 import { Btn, CodeValue, ErrorAlert, Loading, RelativeTime } from '../ui'
 import { CodeBlock } from '../ui/CodeBlock'
 import { IconChevronDown } from '../icons'
@@ -20,6 +19,7 @@ import { automationField } from '../../lib/automatedBrowser'
 import { withPersonProof } from '../../lib/personProof'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { LIVE_RUN_POLL_MS, tabVisible } from '../../lib/useFocusRefresh'
+import { matchesQaCoverageFilter } from '../../lib/qaCoverageFilter'
 import { cliRunCommand, cloudCanRunScript, providerWords, scheduleWords, skipReason, storyRunStatus } from '../../lib/qaSkipReason'
 import { RunDetail } from './RunDetail'
 import { RunStrip } from './RunStrip'
@@ -27,7 +27,6 @@ import { TestAddressDrawer } from './TestAddressDrawer'
 import type { PendingReviewStory, QaRun, QaTest, QaTestDay } from './types'
 
 const ACTIVE = new Set(['pending', 'running'])
-const VIEWER = READ_ONLY_LINE
 
 /** The last day in words. Skipped runs are counted apart, never as failures. */
 function dayWords(t: QaTestDay): string {
@@ -38,7 +37,7 @@ function dayWords(t: QaTestDay): string {
 }
 
 /** @internal Exported for tests. How the test stands now, and what to press. */
-export function TestStanding({ test, queued, cloudCan = true, onRunNow, onRunInCloud, switching = false, more }: {
+export function TestStanding({ test, queued, cloudCan = true, onRunNow, onRunInCloud, switching = false, lead = false, more }: {
   test: QaTestDay
   /** A run was asked for and has not ended. */
   queued: boolean
@@ -49,6 +48,8 @@ export function TestStanding({ test, queued, cloudCan = true, onRunNow, onRunInC
   /** Switch this test to the cloud runner (Firecrawl). Absent for viewers. */
   onRunInCloud?: (id: string) => void
   switching?: boolean
+  /** It failed: running it again is the page's next step, once it is repaired. */
+  lead?: boolean
   /** Other buttons in the same line. */
   more?: ReactNode
 }) {
@@ -57,8 +58,8 @@ export function TestStanding({ test, queued, cloudCan = true, onRunNow, onRunInC
   return (
     <div className="flex min-w-0 flex-col gap-3 text-sm">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {test.last_7d ? <div className="basis-full"><RunStrip days={test.last_7d} large /></div> : null}
         <span className="text-fg" data-testid="qa-day">{dayWords(test)}</span>
-        {test.last_7d ? <RunStrip days={test.last_7d} /> : null}
         {test.last_failure_url && (
           <a href={test.last_failure_url} target="_blank" rel="noopener noreferrer" className={LINK_ACCENT}>
             Replay of the last failure
@@ -84,7 +85,7 @@ export function TestStanding({ test, queued, cloudCan = true, onRunNow, onRunInC
             <Btn
               kind="run"
               size="sm"
-              variant="ghost"
+              variant={lead ? 'primary' : 'ghost'}
               className="min-h-8 min-w-8"
               loading={queued}
               disabled={queued || !test.enabled}
@@ -148,14 +149,14 @@ export function ReviewPane({ story, projectId, gone, canEdit, busy, onApprove, o
           </a>
         )}
       </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <Btn kind="save" size="sm" variant="primary" loading={busy} disabled={!canEdit || busy} title={canEdit ? 'Add it to the schedule' : VIEWER} onClick={onApprove}>
+      {canEdit ? <div className="flex flex-wrap items-center gap-2">
+        <Btn kind="save" size="sm" variant="primary" loading={busy} disabled={busy} title="Add it to the schedule" onClick={onApprove}>
           Approve
         </Btn>
-        <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled={!canEdit || busy} title={canEdit ? 'Turn it off' : VIEWER} onClick={onReject}>
+        <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled={busy} title="Turn it off" onClick={onReject}>
           Reject
         </Btn>
-      </div>
+      </div> : null}
       {error && !test && <ErrorAlert message={error} onRetry={reload} />}
       {test && (
         <section aria-label="How it is set up" className="flex flex-col gap-2">
@@ -314,6 +315,7 @@ export function TestPane({ test, projectId, gone, canEdit, askedRunId, initialRu
         queued={asked}
         cloudCan={cloudCan}
         switching={switching}
+        lead={test.enabled && matchesQaCoverageFilter(test, 'failing')}
         onRunNow={canEdit ? onRunNow : undefined}
         onRunInCloud={canEdit ? onRunInCloud : undefined}
         more={

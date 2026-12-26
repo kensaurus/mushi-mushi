@@ -136,14 +136,15 @@ export function skipReason(r: QaCoverageRow): SkipReason | null {
 /**
  * The card's state as a mark: failed ✕, passed ✓, running ●, did not run ⊘, never ran ○. A
  * skipped run did not run (G5, review 2026-12-14 M3): it is never a failure, and the newest run
- * stopped by the outside service wins over the story's older status.
+ * stopped by the outside service wins over the story's older status. A pass older than the day is no
+ * tick either: the same test is under "Nothing checked in 24h" (2026-12-25).
  */
-export function storyRunStatus(r: Pick<QaCoverageRow, 'enabled' | 'last_run_status'> & Partial<Pick<QaCoverageRow, 'last_did_not_run'>>): { status: RunStatus; label: string } {
+export function storyRunStatus(r: Pick<QaCoverageRow, 'enabled' | 'last_run_status'> & Partial<Pick<QaCoverageRow, 'last_did_not_run' | 'pass_rate_pct'>>): { status: RunStatus; label: string } {
   if (!r.enabled) return { status: 'idle', label: 'Turned off' }
   if (qaDidNotRunReason(r.last_did_not_run?.reason)) return { status: 'cancelled', label: CHECK_STATE_WORDS.did_not_run }
   switch (r.last_run_status) {
     case 'passed':
-      return { status: 'passed', label: 'Passed' }
+      return r.pass_rate_pct === null ? { status: 'idle', label: 'Not checked in 24h' } : { status: 'passed', label: 'Passed' }
     case 'failed':
       return { status: 'failed', label: 'Failed' }
     case 'error':

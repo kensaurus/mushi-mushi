@@ -61,6 +61,19 @@ describe('Signals, two panes', () => {
     expect(host.querySelectorAll('[data-testid="mushi-signal-dismiss"]')).toHaveLength(1)
   })
 
+  it('draws the days a signal has left in the pane, and on its row in the last three only', async () => {
+    const leaves = (days: number) => new Date(Date.now() + days * 86_400_000 - 60_000).toISOString()
+    await update([{ ...row('a', 'One'), signal_expires_at: leaves(7) }, { ...row('d', 'Four'), signal_expires_at: leaves(2) }, { ...row('b', 'Two'), signal_expires_at: leaves(-1) }, row('c', 'Three')])
+    const bar = (at: string) => host.querySelector(`${at} [role="img"]`)
+    expect(bar('[data-testid="signal-pane"]')!.getAttribute('aria-label')).toBe('Leaves in 7 days, of 14 days')
+    expect((bar('[data-testid="signal-pane"]')!.firstElementChild as HTMLElement).style.width).toBe('50%')
+    expect(host.querySelector('[data-pane-row="a"]')!.textContent).not.toContain('left')
+    expect(host.querySelector('[data-pane-row="d"]')!.textContent).toContain('2 days left')
+    expect((bar('[data-pane-row="b"]')!.firstElementChild as HTMLElement).style.width).toBe('0%')
+    expect(host.querySelector('[data-pane-row="b"]')!.textContent).toContain('Leaves today')
+    expect(bar('[data-pane-row="c"]')).toBeNull()
+  })
+
   it('a click and j / k move the pick, and the address names it', async () => {
     await draw()
     await click(host.querySelector('[data-pane-row="b"] a'))

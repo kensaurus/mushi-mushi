@@ -78,7 +78,7 @@ describe('DismissReportDialog', () => {
       init?.method === 'PATCH' ? { ok: true, data: null } : { ok: true, data: { active_run: { lane: 'app-lane', started_at: '2026-12-04T00:00:00Z' } } },
     )
     await render()
-    expect(apiFetch).toHaveBeenCalledWith('/v1/admin/reports/r1')
+    expect(apiFetch).toHaveBeenCalledWith('/v1/admin/reports/r1?seen=0')
     expect(document.body.querySelector('[data-testid="dismiss-running-fix"]')?.textContent).toBe(
       'A fix is running on the app-lane worker right now. Closing stops it.',
     )

@@ -17,12 +17,15 @@
  *          this file owns timers, network, and rendering.
  */
 
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getMcpClient } from '@mushi-mushi/mcp/clients'
 import { apiFetch, invalidateApiCache } from '../../lib/supabase'
 import { trackAdHoc, trackSelf } from '../../lib/track'
 import { useOnlineStatus } from '../../lib/onlineStatus'
+import { useTimeToFirstDiagnosis } from '../../lib/useTimeToFirstDiagnosis'
 import { RESOLVED_EXTERNAL_API_URL, RESOLVED_MCP_HTTP_URL } from '../../lib/env'
 import { severityTrafficLabel } from '../../lib/severityTraffic'
 import { severityChipTone } from '../../lib/chipTone'
@@ -32,6 +35,7 @@ import { LINK_ACCENT } from '../../lib/chipTone'
 import {
   FIRST_DIAGNOSIS_INITIAL,
   FIRST_DIAGNOSIS_POLL_INTERVAL_MS,
+  SAMPLE_DIAGNOSIS,
   firstDiagnosisCopy,
   isPolling,
   reduceFirstDiagnosis,
@@ -40,7 +44,7 @@ import {
   type FirstDiagnosisState,
   type PolledReport,
 } from '../../lib/firstDiagnosis'
-import { Badge, Btn, Card, CodeValue, ResultChip } from '../ui'
+import { Badge, Btn, Card, CodeValue, PageEmpty, ResultChip } from '../ui'
 import { ContainedBlock, SignalChip } from '../report-detail/ReportSurface'
 import { SdkInstallCard } from '../SdkInstallCard'
 import { GitHubConnectCard } from '../GitHubConnectCard'
@@ -49,7 +53,7 @@ import { ClientConnectButton } from '../ClientConnectButton'
 import { startFirstRunTour } from '../FirstRunTour'
 import { recordDiagnosisViewed, type DiagnosisSurface } from '../../lib/diagnosisViewed'
 import { firstDiagnosisGuide } from '../../lib/fieldGuide'
-import { setupProgressLabel } from '../../lib/setupRail'
+import { SetupCount, type SetupProgress } from './SetupCount'
 import { cliCommand } from '../../lib/cliSetupCommands'
 import { Mascot } from '../mascot/Mascot'
 import { useStartingPointOn } from '../../lib/startingPoint'
@@ -108,7 +112,7 @@ function useFirstDiagnosis({ projectId, surface, onDiagnosed }: UseFirstDiagnosi
     if (!isPolling(state)) return
     let cancelled = false
     const timer = window.setTimeout(async () => {
-      const res = await apiFetch<PolledReport>(`/v1/admin/reports/${state.reportId}`, {
+      const res = await apiFetch<PolledReport>(`/v1/admin/reports/${state.reportId}?seen=0`, {
         cache: 'no-store',
       })
       if (cancelled) return
@@ -215,6 +219,32 @@ function DiagnosisCard({
   )
 }
 
+// ─── The example, before anything is sent ────────────────────────────────────
+
+const SAMPLE_PARTS = [
+  { name: 'What broke', text: SAMPLE_DIAGNOSIS.summary },
+  { name: 'Why', text: SAMPLE_DIAGNOSIS.rootCause },
+  { name: 'Where the fix starts', text: SAMPLE_DIAGNOSIS.suggestedFix },
+] as const
+
+/** What a person came to see: a whole diagnosis, marked as made up. */
+function SampleDiagnosis() {
+  return (
+    <figure className="min-w-0 border-t border-rule-subtle pt-4 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0" data-testid="sample-diagnosis">
+      <figcaption className="text-sm font-medium text-fg-secondary">Made-up example</figcaption>
+      <p className="mt-1 text-lg font-semibold text-fg text-pretty">{SAMPLE_DIAGNOSIS.title}</p>
+      <dl className="mt-3 max-w-prose space-y-3 text-sm">
+        {SAMPLE_PARTS.map((p) => (
+          <div key={p.name}>
+            <dt className="font-semibold text-fg">{p.name}</dt>
+            <dd className="mt-0.5 leading-relaxed text-fg-secondary">{p.text}</dd>
+          </div>
+        ))}
+      </dl>
+    </figure>
+  )
+}
+
 // ─── Phase row (status chip + the right recovery action) ─────────────────────
 
 function PhaseRow({
@@ -305,7 +335,7 @@ interface FirstDiagnosisScreenProps {
   /** Called once the diagnosis renders — refetch setup status / stats. */
   onDiagnosed?: (reportId: string) => void
   /** The four setup steps the sidebar and Home count, so this screen says the same number. */
-  setupProgress?: { done: number; total: number }
+  setupProgress?: SetupProgress
   /**
    * A real report has arrived (setup step `first_report_received`, which skips the console's test
    * report). Until then the screen asks for ONE next step, the report button; GitHub and Cursor
@@ -332,8 +362,12 @@ export function FirstDiagnosisScreen({
     surface: 'onboarding',
     onDiagnosed,
   })
+  const mayManage = mayManageActiveOrg(useEntitlements().projectRole)
+  // Asked only once a real report is in: the setup step says that it came, not which one it is.
+  const firstReportId = useTimeToFirstDiagnosis(hasRealReport, projectId).data?.firstReportId
   const [showInstall, setShowInstall] = useState(false)
   const diagnosed = state.phase === 'diagnosed'
+  const buttonIsNext = setupProgress?.steps?.some((s) => s.id === 'sdk' && s.status === 'waiting') ?? false
   const busy = state.phase === 'sending' || isPolling(state)
   // Back from GitHub (connect flow): the steps below must render so the
   // repository picker can take the grant, even before a diagnosis this visit.
@@ -348,17 +382,22 @@ export function FirstDiagnosisScreen({
       <Card className="p-5 space-y-4">
         <div>
           {setupProgress ? (
-            <SignalChip tone="brand" className="text-3xs font-semibold">
-              {setupProgressLabel(setupProgress)}
-            </SignalChip>
+            <div className="mb-5"><SetupCount progress={setupProgress} /></div>
           ) : null}
-          <HelpNote lead={<h2 className={`${setupProgress ? 'mt-1.5 ' : ''}text-base font-semibold text-fg`}>See a sample diagnosis</h2>}>
-            See what Mushi Mushi gives you for each bug: a sample report for{' '}
-            <span className="font-medium text-fg-secondary">{projectName}</span> with its plain-English
-            explanation and fix prompt, shown in a few seconds. The explanation is pre-written; your real
-            bugs get one written for them. Nothing to install yet: connecting your app comes next.
-          </HelpNote>
+          {/* The step line above says "Add the report button": this says why something else comes first. */}
+          <h2 className="text-base font-semibold text-fg">
+            {diagnosed ? 'A sample diagnosis' : buttonIsNext ? 'Before you add the button: see what a diagnosis looks like' : 'See what a diagnosis looks like'}
+          </h2>
+          <p className="mt-1 max-w-prose text-sm text-fg-secondary">
+            A sample bug, with an answer written in advance.
+            Nothing to install yet: connecting your app comes next.
+          </p>
         </div>
+        <div
+          // mushi-mushi-allowlist: the steps keep a readable width, the sample takes the rest
+          className={diagnosed ? 'space-y-4' : 'grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]'}
+        >
+        <div className="space-y-4">
 
         <Mascot {...firstDiagnosisGuide(state)} size="md" data-testid="first-diagnosis-guide" />
 
@@ -383,7 +422,7 @@ export function FirstDiagnosisScreen({
                   trackAdHoc('onboarding_install_first_clicked', { project_id: projectId })
                   setShowInstall(true)
                 }}
-                className="border-0 bg-transparent shadow-none px-0 py-0 text-2xs text-fg-faint hover:text-fg-muted"
+                className="border-0 bg-transparent shadow-none px-0 py-0 text-sm text-fg-secondary hover:text-fg"
               >
                 Install the SDK first instead
               </Btn>
@@ -406,7 +445,19 @@ export function FirstDiagnosisScreen({
             onTour={tourRetired ? undefined : () => startFirstRunTour({ reportId: state.reportId })}
           />
         )}
+        </div>
+        {diagnosed ? null : <SampleDiagnosis />}
+        </div>
       </Card>
+
+      {hasRealReport && (
+        <p className="px-1 text-sm text-fg-secondary" data-testid="onboarding-first-real-report">
+          The first report from your app is here.{' '}
+          <Link to={firstReportId ? reportDetailPath(firstReportId, projectId) : '/reports'} className={LINK_ACCENT}>
+            {firstReportId ? 'Open it' : 'Open your bugs'}
+          </Link>
+        </p>
+      )}
 
       {installVisible && (
         <>
@@ -436,7 +487,7 @@ export function FirstDiagnosisScreen({
             </p>
           )}
 
-          {connectVisible && <GitHubConnectCard projectId={projectId} returnTo="onboarding" />}
+          {connectVisible && <GitHubConnectCard projectId={projectId} returnTo="onboarding" canManage={mayManage} />}
 
           {connectVisible && (
           <Card className="p-4 space-y-3" data-testid="onboarding-cursor-card">
@@ -456,6 +507,7 @@ export function FirstDiagnosisScreen({
                 mcpHttpUrl={RESOLVED_MCP_HTTP_URL}
                 variant="primary"
                 size="sm"
+                mayMakeKey={mayManage}
               />
               <span className="text-2xs text-fg-faint">or from a terminal:</span>
               <CodeValue value={cliCommand('npx mushi-mushi setup --ide cursor')} inline />
@@ -492,6 +544,34 @@ export function FirstDiagnosisInline({
   const tourRetired = useStartingPointOn(projectId)
   const diagnosed = state.phase === 'diagnosed'
   const busy = state.phase === 'sending' || isPolling(state)
+
+  // Bugs with nothing in it: the page a new user sees first has the head of every other empty page.
+  if (surface === 'reports' && !diagnosed) {
+    return (
+      <div className={className} data-testid="first-diagnosis-inline">
+        <PageEmpty
+          title="No reports yet"
+          sentence="Send a test report. It comes back with its cause and a fix prompt, like a real one."
+          // Once a try has stopped, the line under this one holds the button for it.
+          action={state.phase === 'idle' || busy ? (
+            <Btn kind="run" glyph="plane" size="sm" variant="primary" onClick={() => void send()} loading={busy} disabled={busy}>
+              {busy ? 'Waiting…' : 'Send test report'}
+            </Btn>
+          ) : undefined}
+          secondary={<Link to="/onboarding" className={`text-sm ${LINK_ACCENT}`}>Open the setup guide</Link>}
+        />
+        <div className="mx-auto max-w-reading">
+          <PhaseRow
+            state={state}
+            onSend={() => void send()}
+            onKeepWaiting={keepWaiting}
+            onRetryConnection={retryConnection}
+            projectId={projectId}
+          />
+        </div>
+      </div>
+    )
+  }
 
   return (
     <Card className={`p-4 space-y-3 ${className}`}>

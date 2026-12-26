@@ -82,6 +82,7 @@ With `--steps` (on by default in the studio) the agent first plans 2–5 small c
 | `mushi-ux login --url <url>` | Sign in once, in a visible browser |
 | `mushi-ux models` / `mushi-ux skills` | What `--model` and `--skill` accept |
 | `mushi-ux open <runId>` | The local dashboard for a past run |
+| `mushi-ux install-browser` | Install the browser the captures use (they do it themselves when it is missing) |
 
 | `run` option | Default | What it does |
 | --- | --- | --- |

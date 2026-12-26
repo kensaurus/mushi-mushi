@@ -19,6 +19,7 @@ import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { CI_UPKEEP_GATE, UPKEEP_GATE } from '../../_shared/gate-ids.ts'
 import {
   cardProblems,
   groupRepeatedFindings,
@@ -197,6 +198,8 @@ async function loadLatestRuns(db: Db, projectIds: string[], errs: ReadErrors): P
         .neq('gate', DESIGN_GATE)
         // ADR 0136: post-quantum readiness has its own view (Security › Encryption), not a portfolio column.
         .neq('gate', RADAR_PQ_GATE)
+        .neq('gate', UPKEEP_GATE)
+        .neq('gate', CI_UPKEEP_GATE)
         .order('started_at', { ascending: false })
         .order('id', { ascending: true })
         .range(from, to),

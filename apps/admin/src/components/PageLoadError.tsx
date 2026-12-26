@@ -41,8 +41,9 @@ export function PageLoadError({
   useEffect(() => {
     if (!humanized) return
     // Move focus to the alert so keyboard / AT users notice the failure
-    // without hunting for a red bar that never announced itself.
-    headingRef.current?.focus()
+    // without hunting for a red bar that never announced itself. Never the scroll: one small part of a
+    // page that did not load must not carry the reader away from what they read.
+    headingRef.current?.focus({ preventScroll: true })
   }, [humanized?.title, humanized?.code])
 
   if (!humanized) return null

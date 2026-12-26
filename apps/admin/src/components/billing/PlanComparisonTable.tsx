@@ -315,7 +315,7 @@ export function PlanComparisonTable({
   footer,
 }: Props) {
   const [interval, setPlanInterval] = useState<BillingInterval>(currentInterval)
-  const wide = useMediaQuery('(min-width: 768px)', true)
+  const wide = useMediaQuery('(min-width: 1024px)', true)
   const sorted = [...plans]
     .filter(p => p.active)
     .sort((a, b) => a.position - b.position)
@@ -381,7 +381,8 @@ export function PlanComparisonTable({
         </p>
       ) : null}
 
-      {/* Each plan needs 8rem, so a narrow screen stacks the plans instead (review 2026-12-18; the
+      {/* Each plan needs 8rem, so below 1024 px, where the sidebar takes its share, the plans stack: a plan's
+          button never hides behind a sideways scroll (review 2026-12-18; the
           sideways scroll ran 222 px past the page at 390, consistency pass 2026-12-06). The padding
           keeps the current plan's ring inside the scroll area, which clipped its top. */}
       {!wide ? <PlanStack {...headProps} plans={sorted} /> : (

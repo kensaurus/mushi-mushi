@@ -26,6 +26,7 @@ import { expectNoPerson, withPerson } from './__stubs__/person-in-text.ts'
 import { CERTIFIED_KINDS } from './__stubs__/certified-strata.ts'
 import { strataMap } from '../../supabase/functions/_shared/fix-outcome-strata.ts'
 import { accessManyFrom } from './__stubs__/work-access.ts'
+import { inWriteRequest, runForRequestMethod } from '../../supabase/functions/_shared/request-write-scope.ts'
 
 const fakeLog = vi.hoisted(() => {
   const logger: Record<string, unknown> = {}
@@ -121,7 +122,8 @@ function setup(
   const app = new FakeApp()
   const inserted: Array<Record<string, unknown>> = []
   const access = async (_c: unknown, _db: unknown, _u: string, projectId: string) => {
-    const role = roles[projectId] ?? null
+    // Like callerCanAccessProject: a changing request reaches no app the caller only views.
+    const role = inWriteRequest() && roles[projectId] === 'viewer' ? null : (roles[projectId] ?? null)
     return { allowed: role !== null, role: role as never }
   }
   const accessMany = accessManyFrom(access)
@@ -938,6 +940,20 @@ describe('console routes', () => {
     expect(res.body.data.claim?.report?.id ?? null).not.toBe(R(1))
   })
 
+  it('the report of an upkeep run is never queued for, nor handed to, a worker: not from the queue, not on its own, not in a combined fix', async () => {
+    const s = await registered({ reports: [report(1), report(2, { severity: 'low' })], skill_runs: [{ id: R(1), kind: 'upkeep' }] })
+    for (const body of [{ reportIds: [R(1)], append: true }, { reportIds: [R(1)], append: true, front: true }, { reportIds: [R(2), R(1)] }]) {
+      const put = await s.app.call('PUT', '/v1/admin/work/lanes/:id/queue', { params: { id: s.laneA }, body, vars: { authMethod: 'jwt' } })
+      expect([put.status, put.body.error?.code]).toEqual([409, 'UPKEEP_FIX'])
+    }
+    expect(await enqueueReports(s.db as never, { id: s.laneA, projectId: P1, hostId: 'h' }, [R(1)], { source: 'report_file' })).toEqual({ error: expect.stringMatching(/^This is an upkeep pull request, and no agent/) })
+    expect(s.db.table('work_queue')).toEqual([])
+    // R(1) ranks first; a row that was in the queue already changes nothing.
+    s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneA, project_id: P1, report_id: R(1), position: 0, source: 'console', created_at: '2026-10-27T00:00:00Z' })
+    const a = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(a.body.data.claim?.report?.id).toBe(R(2))
+  })
+
   it('PUT queue sets the order and refuses another app\'s report', async () => {
     const s = await registered({ reports: [report(1), report(2), report(3, { project_id: P2 })] })
     const res = await s.app.call('PUT', '/v1/admin/work/lanes/:id/queue', { params: { id: s.laneA }, body: { reportIds: [R(2), R(1)] }, vars: { authMethod: 'jwt' } })
@@ -1161,12 +1177,18 @@ describe('pause or resume every lane of one machine (2026-12-04: 19 toggles)', (
   it('a viewer of one app leaves that lane as it was and is told why; an app they cannot open is not named', async () => {
     const t = await twoApps()
     t.roles[P2] = 'viewer'
-    const res = await t.call(true)
+    // As the auth middleware runs it: a changing request.
+    const press = (paused: boolean) => runForRequestMethod('POST', () => t.call(paused))
+    const res = await press(true)
     expect(res.body.data.changed.map((l: { name: string }) => l.name).sort()).toEqual(['glot-a', 'glot-b'])
-    expect(res.body.data.skipped).toEqual([expect.objectContaining({ name: 'yen', reason: expect.stringMatching(/only view this app/) })])
+    expect(res.body.data.skipped).toEqual([expect.objectContaining({ name: 'yen', reason: 'You can only view this app. Only an owner or member of that app can change it.' })])
     expect(t.row('yen').paused).toBe(false)
+    t.roles[P1] = 'viewer'
+    const none = await press(false)
+    expect(none.status).toBe(200)
+    expect([none.body.data.changed, none.body.data.skipped.length]).toEqual([[], 3])
     t.roles[P2] = null
-    const res2 = await t.call(false)
+    const res2 = await press(false)
     expect(JSON.stringify(res2.body.data)).not.toContain('yen')
   })
 
@@ -1255,6 +1277,9 @@ describe('lane settings: the machine\'s owner or an app owner/admin, and code wo
     expect(await canChange('u2')).toEqual([['glot-a', false], ['glot-b', false]])
     m.roles[P1] = 'admin'
     expect(await canChange('u2')).toEqual([['glot-a', true], ['glot-b', true]])
+    // A viewer changes no lane, their own machine's included: the server refuses it.
+    m.roles[P1] = 'viewer'
+    expect(await canChange('u1')).toEqual([['glot-a', false], ['glot-b', false]])
   })
 
   it('on a machine without the sandbox a lane cannot start taking code work; the safe direction always works', async () => {
@@ -1542,6 +1567,13 @@ describe('a combined fix on a local worker', () => {
     const b = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneB } })
     expect(b.body.data.claim).toBeNull()
     expect(s.db.table('work_queue').map((q) => q.report_id)).toEqual([R(1)])
+  })
+
+  it('leaves the report of an upkeep run out', async () => {
+    const s = await withTakes(['fix_together'], { reports: [report(1), report(2), report(3)], skill_runs: [{ id: R(3), kind: 'upkeep' }] })
+    queueCombined(s)
+    const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(res.body.data.claim.report.combined.map((r: { id: string }) => r.id)).toEqual([R(2)])
   })
 
   it('is one claim with a child claim per report, one packet and the list of reports', async () => {

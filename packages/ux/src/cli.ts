@@ -34,7 +34,7 @@ import { AGENTS, type AgentName } from './agents.js'
 import { AUDIT_FILE_CAP, auditHome, fileFindings, runAudit, writePending, type ReviewVia } from './audit.js'
 import { openSession } from './capture.js'
 import { parseCaptureRequest } from './capture-request.js'
-import { withBrowserInstall } from './browser-install.js'
+import { installPlaywrightBrowsers, withBrowserInstall } from './browser-install.js'
 import { runCaptureRequest } from './capture-signed-in.js'
 import { CLIP_LIMITS, DEFAULT_CLIP_VIEWPORT, effectiveClipCaps, fetchClipCaps, parseFlow, recordClips, uploadClips, type ClipFlow } from './clips.js'
 import { startDashboard, startStudio, type LaunchInput } from './dashboard.js'
@@ -1066,6 +1066,17 @@ program
       }
       console.log(`  ${s.name}`)
     }
+  })
+
+program
+  .command('install-browser')
+  .description('Install the browser the captures use, when it is not on this computer yet. `mushi work` runs it itself.')
+  .action(async () => {
+    // First, so a worker knows which one it needs also when the install fails (capture-browser.ts reads this line).
+    const revision = /chromium-(\d+)/.exec(chromium.executablePath())?.[1]
+    if (revision) console.log(`Captures use Chromium revision ${revision}.`)
+    await installPlaywrightBrowsers()
+    console.log('The browser for captures is installed.')
   })
 
 program

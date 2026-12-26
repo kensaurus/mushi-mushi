@@ -13,6 +13,8 @@ description: The Billing view shows your Mushi Mushi plan, diagnosis quota, usag
 
 > **Scenario:** It's the 20th of the month. You get an email at 50% of your diagnosis quota, then again at 80%. You want to know when you'll hit the wall, what your projected bill is, and how to cap spend, without logging into Stripe.
 
+A diagnosis is one completed plain-English root cause — the moment Mushi Mushi finishes reading a report and can hand your editor a paste-ready fix prompt. Noise filtered out or duplicate reports collapsed to one row do not count. You pay for comprehension, not volume.
+
 Everything you need to manage your Mushi Mushi subscription is in this view, on three tabs: **Summary** (your plan, usage, spend cap and invoices), **Plans** (plan comparison) and **Support** (open a ticket).
 
 ---

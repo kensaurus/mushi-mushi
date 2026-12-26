@@ -47,7 +47,7 @@ A new key is used by **All my apps** by default: every app in every organization
 | Search, similar bugs, codebase index | OpenAI `text-embedding-3-small` |
 | Voice reports | OpenAI `gpt-transcribe` |
 
-Your own keys are used first (the app's, then your organization's shared keys, then its owners' all-apps keys); when there are none for a provider, Mushi Mushi's platform key is used where the server has one. Set both Anthropic and OpenAI keys to keep every call on your accounts.
+Your own keys are used first (the app's, then your organization's shared keys, then its owners' all-apps keys); when there are none for a provider, Mushi Mushi's platform key is used where the server has one. If your own keys fail, Mushi Mushi's keys take over, unless AI privacy is set to **Keep nothing**. Search and finding similar bugs need OpenAI. Without an OpenAI or OpenRouter key of your own, they run on Mushi Mushi's key, with the same exception. The console's assistant can still run on Mushi Mushi's keys.
 
 ## OpenRouter
 

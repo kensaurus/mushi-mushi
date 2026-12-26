@@ -405,7 +405,7 @@ jobs:
             local last_log
             last_log=$(mktemp)
             for attempt in $(seq 1 "$max_attempts"); do
-              if npm install --no-save --ignore-scripts "${pkg}@${ver}" >"$last_log" 2>&1; then
+              if npm install --ignore-scripts "${pkg}@${ver}" >"$last_log" 2>&1; then
                 cat "$last_log"
                 rm -f "$last_log"
                 return 0
@@ -438,6 +438,11 @@ jobs:
             echo "Auditing signatures for ${pkg}@${ver}"
             (
               cd "$audit_dir"
+              # npm audits only what a package.json or another package depends on.
+              # Without this file the published package itself is never checked, and
+              # one without dependencies ends in "found no dependencies to audit"
+              # (run 51901528255).
+              echo '{"private":true}' > package.json
               install_with_retry "$pkg" "$ver"
               npm audit signatures --audit-level=high
             )

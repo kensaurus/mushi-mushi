@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from 'vitest'
+import { NOT_SENT } from './connection'
 import { dispatchBlock, dispatchConfirmBody, dispatchErrorText, featureRequestDispatchBlock, shortRepoName } from './dispatchConfirm'
 
 describe('featureRequestDispatchBlock (console mirror of the server gate)', () => {
@@ -102,6 +104,14 @@ describe('dispatchBlock (one gate for every dispatch control, #19)', () => {
     })
     expect(r).toEqual({ blocked: true, reason: 'Set up first: Autofix enabled.' })
   })
+  it('a setup that could not be read is not called missing; without a network the press says why', () => {
+    const unread = { loading: false, ready: false, error: 'Failed to fetch', failing: [] }
+    expect(dispatchBlock({ report: { status: 'new' }, preflight: unread })).toEqual({ blocked: true, reason: 'The fix setup could not be checked. Try again in a minute.' })
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    expect(dispatchBlock({ report: { status: 'new' }, preflight: unread })).toEqual({ blocked: false, reason: null })
+    expect(dispatchBlock({ report: { status: 'fixed' }, preflight: unread }).blocked).toBe(true)
+    online.mockRestore()
+  })
   it('blocks without a reason while a dispatch is in flight, and allows otherwise', () => {
     expect(dispatchBlock({ report: { status: 'new' }, preflight: ready, busy: true })).toEqual({ blocked: true, reason: null })
     expect(dispatchBlock({ report: { status: 'classified' }, preflight: ready })).toEqual({ blocked: false, reason: null })
@@ -111,6 +121,10 @@ describe('dispatchBlock (one gate for every dispatch control, #19)', () => {
 })
 
 describe('dispatchErrorText (#86)', () => {
+  it('without a network, says that it is not sent later', () => {
+    expect(dispatchErrorText({ code: 'NETWORK_ERROR', message: NOT_SENT })).toBe(NOT_SENT)
+    expect(dispatchErrorText({ code: 'NETWORK_ERROR', message: 'Failed to fetch' })).not.toContain('not sent later')
+  })
   it('never shows the error code', () => {
     for (const code of ['AUTOFIX_DISABLED', 'FEATURE_REQUEST', 'ALREADY_DISPATCHED', 'DISPATCH_FAILED', undefined]) {
       const text = dispatchErrorText({ code, message: 'Enable Autofix in project settings first' })

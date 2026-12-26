@@ -22,8 +22,8 @@ export function SitemapCard({ section, visitsOffFor = null }: { section: HomeSec
       title="Pages"
       id="home-sitemap"
       action={
-        <Link to="/journeys" className="text-2xs text-accent-foreground hover:text-accent underline underline-offset-2 max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
-          Open the journey map →
+        <Link to="/journeys" className="text-sm text-fg-secondary hover:text-fg hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
+          Open the journey map
         </Link>
       }
     >
@@ -76,8 +76,8 @@ function PageRow({ page: p }: { page: SitemapNode }) {
         <span className="min-w-0 max-w-full truncate font-mono text-xs text-fg" title={p.path}>
           {p.path === '/' ? 'Home (/)' : p.path}
         </span>
-        <span className="ml-auto flex shrink-0 flex-wrap items-center gap-1">
-          {p.views > 0 && <Badge tone="neutral">{p.views} {p.views === 1 ? 'page view' : 'page views'}</Badge>}
+        <span className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1 tabular-nums">
+          {p.views > 0 && <span className="text-sm text-fg-secondary">{p.views.toLocaleString('en-US')} {p.views === 1 ? 'page view' : 'page views'}</span>}
           {p.bugs > 0 && (
             <Link to="/reports?status=open" aria-label={`${p.bugs} open ${p.bugs === 1 ? 'bug' : 'bugs'} on ${p.path}`}>
               <Badge tone="warn">

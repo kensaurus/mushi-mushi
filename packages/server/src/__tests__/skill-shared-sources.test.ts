@@ -26,6 +26,8 @@ const USER = '2000000d-0000-4000-8000-000000000000'
 
 let db: FakeDb
 let accessible: string[] = []
+/** Apps the caller may change; null = every app they can open. */
+let writable: string[] | null = null
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
@@ -44,6 +46,7 @@ vi.mock('../../supabase/functions/api/middleware/project.ts', () => ({
 }))
 vi.mock('../../supabase/functions/_shared/project-access.ts', () => ({
   accessibleProjectIds: async () => accessible,
+  writableApps: async (_db: unknown, _user: string, ids: string[]) => ids.filter((id) => (writable ?? accessible).includes(id)),
 }))
 vi.mock('../../supabase/functions/_shared/tenant-observability.ts', () => ({
   claimTenantRateLimit: async () => ({ allowed: true }),
@@ -73,6 +76,7 @@ function skill(slug: string, category: string, chain: string[] = []): Row {
 
 beforeEach(() => {
   accessible = []
+  writable = null
   db = makeFakeDb(
     {
       projects: [
@@ -150,6 +154,13 @@ describe('GET /sources?include=shared', () => {
     expect(json.data[0]).toMatchObject({ visibility: 'detailed', repo_slug: 'kensaurus/skills', can_sync: false })
   })
 
+  it('shows a viewer of the owner app its repo, but no sync buttons', async () => {
+    accessible = [OWNER_APP, SIBLING_APP]
+    writable = [SIBLING_APP]
+    const { json } = await list(SIBLING_APP)
+    expect(json.data[0]).toMatchObject({ visibility: 'detailed', repo_slug: 'kensaurus/skills', can_sync: false })
+  })
+
   it('shows another team only aggregate facts, nothing that names the repo', async () => {
     accessible = [FOREIGN_APP]
     const { status, json } = await list(FOREIGN_APP)
@@ -206,7 +217,7 @@ describe('GET /sources?include=shared', () => {
 })
 
 describe('skill-source-view rule', () => {
-  const viewer = (org: string | null, ids: string[]) => ({ currentOrgId: org, accessibleProjectIds: new Set(ids) })
+  const viewer = (org: string | null, ids: string[], changes = ids) => ({ currentOrgId: org, accessibleProjectIds: new Set(ids), writableProjectIds: new Set(changes) })
 
   it('needs the same organization or access to the owner app', () => {
     expect(maySeeSharedRepo(viewer(ORG_A, []), OWNER_APP, { organization_id: ORG_A, name: null })).toBe(true)
@@ -216,10 +227,11 @@ describe('skill-source-view rule', () => {
     expect(maySeeSharedRepo(viewer(null, []), OWNER_APP, { organization_id: null, name: null })).toBe(false)
   })
 
-  it('never offers sync without access to the owner app', () => {
+  it('offers sync only to someone who may change the owner app', () => {
     const row = { id: SRC, project_id: OWNER_APP, repo_slug: 'a/b', ref: 'main', enabled: true, last_synced_at: null, last_synced_count: null, last_sync_error: null }
     const facts = { catalog_count: 1, families_count: 1, chains_count: 0 }
     expect(shapeSharedSource(row, facts, viewer(ORG_A, []), { organization_id: ORG_A, name: 'x' }).can_sync).toBe(false)
+    expect(shapeSharedSource(row, facts, viewer(ORG_A, [OWNER_APP], []), { organization_id: ORG_A, name: 'x' }).can_sync).toBe(false)
     expect(shapeSharedSource(row, facts, viewer(ORG_A, [OWNER_APP]), { organization_id: ORG_A, name: 'x' }).can_sync).toBe(true)
   })
 })

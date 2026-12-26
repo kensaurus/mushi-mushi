@@ -21,7 +21,7 @@ import { RESOLVED_EXTERNAL_API_URL } from '../../lib/env'
 import { ConnectionStatus } from '../ui/ConnectionStatus'
 import { connectionFromProbe } from '../../lib/integrationConnection'
 import { useToast } from '../../lib/toast'
-import { HealthSparkline } from './HealthSparkline'
+import { AnswerMarks } from './AnswerMarks'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { describeApiFailure } from '../../lib/humanizeApiError'
 import { ADMIN_ONLY_HINT } from '../../lib/orgPermissions'
@@ -201,7 +201,7 @@ export function LinearIntegrationCard({
             className="hidden sm:flex"
             title={probeStatus ? `Linear health: ${probeStatus}` : undefined}
           >
-            <HealthSparkline rows={sparkline} />
+            <AnswerMarks rows={sparkline} />
           </span>
         )}
 

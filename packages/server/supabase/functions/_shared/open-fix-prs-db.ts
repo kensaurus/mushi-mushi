@@ -19,6 +19,7 @@ import { HOLD_DECISION_COLUMNS, HOLD_DECISION_TABLE, holdDecisionFromRow, holdSt
 import { fixRiskOf, personReads, storedPathRisk, type FixRisk } from './fix-risk.ts'
 import { fixesWithActiveAsk } from './person-changes-db.ts'
 import { releaseFlagOn } from './rollout.ts'
+import { withoutUpkeep } from './upkeep-link-db.ts'
 
 export interface OpenFixPrs {
   /** Open PRs that count toward the cap. */
@@ -29,6 +30,7 @@ export interface OpenFixPrs {
 
 interface Row extends OpenFixPrRow {
   id: string
+  agent?: string | null
   commit_sha?: string | null
   check_run_conclusion?: string | null
   expectation?: unknown
@@ -99,14 +101,14 @@ async function readWaiting(db: SupabaseClient, rows: readonly Row[], now: Date):
 export async function readOpenFixPrs(db: SupabaseClient, projectId: string, now = new Date()): Promise<OpenFixPrs | { error: string }> {
   const { data, error } = await db
     .from('fix_attempts')
-    .select('id, pr_url, pr_number, pr_state, merged_at, status, commit_sha, check_run_conclusion, expectation')
+    .select('id, agent, pr_url, pr_number, pr_state, merged_at, status, commit_sha, check_run_conclusion, expectation')
     .eq('project_id', projectId)
     .not('pr_url', 'is', null)
     .is('merged_at', null)
     .or('pr_state.in.(open,draft),pr_state.is.null')
     .limit(1000)
   if (error) return { error: error.message }
-  const rows = ((data ?? []) as unknown as Row[]).filter((r) => isOpenFixPr(r))
+  const rows = await withoutUpkeep(db, ((data ?? []) as unknown as Row[]).filter((r) => isOpenFixPr(r)))
   // A combined or retried PR has several attempts: one of them carries its review.
   const on = rows.length > 0 && (await releaseFlagOn(db, projectId, 'held_prs_do_not_count').catch(() => false))
   const waiting = on ? await readWaiting(db, rows, now).catch(() => new Set<string>()) : new Set<string>()

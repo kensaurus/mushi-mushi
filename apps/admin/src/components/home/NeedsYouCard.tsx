@@ -117,9 +117,11 @@ interface Props {
   userId?: string | null
 }
 
-function waitingLine(n: number | null): string | null {
+/** What waits: the bugs no agent can start on, or the written fixes (server: ROOT_CAUSE_OF_GROUP). */
+function waitingLine({ id, affects: n }: Pick<FixFirstItem, 'id' | 'affects'>): string | null {
   if (n === null || n <= 0) return null
-  return n === 1 ? '1 item is waiting on this.' : `${n} items are waiting on this.`
+  const what = id === 'autofix_agent_key' ? 'bug' : 'fix'
+  return n === 1 ? `1 ${what} waits for this.` : `${n.toLocaleString('en-US')} ${what === 'fix' ? 'fixes' : 'bugs'} wait for this.`
 }
 
 const CAUSE_TONE: Record<FixFirstItem['severity'], SignalTone> = { critical: 'danger', warn: 'warn', info: 'info' }
@@ -141,7 +143,7 @@ const ROW_BTN = 'row-open shrink-0 sm:col-start-4 sm:ml-3 sm:justify-between'
 function FixFirstRow({ item, quiet }: { item: FixFirstItem; quiet: boolean }) {
   const stayOnThisApp = useStayOnThisApp()
   const fix = item.fix
-  const waiting = waitingLine(item.affects)
+  const waiting = waitingLine(item)
   return (
     // The same row as the list below it: mark, words, button (a root cause used to start 24 px to the left, with a bare link).
     <li className={`min-h-11 py-1.5 ${ROW}`} data-testid={`home-fix-first-${item.id}`}>
@@ -216,20 +218,33 @@ function NeedsYouRows({ items, primaryFirst, testId }: { items: readonly NeedsYo
   const stayOnThisApp = useStayOnThisApp()
   return (
     <ol className={`divide-y divide-rule-subtle ${ROWS}`} data-testid={testId}>
-      {items.map((item, i) => (
+      {items.map((item, i) => i === 0 && primaryFirst ? (
+        // The page's one focal point: what to do first, large, with the only filled button.
+        <li key={item.id} className="flex min-w-0 items-start gap-3 pb-5 sm:col-span-full" data-testid={`home-needs-you-${item.id}`} {...item.fact}>
+          <StatusGlyph tone={needTone(item)} className="mt-1.5 size-5!" />
+          <div className="min-w-0 flex-1">
+            <p className="text-2xl leading-8 font-semibold tracking-tight text-balance text-fg phone:text-lg phone:leading-6">{item.text}</p>
+            {item.detail ? <p className="mt-0.5 text-base text-fg-secondary">{item.detail}</p> : null}
+            {item.endsAt ? <p className="text-sm text-fg-secondary">{keyEndLine(item.endsAt)}</p> : null}
+            <RepairSteps item={item} />
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <Btn kind="open" size="md" variant="primary" {...(item.action.external ? { href: item.action.to } : { to: item.action.to, onClick: stayOnThisApp })}>
+                {item.action.label}
+              </Btn>
+              {item.unit && item.count != null ? (
+                <span className="text-sm text-fg-secondary"><span className="font-semibold tabular-nums text-fg">{item.count.toLocaleString('en-US')}</span> {item.unit}</span>
+              ) : null}
+            </div>
+          </div>
+        </li>
+      ) : (
         <li key={item.id} className={`flex min-h-11 items-center gap-y-1 py-1.5 max-sm:gap-x-3 ${PHONE_ROW} ${ROW}`} data-testid={`home-needs-you-${item.id}`} {...item.fact}>
           <StatusGlyph tone={needTone(item)} />
           <div className={item.unit && item.count != null ? ROW_WORDS : ROW_WORDS_WIDE}>
             <p className="text-sm font-medium text-pretty text-fg">{item.text}</p>
             {item.detail ? <p className="text-sm text-fg-faint">{item.detail}</p> : null}
             {item.endsAt ? <p className="text-sm text-fg-faint">{keyEndLine(item.endsAt)}</p> : null}
-            {item.steps && item.steps.length > 0 ? (
-              <ol className="mt-1 list-decimal pl-4 text-sm text-fg-secondary" data-testid={`home-needs-you-${item.id}-repairs`}>
-                {item.steps.map((step) => (
-                  <li key={step}>{step}</li>
-                ))}
-              </ol>
-            ) : null}
+            <RepairSteps item={item} />
           </div>
           {item.unit && item.count != null ? (
             <span className="shrink-0 text-2xs text-fg-faint max-sm:col-start-2 max-sm:row-start-2 sm:col-start-3 sm:ml-3 sm:text-right">
@@ -240,13 +255,24 @@ function NeedsYouRows({ items, primaryFirst, testId }: { items: readonly NeedsYo
           <Btn
             kind="open"
             size="sm"
-            variant={i === 0 && primaryFirst ? 'primary' : 'ghost'}
+            variant="ghost"
             className={`${ROW_BTN} max-sm:col-start-3 max-sm:row-start-1`}
             {...(item.action.external ? { href: item.action.to } : { to: item.action.to, onClick: stayOnThisApp })}
           >
             {item.action.label}
           </Btn>
         </li>
+      ))}
+    </ol>
+  )
+}
+
+function RepairSteps({ item }: { item: NeedsYouItem }) {
+  if (!item.steps || item.steps.length === 0) return null
+  return (
+    <ol className="mt-1 list-decimal pl-4 text-sm text-fg-secondary" data-testid={`home-needs-you-${item.id}-repairs`}>
+      {item.steps.map((step) => (
+        <li key={step}>{step}</li>
       ))}
     </ol>
   )

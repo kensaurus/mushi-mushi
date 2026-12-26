@@ -80,7 +80,7 @@ export function isScreenCode(path: string): boolean {
   return SCREEN_CODE.test(path) && !TEST_PATH.test(path)
 }
 
-function isRuntimeCode(path: string): boolean {
+export function isRuntimeCode(path: string): boolean {
   return RUNTIME_CODE.test(path) && !TEST_PATH.test(path) && !MIGRATION_PATH.test(path)
 }
 

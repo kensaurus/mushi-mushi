@@ -39,6 +39,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { REAL_REPORT_OR_FILTER } from './open-bugs.ts'
+import { isBugFix, UPKEEP_REPORT_SOURCE } from './upkeep-link.ts'
 import { reportWindowStartIso } from './report-list-filters.ts'
 import { readRageCounts, readSessionVitals, SESSION_WEEK_DAYS } from './app-sessions.ts'
 import { projectsWithoutVisits } from './count-visits.ts'
@@ -100,11 +101,11 @@ async function readRepair(db: SupabaseClient, projectId: string, since: string):
   if (error) return null
   const rows = (data ?? []) as HealthRepairRow[]
   // A finding worked out from code is in no promise's count (ADR 0143): nobody ran into it, so fixing it
-  // repairs nobody's experience. Unreadable: nothing is counted rather than counting it.
+  // repairs nobody's experience. The same goes for upkeep. Unreadable: nothing is counted rather than counting it.
   const inferred = new Set<string>()
   const ids = [...new Set(rows.map((r) => r.report_id).filter((v): v is string => !!v))]
   for (const part of chunk(ids, ID_CHUNK)) {
-    const { data: found, error: readError } = await db.from('reports').select('id').in('id', part).eq('known_by', 'inferred')
+    const { data: found, error: readError } = await db.from('reports').select('id').in('id', part).or(`known_by.eq.inferred,custom_metadata->>source.eq.${UPKEEP_REPORT_SOURCE}`)
     if (readError) return null
     for (const r of (found ?? []) as Array<{ id: string }>) inferred.add(r.id)
   }
@@ -160,15 +161,17 @@ async function readHighRisk(db: SupabaseClient, projectId: string, since: string
   const lastAt = [rows[0]?.decided_at, shipRows[0]?.shipped_at].filter((t): t is string => !!t).sort().pop() ?? null
   const shippedIds = [...new Set([...rows.filter((d) => d.decision === 'merged' || d.decision === 'folded').map((d) => d.fix_attempt_id), ...shipRows.map((a) => a.id)])]
   if (shippedIds.length === 0) return { high: { shipped: 0, unread: 0, unclassified: 0 }, lastAt }
-  const risks = await Promise.all(chunk(shippedIds, ID_CHUNK).map((part) => db.from('fix_attempts').select('id, risk:expectation->>risk, files_changed').in('id', part)))
+  const risks = await Promise.all(chunk(shippedIds, ID_CHUNK).map((part) => db.from('fix_attempts').select('id, agent, risk:expectation->>risk, files_changed').in('id', part)))
   if (risks.some((r) => r.error)) return { high: null, lastAt }
   const riskOf = new Map<string, ReturnType<typeof fixRisk>>()
-  for (const a of risks.flatMap((r) => (r.data ?? []) as Array<{ id: string; risk: string | null; files_changed: Array<string | null> | null }>)) {
+  const upkeep = new Set<string>()
+  for (const a of risks.flatMap((r) => (r.data ?? []) as Array<{ id: string; agent?: string | null; risk: string | null; files_changed: Array<string | null> | null }>)) {
+    if (!isBugFix(a)) upkeep.add(a.id)
     riskOf.set(a.id, fixRisk(a.risk, a.files_changed))
   }
-  const highIds = new Set(shippedIds.filter((id) => riskOf.get(id) === 'high'))
+  const highIds = new Set(shippedIds.filter((id) => riskOf.get(id) === 'high' && !upkeep.has(id)))
   // A fix the read did not return (deleted since) is unclassified too.
-  const unknownIds = new Set(shippedIds.filter((id) => (riskOf.get(id) ?? null) === null))
+  const unknownIds = new Set(shippedIds.filter((id) => (riskOf.get(id) ?? null) === null && !upkeep.has(id)))
   if (highIds.size === 0 && unknownIds.size === 0) return { high: { shipped: 0, unread: 0, unclassified: 0 }, lastAt }
   // Attention from before the window can still be the read that preceded a decision in it.
   const attentionSince = new Date(now - 2 * SUPERVISION_DAYS * DAY_MS).toISOString()
@@ -233,14 +236,14 @@ async function readHeldShips(db: SupabaseClient, projectId: string, since: strin
   for (let from = 0; from < MAX_REPORTS; from += PAGE) {
     const { data, error } = await db
       .from('fix_attempts')
-      .select('id, pr_number, merged_via_pr_number, shipped_at, commit_sha')
+      .select('id, agent, pr_number, merged_via_pr_number, shipped_at, commit_sha')
       .eq('project_id', projectId)
       .gte('shipped_at', since)
       .order('shipped_at', { ascending: false })
       .range(from, from + PAGE - 1)
     if (error) return null
-    const page = (data ?? []) as typeof shipped
-    shipped.push(...page)
+    const page = (data ?? []) as Array<(typeof shipped)[number] & { agent?: string | null }>
+    shipped.push(...page.filter(isBugFix))
     if (page.length < PAGE) break
   }
   // Inside a batch: shipped through another PR (a null pr_number counts as another).

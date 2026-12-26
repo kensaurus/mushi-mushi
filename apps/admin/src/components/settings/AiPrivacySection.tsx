@@ -15,11 +15,12 @@
 
 import { useState } from 'react';
 import { apiFetch } from '../../lib/supabase';
+import { useEntitlements } from '../../lib/useEntitlements';
 import { usePageData } from '../../lib/usePageData';
 import { describeByokError } from '../../lib/byokErrors';
 import { Btn, InfoHint, ResultChip, SegmentedControl, Skeleton, type SegmentedControlOption } from '../ui';
 import { StatusPill } from '../signal/StatusMark';
-import { SettingsRow } from './SettingsRow';
+import { SettingsRow, SettingValue } from './SettingsRow';
 
 export type OpenRouterPrivacy = 'off' | 'no_training' | 'zero_retention';
 
@@ -48,12 +49,13 @@ export function privacyLine(level: OpenRouterPrivacy): string {
  * @internal Exported for unit tests.
  */
 const ZERO_RETENTION_NOTE =
-  'Claude runs on Amazon Bedrock or Google Vertex and GPT on Microsoft Azure. Some models may be unavailable, and Mushi Mushi’s own AI keys are not used for this app.';
+  'Claude runs on Amazon Bedrock or Google Vertex and GPT on Microsoft Azure. Some models may be unavailable, and Mushi Mushi’s own AI keys are not used for this app. The console’s assistant can still run on them.';
 
 const HINT =
   'Applies to the OpenRouter keys you add here. Mushi Mushi’s own OpenRouter calls always ask for providers that don’t train. If no provider for a model meets the setting, the call fails with a clear error and nothing is sent elsewhere. "Keep nothing" uses OpenRouter’s zero data retention routing; providers may still keep data flagged for abuse review unless you also turn on "ZDR only" in your OpenRouter account.';
 
 export function AiPrivacySection() {
+  const { canEditProject } = useEntitlements();
   const { data, loading, error, reload } = usePageData<{ openRouterPrivacy: OpenRouterPrivacy }>(
     '/v1/admin/byok/ai-privacy',
   );
@@ -117,15 +119,19 @@ export function AiPrivacySection() {
       purpose={privacyLine(level)}
       note={level === 'zero_retention' ? ZERO_RETENTION_NOTE : undefined}
       action={
-        <SegmentedControl
-          ariaLabel="Which OpenRouter providers your keys may reach"
-          wrap
-          className="inline-flex"
-          value={level}
-          options={PRIVACY_OPTIONS}
-          disabled={saving}
-          onChange={(next) => void choose(next)}
-        />
+        canEditProject ? (
+          <SegmentedControl
+            ariaLabel="Which OpenRouter providers your keys may reach"
+            wrap
+            className="inline-flex"
+            value={level}
+            options={PRIVACY_OPTIONS}
+            disabled={saving}
+            onChange={(next) => void choose(next)}
+          />
+        ) : (
+          <SettingValue>{PRIVACY_OPTIONS.find((o) => o.id === level)?.label}</SettingValue>
+        )
       }
       below={feedback ? <ResultChip tone={feedback.ok ? 'success' : 'error'}>{feedback.message}</ResultChip> : undefined}
     />

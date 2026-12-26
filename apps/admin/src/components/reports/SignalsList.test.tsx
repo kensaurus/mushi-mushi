@@ -70,7 +70,8 @@ vi.mock('../../lib/usePageData', () => ({
   },
 }))
 
-import { SignalsList, groupSignals, leavesIn, signalEvidence, signalOrigin } from './SignalsList'
+import { SignalsList, groupSignals, signalEvidence, signalOrigin, signalTitle } from './SignalsList'
+import { leavesIn } from '../../lib/signalLeaves'
 import type { ReportRow } from './types'
 
 let container: HTMLDivElement
@@ -128,6 +129,20 @@ describe('SignalsList', () => {
     expect(buttons('Dismiss')).toHaveLength(2)
   })
 
+  it('counts its rows for the tab, and says beside the count how many guesses they hold', async () => {
+    const guess = (id: string, title: string) => ({ id, project_id: 'a0000000-0000-4000-8000-0000000000aa', source: 'code_audit', title, summary: null, description: 'x', signal_expires_at: null })
+    pageData.reports = [guess('a', 'One cause'), guess('b', 'One cause'), guess('c', 'Another')]
+    const onListed = vi.fn()
+    await act(async () => {
+      root.render(createElement(MemoryRouter, null, createElement(SignalsList, { scope: 'project', enabled: true, onChanged: vi.fn(), onListed })))
+    })
+    expect(container.querySelectorAll('[data-testid="mushi-signal-row"]')).toHaveLength(2)
+    expect(onListed).toHaveBeenLastCalledWith(2)
+    expect(container.querySelector('[data-testid="mushi-signals-guesses"]')!.textContent).toBe('from 3 guesses, one row per cause')
+    // On a phone the heading is one line: the count stays, the explanation goes.
+    expect(container.querySelector('[data-testid="mushi-signals-guesses"] .phone\\:hidden')!.textContent).toBe(', one row per cause')
+  })
+
   it('Promote posts to the promote route and refreshes the list and the tab count', async () => {
     const onChanged = await render()
     await act(async () => {
@@ -164,17 +179,21 @@ describe('signal evidence and grouping', () => {
   const row = (over: Partial<ReportRow>): ReportRow =>
     ({ id: 'x', project_id: 'p1', status: 'classified', severity: null, created_at: '2026-11-30T00:00:00Z', ...over }) as ReportRow
 
-  it('reads the clicks, the element and the page from the stored description', () => {
-    const ev = signalEvidence([row({ description: 'Rage click: 3x on button[Play] at /practice in /practice/ (captured by Sentry)', environment: { platform: 'javascript' } })])
-    expect(ev).toEqual(['3 clicks on button[Play]', 'page /practice', 'Web'])
+  it('says the clicks once: in the title, or in the evidence under a title that does not', () => {
+    const clicks = [row({ description: 'Rage click: 3x on button[Play] at /practice in /practice/ (captured by Sentry)', environment: { platform: 'javascript' } })]
+    expect(signalTitle(clicks)).toBe('3 rage clicks on "Play" at /practice')
+    expect(signalEvidence(clicks)).toEqual(['Web'])
+    const ev = signalEvidence([row({ title: 'Play does nothing', description: 'Rage click: 3x on button[Play] at /practice in /practice/ (captured by Sentry)', environment: { platform: 'javascript' } })])
+    expect(ev).toEqual(['3 rage clicks on "Play"', 'page /practice', 'Web'])
   })
 
   it('adds up a group, counts its sessions and says signed in only when a person is stored', () => {
-    const ev = signalEvidence([
+    const cause = [
       row({ id: 'a', description: 'Rage click: 3x on button[Play] at /practice', session_id: 's1', end_user_id: 'u1' }),
       row({ id: 'b', description: 'Rage click: 4x on button[Play] at /practice', session_id: 's2' }),
-    ])
-    expect(ev).toEqual(['7 clicks on button[Play]', 'page /practice', '2 sessions', 'signed in'])
+    ]
+    expect(signalTitle(cause)).toBe('7 rage clicks on "Play" at /practice')
+    expect(signalEvidence(cause)).toEqual(['2 sessions', 'signed in'])
     expect(signalEvidence([row({ description: 'Rage click: 3x on a at /x' })])).not.toContain('signed in')
   })
 

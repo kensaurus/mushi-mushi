@@ -41,6 +41,7 @@ export const DOCTOR_LABELS: Readonly<Record<string, string>> = {
   stranded_reports: 'Reports waiting for triage',
   dead_letter: 'Failed queue items',
   codebase_index: 'Code index',
+  codebase_index_off: 'Code index',
   observability: 'Tracing and error tracking',
   llm_key: 'AI key for diagnoses',
   runtime_url: 'Cron jobs call this server',

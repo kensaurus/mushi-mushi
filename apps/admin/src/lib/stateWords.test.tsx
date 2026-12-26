@@ -6,7 +6,8 @@
  * One set of words per state (console review 2026-12-18, G3). Home's Confirmed tile said "not seen"
  * and "too early", Promises said "checked, not seen" and "no chance yet" for the same keys, and the
  * security tile said "read twice". Each key now reads the same on every surface: lib/facts.ts
- * STATE_WORDS.
+ * STATE_WORDS. The Confirmed tile is gone since: Home's picture says Live and Confirmed, Promises has
+ * the split.
  */
 
 import { act, createElement } from 'react'
@@ -14,8 +15,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { STATE_WORDS, stateWord } from './facts'
-import { metricLabel, unconfirmedWords, type PromiseHealthData } from './promiseHealth'
-import { ConfirmedTile } from '../components/home/ConfirmedTile'
+import { metricLabel, unconfirmedWords } from './promiseHealth'
 import { SecurityLine } from '../components/home/SecurityLine'
 import type { SecurityLineData } from './securityLine'
 
@@ -23,9 +23,6 @@ import type { SecurityLineData } from './securityLine'
 
 const OLD = /\bnot seen(?! again)|too early|no chance yet|read twice/i
 
-const confirmed = {
-  promises: [{ metrics: [{ id: 'confirmed_after_ship', of: 74, value: 5, windowDays: 30, detail: { confirmed: 5, came_back: 6, not_seen: 37, no_chance: 26 } }] }],
-} as unknown as PromiseHealthData
 const security: SecurityLineData = { open: 4, reproduced: 1, verified: 2, suspected: 1, notRated: 0, held: 0, beingFixed: 0, fixWaiting: 0, waitingForRelease: 0, notStarted: 4 }
 
 let container: HTMLDivElement
@@ -54,16 +51,6 @@ describe('one set of words per state', () => {
     expect(metricLabel('confirmed_after_ship')).toContain(`"${STATE_WORDS.not_seen}"`)
     expect(metricLabel('confirmed_after_ship')).toContain(`"${STATE_WORDS.no_chance}"`)
     expect(metricLabel('confirmed_after_ship')).not.toMatch(OLD)
-  })
-
-  it('Home\'s Confirmed tile uses the same words in its legend and its (i)', async () => {
-    await render(createElement(ConfirmedTile, { read: { data: confirmed, error: null } }))
-    expect(barLabel()).toContain('checked, not seen again 37')
-    expect(barLabel()).toContain('too new to check 26')
-    const help = container.querySelector('button')!.getAttribute('aria-label')!
-    expect(help).toContain(`${STATE_WORDS.not_seen}:`)
-    expect(help).toContain(`${STATE_WORDS.no_chance}:`)
-    expect(`${barLabel()} ${help}`).not.toMatch(OLD)
   })
 
   it('Home\'s security tile calls a second read what the evidence levels call it', async () => {

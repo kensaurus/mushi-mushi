@@ -46,10 +46,9 @@ export function LessonApproveBar({ waitingIds, selected, onSelectAll, busy, onAp
           role="region"
           aria-label="Approve waiting lessons"
           data-testid="lessons-approve-bar"
-          // mushi-mushi-allowlist: hand-rolled surface (cn/template; not Card tile)
-          className="panel-bleed sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-rule-subtle bg-brand-subtle px-4 py-2"
+          className="sticky top-[var(--under-views,0px)] z-20 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-rule-subtle bg-surface-raised py-2"
         >
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-fg-secondary hover:text-fg">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-fg">
             <input
               type="checkbox"
               checked={all}
@@ -81,7 +80,7 @@ export function LessonApproveBar({ waitingIds, selected, onSelectAll, busy, onAp
               {chosen.length > 0 && !all ? `Reject ${chosen.length} selected` : `Reject all ${n} shown`}
             </Btn>
           )}
-          <span className="text-xs text-fg-muted">Read a lesson before you approve it: agents follow it when they diagnose and fix.</span>
+          <span className="text-sm text-fg-secondary">Read a lesson before you approve it: agents follow it when they diagnose and fix.</span>
         </div>
       )}
       {lines && (

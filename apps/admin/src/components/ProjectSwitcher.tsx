@@ -48,6 +48,7 @@ import { useToast } from '../lib/toast'
 import { ProjectFavicon } from './ProjectFavicon'
 import { faviconSourceFromProject, summarizeProjectHeartbeat } from '../lib/resolveProjectDomain'
 import { useProjectSnapshots } from '../lib/useProjectSnapshots'
+import { usePhone } from '../lib/phone'
 import { headerDropdownPanelClass, phonePanelClass } from '../lib/appChrome'
 import { offerProjectCreate } from '../lib/orgPermissions'
 import { readRememberedProjectName } from '../lib/projectPresence'
@@ -122,7 +123,7 @@ export function ProjectSwitcher({ pictureOnly = false, teamSlot }: { pictureOnly
   // one app below it (report ee6547f5). The dropdown keeps the chosen mode.
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
-  const pageSupport = allAppsSupportFor(pathname, search)
+  const pageSupport = allAppsSupportFor(pathname, search, usePhone())
   // Inline "create new project" affordance — exposed in the dropdown
   // footer so users don't have to navigate away to /projects to spin up
   // a fresh workspace. `creating` toggles the row from a chip to an input.

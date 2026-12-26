@@ -20,7 +20,8 @@ import { useLocation, useNavigate, useNavigationType, useSearchParams } from 're
 import { apiFetch } from '../lib/supabase'
 import { useSendTestReport } from '../lib/useSendTestReport'
 import { invalidateTimeToFirstDiagnosis } from '../lib/useTimeToFirstDiagnosis'
-import { buildSetupRail, setupProgressLabel, type SetupRailStepId } from '../lib/setupRail'
+import { buildSetupRail, type SetupRailStepId } from '../lib/setupRail'
+import { SetupCount, setupProgressOf } from '../components/onboarding/SetupCount'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { Btn, Card, CopyButton, ErrorAlert, HelpBanner, Input, Loading, PanelGroup, Section } from '../components/ui'
 import { SetupProgressRail } from '../components/onboarding/SetupProgressRail'
@@ -63,11 +64,12 @@ import { signupCheckIdOf } from '../lib/signupAttribution'
 import { loadClaimedCheck, suggestedAppName } from '../lib/claimedCheck'
 import { ClaimedCheckCard } from '../components/onboarding/ClaimedCheckCard'
 import { IsItLiveCard } from '../components/onboarding/IsItLiveCard'
-import { IconBolt, IconClock } from '../components/icons'
+import { IconClock } from '../components/icons'
 import { PageLoadError } from '../components/PageLoadError'
 import { Mascot } from '../components/mascot/Mascot'
-import { FIRST_RUN_NAME_PROJECT, setupGuide } from '../lib/fieldGuide'
+import { FIRST_RUN_NAME_PROJECT, SETUP_GUIDE } from '../lib/fieldGuide'
 import { HelpNote } from '../components/ui/HelpNote'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { cliCommand } from '../lib/cliSetupCommands'
 import { newKeyLabel } from '../lib/keyLabel'
@@ -283,6 +285,8 @@ export function OnboardingPage() {
   const firstRunEligible =
     !setupCliMode &&
     setup.resolved &&
+    // The quick start sends a test report: a viewer reads the steps instead.
+    ent.canEditProject &&
     !goalDoneWithoutReport &&
     (!setup.hasAnyProject || (project != null && legacySetup.isStepIncomplete('first_report_received')))
   // Held for that app only. '' is the account's first app, not made yet: the hold goes on to it.
@@ -576,7 +580,7 @@ export function OnboardingPage() {
   // Its count is the rail's four steps, the same as the sidebar and Home: it
   // said "Step 1 of 2" / "Step 2 of 2" beside a sidebar counting 4 (feedback 2026-11-22).
   const firstRunRail = buildSetupRail({ project: project ?? null, ttfd: null })
-  const firstRunProgress = { done: firstRunRail.doneCount, total: firstRunRail.steps.length }
+  const firstRunProgress = setupProgressOf(firstRunRail)
   const askGoal = startingPointHere && !goal
   const firstRunWizard = askGoal ? (
     <div className="space-y-4" data-testid="onboarding-first-run">
@@ -593,10 +597,8 @@ export function OnboardingPage() {
       {!project ? (
         <div className="space-y-4">
           <div>
-            <p className="text-3xs font-semibold text-fg-secondary" data-testid="onboarding-first-run-progress">
-              {setupProgressLabel(firstRunProgress)}
-            </p>
-            <h2 className="mt-0.5 text-base font-semibold text-fg">Name your app</h2>
+            <SetupCount progress={firstRunProgress} data-testid="onboarding-first-run-progress" />
+            <h2 className="mt-3 text-base font-semibold text-fg">Name your app</h2>
           </div>
           {/* The field guide says what this step does: the name is the only
               input, and the report key is made for you. */}
@@ -637,7 +639,7 @@ export function OnboardingPage() {
           variant="ghost"
           size="sm"
           onClick={() => setView('all')}
-          className="inline border-0 bg-transparent shadow-none px-0 py-0 text-2xs text-accent-foreground hover:text-accent underline underline-offset-2"
+          className="inline border-0 bg-transparent shadow-none px-0 py-0 text-xs text-fg underline underline-offset-2"
         >
           Show all steps
         </Btn>
@@ -651,7 +653,6 @@ export function OnboardingPage() {
       <PageHeaderBar
         strip={null}
         title={copy?.title ?? 'Set up'}
-        icon={<IconBolt />}
         projectScope={stats.projectName ?? undefined}
         description={copy?.description ?? 'Add an app, make a key, install the SDK, and watch your first bug get a plain-English read — target: under 2 minutes.'}
         helpTitle={copy?.help?.title ?? 'About this wizard'}
@@ -673,6 +674,7 @@ export function OnboardingPage() {
           </Btn>
         </p>
       ) : null}
+      <ReadOnlyLine />
       {firstRun ? firstRunWizard : (
       <>
       {/* The wizard was opened from the terminal, which waits for it. */}
@@ -684,16 +686,11 @@ export function OnboardingPage() {
         </HelpBanner>
       )}
 
-      {/* The field guide's one line while a step is left; a wired-up app needs none. */}
-      {wiredUp && !firstRunEligible ? null : (
-        // One row where there is room; on a phone the way back stands above the guide.
-        <div className="flex min-w-0 flex-col items-start gap-3 sm:flex-row-reverse sm:items-center sm:justify-between">
-          {firstRunEligible ? (
-            <button type="button" onClick={() => setView(null)} className={`shrink-0 text-xs ${LINK_ACCENT}`}>
-              Back to the quick start
-            </button>
-          ) : null}
-          {wiredUp ? null : <Mascot {...setupGuide({ hasProject: stats.hasAnyProject })} size="sm" className="mr-auto" data-testid="onboarding-guide" />}
+      {/* The field guide speaks before there is an app. After that the open step is the first thing on
+          the page, and its line says what is next. */}
+      {stats.hasAnyProject ? null : (
+        <div className="phone:hidden">
+          <Mascot {...SETUP_GUIDE} size="sm" data-testid="onboarding-guide" />
         </div>
       )}
 
@@ -741,7 +738,7 @@ export function OnboardingPage() {
         ) : null}
 
         {/* Configuration that is missing or broken, before a button fails (console ops plan P1). */}
-        {stats.hasAnyProject ? <SetupGapsSection projectId={activeProjectId ?? stats.projectId ?? null} /> : null}
+        {stats.hasAnyProject ? <SetupGapsSection projectId={activeProjectId ?? stats.projectId ?? null} next={wiredUp} /> : null}
 
         {project ? (
           <Section id={MORE_ID} title="More to connect" action={<span className="text-xs text-fg-secondary">{optionalLabel(project)}</span>}>
@@ -790,19 +787,27 @@ export function OnboardingPage() {
 
       {/* With no app, Home sends the person straight back here, so neither way out is offered. */}
       {setup.hasAnyProject ? (
-      <p className="text-center flex items-center justify-center gap-3" data-testid="onboarding-footer">
+      <p className="flex flex-wrap items-center gap-3 phone:px-4" data-testid="onboarding-footer">
+      {firstRunEligible && !firstRun ? (
+        <>
+          <button type="button" onClick={() => setView(null)} className={`text-sm ${LINK_ACCENT}`}>
+            Back to the quick start
+          </button>
+          <span className="text-sm text-fg-faint" aria-hidden="true">·</span>
+        </>
+      ) : null}
       <Btn
         variant="ghost"
         size="sm"
         onClick={() => navigate('/dashboard')}
-        className="border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 text-2xs text-fg-faint hover:text-fg-muted"
+        className="border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 text-sm text-fg-secondary hover:text-fg"
       >
         {wiredUp ? 'Go to Home' : 'Skip setup, go to Home'}
       </Btn>
       {/* The tour is retired where the starting point applies (ADR 0128 decision 7). */}
       {!gate.tourRetired && (
         <>
-          <span className="text-2xs text-fg-faint" aria-hidden="true">·</span>
+          <span className="text-sm text-fg-faint" aria-hidden="true">·</span>
           <Btn
             variant="ghost"
             size="sm"
@@ -810,7 +815,7 @@ export function OnboardingPage() {
               restartFirstRunTour()
               navigate('/dashboard')
             }}
-            className="border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 text-2xs text-fg-faint hover:text-fg-muted"
+            className="border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 text-sm text-fg-secondary hover:text-fg"
           >
             {tourFooterLabel()}
           </Btn>

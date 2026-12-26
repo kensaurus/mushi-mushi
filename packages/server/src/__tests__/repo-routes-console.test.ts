@@ -130,11 +130,30 @@ describe('#20 moving the primary repo', () => {
   })
 })
 
+describe('adding a repo without path patterns', () => {
+  it('stores an empty list, which the column asks for, and keeps the patterns it gets', async () => {
+    db = makeFakeDb({ project_repos: [] }, { autoId: true })
+    const add = async (name: string, pathGlobs?: string[]) =>
+      (await call('POST', '/v1/admin/repo/repos', { projectId: P, repoUrl: `https://github.com/o/${name}`, pathGlobs })).json.data.path_globs
+    expect(await add('plain')).toEqual([])
+    expect(await add('web', ['apps/web/**'])).toEqual(['apps/web/**'])
+  })
+})
+
 describe('changing the default branch of a linked repo', () => {
   const edit = (body: Record<string, unknown>) => call('PUT', `/v1/admin/repo/repos/${R1}`, { projectId: P, ...body })
   const row = () => db.tables.project_repos.find((r) => r.id === R1)!
   beforeEach(() => {
     db = makeFakeDb({ project_repos: [{ ...repo(R1, 'https://github.com/o/web', true), default_branch: 'main' }] }, { autoId: true })
+  })
+
+  it('another address clears what GitHub said about the old repository; the same address, sent with every save, keeps it (ADR 0165)', async () => {
+    const known = { github_repo_id: 101, former_names: ['o/old'], renamed_at: '2026-12-20', reconnect_needed_at: '2026-12-21' }
+    Object.assign(row(), known)
+    await edit({ repoUrl: 'https://github.com/o/web/', role: 'infra' })
+    expect(row()).toMatchObject({ role: 'infra', ...known })
+    await edit({ repoUrl: 'https://github.com/o/other' })
+    expect(row()).toMatchObject({ repo_url: 'https://github.com/o/other', github_repo_id: null, former_names: null, renamed_at: null, reconnect_needed_at: null })
   })
 
   it('refuses a branch GitHub does not have, names the real one, and saves nothing', async () => {

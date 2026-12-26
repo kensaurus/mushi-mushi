@@ -9,7 +9,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { checkRunOutput } from '../../supabase/functions/_shared/pr-check.ts'
-import { DEFAULT_QUALITY_POLICY, screensCheck } from '../../supabase/functions/_shared/quality-gate.ts'
+import { QUALITY_POLICY_DEFAULTS, screensCheck } from '../../supabase/functions/_shared/quality-gate.ts'
 import { pageSignals } from '../../supabase/functions/_shared/screen-pair-db.ts'
 import { UxScorecardFacts } from '../../supabase/functions/_shared/ux-scorecard-io.ts'
 import { compareLoads, type PageSignals } from '../../supabase/functions/_shared/screen-loads.ts'
@@ -411,7 +411,7 @@ describe('a link with new words on the same address', () => {
     const base = side([8, 8], { shotHash: 'a', signals: sig(['Old'], [link('Old', 'o')]) })
     const head = side([8, 8], { shotHash: 'b', signals: sig(['New'], [link('New', 'o')]) })
     const note = 'Renamed link on /x, same address: "Old" is now "New".'
-    const policy = { ...DEFAULT_QUALITY_POLICY, mode: 'block' as const }
+    const policy = { ...QUALITY_POLICY_DEFAULTS, mode: 'block' as const }
     const pass = screensCheck([page('/x', base, head)], true, policy, {})
     expect(pass).toMatchObject({ status: 'pass', evidence: { renamed: note } })
     expect(screensCheck([page('/x', base, base)], true, policy, {}).evidence).not.toHaveProperty('renamed')

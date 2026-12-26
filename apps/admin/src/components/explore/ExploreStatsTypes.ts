@@ -3,6 +3,8 @@
  * PURPOSE: Explore shell stats — banner + EXPLORE SNAPSHOT strip.
  */
 
+import type { CodeIndexUse } from '../../lib/codebaseCoverage'
+
 export type ExploreTabId =
   | 'overview'
   | 'graph'
@@ -35,6 +37,8 @@ export interface ExploreStats {
   projectName: string | null
   projectCount: number
   codebaseIndexEnabled: boolean
+  /** What fills the index: a connected repo or files sent with `mushi index`; `off` when a person switched it off. */
+  codeIndexUse?: CodeIndexUse
   indexingEnabled: boolean | null
   repoUrl: string | null
   hasWebhookSecret: boolean

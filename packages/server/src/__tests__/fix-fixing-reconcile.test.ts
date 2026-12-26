@@ -310,7 +310,7 @@ describe('ci-sync sweep queue', () => {
   it('revisits an open PR within 15 minutes and runs the fixing reconciler after the PR pass', () => {
     expect(src).toMatch(/const SWEEP_REVISIT_MS = 15 \* 60_000/)
     expect(src).toMatch(/if \(step === 'fixing'\) return \{ \.\.\.\(await reconcileStuckFixingReports\(db\)\)/)
-    expect(pass).toContain("export const CI_STEPS = ['attempts', 'fixing',")
+    expect(pass).toContain("export const CI_STEPS = ['checks', 'attempts', 'fixing',")
   })
 })
 

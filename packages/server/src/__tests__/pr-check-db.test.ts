@@ -44,7 +44,7 @@ const NOW = new Date('2026-12-05T08:00:00Z')
 const HEAD = 'a'.repeat(40)
 const ev = { installationId: 7, repo: 'Kensaurus/Mushi-Mushi', prNumber: 1390, headSha: HEAD, headRef: 'release/r5', baseRef: 'master', title: 'release: batch', author: 'kenji', draft: false, fromFork: false }
 
-function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string; status: string; patch: string | null }>; pull?: Record<string, unknown> | null; headDate?: string; contents?: Record<string, string>; pulls?: Record<number, string>; prFiles?: Record<number, string[]>; prPatches?: Record<number, Record<string, string>> } = {}) {
+function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string; status: string; patch: string | null; changes?: number }>; pull?: Record<string, unknown> | null; headDate?: string; contents?: Record<string, string>; pulls?: Record<number, string>; prFiles?: Record<number, string[]>; prPatches?: Record<number, Record<string, string>> } = {}) {
   const calls: Array<{ op: string; body?: Record<string, unknown> }> = []
   const ranges: Array<{ baseRef: string; headSha: string } | undefined> = []
   const gh: Github = {
@@ -270,6 +270,31 @@ describe('startPrCheck', () => {
     const modified = fakeGithub({ files: [{ filename: path, status: 'modified', patch: null }], contents: { [path]: 'drop table public.t;\n' } })
     const [mod] = await startPrCheck(fakeDb().db, deps(modified.gh), ev)
     expect(migrations(mod)).toMatchObject({ status: 'not_checked' })
+  })
+
+  it('a changed SQL file is read whole at the head: a new line inside a block it does not show is still read', async () => {
+    const path = 'supabase/migrations/20261209200000_x.sql'
+    const text = "do $$\nbegin\n  perform 1;\n  if true then\n    alter table boats disable row level security;\n  end if;\nend $$;\n"
+    const files = [{ filename: path, status: 'modified', changes: 1, patch: '@@ -4,2 +4,3 @@\n   if true then\n+    alter table boats disable row level security;\n   end if;' }]
+    const item = (row: Record<string, unknown> | undefined) => (row!.checks as Array<{ id: string; status: string; label: string; detail: string }>).find((c) => c.id === 'migrations')!
+    const [whole] = await startPrCheck(fakeDb().db, deps(fakeGithub({ files, contents: { [path]: text } }).gh), ev)
+    expect(item(whole)).toMatchObject({ status: 'fail', label: 'Migrations: 1 risky statement' })
+    expect(item(whole).detail).not.toContain('could not read')
+    // GitHub does not return the file: the statement is still found, and the item says it did not see the rest.
+    const [part] = await startPrCheck(fakeDb().db, deps(fakeGithub({ files }).gh), ev)
+    expect(item(part)).toMatchObject({ status: 'fail' })
+    expect(item(part).detail).toContain('could not read')
+  })
+
+  it('a new file whose diff came short is read whole at the head', async () => {
+    const path = 'supabase/migrations/20261209200000_x.sql'
+    const files = [{ filename: path, status: 'added', changes: 2, patch: '@@ -0,0 +1,2 @@\n+select 1;' }]
+    const of = (row: Record<string, unknown> | undefined, id: string) => (row!.checks as Array<{ id: string; status: string; label: string }>).find((c) => c.id === id)!
+    const [row] = await startPrCheck(fakeDb().db, deps(fakeGithub({ files, contents: { [path]: 'select 1;\ndrop table boats;\n' } }).gh), ev)
+    expect(of(row, 'migrations')).toMatchObject({ status: 'fail' })
+    const [short] = await startPrCheck(fakeDb().db, deps(fakeGithub({ files }).gh), ev)
+    expect(of(short, 'migrations')).toMatchObject({ status: 'not_checked', label: 'Migrations: 1 of 1 file not all read' })
+    expect(of(short, 'policies')).toMatchObject({ status: 'not_checked', label: 'Policies: 1 SQL file not all read' })
   })
 
   it('a screen change queues a capture of base and head for this PR and waits', async () => {
@@ -1045,6 +1070,29 @@ describe('sweepPrChecks', () => {
     const small = fakeDb({ row: { ...waiting, status: 'running', updated_at: '2026-12-05T07:00:00Z', screens_run_id: null } })
     while ((await sweepPrChecks(small.db, deps(fakeGithub({ files: files.slice(0, 1) }).gh))).more);
     expect(small.row()).toMatchObject({ status: 'done', outcome: 'pass' })
+  })
+
+  // A change of 647 files, 622 of them store pictures, read "larger than one check reads" with 25,800 characters of text.
+  it('new pictures are not read as text: the rest of the change is read in full', async () => {
+    const pictures = Array.from({ length: 25 }, (_, i) => `store/shot-${i}.png`)
+    const sql = 'supabase/migrations/20261209200000_x.sql'
+    const files = [
+      ...pictures.map((filename) => ({ filename, status: 'added', patch: null, changes: 0 })),
+      // GitHub left its diff out and counts no changes either, as for a picture (#1411).
+      { filename: sql, status: 'added', patch: null, changes: 0 },
+      { filename: 'supabase/functions/api/x.ts', status: 'modified', patch: '@@ -1 +1 @@\n+await db.query(`drop table boats`)' },
+    ]
+    const picture = '\u0000'.repeat(PR_CHECK_PATCH_CHARS / 10)
+    const { gh } = fakeGithub({ files, contents: { ...Object.fromEntries(pictures.map((p) => [p, picture])), [sql]: 'drop table boats;\n' } })
+    const read: string[] = []
+    const watched = { ...gh, readFile: (async (...a) => { read.push(a[2]); return gh.readFile(...a) }) as typeof gh.readFile }
+    const [row] = await startPrCheck(fakeDb().db, deps(watched), ev)
+    const item = (id: string) => (row!.checks as Array<{ id: string; status: string }>).find((c) => c.id === id)
+    expect(read.filter((p) => p.endsWith('.png'))).toEqual([])
+    expect((row!.reasons as string[]).join(' ')).not.toContain('larger than one check reads')
+    expect(read).toContain(sql)
+    expect(item('migrations')).toMatchObject({ status: 'fail' })
+    expect(item('destructive')).toMatchObject({ status: 'fail' })
   })
 
   it('leaves a capture that is still running alone', async () => {

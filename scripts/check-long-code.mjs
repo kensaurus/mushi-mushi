@@ -56,13 +56,13 @@ export const KNOWN = new Map([
   ['apps/admin/src/components/rewards/tabs/ContributorsTab.tsx', { count: 1, wave: 'r14' }],
   ['apps/admin/src/components/rewards/tabs/SandboxSimulatorTab.tsx', { count: 1, wave: 'r14' }],
   ['apps/admin/src/components/sdk-install/SdkInstallSnippetColumn.tsx', { count: 1, wave: 'r14' }],
+  ['apps/admin/src/components/skills/SkillDetailPanel.tsx', { count: 1, wave: 'r14' }],
   ['apps/admin/src/components/ux-runs/UxSurfaceDetail.tsx', { count: 1, wave: 'r14' }],
   ['apps/admin/src/pages/CompliancePage.tsx', { count: 1, wave: 'r14' }],
   ['apps/admin/src/pages/DriftPage.tsx', { count: 2, wave: 'r14' }],
   ['apps/admin/src/pages/LessonsPage.tsx', { count: 1, wave: 'r14' }],
   ['apps/admin/src/pages/QueryPage.tsx', { count: 1, wave: 'r14' }],
   ['apps/admin/src/pages/SetupGatePage.tsx', { count: 1, wave: 'r14' }],
-  ['apps/admin/src/pages/SkillPipelinesPage.tsx', { count: 1, wave: 'r14' }],
 ])
 
 /** Raw dynamic `<pre>` blocks in one file: their lines. */

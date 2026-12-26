@@ -24,13 +24,17 @@
  *          in the table (it had two sets), what the owner sets under the table, and on a phone target,
  *          window and newest data on one line. Between a phone and a wide page the table fits its columns
  *          to their words: at 1024 px its State column was off the screen.
+ *
+ *          2026-12-25: starts with the first promise that needs you, its number on a ruler with its target
+ *          and its 30 days, and the one button that opens it in the table; every row has its ruler too.
  */
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { PromiseTrendWithDays } from '../components/promises/PromiseTrend'
+import { PromiseTrend, PromiseTrendWithDays } from '../components/promises/PromiseTrend'
 import { anyKeptDay, trendBar, trendPoints } from '../lib/promiseTrend'
-import { Card, PanelGroup } from '../components/ui'
+import { Btn, Card, PanelGroup, TargetMeter } from '../components/ui'
+import { ProblemRows } from '../components/problems/ProblemRows'
 import { StackedShareBar } from '../components/charts/StackedShareBar'
 import { Sign } from '../components/signal/Sign'
 import { TONE_MARK } from '../components/signal/StatusGlyph'
@@ -40,6 +44,7 @@ import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { usePageData } from '../lib/usePageData'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { PageState } from '../components/PageState'
 import { PageLoadError } from '../components/PageLoadError'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
@@ -81,6 +86,7 @@ export function PromisesPage() {
   const data = withOwner(q.data, owner.data)
   // Who set each setting that binds agents, and whether that was verified (ADR 0144).
   const marks = useSettingMarks(projectId)
+  const [asked, setAsked] = useState<{ promise: string } | null>(null)
   const reload = () => {
     q.reload()
     owner.reload()
@@ -112,22 +118,26 @@ export function PromisesPage() {
       {header}
       <PanelGroup>
       {data ? (
-        // How the seven stand, as one bar; whose voice the numbers test sits beside it as context (ADR 0147).
-        <Card className="grid grid-cols-1 gap-x-8 gap-y-3 lg:grid-cols-2">
+        // The one that needs you, then how the seven stand.
+        <Card className="grid grid-cols-1 gap-x-8 gap-y-3 lg:grid-cols-5">
+          <BrokenPromise data={data} now={Date.now()} onOpen={(promise) => setAsked({ promise })} />
           <PromiseStates data={data} now={Date.now()} />
-          <div className="min-w-0 empty:hidden">
-            <NorthStarLine projectId={projectId} baseline={data.baseline} editable onSaved={reload} marks={marks.marks} />
-            {relabelWords(data.relabel, Date.now()) ? (
-              <p className="text-sm text-fg-secondary" data-testid="promises-relabel-note">
-                <span aria-hidden>ⓘ </span>
-                {relabelWords(data.relabel, Date.now())}
-              </p>
-            ) : null}
-          </div>
         </Card>
       ) : null}
-      {data ? <PromisesTable data={data} now={Date.now()} /> : null}
+      {data ? <PromisesTable data={data} now={Date.now()} asked={asked} /> : null}
       {/* What you set comes after what it is about: the promises start on the first screen. */}
+      <ReadOnlyLine />
+      {data ? (
+        <div className="min-w-0 empty:hidden">
+          <NorthStarLine projectId={projectId} baseline={data.baseline} editable onSaved={reload} marks={marks.marks} />
+          {relabelWords(data.relabel, Date.now()) ? (
+            <p className="text-sm text-fg-secondary" data-testid="promises-relabel-note">
+              <span aria-hidden>ⓘ </span>
+              {relabelWords(data.relabel, Date.now())}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {data?.attention?.canSet ? <AttentionBudgetDrawer projectId={projectId} attention={data.attention} onSaved={reload} marks={marks.marks} /> : null}
       {data?.canSetTargets ? <PromiseTargetsDrawer projectId={projectId} data={data} onSaved={reload} marks={marks.marks} /> : null}
       </PanelGroup>
@@ -135,16 +145,53 @@ export function PromisesPage() {
   )
 }
 
-/** Each state's part of the seven, worst first: the shape and colour the state has everywhere else. */
-const STATE_PARTS: ReadonlyArray<{ state: TileState; barClass: string }> = [
-  { state: 'needs_you', barClass: 'bg-warn' },
-  { state: 'cant_tell', barClass: 'bg-part-grey-2' },
-  { state: 'no_target', barClass: 'bg-info' },
-  { state: 'partly_checked', barClass: 'bg-part-teal-2' },
-  { state: 'meets', barClass: 'bg-ok' },
-  { state: 'not_measured', barClass: 'bg-part-grey-3' },
-  { state: 'planned', barClass: 'bg-part-grey-3' },
-]
+/** The states in the bar's order, worst first. Only what needs you has a colour: the rest is one ink, told apart by its shape. */
+const STATE_PARTS: readonly TileState[] = ['needs_you', 'cant_tell', 'no_target', 'partly_checked', 'meets', 'not_measured', 'planned']
+
+/** The bar of a value on its ruler: its state's colour, or grey when it cannot be judged. */
+const RULER_FILL: Partial<Record<TileState, string>> = { meets: 'bg-ok', partly_checked: 'bg-ok', needs_you: 'bg-warn' }
+
+/** Where the number stands against its target. Nothing without both: a ruler never invents a scale. */
+function Ruler({ n }: { n: TileNumber }) {
+  if (!n.meter || n.meter.target == null || !n.target) return null
+  return <TargetMeter value={n.meter.value} target={n.meter.target} barClass={RULER_FILL[n.state] ?? 'bg-part-grey-2'} label={`${n.value}, target ${n.target}`} />
+}
+
+/** The first promise that needs you: the page's answer, with its one filled button. Nothing when all are kept. */
+function BrokenPromise({ data, now, onOpen }: { data: PromiseHealthData; now: number; onOpen: (promise: string) => void }) {
+  const row = data.promises.find((r) => promiseTile(r, now, undefined, data.attention).state === 'needs_you')
+  if (!row) return null
+  const tile = promiseTile(row, now, undefined, data.attention)
+  const n = leadNumber(tile)
+  const metric = row.metrics.find((m) => m.id === n?.id)
+  const points = metric && data.trends && anyKeptDay(data.trends, now) ? trendPoints(data.trends[metric.id], metric.value, now) : []
+  return (
+    <section aria-label="The promise that needs you" className="min-w-0 lg:col-span-3">
+      <ProblemRows
+        testId="promises-broken"
+        problems={[
+          {
+            id: row.promise,
+            tone: 'warn',
+            title: n?.value ? `${n.short}: ${n.value}` : tile.name,
+            detail: [`${row.promise} ${tile.name}.`, n?.target ? `Target: ${n.target}.` : null, tile.reason ? `${tile.reason}.` : null].filter(Boolean).join(' '),
+            action: () => (
+              <span className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                <Btn kind="open" variant="primary" onClick={() => onOpen(row.promise)} data-testid="promises-open-broken">Open this promise</Btn>
+                {points.length >= 2 && metric ? (
+                  <span className="flex items-center gap-2">
+                    <PromiseTrend points={points} unit={metric.unit} bar={trendBar(metric.id, n?.meter)} dotClass="fill-warn" size="wide" />
+                    <span className="text-xs text-fg-secondary">{points.length} days</span>
+                  </span>
+                ) : null}
+              </span>
+            ),
+          },
+        ]}
+      />
+    </section>
+  )
+}
 
 /** Is it all right? The seven promises by state, as one bar with its key. */
 function PromiseStates({ data, now }: { data: PromiseHealthData; now: number }) {
@@ -152,17 +199,17 @@ function PromiseStates({ data, now }: { data: PromiseHealthData; now: number }) 
   // "2 Needs you" goes to the first of them: the promises keep their own order below.
   const first = data.promises.find((_, i) => states[i] === 'needs_you')?.promise
   const { search } = useLocation()
-  const segments = STATE_PARTS.map(({ state, barClass }) => ({
+  const segments = STATE_PARTS.map((state) => ({
     key: state,
     label: TILE_STATE_TEXT[state],
     value: states.filter((s) => s === state).length,
     to: state === 'needs_you' && first ? `/promises${search}#promise-${first}` : undefined,
-    barClass,
-    textClass: TONE_MARK[TILE_SIGN[state]],
+    barClass: state === 'needs_you' ? 'bg-warn' : 'bg-part-grey-2',
+    textClass: state === 'needs_you' ? 'text-warn' : 'text-fg-secondary',
     glyph: TILE_CHAR[state],
   })).filter((s) => s.value > 0)
   return (
-    <div className="min-w-0 space-y-2" data-testid="promises-states">
+    <div className="min-w-0 space-y-2 lg:col-span-2" data-testid="promises-states">
       <h2 className="text-sm font-semibold text-fg">{`${states.length} promises by state`}</h2>
       <StackedShareBar segments={segments} ariaLabel="Promises by state" />
     </div>
@@ -198,7 +245,7 @@ const CELL = `${NAMED} max-sm:block`
 const META = `${NAMED} text-2xs leading-5 text-fg-secondary max-sm:mr-3 max-sm:inline-block`
 
 /** @internal Exported for tests: the table for a given answer at a given time. */
-export function PromisesTable({ data, now }: { data: PromiseHealthData; now: number }) {
+export function PromisesTable({ data, now, asked = null }: { data: PromiseHealthData; now: number; /** The promise the page was just asked to open. */ asked?: { promise: string } | null }) {
   const everyoneById = new Map<string, PromiseHealthMetric>()
   for (const row of data.everyone ?? []) for (const m of row.metrics) everyoneById.set(`${row.promise}:${m.id}`, m)
   return (
@@ -206,24 +253,24 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
       <HelpNote className="mb-2" label="How these numbers are counted" lead={<h2 className="text-sm font-semibold text-fg">The number that decides each promise</h2>}>
         Counted {consoleDate(data.generatedAt, { time: true })}. {populationWords('your_users')} counts the reports your app’s users sent; {populationWords('everyone')} adds your team, agents and checks. A number not counted from reports spans both columns: it counts {populationWords('all_activity').toLowerCase()}.
       </HelpNote>
-      <div className="panel-bleed overflow-x-auto">
+      <div className="panel-bleed relative overflow-x-auto">
         {/* Review 2026-12-16: no 896px minimum on a phone; under 640px each row stacks, each cell named. */}
         <table className="w-full text-left text-sm max-sm:block max-sm:px-4 sm:min-w-2xl @4xl:table-fixed" data-testid="promises-table">
           <caption className="sr-only">Each promise’s numbers for your users and for everyone, with target, window, newest data and state</caption>
           <thead className="text-2xs text-fg-secondary max-sm:sr-only">
             <tr className="border-y border-rule-subtle bg-surface-root">
-              <th scope="col" className="min-w-44 @4xl:w-1/4 py-1.5 pr-3 pl-4 font-semibold">Promise and its deciding number</th>
+              <th scope="col" className="min-w-40 @4xl:w-1/4 py-1.5 pr-3 pl-4 font-semibold">Promise and its deciding number</th>
               <th scope="col" className="@4xl:w-13/100 py-1.5 pr-3 font-semibold">{REPORTER_GROUP.end_user}</th>
-              <th scope="col" className="@4xl:w-1/10 py-1.5 pr-3 font-semibold">Everyone</th>
-              <th scope="col" className="@4xl:w-2/25 py-1.5 pr-3 font-semibold">Target</th>
-              <th scope="col" className="@4xl:w-11/100 py-1.5 pr-3 font-semibold">Window</th>
+              <th scope="col" className="@4xl:w-9/100 py-1.5 pr-3 font-semibold">Everyone</th>
+              <th scope="col" className="@4xl:w-3/25 py-1.5 pr-3 font-semibold">Target</th>
+              <th scope="col" className="@4xl:w-9/100 py-1.5 pr-3 font-semibold">Window</th>
               <th scope="col" className="@4xl:w-2/25 py-1.5 pr-3 font-semibold">Newest data</th>
-              <th scope="col" className="min-w-32 py-1.5 pr-3 font-semibold">State</th>
-              <th scope="col" className="@4xl:w-2/25 py-1.5 pr-4"><span className="sr-only">Its other numbers</span></th>
+              <th scope="col" className="min-w-28 py-1.5 pr-3 font-semibold">State</th>
+              <th scope="col" className="@4xl:w-1/10 py-1.5 pr-4 text-right font-semibold">Other numbers</th>
             </tr>
           </thead>
           {data.promises.map((row) => (
-            <PromiseGroup key={row.promise} row={row} data={data} now={now} everyoneById={everyoneById} />
+            <PromiseGroup key={row.promise} row={row} data={data} now={now} everyoneById={everyoneById} asked={asked?.promise === row.promise ? asked : null} />
           ))}
         </table>
       </div>
@@ -243,8 +290,14 @@ interface NumberRow {
  * One promise on one line: its name, the number that decides its state (the one Home shows,
  * `leadNumber`) and that state. Its other numbers open under it (the lead, 2026-12-18).
  */
-function PromiseGroup({ row, data, now, everyoneById }: { row: PromiseHealthData['promises'][number]; data: PromiseHealthData; now: number; everyoneById: Map<string, PromiseHealthMetric> }) {
-  const [open, setOpen] = useState(false)
+function PromiseGroup({ row, data, now, everyoneById, asked }: { asked: object | null; row: PromiseHealthData['promises'][number]; data: PromiseHealthData; now: number; everyoneById: Map<string, PromiseHealthMetric> }) {
+  const { hash } = useLocation()
+  const [open, setOpen] = useState(hash === `#promise-${row.promise}`)
+  useEffect(() => {
+    if (!asked) return
+    setOpen(true)
+    document.getElementById(`promise-${row.promise}`)?.scrollIntoView?.({ block: 'start' })
+  }, [asked, row.promise])
   const tile = promiseTile(row, now, undefined, data.attention)
   const tone = TILE_TONE[tile.state]
   // N6 also counts what waits for the owner to read (owner's console audit, 2026-12-16).
@@ -284,11 +337,6 @@ function PromiseGroup({ row, data, now, everyoneById }: { row: PromiseHealthData
         <td className={`${CELL} font-medium ${tone.ink}`} data-label="State: ">
           <StateSign state={tile.state} />
           {why ? <span className={`block font-normal text-fg-secondary ${tile.state === 'not_measured' ? 'truncate text-2xs' : 'text-xs'}`} title={why}><Why reason={why} /></span> : null}
-          {alsoNeedYou > 0 ? (
-            <span className={`block text-xs font-normal ${TILE_TONE.needs_you.ink}`} data-testid="promises-also-need-you">
-              {alsoNeedYou} more {alsoNeedYou === 1 ? 'number needs' : 'numbers need'} you
-            </span>
-          ) : null}
         </td>
         <td className={`${CELL} text-right sm:pr-4`}>
           {rest.length > 0 ? (
@@ -299,8 +347,9 @@ function PromiseGroup({ row, data, now, everyoneById }: { row: PromiseHealthData
               className="inline-flex min-h-8 items-center gap-1 rounded-sm border border-edge-subtle bg-surface-raised px-2 text-xs font-medium whitespace-nowrap text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none max-sm:min-h-10"
               data-testid="promises-show-more"
             >
-              {rest.length} more
-              <span className="sr-only">{` ${rest.length === 1 ? 'number' : 'numbers'}: ${row.promise} ${tile.name}`}</span>
+              {alsoNeedYou > 0 ? <span className="inline-flex" title={`${alsoNeedYou} of them ${alsoNeedYou === 1 ? 'needs' : 'need'} you`} data-testid="promises-also-need-you"><Sign char={TILE_CHAR.needs_you} textless className="text-warn" /></span> : null}
+              {rest.length} more<span className="sm:sr-only"> {rest.length === 1 ? 'number' : 'numbers'}</span>
+              <span className="sr-only">{`${alsoNeedYou > 0 ? `, ${alsoNeedYou} of them ${alsoNeedYou === 1 ? 'needs' : 'need'} you` : ''}: ${row.promise} ${tile.name}`}</span>
               <span aria-hidden className={`inline-flex motion-safe:transition-transform ${open ? 'rotate-90' : ''}`}><IconChevronRight size={14} /></span>
             </button>
           ) : null}
@@ -362,12 +411,15 @@ function NumberCells({ n, trend = null }: { n: NumberRow; trend?: ReactNode }) {
   const { users, everyone } = n
   const isDebt = users.scope != null
   const fact = users.fact ? factAttrs(users.fact.id, users.fact.value) : {}
+  // "9 of 21": what the others are. Home draws only the confirmed ones, so this is the one place that says it.
+  const rest = users.rest ? <span className="block text-xs text-fg-secondary">{users.rest}</span> : null
   return (
     <>
       {!isDebt && countsReports(users.populationKind) ? (
         <>
           <td className={`${CELL} tabular-nums text-fg`} data-label={`${REPORTER_GROUP.end_user}: `} data-testid="promises-users" {...fact}>
             {valueCell(users)}
+            {rest}
             {trend}
           </td>
           <td className={`${CELL} tabular-nums text-fg`} data-label="Everyone: " data-testid="promises-everyone">
@@ -381,10 +433,14 @@ function NumberCells({ n, trend = null }: { n: NumberRow; trend?: ReactNode }) {
           {users.state !== 'planned' ? (
             <span className={!isDebt && users.population === populationWords('all_activity') ? 'sr-only' : 'text-2xs text-fg-faint'} data-meta> · {users.scope?.short ?? users.population}</span>
           ) : null}
+          {rest}
           {trend}
         </td>
       )}
-      <td className={`${META}`} data-meta data-label="Target: ">{users.target ?? <NoTarget />}</td>
+      <td className={`${META}`} data-meta data-label="Target: ">
+        {users.target ?? <NoTarget />}
+        <span className="mt-1.5 block max-w-36 empty:hidden"><Ruler n={users} /></span>
+      </td>
       <td className={`${META}`} data-meta data-label="Window: ">{isDebt ? 'held fixes 30 days, open held pull requests 60 days' : users.state === 'planned' ? '' : windowWords(users.windowDays, users.windowFrom)}</td>
       <td className={`${META}`} data-meta data-label="Newest data: ">{isDebt ? 'read now' : users.newestAt ? consoleDate(users.newestAt) : users.state === 'planned' ? '' : 'none yet'}</td>
     </>

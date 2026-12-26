@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actionsByPage, expectedLines, joinMap, NO_PAGE, provenCount, statusWord, storiesFor, storyStanding, type StoryNode } from './mapActions'
+import { actionsByPage, expectedLines, isBroken, joinMap, NO_PAGE, statusWord, storiesFor, storyStanding, type StoryNode } from './mapActions'
 
 const parsed = {
   app: { id: 'shop' },
@@ -66,7 +66,7 @@ describe('a story', () => {
     expect(storyStanding(stories[0]!)).toEqual({ mark: 'failed', label: '1 stopped working' })
     expect(storyStanding(stories[1]!)).toEqual({ mark: 'passed', label: 'Its action is proven by a test' })
     expect(storyStanding({ ...stories[1]!, actions: [] }).label).toBe('No actions yet')
-    expect(provenCount(stories[0]!.actions)).toBe(1)
+    expect([isBroken(stories[0]!), isBroken(stories[1]!)]).toEqual([true, false])
   })
 
   it('is on the list "All" also with no action; the other filters read its actions', () => {

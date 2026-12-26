@@ -10,6 +10,7 @@ import { useState } from 'react'
 import type { RecipeElementDetail, RecipeElementSummary } from '../../lib/recipeTypes'
 import { usePageData } from '../../lib/usePageData'
 import { StatusPill } from '../signal/StatusMark'
+import { PanePart } from '../split/PanePart'
 import { PanelSkeleton } from '../skeletons/PanelSkeleton'
 import { Btn, ErrorAlert } from '../ui'
 import { Details } from '../ui/Details'
@@ -31,9 +32,8 @@ import {
   reasonAfterState,
   uncheckedFact,
 } from './recipeState'
-import { PanePart } from './RiskCheckPane'
 
-export function PartPane({ projectId, element }: { projectId: string; element: RecipeElementSummary }) {
+export function PartPane({ projectId, element, mayChange = true }: { projectId: string; element: RecipeElementSummary; /** False for a viewer. */ mayChange?: boolean }) {
   const [changing, setChanging] = useState(false)
   const path = `/v1/admin/projects/${projectId}/recipe/elements/${encodeURIComponent(element.key)}`
   const { data, loading, error, reload } = usePageData<RecipeElementDetail>(path)
@@ -44,7 +44,7 @@ export function PartPane({ projectId, element }: { projectId: string; element: R
   const checked = describeLastChecked(element.lastCheckedAt, formatRelative, element.state)
   const judged = meta.state === 'ok' || meta.state === 'drift'
   const n = element.findingsCount
-  const changeKey = hasChangeForm(element.key) ? element.key : null
+  const changeKey = mayChange && hasChangeForm(element.key) ? element.key : null
 
   // The design system has its own page, whatever the server names.
   const links = element.key === 'design' && !element.links.some((l) => l.to.startsWith('/design')) ? [...element.links, { label: 'Design system', to: '/design' }] : element.links

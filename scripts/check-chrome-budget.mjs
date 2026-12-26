@@ -9,7 +9,6 @@
  *
  * Failures mean a change reintroduced:
  *   - non-wrapping chrome-top-row (header overlap at ≤1280)
- *   - VersionBadge without min-w-0 (pill refuses to compress)
  *   - SdkInstallCard viewport lg:grid-cols nested under ConnectPage xl:grid
  */
 import fs from 'node:fs'
@@ -50,13 +49,6 @@ assert(
   /hidden md:flex chrome-top-row/.test(layout),
   'layout-desktop-chrome',
   'Desktop sub-header must use chrome-top-row',
-)
-
-const versionBadge = read('apps/admin/src/components/VersionBadge.tsx')
-assert(
-  /inline-flex min-w-0 max-w-full/.test(versionBadge),
-  'version-badge-minw',
-  'VersionBadge trigger must include min-w-0 max-w-full',
 )
 
 const sdkCard = read('apps/admin/src/components/SdkInstallCard.tsx')

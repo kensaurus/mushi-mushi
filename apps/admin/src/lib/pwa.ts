@@ -2,8 +2,7 @@
  * FILE: apps/admin/src/lib/pwa.ts
  * PURPOSE: PWA runtime helpers for the Voice page and Settings — platform
  *          detection (iOS / standalone), Web Push subscribe / unsubscribe /
- *          test against `/v1/push/*`, and the Cache-API hand-off used by the
- *          Web Share Target flow in src/sw.ts.
+ *          test against `/v1/push/*`.
  *
  * Pure helpers (`urlBase64ToUint8Array`, `detectPushSupport`, `isIos`,
  * `isStandalone`) take their inputs as parameters so they are unit-testable
@@ -12,12 +11,11 @@
  * No `virtual:pwa-register` import here — see lib/pwaRegister.ts.
  */
 
+import { getAccountsSnapshot, removeAccount, sessionOfStoredAccount } from './accountSessions'
+import { RESOLVED_API_URL } from './env'
 import { apiFetch, apiFetchMutate } from './supabase'
 import { getActiveProjectIdSnapshot } from './activeProject'
-
-/** Must match SHARE_CACHE_NAME / SHARE_CACHE_KEY in src/sw.ts. */
-const SHARE_CACHE_NAME = 'mushi-share'
-const SHARE_CACHE_KEY = '/__mushi_shared_audio'
+import { isStandalone } from './standalone'
 
 // ── platform ────────────────────────────────────────────────────────────────
 
@@ -27,21 +25,7 @@ export function isIos(ua: string = navigator.userAgent, maxTouchPoints: number =
   return /Macintosh/i.test(ua) && maxTouchPoints > 1
 }
 
-/** The slice of `window` that standalone detection needs — injectable for tests. */
-export interface StandaloneEnv {
-  matchMedia: (query: string) => { matches: boolean }
-  navigator?: { standalone?: boolean }
-}
-
-export function isStandalone(win: StandaloneEnv = window as unknown as StandaloneEnv): boolean {
-  try {
-    if (win.matchMedia('(display-mode: standalone)').matches) return true
-    if (win.matchMedia('(display-mode: fullscreen)').matches) return true
-  } catch {
-    // matchMedia can throw in odd embedders
-  }
-  return win.navigator?.standalone === true
-}
+export { isStandalone }
 
 export type PushSupport =
   | { supported: true }
@@ -83,10 +67,10 @@ export function detectPushSupportInBrowser(): PushSupport {
   })
 }
 
-/** What this device is told. Each part has code that sends it: reporter-reply-signals.ts, voice-return.ts and
- *  operator-digest-delivery.ts. Name nothing here that no code sends. */
+/** What this device is told. Each part has code that sends it: bug-notices.ts, reporter-reply-signals.ts,
+ *  voice-return.ts and operator-digest-delivery.ts. Name nothing here that no code sends. */
 export const PUSH_SENDS =
-  'When a reporter writes back, when a fix you started by voice is ready, failed or merged, and the daily summary if your team turned it on.'
+  'A serious bug, a fix that is ready and a fix that is stuck. Also when a reporter writes back, when a fix you started by voice is merged, and the daily summary if your team turned it on.'
 
 export const PUSH_UNSUPPORTED_COPY: Record<Exclude<PushSupport, { supported: true }>['reason'], string> = {
   insecure: 'Notices need an https address, and this console is on plain http.',
@@ -140,7 +124,7 @@ export interface PushSubscriptionSummary {
   host: string
 }
 
-async function getCurrentPushSubscription(): Promise<PushSubscription | null> {
+export async function getCurrentPushSubscription(): Promise<PushSubscription | null> {
   const reg = await serviceWorkerReady(2_000)
   if (!reg || !('pushManager' in reg)) return null
   try {
@@ -150,19 +134,36 @@ async function getCurrentPushSubscription(): Promise<PushSubscription | null> {
   }
 }
 
+/** The addresses of the devices this person gets notices on. Null: no answer, or a server that cannot say. */
+export async function readNoticeDevices(): Promise<string[] | null> {
+  const res = await apiFetch<{ endpoints: string[] }>('/v1/push/subscriptions', { scope: 'none', cache: 'no-store' })
+  return res.ok && Array.isArray(res.data?.endpoints) ? res.data.endpoints : null
+}
+
 /**
- * This device's subscription while the server can still use it. With other keys on the server (a restored or
- * rebuilt install), or none, every notice would be lost, so the switch offers "Notify this device" again.
+ * This device's subscription while the server can still use it for this person. With other keys on the server
+ * (a restored or rebuilt install), or none, every notice would be lost, and a browser has one subscription for
+ * all accounts on it, so it may be another account's. Then the switch offers "Notify this device" again.
  */
 export async function getWorkingPushSubscription(): Promise<PushSubscription | null> {
   const current = await getCurrentPushSubscription()
   if (!current) return null
-  const res = await apiFetch<{ publicKey: string }>('/v1/push/vapid-public-key', { scope: 'none', cache: 'no-store' })
+  const [res, devices] = await Promise.all([
+    apiFetch<{ publicKey: string }>('/v1/push/vapid-public-key', { scope: 'none', cache: 'no-store' }),
+    readNoticeDevices(),
+  ])
+  if (devices && !devices.includes(current.endpoint)) return null
   if (res.ok && res.data?.publicKey) {
     return sameKey(current.options?.applicationServerKey, urlBase64ToUint8Array(res.data.publicKey)) ? current : null
   }
   // No answer says nothing about the keys; only "this server has none" does.
   return res.error?.code === 'SERVER_MISCONFIGURED' ? null : current
+}
+
+/** This server has the keys to send notices. No answer counts as no. */
+export async function serverSendsNotices(): Promise<boolean> {
+  const res = await apiFetch<{ publicKey: string }>('/v1/push/vapid-public-key', { scope: 'none' })
+  return res.ok && Boolean(res.data?.publicKey)
 }
 
 export type SubscribeResult =
@@ -239,13 +240,55 @@ export async function unsubscribeFromPush(): Promise<{ ok: boolean; message?: st
   const current = await getCurrentPushSubscription()
   if (!current) return { ok: true }
   const endpoint = current.endpoint
-  try {
-    await current.unsubscribe()
-  } catch {
-    // The server-side row is what matters for delivery; keep going.
+  // Another account on this device may get its notices through the same subscription.
+  if (getAccountsSnapshot().accounts.length < 2) {
+    try {
+      await current.unsubscribe()
+    } catch {
+      // The server-side row is what matters for delivery; keep going.
+    }
   }
   const res = await apiFetchMutate('/v1/push/subscriptions', { method: 'DELETE', body: JSON.stringify({ endpoint }) })
   return res.ok ? { ok: true } : { ok: false, message: res.error?.message ?? 'Could not remove the subscription.' }
+}
+
+/**
+ * Takes an account that is not open now off this device, with its notices here. When it was signed out
+ * elsewhere nobody can end them in its name, so this browser gets a new subscription, and whoever is signed
+ * in signs up again; `note` says when somebody has to do that by hand.
+ */
+export async function takeAccountOffDevice(userId: string): Promise<{ note?: string; error?: string }> {
+  const account = getAccountsSnapshot().accounts.find((a) => a.userId === userId)
+  const current = account ? await getCurrentPushSubscription() : null
+  if (account && current) {
+    const theirs = await sessionOfStoredAccount(account)
+    if ('session' in theirs) {
+      const res = await fetch(`${RESOLVED_API_URL}/v1/push/subscriptions`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${theirs.session.access_token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ endpoint: current.endpoint }),
+      }).catch(() => null)
+      if (!res?.ok) return { error: 'Not removed: its notices on this device could not be ended. Try again in a moment.' }
+    } else if (!theirs.signedOut) {
+      return { error: theirs.error }
+    } else {
+      const mine = await getWorkingPushSubscription()
+      await current.unsubscribe().catch(() => false)
+      removeAccount(userId)
+      await apiFetchMutate('/v1/push/subscriptions', { method: 'DELETE', body: JSON.stringify({ endpoint: current.endpoint }) })
+      const again = !mine || (await subscribeToPush()).ok
+      if (again && getAccountsSnapshot().accounts.length < 2) return {}
+      return { note: 'Removed. Notices on this device had to start anew: turn them on again in Settings, Display & sidebar, for each account that gets them here.' }
+    }
+  }
+  removeAccount(userId)
+  return {}
+}
+
+/** Ends the notices on every device of this person, also one that is lost. Other accounts on them keep theirs. */
+export async function stopNoticesEverywhere(): Promise<{ ok: true } | { ok: false; message: string }> {
+  const res = await apiFetchMutate('/v1/push/subscriptions', { method: 'DELETE', body: JSON.stringify({ all: true }) })
+  return res.ok ? { ok: true } : { ok: false, message: res.error?.message ?? 'Notices were not stopped. Try again in a moment.' }
 }
 
 export async function sendTestPush(): Promise<{ ok: boolean; sent?: number; failed?: number; message?: string }> {
@@ -293,27 +336,4 @@ export function pushServiceLabel(host: string): string {
     if (h.endsWith(suffix) && h.length > suffix.length) return label
   }
   return host
-}
-
-// ── share target hand-off ───────────────────────────────────────────────────
-
-/**
- * Takes (and clears) the audio file the service worker stashed after a Web
- * Share Target POST. Returns null when nothing was shared.
- */
-export async function takeSharedAudio(): Promise<File | null> {
-  if (typeof caches === 'undefined') return null
-  try {
-    const cache = await caches.open(SHARE_CACHE_NAME)
-    const res = await cache.match(SHARE_CACHE_KEY)
-    if (!res) return null
-    const blob = await res.blob()
-    const name = decodeURIComponent(res.headers.get('X-Mushi-Filename') ?? 'shared-audio')
-    const type = res.headers.get('Content-Type') ?? blob.type ?? 'application/octet-stream'
-    await cache.delete(SHARE_CACHE_KEY)
-    if (blob.size === 0) return null
-    return new File([blob], name, { type })
-  } catch {
-    return null
-  }
 }

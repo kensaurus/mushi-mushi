@@ -92,7 +92,7 @@ function reachChips(key: Pick<AccountKeyRow, 'all_projects' | 'projects'>): stri
   return names.length > 3 ? [...names.slice(0, 3), `+${names.length - 3}`] : names
 }
 
-const KEY_CHIP = 'rounded-sm border border-edge-subtle px-1 text-2xs text-fg-secondary'
+const KEY_CHIP = 'rounded-sm border border-edge-subtle px-1 text-xs text-fg-secondary'
 
 /** A key a local worker runs with (`worker:run`), made on Fix progress › Workers. */
 function isWorkerKey(key: Partial<Pick<AccountKeyRow, 'scopes'>>): boolean {
@@ -125,7 +125,7 @@ export function McpAccountKeysList() {
     reload()
   }
 
-  if (loading) return <p className="text-xs text-fg-muted">Loading account keys…</p>
+  if (loading) return <p className="text-xs text-fg-secondary">Loading account keys…</p>
   if (error) return <ErrorAlert message={`Could not load account keys: ${error}`} onRetry={reload} />
 
   const keys = data?.keys ?? []
@@ -138,9 +138,7 @@ export function McpAccountKeysList() {
     return (
       <>
         {noticeLine}
-        <HelpNote data-testid="mcp-account-keys-empty">
-          No account keys. Connecting an MCP client with “All my apps” or “Only the apps I pick” creates one here.
-        </HelpNote>
+        <p className="text-sm text-fg-secondary" data-testid="mcp-account-keys-empty">None yet. Signing in from an editor makes one here.</p>
       </>
     )
   }
@@ -148,16 +146,16 @@ export function McpAccountKeysList() {
   return (
     <>
       {noticeLine}
-      <ul className="divide-y divide-edge-subtle rounded-lg border border-edge-subtle" data-testid="mcp-account-keys">
+      <ul className="divide-y divide-edge-subtle border-y border-edge-subtle" data-testid="mcp-account-keys">
         {keys.map((key) => (
-          <li key={key.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
+          <li key={key.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center">
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-fg">
                 {key.label ?? 'Account key'}
-                <code className="ml-2 font-mono text-2xs text-fg-muted">{key.prefix}…</code>
+                <code className="ml-2 font-mono text-xs text-fg-secondary">{key.prefix}…</code>
               </p>
               {/* Text walls round 3: reach, scopes and expiry are chips, not a sentence per key. */}
-              <p className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-fg-muted">
+              <p className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-fg-secondary">
                 <span className="sr-only">{accountKeyReach(key)}</span>
                 {reachChips(key).map((chip) => (
                   <span key={chip} className={KEY_CHIP} title={accountKeyReach(key)} aria-hidden="true">{chip}</span>
@@ -169,7 +167,7 @@ export function McpAccountKeysList() {
                 ) : (
                   <span className={KEY_CHIP}>no scopes</span>
                 )}
-                <span className="text-fg-faint">created {shortDate(key.created_at)}</span>
+                <span className="text-fg-secondary">created {shortDate(key.created_at)}</span>
                 {accountKeyExpiry(key) ? (
                   <span data-testid="mcp-account-key-expiry" title={accountKeyExpiry(key)!.note}>
                     <span className={KEY_CHIP} aria-hidden="true">{accountKeyExpiry(key)!.chip}</span>
@@ -193,7 +191,7 @@ export function McpAccountKeysList() {
               ? 'The worker that runs with it stops taking reports. Make a new key in Fix progress › Workers for that machine.'
               : 'MCP clients using it lose access to every project it reaches. Reconnect from the client to get a new one.'
           }
-          details={<code className="font-mono text-2xs">{confirming.prefix}… · {accountKeyReach(confirming)}</code>}
+          details={<code className="font-mono text-xs">{confirming.prefix}… · {accountKeyReach(confirming)}</code>}
           confirmLabel="Revoke"
           tone="danger"
           loading={revoking}

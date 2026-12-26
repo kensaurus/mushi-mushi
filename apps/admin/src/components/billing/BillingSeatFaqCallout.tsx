@@ -30,7 +30,7 @@ export function BillingSeatFaqCallout({ collapsible = false, ...ctx }: Props) {
       <p className="text-xs leading-relaxed text-fg-muted">{body}</p>
       <p className="text-xs text-fg-faint">
         Manage invites and roles on{' '}
-        <Link to="/organization/members" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
+        <Link to="/organization/members" className="text-link underline underline-offset-2 motion-safe:transition-opacity">
           Members
         </Link>
         .

@@ -43,15 +43,16 @@ test('checks Signals as its own page, apart from Bugs', () => {
 })
 
 const tabs = readFileSync(resolve(ROOT, 'apps/admin/src/lib/settingsTabExplainer.ts'), 'utf8')
-/** What a person reads about the console outside it. Tests, history and copied migrations are left out. */
+/** What a person reads in the console and about it. Tests, history and copied migrations are left out. */
 const SETTINGS_PATH_SOURCES = [
+  'apps/admin/src',
   'packages/server/supabase/functions', 'packages/server/console-knowledge', 'apps/docs/content',
   'docs/operators', 'docs/REWARDS.md', 'docs/cursor-cloud-agent.md', 'docs/kenji-table-registry.md',
   'docs/quickstart-0-to-first-fix.md', 'docs/SDK_SCREENSHOT_PREVIEW.md', 'docs/migrations', 'README.md', 'AGENTS.md', 'skills',
   ...['agents', 'capacitor', 'cli', 'core', 'cursor-plugin', 'launcher', 'mcp', 'react', 'react-native', 'vscode-extension', 'web'].map((name) => `packages/${name}`),
 ]
 
-test('every "Settings → X" in the server texts and the docs is a tab of the console', () => {
+test('every "Settings → X" in the console, the server texts and the docs is a tab of the console', () => {
   const files = execFileSync('git', ['ls-files', ...SETTINGS_PATH_SOURCES], { cwd: ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
     .split('\n')
     .filter((path) => /\.(?:tsx?|json|mdx?)$/.test(path) && !/\.test\.tsx?$|CHANGELOG\.md$|\/prompt-golden\//.test(path))

@@ -45,6 +45,8 @@ interface Props {
   /** Why this report cannot be dispatched (e.g. a feature request), from
    *  `dispatchBlock()` — the same gate the report page uses. */
   blockReason?: string | null
+  /** The prompt leads on a wide screen (ADR 0163): this one then stands beside it, outlined. */
+  second?: boolean
 }
 
 const POPOVER_PAD = 10
@@ -63,6 +65,7 @@ export function DispatchFixPreflight({
   preflight,
   repoUrl,
   blockReason = null,
+  second = false,
 }: Props) {
   const [open, setOpen] = useState(false)
   const [popoverStyle, setPopoverStyle] = useState<CSSProperties>({})
@@ -150,7 +153,7 @@ export function DispatchFixPreflight({
   }
 
   return (
-    <div className="flex min-w-0 flex-1" data-tour-id="dispatch-fix-button">
+    <div className={`flex min-w-0 ${second ? 'shrink-0' : 'flex-1'}`} data-tour-id="dispatch-fix-button">
       <button
         type="button"
         ref={triggerRef}
@@ -163,10 +166,9 @@ export function DispatchFixPreflight({
           setOpen((v) => !v)
         }}
         disabled={busy}
-        // The page's one black button, its next step (ADR 0147 §7). Nothing starts on this click: the
-        // button that does, in the popover, keeps the red Fix (ADR 0130).
-        data-button-strength="main"
-        className={btnClassName({ variant: 'primary', size: 'md', className: 'w-full max-sm:min-h-11 disabled:cursor-wait' })}
+        // Nothing starts on this click: the button that does is in the popover.
+        data-button-strength={second ? undefined : 'main'}
+        className={btnClassName({ variant: second ? 'ghost' : 'primary', size: 'md', className: 'w-full max-sm:min-h-11 disabled:cursor-wait' })}
       >
         {busy ? 'Starting…' : 'Fix it'}
       </button>

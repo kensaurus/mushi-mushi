@@ -83,6 +83,7 @@ function EventRow({
   lastEndedAt = null,
   latestAt = null,
   parentBody = null,
+  first = false,
 }: {
   e: OpsEvent
   app: OpsApp | undefined
@@ -105,6 +106,8 @@ function EventRow({
   latestAt?: string | null
   /** A reply's thread head body: the same commit subject is not printed twice (text walls round 3). */
   parentBody?: string | null
+  /** The worst open event of the page: its Acknowledge is the filled button. */
+  first?: boolean
 }) {
   const sev = SEVERITY_META[e.severity]
   const slack = slackState(e)
@@ -128,13 +131,13 @@ function EventRow({
       data-testid={`ops-event-${e.id}`}
     >
       {!inGroup && (
-        <span className="flex w-full shrink-0 items-center gap-1.5 text-xs font-semibold text-fg sm:w-36" title={opsAppName(app)}>
+        <span className="flex w-full shrink-0 items-center gap-1.5 text-xs font-semibold text-fg lg:w-36" title={opsAppName(app)}>
           <OpsAppIcon app={app} />
           <span className="truncate">{e.project_id ? opsAppName(app) : 'team'}</span>
         </span>
       )}
-      {/* Phone: the title takes the full row and the chips wrap under it (never one word per line). */}
-      <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
+      {/* Below lg: the title takes the full row and the chips wrap under it (never one word per line). */}
+      <div className="min-w-0 basis-full lg:basis-0 lg:flex-1">
         <p className="text-sm font-semibold text-pretty break-words text-fg" title={severityHeaded && levelFact ? `${levelFact.label}: ${levelFact.value}` : undefined}>
           {/* Under a severity heading the heading's mark is the one mark: no second red/amber emoji (round 3). */}
           {!severityHeaded && <OpsEventMark mark={eventMark(e)} />}
@@ -227,7 +230,7 @@ function EventRow({
               actions={[{ key: 'ack', label: 'Acknowledge', busy: acking, title: 'Mark as seen here and in Slack', onSelect: () => onAck(e.id) }]}
             />
           ) : (
-            <Btn kind="save" size="sm" variant="link" loading={acking} onClick={() => onAck(e.id)} aria-label={`Acknowledge: ${e.title}`} title="Mark as seen here and in Slack">
+            <Btn kind="save" size="sm" variant={first ? 'primary' : 'link'} loading={acking} onClick={() => onAck(e.id)} aria-label={`Acknowledge: ${e.title}`} title="Mark as seen here and in Slack">
               Acknowledge
             </Btn>
           ))
@@ -242,7 +245,7 @@ function amountFact(e: OpsEvent): string | null {
   return `Amount: ${isRefund(e.kind) ? '−' : ''}${formatMoney(Math.abs(e.amount_minor), e.currency)}`
 }
 
-type RowCtx = Omit<FeedProps, 'events' | 'apps'> & { byId: Map<string, OpsApp>; severityHeaded?: boolean }
+type RowCtx = Omit<FeedProps, 'events' | 'apps'> & { byId: Map<string, OpsApp>; severityHeaded?: boolean; firstId?: string }
 
 function ThreadItem({ item, ctx, inGroup = false }: { item: FeedThreadItem; ctx: RowCtx; inGroup?: boolean }) {
   const { event, replies } = item.thread
@@ -251,7 +254,7 @@ function ThreadItem({ item, ctx, inGroup = false }: { item: FeedThreadItem; ctx:
   const ackThis = item.ids.length > 1 ? () => onAckMany(item.ids) : onAck
   return (
     <>
-      <EventRow e={event} app={byId.get(event.project_id ?? '')} now={now} canAck={canAck} acking={acking.has(event.id)} onAck={ackThis} focused={focusId === event.id} copies={item.ids.length} inGroup={inGroup} slackEnabled={slackEnabled} severityHeaded={ctx.severityHeaded} lastEndedAt={item.lastEndedAt} latestAt={item.latestAt} />
+      <EventRow e={event} app={byId.get(event.project_id ?? '')} now={now} canAck={canAck} acking={acking.has(event.id)} onAck={ackThis} focused={focusId === event.id} copies={item.ids.length} inGroup={inGroup} slackEnabled={slackEnabled} severityHeaded={ctx.severityHeaded} lastEndedAt={item.lastEndedAt} latestAt={item.latestAt} first={ctx.firstId === event.id} />
       {replies.length > 0 && (
         <ol className="ml-8 pb-1" aria-label={`Replies to ${event.title}`}>
           {replies.map((r) => (
@@ -334,14 +337,19 @@ export function OpsFeed({ events, apps, pinnedAbove, ...rest }: FeedProps & { pi
   )
 }
 
+/** A heading shows this many open rows; the rest open under them, so the grid of apps stays in reach. */
+const LOOK_ROWS = 5
+
 /**
  * The top of /ops: what still needs someone, worst first. Failures (red) and warnings (amber) are
  * separate groups, each headed by its own count; together they are the page's one
  * "needs a look" number (lib/opsView needsLookView).
  */
 export function OpsNeedsLook({ view, apps, ...rest }: Omit<FeedProps, 'events'> & { view: NeedsLookView }) {
-  const ctx: RowCtx = { ...rest, byId: new Map(apps.map((a) => [a.id, a])), severityHeaded: true }
+  const ctx: RowCtx = { ...rest, byId: new Map(apps.map((a) => [a.id, a])), severityHeaded: true, firstId: (view.failures[0] ?? view.warnings[0])?.thread.event.id }
+  const [all, setAll] = useState(false)
   if (view.count === 0) return null
+  const hidden = Math.max(0, view.failures.length - LOOK_ROWS) + Math.max(0, view.warnings.length - LOOK_ROWS)
   const group = (tone: 'danger' | 'warn', items: FeedThreadItem[], noun: [string, string]) => {
     if (items.length === 0) return null
     // A follow-up in the same thread (a second failed build) is its own row: the heading counts it.
@@ -353,7 +361,7 @@ export function OpsNeedsLook({ view, apps, ...rest }: Omit<FeedProps, 'events'> 
           <span className="tabular-nums" data-testid={`ops-needs-look-${tone}-count`}>{n}</span> {noun[n === 1 ? 0 : 1]}
         </h3>
         <ol className="divide-y divide-rule-subtle">
-          {items.map((item) => (
+          {(all ? items : items.filter((item, i) => i < LOOK_ROWS || item.ids.includes(ctx.focusId ?? ''))).map((item) => (
             <li key={item.thread.event.id} className="ci-rise">
               <ThreadItem item={item} ctx={ctx} />
             </li>
@@ -366,6 +374,11 @@ export function OpsNeedsLook({ view, apps, ...rest }: Omit<FeedProps, 'events'> 
     <section aria-label={`Needs a look: ${view.count}`} id="ops-needs-look" data-testid="ops-needs-look" className="space-y-3">
       {group('danger', view.failures, ['failure', 'failures'])}
       {group('warn', view.warnings, ['warning', 'warnings'])}
+      {hidden > 0 && (
+        <Btn kind="open" glyph="down" size="sm" variant="ghost" aria-expanded={all} onClick={() => setAll((v) => !v)}>
+          {all ? 'Show fewer' : `Show ${hidden} more`}
+        </Btn>
+      )}
     </section>
   )
 }

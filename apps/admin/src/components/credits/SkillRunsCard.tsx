@@ -206,7 +206,7 @@ export function SkillRunsCard({ projects }: Props) {
                   <>
                     {' '}
                     ·{' '}
-                    <Link className="text-brand underline underline-offset-2" to={`/reports/${r.current_report_id}`}>
+                    <Link className="text-link underline underline-offset-2" to={`/reports/${r.current_report_id}`}>
                       current round
                     </Link>
                   </>

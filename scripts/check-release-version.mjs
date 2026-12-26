@@ -39,7 +39,7 @@ import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { holdsPins, stalePins } from './lib/own-package-pins.mjs'
+import { holdsPins, stalePins, uxWithoutCli } from './lib/own-package-pins.mjs'
 import { publishablePackages } from './npm-soak.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -122,11 +122,24 @@ function git(args) {
 }
 
 // ── 1. Is there anything to version? ────────────────────────────────────────
+/** Pins in shipped text that do not take `versions` (lib/own-package-pins.mjs). */
+function staleNow(versions) {
+  const files = git(['ls-files', 'packages']).split('\n').filter((f) => holdsPins(f) && existsSync(path.join(ROOT, f)))
+  return stalePins(files.map((file) => ({ file, text: readFileSync(path.join(ROOT, file), 'utf8') })), versions)
+}
+const versionsNow = () => Object.fromEntries(publishablePackages(ROOT).map((p) => [p.name, p.version]))
+
 const changesets = readdirSync(path.join(ROOT, '.changeset'))
   .filter((f) => f.endsWith('.md') && f.toLowerCase() !== 'readme.md')
 
 if (changesets.length === 0) {
-  console.log('✓  check-release-version: no pending changesets — nothing to version.')
+  // The version PR, or right after it: these versions are the ones npm gets.
+  const stale = staleNow(versionsNow())
+  if (stale.length > 0) {
+    console.error(`✗  a version of ours written as text does not fit:\n   ${stale.join('\n   ')}`)
+    process.exit(1)
+  }
+  console.log('✓  check-release-version: no pending changesets, and our own version pins fit.')
   process.exit(0)
 }
 
@@ -156,6 +169,7 @@ console.log(`   Running \`changeset version\` against ${changesets.length} pendi
 // never wait for an answer. On CI, GIT_TRACE records every git command
 // changesets runs (it deepens a shallow clone to find the commit that added a
 // changeset); the tail is printed when the step fails.
+const versionsBefore = versionsNow()
 const run = await runVersion()
 if (run.error) console.error(`✗  \`changeset version\` did not finish: ${run.error.message}`)
 if (run.error || run.status !== 0) printGitTrace()
@@ -168,10 +182,10 @@ if (!run.error && run.status === 0) {
     for (const step of ['sync-mcp-pin.mjs', 'sync-ux-pin.mjs']) {
       execFileSync(process.execPath, [path.join(__dirname, step)], { cwd: ROOT, encoding: 'utf8', stdio: 'pipe', timeout: GIT_TIMEOUT_MS })
     }
-    const files = git(['ls-files', 'packages']).split('\n').filter((f) => holdsPins(f) && existsSync(path.join(ROOT, f)))
-    const versions = Object.fromEntries(publishablePackages(ROOT).map((p) => [p.name, p.version]))
-    const stale = stalePins(files.map((file) => ({ file, text: readFileSync(path.join(ROOT, file), 'utf8') })), versions)
+    const versions = versionsNow()
+    const stale = staleNow(versions)
     if (stale.length > 0) pinError = stale.join('\n   ')
+    else if (uxWithoutCli(versionsBefore, versions)) pinError = '@mushi-mushi/ux gets a new version and @mushi-mushi/cli does not. The CLI runs one exact ux: name @mushi-mushi/cli in the changeset too.'
   } catch (err) {
     pinError = `${err.message}${err.stderr ?? ''}`
   }

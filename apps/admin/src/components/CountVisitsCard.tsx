@@ -17,7 +17,7 @@ import { Btn, Callout, Toggle } from './ui'
 export function CountVisitsCard({ projectId }: { projectId: string }) {
   const toast = useToast()
   const path = countVisitsPath(projectId)
-  const { data, loading, error, reload } = usePageData<CountVisitsState>(path)
+  const { data, loading, error, errorMessage, reload } = usePageData<CountVisitsState>(path)
   const [saving, setSaving] = useState(false)
 
   async function save(visits: boolean) {
@@ -54,7 +54,7 @@ export function CountVisitsCard({ projectId }: { projectId: string }) {
       {loading && !data && <p className="text-xs text-fg-muted">Loading…</p>}
       {error && !data && (
         <Callout tone="warn" label="Could not read this setting" action={<Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reload}>Retry</Btn>}>
-          {error}
+          {errorMessage ?? error}
         </Callout>
       )}
     </div>

@@ -19,8 +19,9 @@
  *          0050) only models and a count, a first-time user test (ADR 0053
  *          amendment) a start page, a goal in plain words and, for Mushi's
  *          own operator, test accounts; a Screens capture (ADR 0079) an app id,
- *          a build address and routes (worker/capture-protocol.ts). Anything
- *          else is refused.
+ *          a build address and routes (worker/capture-protocol.ts); an upkeep
+ *          job (ADR 0161) a commit and one entry of the app's own list.
+ *          Anything else is refused.
  */
 
 import { existsSync, readFileSync } from 'node:fs'
@@ -30,6 +31,8 @@ import { MushiCliError } from '../errors.js'
 import { LOCAL_AGENTS, type LocalAgent } from '../commands/work-agents.js'
 import { parseCaptureTarget, validateCaptureConfig, type CaptureConfig, type BranchCaptureTarget, type CaptureTarget, type WebCaptureTarget } from './capture-protocol.js'
 import { parseAllowHosts, parsePassEnv, parseSandboxSetting, type SandboxSetting } from './sandbox.js'
+import { parseJob } from '../upkeep/job.js'
+import type { UpkeepTarget } from './upkeep.js'
 import { parseCursorAccounts, type CursorAccountConfig, type RoutingPolicy } from './cursor-accounts.js'
 
 /** fix and followups (ADR 0048); conflicts (ADR 0049), audit (ADR 0050) and skill (ADR 0042 amendment). */
@@ -275,6 +278,7 @@ type ParsedClaim = { agent: LocalAgent | null } & (
   | { kind: 'audit'; id: string; model: string | null; audit: { reviewModel: string | null; findingsLeft: number; recheck: boolean; propose: boolean } }
   | { kind: 'fresh_eyes'; id: string; model: string | null; freshEyes: FreshEyesTarget }
   | { kind: 'capture'; id: string; model: string | null; capture: CaptureTarget | WebCaptureTarget | BranchCaptureTarget }
+  | { kind: 'upkeep'; id: string; model: string | null; upkeep: UpkeepTarget }
 )
 
 const RUN_ID_RE = /^[0-9]{8}-[0-9]{6}-[a-z0-9]{4}$/
@@ -314,6 +318,21 @@ function parseFreshEyesTarget(raw: unknown): Parsed<FreshEyesTarget> {
   const persona = parsePersonaTarget(t.persona)
   if (!persona.ok) return persona
   return { ok: true, value: { runId: t.runId, url: url.toString(), goal, sessions: t.sessions, successText, dryRun: t.dryRun, accounts, ...(persona.value ? { persona: persona.value } : {}) } }
+}
+
+/** An upkeep job (ADR 0161). Its branch and the agent's text are made here from the job, never taken from the server. */
+function parseUpkeepTarget(raw: unknown): Parsed<UpkeepTarget> {
+  const t = (raw ?? {}) as Record<string, unknown>
+  if (typeof t.id !== 'string' || !UUID_RE.test(t.id) || typeof t.holdId !== 'string' || !UUID_RE.test(t.holdId)) return { ok: false, message: 'the upkeep claim has no job or no hold' }
+  if (typeof t.number !== 'number' || !Number.isInteger(t.number) || t.number < 1) return { ok: false, message: 'the upkeep claim\'s job number is not a number' }
+  if (typeof t.heldUntil !== 'string' || !Number.isFinite(Date.parse(t.heldUntil))) return { ok: false, message: 'the upkeep claim does not say until when the job is held' }
+  const commit = t.commit ?? undefined
+  if (commit !== undefined && (typeof commit !== 'string' || !/^[0-9a-f]{40}$/.test(commit))) return { ok: false, message: 'the upkeep claim\'s commit is not a full commit' }
+  try {
+    return { ok: true, value: { ...(commit ? { commit } : {}), jobId: t.id, number: t.number, holdId: t.holdId, heldUntil: t.heldUntil, job: parseJob(JSON.stringify(t.job ?? null)) } }
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) }
+  }
 }
 
 /**
@@ -373,6 +392,11 @@ export function parseClaim(raw: unknown): Parsed<ParsedClaim> {
     const t = parseCaptureTarget(c.capture)
     if (!t.ok) return t
     return { ok: true, value: { agent, kind: 'capture', id: c.id, model, capture: t.value } }
+  }
+  if (kind === 'upkeep') {
+    const t = parseUpkeepTarget(c.upkeep)
+    if (!t.ok) return t
+    return { ok: true, value: { agent, kind: 'upkeep', id: c.id, model, upkeep: t.value } }
   }
   return { ok: false, message: `unknown claim kind "${String(kind).slice(0, 20)}"` }
 }

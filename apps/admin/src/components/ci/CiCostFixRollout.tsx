@@ -35,6 +35,7 @@ import { IconExternalLink } from '../icons'
 import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
 import { HelpNote } from '../ui/HelpNote'
 import { clearVisibleTimeout, visibleTimeout } from '../../lib/visibleTimeout'
+import { ConnectGithubAgain, GITHUB_ACCESS_ENDED } from '../ConnectGithubAgain'
 
 /** How often a bundle in flight is read again, and for how long. */
 const BUNDLE_POLL_MS = LIVE_RUN_POLL_MS
@@ -326,6 +327,7 @@ function RolloutResults({ results }: { results: CiBundleResult[] }) {
             </div>
             <p role="status" className={`text-xs wrap-break-word ${failed ? 'text-danger' : 'text-fg-secondary'}`}>
               {bundleResultText(r, bundle)}
+              <ConnectGithubAgain code={bundle?.items.find((i) => i.errorCode === GITHUB_ACCESS_ENDED)?.errorCode} projectId={r.projectId} />
             </p>
             {bundle && !isBundleInFlight(bundle) && (
               <ul className="mt-1 flex flex-col gap-0.5 pl-3 text-xs text-fg-secondary">

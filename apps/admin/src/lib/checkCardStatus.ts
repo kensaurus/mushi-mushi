@@ -18,6 +18,7 @@
  * card Failed. Judge freshness uses the server's staleHours when it sent one.
  */
 
+import { pluralizeWithCount } from './format'
 import { relativeTime } from './setupGuideSteps'
 
 export type CheckCardState = 'not_set_up' | 'not_checked' | 'unavailable' | 'watching' | 'pass' | 'findings' | 'failed'
@@ -32,6 +33,8 @@ export interface CheckCardView {
   lastRunAt?: string | null
   /** How many findings the state counts (findings only). */
   count?: number
+  /** Failed or with findings: what is wrong, from the numbers already read ("2 of 14 tests failed too often in the last 24 hours"). */
+  wrong?: string
 }
 
 /** One recipe / design / CI element, already reduced to the fields the card needs. */
@@ -40,6 +43,9 @@ export interface ObservedElement {
   lastCheckedAt: string | null
   findingsCount: number
   setupTo: string
+  /** Its name and the server's one line on why it is in this state. */
+  label?: string
+  reason?: string
 }
 
 export interface CheckCardsInput {
@@ -227,6 +233,17 @@ function failed(iso: string | null | undefined, now: number): CheckCardView {
   return withTime(FAILED, iso, now)
 }
 
+/** The same view with what is wrong; an empty text leaves it out. */
+function because(view: CheckCardView, wrong: string | null | undefined): CheckCardView {
+  const text = wrong?.trim().replace(/\.$/, '')
+  return text ? { ...view, wrong: text } : view
+}
+
+/** "3 errors and 1 warning": the parts that are not zero. */
+function parts(...counts: ReadonlyArray<readonly [number, string, string?]>): string {
+  return counts.filter(([n]) => n > 0).map(([n, one, many]) => pluralizeWithCount(n, one, many)).join(' and ')
+}
+
 function ageMs(iso: string | null | undefined, now: number): number | null {
   if (!iso) return null
   const t = Date.parse(iso)
@@ -239,7 +256,8 @@ function fromQa(qa: CheckCardsInput['qa'], now: number): CheckCardView {
   const failing = qa.failingStories ?? 0
   if (qa.topPriority === 'no_stories' || stories === 0) return notSetUp('/qa-coverage')
   if (qa.topPriority === 'disabled_all') return notSetUp('/qa-coverage')
-  if (failing > 0) return findings(failing, qa.lastRunAt, now)
+  // The server counts a test whose finished runs of the last 24 hours passed less than 80% of the time.
+  if (failing > 0) return because(findings(failing, qa.lastRunAt, now), `${failing} of ${pluralizeWithCount(stories, 'test')} failed too often in the last 24 hours`)
   // A run in progress does not undo the last finished one. The card read "Not run
   // yet" while /qa-coverage showed 7 of 7 passing 3 h earlier (audit 2026-11-21).
   if ((qa.topPriority === 'healthy' || qa.topPriority === 'pending') && qa.lastRunAt) return pass(qa.lastRunAt, now)
@@ -266,7 +284,8 @@ function fromHealth(health: CheckCardsInput['health'], now: number): CheckCardVi
   // Pass), but "Not run yet" claimed nothing had run (console audit 2026-11-21). Say what happened.
   if (priority === 'cron_error') return PLATFORM_JOB_ERROR
   if (priority === 'cron_stale' || priority === 'cron_warn') return PLATFORM_JOB_LATE
-  if (priority === 'llm_errors' || priority === 'llm_fallbacks') return findings(1, at, now)
+  if (priority === 'llm_errors') return because(findings(1, at, now), 'AI calls failed in the last 24 hours')
+  if (priority === 'llm_fallbacks') return because(findings(1, at, now), 'AI calls went to the backup model in the last 24 hours')
   if (priority === 'healthy' && at) return pass(at, now)
   return NOT_CHECKED
 }
@@ -275,9 +294,11 @@ function fromAudit(audit: CheckCardsInput['audit'], now: number): CheckCardView 
   if (!audit) return UNAVAILABLE
   if (audit.topPriority === 'unknown') return UNAVAILABLE
   if (audit.topPriority === 'no_project') return NOT_CHECKED
-  if ((audit.failedGateCount ?? 0) > 0) return failed(audit.lastRunAt, now)
+  const said = parts([audit.errorCount ?? 0, 'error'], [audit.warnCount ?? 0, 'warning'])
+  const gates = audit.failedGateCount ?? 0
+  if (gates > 0) return because(failed(audit.lastRunAt, now), `${pluralizeWithCount(gates, 'part')} of the audit failed${said ? `, with ${said}` : ''}`)
   const auditFindings = (audit.errorCount ?? 0) + (audit.warnCount ?? 0)
-  if (auditFindings > 0) return findings(auditFindings, audit.lastRunAt, now)
+  if (auditFindings > 0) return because(findings(auditFindings, audit.lastRunAt, now), `The last run left ${said}`)
   if (audit.topPriority === 'healthy' && audit.lastRunAt) return pass(audit.lastRunAt, now)
   return withTime(NOT_CHECKED, audit.lastRunAt, now)
 }
@@ -286,7 +307,12 @@ function fromInventory(inv: CheckCardsInput['inventory'], now: number): CheckCar
   if (!inv) return UNAVAILABLE
   if (inv.hasInventory === false) return notSetUp('/inventory')
   const n = (inv.regressed ?? 0) + (inv.openFindings ?? 0)
-  if (n > 0) return findings(n, inv.lastGateRunAt, now)
+  if (n > 0) {
+    const stopped = inv.regressed ? `${pluralizeWithCount(inv.regressed, 'action')} stopped working` : null
+    const open = inv.openFindings ? `the code checks left ${pluralizeWithCount(inv.openFindings, 'finding')}` : null
+    const said = [stopped, open].filter(Boolean).join(', and ')
+    return because(findings(n, inv.lastGateRunAt, now), said.charAt(0).toUpperCase() + said.slice(1))
+  }
   if (inv.topPriority === 'clear' && inv.lastGateRunAt) return pass(inv.lastGateRunAt, now)
   return withTime(NOT_CHECKED, inv.lastGateRunAt, now)
 }
@@ -299,9 +325,10 @@ function fromContent(content: CheckCardsInput['content']): CheckCardView {
   if (!content) return UNAVAILABLE
   // Open issues and a failed regen are real. This card has no check-run
   // time, so it never says Pass or Last run.
-  if ((content.failedRegenCount ?? 0) > 0) return FAILED
+  const rewrites = content.failedRegenCount ?? 0
+  if (rewrites > 0) return because(FAILED, `${pluralizeWithCount(rewrites, 'rewrite')} failed`)
   const open = content.needsAttentionCount ?? content.openCount ?? 0
-  if (open > 0) return findings(open, null, 0)
+  if (open > 0) return because(findings(open, null, 0), `${pluralizeWithCount(open, 'piece')} of content ${open === 1 ? 'needs' : 'need'} a look`)
   return watching('No issues', 'Waits for what your app sends')
 }
 
@@ -309,7 +336,7 @@ function fromLessons(lessons: CheckCardsInput['lessons']): CheckCardView {
   if (!lessons) return UNAVAILABLE
   if (lessons.topPriority === 'no_data') return notSetUp('/lessons')
   const n = (lessons.criticalLessons ?? 0) + (lessons.readyToPromote ?? 0)
-  if (n > 0) return findings(n, null, 0)
+  if (n > 0) return because(findings(n, null, 0), parts([lessons.criticalLessons ?? 0, 'critical rule to read', 'critical rules to read'], [lessons.readyToPromote ?? 0, 'recurring bug ready to become a rule', 'recurring bugs ready to become rules']))
   // Reinforcing a lesson is not a check run, so a quiet catalog is not a pass.
   return watching('Learning', 'Applied to every new diagnosis')
 }
@@ -319,7 +346,7 @@ function fromPrompts(prompts: CheckCardsInput['prompts']): CheckCardView {
   if (prompts.topPriority === 'no_project') return NOT_CHECKED
   if (prompts.topPriority === 'no_dataset') return notSetUp('/prompt-lab?tab=dataset')
   const n = (prompts.untestedAbCount ?? 0) + (prompts.promoteReadyCount ?? 0)
-  if (n > 0) return findings(n, null, 0)
+  if (n > 0) return because(findings(n, null, 0), parts([prompts.untestedAbCount ?? 0, 'prompt version not graded yet', 'prompt versions not graded yet'], [prompts.promoteReadyCount ?? 0, 'version that beats the one in use, to check and approve', 'versions that beat the one in use, to check and approve']))
   // Prompt lab stats have no run timestamp, so a quiet lab is not a pass.
   return NOT_CHECKED
 }
@@ -338,7 +365,10 @@ function fromFirstUserTest(test: NonNullable<CheckCardsInput['firstUserTest']>, 
   }
   // Getting stuck is itself what the test looks for, even with nothing else filed.
   const n = (last.findings?.length ?? 0) || (last.stalled_at ? 1 : 0)
-  return n > 0 ? findings(n, at, now) : pass(at, now)
+  if (n === 0) return pass(at, now)
+  const seen = (last.findings ?? []) as ReadonlyArray<{ severity?: string; summary?: string } | null>
+  const top = ['high', 'medium', 'low'].flatMap((s) => seen.filter((f) => f?.severity === s))[0] ?? seen[0]
+  return because(findings(n, at, now), top?.summary ?? (last.stalled_at ? 'The test person got stuck' : null))
 }
 
 function judgeAgeHours(judge: NonNullable<CheckCardsInput['judge']>, now: number): number | null {
@@ -353,8 +383,9 @@ function fromJudge(judge: CheckCardsInput['judge'], now: number): CheckCardView 
   if (judge.topPriority === 'no_project') return NOT_CHECKED
   if (judge.topPriority === 'no_evals' || evals === 0) return notSetUp('/judge')
   const disagreements = judge.disagreementCount ?? 0
-  if (disagreements > 0) return findings(disagreements, judge.lastEvalAt, now)
-  if (judge.topPriority === 'low_score' || judge.topPriority === 'drifting') return failed(judge.lastEvalAt, now)
+  if (disagreements > 0) return because(findings(disagreements, judge.lastEvalAt, now), `The grader disagrees with the first reading of ${pluralizeWithCount(disagreements, 'bug')}`)
+  if (judge.topPriority === 'low_score') return because(failed(judge.lastEvalAt, now), 'The grades are below 60%')
+  if (judge.topPriority === 'drifting') return because(failed(judge.lastEvalAt, now), 'The grades are lower than last week')
   const hours = judgeAgeHours(judge, now)
   if (judge.lastEvalAt && hours != null && hours <= FRESH_HOURS && judge.topPriority === 'healthy') {
     return pass(judge.lastEvalAt, now)
@@ -393,10 +424,14 @@ function statusFromElements(elements: ObservedElement[], fallbackSetup: string, 
     if (rank > worstRank) worst = el
   }
   const at = newest(elements.filter((el) => (RANK[el.state] ?? 0) === (RANK[worst.state] ?? 0))) ?? newest(elements)
-  if (worst.state === 'error') return failed(at, now)
+  // Several parts: the worst one by name, and how many more. The Design system row is one part: only its reason.
+  const bad = elements.filter((el) => el.state === worst.state).sort((a, b) => b.findingsCount - a.findingsCount)
+  const why = bad[0]?.reason && (elements.length > 1 && bad[0].label ? `${bad[0].label}: ${bad[0].reason}` : bad[0].reason)
+  const wrong = why && bad.length > 1 ? `${why.replace(/\.$/, '')}, and ${pluralizeWithCount(bad.length - 1, 'more part')}` : why
+  if (worst.state === 'error') return because(failed(at, now), wrong)
   if (worst.state === 'drift') {
     // The same sum App blueprint names beside its setup items (blueprintFindings above).
-    return findings(blueprintFindings(elements), at, now)
+    return because(findings(blueprintFindings(elements), at, now), wrong)
   }
   if (worst.state === 'not_connected') return notSetUp(worst.setupTo || fallbackSetup)
   if (worst.state === 'ok') {
@@ -413,8 +448,10 @@ function fromProviders(p: NonNullable<CheckCardsInput['providers']>, now: number
   if (p.phase === 'loading') return null
   if (p.phase === 'error') return UNAVAILABLE
   if (p.phase === 'not_set_up') return notSetUp('/providers')
-  if (p.down > 0) return failed(p.generatedAt, now)
-  if (p.warn + p.critIncidents > 0) return findings(p.warn + p.critIncidents, p.generatedAt, now)
+  if (p.down > 0) return because(failed(p.generatedAt, now), `${pluralizeWithCount(p.down, 'provider')} down`)
+  if (p.warn + p.critIncidents > 0) {
+    return because(findings(p.warn + p.critIncidents, p.generatedAt, now), parts([p.warn, 'provider with a warning', 'providers with a warning'], [p.critIncidents, 'critical incident']))
+  }
   return p.generatedAt ? pass(p.generatedAt, now) : NOT_CHECKED
 }
 

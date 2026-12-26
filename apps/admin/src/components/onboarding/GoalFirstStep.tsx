@@ -6,6 +6,7 @@
  *          other goal keeps the first diagnosis.
  */
 
+import { SetupCount, type SetupProgress } from './SetupCount'
 import { Btn, Card } from '../ui'
 import { docsUrl } from '../../lib/docsUrl'
 import { HelpNote } from '../ui/HelpNote'
@@ -14,15 +15,13 @@ import type { GoalId } from '../../lib/startingPoint'
 interface Props {
   goal: Extract<GoalId, 'pr_check' | 'self_host'>
   projectName: string
-  setupProgress: { done: number; total: number }
+  setupProgress: SetupProgress
 }
 
 export function GoalFirstStep({ goal, projectName, setupProgress }: Props) {
   return (
     <Card className="space-y-3 p-4" data-testid={`onboarding-goal-step-${goal}`}>
-      <p className="text-3xs font-semibold text-fg-secondary">
-        Step {Math.min(setupProgress.done + 1, setupProgress.total)} of {setupProgress.total}
-      </p>
+      <SetupCount progress={setupProgress} />
       {goal === 'pr_check' ? (
         <>
           <HelpNote lead={<h2 className="text-base font-semibold text-fg">Connect GitHub with the Mushi Mushi app</h2>}>

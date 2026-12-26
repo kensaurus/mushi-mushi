@@ -29,6 +29,7 @@ import { PAYOUT_SETUP_PATHS } from './lib/payoutSetupReturn'
 import { mcpManualRedirectTarget } from './lib/mcpManualRedirect'
 import { OfflineBanner } from './components/OfflineBanner'
 import { NewVersionBanner } from './components/NewVersionBanner'
+import { useIconNumber } from './lib/useIconNumber'
 import { useSessionWatcher } from './lib/sessionWatcher'
 import { initMushiSelf } from './lib/mushi-self'
 import { recordRouteView } from './lib/routeViews'
@@ -296,6 +297,7 @@ function TesterRoute({ children }: { children: ReactNode }) {
 
 function ResilienceLayer() {
   useSessionWatcher()
+  useIconNumber()
   return (
     <>
       <OfflineBanner />

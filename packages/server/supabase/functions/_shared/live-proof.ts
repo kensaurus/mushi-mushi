@@ -33,7 +33,7 @@ const ACCEPTANCE_STORIES_MAX = 20
 /** Their runs since the fix went live, newest first, so the cap never drops the newest failure. */
 const ACCEPTANCE_RUNS_MAX = 100
 /** Linked Sentry issues the page reads per report. */
-const SENTRY_LINKS_MAX = 10
+export const SENTRY_LINKS_MAX = 10
 
 /** Fixes that went live this long ago or less are swept. */
 const CONFIRM_LOOKBACK_DAYS = 30

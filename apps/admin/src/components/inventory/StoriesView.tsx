@@ -1,7 +1,8 @@
 /**
  * FILE: apps/admin/src/components/inventory/StoriesView.tsx
- * PURPOSE: The user stories beside the one being read, the worst first: who it is for, what they want, and
- *          its actions. The first broken action stands open. `?story=` opens one.
+ * PURPOSE: The user stories beside the one being read, the worst first, each with one mark per
+ *          action. The story says who it is for, what they want, and its actions; the first broken action
+ *          stands open. `?story=` opens one.
  */
 
 import { useState, type ReactNode } from 'react'
@@ -10,20 +11,21 @@ import { PANE_FROM_REM } from '../../lib/pageLayout'
 import { usePaneList, withParam } from '../../lib/usePaneList'
 import { useWideBody } from '../../lib/useWideBody'
 import { IconChevronDown } from '../icons'
+import { StateMarks } from '../signal/StateMarks'
 import { StatusMark, StatusPill } from '../signal/StatusMark'
 import { PaneBody } from '../split/PaneBody'
 import { PaneItem } from '../split/PaneItem'
 import { Badge, Btn, PageEmpty, SegmentedControl } from '../ui'
 import { ActionDetail } from './ActionDetail'
 import type { MapFinding } from './inventoryView'
-import { provenCount, statusWord, storiesFor, storyStanding, STORY_FILTERS, type Story, type StoryFilter } from './mapActions'
+import { isBroken, statusWord, storiesFor, storyStanding, STORY_FILTERS, type Story, type StoryFilter } from './mapActions'
 
 const NONE: readonly MapFinding[] = []
 
 interface Props {
   projectId: string
-  /** The page's sentence and its two buttons, over the list. */
-  head: ReactNode
+  /** The page's sentence and its buttons, over the list. `first` is the page's first action while the list has it; with `quiet` the open story has it. */
+  head: (lead: { first: ReactNode; quiet: boolean }) => ReactNode
   /** Loading, or an error: takes the whole space. */
   instead: ReactNode
   stories: readonly Story[]
@@ -45,6 +47,15 @@ export function StoriesView({ projectId, head, instead, stories, findingsOf, loc
     setParams((now) => withParam(now, 'story', id), { replace: wide !== false || id === null || picked !== null, preventScrollReset: true })
   const inHand = usePaneList<Story>({ rows, idOf: (s) => s.id, picked, scopeKey: `${projectId}:${filter}`, onPick: show, wide, noun: 'story' })
 
+  // The one filled button: open the worst story, and once it is open, check it again.
+  const worst = stories[0] && isBroken(stories[0]) ? stories[0] : null
+  const worstOpen = worst !== null && wide !== false && inHand.rowId === worst.id
+  const openWorst = worst && !worstOpen ? (
+    <Btn kind="open" size="sm" variant="primary" onClick={() => { setFilter('all'); show(worst.id) }}>
+      Open the worst story
+    </Btn>
+  ) : null
+
   return (
     <PaneBody
       bodyRef={bodyRef}
@@ -58,7 +69,7 @@ export function StoriesView({ projectId, head, instead, stories, findingsOf, loc
       listTestId="inventory-stories"
       head={
         <>
-          {head}
+          {head({ first: openWorst, quiet: worst !== null })}
           <div className="layout-nested flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule-subtle bg-surface-raised px-4 py-1.5 text-sm text-fg-secondary">
             <SegmentedControl<StoryFilter> size="sm" ariaLabel="Filter stories by status" value={filter} onChange={(f) => { setFilter(f); if (picked) show(null) }} options={STORY_FILTERS} />
             {filter === 'all' ? null : <span className="tabular-nums">{rows.length} of {stories.length} {stories.length === 1 ? 'story' : 'stories'}</span>}
@@ -70,7 +81,6 @@ export function StoriesView({ projectId, head, instead, stories, findingsOf, loc
         <ul aria-label="User stories">
           {rows.map((s) => {
             const standing = storyStanding(s)
-            const proven = provenCount(s.actions)
             return (
               <PaneItem
                 key={s.id}
@@ -82,7 +92,15 @@ export function StoriesView({ projectId, head, instead, stories, findingsOf, loc
                 data-testid="inventory-story-row"
               >
                 <StatusPill status={standing.mark} label={standing.label} />
-                {s.actions.length > 0 && proven < s.actions.length ? <span className="tabular-nums">{proven} of {s.actions.length} proven by a test</span> : null}
+                <StateMarks
+                  label={`Actions of ${s.title}`}
+                  counts={false}
+                  className="-my-0.5"
+                  marks={s.actions.map((a) => {
+                    const { mark, word } = statusWord(a.status)
+                    return { id: a.id, label: a.title, status: mark, word }
+                  })}
+                />
               </PaneItem>
             )
           })}
@@ -90,13 +108,13 @@ export function StoriesView({ projectId, head, instead, stories, findingsOf, loc
       )}
       label="The selected user story"
       itemId={inHand.rowId}
-      pane={inHand.row ? <StoryPane key={inHand.row.id} story={inHand.row} projectId={projectId} findingsOf={findingsOf} locked={locked} onCheck={onCheck} onCrawl={onCrawl} /> : null}
+      pane={inHand.row ? <StoryPane key={inHand.row.id} story={inHand.row} worst={inHand.row === worst} projectId={projectId} findingsOf={findingsOf} locked={locked} onCheck={onCheck} onCrawl={onCrawl} /> : null}
       back={picked && !inHand.missing ? { label: 'Back to stories', noun: 'story', onBack: () => show(null), onPrevious: inHand.onPrevious, onNext: inHand.onNext } : null}
     />
   )
 }
 
-function StoryPane({ story, projectId, findingsOf, locked, onCheck, onCrawl }: { story: Story } & Pick<Props, 'projectId' | 'findingsOf' | 'locked' | 'onCheck' | 'onCrawl'>) {
+function StoryPane({ story, worst, projectId, findingsOf, locked, onCheck, onCrawl }: { story: Story; /** The page's worst: its check is the page's first action. */ worst: boolean } & Pick<Props, 'projectId' | 'findingsOf' | 'locked' | 'onCheck' | 'onCrawl'>) {
   const standing = storyStanding(story)
   const first = story.actions[0]
   // Nobody chose yet: the worst one, when it is broken.
@@ -114,14 +132,14 @@ function StoryPane({ story, projectId, findingsOf, locked, onCheck, onCrawl }: {
         {story.description ? <p className="max-w-reading text-fg-secondary wrap-break-word">{story.description}</p> : null}
         {story.tags.length > 0 ? <p className="flex flex-wrap gap-1">{story.tags.map((t) => <Badge key={t}>#{t}</Badge>)}</p> : null}
       </header>
-      <div className="flex flex-wrap items-center gap-2">
-        <Btn kind="run" size="sm" variant="ghost" disabled={locked !== null} title={locked ?? 'Runs the code checks on this story’s actions only'} onClick={() => onCheck(story.id)}>
+      {locked ? null : <div className="flex flex-wrap items-center gap-2">
+        <Btn kind="run" size="sm" variant={worst ? 'primary' : 'ghost'} title="Runs the code checks on this story’s actions only" onClick={() => onCheck(story.id)}>
           Check this story
         </Btn>
-        <Btn kind="run" size="sm" variant="ghost" disabled={locked !== null} title={locked ?? 'Opens only the pages that belong to this story'} onClick={() => onCrawl(story.id)}>
+        <Btn kind="run" size="sm" variant="ghost" title="Opens only the pages that belong to this story" onClick={() => onCrawl(story.id)}>
           Crawl its pages
         </Btn>
-      </div>
+      </div>}
       <section aria-label="Actions" className="flex min-w-0 flex-col">
         <h4 className="border-b border-rule-subtle pb-1.5 font-semibold text-fg">
           Actions <span className="font-normal tabular-nums text-fg-muted">{story.actions.length}</span>

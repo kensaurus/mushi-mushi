@@ -7,7 +7,7 @@
 
 import { useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { readGroups, type GroupsAnswer } from '../lib/bugGroups'
+import { ONLY_A_PART, readGroups, type GroupsAnswer } from '../lib/bugGroups'
 import { usePageCopy } from '../lib/copy'
 import { usePublishPageContext } from '../lib/pageContext'
 import { isMapView, PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
@@ -23,6 +23,7 @@ import { EMPTY_GRAPH_STATS, type GraphStats } from '../components/graph/GraphSta
 import { OntologyPanel } from '../components/graph/OntologyPanel'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { DisclosurePanel, FreshnessPill, SegmentedControl } from '../components/ui'
@@ -80,6 +81,8 @@ export function GraphPage() {
     return (
       <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-graph">
         {header}
+        <ReadOnlyLine />
+        {groupsQuery.data?.truncated ? <p className="text-sm text-fg-secondary" data-testid="groups-only-a-part">{ONLY_A_PART}</p> : null}
         {groupsQuery.error && !groupsQuery.data ? (
           <PageLoadError error={groupsQuery.error} onRetry={groupsQuery.reload} resource="the map" />
         ) : !groupsQuery.data ? (

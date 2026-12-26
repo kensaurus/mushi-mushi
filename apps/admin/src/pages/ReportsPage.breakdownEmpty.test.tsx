@@ -128,9 +128,9 @@ async function render(url: string) {
 describe('ReportsPage breakdown filter with no matches', () => {
   it('says why older bugs have no breakdown and clears only that filter', async () => {
     await render(`/reports?project=${PINNED}&breakdown=T`)
-    expect(host.textContent).toContain('No bugs here broke as "Time".')
+    expect(host.textContent).toContain('No bugs here broke as "Time"')
     expect(host.textContent).toContain('How a bug broke is recorded from 8 Dec 2026')
-    expect(host.textContent).not.toContain('No reports match the selected filters.')
+    expect(host.textContent).not.toContain('No bug matches')
     const clear = host.querySelector<HTMLButtonElement>('[data-testid="reports-empty-clear-breakdown"]')!
     expect(clear.textContent).toContain('Clear this filter')
     calls.list = []

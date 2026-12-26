@@ -4,6 +4,8 @@
  * role, so a split frontend/backend project reads as one app.
  */
 
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { Btn, Badge } from '../ui'
 import { StatusPill } from '../signal/StatusMark'
 import type { PreflightState } from '../../lib/useDispatchPreflight'
@@ -50,6 +52,8 @@ export function GithubConnectionCard({
   preflight,
   fallbackRepoUrl,
 }: GithubConnectionCardProps) {
+  const { projectRole, canEditProject } = useEntitlements()
+  const canManage = mayManageActiveOrg(projectRole)
   const { githubCheck, linked, repoUrl, hasGithub, loading } = useGithubConnection(projectId, preflight, fallbackRepoUrl)
 
   // Not connected (or back from GitHub): the connect flow itself, not a link
@@ -64,6 +68,7 @@ export function GithubConnectionCard({
         currentRepoUrl={repoUrl}
         access={githubAccessFromPreflight(preflight)}
         onConnected={preflight.reload}
+        canManage={canManage}
       />
     )
   }
@@ -116,15 +121,15 @@ export function GithubConnectionCard({
         ) : hasGithub ? (
           <div className="flex flex-wrap items-center gap-2">
             <StatusPill status="passed" label="Connected" />
-            <Btn kind="open" glyph="none" to="/repo" size="sm" variant="ghost" className="gap-1.5">
+            {canEditProject && <Btn kind="open" glyph="none" to="/repo" size="sm" variant="ghost" className="gap-1.5">
               {linked.length > 1 ? 'Manage repos' : 'Add a repo'}
               <IconArrowRight className="h-3.5 w-3.5" aria-hidden />
-            </Btn>
+            </Btn>}
             <Btn kind="open" to={`/ci${projectId ? `?project=${encodeURIComponent(projectId)}` : ''}#ci-placement`} size="sm" variant="ghost" title="Where CI runs and how much of it fix pull requests run">
               CI settings
             </Btn>
           </div>
-        ) : (
+        ) : canManage && (
           <Btn kind="open" glyph="none" to={githubCheck?.fixHref ?? '/integrations/config'} size="sm" variant="ghost" className="gap-1.5 shrink-0">
               <IconIntegrations className="h-3.5 w-3.5" aria-hidden />
               Set up in Integrations

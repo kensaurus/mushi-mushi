@@ -155,7 +155,7 @@ export function sdkCiStatusMeta(
         severity: 'warn',
         cta: 'Open SDK Config',
         playbookSteps: [
-          'Open Projects → SDK Config → Launcher mode → Banner.',
+          'Open Manage apps → Your apps → Install the SDK → Trigger mode → Header banner.',
           `Then confirm ${envPair} are baked into your ${env.stackLabel} release build.`,
         ],
       }

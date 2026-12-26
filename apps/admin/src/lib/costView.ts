@@ -2,8 +2,8 @@
  * FILE: apps/admin/src/lib/costView.ts
  * PURPOSE: Team → AI spend, one place for the numbers the page draws
  *          (round-2 review 2026-11-18):
- *          - one money format, 4 decimals ($0.0203 next to $0.002500 next to
- *            $0.006080 read as three different units);
+ *          - one money format: cents from ten cents up, 4 decimals below ($0.0203 next
+ *            to $0.002500 next to $0.006080 read as three different units);
  *          - the key-source tile reads the calls that ran, not the legacy
  *            `byokAnthropicConfigured` flag (it only sees an Anthropic key in
  *            project_settings, so "12 BYOK" showed amber with "Add BYOK");
@@ -12,10 +12,10 @@
 
 import type { CostStats } from '../components/cost/types'
 
-/** `$12.40`, `$0.0203`, `<$0.0001`, `$0`. Never 6 decimals. */
+/** `$12.40`, `$0.89`, `$0.0203`, `<$0.0001`, `$0`. Never 6 decimals. */
 export function formatSpendUsd(n: number): string {
   if (!Number.isFinite(n) || n <= 0) return '$0'
-  if (n >= 1) return `$${n.toFixed(2)}`
+  if (n >= 0.1) return `$${n.toFixed(2)}`
   if (n < 0.0001) return '<$0.0001'
   return `$${n.toFixed(4)}`
 }

@@ -13,6 +13,8 @@ This page adds a report button to your Capacitor or Ionic app. Your users shake
 the phone or tap the button and write one sentence. It works on iOS, Android and
 the web.
 
+  The wizard makes two keys (passwords your tools use to talk to Mushi Mushi): an SDK key that can only send reports, which goes in your app, and a CLI key that can also read them, which stays on your computer and also works for the MCP tools in your editor.
+
 ## Get your project ID and API key
 
 The SDK needs two values from a Mushi Mushi project.

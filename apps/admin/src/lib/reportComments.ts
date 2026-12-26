@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import { debugWarn } from './debug'
 import { humanizeApiError } from './humanizeApiError'
+import { useIdleState } from './userIdle'
 
 /**
  * Reporter feedback chip — a structured 1-click signal the SDK widget can
@@ -114,8 +115,10 @@ export function useReportComments(opts: UseReportCommentsOptions): ReportComment
     setComments((data ?? []) as ReportCommentRow[])
   }, [reportId])
 
+  // Nobody at the window: no channel (realtime.ts says why). Coming back reads the list again.
+  const paused = useIdleState() === 'paused'
   useEffect(() => {
-    if (!reportId) return
+    if (!reportId || paused) return
     void refresh()
     const uid = (typeof crypto !== 'undefined' && 'randomUUID' in crypto)
       ? crypto.randomUUID()
@@ -128,7 +131,7 @@ export function useReportComments(opts: UseReportCommentsOptions): ReportComment
       )
       .subscribe()
     return () => { void supabase.removeChannel(channel) }
-  }, [reportId, refresh])
+  }, [reportId, refresh, paused])
 
   const postComment = useCallback(async (body: string, options?: { visibleToReporter?: boolean; parentId?: number }) => {
     if (!reportId || !projectId) return

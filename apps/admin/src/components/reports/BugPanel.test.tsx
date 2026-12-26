@@ -13,7 +13,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }))
 vi.mock('../../lib/supabase', () => ({ apiFetch }))
 
+import type * as PhoneModule from '../../lib/phone'
+let onPhone = false
+vi.mock('../../lib/phone', async (load) => ({ ...(await load<typeof PhoneModule>()), usePhone: () => onPhone }))
+vi.mock('../../lib/track', () => ({ trackSelf: vi.fn() }))
+
 import { actionBudgetProblems } from '../../lib/actionBudget'
+import { buildFixPrompt } from '../report-detail/fixPrompt'
 import { BugPanelBody } from './BugPanel'
 import type { ReportRow } from './types'
 
@@ -44,6 +50,7 @@ beforeEach(() => {
   document.body.appendChild(host)
   root = createRoot(host)
   apiFetch.mockReset()
+  onPhone = false
 })
 afterEach(() => {
   act(() => root.unmount())
@@ -62,14 +69,42 @@ const main = () => [...host.querySelectorAll('[data-button-strength="main"]')].m
 const fact = (label: string) => [...host.querySelectorAll('dt')].find((d) => d.textContent === label)?.nextElementSibling ?? null
 
 describe('the next step', () => {
-  it('is one black button and one quiet one, and reads nothing from the server', async () => {
+  // The same order as on the bug's own page: the prompt leads on a wide screen, the fix on a phone (ADR 0163).
+  it('is one black button, the prompt, with Fix it beside it, and reads nothing from the server', async () => {
     const props = await show()
-    expect(main()).toEqual(['Fix it'])
-    expect(fixIt()!.className).toContain('bg-brand')
+    expect(main()).toEqual(['Copy the fix prompt'])
+    expect($('bug-copy-prompt')!.className).toContain('bg-brand')
+    expect(fixIt()!.textContent).toBe('Fix it')
+    expect(fixIt()!.className).not.toContain('bg-brand')
     expect(actionBudgetProblems(host)).toEqual([])
     await act(async () => $('bug-dismiss')!.click())
     expect(props.onDismiss).toHaveBeenCalledWith(props.bug)
     expect(apiFetch).not.toHaveBeenCalled()
+  })
+
+  it('on a phone the fix leads and the prompt keeps its own row', async () => {
+    onPhone = true
+    await show()
+    expect(main()).toEqual(['Fix it'])
+    expect($('bug-copy-prompt')!.textContent).toBe('Copy the fix prompt')
+    expect(actionBudgetProblems(host)).toEqual([])
+  })
+
+  it('the click reads the report once and copies the prompt the bug page has; what went wrong is said, nothing copied', async () => {
+    const writeText = vi.fn(async () => undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    apiFetch.mockResolvedValueOnce({ ok: false, error: { message: 'The report could not be read.' } })
+    await show()
+    await act(async () => $('bug-copy-prompt')!.click())
+    await vi.waitFor(() => expect($('bug-copy-prompt')!.textContent).toBe('Copy the fix prompt'))
+    expect(writeText).not.toHaveBeenCalled()
+
+    apiFetch.mockResolvedValue({ ok: true, data: { ...BUG, project_id: 'p1' } })
+    await act(async () => $('bug-copy-prompt')!.click())
+    await act(async () => vi.waitFor(() => expect($('bug-copy-prompt')!.textContent).toBe('Copied')))
+    expect(apiFetch.mock.calls.map((c) => c[0])).toEqual([`/v1/admin/reports/${BUG.id}?seen=0`, `/v1/admin/reports/${BUG.id}?seen=0`])
+    expect(writeText).toHaveBeenCalledWith(buildFixPrompt(BUG as never))
+    vi.unstubAllGlobals()
   })
 
   // Review B1 (2026-11-30), ADR 0134: a guess is read before a fix is spent on it; the server decides.
@@ -81,7 +116,12 @@ describe('the next step', () => {
     expect($('bug-triage')!.title).toBe('No person reported this.')
     expect($('look-first-chip')).toBeNull()
     await show({ source: 'sentry', confidence: 0.3, bug_state: state({}) })
-    expect(main()).toEqual(['Fix it'])
+    expect(main()).toEqual(['Copy the fix prompt'])
+    expect(fixIt()).not.toBeNull()
+    // The prompt is there also where no fix of ours may start.
+    await show({ source: 'sentry', bug_state: state({ fix_offered: false }) })
+    expect(main()).toEqual(['Copy the fix prompt'])
+    expect(fixIt()).toBeNull()
   })
 
   it('a fix waiting for review opens its pull request', async () => {
@@ -118,16 +158,17 @@ describe('the next step', () => {
   })
 })
 
-// ADR 0147 decision 7. Red here would be the old rule coming back.
-describe('black opens, red starts', () => {
-  it("the panel's button is the primary; the one that starts the agent keeps the red Fix", async () => {
+// Every filled button is ink: the icon and the words say that this one starts the agent.
+describe('one filled button, in ink', () => {
+  it("Fix it only opens the checklist; the button there that starts the agent is ink, with its own icon", async () => {
     const props = await show()
-    expect(fixIt()!.className).toContain('bg-brand')
     expect(fixIt()!.className).not.toContain('bg-danger')
     await act(async () => fixIt()!.click())
     expect(props.onDispatchFix).not.toHaveBeenCalled()
     const start = [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent?.includes('Queue fix worker'))!
-    expect(start.className).toContain('bg-danger')
+    expect(start.className).toContain('bg-brand')
+    expect(start.className).not.toContain('bg-danger')
+    expect(start.querySelector('svg')).not.toBeNull()
     await act(async () => start.click())
     expect(props.onDispatchFix).toHaveBeenCalledWith(props.bug)
   })
@@ -172,6 +213,14 @@ describe('the facts that were chips on the row', () => {
     expect(source().dataset.sourceKind).toBe('test')
   })
 
+  it('says what the question mark after a severity means, on a tap', async () => {
+    await show({ known_by: 'inferred', evidence_level: 'suspected', severity: 'high' })
+    const mark = $('severity-unchecked')!
+    expect(mark.tagName).toBe('BUTTON')
+    await act(async () => mark.click())
+    expect(document.querySelector('[role="tooltip"]')!.textContent).toContain('Not sure yet')
+  })
+
   it('names the app only in All apps, and leaves out what it does not know', async () => {
     await show()
     expect(fact('App')).toBeNull()
@@ -179,7 +228,10 @@ describe('the facts that were chips on the row', () => {
     expect(fact('Reached')).toBeNull()
     await show({ unique_users: 4, dedup_count: 6 }, { showApp: true })
     expect(fact('App')!.textContent).toBe('yen-yen')
-    expect(fact('Reached')!.textContent).toBe('×4')
+    expect(fact('Reached')!.textContent).toBe('4 people, in 6 reports')
+    await show({ unique_users: 0, dedup_count: 3 })
+    expect(fact('Reached')).toBeNull()
+    expect(fact('Reports')!.textContent).toBe('3')
   })
 
   // Live walk 2026-12-05: "+1 similar" opens the group in the same list, keeping the other filters.

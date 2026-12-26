@@ -106,7 +106,11 @@ export function Drawer({
     const focusable = panel?.querySelectorAll<HTMLElement>(
       'input, select, textarea, button, [tabindex]:not([tabindex="-1"]), a[href]',
     )
-    ;(focusable?.[0] ?? panel)?.focus()
+    // The first stop is often the header's own button: then its title is read first, and nobody who came by
+    // finger or mouse meets a ring around "Close".
+    const first = focusable?.[0]
+    const inHeader = first?.closest('[data-drawer-head]')
+    ;(inHeader ? (inHeader.querySelector<HTMLElement>('h2') ?? panel) : (first ?? panel))?.focus()
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && dismissible) {
@@ -189,10 +193,10 @@ export function Drawer({
             className={`relative h-full ${WIDTH_CLASS[width]} bg-surface-root border-l border-edge/60 pr-[var(--safe-right)] pb-[var(--safe-bottom)] shadow-raised flex flex-col focus-visible:outline-none${panelClassName ? ` ${panelClassName}` : ''}`}
           >
         {(title || headerAction) && (
-          <header className="flex items-center gap-3 px-4 py-2.5 border-b border-edge/60">
+          <header data-drawer-head="" className="flex items-center gap-3 px-4 py-2.5 border-b border-edge/60">
             <div className="min-w-0 flex-1">
               {typeof title === 'string' ? (
-                <h2 className="text-base font-semibold text-fg truncate">{title}</h2>
+                <h2 tabIndex={-1} className="text-base font-semibold text-fg truncate rounded-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">{title}</h2>
               ) : (
                 title
               )}

@@ -51,7 +51,7 @@ describe('time-to-first-diagnosis skips test and seed reports', () => {
     const lifecycle = readFileSync(resolve(functionsDir, 'lifecycle-emails/index.ts'), 'utf-8')
     expect(lifecycle).toContain('realReportsByOwner(')
     const { NOT_FIRST_REPORT_SOURCES } = await import('../../supabase/functions/_shared/first-report.ts')
-    expect([...NOT_FIRST_REPORT_SOURCES].sort()).toEqual(['admin_file', 'admin_test_report', 'cli_wizard', 'mushi-marketing-seed', 'mushi_sample'])
+    expect([...NOT_FIRST_REPORT_SOURCES].sort()).toEqual(['admin_file', 'admin_test_report', 'cli_wizard', 'mushi-marketing-seed', 'mushi_sample', 'upkeep'])
     const { realReportsByOwner } = await import('../../supabase/functions/_shared/lifecycle-emails.ts')
     const owners = new Map([['p1', 'u1']])
     const handFiled = [...NOT_FIRST_REPORT_SOURCES].map((source, i) => ({

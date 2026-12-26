@@ -6,6 +6,7 @@
 
 import { useEffect, useRef } from 'react'
 import { useAuth } from './auth'
+import { noNetwork } from './connection'
 import { supabase } from './supabase'
 import { useToast } from './toast'
 
@@ -25,7 +26,8 @@ export function useSessionWatcher(): void {
     let retryTimer: ReturnType<typeof setTimeout> | null = null
 
     const refresh = async () => {
-      if (document.visibilityState === 'hidden') return
+      // Without a network the session waits: it is renewed once there is one again.
+      if (document.visibilityState === 'hidden' || noNetwork()) return
       const { error } = await supabase.auth.refreshSession()
       if (!error) {
         attempts.current = 0

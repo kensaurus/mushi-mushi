@@ -53,7 +53,8 @@ export function matchesQaCoverageFilter(row: QaCoverageFilterRow, filter: QaCove
     case 'disabled':
       return !row.enabled
     case 'no_data':
-      return row.runs_24h === 0 || row.pass_rate_pct == null
+      // A test somebody turned off is not one that failed to run: it has a list of its own.
+      return row.enabled && (row.runs_24h === 0 || row.pass_rate_pct == null)
     case 'passing':
       return row.runs_24h > 0 && row.pass_rate_pct != null && row.pass_rate_pct >= 80
     case 'failing':

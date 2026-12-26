@@ -29,8 +29,9 @@ request with what is left. So one step should stay below 900 ms.
 
 ## Decision
 
-1. **`ci-sync` hands out steps, `ci-step` does one.** One call after the other, at most 24 a pass and 140 s in all. What
-   a pass does not reach comes first in the next one. `ci-step` takes a step's name and the id of the call, only from
+1. **`ci-sync` hands out steps, `ci-step` does one.** One call after the other, at most 24 a pass and 140 s in all. The
+   checks come first in every pass; then comes what the last pass did not reach. A step the pass ended in gives its turn
+   to the next one, so a long release search holds up nothing (2026-12-25, BL-421). `ci-step` takes a step's name and the id of the call, only from
    our own functions. It finds its work in the database.
 2. **A step notes itself before it starts** (`ci_step_marks`, `claim_ci_step`), and takes the note away at its
    end, after an error too. A note that is held stops a second worker, whoever starts it: the next pass, the webhook, a

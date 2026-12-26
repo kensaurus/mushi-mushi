@@ -15,7 +15,7 @@ description: How npx mushi-mushi creates a Mushi Mushi project, mints an SDK key
 
 ## Set up in five steps
 
-### 1. Run the wizard
+### Run the wizard
 
 ```bash
 npx mushi-mushi
@@ -25,7 +25,7 @@ It finds out which framework you use (Next.js, React, Vue, Expo and others).
 
 **You'll see:** a box with a verification code, and a browser tab opening.
 
-### 2. Approve in the browser
+### Approve in the browser
 
 The tab shows the same code as your terminal. Check that they match and click
 **Approve CLI connection**. There is nothing to copy or paste. The code belongs in
@@ -35,12 +35,12 @@ No tab? Open the link that the terminal prints. The code works for 10 minutes.
 
 **You'll see:** "CLI connected!" and "Switch back to your terminal now" in the browser.
 
-### 3. Pick or create a project
+### Pick or create a project
 
 The wizard lists your projects. Choose one, or type a name for a new one. It makes
 the key for your app by itself.
 
-### 4. SDK installed
+### SDK installed
 
 The wizard installs the SDK package and writes the project ID and the SDK key
 to `.env.local` (or `.env` if that is the file you have, or for a Node server),
@@ -56,7 +56,7 @@ with status 1.
 
 **You'll see:** the code to add to your app, and the Mushi Mushi settings in `.env.local`.
 
-### 5. Connect Cursor (optional)
+### Connect Cursor (optional)
 
 The wizard asks whether to set up Cursor (now Grok Build) and wait for your app to check in.
 Say yes, then start your app. It writes `.cursor/mcp.json` and waits up to two

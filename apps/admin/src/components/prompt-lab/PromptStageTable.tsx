@@ -1,11 +1,11 @@
 /**
  * FILE: apps/admin/src/components/prompt-lab/PromptStageTable.tsx
  * PURPOSE: One pipeline stage's prompt versions. Rows stay readable at 390px
- *          because the table scrolls inside the card instead of clipping
+ *          because the table scrolls in its own region instead of clipping
  *          version ids and the Judge score header.
  */
 
-import { Card, Badge, Btn, RelativeTime } from '../ui'
+import { Badge, Btn, RelativeTime, Section } from '../ui'
 import { ConfigHelp } from '../ConfigHelp'
 import {
   IconCopy,
@@ -56,7 +56,7 @@ function judgeScoreTone(score: number): BarTone {
 /** A grade as a bar on the 0–100 scale, or a dash with no grades. */
 function GradeBar({ score }: { score: number | null }) {
   // A dash: the status line says "no grades" once (2026-11-19: four times).
-  if (score == null) return <span className="text-fg-faint text-2xs" title="No grades yet">—</span>
+  if (score == null) return <span className="text-fg-secondary" title="No grades yet">—</span>
   const pct = Math.round(score * 100)
   return <BarCell value={pct} max={100} text={`${pct}%`} tone={judgeScoreTone(score)} widthClass="w-12" />
 }
@@ -84,13 +84,15 @@ export function PromptStageTable({
   onTraffic,
   onDelete,
 }: PromptStageTableProps) {
-  // Phone: one stacked row per version; the table scrolled sideways and cut State to "Candi"
+  // A phone, or a tablet beside the sidebar: one stacked row per version; the table scrolled sideways and cut State to "Candi"
   // (2026-11-19).
-  const wide = useMediaQuery('(min-width: 640px)', true)
+  const wide = useMediaQuery('(min-width: 1024px)', true)
+  // Beside the sidebar at 1280 the row's last button was cut; the day gives way, not a button.
+  const roomy = useMediaQuery('(min-width: 1360px)', true)
 
   const renderState = (p: PromptVersion) => (
     <>
-      <VersionStateMark version={p} detailed />
+      <VersionStateMark version={p} detailed={!wide} />
       {p.project_id == null && (
         <Badge className="ml-1" title="Built-in version shared by every app; clone it to edit.">Global</Badge>
       )}
@@ -123,7 +125,7 @@ export function PromptStageTable({
         </Btn>
       ) : (
         <span
-          className="text-2xs text-fg-faint"
+          className="text-xs text-fg-secondary"
           title="No worker reads a project copy of this prompt yet, so it cannot be customised."
         >
           Built-in
@@ -162,7 +164,7 @@ export function PromptStageTable({
             // explicit verb is the safety rail.
             <Btn kind="save"
               size="sm"
-              variant="success"
+              variant="ghost"
               disabled={busy === p.id}
               onClick={() => onActivate(p)}
               title="Use this version for every report in this step"
@@ -185,7 +187,7 @@ export function PromptStageTable({
           )}
           <Btn kind="destructive" glyph="none"
             size="sm"
-            variant="danger"
+            variant="ghost"
             className={ICON_BTN}
             disabled={busy === p.id || p.is_active}
             onClick={() => onDelete(p)}
@@ -200,23 +202,22 @@ export function PromptStageTable({
     )
   }
 
+  const title = `Versions of ${STAGE_LABELS[stage] ?? stage}`
+  const count = <span className="text-sm text-fg-secondary tabular-nums">{prompts.length} {prompts.length === 1 ? 'version' : 'versions'}</span>
+
   if (!wide && prompts.length > 0) {
     return (
-      <Card elevated className="min-w-0 p-3">
-        <div className="flex items-center justify-between mb-2">
-          <h3 className="text-xs font-semibold text-fg-secondary">{STAGE_LABELS[stage] ?? stage}</h3>
-          <span className="text-xs text-fg-secondary tabular-nums">{prompts.length} {prompts.length === 1 ? 'version' : 'versions'}</span>
-        </div>
-        <ul className="divide-y divide-edge-subtle text-xs" data-testid="prompt-stage-rows">
+      <Section title={title} action={count}>
+        <ul className="divide-y divide-edge-subtle text-sm" data-testid="prompt-stage-rows">
           {prompts.map((p) => {
             const score = p.avg_judge_score
             return (
               <li key={p.id} className="space-y-1 py-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                   {renderState(p)}
-                  <span className="min-w-0 break-all text-2xs text-fg-muted" data-testid="prompt-version-id">{p.version}</span>
+                  <span className="min-w-0 break-all text-fg-secondary" data-testid="prompt-version-id">{p.version}</span>
                 </div>
-                <p className="flex flex-wrap items-center gap-x-3 text-fg-muted tabular-nums">
+                <p className="flex flex-wrap items-center gap-x-3 text-fg-secondary tabular-nums">
                   <GradeBar score={score} />
                   <span>{p.total_evaluations} grades</span>
                   <span>{effectiveTraffic(p, prompts)}% of reports</span>
@@ -227,22 +228,15 @@ export function PromptStageTable({
             )
           })}
         </ul>
-      </Card>
+      </Section>
     )
   }
 
   return (
-    <Card elevated className="min-w-0 p-3">
-      <div className="flex items-center justify-between mb-2">
-        <h3 className="text-xs font-semibold text-fg-secondary">
-          {STAGE_LABELS[stage] ?? stage}
-        </h3>
-        <span className="text-xs text-fg-secondary tabular-nums">
-          {prompts.length} {prompts.length === 1 ? 'version' : 'versions'}
-        </span>
-      </div>
+    <div className="min-w-0">
+    <Section title={title} action={count}>
       {prompts.length === 0 ? (
-        <p className="text-xs text-fg-faint">No prompts registered for this stage.</p>
+        <p className="text-sm text-fg-secondary">No prompts in this step yet.</p>
       ) : (
         // A 390px card is narrower than version ids such as
         // v1-baseline-auto-20261028 plus the action buttons. `truncate`
@@ -263,7 +257,7 @@ export function PromptStageTable({
                     <ConfigHelp helpId="prompt-lab.traffic_percentage" />
                   </span>
                 </th>
-                <th className="whitespace-nowrap">Updated</th>
+                {roomy ? <th className="whitespace-nowrap">Updated</th> : null}
                 <th className="whitespace-nowrap text-right">Actions</th>
               </tr>
             </thead>
@@ -274,16 +268,16 @@ export function PromptStageTable({
                 return (
                   <tr key={p.id}>
                     <td className="whitespace-nowrap">
-                      {/* The same mark as Triage grading, with the share in words. */}
+                      {/* The same mark as Triage grading; the share has its own column. */}
                       {renderState(p)}
                     </td>
-                    <td className="whitespace-nowrap text-fg-muted" data-testid="prompt-version-id">
+                    <td className="whitespace-nowrap text-fg-secondary" data-testid="prompt-version-id">
                       {p.version}
                     </td>
                     <td title="Average grade from Triage grading; higher is better.">
                       <GradeBar score={score} />
                     </td>
-                    <td className="text-right text-fg-muted tabular-nums">
+                    <td className="text-right text-fg-secondary tabular-nums">
                       {p.total_evaluations}
                     </td>
                     <td
@@ -294,9 +288,11 @@ export function PromptStageTable({
                       {/* A deliberate split, not a quality signal: a neutral bar. */}
                       <BarCell value={share} max={100} text={`${share}%`} widthClass="w-12" />
                     </td>
-                    <td className="text-fg-muted">
-                      <RelativeTime value={p.updated_at} />
-                    </td>
+                    {roomy ? (
+                      <td className="text-fg-secondary">
+                        <RelativeTime value={p.updated_at} />
+                      </td>
+                    ) : null}
                     <td className="text-right space-x-1 whitespace-nowrap">
                       {renderActions(p)}
                     </td>
@@ -307,6 +303,7 @@ export function PromptStageTable({
           </table>
         </div>
       )}
-    </Card>
+    </Section>
+    </div>
   )
 }

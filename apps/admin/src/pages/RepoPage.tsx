@@ -41,6 +41,9 @@ import {
 } from '../components/report-detail/ReportSurface'
 import { EmptySectionMessage } from '../components/report-detail/ReportClassification'
 import { EMPTY_REPO_STATS, type RepoStats, type RepoTabId } from '../components/repo/RepoStatsTypes'
+import { useEntitlements } from '../lib/useEntitlements'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
+import { NumbersUnread } from '../components/ui/numbers-unread'
 import { usePageData } from '../lib/usePageData'
 import { fixAgentName } from '../lib/fixAgentName'
 import { ProjectReposCard } from '../components/repo/ProjectReposCard'
@@ -226,6 +229,7 @@ export function RepoPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const activeProjectId = useActiveProjectId()
   const setup = useSetupStatus(activeProjectId)
+  const { canEditProject } = useEntitlements()
   const projectName = setup.activeProject?.project_name ?? null
   const copy = usePageCopy('/repo')
 
@@ -233,6 +237,7 @@ export function RepoPage() {
 
   const {
     data: statsData,
+    error: statsError,
     reload: reloadStats,
     lastFetchedAt: statsFetchedAt,
     isValidating: statsValidating,
@@ -527,11 +532,11 @@ export function RepoPage() {
           ? "Start a fix on a classified report and its branch will land here the moment the agent pushes."
           : "Install the Mushi Mushi GitHub App on the repo you want auto-fix PRs opened against."
       }
-      action={
+      action={hasRepo || canEditProject ? (
         <Btn kind="open" to={hasRepo ? '/reports' : '/integrations/config'} variant="primary" size="sm">
             {hasRepo ? 'Open Reports' : 'Connect GitHub'}
           </Btn>
-      }
+      ) : undefined}
     />
   )
 
@@ -571,7 +576,9 @@ export function RepoPage() {
           {
             priority: POSTURE_PRIORITY.status,
             // The status line says what the CI banner said; the banner stays for missing setup.
-            show: repoStats.topPriority === 'no_project' || repoStats.topPriority === 'no_repo' || repoStats.topPriority === 'no_github_app',
+            show:
+              (statsData != null || !activeProjectId) &&
+              (repoStats.topPriority === 'no_project' || repoStats.topPriority === 'no_repo' || repoStats.topPriority === 'no_github_app'),
             children: (
               <RepoStatusBanner
                 stats={repoStats}
@@ -586,7 +593,9 @@ export function RepoPage() {
             // Clean up's own blocker (a missing token) is its status; "1 PR ready to merge" above it
             // pointed at another tab (round 3).
             show: activeTab !== 'cleanup',
-            children: (
+            children: activeProjectId && !statsData ? (
+              <NumbersUnread what="the pull request numbers" failed={statsError != null} onRetry={reloadStats} />
+            ) : (
               <RepoSnapshotStrip
                 stats={repoStats}
                 statLabels={copy?.statLabels}
@@ -596,6 +605,8 @@ export function RepoPage() {
           },
         ]}
       />
+
+      <ReadOnlyLine />
 
       {/* Every open PR in the connected repos, fix or not, with Merge once its checks pass. */}
       {activeTab === 'branches' && activeProjectId && (

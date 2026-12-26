@@ -7,6 +7,7 @@
  *          only types the field and picks a chip colour for each state.
  */
 
+import type { WayStep } from './bugWay'
 import { CHIP_TONE } from './chipTone'
 
 type BugStateName =
@@ -50,8 +51,8 @@ export interface BugState {
   /** Its fix PR closed unmerged: the bar offers "Close as fixed" beside its main button (P-SBC2). */
   close_offered?: boolean
   /**
-   * Fixes queue only (server fix-queue.ts sentryQuiet, F8): the agent answered without a PR, and every
-   * linked Sentry issue is archived (or resolved) and has not been seen since. The row leads with the close.
+   * Fixes queue and bug page (server fix-queue.ts withSentryQuiet, F8): the agent answered without a PR, and
+   * every linked Sentry issue is archived (or resolved) and has not been seen since. The close leads.
    */
   sentry_quiet?: { state: 'archived' | 'resolved'; since: string } | null
   /**
@@ -141,6 +142,11 @@ export function bugStateForPage(state: BugState, causeMissing: boolean): BugStat
 }
 
 /** Where `connect_key` sends a person: AI keys live under Settings → keys, GitHub under Integrations. */
+/** The words on a bug's main button. Running a failed fix again is "Retry" on every page; the server's own text says "Try again". */
+export function bugActionWords(action: Pick<BugAction, 'kind' | 'label'>): string {
+  return action.kind === 'retry' ? 'Retry' : action.label
+}
+
 export function connectKeyHref(provider: BugAction['provider']): string {
   return provider === 'github' ? '/integrations' : '/settings?tab=byok'
 }
@@ -181,7 +187,41 @@ export function bugStepStatus(state: BugState | null | undefined, status: string
   }
 }
 
+/** Every stored status on the bug's way; an unknown one reads as just received. */
+const STATUS_TO_STEP: Record<string, WayStep> = {
+  classified: 'classified',
+  triaged: 'classified',
+  grouped: 'classified',
+  dispatched: 'classified',
+  // It came back: classified, and waiting for a new fix.
+  reopened: 'classified',
+  fixing: 'fixing',
+  fixed: 'live',
+  resolved: 'live',
+  completed: 'live',
+  verified: 'confirmed',
+}
+
+export interface BugOnItsWay {
+  step: WayStep
+  /** What stops it there: a fix run that failed, or a decision only a person can take. */
+  hold: 'failed' | 'person' | null
+  /** It was live once and came back. */
+  back: boolean
+}
+
+/** Where the bug stands on its way (lib/bugWay.ts); null for one that was closed without a fix. */
+export function wayOfBug(state: BugState | null | undefined, status: string): BugOnItsWay | null {
+  const at = bugStepStatus(state, status) ?? status
+  if (at === 'dismissed') return null
+  return {
+    step: STATUS_TO_STEP[at] ?? 'received',
+    hold: state?.state === 'fix_failed' ? 'failed' : state?.state === 'needs_you' || state?.state === 'ready_to_review' ? 'person' : null,
+    back: status === 'reopened' || Boolean(state?.reopened),
+  }
+}
+
 /** The steps already say it: a chip with the same word beside them would be a second status. */
 export function stepsSayIt(state: BugState, shownLabel: string): boolean {
-  return (state.state === 'new' || state.state === 'diagnosed' || state.state === 'drafting') && !state.reopened && shownLabel === state.label && shownLabel !== SORTED_LABEL
+  return (state.state === 'new' || state.state === 'diagnosed' || state.state === 'drafting') && !state.reopened && shownLabel === state.label
 }

@@ -3,8 +3,6 @@
  * PURPOSE: Shared shapes for the Research page and subcomponents.
  */
 
-import { CHIP_TONE } from '../../lib/chipTone'
-
 export interface Snippet {
   id: string
   url: string
@@ -26,9 +24,4 @@ export interface SearchResponse {
   createdAt: string
   query: string
   results: Snippet[]
-}
-
-export const MODE_TONE: Record<SessionRow['mode'], string> = {
-  search: CHIP_TONE.info,
-  scrape: 'bg-brand/12 text-brand border border-brand/28',
 }

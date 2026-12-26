@@ -35,10 +35,8 @@ export const KNOWN = new Map([
   // r14: page by page, with the audit table.
   ['/releases', { count: 6, wave: 'r14', reason: 'auto-release and store-review setup move to Settings; a release\'s own forms are in its drawer' }],
   ['/credits', { count: 14, wave: 'r14', reason: 'Cursor and Firecrawl levers move to Settings › AI keys; skill-run launcher becomes a drawer' }],
-  ['/design', { count: 14, wave: 'r14', reason: 'drift rules config and threshold move to Settings' }],
   ['/inventory', { count: 1, wave: 'r14', reason: 'the file picker of the Map file tab: picking the file is what that tab is for' }],
   ['/ci', { count: 9, wave: 'r14', reason: 'cost-fix rollout and runner placement move to a drawer' }],
-  ['/fullstack-audit', { count: 1, wave: 'r14', reason: '"Reports a day" limit moves to Settings' }],
   ['/journeys', { count: 1, wave: 'r14', reason: '"Your live site" address moves to Settings › App' }],
   // Review r7 S1 (2026-12-11): pages inside a route gate (FirstRunGate, OperatorRoute) were not read
   // until routeModules looked past the gate. What that found:

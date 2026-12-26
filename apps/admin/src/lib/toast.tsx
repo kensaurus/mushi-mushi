@@ -8,6 +8,7 @@
  *           - Pause auto-dismiss on hover/focus (so the user can read it)
  *           - Optional `action` slot for "Undo" / "View report" CTAs
  *           - Stack cap (3) — oldest auto-dismisses if a 4th arrives
+ *           - On a phone one at a time: the next waits, and its time starts when it shows
  *           - `focus-visible` ring + larger hit-target on dismiss
  *           - Dismiss = real button (not a glyph) for screen readers
  */
@@ -17,11 +18,13 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react'
+import { usePhone } from './phone'
 import { Sign } from '../components/signal/Sign'
 
 type ToastTone = 'success' | 'error' | 'info' | 'warn'
@@ -47,6 +50,8 @@ interface ToastItem {
   /** When true, the auto-dismiss countdown is paused (hover/focus). The
    *  drain animation pauses with it so the user sees how long they have. */
   paused?: boolean
+  /** On a phone: behind the one on screen, its time not started. */
+  waiting?: boolean
 }
 
 const EXIT_ANIMATION_MS = 140
@@ -96,6 +101,9 @@ let counter = 0
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([])
+  const phone = usePhone()
+  const phoneNow = useRef(phone)
+  phoneNow.current = phone
   // We keep two parallel maps:
   //  - `dismissTimers`  → the auto-dismiss countdown (cancelled/restarted on hover)
   //  - `exitTimers`     → the unmount-after-animation timer (never paused)
@@ -165,14 +173,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       const key = `${normalisedTone}|${finalTitle}|${description ?? ''}`
       const live = liveByKey.current.get(key)
       if (live) {
-        scheduleDismiss(live, dur)
+        // The same words again: one message, whose button belongs to the latest (an Undo of the last change).
+        setToasts((prev) => prev.map((t) => (t.id === live ? { ...t, action } : t)))
+        if (dismissTimers.current.has(live)) scheduleDismiss(live, dur)
         return
       }
+      const waiting = phoneNow.current && liveByKey.current.size > 0
       liveByKey.current.set(key, id)
       setToasts((prev) => {
         const next = [
           ...prev,
-          { id, tone: normalisedTone, title: finalTitle, description, duration: dur, action },
+          { id, tone: normalisedTone, title: finalTitle, description, duration: dur, action, waiting },
         ]
         // Cap the stack: when over the limit, dismiss the oldest non-closing
         // toast immediately so the new one has room. We don't dismiss closing
@@ -185,10 +196,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         }
         return next
       })
-      scheduleDismiss(id, dur)
+      if (!waiting) scheduleDismiss(id, dur)
     },
     [scheduleDismiss, dismiss],
   )
+
+  // The one on screen is gone (or the phone was turned to a wide screen): the next one shows, and its time starts.
+  useEffect(() => {
+    const next = toasts.filter((t) => t.waiting)
+    if (next.length === 0 || (phone && toasts.some((t) => !t.waiting))) return
+    const show = phone ? next.slice(0, 1) : next
+    setToasts((prev) => prev.map((t) => (show.some((s) => s.id === t.id) ? { ...t, waiting: false } : t)))
+    for (const t of show) scheduleDismiss(t.id, t.duration)
+  }, [toasts, phone, scheduleDismiss])
 
   useEffect(() => {
     const dt = dismissTimers.current
@@ -218,6 +238,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [push],
   )
 
+  const foot = useFootHeight(phone && toasts.length > 0)
+
   return (
     <ToastContext.Provider value={value}>
       {children}
@@ -228,9 +250,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         className="pointer-events-none fixed bottom-[var(--float-4-bottom)] [:root:has([data-pane-foot])_&]:bottom-[var(--float-14-bottom)] right-[var(--float-4-right)] z-(--z-toast) flex flex-col gap-2 w-[min(22rem,calc(100vw-2rem))]"
         role="region"
         aria-label="Notifications"
+        style={foot > 0 ? { bottom: foot + 8 } : undefined}
         data-launcher-clear="toast"
       >
-        {toasts.map((t) => (
+        {toasts.filter((t) => !t.waiting).map((t) => (
           <div
             key={t.id}
             role={t.tone === 'error' ? 'alert' : 'status'}
@@ -289,6 +312,27 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       ) : null}
     </ToastContext.Provider>
   )
+}
+
+/** On a phone: how much of the screen's lower edge a foot or bar takes, so that a message stands above its buttons. */
+function useFootHeight(on: boolean): number {
+  const [height, setHeight] = useState(0)
+  useLayoutEffect(() => {
+    if (!on) return setHeight(0)
+    const measure = () => {
+      let taken = 0
+      for (const el of document.querySelectorAll('[data-launcher-clear="foot"], [data-launcher-clear="bar"]')) {
+        const box = el.getBoundingClientRect()
+        if (box.height > 0 && box.bottom >= window.innerHeight - 1) taken = Math.max(taken, window.innerHeight - box.top)
+      }
+      setHeight(taken)
+    }
+    measure()
+    // The next bug's buttons come a moment after the message.
+    const again = setInterval(measure, 250)
+    return () => clearInterval(again)
+  }, [on])
+  return height
 }
 
 export function useToast(): ToastContextValue {

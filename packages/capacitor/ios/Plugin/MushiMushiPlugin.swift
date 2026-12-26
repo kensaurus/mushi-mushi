@@ -11,7 +11,22 @@ import UIKit
 /// is identical to the standalone iOS package — single code path = single
 /// audit surface.
 @objc(MushiMushiPlugin)
-public class MushiMushiPlugin: CAPPlugin {
+public class MushiMushiPlugin: CAPPlugin, CAPBridgedPlugin {
+    // Capacitor loads only plugins that say their name and list their methods;
+    // it skips the others. A method missing here cannot be called from JS.
+    public let identifier = "MushiMushiPlugin"
+    public let jsName = "MushiMushi"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "configure", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "report", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "captureScreenshot", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "showWidget", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setUser", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setMetadata", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "flushQueue", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "addBreadcrumb", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getBreadcrumbs", returnType: CAPPluginReturnPromise)
+    ]
 
     private var configured = false
     private var triggerMode: MushiConfig.TriggerMode = .shake
@@ -71,22 +86,32 @@ public class MushiMushiPlugin: CAPPlugin {
             captureScreenshot: captureScreenshot,
             minDescriptionLength: minDescriptionLength,
             theme: theme,
-            triggerInset: triggerInset
+            triggerInset: triggerInset,
+            // The form opens only when somebody asks for it. To these triggers
+            // the whole web view is one view, and `triggerMode` does not stop them.
+            proactive: .init(rageTap: false, slowScreen: false)
         )
-        Mushi.shared.configure(with: config)
+        // Capacitor calls plugins off the main thread. The SDK removes its old
+        // button here, and its timer needs the main run loop.
+        DispatchQueue.main.async {
+            Mushi.shared.configure(with: config)
 
-        // Bridge native report-submitted callbacks to the JS layer.
-        NotificationCenter.default.addObserver(
-            forName: Notification.Name("dev.mushimushi.report.submitted"),
-            object: nil,
-            queue: .main
-        ) { [weak self] note in
-            guard let info = note.userInfo as? [String: Any] else { return }
-            self?.notifyListeners("reportSubmitted", data: info)
+            // Bridge native report-submitted callbacks to the JS layer. Once: a
+            // page that loads again calls configure again.
+            if !self.configured {
+                NotificationCenter.default.addObserver(
+                    forName: Notification.Name("dev.mushimushi.report.submitted"),
+                    object: nil,
+                    queue: .main
+                ) { [weak self] note in
+                    guard let info = note.userInfo as? [String: Any] else { return }
+                    self?.notifyListeners("reportSubmitted", data: info)
+                }
+            }
+
+            self.configured = true
+            call.resolve()
         }
-
-        configured = true
-        call.resolve()
     }
 
     @objc func report(_ call: CAPPluginCall) {

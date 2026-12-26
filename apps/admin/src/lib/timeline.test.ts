@@ -4,7 +4,7 @@
  * spend's "$11.53".
  */
 import { describe, expect, it } from 'vitest'
-import { SCREEN_CHECKS_COST, screensImprovedTile, typicalScoreDetail } from './timeline'
+import { betterLine, SCREEN_CHECKS_COST, screensImprovedTile } from './timeline'
 
 const mover = (from: number, to: number) => ({ key: `${from}-${to}`, label: 's', from, to })
 
@@ -25,11 +25,11 @@ describe('Screens improved counts what What changed lists', () => {
   })
 })
 
-describe('Typical score says where its "from" comes from', () => {
-  it('names the first scored check on the rail', () => {
-    expect(typicalScoreDetail([{ score: null, at: '2026-11-01T00:00:00Z' }, { score: 6, at: '2026-11-21T03:00:00Z' }, { score: 8, at: '2026-12-10T00:00:00Z' }])).toBe('from 6/10 on 21 Nov')
-    expect(typicalScoreDetail([{ score: 7, at: '2026-12-10T00:00:00Z' }])).toBe('only one check has a score so far')
-    expect(typicalScoreDetail([])).toBe('no check has a score yet')
+describe('The page\'s answer says what it compares with', () => {
+  it('names the first scored check on the line, with its date', () => {
+    const line = betterLine([{ score: null, at: '2026-11-01T00:00:00Z' }, { score: 6, at: '2026-11-21T03:00:00Z' }, { score: 8, at: '2026-12-10T00:00:00Z' }])
+    expect(line).toContain('21 Nov')
+    expect(line).toContain('8.0 out of 10, up from 6.0')
   })
 })
 

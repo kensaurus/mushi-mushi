@@ -7,6 +7,7 @@
  */
 
 import { describeErrorDetail } from './apiEnvelope'
+import { NOT_SENT, NOT_SENT_PARTS } from './connection'
 
 export interface HumanizedApiError {
   /** ≤ 70 chars, sentence case. */
@@ -231,6 +232,10 @@ export function humanizeApiError(
         raw,
       }
     case 'NETWORK_ERROR':
+      // The person's own network is off: that is known, and so is that nothing went out (connection.ts).
+      if (raw.startsWith(NOT_SENT)) {
+        return { ...NOT_SENT_PARTS, severity: 'soft', action: { label: 'Retry', target: { kind: 'retry' } }, code, raw }
+      }
       return {
         title: 'Could not reach the Mushi Mushi API.',
         hint: 'Check your network connection. If you are online, the API may be briefly down — retry in a moment.',
@@ -317,9 +322,9 @@ export function humanizeApiError(
       }
     case 'GITHUB_ERROR':
       return {
-        title: 'GitHub refused the request.',
-        hint: 'Check that the GitHub connection can write to the repo, then try again.',
-        severity: 'hard',
+        title: 'GitHub did not finish the request.',
+        hint: 'Try again in a few minutes. If it keeps failing, check the GitHub connection.',
+        severity: 'soft',
         action: { label: 'Check GitHub', target: { kind: 'route', to: '/integrations/config', hash: 'platform-card-github' } },
         code,
         raw,
@@ -361,10 +366,20 @@ export function humanizeApiError(
         code,
         raw,
       }
+    case 'INDEX_NOT_CHECKED':
+      return {
+        title: 'The code index could not be checked.',
+        hint: 'The database did not answer. Nothing is switched off; try again in a minute.',
+        severity: 'soft',
+        action: { label: 'Retry', target: { kind: 'retry' } },
+        code,
+        raw,
+      }
     case 'INDEX_DISABLED':
       return {
-        title: 'The codebase is not indexed yet.',
-        hint: 'Connect the GitHub repo and turn on indexing, then retry.',
+        title: 'This app\'s code is not read.',
+        // The server knows which it is: no code yet, a repo that is switched off, or a page that needs a repo.
+        hint: /\s/.test(message) ? message : 'Connect the GitHub repo and turn on indexing, or run mushi index in the app\'s folder, then retry.',
         severity: 'hard',
         action: { label: 'Open Connect', target: { kind: 'route', to: '/connect' } },
         code,
@@ -536,6 +551,55 @@ export function apiErrorMessage(
 type CodeCopy = Pick<HumanizedApiError, 'title' | 'hint' | 'severity' | 'action'>
 
 const EXTRA_CODE_COPY: Record<string, CodeCopy> = {
+  // Why GitHub refused (server: _shared/github-refusal.ts). The API's own sentence is shown when it has one.
+  GITHUB_RATE_LIMITED: {
+    title: 'GitHub is limiting requests right now.',
+    hint: 'Wait a few minutes, then try again.',
+    severity: 'soft',
+    action: { label: 'Retry', target: { kind: 'retry' } },
+  },
+  GITHUB_ACCESS_ENDED: {
+    title: 'GitHub no longer accepts this connection.',
+    hint: 'The access has expired or was taken back. Connect GitHub again, then try again.',
+    severity: 'hard',
+    action: { label: 'Connect GitHub again', target: { kind: 'route', to: '/integrations/config', hash: 'platform-card-github' } },
+  },
+  GITHUB_APP_SUSPENDED: {
+    title: 'The GitHub App is suspended for this repo.',
+    hint: 'Unsuspend it in the GitHub settings of the account that owns the repo, under Applications, then try again.',
+    severity: 'hard',
+    action: { label: 'Check GitHub', target: { kind: 'route', to: '/integrations/config', hash: 'platform-card-github' } },
+  },
+  GITHUB_REPO_ARCHIVED: {
+    title: 'This repo is archived on GitHub.',
+    hint: 'Nobody can change an archived repo. Unarchive it in its GitHub settings, then try again.',
+    severity: 'hard',
+    action: { label: 'Open Repo', target: { kind: 'route', to: '/repo' } },
+  },
+  GITHUB_REPO_NOT_FOUND: {
+    title: 'GitHub did not find this repo.',
+    hint: 'It was renamed, moved or deleted, or the GitHub access cannot see it. Check the connected repo and the access.',
+    severity: 'hard',
+    action: { label: 'Open Repo', target: { kind: 'route', to: '/repo' } },
+  },
+  GITHUB_WORKFLOWS_WRITE_MISSING: {
+    title: 'Mushi Mushi may not change workflow files in this repo.',
+    hint: 'Give the GitHub App "Workflows: Read and write", or use a token with the workflow scope.',
+    severity: 'hard',
+    action: { label: 'Check GitHub', target: { kind: 'route', to: '/integrations/config', hash: 'platform-card-github' } },
+  },
+  GITHUB_PERMISSION_MISSING: {
+    title: 'The GitHub access is missing a permission.',
+    hint: 'Check the permissions of the GitHub App or the token on GitHub, then try again.',
+    severity: 'hard',
+    action: { label: 'Check GitHub', target: { kind: 'route', to: '/integrations/config', hash: 'platform-card-github' } },
+  },
+  GITHUB_REFUSED: {
+    title: 'GitHub refused the request.',
+    hint: "GitHub did not say what is missing. Check the repo's rules and the GitHub connection, then try again.",
+    severity: 'hard',
+    action: { label: 'Check GitHub', target: { kind: 'route', to: '/integrations/config', hash: 'platform-card-github' } },
+  },
   REGION_LOCKED: {
     title: 'This project is already pinned to a region.',
     hint: 'Moving data between regions needs an export and restore. Contact support to migrate it.',

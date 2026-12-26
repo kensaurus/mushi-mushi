@@ -15,7 +15,7 @@ vi.mock('../../lib/useSetupStatus', () => ({ useSetupStatus: () => ({ data: null
 
 import type { PipelineGroup, PipelineItem } from '../../lib/pipeline'
 import { PipelineGroups, groupItemsByApp } from './PipelineGroups'
-import { stuckSummary } from '../health/PipelineRecoveryPanel'
+import { stuckSummary } from '../health/stuckReports'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 

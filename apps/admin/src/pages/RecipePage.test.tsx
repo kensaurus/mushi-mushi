@@ -52,9 +52,10 @@ const API = '/v1/admin/projects/p1'
 const AT = '2026-12-20T09:00:00Z'
 const KEYS = ['schema', 'design', 'routes', 'gates', 'ci', 'deploy', 'env', 'integrations']
 const part = (key: string, o: Record<string, unknown> = {}) => ({ key, label: `Part ${key}`, lane: 'build', state: 'ok', reason: `${key} reason`, lastCheckedAt: AT, facts: {}, findingsCount: 0, links: [], ...o })
+const LANES: Record<string, string> = { schema: 'sources', design: 'sources', routes: 'sources', deploy: 'deploy', env: 'runtime', integrations: 'runtime' }
 const recipe = (over: Record<string, Record<string, unknown>> = {}, manifest: Record<string, unknown> = {}) => ({
   projectId: 'p1', organizationId: null, generatedAt: AT, worst: 'ok', snapshotHash: null,
-  elements: Object.fromEntries(KEYS.map((k) => [k, part(k, over[k])])),
+  elements: Object.fromEntries(KEYS.map((k) => [k, part(k, { lane: LANES[k] ?? 'build', ...over[k] })])),
   manifest: { present: true, path: 'mushi.recipe.json', commitSha: null, capturedAt: AT, validationErrors: [], ...manifest },
 })
 const check = (ruleId: string, state: string, findings: Array<Record<string, unknown>> = [], o: Record<string, unknown> = {}) => ({
@@ -104,9 +105,13 @@ const head = () => host.querySelector('[data-testid="recipe-status"]')!
 const text = () => host.textContent ?? ''
 
 describe('the list', () => {
-  it('puts risk checks not met first, then the parts, each worst first, and folds the rest', async () => {
+  // 2026-12-25: a part that is OK is folded, the plan above the list shows it.
+  it('puts risk checks not met first, then the parts to look at, each worst first, and folds the rest', async () => {
     await render()
-    expect(names()).toEqual([DEP, 'privacy', 'stuck', 'ci', 'design', 'deploy', 'schema', 'routes', 'gates', 'env', 'integrations', 'file'])
+    expect(names()).toEqual([DEP, 'privacy', 'stuck', 'ci', 'design', 'deploy'])
+    expect(button('Parts that are OK')!.getAttribute('aria-expanded')).toBe('false')
+    await press(button('Parts that are OK'))
+    expect(names().slice(6)).toEqual(['schema', 'routes', 'gates', 'env', 'integrations', 'file'])
     expect(button('Risk checks not checked yet')!.getAttribute('aria-expanded')).toBe('false')
     expect(button('Risk checks passing')!.getAttribute('aria-expanded')).toBe('false')
     // The number Checks shows for this page, and the split Health shows.
@@ -115,12 +120,25 @@ describe('the list', () => {
     expect(host.querySelector('a[href="/fullstack-audit"]')).not.toBeNull()
   })
 
+  it('draws all eight parts in the order they feed each other, and a press opens one', async () => {
+    await render()
+    const plan = host.querySelector('[data-testid="recipe-plan"]')!
+    expect([...plan.querySelectorAll('[data-plan-part]')].map((b) => b.getAttribute('aria-label'))).toHaveLength(8)
+    expect(plan.querySelector('[data-plan-part="ci"]')!.getAttribute('aria-label')).toBe('Part ci: Not checked')
+    expect(plan.querySelector('[data-plan-part="deploy"]')!.getAttribute('data-state')).toBe('not_connected')
+    await press(plan.querySelector<HTMLElement>('[data-plan-part="gates"]')!)
+    expect(where).toBe('/recipe?item=gates')
+    // Its folded group opens, so the list shows the row that is in hand.
+    expect(names()).toContain('gates')
+    expect(plan.querySelector('[aria-current]')!.getAttribute('data-plan-part')).toBe('gates')
+  })
+
   it('shows the worst one in the pane, and the lead has no second button for it', async () => {
     await render()
     expect(head().textContent).toContain('3 risk checks need you. Start here: 1 dependency has known security holes')
     expect(host.querySelector('[data-testid="risk-check"]')!.getAttribute('data-rule')).toBe(DEP)
     expect(head().querySelector('button')).toBeNull()
-    await press(host.querySelector<HTMLElement>('[data-pane-row="env"] a')!)
+    await press(host.querySelector<HTMLElement>('[data-plan-part="env"]')!)
     expect(where).toBe('/recipe?item=env')
     expect(host.querySelector('[data-testid="recipe-part"]')!.getAttribute('data-element')).toBe('env')
     expect(button('Fix all holes: copy prompt', head())).toBeDefined()
@@ -143,7 +161,7 @@ describe('the list', () => {
   it('a broken recipe file stands with the parts that need the person', async () => {
     answer('recipe', recipe({ design: { state: 'drift' } }, { validationErrors: [{ severity: 'error', code: 'x', message: 'Wrong.' }] }))
     await render('/recipe?item=file')
-    expect(names().slice(3, 6)).toEqual(['design', 'file', 'schema'])
+    expect(names().slice(3)).toEqual(['design', 'file'])
     expect(host.querySelector('[data-testid="recipe-file"]')!.textContent).toContain('Wrong.')
   })
 

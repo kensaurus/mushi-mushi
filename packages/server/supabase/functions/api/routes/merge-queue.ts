@@ -4,7 +4,7 @@
  *          limit; `api` forwards these paths).
  *
  *   POST   /v1/admin/merge-queue        { fixIds: string[] } queue fixes' PRs to merge when they can
- *   GET    /v1/admin/merge-queue        ?projectId= the queue (active rows, and merges of the last 24 h)
+ *   GET    /v1/admin/merge-queue        ?projectId= the queue (active rows, and merges of the last 24 h), and upkeep to take along (ADR 0161)
  *   DELETE /v1/admin/merge-queue/:id    take a PR out of the queue
  *   POST   /v1/admin/merge-queue/:id/restore  put it back (Undo), within 15 minutes of taking it out
  *   PUT    /v1/admin/projects/:id/release-settings  { mode: 'train' | 'each', intervalMinutes?, maxMembers?, autoDecide?, mergeWithoutCi?, reason? } (ADR 0044, 0055, 0083; reason required to turn autoDecide on)
@@ -38,6 +38,9 @@ import { OWNER_MERGES_MESSAGE, ownerMergesOnly } from '../../_shared/owner-merge
 import { claimPersonProof, proofRefusalBody } from '../../_shared/person-proof-db.ts';
 import { wantsProof } from '../../_shared/person-proof.ts';
 import { recordVerifiedReads } from '../../_shared/verified-read.ts';
+import { UPKEEP_MOVED_ON, UPKEEP_PERSON_ONLY } from '../../_shared/upkeep-link.ts';
+import { isUpkeepFix, isUpkeepFixId, upkeepAmongFixes, wrongUpkeepCommits } from '../../_shared/upkeep-link-db.ts';
+import { upkeepOffers } from '../../_shared/upkeep-offer.ts';
 
 const qlog = log.child('merge-queue-routes');
 
@@ -108,7 +111,7 @@ async function rowProofs(
 export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): void {
   app.post('/v1/admin/merge-queue', jwtAuth, async (c: Ctx) => {
     const userId = c.get('userId') as string;
-    const body = (await c.req.json().catch(() => ({}))) as { fixIds?: unknown; personProof?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { fixIds?: unknown; personProof?: unknown; commits?: unknown };
     const fixIds = Array.isArray(body.fixIds) ? [...new Set(body.fixIds.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)))] : [];
     if (fixIds.length === 0 || fixIds.length > MAX_PER_REQUEST) {
       return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: `Send 1 to ${MAX_PER_REQUEST} fix ids.` } }, 400);
@@ -116,10 +119,15 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
     const db = getServiceClient();
     const { data: attempts, error } = await db
       .from('fix_attempts')
-      .select('id, project_id, pr_url, pr_number, merged_at, pr_state')
+      .select('id, project_id, pr_url, pr_number, merged_at, pr_state, agent')
       .in('id', fixIds);
     if (error) return dbError(c, error);
+    // Only a person sends upkeep on, and for the commit their page showed (ADR 0161).
+    const { upkeep } = await upkeepAmongFixes(db, attempts ?? []);
+    const commits = (body.commits && typeof body.commits === 'object' ? body.commits : {}) as Record<string, unknown>;
 
+    const agent = isAgentAccount(userId);
+    const wrongCommit = agent ? new Map<string, string>() : await wrongUpkeepCommits(db, [...upkeep], commits);
     const roles = new Map<string, string | null>();
     const rules = new Map<string, Awaited<ReturnType<typeof ownerMergesOnly>>>();
     const skipped: Array<{ fixId: string; reason: string }> = [];
@@ -147,6 +155,10 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
       }
       if (a.merged_at || a.pr_state === 'merged') {
         skipped.push({ fixId: id, reason: 'Already merged.' });
+        continue;
+      }
+      if (upkeep.has(a.id) && (agent || wrongCommit.has(a.id))) {
+        skipped.push({ fixId: id, reason: agent ? UPKEEP_PERSON_ONLY : wrongCommit.get(a.id)! });
         continue;
       }
       const ref = parsePrRepoRef(a.pr_url);
@@ -185,15 +197,26 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
         return c.json({ ok: false, error: proofRefusalBody(proof.code, 'to queue these fixes') }, 403);
       }
       queuedProof = proof.proofId;
-      for (const r of rows) r.queued_proof_id = queuedProof;
     }
+    // Always written, so a row queued again never keeps the check of the time before.
+    for (const r of rows) r.queued_proof_id = queuedProof;
     if (rows.length > 0) {
       // Re-queueing a row that was blocked or taken out starts it again; its
-      // conflict-agent count stays (the cap is per PR).
-      const { error: upErr } = await db.from('fix_merge_queue').upsert(rows, { onConflict: 'fix_attempt_id' });
-      if (upErr) return dbError(c, upErr);
+      // conflict-agent count stays (the cap is per PR). Upkeep goes in its own write, with the commit the person
+      // saw: the queue may have seen another one since we read the row, and then it waits.
+      const sentOn: Array<Record<string, unknown> & { head_sha: string }> = rows.filter((r) => upkeep.has(r.fix_attempt_id as string)).map((r) => ({ ...r, head_sha: commits[r.fix_attempt_id as string] as string }));
+      for (const some of [rows.filter((r) => !upkeep.has(r.fix_attempt_id as string)), sentOn]) {
+        if (some.length === 0) continue;
+        const put = (list: Array<Record<string, unknown>>) => db.from('fix_merge_queue').upsert(list, { onConflict: 'fix_attempt_id' });
+        let { error: upErr } = await put(some);
+        // A database from before migration 20261216180000 has no place for a check, so it keeps none.
+        if (upErr && !queuedProof && ['42703', 'PGRST204'].includes((upErr as { code?: string }).code ?? '')) {
+          ({ error: upErr } = await put(some.map(({ queued_proof_id: _none, ...r }) => r)));
+        }
+        if (upErr) return dbError(c, upErr);
+      }
       if (queuedProof) {
-        await recordVerifiedReads(db, { attemptIds: rows.map((r) => r.fix_attempt_id as string), proofId: queuedProof, userId, via: 'queue' });
+        await recordVerifiedReads(db, { attemptIds: rows.map((r) => r.fix_attempt_id as string), proofId: queuedProof, userId, via: 'queue', heads: Object.fromEntries(sentOn.map((r) => [r.fix_attempt_id as string, r.head_sha])) });
       }
       const projects = [...new Set(rows.map((r) => r.project_id as string))];
       for (const p of projects) {
@@ -270,7 +293,7 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
       changeList.filter((r) => !r.actor_email).map((r) => r.actor_id),
     ).catch(() => new Map());
     const changes = latestAutoDecideChanges(changeList, changeNames);
-    const proofs = await rowProofs(db, current);
+    const [proofs, upkeep] = await Promise.all([rowProofs(db, current), upkeepOffers(db, projectIds)]);
     return c.json({
       ok: true,
       data: {
@@ -290,6 +313,7 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
           readyLocalDrafts: s.ready_local_worker_drafts === true,
           ownerMergesOnly: s.owner_merges_only === true,
         })),
+        upkeep,
       },
     });
   });
@@ -421,7 +445,7 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
     const db = getServiceClient();
     const { data: row, error } = await db
       .from('fix_merge_queue')
-      .select('id, project_id, state, detail, updated_at, repo, pr_number, fix_attempt_id')
+      .select('id, project_id, state, detail, updated_at, repo, pr_number, fix_attempt_id, head_sha')
       .eq('id', id)
       .maybeSingle();
     if (error) return dbError(c, error);
@@ -433,17 +457,25 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
     if (row.state !== 'removed' || row.detail !== REMOVED_BY_PERSON) {
       return c.json({ ok: false, error: { code: 'NOT_RESTORABLE', message: 'Only a pull request someone took out of the queue can be put back.' } }, 409);
     }
+    if (isAgentAccount(userId) && (await isUpkeepFixId(db, row.fix_attempt_id))) {
+      return c.json({ ok: false, error: { code: 'PERSON_ONLY', message: UPKEEP_PERSON_ONLY } }, 403);
+    }
     const removedAt = Date.parse(row.updated_at ?? '');
     if (!Number.isFinite(removedAt) || Date.now() - removedAt > RESTORE_WINDOW_MS) {
       return c.json({ ok: false, error: { code: 'RESTORE_EXPIRED', message: `Undo works for ${RESTORE_WINDOW_MS / 60_000} minutes. Queue the fix again from its row.` } }, 409);
     }
-    const { data: attempt, error: aErr } = await db.from('fix_attempts').select('pr_state, merged_at').eq('id', row.fix_attempt_id).maybeSingle();
+    const { data: attempt, error: aErr } = await db.from('fix_attempts').select('pr_state, merged_at, agent').eq('id', row.fix_attempt_id).maybeSingle();
     if (aErr) return dbError(c, aErr);
     if (attempt?.merged_at || attempt?.pr_state === 'merged') {
       return c.json({ ok: false, error: { code: 'ALREADY_MERGED', message: 'This pull request is already merged.' } }, 409);
     }
     if (attempt?.pr_state === 'closed') {
       return c.json({ ok: false, error: { code: 'PR_CLOSED', message: 'This pull request is closed. Reopen it on GitHub, then queue the fix again.' } }, 409);
+    }
+    // Undo gives back what was there, so it is no press (upkeep-link.ts); the page still has to know the row's commit.
+    const { commit } = (await c.req.json().catch(() => ({}))) as { commit?: unknown };
+    if ((commit ?? null) !== (row.head_sha ?? null) && (await isUpkeepFix(db, { id: row.fix_attempt_id, agent: attempt?.agent ?? null }))) {
+      return c.json({ ok: false, error: { code: 'NEW_COMMIT', message: UPKEEP_MOVED_ON } }, 409);
     }
     // Compare-and-set: a second Undo, or a re-queue in between, changes nothing.
     const { data: back, error: upErr } = await db

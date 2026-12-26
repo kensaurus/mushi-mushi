@@ -197,7 +197,7 @@ export function hasUnseenReporterReply(
 }
 
 /**
- * Rows opened in the preview drawer this session. The server stamps
+ * Bugs opened beside the list this session. The server stamps
  * `admin_seen_at` on that read (GET /v1/admin/reports/:id), but the list was
  * fetched before it, so the row would keep its reply dot until the next
  * refetch. The newer of the server value and the local open wins.
@@ -217,17 +217,24 @@ export function withLocallySeen<T extends Pick<ReportRow, 'id' | 'admin_seen_at'
   })
 }
 
-/** The age alone, for a column: "5 min", "8 hours", "12 days", "3 months". */
+/** The age alone, for a column: "5 min", "8 hours", "12 days", "3 months". Rounded as `RelativeTime` does,
+ *  so a list and its pane say the same age. */
 export function shortAge(iso: string): string {
   const t = new Date(iso).getTime()
   if (Number.isNaN(t)) return '—'
   const min = Math.floor(Math.max(0, Date.now() - t) / 60_000)
   if (min < 1) return 'now'
   if (min < 60) return `${min} min`
-  if (min < 60 * 24) return pluralizeWithCount(Math.floor(min / 60), 'hour')
-  const day = Math.floor(min / (60 * 24))
+  if (min < 60 * 24) return pluralizeWithCount(Math.round(min / 60), 'hour')
+  const day = Math.round(min / (60 * 24))
   if (day < 30) return pluralizeWithCount(day, 'day')
   return day < 365 ? pluralizeWithCount(Math.floor(day / 30), 'month') : pluralizeWithCount(Math.floor(day / 365), 'year')
+}
+
+const BRIEF: Record<string, string> = { hour: 'h', day: 'd', month: 'mo', year: 'y' }
+/** The same for a narrow column: "2 h", "14 d", "11 mo". */
+export function briefAge(iso: string): string {
+  return shortAge(iso).replace(/ (hour|day|month|year)s?$/, (_, unit: string) => ` ${BRIEF[unit]}`)
 }
 
 /** The same in a sentence: "12 days ago". */

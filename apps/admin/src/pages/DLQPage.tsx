@@ -1,3 +1,4 @@
+// mushi-mushi-allowlist: opens with what stopped and where the jobs are, no posture stack (award console 2026-12-25)
 /**
  * FILE: apps/admin/src/pages/DLQPage.tsx
  * PURPOSE: Queue + DLQ page. Page-level orchestration only — data loading,
@@ -18,17 +19,18 @@ import {
   Btn,
   FilterSelect,
   ErrorAlert,
+  ListRows,
   PanelGroup,
 } from '../components/ui'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
+import { NoAppState } from '../components/NoAppState'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { useToast } from '../lib/toast'
 import { sayOutcome } from '../lib/sayOutcome'
+import { NumbersUnread } from '../components/ui/numbers-unread'
 import { usePageData } from '../lib/usePageData'
 import { statsWithProjectPresence } from '../lib/projectPresence'
-import { QueueKpiRow } from '../components/dlq/QueueKpiRow'
-import { QueueStatusBanner } from '../components/dlq/QueueStatusBanner'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { QueueWaiting } from '../components/dlq/QueueWaiting'
 import { QueueReadout } from '../components/dlq/QueueReadout'
 import { EMPTY_QUEUE_STATS, type QueueStats } from '../components/dlq/QueueStatsTypes'
@@ -45,12 +47,6 @@ import {
   type StatusFilter,
   type ThroughputDay,
 } from '../components/dlq/types'
-import {
-  ActionPill,
-  ActionPillRow,
-  ContainedBlock,
-  SignalChip,
-} from '../components/report-detail/ReportSurface'
 
 export function DLQPage() {
   const [items, setItems] = useState<QueueItem[]>([])
@@ -96,6 +92,7 @@ export function DLQPage() {
   const toast = useToast()
   const {
     data: queueStats,
+    error: queueStatsError,
     reload: reloadQueueStats,
     lastFetchedAt: statsFetchedAt,
     isValidating: statsValidating,
@@ -240,8 +237,8 @@ export function DLQPage() {
   }
 
   const canRetryPage = !loading && !error && retryableItems.length > 0 && canEditProject
-  // The message on top is about the jobs listed: its button tries them again instead of leading to them.
-  const bannerRetries = canRetryPage && stats.topPriority === filter && (filter === 'dead_letter' || filter === 'failed')
+  // The row on top is about the jobs listed: its button tries them again instead of leading to them.
+  const listedRetries = canRetryPage && ((filter === 'dead_letter' && stats.deadLetter > 0) || (filter === 'failed' && stats.topPriority === 'failed'))
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   return (
@@ -267,54 +264,33 @@ export function DLQPage() {
       </PageHeaderBar>
       </div>
 
+      <div data-first-section="">
       <PanelGroup>
-      <PagePosture
-        slots={[
-          {
-            priority: POSTURE_PRIORITY.status,
-            children: (
-              <QueueStatusBanner
-                stats={stats}
-                onRetryListed={bannerRetries ? () => setConfirmRetryPage(true) : undefined}
-                retryLabel={retryPageLabel(retryableItems.length)}
-                onRefresh={() => void loadAll()}
-                refreshing={loading}
-                onRecover={stats.recoverable > 0 && canEditProject ? recoverStranded : undefined}
-                onFlush={canEditProject ? flushCircuitBreakerQueue : undefined}
-                recovering={flushing}
-                flushing={flushingQueued}
-              />
-            ),
-          },
-        ]}
-      />
+      {stats.hasAnyProject ? null : <NoAppState layout="banner" fallback="none" purpose="see the reports waiting to be read" />}
 
+      {canEditProject ? null : <ReadOnlyLine />}
+
+      {!queueStats ? <NumbersUnread what="the queue numbers" failed={queueStatsError != null} onRetry={reloadQueueStats} /> : (
       <QueueWaiting
         stats={stats}
         canEdit={canEditProject}
+        retryListed={listedRetries ? { lane: filter as 'dead_letter' | 'failed', label: retryPageLabel(retryableItems.length), onRetry: () => setConfirmRetryPage(true) } : null}
         onSendOn={flushCircuitBreakerQueue}
         sendingOn={flushingQueued}
         onStartAgain={recoverStranded}
         startingAgain={flushing}
       />
-
-      <QueueReadout
-        stats={stats}
-        fetchedAt={statsFetchedAt}
-        isValidating={statsValidating || loading}
-      />
-
-      {summary && (
-        <div data-dav-anchor="dlq:decide">
-          <QueueKpiRow stats={stats} throughput={throughput} />
-        </div>
       )}
+
+      {summary && summary.stages.length > 0 ? (
+        <QueueStageBreakdown summary={summary} lane={filter} selectedStage={stage} onPick={(next, nextStage) => { setFilter(next); setStage(nextStage) }} />
+      ) : null}
 
       {/* The filters stand with the jobs they filter. In the page's head they and two unexplained buttons
           took four rows of a phone (review 2026-12-23). */}
       <div className="layout-section flex flex-wrap items-center gap-2" data-testid="queue-jobs-head">
         <h2 className="mr-auto text-sm font-semibold text-fg max-sm:basis-full">
-          Jobs <span className="font-normal tabular-nums text-fg-muted">{total}</span>
+          Jobs {error ? null : <span className="font-normal tabular-nums text-fg-muted">{total}</span>}
         </h2>
         <FilterSelect
           label="statuses"
@@ -332,8 +308,8 @@ export function DLQPage() {
             onChange={(e) => setStage(e.currentTarget.value)}
           />
         )}
-        {/* One copy: the message on top holds this button while it is about the jobs listed here. */}
-        {canRetryPage && !bannerRetries ? (
+        {/* One copy: the row on top holds this button while it is about the jobs listed here. */}
+        {canRetryPage && !listedRetries ? (
           <Btn kind="run" glyph="refresh" size="sm" variant="ghost" onClick={() => setConfirmRetryPage(true)} data-testid="queue-retry-page">
             {retryPageLabel(retryableItems.length)}
           </Btn>
@@ -346,12 +322,12 @@ export function DLQPage() {
         <ErrorAlert message="Failed to load queue items." onRetry={loadAll} />
       ) : items.length === 0 ? (
         // One line: the quiet line above already says the count; the 3-line card said it again (round 3).
-        <p className="text-xs text-fg-muted" data-testid="queue-empty-line">
+        <p className="text-sm text-fg-secondary" data-testid="queue-empty-line">
           {queueEmptyLine(filter)}
         </p>
       ) : (
         <>
-          <ul className="divide-y divide-rule-subtle border-t border-rule" aria-label="Jobs">
+          <ListRows aria-label="Jobs">
             {items.map((item) => (
               <QueueItemCard
                 key={item.id}
@@ -361,43 +337,25 @@ export function DLQPage() {
                 onRetry={() => retryItem(item.id)}
               />
             ))}
-          </ul>
+          </ListRows>
 
           {totalPages > 1 && (
-            <ContainedBlock tone="muted" className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <SignalChip tone="neutral">
-                Page {page} of {totalPages} · {total} total
-              </SignalChip>
-              <ActionPillRow>
-                <ActionPill
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  tone="neutral"
-                  className={page <= 1 ? 'opacity-50 pointer-events-none' : ''}
-                >
-                  Prev
-                </ActionPill>
-                <ActionPill
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  tone="neutral"
-                  className={page >= totalPages ? 'opacity-50 pointer-events-none' : ''}
-                >
-                  Next
-                </ActionPill>
-              </ActionPillRow>
-            </ContainedBlock>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-sm text-fg-secondary tabular-nums">
+              Page {page} of {totalPages}
+              <span className="flex gap-2">
+                <Btn kind="open" glyph="none" size="sm" variant="ghost" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}>Newer</Btn>
+                <Btn kind="open" glyph="none" size="sm" variant="ghost" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages}>Older</Btn>
+              </span>
+            </div>
           )}
         </>
       )}
 
-      {/* The two pictures of the queue come after its work: the message on top points to the jobs right below it. */}
-      <div data-dav-anchor="dlq:verify">
-        <QueueThroughputChart throughput={throughput} />
-      </div>
+      <QueueThroughputChart throughput={throughput} />
 
-      {summary && (
-        <QueueStageBreakdown summary={summary} selectedStage={stage} onSelect={setStage} />
-      )}
+      <QueueReadout stats={stats} fetchedAt={statsFetchedAt} isValidating={statsValidating || loading} />
       </PanelGroup>
+      </div>
 
       {confirmRetryPage && (
         <RetryPageDialog

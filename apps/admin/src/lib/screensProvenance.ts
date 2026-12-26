@@ -42,13 +42,8 @@ export function versionedLabel(label: string | null | undefined): string | null 
   return t && /(?<!(?:ios|android|os|macos|windows)\s?v?)\b\d+\.\d+\.\d+\b/i.test(t) ? t : null
 }
 
-/**
- * One line: app and build, platform and OS, device, where, when captured.
- * Parts the run did not record are left out; "version not recorded" says so
- * plainly when there is no build at all, so nobody mistakes an old check for
- * the current release.
- */
-export function runProvenance(run: ProvenanceRun, appName?: string | null): string {
+/** The parts of `runProvenance`, without the empty ones. */
+function provenanceParts(run: ProvenanceRun, appName?: string | null): string[] {
   const platform = runPlatformName(run)
   const build = runBuildLabel(run)
   const os = run.os_version?.trim()
@@ -73,9 +68,28 @@ export function runProvenance(run: ProvenanceRun, appName?: string | null): stri
     // The full address checked ("example.com/shop"), not just the host (live walk 2026-12-01).
     platform === 'Web' ? runAddress({ siteCheck: run.siteCheck, start_url: run.start_url ?? null, env_url: run.env_url }) : null,
     when ? `captured ${when}` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  ].filter((part): part is string => Boolean(part))
+}
+
+/**
+ * One line: app and build, platform and OS, device, where, when captured.
+ * Parts the run did not record are left out; "version not recorded" says so
+ * plainly when there is no build at all, so nobody mistakes an old check for
+ * the current release.
+ */
+export function runProvenance(run: ProvenanceRun, appName?: string | null): string {
+  return provenanceParts(run, appName).join(' · ')
+}
+
+/**
+ * Past checks: what all of them share, said once, and per check only what differs (2026-12-25: app,
+ * version, "Web", address and the date a second time stood in every row).
+ */
+export function checkDifferences(runs: readonly UxScorecardRun[]): { same: string[]; own: Map<string, string[]> } {
+  const own = new Map(runs.map((r) => [r.local_run_id, provenanceParts(r).filter((part) => part !== `captured ${day(r.started_at)}`)] as const))
+  const [first = [], ...others] = [...own.values()]
+  const same = others.length > 0 ? first.filter((part) => others.every((parts) => parts.includes(part))) : []
+  return { same, own: new Map([...own].map(([id, parts]) => [id, parts.filter((part) => !same.includes(part))])) }
 }
 
 /**

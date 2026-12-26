@@ -9,6 +9,8 @@ description: Wire Mushi Mushi into Cursor with one command. Get fix context, les
 
 # Cursor integration
 
+Your AI wrote the code. When something breaks on your live app, Cursor can read the report itself. You get the cause in plain English first, then the change.
+
 **The short setup:**
 
 ```bash

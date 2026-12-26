@@ -5,14 +5,12 @@
  * Graph/Layers/Search reuse the ReactFlow canvas, Sankey lane, and semantic search.
  */
 
-import { pluralizeWithCount } from '../lib/format'
 import { NoAppState } from '../components/NoAppState'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { type Edge, type Node } from '@xyflow/react'
+import type { Node } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-
 import { usePageData } from '../lib/usePageData'
 import { usePageCopy } from '../lib/copy'
 import { useLandingTab } from '../lib/useLandingTab'
@@ -30,14 +28,16 @@ import {
   type ExplorePrimaryTabId,
   type ExploreUnderstandView,
   type ExploreMapView,
+  exploreAnswersOff,
 } from '../lib/exploreTabNavigation'
 import { usePublishPageContext } from '../lib/pageContext'
 import { useRealtimeReload } from '../lib/realtime'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useTheme } from '../lib/useTheme'
-import { SnapshotSectionHint, SegmentedControl, StatCard, StatGrid, Btn, Card, DetailRows, DisclosurePanel, type DetailRowItem, PanelGroup } from '../components/ui'
+import { useEntitlements } from '../lib/useEntitlements'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
+import { SegmentedControl, PanelGroup } from '../components/ui'
 import { GraphSkeleton } from '../components/skeletons/GraphSkeleton'
-import { exploreGridLayout, EXPLORE_HEADER_H } from '../components/explore/exploreLayout'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PhoneLead } from '../components/phone/PhoneBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -52,65 +52,30 @@ import { ExploreChatPanel } from '../components/explore/ExploreChatPanel'
 import { ExploreTourPanel } from '../components/explore/ExploreTourPanel'
 import { ExploreDomainsPanel } from '../components/explore/ExploreDomainsPanel'
 import { ExploreKnowledgePanel } from '../components/explore/ExploreKnowledgePanel'
-import { ExploreIndexScopePanel } from '../components/explore/ExploreIndexScopePanel'
-import { ExploreWorkspaceReadout } from '../components/explore/ExploreWorkspaceReadout'
-import { ExploreImpactControl } from '../components/explore/ExploreImpactControl'
+import { ExploreAnswersNeed } from '../components/explore/ExploreAnswersNeed'
 import { ExploreUnderstandEmpty } from '../components/explore/ExploreUnderstandEmpty'
 import { ExploreSearchBar } from '../components/explore/ExploreSearchBar'
-import { LAYER_COLORS, LAYER_LABELS, LAYER_ORDER } from '../components/explore/exploreLayers'
-import { LayerMark } from '../components/explore/LayerMark'
-import { ExploreStatusBanner } from '../components/explore/ExploreStatusBanner'
-import { codeFilesCount, layerTileText } from '../lib/exploreCounts'
+import { LAYER_ORDER } from '../components/explore/exploreLayers'
+import { ExploreStatusBanner, partialCoverageLine } from '../components/explore/ExploreStatusBanner'
+import { codeFilesCount } from '../lib/exploreCounts'
 import { ExploreAtlasGuide } from '../components/explore/ExploreAtlasGuide'
 import { PageLoadError } from '../components/PageLoadError'
 import { apiFetch } from '../lib/supabase'
 import { useToast } from '../lib/toast'
 import { describeApiFailure } from '../lib/humanizeApiError'
-import {
-  ActionPill,
-  ActionPillRow,
-  ContainedBlock,
-  InlineProof,
-  SignalChip,
-} from '../components/report-detail/ReportSurface'
+import { ActionPill, ActionPillRow, ContainedBlock } from '../components/report-detail/ReportSurface'
 import { EmptySectionMessage } from '../components/report-detail/ReportClassification'
-import {
-  EMPTY_EXPLORE_STATS,
-  type ExploreStats,
-  type ExploreTabId,
-} from '../components/explore/ExploreStatsTypes'
-import { expandFileGraph, type ExploreEdge, type ExploreLayer, type ExploreNode, type ExplorePayload, type ExploreSearchHit } from '../components/explore/exploreTypes'
-import { ExploreOpenFolders } from '../components/explore/ExploreOpenFolders'
+import { EMPTY_EXPLORE_STATS, type ExploreStats, type ExploreTabId } from '../components/explore/ExploreStatsTypes'
+import type { ExploreLayer, ExploreNode, ExplorePayload, ExploreSearchHit } from '../components/explore/exploreTypes'
+import { Btn, PageEmpty } from '../components/ui'
 import { useMediaQuery } from '../lib/useMediaQuery'
-import {
-  AUTO_OPEN_TARGET,
-  AUTO_OPEN_TARGET_NARROW,
-  autoOpenFolders,
-  closeFolder,
-  foldersToReveal,
-  layoutFolderView,
-  rollUpGraph,
-} from '../components/explore/exploreFolderGraph'
-import { githubTreeUrl } from '../components/explore/exploreGithub'
+import { closeFolder } from '../components/explore/exploreFolderGraph'
 import type { AskSeed, CodebaseCitation, TourStop } from '../components/explore/exploreUnderstandTypes'
-import {
-  backendLayerDetail,
-  backendLayerTooltip,
-  embeddingsDetail,
-  embeddingsTooltip,
-  indexedFilesDetail,
-  indexedFilesTooltip,
-  uiLayerDetail,
-  uiLayerTooltip,
-} from '../lib/statTooltips/explore'
-import { exploreLinks } from '../lib/statCardLinks'
-
-type DensityMode = 'files' | 'symbols'
-
-/** "12 files", or "5 of 12 files" while a filter hides some. */
-function shownOf(shown: number, all: number, noun: string): string {
-  return shown === all ? pluralizeWithCount(all, noun) : `${shown.toLocaleString()} of ${pluralizeWithCount(all, noun)}`
-}
+import { useExploreGraph, type DensityMode } from '../components/explore/useExploreGraph'
+import { ExploreMapControls } from '../components/explore/ExploreMapControls'
+import { ExploreGlance } from '../components/explore/ExploreGlance'
+import { ExploreIndexTab } from '../components/explore/ExploreIndexTab'
+import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 
 const EXPLORE_TAB_META: Record<ExploreTabId, { label: string; description: string }> = {
   overview: {
@@ -124,7 +89,7 @@ const EXPLORE_TAB_META: Record<ExploreTabId, { label: string; description: strin
   graph: { label: 'Graph', description: 'ReactFlow canvas — nodes coloured by architectural layer.' },
   layers: { label: 'Layers', description: 'Horizontal Sankey lane (UI → Library → Backend → …).' },
   diagram: { label: 'Diagram', description: 'AI architecture diagram of the connected repo, every path checked against GitHub.' },
-  heat: { label: 'Heat', description: 'Where the bugs are: folders and files sized by lines, coloured by the open bug reports that point at them.' },
+  heat: { label: 'Bugs', description: 'Where the bugs are: folders and files sized by lines, coloured by the open bug reports that point at them.' },
   search: { label: 'Search', description: 'Semantic search via embeddings — plain English queries.' },
   index: { label: 'Index', description: 'Indexer debug — repo, webhook, last error, embedding coverage.' },
 }
@@ -133,68 +98,9 @@ function resolveExploreTabFromParams(value: string | null): ExploreTabId {
   return resolveExploreTab(value)
 }
 
-function buildIndexRows(stats: ExploreStats): DetailRowItem[] {
-  return [
-    {
-      label: 'Repo',
-      value: stats.repoUrl ?? '—',
-      mono: true,
-      tone: stats.repoUrl ? 'info' : 'warn',
-      copyable: !!stats.repoUrl,
-    },
-    {
-      label: 'Index enabled',
-      value: stats.codebaseIndexEnabled ? 'Yes' : 'No',
-      tone: stats.codebaseIndexEnabled ? 'ok' : 'warn',
-    },
-    {
-      label: 'Webhook secret',
-      value: stats.hasWebhookSecret ? 'Configured' : 'Missing',
-      tone: stats.hasWebhookSecret ? 'ok' : 'warn',
-    },
-    {
-      label: 'Indexed files',
-      value: codeFilesCount(stats).value.toLocaleString(),
-      mono: true,
-      tone: codeFilesCount(stats).value > 0 ? 'ok' : 'warn',
-    },
-    {
-      label: 'Symbols',
-      value: stats.symbolCount.toLocaleString(),
-      mono: true,
-      hint: 'Symbol rows when density = Symbols on Graph tab.',
-    },
-    {
-      label: 'Embedded chunks',
-      value: stats.withEmbeddings.toLocaleString(),
-      mono: true,
-      tone: stats.withEmbeddings > 0 ? 'ok' : 'warn',
-      hint: 'Search chunks with vectors (whole files and symbols), so it can exceed Files.',
-    },
-    {
-      label: 'Last indexed',
-      value: stats.lastIndexedAt ?? '—',
-      mono: true,
-    },
-    {
-      label: 'Last attempt',
-      value: stats.lastIndexAttemptAt ?? '—',
-      mono: true,
-    },
-    ...(stats.lastIndexError
-      ? [
-          {
-            label: 'Last error',
-            value: stats.lastIndexError,
-            tone: 'danger' as const,
-            wrap: true,
-          },
-        ]
-      : []),
-  ]
-}
-
 /** The second tab row (Ask, Tour… under Understand) reads as a sub-level: no frame, indented under the first. */
+/** The views that answer from the index of a connected repo, as the start of the sentence that says so. */
+const ANSWER_TABS: Partial<Record<ExploreTabId, string>> = { ask: 'Ask needs', tour: 'The tour needs', domains: 'Domains need' }
 const INNER_TABS = 'w-full sm:w-auto sm:ml-2 border-transparent! bg-transparent!'
 
 export function ExplorePage() {
@@ -218,8 +124,12 @@ export function ExplorePage() {
     isValidating: statsValidating,
   } = usePageData<ExploreStats>('/v1/admin/explore/stats')
   const stats = { ...EMPTY_EXPLORE_STATS, ...statsData }
+  const answersOff = exploreAnswersOff(stats)
 
   const { resolved: theme } = useTheme()
+  const narrow = useMediaQuery('(max-width: 640px)')
+  // A viewer reads what is stored. While the role is unknown, the page stays as for a member.
+  const { canEditProject: mayChange, loading: roleLoading } = useEntitlements()
 
   const [density, setDensity] = useState<DensityMode>('files')
   const [selectedNode, setSelectedNode] = useState<ExploreNode | null>(null)
@@ -283,226 +193,27 @@ export function ExplorePage() {
 
   const setPrimaryTab = useCallback(
     (primary: ExplorePrimaryTabId) => {
-      setActiveTab(defaultTabForPrimary(primary))
+      setActiveTab(defaultTabForPrimary(primary, mayChange))
     },
-    [setActiveTab],
+    [setActiveTab, mayChange],
   )
 
   // A visit with no `?tab` opens the posture tab once. The default tab (graph)
   // has no `?tab`, so re-checking on every render bounced every "show in
   // graph" action straight back to Ask/Summary/Search.
   useLandingTab({
-    ready: !statsLoading,
+    ready: !statsLoading && !roleLoading,
     tabParam,
     activeTab,
     landingTab: resolveExploreLandingTab(stats),
     setActiveTab,
   })
 
-  // Files mode sends the stored graph's compact file layer: every file and
-  // its resolved imports, keyed by path.
-  const expanded = useMemo(
-    () => (payload?.file_graph ? expandFileGraph(payload.file_graph) : null),
-    [payload?.file_graph],
-  )
-  const allNodes: ExploreNode[] = useMemo(() => expanded?.nodes ?? payload?.nodes ?? [], [expanded, payload?.nodes])
-  const allEdges: ExploreEdge[] = useMemo(() => expanded?.edges ?? payload?.edges ?? [], [expanded, payload?.edges])
-
-  const nodes = useMemo(() => {
-    let result = allNodes
-    if (activeLayerFilter) result = result.filter((n) => n.metadata.layer === activeLayerFilter)
-    if (filenameFilter.trim()) {
-      const q = filenameFilter.trim().toLowerCase()
-      result = result.filter(
-        (n) =>
-          n.label.toLowerCase().includes(q) || n.metadata.file_path.toLowerCase().includes(q),
-      )
-    }
-    return result
-  }, [allNodes, activeLayerFilter, filenameFilter])
-
-  const filteredNodeIds = useMemo(() => new Set(nodes.map((n) => n.id)), [nodes])
-
-  const edges = useMemo(() => {
-    if (!activeLayerFilter && !filenameFilter.trim()) return allEdges
-    return allEdges.filter(
-      (e) => filteredNodeIds.has(e.source_node_id) && filteredNodeIds.has(e.target_node_id),
-    )
-  }, [allEdges, activeLayerFilter, filenameFilter, filteredNodeIds])
-
-  const positions = useMemo(() => exploreGridLayout(nodes), [nodes])
-
-  // Files mode draws folders that open (exploreFolderGraph.ts): about 40
-  // boxes first, laid out along the imports. Symbols keep the layer columns.
-  const folderMode = density === 'files'
-  // A phone fits about a dozen readable boxes, a desktop about forty.
-  const narrow = useMediaQuery('(max-width: 640px)')
-  const autoOpen = useMemo(
-    () => (folderMode ? autoOpenFolders(nodes, narrow ? AUTO_OPEN_TARGET_NARROW : AUTO_OPEN_TARGET) : new Set<string>()),
-    [folderMode, nodes, narrow],
-  )
-  const [openOverride, setOpenOverride] = useState<{ base: Set<string>; open: Set<string> } | null>(null)
-  // A new node set (filter, project, density) starts from its own automatic opening.
-  const openFolders = openOverride && openOverride.base === autoOpen ? openOverride.open : autoOpen
-  const setOpenFolders = useCallback(
-    (next: Set<string>) => setOpenOverride({ base: autoOpen, open: next }),
-    [autoOpen],
-  )
-  const folderView = useMemo(
-    () => (folderMode ? rollUpGraph(nodes, edges, openFolders) : null),
-    [folderMode, nodes, edges, openFolders],
-  )
-  const folderPositions = useMemo(() => (folderView ? layoutFolderView(folderView) : null), [folderView])
-
-  // Show a highlighted or selected file as itself: open the folders above it.
-  const revealPaths = useCallback(
-    (paths: string[]) => {
-      if (!folderMode || paths.length === 0 || paths.length > 12) return
-      const next = new Set(openFolders)
-      let changed = false
-      for (const p of paths) {
-        for (const d of foldersToReveal(p)) {
-          if (!next.has(d)) {
-            next.add(d)
-            changed = true
-          }
-        }
-      }
-      if (changed) setOpenFolders(next)
-    },
-    [folderMode, openFolders, setOpenFolders],
-  )
-
-  const flowNodes: Node[] = useMemo(() => {
-    if (folderView && folderPositions) {
-      const highlightedPaths = highlightIds.size > 0
-        ? nodes.filter((n) => highlightIds.has(n.id)).map((n) => n.metadata.file_path)
-        : []
-      return folderView.boxes.map((b) => {
-        const pos = folderPositions.get(b.id) ?? { x: 0, y: 0 }
-        if (b.kind === 'file' && b.node) {
-          const isSelected = selectedNode?.id === b.node.id
-          const isDimmed = highlightIds.size > 0 && !highlightIds.has(b.node.id)
-          return {
-            id: b.id,
-            position: pos,
-            data: { node: b.node, isSelected, isDimmed, theme },
-            type: 'default',
-            style: { background: 'transparent', border: 'none', padding: 0, width: 'auto' },
-          } as unknown as Node
-        }
-        const isHighlighted = highlightedPaths.some((p) => p.startsWith(`${b.path}/`))
-        return {
-          id: b.id,
-          position: pos,
-          data: {
-            path: b.path,
-            label: b.label,
-            fileCount: b.fileCount,
-            layer: b.layer,
-            isDimmed: highlightIds.size > 0 && !isHighlighted,
-            isHighlighted,
-            theme,
-            githubUrl: githubTreeUrl(stats.repoUrl, b.path),
-          },
-          type: 'folder',
-          style: { background: 'transparent', border: 'none', padding: 0, width: 'auto' },
-        } as unknown as Node
-      })
-    }
-    return nodes.map((n) => {
-      const pos = positions.get(n.id) ?? { x: 0, y: 0 }
-      const isSelected = selectedNode?.id === n.id
-      const isDimmed = highlightIds.size > 0 && !highlightIds.has(n.id)
-      return {
-        id: n.id,
-        position: pos,
-        data: { node: n, isSelected, isDimmed, theme },
-        type: 'default',
-        label: n.label,
-        style: { background: 'transparent', border: 'none', padding: 0, width: 'auto' },
-      } as unknown as Node
-    })
-  }, [folderView, folderPositions, nodes, positions, selectedNode, highlightIds, theme, stats.repoUrl])
-
-  const layerHeaderNodes: Node[] = useMemo(() => {
-    const headers: Node[] = []
-    if (folderMode) return headers
-    for (const layer of LAYER_ORDER) {
-      const layerNodes = nodes.filter((n) => (n.metadata.layer as string) === layer)
-      if (!layerNodes.length) continue
-      const layerPositions = layerNodes
-        .map((n) => positions.get(n.id))
-        .filter((p): p is { x: number; y: number } => !!p)
-      if (!layerPositions.length) continue
-      const minX = Math.min(...layerPositions.map((p) => p.x))
-      const maxX = Math.max(...layerPositions.map((p) => p.x))
-      const minY = Math.min(...layerPositions.map((p) => p.y))
-      const centerX = (minX + maxX) / 2
-      headers.push({
-        id: `__hdr_${layer}`,
-        position: { x: centerX - 55, y: minY - EXPLORE_HEADER_H },
-        data: {
-          label: LAYER_LABELS[layer],
-          count: layerNodes.length,
-          color: LAYER_COLORS[layer],
-          layer,
-        },
-        type: 'layerHeader',
-        selectable: false,
-        draggable: false,
-        style: { background: 'transparent', border: 'none', padding: 0 },
-      } as unknown as Node)
-    }
-    return headers
-  }, [folderMode, nodes, positions])
-
-  const nodeLayerMap = useMemo(() => {
-    const m = new Map<string, ExploreLayer>()
-    for (const n of nodes) m.set(n.id, (n.metadata.layer as ExploreLayer) ?? 'other')
-    return m
-  }, [nodes])
-
-  const flowEdges: Edge[] = useMemo(() => {
-    if (folderView) {
-      const layerOf = new Map(folderView.boxes.map((b) => [b.id, b.layer]))
-      const maxCount = Math.max(1, ...folderView.edges.map((e) => e.count))
-      return folderView.edges.map((e) => {
-        const color = LAYER_COLORS[layerOf.get(e.source) ?? 'other'] ?? LAYER_COLORS.other
-        return {
-          id: e.id,
-          source: e.source,
-          target: e.target,
-          markerEnd: { type: 'arrowclosed', width: 7, height: 7, color },
-          // More imports, a thicker line (1 to 4 px); the count is the hover text.
-          style: { stroke: color, strokeWidth: 1 + 3 * Math.sqrt(e.count / maxCount), opacity: highlightIds.size > 0 ? 0.15 : 0.45 },
-          label: e.count > 1 && folderView.edges.length <= 60 ? String(e.count) : undefined,
-          labelStyle: { fontSize: 11, fill: color },
-          labelBgStyle: { fillOpacity: 0 },
-          ariaLabel: `${e.count} import${e.count === 1 ? '' : 's'}`,
-        } as Edge
-      })
-    }
-    return edges.map((e) => {
-      const srcLayer = nodeLayerMap.get(e.source_node_id) ?? 'other'
-      const color = LAYER_COLORS[srcLayer] ?? LAYER_COLORS.other
-      const isHighlighted =
-        highlightIds.size > 0 &&
-        (highlightIds.has(e.source_node_id) || highlightIds.has(e.target_node_id))
-      const opacity = highlightIds.size > 0 ? (isHighlighted ? 0.85 : 0.05) : 0.35
-      return {
-        id: e.id,
-        source: e.source_node_id,
-        target: e.target_node_id,
-        markerEnd: { type: 'arrowclosed', width: 7, height: 7, color },
-        style: {
-          stroke: color,
-          strokeWidth: isHighlighted ? 1.8 : 1,
-          opacity,
-        },
-      } as Edge
-    })
-  }, [folderView, edges, highlightIds, nodeLayerMap])
+  const {
+    allNodes, allEdges, nodes, edges, folderView, openFolders, setOpenFolders, resetFolders, revealPaths, canvasNodes, flowEdges,
+  } = useExploreGraph({
+    payload, density, narrow, theme, repoUrl: stats.repoUrl, selectedNode, highlightIds, activeLayerFilter, filenameFilter,
+  })
 
   const handleNodeClick = useCallback(
     (_: unknown, node: Node) => {
@@ -661,23 +372,6 @@ export function ExplorePage() {
     [copy?.tabLabels],
   )
 
-  const isWorkbenchTab =
-    activeTab === 'ask' ||
-    activeTab === 'tour' ||
-    activeTab === 'domains' ||
-    activeTab === 'knowledge' ||
-    activeTab === 'graph' ||
-    activeTab === 'layers' ||
-    activeTab === 'diagram' ||
-    activeTab === 'heat' ||
-    activeTab === 'search'
-
-  // The layers are classified from the whole-file rows; when the Files tile counts the swept files, they say so.
-  const codeFiles = codeFilesCount(stats)
-  const layerOpts = codeFiles.measured ? { codeFiles: codeFiles.value } : {}
-  const uiTile = layerTileText(stats.layers?.ui, stats.indexedFiles, uiLayerDetail(), layerOpts)
-  const backendTile = layerTileText(stats.layers?.backend, stats.indexedFiles, backendLayerDetail(), layerOpts)
-
   usePublishPageContext({
     route: '/explore',
     title: 'Code map',
@@ -691,24 +385,14 @@ export function ExplorePage() {
     ],
     actions: [
       { id: 'explore-refresh', label: 'Refresh atlas', hint: 'Re-fetch stats + graph', run: reloadAll },
-      { id: 'explore-ask', label: 'Ask about codebase', hint: 'Open Ask tab', run: () => setActiveTab('ask') },
-      { id: 'explore-tour', label: 'Start codebase tour', hint: 'Guided walkthrough', run: () => setActiveTab('tour') },
-      { id: 'explore-connect', label: 'Install / update SDK', hint: 'Connect & Update hub', run: () => navigate('/connect') },
+      ...(mayChange && !answersOff ? [{ id: 'explore-ask', label: 'Ask about codebase', hint: 'Open Ask tab', run: () => setActiveTab('ask') }] : []),
+      ...(answersOff ? [] : [{ id: 'explore-tour', label: 'Start codebase tour', hint: 'Guided walkthrough', run: () => setActiveTab('tour') }]),
+      ...(mayChange ? [{ id: 'explore-connect', label: 'Install / update SDK', hint: 'Connect page', run: () => navigate('/connect') }] : []),
     ],
   })
 
   if (statsLoading && !statsData) {
-    return (
-      <div className="space-y-4 animate-pulse" aria-hidden role="status" aria-label="Loading explore">
-        <div className="h-8 w-48 rounded bg-surface-raised" />
-        <div className="h-16 rounded bg-surface-raised/60" />
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-20 rounded bg-surface-raised" />
-          ))}
-        </div>
-      </div>
-    )
+    return <PanelSkeleton label="Loading the code map" inCard={false} />
   }
 
   if (statsError) {
@@ -770,6 +454,10 @@ export function ExplorePage() {
   }
 
   const indexOffOrEmpty = stats.topPriority === 'empty' || stats.topPriority === 'not_enabled'
+  // Nothing stored: the views that read the index have one step in common. Diagram and Knowledge read GitHub.
+  const buildFirst = indexOffOrEmpty && !['index', 'diagram', 'knowledge'].includes(activeTab)
+  const quiet = stats.topPriority === 'ready' && !stats.indexNote && !partialCoverageLine(stats.topPriorityLabel) && activeTab !== 'overview'
+
   const notIndexed =
     indexOffOrEmpty ||
     (!loading && !error && allNodes.length === 0 && stats.indexedFiles === 0)
@@ -782,147 +470,19 @@ export function ExplorePage() {
         (l) => [l, stats.layers?.[l] ?? 0] as [ExploreLayer, number],
       )
 
-  /** Something on the map is narrowed: a layer, a filename or diff impact. */
-  const mapFiltering = Boolean(activeLayerFilter || filenameFilter || impactActive)
-  const layerFilterRow =
-    layerEntries.length > 0 && !loading && (
-      <div className="flex items-center gap-2 flex-wrap">
-        <SignalChip tone="neutral" className="uppercase tracking-wider shrink-0">
-          Filter
-        </SignalChip>
-        {layerEntries.map(([layer, count]) => {
-          const active = activeLayerFilter === layer
-          return (
-            <Btn
-              key={layer}
-              variant="ghost"
-              size="sm"
-              onClick={() => toggleLayerFilter(layer)}
-              className={[
-                'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs transition-[transform,opacity]',
-                active ? 'font-semibold shadow-sm' : 'hover:border-current',
-              ].join(' ')}
-              style={{
-                backgroundColor: active ? `${LAYER_COLORS[layer]}22` : `${LAYER_COLORS[layer]}0d`,
-                borderColor: active ? LAYER_COLORS[layer] : `${LAYER_COLORS[layer]}35`,
-              }}
-              aria-pressed={active}
-            >
-              <LayerMark layer={layer}>
-                <span>{count}</span>
-                <span>{LAYER_LABELS[layer]}</span>
-              </LayerMark>
-            </Btn>
-          )
-        })}
-        {activeLayerFilter && (
-          <ActionPill tone="neutral" onClick={() => setActiveLayerFilter(null)} className="rounded-full">
-            Clear filter
-          </ActionPill>
-        )}
-        <div className="relative ml-auto">
-          <input
-            type="text"
-            value={filenameFilter}
-            onChange={(e) => setFilenameFilter(e.target.value)}
-            placeholder="Filter by filename…"
-            className="text-xs pl-3 pr-6 py-1 rounded-full border border-edge-subtle bg-surface-raised text-fg placeholder:text-fg-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40 focus-visible:border-brand/40 w-44"
-            aria-label="Filter files by name"
-          />
-          {filenameFilter && (
-            <Btn
-              variant="ghost"
-              size="sm"
-              onClick={() => setFilenameFilter('')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 min-h-0 text-fg-secondary hover:text-fg"
-              aria-label="Clear filename filter"
-            >
-              ×
-            </Btn>
-          )}
-        </div>
-      </div>
-    )
-
-  // Files / Symbols sits in the Map views row above (round 3: three stacked tab bars); with
-  // the tabs hidden it stays here.
-  const mapViewToggles =
-    loading || exploreQuery.isValidating ? (
-      <div className="flex items-center gap-2">
-
-        {(loading || exploreQuery.isValidating) && (
-          <SignalChip tone="info" className="animate-pulse font-normal">
-            Loading…
-          </SignalChip>
-        )}
-      </div>
-    ) : null
-  const mapReadout = (
-    <InlineProof className="min-w-0 !shrink truncate tabular-nums border-0 bg-transparent px-0 py-0">
-      {shownOf(nodes.length, allNodes.length, density === 'symbols' ? 'symbol' : 'file')} · {shownOf(edges.length, allEdges.length, 'link')}
-    </InlineProof>
-  )
-  const openFoldersRow = activeTab === 'graph' && folderView && (
-    <ExploreOpenFolders
-      open={folderView.open}
-      onClose={(dir) => setOpenFolders(closeFolder(openFolders, dir))}
-      onReset={() => setOpenOverride(null)}
-    />
-  )
-  const impactControl = projectId && stats.codebaseIndexEnabled && (
-    <ExploreImpactControl
+  const symbolPanel = selectedNode && (
+    <ExploreSymbolPanel
+      node={selectedNode}
+      mayChange={mayChange}
+      answersOff={answersOff}
       projectId={projectId}
-      active={impactActive}
-      onImpact={(ids) => handleImpact(ids)}
-      onClear={clearImpact}
+      onClear={() => setSelectedNode(null)}
+      onViewInGraph={handleViewInGraph}
+      onFindSimilar={handleFindSimilar}
+      onAskAboutFile={handleAskAboutFile}
+      repoUrl={stats.repoUrl}
     />
   )
-
-  const mapControls =
-    activeTab === 'graph' || activeTab === 'layers' ? (
-      narrow ? (
-        // Phones: one row. The readout, open folders, two rows of layer chips, the filename box and
-        // Diff impact pushed the canvas below the fold at 390 px (before-shots 2026-12-02). The row
-        // opens by itself while something narrows the map, so a filter is never hidden.
-        <div className="space-y-2" data-testid="explore-map-controls-compact">
-          {mapViewToggles}
-          <DisclosurePanel
-            title="Filters"
-            defaultOpen={mapFiltering}
-            trailing={
-              <>
-                {mapReadout}
-                {mapFiltering && <SignalChip tone="brand">on</SignalChip>}
-              </>
-            }
-          >
-            <div className="space-y-2">
-              {openFoldersRow}
-              {layerFilterRow}
-              {impactControl}
-            </div>
-          </DisclosurePanel>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            {mapViewToggles ?? openFoldersRow ?? <span />}
-            {mapReadout}
-          </div>
-          {mapViewToggles ? openFoldersRow : null}
-          {layerFilterRow}
-          {impactControl && (
-            <DisclosurePanel
-              title="Diff impact"
-              defaultOpen={impactActive}
-              trailing={impactActive ? <SignalChip tone="brand">on</SignalChip> : undefined}
-            >
-              {impactControl}
-            </DisclosurePanel>
-          )}
-        </div>
-      )
-    ) : null
 
   // The diagram reads GitHub directly, so it works before (or without) codebase indexing.
   const mapContent = activeTab === 'diagram' ? (
@@ -945,20 +505,20 @@ export function ExplorePage() {
     <div className="space-y-3">
       <EmptySectionMessage
         text="Codebase not indexed yet"
-        hint="Turn on Codebase indexing on Integrations, or run mushi index in your project directory."
+        hint={mayChange ? 'Turn on Codebase indexing on Integrations, or run mushi index in your project directory.' : undefined}
       />
       <ActionPillRow className="justify-center">
         <ActionPill tone="brand" onClick={() => setActiveTab('index')}>
           Open Index tab
         </ActionPill>
-        <ActionPill to="/connect">Connect &amp; index</ActionPill>
-        <ActionPill to="/settings">Settings</ActionPill>
+        {mayChange && <ActionPill to="/connect">Connect &amp; index</ActionPill>}
+        {mayChange && <ActionPill to="/settings">Settings</ActionPill>}
       </ActionPillRow>
     </div>
   ) : activeTab === 'graph' ? (
     <div className="space-y-3">
       <ExploreCanvas
-        flowNodes={[...layerHeaderNodes, ...flowNodes]}
+        flowNodes={canvasNodes}
         flowEdges={flowEdges}
         nodeCount={nodes.length}
         edgeCount={edges.length}
@@ -968,17 +528,7 @@ export function ExplorePage() {
         boxCount={folderView?.boxes.length}
         layoutKey={folderView ? `${folderView.boxes.length}:${folderView.open.join('|')}` : undefined}
       />
-      {selectedNode && (
-        <ExploreSymbolPanel
-          node={selectedNode}
-          projectId={projectId}
-          onClear={() => setSelectedNode(null)}
-          onViewInGraph={handleViewInGraph}
-          onFindSimilar={handleFindSimilar}
-          onAskAboutFile={handleAskAboutFile}
-          repoUrl={stats.repoUrl}
-        />
-      )}
+      {symbolPanel}
     </div>
   ) : activeTab === 'layers' ? (
     <div className="space-y-3">
@@ -993,17 +543,7 @@ export function ExplorePage() {
         }}
         onClear={() => setSelectedNode(null)}
       />
-      {selectedNode && (
-        <ExploreSymbolPanel
-          node={selectedNode}
-          projectId={projectId}
-          onClear={() => setSelectedNode(null)}
-          onViewInGraph={handleViewInGraph}
-          onFindSimilar={handleFindSimilar}
-          onAskAboutFile={handleAskAboutFile}
-          repoUrl={stats.repoUrl}
-        />
-      )}
+      {symbolPanel}
     </div>
   ) : null
 
@@ -1041,14 +581,18 @@ export function ExplorePage() {
       </PageHeaderBar>
       </div>
 
+      <ReadOnlyLine />
       <PanelGroup>
+      {/* A map that is up to date says nothing over the content; Summary has when it was read. */}
       <PagePosture
         slots={[
           {
             priority: POSTURE_PRIORITY.status,
+            show: !quiet && !buildFirst,
             children: (
               <ExploreStatusBanner
                 stats={stats}
+                mayChange={mayChange}
                 onTab={setActiveTab}
                 onRefresh={reloadAll}
                 refreshing={statsValidating || loading}
@@ -1061,12 +605,12 @@ export function ExplorePage() {
           },
           {
             priority: POSTURE_PRIORITY.guide,
-            show: !shouldHideGuideWhenBannerActive(
+            show: !quiet && !buildFirst && !shouldHideGuideWhenBannerActive(
               true,
               COMMON_HEALTHY_PRIORITIES,
               stats.topPriority,
             ),
-            children: <ExploreAtlasGuide topPriority={stats.topPriority} stats={stats} />,
+            children: <ExploreAtlasGuide topPriority={stats.topPriority} stats={stats} mayChange={mayChange} />,
           },
         ]}
       />
@@ -1116,85 +660,84 @@ export function ExplorePage() {
       {/* Indexing off or empty: the banner above names the one next step. Four tiles of
           "0 / Not checked / Not checked / 0" under it said nothing more (audit 2026-11-21). */}
       {activeTab === 'overview' && !indexOffOrEmpty && (
-      // One level of box: the four tiles under a plain heading, not tiles in a card; no second time
-      // beside the status's "indexed 14 hours ago" (round 3).
-      <section aria-label="Code map at a glance" data-testid="explore-snapshot">
-        <h2 className="mb-1.5 text-xs font-semibold text-fg">{copy?.sections?.snapshot ?? 'At a glance'}</h2>
-        {!isWorkbenchTab && <SnapshotSectionHint text={activeTabMeta.description} />}
-        <StatGrid minCol={isWorkbenchTab ? '8.5rem' : '10.5rem'}>
-          <StatCard
-            label={copy?.statLabels?.files ?? 'Files'}
-            value={codeFilesCount(stats).value}
-            accent={codeFilesCount(stats).value > 0 ? 'text-fg' : undefined}
-            tooltip={indexedFilesTooltip(stats)}
-            detail={indexedFilesDetail(stats)}
-            to={exploreLinks.files}
-          />
-          {/* A layer of 0 says whether the index was read (none found) or not built (not checked). */}
-          <StatCard
-            label={copy?.statLabels?.uiLayer ?? 'UI layer'}
-            value={uiTile.value}
-            accent={uiTile.hasCount ? 'text-fg' : 'text-fg-muted'}
-            tooltip={uiLayerTooltip(stats)}
-            detail={uiTile.detail}
-            to={exploreLinks.uiLayer}
-          />
-          <StatCard
-            label={copy?.statLabels?.backend ?? 'Backend'}
-            value={backendTile.value}
-            accent={backendTile.hasCount ? 'text-fg' : 'text-fg-muted'}
-            tooltip={backendLayerTooltip(stats)}
-            detail={backendTile.detail}
-            to={exploreLinks.backend}
-          />
-          <StatCard
-            label={copy?.statLabels?.embedded ?? 'Embedded'}
-            value={stats.withEmbeddings}
-            accent={stats.withEmbeddings > 0 ? 'text-ok' : 'text-warn'}
-            tooltip={embeddingsTooltip(stats)}
-            detail={embeddingsDetail()}
-            to={exploreLinks.embedded}
-          />
-        </StatGrid>
-      </section>
+        <ExploreGlance stats={stats} hint={activeTabMeta.description} />
+      )}
+
+      {buildFirst && (
+        <PageEmpty
+          title="Your code has not been read yet"
+          sentence={mayChange ? 'Turn on the code index once, and this page shows which folders have the most open bugs.' : 'The folders with the most open bugs show here once it has.'}
+          action={mayChange ? <Btn kind="open" variant="primary" onClick={() => setActiveTab('index')}>Set up the code index</Btn> : undefined}
+          data-testid="explore-build-first"
+        />
       )}
 
       {/* Every Map view: Diagram sat outside this gate from 2026-10-03 and drew nothing. */}
-      {isMapView(activeTab) && (
+      {!buildFirst && isMapView(activeTab) && (
         <>
-          {mapControls}
+          {(activeTab === 'graph' || activeTab === 'layers') && (
+            <ExploreMapControls
+              view={activeTab}
+              narrow={narrow}
+              projectId={projectId}
+              hasCode={stats.codebaseIndexEnabled || stats.indexedFiles > 0}
+              connected={Boolean(stats.repoUrl)}
+              loading={loading}
+              isValidating={exploreQuery.isValidating}
+              density={density}
+              shown={{ nodes: nodes.length, allNodes: allNodes.length, edges: edges.length, allEdges: allEdges.length }}
+              layerEntries={layerEntries}
+              activeLayerFilter={activeLayerFilter}
+              onToggleLayer={toggleLayerFilter}
+              onClearLayer={() => setActiveLayerFilter(null)}
+              filenameFilter={filenameFilter}
+              onFilename={setFilenameFilter}
+              folderView={folderView}
+              onCloseFolder={(dir) => setOpenFolders(closeFolder(openFolders, dir))}
+              onResetFolders={resetFolders}
+              impactActive={impactActive}
+              onImpact={handleImpact}
+              onClearImpact={clearImpact}
+            />
+          )}
           {mapContent}
         </>
       )}
 
-      {activeTab === 'ask' && (
+      {answersOff && ANSWER_TABS[activeTab] && (
+        <ExploreAnswersNeed what={ANSWER_TABS[activeTab]} mayChange={mayChange} />
+      )}
+
+      {activeTab === 'ask' && !buildFirst && !answersOff && (
         <ExploreChatPanel
           projectId={projectId}
+          mayChange={mayChange}
           seed={askSeed}
           onSeedConsumed={() => setAskSeed(null)}
           onCitationClick={handleCitationClick}
         />
       )}
 
-      {activeTab === 'tour' && (
+      {activeTab === 'tour' && !buildFirst && !answersOff && (
         <ExploreTourPanel
           projectId={projectId}
+          mayChange={mayChange}
           activeStopOrder={tourStopOrder}
           onSelectStop={handleTourStop}
           onStartTour={() => setActiveTab('graph')}
         />
       )}
 
-      {activeTab === 'domains' && (
-        <ExploreDomainsPanel projectId={projectId} onFileClick={handleDomainFileClick} />
+      {activeTab === 'domains' && !buildFirst && !answersOff && (
+        <ExploreDomainsPanel projectId={projectId} mayChange={mayChange} onFileClick={handleDomainFileClick} />
       )}
 
-      {activeTab === 'knowledge' && <ExploreKnowledgePanel projectId={projectId} />}
+      {activeTab === 'knowledge' && <ExploreKnowledgePanel projectId={projectId} mayChange={mayChange} />}
 
-      {activeTab === 'search' && (
+      {activeTab === 'search' && !buildFirst && (
         // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
         <div className={selectedNode ? 'grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)] 2xl:grid-cols-[minmax(0,1fr)_24rem] items-start' : 'min-w-0'}>
-          {stats.withEmbeddings === 0 && !loading && (
+          {mayChange && stats.withEmbeddings === 0 && !loading && (
             <ContainedBlock tone="warn" className="mb-2">
               <p className="text-xs text-warn">
                 No embeddings yet — semantic search needs indexed files with vectors. Check Index tab.
@@ -1203,61 +746,33 @@ export function ExplorePage() {
           )}
           <ExploreSearchBar
             projectId={projectId}
+            mayChange={mayChange}
             onHighlight={handleSearchHighlight}
             onSelectHit={handleSelectHit}
             seedQuery={searchSeedQuery}
             onSeedConsumed={() => setSearchSeedQuery('')}
           />
           {selectedNode && (
-            <div className="sticky top-4">
-              <ExploreSymbolPanel
-                node={selectedNode}
-                projectId={projectId}
-                onClear={() => setSelectedNode(null)}
-                onViewInGraph={handleViewInGraph}
-                onFindSimilar={handleFindSimilar}
-                onAskAboutFile={handleAskAboutFile}
-                repoUrl={stats.repoUrl}
-              />
+            <div className="sticky top-[var(--under-views,1rem)]">
+              {symbolPanel}
             </div>
           )}
         </div>
       )}
 
       {activeTab === 'index' && (
-        <div className="space-y-4">
-          <ExploreWorkspaceReadout projectId={projectId} scopePaths={indexScope} />
-          <ExploreIndexScopePanel projectId={projectId} onScopeChange={setIndexScope} />
-          <Card className="p-4 space-y-3">
-            <p className="text-sm font-medium text-fg">Indexer debug</p>
-            <ContainedBlock tone="muted">
-              <p className="text-xs text-fg-muted">
-                Live state from <code className="font-mono">project_repos</code> and{' '}
-                <code className="font-mono">project_codebase_files</code>. Use this when the banner
-                shows ERROR or INDEXING.
-              </p>
-            </ContainedBlock>
-            <DetailRows items={buildIndexRows(stats)} />
-          </Card>
-          <div className="flex flex-wrap gap-2">
-            {stats.lastIndexError && (
-              <Btn kind="run" glyph="refresh" size="sm" onClick={() => void retryIndexing()} loading={retryingIndex}>
-                Retry indexing now
-              </Btn>
-            )}
-            <Btn kind="open" to="/settings" size="sm" variant={stats.lastIndexError ? 'ghost' : undefined}>
-              Open indexing settings
-            </Btn>
-            <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reloadAll} loading={statsValidating}>
-              Re-fetch stats
-            </Btn>
-            {stats.indexedFiles > 0 && (
-              <Btn kind="open" size="sm" variant="ghost" onClick={() => setActiveTab('graph')}>
-                Open Graph
-              </Btn>
-            )}
-          </div>
-        </div>
+        <ExploreIndexTab
+          projectId={projectId}
+          stats={stats}
+          mayChange={mayChange}
+          scope={indexScope}
+          onScopeChange={setIndexScope}
+          onRetry={() => void retryIndexing()}
+          retrying={retryingIndex}
+          onRefresh={reloadAll}
+          refreshing={statsValidating}
+          onOpenGraph={() => setActiveTab('graph')}
+        />
       )}
       </PanelGroup>
     </div>

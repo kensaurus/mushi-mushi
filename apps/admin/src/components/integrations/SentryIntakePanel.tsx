@@ -14,6 +14,7 @@ import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { useActiveProjectId } from '../ProjectSwitcher'
 import { Btn, ErrorAlert, Input, SelectField, Toggle } from '../ui'
+import { Readout } from '../settings/SettingsRow'
 import {
   filteredReasonLabel,
   formFromPolicy,
@@ -23,7 +24,10 @@ import {
   type SentryPolicyResponse,
 } from '../../lib/sentryPolicy'
 
+const onOff = (on: boolean): string => (on ? 'On' : 'Off')
+
 interface Props {
+  /** False for a member or viewer: they read what is saved, an owner or admin changes it. */
   canManage?: boolean
   /** Whether the automatic import is on: the only path that re-checks the event/user minimum. */
   autoImportOn?: boolean
@@ -84,7 +88,12 @@ export function SentryIntakePanel({ canManage = true, autoImportOn = false }: Pr
   }
 
   const { filtered, filteredTotal, days } = page.data
-  const disabled = !canManage || saving
+  const disabled = saving
+  const minimum = form.minEvents.trim() || form.minUsers.trim() ? (
+    <p className="text-xs text-fg-muted" data-testid="sentry-minimum-hint">
+      {minimumHint(autoImportOn)}
+    </p>
+  ) : null
 
   return (
     <div className="border-t border-rule-subtle mt-3 pt-3 space-y-3">
@@ -110,96 +119,118 @@ export function SentryIntakePanel({ canManage = true, autoImportOn = false }: Pr
         )}
       </div>
 
-      <div className="space-y-2">
-        <Toggle
-          label="File slow-page web vitals (Poor INP, LCP, CLS) as signals"
-          checked={form.webVitalsAsSignals}
-          onChange={(v) => set('webVitalsAsSignals', v)}
-          disabled={disabled}
-          helpId="integrations.sentry.web_vitals_signals"
-        />
-        <Input
-          label="Also file as signals: titles containing"
-          placeholder="Failed to download from, Gateway Timeout"
-          value={form.titlePatterns}
-          onChange={(e) => set('titlePatterns', e.target.value)}
-          disabled={disabled}
-          helpId="integrations.sentry.signal_title_patterns"
-        />
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <SelectField
-            label="Lowest level to file"
-            value={form.minLevel}
-            onChange={(e) => set('minLevel', e.target.value)}
-            disabled={disabled}
-            helpId="integrations.sentry.min_level"
-          >
-            <option value="">Every level</option>
-            {SENTRY_LEVELS.map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
-            ))}
-          </SelectField>
-          <Input
-            label="Events before it is a bug"
-            inputMode="numeric"
-            placeholder="No minimum"
-            value={form.minEvents}
-            onChange={(e) => set('minEvents', e.target.value)}
-            disabled={disabled}
-            helpId="integrations.sentry.min_events"
+      {canManage ? (
+        <>
+          <div className="space-y-2">
+            <Toggle
+              label="File slow-page web vitals (Poor INP, LCP, CLS) as signals"
+              checked={form.webVitalsAsSignals}
+              onChange={(v) => set('webVitalsAsSignals', v)}
+              disabled={disabled}
+              helpId="integrations.sentry.web_vitals_signals"
+            />
+            <Input
+              label="Also file as signals: titles containing"
+              placeholder="Failed to download from, Gateway Timeout"
+              value={form.titlePatterns}
+              onChange={(e) => set('titlePatterns', e.target.value)}
+              disabled={disabled}
+              helpId="integrations.sentry.signal_title_patterns"
+            />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <SelectField
+                label="Lowest level to file"
+                value={form.minLevel}
+                onChange={(e) => set('minLevel', e.target.value)}
+                disabled={disabled}
+                helpId="integrations.sentry.min_level"
+              >
+                <option value="">Every level</option>
+                {SENTRY_LEVELS.map((l) => (
+                  <option key={l} value={l}>
+                    {l}
+                  </option>
+                ))}
+              </SelectField>
+              <Input
+                label="Events before it is a bug"
+                inputMode="numeric"
+                placeholder="No minimum"
+                value={form.minEvents}
+                onChange={(e) => set('minEvents', e.target.value)}
+                disabled={disabled}
+                helpId="integrations.sentry.min_events"
+              />
+              <Input
+                label="Users before it is a bug"
+                inputMode="numeric"
+                placeholder="No minimum"
+                value={form.minUsers}
+                onChange={(e) => set('minUsers', e.target.value)}
+                disabled={disabled}
+                helpId="integrations.sentry.min_events"
+              />
+            </div>
+            {minimum}
+            <Input
+              label="Only these environments"
+              placeholder="Every environment"
+              value={form.environments}
+              onChange={(e) => set('environments', e.target.value)}
+              disabled={disabled}
+              helpId="integrations.sentry.environments"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-fg">When a fix agent opens no pull request</p>
+            <Toggle
+              label="Say why on the Sentry issue, with a link to the report"
+              checked={form.verdictComments}
+              onChange={(v) => set('verdictComments', v)}
+              disabled={disabled}
+              helpId="integrations.sentry.verdict_comments"
+            />
+            <Toggle
+              label="Archive it in Sentry when nothing in the code explains it"
+              checked={form.archiveNotActionable}
+              onChange={(v) => set('archiveNotActionable', v)}
+              disabled={disabled}
+              helpId="integrations.sentry.archive_not_actionable"
+            />
+            <Input
+              label="Assign issues that need a person to"
+              placeholder="user:123, team:4 or an email"
+              value={form.assignee}
+              onChange={(e) => set('assignee', e.target.value)}
+              disabled={disabled}
+              helpId="integrations.sentry.assignee"
+            />
+          </div>
+        </>
+      ) : (
+        <div className="space-y-2" data-testid="sentry-intake-saved">
+          <Readout
+            items={[
+              ['File slow-page web vitals (Poor INP, LCP, CLS) as signals', onOff(form.webVitalsAsSignals)],
+              ['Also file as signals: titles containing', form.titlePatterns.trim() || 'None'],
+              ['Lowest level to file', form.minLevel || 'Every level'],
+              ['Events before it is a bug', form.minEvents.trim() || 'No minimum'],
+              ['Users before it is a bug', form.minUsers.trim() || 'No minimum'],
+              ['Only these environments', form.environments.trim() || 'Every environment'],
+            ]}
           />
-          <Input
-            label="Users before it is a bug"
-            inputMode="numeric"
-            placeholder="No minimum"
-            value={form.minUsers}
-            onChange={(e) => set('minUsers', e.target.value)}
-            disabled={disabled}
-            helpId="integrations.sentry.min_events"
+          {minimum}
+          <p className="text-xs font-medium text-fg">When a fix agent opens no pull request</p>
+          <Readout
+            items={[
+              ['Say why on the Sentry issue, with a link to the report', onOff(form.verdictComments)],
+              ['Archive it in Sentry when nothing in the code explains it', onOff(form.archiveNotActionable)],
+              ['Assign issues that need a person to', form.assignee.trim() || 'Nobody'],
+            ]}
           />
         </div>
-        {form.minEvents.trim() || form.minUsers.trim() ? (
-          <p className="text-xs text-fg-muted" data-testid="sentry-minimum-hint">
-            {minimumHint(autoImportOn)}
-          </p>
-        ) : null}
-        <Input
-          label="Only these environments"
-          placeholder="Every environment"
-          value={form.environments}
-          onChange={(e) => set('environments', e.target.value)}
-          disabled={disabled}
-          helpId="integrations.sentry.environments"
-        />
-      </div>
-
-      <div className="space-y-2">
-        <p className="text-xs font-medium text-fg">When a fix agent opens no pull request</p>
-        <Toggle
-          label="Say why on the Sentry issue, with a link to the report"
-          checked={form.verdictComments}
-          onChange={(v) => set('verdictComments', v)}
-          disabled={disabled}
-          helpId="integrations.sentry.verdict_comments"
-        />
-        <Toggle
-          label="Archive it in Sentry when nothing in the code explains it"
-          checked={form.archiveNotActionable}
-          onChange={(v) => set('archiveNotActionable', v)}
-          disabled={disabled}
-          helpId="integrations.sentry.archive_not_actionable"
-        />
-        <Input
-          label="Assign issues that need a person to"
-          placeholder="user:123, team:4 or an email"
-          value={form.assignee}
-          onChange={(e) => set('assignee', e.target.value)}
-          disabled={disabled}
-          helpId="integrations.sentry.assignee"
-        />
-      </div>
+      )}
 
       {error && <ErrorAlert title="Not saved" message={error} />}
       {canManage && (

@@ -1,36 +1,28 @@
 /**
  * FILE: apps/admin/src/components/tester/tester-ui.tsx
  * PURPOSE: What the tester pages share beyond the console's own parts (components/ui): the page's
- *          heading, the tier label, a bar with a mark on it, and a folded topic.
+ *          name or heading, a bar with a mark on it, and a folded topic.
  */
 
 import type { ReactNode } from 'react'
-import { Badge } from '../ui'
 import { IconChevronRight } from '../icons'
-import type { REP_TIERS } from '../../lib/useTesterStatus'
 
-export function TesterPageIntro({ title, inBar = true, description, actions, meta }: {
-  title: string
-  /** On a phone the header line names the page already, so the heading is there for screen readers only. */
-  inBar?: boolean
-  description?: ReactNode
-  actions?: ReactNode
-  meta?: ReactNode
-}) {
+/** The page's name for screen readers: on screen the top line says it already. */
+export function TesterPageName({ children }: { children: string }) {
+  return <h1 className="sr-only">{children}</h1>
+}
+
+/** The heading of a page the top line does not name: joining. */
+export function TesterPageIntro({ title, description, actions }: { title: string; description: ReactNode; actions: ReactNode }) {
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between" data-page-header="">
       <div className="min-w-0 space-y-1">
-        <h1 className={`text-xl font-semibold leading-snug text-fg wrap-anywhere ${inBar ? 'phone:sr-only' : ''}`}>{title}</h1>
-        {description ? <p className="max-w-reading text-sm leading-relaxed text-fg-secondary text-pretty">{description}</p> : null}
-        {meta ? <div className="flex flex-wrap items-center gap-2 pt-0.5 text-sm text-fg-secondary">{meta}</div> : null}
+        <h1 className="text-xl font-semibold leading-snug text-fg wrap-anywhere">{title}</h1>
+        <p className="max-w-reading text-sm leading-relaxed text-fg-secondary text-pretty">{description}</p>
       </div>
-      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2 max-sm:[&>*]:flex-1">{actions}</div> : null}
+      <div className="flex shrink-0 flex-wrap items-center gap-2 max-sm:[&>*]:flex-1">{actions}</div>
     </div>
   )
-}
-
-export function TesterTierBadge({ tier }: { tier: (typeof REP_TIERS)[number] }) {
-  return <Badge>{tier.name} tester</Badge>
 }
 
 /** How far along: a filled part, and a mark where something changes. The words around it say the numbers. */

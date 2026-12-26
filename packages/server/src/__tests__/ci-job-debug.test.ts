@@ -16,6 +16,7 @@
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+import { BAD_CREDENTIALS, NO_ACTIONS_WRITE, RUN_TOO_OLD } from './__stubs__/github-answers.ts'
 
 const fakeLog = vi.hoisted(() => {
   const logger: Record<string, unknown> = {}
@@ -157,7 +158,7 @@ function setup(seedJobs = [jobRow({ id: JOB }), jobRow({ id: JOB_STOPPED, job_id
   const fetchImpl = async (url: string, init: RequestInit) => {
     calls.push(`${init.method ?? 'GET'} ${url}`)
     const auth = (init.headers as Record<string, string> | undefined)?.Authorization ?? ''
-    if (auth in byToken) return new Response(byToken[auth] === 204 ? null : '{}', { status: byToken[auth] })
+    if (auth in byToken) return new Response(byToken[auth] === 204 ? null : JSON.stringify(byToken[auth] === 403 ? NO_ACTIONS_WRITE.body : {}), { status: byToken[auth] })
     const hit = Object.entries(github).find(([k]) => url.includes(k))
     if (hit?.[1].text != null) return new Response(hit[1].text, { status: hit[1].status })
     const r = hit?.[1] ?? { status: 404, body: {} }
@@ -406,6 +407,21 @@ describe('POST /v1/admin/ci/jobs/:id/rerun and /cancel', () => {
     expect(res.status).toBe(403)
     expect(res.body.error).toMatchObject({ code: 'GITHUB_ACTIONS_WRITE_MISSING', fix: `/integrations/config?project=${P1}#platform-card-github` })
     expect(res.body.error?.message).toContain('token saved in the GitHub connection')
+    // GitHub answers 403 for a run over a month old too; no permission is missing.
+    const old = setup()
+    old.github['/rerun-failed-jobs'] = RUN_TOO_OLD
+    const tooOld = await rerun(old, JOB)
+    expect(tooOld.status).toBe(409)
+    expect(tooOld.body.error).toMatchObject({ code: 'RUN_TOO_OLD' })
+    expect(tooOld.body.error?.message).toContain('Push a new commit')
+    // A 401 is no missing permission: a stored token is connected again, an App token is made new.
+    for (const [token, status, code] of [['ghp_stored', 409, 'GITHUB_ACCESS_ENDED'], ['ghs_app', 502, 'GITHUB_ERROR']] as const) {
+      const ended = setup()
+      ended.token.value = { token, source: token === 'ghs_app' ? 'app' : 'stored' }
+      ended.github['/rerun-failed-jobs'] = BAD_CREDENTIALS
+      const res = await rerun(ended, JOB)
+      expect([res.status, res.body.error?.code]).toEqual([status, code])
+    }
     // A stored token refused first is never retried with itself.
     const t = setup()
     t.token.value = { token: 'ghp_stored', source: 'stored' }
@@ -473,6 +489,7 @@ describe('ci-job-debug pure pieces', () => {
 
   it('answers a cancel by rule and leaves a code failure to the model', () => {
     expect(dbg.ruleExplanation({ ci_kind: 'cancelled', infra: false, infra_detail: null, conclusion: 'cancelled' }, NOW)).toMatchObject({ kind: 'cancelled', source: 'rule' })
+    expect(dbg.ruleExplanation({ ci_kind: 'cancelled', infra: false, infra_detail: 'The job ran past its time limit.', conclusion: 'cancelled' }, NOW)!.cause).toContain('past its time limit')
     expect(dbg.ruleExplanation({ ci_kind: 'queue_expired', infra: true, infra_detail: null, conclusion: 'cancelled' }, NOW)).toMatchObject({ kind: 'infra' })
     expect(dbg.ruleExplanation({ ci_kind: 'code_failure', infra: false, infra_detail: null, conclusion: 'failure' }, NOW)).toBeNull()
   })

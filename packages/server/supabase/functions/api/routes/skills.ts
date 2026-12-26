@@ -25,7 +25,7 @@ import type { Context } from 'npm:hono@4'
 import { requireAuthOrApiKey } from '../middleware/auth.ts'
 import { checkProjectAccessIfNamed } from '../middleware/project.ts'
 import { getServiceClient } from '../../_shared/db.ts'
-import { accessibleProjectIds } from '../../_shared/project-access.ts'
+import { accessibleProjectIds, writableApps } from '../../_shared/project-access.ts'
 import { dbError, assertCallerProjectScope, assertTargetProjectAccess, enumerateAccessibleProjectIds } from '../shared.ts'
 import { claimTenantRateLimit, logTenantContext, tenantContextFromHono } from '../../_shared/tenant-observability.ts'
 import { agentNoticeForReports } from '../../_shared/ai-addressed-text.ts'
@@ -161,9 +161,13 @@ async function sharedSourcesFor(
   const ownerById = new Map(
     ((owners ?? []) as Array<{ id: string; name: string | null; organization_id: string | null }>).map((o) => [o.id, o]),
   )
+  const userId = c.get('userId') as string | undefined
+  // A key acts for its own app; a person syncs only where they may change something.
+  const writable = c.get('authMethod') === 'apiKey' || !userId ? accessible : await writableApps(db(), userId, accessible)
   const viewer = {
     currentOrgId: ((current as { organization_id?: string | null } | null)?.organization_id) ?? null,
     accessibleProjectIds: new Set(accessible),
+    writableProjectIds: new Set(writable),
   }
 
   const shaped = await Promise.all(

@@ -22,11 +22,12 @@ import { pressedOnControl, useHotkeys } from '../lib/useHotkeys'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { fixGateFor } from '../lib/fixGate'
 import { useEntitlements } from '../lib/useEntitlements'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { combinedFetchScope, useProjectScopeMode } from '../lib/projectScope'
 import { useDispatchPreflight } from '../lib/useDispatchPreflight'
 import {
-  EmptyState,
+  PageEmpty,
   Btn,
   FreshnessPill,
 } from '../components/ui'
@@ -47,7 +48,9 @@ import { ReportsKpiStrip } from '../components/reports/ReportsKpiStrip'
 import { FixFirstQueue } from '../components/reports/FixFirstQueue'
 import { ReportsStatusBanner } from '../components/reports/ReportsStatusBanner'
 import { ReportsSentryImport } from '../components/reports/ReportsSentryImport'
+import { useSharedPicture } from '../lib/useSharedPicture'
 import { ReportsFileIssue } from '../components/reports/ReportsFileIssue'
+import { WaitingReports } from '../components/reports/WaitingReports'
 import {
   EMPTY_REPORTS_STATS,
   type ReportsStats,
@@ -65,11 +68,11 @@ import { parseSecurityFixState, SECURITY_FIX_STATE_WORDS } from '../lib/security
 import { DogfoodNarrativeBanner } from '../components/DogfoodNarrativeBanner'
 import { SdkConnectivityEmptyState } from '../components/SdkHealthSummary'
 import { FirstDiagnosisInline } from '../components/onboarding/FirstDiagnosisScreen'
-import { IconReports } from '../components/icons'
 import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DismissReportDialog } from '../components/reports/DismissReportDialog'
 import { CloseReasonSelect } from '../components/reports/CloseReasonSelect'
+import { useNeedsYouRun } from '../components/reports/useNeedsYouRun'
 import { reporterNoticeChoice, reporterNoticeFields, reporterNoticeReady } from '../lib/closeReasons'
 import { FixedHowField } from '../components/reports/FixedHowField'
 import { bugsPurpose, bulkConfirmCopy, defaultSortDir, DEFAULT_REPORT_STATUS, hiddenTestNote, kpiTileFilter, otherTabsMatch, resolveStatusParam, sampleListNote, sanitizeListFilters, STATUS_CHIPS, statusParamValue, type ReportListFacets } from '../lib/reportsListFilters'
@@ -109,7 +112,9 @@ export function ReportsPage() {
   const preflight = useDispatchPreflight(activeProjectId)
   const projectName = setup.activeProject?.project_name ?? null
   const copy = usePageCopy('/reports')
-  const readOnly = isReadOnlyRole(useActiveOrgRole().role)
+  // One app: your role on it. All apps: your role in the team.
+  const teamReadOnly = isReadOnlyRole(useActiveOrgRole().role)
+  const readOnly = teamReadOnly || (!allApps && !entitlements.canEditProject)
   // Bugs: people's reports, thrown errors, promoted guesses. Signals (machine guesses, ADR 0075 §7)
   // is its own page (SignalsPage, r4 P2-11b); an old `/reports?view=signals` link opens it.
   const oldSignalsLink = !openId && searchParams.get('view') === 'signals'
@@ -254,6 +259,12 @@ export function ReportsPage() {
   const [sentryImportOpen, setSentryImportOpen] = useState(() => searchParams.get('import') === 'sentry')
   // "Report an issue": the owner files something they noticed in their own app, as a user would.
   const [fileIssueOpen, setFileIssueOpen] = useState(() => searchParams.get('file') === '1')
+  // A picture shared from the phone opens the same form, and asks for the app: the one open here may be another.
+  const [sharedPicture, dropSharedPicture] = useSharedPicture()
+  const closeFileIssue = () => {
+    setFileIssueOpen(false)
+    dropSharedPicture()
+  }
   const closeSentryImport = useCallback(() => {
     setSentryImportOpen(false)
     if (searchParams.has('import')) {
@@ -263,8 +274,8 @@ export function ReportsPage() {
     }
   }, [searchParams, setSearchParams])
 
-  // Reports opened in the preview drawer this session (the server stamped
-  // admin_seen_at on that read; the list was fetched before it).
+  // Bugs opened beside the list this session (the server stamped admin_seen_at on that
+  // read; the list was fetched before it). The preview shows no answer, so it doesn't count.
   const [seenLocally, setSeenLocally] = useState<ReadonlyMap<string, string>>(() => new Map())
   const markSeenLocally = useCallback((reportId: string) => {
     setSeenLocally((prev) => new Map(prev).set(reportId, new Date().toISOString()))
@@ -485,6 +496,8 @@ export function ReportsPage() {
         {
           mutationId: res.data?.mutation_id ?? null,
           affected: updated,
+          asked: ids.length,
+          skipped: res.data?.skipped?.length ?? 0,
           notUndone: res.data?.notUndone ?? [],
         },
         {
@@ -508,7 +521,9 @@ export function ReportsPage() {
     const r = drawn[cursor]?.row
     if (r) navigate(hrefOf(r))
   }, [cursor, drawn, navigate, hrefOf])
-  const closeBug = useCallback(() => navigate(bugListPath(searchParams)), [navigate, searchParams])
+  const { steps: run, onDecided } = useNeedsYouRun(openId, phone && bugAlone)
+  const toList = useCallback(() => navigate(bugListPath(searchParams)), [navigate, searchParams])
+  const closeBug = run?.onClose ?? toList
 
   // Publish page context so Ask Mushi, the hotkeys modal, and command
   // palette all see the user's current filters, the number of matches,
@@ -660,6 +675,9 @@ export function ReportsPage() {
   const openAt = openId ? drawn.findIndex((d) => d.row.id === openId) : -1
   const neighbour = (delta: number) => (openAt < 0 ? undefined : drawn[openAt + delta]?.row)
   const stepTo = (row: ReportRow | undefined) => (row ? () => navigate(hrefOf(row)) : undefined)
+  // The bug line's buttons and j / k go the same way: through the run that needs you, else through this list.
+  const previousBug = run ? run.onPrevious : stepTo(neighbour(-1))
+  const nextBug = run ? run.onNext : stepTo(neighbour(1))
   const inList = (target: EventTarget | null) => target instanceof Node && Boolean(listRef.current?.contains(target))
   // Opening puts the keyboard in the bug; closing puts it back on the bug's row.
   const lastOpen = useRef(openId)
@@ -710,12 +728,12 @@ export function ReportsPage() {
         key: 'j',
         description: 'Next report',
         // Reading a bug, j is the next bug; in the list, the next row.
-        handler: (e) => (readingBug(e) ? stepTo(neighbour(1))?.() : walk(1)),
+        handler: (e) => (readingBug(e) ? nextBug?.() : walk(1)),
       },
       {
         key: 'k',
         description: 'Previous report',
-        handler: (e) => (readingBug(e) ? stepTo(neighbour(-1))?.() : walk(-1)),
+        handler: (e) => (readingBug(e) ? previousBug?.() : walk(-1)),
       },
       { key: 'ArrowDown', description: 'Next report (in the list)', handler: (e) => arrow(e, 1) },
       { key: 'ArrowUp', description: 'Previous report (in the list)', handler: (e) => arrow(e, -1) },
@@ -860,7 +878,7 @@ export function ReportsPage() {
   if (auditFiled) contextChips.push({ key: 'audit_filed', label: 'Only', value: 'audit filings not sorted yet' })
   if (fixState) contextChips.push({ key: 'fix_state', label: 'Only', value: SECURITY_FIX_STATE_WORDS[fixState] })
 
-  const statusBannerShown = !reportsStatsLoading && isReportsBannerVisible(reportsStats) && !(emptyProject && setup.activeProject)
+  const statusBannerShown = !reportsStatsLoading && reportsStatsData != null && isReportsBannerVisible(reportsStats) && !(emptyProject && setup.activeProject)
   // No app to diagnose: the one way on, said once (the banner above says the same, and only the
   // first of the two shows). With an app, SdkConnectivityEmptyState below gives the actual answer.
   const noApp = !loading && !error && total === 0 && !hasFilters && !setup.activeProject && !(allApps && reportsStats.hasAnyProject)
@@ -936,8 +954,8 @@ export function ReportsPage() {
 
   // One element at one place in the tree, so a search that empties the list never remounts it (the
   // field would lose focus while you type).
-  const quickFilters = (part?: 'views' | 'counts') => (
-    <ReportsQuickFilters part={part} status={status} severity={severity} scope={fetchScope} onSetFilter={setFilter} facets={data ? (data.facets ?? null) : undefined} notLive={channelState === 'dropped'} />
+  const quickFilters = (part: 'views' | 'counts') => (
+    <ReportsQuickFilters part={part} status={status} severity={severity} scope={fetchScope} onSetFilter={setFilter} facets={data ? (data.facets ?? null) : undefined} paused={channelState === 'dropped' ? { at: lastFetchedAt } : null} />
   )
   const filterBar = (
     <ReportsFilterBar
@@ -948,7 +966,7 @@ export function ReportsPage() {
       facets={data?.facets}
       showBroke={showBroke}
       contextChips={contextChips}
-      phoneLead={phone ? quickFilters('counts') : undefined}
+      counts={phone ? quickFilters('counts') : undefined}
       onSetFilter={setFilter}
       onClearAll={() => {
         setSearchInput('')
@@ -1006,36 +1024,39 @@ export function ReportsPage() {
     listLoading ? (
       <ReportsTableSkeleton showStatus={showStatus} showBroke={showBroke} sort={sort} dir={dir} />
     ) : error ? (
-      <PageLoadError error={error} resource="reports" onRetry={reload} />
+      <PageLoadError error={error} resource="your bugs" onRetry={reload} />
     ) : noOpenButSomeClosed ? (
-      <EmptyState
-        title="No open bugs."
-        description="Every bug is fixed or dismissed."
+      <PageEmpty
+        kind="clear"
+        title="No open bugs"
+        sentence="Every bug is fixed or dismissed."
         action={
-          <Btn kind="open" size="sm" variant="ghost" onClick={() => setFilter('status', '')}>
+          <Btn kind="open" size="sm" variant="primary" onClick={() => setFilter('status', '')}>
             Show all bugs
           </Btn>
         }
       />
     ) : reports.length === 0 && breakdown && !otherTabs ? (
       // A breakdown filter on older bugs finds nothing by design: say why, not just "no match".
-      <EmptyState
-        title={`No bugs here broke as "${breakdownFilterLabel(breakdown) ?? breakdown}".`}
-        description={
+      <PageEmpty
+        kind="none"
+        title={`No bugs here broke as "${breakdownFilterLabel(breakdown) ?? breakdown}"`}
+        sentence={
           showBroke
             ? `How a bug broke is recorded from ${BREAKDOWNS_RECORDED_FROM}, as each new report is diagnosed. Bugs reported before then have none.`
             : `How a bug broke is not recorded for ${allApps ? 'these apps' : 'this app'}, so this filter finds nothing here.`
         }
         action={
-          <Btn kind="open" size="sm" variant="ghost" onClick={() => setFilter('breakdown', '')} data-testid="reports-empty-clear-breakdown">
+          <Btn kind="open" size="sm" variant="primary" onClick={() => setFilter('breakdown', '')} data-testid="reports-empty-clear-breakdown">
             Clear this filter
           </Btn>
         }
       />
     ) : reports.length === 0 && hasFilters ? (
-      <EmptyState
-        title="No reports match the selected filters."
-        description={otherTabs ? otherTabs.line : 'Try clearing a filter or widening the time window in the search bar.'}
+      <PageEmpty
+        kind="none"
+        title={q ? `No bug matches "${q}"` : 'No bug matches these filters'}
+        sentence={otherTabs ? otherTabs.line : 'Clear a filter, or look further back.'}
         action={
           otherTabs ? (
             // The matches sit under another status (live walk 2026-12-05: a component's 2 reports were under Fixing).
@@ -1045,7 +1066,7 @@ export function ReportsPage() {
           ) : hasFilters ? (
             <Btn kind="open" glyph="none"
               size="sm"
-              variant="ghost"
+              variant="primary"
               onClick={() => {
                 setSearchInput('')
                 setSearchParams({})
@@ -1068,7 +1089,7 @@ export function ReportsPage() {
       // inline, so the empty state IS the aha rather than a link to it.
       setup.activeProject ? (
         <div className="space-y-4">
-          {!hasFilters && (
+          {!hasFilters && !readOnly && (
             <FirstDiagnosisInline
               surface="reports"
               projectId={setup.activeProject.project_id}
@@ -1086,8 +1107,8 @@ export function ReportsPage() {
             lastReportAt={null}
             diagnostic={setup.getStep('sdk_installed')?.diagnostic ?? null}
             adminHost={setup.data?.admin_endpoint_host ?? null}
-            // The card above has the page's one "Send test report" button.
-            hideTestCta={!hasFilters}
+            // The card above has the page's one "Send test report" button; a viewer gets none.
+            hideTestCta={!hasFilters || readOnly}
             onTestReportSent={() => {
               setup.reload()
               reload()
@@ -1095,7 +1116,7 @@ export function ReportsPage() {
           />
         </div>
       ) : noApp ? null : (
-        <EmptyState title="No bugs yet." description="None of your apps has sent one." />
+        <PageEmpty title="No bugs yet" sentence="None of your apps has sent one." />
       )
     ) : (
       // `data-mushi-reports-queue` is the engagement sentinel. The
@@ -1154,7 +1175,11 @@ export function ReportsPage() {
     )
   )
 
-  const pane: BugPane = { onChanged: reloadAll, onSeen: markSeenLocally }
+  const pane: BugPane = { onChanged: reloadAll, onSeen: markSeenLocally, onDecided: (d) => {
+    const goesOn = onDecided(d)
+    if (goesOn) reloadAll()
+    return goesOn
+  } }
   const list = (
     <section ref={listRef} tabIndex={-1} aria-label="Bug list" className={`flex min-h-0 min-w-0 flex-1 flex-col bg-surface-raised ${PANE_FOCUS}`} data-testid="bug-list-pane">
       {emptyProject ? null : (
@@ -1207,9 +1232,14 @@ export function ReportsPage() {
         {phone && !emptyProject ? <div className="@container border-b border-rule-subtle px-4 py-0.5" data-mushi-reports-queue>{filterBar}</div> : null}
         {/* What the page has to say before the list: nothing, most days. */}
         <div className="layout-nested flex flex-col gap-3 px-4 pt-3 empty:hidden [&:not(:has(>*))]:hidden">
-          {fileIssueOpen && !readOnly && !allApps && activeProjectId && (
-            <ReportsFileIssue projectId={activeProjectId} projectName={projectName ?? null} onClose={() => setFileIssueOpen(false)} onFiled={reloadAll} />
-          )}
+          {sharedPicture ? (
+            <ReportsFileIssue key="shared" projectId={null} projectName={null} shared={sharedPicture} onClose={closeFileIssue} onFiled={reloadAll} />
+          ) : fileIssueOpen && !readOnly && (allApps || activeProjectId) ? (
+            <ReportsFileIssue key={allApps ? 'all' : activeProjectId} projectId={allApps ? null : activeProjectId} projectName={projectName ?? null} onClose={closeFileIssue} onFiled={reloadAll} />
+          ) : null}
+          {/* The bug beside the list says it for that bug. */}
+          {allApps || panelShown || openId ? null : <ReadOnlyLine />}
+          <WaitingReports />
           {sentryImportOpen && !readOnly && <ReportsSentryImport onClose={closeSentryImport} onImported={reloadAll} />}
 
           <PagePosture
@@ -1253,13 +1283,13 @@ export function ReportsPage() {
       <div className={TOP_LINE_CLASS.panes} hidden={bugAlone}>
         <PageHeaderBar
           title={copy?.title ?? 'Bugs'}
-          icon={<IconReports />}
           strip={
-            emptyProject ? null : quickFilters(phone ? 'views' : undefined)
+            emptyProject ? null : quickFilters('views')
           }
           projectScope={allApps ? 'All apps' : projectName}
           description={copy?.description ?? 'User-felt friction reports waiting for review. Sort by severity, start fixes, or dismiss noise.'}
           // The open bug has its own link and explains itself while it is open.
+          away={bugAlone}
           showCopyLink={!openId}
           helpTitle={openId ? undefined : (copy?.help?.title ?? 'About bugs')}
           helpWhatIsIt={`${bugsPurpose(data?.facets?.bySourceKind)} ${copy?.help?.whatIsIt ?? "Every bug from your users, Sentry, Mushi Mushi's checks and your backlog, grouped and ranked by how bad it is and how many people it reaches. Confirm severity, then send it to a fix or dismiss it."}`}
@@ -1274,18 +1304,20 @@ export function ReportsPage() {
           ]}
           helpHowToUse={copy?.help?.howToUse ?? 'Click a bug to see it beside the list, or its full report on a small screen. j/k move, Enter opens, Space previews, x selects, / searches, ? lists every key.'}
         >
+          {/* The severities filter the list: they stand beside its states, so the filters keep one line. */}
+          {phone || emptyProject ? null : quickFilters('counts')}
           {/* On a narrow strip the dot stays and its words are the hover. Stopped updates are said beside the severities there. */}
           <FreshnessPill saidOnPage at={lastFetchedAt} isValidating={isValidating} channel={channelState} className={channelState === 'dropped' ? '@max-6xl:sr-only' : '@max-6xl:[&>span:last-child]:sr-only'} />
-          {!readOnly && !allApps && activeProjectId && (
+          {!readOnly && (allApps || activeProjectId) && (
             <Btn kind="open" glyph="down"
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => setFileIssueOpen((v) => !v)}
-              aria-expanded={fileIssueOpen}
+              onClick={() => (sharedPicture ? closeFileIssue() : setFileIssueOpen((v) => !v))}
+              aria-expanded={fileIssueOpen || sharedPicture !== null}
               data-testid="mushi-reports-file-issue-toggle"
             >
-              Report<span className="@max-6xl:sr-only"> an issue</span>
+              Report<span className="@max-7xl:sr-only"> an issue</span>
             </Btn>
           )}
           {!readOnly && (allApps || activeProjectId) && (
@@ -1297,7 +1329,7 @@ export function ReportsPage() {
             aria-expanded={sentryImportOpen}
             data-testid="mushi-reports-sentry-import-toggle"
           >
-            Import<span className="@max-6xl:sr-only"> from Sentry</span>
+            Import<span className="@max-7xl:sr-only"> from Sentry</span>
           </Btn>
           )}
           {/* No "903 total · page 1/19" here: the Open chip and the pager carry
@@ -1352,13 +1384,15 @@ export function ReportsPage() {
 
       <ListDetailSplit
         onPaper={openId ? 'detail' : 'list'}
+        // An open bug is what the person reads; the list beside it is the way to the next one.
+        usualWidth={openId ? 'clamp(35rem, 40%, 46rem)' : undefined}
         id="bugs"
         listName="bug list"
         only={bugAlone ? 'detail' : wide === true ? null : 'list'}
         list={list}
         detail={
           openId ? (
-            <OpenBugPane id={openId} title={openAt >= 0 ? reportHeadline(drawn[openAt]!.row.title || drawn[openAt]!.row.summary || drawn[openAt]!.row.description?.slice(0, 120) || '') : undefined} paneRef={bugRef} alone={bugAlone} onClose={closeBug} onPrevious={stepTo(neighbour(-1))} onNext={stepTo(neighbour(1))}>
+            <OpenBugPane id={openId} title={openAt >= 0 ? reportHeadline(drawn[openAt]!.row.title || drawn[openAt]!.row.summary || drawn[openAt]!.row.description?.slice(0, 120) || '') : undefined} paneRef={bugRef} alone={bugAlone} onClose={closeBug} onPrevious={previousBug} onNext={nextBug} way={run?.way} place={run?.place} band={run?.band}>
               <Outlet context={pane} />
             </OpenBugPane>
           ) : panelShown ? (
@@ -1368,7 +1402,6 @@ export function ReportsPage() {
               inHand={inHand}
               activeProjectId={activeProjectId}
               showApp={allApps}
-              onSeen={markSeenLocally}
               {...bugActions(inHand?.row ?? null)}
             />
           ) : null
@@ -1380,7 +1413,6 @@ export function ReportsPage() {
         row={inHand?.row ?? null}
         activeProjectId={activeProjectId}
         showApp={allApps}
-        onSeen={markSeenLocally}
         onClose={() => setPreview(null)}
         {...bugActions(inHand?.row ?? null)}
       />

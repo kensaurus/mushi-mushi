@@ -73,7 +73,7 @@ describe('Set up page progress', () => {
   // Round-2 review: the guide said "The rail above shows the next step" under
   // a rail with all four steps done, and Install had a second way out.
   it('reads the guide from the rail completion, with one way to Home', () => {
-    expect(src).toContain('wiredUp ? null : <Mascot')
+    expect(src).toContain('{stats.hasAnyProject ? null : (')
     expect(src).toContain('project.required_complete >= project.required_total')
     expect(src).not.toContain('>Go to Dashboard</Btn>')
   })

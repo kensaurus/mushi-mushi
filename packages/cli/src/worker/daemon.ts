@@ -63,6 +63,7 @@ import { CURSOR_CONFIRM_GRACE_MS, hostGate, memAvailableGb, pastStop, type Machi
 import { auditPass } from './audit.js'
 import { repoOfRemote, resolveConflict } from './conflicts.js'
 import { runFreshEyesClaim } from './fresh-eyes.js'
+import { runUpkeepJob } from './upkeep.js'
 import { findCaptureSetup, runCaptureClaim } from './capture.js'
 import { CAPTURE_EXPLORE_TAKE, type BranchCaptureTarget, type CaptureTarget, type WebCaptureTarget } from './capture-protocol.js'
 import { runWebCaptureClaim } from './web-capture.js'
@@ -70,7 +71,7 @@ import { runBranchCaptureClaim } from './branch-capture.js'
 import { createCursorLogin, spawnCursorLogin, type CursorLogin } from './cursor-login.js'
 import { createAccountRouter, type AccountRouter, type Choice, type Pool } from './cursor-accounts.js'
 import { openSandbox, type RunFn, type Sandbox, type SandboxSetting, type SandboxState } from './sandbox.js'
-import { BROWSER_INSTALL_COMMAND, captureBrowserCheck, type CaptureBrowserCheck } from './capture-browser.js'
+import { BROWSER_INSTALL_COMMAND, captureBrowserCheck, installCaptureBrowser, type CaptureBrowserCheck } from './capture-browser.js'
 import { createAgentWatch, fallbackLine, laneAgentFor, parseModelList, type AgentFallback, type AgentWatch } from './lane-agent.js'
 import {
   cleanLine,
@@ -162,6 +163,7 @@ export interface DaemonDeps {
   /** P3 modes; default to the real runners. */
   resolveConflict?: typeof resolveConflict
   auditPass?: typeof auditPass
+  runUpkeepJob?: typeof runUpkeepJob
   /** owner/name of each lane's clone (its origin remote), by lane name; sent so conflict claims match the clone. */
   repos?: ReadonlyMap<string, string>
   /** The console asked for a new Cursor account check (heartbeat answer `recheckAccount`). */
@@ -507,6 +509,9 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
     return { diskGb: Math.round((d.bytes / 1024 ** 3) * 10) / 10, diskCapGb: Math.round((d.capBytes / 1024 ** 3) * 10) / 10 }
   }
 
+  /** Upkeep runs on Cursor only, and only in the sandbox. */
+  const takesUpkeep = (now: number): boolean => deps.sandbox?.state === 'bwrap' && ready('cursor') === 'signed_in' && (agentDownUntil.get('cursor') ?? 0) <= now
+
   function heartbeatBody() {
     const now = deps.now()
     return {
@@ -514,8 +519,9 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       // `can`: what this daemon does when the console asks (a closed list on the server).
       // `lane_agent`: this daemon runs the agent each lane asks for (ADR 0080).
       // fix_together: this CLI fixes several queued reports in one pull request (ADR 0111).
+      // upkeep: it does upkeep jobs (ADR 0161), while Cursor can run in the sandbox here.
       // continue_pr: it continues an open pull request with what a person asked for, and keeps a long text whole (MB-007).
-      host: { ...deps.host, takes: [...(deps.freshEyes ? ['fresh_eyes', 'fresh_eyes_persona'] : []), ...(deps.capture ? ['screens_capture'] : []), ...(deps.webCapture ? ['screens_web', CAPTURE_EXPLORE_TAKE] : []), ...(deps.branchCapture ? ['screens_branch'] : []), 'fix_together', 'person_answer', 'continue_pr'], can: [...(deps.cursorLogin ? ['cursor_login'] : []), 'lane_agent'] },
+      host: { ...deps.host, takes: [...(deps.freshEyes ? ['fresh_eyes', 'fresh_eyes_persona'] : []), ...(deps.capture ? ['screens_capture'] : []), ...(deps.webCapture ? ['screens_web', CAPTURE_EXPLORE_TAKE] : []), ...(deps.branchCapture ? ['screens_branch'] : []), 'fix_together', 'person_answer', 'continue_pr', ...(takesUpkeep(now) ? ['upkeep'] : [])], can: [...(deps.cursorLogin ? ['cursor_login'] : []), 'lane_agent'] },
       status: {
         state: hostState,
         // Which coding agent the lanes run, so the console names its account (not always Cursor).
@@ -868,7 +874,7 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       const runAgent = laneAgent(lane, k.agent ?? lane.wantAgent)
       const jobModel = model(k.model ?? lane.config?.model, runAgent)
       // The claim may name another agent or model than the lane's: choose its account again (agent-run kinds only).
-      const usesAgent = (k.kind === 'fix' && (c.mode === 'fix' || c.mode === 'skill')) || (k.kind === 'conflict' && c.mode === 'conflicts') || (k.kind === 'audit' && c.mode === 'audit')
+      const usesAgent = (k.kind === 'fix' && (c.mode === 'fix' || c.mode === 'skill')) || (k.kind === 'conflict' && c.mode === 'conflicts') || (k.kind === 'audit' && c.mode === 'audit') || (k.kind === 'upkeep' && c.mode === 'fix')
       const routed = usesAgent ? chooseAccount(runAgent, jobModel) : null
       if (routed && 'wait' in routed) {
         await giveBack(lane, k.id, routed.wait.why)
@@ -894,6 +900,11 @@ export function createDaemon(cfg: WorkerConfig, deps: DaemonDeps) {
       } else if (k.kind === 'audit' && c.mode === 'audit') {
         startJob(lane, k.id, 'audit', `audit pass (${k.audit.findingsLeft} finding(s) left this hour)`, (signal, log) =>
           (deps.auditPass ?? auditPass)(api, k.id, { repoDir: lane.local.repoDir, laneName: lane.local.name, agent: runAgent, model: jobModel, reviewModel: model(k.audit.reviewModel, runAgent) ?? null, recheck: k.audit.recheck, propose: k.audit.propose, log, signal, sandbox: boxFor(acct) }),
+        runAgent, acct, { agent: runAgent, model: jobModel ?? null })
+      } else if (k.kind === 'upkeep' && c.mode === 'fix' && runAgent === 'cursor' && deps.sandbox?.state === 'bwrap') {
+        const t = k.upkeep
+        startJob(lane, k.id, 'upkeep', `upkeep job ${t.number}: ${t.job.item.kind.replace(/_/g, ' ')}`, (signal, log) =>
+          (deps.runUpkeepJob ?? runUpkeepJob)(t, { call: deps.call, projectId: lane.local.projectId, repoDir: lane.local.repoDir, model: jobModel, log, signal, sandbox: boxFor(acct) }),
         runAgent, acct, { agent: runAgent, model: jobModel ?? null })
       } else if (k.kind === 'fresh_eyes' && deps.freshEyes) {
         // Any lane of the app runs it: the test needs no clone. Never log the target (it can hold passwords).
@@ -1333,9 +1344,11 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
   // Screens captures (ADR 0079): only with adb and an emulator this machine can start. Paths only, never a command line.
   const capture = findCaptureSetup(cfg.capture)
   printText(capture.ok ? `worker: Screens captures on this machine (adb, AVD ${capture.setup.avd ?? 'started by its task'}).\n` : `worker: no Screens captures on this machine: ${capture.why}.\n`)
-  // Web and fix-branch captures fail at once without Playwright's Chromium: say so at start, with the fix.
+  // A machine that takes captures gets the browser of this release now, not in the middle of a job. One that never
+  // took any downloads nothing (about 130 MB): the first capture does, or the command in this line.
   const browser = captureBrowserCheck()
-  if (browser.result === 'missing') printText(`worker: web and fix-branch Screens captures will fail: ${browser.detail}. Install it as this user: ${BROWSER_INSTALL_COMMAND}\n`)
+  if (browser.result === 'missing') printText(`worker: no browser for web and fix-branch Screens captures yet: ${browser.detail}. The first capture downloads it, or install it as this user: ${BROWSER_INSTALL_COMMAND}\n`)
+  else void installCaptureBrowser().then((why) => why && printText(`worker: ${why}\n`), () => undefined)
   let wake: () => void = () => undefined
   const readings = createHostReadings({
     ...(cursorAccount ? { cursorAccount } : {}),

@@ -8,10 +8,11 @@
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { CompareSlider } from './CompareSlider'
 import { TimelineRail, stopFixWords } from './TimelineRail'
-import { defaultPair, formatCost, judgeLine, pointTone, reuseShare, scoreDelta, seriesOf, sliderStep, suggestVersion, type TimelinePoint } from '../../lib/timeline'
+import { defaultPair, formatCost, betterLine, judgeLine, newestReleaseId, reuseShare, scoreDelta, sliderStep, stopKind, stopPlaces, suggestVersion, type TimelinePoint } from '../../lib/timeline'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -53,17 +54,47 @@ describe('timeline helpers', () => {
     expect(reuseShare(0, 0)).toBeNull()
   })
 
-  it('tones a stop by what it is', () => {
-    expect(pointTone(point({}))).toBe('ok')
-    expect(pointTone(point({ status: 'draft' }))).toBe('neutral')
-    expect(pointTone(point({ kind: 'unreleased' }))).toBe('info')
-    expect(pointTone(point({ kind: 'run', status: 'failed' }))).toBe('danger')
+  it('gives each kind of stop its own shape', () => {
+    expect(stopKind(point({}))).toBe('out')
+    expect(stopKind(point({ status: 'draft' }))).toBe('draft')
+    expect(stopKind(point({ kind: 'unreleased' }))).toBe('unreleased')
+    expect(stopKind(point({ kind: 'run', status: 'completed' }))).toBe('check')
+    expect(stopKind(point({ kind: 'run', status: 'failed' }))).toBe('failed')
   })
 
-  it('draws only the stops that have a value', () => {
-    const pts = [point({ score: 5, cost_usd: 0.2 }), point({ score: null, cost_usd: null }), point({ score: 7.5, cost_usd: 0 })]
-    expect(seriesOf(pts, 'score')).toEqual([5, 7.5])
-    expect(seriesOf(pts, 'cost')).toEqual([0.2, 0])
+  it('stands each stop at its date, a hotfix after the newer version it came after', () => {
+    const at = (d: string) => ({ at: `2026-11-${d}T00:00:00Z` })
+    // 1.0.1 (28th) was published after 1.3.0 (1st): the server lists it first, the line shows it last.
+    const { x, order } = stopPlaces([at('28'), at('01'), at('10')], 1000, 50, 36)
+    expect(order).toEqual([1, 2, 0])
+    expect(x[1]).toBe(50)
+    expect(x[0]).toBe(950)
+    expect(x[2]).toBe(350)
+  })
+
+  it('keeps stops of one day apart, inside the line, and squeezes them only when there is no room', () => {
+    const day = { at: '2026-11-20T00:00:00Z' }
+    const last = stopPlaces([{ at: '2026-11-01T00:00:00Z' }, day, day, day], 500, 50, 40)
+    expect(last.x).toEqual([50, 370, 410, 450])
+    expect(stopPlaces([day, day, day], 160, 50, 40).x).toEqual([50, 80, 110])
+    expect(stopPlaces([day], 500, 50, 40).x).toEqual([250])
+    // An unreadable date stands at the start instead of nowhere.
+    expect(stopPlaces([{ at: 'x' }, day, { at: '2026-11-21T00:00:00Z' }], 500, 50, 40).x.every(Number.isFinite)).toBe(true)
+  })
+
+  it('answers "is the app better?" and never from less than a whole point', () => {
+    const s = (score: number | null, d: string) => ({ score, at: `2026-${d}T00:00:00Z` })
+    expect(betterLine([])).toBe('No check has a score yet, so this page cannot say if the app got better.')
+    expect(betterLine([s(null, '11-01'), s(7, '12-10')])).toBe('A typical screen scores 7.0 out of 10. The next check shows if that gets better.')
+    expect(betterLine([s(6, '11-21'), s(null, '11-30'), s(8, '12-10')])).toMatch(/^Better than on 21 Nov( 2026)?: a typical screen scores 8\.0 out of 10, up from 6\.0\.$/)
+    expect(betterLine([s(8, '11-21'), s(6, '12-10')])).toMatch(/^Worse than on 21 Nov( 2026)?: a typical screen scores 6\.0 out of 10, down from 8\.0\.$/)
+    expect(betterLine([s(7.6, '11-21'), s(8, '12-10')])).toMatch(/^About the same as on 21 Nov( 2026)?: a typical screen scores 8\.0 out of 10, and scored 7\.6 then\.$/)
+    expect(betterLine([s(8, '11-21'), s(8, '12-10')])).toMatch(/: a typical screen scores 8\.0 out of 10\.$/)
+  })
+
+  it('opens the newest release, and none while the app has none', () => {
+    expect(newestReleaseId([point({ id: 'release:a' }), point({ id: 'release:b' }), point({ id: 'unreleased', kind: 'unreleased' })])).toBe('b')
+    expect(newestReleaseId([point({ id: 'run:a', kind: 'run' })])).toBeNull()
   })
 
   it('signs a score change and opens the comparison on the oldest and newest shot', () => {
@@ -148,8 +179,19 @@ describe('timeline controls', () => {
     })
     expect(picked).toBe(2)
     expect(host.querySelector('[aria-current="step"]')?.textContent).toContain('Unreleased')
-    expect((host.querySelector('input[aria-label="Scrub through releases and runs"]') as HTMLInputElement).value).toBe('2')
+    expect(document.activeElement).toBe(host.querySelector('[aria-current="step"]'))
   })
+})
+
+it('draws only the scores that exist, and a bar only for bugs with a fix', () => {
+  const html = renderToStaticMarkup(createElement(TimelineRail, { selected: 0, onSelect: () => {}, points: [point({ id: 'a', score: 5 }), point({ id: 'b', at: '2026-11-21T00:00:00Z' }), point({ id: 'c', at: '2026-11-22T00:00:00Z', score: 7.5, reports_closed: 4, status: 'draft' })] }))
+  expect(html.match(/<circle/g)).toHaveLength(2)
+  expect(html.match(/data-bugs="4"/g)).toHaveLength(1)
+  expect(html.match(/data-bugs/g)).toHaveLength(1)
+  expect(html).toContain('no score')
+  // The legend names a shape only when the line has it.
+  expect(html).toContain('>Draft<')
+  expect(html).not.toContain('Not released yet')
 })
 
 describe('stopFixWords (r8 follow-up)', () => {

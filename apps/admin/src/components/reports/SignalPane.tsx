@@ -8,6 +8,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { RelativeTime } from '../ui'
+import { clickSignal } from '../../lib/signalWords'
 import { reportDetailPath } from '../../lib/reportUrl'
 import { BugFactsBeside, Fact } from './BugFacts'
 import type { ReportRow } from './types'
@@ -18,13 +19,14 @@ export function SignalPane({ members, title, origin, evidence, leaves, gone, act
   title: string
   origin: ReactNode
   evidence: readonly string[]
-  leaves: string | null
+  leaves: ReactNode
   /** It left the list while it was being read: what it said stays, its buttons do not. */
   gone: boolean
   actions: ReactNode
 }) {
   const row = members[0]!
-  const words = row.description?.trim()
+  // Sentry's own line for clicks is the title in other words.
+  const words = clickSignal(row.description) ? null : row.description?.trim()
   return (
     <div className="flex min-w-0 flex-col gap-3" data-testid="signal-pane" data-signal={row.id}>
       <div className="flex min-w-0 flex-col gap-1">
@@ -75,7 +77,7 @@ export function SignalPane({ members, title, origin, evidence, leaves, gone, act
               {members.map((m) => (
                 <li key={m.id} className="border-b border-rule-subtle last:border-b-0">
                   <Link to={reportDetailPath(m.id, m.project_id)} className="flex min-h-8 items-center gap-3 text-sm text-fg hover:underline">
-                    <span className="min-w-0 truncate">{(m.description ?? title).split('\n')[0]}</span>
+                    <span className="min-w-0 truncate">{clickSignal(m.description)?.words(clickSignal(m.description)!.clicks) ?? (m.description ?? title).split('\n')[0]}</span>
                     {m.created_at ? <span className="ml-auto shrink-0 text-fg-muted"><RelativeTime value={m.created_at} /></span> : null}
                   </Link>
                 </li>

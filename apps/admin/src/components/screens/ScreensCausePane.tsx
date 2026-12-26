@@ -11,11 +11,13 @@ import { CauseMark, type Verdicts } from './ScreensCauses'
 import { ScreensFindingActions } from './ScreensFindingActions'
 import type { MapScreen } from './ScreensMap'
 
-export function ScreensCausePane({ cause: c, screens, verdicts, fixed, onOpenScreen }: {
+export function ScreensCausePane({ cause: c, screens, verdicts, fixed, lead, onOpenScreen }: {
   cause: UxScorecardCause
   screens: readonly MapScreen[]
   verdicts: Verdicts
   fixed: boolean
+  /** Its verdict is the page's filled button: nothing louder asks first. */
+  lead: boolean
   onOpenScreen: (key: string) => void
 }) {
   const { short, detail } = splitCauseTitle(c.title)
@@ -27,7 +29,7 @@ export function ScreensCausePane({ cause: c, screens, verdicts, fixed, onOpenScr
         <CauseMark cause={c} fixed={fixed} />
         <h3 className="text-xl leading-7 font-semibold tracking-tight text-fg text-pretty wrap-break-word">{short}</h3>
       </div>
-      <ScreensFindingActions projectId={verdicts.projectId} runId={verdicts.runId} cause={c} onChanged={verdicts.onChanged} checkedAt={verdicts.checkedAt ?? null} />
+      <ScreensFindingActions projectId={verdicts.projectId} runId={verdicts.runId} cause={c} lead={lead} onChanged={verdicts.onChanged} checkedAt={verdicts.checkedAt ?? null} />
       <BugFactsBeside
         facts={
           <>

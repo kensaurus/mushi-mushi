@@ -33,11 +33,13 @@ interface Props {
   detail: ReactNode | null
   /** Only one fits: `list` or `detail` is shown and the other is hidden, still mounted. */
   only: 'list' | 'detail' | null
+  /** The usual width of the list, where the page knows better than the default. */
+  usualWidth?: string
   /** The pane a print shows, at full length. */
   onPaper: 'list' | 'detail'
 }
 
-export function ListDetailSplit({ id, listName, list, detail, only, onPaper }: Props) {
+export function ListDetailSplit({ id, listName, list, detail, only, onPaper, usualWidth = DEFAULT_WIDTH }: Props) {
   const [width, setWidth] = usePersistentState<number | null>(`split:${id}`, null, { validate: isWidth })
   const listRef = useRef<HTMLDivElement | null>(null)
   const both = detail !== null && only === null
@@ -81,7 +83,7 @@ export function ListDetailSplit({ id, listName, list, detail, only, onPaper }: P
     setWidth(next)
   }
 
-  const listWidth = width === null ? DEFAULT_WIDTH : `${width}rem`
+  const listWidth = width === null ? usualWidth : `${width}rem`
   return (
     <div
       className={`grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)] ${both ? '' : 'grid-cols-[minmax(0,1fr)]'}`}

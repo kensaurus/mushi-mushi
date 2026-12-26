@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ciOutcomeCounts } from './ciVerdict'
 import {
   ciDataIsCurrent,
   ciNowTitle,
@@ -7,7 +8,6 @@ import {
   buildCiQueue,
   buildCiTimeline,
   ciActivity,
-  ciOutcomeCounts,
   ciVerdict,
   buildFixLinks,
   runnerDisplayName,

@@ -9,7 +9,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ wide: true, phone: false, groups: [] as unknown[], stats: {} as Record<string, unknown>, sent: [] as unknown[] }))
+const h = vi.hoisted(() => ({ wide: true, phone: false, groups: [] as unknown[], truncated: false, stats: {} as Record<string, unknown>, sent: [] as unknown[] }))
 
 vi.mock('../lib/useWideBody', async () => {
   const { useRef } = await import('react')
@@ -24,7 +24,7 @@ vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: ({ title, strip }
 vi.mock('../components/graph/OntologyPanel', () => ({ OntologyPanel: () => null }))
 vi.mock('../components/graph/GraphBackendPanel', () => ({ GraphBackendPanel: () => null }))
 vi.mock('../lib/usePageData', () => ({
-  usePageData: (path: string) => ({ reload: vi.fn(), lastFetchedAt: null, isValidating: false, loading: false, error: null, data: path.includes('/stats') ? h.stats : { groups: h.groups } }),
+  usePageData: (path: string) => ({ reload: vi.fn(), lastFetchedAt: null, isValidating: false, loading: false, error: null, data: path.includes('/stats') ? h.stats : { groups: h.groups, truncated: h.truncated } }),
 }))
 
 import { ToastProvider } from '../lib/toast'
@@ -50,7 +50,7 @@ const button = (name: string) => [...document.querySelectorAll('button')].find((
 beforeEach(() => {
   Element.prototype.scrollIntoView = () => undefined
   Object.assign(h, {
-    wide: true, phone: false, stats: { hasAnyProject: true, hasIngest: true, projectName: 'Shop', topPriority: 'clear' },
+    wide: true, phone: false, truncated: false, stats: { hasAnyProject: true, hasIngest: true, projectName: 'Shop', topPriority: 'clear' },
     groups: [
       group('closed', [report('a', 'fixed'), report('b', 'fixed'), report('c', 'dismissed')]),
       group('open', [report('d', 'classified', { came_back: true }), report('e', 'fixed', { page: '/help' })], { canonical_report_id: 'd' }),
@@ -139,6 +139,19 @@ describe('the groups', () => {
     expect(pane()?.getAttribute('data-group')).toBe('open')
     await press(test('pane-back'))
     expect(pane()).toBeNull()
+  })
+
+  it('says that it shows only a part when the server read only a part', async () => {
+    await open()
+    expect(test('groups-only-a-part')).toBeNull()
+    h.truncated = true
+    h.groups = [group('closed', [report('a', 'fixed'), report('b', 'fixed')])]
+    await open('/graph?again=1')
+    expect(test('groups-only-a-part')?.textContent).toContain('Only a part is shown')
+    // Not "All groups are closed": the rest was not read.
+    expect(test('groups-headline')?.textContent?.trim()).toBe('Nothing open in the part that was read.')
+    await open('/graph?tab=map')
+    expect(test('groups-only-a-part')?.textContent).toContain('counts can be too low')
   })
 
   it('without groups it says what makes one', async () => {

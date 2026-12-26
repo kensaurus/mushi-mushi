@@ -466,6 +466,24 @@ describe('POST /v1/admin/pipeline/actions', () => {
     expect(db.table('fix_merge_queue').find((q) => q.id === 'q3')?.state).toBe('resolving')
   })
 
+  it('no agent is sent to a conflict of upkeep (ADR 0161), and the page does not offer one', async () => {
+    const upkeep = (db: FakeDb) => {
+      db.table('byok_keys').find((k) => k.id === 'k1')!.status = 'active'
+      db.table('fix_attempts').find((a) => a.id === F3)!.agent = 'upkeep'
+      db.table('skill_runs').push({ id: F3, kind: 'upkeep' })
+      Object.assign(db.table('fix_merge_queue').find((q) => q.id === 'q3')!, { state: 'blocked', conflict_agents: 0 })
+    }
+    state.followupsOn = true
+    const { app, db, calls } = setup()
+    upkeep(db)
+    const res = await app.call('POST', '/v1/admin/pipeline/actions', { action: 'conflict_agent', fixIds: [F3] })
+    const [r] = (res.body.data as { results: Array<{ ok: boolean; message: string }> }).results
+    expect(r).toMatchObject({ ok: false, message: expect.stringMatching(/^Merge conflict: no agent works on an upkeep pull request by itself/) })
+    expect(calls).toEqual([])
+    const asks = (await offered(P2, upkeep)).filter((o) => o.fixId === F3 && o.action === 'conflict_agent')
+    expect(asks.every((o) => o.blocked === r.message)).toBe(true)
+  })
+
   it('a conflict agent under the cap hands the row back to the worker when a cloud agent can run', async () => {
     const { app, db, calls } = setup()
     state.followupsOn = true

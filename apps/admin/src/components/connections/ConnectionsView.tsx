@@ -238,7 +238,7 @@ export function useConnectionsAttention(): string | null {
 /** Home's header: a small link. On a phone the same line is the first row of Needs you (DashboardPage). */
 export function ConnectionsAttentionLink({ line }: { line: string }) {
   return (
-    <Link to={CONNECTIONS_VIEW_HREF} className="inline-flex items-center gap-1.5 text-xs font-medium text-danger underline" data-testid="home-connections-attention">
+    <Link to={CONNECTIONS_VIEW_HREF} className="inline-flex items-center gap-1.5 text-xs font-medium text-fg underline decoration-edge underline-offset-2 hover:decoration-fg" data-testid="home-connections-attention">
       <span aria-hidden className="h-2 w-2 rounded-full bg-danger" />
       {line}
     </Link>

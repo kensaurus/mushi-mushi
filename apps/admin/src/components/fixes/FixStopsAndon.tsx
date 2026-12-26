@@ -294,7 +294,7 @@ export function FixStopsAndon({
           return (
             <li key={`stop:${s.cause}`} className="flex flex-wrap items-center gap-x-3 py-1" data-testid="fix-stops-andon-row">
               <StatusMark status="failed" />
-              <span className="min-w-0 flex-1 font-medium text-fg">{label}</span>
+              <span className="min-w-0 grow basis-56 font-medium text-fg">{label}</span>
               <span className="tabular-nums text-fg-secondary">
                 {s.count} {s.count === 1 ? 'stop' : 'stops'}
               </span>
@@ -313,7 +313,7 @@ export function FixStopsAndon({
           return (
             <li key={`held:${h.check}`} className="flex flex-wrap items-center gap-x-3 py-1" data-testid="fix-stops-andon-held-row">
               <StatusMark status="waiting" />
-              <span className="min-w-0 flex-1 font-medium text-fg">{label}</span>
+              <span className="min-w-0 grow basis-56 font-medium text-fg">{label}</span>
               <span className="tabular-nums text-fg-secondary">{h.count} held</span>
               <span className="text-fg-secondary">since {consoleDate(h.since, { time: true, now })}</span>
               {h.reportId && (

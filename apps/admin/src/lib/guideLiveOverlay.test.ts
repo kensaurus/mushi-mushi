@@ -7,7 +7,6 @@ import {
   exploreTabOverlay,
   fixesStageOverlay,
   healthProbeOverlay,
-  judgeStageOverlay,
   projectsHealthOverlay,
   promptLabStageOverlay,
   qaProviderOverlay,
@@ -40,18 +39,6 @@ describe('guideLiveOverlay', () => {
     })
     expect(overlay.posture).toBe('danger')
     expect(overlay.metric).toBe('8% errors')
-  })
-
-  it('judgeStageOverlay shows disagreement count', () => {
-    const overlay = judgeStageOverlay('judge', {
-      totalEvaluations: 12,
-      disagreementCount: 3,
-      disagreementRatePct: 25,
-      latestWeekScore: 72,
-      topPriority: 'disagreements',
-    })
-    expect(overlay.posture).toBe('danger')
-    expect(overlay.metric).toBe('3 disagree')
   })
 
   it('projectsHealthOverlay shows no heartbeat', () => {
@@ -135,6 +122,19 @@ describe('guideLiveOverlay', () => {
     })
     expect(overlay.posture).toBe('info')
     expect(overlay.metric).toBe('Indexing…')
+  })
+
+  it('exploreTabOverlay: Ask is not offered while the index is off', () => {
+    const off = { indexedFiles: 2, symbolCount: 9, topPriority: 'partial', codebaseIndexEnabled: true, codeIndexUse: 'off' as const }
+    const tabs = (stats: Parameters<typeof exploreTabOverlay>[1]) => ['index', 'ask', 'tour', 'search'].map((tab) => exploreTabOverlay(tab, stats).metric)
+    expect(tabs(off)).toEqual(['Disabled', 'Index is off', 'Index is off', '9 symbols'])
+    // An older server says only what the setting is.
+    expect(tabs({ ...off, codebaseIndexEnabled: false, codeIndexUse: undefined })).toEqual(['Disabled', 'Index is off', 'Index is off', '9 symbols'])
+    // Files sent with mushi index are read, and a repo added by hand is too.
+    for (const codeIndexUse of ['upload', 'repo'] as const) {
+      expect(tabs({ ...off, codebaseIndexEnabled: false, codeIndexUse })).toEqual(['2 files', '9 symbols', 'Ready', '9 symbols'])
+    }
+    expect(tabs({ ...off, codeIndexUse: 'unknown' })).toEqual(['Not checked', '9 symbols', 'Ready', '9 symbols'])
   })
 
   it('qaProviderOverlay highlights failing stories on firecrawl', () => {

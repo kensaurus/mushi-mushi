@@ -22,6 +22,7 @@
  */
 
 import type { getServiceClient } from '../db.ts'
+import type { GithubApiError } from '../github-api-error.ts'
 import type { RecipeElementKey } from '../recipe-types.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -164,7 +165,9 @@ export interface ConnectorActionResult {
   /** A stable refusal code (VARIABLE_MOVED, POLICY_NO_PAID_HOSTED, …); the route answers it with `status`. */
   code?: string
   /** HTTP status for a refusal that is not the vendor failing (default 502). */
-  status?: 403 | 409
+  status?: 403 | 409 | 429
+  /** GitHub's answer when it refused; connector-actions.ts reads the reason from it. */
+  refused?: GithubApiError
 }
 
 export interface RecipeConnector {

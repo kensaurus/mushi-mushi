@@ -4,7 +4,8 @@ import { Badge, RelativeTime } from '../ui'
 import { ReportSourceTag } from '../reports/ReportSourceTag'
 import { REPORT_SOURCE_META, reportSourceKind } from '../../lib/reportSourceKind'
 import { DEPLOY_LIVE_TONE, deployLiveLabel, deployLiveTitle } from './deployLive'
-import { BugFactsBeside, Fact } from '../reports/BugFacts'
+import { BugFactsRow, Fact, FACT_LINK, FactLink } from '../reports/BugFacts'
+import { WhereLinks } from '../reports/WhereLinks'
 import { DeleteReportMenu } from './DeleteReportMenu'
 import { inlineMarkdown } from '../../lib/inlineMarkdown'
 import { bugCause } from './bugCause'
@@ -12,6 +13,7 @@ import { VitalText } from '../signal/VitalText'
 import { reportHasReporter } from './reporterPresence'
 import { StatusPill } from '../signal/StatusMark'
 import { reportRunStatus } from '../reports/reportRunStatus'
+import { usePhone } from '../../lib/phone'
 import { statusLabel } from '../../lib/tokens'
 import { useReportPresence } from '../../lib/reportPresence'
 import { reportHeading } from '../../lib/clipText'
@@ -20,6 +22,7 @@ import { reporterReportsHref } from '../../lib/reportsListFilters'
 import { isLocalDevUrl, LOCAL_DEV_TOOLTIP } from '../../lib/reportOrigin'
 import { routePathname } from '../reports/reportRowAttribution'
 import type { ReportDeployLive, ReportDetail } from './types'
+import type { BugDecision } from '../../lib/bugPane'
 import { Sign } from '../signal/Sign'
 
 export function ReportDetailHeader({
@@ -29,6 +32,8 @@ export function ReportDetailHeader({
   stateInHeader = false,
   state,
   onChanged,
+  onDecided,
+  picture,
 }: {
   report: ReportDetail
   reporterShort: string
@@ -44,7 +49,12 @@ export function ReportDetailHeader({
   state?: ReactNode
   /** Read the report again after it was closed from the ⋯ menu. */
   onChanged?: () => void
+  /** Closed or deleted from the ⋯ menu. True: the phone went on to the next bug. */
+  onDecided?: (decision: Pick<BugDecision, 'kind' | 'line'>) => boolean
+  /** What the reporter saw, under why it broke: a phone shows one bug from top to bottom. */
+  picture?: ReactNode
 }) {
+  const phone = usePhone()
   // Friendly display title: prefer the Stage-2 generated `title` (non-engineer
   // headline), fall back to technical summary, then raw description. Never
   // cut mid-word; the full text is on hover and behind "Show full".
@@ -65,17 +75,22 @@ export function ReportDetailHeader({
   const sourceRow = { source: report.source ?? null, metadata_source: (report.custom_metadata as { source?: string } | null)?.source ?? null, environment: report.environment }
   const sourceKind = reportSourceKind(sourceRow)
   const filedBy = sourceKind === 'user' ? null : REPORT_SOURCE_META[sourceKind]
-  const { story, cause, unsure } = bugCause(report, heading.text)
+  const { story } = bugCause(report, heading.text)
   // "◆ Sentry" already says it; "via Sentry" would say it again.
   const viaSentry = sourceRow.metadata_source === 'sentry_webhook' && sourceKind !== 'sentry'
   const statusHere = !stateInHeader
+  const appHref = `/projects?project=${encodeURIComponent(report.project_id)}`
   return (
-    // The panel's order (BugPanel): the title, how far it is with the one button, the facts, the story.
+    // The title, what is going on, how far it is with the one button (cause and fix under it), the facts.
     // No crumb and no severity here: the console's own crumb names the page, and severity is one of the
     // labels under "Felt · Broke · Saw" (ADR 0147; North Star T9).
     <div className="flex min-w-0 flex-col gap-3" data-testid="bug-head">
       <div className="flex min-w-0 items-start justify-between gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
+          {/* On a phone the bug stands alone, without the console's own line that names the app. */}
+          {report.project_name ? (
+            <Link to={appHref} title={report.project_id} className="-my-2 hidden self-start py-2 text-sm font-semibold text-fg-secondary phone:block" data-testid="bug-app">{report.project_name}</Link>
+          ) : null}
           {statusHere ? (
             <div className="flex flex-wrap items-center gap-2">
               <StatusPill status={reportRunStatus(report.status)} label={statusLabel(report.status)} />
@@ -85,7 +100,7 @@ export function ReportDetailHeader({
           {/* The short summary, not the full text: a clipped summary fell back to the raw Sentry dump, 3 lines at
               1440 and 6 at 390 (round-3 sweep 2026-11-19). The full text is on hover and in Description. */}
           <h2
-            className="max-w-4xl text-xl leading-7 font-semibold tracking-tight text-pretty text-fg wrap-break-word"
+            className="max-w-4xl text-2xl leading-8 font-semibold tracking-tight text-balance phone:text-xl phone:leading-7 text-fg wrap-break-word"
             title={heading.full !== heading.text ? heading.full : undefined}
             data-testid="report-detail-title"
           >
@@ -100,14 +115,18 @@ export function ReportDetailHeader({
         </div>
         <PresenceBadges reportId={report.id} projectId={report.project_id} />
         {/* At the far end, never beside Fix: owners and admins only. Closing needs no fix destination (F27). */}
-        <DeleteReportMenu reportId={report.id} close={onChanged ? { status: report.status, source: report.source ?? null, hasReporter: reportHasReporter(report), onClosed: onChanged } : undefined} />
+        <DeleteReportMenu reportId={report.id} close={onChanged ? { status: report.status, source: report.source ?? null, hasReporter: reportHasReporter(report), onClosed: (line) => onDecided?.({ kind: 'closed', line }) || onChanged(), onDeleted: () => onDecided?.({ kind: 'deleted' }) ?? false } : undefined} />
       </div>
+
+      {story ? (
+        <p className="-mt-1 max-w-3xl text-base text-pretty wrap-break-word text-fg-secondary" data-testid="bug-cause-story">
+          {inlineMarkdown(story).map((part, i) => (typeof part === 'string' ? <VitalText key={`t${i}`} text={part} /> : part))}
+        </p>
+      ) : null}
 
       {state}
 
-      <BugFactsBeside
-        facts={
-          <>
+      <BugFactsRow>
             <Fact label="Filed by">
               <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
                 <ReportSourceTag report={sourceRow} reporterKind={(report as { reporter_kind?: string | null }).reporter_kind ?? null} />
@@ -134,25 +153,21 @@ export function ReportDetailHeader({
                 )}
               </span>
             </Fact>
-            <Fact label="App">
-              <FactLink to={`/projects?project=${encodeURIComponent(report.project_id)}`} title={report.project_name ? `${report.project_name} (${report.project_id})` : report.project_id}>
+            <Fact label="App" notOnPhone={Boolean(report.project_name)}>
+              <FactLink to={appHref} title={report.project_name ? `${report.project_name} (${report.project_id})` : report.project_id}>
                 {report.project_name ? report.project_name : <code>{report.project_id.slice(0, 8)}</code>}
               </FactLink>
             </Fact>
             <Fact label="Where">
-              {report.area_tag || pageRoute ? (
-                <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                  {report.area_tag ? <FactLink to={`/reports?area=${encodeURIComponent(report.area_tag)}`} title={`Bugs in ${report.area_tag}`}>{report.area_tag}</FactLink> : null}
-                  {pageRoute ? <FactLink to={`/activity?route=${encodeURIComponent(pageRoute)}`} title={`Activity for page: ${pageRoute}`}>{pageRoute}</FactLink> : null}
-                </span>
-              ) : null}
+              <WhereLinks area={report.area_tag} page={pageRoute} />
             </Fact>
             <Fact label="Sent from">{isLocalDevUrl(report.environment?.url) ? <span title={LOCAL_DEV_TOOLTIP}>Local dev</span> : null}</Fact>
             <Fact label="See also">
-              {report.session_id || report.screenshot_url ? (
+              {report.session_id || (report.screenshot_url && !phone) ? (
                 <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-                  {/* The picture on this page refreshes its link; a raw link here would expire after an hour. */}
-                  {report.screenshot_url ? <a href="#report-screenshot" className={FACT_LINK}>Screenshot</a> : null}
+                  {/* The picture on this page refreshes its link; a raw link here would expire after an hour.
+                      On a phone the picture stands just above. */}
+                  {report.screenshot_url && !phone ? <a href="#report-screenshot" className={FACT_LINK}>Screenshot</a> : null}
                   {/* A session id ("ms_mxcwc") is not a word a person reads (walk r8 #39): it is in the title. */}
                   {report.session_id ? (
                     <FactLink to={`/reports?session=${encodeURIComponent(report.session_id)}`} title={`All reports from session ${report.session_id}`}>
@@ -162,41 +177,10 @@ export function ReportDetailHeader({
                 </span>
               ) : null}
             </Fact>
-          </>
-        }
-      >
-        {/* What happened and why. The first run tour stops at the first of these anchors; the diagnosis card
-            keeps the fix and the steps. */}
-        {story || cause ? (
-          <div className="flex max-w-3xl flex-col gap-3 border-t border-rule-subtle pt-3 text-sm text-pretty wrap-break-word @xl:border-t-0 @xl:pt-0 @xl:text-base" data-testid="bug-cause" data-tour-id="report-diagnosis">
-            {story ? (
-              <section data-testid="bug-cause-story">
-                <h3 className="text-sm font-semibold text-fg">What is going on</h3>
-                <p className="mt-1 text-fg-secondary @xl:text-fg">{inlineMarkdown(story).map((part, i) => (typeof part === 'string' ? <VitalText key={`t${i}`} text={part} /> : part))}</p>
-              </section>
-            ) : null}
-            {cause ? (
-              <section data-testid="bug-cause-why">
-                <h3 className="text-sm font-semibold text-fg">
-                  Why it broke
-                  {unsure ? <span className="font-normal text-fg-secondary"> · low confidence</span> : null}
-                </h3>
-                <p className="mt-1 text-fg-secondary @xl:text-fg">{inlineMarkdown(cause)}</p>
-              </section>
-            ) : null}
-          </div>
-        ) : null}
-      </BugFactsBeside>
+      </BugFactsRow>
+      {picture}
     </div>
   )
-}
-
-/** On a phone two of them stack: 28 px a line keeps each a target of its own (WCAG 2.5.8). */
-const FACT_LINK = 'min-w-0 text-fg max-sm:inline-block max-sm:leading-7 underline decoration-edge underline-offset-2 wrap-anywhere hover:decoration-fg'
-
-/** A fact that opens its list; plain words when there is none to open. */
-function FactLink({ to, title, testId, children }: { to: string | null | undefined; title: string; testId?: string; children: ReactNode }) {
-  return to ? <Link to={to} title={title} className={FACT_LINK} data-testid={testId}>{children}</Link> : <span data-testid={testId}>{children}</span>
 }
 
 /** The merged fix vs what production runs; the reason is on hover. */

@@ -181,9 +181,8 @@ export async function runInit(options: InitOptions = {}): Promise<void> {
 
   ensureInteractiveOrBailOut(options);
   // Past the guard, a non-interactive run has either --yes or the full flag
-  // set; both mean "take the defaults". Without this, the env-overwrite,
-  // rewards and test-report confirms would each wait on a stdin that never
-  // answers.
+  // set; both mean "take the defaults". Without this, the env-overwrite and
+  // test-report confirms would each wait on a stdin that never answers.
   if (!isInteractive()) options = { ...options, yes: true };
 
   p.intro('Mushi setup');
@@ -261,11 +260,9 @@ export async function runInit(options: InitOptions = {}): Promise<void> {
 
   await ensureEditorKey(credentials, options, endpoint);
 
-  const enableRewards = await maybeEnableRewards(options);
-
   const { outcome: snippet, settings } = await maybeInjectSnippet(cwd, framework, options, install.failed);
 
-  printNextSteps(framework, consoleBase, enableRewards, snippet, settings, isOwnServer(endpoint));
+  printNextSteps(framework, snippet, settings, isOwnServer(endpoint));
   // An app that already uses the SDK gets no code from this run, so say what its own code lacks.
   const address = snippet.kind === 'present' ? await addressProblem(cwd, endpoint) : null;
   if (address) p.log.warn(address);
@@ -297,7 +294,9 @@ export async function runInit(options: InitOptions = {}): Promise<void> {
     appCheckIn: appCheckIn(connected ?? before, ignoreSeenAt),
     startApp: isServerFramework(framework.id)
       ? 'start your server and send the sample bug above'
-      : 'start your app and open it',
+      : framework.id === 'capacitor'
+        ? 'start your app and open it' // its snippet shows no button: a shake opens the report
+        : 'start your app, open it and send one report with the report button',
     report,
   });
   p.note(milestoneLines(milestones).join('\n'), 'Where you are:');
@@ -1491,24 +1490,12 @@ async function maybeInjectSnippet(
 
 function printNextSteps(
   framework: Framework,
-  consoleBase: string,
-  enableRewards = false,
   snippet: SnippetOutcome = { kind: 'manual', target: snippetTarget(framework) },
   settings: readonly SnippetSetting[] = [],
   ownServer = false,
 ): void {
   if (snippet.kind !== 'present') {
     p.note(snippetWith(framework, settings, ownServer), snippet.kind === 'written' ? `Added to ${snippet.file}:` : 'Add this to your app:');
-  }
-
-  if (enableRewards) {
-    const badgeSnippet =
-      framework.id === 'react'
-        ? `// Add to your user menu or profile UI:\nimport { MushiRewardsBadge } from 'mushi-mushi/react';\n\n// Inside your component:\n<MushiRewardsBadge showPoints />`
-        : `// Add to your user menu:\n// import { MushiRewardsBadge } from 'mushi-mushi/react';\n// <MushiRewardsBadge showPoints />`;
-    p.note(badgeSnippet, 'Rewards badge snippet:');
-    p.log.info(`Enable rewards in your project settings at ${consoleUrl(consoleBase, '/rewards')}`);
-    p.log.info('Users will earn points for bug reports, screen navigation, and app activity.');
   }
 
   p.log.info('To let your editor read the reports: npx mushi-mushi setup --ide cursor   (or --ide claude)');
@@ -1559,17 +1546,6 @@ async function maybeOfferConnect(
     );
     return null;
   }
-}
-
-async function maybeEnableRewards(options: InitOptions): Promise<boolean> {
-  if (options.yes) return false; // non-interactive: opt out by default
-
-  const answer = await p.confirm({
-    message: 'Enable Mushi Rewards? (users earn points for bug reports + app activity)',
-    initialValue: false,
-  });
-  if (p.isCancel(answer)) return false;
-  return Boolean(answer);
 }
 
 /**

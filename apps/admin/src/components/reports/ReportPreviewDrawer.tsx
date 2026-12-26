@@ -18,12 +18,10 @@ interface Props extends BugActionsProps {
   activeProjectId: string | null
   showApp?: boolean
   onClose: () => void
-  /** The whole report loaded, which stamps `admin_seen_at`: the list clears its reply mark. */
-  onSeen?: (reportId: string) => void
 }
 
-export function ReportPreviewDrawer({ previewId, row = null, activeProjectId, showApp, onClose, onSeen, ...actions }: Props) {
-  const preview = useReportPreview(previewId, onSeen)
+export function ReportPreviewDrawer({ previewId, row = null, activeProjectId, showApp, onClose, ...actions }: Props) {
+  const preview = useReportPreview(previewId)
   const bug = row ?? (preview.report as ReportRow | null)
   return (
     <Drawer open={Boolean(previewId)} onClose={onClose} dimmed={false} width="lg" title="Preview">

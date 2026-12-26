@@ -127,7 +127,7 @@ Details on [pricing](/pricing).
 - **Which AI companies see it.** To write the diagnosis, Mushi Mushi sends the
   report's text and logs to Anthropic, OpenAI or OpenRouter in the United
   States, after removing personal details it can recognise, along with the
-  screenshot and code snippets. Mushi Mushi does not train models on reports or
+  screenshot, code snippets and, for a fix, whole files. Mushi Mushi does not train models on reports or
   code. The full list of companies is in the
   [Privacy Policy, section 5](/legal/privacy#5-sub-processors).
 - **How long it is kept.** Reports are deleted after 30 days on Free, 90 on

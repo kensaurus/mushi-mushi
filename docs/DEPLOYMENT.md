@@ -124,7 +124,13 @@ before anyone else gets it.
   `repository.directory`, and `publishConfig.access: public`.
 - `pnpm release` = `sync:community-files` → `turbo run build` → `check:publish`
   (`check-workspace-protocol.mjs` + `check-packed-tarballs.mjs`) →
-  `check:migration-catalog` → `changeset publish`.
+  `check:migration-catalog` → `node scripts/publish-in-order.mjs`: `changeset
+  publish` in two rounds. Everything else goes first; once npm serves it, the
+  CLI and the packages that install it follow, because the CLI starts ux and mcp
+  through npx. If the job stops between the rounds, run it again: what is on npm
+  is skipped. That second run names only the packages it publishes itself, so
+  the later steps miss the first round. Start `publish-mcp-registry.yml` by hand
+  then, and check that the packages of the first round have their git tags.
 - **Post-publish:** `verify-published-tarballs.mjs` (no `workspace:*` leaked),
   `npm audit signatures` (with CDN-propagation retry), `changelog:aggregate`
   commit, and the `catalog-sync` job, which calls the `sdk-versions-cron` edge

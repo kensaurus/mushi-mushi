@@ -22,6 +22,9 @@ import {
   THINKING_HEADROOM_TOKENS,
 } from '../../_shared/models.ts';
 import { claudeGenerateObject, claudeStreamText } from '../../_shared/claude-messages.ts';
+import { projectOpenRouterPrivacy, strictestPrivacyProject } from '../../_shared/byok.ts';
+import { searchRefusal } from '../../_shared/embeddings.ts';
+import { LlmPrivacyUnavailableError } from '../../_shared/openrouter-privacy.ts';
 import { logLlmInvocation, extractAnthropicCacheUsage } from '../../_shared/telemetry.ts';
 import { withAnthropicOrOpenAi, withPlatformRoute } from '../../_shared/llm-failover.ts';
 import { createTrace, scoreExistingTrace } from '../../_shared/observability.ts';
@@ -203,6 +206,8 @@ interface ResolvedMention {
   kind: string;
   id: string;
   block: string;
+  /** The app whose data the block holds. */
+  projectId?: string;
 }
 
 /** Exported for tests. */
@@ -238,6 +243,7 @@ export async function resolveMentions(
           out.push({
             kind,
             id,
+            projectId: data.project_id,
             block: `<context-block kind="report" id="${data.id}">\n  description: ${escapeBlockText(textForModel(String(data.description ?? '')).slice(0, 500))}\n  category: ${escapeBlockText(data.category ?? '?')}\n  severity: ${data.severity ?? '?'}\n  status: ${data.status ?? '?'}\n  created_at: ${data.created_at ?? '?'}\n</context-block>`,
           });
         }
@@ -253,6 +259,7 @@ export async function resolveMentions(
           out.push({
             kind,
             id,
+            projectId: data.project_id,
             block: `<context-block kind="fix" id="${data.id}">\n  status: ${data.status ?? '?'}\n  branch: ${escapeBlockText(data.branch_name ?? '?')}\n  pr_url: ${escapeBlockText(data.pr_url ?? '?')}\n</context-block>`,
           });
         }
@@ -284,6 +291,7 @@ export async function resolveMentions(
           out.push({
             kind: 'project',
             id: data.id,
+            projectId: data.id,
             block: `<context-block kind="project" id="${data.id}">\n  name: ${escapeBlockText(data.name)}\n</context-block>`,
           });
         }
@@ -416,14 +424,19 @@ async function loadAskMushiContextData(
   requestedProjectId?: string | null,
 ): Promise<{
   activeProject: { id: string; name: string } | null;
+  /** The app open on the page when the answer is not about it, as for a viewer. */
+  openAppId: string | null;
+  /** The apps could not be read, so nobody knows which one this is about. */
+  appsUnread: boolean;
   /** There is no app to answer about, and that was read, not guessed from a failed read ({@link NO_APP_YET}). */
   noAppYet: boolean;
   userProjectIds: string[];
   recentReportsBlock: string;
 }> {
   // New admin builds send the ProjectSwitcher id in X-Mushi-Project-Id.
-  // Without it, the oldest app of the chosen team: its AI key pays and its
-  // reports are read, never another team's (2026-12-24). A team without an app
+  // Without it, the oldest app of the chosen team: its AI key pays (unless
+  // appThatPays names a stricter app) and its reports are read, never another
+  // team's (2026-12-24). A team without an app
   // gets the platform keys and no reports, as a person without any app. Mentions
   // still span every project the caller can access (Teams v1: owner OR
   // org-member OR project-member), but the recent-reports RAG follows the
@@ -456,6 +469,11 @@ async function loadAskMushiContextData(
   // A question is a POST, so a viewer's apps are not in the list above: read again before saying there is none.
   const seen = activeProject ? [] : await orNone(asRead(() => enumerateAccessibleProjectIds(c, db, userId, { strict: true })));
   const noAppYet = !activeProject && !seen.length && !readFailed && !projectsError;
+  const openAppId =
+    requestedProjectId && requestedProjectId !== activeProject?.id &&
+    (await orNone(asRead(() => ownedProjectIds(db, userId, { strict: true })))).includes(requestedProjectId)
+      ? requestedProjectId
+      : null;
   const userProjectIds = owned.map((p) => p.id);
 
   let recentReportsBlock = '';
@@ -478,7 +496,32 @@ async function loadAskMushiContextData(
           .join('\n');
     }
   }
-  return { activeProject, noAppYet, userProjectIds, recentReportsBlock };
+  return { activeProject, openAppId, appsUnread: readFailed || Boolean(projectsError), noAppYet, userProjectIds, recentReportsBlock };
+}
+
+/**
+ * The app whose AI key and AI privacy setting this turn runs under, or null for
+ * the platform keys. The active app, unless the turn also holds something of an
+ * app with a stricter setting. A setting that cannot be read refuses the turn.
+ */
+async function appThatPays(
+  c: Context,
+  db: SupabaseClient,
+  loaded: { activeProject: { id: string } | null; openAppId: string | null; appsUnread: boolean },
+  mentions: ResolvedMention[],
+): Promise<{ payer: string | null } | { refused: Response }> {
+  try {
+    if (loaded.appsUnread) throw new LlmPrivacyUnavailableError();
+    const active = loaded.activeProject?.id ?? null;
+    const apps = [...new Set([active, loaded.openAppId, ...mentions.map((m) => m.projectId)])].filter((id): id is string => Boolean(id));
+    if (apps.length === 0) return { payer: null };
+    const strictest = await strictestPrivacyProject(db, apps);
+    return { payer: strictest === active || (await projectOpenRouterPrivacy(db, strictest)) !== 'off' ? strictest : active };
+  } catch (err) {
+    const refused = searchRefusal(err, 'Ask Mushi');
+    if (!refused) throw err;
+    return { refused: c.json({ ok: false, error: { code: refused.code, message: refused.message } }, refused.status) };
+  }
 }
 
 type AskMushiMode = 'chat' | 'navigate';
@@ -727,18 +770,22 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
         : crypto.randomUUID();
 
     const db = getServiceClient();
-    const { activeProject, noAppYet, userProjectIds, recentReportsBlock } = await loadAskMushiContextData(
+    const loaded = await loadAskMushiContextData(
       c,
       db,
       userId,
       c.req.header('x-mushi-project-id') ?? c.req.query('project_id') ?? null,
     );
+    const { activeProject, noAppYet, userProjectIds, recentReportsBlock } = loaded;
 
     // Resolve @ mentions in the latest user message into context blocks.
     const lastUser = [...typed].reverse().find((m) => m.role === 'user');
     const resolvedMentions = lastUser
       ? await resolveMentions(db, userProjectIds, lastUser.content)
       : [];
+    const paid = await appThatPays(c, db, loaded, resolvedMentions);
+    if ('refused' in paid) return paid.refused;
+    const { payer } = paid;
 
     const explicitMode = body.mode === 'navigate' || body.mode === 'chat' ? body.mode : undefined;
     const navigateMode =
@@ -753,7 +800,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
 
     let consoleChunks: Awaited<ReturnType<typeof retrieveConsoleHelp>>['chunks'] = [];
     if (navigateMode && lastUser) {
-      const retrieved = await retrieveConsoleHelp(db, lastUser.content);
+      const retrieved = await retrieveConsoleHelp(db, lastUser.content, payer);
       consoleChunks = retrieved.chunks;
     }
 
@@ -802,7 +849,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
     try {
       const llmResult = await runAskMushiLlmTurn({
         db,
-        projectId: activeProject?.id ?? null,
+        projectId: payer,
         systemPrompt,
         messages,
         maxTokens,
@@ -827,7 +874,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
       const costUsd = (await priceLlmCall({ model: usedModel, inputTokens, outputTokens, cacheReadTokens: cacheRead, cacheWriteTokens: cacheCreate })).costUsd;
 
       void logLlmInvocation(db, {
-        projectId: activeProject?.id ?? null,
+        projectId: payer,
         functionName: 'ask-mushi',
         stage: navigateMode ? 'console-assist' : 'ask-mushi',
         primaryModel: ASSIST_MODEL,
@@ -909,7 +956,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
       const latencyMs = Date.now() - started;
       const msg = err instanceof Error ? err.message : String(err);
       void logLlmInvocation(db, {
-        projectId: activeProject?.id ?? null,
+        projectId: payer,
         functionName: 'ask-mushi',
         stage: navigateMode ? 'console-assist' : 'ask-mushi',
         primaryModel: ASSIST_MODEL,
@@ -1000,16 +1047,20 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
         : crypto.randomUUID();
 
     const db = getServiceClient();
-    const { activeProject, noAppYet, userProjectIds, recentReportsBlock } = await loadAskMushiContextData(
+    const loaded = await loadAskMushiContextData(
       c,
       db,
       userId,
       c.req.header('x-mushi-project-id') ?? c.req.query('project_id') ?? null,
     );
+    const { activeProject, noAppYet, userProjectIds, recentReportsBlock } = loaded;
     const lastUser = [...typed].reverse().find((m) => m.role === 'user');
     const resolvedMentions = lastUser
       ? await resolveMentions(db, userProjectIds, lastUser.content)
       : [];
+    const paid = await appThatPays(c, db, loaded, resolvedMentions);
+    if ('refused' in paid) return paid.refused;
+    const { payer } = paid;
     const messages = withContextData(typed, { route, ctx, recentReportsBlock, resolvedMentions });
     const systemPrompt = withNoAppNote(withPlainWriting(buildAskMushiSystemPrompt({
       activeProjectName: activeProject?.name ?? null,
@@ -1082,7 +1133,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
         };
         let routed;
         try {
-          routed = await withPlatformRoute<StreamOut>(db, activeProject?.id ?? null, { feature: 'ask-mushi-stream', tier: 'fast' }, {
+          routed = await withPlatformRoute<StreamOut>(db, payer, { feature: 'ask-mushi-stream', tier: 'fast' }, {
             anthropic: async (key) => {
               const { usage, providerMetadata } = await pipeTextStream(({ abortSignal }) => claudeStreamText({
                 abortSignal,
@@ -1117,7 +1168,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
         } catch (err) {
           if (acc) throw err;
           void logLlmInvocation(db, {
-            projectId: activeProject?.id ?? null,
+            projectId: payer,
             functionName: 'ask-mushi',
             stage: 'ask-mushi-stream',
             primaryModel,
@@ -1166,7 +1217,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
         );
 
         void logLlmInvocation(db, {
-          projectId: activeProject?.id ?? null,
+          projectId: payer,
           functionName: 'ask-mushi',
           stage: 'ask-mushi-stream',
           primaryModel,
@@ -1216,7 +1267,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
         const latencyMs = Date.now() - started;
         const msg = err instanceof Error ? err.message : String(err);
         void logLlmInvocation(db, {
-          projectId: activeProject?.id ?? null,
+          projectId: payer,
           functionName: 'ask-mushi',
           stage: 'ask-mushi-stream',
           primaryModel,

@@ -1,18 +1,15 @@
 /**
  * FILE: apps/admin/src/components/screens/ScreensNumbers.tsx
- * PURPOSE: A check's numbers above its problems (ADR 0147: numbers first, in fixed places): how the
- *          screens did as one bar, then the counts on one line. Serious and On many screens filter the
- *          list below them. What was not read says why, never 0.
+ * PURPOSE: How the screens of a check did, as one bar in three bands above its problems (ADR 0147). The
+ *          counts of the problems stand on their list (CauseFilterTabs). Not grouped says why, never 0.
  */
 
 import { StackedShareBar } from '../charts/StackedShareBar'
 import { StatusGlyph } from '../signal/StatusGlyph'
-import { InfoHint, StatLine } from '../ui'
-import type { ScoreBands } from '../../lib/uxScorecard'
+import { InfoHint } from '../ui'
+import type { ScoreBands } from '../../lib/uxScorecardRun'
 
-const NOT_GROUPED = 'Not grouped: this check stopped early'
-
-export function ScreensNumbers({ label, scored, ofWords, help, bands, notGrouped, serious, many, contradictions, accuracy, seriousTo, manyTo }: {
+export function ScreensNumbers({ label, scored, ofWords, help, bands, notGrouped }: {
   label: string
   scored: number
   /** "of 18 in this check, from 22 Dec". */
@@ -21,12 +18,6 @@ export function ScreensNumbers({ label, scored, ofWords, help, bands, notGrouped
   bands: ScoreBands
   /** The check stopped before its problems were grouped: there is nothing to count. */
   notGrouped: boolean
-  serious: number
-  many: number
-  contradictions: number
-  accuracy: { value: string; detail: string }
-  seriousTo: string
-  manyTo: string
 }) {
   return (
     <section aria-label={label} className="@container flex flex-col gap-2 px-4 py-3" data-testid="screens-summary">
@@ -46,19 +37,11 @@ export function ScreensNumbers({ label, scored, ofWords, help, bands, notGrouped
           ]}
         />
       </div>
-      <StatLine
-        className="-mx-1.5"
-        label="Problems in this check"
-        items={[
-          ...(notGrouped
-            ? [{ key: 'none', mark: <StatusGlyph tone="off" />, label: 'Problems', value: NOT_GROUPED }]
-            : [
-                { key: 'serious', mark: <StatusGlyph tone={serious > 0 ? 'danger' : 'ok'} />, label: 'Serious problems', value: serious, detail: 'High impact, seen on the screen', to: seriousTo, linkText: 'Show the serious problems' },
-                { key: 'many', label: 'On many screens', value: many, detail: contradictions ? `${contradictions} where screens disagree` : 'Problems seen on 2 or more screens', to: manyTo, linkText: 'Show the problems on many screens' },
-              ]),
-          { key: 'accuracy', label: 'Marked findings that were real', value: accuracy.value, detail: accuracy.detail },
-        ]}
-      />
+      {notGrouped ? (
+        <p className="flex items-center gap-1.5 text-sm text-fg-secondary">
+          <StatusGlyph tone="off" /> Not grouped: this check stopped early
+        </p>
+      ) : null}
     </section>
   )
 }

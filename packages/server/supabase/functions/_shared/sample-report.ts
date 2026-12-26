@@ -25,15 +25,17 @@
 import { precomputedClassification, type DemoReportFixture } from './demo-report-fixtures.ts'
 
 import { SAMPLE_REPORT_METADATA_SOURCE } from './sample-report-source.ts'
+import { UPKEEP_REPORT_SOURCE } from './upkeep-link.ts'
 
 export { SAMPLE_REPORT_METADATA_SOURCE }
 
 /**
- * PostgREST `or` group that keeps every report except the sample. A plain
+ * PostgREST `or` group that keeps every report except the sample and the rows
+ * behind upkeep pull requests, which are no bugs of the app either. A plain
  * `neq` would also drop reports with no custom_metadata.source (most of
  * them), because NULL <> 'x' is NULL.
  */
-export const SAMPLE_REPORT_OR_FILTER = `custom_metadata->>source.is.null,custom_metadata->>source.neq.${SAMPLE_REPORT_METADATA_SOURCE}`
+export const SAMPLE_REPORT_OR_FILTER = `custom_metadata->>source.is.null,custom_metadata->>source.not.in.(${SAMPLE_REPORT_METADATA_SOURCE},${UPKEEP_REPORT_SOURCE})`
 
 /**
  * True for the labelled sample bug. Takes the report row (any shape with
@@ -61,7 +63,7 @@ export function recentReportCounts(
   const recent: Record<string, number> = {}
   const sample: Record<string, number> = {}
   for (const r of rows) {
-    if (typeof r.project_id !== 'string') continue
+    if (typeof r.project_id !== 'string' || r.metadata_source === UPKEEP_REPORT_SOURCE) continue
     const into = r.metadata_source === SAMPLE_REPORT_METADATA_SOURCE ? sample : recent
     into[r.project_id] = (into[r.project_id] ?? 0) + 1
   }

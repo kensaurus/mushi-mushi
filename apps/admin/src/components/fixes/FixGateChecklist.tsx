@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Badge, Btn } from '../ui'
 import type { StatusSeverity } from '../../lib/chipTone'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { fetchFixVerification, recheckFixVerification } from '../../lib/fixVerification'
 import type { FixVerification } from '../../lib/verifyTypes'
 import { autoMergeView, gateStatusMeta, gatesSummary, regressionLabel, revertLine } from '../../lib/verifyView'
@@ -27,6 +28,7 @@ interface Props {
 }
 
 export function FixGateChecklist({ fixId }: Props) {
+  const { canEditProject } = useEntitlements()
   const [verification, setVerification] = useState<FixVerification | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -90,7 +92,7 @@ export function FixGateChecklist({ fixId }: Props) {
             </p>
           )}
         </div>
-        <Btn kind="run"
+        {canEditProject && <Btn kind="run"
           type="button"
           variant="ghost"
           size="sm"
@@ -100,7 +102,7 @@ export function FixGateChecklist({ fixId }: Props) {
           title="Check this pull request's latest commit again now"
         >
           Re-check
-        </Btn>
+        </Btn>}
       </div>
 
       {loading && !verification && !error && <p className="text-xs text-fg-faint">Loading the merge checks…</p>}

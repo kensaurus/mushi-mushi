@@ -126,3 +126,8 @@ export function useEntitlements(): UseEntitlementsResult {
     }
   }, [data, loading, error, reload])
 }
+
+/** What to do about a server that lacks a database update: the operator can apply it, anyone else can only ask. */
+export function useServerUpdateWords(): string {
+  return useEntitlements().isOperator ? 'This server needs its newest database update first.' : 'Ask whoever runs this server to update it.'
+}

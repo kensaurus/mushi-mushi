@@ -38,17 +38,17 @@ Primary work UI
 | `/projects` | Yes | `ProjectsSnapshotStrip` | — | — | Guide dedupe via posture |
 | `/billing` | Yes | `BillingSnapshotStrip` | `useBillingUx` | — | |
 | `/cost` | Yes | `CostSnapshotStrip` | `useCostUx` | — | |
-| `/judge` | Yes | `JudgeSnapshotStrip` | `useJudgeUx` | — | |
+| `/judge` | No: one sentence and "Review N" on Overview | `JudgeSnapshotStrip` (no numbers) | `useJudgeUx` | — | Agreement drawn per week (`PartColumns`) |
 | `/drift` | Yes | `DriftSnapshotStrip` | `useDriftUx` | URL tabs | |
 | `/code-health` | Yes | readout | — | — | |
-| `/query` | Yes | `QuerySnapshotStrip` | — | — | |
+| `/query` | No: the question field stands first | None | — | — | An answer of names and amounts is drawn as bars |
 | `/audit` | Yes | `AuditSnapshotStrip` | — | Scrollable | |
-| `/lessons` | Yes | `LessonsSnapshotStrip` | — | — | |
+| `/lessons` | No: the list stands first | None | — | — | Each pattern on one time line |
 | `/compliance` | Yes | `ComplianceSnapshotStrip` | — | — | |
 | `/sso` | Yes | `SsoSnapshotStrip` | — | — | Guide in posture |
-| `/queue` (DLQ) | Yes | `QueueSnapshotStrip` | — | — | |
+| `/queue` (DLQ) | No: what stopped, then jobs by step | — | — | — | |
 | `/prompt-lab` | Yes | `PromptLabSnapshotStrip` | — | Custom stages | Guide dedupe |
-| `/skills` | Yes | `SkillsSnapshotStrip` | `useSkillsUx` | Scrollable tabs | Endpoint readout on Sources; drawer on mobile |
+| `/skills` | No: what runs now stands first | None | `useSkillsUx` | Scrollable tabs | Endpoint readout on Sources; drawer on mobile |
 | `/marketplace` | Yes | `MarketplaceSnapshotStrip` | — | Scrollable | Priority card removed |
 | `/anomalies` | Yes | `AnomaliesSnapshotStrip` | `useAnomaliesUx` | Scrollable | Guide dedupe |
 | `/experiments` | Yes | `ExperimentsSnapshotStrip` | — | Scrollable | |
@@ -178,7 +178,7 @@ Manual (localhost:6464): `/health`, `/drift`, `/code-health`, `/anomalies`, `/co
 | `/lessons` | yes | yes | — | |
 | `/compliance` | yes | yes | — | |
 | `/sso` | yes | yes | — | |
-| `/queue` | yes | yes | — | |
+| `/queue` | no: rows of what stopped | — | — | |
 | `/prompt-lab` | yes | yes | — | |
 | `/skills` | yes | yes | `useSkillsUx` | |
 | `/marketplace` | yes | yes | — | |

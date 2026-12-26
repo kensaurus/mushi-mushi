@@ -5,11 +5,12 @@
  */
 import { Hono } from 'hono'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { clearOpenRouterPrivacyCache } from '../../supabase/functions/_shared/byok.ts'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 
 const h = vi.hoisted(() => {
   ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
-  return { db: null as unknown, paid: [] as unknown[], sent: [] as string[], fail: '', limit: null as string | null, claims: [] as unknown[] }
+  return { db: null as unknown, paid: [] as unknown[], searched: [] as unknown[], sent: [] as string[], fail: '', limit: null as string | null, claims: [] as unknown[] }
 })
 const id = (n: number) => `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`
 const [ONE, TWO, EMPTY, APP_1, APP_2] = [1, 2, 3, 11, 12].map(id) as [string, string, string, string, string]
@@ -26,6 +27,7 @@ vi.mock('../../supabase/functions/_shared/llm-failover.ts', () => ({
   withAnthropicOrOpenAi: async (_db: unknown, app: unknown, claude: (k: unknown) => Promise<unknown>) => { h.paid.push(app); return { result: await claude(key), usedProvider: 'anthropic', fallbackUsed: false } },
   withPlatformRoute: async (_db: unknown, app: unknown, _o: unknown, ways: { anthropic?: (k: unknown) => Promise<unknown>; openai: (k: unknown) => Promise<unknown> }) => { h.paid.push(app); return { result: await (ways.anthropic ?? ways.openai)(key), fallbackUsed: false } },
 }))
+vi.mock('../../supabase/functions/_shared/embeddings.ts', async (orig) => ({ ...(await orig<Record<string, unknown>>()), createEmbedding: async (_text: string, opts: { projectId?: string }) => { h.searched.push(opts.projectId); return [0.5] } }))
 vi.mock('../../supabase/functions/_shared/openai-compat.ts', () => ({ openAiProvider: () => () => 'model' }))
 vi.mock('../../supabase/functions/_shared/structured-output.ts', async (orig) => ({ ...(await orig<Record<string, unknown>>()), generateValidatedObject: async (_s: unknown, a: { system: string; messages: unknown }) => { h.sent.push(JSON.stringify([a.system, a.messages])); return { object: { kind: 'answer', text: 'from a model', steps: [], navTargets: [], question: '', options: [] } } } }))
 vi.mock('../../supabase/functions/_shared/claude-messages.ts', () => ({
@@ -40,10 +42,12 @@ registerAskMushiRoutes(app as never)
 let db: FakeDb
 beforeEach(() => {
   h.paid = []
+  h.searched = []
   h.sent = []
   h.claims = []
   h.fail = ''
   h.limit = null
+  clearOpenRouterPrivacyCache()
   h.db = db = makeFakeDb({
     organizations: [ONE, TWO, EMPTY].map((o) => ({ id: o, name: o })),
     organization_members: [ONE, TWO, EMPTY].map((organization_id) => ({ organization_id, user_id: PERSON, role: 'owner' })),
@@ -101,13 +105,51 @@ describe.each([['one answer', '/v1/admin/ask-mushi/messages'], ['a stream', '/v1
 
   it.each([
     ['a viewer of a team with an app', () => { for (const m of db.tables.organization_members!) m.role = 'viewer'; for (const p of db.tables.projects!) p.owner_id = id(99) }],
-    ['a failed read of the teams', () => { h.fail = 'organization_members' }],
-    ['a failed read of the apps', () => { h.fail = 'projects' }],
   ])('%s is not told that there is no app', async (_n, set) => {
     set()
     await ask({ 'X-Mushi-Org-Id': TWO })
     expect(h.sent).toHaveLength(1)
     expect(h.sent.join()).not.toContain('This workspace has no app yet')
+  })
+
+  it.each([
+    ['the teams', 'organization_members'],
+    ['the apps', 'projects'],
+    ['the AI privacy setting', 'project_settings'],
+  ])('when %s cannot be read, nothing is sent and the person can try again', async (_n, table) => {
+    h.fail = table
+    const res = await app.request(path, { method: 'POST', headers: { 'content-type': 'application/json', 'X-Mushi-Org-Id': TWO }, body: JSON.stringify({ messages: [{ role: 'user', content: 'what broke?' }] }) })
+    expect([res.status, await res.json()]).toEqual([503, { ok: false, error: { code: 'LLM_PRIVACY_UNAVAILABLE', message: 'Mushi Mushi could not read the AI privacy setting of this app, so nothing was sent. Try again in a minute.' } }])
+    expect(h.paid).toEqual([])
+  })
+
+  it('a question that names another app runs under the strictest AI privacy setting of the two', async () => {
+    db.tables.fix_attempts = [{ id: id(201), project_id: APP_2, report_id: null, status: 'completed' }]
+    const names = async (mention: string) => {
+      h.paid = []
+      const res = await say([{ role: 'user', content: `what about ${mention}?` }])
+      await res.text()
+      return h.paid
+    }
+    const three = [`@report:${id(102)}`, `@fix:${id(201)}`, `@project:${APP_2}`]
+    for (const m of three) expect([m, await names(m)]).toEqual([m, [APP_1]])
+    clearOpenRouterPrivacyCache()
+    db.tables.project_settings = [{ project_id: APP_2, openrouter_privacy: 'zero_retention' }]
+    for (const m of three) expect([m, await names(m)]).toEqual([m, [APP_2]])
+    expect(await names(`@report:${id(101)}`)).toEqual([APP_1])
+  })
+
+  it('a viewer asks under the AI privacy setting of the open app, and gets no reports', async () => {
+    for (const m of db.tables.organization_members!) m.role = 'viewer'
+    for (const p of db.tables.projects!) p.owner_id = id(99)
+    db.tables.project_settings = [{ project_id: APP_2, openrouter_privacy: 'zero_retention' }]
+    await ask({ 'X-Mushi-Org-Id': TWO, 'X-Mushi-Project-Id': APP_2 })
+    await ask({ 'X-Mushi-Org-Id': ONE, 'X-Mushi-Project-Id': APP_1 })
+    // An app the person cannot see decides nothing.
+    db.tables.organization_members = db.tables.organization_members!.filter((m) => m.organization_id !== TWO)
+    await ask({ 'X-Mushi-Org-Id': ONE, 'X-Mushi-Project-Id': APP_2 })
+    expect(h.paid).toEqual([APP_2, null, null])
+    expect(h.sent.join()).not.toContain('words of app')
   })
 
   const say = (messages: unknown) => app.request(path, { method: 'POST', headers: { 'content-type': 'application/json', 'X-Mushi-Org-Id': ONE }, body: JSON.stringify({ route: '/', mode: 'chat', messages }) })
@@ -151,4 +193,15 @@ describe.each([['one answer', '/v1/admin/ask-mushi/messages'], ['a stream', '/v1
     expect([res.status, h.sent]).toEqual([status, []])
     expect(h.claims).toEqual([{ p_user_id: PERSON, p_scope: 'assist', p_max_per_window: 300, p_window: '1 hour' }])
   })
+})
+
+it("the console guide searches the help texts under the open app's settings", async () => {
+  const guide = (org: string) => app.request('/v1/admin/ask-mushi/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'X-Mushi-Org-Id': org },
+    body: JSON.stringify({ route: '/', mode: 'navigate', messages: [{ role: 'user', content: 'where are my keys?' }] }),
+  })
+  expect((await guide(TWO)).status).toBe(200)
+  expect((await guide(EMPTY)).status).toBe(200)
+  expect(h.searched).toEqual([APP_2, undefined])
 })

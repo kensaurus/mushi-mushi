@@ -53,6 +53,17 @@ export function swatchColor(t: Pick<DesignToken, 'hex' | 'display'>): string | n
   return CSS_COLOR_FN.test(d) ? d : null
 }
 
+/** Colour tokens with a drawable colour, up to the cap. */
+export function swatchTokens(tokens: readonly DesignToken[], max: number): Array<{ path: string; color: string }> {
+  const out: Array<{ path: string; color: string }> = []
+  for (const t of tokens) {
+    const color = t.type === 'color' ? swatchColor(t) : null
+    if (color) out.push({ path: t.path, color })
+    if (out.length >= max) break
+  }
+  return out
+}
+
 /** Pixels for a length token: the server's `px`, else a `12px` / `0.75rem` display. */
 export function tokenPx(t: Pick<DesignToken, 'px' | 'display'>): number | null {
   if (t.px != null) return t.px

@@ -8,7 +8,7 @@
  *               reports are wired up it says what is left before a fix can be sent: the same
  *               preflight checks the report page's disabled "Start a fix" reads (journey walk,
  *               2026-11-28).
- *            2. The four steps as rows, one open at a time (2026-12-24): the next one, so a person
+ *            2. The four steps as stations on a line, one open at a time (2026-12-24): the next one, so a person
  *               who comes back lands on it. A finished step opens again. The five tabs that sat
  *               under this (Overview, More to connect, Test it, Install, Fix a problem) held the
  *               same four steps a second time.
@@ -20,11 +20,13 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { STEP_LIST_CLASS, StepRow } from '../StepRow'
+import { Stations } from '../signal/Stations'
 import { Btn, PageStatus } from '../ui'
 import { buildSetupRail, type SetupRailStepId } from '../../lib/setupRail'
 import { useTimeToFirstDiagnosis } from '../../lib/useTimeToFirstDiagnosis'
 import type { SetupProject } from '../../lib/useSetupStatus'
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { useDispatchPreflight } from '../../lib/useDispatchPreflight'
 import { dispatchSetupSteps } from '../../lib/dispatchSetupSteps'
 import { DispatchSetupLine } from '../report-detail/DispatchSetupLine'
@@ -58,6 +60,9 @@ interface SetupProgressRailProps {
 }
 
 export function SetupProgressRail({ project, apiKey, asked, nameApp, onMintKey, minting, keyError, onKeyMade, onSendTest, test, operator, onProblem }: SetupProgressRailProps) {
+  // Keys and connections are the app's owners' and admins'; a test report is for members and up.
+  const { projectRole, canEditProject } = useEntitlements()
+  const mayManage = mayManageActiveOrg(projectRole)
   const { data: ttfd, loading: ttfdLoading } = useTimeToFirstDiagnosis(project != null, project?.project_id ?? null)
   const rail = buildSetupRail({ project, ttfd: ttfd ?? null })
   // Asked only once reports are wired up: before that the next step is the rail's.
@@ -93,7 +98,7 @@ export function SetupProgressRail({ project, apiKey, asked, nameApp, onMintKey, 
   const hasKey = rail.steps.some((s) => s.id === 'key' && s.state === 'done') || apiKey != null
 
   const body = (id: SetupRailStepId): ReactNode => {
-    if (id === 'project') return nameApp ?? (project ? <AppNamed project={project} /> : null)
+    if (id === 'project') return nameApp ?? (project ? <AppNamed project={project} mayManage={mayManage} /> : null)
     if (!project) {
       return (
         <p className="text-sm text-fg-secondary">
@@ -101,13 +106,14 @@ export function SetupProgressRail({ project, apiKey, asked, nameApp, onMintKey, 
         </p>
       )
     }
-    if (id === 'key') return <KeyStep project={project} apiKey={apiKey} hasKey={hasKey} onMintKey={onMintKey} minting={minting} error={keyError} />
+    if (id === 'key') return <KeyStep project={project} apiKey={apiKey} hasKey={hasKey} mayManage={mayManage} onMintKey={onMintKey} minting={minting} error={keyError} />
     if (id === 'sdk') {
       return (
         <ReportButtonStep
           project={project}
           rail={rail}
           apiKey={apiKey}
+          mayManage={mayManage}
           onMintKey={onMintKey}
           minting={minting}
           error={keyError}
@@ -119,7 +125,7 @@ export function SetupProgressRail({ project, apiKey, asked, nameApp, onMintKey, 
         />
       )
     }
-    return <TestReportStep project={project} rail={rail} hasKey={hasKey} onSendTest={onSendTest} test={test} operator={operator} onOpenKey={() => open('key')} onOpenButton={() => open('sdk')} />
+    return <TestReportStep project={project} rail={rail} hasKey={hasKey} mayManage={mayManage} mayTest={canEditProject} onSendTest={onSendTest} test={test} operator={operator} onOpenKey={() => open('key')} onOpenButton={() => open('sdk')} />
   }
 
   return (
@@ -136,7 +142,7 @@ export function SetupProgressRail({ project, apiKey, asked, nameApp, onMintKey, 
               : 'Your app is wired up'
         }
       />
-      {fixSetup ? (
+      {fixSetup && canEditProject ? (
         <DispatchSetupLine
           setup={fixSetup}
           lead="Bug reports arrive. To get fixes too:"
@@ -144,36 +150,39 @@ export function SetupProgressRail({ project, apiKey, asked, nameApp, onMintKey, 
           data-testid="setup-fix-steps"
         />
       ) : null}
-      <ol className={`${STEP_LIST_CLASS} mt-3 border-t border-rule-subtle`} aria-label="Wire up your app" data-testid="setup-steps">
-        {rail.steps.map((step, i) => {
-          const isOpen = openStep === step.id
-          return (
-            <StepRow
-              key={step.id}
-              id={`setup-step-${step.id}`}
-              step={step.id}
-              number={i + 1}
-              label={step.label}
-              summary={step.detail}
-              mark={step.state === 'done' ? 'passed' : step.state === 'current' ? 'waiting' : 'idle'}
-              verb={isOpen ? 'Hide' : step.state === 'current' ? 'Start' : 'Open'}
-              open={isOpen}
-              done={step.state === 'done'}
-              current={step.state === 'current'}
-              onToggle={() => setChosen({ step: isOpen ? null : step.id })}
-              onUse={() => setChosen((c) => c ?? { step: step.id })}
-            >
-              {body(step.id)}
-              {/* A finished step stays open while it is being read; this is the way on. */}
-              {isOpen && step.state === 'done' && rail.next && !(step.id === 'project' && nameApp) ? (
-                <Btn kind="open" size="sm" variant="ghost" className="mt-3" onClick={() => open(rail.next!.id)} data-testid="setup-next-step">
-                  Next: {rail.next.action}
-                </Btn>
-              ) : null}
-            </StepRow>
-          )
-        })}
-      </ol>
+      <div className="mt-3">
+        <Stations
+          label="Wire up your app"
+          data-testid="setup-steps"
+          stations={rail.steps.map((step) => {
+            const isOpen = openStep === step.id
+            return {
+              id: `setup-step-${step.id}`,
+              step: step.id,
+              label: step.label,
+              summary: step.detail,
+              status: step.state === 'done' ? 'passed' : step.state === 'current' ? 'waiting' : 'idle',
+              verb: isOpen ? 'Hide' : step.state === 'current' ? 'Start' : 'Open',
+              open: isOpen,
+              done: step.state === 'done',
+              current: step.state === 'current',
+              onToggle: () => setChosen({ step: isOpen ? null : step.id }),
+              onUse: () => setChosen((c) => c ?? { step: step.id }),
+              body: () => (
+                <>
+                  {body(step.id)}
+                  {/* A finished step stays open while it is being read; this is the way on. */}
+                  {isOpen && step.state === 'done' && rail.next && !(step.id === 'project' && nameApp) ? (
+                    <Btn kind="open" size="sm" variant="ghost" className="mt-3" onClick={() => open(rail.next!.id)} data-testid="setup-next-step">
+                      Next: {rail.next.action}
+                    </Btn>
+                  ) : null}
+                </>
+              ),
+            }
+          })}
+        />
+      </div>
     </>
   )
 }

@@ -134,7 +134,7 @@ describe('the GitHub webhook re-scans after a merged PR', () => {
     const src = readFileSync(resolve(__dirname, '../../supabase/functions/webhooks-github-indexer/index.ts'), 'utf8')
     // Right before the "not a Mushi fix" branch, outside it, so a merged fix PR re-scans too.
     expect(src).toMatch(
-      /if \(payload\.action === 'closed' && payload\.pull_request\?\.merged\) runInBackground\(rescanDependencyPr\(db, payload\), 'dep-pr-rescan'\);\s*if \(!attempt && payload\.action === 'closed' && payload\.pull_request\?\.merged\)/,
+      /if \(payload\.action === 'closed' && payload\.pull_request\?\.merged\) runInBackground\(rescanDependencyPr\(db, payload, foreign\), 'dep-pr-rescan'\);\s*if \(!attempt && payload\.action === 'closed' && payload\.pull_request\?\.merged\)/,
     )
     expect(src).toMatch(/alreadyScanned[\s\S]{0,300}\.eq\('triggered_by', trigger\)/)
   })

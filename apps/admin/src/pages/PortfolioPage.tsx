@@ -1,3 +1,4 @@
+// mushi-mushi-allowlist: no status strip, the first line of the page names the app to fix first
 /**
  * PortfolioPage — every app in the active team at once (Plan 019 Phase P1,
  * Plan 020 Phase 1 columns).
@@ -8,11 +9,11 @@
  * grid: problems open in 2+ projects ("fix once"), SDK versions, and
  * integrations most siblings have but one lacks.
  *
- * Signal pass (2026-11-18, the CI page's visual language): the headline is a
- * ranking (lib/appSignals), the worst three apps lead as alert cards, and an
- * apps × signals heat grid ("Table", the default) or the cards ("Cards", the
- * choice kept in localStorage) follow. One HighlightProvider lights an app's
- * alert, grid row and card together (key `app:<projectId>`).
+ * The page answers "Which app needs me first?": the worst three apps lead
+ * (WorstApps, ranked by lib/appSignals; the first holds the one filled button),
+ * then an apps × signals heat grid ("Table", the default) or the cards ("Cards",
+ * the choice kept in localStorage). One HighlightProvider lights an app's line,
+ * grid row and card together (key `app:<projectId>`).
  *
  * Data: GET /v1/admin/orgs/:orgId/portfolio → PortfolioResponse
  *       GET /v1/admin/orgs/:orgId/portfolio/findings → PortfolioFindingsResponse
@@ -29,24 +30,24 @@
  * read" (`card.unreadable`), never $0, "Not set" or "None yet".
  */
 
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
+import { useOrgCanManage } from '../lib/useOrgCanManage'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { useCallback, useMemo, useState } from 'react'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PageLoadError } from '../components/PageLoadError'
 import { PanelErrorBoundary } from '../components/PanelErrorBoundary'
-import { Btn, Card, EmptyState, FreshnessPill, Loading, PageStatus, PanelGroup, SegmentedControl } from '../components/ui'
+import { Btn, Card, EmptyState, FreshnessPill, Loading, PageEmpty, PanelGroup, Section, SegmentedControl } from '../components/ui'
 import { TabbedSubNav } from '../components/TabbedSubNav'
 import { useActiveOrgId } from '../components/OrgSwitcher'
 import { usePageData } from '../lib/usePageData'
 import { apiFetch } from '../lib/supabase'
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import type { PortfolioCard, PortfolioFindingsResponse, PortfolioResponse } from '../lib/portfolioTypes'
-import { appProblemList, needsALook, sortPortfolioCards, splitPublicDemo, type PortfolioSort } from '../components/portfolio/portfolioView'
+import { needsALook, sortPortfolioCards, splitPublicDemo, type PortfolioSort } from '../components/portfolio/portfolioView'
 import { useReadTimedOut } from '../lib/ciReadTimeout'
 import { CiNotChecked } from '../components/ci/CiNotChecked'
 import { PortfolioFindings, ReadErrorsCallout } from '../components/portfolio/PortfolioFindings'
-import { appLink, openApp } from '../lib/openApp'
 import { DigestCard } from '../components/portfolio/DigestCard'
 import { ConnectorsCard } from '../components/portfolio/ConnectorsCard'
 import { MonetizationCard } from '../components/portfolio/MonetizationCard'
@@ -63,13 +64,12 @@ import { useProjectSnapshots } from '../lib/useProjectSnapshots'
 import { faviconSourceFromProject } from '../lib/resolveProjectDomain'
 import type { ProjectFaviconSource } from '@mushi-mushi/core'
 import { ProjectGroupsBar } from '../components/portfolio/ProjectGroupsBar'
-import { ProjectFavicon } from '../components/ProjectFavicon'
 import { readActiveGroup, useProjectGroups, writeActiveGroup } from '../lib/projectGroups'
 import { PROJECT_DIRECTORY_PATH, type ProjectDirectory } from '../lib/crossTeamProject'
 import { HighlightProvider } from '../components/signal/linkedHighlight'
-import { AlertCards } from '../components/signal/AlertCards'
+import { WorstApps } from '../components/portfolio/WorstApps'
 import { AppSignalGrid } from '../components/portfolio/AppSignalGrid'
-import { appAlerts, lastCheckIns, rankApps, rankingSentence } from '../lib/appSignals'
+import { lastCheckIns, rankApps } from '../lib/appSignals'
 import { withoutApps } from '../lib/groupAppFindings'
 import { isPublicDemo } from '../lib/publicDemo'
 
@@ -141,6 +141,7 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
     return `${location.pathname}${qs ? `?${qs}` : ''}`
   }
   const groups = useProjectGroups(orgId)
+  const { canManage } = useOrgCanManage(orgId)
   const groupList = groups.data?.groups ?? []
   const requested = searchParams.get('group') ?? readActiveGroup()
   // A remembered group that was deleted (or belongs to another team) falls back to all apps.
@@ -210,7 +211,6 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
     () => new Map([...teamApps.map((a): [string, string] => [a.projectId, a.name]), ...(portfolio?.cards ?? []).map((c): [string, string] => [c.projectId, c.name])]),
     [teamApps, portfolio],
   )
-  const openBugs = useMemo(() => cards.reduce((n, c) => n + c.openReports, 0), [cards])
   // App icons and SDK check-ins: the team's project list knows each app's SDK origin, repo and last call.
   const setup = useSetupStatus()
   const snapshots = useProjectSnapshots()
@@ -219,9 +219,6 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
   const now = portfolio ? Date.parse(portfolio.generatedAt) || 0 : 0
   // The ranking behind the headline, the alert cards and the heat grid (lib/appSignals).
   const ranked = useMemo(() => rankApps(cards, checkIns, now), [cards, checkIns, now])
-  const status = useMemo(() => rankingSentence(ranked), [ranked])
-  const firstReason = status.first?.reasons[0] ?? null
-  const alerts = useMemo(() => appAlerts(ranked, openApp), [ranked])
   const [view, setViewState] = useState<PortfolioView>(readView)
   const setView = (next: PortfolioView) => {
     setViewState(next)
@@ -268,9 +265,6 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
     [cardById, faviconFor, names],
   )
   const appOrder = useMemo(() => rankedShown.map((r) => r.card.projectId), [rankedShown])
-  // The "Fix once" count is the length of the one problem list the Apps tab draws, never the
-  // server's group count (9 groups beside 8 rows once two merged, round 2 2026-11-18).
-  const problemCount = useMemo(() => (ownFindingsData ? appProblemList(ownFindingsData, (id) => names.get(id) ?? id).length : null), [ownFindingsData, names])
   // Never an endless "Reading each app's signals…": after 10 s it says "not checked" with Retry.
   const appsWait = useReadTimedOut(tab === 'apps' && !portfolio && page.loading)
 
@@ -308,8 +302,8 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
           strip="hub"
           description="Every app at once: what is broken, out of date or behind, and what to fix for all of them."
           helpTitle="About apps"
-          helpWhatIsIt="The worst apps lead as red and amber cards, each with one thing to do. Below, one row per app: open bugs, risks, SDK, release age, CI failures today and the SDK's last check-in, darker where it is worse. Cards shows the same apps as cards. Under them, Fix once is a problems × apps grid: a dot where a problem is open, one button that copies the fix for all of them. Releases, Payments, Spend and Digest are tabs. Accounts and resilience (on Spend) lists every account your apps depend on, who owns it, and who else can get in if that person cannot. It holds only what you declare: Mushi Mushi cannot see a provider's own settings."
-          helpHowToUse="Start with the first alert card. Point at a row, card or alert to light the same app everywhere; click a row to pin it (Esc clears). A hatched cell means no data, never a pass. Copy a fix-once prompt into your editor to fix the same problem in every repo."
+          helpWhatIsIt="The apps that need you lead, worst first, each with one thing to do. Below, one row per app: open bugs, risks, SDK, release age, CI failures today and the SDK's last check-in, darker where it is worse. Cards shows the same apps as cards. Under them, Fix once is a problems × apps grid: a dot where a problem is open, one button that copies the fix for all of them. Releases, Payments, Spend and Digest are tabs. Accounts and resilience (on Spend) lists every account your apps depend on, who owns it, and who else can get in if that person cannot. It holds only what you declare: Mushi Mushi cannot see a provider's own settings."
+          helpHowToUse="Start with the filled button. Point at an app to light it everywhere; click a row to pin it (Esc clears). A hatched cell means no data, never a pass. Copy a fix-once prompt into your editor to fix the same problem in every repo."
           helpFlowPath="/portfolio"
         >
           <FreshnessPill at={fetchedAt} isValidating={page.isValidating} />
@@ -319,35 +313,8 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
         </PageHeaderBar>
         </div>
 
-        <PagePosture
-          slots={[
-            {
-              priority: POSTURE_PRIORITY.heroOrSnapshot,
-              show: cards.length > 0,
-              children: portfolio ? (
-                <PageStatus
-                  sentence={status.top.length > 0 ? <WorstFirstChips status={status} faviconFor={faviconFor} /> : status.sentence}
-                  tone={status.tone}
-                  ariaLabel="Apps status"
-                  metrics={[
-                    { label: 'Apps with work waiting', value: cards.filter(needsALook).length, hint: 'Apps that are broken, have open bugs, or have a part to fix. SDK updates and Mushi Mushi setup chores do not count. "Needs you" on Home counts bugs, not apps.' },
-                    { label: 'Open bugs, all apps', value: openBugs, hint: 'Open bugs across these apps: the same rule as Home and Bugs for one app (no machine guesses, test reports or the sample bug).' },
-                    { label: 'Fix once', value: problemCount ?? portfolio.repeatedGroups, hint: 'Problems shared by your apps, each fixed with one action: the rows of Fix once on the Apps tab.' },
-                  ]}
-                  action={
-                    status.first && firstReason ? (
-                      <Btn kind="open" size="sm" variant="primary" to={appLink(firstReason.to, status.first.card.projectId)} onClick={() => openApp(status.first!.card.projectId)}>
-                        Fix {status.first.card.name}
-                      </Btn>
-                    ) : undefined
-                  }
-                />
-              ) : null,
-            },
-          ]}
-        />
-
-        {groups.data && (
+        <ReadOnlyLine />
+        {groups.data && !(knownEmpty && groupList.length === 0) && (
           <ProjectGroupsBar
             orgId={orgId}
             groups={groupList}
@@ -367,16 +334,11 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
         )}
         {portfolio && portfolio.readErrors.length > 0 && <ReadErrorsCallout errors={portfolio.readErrors} />}
         {knownEmpty && (
-          <Card className="px-4 py-8 text-center text-sm text-fg-faint">
-            <p className="font-medium text-fg-muted">{group ? 'No apps in this group yet' : 'No apps in this team yet'}</p>
-            <p className="mt-1 text-xs">
-              {group ? (
-                'Open Manage groups above to choose its apps.'
-              ) : (
-                <Link to="/onboarding" className="text-accent-foreground hover:text-accent underline underline-offset-2">Connect your first app →</Link>
-              )}
-            </p>
-          </Card>
+          <PageEmpty
+            title={group ? 'No apps in this group yet' : 'No apps in this team yet'}
+            sentence={!group ? 'Connect one, and its bugs, risks and releases show here.' : canManage === false ? 'A team owner or admin chooses its apps.' : 'Open Manage groups above to choose its apps.'}
+            action={group ? undefined : <Btn kind="open" variant="primary" to="/onboarding">Connect your first app</Btn>}
+          />
         )}
         {knownEmpty && demo.length > 0 && <PublicDemoLine demo={demo} />}
         {!knownEmpty && (
@@ -426,22 +388,9 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
             {tab === 'apps' && portfolio && (
               <section id="portfolio-apps" aria-label="Apps" className="min-w-0" data-testid="portfolio-tab-apps">
                 <PanelGroup>
-                {/* The worst apps lead the Apps tab, not the page: on the other tabs, and on a
-                    phone, the tabs sit right under the status strip (round 2: ~580 px of chrome
-                    stood before the tabs at 390 px). */}
-                {cards.length > 0 && (
-                  <div className="layout-section">
-                  <AlertCards
-                    alerts={alerts}
-                    emptyText="No app needs you right now."
-                    label="Apps that need you"
-                    testIdPrefix="portfolio"
-                    // One card on a phone, so the grid below is in view (fresh-eyes 2026-11-18).
-                    narrowShown={1}
-                    keyLabel={(k) => names.get(k.replace(/^app:/, '')) ?? k}
-                  />
-                  </div>
-                )}
+                <Card>
+                  <WorstApps ranked={ranked} iconFor={iconFor} />
+                </Card>
                 <PanelErrorBoundary label="Portfolio cards">
                   {view === 'table' ? (
                     // The table and the two controls that shape it are one panel (ADR 0147).
@@ -459,16 +408,13 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
                     </div>
                   )}
                   {view === 'cards' && healthy.length > 0 && (
-                    <Card className="p-0">
-                      <p className="border-b border-edge px-3 py-2 text-xs font-semibold text-fg-secondary">
-                        Nothing urgent ({healthy.length})
-                      </p>
+                    <Section title={`Nothing urgent (${healthy.length})`}>
                       <ul className="divide-y divide-edge">
                         {healthy.map((card) => (
                           <PortfolioCompactRow key={card.projectId} card={card} favicon={faviconFor(card)} />
                         ))}
                       </ul>
-                    </Card>
+                    </Section>
                   )}
                 </PanelErrorBoundary>
                 <PanelErrorBoundary label="Fix once">
@@ -542,37 +488,6 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
         )}
       </div>
     </HighlightProvider>
-  )
-}
-
-/**
- * The headline as chips, not prose (2026-11-18): each of the worst apps as its icon and name,
- * then "+N more". No bug count on the chip (round 2: 453 stood on the chip, the alert card and
- * the grid); the alert cards and the grid carry the numbers. The sentence stays for screen readers; the chips
- * are hidden from them, so nothing is read twice.
- */
-function WorstFirstChips({ status, faviconFor }: { status: ReturnType<typeof rankingSentence>; faviconFor: (card: PortfolioCard) => ProjectFaviconSource }) {
-  return (
-    <span data-testid="portfolio-worst-first">
-      <span className="sr-only">{status.sentence}</span>
-      <span aria-hidden="true" className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="text-sm text-fg-secondary">Worst first</span>
-        {status.top.map((r) => {
-          return (
-            <span
-              key={r.card.projectId}
-              className="inline-flex max-w-48 items-center gap-1 text-sm"
-              title={r.reasons.map((x) => x.short).join(' · ')}
-              data-testid={`worst-chip-${r.card.projectId}`}
-            >
-              <ProjectFavicon {...faviconFor(r.card)} size={12} />
-              <span className="truncate font-semibold text-fg">{r.card.name}</span>
-            </span>
-          )
-        })}
-        {status.more > 0 && <span className="text-xs font-bold text-fg-secondary tabular-nums">+{status.more} more</span>}
-      </span>
-    </span>
   )
 }
 

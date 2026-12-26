@@ -44,9 +44,11 @@ interface KnowledgeNode {
 
 interface Props {
   projectId: string
+  /** False for a viewer: they see the folders and what was read from them. */
+  mayChange: boolean
 }
 
-export function ExploreKnowledgePanel({ projectId }: Props) {
+export function ExploreKnowledgePanel({ projectId, mayChange }: Props) {
   const [sources, setSources] = useState<WikiSource[]>([])
   const [nodes, setNodes] = useState<KnowledgeNode[]>([])
   const [rootPath, setRootPath] = useState('docs/')
@@ -137,7 +139,7 @@ export function ExploreKnowledgePanel({ projectId }: Props) {
 
   return (
     <div className="space-y-4">
-      <Card className="p-4 space-y-3">
+      {mayChange && <Card className="p-4 space-y-3">
         <HelpNote>
           Link a wiki or docs folder from your repo. Knowledge entities are merged into Ask answers alongside code citations.
         </HelpNote>
@@ -164,7 +166,7 @@ export function ExploreKnowledgePanel({ projectId }: Props) {
           Mushi Mushi reads the Markdown and text files in that folder of your connected GitHub repo. It needs GitHub access to that repo.
         </HelpNote>
         {addError ? <p className="text-xs text-danger" role="alert">{addError}</p> : null}
-      </Card>
+      </Card>}
 
       {sources.length > 0 && (
         <Card className="p-4 space-y-2">
@@ -187,7 +189,7 @@ export function ExploreKnowledgePanel({ projectId }: Props) {
                     </span>
                     <span className="flex items-center gap-2">
                       <Badge className={`rounded-full px-1.5 py-0.5 text-2xs ${status.tone}`}>{status.label}</Badge>
-                      {s.status === 'failed' || s.status === 'ready' || stale ? (
+                      {mayChange && (s.status === 'failed' || s.status === 'ready' || stale) ? (
                         <Btn kind="run" glyph="refresh"
                           size="sm"
                           variant="ghost"
@@ -201,11 +203,11 @@ export function ExploreKnowledgePanel({ projectId }: Props) {
                   </div>
                   {s.status === 'failed' && s.error ? <p className="text-xs text-danger">{s.error}</p> : null}
                   {stale ? (
-                    <p className="text-xs text-warn">This source has not moved for over 10 minutes. Retry to read it again.</p>
+                    <p className="text-xs text-warn">This source has not moved for over 10 minutes.{mayChange ? ' Retry to read it again.' : ''}</p>
                   ) : null}
                   {capped ? (
                     <p className="text-xs text-fg-muted">
-                      Read the first {ingest!.files_read} of {ingest!.files_found} files. Point a source at a smaller folder to cover the rest.
+                      Read the first {ingest!.files_read} of {ingest!.files_found} files.{mayChange ? ' Point a source at a smaller folder to cover the rest.' : ''}
                     </p>
                   ) : null}
                 </li>
@@ -234,7 +236,7 @@ export function ExploreKnowledgePanel({ projectId }: Props) {
             ? 'Reading your docs. Entities appear here when it finishes.'
             : sources.length > 0
               ? 'No knowledge entities yet. Check the source status above.'
-              : 'No docs added yet. Add a folder above, such as docs/.'}
+              : mayChange ? 'No docs added yet. Add a folder above, such as docs/.' : 'No docs added yet.'}
         </p>
       )}
     </div>

@@ -57,6 +57,7 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'inventory.proposal.edit' | 'inventory.proposal.accept' | 'inventory.proposal.discard'
   | 'inventory.settings.update'
   | 'gate_finding.dismissed'
+  | 'gate_finding.put_back'
   | 'report.bulk_undone'
   | 'content_quality.bulk_dismissed'
   | 'settings.deleted'
@@ -127,6 +128,8 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'mcp_log.pruned'
   | 'org.member_removed'
   | 'queue.breaker_released'
+  // A renamed GitHub repository was taken over: written by move_renamed_repository in SQL (ADR 0165).
+  | 'repo.renamed'
   // Written by the work_claims trigger (migration 20261202220000), never by code.
   | 'agent_run.started'
   | 'agent_run.finished'

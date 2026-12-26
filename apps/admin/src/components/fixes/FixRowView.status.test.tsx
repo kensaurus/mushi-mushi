@@ -160,7 +160,7 @@ describe('row layout (2026-11-22 design pass)', () => {
 
   it('on a phone is one stacked row with no table cells, and the time beside the agent', () => {
     renderRow({})
-    expect(host.querySelectorAll('td')).toHaveLength(5)
+    expect(host.querySelectorAll('td')).toHaveLength(4)
     expect(host.querySelector('[data-testid="fix-row-started-phone"]')).toBeNull()
     renderRow({ phone: true })
     expect(host.querySelectorAll('td')).toHaveLength(0)

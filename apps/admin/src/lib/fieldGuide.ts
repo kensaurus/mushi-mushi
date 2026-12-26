@@ -90,11 +90,8 @@ export function firstDiagnosisGuide(state: FirstDiagnosisState): GuideLine {
 
 // ─── Set up (the step list) ──────────────────────────────────────────────────
 
-export function setupGuide(progress: { hasProject: boolean }): GuideLine {
-  return progress.hasProject
-    ? { pose: 'point', line: 'Do the open step. A finished one opens again when you need it.' }
-    : { pose: 'wave', line: "Hi, I'm Kenji. Four steps wire up your app. Start with the first." }
-}
+/** Before there is an app. After that the open step and its status line say what is next. */
+export const SETUP_GUIDE: GuideLine = { pose: 'wave', line: "Hi, I'm Kenji. Four steps wire up your app. Start with the first." }
 
 // ─── Home ───────────────────────────────────────────────────────────────────
 
@@ -112,12 +109,10 @@ export function editorConnectGuide(
   state: EditorConnectState,
   /** Whether an SDK key has checked in. Omitted keeps the editor-only reading. */
   app: { appCheckedIn?: boolean; appSilent?: boolean } = {},
-): GuideLine {
-  // "Bug reports are coming in" showed to a new app that had only the sample report and an SDK
-  // that never checked in (2026-11-24): the next step is the report button, not the editor.
-  if (app.appCheckedIn === false && state !== 'no_project') {
-    return { pose: 'laptop', line: "Your app hasn't checked in yet. Start with the report button below." }
-  }
+): GuideLine | null {
+  // An app that has never checked in starts with the report button, not the editor. The first step
+  // on the page is that button and stands open, so there is nothing left to say above it.
+  if (app.appCheckedIn === false && state !== 'no_project') return null
   // The step above says "Silent for over a week": praise for the editor would talk past it.
   if (app.appSilent && state === 'healthy') {
     return { pose: 'think', line: 'Your editor is connected, but your app has gone quiet. Look at the report button first.' }

@@ -55,6 +55,9 @@ export interface ScheduledJobView {
   failed: boolean
   /** Needs you because it has not run for 3 times its interval, or is not scheduled at all. */
   late: boolean
+  /** Minutes between its runs, and after how many without one it is late; null for a schedule nobody can read. */
+  everyMin?: number | null
+  lateAfterMin?: number | null
   /** The migrations schedule it and the scheduler does not have it (or has it paused). */
   notScheduled?: true
 }
@@ -129,6 +132,10 @@ export function cronCadenceMinutes(schedule: string): number | null {
   return Math.round(cadence)
 }
 
+function lateAfterMinutes(cadence: number): number {
+  return Math.max(cadence * 3, cadence + 10)
+}
+
 function minutesSince(iso: string, now: number): number {
   return Math.max(0, (now - Date.parse(iso)) / 60_000)
 }
@@ -164,7 +171,8 @@ function resultRow(job: CatalogJob, key: string, latest: ReadonlyMap<string, Lat
 }
 
 function view(job: CatalogJob, key: string, latest: ReadonlyMap<string, LatestRun>, now: number): ScheduledJobView {
-  const base = { key, jobname: job.jobname, schedule: job.schedule }
+  const cadence = cronCadenceMinutes(job.schedule)
+  const base = { key, jobname: job.jobname, schedule: job.schedule, everyMin: cadence, lateAfterMin: cadence == null ? null : lateAfterMinutes(cadence) }
   const found = resultRow(job, key, latest)
   // A failure from an older tick that a newer, settled tick has replaced is history: the
   // watchdog records every failed call within 30 minutes, so none since means none.
@@ -215,9 +223,8 @@ function view(job: CatalogJob, key: string, latest: ReadonlyMap<string, LatestRu
     return { ...base, word: 'Not checked', tone: 'off', reason: 'No run on record yet', lastRunAt: null, failed: false, late: false }
   }
 
-  const cadence = cronCadenceMinutes(job.schedule)
   const since = minutesSince(lastRunAt, now)
-  if (cadence != null && since > Math.max(cadence * 3, cadence + 10)) {
+  if (cadence != null && since > lateAfterMinutes(cadence)) {
     return needs('warn', `Last ran ${ageText(since)} ago; it runs every ${ageText(cadence)}`, false, true)
   }
 

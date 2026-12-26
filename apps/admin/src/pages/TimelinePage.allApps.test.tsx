@@ -24,7 +24,6 @@ vi.mock('../lib/usePageData', () => ({
     reload: () => {},
   }),
 }))
-vi.mock('../lib/useActiveOrgRole', () => ({ useActiveOrgRole: () => ({ role: 'owner' }) }))
 vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ isOperator: false }) }))
 vi.mock('../components/PageHeaderBar', () => ({
   PageHeaderBar: ({ title, projectScope }: { title: string; projectScope?: string | null }) =>

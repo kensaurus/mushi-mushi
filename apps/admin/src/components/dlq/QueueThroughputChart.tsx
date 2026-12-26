@@ -6,7 +6,7 @@
  *          identical created/completed series are one chart (2026-11-18).
  */
 
-import { Card } from '../ui'
+import { Section } from '../ui'
 import { BarSparkline } from '../charts'
 import { ChartActionsMenu } from '../ChartActionsMenu'
 import type { ThroughputDay } from './types'
@@ -44,7 +44,7 @@ export function QueueThroughputChart({ throughput }: Props) {
   if (shape.kind === 'totals') {
     const parts = [`${shape.created} created`, `${shape.completed} completed`, ...(shape.failed > 0 ? [`${shape.failed} failed`] : [])]
     return (
-      <p className="text-xs text-fg-secondary" data-testid="throughput-totals">
+      <p className="text-sm text-fg-secondary" data-testid="throughput-totals">
         Last 14 days: <span className="font-semibold text-fg tabular-nums">{parts.join(' · ')}</span>{' '}
         <span className="text-fg-muted">(on {shape.activeDays} day{shape.activeDays === 1 ? '' : 's'}; not enough for a chart)</span>
       </p>
@@ -55,32 +55,25 @@ export function QueueThroughputChart({ throughput }: Props) {
   const panels = (merged ? 1 : 2) + (anyFailed ? 1 : 0)
 
   return (
-    <Card>
-      {/* Hyphens are wrap points, so a squeezed range splits after "2026-10-".
-          nowrap keeps the whole range together; the header wraps it under
-          the title when the row is narrower than both (390px). */}
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 mb-1">
-        <h2 className="text-sm font-semibold text-fg">
-          Daily throughput · last 14 days
-        </h2>
+    <Section
+      title="Daily throughput · last 14 days"
+      action={
         <div className="flex items-center gap-2">
+          {/* Hyphens are wrap points: nowrap keeps the whole range together on a phone. */}
           <span className="text-xs text-fg-secondary tabular-nums whitespace-nowrap shrink-0">
             {throughput[0]?.day} → {throughput[throughput.length - 1]?.day}
           </span>
           <ChartActionsMenu
             label="Daily throughput"
             exportFilename={`queue-throughput-${new Date().toISOString().slice(0, 10)}.csv`}
-            onExportCsv={() => {
-              const header = 'day,created,completed,failed'
-              const rows = throughput.map((d) => `${d.day},${d.created},${d.completed},${d.failed}`)
-              return [header, ...rows].join('\n')
-            }}
+            onExportCsv={() => ['day,created,completed,failed', ...throughput.map((d) => `${d.day},${d.created},${d.completed},${d.failed}`)].join('\n')}
             openFilterTo="/queue?status=failed"
             openFilterLabel="Open failed lane"
           />
         </div>
-      </div>
-      <div className={`grid grid-cols-1 gap-4 ${panels === 3 ? 'lg:grid-cols-3' : panels === 2 ? 'lg:grid-cols-2' : ''}`}>
+      }
+    >
+      <div data-dav-anchor="dlq:verify" className={`grid grid-cols-1 gap-4 ${panels === 3 ? 'lg:grid-cols-3' : panels === 2 ? 'lg:grid-cols-2' : ''}`}>
         <div data-testid="throughput-created">
           <div className="text-xs font-semibold text-fg-secondary mb-1 flex items-center gap-1.5">
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-info/70" aria-hidden="true" />
@@ -134,6 +127,6 @@ export function QueueThroughputChart({ throughput }: Props) {
         </div>
         )}
       </div>
-    </Card>
+    </Section>
   )
 }

@@ -16,6 +16,7 @@ import { useSendTestReport } from '../../lib/useSendTestReport'
 import { Btn, CopyButton } from '../ui'
 import { RESOLVED_API_URL } from '../../lib/env'
 import { relativeTime } from '../../lib/setupGuideSteps'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { usePersistentState } from '../../lib/usePersistentState'
 import { BackendDiagnostics } from '../BackendDiagnostics'
 import { BackendModePanel, currentBackendLabel } from './BackendModePanel'
@@ -97,6 +98,7 @@ export function HealthPanel({ projectId, projectName }: HealthPanelProps) {
 
 function QuickTestRow({ project }: { project: { id: string; name: string } }) {
   const sendTestReport = useSendTestReport()
+  const { canEditProject } = useEntitlements()
   const [running, setRunning] = useState(false)
   const [result, setResult] = useState<{ ok: boolean; detail: string; at: string } | null>(null)
 
@@ -126,9 +128,11 @@ function QuickTestRow({ project }: { project: { id: string; name: string } }) {
       purpose="Sends a test report through the same path your users' reports take, including the diagnosis and your alerts."
       status={status}
       action={
-        <Btn kind="run" glyph="plane" size="sm" variant="primary" onClick={() => void runTest()} loading={running}>
-          {result ? 'Send another' : 'Send test bug'}
-        </Btn>
+        canEditProject ? (
+          <Btn kind="run" glyph="plane" size="sm" variant="primary" onClick={() => void runTest()} loading={running}>
+            {result ? 'Send another' : 'Send test bug'}
+          </Btn>
+        ) : null
       }
     />
   )

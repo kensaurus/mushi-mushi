@@ -10,11 +10,14 @@
  *              (e.g. push + pull_request + check_run landing within a
  *              second of each other for the same fix) should collapse into
  *              a single refresh instead of three.
+ *
+ *          Both let go of their channels while nobody uses the window (`paused`, 15 min without
+ *          input): one forgotten tab kept the database reading its change log all day (2026-12-26).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
-import { useIdleGatedReload } from './userIdle'
+import { useIdleGatedReload, useIdleState } from './userIdle'
 
 /**
  * Realtime channel state surfaced to the UI via `useRealtimeReload` so the
@@ -37,6 +40,8 @@ interface UseRealtimeOptions {
 
 export function useRealtime(opts: UseRealtimeOptions, onChange: () => void): void {
   const { table, schema = 'public', event = '*', filter, enabled = true } = opts
+  const paused = useIdleState() === 'paused'
+  const missedRef = useRef(false)
 
   // Latest callback without re-subscribing: an inline `onChange` would
   // otherwise tear the channel down every render (and drop events between).
@@ -45,6 +50,10 @@ export function useRealtime(opts: UseRealtimeOptions, onChange: () => void): voi
 
   useEffect(() => {
     if (!enabled) return
+    if (paused) {
+      missedRef.current = true
+      return
+    }
     const uid = (typeof crypto !== 'undefined' && 'randomUUID' in crypto)
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -57,12 +66,17 @@ export function useRealtime(opts: UseRealtimeOptions, onChange: () => void): voi
         { event, schema, table, ...(filter ? { filter } : {}) } as never,
         () => handlerRef.current(),
       )
-      .subscribe()
+      .subscribe(() => {
+        // Back at the window: read what changed while the channel was closed. Once it answered, so nothing falls in between.
+        if (!missedRef.current) return
+        missedRef.current = false
+        handlerRef.current()
+      })
 
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [table, schema, event, filter, enabled])
+  }, [table, schema, event, filter, enabled, paused])
 }
 
 /* ── useRealtimeReload ─────────────────────────────────────────────────── */
@@ -128,6 +142,10 @@ export function useRealtimeReload(
 ): { channelState: RealtimeChannelState } {
   const { debounceMs = 500, enabled = true, projectId = null, maxWaitMs } = opts
   const [channelState, setChannelState] = useState<RealtimeChannelState>('idle')
+  // Coming back refreshes at once (the gated reload below) and again when the channels are live,
+  // so a change between the two is not missed.
+  const paused = useIdleState() === 'paused'
+  const missedRef = useRef(false)
 
   // Keep the callback fresh across renders without re-subscribing every
   // time the parent re-renders with a new closure.
@@ -163,7 +181,8 @@ export function useRealtimeReload(
   )
 
   useEffect(() => {
-    if (!enabled) {
+    if (!enabled || paused) {
+      if (paused) missedRef.current = true
       setChannelState('idle')
       return
     }
@@ -178,7 +197,11 @@ export function useRealtimeReload(
       if (arr.some((s) => s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED')) {
         return setChannelState('dropped')
       }
-      if (arr.every((s) => s === 'SUBSCRIBED')) return setChannelState('live')
+      if (arr.every((s) => s === 'SUBSCRIBED')) {
+        if (missedRef.current) fire()
+        missedRef.current = false
+        return setChannelState('live')
+      }
       setChannelState('idle')
     }
     const channels = specs.map((t) => {
@@ -223,7 +246,7 @@ export function useRealtimeReload(
       for (const ch of channels) supabase.removeChannel(ch)
       setChannelState('idle')
     }
-  }, [enabled, fire, tablesKey])
+  }, [enabled, paused, fire, tablesKey])
 
   return { channelState }
 }

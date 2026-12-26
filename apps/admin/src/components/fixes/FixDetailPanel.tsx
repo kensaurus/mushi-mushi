@@ -21,6 +21,7 @@ import { formatTokens } from '../charts'
 import type { FixAttempt } from './types'
 import { RelativeTime } from '../ui'
 import { apiFetch } from '../../lib/supabase'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { useToast } from '../../lib/toast'
 import { describeCiRefresh, type CiRefreshResult } from '../../lib/fixRetry'
 import { canLinkShippedIn } from '../../lib/shippedIn'
@@ -65,6 +66,7 @@ export function FixDetailPanel({
   inventoryAction,
 }: Props) {
   const toast = useToast()
+  const { canEditProject } = useEntitlements()
   const totalTokens = (fix.llm_input_tokens ?? 0) + (fix.llm_output_tokens ?? 0)
   const specWarnings = fix.spec_validation_warnings ?? []
 
@@ -152,7 +154,7 @@ export function FixDetailPanel({
         {!isInFlight && <AskForChanges fix={fix} onDone={onRefreshed} />}
         {/* The merged PR its change shipped in, when its own PR closed unmerged (F1). */}
         <ShippedInLink fix={fix} />
-        {fix.pr_url && (
+        {fix.pr_url && canEditProject && (
           <button
             type="button"
             onClick={() => void handleRefreshCi()}
@@ -184,7 +186,7 @@ export function FixDetailPanel({
         )}
       </div>
 
-      {canLinkShippedIn(fix) && <ShippedInForm fixId={fix.id} prNumber={fix.pr_number} onLinked={onRefreshed} />}
+      {canEditProject && canLinkShippedIn(fix) && <ShippedInForm fixId={fix.id} prNumber={fix.pr_number} onLinked={onRefreshed} />}
 
       {fix.pr_url && CLOUD_FIX_AGENTS.has(fix.agent) && <FixGateChecklist fixId={fix.id} />}
       {/* Who made it and whether it made things worse (ADR 0102): every fix with a pull request. */}

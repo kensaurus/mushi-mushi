@@ -87,6 +87,20 @@ describe('ProjectReposCard', () => {
     expect(document.querySelectorAll('span svg').length).toBeGreaterThanOrEqual(2)
   })
 
+  it('says that a repo was renamed for 30 days, and that a lost connection has to be made again', async () => {
+    const day = 24 * 60 * 60 * 1000
+    const show = async (over: object) => {
+      mocks.apiFetch.mockResolvedValue({ ok: true, data: [{ ...REPOS[0], ...over }] })
+      act(() => root.render(createElement(MemoryRouter, null, createElement(ProjectReposCard, { projectId: P, key: JSON.stringify(over) }))))
+      await flush()
+      return document.querySelector('[role="status"]')?.textContent ?? null
+    }
+    expect(await show({})).toBeNull()
+    expect(await show({ former_names: ['o/first', 'o/old'], renamed_at: new Date(Date.now() - day).toISOString() })).toContain('Renamed on GitHub from o/old.')
+    expect(await show({ former_names: ['o/old'], renamed_at: new Date(Date.now() - 31 * day).toISOString() })).toBeNull()
+    expect(await show({ reconnect_needed_at: new Date().toISOString() })).toContain('Connect GitHub again')
+  })
+
   it('asks before removing a repo', async () => {
     mocks.apiFetch.mockResolvedValue({ ok: true, data: REPOS })
     act(() => root.render(createElement(MemoryRouter, null, createElement(ProjectReposCard, { projectId: P }))))

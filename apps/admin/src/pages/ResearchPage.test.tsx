@@ -35,10 +35,11 @@ vi.mock('../lib/usePageData', () => ({
           firecrawlConfigured: true,
           firecrawlReady: true,
           topPriority: 'ready_no_sessions',
+          ...seen.stats,
         },
       }
     }
-    return { ...idle, data: null }
+    return { ...idle, data: path?.includes('/research/sessions') ? seen.sessions : null }
   },
 }))
 vi.mock('../lib/realtime', () => ({ useRealtimeReload: () => ({ channelState: 'idle' }) }))
@@ -47,14 +48,7 @@ vi.mock('../lib/useSetupStatus', () => ({
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 vi.mock('../lib/track', () => ({ trackSelf: vi.fn(), trackAdHoc: vi.fn() }))
-const posture = vi.hoisted(() => ({ slots: [] as Array<{ priority: number; show?: boolean }> }))
-vi.mock('../components/PagePosture', () => ({
-  PagePosture: ({ slots }: { slots: Array<{ priority: number; show?: boolean }> }) => {
-    posture.slots = slots
-    return null
-  },
-  POSTURE_PRIORITY: { status: 0, heroOrSnapshot: 1 },
-}))
+const seen = vi.hoisted(() => ({ stats: {} as Record<string, unknown>, sessions: null as unknown }))
 vi.mock('../components/PageHeaderBar', () => ({
   PageHeaderBar: ({ children, strip }: { children?: unknown; strip?: unknown }) => createElement('div', null, children as never, strip as never),
 }))
@@ -72,6 +66,8 @@ let host: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
+  seen.stats = {}
+  seen.sessions = null
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
     unobserve() {}
@@ -108,12 +104,12 @@ function queryFlexItem(): HTMLElement {
   return el
 }
 
-describe('ResearchPage empty search tab', () => {
-  it('drops the "Run first search" card while the Search form is open (one action, not two)', () => {
+describe('ResearchPage before the first search', () => {
+  it('leads with the search box, whose button is the one filled one, and says no zeros', () => {
     render()
-    const snapshot = posture.slots.find((slot) => slot.priority === 1)
-    expect(snapshot?.show).toBe(false)
-    expect(host.querySelectorAll('form button[type="submit"]')).toHaveLength(1)
+    expect([...host.querySelectorAll('.bg-brand')].map((b) => b.textContent)).toEqual(['Search'])
+    expect(host.querySelector('[data-testid="page-status"]')).toBeNull()
+    expect(host.textContent).not.toContain('Earlier searches')
   })
 
   it('lists example queries as left-aligned single-line rows that truncate', () => {
@@ -234,15 +230,21 @@ interface PwPage {
   evaluate: <T, A>(fn: (arg: A) => T, arg: A) => Promise<T>
 }
 
-describe('ResearchPage empty History tab (round-2 sweep)', () => {
-  it('shows the snapshot first-step card only, not a second "search above" empty state', () => {
-    act(() => {
-      root.render(createElement(MemoryRouter, { initialEntries: ['/research?tab=history'] }, createElement(ResearchPage)))
-    })
-    const snapshot = posture.slots.find((slot) => slot.priority === 1)
-    expect(snapshot?.show).toBe(true)
-    const text = host.textContent ?? ''
-    expect(text).not.toContain('No research sessions')
-    expect(text).not.toContain('search above')
+describe('ResearchPage with earlier searches', () => {
+  it('lists them under the box and offers the findings that are on no bug', () => {
+    seen.stats = { sessions: 1, snippets: 3, unattachedSnippets: 3, latestUnattachedSessionId: 's1', topPriority: 'unattached_snippets' }
+    seen.sessions = { sessions: [{ id: 's1', query: 'blank page after sign in', mode: 'search', result_count: 3, created_at: '2026-12-20T10:00:00Z' }] }
+    render()
+    expect(host.querySelectorAll('[data-testid="research-session"]')).toHaveLength(1)
+    expect(host.textContent).toContain('Newest findings on no bug yet')
+    // The earlier searches stand where the examples stood.
+    expect(host.querySelector('[data-testid="research-examples"]')).toBeNull()
+  })
+
+  it('without a working key the key is the first step, not the box', () => {
+    seen.stats = { firecrawlReady: false, topPriority: 'firecrawl_auth_failed' }
+    render()
+    expect([...host.querySelectorAll('.bg-brand')].map((b) => b.textContent)).toEqual(['Open the key'])
+    expect(host.querySelector<HTMLInputElement>('form input')!.disabled).toBe(true)
   })
 })

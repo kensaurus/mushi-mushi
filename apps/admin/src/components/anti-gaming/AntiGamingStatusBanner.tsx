@@ -1,11 +1,10 @@
 /**
  * FILE: apps/admin/src/components/anti-gaming/AntiGamingStatusBanner.tsx
- * PURPOSE: Intake integrity posture — cross-account, flagged, velocity, clean.
+ * PURPOSE: One line above the devices: what to look at first, or that nothing looks like abuse.
  */
 
 import { NoAppState } from '../NoAppState'
-import { Btn, RelativeTime } from '../ui'
-import { StatusBannerShell } from '../StatusBannerShell'
+import { Btn, PageStatus, RelativeTime } from '../ui'
 import { StatusGlyph } from '../signal/StatusGlyph'
 import type { AntiGamingStats, AntiGamingTabId } from './AntiGamingStatsTypes'
 
@@ -55,10 +54,10 @@ export function AntiGamingStatusBanner({ stats, onTab, onRefresh, refreshing }: 
 
   if (stats.topPriority === 'cross_account') {
     return (
-      <StatusBannerShell
+      <PageStatus
+        ariaLabel="Spam & abuse status"
         tone="danger"
-        title={`${stats.crossAccountDevices} cross-account on ${projectLabel}`}
-        subtitle={stats.topPriorityLabel}
+        sentence={`${stats.crossAccountDevices === 1 ? '1 device sends' : `${stats.crossAccountDevices} devices send`} reports under many accounts on ${projectLabel}.`}
         action={
           // The page's handler filters and scrolls; a bare link to the same
           // page only changed the URL.
@@ -76,10 +75,11 @@ export function AntiGamingStatusBanner({ stats, onTab, onRefresh, refreshing }: 
 
   if (stats.topPriority === 'flagged') {
     return (
-      <StatusBannerShell
+      <PageStatus
+        ariaLabel="Spam & abuse status"
         tone="warn"
-        // The count is the Flagged tile's; the line says what to do.
-        title={stats.flaggedDevices === 1 ? 'Check the flagged device before you unflag it' : 'Check each flagged device before you unflag it'}
+        // The count is in the top line; this says what to do.
+        sentence={stats.flaggedDevices === 1 ? 'Check the flagged device before you unflag it.' : 'Check each flagged device before you unflag it.'}
         action={
           onTab ? (
             <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('devices')}>
@@ -95,10 +95,10 @@ export function AntiGamingStatusBanner({ stats, onTab, onRefresh, refreshing }: 
 
   if (stats.topPriority === 'velocity') {
     return (
-      <StatusBannerShell
+      <PageStatus
+        ariaLabel="Spam & abuse status"
         tone="warn"
-        title={`${stats.velocityEvents24h} velocity anomal${stats.velocityEvents24h === 1 ? 'y' : 'ies'} (24h)`}
-        subtitle={stats.topPriorityLabel}
+        sentence={`${stats.velocityEvents24h === 1 ? 'One reporter' : `${stats.velocityEvents24h} times a reporter`} sent too many reports in the last 24 hours.`}
         action={
           onTab ? (
             <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('events')}>
@@ -113,14 +113,14 @@ export function AntiGamingStatusBanner({ stats, onTab, onRefresh, refreshing }: 
   }
 
   return (
-    <StatusBannerShell
+    <PageStatus
+      ariaLabel="Spam & abuse status"
       tone="ok"
-      title={`No spam in new reports on ${projectLabel}`}
-      subtitle={
+      sentence={
         <>
-          {stats.topPriorityLabel}
+          No spam in new reports on {projectLabel}.
           {stats.lastEventAt ? (
-            <> · last event <RelativeTime value={stats.lastEventAt} /></>
+            <span className="text-fg-secondary"> Last event <RelativeTime value={stats.lastEventAt} />.</span>
           ) : null}
         </>
       }

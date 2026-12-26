@@ -410,14 +410,14 @@ describe('FixesPage', () => {
     expect(mocks.pageSummary).toContain('1 in flight')
   })
 
-  it('the status line uses the same in-flight number as the tab title', async () => {
+  it('a running fix is in the tab title, and the status line has nothing to say', async () => {
     mocks.renderPosture = true
     mocks.fixes = [fix({ id: 'a', status: 'pending', report_fix_state: 'in_flight', retryable: false })]
     mocks.total = 1
     mocks.summary = { ...EMPTY_SUMMARY, inProgress: 0 }
     await render('/fixes')
     expect(mocks.pageSummary).toContain('1 in flight')
-    expect(document.querySelector('[aria-label="Fixes status"]')?.textContent).toContain('1 fix running.')
+    expect(document.querySelector('[aria-label="Fixes status"]')).toBeNull()
   })
 
   it('the All list does not call shipped or failed rows drafts', async () => {
@@ -525,7 +525,8 @@ describe('FixesPage', () => {
     click(buttons('Load 1 older')[0])
     await flush()
     expect(mocks.apiFetch.mock.calls.some(([p]) => String(p).includes('offset=1'))).toBe(true)
-    expect(document.querySelector('[data-testid="header"]')?.textContent).toContain('2 attempts')
+    // The whole list is loaded: the "All 2" filter says it, the header does not repeat it.
+    expect(document.querySelector('[data-testid="header"]')?.textContent).not.toContain('attempts')
   })
 
   describe('what the page shows first (journeys 2026-10-27)', () => {
@@ -808,5 +809,52 @@ describe('FixesPage', () => {
       expect(prRow.querySelector('a[href="https://github.com/o/r/pull/8"]')).not.toBeNull()
       expect([...prRow.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Retry')).toBe(false)
     })
+  })
+})
+
+// ADR 0163: the page's job is what the agent tried. Its picture is the attempts as marks on one line, and its one
+// filled button opens the newest failed one.
+describe('the attempts as marks', () => {
+  const three = [
+    fix({ id: 'f3', report_id: 'r2', status: 'completed', report_fix_state: 'pr_open', pr_url: 'https://github.com/o/r/pull/3', pr_state: 'open', started_at: '2026-10-05T09:00:00Z', retryable: false }),
+    fix({ id: 'f2', report_id: 'r1', started_at: '2026-10-04T09:00:00Z' }),
+    fix({ id: 'f1', report_id: 'r1', started_at: '2026-10-03T09:00:00Z', is_latest_attempt: false, retryable: false }),
+  ]
+  const marks = () => [...document.querySelectorAll<HTMLButtonElement>('[data-testid="try-line"] button')]
+  const opened = () => document.querySelector('[data-testid="fix-detail-panel"]')?.closest('tr')?.previousElementSibling?.id
+
+  it('time runs to the right, and a mark opens its row, out of any filter', async () => {
+    mocks.fixes = three
+    await render('/fixes?status=failed')
+    expect(marks().map((m) => m.dataset.status)).toEqual(['failed', 'failed', 'waiting'])
+    click(marks()[2]!)
+    expect(opened()).toBe('fix-f3')
+  })
+
+  it('with nothing ready, the first step opens the newest failed attempt, and is the only filled button', async () => {
+    mocks.fixes = three
+    await render('/fixes')
+    const first = document.querySelector('[data-testid="open-failed-try"]')
+    expect(first?.textContent).toBe('Open the newest failed attempt')
+    expect(document.querySelectorAll('[data-button-strength="main"]')).toHaveLength(1)
+    click(first)
+    expect(opened()).toBe('fix-f2')
+  })
+
+  // 2026-12-25: "3 ready to merge" stood under a filled "Open the newest failed attempt".
+  it('with a fix ready, merging is the only filled button, and the failed one goes', async () => {
+    mocks.fixes = [fix({ id: 'f4', report_id: 'r4', status: 'completed', report_fix_state: 'pr_open', pr_url: 'https://github.com/o/r/pull/4', pr_state: 'open', check_run_conclusion: 'success', review_verdict: 'merge', retryable: false, commit_sha: 'abc', review_head_sha: 'abc' }), ...three]
+    await render('/fixes')
+    expect(document.querySelector('[data-testid="open-failed-try"]')).toBeNull()
+    const main = [...document.querySelectorAll('[data-button-strength="main"]')]
+    expect(main.map((b) => b.textContent)).toEqual(['Merge it when ready'])
+  })
+
+  it('a row draws every attempt on its bug, its own one underlined; one attempt draws nothing', async () => {
+    mocks.fixes = three
+    await render('/fixes')
+    const tries = [...document.querySelectorAll('[data-testid="bug-tries"]')]
+    expect(tries.map((t) => [...t.querySelectorAll('[data-try]')].map((m) => m.getAttribute('data-try')))).toEqual([['other', 'this'], ['this', 'other']])
+    expect(tries[0]!.getAttribute('aria-label')).toBe('2 attempts on this bug here, oldest first: failed; failed. This is number 2.')
   })
 })

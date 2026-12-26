@@ -70,6 +70,13 @@ describe('ciDebugErrorView', () => {
     expect(v.fix).toEqual({ label: 'Fix GitHub access', to: '/integrations/config?project=p%201#platform-card-github' })
   })
 
+  it('sends a person with an ended GitHub access to connect it again', () => {
+    expect(ciDebugErrorView('GITHUB_ACCESS_ENDED', 'It has expired.', 'p')).toEqual({
+      text: 'It has expired.',
+      fix: { label: 'Connect GitHub again', to: '/integrations/config?project=p#platform-card-github' },
+    })
+  })
+
   it('maps AI refusals to their settings and keeps the server line otherwise', () => {
     expect(ciDebugErrorView('NO_AI_KEY', null, 'p').fix?.to).toBe('/settings?tab=byok')
     expect(ciDebugErrorView('LLM_BUDGET_EXCEEDED', null, 'p').fix?.to).toBe('/settings#spend-limits')

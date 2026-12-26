@@ -143,4 +143,14 @@ describe('runFixGates', () => {
     expect(v).toMatchObject({ run: false, outcome: 'skipped' })
     expect(db.tables.fix_dispatch_jobs[0].error).toMatch(/could not read the local worker lease/)
   })
+
+  it('a job on the report of an upkeep run starts nothing, whoever wrote the job and also as one of several', async () => {
+    db.table('skill_runs').push({ id: R, kind: 'upkeep' })
+    for (const j of [job({ trigger: 'manual' }), job({ source: 'ask_for_changes', agent_override: 'claude_code' }), job({ together: { report_ids: ['other', R] } }, { report_id: 'other' })]) {
+      db.tables.fix_dispatch_jobs[0].status = 'running'
+      const v = await runFixGates(db as never, j, log)
+      expect(v).toMatchObject({ run: false, outcome: 'skipped', reason: expect.stringMatching(/^Skipped: this is an upkeep pull request, and no agent changes it or does it again\./) })
+      expect(db.tables.fix_dispatch_jobs[0]).toMatchObject({ status: 'skipped' })
+    }
+  })
 })

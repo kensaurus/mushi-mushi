@@ -72,8 +72,8 @@ them.
 
 ## If reporters hear nothing
 
-1. Open **Setup**: reporter updates must be on, and **Reporter loop prerequisites** lists
-   what else is missing.
+1. Open **Setup**: reporter updates must be on. Under the switches it says whether your app has
+   shown an update yet.
 2. If reports exist but no messages appear, the updates are off or nothing has been
    diagnosed or fixed yet.
 3. If messages stay unread for a long time, check that the widget in your app is running

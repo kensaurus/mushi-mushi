@@ -42,7 +42,7 @@ afterEach(() => {
 
 async function render() {
   await act(async () => {
-    root.render(createElement(MemoryRouter, null, createElement(ExploreChatPanel, { projectId: 'p1' })))
+    root.render(createElement(MemoryRouter, null, createElement(ExploreChatPanel, { projectId: 'p1', mayChange: true })))
   })
 }
 

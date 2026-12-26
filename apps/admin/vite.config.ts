@@ -20,8 +20,8 @@ import { invalidateWebWorkspaceDep } from './vite-plugin-invalidate-web-dep.ts'
 const basePath = process.env.VITE_BASE_PATH ?? '/'
 
 // Version + build provenance baked into the bundle so the in-app
-// VersionBadge can render the running admin version, the @mushi-mushi/web
-// SDK version, the git SHA, and the build date without a network round-trip.
+// sidebar can show the running admin version, the git SHA and the build
+// time without a network round-trip.
 // Falls back gracefully when the source files or git aren't reachable so
 // the build never breaks in odd CI / sandbox environments.
 function readPkgVersion(relPath: string): string {
@@ -47,41 +47,13 @@ function readGitSha(): string {
 }
 
 // CI sets VITE_RELEASE to "0.1.${COMMIT_COUNT}" (see deploy-admin.yml).
-// Prefer that over the static package.json value so the in-app VersionBadge
-// pill always matches the number visible in version.json and Sentry.
-// The server package stays at 0.0.0 in package.json because it is AGPLv3
-// and not published to npm; the deployed server comes from the same git SHA as
-// the admin, so VITE_RELEASE is an honest stand-in for its version too.
+// Prefer that over the static package.json value so the number in the
+// sidebar always matches the number visible in version.json and Sentry.
 const APP_VERSION = process.env.VITE_RELEASE ?? readPkgVersion('./package.json')
-const SDK_WEB_VERSION = readPkgVersion('../../packages/web/package.json')
-const SDK_REACT_VERSION = readPkgVersion('../../packages/react/package.json')
-const SERVER_VERSION = process.env.VITE_RELEASE ?? readPkgVersion('../../packages/server/package.json')
-// Additional public SDK packages
-const SDK_CORE_VERSION = readPkgVersion('../../packages/core/package.json')
-const SDK_VUE_VERSION = readPkgVersion('../../packages/vue/package.json')
-const SDK_SVELTE_VERSION = readPkgVersion('../../packages/svelte/package.json')
-const SDK_ANGULAR_VERSION = readPkgVersion('../../packages/angular/package.json')
-const SDK_RN_VERSION = readPkgVersion('../../packages/react-native/package.json')
-const SDK_CLI_VERSION = readPkgVersion('../../packages/cli/package.json')
-const SDK_MCP_VERSION = readPkgVersion('../../packages/mcp/package.json')
-const SDK_NODE_VERSION = readPkgVersion('../../packages/node/package.json')
-const SDK_CAPACITOR_VERSION = readPkgVersion('../../packages/capacitor/package.json')
-const SDK_PLUGIN_SDK_VERSION = readPkgVersion('../../packages/plugin-sdk/package.json')
-const SDK_PLUGIN_JIRA_VERSION = readPkgVersion('../../packages/plugin-jira/package.json')
-const SDK_PLUGIN_LINEAR_VERSION = readPkgVersion('../../packages/plugin-linear/package.json')
-const SDK_PLUGIN_PAGERDUTY_VERSION = readPkgVersion('../../packages/plugin-pagerduty/package.json')
-const SDK_PLUGIN_SENTRY_VERSION = readPkgVersion('../../packages/plugin-sentry/package.json')
-const SDK_PLUGIN_SLACK_VERSION = readPkgVersion('../../packages/plugin-slack-app/package.json')
-const SDK_PLUGIN_ZAPIER_VERSION = readPkgVersion('../../packages/plugin-zapier/package.json')
-const SDK_ADAPTERS_VERSION = readPkgVersion('../../packages/adapters/package.json')
-const SDK_WASM_VERSION = readPkgVersion('../../packages/wasm-classifier/package.json')
-const CREATE_MUSHI_VERSION = readPkgVersion('../../packages/create-mushi-mushi/package.json')
-const LAUNCHER_VERSION = readPkgVersion('../../packages/launcher/package.json')
 const BUILD_SHA = readGitSha()
 // Full ISO instant: the console shows the build to the minute in the viewer's
-// own time zone (sidebar stamp + version popover, owner 2026-11-19).
+// own time zone (sidebar stamp, owner 2026-11-19).
 const BUILD_TIME = new Date().toISOString()
-const BUILD_DATE = BUILD_TIME.slice(0, 10)
 
 // Local dev: proxy Supabase Edge Functions through Vite so any dev port (6464,
 // 5180, …) avoids browser CORS preflight failures against the cloud API.
@@ -104,33 +76,8 @@ export default defineConfig({
   customLogger: createDevLogger(),
   define: {
     __APP_VERSION__: JSON.stringify(APP_VERSION),
-    __SDK_WEB_VERSION__: JSON.stringify(SDK_WEB_VERSION),
-    __SDK_REACT_VERSION__: JSON.stringify(SDK_REACT_VERSION),
-    __SERVER_VERSION__: JSON.stringify(SERVER_VERSION),
     __BUILD_SHA__: JSON.stringify(BUILD_SHA),
-    __BUILD_DATE__: JSON.stringify(BUILD_DATE),
     __BUILD_TIME__: JSON.stringify(BUILD_TIME),
-    // Extended SDK catalog
-    __SDK_CORE_VERSION__: JSON.stringify(SDK_CORE_VERSION),
-    __SDK_VUE_VERSION__: JSON.stringify(SDK_VUE_VERSION),
-    __SDK_SVELTE_VERSION__: JSON.stringify(SDK_SVELTE_VERSION),
-    __SDK_ANGULAR_VERSION__: JSON.stringify(SDK_ANGULAR_VERSION),
-    __SDK_RN_VERSION__: JSON.stringify(SDK_RN_VERSION),
-    __SDK_CLI_VERSION__: JSON.stringify(SDK_CLI_VERSION),
-    __SDK_MCP_VERSION__: JSON.stringify(SDK_MCP_VERSION),
-    __SDK_NODE_VERSION__: JSON.stringify(SDK_NODE_VERSION),
-    __SDK_CAPACITOR_VERSION__: JSON.stringify(SDK_CAPACITOR_VERSION),
-    __SDK_PLUGIN_SDK_VERSION__: JSON.stringify(SDK_PLUGIN_SDK_VERSION),
-    __SDK_PLUGIN_JIRA_VERSION__: JSON.stringify(SDK_PLUGIN_JIRA_VERSION),
-    __SDK_PLUGIN_LINEAR_VERSION__: JSON.stringify(SDK_PLUGIN_LINEAR_VERSION),
-    __SDK_PLUGIN_PAGERDUTY_VERSION__: JSON.stringify(SDK_PLUGIN_PAGERDUTY_VERSION),
-    __SDK_PLUGIN_SENTRY_VERSION__: JSON.stringify(SDK_PLUGIN_SENTRY_VERSION),
-    __SDK_PLUGIN_SLACK_VERSION__: JSON.stringify(SDK_PLUGIN_SLACK_VERSION),
-    __SDK_PLUGIN_ZAPIER_VERSION__: JSON.stringify(SDK_PLUGIN_ZAPIER_VERSION),
-    __SDK_ADAPTERS_VERSION__: JSON.stringify(SDK_ADAPTERS_VERSION),
-    __SDK_WASM_VERSION__: JSON.stringify(SDK_WASM_VERSION),
-    __CREATE_MUSHI_VERSION__: JSON.stringify(CREATE_MUSHI_VERSION),
-    __LAUNCHER_VERSION__: JSON.stringify(LAUNCHER_VERSION),
   },
   plugins: [
     react(),
@@ -178,7 +125,8 @@ export default defineConfig({
           { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
         // Android Chrome: "Share" an audio file (Google Recorder .m4a, a voice
-        // memo) straight into the console. iOS has no share_target.
+        // memo) or a screenshot straight into the console. iOS has no share_target:
+        // there a picture is chosen in "Report an issue" on Bugs.
         share_target: {
           action: `${basePath}voice/share`,
           method: 'POST',
@@ -186,7 +134,7 @@ export default defineConfig({
           params: {
             title: 'title',
             text: 'text',
-            files: [{ name: 'audio', accept: ['audio/*', '.m4a', '.ogg', '.mp3', '.wav', '.webm'] }],
+            files: [{ name: 'audio', accept: ['audio/*', '.m4a', '.ogg', '.mp3', '.wav', '.webm'] }, { name: 'picture', accept: ['image/png', 'image/jpeg', 'image/webp'] }],
           },
         },
       },

@@ -29,6 +29,7 @@ import { useLocation } from 'react-router-dom'
 import { Modal } from '../Modal'
 import { Btn } from '../ui'
 import { useAuth } from '../../lib/auth'
+import { useOnlineStatus } from '../../lib/onlineStatus'
 import { supabase } from '../../lib/supabase'
 import { readPersonProofStatus, verifyItsYou, type PersonFactor } from '../../lib/personProof'
 import { TwoStepCodePrompt } from './TwoStepSetup'
@@ -99,6 +100,7 @@ export function SecondStepGate({ children, fallback = null }: { children: ReactN
 export function SignInSecondStepHost({ children }: { children?: ReactNode }) {
   const { user, signOut, isPasswordRecovery } = useAuth()
   const { pathname } = useLocation()
+  const { online } = useOnlineStatus()
   // The answer and the person it is about, so a new sign-in is 'checking' in its very first render.
   const [answer, setAnswer] = useState<{ userId: string; factor: StepFactor | null } | null>(null)
   const [slowFor, setSlowFor] = useState<string | null>(null)
@@ -109,6 +111,11 @@ export function SignInSecondStepHost({ children }: { children?: ReactNode }) {
   useEffect(() => {
     if (skip || !userId) {
       setAnswer(null)
+      return
+    }
+    // Without a network nobody can be asked, and the page can only show what this session read before.
+    if (!online) {
+      setAnswer((a) => (a?.userId === userId ? a : { userId, factor: null }))
       return
     }
     let cancelled = false
@@ -123,7 +130,7 @@ export function SignInSecondStepHost({ children }: { children?: ReactNode }) {
       cancelled = true
       clearTimeout(slowTimer)
     }
-  }, [userId, skip])
+  }, [userId, skip, online])
 
   const current = !skip && answer?.userId === userId ? answer : null
   const factor = current?.factor ?? null

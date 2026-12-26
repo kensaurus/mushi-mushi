@@ -98,6 +98,12 @@ describe('Home security line', () => {
     expect(rows[0]!.action.to).toBe('/reports?project=p1&risk_kind=security&status=unresolved&fix_state=not_started&severity=high&sort=severity&dir=desc')
     expect(rows[1]!.text).toBe('Merge the security fixes that are ready')
     expect(rows[1]!.action.to).toBe('/reports?project=p1&risk_kind=security&status=unresolved&fix_state=fix_waiting&sort=severity&dir=desc')
+    // One is said as one, and the button says what opens (2026-12-25: "findings", "1 finding", "Open").
+    expect(rows.map((r) => r.action.label)).toEqual(['Open the findings', 'Open the fixes'])
+    expect(securityNeeds({ ...d, notStartedHigh: 1, fixWaiting: 1 }, 'p1').map((r) => [r.text, r.action.label])).toEqual([
+      ['Start the high-severity security finding nobody has started', 'Open the finding'],
+      ['Merge the security fix that is ready', 'Open the fix'],
+    ])
     // Critical leads when there is one.
     expect(securityNeeds({ ...d, notStartedCritical: 1 }, 'p1')[0]).toMatchObject({ id: 'security_critical_not_started', count: 1, unit: 'finding' })
     expect(securityNeeds({ ...d, notStartedCritical: 1 }, 'p1')[0]!.action.to).toContain('fix_state=not_started&severity=critical')

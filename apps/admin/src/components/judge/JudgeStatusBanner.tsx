@@ -10,17 +10,12 @@ import { StatusBannerShell } from '../StatusBannerShell'
 import { StatusBannerAction } from '../StatusBannerAction'
 import type { JudgeStats, JudgeTabId } from './JudgeStatsTypes'
 
-/** Healthy posture is covered by the page hero + snapshot — skip the banner. */
-export function isJudgeStatusBannerCritical(stats: JudgeStats): boolean {
-  if (!stats.hasAnyProject) return true
-  return stats.topPriority !== 'healthy'
-}
-
 interface Props {
   stats: JudgeStats
   onTab?: (tab: JudgeTabId) => void
   onRefresh?: () => void
   refreshing?: boolean
+  /** Undefined for a viewer, who cannot run it. */
   onRunJudge?: () => void
   running?: boolean
 }
@@ -64,13 +59,7 @@ export function JudgeStatusBanner({
               disabled={running}
               tone="info"
             />
-          ) : stats.classifiedReports > 0 ? (
-            <StatusBannerAction
-              label={actions.run ?? 'Run judge now'}
-              to={scopedHref('/judge?action=run', pid)}
-              tone="info"
-            />
-          ) : (
+          ) : stats.classifiedReports > 0 ? undefined : (
             <StatusBannerAction
               label={actions.reports ?? 'Open Reports'}
               to={scopedHref('/reports?status=new', pid)}
@@ -182,13 +171,7 @@ export function JudgeStatusBanner({
               disabled={running}
               tone="warn"
             />
-          ) : (
-            <StatusBannerAction
-              label={actions.run ?? 'Run judge now'}
-              to={scopedHref('/judge?action=run', pid)}
-              tone="warn"
-            />
-          )
+          ) : undefined
         }
       />
     )

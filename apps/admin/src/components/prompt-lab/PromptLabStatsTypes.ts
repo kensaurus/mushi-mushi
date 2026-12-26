@@ -3,9 +3,7 @@
  * PURPOSE: Prompt Lab shell stats — banner + PROMPT LAB SNAPSHOT strip.
  */
 
-export type PromptLabTabId = 'overview' | 'prompts' | 'dataset' | 'fine-tune'
-
-export type PromptLabTopPriority =
+type PromptLabTopPriority =
   | 'no_project'
   | 'no_dataset'
   | 'untested_ab'

@@ -37,6 +37,8 @@ interface GhState {
   variable: { value: string; updated_at: string } | null
   readStatus?: number
   writeStatus?: number
+  /** GitHub's sentence with readStatus / writeStatus. */
+  said?: string
   calls: string[]
 }
 
@@ -48,11 +50,11 @@ function github(state: GhState) {
     const json = (status: number, body: unknown) => new Response(body === null ? null : JSON.stringify(body), { status })
     if (path === `/repos/${REPO}` && method === 'GET') return json(200, { private: state.private })
     if (path === `/repos/${REPO}/actions/variables/LINUX_RUNNER` && method === 'GET') {
-      if (state.readStatus) return json(state.readStatus, { message: 'no' })
+      if (state.readStatus) return json(state.readStatus, { message: state.said ?? 'Resource not accessible by integration' })
       return state.variable ? json(200, { name: 'LINUX_RUNNER', ...state.variable }) : json(404, { message: 'Not Found' })
     }
     if (method !== 'GET') {
-      if (state.writeStatus) return json(state.writeStatus, { message: 'Resource not accessible by personal access token' })
+      if (state.writeStatus) return json(state.writeStatus, { message: state.said ?? 'Resource not accessible by personal access token' })
       const body = init?.body ? JSON.parse(String(init.body)) : null
       if (method === 'DELETE') state.variable = null
       else state.variable = { value: body.value, updated_at: '2026-10-22T12:00:05Z' }
@@ -209,6 +211,17 @@ describe('execute', () => {
     const write = setup({ gh: { writeStatus: 403 } })
     const r2 = await requestAndApprove(write.db, payload())
     expect(await executeConnectorAction(write.db as never, r2, ORG, 'owner1', write.deps)).toMatchObject({ ok: false, code: 'GITHUB_VARIABLES_PERMISSION' })
+    // The same status for another reason keeps its own words.
+    for (const gh of [{ readStatus: 403 }, { writeStatus: 403 }]) {
+      const archived = setup({ gh: { ...gh, said: 'Repository was archived so is read-only.' } })
+      const r3 = await requestAndApprove(archived.db, payload())
+      expect(await executeConnectorAction(archived.db as never, r3, ORG, 'owner1', archived.deps)).toMatchObject({ ok: false, code: 'GITHUB_REPO_ARCHIVED', status: 409 })
+    }
+    for (const gh of [{ readStatus: 401 }, { writeStatus: 401 }]) {
+      const ended = setup({ gh })
+      const r4 = await requestAndApprove(ended.db, payload())
+      expect(await executeConnectorAction(ended.db as never, r4, ORG, 'owner1', ended.deps)).toMatchObject({ ok: false, code: 'GITHUB_ACCESS_ENDED', status: 409 })
+    }
   })
 
   it('an approval older than an hour has expired (410), and no token is a clear 409', async () => {

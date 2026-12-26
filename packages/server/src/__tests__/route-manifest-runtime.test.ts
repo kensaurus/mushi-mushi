@@ -1,7 +1,7 @@
 /**
  * FILE: packages/server/src/__tests__/route-manifest-runtime.test.ts
  * PURPOSE: Deny by default, proven on the real apps (OWASP A01). Loads each api function's
- *          index.ts (api, api-ext, api-loop, api-more, api-repo) as it is deployed, reads every
+ *          index.ts (api, api-ext, api-loop, api-more, api-repo, api-work) as it is deployed, reads every
  *          route and middleware Hono registered (`app.routes`), and fails when one is missing
  *          from the generated route manifest (scripts/gen-route-manifest.mjs) or from the key
  *          list the function's route guard checks (_shared/route-guard.ts). The text scan that
@@ -15,10 +15,10 @@ import { Hono } from 'hono'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { routeGuard, routeKeyOf, unpackRouteKeys } from '../../supabase/functions/_shared/route-guard.ts'
 
-const FUNCTIONS = ['api', 'api-ext', 'api-loop', 'api-more', 'api-repo'] as const
+const FUNCTIONS = ['api', 'api-ext', 'api-loop', 'api-more', 'api-repo', 'api-work'] as const
 type Fn = (typeof FUNCTIONS)[number]
 /** The functions that carry the route guard (scripts/lib/route-manifest.mjs GUARDED_FUNCTIONS). */
-const GUARDED: readonly Fn[] = ['api', 'api-ext', 'api-loop', 'api-more', 'api-repo']
+const GUARDED: readonly Fn[] = ['api', 'api-ext', 'api-loop', 'api-more', 'api-repo', 'api-work']
 
 /**
  * Every Hono app made while an index.ts loads. `basePath()` clones an app but shares its routes and

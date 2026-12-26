@@ -52,10 +52,12 @@ describe('CreditBoughtSection', () => {
   it('one funnel of pull requests, each pool apart, the stuck ones linked', async () => {
     await act(async () => root.render(createElement(MemoryRouter, null, createElement(CreditBoughtSection, { data }))))
     const funnel = q('[data-testid="credit-bought-funnel"]')!
-    expect([...funnel.querySelectorAll('[data-step]')].map((s) => s.textContent)).toEqual(['Written36', '→Approved20', '→Shipped18', '→Confirmed3'])
+    expect([...funnel.querySelectorAll('[data-step]')].map((s) => s.textContent)).toEqual(['36written', '20approved', '18shipped', '3confirmed'])
+    // One scale for all four bars: the pull requests written are the whole (2026-12-25).
+    expect([...funnel.querySelectorAll<HTMLElement>('[data-bar]')].map((b) => Math.round(parseFloat(b.style.width)))).toEqual([100, 56, 50, 8])
     const pools = [...container.querySelectorAll('[data-testid="credit-bought-pool"]')]
     expect(pools.map((p) => p.getAttribute('data-pool'))).toEqual(['first', 'other'])
-    expect(pools[1]!.textContent).toContain('100% of the plan used· at most 3.8 points of the plan per shipped fix')
+    expect(pools[1]!.textContent).toContain('100% of the plan usedat most 3.8 points of the plan per shipped fix')
     expect(pools[1]!.querySelector('[role="img"]')!.getAttribute('aria-label')).toContain('Reviewing fixes 67.5')
     expect(pools[1]!.querySelector('[role="img"]')!.getAttribute('aria-label')).toContain('Not linked to a run 32.5')
     expect([...container.querySelectorAll('[data-stuck]')].map((l) => [l.textContent, l.getAttribute('href')])).toEqual([

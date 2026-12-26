@@ -55,27 +55,7 @@ export function ComplianceStatusBanner({
     )
   }
 
-  if (stats.controlsFail > 0) {
-    return (
-      <StatusBannerShell
-        tone="danger"
-        title={`${stats.controlsFail} control${stats.controlsFail === 1 ? ' needs' : 's need'} a fix`}
-        subtitle="Fix it before your next audit. Press View on a row to see what the nightly check found."
-        action={
-          onFilter ? (
-            <Btn kind="open" size="sm" variant="ghost" onClick={() => onFilter('fail')}>
-              View failing
-            </Btn>
-          ) : onTab ? (
-            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('evidence')}>
-              Open evidence
-            </Btn>
-          ) : null
-        }
-      />
-    )
-  }
-
+  // A person waits for this answer, and the law sets its day: it goes before a control.
   if (stats.overdueDsars > 0) {
     return (
       <StatusBannerShell
@@ -84,8 +64,29 @@ export function ComplianceStatusBanner({
         subtitle="GDPR / CCPA require an answer within 30 days. Mark it complete, or reject it with a reason."
         action={
           onTab ? (
-            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('dsars')}>
+            <Btn kind="open" size="sm" variant="primary" onClick={() => onTab('dsars')}>
               Open data requests
+            </Btn>
+          ) : null
+        }
+      />
+    )
+  }
+
+  if (stats.controlsFail > 0) {
+    return (
+      <StatusBannerShell
+        tone="danger"
+        title={`${stats.controlsFail} control${stats.controlsFail === 1 ? ' needs' : 's need'} a fix`}
+        subtitle="Fix it before your next audit. Press View on a row to see what the nightly check found."
+        action={
+          onFilter ? (
+            <Btn kind="open" size="sm" variant="primary" onClick={() => onFilter('fail')}>
+              View failing
+            </Btn>
+          ) : onTab ? (
+            <Btn kind="open" size="sm" variant="primary" onClick={() => onTab('evidence')}>
+              Open evidence
             </Btn>
           ) : null
         }
@@ -98,7 +99,7 @@ export function ComplianceStatusBanner({
       <StatusBannerShell
         tone="info"
         title="No evidence snapshot yet"
-        subtitle={`The nightly check runs at 04:30 UTC. Press Refresh evidence to check ${projectLabel} now.`}
+        subtitle={`The nightly check runs at 04:30 UTC.${onRefreshEvidence ? ` Press Refresh evidence to check ${projectLabel} now.` : ''}`}
         action={
           onRefreshEvidence ? (
             <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefreshEvidence} loading={refreshing} disabled={refreshing}>
@@ -153,7 +154,7 @@ export function ComplianceStatusBanner({
   return (
     <StatusBannerShell
       tone="ok"
-      title={`${stats.controlsPass} control${stats.controlsPass === 1 ? '' : 's'} green for ${projectLabel}`}
+      title={`${stats.controlsPass} control${stats.controlsPass === 1 ? '' : 's'} passed the last check of ${projectLabel}`}
       subtitle={
         <>
           {stats.openDsars === 0 ? 'No open data requests' : `${stats.openDsars} open data request${stats.openDsars === 1 ? '' : 's'}`}

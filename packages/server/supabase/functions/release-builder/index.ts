@@ -34,6 +34,7 @@ import { claudeGenerateText } from '../_shared/claude-messages.ts'
 import { recordLlmUsage } from '../_shared/llm-usage.ts'
 import { reportsForModel } from '../_shared/report-for-model.ts'
 import { releaseNotesFallbackPrompt, releaseNotesPrompt, releaseReportLine } from './prompt.ts'
+import { NO_UPKEEP_REPORTS } from '../_shared/upkeep-link.ts'
 
 /**
  * The model never sees a reporter's name: each name becomes a token such as
@@ -128,6 +129,7 @@ export async function handleReleaseBuilder(req: Request, deps: ReleaseBuilderDep
     .select('id, summary, description, severity, category, reporter_token_hash, end_user_id')
     .eq('project_id', project_id)
     .eq('status', 'fixed')
+    .or(NO_UPKEEP_REPORTS)
     .is('restricted_at', null)
     .is('fixed_release_id', null)
     .gte('updated_at', windowStart.toISOString())

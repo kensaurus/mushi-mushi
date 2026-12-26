@@ -26,6 +26,7 @@ import { consoleDate } from '../../lib/format'
 import { LAZYCOW_GET_URL } from '../../lib/releaseShipView'
 import { apiFetchMutate } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
+import { useServerUpdateWords } from '../../lib/useEntitlements'
 import { usePageData, type PageDataState } from '../../lib/usePageData'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { PageLoadError } from '../PageLoadError'
@@ -47,6 +48,7 @@ interface Props {
 export function AppVideos({ projectId, canEdit, read, connect }: Props) {
   const { data, loading, error, errorCode, errorEndpoint, reload, lastFetchedAt, isValidating } = read
   const [params, setParams] = useSearchParams()
+  const updateWords = useServerUpdateWords()
   const toast = useToast()
   const [deleting, setDeleting] = useState<AppVideo | null>(null)
   const [busy, setBusy] = useState(false)
@@ -74,7 +76,7 @@ export function AppVideos({ projectId, canEdit, read, connect }: Props) {
   )
 
   if (errorCode === 'MIGRATION_PENDING') {
-    return <PageEmpty title="App videos are not switched on yet" sentence="This server needs its newest database update first." data-testid="app-videos-pending" />
+    return <PageEmpty title="App videos are not switched on yet" sentence={updateWords} kind="off" data-testid="app-videos-pending" />
   }
   if (error && !data) return <PageLoadError error={error} code={errorCode} resource="app videos" endpoint={errorEndpoint} onRetry={reload} />
   if (loading || !data) return <VideosSkeleton />
@@ -214,7 +216,7 @@ function VideoList({ groups, current, linkOf, onChoose }: { groups: VideoGroup[]
               type="button"
               aria-current={on || undefined}
               onClick={() => onChoose(v.id)}
-              className={`flex w-full items-center gap-3 rounded-sm p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${on ? 'bg-surface-overlay' : 'hover:bg-surface-overlay'}`}
+              className={`flex w-full items-center gap-3 rounded-sm p-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${on ? 'row-chosen' : 'hover:bg-surface-overlay'}`}
             >
               <Thumb video={v} url={linkOf(v)} />
               <span className="min-w-0 flex-1">
@@ -340,21 +342,12 @@ function Details({ group, video, url, canEdit, onChoose, onDelete, onCompare }: 
       <div className="flex flex-wrap items-center gap-2">
         {url ? <Btn kind="open" glyph="tray" size="sm" variant="primary" href={downloadUrl(video, url)} external={false}>Download</Btn> : null}
         {onCompare ? <Btn kind="open" size="sm" variant="ghost" onClick={onCompare}>Compare voices</Btn> : null}
-        <Btn
-          kind="destructive"
-          size="sm"
-          variant="ghost"
-          onClick={onDelete}
-          disabled={!canEdit}
-          title={canEdit ? undefined : 'Viewers have read-only access and cannot delete videos.'}
-        >
-          Delete
-        </Btn>
+        {canEdit ? <Btn kind="destructive" size="sm" variant="ghost" onClick={onDelete}>Delete</Btn> : null}
       </div>
       {group.takes.length > 1 ? (
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-fg" id="app-video-takes">Takes</h3>
-          <ul aria-labelledby="app-video-takes" className="mt-1 flex max-h-56 flex-wrap gap-2 overflow-y-auto p-0.5">
+          <ul aria-labelledby="app-video-takes" className="mt-1 flex max-h-56 flex-wrap gap-2 overflow-y-auto p-0.5 @3xl:flex-col @3xl:flex-nowrap @3xl:items-start @3xl:gap-1">
             {group.takes.map((t, i) => (
               <li key={t.id}>
                 <button

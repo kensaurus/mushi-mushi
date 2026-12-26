@@ -18,6 +18,8 @@ interface Props {
   statLabels?: Record<string, string>
   /** Opens the draft form: the first step on a project with no releases. */
   onDraft?: () => void
+  /** False for a viewer, who cannot write a draft: "No releases yet." and no first step. */
+  mayDraft?: boolean
 }
 
 /**
@@ -46,7 +48,7 @@ function releasesSentence(stats: ReleasesStats): string {
   return `${published}${drafts}${told}${unshipped}.`
 }
 
-export function ReleasesSnapshotStrip({ stats, statsFetchedAt, statsValidating, statLabels, onDraft }: Props) {
+export function ReleasesSnapshotStrip({ stats, statsFetchedAt, statsValidating, statLabels, onDraft, mayDraft = true }: Props) {
   return (
     <PageStatus
       ariaLabel="Releases status"
@@ -76,11 +78,11 @@ export function ReleasesSnapshotStrip({ stats, statsFetchedAt, statsValidating, 
           to: releasesLinks.fixedReports,
         },
       ]}
-      empty={{
+      empty={mayDraft ? {
         title: 'No releases yet',
         sentence: 'Once a fix merges, Mushi Mushi drafts release notes from it and credits the people who reported the bug.',
         action: onDraft ? { label: 'Draft release notes', onClick: onDraft } : { label: 'Draft release notes', to: '/releases?tab=draft' },
-      }}
+      } : undefined}
     />
   )
 }

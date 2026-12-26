@@ -215,19 +215,19 @@ export function ReleaseDrawer({ release, onClose, onPublished, canEdit, deploys,
     }
   }, [release.id, body, fulfilledTicketIds, ticketCount, persistDraft, onPublished, onClose, toast])
 
-  const footer = draft ? (
+  const footer = draft && canEdit ? (
     <div className="flex flex-wrap items-center gap-2">
       <Btn kind="send" loading={publishing} variant="primary" onClick={() => setConfirmPublish(true)} disabled={block !== null || saving} title={block ?? undefined}>
         {peopleCount > 0 ? `Publish and tell ${pluralizeWithCount(peopleCount, 'person', 'people')}` : 'Publish'}
       </Btn>
-      <Btn kind="save" loading={saving} variant="ghost" onClick={() => void handleSave()} disabled={!canEdit || loading || publishing}>Save draft</Btn>
+      <Btn kind="save" loading={saving} variant="ghost" onClick={() => void handleSave()} disabled={loading || publishing}>Save draft</Btn>
       {block && !loading && (
         <button type="button" onClick={() => setTab('notes')} className="inline-flex min-h-6 items-center gap-1.5 rounded-sm text-xs sm:order-first sm:basis-full font-semibold text-fg-secondary hover:underline focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none" data-testid="publish-block">
           <StatusMark status="waiting" size={10} />
           {block}
         </button>
       )}
-      <Btn kind="destructive" variant="ghost" size="sm" className="ml-auto" onClick={() => setConfirmDelete(true)} disabled={!canEdit || saving || publishing} title={canEdit ? 'Nothing is sent to reporters' : 'Viewers cannot delete drafts'}>
+      <Btn kind="destructive" variant="ghost" size="sm" className="ml-auto" onClick={() => setConfirmDelete(true)} disabled={saving || publishing} title="Nothing is sent to reporters">
         Delete
       </Btn>
     </div>

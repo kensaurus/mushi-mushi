@@ -531,7 +531,9 @@
   flex-direction: column;
   gap: 0.625rem;
 }
-.panel-group:not(:has(> *)) {
+/* Nothing in it, or only a status line that has nothing to say (PagePosture hides itself then): no panel,
+   or an empty white box stands on the page. */
+.panel-group:not(:has(> :not([data-page-posture]), > [data-page-posture] > * > *)) {
   display: none;
 }
 /* A canvas page draws no panels, and its top line has a rule already: a second one under it says nothing. */
@@ -593,6 +595,65 @@
 /* A table or a list that runs to the panel's edges. Outside a panel it is an ordinary block. */
 [data-page-surface='panels'] .panel-bleed {
   margin-inline: -1rem;
+}
+}
+
+/* One ground on a wide screen: the page is one white sheet to the window's edges, as a page of panes is.
+   Sections stand on it under a hairline, with no box round them; columns side by side have a hairline
+   between them. A phone keeps its sheets on grey. */
+@layer components {
+@media (min-width: 640px) and (min-height: 480.02px) {
+  [data-page-surface='panels'] {
+    background: var(--color-surface-raised);
+    --page-gap: 1.25rem;
+    /* No box says where a column ends: the space does. */
+    --page-column-gap: 2rem;
+  }
+  [data-page-surface='panels'] :is(.layout-section, .card-flat, .panel, .page-block):not(:is(.layout-section, .layout-nested, .card-flat, .panel, .page-block) *) {
+    background: none;
+    border: 0;
+    border-top: 1px solid var(--color-edge);
+    border-radius: 0;
+    padding: 0.875rem 0 0;
+  }
+  /* What stands right under the page's top line needs no second line. */
+  [data-page-surface='panels'] [data-first-section]:is(.layout-section, .card-flat, .panel, .page-block),
+  [data-page-surface='panels'] [data-first-section] > :is(.layout-section, .card-flat, .panel, .page-block) {
+    border-top: 0;
+    padding-top: 0;
+  }
+  /* Nor does what stands right under a tab strip on the page: the strip draws its own line. */
+  [data-page-surface='panels'] :has(> [data-segment-appearance='tabs']) + :is(.layout-section, .card-flat, .panel, .page-block),
+  [data-page-surface='panels'] :is([data-tabbed-sub-nav], :has(> [data-segment-appearance='tabs'])) + :not([data-page-posture], .layout-section) > :is(.layout-section, .card-flat, .panel, .page-block):first-child,
+  [data-page-surface='panels'] :has(> [data-segment-appearance='tabs']) + [data-page-posture] > :nth-child(1 of :not(:empty)) > :is(.layout-section, .card-flat, .panel, .page-block) {
+    border-top: 0;
+    padding-top: 0;
+  }
+  /* The same without a mark: a section with nothing above it, at any depth. A row of cards keeps its lines,
+     or the first card would sit higher than its neighbours. */
+  [data-page-surface='panels'] :is(.layout-section, .card-flat, .panel, .page-block):not(
+    :is(.layout-section, .layout-nested, .card-flat, .panel, .page-block) *,
+    [data-page-surface='panels'] :not([data-page-header], :empty, .sr-only, [data-page-posture]:not(:has(> * > *))) ~ *,
+    [data-page-surface='panels'] :not([data-page-header], :empty, .sr-only, [data-page-posture]:not(:has(> * > *))) ~ * *,
+    [data-page-surface='panels'] .grid > :not(:only-child, [data-page-main], [data-page-aside]),
+    [data-page-surface='panels'] .grid > :not(:only-child, [data-page-main], [data-page-aside]) *
+  ) {
+    border-top: 0;
+    padding-top: 0;
+  }
+  /* Main column and aside side by side: both start right under the line. */
+  @container (min-width: 64rem) {
+    [data-page-surface='panels'] :is([data-page-main], [data-page-aside]) > :is(.layout-section, .card-flat, .panel, .page-block):not(
+      :not([data-page-header], :empty, .sr-only, [data-page-posture]:not(:has(> * > *))) ~ *,
+      [data-page-surface='panels'] :not([data-page-header], :empty, .sr-only, [data-page-posture]:not(:has(> * > *))) ~ :has([data-page-main]) *
+    ) {
+      border-top: 0;
+      padding-top: 0;
+    }
+  }
+  [data-page-surface='panels'] .panel-bleed {
+    margin-inline: 0;
+  }
 }
 }
 
@@ -705,6 +766,14 @@
   }
   .phone-lead :is(a, button):not([role='tab'], [role='radio']) {
     min-height: 2.75rem;
+  }
+  /* Views that stay (PHONE_VIEWS): what sticks to the top, or is scrolled to, stops under them. */
+  #main-content:has([data-views-stay]) {
+    --under-views: 2.8125rem;
+    scroll-padding-top: var(--under-views);
+  }
+  #main-content:has([data-under-views]) {
+    scroll-padding-top: calc(var(--under-views, 0rem) + 3rem);
   }
   /* The page's views are the line: each tab is as tall as it. */
   [data-phone-views] [role='tab'] {
@@ -1648,6 +1717,17 @@
 }
 @utility animate-mushi-row-flash { animation: mushi-row-flash 650ms var(--ease-out-expo) 1; }
 
+/* The chosen row of a list or table, one look everywhere: a pale tint and a thin line at its left edge.
+   It means "chosen" and nothing else. The line is a shadow, so no row moves and a <tr> can take it. */
+@utility row-chosen {
+  background-color: var(--color-accent-muted);
+  box-shadow: inset 2px 0 0 0 var(--color-accent);
+  @media (forced-colors: active) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 /* ---------------------------------------------------------------------------
    MASCOT (field guide)
    `components/mascot/Mascot.tsx`. The figure steps in once (opacity + a 6 px
@@ -1711,7 +1791,7 @@
 /* Declared as Tailwind `@utility` (not plain classes) so variant prefixes —
  * notably `motion-safe:` — compile. A bare `.animate-mushi-*` selector is
  * invisible to Tailwind v4, so `motion-safe:animate-mushi-fade-in` (used by
- * MetricStrip's stagger and ~10 other components) produced NO rule and the
+ * about ten components) produced NO rule and the
  * animation silently never ran. `@utility` keeps the bare class working and
  * makes every variant (motion-safe, hover, dark, …) resolve. */
 @utility animate-mushi-fade-in   { animation: mushi-fade-in var(--duration-fast) var(--ease-stamp) both; }
@@ -2242,60 +2322,12 @@
   }
 }
 
+/* Words that lead to another page, in one colour (ADR 0163). It was secondary ink, the same as the text
+   beside it. An action that stays on the page is ink with its icon. */
 @utility text-link {
-  color: var(--color-fg-secondary);
-  transition: opacity var(--duration-fast) var(--ease-stamp), transform var(--duration-fast) var(--ease-stamp);
-  &:hover {
-    color: var(--color-brand);
-  }
+  color: var(--color-accent-foreground);
+  transition: opacity var(--duration-fast) var(--ease-stamp);
 }
-
-@utility text-link-emphasis {
-  color: var(--color-brand);
-  font-weight: 500;
-  transition: opacity var(--duration-fast) var(--ease-stamp), transform var(--duration-fast) var(--ease-stamp);
-  &:hover {
-    color: color-mix(in oklch, var(--color-brand) 85%, white);
-  }
-}
-
-/* Inventory / route paths in triage rows — left-rail monospace, not pill chips. */
-.report-path-code {
-  display: inline-block;
-  vertical-align: baseline;
-  max-width: 100%;
-  margin: 0;
-  padding: 0 0.125rem 0 0.4375rem;
-  border: 0;
-  border-left: 2px solid color-mix(in oklch, var(--color-info) 58%, var(--color-edge));
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  color: color-mix(in oklch, var(--color-info-foreground) 92%, var(--color-fg-secondary));
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.6875rem;
-  line-height: 1.35;
-  letter-spacing: 0.015em;
-  overflow-wrap: anywhere;
-}
-.report-path-code--block {
-  display: block;
-  width: fit-content;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.report-path-code--inline {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-html[data-theme="light"] .report-path-code {
-  border-left-color: color-mix(in oklch, var(--color-info) 72%, var(--color-edge));
-  color: color-mix(in oklch, var(--color-info) 78%, #1a3d52);
-}
-
 
 /* Section + page rhythm helpers — keep vertical spacing consistent across
    pages. The audit found rhythm drifted: some pages used `mb-3`, others
@@ -2676,7 +2708,7 @@ html[data-theme="light"] .report-path-code {
   /* Hide app shell — sidebar, top bar, modal portals, toasts. */
   aside,
   nav,
-  header[role="banner"],
+  header:not(main *),
   .no-print,
   [data-print="hide"] {
     display: none !important;
@@ -2687,11 +2719,19 @@ html[data-theme="light"] .report-path-code {
     break-inside: avoid;
     page-break-inside: avoid;
   }
-  /* Make links to other sites printable as URLs. An address inside the console says nothing on paper,
-     and in a cut-off title it printed over the words. */
-  main a[href^="http"]:not([aria-label])::after {
+  /* Make links to other sites printable as URLs, where they stand in a sentence that can wrap. An address
+     inside the console says nothing on paper, and a one-line row has no room for one: it ran over the
+     columns beside it. */
+  main p a[href^="http"]:not([aria-label])::after {
     content: " (" attr(href) ")";
+    /* On screen this ::after is the link's tap area, laid over it (base-and-density.css). On paper it is
+       text and takes its own room, or it prints over the words. */
+    position: static;
+    width: auto;
+    height: auto;
+    transform: none;
     font-size: 0.85em;
+    overflow-wrap: anywhere;
     color: #555;
   }
 }

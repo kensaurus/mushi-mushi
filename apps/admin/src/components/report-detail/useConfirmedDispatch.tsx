@@ -23,6 +23,8 @@ import { ConfirmDialog } from '../ConfirmDialog'
 import { WhoPaysField } from '../fixes/WhoPaysField'
 import { WordsCount } from '../fixes/WordsCount'
 import { Textarea } from '../ui'
+import { usePhone } from '../../lib/phone'
+import { NOT_SENT, noNetwork } from '../../lib/connection'
 import { useToast } from '../../lib/toast'
 import { dispatchBlock, dispatchConfirmBody } from '../../lib/dispatchConfirm'
 import { useWhoPays } from '../../lib/useWhoPays'
@@ -64,6 +66,7 @@ export function useConfirmedDispatch(input: {
 }): ConfirmedDispatch {
   const { report, preflight, repoChoice, busy, openPr, dispatch } = input
   const toast = useToast()
+  const phone = usePhone()
   const [open, setOpen] = useState(false)
   const [instructions, setInstructions] = useState('')
   const { blocked, reason } = dispatchBlock({ report, preflight, busy, openPr })
@@ -78,6 +81,11 @@ export function useConfirmedDispatch(input: {
   const request = useCallback(() => {
     if (blocked) {
       if (reason) toast.info('Fix not started', reason)
+      return
+    }
+    // The sheet asks the server who pays, so without a network its button would stay grey.
+    if (noNetwork()) {
+      toast.error('Fix not started', NOT_SENT)
       return
     }
     setInstructions('')
@@ -109,7 +117,8 @@ export function useConfirmedDispatch(input: {
         onChange={(e) => setInstructions(e.currentTarget.value)}
         placeholder="For example: keep the public API, add a test"
         data-testid="dispatch-instructions"
-        data-autofocus
+        // On a phone the keyboard would cover the button, and the field is optional.
+        data-autofocus={phone ? undefined : ''}
       />
       <WordsCount text={instructions}>The agent reads it with the report. It cannot change what the agent may touch.</WordsCount>
       <WhoPaysField who={who} />

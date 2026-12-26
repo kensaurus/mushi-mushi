@@ -21,8 +21,8 @@ const SCHEDULE_PRESETS = [
 ]
 
 const PROVIDER_EXPLAINERS: Record<string, string> = {
-  firecrawl_actions: 'Opens the page in the Firecrawl cloud. Add a Firecrawl key under Settings → Web tools.',
-  browserbase: 'Opens a full browser in the Browserbase cloud. Add a Browserbase key under Settings → Web tools.',
+  firecrawl_actions: 'Opens the page in the Firecrawl cloud. Add a Firecrawl key under Settings → AI keys.',
+  browserbase: 'Opens a full browser in the Browserbase cloud. Add a Browserbase key under Settings → AI keys.',
   local: 'Runs only when you run `mushi qa run` on your computer. The schedule skips it.',
 }
 

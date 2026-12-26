@@ -15,7 +15,6 @@ import { Badge } from '../ui'
 import { StatusPill } from '../signal/StatusMark'
 import { VitalText } from '../signal/VitalText'
 import { useRowFlash } from '../../lib/useRowFlash'
-import { useStaggeredAppear } from '../../lib/useStaggeredAppear'
 import { reportDetailPath, reportPermalink } from '../../lib/reportUrl'
 import { trackerIdLast, consoleDate } from '../../lib/format'
 import { statusLabel } from '../../lib/tokens'
@@ -24,10 +23,12 @@ import { BreadcrumbPeek } from './BreadcrumbPeek'
 import { rowTitle } from './BugPanel'
 import { BreakdownWords } from './ReportRowSummaryMeta'
 import { RowSeverity } from './ReportMetricCells'
+import { BugWayMark, wayHeldInWords, wayInWords } from '../signal/BugWay'
+import { wayOfBug } from '../../lib/bugState'
 import { ReportRowMoreMenu } from './ReportRowMoreMenu'
 import { reportRunStatus } from './reportRunStatus'
-import { REPORTS_CELL, REPORTS_TABLE_COL } from './reportsTableLayout'
-import { agoWords, hasUnseenReporterReply, shortAge, type ReportRow } from './types'
+import { REPORTS_CELL, REPORTS_TABLE_COL, WORDS_WHEN_WIDE } from './reportsTableLayout'
+import { agoWords, briefAge, hasUnseenReporterReply, shortAge, type ReportRow } from './types'
 
 export interface ReportRowProps {
   row: ReportRow
@@ -95,7 +96,6 @@ const flashTone = (s: ReportRow['status']) => {
 
 function ReportRowViewInner({ row, index, isSelected, isCurrent, isCursor, showStatus, showBroke, isVariant = false, similar, onToggleSelect, onSelect, onFocus, onOpen, onCopyLink, href, onDismiss, onPreview }: Props) {
   const activeProjectId = useActiveProjectId()
-  const stagger = useStaggeredAppear({ stepMs: 18, max: 12 })
   // A row whose status changes under you washes once in the new status' tone.
   const flash = useRowFlash({ rowKey: row.id, value: row.status, toneFor: useCallback(flashTone, []) })
 
@@ -111,6 +111,7 @@ function ReportRowViewInner({ row, index, isSelected, isCurrent, isCursor, showS
     e.preventDefault()
     onOpen()
   }
+  const way = wayOfBug(row.bug_state, row.status)
   const edge = isCurrent ? 'border-l-2 border-l-accent' : 'border-l-2 border-l-transparent forced-colors:border-l-[Canvas]'
   const ground = isCurrent ? 'bg-accent-muted' : 'hover:bg-surface-overlay/60'
 
@@ -119,7 +120,7 @@ function ReportRowViewInner({ row, index, isSelected, isCurrent, isCursor, showS
       data-row-index={index}
       data-tour-id={index === 0 ? 'reports-row' : undefined}
       aria-current={isCurrent || undefined}
-      style={{ ...stagger(index), ...flash.style }}
+      style={flash.style}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest('button, input, a, label')) return
         ;(onSelect ?? onOpen)()
@@ -127,7 +128,7 @@ function ReportRowViewInner({ row, index, isSelected, isCurrent, isCursor, showS
       // Beside the panel only a click moves the selection; a passing mouse must not change it.
       onMouseEnter={onSelect ? undefined : onFocus}
       onAnimationEnd={flash.onAnimationEnd}
-      className={`group relative cursor-pointer motion-safe:animate-mushi-fade-in ${ground} ${isCursor ? 'outline outline-1 -outline-offset-1 outline-accent/50' : ''} ${flash.className}`}
+      className={`group relative cursor-pointer ${ground} ${isCursor ? 'outline outline-1 -outline-offset-1 outline-accent/50' : ''} ${flash.className}`}
     >
       <td className={`${REPORTS_CELL} ${edge} pl-2.5`}>
         {/* A 26 px target around the 14 px box, the row's height unchanged (2.5.8). */}
@@ -137,7 +138,7 @@ function ReportRowViewInner({ row, index, isSelected, isCurrent, isCursor, showS
           </label>
         ) : null}
       </td>
-      <td className={`${REPORTS_CELL} overflow-hidden`}>
+      <td className={`${REPORTS_CELL} ${WORDS_WHEN_WIDE} overflow-hidden`}>
         <RowSeverity row={row} />
       </td>
       <td className={REPORTS_CELL}>
@@ -169,9 +170,13 @@ function ReportRowViewInner({ row, index, isSelected, isCurrent, isCursor, showS
           <StatusPill status={reportRunStatus(row.status)} label={statusLabel(row.status)} strike={false} className="text-sm! font-medium!" />
         </td>
       ) : null}
+      <td className={`${REPORTS_CELL} pl-3`}>
+        {way ? <BugWayMark {...way} label={[wayInWords(way.step), wayHeldInWords(way)].filter(Boolean).join('. ')} className="align-middle" /> : null}
+      </td>
       <td className={`${REPORTS_CELL} text-right`}>
         <time dateTime={row.created_at} title={consoleDate(row.created_at, { time: true })} aria-label={agoWords(row.created_at)} className="text-sm whitespace-nowrap tabular-nums text-fg-muted">
-          {shortAge(row.created_at)}
+          <span className="@max-2xl:hidden">{shortAge(row.created_at)}</span>
+          <span className="hidden @max-2xl:inline">{briefAge(row.created_at)}</span>
         </time>
       </td>
       <td className={`${REPORTS_CELL} pl-0! pr-1 text-right`}>

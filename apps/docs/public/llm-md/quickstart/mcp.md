@@ -9,6 +9,8 @@ description: Set up the Mushi Mushi MCP server with npx mushi-mushi setup. Read 
 
 # MCP server
 
+Ask your editor what broke. Mushi Mushi answers there, with the report, the likely cause and how to fix it. The connection uses MCP, the standard way AI editors connect to outside tools.
+
 - MCP is how your AI editor (Claude Code, VS Code or Cursor, now called Grok Build) talks to Mushi Mushi.
 - Add the server in one click, sign in once in your browser. No key to paste.
 - Then ask your editor about bugs: it gets the report, the diagnosis and a fix brief.

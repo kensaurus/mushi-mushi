@@ -92,7 +92,7 @@ export function HostingGuide({ projectId, apiKey, bundler, askSetup = false, onU
             </ol>
           )}
           {guide.link && (
-            <a href={guide.link.href} target="_blank" rel="noreferrer" className="text-2xs text-brand underline underline-offset-2">
+            <a href={guide.link.href} target="_blank" rel="noreferrer" className="text-2xs text-link underline underline-offset-2">
               {guide.link.label} ↗
             </a>
           )}

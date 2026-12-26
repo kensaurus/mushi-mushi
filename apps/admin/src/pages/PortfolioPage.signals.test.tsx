@@ -8,8 +8,9 @@
  *  - Refresh reads the portfolio ONCE (it used to read it with the icon flag,
  *    then again through page.reload()), and shows that read;
  *  - an apps × signals heat grid, worst first, with highlight keys per app;
- *  - alert cards for the worst apps, each with one action;
- *  - a ranking instead of "All 10 apps need you";
+ *  - the worst apps lead, one line each with one way in; the first holds the
+ *    page's only filled button (2026-12-25: the cards, the ranking chips and
+ *    the number tiles said the same thing three times above the grid);
  *  - a Table / Cards switch remembered in localStorage (and still working
  *    when storage throws).
  */
@@ -225,43 +226,39 @@ describe('Apps signals', () => {
     expect(container.querySelector('[data-testid="heat-row-glot"] [data-col="release"]')!.textContent).toBe('3d')
   })
 
-  it('leads with alert cards for the worst three, one action each, and a ranking headline', async () => {
+  it('leads with the worst three, one line and one way in each, and fills only the first button', async () => {
     await render()
-    const cards = [...container.querySelectorAll('[data-testid^="portfolio-alert-"]')]
-    expect(cards.map((c) => c.getAttribute('data-testid'))).toEqual(['portfolio-alert-glot', 'portfolio-alert-yen', 'portfolio-alert-twm'])
-    expect(cards[0]!.getAttribute('data-severity')).toBe('critical')
-    // The title names the problem; the big number alone says how many.
-    expect(cards[0]!.textContent).toContain('CI failing today')
-    expect(cards[0]!.textContent).not.toContain('4 CI jobs failed today')
-    expect(cards[1]!.textContent).toContain('Open bug reports')
-    expect(cards[1]!.textContent).not.toContain('12 open bugs')
-    const action = cards[1]!.querySelector('a')!
-    expect(action.textContent).toBe('Open bugs')
-    expect(action.getAttribute('href')).toMatch(/^\/reports\?.*project=yen/)
-    expect(container.textContent).toContain('Worst first: glot.it (4 CI jobs failed today, 3 open bugs) · yen-yen (12 open bugs, 2 serious risks) · twm (2 open bugs) · 1 more needs you.')
-    expect(container.textContent).not.toMatch(/All \d+ apps need you/)
-    // The headline is chips (icon and name) and "+1 more"; the sentence is for screen readers only.
-    // No bug count on a chip: the alert card and the grid already say 12 (round 2: 453 three times).
-    const head = container.querySelector('[data-testid="portfolio-worst-first"]')!
-    expect(head.querySelector('.sr-only')!.textContent).toContain('Worst first: glot.it (4 CI jobs failed today')
-    const chips = head.querySelector('[aria-hidden="true"]')!
-    expect([...chips.querySelectorAll('[data-testid^="worst-chip-"]')].map((c) => c.getAttribute('data-testid'))).toEqual(['worst-chip-glot', 'worst-chip-yen', 'worst-chip-twm'])
-    const yen = chips.querySelector('[data-testid="worst-chip-yen"]')!
-    expect(yen.querySelector('.truncate')!.textContent).toBe('yen-yen')
-    expect(yen.querySelector('.font-mono')).toBeNull()
-    expect(yen.textContent).not.toMatch(/\d/)
-    expect(chips.textContent).toContain('+1 more')
-    expect(chips.textContent).not.toContain('open bugs')
+    const rows = [...container.querySelectorAll<HTMLElement>('[data-testid^="worst-app-"]')]
+    expect(rows.map((c) => c.getAttribute('data-testid'))).toEqual(['worst-app-glot', 'worst-app-yen', 'worst-app-twm'])
+    expect(container.querySelector('[data-testid="worst-apps"] h2')!.textContent).toBe('4 of 4 apps need you')
+    // The top problem with its number, then the rest.
+    expect(rows[0]!.getAttribute('data-severity')).toBe('critical')
+    expect(rows[0]!.querySelector('p')!.textContent).toBe('4 CI jobs failed today · 3 open bugs')
+    expect(rows[1]!.querySelector('p')!.textContent).toContain('12 open bugs · 2 serious risks')
+    expect(rows[0]!.querySelector('a')!.textContent).toBe('Fix glot.it')
+    const open = rows[1]!.querySelector('a')!
+    expect(open.textContent).toBe('Open bugs')
+    expect(open.getAttribute('href')).toMatch(/^\/reports\?.*project=yen/)
+    expect([...container.querySelectorAll('a.bg-brand, button.bg-brand')].map((b) => b.textContent)).toEqual(['Fix glot.it'])
+    // No number tiles above the grid that repeat it.
+    expect(container.querySelector('[data-testid="page-status"]')).toBeNull()
   })
 
-  it('lights an app across the alert, the grid row and its card', async () => {
+  it('says so in one line when no app needs you', async () => {
+    state.data = portfolio([card({ projectId: 'ok', name: 'ok-app', worst: 'ok' })])
     await render()
-    const alert = container.querySelector('[data-testid="portfolio-alert-yen"]') as HTMLElement
-    act(() => alert.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })))
+    expect(container.querySelector('[data-testid^="worst-app-"]')).toBeNull()
+    expect(text('[data-testid="worst-apps-clear"]')).toBe('ok-app is clear.')
+  })
+
+  it('lights an app across its line, the grid row and its card', async () => {
+    await render()
+    const line = container.querySelector('[data-testid="worst-app-yen"]') as HTMLElement
+    act(() => line.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })))
     expect(container.querySelector('[data-testid="heat-row-yen"]')!.getAttribute('data-hl')).toBe('on')
     expect(container.querySelector('[data-testid="heat-row-glot"]')!.getAttribute('data-hl')).toBe('dim')
-    act(() => alert.click())
-    expect(text('[data-testid="portfolio-pinned"]')).toContain('yen-yen')
+    act(() => line.click())
+    expect(line.querySelector('button')!.getAttribute('aria-pressed')).toBe('true')
   })
 
   it('switches to cards, remembers it, and the cards light with the rest', async () => {
@@ -271,7 +268,7 @@ describe('Apps signals', () => {
     expect(container.querySelector('[data-testid="portfolio-signal-grid"]')).toBeNull()
     expect(container.querySelector('[data-testid="portfolio-card-glot"]')).not.toBeNull()
     expect(localStorage.getItem('mushi:portfolio:view')).toBe('cards')
-    const alert = container.querySelector('[data-testid="portfolio-alert-glot"]') as HTMLElement
+    const alert = container.querySelector('[data-testid="worst-app-glot"]') as HTMLElement
     act(() => alert.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })))
     expect(container.querySelector('[data-testid="portfolio-card-glot"]')!.getAttribute('data-hl')).toBe('on')
 
@@ -327,9 +324,8 @@ describe('the public demo (keep-but-hide)', () => {
     expect(items.some((id) => id.startsWith('fix-once-item-sdk:'))).toBe(false)
     expect(container.querySelector('[data-testid="fix-once-item-hole:github"]')).toBeNull()
     expect(container.querySelector('[data-testid="fix-once-item-hole:sentry"]')).toBeNull()
-    // The header's Fix once count is the number of rows the list draws (the shared budget only).
+    // The shared budget only.
     expect(items).toHaveLength(1)
-    expect(container.querySelector('[data-testid="page-status"]')!.textContent).toContain('Fix once1')
   })
 })
 
@@ -354,9 +350,8 @@ describe('Apps tabs', () => {
     expect(container.querySelector('[data-testid="portfolio-signal-grid"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="mock-MonetizationCard"]')).toBeNull()
     expect(tabLink('Each app').getAttribute('aria-selected')).toBe('true')
-    // The alerts lead the Apps tab (the ranking chips stay above the tabs).
-    expect(container.querySelector('[data-testid="portfolio-tab-apps"] [data-testid="portfolio-alert-glot"]')).not.toBeNull()
-    expect(container.querySelector('[data-testid="portfolio-worst-first"]')).not.toBeNull()
+    // The worst apps lead the Each app tab.
+    expect(container.querySelector('[data-testid="portfolio-tab-apps"] [data-testid="worst-app-glot"]')).not.toBeNull()
   })
 
   it('?tab=payments shows only Payments, and every tab keeps the other params', async () => {
@@ -365,8 +360,8 @@ describe('Apps tabs', () => {
     expect(container.querySelector('[data-testid="mock-MonetizationCard"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="portfolio-signal-grid"]')).toBeNull()
     expect(container.querySelector('[data-testid="mock-SpendLedgerCard"]')).toBeNull()
-    // Another tab starts right under the status strip: no alert cards between them.
-    expect(container.querySelector('[data-testid^="portfolio-alert-"]')).toBeNull()
+    // Another tab starts with its own content.
+    expect(container.querySelector('[data-testid^="worst-app-"]')).toBeNull()
     expect(tabLink('Payments').getAttribute('aria-selected')).toBe('true')
     expect(tabLink('Releases').getAttribute('href')).toBe('/portfolio?group=work&tab=releases')
     // Apps is the default: its link drops the param instead of spelling it.

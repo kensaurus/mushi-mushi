@@ -13,6 +13,7 @@ import {
   SelectField,
   DetailRows,
 } from '../ui'
+import { NumbersUnread } from '../ui/numbers-unread'
 import { EmptySectionMessage } from '../report-detail/ReportClassification'
 import { Modal } from '../Modal'
 import { usePageData } from '../../lib/usePageData'
@@ -60,7 +61,8 @@ export function BillingSupportPanel({ projects, planKnown = true }: { projects: 
   const activeTier = (projects.find((p) => p.project_id === activeProjectId) ?? projects[0])?.tier
   const promise = supportPromise(activeTier)
 
-  if (infoQuery.loading) return null
+  // The Support tab is this panel alone: while it reads, it says so instead of standing empty.
+  if (infoQuery.loading || (!info && infoQuery.error)) return <NumbersUnread what="where to ask for help" failed={!infoQuery.loading} onRetry={infoQuery.reload} />
   if (!info) return null
   const email = supportEmailOf(info)
 
@@ -106,6 +108,7 @@ export function BillingSupportPanel({ projects, planKnown = true }: { projects: 
         />
       )}
 
+      {ticketsQuery.error && !ticketsQuery.data ? <NumbersUnread what="your earlier tickets" failed onRetry={ticketsQuery.reload} /> : null}
       {tickets.length > 0 && (
         <TicketHistory
           tickets={tickets}

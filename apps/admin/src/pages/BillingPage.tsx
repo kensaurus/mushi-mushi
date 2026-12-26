@@ -52,8 +52,10 @@ import { BillingOverviewPanel, type TeamRoles } from '../components/billing/Bill
 import { BillingSupportPanel } from '../components/billing/BillingSupportPanel'
 import { ChangePlanDialog, type ChangePlanTarget } from '../components/billing/ChangePlanDialog'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PanelGroup } from '../components/ui/page-layout'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { Card, EmptyState, SegmentedControl } from '../components/ui'
+import { NumbersUnread } from '../components/ui/numbers-unread'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { PlanComparisonTable } from '../components/billing/PlanComparisonTable'
 import { PageLoadError } from '../components/PageLoadError'
@@ -104,6 +106,8 @@ export function BillingPage() {
   const seatLimit = membersStats.seatLimit ?? activePlan?.seatLimit ?? null
   const billing = billingQuery.data
   const stats = statsQuery.data ?? EMPTY_BILLING_STATS
+  // Read or not: the empty default reads as an answer ("no app yet", "no payment failed").
+  const statsRead = statsQuery.data != null
   const projects = billing?.projects ?? []
   const activeProject = useMemo(
     () => projects.find(p => p.project_id === activeProjectId) ?? projects[0] ?? null,
@@ -185,7 +189,7 @@ export function BillingPage() {
     [searchParams, setSearchParams],
   )
 
-  const criticalCount =
+  const criticalCount = !statsRead ? 0 :
     (stats.projectCount === 0 ? 1 : 0) +
     stats.pastDueProjects +
     stats.unpaidProjects +
@@ -315,12 +319,6 @@ export function BillingPage() {
       <PageLoadError error={billingQuery.error} resource="billing" onRetry={reloadAll} />
     )
   }
-  if (statsQuery.error) {
-    return (
-      <PageLoadError error={statsQuery.error} resource="billing stats" onRetry={reloadAll} />
-    )
-  }
-
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-billing">
       <PageHeaderBar
@@ -350,13 +348,19 @@ export function BillingPage() {
         onClose={() => setCheckoutReturn(null)}
       />
 
+      {/* The plan, its buttons and the invoices come from another read: they stay when this one fails. */}
+      {statsRead || isGuest ? null : <NumbersUnread what="whether a payment failed, and the team's totals" failed onRetry={reloadStats} />}
+      {!isGuest && membersStatsQuery.error && !membersStatsQuery.data ? <NumbersUnread what="how many seats are used" failed onRetry={reloadMembers} /> : null}
+
+      {/* One panel: the strip's own line is the first line, and the open tab starts right under it. */}
+      <PanelGroup>
       {/* Only what needs saying: with nothing wrong the tabs stay in one place in every view. */}
       <PagePosture
         slots={[
           {
             priority: POSTURE_PRIORITY.status,
             // A guest gets no plan from the API, which would read here as "Free plan".
-            show: !isGuest && billingNotice(stats) != null,
+            show: statsRead && !isGuest && billingNotice(stats) != null,
             children: (
               <BillingStatusBanner
                 stats={stats}
@@ -366,6 +370,7 @@ export function BillingPage() {
                 // Only where the panel draws the field: a team that pays nothing has no cap to change.
                 onRaiseCap={canManage && activeProject && teams[0] && hasSpendCapField(teams[0]) ? raiseCap : undefined}
                 onTab={setActiveTab}
+                leads={activeTab === 'overview' && pickerFor == null}
               />
             ),
           },
@@ -378,8 +383,6 @@ export function BillingPage() {
       options={tabOptions}
       ariaLabel="Billing sections"
       size="sm"
-      // The page stack is a flex column, which stretched the strip full width (2026-11-19).
-      className="self-start"
     />
 
       <div
@@ -408,15 +411,16 @@ export function BillingPage() {
             // One source per number: the entitlement reads the Seats meter's limit.
             seatLimit={seatLimit}
             seatLimitKnown={membersStatsQuery.data != null}
-            allowanceSaidAbove={!isGuest && billingNotice(stats) === 'allowance'}
-            meters={
+            allowanceSaidAbove={statsRead && !isGuest && billingNotice(stats) === 'allowance'}
+            meters={statsRead ? (
               <BillingSnapshotStrip
                 stats={stats}
                 fetchedAt={statsQuery.lastFetchedAt}
                 isValidating={statsQuery.isValidating}
-                seats={{ used: membersStats.seatsUsed, limit: seatLimit }}
+                // Not read is not "0 used": the plan's own limit alone would draw every seat as free.
+                seats={membersStatsQuery.data ? { used: membersStats.seatsUsed, limit: seatLimit } : null}
               />
-            }
+            ) : null}
           />
         )}
 
@@ -487,6 +491,7 @@ export function BillingPage() {
         {activeTab === 'support' && <BillingSupportPanel projects={projects} planKnown={!isGuest} />}
 
       </div>
+      </PanelGroup>
       <ChangePlanDialog target={changeTarget} onClose={() => setChangeTarget(null)} onChanged={reloadAll} />
     </div>
   )

@@ -2,6 +2,7 @@
  * Shared types + labels for customer support tickets (/feedback, /billing).
  */
 
+import type { LineStep } from '../components/signal/StepLine'
 import { runStatusChipTone } from './chipTone'
 
 export type SupportTicketStatus =
@@ -74,10 +75,30 @@ export function isCancellable(status: SupportTicketStatus): boolean {
   return status === 'open' || status === 'in_progress'
 }
 
-export function hasUnreadReply(ticket: SupportTicket): boolean {
+function hasReply(ticket: SupportTicket): boolean {
   return Boolean(ticket.admin_response?.trim())
 }
 
-export function isShipped(ticket: SupportTicket): boolean {
+function isShipped(ticket: SupportTicket): boolean {
   return Boolean(ticket.shipped_in_release_id ?? releaseForTicket(ticket)?.id)
+}
+
+/** What became of a message: sent, answered, and how it ended (or where it stands), each with its date. */
+export function ticketSteps(t: SupportTicket): LineStep[] {
+  const sent: LineStep = { id: 'sent', label: 'Sent', status: 'passed', at: t.created_at }
+  if (hasReply(t)) return [sent, { id: 'answered', label: 'Answered', status: 'passed', at: t.admin_responded_at }, lastStep(t)]
+  // It ended without an answer: there is no such step to wait for.
+  if (!isCancellable(t.status)) return [sent, lastStep(t)]
+  return [sent, { id: 'answered', label: 'Not answered yet', status: 'idle' }, lastStep(t)]
+}
+
+function lastStep(t: SupportTicket): LineStep {
+  const id = 'end'
+  if (isShipped(t)) return { id, label: 'Shipped', status: 'passed', at: t.shipped_at ?? releaseForTicket(t)?.published_at }
+  // Your own choice, not a fault.
+  if (t.status === 'cancelled') return { id, label: 'Cancelled by you', status: 'paused', at: t.cancelled_at }
+  if (t.status === 'resolved' || t.status === 'closed') return { id, label: TICKET_STATUS_LABEL[t.status], status: 'passed', at: t.resolved_at }
+  if (t.status === 'in_progress') return { id, label: TICKET_STATUS_LABEL.in_progress, status: 'running' }
+  // Only a bug or an idea can come in a release.
+  return { id, label: t.category === 'bug' || t.category === 'feature' ? 'Not shipped yet' : 'Not closed yet', status: 'idle' }
 }

@@ -34,6 +34,8 @@ import { applyCiCostFix, CI_COST_FIX_KINDS, isCiCostFixKind, type CiCostFixKind 
 import {
   BASELINE_DAYS,
   COST_FIX_ERRORS,
+  costFixErrorText,
+  costFixGithubFailure,
   COST_FIX_JOB_COLUMNS,
   COST_FIX_PR_LABELS,
   COST_FIX_STALE_MS,
@@ -199,12 +201,17 @@ export async function runCiCostFixBundle(db: SupabaseClient, bundleId: string, d
       errorCode: (patch.error_code as string | undefined) ?? null,
     })
   }
-  const failRow = (row: CostFixJobRow, code: CostFixErrorCode) => finish(row, 'failed', { error_code: code, error: COST_FIX_ERRORS[code], summary: COST_FIX_ERRORS[code] })
+  const failRow = (row: CostFixJobRow, code: CostFixErrorCode, text = costFixErrorText(code)) => finish(row, 'failed', { error_code: code, error: text, summary: text })
   const items = () => rows.map((r) => outcomes.get(r.id)).filter((o): o is BundleItemOutcome => !!o)
-  const failAll = async (code: CostFixErrorCode, detail?: string, which: readonly CostFixJobRow[] = rows): Promise<CostFixBundleRunResult> => {
-    for (const r of which) if (!outcomes.has(r.id)) await failRow(r, code)
+  const failAll = async (
+    code: CostFixErrorCode,
+    detail?: string,
+    text = costFixErrorText(code),
+    which: readonly CostFixJobRow[] = rows,
+  ): Promise<CostFixBundleRunResult> => {
+    for (const r of which) if (!outcomes.has(r.id)) await failRow(r, code, text)
     if (detail) log.warn('ci cost fix bundle failed', { bundleId, code, detail: detail.slice(0, 300) })
-    return { ok: false, status: 'failed', code, error: COST_FIX_ERRORS[code], items: items() }
+    return { ok: false, status: 'failed', code, error: text, items: items() }
   }
 
   // Every row of a bundle is one project's repo; a stray row fails on its own.
@@ -219,13 +226,14 @@ export async function runCiCostFixBundle(db: SupabaseClient, bundleId: string, d
     if (!repo) return await failAll('NO_REPO')
     // A token limited to this repo and the cost fix's permissions (ADR 0088).
     const access = await costFixToken(deps, db, first.project_id, repo)
-    if (!('token' in access)) return await failAll(access.code, access.detail)
+    if (!('token' in access)) return await failAll(access.code, access.detail, access.text)
     const token = access.token
     let base: { branch: string; sha: string }
     try {
       base = await deps.baseBranch(token, repo.ref, repo.defaultBranch)
     } catch (err) {
-      return await failAll('WORKFLOW_UNREADABLE', String(err))
+      const f = costFixGithubFailure(err, 'WORKFLOW_UNREADABLE', deps.now())
+      return await failAll(f.code, f.detail, f.text)
     }
     const needsChecks = live.some((r) => r.kind === 'skip_drafts' || r.kind === 'ignore_docs_paths')
     const requiredChecks = needsChecks ? await deps.requiredChecks(token, repo.ref, base.branch).catch(() => null) : null
@@ -250,7 +258,7 @@ export async function runCiCostFixBundle(db: SupabaseClient, bundleId: string, d
       const fileRows = live.filter((r) => r.workflow_path === path)
       const file = await deps.readFile(token, repo.ref, base.branch, path)
       if (file.kind !== 'exists') {
-        const code: CostFixErrorCode = file.kind === 'absent' ? 'WORKFLOW_NOT_FOUND' : 'WORKFLOW_UNREADABLE'
+        const code = file.kind === 'absent' ? 'WORKFLOW_NOT_FOUND' : 'WORKFLOW_UNREADABLE'
         for (const r of fileRows) {
           await failRow(r, code)
           bodyItems.push({ kind: r.kind, workflowPath: path, summary: COST_FIX_ERRORS[code], outcome: 'failed', evidence: null, monthSavingUsd: null })
@@ -283,7 +291,7 @@ export async function runCiCostFixBundle(db: SupabaseClient, bundleId: string, d
     if (changedRows.length === 0) {
       const failed = items().find((o) => o.status === 'failed')
       if (failed?.errorCode && failed.errorCode in COST_FIX_ERRORS) {
-        const code = failed.errorCode as CostFixErrorCode
+        const code = failed.errorCode as keyof typeof COST_FIX_ERRORS
         return { ok: false, status: 'failed', code, error: COST_FIX_ERRORS[code], items: items() }
       }
       return { ok: true, status: 'nothing_opened', items: items() }
@@ -322,9 +330,8 @@ export async function runCiCostFixBundle(db: SupabaseClient, bundleId: string, d
         markReady: false,
       })
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      // GitHub refuses writes under .github/workflows without the workflows permission.
-      return await failAll(/→ (403|404)/.test(message) ? 'GITHUB_WORKFLOWS_WRITE_MISSING' : 'GITHUB_ERROR', message, changedRows)
+      const f = costFixGithubFailure(err, 'GITHUB_ERROR', deps.now())
+      return await failAll(f.code, f.detail, f.text, changedRows)
     }
 
     // Every changed row moves to pr_opened in ONE update. A lost or partial

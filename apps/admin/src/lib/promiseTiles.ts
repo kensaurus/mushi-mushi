@@ -215,7 +215,10 @@ export interface TileNumber {
   state: TileState
   reason: string | null
   target: string | null
-  /** Where the value and its target sit between 0 and 1, for a bar; null when it is no share of a known whole. */
+  /**
+   * Where the value and its target sit between 0 and 1, for a bar. A share is itself; a visit time has its
+   * "good" line in the middle and ends at twice that. Null when neither: a bar never invents a scale.
+   */
   meter: { value: number; target: number | null } | null
   /** It has a target (fixed in code or the owner's): only these decide Meets target (r4 P0-2). */
   targeted: boolean
@@ -371,9 +374,16 @@ function numberState(m: PromiseHealthMetric, now: number): { state: TileState; r
   return { state: 'not_measured', reason: notMeasuredReason(m), stale }
 }
 
-/** A share of a known whole, 0 to 1, with its bound: "at least 80%" at 0.8, "0 reports" at 0. */
+/**
+ * A share of a known whole, 0 to 1, with its bound: "at least 80%" at 0.8, "0 reports" at 0. A visit time
+ * (N2) on a scale that ends at twice its "good" line: past the tick is slower than good.
+ */
 function meterOf(m: PromiseHealthMetric): TileNumber['meter'] {
   if (isPlanned(m) || m.value == null) return null
+  if (m.id in VISIT_VITAL_GOOD) {
+    const good = VISIT_VITAL_GOOD[m.id as keyof typeof VISIT_VITAL_GOOD]
+    return { value: Math.min(1, Math.max(0, m.value / (2 * good))), target: 0.5 }
+  }
   const value = m.unit === 'share' ? m.value : m.unit === 'count' && m.of ? m.value / m.of : null
   if (value == null || value < 0 || value > 1) return null
   const t = targetOf(m)
@@ -508,19 +518,21 @@ export function promiseTile(row: PromiseHealthRow, now: number, predicted?: read
   const wanted = [...(debt ? [debt.id] : []), ...(TILE_METRICS[row.promise] ?? [])]
   const byId = new Map(all.map((n) => [n.id, n] as const))
   const numbers = wanted.map((id) => byId.get(id)).filter((n): n is TileNumber => n != null).slice(0, TILE_NUMBERS_MAX)
+  // The reason is the shown number's own: N6 said "could be 35% to 65%" beside a number of hours (2026-12-25).
+  const own = numbers.find((n) => n.state === state && n.value != null) ?? numbers.find((n) => n.state === state)
   let reason: string | null = null
   if (state === 'not_measured') {
     reason = all.find((n) => n.state === 'not_measured')?.reason ?? 'nothing measured yet'
   } else if (state === 'partly_checked') {
     reason = partlyWords(all)
   } else if (state === 'cant_tell') {
-    reason = all.find((n) => n.state === 'cant_tell')?.reason ?? null
-  } else if (state === 'needs_you' && !numbers.some((n) => n.state === 'needs_you')) {
+    reason = (own ?? all.find((n) => n.state === 'cant_tell'))?.reason ?? null
+  } else if (state === 'needs_you' && !own) {
     // The miss is in a number the tile does not show: name it in words, no third number.
     const miss = all.find((n) => n.state === 'needs_you')
     if (miss) reason = `${miss.label}: ${miss.reason ?? `misses its target (${miss.target ?? 'none set'})`}`
   } else if (state === 'needs_you') {
-    reason = numbers.find((n) => n.state === 'needs_you' && n.reason)?.reason ?? null
+    reason = own?.reason ?? null
   }
   const forecast = predictedNumbers(row.promise, predicted)
   return { promise: row.promise, name: PROMISE_NAME[row.promise], state, reason, numbers, predicted: forecast, predictsTrouble: troubleWords(state, forecast) }

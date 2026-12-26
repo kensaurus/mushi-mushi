@@ -2,7 +2,8 @@
  * FILE: apps/admin/src/components/billing/billingMeters.ts
  * PURPOSE: Team → Billing answers "what am I paying, and how close am I to my
  *          limits?" with one meter per limit (console journeys 2026-10-27),
- *          instead of four tiles of raw ratios.
+ *          instead of four tiles of raw ratios. The plan's own limit is drawn
+ *          as a ruler (AllowanceRuler), so it is no meter here.
  *
  *          Fixes are counted as merged fix PRs. The old tile showed
  *          "Fixes · period 4/0": fixes_succeeded is written when any Mushi Mushi fix
@@ -12,13 +13,13 @@
  *          denominator.
  */
 
-import { allowanceOfStats, isNoChargeStats } from '../../lib/diagnosisAllowance'
+import { isNoChargeStats } from '../../lib/diagnosisAllowance'
 import type { BillingStats } from './types'
 
 export type MeterTone = 'ok' | 'warn' | 'danger' | 'neutral'
 
 export interface UsageMeter {
-  id: 'diagnoses' | 'reports' | 'seats' | 'fixes' | 'spend'
+  id: 'seats' | 'fixes' | 'spend'
   label: string
   value: string
   /** 0–100 when the meter has a limit; null for a plain count. */
@@ -40,10 +41,9 @@ function pctOf(used: number, limit: number): number {
   return Math.min(100, Math.round((used / limit) * 100))
 }
 
-function toneFor(pct: number, over?: boolean, approaching?: boolean): MeterTone {
-  if (over || pct >= 100) return 'danger'
-  if (approaching || pct >= 80) return 'warn'
-  return 'ok'
+function toneFor(pct: number): MeterTone {
+  if (pct >= 100) return 'danger'
+  return pct >= 80 ? 'warn' : 'ok'
 }
 
 /** @internal Exported for tests. "resets in 5 days" from the period end, or null when unknown. */
@@ -79,41 +79,8 @@ export function fixesMeter(stats: Pick<BillingStats, 'fixesSucceeded' | 'fixesAt
   }
 }
 
-export function billingMeters(stats: BillingStats, seats: SeatUsage | null = null, now: number = Date.now()): UsageMeter[] {
+export function billingMeters(stats: BillingStats, seats: SeatUsage | null = null): UsageMeter[] {
   const meters: UsageMeter[] = []
-  // The allowance resets with the gate's month; an annual plan's period end is a year away.
-  const reset = resetsIn(stats.quotaResetsAt ?? stats.periodEnd, now)
-
-  if (stats.diagnosesLimit != null && stats.diagnosesUsed != null) {
-    const pct = stats.diagnosesUsagePct ?? pctOf(stats.diagnosesUsed, stats.diagnosesLimit)
-    meters.push({
-      id: 'diagnoses',
-      label: 'Diagnoses',
-      value: `${stats.diagnosesUsed.toLocaleString()} / ${stats.diagnosesLimit.toLocaleString()}`,
-      pct: Math.min(100, pct),
-      tone: allowanceOfStats(stats)?.tone ?? 'ok',
-      detail: [`${pct}% used`, reset].filter(Boolean).join(' · '),
-    })
-  } else if (stats.reportsLimit != null) {
-    const pct = stats.usagePct ?? pctOf(stats.reportsUsed, stats.reportsLimit)
-    meters.push({
-      id: 'reports',
-      label: 'Reports',
-      value: `${stats.reportsUsed.toLocaleString()} / ${stats.reportsLimit.toLocaleString()}`,
-      pct: Math.min(100, pct),
-      tone: toneFor(pct, stats.overQuota, stats.approachingQuota),
-      detail: [`${pct}% used`, reset].filter(Boolean).join(' · '),
-    })
-  } else {
-    meters.push({
-      id: 'reports',
-      label: 'Reports',
-      value: stats.reportsUsed.toLocaleString(),
-      pct: null,
-      tone: 'neutral',
-      detail: 'No report limit on this plan',
-    })
-  }
 
   if (seats && seats.limit != null) {
     const pct = pctOf(seats.used, seats.limit)

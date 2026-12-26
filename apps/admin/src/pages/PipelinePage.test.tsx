@@ -244,8 +244,8 @@ describe('PipelinePage', () => {
     expect(q('pipeline-stage-ci-count')!.textContent).toBe('2')
     expect(q('pipeline-stage-ci-stuck')!.textContent).toContain('2 stuck')
     expect(q('pipeline-stage-ci')!.textContent).toContain('oldest 3 days')
-    // The stage number is a step marker, not a count beside the label (2026-12-04).
-    expect(q('pipeline-stage-ci-step')!.getAttribute('aria-label')).toMatch(/^Step \d$/)
+    // The line goes from the first stage to the last, empty ones too (ADR 0163).
+    expect(q('pipeline-funnel')!.querySelectorAll('li').length).toBe(8)
     expect(q('pipeline-stage-train-stuck')).toBeNull()
     expect(q('pipeline-stage-train')!.textContent).toContain('flowing')
   })
@@ -258,6 +258,8 @@ describe('PipelinePage', () => {
     expect(q('pipeline-groups')).toBeNull()
     expect(q('pipeline-group-next_train')).toBeNull()
     await click(q('pipeline-stage-train'))
+    // What the stage means, over its groups.
+    expect(q('pipeline-stage-plain')!.textContent).toBe('Approved; merging with other fixes.')
     expect(q('pipeline-groups')!.contains(q('pipeline-group-next_train'))).toBe(true)
     expect(q('pipeline-group-ci_red_queued')).toBeNull()
   })
@@ -368,9 +370,8 @@ describe('PipelinePage', () => {
 
   it('shows who opens fixes per app, red where auto-fix is on but nothing can dispatch', async () => {
     await render()
-    expect(q('pipeline-stage-pr-openers')!.textContent).toBe('Apps that started a fix in 24 hours: 1 of 2 (cloud 0, your worker 1)')
     // Each stage says what it means, and the pace line says how fast fixes land (2026-11-16).
-    expect(q('pipeline-stage-ci-plain')!.textContent).toBe('Your tests run on the fix')
+    expect(q('pipeline-stage-ci')!.getAttribute('title')).toBe('Your tests run on the fix')
     // The pace is a row of labelled figures, not a paragraph (2026-11-18).
     expect(q('pipeline-pace')!.textContent).toMatch(/^Pace/)
     expect(q('pipeline-pace-merged')!.textContent).toBe('Merged, 7 days 0')
@@ -617,10 +618,9 @@ describe('PipelinePage', () => {
     // A backlog is a warning, not a failure: amber, never red.
     expect(status.getAttribute('data-tone')).toBe('warn')
     expect(status.querySelector('svg[data-tone="danger"], .text-danger')).toBeNull()
-    // One stuck group: its row has the count and oldest age, so no age bar and no stage key say
+    // One stuck group: its row has the count and oldest age, so no age bar says
     // "2" again, and the heading does not count it a third time (round-3 review, 2026-11-19).
     expect(q('pipeline-age-bar')).toBeNull()
-    expect(q('pipeline-funnel-legend')).toBeNull()
     expect(document.body.textContent).not.toContain('Stuck: 2')
     expect(q('whats-stuck')?.textContent ?? document.getElementById('whats-stuck')!.textContent).toContain("What's stuck")
   })
@@ -647,18 +647,35 @@ describe('PipelinePage reads (comprehension guard, 2026-12-05)', () => {
 describe('PipelinePage signals (2026-11-18)', () => {
   it('colours only the jam: the bottleneck red, the backlog and moving stages neutral, the stuck count always in text', async () => {
     await render()
-    // Empty stages fold into one line instead of four "0 · empty" boxes (round-2 review, 2026-11-18).
-    expect(q('pipeline-funnel')!.querySelectorAll('li').length).toBe(4)
-    expect(q('pipeline-stages-empty')!.textContent).toBe('Empty now:1 Reported2 Triaged7 Merged8 Deployed')
+    // An empty stage is a small ring with its name: no "0" (round-2 review, 2026-11-18) and nothing to press.
+    const none = [...document.querySelectorAll('[data-testid^="pipeline-stage-"][data-testid$="-empty"]')]
+    expect(none.map((e) => e.textContent)).toEqual(['Reportedempty', 'Triagedempty', 'Mergedempty', 'Deployedempty'])
+    expect(none.every((e) => e.tagName === 'DIV')).toBe(true)
     const tone = (id: string) => q(`pipeline-stage-${id}`)!.closest('li')!.getAttribute('data-tone')
     expect(tone('pr')).toBe('danger')
-    // pr 2, ci 2, review 1: the bottleneck and one runner-up, never three of four.
-    expect(tone('ci')).toBe('warn')
+    // pr 2, ci 2, review 1: one jam, the earlier of the two (ADR 0163). The line is broken after it only.
+    expect(tone('ci')).toBe('neutral')
+    expect([...document.querySelectorAll('[data-joint="broken"]')].map((j) => j.closest('li')!.getAttribute('data-tone'))).toEqual(['danger'])
     expect(tone('review')).toBe('neutral')
     expect(tone('train')).toBe('neutral')
     expect(q('pipeline-stage-merged')).toBeNull()
     expect(q('pipeline-stage-pr')!.querySelector('svg[data-tone="danger"]')).not.toBeNull()
     expect(q('pipeline-stage-review-stuck')!.textContent).toBe('1 stuck')
+  })
+
+  it('with nothing stuck: one sentence, no colour, no button and no empty list', async () => {
+    const data = state.data as PipelineData
+    for (const st of data.stages) {
+      st.groups = st.groups.filter((g) => g.tone !== 'stuck' && g.id !== 'expired')
+      st.stuck = 0
+    }
+    await render()
+    const status = q('pipeline-status')!
+    expect(q('page-status-sentence')?.textContent ?? status.textContent).toBe('Nothing is stuck.')
+    expect(status.getAttribute('data-tone')).toBe('neutral')
+    expect(status.querySelector('button, a')).toBeNull()
+    expect(document.getElementById('whats-stuck')).toBeNull()
+    expect(q('pipeline-funnel')!.querySelector('[data-tone="danger"], [data-joint="broken"]')).toBeNull()
   })
 
   it('never colours the triaged backlog, even when it is the biggest stuck stage', async () => {
@@ -674,7 +691,7 @@ describe('PipelinePage signals (2026-11-18)', () => {
     expect(q('pipeline-stage-triaged-stuck')!.querySelector('.font-bold')!.className).toContain('text-fg-secondary')
     // It needs you, as Home counts it: one "Need you" age row adding up to the status number,
     // never a second row with an impossible "0–3 days" bucket (round-2 review, 2026-11-18).
-    expect(q('pipeline-age-need-you-total')!.textContent).toBe('905')
+    expect(q('pipeline-age-need-you')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toContain('Stuck, 905 by')
     expect(q('pipeline-age-waiting')).toBeNull()
     expect(statusMetric('Stuck')).toBe('905')
     // The failed PRs still lead the sentence; the backlog never takes the red bottleneck.
@@ -684,7 +701,7 @@ describe('PipelinePage signals (2026-11-18)', () => {
   it('shows how long stuck work has waited, adding up to "Need you", from the server buckets when present', async () => {
     await render()
     expect(statusMetric('Stuck')).toBe('5')
-    expect(q('pipeline-age-need-you-total')!.textContent).toBe('5')
+    expect(q('pipeline-age-need-you')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toContain('Stuck, 5 by')
     expect(q('pipeline-age-need-you')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('Stuck, 5 by time in stage: 0–3 days 5, 3–7 days 0, 7–30 days 0, 30+ days 0')
     expect(q('pipeline-age-waiting')).toBeNull()
 
@@ -706,7 +723,7 @@ describe('PipelinePage signals (2026-11-18)', () => {
     reported.stuck = 37
     await render()
     expect(statusMetric('Stuck')).toBe('42')
-    expect(q('pipeline-age-need-you-total')!.textContent).toBe('42')
+    expect(q('pipeline-age-need-you')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toContain('Stuck, 42 by')
     expect(q('pipeline-age-need-you-unaged')!.textContent).toContain('37')
     expect(q('pipeline-age-need-you')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toContain('0–3 days 5')
   })
@@ -720,7 +737,7 @@ describe('PipelinePage signals (2026-11-18)', () => {
     triaged.stuck = 765
     await render()
     // The backlog joins the one "Need you" row (5 failed PRs + 765 waiting).
-    expect(q('pipeline-age-need-you-total')!.textContent).toBe('770')
+    expect(q('pipeline-age-need-you')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toContain('Stuck, 770 by')
     expect(q('pipeline-age-need-you-unlisted')!.textContent).toContain('665')
     expect(q('pipeline-age-need-you-unaged')).toBeNull()
     expect(q('pipeline-age-need-you')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toContain('30+ days 100')
@@ -806,7 +823,7 @@ describe('PipelinePage signals (2026-11-18)', () => {
 })
 
 describe('PipelinePage round-3 review (2026-11-19)', () => {
-  it('says who opens fixes once: the "Apps no one fixes" tile links to the card; the pace row and the Fix PR box drop it', async () => {
+  it('says who opens fixes once: the "Apps no one fixes" tile links to the card; the pace row drops it', async () => {
     const d = state.data as PipelineData
     const triaged = d.stages.find((s) => s.id === 'triaged')!
     triaged.groups = [{ id: 'no_fix_old', stage: 'triaged', tone: 'stuck', label: '3 reports: triaged over 3 days ago, no fix started', count: 3, oldestAt: '2026-10-20T00:00:00Z', actions: [], settings: null, items: [], ages: [0, 3, 0, 0] }]
@@ -815,7 +832,6 @@ describe('PipelinePage round-3 review (2026-11-19)', () => {
     await render()
     expect(statusMetric('Apps no one fixes, 24 hours')).toBe('1')
     expect(q('pipeline-status')!.querySelector('a[href$="#pipeline-openers"]')).not.toBeNull()
-    expect(q('pipeline-stage-pr-openers')).toBeNull()
     expect(q('pipeline-pace-quiet')).toBeNull()
     expect(q('pipeline-openers')!.querySelector('summary')!.textContent).not.toContain(' · none')
     // r8 #5: the unit (apps) and the window (24 h) are in the line, never bare "server 0 · local 0".

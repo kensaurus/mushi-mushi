@@ -9,12 +9,13 @@
  *          refused click. While the role loads, neither the button nor the line shows, so nothing
  *          flickers; a failed read keeps the button.
  */
+import { useCallback } from 'react'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useEntitlements, type UseEntitlementsResult } from './useEntitlements'
 
 export const FIX_VIEWER_LINE = 'Only an owner or member can start a fix'
 /** On an open bug, once, for every button a viewer does not get (lib/reportWrite). */
-export const BUG_VIEWER_LINE = `${FIX_VIEWER_LINE} or change this bug`
+export const BUG_VIEWER_LINE = `${FIX_VIEWER_LINE} or change this bug.`
 
 /** 'can': offer it. 'viewer': show FIX_VIEWER_LINE instead. 'loading': show neither yet. */
 export type FixGate = 'can' | 'viewer' | 'loading'
@@ -41,5 +42,5 @@ export function useFixGate(projectId: string | null | undefined): FixGate {
 export function useMayChangeApp(): (projectId: string) => boolean {
   const activeProjectId = useActiveProjectId()
   const { projectRole, loading, error } = useEntitlements()
-  return (projectId) => fixGateFor(projectId, activeProjectId, { projectRole, loading, error }) !== 'viewer'
+  return useCallback((projectId: string) => fixGateFor(projectId, activeProjectId, { projectRole, loading, error }) !== 'viewer', [activeProjectId, projectRole, loading, error])
 }

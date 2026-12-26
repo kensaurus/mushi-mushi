@@ -3,29 +3,26 @@ import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { apiFetch } from '../lib/supabase';
 import { usePageData } from '../lib/usePageData';
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { shouldHideGuideWhenBannerActive, COMMON_HEALTHY_PRIORITIES } from '../lib/pagePostureHelpers';
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import {
-  Card,
-  Badge,
   Btn,
-  Input,
-  SelectField,
-  EmptyState,
   CodeValue,
+  Input,
+  Section,
+  SelectField,
 } from '../components/ui';
+import { NumbersUnread } from '../components/ui/numbers-unread';
+import { DeveloperDetails } from '../components/ui/DeveloperDetails';
+import { StatusPill, type RunStatus } from '../components/signal/StatusMark';
 import { TableSkeleton } from '../components/skeletons/TableSkeleton';
 import { useToast } from '../lib/toast';
 import { useEntitlements } from '../lib/useEntitlements';
 import { UpgradePrompt } from '../components/billing/UpgradePrompt';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { SsoProtocolGuide } from '../components/sso/SsoProtocolGuide';
-import { SsoStatusBanner } from '../components/sso/SsoStatusBanner';
-import { SsoSnapshotStrip } from '../components/sso/SsoSnapshotStrip';
+import { SsoStatus } from '../components/sso/SsoStatus';
 import { SsoReadout } from '../components/sso/SsoReadout';
 import { SsoDomainsCard } from '../components/sso/SsoDomainsCard';
-import { EMPTY_SSO_STATS, type SsoStats } from '../components/sso/types';
-import { CHIP_TONE } from '../lib/chipTone'
+import type { SsoStats } from '../components/sso/types';
 import { HelpNote } from '../components/ui/HelpNote'
 import { ListRow, ListRows, PanelGroup } from '../components/ui/page-layout'
 import { PageLoadError } from '../components/PageLoadError'
@@ -54,12 +51,12 @@ interface RegisterResult {
   hint?: string;
 }
 
-const REGISTRATION_TONE: Record<string, string> = {
-  registered: CHIP_TONE.ok,
-  pending: CHIP_TONE.warn,
-  failed: CHIP_TONE.danger,
-  disabled: 'bg-surface-overlay text-fg-muted',
-  manual_required: CHIP_TONE.info,
+const REGISTRATION_MARK: Record<string, RunStatus> = {
+  registered: 'passed',
+  pending: 'waiting',
+  failed: 'failed',
+  disabled: 'idle',
+  manual_required: 'waiting',
 };
 
 const REGISTRATION_LABEL: Record<string, string> = {
@@ -67,35 +64,33 @@ const REGISTRATION_LABEL: Record<string, string> = {
   pending: 'Pending',
   failed: 'Failed',
   disabled: 'Disconnected',
-  manual_required: 'Needs Supabase support',
+  manual_required: 'Waits for Supabase support',
 };
 
 export function SsoPage() {
   const { data, loading, error, reload } = usePageData<{ configs: SsoConfig[] }>('/v1/admin/sso');
-  const {
-    data: statsData,
-    reload: reloadStats,
-    lastFetchedAt: statsFetchedAt,
-    isValidating: statsValidating,
-  } = usePageData<SsoStats>('/v1/admin/sso/stats');
-  const stats = statsData ?? EMPTY_SSO_STATS;
+  const { data: stats, error: statsError, reload: reloadStats } = usePageData<SsoStats>('/v1/admin/sso/stats');
   const configs = data?.configs ?? [];
   const [form, setForm] = useState({
     providerType: 'saml',
     providerName: '',
     metadataUrl: '',
-    entityId: '',
     domains: '',
     clientId: '',
     issuerUrl: '',
   });
   const [submitting, setSubmitting] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [lastRegister, setLastRegister] = useState<RegisterResult | null>(null);
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
   const [pendingDisconnect, setPendingDisconnect] = useState<SsoConfig | null>(null);
   const toast = useToast();
   const entitlements = useEntitlements();
   const ssoUnlocked = entitlements.has('sso');
+  // Owners and admins of the team add and disconnect providers (sso-audit.ts). The domains card makes
+  // this read too, so it costs nothing more; until it answers, the server decides.
+  const { data: team } = usePageData<{ canManage?: boolean }>('/v1/admin/sso/domains');
+  const mayManage = entitlements.canEditProject !== false && team?.canManage !== false;
 
   const addProvider = async () => {
     if (!form.providerName.trim()) {
@@ -125,7 +120,6 @@ export function SsoPage() {
         providerType: form.providerType,
         providerName: form.providerName,
         metadataUrl: form.metadataUrl || undefined,
-        entityId: form.entityId || undefined,
         domains,
         clientId: form.clientId.trim() || undefined,
         issuerUrl: form.issuerUrl.trim() || undefined,
@@ -140,16 +134,17 @@ export function SsoPage() {
         form.providerName,
       );
       setLastRegister(res.data);
+      setAdding(false);
       setForm({
         providerType: 'saml',
         providerName: '',
         metadataUrl: '',
-        entityId: '',
-        domains: '',
+            domains: '',
         clientId: '',
         issuerUrl: '',
       });
       reload();
+      reloadStats();
     } else {
       toast.error('Failed to add provider', res.error?.message);
     }
@@ -165,6 +160,7 @@ export function SsoPage() {
     if (res.ok) {
       toast.success(`${config.provider_name} disconnected`);
       reload();
+      reloadStats();
     } else {
       toast.error('Failed to disconnect', res.error?.message);
     }
@@ -181,93 +177,35 @@ export function SsoPage() {
           'Send people with your email domain to your identity provider',
           'Pass an enterprise security review (SAML 2.0)',
         ]}
-        helpHowToUse="SAML 2.0 is the supported flow today: add your IdP's metadata URL below, then paste the ACS URL and Entity ID we return into your IdP. Prove each email domain with a DNS TXT record, then test with a non-admin user from the sign-in page (Sign in with SSO). Mushi Mushi does not offer SCIM: invite people from Team, or remove them there. OIDC is recorded for audit but cannot be auto-registered — it requires Supabase enterprise tier; contact support if you need it."
+        helpHowToUse="SAML 2.0 is the supported flow today: add your IdP's metadata URL below, then paste the ACS URL and Entity ID we return into your IdP; they stay on its row. Prove each email domain with a DNS TXT record, then test with a non-admin user from the sign-in page (Sign in with SSO). Mushi Mushi does not offer SCIM: invite people from Team, or remove them there. OpenID Connect is only saved: Supabase support has to register it."
       />
 
       <PanelGroup>
-      {/* Locked plan: the upgrade panel below is the page. A status banner with its own
-          "View plans" and four zero tiles ("GoTrue registration state") on top of it said
-          the same thing three times (audit 2026-11-21). */}
-      <PagePosture
-        slots={[
-          {
-            priority: POSTURE_PRIORITY.status,
-            // The banner reads the stats: before they answer, their empty default (hasAnyProject
-            // false) made it say there was no app (Screens check r8, the same rule as Spam & abuse).
-            show: ssoUnlocked && statsData != null,
-            children: (
-              <SsoStatusBanner
-                stats={stats}
-                ssoUnlocked={ssoUnlocked}
-                onRefresh={() => {
-                  reloadStats();
-                  reload();
-                }}
-                refreshing={statsValidating}
-              />
-            ),
-          },
-          {
-            priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: ssoUnlocked,
-            children: (
-              <SsoSnapshotStrip
-                stats={stats}
-                statsFetchedAt={statsFetchedAt}
-                statsValidating={statsValidating}
-                hint="Registered providers, pending setup, and plan entitlement for enterprise SSO."
-              />
-            ),
-          },
-          {
-            priority: POSTURE_PRIORITY.guide,
-            show: ssoUnlocked && !shouldHideGuideWhenBannerActive(
-              true,
-              COMMON_HEALTHY_PRIORITIES,
-              stats.topPriority,
-            ),
-            children: (
-              <SsoProtocolGuide
-                topPriority={stats.topPriority}
-                flags={{
-                  samlConfigured: configs.some(
-                    (c) => c.provider_type === 'saml' && c.registration_status === 'registered',
-                  ),
-                  oidcConfigured: configs.some(
-                    (c) => c.provider_type === 'oidc' && c.registration_status === 'registered',
-                  ),
-                }}
-              />
-            ),
-          },
-        ]}
-      />
-
-      <SsoReadout
-        stats={stats}
-        fetchedAt={statsFetchedAt}
-        isValidating={statsValidating}
-      />
-
       {!ssoUnlocked && !entitlements.loading && (
         <UpgradePrompt flag="sso" currentPlan={entitlements.planName} />
       )}
 
-      {ssoUnlocked && (
+      {/* The stats before they answer are not "no app" or "no providers" (Screens check r8). */}
+      {!ssoUnlocked ? null : stats ? <SsoStatus stats={stats} /> : <NumbersUnread what="how single sign-on stands" failed={Boolean(statsError)} onRetry={reloadStats} />}
+
+      <ReadOnlyLine />
+
+      {ssoUnlocked && stats?.hasAnyProject !== false && (
         <>
-          <div id="sso-providers" className="scroll-mt-16">
+          <div id="sso-providers" className="scroll-mt-16" data-first-section="">
+          <Section
+            title="Identity providers"
+            action={mayManage && !adding && !loading && !error ? (
+              <Btn kind="open" glyph="plus" size="sm" variant={configs.length === 0 ? 'primary' : 'ghost'} onClick={() => setAdding(true)} data-testid="sso-add">Add a provider</Btn>
+            ) : undefined}
+          >
           {loading ? (
-            <TableSkeleton rows={4} columns={4} showFilters={false} label="Loading SSO providers" />
+            <TableSkeleton rows={2} columns={3} showFilters={false} label="Loading SSO providers" />
           ) : error ? (
             <PageLoadError error={error} resource="SSO configs" onRetry={reload} />
           ) : configs.length === 0 ? (
-            <EmptyState
-              title="No identity providers configured"
-              description="Add one below. Until one is registered, everybody signs in with email and password."
-            />
+            <p className="text-sm text-fg-secondary">None yet. Until one is registered, everybody signs in with email and password.</p>
           ) : (
-            <Card>
-              <h3 className="text-xs font-semibold text-fg">Identity providers</h3>
               <ListRows aria-label="Identity providers">
                 {configs.map((c) => (
                   <ListRow
@@ -275,12 +213,10 @@ export function SsoPage() {
                     title={c.provider_name}
                     sub={`${c.provider_type.toUpperCase()}${c.domains && c.domains.length > 0 ? ` · ${c.domains.join(', ')}` : ''}`}
                     meta={
-                      <Badge className={REGISTRATION_TONE[c.registration_status]}>
-                        {REGISTRATION_LABEL[c.registration_status] ?? c.registration_status}
-                      </Badge>
+                      <StatusPill status={REGISTRATION_MARK[c.registration_status] ?? 'idle'} label={REGISTRATION_LABEL[c.registration_status] ?? c.registration_status} />
                     }
                     actions={
-                      c.registration_status !== 'disabled' && (
+                      mayManage && c.registration_status !== 'disabled' && (
                         <Btn kind="destructive"
                           size="sm"
                           variant="ghost"
@@ -296,27 +232,35 @@ export function SsoPage() {
                     defaultOpen={Boolean(c.registration_error)}
                     toggleLabel={`Details of ${c.provider_name}`}
                     detail={
-                      <div className="space-y-0.5 text-xs text-fg-secondary wrap-anywhere">
-                        {c.registration_error && <p className="text-danger">{c.registration_error}</p>}
+                      <div className="space-y-2 text-sm text-fg-secondary wrap-anywhere">
+                        {c.registration_error && <p className={c.registration_status === 'failed' ? 'text-danger-foreground' : 'text-fg'}>{c.registration_error}</p>}
                         {/* OIDC rows keep the issuer in metadata_url and the client ID in entity_id. */}
-                        {c.provider_type === 'oidc' && c.metadata_url && <p>Issuer: {c.metadata_url}</p>}
-                        {c.provider_type === 'oidc' && c.entity_id && <p>Client ID: {c.entity_id}</p>}
+                        {c.provider_type === 'oidc' ? (
+                          <>
+                            {c.metadata_url && <p>Issuer: {c.metadata_url}</p>}
+                            {c.entity_id && <p>Client ID: {c.entity_id}</p>}
+                          </>
+                        ) : c.registration_status === 'registered' ? (
+                          <PasteIntoProvider name={c.provider_name} acsUrl={c.acs_url} />
+                        ) : null}
                         <p>Provider ID: {c.sso_provider_id ?? 'none yet'}</p>
                       </div>
                     }
                   />
                 ))}
               </ListRows>
-            </Card>
           )}
+          </Section>
           </div>
 
-          <SsoDomainsCard onChanged={reloadStats} />
+          {lastRegister?.status === 'registered' && (
+            <Section title="Registered. One step is left, in your provider">
+              <PasteIntoProvider name="your identity provider" acsUrl={lastRegister.acsUrl ?? null} />
+            </Section>
+          )}
 
-          <Card className="p-3 space-y-3">
-            <h3 className="text-xs font-semibold text-fg-secondary">
-              Add an identity provider
-            </h3>
+          {mayManage && adding ? <Section title="Add a provider" action={<Btn kind="open" glyph="cross" size="sm" variant="ghost" onClick={() => setAdding(false)}>Close</Btn>}>
+            <div className="space-y-3">
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <SelectField className="min-h-9"
                 label="Provider type"
@@ -334,22 +278,13 @@ export function SsoPage() {
                 onChange={(e) => setForm({ ...form, providerName: e.target.value })}
               />
               {form.providerType === 'saml' ? (
-                <>
-                  <Input
-                    label="Metadata URL"
-                    helpId="sso.metadata_url"
-                    placeholder="Required"
-                    value={form.metadataUrl}
-                    onChange={(e) => setForm({ ...form, metadataUrl: e.target.value })}
-                  />
-                  <Input
-                    label="Entity ID"
-                    helpId="sso.entity_id"
-                    placeholder="Optional, parsed from metadata"
-                    value={form.entityId}
-                    onChange={(e) => setForm({ ...form, entityId: e.target.value })}
-                  />
-                </>
+                <Input
+                  label="Metadata URL"
+                  helpId="sso.metadata_url"
+                  placeholder="Required"
+                  value={form.metadataUrl}
+                  onChange={(e) => setForm({ ...form, metadataUrl: e.target.value })}
+                />
               ) : (
                 <>
                   <Input
@@ -377,54 +312,30 @@ export function SsoPage() {
                 className="sm:col-span-2"
               />
             </div>
+            {/* Some providers ask for this address before they give out their metadata URL. */}
+            {form.providerType === 'saml' && stats?.defaultAcsUrl ? (
+              <LabelledValue label="If your provider asks for the ACS URL (Reply URL) first" value={stats.defaultAcsUrl} />
+            ) : null}
             <Btn kind="save" glyph="plus" onClick={addProvider} disabled={submitting} loading={submitting}>
               Add provider
             </Btn>
-            <p className="text-xs text-fg-faint">
+            <p className="max-w-reading text-sm text-fg-secondary">
               {form.providerType === 'saml'
                 ? 'Mushi Mushi registers the provider, then shows the ACS URL and Entity ID to paste into it.'
                 : 'Mushi Mushi cannot register OpenID Connect by itself. This saves the issuer and client ID, so you can quote them in a Supabase support ticket. To set it up on your own, use SAML 2.0.'}
             </p>
-          </Card>
+            </div>
+          </Section> : !mayManage && entitlements.canEditProject ? (
+            <p className="text-sm text-fg-secondary">An owner or admin of your team can add or disconnect a provider.</p>
+          ) : null}
 
-          {lastRegister?.status === 'registered' && (
-            <Card className="p-3 border border-ok/30 bg-ok-muted/20 space-y-2">
-              <h3 className="text-xs font-semibold text-ok">
-                Provider registered. Finish the setup on its side.
-              </h3>
-              <p className="text-xs text-fg-secondary">
-                Paste these values into your identity provider so it can post SAML responses back to
-                Supabase Auth.
-              </p>
-              <div className="grid grid-cols-1 gap-2">
-                {lastRegister.acsUrl && (
-                  <div className="space-y-1">
-                    <div className="text-3xs font-semibold text-fg-secondary">
-                      ACS URL (Reply URL)
-                    </div>
-                    <CodeValue value={lastRegister.acsUrl} tone="url" />
-                  </div>
-                )}
-                {lastRegister.entityId && (
-                  <div className="space-y-1">
-                    <div className="text-3xs font-semibold text-fg-secondary">
-                      Audience / Entity ID
-                    </div>
-                    <CodeValue value={lastRegister.entityId} tone="hash" />
-                  </div>
-                )}
-                {lastRegister.providerId && (
-                  <div className="space-y-1">
-                    <div className="text-3xs font-semibold text-fg-secondary">
-                      Supabase provider id
-                    </div>
-                    <CodeValue value={lastRegister.providerId} tone="id" />
-                  </div>
-                )}
-              </div>
-            </Card>
-          )}
+          <SsoDomainsCard onChanged={reloadStats} />
 
+          {stats?.projectId ? (
+            <DeveloperDetails storageKey="sso" projectId={stats.projectId}>
+              <SsoReadout />
+            </DeveloperDetails>
+          ) : null}
         </>
       )}
       </PanelGroup>
@@ -443,6 +354,39 @@ export function SsoPage() {
           }}
         />
       )}
+    </div>
+  );
+}
+
+/** A value to copy, under the words that say what it is. */
+function LabelledValue({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="space-y-1">
+      <p className="text-sm text-fg-secondary">{label}</p>
+      <CodeValue value={value} tone="url" />
+    </div>
+  );
+}
+
+/**
+ * Our own Entity ID (the audience), which stands beside the reply URL:
+ * https://supabase.com/docs/guides/auth/enterprise-sso/auth-sso-saml. The `entity_id` a row or a new
+ * registration carries is the provider's, read from its metadata: pasted back there, no sign-in works.
+ */
+export function ownEntityId(acsUrl: string | null): string | null {
+  return acsUrl?.endsWith('/sso/saml/acs') ? acsUrl.replace(/acs$/, 'metadata') : null;
+}
+
+/** What the identity provider needs to know about us: without it nobody can sign in through it. */
+function PasteIntoProvider({ name, acsUrl }: { name: string; acsUrl: string | null }) {
+  if (!acsUrl) return null;
+  const entityId = ownEntityId(acsUrl);
+  return (
+    <div className="space-y-2" data-testid="sso-paste">
+      <p className="text-sm text-fg-secondary">Paste these values into {name} so it can post SAML responses back to Supabase Auth.</p>
+      <LabelledValue label="ACS URL (Reply URL)" value={acsUrl} />
+      {entityId ? <LabelledValue label={`Audience / Entity ID to paste into ${name}`} value={entityId} /> : null}
+      <p className="text-sm text-fg-secondary">Then sign in once as somebody who is not an admin.</p>
     </div>
   );
 }

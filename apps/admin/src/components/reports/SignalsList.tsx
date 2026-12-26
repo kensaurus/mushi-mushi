@@ -31,6 +31,9 @@
  * buttons (`?signal=`). What is collected, the days per screen and what keeps coming back are one line
  * at the foot of the list, and open in the pane (`?show=collected`); with no signal they are the pane.
  * Where one pane fits, the buttons are on the rows and all of it follows the list.
+ *
+ * 2026-12-25: the days a signal has left are drawn (SignalDaysLeft) in the pane, and on its row in the
+ * last three days.
  */
 
 import { ReadOnlyLine } from '../ReadOnlyLine'
@@ -39,6 +42,7 @@ import { fixGateFor } from '../../lib/fixGate'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { usePageData } from '../../lib/usePageData'
+import { clickSignal } from '../../lib/signalWords'
 import { signalTrailLines, type SignalTrailHour } from '../../lib/signalTrail'
 import { comingBack, emptyCopy, sourceCards, type CollectionSource, type SignalPersistence, type SourceTone } from '../../lib/signalHistory'
 import { apiFetch } from '../../lib/supabase'
@@ -48,7 +52,7 @@ import { reportDetailPath } from '../../lib/reportUrl'
 import { PANE_FROM_REM, PANE_PAD } from '../../lib/pageLayout'
 import { useWideBody } from '../../lib/useWideBody'
 import { usePaneList, withParam } from '../../lib/usePaneList'
-import { Btn, EmptyState } from '../ui'
+import { Btn, PageEmpty } from '../ui'
 import { BrandIcon } from '../ui/BrandIcon'
 import { PaneBody, PaneFoot } from '../split/PaneBody'
 import { PaneGroup, PaneRow } from '../split/PaneList'
@@ -56,6 +60,7 @@ import { TableSkeleton } from '../skeletons/TableSkeleton'
 import { PageLoadError } from '../PageLoadError'
 import type { ReportRow } from './types'
 import { SignalPane } from './SignalPane'
+import { SignalDaysLeft } from './SignalDaysLeft'
 import { SignalHeatStrip } from './SignalHeatStrip'
 import { CountVisitsLink } from '../CountVisitsOffNotice'
 import { useActiveProjectId } from '../ProjectSwitcher'
@@ -86,7 +91,6 @@ interface SignalTrailData {
   /** The day-by-day trail could not be read (the route answers 200 so the other parts still show). */
   trailError?: boolean
 }
-const DAY_MS = 86_400_000
 
 /**
  * Sentry issues the project's Sentry settings file here (ADR 0076), named as
@@ -124,21 +128,22 @@ function OriginIcon({ row }: { row: Pick<ReportRow, 'source'> }) {
   return row.source === 'code_audit' ? <IconAudit className="h-3.5 w-3.5 shrink-0" /> : null
 }
 
-/** "Leaves in 3 days", "Leaves today". @internal Exported for tests. */
-export function leavesIn(expiresAt: string | null | undefined, now = Date.now()): string | null {
-  const t = Date.parse(expiresAt ?? '')
-  if (!Number.isFinite(t)) return null
-  const days = Math.ceil((t - now) / DAY_MS)
-  if (days <= 0) return 'Leaves today'
-  return days === 1 ? 'Leaves tomorrow' : `Leaves in ${days} days`
-}
-
 function headline(row: ReportRow): string {
   return (row.title ?? row.summary ?? row.description ?? '').split('\n')[0]!.trim() || 'Untitled'
 }
 
-/** "Rage click: 3x on button[Play] at /practice …": the count, the element and the page. */
-const BEHAVIOUR_RE = /^(rage|dead) (click|tap)s?:\s*(\d+)x\s+on\s+(.+?)(?:\s+at\s+(\S+))?(?:\s+in\s|\s*\(|$)/i
+/** The signal's clicks in words, over all reports of one cause. */
+function clickWords(rows: readonly ReportRow[], text: string | null | undefined): { what: string; page: string | null } | null {
+  const signal = clickSignal(text)
+  return signal && { what: signal.words(rows.reduce((n, r) => n + (clickSignal(r.description)?.clicks ?? 0), 0) || signal.clicks), page: signal.page }
+}
+
+/** @internal Exported for tests. What a row is called: a click signal in words, never "3x on button[Play]". */
+export function signalTitle(rows: readonly ReportRow[]): string {
+  const title = headline(rows[0]!)
+  const clicks = clickWords(rows, title)
+  return clicks ? [clicks.what, clicks.page].filter(Boolean).join(' at ') : title
+}
 
 const PLATFORM_WORD: Readonly<Record<string, string>> = {
   javascript: 'Web',
@@ -152,20 +157,19 @@ const PLATFORM_WORD: Readonly<Record<string, string>> = {
 
 /**
  * What the stored rows say about a guess, in short phrases: how many clicks
- * on what, on which page, how many sessions, the device and whether the
- * person was signed in. Only what is stored; nothing is guessed.
+ * on what and on which page, unless its title says so (signalTitle), how many
+ * sessions, the device and whether the person was signed in. Only what is
+ * stored; nothing is guessed.
  * @internal Exported for tests.
  */
 export function signalEvidence(rows: readonly ReportRow[]): string[] {
   const lead = rows[0]
   if (!lead) return []
   const out: string[] = []
-  const m = BEHAVIOUR_RE.exec((lead.description ?? '').trim())
-  if (m) {
-    const clicks = rows.reduce((n, r) => n + Number(BEHAVIOUR_RE.exec((r.description ?? '').trim())?.[3] ?? 0), 0)
-    const verb = m[2]!.toLowerCase() === 'tap' ? 'tap' : 'click'
-    out.push(`${clicks} ${verb}${clicks === 1 ? '' : 's'} on ${m[4]!.trim()}`)
-    if (m[5]) out.push(`page ${m[5]}`)
+  const clicks = clickSignal(headline(lead)) ? null : clickWords(rows, lead.description)
+  if (clicks) {
+    out.push(clicks.what)
+    if (clicks.page) out.push(`page ${clicks.page}`)
   }
   const sessions = new Set(rows.map((r) => r.session_id).filter(Boolean)).size || Math.max(0, ...rows.map((r) => r.unique_sessions ?? 0))
   if (sessions > 0) out.push(`${sessions} session${sessions === 1 ? '' : 's'}`)
@@ -212,9 +216,11 @@ interface Props {
   enabled: boolean
   /** After a promote or dismiss, so the tab counts refresh. */
   onChanged: () => void
+  /** How many signals the list shows (one per cause), so the tab says the same; null while it holds only the newest. */
+  onListed?: (signals: number | null) => void
 }
 
-export function SignalsList({ scope, enabled, onChanged }: Props) {
+export function SignalsList({ scope, enabled, onChanged, onListed }: Props) {
   const toast = useToast()
   const activeProjectId = useActiveProjectId()
   const role = useEntitlements()
@@ -235,6 +241,8 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
   const rows = data?.reports ?? []
   const total = data?.total ?? 0
   const groups = groupSignals(rows)
+  const listed = data && total <= rows.length ? groups.length : null
+  useEffect(() => onListed?.(listed), [listed, onListed])
   const [bodyRef, wide] = useWideBody<HTMLDivElement>(PANE_FROM_REM)
   const [params, setParams] = useSearchParams()
   const inHand = usePaneList({
@@ -365,7 +373,7 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
                   to={reportDetailPath(r.group.leadId, r.group.projectId)}
                   className="block truncate text-sm font-medium text-fg hover:underline"
                 >
-                  {r.group.headline}
+                  {clickSignal(r.group.headline)?.words(clickSignal(r.group.headline)!.clicks) ?? r.group.headline}
                 </Link>
                 <p className="text-xs text-fg-secondary">
                   {r.line} · {r.status}
@@ -415,24 +423,24 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
         title="On the list now"
         count={groups.length}
         after={
-          <InfoHint content="Nobody reported these. They are code-audit findings, rage clicks, and the Sentry issues your Sentry settings keep out of Bugs (web vitals, noise titles, issues under your minimum). A new one is not diagnosed or counted until you promote it. Each leaves after 14 days." />
+          <>
+            {groups.length < rows.length ? <span className="text-sm font-normal text-fg-secondary" data-testid="mushi-signals-guesses">from {rows.length} guesses<span className="phone:hidden">, one row per cause</span></span> : null}
+            <InfoHint content="Nobody reported these. They are code-audit findings, rage clicks, and the Sentry issues your Sentry settings keep out of Bugs (web vitals, noise titles, issues under your minimum). A new one is not diagnosed or counted until you promote it. Each leaves after 14 days." />
+          </>
         }
       >
         {rows.length === 0 ? (
           <div className="layout-nested px-4 py-3">
-            <EmptyState
+            <PageEmpty
               {...(trail.loading
-                ? { title: 'No signals.', description: 'Checking what is collected.' }
-                : trail.error
-                  ? emptyCopy(null)
-                  : emptyCopy(sources, { comingBack: back.rows.length > 0 }))}
+                ? { title: 'No signals.', sentence: 'Checking what is collected.' }
+                : emptyCopy(trail.error ? null : sources, { comingBack: back.rows.length > 0 }))}
             />
           </div>
         ) : (
           <ul aria-label="On the list now">
             {groups.map((group) => {
               const { lead: row, members } = group
-              const leaves = leavesIn(row.signal_expires_at)
               if (wide) {
                 return (
                   <PaneRow
@@ -446,11 +454,11 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
                         <span className="truncate">{shortOrigin(row)}</span>
                       </span>
                     }
-                    title={headline(row)}
-                    fullTitle={headline(row)}
+                    title={signalTitle(members)}
+                    fullTitle={signalTitle(members)}
                     note={members.length > 1 ? <span data-testid="mushi-signal-count">{members.length} reports</span> : undefined}
                     to={{ search: withParam(withParam(params, 'show', null), 'signal', row.id).toString() }}
-                    end={leaves ? <span title={leaves}>{shortLeaves(leaves)}</span> : <span />}
+                    end={<SignalDaysLeft expiresAt={row.signal_expires_at} where="list" />}
                     onPick={() => inHand.pick(row.id)}
                   />
                 )
@@ -463,7 +471,7 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
                     to={reportDetailPath(row.id, row.project_id)}
                     className="block truncate text-sm font-medium text-fg hover:underline"
                   >
-                    {headline(row)}
+                    {signalTitle(members)}
                     {members.length > 1 ? (
                       <span className="ml-1.5 font-normal text-fg-muted" data-testid="mushi-signal-count">
                         · {members.length} reports
@@ -483,8 +491,9 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
                       ) : null}
                     </p>
                   ) : null}
-                  <p className="text-xs text-fg-muted">
-                    {[signalOrigin(row), row.project_name, leaves].filter(Boolean).join(' · ')}
+                  <p className="flex flex-wrap items-center gap-x-3 text-xs text-fg-muted">
+                    {[signalOrigin(row), row.project_name].filter(Boolean).join(' · ')}
+                    <SignalDaysLeft expiresAt={row.signal_expires_at} where="row" />
                   </p>
                 </div>
                 <span className="flex flex-wrap items-center gap-2 max-sm:basis-full">{decide(group, false)}</span>
@@ -493,11 +502,9 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
             })}
           </ul>
         )}
-      {/* Rows are causes now, so the line names both numbers. */}
-      {total > rows.length || groups.length < rows.length ? (
+      {total > rows.length ? (
         <p className="px-4 py-2 text-xs text-fg-muted" data-testid="mushi-signals-footer">
-          {total > rows.length ? `Showing the newest ${rows.length} of ${total} guesses` : `${rows.length} guesses`}
-          {groups.length < rows.length ? `, as ${groups.length} rows (one per cause).` : '.'}
+          Showing the newest {rows.length} of {total} guesses.
         </p>
       ) : null}
       </PaneGroup>
@@ -541,7 +548,7 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
           ) : (
             <SignalPane
               members={inHand.row.members}
-              title={headline(inHand.row.lead)}
+              title={signalTitle(inHand.row.members)}
               origin={
                 <>
                   <OriginIcon row={inHand.row.lead} />
@@ -549,7 +556,7 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
                 </>
               }
               evidence={signalEvidence(inHand.row.members)}
-              leaves={leavesIn(inHand.row.lead.signal_expires_at)}
+              leaves={<SignalDaysLeft expiresAt={inHand.row.lead.signal_expires_at} where="pane" />}
               gone={inHand.gone}
               actions={decide(inHand.row, true)}
             />
@@ -564,11 +571,4 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
 function collectedWords(on: number, all: number, back: number): string {
   if (all === 0) return 'Not checked yet'
   return [`${on} of ${all} sources collecting`, back > 0 ? `${back} ${back === 1 ? 'keeps' : 'keep'} coming back` : null].filter(Boolean).join(' · ')
-}
-
-/** "Leaves in 3 days" in a narrow column: "3 days left". */
-function shortLeaves(leaves: string): string {
-  if (leaves === 'Leaves tomorrow') return '1 day left'
-  const m = /^Leaves in (\d+) days$/.exec(leaves)
-  return m ? `${m[1]} days left` : leaves
 }

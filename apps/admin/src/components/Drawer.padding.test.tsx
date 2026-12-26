@@ -31,6 +31,18 @@ afterEach(() => {
 
 const body = () => document.querySelector('[data-drawer-body]')!
 
+describe('Where the focus starts', () => {
+  const show = (props: object) => act(() => root.render(createElement(Drawer, { open: true, onClose: () => {}, children: createElement('input', { id: 'field' }), ...props } as never)))
+  it('on the title, never on "Close"; without a title, in the first field', () => {
+    show({ title: 'Preview' })
+    expect(document.activeElement?.tagName).toBe('H2')
+    act(() => root.unmount())
+    root = createRoot(container)
+    show({ ariaLabel: 'Note' })
+    expect(document.activeElement?.id).toBe('field')
+  })
+})
+
 describe('Drawer body inset', () => {
   it('padded gives the body the header inset; left off, the content pads itself', () => {
     act(() => root.render(createElement(Drawer, { open: true, onClose: () => {}, title: 'T', padded: true, children: createElement('p', null, 'x') })))

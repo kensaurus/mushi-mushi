@@ -2,15 +2,16 @@
  * FILE: apps/admin/src/components/prompt-lab/PromptScoreboard.tsx
  * PURPOSE: The top of AI prompts (console journeys 2026-10-27): one row per
  *          AI step with the version in use and its grade, the best version
- *          being tested and its grade, and whether the test is ahead. The
+ *          being tested and its grade, and whether the test is ahead. Between
+ *          the two versions a bar draws how the step's reports are split. The
  *          editing table for a step opens from its row.
  */
 
 import type { ReactNode } from 'react'
 import { StatusGlyph } from '../signal/StatusGlyph'
-import { Card } from '../ui'
+import { Section } from '../ui'
 import { STAGE_LABELS, type PromptVersion } from './types'
-import { stepTest } from './promptLabCounts'
+import { effectiveTraffic, stepTest } from './promptLabCounts'
 import { trafficWords } from './VersionStateMark'
 
 export interface StageRow {
@@ -32,7 +33,7 @@ export function scoreboardRows(stages: readonly string[], grouped: Readonly<Reco
 
 /** A version's grade, or nothing when no version on the page has one (the status line says so once). */
 function grade(p: PromptVersion, anyGrades: boolean): string | null {
-  if (p.avg_judge_score != null) return `${Math.round(p.avg_judge_score * 100)}%`
+  if (p.avg_judge_score != null) return `score ${Math.round(p.avg_judge_score * 100)}%`
   return anyGrades ? 'no grades yet' : null
 }
 
@@ -40,9 +41,29 @@ function VersionCell({ p, anyGrades }: { p: PromptVersion; anyGrades: boolean })
   const g = grade(p, anyGrades)
   return (
     <>
-      <span className="text-fg-muted">{p.version}</span>
-      {g ? <> · <span className="tabular-nums">{g}</span></> : null}
+      <span className="break-words text-fg-secondary">{p.version}</span>
+      {g ? <> · <span className={p.avg_judge_score == null ? undefined : 'font-medium tabular-nums text-fg'}>{g}</span></> : null}
     </>
+  )
+}
+
+/** Who reads this step's reports: the version in use from the left, the versions under test from the right. */
+function SplitBar({ versions }: { versions: readonly PromptVersion[] }) {
+  const parts = versions
+    .map((p) => ({ p, share: effectiveTraffic(p, versions) }))
+    .filter((x) => x.share > 0)
+    .sort((a, b) => Number(b.p.is_active) - Number(a.p.is_active))
+  const words = parts.map((x) => `${x.p.version} ${x.share}%`).join(', ')
+  const tested = parts.filter((x) => !x.p.is_active).reduce((n, x) => n + x.share, 0)
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <span role="img" aria-label={words ? `Share of reports: ${words}` : 'No version reads reports'} title={words || undefined} className="flex h-2.5 min-w-0 flex-1 gap-0.5" data-testid="prompt-split">
+        {parts.map((x) => (
+          <span key={x.p.id} className={`h-full min-w-1 ${x.p.is_active ? 'bg-fg-secondary' : 'bg-info'}`} style={{ width: `${x.share}%` }} data-share={x.share} />
+        ))}
+      </span>
+      <span className="w-9 shrink-0 text-right tabular-nums text-info-foreground">{tested > 0 ? `${tested}%` : ''}</span>
+    </span>
   )
 }
 
@@ -63,7 +84,7 @@ export function stageVerdict(row: StageRow): { text: string; tone: 'ok' | 'warn'
   return { text: 'Test and version in use grade the same', tone: 'muted' }
 }
 
-const VERDICT_TONE = { ok: 'text-ok-foreground', warn: 'text-warn-foreground', muted: 'text-fg-muted' } as const
+const VERDICT_TONE = { ok: 'text-ok-foreground', warn: 'text-warn-foreground', muted: 'text-fg-secondary' } as const
 
 /**
  * @internal Exported for tests only. Steps with nothing under test and no grades on the
@@ -84,10 +105,10 @@ export function splitScoreboardRows(rows: readonly StageRow[]): { shown: StageRo
   return { shown, baselineOnly }
 }
 
-// mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas): four aligned columns from sm up
-const ROW_GRID = 'grid w-full min-w-0 grid-cols-1 gap-x-4 gap-y-0.5 px-3 py-2 text-left text-xs sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)]'
+// mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas): five aligned columns from lg up
+const ROW_GRID = 'grid w-full min-w-0 grid-cols-1 items-center gap-x-4 gap-y-1 px-2 py-2 text-left text-sm lg:grid-cols-[minmax(0,9rem)_minmax(0,1.1fr)_minmax(8rem,1fr)_minmax(0,1.1fr)_minmax(0,1.5fr)]'
 
-function ScoreRow({ row, selected, onOpen, anyGrades }: { row: StageRow; selected: string | null; onOpen: (stage: string) => void; anyGrades: boolean }) {
+function ScoreRow({ row, versions, selected, onOpen, anyGrades }: { row: StageRow; versions: readonly PromptVersion[]; selected: string | null; onOpen: (stage: string) => void; anyGrades: boolean }) {
   const verdict = stageVerdict(row)
   return (
     <li className="min-w-0">
@@ -95,21 +116,22 @@ function ScoreRow({ row, selected, onOpen, anyGrades }: { row: StageRow; selecte
         type="button"
         onClick={() => onOpen(row.stage)}
         aria-current={selected === row.stage ? 'true' : undefined}
-        className={`${ROW_GRID} hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50 ${selected === row.stage ? 'bg-surface-hover' : ''}`}
+        className={`${ROW_GRID} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50 ${selected === row.stage ? 'row-chosen' : 'hover:bg-surface-hover'}`}
       >
         <span className="font-medium text-fg">{STAGE_LABELS[row.stage] ?? row.stage}</span>
         <span className="min-w-0 text-fg-secondary">
-          <span className="text-fg-faint sm:sr-only">In use: </span>
+          <span className="lg:sr-only">In use: </span>
           {row.active ? (
             <VersionCell p={row.active} anyGrades={anyGrades} />
           ) : (
             'none'
           )}
         </span>
+        <SplitBar versions={versions} />
         <span className="min-w-0 text-fg-secondary">
           {/* "Test version", not "Testing": a test at 0% is not being tested (r8 walk #26: "Steps testing 0"
               beside "Testing: v2-experiment · Not started"). */}
-          <span className="text-fg-faint sm:sr-only">Test version: </span>
+          <span className="lg:sr-only">Test version: </span>
           {row.candidate ? (
             <VersionCell p={row.candidate} anyGrades={anyGrades} />
           ) : (
@@ -145,25 +167,18 @@ export function PromptScoreboard({
   // "no grades yet" on every version said one fact five times (round-2 review, 2026-11-18).
   const anyGrades = stages.some((s) => (grouped[s] ?? []).some((p) => p.avg_judge_score != null))
   return (
-    // The panel is the shared Card (ADR 0147); the table inside it is ruled, not a second box.
-    <Card>
-    <section aria-labelledby="prompt-scoreboard" className="min-w-0 space-y-2" data-testid="prompt-scoreboard">
-      <div className="flex items-center gap-1.5">
-        <h2 id="prompt-scoreboard" className="text-sm font-semibold text-fg">
-          Versions and their grades
-        </h2>
-        {headingExtra}
-      </div>
-      <div className="min-w-0 border-t border-rule-subtle">
-        <div aria-hidden className={`${ROW_GRID} hidden border-b border-edge-subtle font-medium text-fg-muted sm:grid`} data-testid="prompt-scoreboard-head">
-          <span>Prompt</span>
-          <span>In use</span>
-          <span>Test version</span>
+    <Section title="Which version reads the reports?" action={headingExtra}>
+      <div className="min-w-0" data-testid="prompt-scoreboard">
+        <div aria-hidden className={`${ROW_GRID} hidden border-b border-edge-subtle font-medium text-fg-secondary lg:grid`} data-testid="prompt-scoreboard-head">
+          <span>Step</span>
+          <span className="inline-flex items-center gap-1.5"><span className="size-2 bg-fg-secondary" />In use</span>
+          <span>Share of reports</span>
+          <span className="inline-flex items-center gap-1.5"><span className="size-2 bg-info" />Test version</span>
           <span>Status</span>
         </div>
         <ul className="list-none divide-y divide-edge-subtle p-0">
           {shown.map((row) => (
-            <ScoreRow key={row.stage} row={row} selected={selected} onOpen={onOpen} anyGrades={anyGrades} />
+            <ScoreRow key={row.stage} row={row} versions={grouped[row.stage] ?? []} selected={selected} onOpen={onOpen} anyGrades={anyGrades} />
           ))}
         </ul>
         {baselineOnly.length > 0 && (
@@ -173,21 +188,21 @@ export function PromptScoreboard({
             open={baselineOnly.some((r) => r.stage === selected) || undefined}
           >
             <summary className={`${ROW_GRID} cursor-pointer list-none text-fg-secondary hover:bg-surface-hover`}>
-              <span className="font-medium text-fg">{baselineOnly.length} prompts</span>
+              <span className="font-medium text-fg">{baselineOnly.length} {shown.length > 0 ? 'more steps' : 'steps'}</span>
               <span>{anyGrades ? 'In use only, no grades yet' : 'In use only'}</span>
-              <span className="text-fg-faint">Nothing being tested</span>
-              <span className="text-fg-muted group-open:hidden">Show</span>
-              <span className="hidden text-fg-muted group-open:inline">Hide</span>
+              <span className="hidden lg:block" />
+              <span>Nothing being tested</span>
+              <span className="underline underline-offset-2 group-open:hidden">Show them</span>
+              <span className="hidden underline underline-offset-2 group-open:inline">Hide them</span>
             </summary>
             <ul className="list-none divide-y divide-edge-subtle border-t border-edge-subtle p-0">
               {baselineOnly.map((row) => (
-                <ScoreRow key={row.stage} row={row} selected={selected} onOpen={onOpen} anyGrades={anyGrades} />
+                <ScoreRow key={row.stage} row={row} versions={grouped[row.stage] ?? []} selected={selected} onOpen={onOpen} anyGrades={anyGrades} />
               ))}
             </ul>
           </details>
         )}
       </div>
-    </section>
-    </Card>
+    </Section>
   )
 }

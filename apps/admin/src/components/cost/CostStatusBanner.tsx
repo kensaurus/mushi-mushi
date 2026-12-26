@@ -34,7 +34,7 @@ export function CostStatusBanner({ stats, onTab, onViewFailures }: Props) {
         tone="info"
         title={'No AI calls logged yet'}
         subtitle={
-          'Send a test bug or run classify — each step logs tokens and cost here.'
+          'Send a test bug: each AI step it takes is listed here with its cost.'
         }
         action={
           <Btn kind="open" to="/health" size="sm" variant="ghost">{actions.health ?? 'Run Health test'}</Btn>
@@ -56,7 +56,7 @@ export function CostStatusBanner({ stats, onTab, onViewFailures }: Props) {
             {stats.topOperation ? (
               <> · top driver: <OperationChip operation={stats.topOperation} maxWidthClass="max-w-32" /></>
             ) : null}
-            {' — check the raw log.'}
+            {'.'}
           </>
         }
         action={
@@ -78,7 +78,7 @@ export function CostStatusBanner({ stats, onTab, onViewFailures }: Props) {
           `${stats.failedCalls24h} AI call${stats.failedCalls24h === 1 ? '' : 's'} failed in 24h`
         }
         subtitle={
-          'Failed calls may still cost tokens — open the raw log to investigate.'
+          'A failed call can still cost money.'
         }
         action={
           onViewFailures || onTab ? (
@@ -100,7 +100,7 @@ export function CostStatusBanner({ stats, onTab, onViewFailures }: Props) {
         title={
           'Using Mushi Mushi platform keys'
         }
-        subtitle={`${fmtUsd(stats.spend24hUsd)} in 24h on platform keys — add your own AI key in Settings to control billing.`}
+        subtitle={`${fmtUsd(stats.spend24hUsd)} in 24h on platform keys. Add your own AI key in Settings to pay your provider directly.`}
         action={
           <Btn kind="open" to="/settings?tab=byok" size="sm" variant="ghost">{actions.byok ?? 'Add BYOK'}</Btn>
         }

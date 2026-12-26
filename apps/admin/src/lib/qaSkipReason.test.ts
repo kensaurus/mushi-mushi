@@ -75,6 +75,9 @@ describe('storyRunStatus / stripDayStatus / words', () => {
     expect(storyRunStatus({ enabled: true, last_run_status: 'error' }).status).toBe('failed')
     expect(storyRunStatus({ enabled: true, last_run_status: null }).label).toBe('Never ran')
     expect(storyRunStatus({ enabled: false, last_run_status: 'passed' }).label).toBe('Turned off')
+    // Its last run passed, days ago: nothing was checked in the last day, so no tick.
+    expect(storyRunStatus({ enabled: true, last_run_status: 'passed', pass_rate_pct: null })).toEqual({ status: 'idle', label: 'Not checked in 24h' })
+    expect(storyRunStatus({ enabled: true, last_run_status: 'passed', pass_rate_pct: 100 }).label).toBe('Passed')
   })
 
   it('grades a day: failure beats pass beats skip; an older server without skipped reads as none', () => {

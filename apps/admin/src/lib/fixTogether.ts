@@ -157,6 +157,8 @@ export type AskRunner = 'cursor_cloud' | 'worker' | 'builtin'
 export interface AskOptions {
   /** False: this app's agents cannot add to an open pull request yet. */
   continues: boolean
+  /** Why no agent changes this pull request or does it again: then there is no other way to offer. */
+  refused?: string
   runner?: AskRunner
   builtin?: boolean
   lanes?: Array<{ id: string; name: string; ready: boolean }>

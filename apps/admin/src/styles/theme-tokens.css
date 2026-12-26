@@ -53,11 +53,15 @@
   --color-fg-muted: oklch(0.75 0.005 285);
   --color-fg-faint: oklch(0.745 0.005 285);
 
-  /* ── Brand (amber / beetle-chitin) ─────────────────────────────────── */
-  --color-brand: oklch(0.80 0.16 80);
-  --color-brand-hover: oklch(0.85 0.14 80);
-  --color-brand-fg: oklch(0.18 0.02 80);
-  --color-brand-subtle: oklch(0.28 0.06 80);
+  /* ── The action colour: ink, as on the light console (ADR 0163) ─────────
+     The one filled button, the open tab and the selected row are light with dark words. They were
+     amber, a step from the warnings' orange, so "Fix it" and "Needs you" looked alike.
+     Amber is left for warnings and the brand mark (`brand-mark`). 15:1 for the words on the fill. */
+  --color-brand: oklch(0.93 0.006 285);
+  --color-brand-hover: oklch(0.86 0.008 285);
+  --color-brand-fg: oklch(0.17 0.01 285);
+  --color-brand-subtle: oklch(0.29 0.008 285);
+  --color-brand-mark: oklch(0.80 0.16 80);
 
   /* ── Accent (violet) ───────────────────────────────────────────────── */
   --color-accent: oklch(0.58 0.22 280);
@@ -72,7 +76,7 @@
   --color-danger-foreground: oklch(0.78 0.18 25);
   --color-ok-foreground: oklch(0.78 0.16 155);
   --color-info-foreground: oklch(0.78 0.14 240);
-  --color-brand-foreground: oklch(0.85 0.14 80);
+  --color-brand-foreground: oklch(0.90 0.006 285);
   --color-lime-foreground: oklch(0.88 0.12 128);
 
   /* ── Semantic status ───────────────────────────────────────────────── */
@@ -115,7 +119,7 @@
   --color-danger-edge: oklch(0.56 0.11 25);
   --color-info-edge: oklch(0.56 0.11 240);
   --color-accent-edge: oklch(0.56 0.11 280);
-  --color-brand-edge: oklch(0.56 0.11 80);
+  --color-brand-edge: oklch(0.56 0.008 285);
   --color-neutral-edge: oklch(0.54 0.006 285);
   --color-warn-fill: oklch(0.78 0.16 55);
   --color-warn-fill-fg: oklch(0.18 0.04 55);
@@ -145,7 +149,7 @@
   --color-act-send-muted: oklch(0.27 0.045 188);
   --color-act-send-foreground: oklch(0.82 0.09 188);
   --color-act-send-edge: oklch(0.56 0.095 188);
-  --color-act-bring: oklch(0.88 0.085 212);
+  --color-act-bring: oklch(0.84 0.11 212);
   --color-act-bring-fg: oklch(0.20 0.04 225);
   --color-act-bring-muted: oklch(0.27 0.04 225);
   --color-act-bring-foreground: oklch(0.88 0.07 212);
@@ -397,7 +401,7 @@
      the sidebar root, not just visible if you stare for a second. */
   /* Diet nav: neutral wash + brand left-bar only (not full amber fill) */
   --color-nav-active-bg: oklch(0.195 0.006 285);
-  --color-nav-active-border: oklch(0.72 0.14 80);
+  --color-nav-active-border: oklch(0.86 0.008 285);
   --color-nav-hover-bg: oklch(0.235 0.005 285);
   --color-nav-section-label: oklch(0.68 0.005 285);
 
@@ -458,11 +462,7 @@
   --color-viz-lang-default: oklch(0.55 0.01 285);
   --color-viz-terminal-bg: oklch(0.12 0.01 285);
   --color-viz-terminal-fg: oklch(0.88 0.006 285);
-  --color-viz-step-pending: oklch(0.65 0.02 285);
   --color-viz-step-running: oklch(0.68 0.15 250);
-  --color-viz-step-passed: oklch(0.72 0.17 160);
-  --color-viz-step-failed: oklch(0.63 0.22 25);
-  --color-viz-step-skipped: oklch(0.55 0.01 285);
   --color-viz-neutral: oklch(0.65 0.02 285);
   --color-viz-lang-typescript: oklch(0.52 0.15 250);
   --color-viz-lang-javascript: oklch(0.86 0.16 95);

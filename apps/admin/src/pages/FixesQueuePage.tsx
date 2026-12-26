@@ -12,7 +12,9 @@
  *          state, the title on one line. Where two panes fit, the row picked
  *          (`?bug=`) opens beside the list (FixPane) with its one button, and
  *          Supervision is a line at the foot of the list. Where one fits, the
- *          button is on the row and the row opens in place. Rows are split by
+ *          button is on the row and the row opens in place. On a phone the row is
+ *          one target that opens the bug, and the bugs that need you come one
+ *          after the other from there (lib/needsYouRun). Rows are split by
  *          hairlines (ADR 0081): no card per row, no box inside a row.
  *          Pipeline, pull requests,
  *          the timeline and every attempt are the other views of the page.
@@ -31,16 +33,24 @@ import { useRealtimeReload } from '../lib/realtime'
 import { usePublishPageContext } from '../lib/pageContext'
 import { usePaneList, withParam } from '../lib/usePaneList'
 import { useWideBody } from '../lib/useWideBody'
+import { startRun } from '../lib/needsYouRun'
+import { usePhone } from '../lib/phone'
+import { useShowsAllApps } from '../lib/allAppsNeedYou'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useSetupStatus } from '../lib/useSetupStatus'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { Btn, EmptySectionMessage, FreshnessPill, ListRow, ListRows, PageEmpty } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { PaneBody, PaneFoot } from '../components/split/PaneBody'
 import { PaneGroup, PaneRow } from '../components/split/PaneList'
+import { AllAppsFixes } from '../components/fixes/AllAppsFixes'
+import { FixWayMark } from '../components/fixes/FixWay'
 import { FixPane } from '../components/fixes/FixPane'
-import { FixRowAction, FixRowLine } from '../components/fixes/FixRowParts'
+import { PhoneFixRow } from '../components/fixes/PhoneFixRow'
+import { FixRowLine } from '../components/fixes/FixRowLine'
+import { FixRowAction } from '../components/fixes/FixRowParts'
 import { ProposedFix, proposedFixContent } from '../components/fixes/ProposedFix'
 import { TitleWithId } from '../components/TitleWithId'
 import { bugTitle } from '../lib/plainTitle'
@@ -63,6 +73,10 @@ const SECTIONS = [
 ] as const
 
 export function FixesQueuePage() {
+  return useShowsAllApps() ? <AllAppsFixes /> : <OneAppQueue />
+}
+
+function OneAppQueue() {
   const projectId = useActiveProjectId()
   const setup = useSetupStatus(projectId)
   const projectName = setup.activeProject?.project_name ?? null
@@ -90,7 +104,10 @@ export function FixesQueuePage() {
     questions: ['Which fix should I review first?', 'Why did the last fix fail?'],
   })
 
-  const [bodyRef, wide] = useWideBody<HTMLDivElement>(PANE_FROM_REM)
+  const phone = usePhone()
+  const [bodyRef, roomForTwo] = useWideBody<HTMLDivElement>(PANE_FROM_REM)
+  // A phone held sideways has the width, not the height: it keeps the list, and a bug has the screen to itself.
+  const wide = phone ? false : roomForTwo
   const [params, setParams] = useSearchParams()
   const picked = params.get('bug')
   const supervisionShown = params.get('show') === 'supervision'
@@ -122,6 +139,7 @@ export function FixesQueuePage() {
 
   const notices = (
     <>
+      <ReadOnlyLine />
       {inHand.missing && picked ? (
         <p role="status" className="text-sm text-fg-secondary" data-testid="fixes-queue-not-here">
           The fix this address names is not in the list, so the first one is shown.{' '}
@@ -181,8 +199,21 @@ export function FixesQueuePage() {
                     title={<RowTitle row={row} />}
                     fullTitle={row.title ?? undefined}
                     to={{ search: withParam(withParam(params, 'show', null), 'bug', row.report_id).toString() }}
+                    way={<FixWayMark row={row} />}
                     at={row.at}
                     onPick={() => inHand.pick(row.report_id)}
+                  />
+                ))}
+              </ul>
+            ) : phone ? (
+              <ul aria-label={s.title}>
+                {rows.map((row) => (
+                  <PhoneFixRow
+                    key={row.report_id}
+                    row={row}
+                    to={reportDetailPath(row.report_id, projectId, { from: 'fixes' })}
+                    // From here they come one after the other, in the order on this screen.
+                    onOpen={() => startRun(s.id === 'needs_you' ? rows.map((r) => ({ reportId: r.report_id, projectId })) : [])}
                   />
                 ))}
               </ul>
@@ -231,7 +262,7 @@ export function FixesQueuePage() {
           helpTitle="About fixes"
           helpWhatIsIt="Every bug with a fix on the way, in one list: what needs you first, then what a coding agent is writing, then what merged."
           helpUseCases={['Review a fix and merge it', 'Try a failed fix again', 'See what merged this month']}
-          helpHowToUse="Work down the list; j and k move. The fix you pick opens beside it with its usual next step; ⋯ holds the other ways to settle it. On a small screen each row opens in place. The other tabs hold every attempt, the pull requests, fix progress and the timeline."
+          helpHowToUse="Work down the list; j and k move. The fix you pick opens beside it with its usual next step; ⋯ holds the other ways to settle it. On a small screen each row opens in place; on a phone it opens the bug, and the next one comes after you decide. The other tabs hold every attempt, the pull requests, fix progress and the timeline."
         >
           <FreshnessPill at={lastFetchedAt} isValidating={isValidating} channel={channelState} className="@max-6xl:[&>span:last-child]:sr-only" />
         </PageHeaderBar>

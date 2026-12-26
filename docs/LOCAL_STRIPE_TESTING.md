@@ -64,7 +64,6 @@ stripe trigger invoice.payment_failed
 Expected:
 
 - Admin `/billing` shows status = `past_due`.
-- `QuotaBanner` flips to delinquent mode.
 - Slack/Discord operator channel (if `OPERATOR_SLACK_WEBHOOK_URL` is set) fires a **Payment failed** card.
 - Sentry gets a `warning`-level event titled `stripe.invoice.payment_failed` (or `error` once `attempt >= 3`). Tags: `event`, `attempt`.
 
@@ -100,7 +99,7 @@ Send more reports than the plan allows (Starter = 10,000/mo by default). The nex
 { "error": { "code": "QUOTA_EXCEEDED", "message": "Monthly report quota exceeded", "meta": { "reset_at": "…" } } }
 ```
 
-The `QuotaBanner` picks this up from the next `/v1/admin/setup` poll and surfaces a **Upgrade** CTA. Clicking it re-enters step 3 with the Pro plan.
+Home shows one row (`AllowanceRow`, from `/v1/admin/billing`) that links to Billing. **Upgrade team** there re-enters step 3.
 
 ## 8 · Async payment failure (ACH/SEPA)
 

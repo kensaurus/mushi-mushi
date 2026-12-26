@@ -9,15 +9,21 @@
  *          index.html, favicon, icons — never the lazy route chunks).
  *
  * Responsibilities:
- *  1. Web Share Target — Android Chrome POSTs the shared audio file
- *     (multipart/form-data, field `audio`) to `<base>voice/share`. We stash
- *     it in the Cache API under a fixed key and 303-redirect to
- *     `<base>voice?shared=1`, where VoicePage picks it up.
+ *  1. Web Share Target — Android Chrome POSTs what was shared
+ *     (multipart/form-data) to `<base>voice/share`. We stash the file in the
+ *     Cache API under a fixed key and 303-redirect: a recording (field
+ *     `audio`) to `<base>voice?shared=1`, a picture (field `picture`) to
+ *     `<base>reports?shared=picture`, the report form. Nothing is sent from
+ *     here. The address keeps its old name: installed apps know it. A file
+ *     that no page takes is removed after an hour (lib/sharedFile.ts).
  *  2. Push — `push` shows a notification; `notificationclick` focuses an
  *     open console tab (navigating it) or opens a new one at `data.url`.
  *  3. App shell — network-first for navigations with the precached
  *     index.html as the offline fallback; cache-first for the few precached
- *     static files. Everything else (API, chunks, storage) is untouched.
+ *     static files.
+ *  4. The installed app's own code, kept by the page (lib/keepCode.ts):
+ *     cache-first for files named after their content, and its frame before
+ *     the precached one. The API and storage are untouched.
  *
  * No Workbox runtime imports on purpose: the precache is a dozen entries and
  * a hand-rolled install/activate keeps the SW bundle a few KB (the
@@ -25,6 +31,9 @@
  * no reason to ship 30 KB of Workbox for this).
  */
 
+import { setIconNumber } from './lib/iconNumber'
+import { pictureProblem } from './lib/pictureCheck'
+import { dropOldShared, putShared } from './lib/sharedFile'
 import { MAX_UPLOAD_BYTES } from './lib/voiceRecorder'
 
 // The import makes this file a module, so the `self` declaration below shadows
@@ -42,10 +51,12 @@ interface PrecacheEntry {
 
 const PRECACHE_VERSION = 'v1'
 const PRECACHE_NAME = `mushi-admin-shell-${PRECACHE_VERSION}`
-/** Cache + request key used to hand a shared audio file from the SW to the page.
- *  Mirrored in `lib/pwa.ts` (`takeSharedAudio`) — keep both in sync. */
-const SHARE_CACHE_NAME = 'mushi-share'
-const SHARE_CACHE_KEY = '/__mushi_shared_audio'
+
+/** Mirrored in `lib/keepCode.ts` — keep both in sync. */
+const CODE_CACHE = 'mushi-admin-code-v1'
+const FRAME_KEY = '/__mushi_frame'
+/** A self-hosted server's address, read by the page before its code (public/runtime-config.js). */
+const CONFIG_FILE = 'runtime-config.js'
 
 const manifest: PrecacheEntry[] = self.__WB_MANIFEST ?? []
 
@@ -113,19 +124,15 @@ async function handleShareTarget(request: Request): Promise<Response> {
   const base = basePath()
   try {
     const form = await request.formData()
+    const pictures = form.getAll('picture').filter((f): f is File => f instanceof File)
+    if (pictures.length > 0) {
+      const problem = pictureProblem(pictures[0])
+      if (!problem) await putShared('picture', pictures[0])
+      return Response.redirect(`${base}reports?shared=${problem ?? (pictures.length > 1 ? 'first' : 'picture')}`, 303)
+    }
     const file = form.get('audio')
     if (file instanceof File && file.size > 0 && file.size <= MAX_UPLOAD_BYTES) {
-      const cache = await caches.open(SHARE_CACHE_NAME)
-      await cache.put(
-        SHARE_CACHE_KEY,
-        new Response(file, {
-          headers: {
-            'Content-Type': file.type || 'application/octet-stream',
-            'X-Mushi-Filename': encodeURIComponent(file.name || 'shared-audio'),
-            'X-Mushi-Shared-At': String(Date.now()),
-          },
-        }),
-      )
+      await putShared('audio', file)
       return Response.redirect(`${base}voice?shared=1`, 303)
     }
     const title = String(form.get('title') ?? '')
@@ -155,13 +162,15 @@ self.addEventListener('fetch', (event) => {
 
   // 2. Navigations: network first, precached shell as the offline fallback.
   if (request.mode === 'navigate') {
+    event.waitUntil(dropOldShared())
     event.respondWith(
       (async () => {
         try {
           return await fetch(request)
         } catch (err) {
           const indexUrl = shellIndexUrl()
-          const cached = indexUrl ? await caches.match(indexUrl) : undefined
+          const kept = await caches.match(FRAME_KEY, { cacheName: CODE_CACHE })
+          const cached = kept ?? (indexUrl ? await caches.match(indexUrl) : undefined)
           if (cached) return cached
           throw err
         }
@@ -170,7 +179,30 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // 3. Precached static files: cache first.
+  // 3. The installed app's code. A file's name changes with its content, so a kept one is never old.
+  if (url.pathname.startsWith(`${base}assets/`)) {
+    event.respondWith(caches.match(url.pathname, { cacheName: CODE_CACHE }).then((kept) => kept ?? fetch(request)))
+    return
+  }
+  // The server's address may change, so the kept one is only for when it cannot be asked.
+  if (url.pathname === `${base}${CONFIG_FILE}`) {
+    event.respondWith(
+      (async () => {
+        try {
+          const res = await fetch(request)
+          if (res.ok && (await caches.has(CODE_CACHE))) await (await caches.open(CODE_CACHE)).put(url.pathname, res.clone())
+          return res
+        } catch (err) {
+          const kept = await caches.match(url.pathname, { cacheName: CODE_CACHE })
+          if (kept) return kept
+          throw err
+        }
+      })(),
+    )
+    return
+  }
+
+  // 4. Precached static files: cache first.
   const entry = manifest.find((e) => new URL(e.url, self.registration.scope).pathname === url.pathname)
   if (entry) {
     event.respondWith(
@@ -191,6 +223,7 @@ interface PushPayload {
   tag?: string
   icon?: string
   aiGenerated?: boolean
+  waiting?: number
 }
 
 function parsePushPayload(event: PushEvent): PushPayload {
@@ -236,7 +269,9 @@ self.addEventListener('push', (event) => {
     data: { url: resolveNotificationUrl(payload.url), ai_generated: payload.aiGenerated === true },
     renotify: Boolean(payload.tag),
   }
-  event.waitUntil(self.registration.showNotification(title, options))
+  // The number on the icon, as Home counts it (lib/useIconNumber.ts). A server that does not say leaves it.
+  if (typeof payload.waiting === 'number') setIconNumber(payload.waiting)
+  event.waitUntil(Promise.all([self.registration.showNotification(title, options), dropOldShared()]))
 })
 
 self.addEventListener('notificationclick', (event) => {

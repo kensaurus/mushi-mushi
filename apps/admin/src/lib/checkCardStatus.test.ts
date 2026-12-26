@@ -367,3 +367,41 @@ describe('Providers & AI routes card', () => {
     expect(view({ ...base, phase: 'error' })?.state).toBe('unavailable')
   })
 })
+
+describe('what is wrong, in one line', () => {
+  const wrong = (over: Partial<CheckCardsInput>, path: string) => buildCheckCardViews(input({ recipePhase: 'ready', ...over }), NOW)[path]?.wrong
+
+  it('comes from the numbers the page has already read', () => {
+    expect(wrong({ qa: { totalStories: 14, failingStories: 2, lastRunAt: RECENT } }, '/qa-coverage')).toBe('2 of 14 tests failed too often in the last 24 hours')
+    expect(wrong({ prompts: { topPriority: 'untested_ab', untestedAbCount: 2, promoteReadyCount: 1 } }, '/prompt-lab')).toBe('2 prompt versions not graded yet and 1 version that beats the one in use, to check and approve')
+    expect(wrong({ audit: { errorCount: 0, warnCount: 1, failedGateCount: 0, lastRunAt: RECENT } }, '/fullstack-audit')).toBe('The last run left 1 warning')
+    expect(wrong({ audit: { errorCount: 0, warnCount: 0, failedGateCount: 1, lastRunAt: RECENT } }, '/fullstack-audit')).toBe('1 part of the audit failed')
+    expect(wrong({ inventory: { hasInventory: true, regressed: 1, openFindings: 3 } }, '/inventory')).toBe('1 action stopped working, and the code checks left 3 findings')
+    expect(wrong({ inventory: { hasInventory: true, regressed: 0, openFindings: 1 } }, '/inventory')).toBe('The code checks left 1 finding')
+    expect(wrong({ content: { needsAttentionCount: 1 } }, '/content')).toBe('1 piece of content needs a look')
+    expect(wrong({ content: { failedRegenCount: 2 } }, '/content')).toBe('2 rewrites failed')
+    expect(wrong({ lessons: { criticalLessons: 1, readyToPromote: 2 } }, '/lessons')).toBe('1 critical rule to read and 2 recurring bugs ready to become rules')
+    expect(wrong({ judge: { totalEvaluations: 9, disagreementCount: 1 } }, '/judge')).toBe('The grader disagrees with the first reading of 1 bug')
+    expect(wrong({ health: { topPriority: 'llm_errors', lastLlmCallAt: RECENT } }, '/health')).toBe('AI calls failed in the last 24 hours')
+  })
+
+  it('names the worst part of the app blueprint and counts the others; the Design system gives only its reason', () => {
+    const design = el({ state: 'drift', findingsCount: 41, label: 'Design system', reason: '41 hard-coded styles to swap.' })
+    const env = el({ state: 'drift', findingsCount: 2, label: 'Env', reason: '2 names are missing.' })
+    const both = { recipeElements: [env, el({ label: 'Deploy', reason: 'Fine.' }), design], design }
+    expect(wrong(both, '/recipe')).toBe('Design system: 41 hard-coded styles to swap, and 1 more part')
+    expect(wrong(both, '/design')).toBe('41 hard-coded styles to swap')
+  })
+
+  it('takes the worst finding of the first-time user test', () => {
+    const run = { status: 'done' as const, finished_at: RECENT, started_at: RECENT, stalled_at: null }
+    const test = (findings: unknown[], stalled_at: unknown = null) => ({ firstUserTest: { phase: 'ready' as const, runs: [{ ...run, findings, stalled_at }] } })
+    expect(wrong(test([{ severity: 'low', summary: 'Small text.' }, { severity: 'high', summary: 'The sign-up button is below the fold.' }]), '/first-user-test')).toBe('The sign-up button is below the fold')
+    expect(wrong(test([], { step: 3 }), '/first-user-test')).toBe('The test person got stuck')
+  })
+
+  it('says nothing for a check that is not failed or found', () => {
+    expect(wrong({ qa: { totalStories: 14, failingStories: 0, lastRunAt: RECENT, topPriority: 'healthy' } }, '/qa-coverage')).toBeUndefined()
+    expect(wrong({ qa: null }, '/qa-coverage')).toBeUndefined()
+  })
+})

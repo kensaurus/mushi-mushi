@@ -20,16 +20,21 @@
  * the retention sweep never deletes the first real report (firstRealReportId).
  */
 
-/**
- * Report sources that never count as a real report: the console test, the
- * demo seed, and the labelled sample bug every new project starts with
- * (sample-report.ts). retention-sweep's firstRealReportId skips them too.
- */
-export const NON_REAL_REPORT_SOURCES: ReadonlySet<string> = new Set([
+import { UPKEEP_REPORT_SOURCE } from './upkeep-link.ts'
+
+/** The console test, the demo seed, and the labelled sample bug every new project starts with (sample-report.ts). */
+export const TEST_REPORT_SOURCES: ReadonlySet<string> = new Set([
   'admin_test_report',
   'mushi-marketing-seed',
   'mushi_sample',
 ]);
+
+/**
+ * Report sources that never count as a real report: the test reports, and the
+ * row behind an upkeep pull request (nobody reported a bug there).
+ * retention-sweep's firstRealReportId skips them too.
+ */
+export const NON_REAL_REPORT_SOURCES: ReadonlySet<string> = new Set([...TEST_REPORT_SOURCES, UPKEEP_REPORT_SOURCE]);
 
 /**
  * Report sources that are never a project's activation "first report": the

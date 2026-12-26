@@ -34,10 +34,10 @@ evaluation mode, which is licensed for development and testing only.
 
 ## Registering an identity provider
 
-1. Select **Provider type** — SAML 2.0 or OIDC.
+1. Press **Add a provider** and select **Provider type** — SAML 2.0 or OIDC.
 2. Enter a **Provider name** — a human-readable label (e.g. "Acme Okta").
-3. For **SAML**: enter the **Metadata URL** (the IdP's XML metadata endpoint) and
-   optionally the **Entity ID** if your IdP requires it.
+3. For **SAML**: enter the **Metadata URL** (the IdP's XML metadata endpoint). Its
+   **Entity ID** is read from the metadata. If your IdP asks for our ACS URL first, the form shows it.
 4. For **OIDC**: enter the **Issuer URL** and **Client ID** (the client secret is never stored).
 5. Enter the **Email domains** that belong to this provider
    (e.g. `acme.com, acme.io`).
@@ -48,11 +48,11 @@ evaluation mode, which is licensed for development and testing only.
 For SAML, Mushi Mushi saves the row as `pending`, calls the Supabase Auth Admin API, and
 on success shows:
 - **ACS URL (Reply URL)**: paste this into your IdP's service-provider configuration
-- **Audience / Entity ID**: paste this into your IdP as the service-provider entity ID
+- **Audience / Entity ID**, ending in `/auth/v1/sso/saml/metadata`: paste this into your IdP as the service-provider entity ID
 
 <Callout type="warning">
-Copy the ACS URL and Entity ID before navigating away. You'll need them in your IdP's
-dashboard to complete the configuration.
+You need both values in your IdP's dashboard to complete the configuration. They stay on
+the provider's row: open it to copy them again.
 </Callout>
 
 ---
@@ -84,16 +84,16 @@ routes sign-in to your provider.
 
 ---
 
-## Providers table
+## Identity providers
 
-The table shows all registered providers with:
+Each provider is a row; open it for its details:
 
 | Column | Description |
 |--------|-------------|
 | **Provider** | Label you set at registration |
 | **Type** | SAML or OIDC |
 | **Domains** | The email domains you entered (only verified ones route sign-in) |
-| **Status** | `registered`, `pending`, `failed`, `manual_required` or `disabled` |
+| **Status** | Registered, Pending, Failed, Waits for Supabase support or Disconnected |
 | **Provider ID** | The Supabase Auth provider ID, for support reference |
 
 If registration failed, an inline error appears below the provider name.

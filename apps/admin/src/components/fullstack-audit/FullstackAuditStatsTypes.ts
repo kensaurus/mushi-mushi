@@ -23,13 +23,3 @@ export interface FullstackAuditStats {
   /** Plain-English reason when topPriority is `unknown`. */
   readError?: string | null
 }
-
-export const EMPTY_FULLSTACK_AUDIT_STATS: FullstackAuditStats = {
-  hasAnyProject: false,
-  projectId: null,
-  projectName: null,
-  errorCount: 0,
-  warnCount: 0,
-  failedGateCount: 0,
-  topPriority: 'no_project',
-}

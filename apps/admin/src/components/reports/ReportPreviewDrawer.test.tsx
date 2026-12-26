@@ -4,10 +4,8 @@
 
 /**
  * FILE: apps/admin/src/components/reports/ReportPreviewDrawer.test.tsx
- * PURPOSE: Opening a report in the preview drawer stamps `admin_seen_at`
- *          server-side; the drawer tells the list (onSeen) so the row's
- *          reply dot clears without a refetch — and only when the load
- *          succeeded, because a failed read stamped nothing.
+ * PURPOSE: The preview drawer shows a whole report and asks for it with `seen=0`: it never shows the
+ *          reporter's answer, so the team's "New reply" stays until somebody opens the bug itself.
  */
 
 import { act, createElement } from 'react'
@@ -38,13 +36,13 @@ afterEach(() => {
   container.remove()
 })
 
-async function renderDrawer(onSeen: (id: string) => void) {
+async function renderDrawer() {
   await act(async () => {
     root.render(
       createElement(
         MemoryRouter,
         null,
-        createElement(ReportPreviewDrawer, { previewId: REPORT_ID, activeProjectId: 'p1', onClose: () => {}, onSeen, onDismiss: () => {}, onDispatchFix: () => {}, onOpen: () => {} }),
+        createElement(ReportPreviewDrawer, { previewId: REPORT_ID, activeProjectId: 'p1', onClose: () => {}, onDismiss: () => {}, onDispatchFix: () => {}, onOpen: () => {} }),
       ),
     )
   })
@@ -54,8 +52,8 @@ async function renderDrawer(onSeen: (id: string) => void) {
   })
 }
 
-describe('ReportPreviewDrawer onSeen', () => {
-  it('reports the id once the preview loaded', async () => {
+describe('ReportPreviewDrawer', () => {
+  it('shows the bug, and its read does not count as seen', async () => {
     // The server's real shape: the report is flat in `data` (reports.ts
     // detail route). The old mock nested it under `report`, which hid that
     // the drawer always opened blank.
@@ -74,14 +72,11 @@ describe('ReportPreviewDrawer onSeen', () => {
         created_at: '2026-10-02T10:00:00Z',
       },
     })
-    const onSeen = vi.fn()
-    await renderDrawer(onSeen)
+    await renderDrawer()
     expect(document.body.textContent).toContain('Checkout button does nothing')
     // Where it stands: a new report is on the first of five steps.
     expect(document.body.querySelector('[role="img"][aria-label^="Status"]')?.getAttribute('aria-label')).toBe('Status: Received, step 1 of 5')
-    expect(apiFetch).toHaveBeenCalledWith(`/v1/admin/reports/${REPORT_ID}`, expect.objectContaining({ cache: 'no-store' }))
-    expect(onSeen).toHaveBeenCalledTimes(1)
-    expect(onSeen).toHaveBeenCalledWith(REPORT_ID)
+    expect(apiFetch).toHaveBeenCalledWith(`/v1/admin/reports/${REPORT_ID}?seen=0`, expect.objectContaining({ cache: 'no-store' }))
   })
 
   it('shows the evidence in words, never the model\'s own confidence (ADR 0133)', async () => {
@@ -93,7 +88,7 @@ describe('ReportPreviewDrawer onSeen', () => {
         source: 'widget', console_logs: [{ level: 'error', message: 'TypeError' }],
       },
     })
-    await renderDrawer(vi.fn())
+    await renderDrawer()
     const ladder = document.body.querySelector('[data-testid="preview-evidence"]')!
     expect(ladder.getAttribute('data-level')).toBe('E2')
     expect(ladder.textContent).toContain('Two kinds of evidence agree')
@@ -101,11 +96,9 @@ describe('ReportPreviewDrawer onSeen', () => {
     expect(document.body.innerHTML).not.toContain('aria-valuenow="97"')
   })
 
-  it('does not report a failed load as seen', async () => {
+  it('says why a bug could not be loaded', async () => {
     apiFetch.mockResolvedValue({ ok: false, error: { message: 'Report not found' } })
-    const onSeen = vi.fn()
-    await renderDrawer(onSeen)
-    expect(onSeen).not.toHaveBeenCalled()
+    await renderDrawer()
     expect(document.body.textContent).toContain('Report not found')
   })
 })

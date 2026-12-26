@@ -7,7 +7,7 @@
 import { useMediaQuery } from './useMediaQuery'
 
 /** The same words as `@custom-variant phone` in styles/base-and-density.css: the frame, not what stands in it. */
-const PHONE_QUERY = '(max-width: 639.98px), (max-height: 480px) and (max-width: 1023.98px)'
+export const PHONE_QUERY = '(max-width: 639.98px), (max-height: 480px) and (max-width: 1023.98px)'
 
 export function usePhone(): boolean {
   return useMediaQuery(PHONE_QUERY)

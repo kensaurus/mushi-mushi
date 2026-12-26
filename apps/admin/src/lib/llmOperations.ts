@@ -139,6 +139,28 @@ const BY_FUNCTION: Record<string, OperationInfo> = {
   'mistake-summarizer': EXACT['lesson-summarise'],
 }
 
+/** Steps with a name of their own but no page of their own. */
+const NAMES: Record<string, string> = {
+  'sdk-assistant': 'Ask tab in your app',
+  'ask-mushi': 'Ask in the console',
+  'ask-mushi-stream': 'Ask in the console',
+  'codebase-chat': 'Questions about the code',
+  'codebase-chat-stream': 'Questions about the code',
+  'story-mapper': 'User stories from the live app',
+  'test-gen-from-story': 'Test from a user story',
+  'voice-intake': 'Voice reports',
+  'agent-pr-review': 'Review of a fix',
+  'ci-job-explain': 'Why a CI job failed',
+  embedding: 'Search index',
+  embeddings: 'Search index',
+}
+
+/** A step this list has no name for yet: its own name as words ("fix-dry-run" reads "Fix dry run"). */
+function readable(key: string): string {
+  const words = key.replace(/[-_:]+/g, ' ').trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 function fallback(key: string): OperationInfo {
   const base = key.split(':')[0] ?? key
   const fromFn = BY_FUNCTION[base]
@@ -151,9 +173,9 @@ function fallback(key: string): OperationInfo {
     }
   }
   return {
-    label: key,
+    label: NAMES[base] ?? readable(key),
     category: 'other',
-    description: 'LLM or pipeline step. Open Health to see recent calls for this name.',
+    description: 'An AI step. Health lists its recent calls.',
     to: `/health?fn=${encodeURIComponent(base)}`,
     healthFn: base,
   }

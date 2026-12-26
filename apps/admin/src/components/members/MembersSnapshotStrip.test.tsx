@@ -39,23 +39,32 @@ function render(stats: Partial<MembersStats> | null, loading = false) {
 
 const team = (stats: Partial<MembersStats>): MembersStats => ({ ...EMPTY_MEMBERS_STATS, canManage: true, ...stats })
 const line = (stats: Partial<MembersStats>, teamsEnabled = true) => {
-  const { tone, text, billing } = teamLine(team(stats), teamsEnabled)
-  return [tone, text, billing]
+  const { tone, text, plans } = teamLine(team(stats), teamsEnabled)
+  return [tone, text, plans]
 }
 
 describe('MembersSnapshotStrip', () => {
-  it('says the seats once, in words, and not the member count the list shows', () => {
+  it('leaves the seats to the marks over the list, which draw them (2026-12-25)', () => {
     render({ memberCount: 3, seatLimit: 5, seatsUsed: 3 })
-    expect(container.textContent).toBe('Everyone you invited has joined. 3 of 5 seats used.')
+    expect(container.textContent).toBe('Everyone you invited has joined.')
+  })
+
+  it('makes the way to the plans the filled button only when no seat is left', () => {
+    const cls = () => container.querySelector('a')?.className ?? ''
+    render({ memberCount: 5, seatLimit: 5, seatsUsed: 5, atSeatCap: true })
+    const filled = cls()
+    render({ memberCount: 4, seatLimit: 5, seatsUsed: 4 })
+    expect(filled).toContain('bg-brand')
+    expect(cls()).not.toContain('bg-brand')
   })
 
   it('puts what stops the team first, with the way to billing', () => {
-    expect(line({ planDisplayName: 'Free' }, false)).toEqual(['warn', 'Inviting people needs Studio or Enterprise. This team is on Free.', 'View plans'])
-    expect(line({ memberCount: 5, seatLimit: 5, seatsUsed: 5, atSeatCap: true, pendingInvites: 1 })).toEqual(['danger', 'All 5 seats are used. Upgrade or remove someone before you invite more.', 'Upgrade'])
+    expect(line({ planDisplayName: 'Free' }, false)).toEqual(['warn', 'Inviting people needs Studio or Enterprise. This team is on Free.', 'open'])
+    expect(line({ memberCount: 5, seatLimit: 5, seatsUsed: 5, atSeatCap: true, pendingInvites: 1 })).toEqual(['danger', 'All 5 seats are used. Upgrade or remove someone before you invite more.', 'first'])
   })
 
   it('warns at the last seat and for an invite about to expire', () => {
-    expect(line({ memberCount: 4, seatLimit: 5, seatsUsed: 4 })).toEqual(['warn', 'Everyone you invited has joined. 4 of 5 seats used, 1 left.', 'View plans'])
+    expect(line({ memberCount: 4, seatLimit: 5, seatsUsed: 4 })).toEqual(['warn', 'Everyone you invited has joined. One seat left.', 'open'])
     expect(line({ memberCount: 3, pendingInvites: 2, expiringSoonInvites: 1 })).toEqual(['warn', '2 invites not accepted yet, 1 about to expire.', undefined])
   })
 

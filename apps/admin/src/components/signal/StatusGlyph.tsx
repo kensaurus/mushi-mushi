@@ -5,6 +5,11 @@
  *          ▲ critical / failed, ◆ serious / slow / waiting, ● ok / passed, ■ running / info,
  *          ○ off / not set up. Decorative by default (the text next to it names the state);
  *          pass `label` when the glyph stands alone.
+ *
+ *          The shapes also differ in weight: solid is what needs a person, and the alarm is the
+ *          largest and has its "!". What went well is a small dot; a note and "off" are outlines. All
+ *          were solid and one size, and an alarm did not stand out from a note (2026-12-25). The box
+ *          stays 12 px for every tone, so the words beside the marks stay in one line.
  */
 
 export type SignalTone = 'danger' | 'warn' | 'ok' | 'info' | 'off'
@@ -37,12 +42,14 @@ export const TONE_CHAR: Record<SignalTone, string> = {
 }
 
 const PATHS: Record<SignalTone, string> = {
-  danger: 'M6 1 11.5 11H.5z',
+  // A little over the edge of the box; the "!" is cut out (evenodd).
+  danger: 'M6-1.3 13.2 11.7H-1.2zM5.1 3.4 5.4 7.7h1.2l.3-4.3zM5.2 8.7v1.6h1.6V8.7z',
   warn: 'M6 .5 11.5 6 6 11.5.5 6z',
-  ok: 'M6 1a5 5 0 1 1 0 10A5 5 0 0 1 6 1z',
-  info: 'M1.5 1.5h9v9h-9z',
-  off: 'M6 1.75a4.25 4.25 0 1 1 0 8.5 4.25 4.25 0 0 1 0-8.5z',
+  ok: 'M6 2.4a3.6 3.6 0 1 1 0 7.2 3.6 3.6 0 0 1 0-7.2z',
+  info: 'M2.6 2.6h6.8v6.8H2.6z',
+  off: 'M6 2.4a3.6 3.6 0 1 1 0 7.2 3.6 3.6 0 0 1 0-7.2z',
 }
+const OUTLINE: ReadonlySet<SignalTone> = new Set(['info', 'off'])
 
 export function StatusGlyph({
   tone,
@@ -61,10 +68,11 @@ export function StatusGlyph({
   const svg = (
     <svg
       viewBox="0 0 12 12"
-      className={`relative h-3 w-3 shrink-0 ${TONE_MARK[tone]} ${pulse ? '' : className}`}
-      fill={tone === 'off' ? 'none' : 'currentColor'}
-      stroke={tone === 'off' ? 'currentColor' : undefined}
-      strokeWidth={tone === 'off' ? 1.5 : undefined}
+      className={`relative h-3 w-3 shrink-0 overflow-visible ${TONE_MARK[tone]} ${pulse ? '' : className}`}
+      fill={OUTLINE.has(tone) ? 'none' : 'currentColor'}
+      fillRule="evenodd"
+      stroke={OUTLINE.has(tone) ? 'currentColor' : undefined}
+      strokeWidth={OUTLINE.has(tone) ? 1.5 : undefined}
       data-tone={tone}
       {...(pulse ? { 'aria-hidden': true as const } : a11y)}
     >

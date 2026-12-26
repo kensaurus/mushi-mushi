@@ -82,6 +82,8 @@ export function registerSkillRunRoutes(app: Hono<{ Variables: Variables }>): voi
       .from('skill_runs')
       .select(COLUMNS)
       .in('project_id', projectIds)
+      // Upkeep runs (ADR 0161) have routes and a page of their own.
+      .eq('kind', 'scope')
       .order('created_at', { ascending: false })
       .limit(100);
     if (error) return dbError(c, error);
@@ -122,7 +124,7 @@ export function registerSkillRunRoutes(app: Hono<{ Variables: Variables }>): voi
       }
       laneId = found.lane.id;
     }
-    const { count } = await db.from('skill_runs').select('id', { count: 'exact', head: true }).eq('project_id', a.projectId).eq('status', 'active');
+    const { count } = await db.from('skill_runs').select('id', { count: 'exact', head: true }).eq('project_id', a.projectId).eq('kind', 'scope').eq('status', 'active');
     if ((count ?? 0) >= SKILL_RUN_MAX_ACTIVE_PER_APP) {
       return c.json({ ok: false, error: { code: 'TOO_MANY_RUNS', message: `This app already has ${SKILL_RUN_MAX_ACTIVE_PER_APP} skill runs going. Stop one or wait for one to finish.` } }, 409);
     }
@@ -148,6 +150,7 @@ export function registerSkillRunRoutes(app: Hono<{ Variables: Variables }>): voi
       .update({ status: 'stopped', stop_reason: 'Stopped from the console.', updated_at: new Date().toISOString(), claimed_until: null })
       .eq('id', runId)
       .eq('project_id', a.projectId)
+      .eq('kind', 'scope')
       .eq('status', 'active')
       .select('id');
     if (error) return dbError(c, error);

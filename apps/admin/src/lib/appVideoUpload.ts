@@ -6,6 +6,7 @@
 
 import { actionErrorText } from './actionErrorText'
 import type { AppVideo, VideoFormat } from './appVideos'
+import { uploadStopped } from './connection'
 import { sha256Hex } from './releaseShipView'
 import { apiFetchMutate } from './supabase'
 
@@ -83,7 +84,7 @@ export async function uploadAppVideo(
   if (!upload) return { video, already: true }
 
   const put = await fetch(upload.url, { method: upload.method, headers: upload.headers, body: bytes }).catch(() => null)
-  if (!put?.ok) throw new Error('The upload stopped before it finished. Try again.')
+  if (!put?.ok) throw new Error(uploadStopped())
   const done = await apiFetchMutate<{ video: AppVideo }>(`${path}/${video.id}/finalize`, { method: 'POST' })
   if (!done.ok || !done.data) throw new Error(actionErrorText(done.error, 'The video did not check out. Try again.'))
   return { video: done.data.video, already: false }

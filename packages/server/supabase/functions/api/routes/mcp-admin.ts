@@ -854,10 +854,10 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
         c.json({ ok: false, error: { code: 'NO_PROJECT', message: 'Select a project first.' } }, 400),
     })
     if ('response' in resolved) return resolved.response
-    // It writes (a probe key, then its removal): not for a viewer (review r5).
-    const viewer = denyViewerWrite(c, resolved.project.organization_role, 'test the MCP connection')
-    if (viewer) return viewer
     const projectId = resolved.project.id as string
+    // It writes (a probe key, then its removal): only for who may change the app (review r5).
+    const reads = denyViewerWrite(c, (await viewerOnly(db, userId, [projectId])) ? 'viewer' : null, 'test the MCP connection')
+    if (reads) return reads
 
     const rawKey = `mushi_${crypto.randomUUID().replace(/-/g, '')}`
     const prefix = rawKey.slice(0, 12)

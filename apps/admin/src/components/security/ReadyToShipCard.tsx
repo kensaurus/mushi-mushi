@@ -22,11 +22,13 @@
 
 import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { StateMarks } from '../signal/StateMarks'
 import { StatusGlyph } from '../signal/StatusGlyph'
 import { StatusSummary } from '../ui/StatusSummary'
 import { StatusWord } from '../ui/StatusWord'
 import { shipRowWord, type ShipRow, type ShipRowId, type ShipVerdict } from '../../lib/readyToShip'
 import { securityViewHref, shipRowTarget } from '../../lib/securityViews'
+import { STATUS_WORD_MARK, STATUS_WORD_TEXT } from '../../lib/statusWords'
 import { CommandText } from './CommandText'
 
 const CALLOUT_TONE: Record<ShipVerdict['tone'], 'info' | 'warn' | 'danger' | 'neutral'> = { ok: 'neutral', danger: 'danger', warn: 'warn', info: 'info' }
@@ -91,8 +93,15 @@ const GLYPH = { ok: 'ok', danger: 'danger', warn: 'warn', info: 'info' } as cons
 /** The answer in a word, for the row that opens the whole of it. */
 export const SHIP_WORD: Record<ShipVerdict['state'], string> = { blocked: 'Not ready', needs_you: 'Not ready yet', not_proven: 'Not proven', ready: 'Ready' }
 
+/** Every check of the answer as one mark, in the order of the card's rows. A check that did not run is an empty ring. */
+export function ShipMarks({ verdict }: { verdict: ShipVerdict }) {
+  const marks = verdict.rows.map((r) => ({ id: r.id, label: r.label, status: STATUS_WORD_MARK[shipRowWord(r)], word: STATUS_WORD_TEXT[shipRowWord(r)] }))
+  // The words stand beside the list, in the card.
+  return <StateMarks marks={marks} label="Checks before you ship" counts={false} />
+}
+
 /** The answer drawn: the sign beside "Ready to ship?". */
-export function ShipGlyph({ verdict }: { verdict: ShipVerdict }) {
+function ShipGlyph({ verdict }: { verdict: ShipVerdict }) {
   return <StatusGlyph tone={GLYPH[verdict.tone]} />
 }
 

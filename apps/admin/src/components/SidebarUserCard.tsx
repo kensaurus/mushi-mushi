@@ -32,6 +32,7 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { PlanBadge } from './PlanBadge'
 import { CHIP_TONE } from '../lib/chipTone'
 import { useAuth } from '../lib/auth'
+import { useWaitingReports } from '../lib/waitingReports'
 import {
   detectProvider,
   initialsFor,
@@ -42,10 +43,10 @@ import {
   useAccounts,
   addAccount,
   switchToAccount,
-  removeAccount,
   clearAllAccounts,
   type StoredAccount,
 } from '../lib/accountSessions'
+import { takeAccountOffDevice } from '../lib/pwa'
 import { Sign } from './signal/Sign'
 
 const PROVIDER_LABELS: Record<AuthProvider, string> = {
@@ -265,6 +266,8 @@ export function SignOutAllDialog({
   onClose: () => void
 }) {
   const [signingOut, setSigningOut] = useState(false)
+  const { user } = useAuth()
+  const waiting = useWaitingReports(user?.id ?? null).length
   const confirm = async () => {
     setSigningOut(true)
     try {
@@ -277,8 +280,8 @@ export function SignOutAllDialog({
   }
   return (
     <ConfirmDialog confirmKind="destructive"
-      title="Sign out of mushi mushi?"
-      body="This signs out of every account on this device and returns you to the sign-in screen. Any unsaved drafts on this tab will be discarded."
+      title="Sign out of Mushi Mushi?"
+      body={`This signs out of every account on this device and returns you to the sign-in screen. Any unsaved drafts on this tab will be discarded.${waiting > 0 ? ` ${waiting === 1 ? '1 report has' : `${waiting} reports have`} not been sent yet and will be removed.` : ''}`}
       confirmLabel="Sign out of all"
       cancelLabel="Stay signed in"
       tone="danger"
@@ -297,6 +300,7 @@ export function SidebarUserCard({ user, signOut, menuTop }: SidebarUserCardProps
   const [busyUserId, setBusyUserId] = useState<string | null>(null)
   const [addingBusy, setAddingBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [note, setNote] = useState<string | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
 
   const provider = detectProvider(user)
@@ -340,9 +344,13 @@ export function SidebarUserCard({ user, signOut, menuTop }: SidebarUserCardProps
     }
   }
 
-  const handleRemove = (userId: string) => {
+  const handleRemove = async (userId: string) => {
     setError(null)
-    removeAccount(userId)
+    setBusyUserId(userId)
+    const result = await takeAccountOffDevice(userId)
+    setBusyUserId(null)
+    setNote(result.note ?? null)
+    if (result.error) setError(result.error)
   }
 
   const busy = busyUserId !== null || addingBusy
@@ -354,7 +362,7 @@ export function SidebarUserCard({ user, signOut, menuTop }: SidebarUserCardProps
           <div
             role="menu"
             aria-label={menuTop ? 'Account and display' : 'Switch account'}
-            className={`absolute bottom-full left-0 z-50 mb-1.5 rounded-md border border-edge-subtle bg-surface-raised p-1 shadow-raised ${menuTop ? 'w-80' : 'right-0'}`}
+            className={`absolute bottom-full left-0 z-50 mb-1.5 rounded-md border border-edge-subtle bg-surface-raised p-1 shadow-raised ${menuTop ? 'w-88' : 'right-0'}`}
           >
             {menuTop ? (
               <>
@@ -370,7 +378,7 @@ export function SidebarUserCard({ user, signOut, menuTop }: SidebarUserCardProps
                   isActive={a.userId === activeUserId}
                   busy={busy}
                   onSwitch={() => void handleSwitch(a.userId)}
-                  onRemove={() => handleRemove(a.userId)}
+                  onRemove={() => void handleRemove(a.userId)}
                 />
               ))}
             </div>
@@ -408,6 +416,11 @@ export function SidebarUserCard({ user, signOut, menuTop }: SidebarUserCardProps
               <span className="inline-flex h-6 w-6 items-center justify-center"><SignOutGlyph /></span>
               Sign out of all accounts
             </button>
+            {note && (
+              <div className="px-2 py-1 text-2xs text-fg-secondary" role="status">
+                {note}
+              </div>
+            )}
             {error && (
               <div className="px-2 py-1 text-2xs text-danger-foreground" role="alert">
                 {error}
@@ -442,16 +455,14 @@ export function SidebarUserCard({ user, signOut, menuTop }: SidebarUserCardProps
               >
                 {user?.email ?? 'No email'}
               </span>
-              {/* {' '}: two block spans still run together for axe ("…@gmail.comemail"), and the
-                  name "…@gmail.com, email — …" does not hold that (live check of 0.1.835). */}{' '}
-              <span className="mt-0.5 block"><ProviderChip provider={provider} /></span>
             </span>
             <ChevronGlyph
               className={`shrink-0 text-fg-faint motion-safe:transition-transform ${open ? '' : 'rotate-180'}`}
             />
           </button>
+          {/* The plan's one place in the frame. */}
+          <span className="shrink-0 [&>*]:border-0! [&>*]:bg-transparent! [&>*]:px-1!"><PlanBadge density="header" /></span>
         </div>
-        <PlanBadge density="sidebar" />
       </div>
       {confirmOpen && <SignOutAllDialog signOut={signOut} onClose={() => setConfirmOpen(false)} />}
     </>

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
-import { Badge, InfoHint, Input, SegmentedControl } from '../ui'
-import { Card } from '../../components/ui'
+import { Badge, InfoHint, Input, Section, SegmentedControl } from '../ui'
+import { PanelGroup } from '../ui/page-layout'
 import { McpToolCard, scopeBadgeTone, toolLeadClause } from './McpToolCard'
 import { SignalChip } from '../report-detail/ReportSurface'
 import {
@@ -61,15 +61,15 @@ function CatalogRow({ head, description, extra }: { head: ReactNode; description
     <details className="group border-b border-edge-subtle last:border-b-0">
       <summary className="flex min-w-0 cursor-pointer list-none items-center gap-x-2 gap-y-0.5 py-1 pr-1 max-sm:flex-wrap hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 [&::-webkit-details-marker]:hidden">
         {head}
-        <span className="line-clamp-1 min-w-0 flex-1 text-xs text-fg-muted max-sm:order-last max-sm:basis-full" title={description}>
+        <span className="line-clamp-1 min-w-0 flex-1 text-xs text-fg-secondary max-sm:order-last max-sm:basis-full" title={description}>
           {toolLeadClause(description)}
         </span>
         {extra}
-        <span className="shrink-0 text-2xs text-fg-faint group-open:rotate-90 motion-safe:transition-transform" aria-hidden="true">
+        <span className="shrink-0 text-xs text-fg-secondary group-open:rotate-90 motion-safe:transition-transform" aria-hidden="true">
           ›
         </span>
       </summary>
-      <p className="pb-2 pl-2.5 text-xs leading-snug text-fg-muted [overflow-wrap:anywhere]">{description}</p>
+      <p className="pb-2 pl-2.5 text-xs leading-snug text-fg-secondary [overflow-wrap:anywhere]">{description}</p>
     </details>
   )
 }
@@ -97,6 +97,7 @@ export function McpCatalogPanel({
   const writeTools = matches.filter((t) => t.scope === 'mcp:write')
 
   return (
+    <PanelGroup><Section title="What can your editor do here?">
     <div className="space-y-4" data-dav-anchor="mcp:verify">
       <SegmentedControl appearance="tabs"
         value={catalogTab}
@@ -118,10 +119,10 @@ export function McpCatalogPanel({
             />
           </div>
           {searching && matches.length === 0 && (
-            <p className="text-sm text-fg-muted">No tool matches “{query.trim()}”.</p>
+            <p className="text-sm text-fg-secondary">No tool matches “{query.trim()}”.</p>
           )}
           {!searching && countLine && (
-            <Card data-testid="mcp-catalog-default-tools">
+            <div data-testid="mcp-catalog-default-tools">
               <p className="mb-2 flex items-center gap-1 text-xs font-semibold text-fg">
                 Tools: {countLine}
                 <InfoHint content="These are on when your editor connects. Ask it to find or turn on the others when you need them." />
@@ -133,10 +134,10 @@ export function McpCatalogPanel({
                   </Badge>
                 ))}
               </div>
-            </Card>
+            </div>
           )}
           {!searching && (
-          <Card className="space-y-2">
+          <div className="space-y-2">
             <p className="text-xs font-semibold text-fg">By use-case</p>
             {MCP_USE_CASE_GROUPS.map((group) => {
               const groupTools = ALL_CATALOG_TOOLS.filter((t) => group.tools.includes(t.name))
@@ -152,7 +153,7 @@ export function McpCatalogPanel({
                     {groupTools.map((t) => (
                       <span
                         key={t.name}
-                        className={`text-2xs rounded-sm ${CHIP_TONE.neutral} px-1.5 py-px`}
+                        className={`text-xs rounded-sm ${CHIP_TONE.neutral} px-1.5 py-px`}
                         title={t.useCase}
                       >
                         {t.name}
@@ -162,7 +163,7 @@ export function McpCatalogPanel({
                 </div>
               )
             })}
-          </Card>
+          </div>
           )}
 
           {matches.length > 0 && (
@@ -181,7 +182,7 @@ export function McpCatalogPanel({
               <section key={toolset} aria-label={`${toolset} tools`} data-testid={`mcp-toolset-${toolset}`}>
                 <h4 className="mb-0.5 flex items-baseline gap-1.5 border-b border-edge-subtle pb-0.5 text-xs font-semibold text-fg">
                   <code>{toolset}</code>
-                  <span className="text-2xs font-normal tabular-nums text-fg-faint">{tools.length}</span>
+                  <span className="text-xs font-normal tabular-nums text-fg-secondary">{tools.length}</span>
                 </h4>
                 <div>
                   {tools.map((tool) => (
@@ -217,7 +218,7 @@ export function McpCatalogPanel({
               head={
                 <>
                   <span className="shrink-0 text-xs font-semibold text-fg">{p.title}</span>
-                  <code className="shrink-0 font-mono text-2xs text-fg-muted">/{p.name}</code>
+                  <code className="shrink-0 font-mono text-xs text-fg-secondary">/{p.name}</code>
                 </>
               }
               description={p.description}
@@ -226,5 +227,6 @@ export function McpCatalogPanel({
         </div>
       )}
     </div>
+    </Section></PanelGroup>
   )
 }

@@ -1,7 +1,8 @@
 /**
  * FILE: apps/admin/src/components/voice/VoiceSessionsList.tsx
  * PURPOSE: Recent voice intakes for the active project (plan C7 "activity
- *          card: last 20 intakes, status, PR link") — status chip, verbatim
+ *          card: last 20 intakes, status, PR link"): the state with its steps as marks
+ *          on a line (lib/voiceSteps.ts), those that wait for a yes first, verbatim
  *          transcript excerpt, report / fix / PR links, and inline Confirm / Cancel
  *          for sessions still waiting on the gate.
  */
@@ -9,7 +10,11 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Btn, RelativeTime, Section } from '../ui'
+import { LINK_ACCENT } from '../../lib/chipTone'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { fixesForReportPath } from '../../lib/fixDeepLink'
+import { voiceSteps } from '../../lib/voiceSteps'
+import { StepLine } from '../signal/StepLine'
 import { BrandIcon } from '../ui/BrandIcon'
 import { IconExternalLink, IconGlobe, IconMic, IconMobile, IconTerminal } from '../icons'
 import {
@@ -21,7 +26,7 @@ import {
   type VoiceSession,
 } from '../../lib/voiceIntake'
 
-const LINK = 'inline-flex min-h-6 items-center gap-1 text-sm text-brand underline underline-offset-2 hover:text-fg'
+const LINK = `inline-flex min-h-6 items-center gap-1 text-sm ${LINK_ACCENT}`
 
 interface VoiceSessionsListProps {
   sessions: VoiceSession[]
@@ -60,6 +65,10 @@ function excerpt(text: string | null | undefined, max = 160): string {
 }
 
 export function VoiceSessionsList({ sessions, onConfirm, onCancel, pendingId, intakeEnabled }: VoiceSessionsListProps) {
+  // Only someone who may change the app starts or discards a request (intake-voice.ts).
+  const { canEditProject } = useEntitlements()
+  const waits = (s: VoiceSession) => effectiveVoiceStatus(s) === 'awaiting_confirm'
+  const inOrder = [...sessions].sort((a, b) => Number(waits(b)) - Number(waits(a)))
   return (
     <Section title="Recent voice requests" icon={<IconMic className="h-4 w-4" />}>
       {sessions.length === 0 ? (
@@ -67,24 +76,27 @@ export function VoiceSessionsList({ sessions, onConfirm, onCancel, pendingId, in
         <div className="space-y-1" data-testid="voice-sessions-empty">
           <p className="text-sm text-fg-secondary">No voice requests yet.</p>
           <p className="text-xs text-fg-secondary">
-            {intakeEnabled
+            {!canEditProject
+              ? 'What your team says to the app shows up here.'
+              : intakeEnabled
               ? "Tap to talk above, share a voice memo into the app, or send a voice note to the project's Telegram bot. The first transcript shows up here with a Confirm button."
               : 'Tap to talk, share a voice memo into the app, or send a voice note to the Telegram bot.'}
           </p>
         </div>
       ) : (
         <ul className="divide-y divide-edge-subtle" data-testid="voice-sessions">
-          {sessions.map((s) => {
+          {inOrder.map((s) => {
             const status = effectiveVoiceStatus(s)
-            const awaiting = canConfirmVoiceSession(s)
+            const awaiting = canEditProject && canConfirmVoiceSession(s)
             const busy = pendingId === s.id
             return (
-              // The state, what was asked, and what to do next each keep a column of their own; on a phone they stack.
-              <li key={s.id} className="flex flex-wrap items-start gap-x-4 gap-y-1 py-2.5 text-sm first:pt-0 last:pb-0 sm:flex-nowrap">
-                <span className="w-40 shrink-0">
+              // The state, what was asked, and what to do next each keep a column of their own; below that they stack.
+              <li key={s.id} className="flex flex-wrap items-start gap-x-4 gap-y-1 py-2.5 text-sm first:pt-0 last:pb-0 lg:flex-nowrap">
+                <span className="flex w-40 shrink-0 flex-col items-start gap-1 max-lg:w-auto">
                   <Badge tone={voiceStatusTone(status)}>{voiceStatusLabel(status)}</Badge>
+                  <StepLine label="Voice request" steps={voiceSteps(s)} />
                 </span>
-                <div className="min-w-0 flex-1 max-sm:order-3 max-sm:basis-full">
+                <div className="min-w-0 flex-1 max-lg:order-3 max-lg:basis-full">
                   {/* A refused request has no summary: what was asked is the title, never what it would have become. */}
                   <p className="font-medium text-fg" title={s.summary ? undefined : s.transcript ?? undefined}>
                     {s.summary || excerpt(s.transcript) || (s.action ? voiceActionLabel(s.action) : 'Voice request')}
@@ -120,10 +132,10 @@ export function VoiceSessionsList({ sessions, onConfirm, onCancel, pendingId, in
                   )}
                 </div>
                 {(awaiting || s.report_id || s.pr_url) && (
-                  <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 max-sm:order-4 max-sm:basis-full">
+                  <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 max-lg:order-4 max-lg:basis-full">
                     {awaiting && (
                       <>
-                        <Btn kind="save" variant="success" size="sm" onClick={() => onConfirm(s)} loading={busy} disabled={busy} title="Start exactly what the transcript says">
+                        <Btn kind="save" variant="ghost" size="sm" onClick={() => onConfirm(s)} loading={busy} disabled={busy} title="Start exactly what the transcript says">
                           Confirm
                         </Btn>
                         <Btn kind="quiet" variant="cancel" size="sm" onClick={() => onCancel(s)} disabled={busy} title="Discard this request">
@@ -149,7 +161,7 @@ export function VoiceSessionsList({ sessions, onConfirm, onCancel, pendingId, in
                   </div>
                 )}
                 {s.created_at && (
-                  <span className="shrink-0 text-xs whitespace-nowrap text-fg-secondary max-sm:order-2 max-sm:ml-auto sm:min-w-24 sm:text-right">
+                  <span className="shrink-0 text-xs whitespace-nowrap text-fg-secondary max-lg:order-2 max-lg:ml-auto lg:min-w-24 lg:text-right">
                     <RelativeTime value={s.created_at} />
                   </span>
                 )}

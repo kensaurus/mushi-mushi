@@ -244,7 +244,7 @@ describe('webhooks-github-indexer wiring', () => {
 
   it('check_run only matches attempts of the repository\'s projects', () => {
     const body = fn('handleCheckRun')
-    expect(body).toMatch(/projectIdsForRepo\(db, payload\.repository\?\.full_name\)/)
+    expect(body).toMatch(/projectIdsForRepo\(db, payload\.repository\?\.full_name, foreign\)/)
     // The stored head-check columns ride along so an unchanged rollup writes nothing (2026-11-29).
     expect(body).toMatch(/\.from\('fix_attempts'\)\.select\('id, project_id(?:, check_run_status, check_run_conclusion, ci_infra)?'\)\.in\('project_id', projectIds\)/)
     expect(body).toMatch(/applyHeadCheckRollup\(db as unknown as HeadCheckDb, \[attempt\.id\], 'one'/)
@@ -264,6 +264,15 @@ describe('webhooks-github-indexer wiring', () => {
     expect(onError).toMatch(/, 503\)/)
     expect(onError).toMatch(/return sentryHonoErrorHandler\(err, c\)/)
     expect(src).toMatch(/logDbFailure\(log, 'push: project_repos lookup failed', projectErr,/)
+  })
+
+  it('which repository a delivery is about is settled before any handler, and every lookup by name leaves the others out (ADR 0165)', () => {
+    const body = src.split('async function handleVerifiedDelivery(')[1] ?? ''
+    expect(body.indexOf('settleRepository(')).toBeGreaterThan(0)
+    expect(body.indexOf('settleRepository(')).toBeLessThan(body.indexOf("event === 'pull_request'"))
+    const calls = src.match(/projectIdsForRepo\([^)]*\)/g) ?? []
+    expect(calls.length).toBeGreaterThan(5)
+    expect(calls.filter((c) => !c.includes('foreign'))).toEqual([])
   })
 
   it('push commit events stay inside the routed project', () => {

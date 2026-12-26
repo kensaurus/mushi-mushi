@@ -8,8 +8,11 @@
 
 import React, { type ReactNode } from 'react'
 import { Btn, Badge, Card, PanelGroup, SegmentedControl } from '../ui'
+import { NumbersUnread } from '../ui/numbers-unread'
 import { ConfigHelp } from '../ConfigHelp'
 import { ResponsiveTable } from '../ResponsiveTable'
+import { DayColumns } from '../charts/DayColumns'
+import { AllowanceRuler } from './AllowanceRuler'
 import { AppUsageRows } from './AppUsageRows'
 import { PlanBenefitsList } from './PlanBenefitsList'
 import { isPlanToFill } from './PlanComparisonTable'
@@ -119,6 +122,8 @@ export function TeamBillingPanel({
       ? (project.diagnoses_usage_pct ?? null)
       : (project.usage_pct ?? (project.limit_reports ? Math.round((teamReports / project.limit_reports) * 100) : null))
   const hasCustomer = !!project.customer?.stripe_customer_id
+  const allowance = allowanceOfTeam(team)
+  const reportDays = teamReportDays(team.apps)
 
   return (
     <PanelGroup data-testid="billing-team">
@@ -162,8 +167,9 @@ export function TeamBillingPanel({
               <Btn
                 kind={pickerOpen ? 'open' : 'send'}
                 glyph={pickerOpen ? 'down' : 'pay'}
-                // Filled for a first plan only: a team that pays is not pushed to change it (ADR 0130).
-                variant={pickerOpen || subscribed || noCharge ? 'ghost' : 'primary'}
+                // Filled only when the allowance runs out and no banner has the button: while all is
+                // fine nothing asks to be paid, and a team that pays is not pushed to change (ADR 0130).
+                variant={pickerOpen || subscribed || noCharge || allowanceSaidAbove || !allowance || allowance.tone === 'ok' ? 'ghost' : 'primary'}
                 onClick={onTogglePicker}
                 disabled={checkingOut || !canManage}
                 title={lockedHint}
@@ -206,14 +212,26 @@ export function TeamBillingPanel({
       </Card>
 
       <Card>
-        {meters ? <div className="mb-2">{meters}</div> : null}
-        <TeamUsageLine
+        <div className="@container">
+          <div className="grid gap-x-10 gap-y-4 @3xl:grid-cols-2">
+            <div className="min-w-0 space-y-2">
+              <h4 className="text-xs font-semibold text-fg">Used this period</h4>
+              <AllowanceRuler
+                used={project.limit_diagnoses != null ? (project.diagnoses_used ?? null) : teamReports}
+                limit={project.limit_diagnoses ?? project.limit_reports}
+                unit={project.limit_diagnoses != null ? 'diagnoses' : 'reports'}
+                tone={allowance?.tone ?? (team.apps.some((a) => a.over_quota) ? 'danger' : (pct ?? 0) >= 80 ? 'warn' : 'ok')}
+                start={project.period_start}
+                end={allowanceEnd(team)}
+                ownKey={team.apps.every((a) => a.byok_uncapped ?? false)}
+              />
+              <TeamUsageLine
           reports={teamReports}
           limitReports={project.limit_reports}
           pct={pct}
           periodStart={project.period_start}
           periodEnd={allowanceEnd(team)}
-          allowance={allowanceOfTeam(team)}
+          allowance={allowance}
           saidAbove={allowanceSaidAbove}
           overQuota={team.apps.some((a) => a.over_quota)}
           overageRate={isAnnual ? null : (overageRate ?? null)}
@@ -223,8 +241,17 @@ export function TeamBillingPanel({
           diagnosesUsed={project.diagnoses_used ?? null}
           diagnosesLimit={project.limit_diagnoses ?? null}
           noCharge={noCharge}
-          showCount={!meters}
-        />
+              />
+            </div>
+            {reportDays.some((n) => n > 0) ? (
+              <div className="min-w-0 space-y-3">
+                <h4 className="text-xs font-semibold text-fg">Reports each day, last {reportDays.length} days</h4>
+                <DayColumns values={reportDays} label="Counted reports" />
+              </div>
+            ) : null}
+          </div>
+        </div>
+        {meters ? <div className="mt-3">{meters}</div> : null}
       </Card>
 
       {!noCharge || tier ? (
@@ -265,7 +292,7 @@ export function TeamBillingPanel({
       ) : null}
 
       <Card>
-        <AppUsageRows apps={team.apps} alerts={isComplimentary ? undefined : { readOnly: !canManage, onSaved: onReload }} />
+        <AppUsageRows apps={team.apps} drawnAbove={team.apps.length === 1} alerts={isComplimentary ? undefined : { readOnly: !canManage, onSaved: onReload }} />
       </Card>
 
       {/* A team that never paid and pays nothing has no invoices to wait for. */}
@@ -282,6 +309,13 @@ export function TeamBillingPanel({
       )}
     </PanelGroup>
   )
+}
+
+/** Every app's counted reports added up, day by day. The server sends the same days for each app. */
+function teamReportDays(apps: BillingTeam['apps']): number[] {
+  const series = apps.map((a) => a.usage_series?.days ?? [])
+  const days = Math.max(0, ...series.map((s) => s.length))
+  return Array.from({ length: days }, (_, i) => series.reduce((n, s) => n + (s[i]?.reports ?? 0), 0))
 }
 
 interface PlanPickerProps {
@@ -476,12 +510,7 @@ function InvoicesSection({ projectId, hasCustomer }: { projectId: string; hasCus
       ) : invoicesQuery.loading && !invoicesQuery.data ? (
         <p className="mt-1 text-xs text-fg-secondary">Loading invoices…</p>
       ) : invoicesQuery.error ? (
-        <div className="mt-1 flex flex-wrap items-center gap-2">
-          <p className="text-xs text-danger-foreground">Could not load invoices: {invoicesQuery.error}</p>
-          <Btn kind="bring" variant="ghost" size="sm" onClick={invoicesQuery.reload}>
-            Retry
-          </Btn>
-        </div>
+        <NumbersUnread what="the invoices" failed onRetry={invoicesQuery.reload} />
       ) : invoices.length === 0 ? (
         <p className="mt-1 text-xs text-fg-secondary">No invoices yet. The first one appears here after the first payment.</p>
       ) : (
@@ -513,12 +542,12 @@ function InvoicesSection({ projectId, hasCustomer }: { projectId: string; hasCus
                   </td>
                   <td className="space-x-3 whitespace-nowrap py-1.5 text-right">
                     {inv.hosted_invoice_url && (
-                      <a href={inv.hosted_invoice_url} target="_blank" rel="noopener noreferrer" className="text-accent-foreground underline-offset-2 hover:underline">
+                      <a href={inv.hosted_invoice_url} target="_blank" rel="noopener noreferrer" className="text-link underline-offset-2 hover:underline">
                         View<span className="sr-only"> invoice {inv.number}</span>
                       </a>
                     )}
                     {inv.invoice_pdf && (
-                      <a href={inv.invoice_pdf} target="_blank" rel="noopener noreferrer" className="text-accent-foreground underline-offset-2 hover:underline">
+                      <a href={inv.invoice_pdf} target="_blank" rel="noopener noreferrer" className="text-link underline-offset-2 hover:underline">
                         PDF<span className="sr-only"> of invoice {inv.number}</span>
                       </a>
                     )}

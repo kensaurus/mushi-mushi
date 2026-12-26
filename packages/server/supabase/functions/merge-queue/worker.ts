@@ -36,6 +36,8 @@ import { NO_AGENT_UNREADABLE, type noAgentReason } from '../_shared/ai-scan/no-a
 import type { SafetyVerdict } from '../_shared/safety-stops.ts'
 import { settleClosedQueueRows } from '../_shared/merge-queue-settle.ts'
 import { OWNER_MERGES_MESSAGE, ownerMergesOnly } from '../_shared/owner-merges.ts'
+import { UPKEEP_CONFLICT, UPKEEP_UNREAD, upkeepNeedsPress } from '../_shared/upkeep-link.ts'
+import { isUpkeepFix, provenCommits } from '../_shared/upkeep-link-db.ts'
 
 const log = rootLog.child('merge-queue')
 const LEASE_MS = 4 * 60_000
@@ -194,10 +196,24 @@ export async function processRow(db: SupabaseClient, row: QueueRow, deps: MergeQ
 
   const checks = head ? await deps.checks(token, ref, head) : { pending: 0, failed: [] }
   const mergeWithoutCi = deps.mergeWithoutCi ? await deps.mergeWithoutCi(db, row.project_id).catch(() => false) : false
+  const upkeep = await isUpkeepFix(db, attempt)
+  if (upkeep && head && !pull.merged && (pull.state ?? 'open') === 'open') {
+    // Upkeep goes on only with the commit a person sent on (ADR 0161).
+    const proven = row.head_sha ? null : await provenCommits(db, [attempt.id])
+    if (!row.head_sha && !proven) {
+      await set(row.state === 'blocked' ? {} : { detail: UPKEEP_UNREAD })
+      return 'waiting'
+    }
+    const press = upkeepNeedsPress(row, proven?.get(attempt.id) ?? null, head)
+    if (press) {
+      await set(press)
+      return 'blocked'
+    }
+  }
   const step = nextQueueStep(
     { state: pull.state, merged: pull.merged, draft: pull.draft, mergeable: pull.mergeable, mergeableState: pull.mergeableState, headSha: head },
     checks,
-    { mergeWithoutCi, queuedByPerson: !!row.queued_by && !isAgentAccount(row.queued_by) },
+    { mergeWithoutCi, queuedByPerson: !!row.queued_by && !isAgentAccount(row.queued_by), upkeep },
   )
   // A train app's PR comes here only to have its conflict with main resolved
   // (ADR 0044): anything else sends it back to the next train, so it never
@@ -222,7 +238,7 @@ export async function processRow(db: SupabaseClient, row: QueueRow, deps: MergeQ
       // carry the fix (2026-10-23: PRs that failed on a stale SDK or a
       // security audit stayed held after main fixed both). Once updated it is
       // not behind until main moves again, so this cannot loop.
-      if (step.reason.startsWith('CI failed') && head && pull.baseRef) {
+      if (/^CI fail(ed|s)/.test(step.reason) && head && pull.baseRef) {
         const behind = await deps.behindBy(token, ref, pull.baseRef, head).catch(() => 0)
         if (behind > 0) {
           const r = await deps.updateBranch(token, ref, row.pr_number, head)
@@ -281,7 +297,7 @@ export async function processRow(db: SupabaseClient, row: QueueRow, deps: MergeQ
         // A stale "merge" verdict after an update waits for the re-review
         // (asked for here too; the push webhook asks as well); a fix-first,
         // a hold or no review is held with a reason that says what happens next.
-        const r = reviewRefusal(outcome.code, outcome.message, outcome.review)
+        const r = reviewRefusal(outcome.code, outcome.message, outcome.review, upkeep)
         if (r.requeueReview) {
           await deps.requeueReview(
             db,
@@ -396,6 +412,11 @@ async function resolve(
   set: (p: Record<string, unknown>) => Promise<void>,
   now: () => Date,
 ): Promise<string> {
+  // No agent is sent to an upkeep pull request (ADR 0161).
+  if (await isUpkeepFix(db, attempt)) {
+    await set({ state: 'blocked', detail: UPKEEP_CONFLICT, head_sha: head })
+    return 'blocked'
+  }
   if (row.conflict_agents >= MAX_CONFLICT_AGENTS) {
     await set({ state: 'blocked', detail: `Merge conflict: ${MAX_CONFLICT_AGENTS} agent runs did not resolve it. Resolve it on GitHub.`, head_sha: head })
     return 'blocked'

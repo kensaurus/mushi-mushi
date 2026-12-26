@@ -21,6 +21,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { isBugFix } from './upkeep-link.ts'
 
 const CFR_WINDOW_DAYS = 30
 const CFR_WATCH_DAYS = 7
@@ -86,12 +87,12 @@ export async function changeFailureFor(db: SupabaseClient, projectId: string, no
   const since = new Date(now.getTime() - CFR_WINDOW_DAYS * DAY_MS).toISOString()
   const { data: atts, error } = await db
     .from('fix_attempts')
-    .select('id, llm_model, shipped_at, merged_at, shipped_as_is, report_id')
+    .select('id, agent, llm_model, shipped_at, merged_at, shipped_as_is, report_id')
     .eq('project_id', projectId)
     .gte('shipped_at', since)
     .limit(2000)
   if (error) return null
-  const attempts = (atts ?? []) as Array<{ id: string; llm_model: string | null; shipped_at: string; merged_at: string | null; shipped_as_is: boolean | null; report_id: string | null }>
+  const attempts = ((atts ?? []) as Array<{ id: string; agent?: string | null; llm_model: string | null; shipped_at: string; merged_at: string | null; shipped_as_is: boolean | null; report_id: string | null }>).filter(isBugFix)
   const reportIds = [...new Set(attempts.map((a) => a.report_id).filter((id): id is string => Boolean(id)))]
   const sources = new Map<string, string | null>()
   for (let i = 0; i < reportIds.length; i += 200) {

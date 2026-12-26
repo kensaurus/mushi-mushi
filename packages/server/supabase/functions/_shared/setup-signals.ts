@@ -23,6 +23,7 @@ import type { getServiceClient } from './db.ts'
 import { isOperatorUser } from './operator-gate.ts'
 import { keyStatusRows, type KeyStatusRow } from './byok-scope.ts'
 import { SAMPLE_REPORT_OR_FILTER } from './sample-report.ts'
+import { NO_UPKEEP_FIXES } from './upkeep-link.ts'
 import { latestRevokedSeen } from './revoked-key.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -306,8 +307,8 @@ export async function loadProjectCounts(
   const [reports, fixes, mergedFixes, indexedFiles] = await Promise.all([
     // The labelled sample bug is not a report (sample-report.ts), as in console_project_counts.
     countRowsPerProject(db, 'reports', projectIds, { strict, orFilter: SAMPLE_REPORT_OR_FILTER }),
-    countRowsPerProject(db, 'fix_attempts', projectIds, { strict }),
-    countRowsPerProject(db, 'fix_attempts', projectIds, { notNullColumn: 'merged_at', strict }),
+    countRowsPerProject(db, 'fix_attempts', projectIds, { orFilter: NO_UPKEEP_FIXES, strict }),
+    countRowsPerProject(db, 'fix_attempts', projectIds, { notNullColumn: 'merged_at', orFilter: NO_UPKEEP_FIXES, strict }),
     // Head counts: a plain select is capped at the API's 1000-row limit.
     countRowsPerProject(db, 'project_codebase_files', projectIds, { nullColumns: INDEXED_FILE_ROW, strict }),
   ])

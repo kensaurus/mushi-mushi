@@ -17,7 +17,7 @@ import { AGE_BUCKET_LABELS, type AgeBuckets, type StuckAges } from '../../lib/pi
 const RED = ['ci-fail-1', 'ci-fail-2', 'ci-fail-4', 'ci-fail-5'] as const
 const TEAL = ['ci-heat-2', 'ci-heat-3', 'ci-heat-5', 'ci-heat-6'] as const
 
-function Row({ label, buckets, unaged, unlisted, ramp, testId }: { label: string; buckets: AgeBuckets; unaged: number; unlisted: number; ramp: readonly string[]; testId: string }) {
+function Row({ label, named, buckets, unaged, unlisted, ramp, testId }: { label: string; /** Two rows: each says which it is. One row: the caption and the page's status line do. */ named: boolean; buckets: AgeBuckets; unaged: number; unlisted: number; ramp: readonly string[]; testId: string }) {
   const aged = buckets.reduce((a, b) => a + b, 0)
   const total = aged + unaged + unlisted
   // Unlisted items are part of the bar's scale, as empty track: their age is unknown, and
@@ -28,13 +28,13 @@ function Row({ label, buckets, unaged, unlisted, ramp, testId }: { label: string
     (unaged > 0 ? `; ${unaged} more with no time in a stage, such as reports rejected at intake` : '')
   const summary = buckets.map((n, i) => `${AGE_BUCKET_LABELS[i]} ${n}`).join(', ') + extra
   return (
-    <li className="grid min-w-0 grid-cols-1 items-center gap-x-3 gap-y-1 @lg:grid-cols-[9rem_1fr]" data-testid={testId}>
-      <span className="flex items-baseline gap-1.5 text-xs">
-        <span className="font-semibold text-fg">{label}</span>
-        <span className="font-extrabold tabular-nums text-fg" data-testid={`${testId}-total`}>
-          {total}
+    <li className={`grid min-w-0 grid-cols-1 items-center gap-x-3 gap-y-1 ${named ? '@lg:grid-cols-[9rem_1fr]' : ''}`} data-testid={testId}>
+      {named ? (
+        <span className="flex items-baseline gap-1.5 text-xs">
+          <span className="font-semibold text-fg">{label}</span>
+          <span className="font-extrabold tabular-nums text-fg">{total}</span>
         </span>
-      </span>
+      ) : null}
       <span className="min-w-0 space-y-0.5">
         <span role="img" aria-label={`${label}, ${total} by time in stage: ${summary}`} className="flex h-4 w-full min-w-0 overflow-hidden rounded-sm bg-surface-overlay">
           {aged > 0 &&
@@ -84,8 +84,8 @@ export function StuckAgeBar({ ages }: { ages: StuckAges }) {
     <figure className="@container min-w-0" data-testid="pipeline-age-bar">
       <figcaption className="mb-1 text-sm font-medium text-fg-secondary">How long stuck work has waited in its stage</figcaption>
       <ul className="space-y-1.5">
-        {anyNeed && <Row label="Stuck" buckets={needYou} unaged={unaged.needYou} unlisted={unlisted.needYou} ramp={RED} testId="pipeline-age-need-you" />}
-        {anyWait && <Row label="Waiting over 3 d" buckets={waiting} unaged={unaged.waiting} unlisted={unlisted.waiting} ramp={TEAL} testId="pipeline-age-waiting" />}
+        {anyNeed && <Row label="Stuck" named={anyWait} buckets={needYou} unaged={unaged.needYou} unlisted={unlisted.needYou} ramp={RED} testId="pipeline-age-need-you" />}
+        {anyWait && <Row label="Waiting over 3 d" named={anyNeed} buckets={waiting} unaged={unaged.waiting} unlisted={unlisted.waiting} ramp={TEAL} testId="pipeline-age-waiting" />}
       </ul>
     </figure>
   )

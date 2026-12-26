@@ -50,17 +50,24 @@ const group = (over: Partial<PipelineGroup>): PipelineGroup => ({
 const stage = (id: PipelineStage['id'], stuck: number, groups: PipelineGroup[] = []): PipelineStage => ({ id, label: id, count: stuck, stuck, oldestAt: null, groups })
 
 describe('stageTones', () => {
-  it('colours only the bottleneck and at most one runner-up holding at least half as much', () => {
-    const tones = stageTones([stage('reported', 1), stage('triaged', 900), stage('pr', 12), stage('review', 6), stage('ci', 6), stage('train', 1), stage('merged', 0)])
-    expect(tones).toEqual({ pr: 'danger', review: 'warn' })
-    // Single-digit counts must not paint most of the bar: 2, 2, 1 colours two stages, not three.
-    expect(stageTones([stage('pr', 2), stage('review', 1), stage('ci', 2)])).toEqual({ pr: 'danger', ci: 'warn' })
-    expect(stageTones([stage('pr', 12), stage('review', 5)])).toEqual({ pr: 'danger' })
+  const backlog = (count: number) => [group({ stage: 'triaged', id: 'no_fix_old', count })]
+
+  it('colours only the bottleneck: the most stuck stage, the earlier one on a tie', () => {
+    const tones = stageTones([stage('reported', 1), stage('triaged', 900, backlog(900)), stage('pr', 12), stage('review', 6), stage('ci', 6), stage('train', 1), stage('merged', 0)])
+    expect(tones).toEqual({ pr: 'danger' })
+    // ADR 0163: one jam, one colour. A runner-up was amber.
+    expect(stageTones([stage('pr', 2), stage('review', 1), stage('ci', 2)])).toEqual({ pr: 'danger' })
+    expect(stageTones([stage('pr', 5), stage('review', 12)])).toEqual({ review: 'danger' })
   })
 
   it('never colours the triaged backlog, and colours nothing when nothing needs you', () => {
-    expect(stageTones([stage('triaged', 900), stage('pr', 0)])).toEqual({})
-    expect(stageTones([stage('triaged', 900), stage('ci', 1)])).toEqual({ ci: 'danger' })
+    expect(stageTones([stage('triaged', 900, backlog(900)), stage('pr', 0)])).toEqual({})
+    expect(stageTones([stage('triaged', 900, backlog(900)), stage('ci', 1)])).toEqual({ ci: 'danger' })
+  })
+
+  // 2026-12-25: red sat on Reported with 4 stuck while Diagnosed had 38, 15 of them closed PRs and failed runs.
+  it('colours Diagnosed when most of what needs a person is there', () => {
+    expect(stageTones([stage('reported', 4), stage('triaged', 38, [...backlog(23), group({ stage: 'triaged', id: 'waiting_pr_closed', count: 15 })])])).toEqual({ triaged: 'danger' })
   })
 })
 

@@ -17,7 +17,7 @@ import { RESOLVED_EXTERNAL_API_URL } from '../../lib/env'
 import { useActiveProjectId } from '../ProjectSwitcher'
 import { ConfigHelp } from '../ConfigHelp'
 import { resolveValidator } from '../../lib/validators'
-import { HealthSparkline } from './HealthSparkline'
+import { AnswerMarks } from './AnswerMarks'
 import { IconPencil, IconExternalLink, IconAlertTriangle, IconDots, IconRefresh } from '../icons'
 import { InlineProof } from '../report-detail/ReportSurface'
 import { ClaudeCodeSetupPanel } from './ClaudeCodeSetupPanel'
@@ -168,6 +168,8 @@ interface Props {
    * credential writes, so Edit / Configure / Apply are disabled with a reason.
    */
   canManage?: boolean
+  /** False for a viewer: the server refuses a connection test and an import too. */
+  canEdit?: boolean
 }
 
 export function PlatformIntegrationCard({
@@ -195,6 +197,7 @@ export function PlatformIntegrationCard({
   onRemoveKey,
   removingKey,
   canManage = true,
+  canEdit = true,
 }: Props) {
   const [overflowOpen, setOverflowOpen] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
@@ -270,7 +273,7 @@ export function PlatformIntegrationCard({
     if (isEditing) return undefined
     const edits = (label: string) => (canManage ? { label, kind: 'open' as const, glyph: label === 'Connect' ? ('link' as const) : ('edit' as const), onClick: onStartEdit } : undefined)
     if (connection.state === 'not_connected') return edits('Connect')
-    if (connection.state === 'checking') return { label: 'Test now', kind: 'run' as const, glyph: 'refresh' as const, onClick: onTest }
+    if (connection.state === 'checking') return !canEdit ? undefined : { label: 'Test now', kind: 'run' as const, glyph: 'refresh' as const, onClick: onTest }
     if (connection.state === 'attention' && probeFailing) {
       const credentialProblem = /key|token|credential|auth|revoked|401|403/i.test(latestProbe?.message ?? '')
       return edits(credentialProblem ? 'Replace key' : 'Edit settings')
@@ -283,7 +286,7 @@ export function PlatformIntegrationCard({
       const url = org ? `https://${encodeURIComponent(org)}.sentry.io/alerts/rules/` : 'https://sentry.io/alerts/rules/'
       return { label: 'Open Sentry', kind: 'open' as const, external: true, onClick: () => { window.open(url, '_blank', 'noopener,noreferrer') } }
     }
-    if (connection.state === 'attention') return { label: 'Test again', kind: 'run' as const, glyph: 'refresh' as const, onClick: onTest }
+    if (connection.state === 'attention' && canEdit) return { label: 'Test again', kind: 'run' as const, glyph: 'refresh' as const, onClick: onTest }
     return undefined
   })()
   // A fix-agent card (Cursor Cloud, Claude Code) depends on GitHub being connected first.
@@ -380,7 +383,7 @@ export function PlatformIntegrationCard({
           </Tooltip>
 
           {/* While a check is due the state offers it itself. */}
-          {requiredOk && connectionAction?.kind !== 'run' && (
+          {requiredOk && canEdit && connectionAction?.kind !== 'run' && (
             <Tooltip content={testing ? 'Testing…' : 'Test connection'}>
               <Btn kind="run" glyph="none"
                 variant="ghost"
@@ -520,7 +523,7 @@ export function PlatformIntegrationCard({
             {latestProbe?.latency_ms != null && (
               <span>Answered in {latestProbe.latency_ms} ms</span>
             )}
-            {sparkline.length > 1 && <HealthSparkline rows={sparkline.slice(0, 14)} />}
+            {sparkline.length > 1 && <AnswerMarks rows={sparkline} />}
           </div>
         )}
       </div>
@@ -543,7 +546,7 @@ export function PlatformIntegrationCard({
                 href={def.docsUrl}
                 target="_blank"
                 rel="noreferrer noopener"
-                className="text-accent-foreground hover:text-accent underline underline-offset-2"
+                className="text-link underline underline-offset-2"
               >
                 {def.label} docs <IconExternalLink size={10} className="inline -mt-0.5" />
               </a>
@@ -673,9 +676,10 @@ export function PlatformIntegrationCard({
             key={autoImportTurnedOn ? 'on' : 'saved'}
             enabled={config.sentry_auto_import === true || autoImportTurnedOn}
             lastRunAt={typeof config.sentry_auto_import_last_at === 'string' ? config.sentry_auto_import_last_at : null}
+            canManage={canManage}
           />
           <SentryIntakePanel canManage={canManage} autoImportOn={config.sentry_auto_import === true || autoImportTurnedOn} />
-          <SentryImportPanel sentryProjects={sentryProjectsFromConfig(config)} />
+          {canEdit && <SentryImportPanel sentryProjects={sentryProjectsFromConfig(config)} />}
         </>
       )}
     </Card>

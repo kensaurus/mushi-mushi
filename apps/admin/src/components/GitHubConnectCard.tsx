@@ -44,6 +44,8 @@ interface Props {
   onConnected?: (repo: SavedRepo) => void
   /** The app's GitHub status (lib/githubAccess.ts); without it a linked repo reads as connected. */
   access?: GithubAccess | null
+  /** False for a member or viewer: only an owner or admin may change where the app's code lives. */
+  canManage?: boolean
   className?: string
 }
 
@@ -70,7 +72,7 @@ type Phase =
 
 const SEARCH_FROM = 8
 
-export function GitHubConnectCard({ projectId, returnTo, currentRepoUrl, onConnected, access, className = '' }: Props) {
+export function GitHubConnectCard({ projectId, returnTo, currentRepoUrl, onConnected, access, canManage = true, className = '' }: Props) {
   const [searchParams, setSearchParams] = useSearchParams()
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
   const [error, setError] = useState<{ code?: string; message: string } | null>(null)
@@ -234,7 +236,11 @@ export function GitHubConnectCard({ projectId, returnTo, currentRepoUrl, onConne
         </p>
       )}
 
-      {(phase.kind === 'idle' || phase.kind === 'starting' || phase.kind === 'done') && (
+      {!canManage && !(connectedName && !accessMissing) && (
+        <p className="text-xs text-fg-muted">An owner or admin of your team connects GitHub.</p>
+      )}
+
+      {canManage && (phase.kind === 'idle' || phase.kind === 'starting' || phase.kind === 'done') && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <Btn external kind="send" glyph="link"
             variant={connectedName && !accessMissing ? 'ghost' : 'primary'}

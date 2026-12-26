@@ -289,7 +289,6 @@ const LOGGED_SITES: Array<{ file: string; helper: RegExp }> = [
   { file: '_shared/nl-query.ts', helper: /withLlmUsage\(/ },
   { file: 'classify-report/index.ts', helper: /withLlmUsage\(/ },
   { file: '_shared/embeddings.ts', helper: /recordLlmUsage\(/ },
-  { file: 'api/routes/lessons.ts', helper: /recordLlmUsage\(/ },
 ]
 
 describe('every paid model call writes an llm_invocations row', () => {

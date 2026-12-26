@@ -318,8 +318,8 @@ describe('NeedsYouCard', () => {
     const block = byTestId('home-fix-first')!
     expect(block.textContent).toContain('Fix these first')
     expect(block.querySelectorAll('[data-testid^="home-fix-first-"]')).toHaveLength(3)
-    expect(byTestId('home-fix-first-review_followup_key')!.textContent).toContain('24 items are waiting on this.')
-    expect(byTestId('home-fix-first-autofix_agent_key')!.textContent).toContain('1 item is waiting on this.')
+    expect(byTestId('home-fix-first-review_followup_key')!.textContent).toContain('24 fixes wait for this.')
+    expect(byTestId('home-fix-first-autofix_agent_key')!.textContent).toContain('1 bug waits for this.')
     expect(byTestId('home-fix-first-review_followup_key')!.querySelector('a')!.getAttribute('href')).toBe('/fix/review_followup_key')
     expect(byTestId('home-fix-first-deploy_events')!.textContent).toContain('Connect GitHub deployments.')
     expect(text()).not.toContain('Cause extra')
@@ -574,28 +574,30 @@ describe('SitemapCard', () => {
 })
 
 describe('WeekCard', () => {
-  it('shows this week, last week and a change coloured by whether more is good', async () => {
+  it('shows this week, last week and a change; only more critical bugs are amber', async () => {
     await render(
       createElement(WeekCard, {
         section: ok<WeekRow[]>([
           { id: 'reports', label: 'Bug reports', thisWeek: 8, lastWeek: 5, moreIsBetter: false, href: '/reports?days=7' },
           { id: 'merged', label: 'Fixes merged', thisWeek: 1, lastWeek: 3, moreIsBetter: true, href: '/fixes' },
-          { id: 'critical', label: 'Critical bugs', thisWeek: 0, lastWeek: 0, moreIsBetter: false, href: '/reports?days=7&severity=critical' },
+          { id: 'critical', label: 'Critical bugs', thisWeek: 2, lastWeek: 1, moreIsBetter: false, href: '/reports?days=7&severity=critical' },
+          { id: 'sessions', label: 'App sessions', thisWeek: 0, lastWeek: 0, moreIsBetter: true, href: '/portfolio?view=users' },
         ]),
       }),
     )
     const rows = byTestId('home-week')!.querySelectorAll('tbody tr')
     // The change is a dot + word label (ADR 0077): its tone is the dot's colour.
     expect(rows[0].textContent).toContain('+3')
-    expect(rows[0].querySelector('[data-badge]')!.getAttribute('data-tone')).toBe('warn')
-    expect(rows[0].querySelector('[data-testid="badge-dot"]')!.className).toContain('bg-warn')
+    expect(rows[0].querySelector('[data-badge]')!.getAttribute('data-tone')).toBe('neutral')
     expect(rows[1].textContent).toContain('−2')
-    expect(rows[1].querySelector('[data-badge]')!.getAttribute('data-tone')).toBe('warn')
+    expect(rows[1].querySelector('[data-badge]')!.getAttribute('data-tone')).toBe('neutral')
+    expect(rows[2].querySelector('[data-badge]')!.getAttribute('data-tone')).toBe('warn')
+    expect(rows[2].querySelector('[data-testid="badge-dot"]')!.className).toContain('bg-warn')
     // A row that was 0 both weeks folds to one line (round-2 sweep 2026-11-18).
-    expect(rows).toHaveLength(2)
-    expect(byTestId('home-week-quiet')!.textContent).toBe('None either week: critical bugs')
+    expect(rows).toHaveLength(3)
+    expect(byTestId('home-week-quiet')!.textContent).toBe('None either week: app sessions')
     expect(text()).not.toContain('same')
-    expect(hrefs()).toEqual(['/reports?days=7', '/fixes', '/reports?days=7&severity=critical'])
+    expect(hrefs()).toEqual(['/reports?days=7', '/fixes', '/reports?days=7&severity=critical', '/portfolio?view=users'])
   })
 })
 

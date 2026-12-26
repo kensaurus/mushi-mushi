@@ -54,7 +54,7 @@ export function failedHeadline(run: Pick<UxScorecardRun, 'started_at' | 'siteChe
   return run.siteCheck?.didNotRun ? `Your check from ${when} did not run.` : `Your check from ${when} did not finish.`
 }
 
-/** Pure: the reason in plain words, without the server's "Start a new upload." tail (the button says it). @internal Exported for tests. */
+/** Pure: the reason in plain words, without the server's "Start a new upload." tail (the button says it). Past checks says it too. */
 export function failedReason(run: Pick<UxScorecardRun, 'error' | 'status'> & Partial<Pick<UxScorecardRun, 'siteCheck'>>): string {
   if (run.siteCheck?.didNotRun) return run.siteCheck.didNotRun
   const e = run.error?.replace(/\s*(Start a new upload|Retry with runId \S+)\.?\s*$/i, '').trim()
@@ -62,7 +62,7 @@ export function failedReason(run: Pick<UxScorecardRun, 'error' | 'status'> & Par
   return run.status === 'failed' ? 'It stopped before any screen was saved.' : 'No screens were saved.'
 }
 
-export function ScreensFailedCheck({ run, kind, onRetry }: { run: UxScorecardRun; kind: RetryKind; onRetry: () => void }) {
+export function ScreensFailedCheck({ run, kind, onRetry }: { run: UxScorecardRun; kind: RetryKind; onRetry: (() => void) | null }) {
   return (
     // A check that did not run is a notice, not a failure: amber, not red.
     <div
@@ -75,9 +75,11 @@ export function ScreensFailedCheck({ run, kind, onRetry }: { run: UxScorecardRun
         <span className="font-semibold">{failedHeadline(run)}</span>{' '}
         <span className="text-fg-secondary">{failedReason(run)}</span>
       </span>
-      <Btn kind="run" glyph="refresh" size="sm" onClick={onRetry} data-testid="screens-failed-retry">
-        {RETRY_LABEL[kind]}
-      </Btn>
+      {onRetry ? (
+        <Btn kind="run" glyph="refresh" size="sm" onClick={onRetry} data-testid="screens-failed-retry">
+          {RETRY_LABEL[kind]}
+        </Btn>
+      ) : null}
     </div>
   )
 }

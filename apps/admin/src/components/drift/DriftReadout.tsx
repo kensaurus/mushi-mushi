@@ -11,11 +11,13 @@ import { IconGlobe, IconHealth } from '../icons'
 
 export interface DriftReadoutProps {
   stats: DriftStats
+  /** False for a viewer: they can't start a scan. */
+  mayScan: boolean
   fetchedAt: string | null
   validating?: boolean
 }
 
-export function DriftReadout({ stats, fetchedAt, validating }: DriftReadoutProps) {
+export function DriftReadout({ stats, mayScan, fetchedAt, validating }: DriftReadoutProps) {
   if (!stats.projectId) return null
 
   const rows: DetailRowItem[] = [
@@ -53,7 +55,7 @@ export function DriftReadout({ stats, fetchedAt, validating }: DriftReadoutProps
     // No "Updated" time before the first scan (round 3: "Developer details · Updated now" on a never-scanned view).
     <ReadoutPanel title="Drift readout" freshness={stats.snapshotCount > 0 ? { at: fetchedAt, isValidating: validating } : undefined}>
       <p className="mb-4 text-xs leading-relaxed text-fg-muted">
-        Contract walker compares live API surfaces to snapshots. Use the Scanner tab to enqueue a fresh scan.
+        Contract walker compares live API surfaces to snapshots.{mayScan ? ' Start a fresh scan from the Run a scan tab.' : ''}
       </p>
       <div className="grid gap-4 lg:grid-cols-2">
         <ReadoutSection title="Endpoints" icon={<IconGlobe size={14} aria-hidden />}>

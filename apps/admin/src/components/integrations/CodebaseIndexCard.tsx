@@ -53,8 +53,10 @@ import { GitHubAppInstallButton, GitHubPatDisclosure } from './GitHubAppInstallB
 import { CHIP_TONE } from '../../lib/chipTone'
 import { RESOLVED_EXTERNAL_API_URL } from '../../lib/env'
 import {
+  codeIndexUseOf,
   coverageView,
   fileCapHint,
+  goesOnLine,
   indexedChunks,
   lastSweptAt,
   shouldPollCodebaseStats,
@@ -304,18 +306,28 @@ export function CodebaseIndexCard({ projectId, canManage = true, githubAccess = 
     )
   }
 
-  const enabled = !!stats?.codebase_index_enabled
+  const use = stats ? codeIndexUseOf(stats.code_index_use, stats.codebase_index_enabled) : 'none'
+  // Also a repo added by hand, which never set the setting; a repo that is switched off is off, whatever it says.
+  const enabled = use === 'repo' || (use === 'unknown' && !!stats?.codebase_index_enabled)
   const hasFiles = stats ? indexedChunks(stats) > 0 : false
-  const coverageCallout = stats?.coverage ? coverageView(stats.coverage, stats.file_cap).callout : null
+  // No connected repo, but files sent with `mushi index`: diagnoses read them.
+  const uploaded = use === 'upload'
+  const goesOn = enabled && stats ? goesOnLine(stats) : null
+  // "Still filling, the hourly sweep adds more" and the line above say the same: one of them.
+  const coverageCallout = stats?.coverage && !(goesOn && stats.coverage.state === 'filling') ? coverageView(stats.coverage, stats.file_cap).callout : null
 
   return (
     <Card className="p-3 space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h4 className="text-xs font-semibold text-fg">Codebase indexing</h4>
-          {enabled
-            ? <Badge tone="ok">On</Badge>
-            : <Badge tone="warn">Off</Badge>}
+          {use === 'unknown'
+            ? <Badge tone="warn">Not checked</Badge>
+            : enabled
+              ? <Badge tone="ok">On</Badge>
+              : uploaded
+                ? <Badge tone="ok">Uploaded code</Badge>
+                : <Badge tone="warn">Off</Badge>}
           {enabled && !hasFiles && (
             <ResultChip tone="running">{`Indexing${ELLIPSIS}`}</ResultChip>
           )}
@@ -346,16 +358,23 @@ export function CodebaseIndexCard({ projectId, canManage = true, githubAccess = 
               disabled={!canManage}
               title={canManage ? undefined : ADMIN_ONLY_HINT}
             >
-              {enabled ? 'Reconfigure' : 'Enable'}
+              {enabled ? 'Reconfigure' : uploaded ? 'Connect a repo' : 'Enable'}
             </Btn>
           )}
         </div>
       </div>
 
       <HelpNote>
-        Lets the fix agent read your repo&apos;s real files instead of guessing. Without it, a fix
-        attempt can only leave notes on what to look at.
+        Lets the fix agent read your repo&apos;s real files instead of guessing. Without a connected
+        repo, a fix attempt can only leave notes on what to look at. While a repo&apos;s indexing is off, a fix still reads
+        the files it may change straight from GitHub.
       </HelpNote>
+      {uploaded && (
+        <p className="text-xs text-fg-secondary" data-testid="codebase-uploaded">
+          Diagnoses read the files you sent with <code className="font-mono">mushi index</code>. Send them again after bigger
+          changes.
+        </p>
+      )}
 
       {/* What gets indexed disclosure */}
       <details className="text-2xs text-fg-muted">
@@ -418,6 +437,10 @@ export function CodebaseIndexCard({ projectId, canManage = true, githubAccess = 
         <DetailRows items={buildStatsRows(stats, hasFiles, githubAccess)} />
       )}
 
+      {goesOn && (
+        <p className={`rounded ${CHIP_TONE.info} px-2 py-1.5 text-xs`} data-testid="codebase-goes-on">{goesOn}</p>
+      )}
+
       {enabled && hasFiles && coverageCallout && (
         <div
           className={`flex items-start gap-2 rounded ${coverageCallout.tone === 'warn' ? CHIP_TONE.warn : CHIP_TONE.info} px-2 py-1.5 text-2xs`}
@@ -433,7 +456,7 @@ export function CodebaseIndexCard({ projectId, canManage = true, githubAccess = 
         saving={autofixSaving}
         canToggle={autofixCanToggle}
         onToggle={(next) => void toggleAutofix(next)}
-        codebaseReady={enabled && hasFiles}
+        codebaseReady={(enabled || uploaded) && hasFiles}
       />
 
       {editing && (

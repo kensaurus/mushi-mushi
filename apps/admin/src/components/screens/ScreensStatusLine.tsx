@@ -11,6 +11,7 @@
 
 import type { ReactNode } from 'react'
 import { Btn } from '../ui'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { screensDate } from '../../lib/uxScorecard'
 import { LAUNCH_ONLY_DOCS, type CheckAgain, type LaunchOnly, type StoppedEarly } from '../../lib/screensProvenance'
 import { ScreensScoreAnyway, ScreensScoreTheRest, budgetLeftLine, looksLikeHomeLine, type ScoreScreensProps } from './ScreensScoreTheRest'
@@ -66,7 +67,7 @@ function extraNodes({
     lead !== 'launch' && launch ? (
       <span key="launch" data-testid="screens-launch-only">
         {launch.line} {launch.next}{' '}
-        <a href={LAUNCH_ONLY_DOCS} target="_blank" rel="noreferrer" className="font-medium text-brand underline">
+        <a href={LAUNCH_ONLY_DOCS} target="_blank" rel="noreferrer" className="font-medium text-link underline">
           Show the steps
         </a>
       </span>
@@ -104,6 +105,7 @@ export function ScreensStatusLine({
   onCheckAgain: () => void
   onCheckMoved: (to: string) => void
 }) {
+  const { canEditProject } = useEntitlements()
   const lead = statusLead({ stale: !!(again || moved), budget: budgetLeft > 0, early: !!early, alike: alike.length > 0, launch: !!launch })
   if (!lead) return null
   const againLabel = uploaded ? 'Upload new screenshots' : 'Check again'
@@ -116,7 +118,7 @@ export function ScreensStatusLine({
         <p className="text-sm font-medium text-fg">{launch.line}</p>
         <p className="text-sm text-fg-secondary">
           {launch.next}{' '}
-          <a href={LAUNCH_ONLY_DOCS} target="_blank" rel="noreferrer" className="font-medium text-brand underline">
+          <a href={LAUNCH_ONLY_DOCS} target="_blank" rel="noreferrer" className="font-medium text-link underline">
             Show the steps
           </a>
         </p>
@@ -130,9 +132,9 @@ export function ScreensStatusLine({
           <span className="font-medium" title={early.detail}>
             {early.line}
           </span>
-          <Btn kind={uploaded ? 'bring' : 'run'} glyph={uploaded ? undefined : 'refresh'} size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={onCheckAgain} data-testid="screens-stopped-early-again">
+          {canEditProject ? <Btn kind={uploaded ? 'bring' : 'run'} glyph={uploaded ? undefined : 'refresh'} size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={onCheckAgain} data-testid="screens-stopped-early-again">
             {againLabel}
-          </Btn>
+          </Btn> : null}
         </p>
         {mutedLine([extras])}
       </div>
@@ -149,9 +151,9 @@ export function ScreensStatusLine({
     <div data-tone="warn" className="notice flex flex-col gap-1" role="status" data-testid="screens-stale">
       <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-fg">
         <span className="font-medium">{moved ? `This check looked at ${plainAddress(moved.from)}. Your app runs at ${plainAddress(moved.to)} now.` : again!.line}</span>
-        <Btn kind={uploaded && !moved ? 'bring' : 'run'} glyph={uploaded && !moved ? undefined : 'refresh'} size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={() => (moved ? onCheckMoved(moved.to) : onCheckAgain())} data-testid="screens-check-again">
+        {canEditProject ? <Btn kind={uploaded && !moved ? 'bring' : 'run'} glyph={uploaded && !moved ? undefined : 'refresh'} size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={() => (moved ? onCheckMoved(moved.to) : onCheckAgain())} data-testid="screens-check-again">
           {moved ? `Check ${plainAddress(moved.to)}` : againLabel}
-        </Btn>
+        </Btn> : null}
       </p>
       {mutedLine([detail ? `${detail} ` : null, extras])}
     </div>

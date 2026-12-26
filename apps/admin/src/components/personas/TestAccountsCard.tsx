@@ -43,11 +43,13 @@ X-Mushi-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<body>")>
 /** What the setting does now, in the line that opens it. */
 export const testAccountsNow = (setting: TestAccountsSetting) => MODE[setting.mode].now
 
-export function TestAccountsCard({ projectId, setting, secret, onSecret, onSaved }: {
+export function TestAccountsCard({ projectId, setting, secret, leads = true, onSecret, onSaved }: {
   projectId: string
   setting: TestAccountsSetting
   /** A signing secret that is shown once. The page holds it until it is copied, so opening a persona does not lose it. */
   secret: string | null
+  /** False below another task, whose button is the filled one. */
+  leads?: boolean
   onSecret: (secret: string | null) => void
   onSaved: () => void
 }) {
@@ -121,7 +123,7 @@ export function TestAccountsCard({ projectId, setting, secret, onSecret, onSaved
             />
           )}
           <div className="flex flex-wrap items-center gap-2">
-            <Btn kind="save" size="sm" onClick={() => void put(false)} loading={busy === 'save'} disabled={!dirty || !urlOk || needsUrl || busy != null}>
+            <Btn kind="save" size="sm" variant={leads ? 'primary' : 'ghost'} onClick={() => void put(false)} loading={busy === 'save'} disabled={!dirty || !urlOk || needsUrl || busy != null}>
               Save
             </Btn>
             {setting.mode === 'hook' && setting.hasSecret && mode === 'hook' && (

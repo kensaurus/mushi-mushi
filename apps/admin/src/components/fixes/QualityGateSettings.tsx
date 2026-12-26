@@ -7,6 +7,7 @@
  *          change needs a score, and the deploy workflow "Roll back" may run.
  *          Above it, any merge freeze a rollback set, with "Lift"; below it,
  *          each model's record and whether it lost trust.
+ *          An owner or admin changes it; anyone else reads the same in words.
  *          Closed it is one line; "Change" opens the form; Save says what
  *          changed or what is wrong.
  */
@@ -29,6 +30,9 @@ import {
   saveScreensScoring,
   type ScreensScoringView,
 } from '../../lib/qualityGate'
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
+import { useEntitlements } from '../../lib/useEntitlements'
+import { AdminOnlyLine } from '../settings/AdminOnlyLine'
 import { ACTIVE_PROJECT_QUERY_PARAM } from '../../lib/activeProject'
 import { consoleDate } from '../../lib/format'
 
@@ -41,9 +45,11 @@ interface Props {
 const INPUT = 'w-full rounded-sm border border-edge bg-surface px-2 py-1 text-2xs text-fg font-mono'
 const REASON = 'min-w-0 flex-1 rounded-sm border border-edge bg-surface px-2 py-1 text-2xs text-fg'
 const MODE_OPTIONS = (['block', 'warn', 'off'] as const).map((id) => ({ id, label: MODE_META[id].word }))
-const LINK = 'text-brand underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50'
+const LINK = 'text-link underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50'
 
 export function QualityGateSettings({ projectId, onWorkflow }: Props) {
+  const { canEditProject, projectRole } = useEntitlements()
+  const manage = mayManageActiveOrg(projectRole)
   const [policy, setPolicy] = useState<QualityPolicy | null>(null)
   const [unread, setUnread] = useState(false)
   const [installed, setInstalled] = useState(true)
@@ -206,7 +212,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             <StatusGlyph tone="danger" />
             <span className="font-semibold text-fg">Frozen:</span>
             <span className="min-w-0">{f.message}</span>
-            {lifting !== f.id && (
+            {manage && lifting !== f.id && (
               <Btn kind="save" size="sm" variant="ghost" onClick={() => { setLifting(f.id); setPendingMode(null); setReason('') }} data-testid="release-freeze-lift">
                 Lift
               </Btn>
@@ -216,7 +222,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
         </div>
       ))}
       <div className="flex flex-wrap items-center gap-2">
-        <SegmentedControl
+        {!manage ? <span className="text-fg-secondary">Quality gate: <span className="font-semibold text-fg">{MODE_META[policy.mode].word}</span></span> : <SegmentedControl
           label="Quality gate"
           ariaLabel="Quality gate: block, warn or off"
           size="sm"
@@ -229,7 +235,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             setReason('')
             setPendingMode(mode === policy.mode ? null : mode)
           }}
-        />
+        />}
         {/* The policy as chips; the sentence is the hover title and screen-reader text (text walls round 3). */}
         {(() => {
           const text = `${policy.mode === 'off'
@@ -256,12 +262,13 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             </span>
           )
         })()}
-        {!open && (
+        {manage && !open && (
           <Btn kind="open" size="sm" variant="ghost" onClick={startEdit} data-testid="quality-gate-change">
             Change
           </Btn>
         )}
       </div>
+      <AdminOnlyLine />
       {pendingMode && (
         <div className="space-y-1">
           <p className="text-fg-secondary">
@@ -327,7 +334,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
               : // A state and its consequence, short (text walls round 4); the field below is the fix.
                 'no serve command yet: screen changes wait for you.'}
           </p>
-          <div className="flex flex-wrap items-center gap-1.5">
+          {!manage ? (screens.serveCommand ? <code className="block text-xs text-fg wrap-anywhere">{screens.serveCommand}</code> : null) : <div className="flex flex-wrap items-center gap-1.5">
             <input
               className={`${INPUT} max-w-md`}
               value={serve}
@@ -339,7 +346,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             <Btn kind="save" size="sm" variant="ghost" loading={saving} disabled={saving || serve.trim() === (screens.serveCommand ?? '')} onClick={() => void saveScreens({ serveCommand: serve.trim() || null }, serve.trim() ? 'Saved: fix screens are served with this command.' : 'Removed: fix screens are not scored until a command is set.')} data-testid="screens-serve-save">
               Save
             </Btn>
-          </div>
+          </div>}
           {screens.signInGrant ? (
             <p className="text-fg-muted" data-testid="screens-signin-grant">
               Automatic captures sign in with this app&apos;s test accounts until {consoleDate(screens.signInGrant.until)}
@@ -347,14 +354,14 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
               {screens.testAccounts === false && (
                 <span className="text-warn" data-testid="screens-signin-no-accounts">
                   This app has no test accounts yet, so they still run signed out.{' '}
-                  <Link to={`/personas?${ACTIVE_PROJECT_QUERY_PARAM}=${encodeURIComponent(projectId)}`} className={LINK}>
+                  {canEditProject && <Link to={`/personas?${ACTIVE_PROJECT_QUERY_PARAM}=${encodeURIComponent(projectId)}`} className={LINK}>
                     Set up test accounts
-                  </Link>{' '}
+                  </Link>}{' '}
                 </span>
               )}
-              <Btn kind="destructive" size="sm" variant="ghost" loading={saving} disabled={saving} onClick={() => void saveScreens({ signInGrant: null }, 'Revoked: automatic captures run signed out from now on.')} data-testid="screens-signin-revoke">
+              {manage && <Btn kind="destructive" size="sm" variant="ghost" loading={saving} disabled={saving} onClick={() => void saveScreens({ signInGrant: null }, 'Revoked: automatic captures run signed out from now on.')} data-testid="screens-signin-revoke">
                 Revoke
-              </Btn>
+              </Btn>}
             </p>
           ) : screens.testAccounts === false ? (
             // A grant acts only through the app's test accounts: offering it here would change nothing.
@@ -363,9 +370,9 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
               <span title="Signed-out captures leave pages behind a sign-in Not checked: this app needs test accounts first.">
                 Pages behind sign-in: Not checked · needs test accounts first.
               </span>{' '}
-              <Link to={`/personas?${ACTIVE_PROJECT_QUERY_PARAM}=${encodeURIComponent(projectId)}`} className={LINK}>
+              {canEditProject && <Link to={`/personas?${ACTIVE_PROJECT_QUERY_PARAM}=${encodeURIComponent(projectId)}`} className={LINK}>
                 Set up test accounts
-              </Link>
+              </Link>}
             </p>
           ) : grantOpen ? (
             <div className="flex flex-wrap items-center gap-1.5" data-testid="screens-signin-form">
@@ -387,9 +394,9 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
           ) : (
             <p className="text-fg-muted">
               Automatic captures run signed out: pages behind a sign-in are Not checked.{' '}
-              <Btn kind="save" size="sm" variant="ghost" onClick={() => setGrantOpen(true)} data-testid="screens-signin-open">
+              {manage && <Btn kind="save" size="sm" variant="ghost" onClick={() => setGrantOpen(true)} data-testid="screens-signin-open">
                 Let them sign in
-              </Btn>
+              </Btn>}
             </p>
           )}
         </div>

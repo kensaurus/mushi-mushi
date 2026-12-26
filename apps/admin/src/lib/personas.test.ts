@@ -199,7 +199,8 @@ describe('a persona’s tests', () => {
 
   it('says how the last test went', () => {
     expect(lastResult([])).toEqual({ status: 'idle', text: 'No tests yet' })
-    expect(lastResult([run({})])).toEqual({ status: 'passed', text: 'Reached the goal 2 of 3 · 41 s to first value' })
+    expect(lastResult([run({})])).toEqual({ status: 'partly', text: 'Reached the goal 2 of 3 · 41 s to first value' })
+    expect(lastResult([run({ reached: 3 })])).toEqual({ status: 'passed', text: 'Reached the goal 3 of 3 · 41 s to first value' })
     expect(lastResult([run({ reached: 0, ttfv_seconds: null })])).toEqual({ status: 'failed', text: 'Stalled' })
     expect(lastResult([run({ status: 'queued' }), run({})]).status).toBe('waiting')
   })

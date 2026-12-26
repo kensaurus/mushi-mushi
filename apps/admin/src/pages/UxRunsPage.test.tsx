@@ -91,11 +91,13 @@ const MODELS = {
 }
 const SKILLS = { data: [{ slug: 'enhance-mobile-native-feel', title: 'Native feel', category: 'enhance' }] }
 
+let workflowFile: unknown = null
 function render(list: unknown, detail: unknown = null, url = '/ux-runs') {
   const reload = vi.fn()
   mocks.usePageData.mockImplementation((path: string | null) => {
     if (path === null) return { data: null, loading: false, error: null, reload }
     if (path.endsWith('/ux-runs')) return { data: list, loading: false, error: null, reload }
+    if (path.endsWith('/ux-runs/cloud')) return { data: workflowFile, loading: false, error: null, reload }
     if (path.includes('/cursor/models')) return { data: MODELS, loading: false, error: null, reload }
     if (path.startsWith('/v1/admin/skills')) return { data: SKILLS, loading: false, error: null, reload }
     return { data: detail, loading: false, error: null, reload }
@@ -172,6 +174,57 @@ describe('UxRunsPage', () => {
     )
   })
 
+  it('leads with what the run did and one mark per screen; a mark opens its screen', () => {
+    const run = { ...RUN, counts: { accepted: 1, regressed: 1, skipped: 1 } }
+    render({ runs: [run, { ...RUN, id: 'r0', local_run_id: 'older', counts: { reverted: 2 } }] }, { run, surfaces: [surface('home', 'Home', 'accepted'), surface('about', 'About', 'regressed'), surface('help', 'Help', 'skipped')], iterations: [] })
+    const lead = host.querySelector('[data-testid="ux-run-lead"]')!
+    expect(lead.querySelector('h2')?.textContent).toBe('1 of 3 screens improved. 1 needs a look.')
+    const marks = [...lead.querySelectorAll<HTMLButtonElement>('[data-testid="state-marks"] button')]
+    expect(marks.map((m) => m.getAttribute('aria-label'))).toEqual(['About: Moved by another fix', 'Home: Improved', 'Help: No change needed'])
+    act(() => marks[1]!.click())
+    expect(host.querySelector('ul[aria-label="Screens"] [aria-current="true"]')?.textContent).toContain('Home')
+    // Every other run has its marks too, from its counts alone.
+    expect([...host.querySelectorAll('[data-testid="ux-run-row"] [role="img"]')].map((m) => m.getAttribute('aria-label'))).toEqual(['Its screens: 1 Moved by another fix, 1 No change needed, 1 Improved', 'Its screens: 2 Rolled back'])
+  })
+
+  it('has one filled button: start another run, then the one in the card that opens', () => {
+    render({ runs: [RUN] }, { run: RUN, surfaces: [surface('home', 'Home', 'accepted')], iterations: [] })
+    const filled = () => [...host.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent?.trim())
+    expect(filled()).toEqual(['Start another run'])
+    act(() => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Start another run')?.click())
+    expect(filled()).toEqual(['Copy the command'])
+  })
+
+  it('says before a run whether the repo has the workflow file, and asks only for a cloud run', () => {
+    const asked = () => mocks.usePageData.mock.calls.some(([p]) => String(p).endsWith('/ux-runs/cloud'))
+    const say = (file: unknown) => {
+      workflowFile = file
+      render({ runs: [] })
+      openCloud()
+      return host.querySelector('ol[aria-label="Where each step happens"] li')!
+    }
+    render({ runs: [] })
+    expect(asked()).toBe(false)
+
+    expect(say({ workflow: 'found', repo: 'o/web', branch: 'main' }).textContent).toContain('Found')
+    expect(asked()).toBe(true)
+
+    const missing = say({ workflow: 'missing', repo: 'o/web', branch: 'main', template_url: 'https://example.test/t' })
+    expect(missing.textContent).toContain('It is not in o/web on main.')
+    expect(missing.querySelector('a')?.getAttribute('href')).toBe('https://example.test/t')
+
+    // Not readable is never shown as missing, and it says what to do.
+    const unreadable = say({ workflow: 'unreadable', why: 'no_token', repo: 'o/web' })
+    expect(unreadable.textContent).toContain('Could not check')
+    expect(unreadable.textContent).not.toContain('Missing')
+    expect(unreadable.querySelector('a')?.getAttribute('href')).toContain('/connect')
+
+    expect(say({ workflow: 'unreadable', why: 'github', repo: 'o/web' }).textContent).toContain('could not read the file on GitHub. Try again later, or check the GitHub connection.')
+
+    // A server without this answer yet.
+    expect(say(null).textContent).toContain('Not checked')
+  })
+
   it('starts a cloud run, and shows the command when the workflow is missing', async () => {
     render({ runs: [] })
     openCloud()
@@ -227,8 +280,7 @@ describe('UxRunsPage, live progress and choices', () => {
     expect(host.textContent).toContain('Plan: 2 of 3 steps kept')
     expect(host.textContent).toContain('Step 2. Respect reduced motion (not needed)')
     expect(host.textContent).toContain('What the agent did in step 3')
-    // The stat card's blocks are spaced in the markup, so axe reads them as separate words.
-    expect(host.textContent).toMatch(/Edits kept\s+2\s+on 1 improved screen/)
+    expect(host.textContent).toContain('2 edits are kept on')
     expect(host.textContent).toContain('1 screen · 1 improved')
     expect(host.textContent).toContain('enhance-mobile-native-feel')
     expect(host.textContent).not.toContain('Attempt 3')

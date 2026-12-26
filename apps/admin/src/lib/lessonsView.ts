@@ -68,7 +68,7 @@ export function groupedClustersLabel(count: number, size: number): string {
 export function resolveLessonsLandingTab(stats: LessonsStats): LessonsTabId {
   if (stats.topPriority === 'lessons_waiting' || stats.topPriority === 'critical_lessons') return 'lessons'
   if (stats.topPriority === 'candidates_ready' || stats.topPriority === 'no_lessons') return 'clusters'
-  if (stats.activeLessons > 0) return 'lessons'
-  if (stats.readyToPromote > 0) return 'clusters'
-  return 'overview'
+  // Nothing asks for an answer: what keeps coming back is what the page is for.
+  if (stats.readyToPromote > 0 || stats.candidateClusters > 0) return 'clusters'
+  return stats.activeLessons > 0 ? 'lessons' : 'overview'
 }

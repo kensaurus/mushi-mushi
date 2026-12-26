@@ -75,9 +75,9 @@ describe('MapLiveCard', () => {
     expect(host.querySelector('[data-testid="map-live-spent"] a[href="/settings?tab=general"]')).not.toBeNull()
   })
 
-  it('does not open the form for a viewer', async () => {
+  it('offers a viewer no crawl, also from the link', async () => {
     await render('/inventory?tab=discovery&map=1', 'Viewers have read-only access.')
     expect(document.querySelector('form')).toBeNull()
-    expect(button('Map my live site')?.title).toContain('read-only')
+    expect(button('Map my live site')).toBeUndefined()
   })
 })

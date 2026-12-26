@@ -2,7 +2,14 @@
  * SSO stats slice for banner + nav badges.
  */
 
-import type { SsoTopPriority } from '../../lib/ssoExplainer'
+type SsoTopPriority =
+  | 'no_project'
+  | 'upgrade_required'
+  | 'registration_failed'
+  | 'pending_setup'
+  | 'domains_unverified'
+  | 'no_providers'
+  | 'healthy'
 
 export interface SsoStats {
   hasAnyProject: boolean
@@ -28,29 +35,4 @@ export interface SsoStats {
   topPriority: SsoTopPriority
   topPriorityLabel: string | null
   topPriorityTo: string | null
-}
-
-export const EMPTY_SSO_STATS: SsoStats = {
-  hasAnyProject: false,
-  projectId: null,
-  projectName: null,
-  ssoEntitlement: false,
-  planId: 'hobby',
-  planDisplayName: 'Free',
-  totalConfigs: 0,
-  registeredCount: 0,
-  pendingCount: 0,
-  failedCount: 0,
-  manualRequiredCount: 0,
-  disabledCount: 0,
-  activeCount: 0,
-  domainCount: 0,
-  unverifiedDomainCount: 0,
-  lastRegisteredAt: null,
-  defaultAcsUrl: null,
-  latestFailure: null,
-  latestProviderName: null,
-  topPriority: 'no_project',
-  topPriorityLabel: null,
-  topPriorityTo: null,
 }

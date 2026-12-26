@@ -127,6 +127,6 @@ describe('the GitHub webhook adopts an outside PR before it gives up on it', () 
     const handler = src.slice(src.indexOf('async function handlePullRequestState('), src.indexOf('async function handleCheckRun('))
     // Asked before the "not a Mushi fix" answer, and only when no cloud fix matched the branch.
     expect(handler).toMatch(/!cloudAttempt && \(isOpening \|\| payload\.action === 'edited'\)\s*\? await adoptOutsideFixPr\(db/)
-    expect(handler.indexOf('adoptOutsideFixPr(db')).toBeLessThan(handler.indexOf('holdFoldedFromOpenPr(db, payload)'))
+    expect(handler.indexOf('adoptOutsideFixPr(db')).toBeLessThan(handler.indexOf('holdFoldedFromOpenPr(db, payload, foreign)'))
   })
 })

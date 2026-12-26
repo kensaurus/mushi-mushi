@@ -35,6 +35,8 @@ import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
 import { CAPTURES_ONLY_QUEUE_REFUSAL, takesCapturesOnly } from './work-lanes.ts'
 import { driftConfirmBlocks } from './security-check/drift-confirm.ts'
+import { UPKEEP_NO_CHANGES } from './upkeep-link.ts'
+import { upkeepReports } from './upkeep-link-db.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -292,6 +294,7 @@ export async function enqueueReports(
   // A drift finding's saved removals go to a worker only once a person confirmed them on Security.
   const blocked = await driftConfirmBlocks(db, rows.map((r) => r.report_id))
   if (blocked.size) return { error: [...blocked.values()][0]! }
+  if ((await upkeepReports(db, rows.map((r) => r.report_id))).size) return { error: UPKEEP_NO_CHANGES }
   const { data, error } = await db.from('work_queue').upsert(rows, { onConflict: 'lane_id,report_id', ignoreDuplicates: true }).select('id')
   if (error) return { error: error.message }
   return { queued: ((data ?? []) as unknown[]).length }

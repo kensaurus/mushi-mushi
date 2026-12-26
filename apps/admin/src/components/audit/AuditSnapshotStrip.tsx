@@ -3,9 +3,11 @@
  * PURPOSE: Audit log status (PageStatus, P1): one sentence on the last 24
  *          hours and up to three numbers, each opening the filtered log. The
  *          old strip's "Actor mix 18/0/0" ratio and its tab guide are gone;
- *          the actor split lives on the Breakdown tab.
+ *          who made the changes is one bar under their number, each part
+ *          opening its own list.
  */
 
+import { StackedShareBar } from '../charts/StackedShareBar'
 import { PageStatus } from '../ui'
 import type { AuditStats } from './types'
 import { auditLinks } from '../../lib/statCardLinks'
@@ -37,6 +39,11 @@ export function auditSentence(stats: AuditStats, latestActor?: string | null): s
 }
 
 export function AuditSnapshotStrip({ stats, statsFetchedAt, statsValidating, latestActor = null }: Props) {
+  const who = [
+    { key: 'human', label: 'by people', value: stats.humanCount24h, barClass: 'bg-part-teal-1', textClass: 'text-part-teal-1', glyph: '●', to: auditLinks.humanActors },
+    { key: 'agent', label: 'by agents', value: stats.agentCount24h, barClass: 'bg-part-teal-3', textClass: 'text-part-teal-3', glyph: '■', to: auditLinks.agentActors },
+    { key: 'system', label: 'by jobs and webhooks', value: stats.systemCount24h, barClass: 'bg-part-grey-2', textClass: 'text-part-grey-2', glyph: '▲', to: auditLinks.systemActors },
+  ]
   return (
     <PageStatus
       ariaLabel="Audit log status"
@@ -45,7 +52,8 @@ export function AuditSnapshotStrip({ stats, statsFetchedAt, statsValidating, lat
       freshness={{ at: statsFetchedAt, isValidating: statsValidating }}
       // Two numbers: the all-time total is the Log tab's count, shown once.
       metrics={[
-        { label: 'Changes, last 24 hours', value: stats.events24h, to: auditLinks.events24h, hint: 'Every recorded change in the last 24 hours.' },
+        { label: 'Changes, last 24 hours', value: stats.events24h, to: auditLinks.events24h, hint: 'Every recorded change in the last 24 hours.',
+          visual: stats.events24h > 0 ? <StackedShareBar className="max-w-96" ariaLabel="Who made the changes" segments={who} /> : undefined },
         {
           label: 'Failures, last 24 hours',
           value: stats.failCount24h,

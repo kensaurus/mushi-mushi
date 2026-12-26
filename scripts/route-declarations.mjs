@@ -222,6 +222,8 @@ export const DECLARATIONS = {
   'POST /v1/admin/me/person-proof/confirm': { ownership: 'account', reason: "Confirms one of the caller's own factors by its emailed token" },
   'POST /v1/marketplace/submissions': { ownership: 'account', reason: 'Submits a plugin to the marketplace review queue as the caller' },
   'POST /v1/push/subscriptions': { ownership: 'account', reason: "Saves a push subscription under the caller's own user id" },
+  'GET /v1/push/settings': { ownership: 'account', reason: "The caller's own notice settings, by user id" },
+  'PUT /v1/push/settings': { ownership: 'account', reason: "Changes the caller's own notice settings, by user id" },
   'GET /v1/admin/slack/link': { ownership: 'token', reason: 'Preview of a Slack account link by its one-time token' },
   'GET /v1/admin/slack/links': { ownership: 'account', reason: "The caller's own Slack account links (listSlackLinks by user id)" },
   'POST /v1/tester/enroll': { ownership: 'account', reason: "Enrolls the caller as a tester (their own tester row)" },

@@ -23,7 +23,7 @@ export const KNOWN_WITHOUT_COPY = new Set([
 ])
 
 /**
- * "Settings → X" in a server message, a command-line message or the docs must name something the
+ * "Settings → X" in the console, a server message, a command-line message or the docs must name something the
  * console's Settings has: a tab (SETTINGS_TAB_LABELS) or a sidebar group under Settings. Readers were
  * sent to "Settings → Fixes" and "Settings → API keys" long after both were gone (2026-12-24).
  * A page that has another name now (RENAMED_PAGES) may not be named by its old one either.
@@ -102,6 +102,11 @@ export const KNOWN_SETTINGS_PATHS = [
   { path: 'apps/docs/content/legal/terms.mdx', name: 'API keys' },
   // Replit's own Settings.
   { path: 'apps/docs/content/quickstart/replit.mdx', name: 'Integrations' },
+  // The Settings of Supabase, Discord, Linear and Langfuse, in the console's own steps for them.
+  { path: 'apps/admin/src/components/integrations/DeploymentReadinessCard.tsx', name: 'Branches' },
+  { path: 'apps/admin/src/components/integrations/DiscordIntegrationCard.tsx', name: 'Integrations' },
+  { path: 'apps/admin/src/components/integrations/LinearIntegrationCard.tsx', name: 'API' },
+  { path: 'apps/admin/src/components/integrations/types.ts', name: 'API Keys' },
   // Sentry's own Settings.
   { path: 'packages/server/supabase/functions/_shared/radar.ts', name: 'Integrations' },
   // A list of screen names, not a path.

@@ -8,9 +8,7 @@
  *       GET /v1/admin/projects/:pid/timeline/surfaces/:key
  */
 
-import type { CHIP_TONE } from './chipTone'
-
-type BadgeTone = keyof typeof CHIP_TONE
+import { consoleDate } from './format'
 
 export interface TimelinePoint {
   id: string
@@ -128,16 +126,64 @@ export function reuseShare(judged: number, cached: number): number | null {
   return n ? Math.round((cached / n) * 100) : null
 }
 
-/** The dot's tone on the rail: a release that shipped, a draft, an unreleased tail, a run. */
-export function pointTone(p: Pick<TimelinePoint, 'kind' | 'status'>): BadgeTone {
-  if (p.kind === 'unreleased') return 'info'
-  if (p.kind === 'release') return p.status === 'published' ? 'ok' : 'neutral'
-  return p.status === 'failed' ? 'danger' : 'brand'
+/** What a stop is, as its shape on the line: solid for what is out, an outline for a draft, dots for work after the last release. */
+export type StopKind = 'out' | 'draft' | 'unreleased' | 'check' | 'failed'
+
+export function stopKind(p: Pick<TimelinePoint, 'kind' | 'status'>): StopKind {
+  if (p.kind === 'unreleased') return 'unreleased'
+  if (p.kind === 'release') return p.status === 'published' ? 'out' : 'draft'
+  return p.status === 'failed' ? 'failed' : 'check'
 }
 
-/** The series the sparkline draws: one value per point that has one, oldest first. */
-export function seriesOf(points: readonly TimelinePoint[], pick: 'score' | 'cost'): number[] {
-  return points.map((p) => (pick === 'score' ? p.score : p.cost_usd)).filter((v): v is number => v != null && Number.isFinite(v))
+/**
+ * Where each stop stands on a line of `width` px: at its date, and at least `gap` px from its
+ * neighbour (two releases of one day would sit on each other). `order` is the stops from left to
+ * right: the server lists releases by version, and a hotfix of an old version came later.
+ */
+export function stopPlaces(points: readonly Pick<TimelinePoint, 'at'>[], width: number, pad: number, wantedGap: number): { x: number[]; order: number[]; gap: number } {
+  const n = points.length
+  const time = points.map((p) => Date.parse(p.at))
+  const known = time.filter(Number.isFinite)
+  const from = Math.min(...known)
+  const span = Math.max(...known) - from
+  const when = (i: number) => (Number.isFinite(time[i]!) ? time[i]! : from)
+  const order = points.map((_, i) => i).sort((a, b) => when(a) - when(b) || a - b)
+  const room = Math.max(0, width - 2 * pad)
+  if (n < 2) return { x: points.map(() => pad + room / 2), order, gap: room }
+  const gap = Math.min(wantedGap, room / (n - 1))
+  const x = new Array<number>(n)
+  order.forEach((i, k) => {
+    const own = pad + (span > 0 ? ((when(i) - from) / span) * room : 0)
+    x[i] = k === 0 ? own : Math.max(own, x[order[k - 1]!]! + gap)
+  })
+  for (let k = n - 1, most = pad + room; k >= 0; k--, most -= gap) x[order[k]!] = Math.min(x[order[k]!]!, most)
+  return { x, order, gap }
+}
+
+/** The newest release on the line, for the page's first action; null while the app has none. */
+export function newestReleaseId(points: readonly Pick<TimelinePoint, 'id' | 'kind'>[]): string | null {
+  const r = points.filter((p) => p.kind === 'release').at(-1)
+  return r ? r.id.replace(/^release:/, '') : null
+}
+
+/** A typical score is an average: one decimal always, so 8 stands beside 7.7 as 8.0. */
+export const typicalScore = (score: number): string => score.toFixed(1)
+
+/**
+ * The page's answer: is the app better than at the first check? A typical score that moved less than
+ * one point is no change (one check's own margin is that large).
+ */
+export function betterLine(points: readonly Pick<TimelinePoint, 'score' | 'at'>[]): string {
+  const scored = points.filter((p) => p.score != null && Number.isFinite(p.score))
+  if (scored.length === 0) return 'No check has a score yet, so this page cannot say if the app got better.'
+  const last = scored[scored.length - 1]!.score!
+  if (scored.length === 1) return `A typical screen scores ${typicalScore(last)} out of 10. The next check shows if that gets better.`
+  const first = scored[0]!
+  const day = consoleDate(first.at, { timeZone: 'UTC' })
+  const then = day ? `on ${day}` : 'at the first check'
+  const moved = last - first.score!
+  if (Math.abs(moved) < 1) return `About the same as ${then}: a typical screen scores ${typicalScore(last)} out of 10${moved === 0 ? '' : `, and scored ${typicalScore(first.score!)} then`}.`
+  return `${moved > 0 ? 'Better' : 'Worse'} than ${then}: a typical screen scores ${typicalScore(last)} out of 10, ${moved > 0 ? 'up' : 'down'} from ${typicalScore(first.score!)}.`
 }
 
 /** "+2", "−1", or null: a screen's score change from its first to its latest pinned shot. */
@@ -196,17 +242,6 @@ export function screensImprovedTile(m: { screens_improved: number; runs: number;
   const parts = [`${down} worse`, `${m.runs} check${m.runs === 1 ? '' : 's'}`]
   if (m.screens_improved > 0) parts.push(`${m.screens_improved} changed by an improve run`)
   return { value: exact || m.movers.length < 5 ? String(up) : `${up}+`, detail: parts.join(' · ') }
-}
-
-/** "from 6/10 on 21 Nov": the first score on the rail, with its date, so the span is said (review r8 #16). */
-export function typicalScoreDetail(points: readonly Pick<TimelinePoint, 'score' | 'at'>[]): string {
-  const scored = points.filter((p) => p.score != null && Number.isFinite(p.score))
-  if (scored.length === 0) return 'no check has a score yet'
-  if (scored.length === 1) return 'only one check has a score so far'
-  const first = scored[0]!
-  const t = Date.parse(first.at)
-  const day = Number.isFinite(t) ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : null
-  return `from ${first.score}/10${day ? ` on ${day}` : ''}`
 }
 
 /**

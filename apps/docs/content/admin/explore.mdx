@@ -14,7 +14,7 @@ import { Callout, Steps } from 'nextra/components'
 The Code map page in Mushi Mushi turns the raw indexed source files into a visual, navigable map of how your project is architecturally structured. It is the fastest way to answer "where does X live?", "what imports what?", and "which layer handles this concern?" — without opening your editor.
 
 <Callout type="info">
-  **Prerequisite:** Most of the page requires codebase indexing. **Copy digest** and **Map → Diagram** only need a connected GitHub repo. Turn indexing on in the **Codebase indexing** card on [Integrations](/admin/integrations) (`/integrations/config`), or upload a local folder with `mushi index <path>`. A sweep fills the index in batches up to your plan's file limit (see [below](#how-much-of-a-large-repo-is-indexed)).
+  **Prerequisite:** Most of the page requires codebase indexing. **Copy digest** and **Map → Diagram** only need a connected GitHub repo. Turn indexing on in the **Codebase indexing** card on [Integrations](/admin/integrations) (`/integrations/config`). Without a connected repo, upload your code with `mushi index <path>` instead (see [below](#or-upload-a-local-folder)). A sweep fills the index in batches up to your plan's file limit (see [below](#how-much-of-a-large-repo-is-indexed)).
 </Callout>
 
 ---
@@ -27,7 +27,7 @@ The page has five groups (URL `?tab=`):
 |------|------|---------|
 | **Summary** | Summary | Index health, file counts, last index attempt and error |
 | **Understand** | Ask · Tour · Domains · Knowledge | Chat with citations, guided walkthrough, business domains, wiki/docs knowledge merged into Ask |
-| **Map** | Graph · Layers · Diagram · Heat | Visual architecture map, an AI architecture diagram and a heat map of where the open bugs are (detailed below) |
+| **Map** | Bugs · Layers · Graph · Diagram | Where the open bugs are, the code by layer, and an AI architecture diagram (detailed below). The page opens on **Bugs** once any file is stored |
 | **Search** | Search | Semantic search (detailed below) |
 | **Index** | Index | Indexer debug: repo, webhook, embedding coverage, last error |
 
@@ -61,14 +61,16 @@ An AI drawing of the main parts of your app and how they connect. Mushi Mushi re
 - **From your editor:** the MCP tool `get_repo_diagram` returns the latest diagram; pass `overlay: true` to also get the open reports and findings on each part. It reads the stored drawing and never draws a new one.
 - **With an API key:** the preview, publish and unpublish routes take a key with `mcp:read` (preview) or `mcp:write` (publish, unpublish) as well as the console session. A key can publish a public repo's diagram. A private repo's diagram can only be published from the console, because the consent box is a person reading the preview.
 
-### Heat
+### Bugs
 
-Where the bugs are. One folder at a time, every folder and file is a box: its size is its lines of code, its colour the number of open bug reports that point inside it (grey for none, darker red for more).
+Where the bugs are. The line at the top names the folder with the most open bugs; its button opens that folder, then the file with the most, then the bugs of that file.
+
+Below it every folder and file is a box: its size is its lines of code, its colour the number of open bug reports that point inside it (grey for none, darker red for more). A big folder shows its own files and folders inside.
 
 - A report points at a file through its stack trace (matched onto your indexed files by whole folder names, so `lib/price.ts` matches `apps/web/lib/price.ts` but not `lib/myprice.ts`) and through the files its fixes changed. A report counts once per box, however many of its files sit inside.
-- Click a folder to open it; the path above the map goes back. A folder that holds only one folder opens straight through. Past 60 boxes, the smallest fold into one **smaller files** box.
-- **Hottest files here** lists the files in the open folder with the most open reports, then fix attempts and code findings from the last 90 days. Click a file to list its open reports and open it on GitHub.
-- Reports whose stack trace names no indexed file (a browser extension, a vendor bundle) are counted above the map as "not on any file".
+- Click a folder to open it; the path above the map goes back. A folder that holds only one folder opens straight through. Past 60 boxes, the smallest fold into one striped **smaller files** box, which has no colour of its own.
+- **Files with the most bugs** lists the files in the open folder with the most open reports, then fix attempts and code findings from the last 90 days. Click a file to list its open reports and open it on GitHub.
+- Reports whose stack trace names no indexed file (a browser extension, a vendor bundle) are counted above the map as "more open bugs on no file".
 - Needs codebase indexing; sizes come from the analyzed file graph, or from the index itself before the first analysis.
 
 ### Graph
@@ -182,7 +184,7 @@ On [Integrations](/admin/integrations) (`/integrations/config`), the **Codebase 
 
 ### Or upload a local folder
 
-For a private repo the GitHub App cannot read, install the CLI and upload a folder:
+Without GitHub, or for a private repo the GitHub App cannot read, install the CLI and upload a folder:
 
 ```bash
 npm install -g @mushi-mushi/cli
@@ -190,6 +192,16 @@ mushi index ./src            # add --dry-run to list files first
 ```
 
 `mushi index <path>` uses the project and key saved by `mushi login` / `mushi init`, walks the folder (skipping `node_modules`, `.git`, `dist`, `build`, `.next`, `.turbo` and `coverage`), and uploads `.ts`, `.tsx`, `.js`, `.jsx`, `.py`, `.go` and `.rs` files under 500 KB. `--language ts` limits it to one language. From version 0.54.0 of the CLI, paths are stored from the top folder of the git repo, whichever folder you name; outside a git repo they start at that folder, and the command says so. The skipped folders are read when you name one yourself, as in `mushi index ./build`. If you sent files with an older version, name the same folder again: in an app without a connected repo, each file's old entry goes when the file is sent under its new path.
+
+Uploaded files are enough for diagnoses, fix prompts and this whole page, except **Diagram**, **Analyze** and the **Last push** button of **Diff impact**, which need the connected repo. The next diagnosis reads them; the command's last line says so. To draft a fix, connect GitHub too. An upload is a copy of that moment: run the command again after bigger changes. Only code that changed is embedded again, and a function you removed from a file leaves the index. A file you delete from your project stays in it.
+
+An upload is taken only while the index, connected repos included, is under the plan's limit: 300 files on Free, 1,500 on Builder, 5,000 on Studio. When the index is full, new files are not taken, files it already holds are still updated, and the command says how many were taken and how many were not. On your own server, `MUSHI_REPO_INDEX_SWEEP_FILE_CAP` sets the limit.
+
+If somebody turned indexing off for the app's connected repo, uploaded files are stored but not read, and the command says that.
+
+That switch means the same in every app: diagnoses, **Ask**, **Tour**, **Domains** and file explanations do not read the code of a repo whose indexing is off, and a fix does not use its stored code. A fix that Mushi Mushi drafts still reads the files it may change straight from GitHub. The bug page and `mushi doctor` name the switch as the reason. The map and **Search** still show what was stored earlier. In an app with several repos only the files of that repo are left out.
+
+The upload and search by meaning need an OpenAI key, the app's own or the server's; search by name needs none.
 
 Connected with a Personal Access Token instead of the App? Add a repo webhook in GitHub (**Settings → Webhooks**). Point it at the URL the Codebase indexing card shows (your API endpoint plus `/v1/webhooks/github`). Use content type `application/json` and the webhook secret the card revealed, and tick **Pushes** and **Check runs**. Each push to the default branch then re-indexes the changed files.
 
@@ -340,7 +352,7 @@ Similarity scores range from 0 to 1. Scores above 0.7 are usually highly relevan
 
 ### `GET /v1/admin/projects/:id/codebase/heat`
 
-The data behind **Map → Heat**. Read-only: no GitHub call and no AI. Arrays are parallel: index `i` of `lines`, `reports`, `fixes` and `findings` belongs to `paths[i]`.
+The data behind **Map → Bugs**. Read-only: no GitHub call and no AI. Arrays are parallel: index `i` of `lines`, `reports`, `fixes` and `findings` belongs to `paths[i]`.
 
 ```json
 {

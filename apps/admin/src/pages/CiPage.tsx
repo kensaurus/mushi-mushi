@@ -38,7 +38,7 @@
 
 import { NoAppState, useAppPresence } from '../components/NoAppState'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PhoneLead } from '../components/phone/PhoneBar'
 import { useVisiblePolling } from '../lib/useVisiblePolling'
@@ -48,7 +48,7 @@ import { PageLoadError } from '../components/PageLoadError'
 import { PanelErrorBoundary } from '../components/PanelErrorBoundary'
 import { Btn, Callout, EmptyState, Loading, PanelGroup, Section, SegmentedControl } from '../components/ui'
 import { HelpNote } from '../components/ui/HelpNote'
-import { IconAlertTriangle, IconBolt, IconClock, IconCost, IconGauge, IconNetwork, IconQueue, IconRefresh, IconServerOff, IconSliders } from '../components/icons'
+import { IconBolt, IconCost, IconGauge, IconNetwork, IconQueue, IconRefresh, IconServerOff, IconSliders } from '../components/icons'
 import { CiStatusBoard, MACHINE_GRID, MachineCard, MissingLabelsLine, sharedMissingLabels } from '../components/ci/CiStatusBoard'
 import { useReadTimedOut } from '../lib/ciReadTimeout'
 import { CiNotChecked } from '../components/ci/CiNotChecked'
@@ -58,7 +58,6 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { ACTIVE_PROJECT_QUERY_PARAM, setActiveProjectIdSnapshot } from '../lib/activeProject'
 import { PROJECT_SCOPE_QUERY_PARAM, setStoredProjectScopeMode, useProjectScope, useSetProjectScopeMode } from '../lib/projectScope'
 import { CiQueueBoard } from '../components/ci/CiQueueBoard'
-import { CiTimeline } from '../components/ci/CiTimeline'
 import { CiNodeDrawer } from '../components/ci/CiNodeDrawer'
 import { RUNNER_DIR_NOTE, RUNNER_HOOKS_COMMAND } from '../components/ci/ciRunnerStatus'
 import { CiAdviceList, CiInfraFailures, CiSlowJobs } from '../components/ci/CiSections'
@@ -83,6 +82,8 @@ import { groupCiAdvice } from '../lib/ciAdvice'
 import type { FixAttempt } from '../components/fixes/types'
 import { appRunsOn, buildCiQueue, buildFixLinks, ciNowTitle, cleanCiOverview, formatSeconds, isCiOverviewEmpty, permissionsNotice } from '../lib/ciView'
 import { useScrollToHash } from '../lib/useScrollToHash'
+import { useMayChangeApp } from '../lib/fixGate'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 
 const CiRunnerMap = lazy(() => import('../components/ci/CiRunnerMap').then((m) => ({ default: m.CiRunnerMap })))
 
@@ -231,6 +232,7 @@ export function CiPage() {
   const scopeChoice: Scope = useProjectScope().mode
   const setScopeChoice = useSetProjectScopeMode()
   const scope: Scope = projectId ? scopeChoice : 'all'
+  const mayChange = useMayChangeApp()
   // Settings is per app: from All apps, pick one and the page switches to it.
   // ONE navigation that sets the app and drops ?apps=all. Two setSearchParams calls in one click
   // (this one, then setScopeChoice's) each start from the same old URL, so the second wrote the
@@ -347,13 +349,12 @@ export function CiPage() {
   })
 
   return (
-    <CiDebugProvider onChanged={() => void live.sync()}>
+    <CiDebugProvider onChanged={() => void live.sync()} mayChange={mayChange}>
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-ci">
       <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
         strip={data && !empty ? <TabbedSubNav flush ariaLabel="CI runners views" tabs={tabs} /> : null}
         title="CI runners"
-        icon={<IconGauge />}
         description="Where your tests run, how long they wait, and what slows them down."
         helpTitle="About CI runners"
         helpWhatIsIt="Every fix Mushi Mushi opens is tested by your CI before it can merge. This page shows the machines that run those tests, the jobs waiting for one, and why your fixes take as long as they do to land."
@@ -391,6 +392,7 @@ export function CiPage() {
         )}
       </PageHeaderBar>
       </div>
+      {data && !empty && scope === 'project' ? <ReadOnlyLine /> : null}
 
       {page.error && <PageLoadError error={page.error} resource="CI runners" endpoint={path} onRetry={reload} />}
       {page.loading && !data && !page.error && !firstRead.timedOut && <Loading text="Reading your CI…" />}
@@ -462,6 +464,7 @@ export function CiPage() {
         // query, not viewport: the sidebar can be open or closed. The container is the wrapper:
         // a container query never matches the container element itself.
         <CiHighlightProvider>
+        <div data-first-section="">
         <PanelGroup>
         {status && (
           <CiAlertStrip
@@ -475,7 +478,7 @@ export function CiPage() {
         )}
         <div className="@container">
         <div className={`grid items-start gap-4 ${NOW_GRID}`} data-testid="ci-now-grid">
-          <Section title={ciNowTitle(data.refreshedAt ?? data.generatedAt ?? null, now)} id="ci-attention" icon={<IconAlertTriangle />} className={`ci-rise ${NOW_MAIN}`}>
+          <Section title={ciNowTitle(data.refreshedAt ?? data.generatedAt ?? null, now)} id="ci-attention" icon={<IconNetwork />} className={`ci-rise ${NOW_MAIN}`}>
             <CiStatusBoard overview={data} fixLinks={fixLinks} groupByApp={byApp} alerts={alerts} onOpenApp={pickApp} />
           </Section>
 
@@ -489,16 +492,13 @@ export function CiPage() {
             <CiQueueBoard jobs={data.jobs} fixLinks={fixLinks} focusJobId={focusJobId} showLive={focusLive} />
           </Section>
 
-          <Section title="Timeline" id="ci-timeline" icon={<IconClock />} className={`ci-rise ${NOW_FULL}`}>
-            <CiTimeline jobs={data.jobs} />
-          </Section>
-
           <Section title="Job times" id="ci-job-times" icon={<IconGauge />} className={`ci-rise ${NOW_FULL}`}>
             <CiJobTimes byJob={data.stats.byJob} days={data.window.days} />
           </Section>
         </div>
         </div>
         </PanelGroup>
+        </div>
         </CiHighlightProvider>
       )}
 
@@ -545,11 +545,17 @@ export function CiPage() {
               <div className="flex items-center gap-2">
                 {/* text walls round 3: the section's explanation moved behind the (i). */}
                 <HelpNote>Changes that would land your fixes sooner, each with the evidence and a copy-ready fix.</HelpNote>
-                <CiCostFixRollout />
+                {/* It opens pull requests in every app you may change: not offered on an app you only read. */}
+                {scope === 'project' && projectId && !mayChange(projectId) ? null : <CiCostFixRollout />}
               </div>
             }
           >
             <CiAdviceList advice={data.advice} />
+            {scope === 'project' ? (
+              <p className={`${HINT} mt-3`}>
+                Checks that are always red, or jobs that hit their time limit: <Link className={LINK_ACCENT} to="/health?view=upkeep">upkeep looks for these every day</Link>, if you want it to.
+              </p>
+            ) : null}
           </Section>
 
           <Section title="Slow jobs" id="ci-slow" icon={<IconGauge />}>

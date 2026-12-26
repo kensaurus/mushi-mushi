@@ -2,7 +2,8 @@
  * FILE: apps/admin/src/components/reports/OpenBugPane.tsx
  * PURPOSE: The open bug, beside the list (or alone where only one fits): one line to go back and to step
  *          to the next bug, then the whole report on its own scroll. A bug that fails to draw fails here,
- *          and the list beside it stays usable.
+ *          and the list beside it stays usable. On a phone the bugs that need you come one after the other
+ *          (`way`, `place`, `band`: useNeedsYouRun).
  */
 
 import { Suspense, useEffect, useRef, type ReactNode, type RefObject } from 'react'
@@ -28,10 +29,16 @@ interface Props {
   /** Absent when the bug is the first or the last of this page of the list, or not in it. */
   onPrevious?: () => void
   onNext?: () => void
+  /** Where the way back goes when it is not the bug list ("Needs you"). */
+  way?: string
+  /** "2 of 4": which bug of a run this is. */
+  place?: string
+  /** What was just decided, above the bug. It outlives the step to the next one. */
+  band?: ReactNode
   children: ReactNode
 }
 
-export function OpenBugPane({ id, title, paneRef, alone, onClose, onPrevious, onNext, children }: Props) {
+export function OpenBugPane({ id, title, paneRef, alone, onClose, onPrevious, onNext, way, place, band, children }: Props) {
   useKeptScroll(paneRef, id)
   const phone = usePhone()
   const inPhoneBar = usePhoneOwnLine(alone)
@@ -39,13 +46,16 @@ export function OpenBugPane({ id, title, paneRef, alone, onClose, onPrevious, on
     <>
         <Btn kind="quiet" variant="invisible" size="sm" onClick={onClose} aria-keyshortcuts="Escape" title={alone ? 'Back to the list (Esc)' : 'Close this bug (Esc)'} className="gap-1.5 phone:min-h-11" data-testid="open-bug-close">
           {alone ? <IconChevronDown size={14} className="rotate-90" /> : <IconClose size={12} />}
-          {alone ? 'Back to bugs' : 'Close'}
+          {alone ? (way ?? 'Back to bugs') : 'Close'}
         </Btn>
         <span id={OPEN_BUG_LINE_ID} className="ml-auto inline-flex items-center gap-1" />
-        <span className="inline-flex items-center">
-          <Step label="Previous bug" shortcut="k" onClick={onPrevious} up />
-          <Step label="Next bug" shortcut="j" onClick={onNext} />
-        </span>
+        {place ? <span className="text-sm whitespace-nowrap tabular-nums text-fg-secondary" data-testid="open-bug-place">{place}</span> : null}
+        {way && !onPrevious && !onNext ? null : (
+          <span className="inline-flex items-center">
+            <Step label="Previous bug" shortcut="k" onClick={onPrevious} up />
+            <Step label="Next bug" shortcut="j" onClick={onNext} />
+          </span>
+        )}
     </>
   )
   return (
@@ -62,7 +72,8 @@ export function OpenBugPane({ id, title, paneRef, alone, onClose, onPrevious, on
         <div className="no-print sticky top-0 z-20 flex h-10 items-center gap-1 border-b border-rule-subtle bg-surface-raised px-3 phone:h-11">{line}</div>
       )}
       {/* The keyboard stays in the pane from one bug to the next, so nothing else would say that it changed. */}
-      <p className="sr-only" role="status" data-testid="open-bug-said">{title}</p>
+      <p className="sr-only" role="status" data-testid="open-bug-said">{title ?? (place ? `Bug ${place}` : null)}</p>
+      {band}
       <div className={PANE_PAD}>
         <ErrorBoundary key={id} source="open-bug">
           <Suspense fallback={<DetailSkeleton label="Loading report" />}>{children}</Suspense>

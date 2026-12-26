@@ -13,7 +13,7 @@ const upload = vi.hoisted(() => vi.fn(async () => ({ ok: false, code: 'X', messa
 const intake = vi.hoisted(() => ({ on: true }))
 const file = new File(['abc'], 'memo.m4a', { type: 'audio/mp4' })
 vi.mock('../lib/voiceIntake', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), uploadAndSubmitVoice: upload }))
-vi.mock('../lib/pwa', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), takeSharedAudio: async () => file }))
+vi.mock('../lib/sharedFile', () => ({ takeShared: async (kind: string) => (kind === 'audio' ? file : null) }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => '11111111-1111-4111-8111-111111111111' }))
 vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => ({ activeProject: { project_name: 'App' } }) }))
 vi.mock('../lib/usePageData', () => ({
@@ -49,7 +49,7 @@ it('shows the shared file and uploads it only after Send', async () => {
   expect(shared.textContent).toContain('memo.m4a')
   expect(upload).not.toHaveBeenCalled()
   await act(async () => shared.querySelector('button')!.click())
-  expect(upload).toHaveBeenCalledWith(file, expect.any(Function))
+  expect(upload).toHaveBeenCalledWith(file, '11111111-1111-4111-8111-111111111111', expect.any(Function))
 })
 
 it('an icon installed before the app opened on Home goes Home when voice is off, and stays here when it is on', async () => {

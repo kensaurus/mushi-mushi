@@ -84,7 +84,10 @@ describe('FixProgressStream', () => {
     await act(async () => {})
     expect(container.textContent).toContain('Fix progress')
     expect(container.textContent).not.toContain('Not started')
-    expect(container.textContent).not.toMatch(/Completed|Failed/)
+    // Element by element: textContent joins a chip to the title ("FailedFix progress"), so a word pattern misses it.
+    const words = [...container.querySelectorAll('*')].map((el) => el.textContent?.trim())
+    expect(words).toContain('Fix progress')
+    for (const chip of ['Completed', 'Failed']) expect(words).not.toContain(chip)
   })
 
   it('shows the proposed fix in plain sentences, the agent log folded', async () => {

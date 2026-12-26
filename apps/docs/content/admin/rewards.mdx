@@ -58,14 +58,15 @@ upserts an `end_users` record that links their activity and reports from then on
 
 ## Overview tab
 
-The numbers under the tabs show **Testers (30 days)**, **Points (30 days)** and
-**Payouts waiting**. The Overview tab adds:
+The line under the tabs says whether the program runs, who earned what in 30 days, and what waits
+for you (a failing webhook, a dispute, a payout), with the button that settles it. The Overview tab adds:
 
 | Section | What it shows |
 |---------|---------------|
-| **Top testers** and **Running quests** | Who leads, and which quests are live |
-| **Tier distribution** | How many contributors sit at each tier |
-| **Activity feed (last 24 h)** | The latest activity events the SDK sent |
+| **Who stands where on the ladder?** | Your tiers as steps, each as high as the points it takes, with the people who hold it as dots. The server counts the first 500 holders; the page says so then |
+| **Top testers** and **Quests** | Who leads, and which quests are live |
+| **Payouts waiting** | Money earned and not paid yet; only when there is some |
+| **What earned points in the last 24 hours** | The latest activity events the SDK sent |
 
 ---
 

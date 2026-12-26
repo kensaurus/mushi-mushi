@@ -6,7 +6,7 @@
  */
 
 import { NoAppState } from '../components/NoAppState'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { Link, useSearchParams } from 'react-router-dom'
 import { usePageData } from '../lib/usePageData'
@@ -48,10 +48,10 @@ import {
 import {
   ActionPill,
   ActionPillRow,
-  InlineProof,
   SignalChip,
 } from '../components/report-detail/ReportSurface'
 import { PanelGroup } from '../components/ui/page-layout'
+import { ListPager } from '../components/ListPager'
 import { IconChevronRight } from '../components/icons'
 import { EmptySectionMessage } from '../components/report-detail/ReportClassification'
 import { ActiveFiltersRail, type ActiveFilter } from '../components/ActiveFiltersRail'
@@ -197,7 +197,7 @@ function sinceToIso(since: string): string | null {
  * removed plugins, disconnected integrations); every other action is a
  * neutral record, not a status (round-2 review 2026-11-18).
  */
-function actionTone(action: string): string {
+function actionTone(action: string): string | null {
   if (action.endsWith('.failed')) return CHIP_TONE.danger
   if (
     action.endsWith('.deleted') ||
@@ -207,7 +207,13 @@ function actionTone(action: string): string {
   ) {
     return CHIP_TONE.warn
   }
-  return 'bg-surface-overlay text-fg-secondary'
+  return null
+}
+
+/** What happened, in words. Only a failure or something taken away carries a mark. */
+function ActionWord({ action, children }: { action: string; children: ReactNode }) {
+  const tone = actionTone(action)
+  return tone ? <Badge className={tone} title={action}>{children}</Badge> : <span className="text-2xs text-fg lg:text-xs" title={action}>{children}</span>
 }
 
 /** A row opens when it holds more than it shows: a run, details, or an id the resource cell leaves out. */
@@ -224,7 +230,7 @@ function isExpandable(g: AuditGroup<AuditEntry>): boolean {
 function AuditGroupTime({ group }: { group: AuditGroup<AuditEntry> }) {
   const text = consoleTimeSpan(group.entries[group.entries.length - 1].created_at, group.first.created_at)
   return (
-    <time dateTime={group.first.created_at} className="text-2xs text-fg-muted tabular-nums whitespace-nowrap">
+    <time dateTime={group.first.created_at} className="text-2xs text-fg-muted tabular-nums whitespace-nowrap lg:text-xs">
       {text}
     </time>
   )
@@ -233,9 +239,7 @@ function AuditGroupTime({ group }: { group: AuditGroup<AuditEntry> }) {
 function AuditGroupAction({ group }: { group: AuditGroup<AuditEntry> }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
-      <Badge className={actionTone(group.first.action)} title={group.first.action}>
-        {auditActionLabel(group.first.action, group.first.metadata)}
-      </Badge>
+      <ActionWord action={group.first.action}>{auditActionLabel(group.first.action, group.first.metadata)}</ActionWord>
       {group.entries.length > 1 ? (
         <span className="text-2xs font-semibold text-fg-secondary tabular-nums" title={`${group.entries.length} identical changes in a row`}>
           ×{group.entries.length}
@@ -763,30 +767,7 @@ export function AuditPage() {
           </div>
         ) : null
       ) : auditPagerVisible(totalPages) ? (
-        <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center sm:justify-between">
-          <InlineProof>
-            Showing {offset + 1}–{Math.min(offset + logs.length, total)} of {total.toLocaleString()}
-          </InlineProof>
-          <ActionPillRow>
-            <ActionPill
-              tone="neutral"
-              {...(page > 1 ? { onClick: () => updateParam('page', String(page - 1)) } : {})}
-              className={page <= 1 ? 'opacity-40' : undefined}
-            >
-              ← Prev
-            </ActionPill>
-            <SignalChip tone="neutral">
-              Page {page} / {totalPages}
-            </SignalChip>
-            <ActionPill
-              tone="neutral"
-              {...(page < totalPages ? { onClick: () => updateParam('page', String(page + 1)) } : {})}
-              className={page >= totalPages ? 'opacity-40' : undefined}
-            >
-              Next →
-            </ActionPill>
-          </ActionPillRow>
-        </div>
+        <ListPager page={page} pageSize={PAGE_SIZE} total={total} noun="changes" onPage={(n) => updateParam('page', String(n))} />
       ) : null}
     </>
   )
@@ -897,6 +878,7 @@ export function AuditPage() {
           options={tabOptions}
           ariaLabel="Audit sections"
           size="sm"
+          className="flex-auto"
         />
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <AuditIntegrityBadge />
@@ -907,6 +889,7 @@ export function AuditPage() {
         </div>
       </div>
 
+      <div role="tabpanel" className="flex flex-col gap-2.5">
       {activeTab === 'overview' && (
         <>
           {logTable}
@@ -956,9 +939,7 @@ export function AuditPage() {
             <h3 id="audit-top-action" className="text-xs font-semibold">Most frequent action (7d)</h3>
             {stats.topAction7d ? (
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <Badge className={actionTone(stats.topAction7d)} title={stats.topAction7d}>
-                  {auditActionLabel(stats.topAction7d)}
-                </Badge>
+                <ActionWord action={stats.topAction7d}>{auditActionLabel(stats.topAction7d)}</ActionWord>
                 <span className="text-fg-muted">{topActionLabel(stats)}</span>
                 <ActionPill
                   tone="neutral"
@@ -996,6 +977,7 @@ export function AuditPage() {
           </ActionPillRow>
         </Card>
       )}
+      </div>
       </PanelGroup>
     </div>
   )

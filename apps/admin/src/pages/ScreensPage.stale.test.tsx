@@ -218,13 +218,13 @@ describe('a check whose problems were never grouped', () => {
     mount()
     const summary = byTest('screens-summary')!.textContent!
     expect(summary).toContain('Not grouped: this check stopped early')
-    expect(summary).not.toContain('High impact, seen on the screen')
-    expect(summary).not.toContain('Show the serious problems')
-    // Once the problems are grouped, the tiles count them again.
+    expect(byTest('screens-cause-filter')).toBeNull()
+    // Once the problems are grouped, their list counts them again.
     act(() => root.unmount())
     root = createRoot(host)
-    state.data = scorecard({ run: { ...r, error: null }, runs: [{ ...r, error: null }], fixesSince: { count: 0, latestAt: null } })
+    state.data = scorecard({ run: { ...r, error: null }, runs: [{ ...r, error: null }], fixesSince: { count: 0, latestAt: null }, causes: [{ patternKey: 'ux:copy:x', dimension: 'copy', severity: 'high', kind: 'shared', title: 'One problem', problem: 'p', fix: 'f', pages: [], confidence: 1, evidenceSeen: true, serious: true, mark: null }] })
     mount()
-    expect(byTest('screens-summary')!.textContent).toContain('High impact, seen on the screen')
+    expect(byTest('screens-summary')!.textContent).not.toContain('Not grouped')
+    expect(byTest('screens-cause-filter')!.textContent).toMatch(/Serious\s*1/)
   })
 })

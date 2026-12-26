@@ -40,7 +40,7 @@ export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
   // A read only: whether a fix is running on it. If it fails, the result line after the close still says.
   useEffect(() => {
     let live = true
-    void apiFetch<{ active_run?: { lane: string | null } | null }>(`/v1/admin/reports/${report.id}`).then((res) => {
+    void apiFetch<{ active_run?: { lane: string | null } | null }>(`/v1/admin/reports/${report.id}?seen=0`).then((res) => {
       if (live && res.ok) setRun(res.data?.active_run ?? null)
     })
     return () => {

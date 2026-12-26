@@ -177,11 +177,12 @@ describe('the legacy 1536-d codebase embedding is neither written nor read', () 
   })
 
   it('the console and CLI uploads go through upsert_codebase_chunks with the file imports', () => {
-    for (const rel of ['api/routes/codebase.ts', 'api/routes/sync.ts']) {
-      const src = fn(rel)
-      expect(src, rel).toContain('upsertCodebaseChunks(db, [')
-      expect(src, rel).toContain('extractImportSpecifiers(safeSource)')
-    }
+    // Both routes store through storeUpload, which writes with the indexer's own indexFiles.
+    for (const rel of ['api/routes/codebase.ts', 'api/routes/sync.ts']) expect(fn(rel), rel).toMatch(/await storeUpload\((?:db|getServiceClient\(\)), \{/)
+    expect(fn('_shared/codebase-upload.ts')).toContain('await indexFiles(')
+    const run = fn('_shared/codebase-index-run.ts')
+    expect(run).toContain('await upsertCodebaseChunks(db, ')
+    expect(run).toContain('const imports = extractImportSpecifiers(source)')
   })
 })
 

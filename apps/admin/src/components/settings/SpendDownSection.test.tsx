@@ -72,7 +72,7 @@ import { SpendDownSection, useSpendDown } from './SpendDownSection'
 
 /** The keys table reads every plan once and opens one key's under its row. */
 function KeyPlan({ canManageShared }: { canManageShared: boolean }) {
-  return createElement(SpendDownSection, { canManageShared, status: useSpendDown('key-1'), keyId: 'key-1' })
+  return createElement(SpendDownSection, { canManageShared, canManageApp: true, status: useSpendDown('key-1'), keyId: 'key-1' })
 }
 
 const button = (text: string) => {

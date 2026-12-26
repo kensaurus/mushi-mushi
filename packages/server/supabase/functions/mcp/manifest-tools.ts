@@ -44,7 +44,8 @@ export interface ManifestToolDef {
     | 'codebase_chat'
     | 'skills_list'
     | 'repo_diagram'
-    | 'repo_digest_page';
+    | 'repo_digest_page'
+    | 'finish_upkeep_job';
   /**
    * Optional MCP annotation overrides (production-readiness audit item #18).
    * Every manifest tool used to get a bare `{ readOnlyHint, openWorldHint }`
@@ -481,6 +482,22 @@ export function buildManifestTools(deps: {
             method: 'POST',
             headers: ctx.authHeaders,
             body: JSON.stringify(body),
+          });
+        }
+
+        if (spec.transform === 'finish_upkeep_job') {
+          // stdio's finish_upkeep_job: a commit is sent, a reason gives the job back (ADR 0161).
+          const { holdId, commit, reason } = args;
+          if (!commit === !reason) throw new McpError(ERR_INVALID_PARAMS, 'Pass commit for a change, or reason when there is none, and not both.');
+          const path = interpolatePath(spec.path, args, ctx);
+          return apiCall(commit ? path : path.replace(/send$/, 'give-back'), {
+            method: 'POST',
+            headers: ctx.authHeaders,
+            body: JSON.stringify(
+              commit
+                ? { holdId, commit }
+                : { holdId, reason, ...(args.nothingToDo === true ? { nothingToDo: true } : {}), ...(args.detail ? { detail: args.detail } : {}) },
+            ),
           });
         }
 

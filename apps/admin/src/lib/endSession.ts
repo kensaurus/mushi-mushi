@@ -4,9 +4,10 @@
  *          library's own sign-out keeps the session when the server answers with
  *          an error or cannot be reached.
  */
-import type { Session } from '@supabase/supabase-js'
 import { removeAccount } from './accountSessions'
 import { debugWarn } from './debug'
+import { wipeDevice } from './onDevice'
+import { storedSession } from './storedSession'
 import { supabase } from './supabase'
 
 /** Sent when the browser kept the session; SignOutFailedHost tells the person. */
@@ -28,14 +29,6 @@ async function orNull<T>(answer: Promise<T>): Promise<T | null> {
   }
 }
 
-function storedSession(key: string): Partial<Session> | null {
-  try {
-    return JSON.parse(window.localStorage.getItem(key) ?? 'null') as Partial<Session> | null
-  } catch {
-    return null
-  }
-}
-
 /**
  * Resolves once this browser holds no session any more, and rejects when it
  * could not be removed. Every other device is signed out too when the server
@@ -50,6 +43,7 @@ export async function endSessionOnThisDevice(): Promise<void> {
   // Checked before the library hears of it: its "signed out" event empties the page in every tab.
   window.localStorage.removeItem(key)
   if (window.localStorage.getItem(key) !== null) throw new Error('The session is still stored on this device.')
+  await wipeDevice()
   // Without a stored session the library asks no server: it clears the rest and tells every tab.
   await orNull(supabase.auth.signOut({ scope: 'local' }))
   if (userId) removeAccount(userId)

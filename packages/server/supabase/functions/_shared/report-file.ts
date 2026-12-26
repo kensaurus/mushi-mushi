@@ -51,6 +51,9 @@ export const fileReportSchema = z
       .transform(clean)
       .pipe(z.string().max(200, 'component is at most 200 characters'))
       .optional(),
+    // A picture of it (report-picture.ts reads it), from a signed-in person only: a PNG or JPEG data URL, at most 1.5 MB. The diagnosis
+    // reads the words; the picture is shown with the bug and its text is noted beside it.
+    screenshotDataUrl: z.string().optional(),
     // Put the filed report first in one of the caller's local worker lanes
     // (ADR 0048): the lane must serve this app and belong to the caller.
     queue: z.object({ laneId: z.string().uuid('queue.laneId must be a lane id') }).strict().optional(),
@@ -99,7 +102,7 @@ const BY_AN_AGENT = 'agent'
  */
 export function filedReportRow(
   input: FileReportInput,
-  ctx: { reportId: string; projectId: string; actorId: string; via: FiledVia; agent: boolean; audit: AuditVerdict | null; now: Date },
+  ctx: { reportId: string; projectId: string; actorId: string; via: FiledVia; agent: boolean; audit: AuditVerdict | null; now: Date; screenshotPath?: string | null },
 ): Record<string, unknown> {
   const at = ctx.now.toISOString()
   const component = input.component ? input.component : null
@@ -114,6 +117,7 @@ export function filedReportRow(
     user_category: input.category ?? 'other',
     ...(input.severity ? { severity: input.severity } : {}),
     ...(component ? { component } : {}),
+    ...(ctx.screenshotPath ? { screenshot_path: ctx.screenshotPath } : {}),
     environment: { platform: 'manual' },
     custom_metadata: {
       source: 'admin_file',

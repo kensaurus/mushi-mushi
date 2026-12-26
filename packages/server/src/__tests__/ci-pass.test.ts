@@ -99,8 +99,9 @@ describe('runCiPass', () => {
     let now = 0
     const slow = steps({ attempts: [done(true)] })
     const r = await runCiPass(db, async (step, run, wait) => { now += 45_000; return slow.call(step, run, wait) }, { clock: () => now })
-    expect(slow.calls).toEqual(['attempts', 'attempts', 'fixing'])
-    expect(r.next).toBe('checks')
+    expect(slow.calls).toEqual(['checks', 'attempts'])
+    // attempts had its turn in this pass.
+    expect(r.next).toBe('fixing')
   })
 
   it('has room for the release search of 300 closed fixes at 10 s a step, after the checks', async () => {
@@ -114,13 +115,48 @@ describe('runCiPass', () => {
     expect(r.next).toBe('pairwise')
   })
 
-  it('stops when the platform takes no more calls, and starts there next time', async () => {
+  it('stops when the platform takes no more calls, and starts there next time, after the checks', async () => {
     const { db } = setup()
-    const s = steps({ checks: [done(true), { is: 'limited', why: 'RateLimitError' }] })
-    expect((await runCiPass(db, s.call)).next).toBe('checks')
+    const s = steps({ ships: [{ is: 'limited', why: 'RateLimitError' }] })
+    expect((await runCiPass(db, s.call)).next).toBe('ships')
     const next = steps()
     await runCiPass(db, next.call)
     expect(next.calls).toEqual(['checks', 'ships', 'reverts', 'pairwise', 'expectations', 'attempts', 'fixing'])
+  })
+
+  it('a stop in the middle of the checks keeps the turn of the step that waited', async () => {
+    const { db } = setup()
+    await runCiPass(db, steps({ ships: [{ is: 'limited', why: '429' }] }).call)
+    const s = steps({ checks: [done(true), { is: 'limited', why: '429' }] })
+    const r = await runCiPass(db, s.call)
+    expect(s.calls).toEqual(['checks', 'checks'])
+    expect(r.next).toBe('ships')
+  })
+
+  // 2026-12-25: a check with its pictures ready waited two passes behind the release search (BL-421).
+  describe('a release search that always has more', () => {
+    /** 15 s a visit, as on that day: the pass ends inside the search. */
+    async function passes(n: number) {
+      const { db } = setup()
+      const all: CiStep[][] = []
+      for (let i = 0; i < n; i++) {
+        let now = 0
+        const s = steps({ ships: [done(true)] })
+        await runCiPass(db, async (step, run, wait) => { now += step === 'ships' ? 15_000 : 1_000; return s.call(step, run, wait) }, { clock: () => now })
+        all.push(s.calls)
+      }
+      return all
+    }
+    it('the next pass calls the checks first', async () => {
+      for (const calls of await passes(4)) expect(calls[0]).toBe('checks')
+    })
+    it('every other step gets its turn within two passes', async () => {
+      const all = await passes(4)
+      for (let i = 1; i < all.length; i++) {
+        const two = new Set([...all[i - 1]!, ...all[i]!])
+        for (const step of CI_STEPS) expect([...two], `passes ${i} and ${i + 1}`).toContain(step)
+      }
+    })
   })
 
   it('never makes more calls than the platform allows in a minute', async () => {

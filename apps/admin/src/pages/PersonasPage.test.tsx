@@ -7,8 +7,9 @@
  * PURPOSE: /personas, the persona studio (ADR 0075, Plan 025 P3):
  *   - loading and a failed read (with Retry) each say so;
  *   - an app with no personas leads with the presets, and Add posts { preset };
- *   - the chosen persona shows who it is, its sparkline of time to first value,
- *     how its tests went, and a link that starts a test as it;
+ *   - the chosen persona shows who it is, its tests as dots, their time to first
+ *     value, and a link that starts a test as it;
+ *   - one button is filled at a time;
  *   - with room the list and the persona stand side by side; on a phone a persona
  *     has the page, with a way back, and leaving a changed form asks first;
  *   - Delete asks first and says past tests keep it;
@@ -217,14 +218,52 @@ describe('the chosen persona', () => {
     // The row beside it: its last test in short, the whole sentence on hover.
     expect(rows()[0]!.textContent).toContain('Goal 2 of 3')
     expect(rows()[0]!.querySelector('[title="Reached the goal 2 of 3 · 41 s to first value"]')).not.toBeNull()
-    // The top line: how many, and the month's budget.
-    expect(host.querySelector('[data-testid="personas-status"]')!.textContent).toContain('1 of 24')
-    expect(host.querySelector('[data-testid="personas-status"]')!.textContent).toContain('$3.50 of $20')
+    // The month's budget stands under the list.
     expect(host.querySelector('[data-testid="personas-budget"]')!.textContent).toBe('This month: $3.50 of $20 · $1 held by running tests')
     // Presets not used yet are offered behind New persona.
     expect(host.querySelector('[data-testid="persona-preset"]')).toBeNull()
-    act(() => byText('New persona')!.click())
+    act(() => byText('Add a persona')!.click())
     expect([...host.querySelectorAll('[data-testid="persona-preset"] h4')].map((h) => h.textContent)).toEqual(['First-time visitor'])
+  })
+
+  it('draws a dot per visitor of each test, oldest first, and a dot per test in the list', () => {
+    const runs = [
+      run({ local_run_id: 'e', status: 'running', reached: null, ttfv_seconds: null, counts: null }),
+      run({ local_run_id: 'd', reached: 3 }),
+      run({ local_run_id: 'c', reached: 2 }),
+      run({ local_run_id: 'b', reached: 0, ttfv_seconds: null }),
+      run({ local_run_id: 'a', status: 'failed', reached: null, ttfv_seconds: null, counts: null }),
+    ]
+    mocks.page = ready(DATA({ personas: [{ ...JA, runs }] }))
+    render()
+    const ink = (dots: Iterable<Element>) => [...dots].map((d) => (/bg-fg/.test(d.className) ? 'reached' : /border-danger/.test(d.className) ? 'nobody' : /rounded-full/.test(d.className) ? 'missed' : d.querySelector('path') ? 'partly' : 'none'))
+    const columns = [...host.querySelectorAll('[data-testid="persona-visitor-dots"] li')]
+    expect(columns.map((c) => ink(c.querySelector('[aria-hidden]')!.children))).toEqual([['none'], ['nobody', 'nobody', 'nobody'], ['missed', 'reached', 'reached'], ['reached', 'reached', 'reached'], ['none']])
+    expect(columns[2]!.textContent).toContain('Reached the goal 2 of 3')
+    // Every dot in the picture has its word: a grey ring and a red one do not mean the same.
+    expect([...host.querySelectorAll('[data-testid="persona-visitor-dots"] figcaption > span')].map((k) => k.textContent)).toEqual(['One dot per visitor', 'reached the goal', 'did not', 'nobody in that test did', 'no result'])
+    const row = rows()[0]!.querySelector('[data-testid="persona-test-dots"]')!
+    expect(ink(row.children)).toEqual(['none', 'nobody', 'partly', 'reached', 'none'])
+    expect(row.getAttribute('aria-label')).toBe('1 of the last 5 tests reached the goal, 1 in part')
+  })
+
+  it('has one filled button at a time', () => {
+    const filled = () => [...host.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent)
+    render()
+    expect(filled()).toEqual(['Add a persona'])
+    act(() => byText('Add a persona')!.click())
+    expect(filled()).toEqual(['Make your own'])
+    act(() => byText('Make your own')!.click())
+    expect(filled()).toHaveLength(1)
+    act(() => byText('Cancel')!.click())
+    accounts()
+    expect(filled()).toEqual(['Save'])
+    mocks.page = ready(DATA({ limit: 1 }))
+    act(() => (rows()[0]!.querySelector('a, button') as HTMLElement).click())
+    expect(filled()).toEqual(['Test with this persona'])
+    mocks.page = ready(DATA({ personas: [] }))
+    render()
+    expect(filled()).toEqual(['Make your own'])
   })
 
   it('says when a persona has not been tested', () => {
@@ -261,11 +300,11 @@ describe('a viewer', () => {
     expect(rows()).toHaveLength(1)
     expect(byLabel('Edit Japanese visitor')).toBeNull()
     expect(host.querySelector('[data-testid="persona-more"]')).toBeNull()
-    expect(byText('New persona')).toBeUndefined()
+    expect(byText('Add a persona')).toBeUndefined()
     expect(host.querySelector('[data-testid="persona-preset"]')).toBeNull()
-    expect(host.textContent).toContain('Viewers cannot add, change or delete them.')
-    // Still allowed: testing with a persona.
-    expect(host.querySelector(`a[href="/first-user-test?persona=${JA.id}"]`)).not.toBeNull()
+    expect(host.textContent).toContain('You can look at this app, not change it.')
+    // A test costs AI, so a viewer cannot start one either.
+    expect(host.querySelector(`a[href="/first-user-test?persona=${JA.id}"]`)).toBeNull()
   })
 })
 

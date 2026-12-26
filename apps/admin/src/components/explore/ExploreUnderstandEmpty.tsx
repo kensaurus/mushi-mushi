@@ -4,9 +4,11 @@ import type { CodebaseUnderstandError } from './exploreUnderstandTypes'
 interface Props {
   error: CodebaseUnderstandError
   onRetry?: () => void
+  /** False for a viewer: they read what is missing, without the way to set it up. */
+  mayChange?: boolean
 }
 
-export function ExploreUnderstandEmpty({ error, onRetry }: Props) {
+export function ExploreUnderstandEmpty({ error, onRetry, mayChange = true }: Props) {
   const isIndex = error.code === 'INDEX_DISABLED'
   const isKey = error.code === 'NO_LLM_KEY'
   const isForbidden = error.code === 'FORBIDDEN'
@@ -17,23 +19,26 @@ export function ExploreUnderstandEmpty({ error, onRetry }: Props) {
         {isForbidden
           ? 'No access to this project'
           : isIndex
-            ? 'Codebase not indexed yet'
+            ? 'This app\'s code is not read'
             : isKey
-              ? 'Add an LLM key to use this feature'
+              ? mayChange ? 'Add an LLM key to use this feature' : 'This needs an LLM key'
               : 'Could not load'}
       </p>
-      <p className="text-xs text-fg-muted">
-        {isForbidden
-          ? 'Your account is not a member of this app. Pick a different app at the top or ask an admin for access.'
-          : error.message}
-      </p>
+      {/* The server's words for a missing index or key ask to turn it on. */}
+      {!mayChange && (isIndex || isKey) ? null : (
+        <p className="text-xs text-fg-muted">
+          {isForbidden
+            ? 'Your account is not a member of this app. Pick a different app at the top or ask an admin for access.'
+            : error.message}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         {isForbidden && (
           <Btn kind="open" to="/projects" size="sm" variant="primary">
               See your apps
             </Btn>
         )}
-        {isIndex && (
+        {mayChange && isIndex && (
           <>
             <Btn kind="open" to="/connect" size="sm" variant="primary">
                 Connect &amp; enable index
@@ -43,7 +48,7 @@ export function ExploreUnderstandEmpty({ error, onRetry }: Props) {
               </Btn>
           </>
         )}
-        {isKey && (
+        {mayChange && isKey && (
           <Btn kind="open" to="/settings?tab=byok" size="sm" variant="primary">
               Settings → AI keys
             </Btn>

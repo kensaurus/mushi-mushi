@@ -13,10 +13,12 @@ const env: Record<string, string> = {}
 }
 
 const github = await import('../../supabase/functions/_shared/github.ts')
+const { mintWasBusy } = await import('../../supabase/functions/_shared/github-required-checks.ts')
 
 const realFetch = globalThis.fetch
 let mints = 0
 let failNext = false
+let refuseNext: Response | null = null
 let expiresInMs = 60 * 60_000
 
 beforeAll(async () => {
@@ -38,6 +40,11 @@ beforeEach(() => {
   globalThis.fetch = vi.fn(async (url: string | URL | Request) => {
     expect(String(url)).toMatch(/\/app\/installations\/\d+\/access_tokens$/)
     mints++
+    if (refuseNext) {
+      const refused = refuseNext
+      refuseNext = null
+      return refused
+    }
     if (failNext) {
       failNext = false
       return new Response('{}', { status: 502 })
@@ -80,5 +87,15 @@ describe('installation token cache', () => {
     failNext = true
     await expect(github.mintInstallationToken(42)).rejects.toThrow(/mint failed: 502/)
     expect(await github.mintInstallationToken(42)).toBe('ghs_2')
+  })
+
+  it.each([
+    ['no calls left', { 'x-ratelimit-remaining': '0' }, true],
+    ['you may not', { 'x-ratelimit-remaining': '4999' }, false],
+  ] as const)('a 403 that means "%s" can be told from the other one', async (_name, headers, busy) => {
+    refuseNext = new Response('{}', { status: 403, headers })
+    const err = await github.mintInstallationToken(42).catch((e: unknown) => e)
+    expect(err).toMatchObject({ message: expect.stringContaining('mint failed: 403') })
+    expect(mintWasBusy(err)).toBe(busy)
   })
 })

@@ -14,6 +14,7 @@ import { NoAppState } from '../components/NoAppState'
 import { useEffect, useState, type ReactNode } from 'react'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { Btn, Input, Section, Textarea } from '../components/ui'
 import { PageStatus } from '../components/ui/page-status'
 import { StatusGlyph } from '../components/signal/StatusGlyph'
@@ -554,6 +555,7 @@ export function SafetyStopsPage() {
         helpHowToUse="Read why it stopped, fix the cause, then reset the stop with a short reason. Only an owner or admin can reset a stop or change a switch, and every change is recorded in the audit log."
         helpFlowPath="/health?view=safety"
       />
+      <ReadOnlyLine />
 
       {error && <PageLoadError error={error} code={errorCode} resource="safety stops" onRetry={reload} />}
       {loading && !data && <p className="text-sm text-fg-secondary">Loading…</p>}

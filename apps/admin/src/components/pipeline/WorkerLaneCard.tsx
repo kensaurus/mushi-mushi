@@ -50,6 +50,7 @@ import {
 import { CHIP_TONE } from '../../lib/chipTone'
 import { LaneAgentPicker, laneAgentView } from './LaneAgentPicker'
 import { consoleDate } from '../../lib/format'
+import { Readout } from '../settings/SettingsRow'
 
 /** Settings every lane shares, said once above the lanes; undefined where they differ. */
 export interface CommonLaneSettings {
@@ -138,6 +139,8 @@ const SUCCESS_GROUP_TEXT: Record<string, string> = {
   filed: 'filed findings',
   gone: 'were already fixed',
 }
+/** `pushed` ends a conflict run and an upkeep job; only the first merged a base in. */
+const isUpkeepChange = (r: Pick<RecentRun, 'outcome' | 'kind'> | undefined) => r?.kind === 'upkeep' && r.outcome === 'pushed'
 
 /**
  * Last runs with the same outcome and the same error, grouped: ten "Failed · machine: git fetch
@@ -149,16 +152,16 @@ const SUCCESS_GROUP_TEXT: Record<string, string> = {
 export function groupRecentRuns(recent: readonly RecentRun[]): Array<{ key: string; runs: RecentRun[] }> {
   const groups = new Map<string, RecentRun[]>()
   for (const r of recent) {
-    const key = r.outcome && SUCCESS_OUTCOMES.has(r.outcome) ? `ok:${r.outcome}` : r.detail ? `${r.outcome ?? ''}|${r.failureKind ?? ''}|${r.detail}` : `run:${r.claimId}`
+    const key = r.outcome && SUCCESS_OUTCOMES.has(r.outcome) ? `ok:${isUpkeepChange(r) ? 'upkeep' : r.outcome}` : r.detail ? `${r.outcome ?? ''}|${r.failureKind ?? ''}|${r.detail}` : `run:${r.claimId}`
     groups.set(key, [...(groups.get(key) ?? []), r])
   }
   return [...groups].map(([key, runs]) => ({ key, runs }))
 }
 
 /** What a group of runs says in its summary: "6 runs opened a PR", or "10 runs ended with the same error". @internal Exported for tests. */
-export function recentGroupText(runs: readonly Pick<RecentRun, 'outcome'>[]): string {
+export function recentGroupText(runs: readonly Pick<RecentRun, 'outcome' | 'kind'>[]): string {
   const outcome = runs[0]?.outcome ?? ''
-  const ok = SUCCESS_GROUP_TEXT[outcome]
+  const ok = isUpkeepChange(runs[0]) ? 'made an upkeep change' : SUCCESS_GROUP_TEXT[outcome]
   return ok ? `${runs.length} runs ${ok}` : `${runs.length} runs ended with the same error`
 }
 
@@ -179,6 +182,8 @@ interface Props {
   onMove: (lane: WorkerLane, reportId: string, to: QueueMove) => Promise<WriteResult>
   /** After a run was stopped, or the queue moved. */
   onChanged?: () => void
+  /** False for someone who only views the app: its queue is then only read. */
+  mayQueue?: boolean
   /** This person's other lanes for the same app that can take reports (for "Move all to"). */
   moveTargets?: WorkerLane[]
 }
@@ -273,7 +278,7 @@ function RunTitle({ reportId, title, className }: { reportId: string | null; tit
   )
 }
 
-export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatch, onQueue, onMove, onChanged, moveTargets = [] }: Props) {
+export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatch, onQueue, onMove, onChanged, moveTargets = [], mayQueue = true }: Props) {
   const c = lane.config
   const [reviewModel, setReviewModel] = useState(lane.reviewModel ?? '')
   const reviewModelError = reviewModel && !MODEL_RE.test(reviewModel) ? 'Letters, digits, ".", "_", ":" and "-" only.' : undefined
@@ -349,8 +354,14 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
   const takesQueue = (c.mode === 'fix' || c.mode === 'followups' || c.mode === 'skill') && (!capturesOnly || lane.queue.length > 0)
   // Takes "Queue only": the lane never takes a report on its own (the server's claim route).
   const queueOnly = c.mode === 'fix' && lane.minSeverity === 'queue_only'
-  // Only the machine's owner or an app owner/admin changes how a lane runs (the server refuses the rest).
+  // Only the machine's owner or an app owner/admin changes how a lane runs (the server refuses the rest):
+  // everyone else reads the settings in words and meets no control.
   const locked = lane.canChange === false
+  const agentWord = (a: string) => (a === 'cursor' ? 'Cursor' : 'Claude Code')
+  const agentView = laneAgentView(lane, host)
+  // A revoked machine never comes back: "Takes reports once <name> is back" promised a run that
+  // could not happen, beside a live machine of the same name (2026-12-04).
+  const takingWords = c.paused ? 'Paused' : host?.revoked ? `${host.hostname} was revoked: this lane takes nothing` : offline ? `Takes ${capturesOnly ? 'captures' : 'reports'} once ${host?.hostname ?? 'its machine'} is back` : capturesOnly ? 'Taking captures' : 'Taking reports'
 
   return (
     <li data-testid={testId} data-quiet={quiet ? 'true' : undefined} className={open ? 'space-y-3 py-3' : 'py-1.5'}>
@@ -400,12 +411,11 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
 
       {(() => {
         // The agent picked for this app cannot run on the machine yet: said outside the folded settings too (ADR 0080).
-        const v = laneAgentView(lane, host)
+        const v = agentView
         if (!v.chosen || v.steps.length === 0 || offline) return null
-        const name = (a: string) => (a === 'cursor' ? 'Cursor' : 'Claude Code')
         return (
           <p className="text-xs font-medium text-warn-foreground" data-testid={`${testId}-agent-fallback`}>
-            Set to {name(v.chosen)}, running on {name(v.runsOn)} for now. Open Settings below to see what is left to do.
+            Set to {agentWord(v.chosen)}, running on {agentWord(v.runsOn)} for now.{locked ? '' : ' Open Settings below to see what is left to do.'}
           </p>
         )
       })()}
@@ -419,10 +429,26 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
         </summary>
       {locked && (
         <p className="mt-2 text-xs text-fg-muted" data-testid={`${testId}-locked`}>
-          Only the owner of {host?.hostname ?? 'this machine'}, or an owner or admin of {lane.projectName}, can change these. You can still queue reports below.
+          Only the owner of {host?.hostname ?? 'this machine'}, or an owner or admin of {lane.projectName}, can change these.{mayQueue ? ' You can still queue reports below.' : ''}
         </p>
       )}
-      <fieldset disabled={locked} className="m-0 mt-2 min-w-0 space-y-3 border-0 p-0" data-testid={`${testId}-settings-fields`}>
+      {locked ? (
+        <div className="mt-2 max-w-md" data-testid={`${testId}-settings-saved`}>
+          <Readout
+            items={[
+              ['Coding agent', agentView.chosen ? agentWord(agentView.chosen) : `This machine's default (${agentWord(agentView.machine)})`],
+              ['Model', c.model || `${agentWord(agentView.chosen ?? agentView.machine)}'s default`],
+              ['Mode', LANE_MODES.find((m) => m.value === c.mode)?.label ?? c.mode],
+              ['Runs at once', String(c.concurrency)],
+              ['Stop date', c.stop_at ? consoleDate(c.stop_at, { time: true }) : 'None'],
+              c.mode === 'fix' && ['Takes', MIN_SEVERITY_OPTIONS.find((o) => o.value === (lane.minSeverity ?? ''))?.label ?? lane.minSeverity],
+              c.mode === 'audit' && ['Second model (may only veto)', lane.reviewModel || 'None: the check alone decides'],
+              ['Drain: finish what runs, take nothing new', c.drain ? 'On' : 'Off'],
+            ]}
+          />
+        </div>
+      ) : (
+      <div className="mt-2 min-w-0 space-y-3" data-testid={`${testId}-settings-fields`}>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <LaneAgentPicker key={`${lane.agent ?? ''}:${c.model ?? ''}`} lane={lane} host={host} testId={testId} busy={busy} save={save} onChanged={onChanged} />
         <SelectField
@@ -522,19 +548,24 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
           </Btn>
         </div>
       )}
-      </fieldset>
+      </div>
+      )}
       </details>
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        {/* A revoked machine never comes back: "Takes reports once <name> is back" promised a run that
-            could not happen, beside a live machine of the same name (2026-12-04). */}
+        {locked ? (
+          <span className="text-xs text-fg-secondary" data-testid={`${testId}-taking`}>{takingWords}</span>
+        ) : (
+        <>
         <Toggle
-          label={c.paused ? 'Paused' : host?.revoked ? `${host.hostname} was revoked: this lane takes nothing` : offline ? `Takes ${capturesOnly ? 'captures' : 'reports'} once ${host?.hostname ?? 'its machine'} is back` : capturesOnly ? 'Taking captures' : 'Taking reports'}
+          label={takingWords}
           checked={!c.paused}
-          disabled={busy === 'paused' || !!host?.revoked || locked}
+          disabled={busy === 'paused' || !!host?.revoked}
           onChange={(on) => void save('paused', { paused: !on })}
         />
-        <Toggle label="Drain: finish what runs, take nothing new" checked={c.drain} disabled={busy === 'drain' || locked} onChange={(on) => void save('drain', { drain: on })} />
+        <Toggle label="Drain: finish what runs, take nothing new" checked={c.drain} disabled={busy === 'drain'} onChange={(on) => void save('drain', { drain: on })} />
+        </>
+        )}
         {note && (
           <span className={`text-2xs ${note.ok ? 'text-ok-foreground' : 'text-danger-foreground'}`} role="status" data-testid={`${testId}-note`}>
             {note.message}
@@ -553,7 +584,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
                 <div className="flex flex-wrap items-baseline gap-x-2">
                   <RunTitle reportId={a.reportId} title={a.title} className="min-w-0 truncate text-fg" />
                   <span className="text-2xs text-fg-muted">since {sinceLabel(a.since, now)}</span>
-                  <StopRun claimId={a.claimId} onChanged={onChanged} testId={`${testId}-run-${a.claimId}`} />
+                  {!locked && <StopRun claimId={a.claimId} onChanged={onChanged} testId={`${testId}-run-${a.claimId}`} />}
                 </div>
                 <RunDetail run={runs.find((r) => r.runId === a.claimId)} testId={`${testId}-run-${a.claimId}`} stale={offline} />
               </li>
@@ -578,16 +609,16 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
         )}
         {capturesOnly ? (
           <p className="text-xs text-warn-foreground" data-testid={`${testId}-queue-captures-only`}>
-            This lane takes captures only, so these reports wait here. Remove them, or send them to another lane.
+            This lane takes captures only, so these reports wait here.{mayQueue ? ' Remove them, or send them to another lane.' : ''}
           </p>
         ) : host?.revoked && lane.queue.length > 0 ? (
           <p className="text-xs text-warn-foreground" data-testid={`${testId}-queue-revoked`}>
-            This machine was revoked, so these reports never run here. Move them to another lane.
+            This machine was revoked, so these reports never run here.{mayQueue ? ' Move them to another lane.' : ''}
           </p>
         ) : c.mode === 'fix' && lane.queue.length > 0 && !queueOnly && !agentStop && (
           <p className="text-xs text-fg-muted">Queued reports go whatever the lane&apos;s &ldquo;Takes&rdquo; setting; fixed or dismissed ones leave on their own.</p>
         )}
-        {(capturesOnly || host?.revoked) && lane.queue.length > 0 && (
+        {mayQueue && (capturesOnly || host?.revoked) && lane.queue.length > 0 && (
           moveTargets.length === 0 ? (
             // A required step, so one visible line (text walls round 3, regression fix).
             <p className="text-xs text-fg-secondary" data-testid={`${testId}-move-none`}>
@@ -633,10 +664,11 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
         {lane.queue.length === 0 ? (
           <p className="text-xs text-fg-muted">
             {c.mode === 'skill'
-              ? 'Empty: start a skill run on Spend credits with Run on set to this lane.'
+              ? mayQueue ? 'Empty: start a skill run on Spend credits with Run on set to this lane.' : 'Empty: no skill run waits for this lane.'
               : queueOnly
-                ? 'Empty: this lane takes only reports queued here, so it waits. Send reports here from a report or a pipeline group.'
-                : 'Empty: the lane takes the worst open reports first. Send reports here from a report or a pipeline group.'}
+                ? 'Empty: this lane takes only reports queued here, so it waits.'
+                : 'Empty: the lane takes the worst open reports first.'}
+            {mayQueue && c.mode !== 'skill' ? ' Send reports here from a report or a pipeline group.' : ''}
           </p>
         ) : (
           <ol className="divide-y divide-edge-subtle border-y border-edge-subtle" data-testid={`${testId}-queue`}>
@@ -670,7 +702,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
                   </a>
                 )}
                 {q.severity && <Badge tone="neutral">{q.severity}</Badge>}
-                <span className="flex shrink-0 gap-0.5">
+                {mayQueue && <span className="flex shrink-0 gap-0.5">
                   <Btn kind="save" size="sm" variant="ghost" aria-label="Move to the top: fix it next" title="Move to the top: fix it next" disabled={i === 0 || busy != null} loading={busy === `top:${q.reportId}`} onClick={() => void move(q.reportId, 'top')} data-testid={`${testId}-queue-${q.reportId}-top`}>
                     Top
                   </Btn>
@@ -683,7 +715,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
                   <Btn kind="destructive" glyph="none" size="sm" variant="ghost" aria-label="Remove from the queue" disabled={busy != null} onClick={() => void move(q.reportId, 'remove')} data-testid={`${testId}-queue-${q.reportId}-remove`}>
                     <IconClose size={12} />
                   </Btn>
-                </span>
+                </span>}
               </li>
             ))}
             {lane.queue.length > QUEUE_SHOWN && (
@@ -695,7 +727,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
             )}
           </ol>
         )}
-        <div className="flex flex-wrap items-end gap-1.5">
+        {mayQueue && <div className="flex flex-wrap items-end gap-1.5">
           <div className="min-w-0 flex-1 basis-56">
             <Input
               id={`${testId}-add-input`}
@@ -726,7 +758,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
           >
             Add to end
           </Btn>
-        </div>
+        </div>}
       </div>
       )}
 
@@ -744,7 +776,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
                         <span className="inline-flex flex-wrap items-center gap-1">
                           <StatusPill
                             status={runOutcomeStatus(r.outcome, r.failureKind)}
-                            label={`${OUTCOME_LABEL[r.outcome ?? ''] ?? r.outcome ?? 'ended'}${r.failureKind ? ` · ${r.failureKind === 'infra' ? 'machine' : 'code'}` : ''}`}
+                            label={`${isUpkeepChange(r) ? 'Upkeep change' : OUTCOME_LABEL[r.outcome ?? ''] ?? r.outcome ?? 'ended'}${r.failureKind ? ` · ${r.failureKind === 'infra' ? 'machine' : 'code'}` : ''}`}
                           />
                           {runs.length > 1 && <span className="font-bold tabular-nums text-fg">×{runs.length}</span>}
                         </span>

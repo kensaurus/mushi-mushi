@@ -13,7 +13,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ReadyToShipCard } from './ReadyToShipCard'
+import { ReadyToShipCard, ShipMarks } from './ReadyToShipCard'
 import type { ShipRow, ShipVerdict } from '../../lib/readyToShip'
 import { comprehensionProblems } from '../../lib/comprehension'
 
@@ -46,6 +46,14 @@ const liveWalkRows = [
   row({ id: 'proof', label: 'Security proof in CI', state: 'not_checked', detail: 'No scanner has posted a result yet. Add the security workflow to your repo.', href: '/releases' }),
   row({ id: 'quality', label: 'Quality gate on AI fixes', state: 'ok', detail: 'No open AI fix waits on the gate.', href: '/fixes' }),
 ]
+
+describe('ShipMarks', () => {
+  it('is one mark per check in the order of the rows; one that did not run is an empty ring', async () => {
+    await act(async () => root.render(createElement(ShipMarks, { verdict: verdict(liveWalkRows) })))
+    expect([...host.querySelectorAll('[data-tone]')].map((m) => m.getAttribute('data-tone'))).toEqual(['waiting', 'idle', 'idle', 'idle', 'passed'])
+    expect(host.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Checks before you ship: 1 Needs you, 3 Not checked, 1 OK')
+  })
+})
 
 describe('ReadyToShipCard', () => {
   it('reads: one sentence, one row per check, each said once (the live-walk card)', async () => {

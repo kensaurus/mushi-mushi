@@ -1,6 +1,82 @@
 {
   "entries": [
     {
+      "id": "2026-12-26-pictures-are-no-text",
+      "date": "2026-12-26",
+      "title": "Pull requests with many new pictures are read in full",
+      "summary": "New pictures no longer count as text in the check, so the rest of the change is read."
+    },
+    {
+      "id": "2026-12-26-a-calmer-console",
+      "date": "2026-12-26",
+      "title": "The console has a new look",
+      "summary": "Home starts with the next thing to do. Each bug shows how far it is, from the report to a fix that is live. Every view has one filled button: the first thing to do there. The version number and \"What is new\" moved from the top bar to the account menu."
+    },
+    {
+      "id": "2026-12-26-checks-come-first",
+      "date": "2026-12-26",
+      "title": "Pull request checks come first",
+      "summary": "Pull request checks no longer wait behind the search for released fixes."
+    },
+    {
+      "id": "2026-12-26-your-own-server-from-the-app",
+      "date": "2026-12-26",
+      "title": "The app on your home screen finds your own server",
+      "summary": "Opened for the first time, the app asks where your Mushi Mushi is: ours or your own. For your own it shows the full address, then opens it. You sign in there; only the address stays on your phone. The sign-in page has \"My own server\" to change it."
+    },
+    {
+      "id": "2026-12-26-all-apps-on-the-phone",
+      "date": "2026-12-26",
+      "title": "What needs you in all your apps, on your phone",
+      "summary": "Choose All apps in the header on a phone: Home and Fixes then show one list of the bugs that need you in every app of your team, with the name of the app on each. Open one, decide, and the next one comes, whichever app it is in. Bugs of an app where you may only look stand apart, for an owner or member to decide. Home also says when your team is near its monthly diagnoses, or gets no more. The Home of one app says that too, for the team that owns the app, also on a wide screen. If an app could not be read, the list says so. On a wide screen both pages show one app, as before."
+    },
+    {
+      "id": "2026-12-26-notices-on-every-device",
+      "date": "2026-12-26",
+      "title": "Stop notices on all your devices at once",
+      "summary": "For a phone you lost: Settings, Display & sidebar, Notices on your devices has \"Stop on all devices\" and says how many there are. With several accounts on one device, each now gets its own notices there, and taking an account off the device ends its notices on it. Changing to an account that was signed out elsewhere no longer signs you out."
+    },
+    {
+      "id": "2026-12-26-number-on-the-icon",
+      "date": "2026-12-26",
+      "title": "The app icon shows how many bugs need you",
+      "summary": "The icon of the installed console carries a number: the bugs that need you in all apps where you may decide, the same as on Home. It changes after each decision in the app and with each notice. On an iPhone it needs iOS 16.4 and allowed notices; Android shows its own dot. The row on Home about your other apps now leaves out the apps you can only read."
+    },
+    {
+      "id": "2026-12-26-without-a-connection",
+      "date": "2026-12-26",
+      "title": "The installed console works without a connection",
+      "summary": "The console on your home screen now opens without a network. It shows your last lists and the bugs you opened in the past seven days, and one line says from when they are. A report you file waits on the phone and goes when the connection is back; Bugs lists what still waits. A decision, such as Fix it or a close, needs a connection and is never sent later. Signing out removes all of it from the phone and ends its notices. In a browser tab nothing is kept."
+    },
+    {
+      "id": "2026-12-26-report-from-a-picture",
+      "date": "2026-12-26",
+      "title": "Report a bug from a screenshot",
+      "summary": "\"Report an issue\" on Bugs takes a picture. On an Android phone with the console installed, share a screenshot and choose Mushi Mushi: you see the picture, choose the app, write one line and press File report. Nothing is sent before that. On an iPhone, choose the picture in \"Report an issue\". PNG, JPEG and WebP pictures up to 25 MB are taken and made smaller first. The place and the device that a photo names are left out. Only signed-in people can send a picture, not an API key. With All apps chosen, the form now asks which app it is about."
+    },
+    {
+      "id": "2026-12-26-notices-follow-the-bug",
+      "date": "2026-12-26",
+      "title": "Notices on your phone when a bug needs you",
+      "summary": "A device you signed up now tells you when a serious bug has a diagnosis, when a fix is ready and when a fix is stuck, for every app where you may decide. At most one notice every two hours, ten minutes for a critical bug, and none in your quiet hours (22:00 to 08:00 at first). Home on a phone offers it in one line, and names what needs you in your other apps. Choose what you want in Settings, Display & sidebar, Notices on your devices.",
+      "upgrade": {
+        "change": "Before, a notice about a fix came only when you had started it by voice. Now every fix counts, and serious bugs too.",
+        "default": "applies",
+        "turnOff": "Switch off each kind in Settings, Display & sidebar, Notices on your devices, or press Stop on the device."
+      }
+    },
+    {
+      "id": "2026-12-26-mushi-check-reads-the-whole-sql-file",
+      "date": "2026-12-26",
+      "title": "The Mushi check reads the whole SQL file of a pull request",
+      "summary": "The Policies and Migrations items of the Mushi check now share one reader. A statement gets the same answer wherever it stands in a migration, DO blocks and functions the file calls included. When Mushi Mushi can't tell which table a statement changes, or can't read a file to the end, the item says so and names the line or the file. A policy that is created only if none of that name exists is described that way.",
+      "upgrade": {
+        "change": "If the Mushi check runs on your pull requests, a migration that changes permissions, policies, columns or tables in a DO block or in a function it calls can now be held, or read Not checked when the table is only known as it runs. A role given to visitors or signed-in people, and more than USAGE on a schema or a sequence for visitors, read Not checked too. It changed the answer on one of our own last 50 merged pull requests.",
+        "default": "safer",
+        "turnOff": "There is no separate switch. A safe SQL statement can be let through with a comment, -- mushi:allow, the rule and your reason; a person can also override the check with what they looked at. On the Fixes page, under Pull requests, the Mushi check can be Off, Report only or Block."
+      }
+    },
+    {
       "id": "2026-12-24-your-own-server-drafts-fixes",
       "date": "2026-12-24",
       "title": "Your own server drafts fixes from the start",

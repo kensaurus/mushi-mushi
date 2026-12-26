@@ -6,6 +6,7 @@
 
 import { NoAppState } from '../NoAppState'
 import { Btn } from '../ui'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { usePageCopy } from '../../lib/copy'
 import { StatusBannerShell } from '../StatusBannerShell'
 import { failingCiTitle } from '../../lib/countDefinitions'
@@ -26,6 +27,8 @@ export function RepoStatusBanner({
   refreshing,
 }: Props) {
   const copy = usePageCopy('/repo')
+  // Connecting a repository is not offered to a viewer.
+  const { canEditProject } = useEntitlements()
   const actions = copy?.actionLabels ?? {}
 
   if (!stats.hasAnyProject) {
@@ -41,7 +44,7 @@ export function RepoStatusBanner({
         title={'Connect your GitHub repo'}
         subtitle={stats.topPriorityLabel}
         action={
-          stats.topPriorityTo ? (
+          canEditProject && stats.topPriorityTo ? (
             <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.connect ?? 'Connect repo'}</Btn>
           ) : null
         }
@@ -56,7 +59,7 @@ export function RepoStatusBanner({
         title={'Connect GitHub'}
         subtitle={stats.topPriorityLabel}
         action={
-          stats.topPriorityTo ? (
+          canEditProject && stats.topPriorityTo ? (
             <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.install ?? 'Connect GitHub'}</Btn>
           ) : null
         }

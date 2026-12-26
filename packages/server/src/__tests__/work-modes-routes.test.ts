@@ -207,6 +207,27 @@ describe('conflicts mode (ADR 0049)', () => {
     expect(res.body.data.claim.report).toBeUndefined()
   })
 
+  it('a lane whose clone still has the former name gets the command that settles it, and no claim (ADR 0165)', async () => {
+    const reported = 'acme/before'
+    const run = async (project_repos: Array<Record<string, unknown>>, repo = reported) => {
+      const s = await lanes({ fix_merge_queue: [queueRow()], fix_attempts: [attempt], project_repos }, [{ name: 'c', mode: 'conflicts', repo }])
+      const { data } = (await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.ids.c } })).body
+      expect(s.db.table('work_claims')).toHaveLength(data.claim ? 1 : 0)
+      return data
+    }
+    const row = { id: 'r', project_id: P1, repo_url: `https://github.com/${REPO}` }
+    const renamed = await run([{ ...row, former_names: [reported] }])
+    expect(renamed.claim).toBeNull()
+    expect(JSON.stringify(renamed)).toContain(`git remote set-url origin https://github.com/${REPO}.git`)
+    // The name belongs to another repo of the app today: no rename to settle.
+    const old = { ...row, id: 'r2', repo_url: `https://github.com/${reported}` }
+    expect(JSON.stringify(await run([{ ...row, former_names: [reported], github_repo_id: 202 }, { ...old, github_repo_id: 303 }]))).not.toContain('set-url')
+    // The new name was already added by hand: the old row is retired and keeps its address.
+    expect(JSON.stringify(await run([{ ...old, github_repo_id: 202, is_primary: false }, { ...row, former_names: [reported], github_repo_id: 202 }]))).toContain(`git remote set-url origin https://github.com/${REPO}.git`)
+    // Renamed there and back: the clone is right.
+    expect((await run([{ ...row, former_names: [REPO, reported] }], REPO)).claim).toMatchObject({ kind: 'conflict' })
+  })
+
   it('two lanes racing for one conflict: one wins', async () => {
     const s = await lanes({ fix_merge_queue: [queueRow()], fix_attempts: [attempt] }, [{ name: 'a', mode: 'conflicts' }, { name: 'b', mode: 'conflicts' }])
     const [a, b] = await Promise.all([

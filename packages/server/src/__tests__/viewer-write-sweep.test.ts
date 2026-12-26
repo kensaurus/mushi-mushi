@@ -292,7 +292,7 @@ const NAMED = [
   'POST /v1/admin/fixes/dispatch', 'POST /v1/admin/skills/pipelines', 'POST /v1/admin/skills/pipelines/:runId/start',
   'POST /v1/admin/skills/pipelines/:runId/steps/:stepIndex/checkin', 'POST /v1/admin/projects/:pid/sdk-upgrade',
   'POST /v1/admin/judge/run', 'POST /v1/admin/projects/:id/radar/run', 'POST /v1/admin/projects/:id/recipe/refresh',
-  'POST /v1/admin/projects/:id/audit', 'POST /v1/admin/fixes', 'POST /v1/admin/fixes/:id/refresh-ci',
+  'POST /v1/admin/projects/:id/design/deviance/run', 'POST /v1/admin/projects/:id/audit', 'POST /v1/admin/fixes', 'POST /v1/admin/fixes/:id/refresh-ci',
   'POST /v1/admin/reports/:id/reply', 'POST /v1/admin/reports/:id/request-info', 'POST /v1/admin/reporter-outbox/:id/release',
   'PATCH /v1/admin/inventory/:projectId/stories/:qaStoryId/approval', 'POST /v1/admin/inventory/:projectId/stories/:storyNodeId/generate-test',
   'POST /v1/admin/inventory/:projectId/map-from-live', 'POST /v1/admin/projects/:id/recipe/changes',

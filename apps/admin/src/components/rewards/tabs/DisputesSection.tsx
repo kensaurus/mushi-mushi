@@ -31,7 +31,7 @@ const DISPUTE_BADGE: Record<string, string> = {
   under_review: CHIP_TONE.info,
   approved:     CHIP_TONE.ok,
   denied:       CHIP_TONE.danger,
-  withdrawn:    'bg-surface-overlay text-fg-muted',
+  withdrawn:    'bg-surface-overlay text-fg-secondary',
 }
 
 export function DisputesSection({ canEdit = false }: { canEdit?: boolean } = {}) {
@@ -65,7 +65,7 @@ export function DisputesSection({ canEdit = false }: { canEdit?: boolean } = {})
 
   return (
     <Section title="Disputes" icon={<IconShield />}>
-      <p className="text-xs text-fg-muted mb-3">
+      <p className="text-xs text-fg-secondary mb-3">
         Review flagged rewards. Denied disputes cancel associated pending payouts and remain on the ledger.
       </p>
       <div className="divide-y divide-edge-subtle text-xs">
@@ -81,11 +81,11 @@ export function DisputesSection({ canEdit = false }: { canEdit?: boolean } = {})
                     {d.status}
                   </Badge>
                 </div>
-                <p className="text-xs text-fg-muted mt-0.5 break-words">{d.reason}</p>
+                <p className="text-xs text-fg-secondary mt-0.5 break-words">{d.reason}</p>
                 {d.resolution_notes && (
                   <p className="text-xs text-fg-secondary mt-0.5">Resolution: {d.resolution_notes}</p>
                 )}
-                <p className="text-xs text-fg-faint mt-0.5">
+                <p className="text-xs text-fg-secondary mt-0.5">
                   Opened <RelativeTime value={d.opened_at} />
                   {d.resolved_at && <> · Resolved <RelativeTime value={d.resolved_at} /></>}
                 </p>

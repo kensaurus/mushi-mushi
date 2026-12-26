@@ -184,7 +184,7 @@ describe('IteratePage with no runs', () => {
     mocks.listTotal = 0
     mocks.listRuns = []
     render()
-    expect(document.body.textContent).not.toContain('Run history')
+    expect(document.body.textContent).not.toContain('Did the page get better?')
     // "Start a run" is the one way in; the Runs | New Run tab bar would repeat it.
     expect(document.querySelector('[aria-label="Improvement run sections"]')).toBeNull()
   })

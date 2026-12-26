@@ -580,7 +580,7 @@ describe('ReportTriageBar with the status bar on the page', () => {
   it('shows no second status: the workflow step is not a select here', async () => {
     await render(choice([FRONTEND], 'repo-front'), vi.fn(), { reasonInHeader: true })
     expect(statusLabel()).toBeUndefined()
-    expect(container.textContent).not.toContain('Classified')
+    expect(container.textContent).not.toContain('Sorted')
     // The real moves stay: close, and correcting severity or category (r4 P2-10c: behind one button,
     // since the strip already shows them).
     expect(buttonByText('Not a code bug')).toBeDefined()

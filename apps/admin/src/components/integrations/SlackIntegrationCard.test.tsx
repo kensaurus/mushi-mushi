@@ -82,6 +82,29 @@ describe('SlackIntegrationCard buttons', () => {
   })
 })
 
+// The channel list is for the team's owners and admins, like the channel itself.
+describe('SlackIntegrationCard of a connected workspace', () => {
+  const connected = async (mayChange: boolean) => {
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: { channels: [{ id: 'C1', name: 'bugs', private: false }] } })
+    await act(async () => {
+      root.render(createElement(SlackIntegrationCard, { projectId: 'p1', slackConfigured: true, teamName: 'Shop', channelId: 'C1', canPost: true, mayChange }))
+      await flush()
+    })
+  }
+  it('an owner or admin picks from the list', async () => {
+    await connected(true)
+    expect(mocks.apiFetch).toHaveBeenCalledWith('/v1/admin/integrations/slack/channels')
+    expect(host.textContent).toContain('Posts to #bugs')
+    expect(host.textContent).toContain('Change notification channel')
+  })
+  it('anybody else reads where it posts, and the list is not asked for', async () => {
+    await connected(false)
+    expect(mocks.apiFetch).not.toHaveBeenCalled()
+    expect(host.textContent).toContain('Posts to the channel C1')
+    expect(host.textContent).not.toMatch(/Change notification channel|Channel picker unavailable/)
+  })
+})
+
 describe('SlackIntegrationCard on a server without a Slack app', () => {
   it('turns "Add to Slack" into the webhook form, in plain words', async () => {
     mocks.apiFetch.mockResolvedValue({

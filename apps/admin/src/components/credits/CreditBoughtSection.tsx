@@ -1,14 +1,13 @@
 /**
  * FILE: apps/admin/src/components/credits/CreditBoughtSection.tsx
- * PURPOSE: The top of Spend credits (owner's request, 2026-12-17): per Cursor account this period, one
- *          funnel (pull requests written → approved → shipped → confirmed), what each pool's credit went
+ * PURPOSE: Spend credits, under the countdowns (owner's request, 2026-12-17): per Cursor account this period, one
+ *          funnel (pull requests written, approved, shipped, confirmed), what each pool's credit went
  *          to (writing, reviewing, planning, and what no run claims), the credit per shipped fix, and
  *          what is stuck. Bars and counts, the meaning in tooltips; no sentence restates a number.
  */
 
 import { Link } from 'react-router-dom'
 import { InfoHint } from '../ui'
-import { BarCell } from '../signal/BarCell'
 import { StackedShareBar, type ShareSegment } from '../charts/StackedShareBar'
 import { BrandName, BrandRow, CURSOR_POOL_BRANDS } from '../ui/titleIcons'
 import { POOL_NAME, ROLE_NAME, measuredWords, points, resetWords, type AccountBought, type CreditBoughtData, type PoolSpend } from '../../lib/creditBought'
@@ -27,29 +26,32 @@ function poolSegments(p: PoolSpend): ShareSegment[] {
   ]
 }
 
+const STEPS = [
+  { key: 'written', label: 'written' },
+  { key: 'approved', label: 'approved' },
+  { key: 'shipped', label: 'shipped' },
+  { key: 'confirmed', label: 'confirmed' },
+] as const
+
+/** How far the pull requests got: every bar on one scale, the first step being the whole. */
 function Funnel({ a }: { a: AccountBought }) {
   const f = a.funnel
-  const max = Math.max(f.written, 1)
-  const steps = [
-    { key: 'written', label: 'Written', value: f.written, tone: 'neutral' as const },
-    { key: 'approved', label: 'Approved', value: f.approved, tone: 'info' as const },
-    { key: 'shipped', label: 'Shipped', value: f.shipped, tone: 'ok' as const },
-    { key: 'confirmed', label: 'Confirmed', value: f.confirmed, tone: 'ok' as const },
-  ]
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm" data-testid="credit-bought-funnel">
-      <dl className="contents">
-      {steps.map((s, i) => (
-        <div key={s.key} className="flex items-center gap-2" data-step={s.key}>
-          {i > 0 ? <span aria-hidden className="text-fg-faint">→</span> : null}
-          <dt className="text-fg-secondary">{s.label}</dt>
-          <dd>
-            <BarCell value={s.value} max={max} tone={s.tone} text={String(s.value)} label={`Pull requests ${s.label.toLowerCase()}`} widthClass="w-12" />
-          </dd>
-        </div>
-      ))}
+    <div className="space-y-1" data-testid="credit-bought-funnel">
+      <dl className="grid grid-cols-2 gap-x-1 gap-y-3 sm:grid-cols-4">
+        {STEPS.map((s) => (
+          <div key={s.key} className="flex min-w-0 flex-col justify-end" data-step={s.key}>
+            <div className="flex items-baseline gap-1.5">
+              <dd className="order-first text-lg font-semibold tabular-nums text-fg">{f[s.key]}</dd>
+              <dt className="truncate text-sm text-fg-secondary">{s.label}</dt>
+            </div>
+            <div className="h-2.5 bg-surface-overlay" aria-hidden="true">
+              <div className={`h-full ${s.key === 'confirmed' ? 'bg-ok' : 'bg-brand'}`} style={{ width: `${f.written > 0 ? Math.min(100, (f[s.key] / f.written) * 100) : 0}%` }} data-bar="" />
+            </div>
+          </div>
+        ))}
       </dl>
-      <span className="flex items-center gap-1 text-2xs text-fg-muted" data-testid="credit-bought-attempts">
+      <span className="flex items-center gap-1 text-2xs text-fg-secondary" data-testid="credit-bought-attempts">
         <span>pull requests, not attempts</span>
         <InfoHint content={`${f.attempts} fix runs made these ${f.written} pull requests${f.noPr ? `; ${f.noPr} opened none` : ''}. Shipped counts every way a fix merged, the console included. Confirmed: the bug reads verified after it shipped.`} />
       </span>
@@ -113,7 +115,7 @@ function Account({ a }: { a: AccountBought }) {
                   {POOL_NAME[k]}
                 </span>
                 <span className="tabular-nums text-fg-secondary">{p.meter === null ? 'meter not read' : `${Math.round(p.meter)}% of the plan used`}</span>
-                {p.perShipped !== null && !p.notMeasured ? <span className="text-xs tabular-nums text-fg-secondary">{`· at most ${points(p.perShipped)} of the plan per shipped fix`}</span> : null}
+                {p.perShipped !== null && !p.notMeasured ? <span className="text-xs tabular-nums text-fg-secondary">{`at most ${points(p.perShipped)} of the plan per shipped fix`}</span> : null}
               </p>
               {p.notMeasured ? (
                 <p className="text-sm text-fg-secondary" data-testid="credit-bought-pool-not-measured">

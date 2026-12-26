@@ -2,12 +2,6 @@
  * FILE: apps/admin/src/components/Layout.tsx
  * PURPOSE: App shell — sectioned sidebar with SVG icons, active indicator bar,
  *          responsive mobile drawer, skip-nav a11y link.
- *
- * NOTES (review round 2, PR #1288, finding 2): the Versions chip's
- * `projectSdk` prop comes from `../lib/projectSdkFromSnapshot` (shared with
- * `VersionBadge.headerAgreement.test.tsx`) rather than a mapping inlined
- * here, so a test can exercise the exact function this component calls
- * instead of a copy of it that could drift silently.
  */
 
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -26,7 +20,6 @@ import { NavRailFamily } from './sidebar/NavRailFamily'
 import { workspaceSectionAttention } from '../lib/workspaceNavMeta'
 import { checkSectionAttention, actSectionAttention, doSectionAttention, planSectionAttention, startSectionAttention, workspaceSlicesAttention } from '../lib/extendedNavMeta'
 import { useProjectSnapshots } from '../lib/useProjectSnapshots'
-import { projectSdkFromSnapshot } from '../lib/projectSdkFromSnapshot'
 import { readJudgeStaleHours } from '../lib/judgeFreshness'
 import { useEntitlements } from '../lib/useEntitlements'
 import { useKnownSignOffCounts } from '../lib/useSignOffCounts'
@@ -49,6 +42,7 @@ import { Tooltip, Btn, Badge, CountBadge } from './ui'
 import { RouteProgress } from './RouteProgress'
 import { PAGE_FOOT_SLOT_ID } from './readout/ReadoutPanel'
 import { ChromeBreadcrumb } from './ChromeBreadcrumb'
+import { PageHeadSlotProvider, useHeadLines, type HeadLines } from '../lib/pageHeadSlot'
 import { FirstRunTour } from './FirstRunTour'
 import { CommandPalette } from './CommandPalette'
 import { SearchButton } from './SearchButton'
@@ -61,7 +55,6 @@ import { PrivacyPostureBadge } from './PrivacyPostureBadge'
 import { DemoProjectHint } from './DemoProjectHint'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { WhatsNewModal, useWhatsNew } from './WhatsNew'
-import { VersionBadge } from './VersionBadge'
 import { AskMushiLauncherButton } from './AskMushiLauncherButton'
 import { useCommandPalette } from '../lib/useCommandPalette'
 import { AskMushiSidebar } from './AskMushiSidebar'
@@ -80,6 +73,7 @@ import { NavSectionStagger } from './motion/NavSectionStagger'
 import { CHIP_TONE, COUNT_TONE } from '../lib/chipTone'
 import { MUSHI_CANONICAL_URLS } from '@mushi-mushi/brand'
 import brandMark from '../assets/brand/mushi-mark.webp'
+import { isMushiSelfEnabled, reportMushiBug } from '../lib/mushi-self'
 
 type NavItem = BuiltNavItem
 /** A headed run of sub-pages under a page (Checks › Your app); `title` null = no heading. */
@@ -153,6 +147,15 @@ function ScrollToHashAnchor() {
   return null
 }
 
+/** Where the page's head stands in the top bar (lib/pageHeadSlot.tsx). `up` takes it apart: the tools go beside
+ *  the name, the views have the next line alone. `stack` gives each a line. The measuring decides, never a width. */
+const HEAD_PLACE: Record<HeadLines['mode'], string> = {
+  one: '@container min-w-0 flex-1 max-lg:order-last max-lg:basis-full',
+  two: '@container order-last min-w-0 basis-full',
+  stack: '@container order-last min-w-0 basis-full [&>[data-page-header]]:flex-wrap [&_[data-head-tools]]:max-w-full [&_[data-head-tools]]:shrink [&_[data-head-tools]]:flex-wrap [&_[data-head-tools]]:justify-end [&_[data-head-views]]:order-last [&_[data-head-views]]:basis-full',
+  up: 'contents [&>[data-page-header]]:contents [&_[data-head-tools]]:order-1 [&_[data-head-tools]]:ml-auto [&_[data-head-views]]:order-last [&_[data-head-views]]:basis-full [&_[data-head-views]]:pt-1',
+}
+
 export function Layout({ children }: { children: ReactNode }) {
   const { user, signOut } = useAuth()
   const { pathname, search } = useLocation()
@@ -162,6 +165,8 @@ export function Layout({ children }: { children: ReactNode }) {
   // the team and project switchers mount only in the visible one: mounted in
   // both, each ran its hooks and data reads twice on every page.
   const isDesktopHeader = useMediaQuery('(min-width: 48rem)', true)
+  const [pageHeadEl, setPageHeadEl] = useState<HTMLElement | null>(null)
+  const headLines = useHeadLines(pageHeadEl)
   const phone = usePhone()
   const [menuTeamSlot, setMenuTeamSlot] = useState<HTMLElement | null>(null)
   const [railSignOutOpen, setRailSignOutOpen] = useState(false)
@@ -708,7 +713,7 @@ export function Layout({ children }: { children: ReactNode }) {
                       the space between them. As "mushimushi" the text was not in the link's
                       name, "Mushi Mushi home" (Screens axe label-content-name-mismatch, walk r9). */}
                   <span className="inline-flex">
-                    <span className="text-brand">mushi</span>{' '}
+                    <span className="text-brand-mark">mushi</span>{' '}
                     <span className="text-fg-secondary">mushi</span>
                   </span>
                 </a>
@@ -864,16 +869,24 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
         ) : null}
         {!compact && (
-          <Link
-            to="/feedback"
-            className="nav-link w-full justify-start text-fg-muted hover:text-fg-secondary"
-            title="Report a console bug, ask a question or request a feature"
-          >
-            <span>Help &amp; support</span>
-          </Link>
+          // Two rows: on one line the two read as one long label.
+          <div className="flex min-w-0 flex-col items-start whitespace-nowrap px-1 text-xs font-medium">
+            <Link to="/feedback" className="inline-flex min-h-7 items-center gap-1.5 rounded-sm text-fg-secondary hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" title="Report a console bug, ask a question or request a feature">
+              <IconChat className="size-4 shrink-0" />
+              Help &amp; support
+            </Link>
+            {isMushiSelfEnabled() ? (
+              // The launcher's place: in the frame, where it covers nothing (`data-report-in-frame`). On a phone the
+              // frame is the menu, and its bar carries the mark: the tab at the edge lay over buttons and numbers.
+              <button type="button" onClick={() => { setMobileOpen(false); reportMushiBug({ category: 'bug' }) }} data-report-in-frame="" className="inline-flex min-h-7 items-center gap-1.5 rounded-sm text-fg-secondary hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+                <img src={brandMark} alt="" width={16} height={16} className="size-4" draggable={false} />
+                Report a bug
+              </button>
+            ) : null}
+          </div>
         )}
-        <PrivacyPostureBadge compact={compact} />
-        <SidebarBuildStamp compact={compact} />
+        {compact ? <PrivacyPostureBadge compact /> : null}
+        {compact ? <SidebarBuildStamp compact /> : null}
         {compact && (
           <Tooltip
             side="right"
@@ -912,6 +925,15 @@ export function Layout({ children }: { children: ReactNode }) {
             menuTop={
               <>
                 <DisplayPreferences focusMode={focusMode} onFocusChange={setFocusMode} />
+                <div className="flex flex-col gap-1.5 border-y border-edge-subtle py-2">
+                  <button type="button" onClick={() => whatsNew.openPanel()} className="flex min-h-6 items-center gap-1.5 rounded-sm px-2 text-left text-xs font-medium text-fg hover:underline">
+                    What is new
+                    {whatsNew.hasUnread ? <span aria-hidden className="size-1.5 rounded-full bg-accent" /> : null}
+                    {activeProjectSnapshot?.sdk_version ? <span className="ml-auto font-normal tabular-nums text-fg-secondary">SDK {activeProjectSnapshot.sdk_version}</span> : null}
+                  </button>
+                  <PrivacyPostureBadge compact={false} />
+                  <SidebarBuildStamp compact={false} />
+                </div>
                 <div className="flex items-center justify-between gap-2 px-2 pb-1 pt-1.5 text-2xs">
                   <Link to="/settings?tab=display" className="text-fg-muted underline-offset-2 hover:text-fg hover:underline">
                     All display settings
@@ -1101,12 +1123,12 @@ export function Layout({ children }: { children: ReactNode }) {
         )}
 
         {/* Desktop sub-header — search left; controls + switchers right */}
-        {!focusMode && !phone && <header className={`hidden md:flex chrome-top-row items-center gap-2 px-4 xl:gap-3 xl:px-5 border-b border-edge/40 ${appChromeHeaderClass}`}>
+        {!focusMode && !phone && <header className={`hidden md:flex chrome-top-row items-center gap-x-2 gap-y-0 px-4 xl:gap-x-3 xl:px-5 border-b border-edge/40 [&>*]:min-h-10 ${headLines.mode === 'up' ? '[&>*:last-child]:order-2 [&>*:last-child]:ml-0' : ''} ${appChromeHeaderClass}`}>
           <ChromeBreadcrumb />
-          <div className="min-w-0 flex-1 flex justify-end xl:justify-start xl:flex-none xl:max-w-xs">
+          {/* The page's views and actions stand here (lib/pageHeadSlot.tsx): one bar over every page. */}
+          <div ref={setPageHeadEl} className={HEAD_PLACE[headLines.mode]} data-page-head-slot="" data-tight={headLines.tight ? '' : undefined} />
+          <div className="ml-auto flex min-w-0 max-w-full shrink items-center justify-end gap-1 xl:gap-1.5 flex-wrap lg:pl-3">
             <SearchButton />
-          </div>
-          <div className="ml-auto flex min-w-0 max-w-full shrink items-center justify-end gap-1 xl:gap-1.5 flex-wrap">
             {/* Header utilities (owner 2026-12-06: "rounded container outline at the header bar ... looks so
                 clunky ... AI slop"): borderless icon buttons, no box around them, no words. Each keeps its
                 name and shortcut in the tooltip and shows its open state while its panel is open. Shortcuts
@@ -1134,13 +1156,6 @@ export function Layout({ children }: { children: ReactNode }) {
                 onClick={() => askPanel.open()}
               />
             )}
-            <span className="h-5 w-px shrink-0 bg-edge-subtle" aria-hidden />
-            <div className="min-w-0 shrink">
-              <VersionBadge
-                whatsNew={whatsNew}
-                projectSdk={projectSdkFromSnapshot(activeProjectSnapshot)}
-              />
-            </div>
             <div className="flex min-w-0 items-center gap-1">
               {isDesktopHeader && (
                 <>
@@ -1153,6 +1168,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </header>}
 
         <PageHelpProvider>
+          <PageHeadSlotProvider el={isDesktopHeader ? pageHeadEl : null}>
           <main
             id="main-content"
             data-page-surface={pageSurface}
@@ -1177,6 +1193,7 @@ export function Layout({ children }: { children: ReactNode }) {
               {pageFrame === 'page' && <div id={PAGE_FOOT_SLOT_ID} className="mt-4 empty:hidden" />}
             </div>
           </main>
+          </PageHeadSlotProvider>
         </PageHelpProvider>
       </div>
       </PhoneBarProvider>

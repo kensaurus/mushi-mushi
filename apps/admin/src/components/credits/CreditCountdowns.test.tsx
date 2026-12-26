@@ -70,7 +70,8 @@ describe('CreditCountdowns', () => {
       root.render(createElement(MemoryRouter, null, createElement(CreditCountdowns, { keys: [], balance: null, canManageOrg: true, now: NOW, onChanged: vi.fn() })))
     })
     const text = container.textContent ?? ''
-    expect(text).toContain('No Cursor key yet, so no credits can lapse.')
+    expect(text).toContain('No Cursor key yet')
+    expect(container.querySelector('a.bg-brand')?.getAttribute('href')).toBe('/settings?tab=byok')
     expect(text).not.toContain('None of your keys')
   })
 

@@ -175,7 +175,7 @@ describe('App videos', () => {
     await show(false)
     expect(player()).toBeTruthy()
     expect(button('Download')).toBeTruthy()
-    expect((button('Delete') as HTMLButtonElement).disabled).toBe(true)
+    expect(button('Delete')).toBeFalsy()
   })
 
   it('shows an error with Retry, a wait while loading, and a server that is not ready', async () => {
@@ -189,6 +189,8 @@ describe('App videos', () => {
     Object.assign(api.page, { loading: false, error: 'x', errorCode: 'MIGRATION_PENDING' })
     await show()
     expect(host.textContent).toContain('App videos are not switched on yet')
+    // Only the operator can apply an update; anyone else reads what they can do.
+    expect(host.textContent).toContain('Ask whoever runs this server to update it.')
   })
 
   it('says when the app is full', async () => {

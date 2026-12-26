@@ -157,6 +157,21 @@ describe('CiCostFixButton', () => {
     expect(status?.textContent).toBe('The GitHub access Mushi uses cannot change workflow files.')
     expect(status?.className).toContain('text-danger')
     expect(button('Open fix PR')).toBeDefined()
+    expect(host.querySelector('a[href*="platform-card-github"]')).toBeNull()
+  })
+
+  it("a token GitHub no longer accepts comes with the way to that app's GitHub connection", async () => {
+    vi.useFakeTimers()
+    state.apiFetchMutate.mockResolvedValue({ ok: true, data: { job: job() } })
+    state.apiFetch.mockResolvedValue({ ok: true, data: { job: job({ status: 'failed', errorCode: 'GITHUB_ACCESS_ENDED', error: 'GitHub no longer accepts the token.' }) } })
+    await render(createElement(CiCostFixButton, { fixable: FIXABLE }))
+    await click(button('Open fix PR'))
+    await click(button('Open draft PR'))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(COST_FIX_POLL_MS)
+    })
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('GitHub no longer accepts the token. Connect GitHub again')
+    expect(host.querySelector('[role="status"] a')?.getAttribute('href')).toBe(`/integrations/config?project=${P}#platform-card-github`)
   })
 
   it('a refused POST shows a plain sentence', async () => {
@@ -164,7 +179,7 @@ describe('CiCostFixButton', () => {
     await render(createElement(CiCostFixButton, { fixable: FIXABLE }))
     await click(button('Open fix PR'))
     await click(button('Open draft PR'))
-    expect(host.querySelector('[role="alert"]')?.textContent).toBe('This repository is not connected to the project any more. Connect it on the Projects page.')
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('This repository is not connected to the app any more. Connect it on the Connect page.')
   })
 
   it('shows the PR Mushi already opened when the POST says so', async () => {

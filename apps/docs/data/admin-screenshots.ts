@@ -186,7 +186,7 @@ export const ADMIN_SCREENSHOTS: Record<string, AdminScreenshotEntry> = {
   mcp: {
     image: 'mcp-dark.png',
     alt: 'MCP install — one-click Cursor deeplink and tool catalog',
-    caption: '158 tools, twelve on by default · add them to Cursor with one click',
+    caption: '160 tools, twelve on by default · add them to Cursor with one click',
     route: '/mcp',
   },
   notifications: {

@@ -134,7 +134,7 @@ export interface WorkerLane {
   /** Numbers and words, plus `runs` (RunTelemetry) from a CLI that sends them. */
   status: Record<string, unknown>
   lastSeenAt: string
-  /** A conflict or audit run holds no report (reportId null). */
+  /** A conflict, audit or upkeep run holds no report (reportId null). */
   active: Array<{ claimId: string; kind?: ClaimKind; reportId: string | null; title: string; since: string; leaseUntil: string; fromQueue: boolean }>
   /** `openPr`: the open fix PR the report waits behind (the lane takes it once that PR closes unmerged). */
   queue: Array<{
@@ -164,7 +164,7 @@ export interface WorkerLane {
   counts7d: { runs: number; prs: number; merges?: number; filed?: number; gone?: number; noChange: number; timeouts: number; errors: number; infra: number }
 }
 
-type ClaimKind = 'fix' | 'conflict' | 'audit' | 'fresh_eyes' | 'capture'
+type ClaimKind = 'fix' | 'conflict' | 'audit' | 'fresh_eyes' | 'capture' | 'upkeep'
 
 export interface WorkLanesData {
   generatedAt: string
@@ -451,9 +451,13 @@ export async function setHostLanesPaused(hostId: string, paused: boolean): Promi
  * runs nothing asks for work at its next check: the server wakes it for a report queued in the
  * last 20 minutes, and an idle lane checks at least every 15 minutes. Null when nothing waits or
  * the lane is not taking reports, or its repo needs a person first (its own notice says why).
+ * An upkeep job can take most of an hour, so a queue behind one says that it waits for it.
  */
 export function queueStartLine(lane: WorkerLane, host: WorkerHost | undefined, now: number = Date.now()): string | null {
-  if (!host || lane.agentStop || lane.queue.length === 0 || lane.active.length > 0 || !laneTaking(lane, host, now)) return null
+  if (!host || lane.agentStop || lane.queue.length === 0 || !laneTaking(lane, host, now)) return null
+  const upkeep = lane.active.find((a) => a.kind === 'upkeep')
+  if (upkeep && lane.active.length >= lane.config.concurrency) return `This lane is doing an upkeep job, started ${sinceLabel(upkeep.since, now)}. It takes the first one when that job ends.`
+  if (lane.active.some((a) => a !== upkeep)) return null
   return `It takes the first one at its next check, within about a minute of queueing (at least every 15 minutes). The machine last checked in ${sinceLabel(host.lastHeartbeatAt, now)}.`
 }
 

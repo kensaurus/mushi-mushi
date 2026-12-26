@@ -22,9 +22,11 @@ import { applyCiCostFix, isCiCostFixKind, type CiCostFixKind } from './ci-cost-f
 import { billedMinutesOf, usdPerMinuteFor } from './ci-minutes.ts'
 import { runnerKindOf } from './ci-infra.ts'
 import { createPrFromFiles, fetchBaseFileState, resolveBaseBranch, type PrResult } from './github-pr.ts'
+import { githubRefusalOf, type GithubRefusalCode } from './github-refusal.ts'
 import { fetchPullRequest, parseGithubRepoUrl, resolveProjectGithubToken, type GithubRepoRef, type PullRequestSnapshot } from './github.ts'
 import { GithubAppScopeError, githubJobScope, type GithubTokenScope } from './github-job-scope.ts'
 import type { BaseFileState } from './fix-file-guard.ts'
+import { readRequiredChecks } from './github-required-checks.ts'
 import { fetchWithTimeout } from './http.ts'
 import { log as rootLog } from './logger.ts'
 import { textOnly } from './outbound-text.ts'
@@ -375,38 +377,9 @@ export async function findProjectRepo(db: SupabaseClient, projectId: string, rep
   return null
 }
 
-/**
- * Status check names the branch requires: rulesets (`GET /rules/branches`)
- * plus classic branch protection (`GET /branches/{b}`). Null when either read
- * fails, or the branch is protected but its required checks are not visible:
- * the transforms then refuse instead of guessing.
- */
+/** The status check names a branch requires (readRequiredChecks), and null for every failure: the transforms then refuse instead of guessing. */
 export async function fetchRequiredChecks(token: string, ref: GithubRepoRef, branch: string): Promise<string[] | null> {
-  const headers = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }
-  const base = `https://api.github.com/repos/${ref.owner}/${ref.repo}`
-  const out = new Set<string>()
-  try {
-    const rulesRes = await fetchWithTimeout(`${base}/rules/branches/${encodeURIComponent(branch)}`, { headers }, 10_000)
-    if (!rulesRes.ok) return null
-    const rules = (await rulesRes.json()) as Array<{ type?: string; parameters?: { required_status_checks?: Array<{ context?: string }> } }>
-    if (!Array.isArray(rules)) return null
-    for (const r of rules) {
-      if (r.type !== 'required_status_checks') continue
-      for (const c of r.parameters?.required_status_checks ?? []) if (c.context) out.add(c.context)
-    }
-    const branchRes = await fetchWithTimeout(`${base}/branches/${encodeURIComponent(branch)}`, { headers }, 10_000)
-    if (!branchRes.ok) return null
-    const b = (await branchRes.json()) as {
-      protected?: boolean
-      protection?: { required_status_checks?: { contexts?: string[]; checks?: Array<{ context?: string }> } }
-    }
-    if (b.protected && !b.protection) return null
-    for (const c of b.protection?.required_status_checks?.contexts ?? []) out.add(c)
-    for (const c of b.protection?.required_status_checks?.checks ?? []) if (c.context) out.add(c.context)
-    return [...out]
-  } catch {
-    return null
-  }
+  return await readRequiredChecks(token, ref, branch).catch(() => null)
 }
 
 export interface CostFixDeps {
@@ -453,7 +426,26 @@ export const COST_FIX_ERRORS = {
     'The GitHub access Mushi Mushi uses cannot change workflow files. Give the GitHub App "Workflows: Read and write" (or use a token with the workflow scope), or make the change yourself from the advice.',
   GITHUB_ERROR: 'GitHub did not open the pull request. Try again in a few minutes.',
 } as const
-export type CostFixErrorCode = keyof typeof COST_FIX_ERRORS
+/** The codes above, and the ones that carry their own sentence (github-refusal.ts). */
+export type CostFixErrorCode = keyof typeof COST_FIX_ERRORS | GithubRefusalCode
+
+/** The sentence for a code; a refusal by GitHub brings its own. */
+export const costFixErrorText = (code: CostFixErrorCode): string =>
+  code in COST_FIX_ERRORS ? COST_FIX_ERRORS[code as keyof typeof COST_FIX_ERRORS] : COST_FIX_ERRORS.GITHUB_ERROR
+
+/** Pure: the code and sentence to store when a GitHub call failed; `otherwise` when GitHub did not refuse it. */
+export function costFixGithubFailure(
+  err: unknown,
+  otherwise: 'GITHUB_ERROR' | 'WORKFLOW_UNREADABLE',
+  now: Date,
+): { code: CostFixErrorCode; text: string; detail: string } {
+  const refusal = githubRefusalOf(err, now)
+  const detail = err instanceof Error ? err.message : String(err)
+  if (!refusal) return { code: otherwise, text: COST_FIX_ERRORS[otherwise], detail }
+  // This one also says that the advice can be followed by hand.
+  const text = refusal.code === 'GITHUB_WORKFLOWS_WRITE_MISSING' ? COST_FIX_ERRORS[refusal.code] : refusal.message
+  return { code: refusal.code, text, detail }
+}
 
 /**
  * The token for opening a cost-fix PR on `ref`: limited to that repo with
@@ -462,16 +454,20 @@ export type CostFixErrorCode = keyof typeof COST_FIX_ERRORS
  * reason as the detail; it never falls back to a broader token.
  */
 export async function costFixToken(
-  deps: Pick<CostFixDeps, 'resolveToken'>,
+  deps: Pick<CostFixDeps, 'resolveToken' | 'now'>,
   db: SupabaseClient,
   projectId: string,
   repo: { ref: GithubRepoRef; installationId: number | null },
-): Promise<{ token: string } | { code: CostFixErrorCode; detail?: string }> {
+): Promise<{ token: string } | { code: CostFixErrorCode; text?: string; detail?: string }> {
   try {
     const token = await deps.resolveToken(db, projectId, repo.installationId, githubJobScope('ci_cost_fix', `${repo.ref.owner}/${repo.ref.repo}`))
     return token ? { token } : { code: 'GITHUB_NOT_CONNECTED' }
   } catch (err) {
-    if (!(err instanceof GithubAppScopeError)) throw err
+    // A suspended App or a rate limit is refused here, before any token exists.
+    if (!(err instanceof GithubAppScopeError)) {
+      if (githubRefusalOf(err)) return costFixGithubFailure(err, 'GITHUB_ERROR', deps.now())
+      throw err
+    }
     const workflows = err.detail.missing?.some((m) => m.startsWith('workflows:')) ?? false
     return { code: workflows ? 'GITHUB_WORKFLOWS_WRITE_MISSING' : 'GITHUB_NOT_CONNECTED', detail: err.message }
   }
@@ -508,10 +504,10 @@ export async function runCiCostFixJob(db: SupabaseClient, jobId: string, deps: C
       .eq('status', 'running')
     if (error) log.warn('ci_cost_fix_jobs finish failed', { jobId: job.id, err: error.message })
   }
-  const fail = async (code: CostFixErrorCode, detail?: string): Promise<CostFixRunResult> => {
-    await finish('failed', { error_code: code, error: COST_FIX_ERRORS[code] })
+  const fail = async (code: CostFixErrorCode, detail?: string, text = costFixErrorText(code)): Promise<CostFixRunResult> => {
+    await finish('failed', { error_code: code, error: text })
     if (detail) log.warn('ci cost fix failed', { jobId: job.id, code, detail: detail.slice(0, 300) })
-    return { ok: false, status: 'failed', code, error: COST_FIX_ERRORS[code] }
+    return { ok: false, status: 'failed', code, error: text }
   }
 
   if (!isCiCostFixKind(job.kind)) return fail('GITHUB_ERROR', `unknown kind ${String(job.kind)}`)
@@ -519,13 +515,14 @@ export async function runCiCostFixJob(db: SupabaseClient, jobId: string, deps: C
     const repo = await findProjectRepo(db, job.project_id, job.repo)
     if (!repo) return await fail('NO_REPO')
     const access = await costFixToken(deps, db, job.project_id, repo)
-    if (!('token' in access)) return await fail(access.code, access.detail)
+    if (!('token' in access)) return await fail(access.code, access.detail, access.text)
     const token = access.token
     let base: { branch: string; sha: string }
     try {
       base = await deps.baseBranch(token, repo.ref, repo.defaultBranch)
     } catch (err) {
-      return await fail('WORKFLOW_UNREADABLE', String(err))
+      const f = costFixGithubFailure(err, 'WORKFLOW_UNREADABLE', deps.now())
+      return await fail(f.code, f.detail, f.text)
     }
     const file = await deps.readFile(token, repo.ref, base.branch, job.workflow_path)
     if (file.kind === 'absent') return await fail('WORKFLOW_NOT_FOUND')
@@ -579,10 +576,8 @@ export async function runCiCostFixJob(db: SupabaseClient, jobId: string, deps: C
         markReady: false,
       })
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      // GitHub refuses writes under .github/workflows without the workflows permission.
-      if (/→ (403|404)/.test(message)) return await fail('GITHUB_WORKFLOWS_WRITE_MISSING', message)
-      return await fail('GITHUB_ERROR', message)
+      const f = costFixGithubFailure(err, 'GITHUB_ERROR', deps.now())
+      return await fail(f.code, f.detail, f.text)
     }
     await finish('pr_opened', {
       workflow_name: workflowName,

@@ -152,6 +152,21 @@ describe('POST /v1/admin/fixes/dispatch cursorKeyId (who pays)', () => {
   })
 })
 
+describe('POST /v1/admin/fixes/dispatch on the report of an upkeep run (ADR 0161)', () => {
+  it('starts no fix, for a person or a key; a run of another kind is no upkeep', async () => {
+    for (const authMethod of ['jwt', 'apiKey']) {
+      const { db, app } = setup()
+      db.table('skill_runs').push({ id: REPORT, kind: 'upkeep' })
+      const res = await app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT }, { authMethod })
+      expect([res.status, res.body.error]).toEqual([409, { code: 'UPKEEP_FIX', message: expect.stringMatching(/^This is an upkeep pull request, and no agent changes it or does it again\./) }])
+      expect([db.table('fix_dispatch_jobs'), db.table('fix_approvals'), state.invoked]).toEqual([[], [], []])
+    }
+    const other = setup()
+    other.db.table('skill_runs').push({ id: REPORT, kind: 'scope' })
+    expect((await other.app.post$(DISPATCH, { reportId: REPORT, projectId: PROJECT })).status).toBe(200)
+  })
+})
+
 describe('POST /v1/admin/fixes/dispatch targetRepoId', () => {
   it('stores a linked repo as dispatch_metadata.target_repo_id', async () => {
     const { db, app } = setup()

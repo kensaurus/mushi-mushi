@@ -36,6 +36,7 @@ vi.mock('../../supabase/functions/_shared/funnel-steps.ts', () => ({ emitFunnelS
 vi.mock('../../supabase/functions/api/shared.ts', () => ({ dbError: () => new Response() }))
 
 const { ingestReport } = await import('../../supabase/functions/api/helpers.ts')
+const { isNonRealReport } = await import('../../supabase/functions/_shared/first-report.ts')
 
 async function ingest(over: Record<string, unknown> = {}, userToken?: string): Promise<Record<string, any>> {
   const res = await ingestReport(db as never, P, {
@@ -66,6 +67,18 @@ describe('metadata', () => {
     const row = await ingest({ metadata: { replayPath: 'storage://supabase/screenshots/x/replays/a.json', replayEvents: [{}], security_check: { later: { until: '2099-01-01' } }, folded_into: { pr_number: 1 }, sentry: { issueUrl: 'https://evil.example' }, screen: 'checkout' } })
     expect(row.custom_metadata).toMatchObject({ screen: 'checkout' })
     for (const key of ['replayPath', 'replayEvents', 'security_check', 'folded_into', 'sentry']) expect(row.custom_metadata).not.toHaveProperty(key)
+  })
+})
+
+describe('the source in the metadata', () => {
+  it.each(['upkeep', 'mushi_sample', ' upkeep ', 'mushi_sample\u0000'])('%j is a word the server writes itself: the report is stored without it and counts like any other', async (source) => {
+    const row = await ingest({ metadata: { source, screen: 'checkout' } })
+    expect(row.custom_metadata).toMatchObject({ screen: 'checkout' })
+    expect(row.custom_metadata).not.toHaveProperty('source')
+    expect(isNonRealReport(row.custom_metadata)).toBe(false)
+  })
+  it.each(['cli_wizard', 'captureException', 'upkeep-app'])('%s stays as sent', async (source) => {
+    expect((await ingest({ metadata: { source } })).custom_metadata.source).toBe(source)
   })
 })
 

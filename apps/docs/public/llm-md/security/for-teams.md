@@ -40,7 +40,7 @@ gives the full detail for each one.
 | Sub-processor | What they process | Location |
 | --- | --- | --- |
 | **Supabase** (on AWS) | Database, auth, storage, edge functions: everything at rest | AWS `ap-northeast-1` (Tokyo) today. Dedicated US and EU clusters are planned |
-| **Anthropic**, **OpenAI**, **OpenRouter** | Report text and logs (after PII scrubbing), screenshots and code snippets for diagnosis, fixes and reviews; audio clips for voice transcription (OpenAI only) | US |
+| **Anthropic**, **OpenAI**, **OpenRouter** | Report text and logs (after PII scrubbing), screenshots, code snippets and, for a fix, whole files, for diagnosis, fixes and reviews; audio clips for voice transcription (OpenAI only) | US |
 | **Resend** | Email address and the content of transactional email | US |
 | **AWS S3 + CloudFront** | Static docs and console files; screenshots when you pick S3 as your own storage | US / your bucket's region |
 | **Sentry** | Console error telemetry, and error reports from Mushi Mushi's own edge functions | US |
@@ -222,9 +222,11 @@ worktree content to its own model provider. That is how coding agents work.
 - **No data residency outside Tokyo.** There is no region to choose; all
   hosted data is stored in Tokyo ([Data residency](/security/data-residency)).
 - **No zero-retention terms with the model providers.** Bring your own key
-  if you need calls to run under your own provider agreement. The console's
-  built-in assistant is the exception: it can run on Mushi Mushi's key even
-  when you have added your own.
+  if you need calls to run under your own provider agreement. If your own keys
+  fail, Mushi Mushi's keys take over, unless AI privacy is set to **Keep
+  nothing**. Search and finding similar bugs need OpenAI. Without an OpenAI or
+  OpenRouter key of your own, they run on Mushi Mushi's key, with the same
+  exception. The console's assistant can still run on Mushi Mushi's keys.
 
 Also worth knowing:
 

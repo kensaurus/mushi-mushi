@@ -10,6 +10,8 @@
 
 import { useState } from 'react'
 import { Btn, Input, RelativeTime } from '../ui'
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { prLink, type ReleaseTrain } from '../../lib/mergeQueue'
 import { rollbackRelease, type RollbackResult } from '../../lib/qualityGate'
 import { RollbackResultView } from './RollbackResultView'
@@ -21,6 +23,7 @@ interface Props {
 }
 
 export function ReleaseRollbackList({ trains, rollbackWorkflow }: Props) {
+  const mayRollBack = mayManageActiveOrg(useEntitlements().projectRole)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [results, setResults] = useState<Record<string, RollbackResult>>({})
@@ -60,7 +63,7 @@ export function ReleaseRollbackList({ trains, rollbackWorkflow }: Props) {
                 <span className="text-fg-muted">
                   {n} {n === 1 ? 'fix' : 'fixes'} · merged {t.merged_at ? <RelativeTime value={t.merged_at} /> : null}
                 </span>
-                {!result?.revertPrUrl && confirming !== t.id && (
+                {mayRollBack && !result?.revertPrUrl && confirming !== t.id && (
                   <Btn kind="send" glyph="undo" size="sm" variant="ghost" className="ml-auto" onClick={() => setConfirming(t.id)} loading={busy === t.id} disabled={busy !== null} data-testid={`release-${t.id}-rollback`}>
                     Roll back
                   </Btn>

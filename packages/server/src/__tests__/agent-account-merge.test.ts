@@ -12,6 +12,7 @@
  *            - an approval the account itself left never counts;
  *            - a draft it queued waits: only a person's queueing marks a draft ready;
  *            - a key's request (checkOnly) still reaches a person;
+ *            - upkeep (ADR 0161) it never merges, whatever the verdict;
  *            - a person merging the same fix is unaffected.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -177,6 +178,23 @@ describe('what an agent account queued', () => {
       expect(out).toMatchObject({ ok: false, code: 'MEMBER_REFUSED', refused: [{ prNumber: 7, blocked: true }] })
     }
     expect(mocks.merge).not.toHaveBeenCalled()
+  })
+
+  it('never merges upkeep, from the console, the queue or a train, whatever the verdict', async () => {
+    const upkeep = () => {
+      seed([check()], byAgent)
+      db.table('fix_attempts')[0]!.agent = 'upkeep'
+      db.tables.skill_runs = [{ id: FIX, project_id: P, kind: 'upkeep' }]
+    }
+    for (const input of [agent, queued]) {
+      upkeep()
+      const out = await refusal(input)
+      expect([out.code, out.message, out.overridable]).toEqual(['PERSON_ONLY', "Only a person sends upkeep on. An AI agent's account can close this run, drop it or open its pull request.", false])
+    }
+    upkeep()
+    expect((await gatedTrainMerge(db as never, train)).ok).toBe(false)
+    expect((await gatedMergePullRequest(db as never, { ...agent, checkOnly: true })).ok).toBe(true)
+    expect((await gatedMergePullRequest(db as never, person)).ok).toBe(true)
   })
 
   it("the account's own approval never counts", async () => {

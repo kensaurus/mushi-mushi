@@ -28,6 +28,7 @@ import { withReadTimes } from '../../_shared/index-age.ts';
 import { getRelevantCode } from '../../_shared/rag.ts';
 import { getBlastRadius } from '../../_shared/knowledge-graph.ts';
 import { canAccessReportProject, dbError, parseUuidParam } from '../shared.ts';
+import { viewerOnly } from '../viewer-gate.ts';
 import {
   inventoryAnchorOf,
   inventoryBlastRadiusNote,
@@ -60,9 +61,11 @@ export async function buildReportFixPacket(
   db: Db,
   row: Record<string, unknown>,
   anchor: InventoryAnchor | null,
+  /** False for who only reads the app: finding similar code is a paid search, so the packet says it is left out. */
+  codeSearch = true,
 ): Promise<{ fixPacket: string | null; ragFiles: FixPacketFile[]; agentNotices: AgentNotices; agentNotice: string }> {
   let ragFiles: FixPacketFile[] = [];
-  if (typeof row.summary === 'string' && row.summary && typeof row.project_id === 'string') {
+  if (codeSearch && typeof row.summary === 'string' && row.summary && typeof row.project_id === 'string') {
     try {
       const rag = await getRelevantCode(db, row.project_id, { symptom: row.summary });
       ragFiles = (await withReadTimes(db, row.project_id, rag.slice(0, 5))).map((f) => ({
@@ -81,7 +84,7 @@ export async function buildReportFixPacket(
   const agentNotice = fixPacketNotice(row, agentNotices);
   try {
     const fixPacket = composeFixPacket(
-      fixPacketContextFromReport(row, { ragFiles, blastRadius: inventoryBlastRadiusNote(anchor), nativePlaybook, agentNotice }),
+      fixPacketContextFromReport(row, { ragFiles, blastRadius: inventoryBlastRadiusNote(anchor), nativePlaybook, agentNotice, codeLeftOut: !codeSearch }),
     );
     return { fixPacket, ragFiles, agentNotices, agentNotice };
   } catch {
@@ -140,7 +143,7 @@ export function registerReportAgentContextRoutes(app: Hono<{ Variables: Variable
     }
 
     const anchor = await loadInventoryAnchor(db, reportId);
-    const { fixPacket, ragFiles, agentNotices } = await buildReportFixPacket(db, row, anchor);
+    const { fixPacket, ragFiles, agentNotices } = await buildReportFixPacket(db, row, anchor, !(await viewerOnly(db, userId, [row.project_id as string])));
     const s2 = (row.stage2_analysis as Record<string, unknown> | null) ?? {};
 
     return c.json({

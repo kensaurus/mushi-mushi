@@ -57,13 +57,15 @@ export function isMapView(params: URLSearchParams): boolean {
 }
 
 export function pageFrameForPath(pathname: string, search = ''): PageFrame {
-  if (/^\/(?:reports(?:\/[^/]+)?|signals|sign-offs|screens|anti-gaming|personas|qa-coverage|first-user-test|content|recipe)\/?$/.test(pathname)) return 'panes'
+  if (/^\/(?:reports(?:\/[^/]+)?|signals|sign-offs|screens|anti-gaming|personas|qa-coverage|first-user-test|content|recipe|fullstack-audit)\/?$/.test(pathname)) return 'panes'
   // Fixes: the queue only. Its other views, and the old links that open them, are padded pages.
   if (/^\/fixes\/?$/.test(pathname)) return (new URLSearchParams(search).get('view') ?? 'queue') === 'queue' ? 'panes' : 'page'
   // Security: the findings; its other views have the page to themselves.
   if (/^\/security\/?$/.test(pathname)) return (new URLSearchParams(search).get('view') ?? 'findings') === 'findings' ? 'panes' : 'page'
   // User stories: its lists; Discovery and Map file are padded pages.
   if (/^\/inventory\/?$/.test(pathname)) return ['discovery', 'yaml'].includes(new URLSearchParams(search).get('tab') ?? '') ? 'page' : 'panes'
+  // Design system: the tokens; the directions stand side by side on a padded page.
+  if (/^\/design\/?$/.test(pathname)) return new URLSearchParams(search).get('view') === 'directions' ? 'page' : 'panes'
   // Similar bugs: the groups; the map is a padded page.
   if (/^\/graph\/?$/.test(pathname)) return isMapView(new URLSearchParams(search)) ? 'page' : 'panes'
   // Reporter updates: the sent list only.
@@ -74,8 +76,8 @@ export function pageFrameForPath(pathname: string, search = ''): PageFrame {
 /** The one padding every page shares, so every page starts at the same x and y. */
 const PAGE_PAD = 'px-4 sm:px-5 xl:px-6 py-4 phone:px-4 phone:pt-2'
 
-/** The page's top line: its views and its actions, to the window's edges (ADR 0153). */
-const TOP_LINE = '@container shrink-0 border-b border-edge bg-surface-raised phone:empty:hidden'
+/** The page's top line: its views and its actions, to the window's edges (ADR 0153). Empty while they stand in the frame's bar (lib/pageHeadSlot.tsx). */
+const TOP_LINE = '@container shrink-0 border-b border-edge bg-surface-raised empty:hidden'
 /**
  * On a padded page the line takes PAGE_PAD back on three sides, and stays while a wide page scrolls. On a phone
  * its box steps aside: the views stay (PHONE_VIEWS), the page's main button under them scrolls with the page.
@@ -85,7 +87,7 @@ export const TOP_LINE_CLASS: Record<PageFrame, string> = {
   page: `${TOP_LINE} lg:sticky lg:top-0 lg:z-10 phone:has-[[data-phone-line]]:contents -mx-4 -mt-4 sm:-mx-5 xl:-mx-6`,
 }
 
-/** A padded page's views on a phone: to the screen's edges, in view while the page scrolls. */
+/** A padded page's views on a phone: to the screen's edges, in view while the page scrolls. A bar that sticks there too takes `top-[var(--under-views,0px)]`. */
 export const PHONE_VIEWS = 'sticky top-0 z-10 -mx-4 -mt-2 border-b border-edge bg-surface-raised'
 
 /** Room for a list and its pane, in rem: the shortest list (30) and pane (28), and a little air. */
@@ -104,9 +106,9 @@ export const PANE_FOOT = 'sticky bottom-0 z-10 -mx-4 -mb-20 min-h-10 border-edge
 /**
  * The one main step of what stands open on a phone: at the foot of the screen, clear of the phone's own bar
  * below. It is as wide as the screen: `data-launcher-clear` moves the report launcher above it. Gone while it
- * holds nothing.
+ * holds nothing. A menu in it opens upwards.
  */
-export const PHONE_FOOT = 'no-print sticky bottom-0 z-10 border-t border-edge bg-surface-raised px-4 py-2 pb-[var(--safe-2-bottom)] [&:not(:has(a,button))]:hidden'
+export const PHONE_FOOT = 'no-print sticky bottom-0 z-10 border-t border-edge bg-surface-raised px-4 py-2 pb-[var(--safe-2-bottom)] [&:not(:has(a,button))]:hidden [&_button]:min-h-11 [&_button]:min-w-11 [&_[role=menu]]:top-auto [&_[role=menu]]:bottom-full [&_[role=menu]]:mb-1'
 
 export const PAGE_SHELL_CLASS: Record<PageLayoutWidth, string> = {
   // 160rem (2560 px) stops an ultrawide monitor from spreading one table across 3440 px;
@@ -163,4 +165,4 @@ export const PAGE_COLUMNS_PANEL_GRID = 'grid grid-cols-1 items-start gap-[var(--
  * same x and every action ends at the right edge. On a phone a row wraps: mark and title, then
  * meta and actions.
  */
-export const LIST_ROWS_GRID = 'grid grid-cols-1 divide-y divide-rule-subtle sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]'
+export const LIST_ROWS_GRID = 'grid grid-cols-1 divide-y divide-rule-subtle sm:grid-cols-[auto_minmax(min(16rem,40%),1fr)_auto_auto]'

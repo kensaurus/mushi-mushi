@@ -311,8 +311,9 @@ export function OrgSwitcher() {
         icon={<IconMembers />}
         badgeHiddenBelowXl
         label={active.name}
-        badge={orgPillLabel(active)}
-        badgeTone={active.billing_mode === 'complimentary' ? 'brand' : 'neutral'}
+        // The plan stands once, at the foot of the sidebar. That you only read here is said on the chip.
+        badge={active.role === GUEST_ROLE ? orgPillLabel(active) : undefined}
+        badgeTone="neutral"
         title={
           active.role === GUEST_ROLE
             ? `Team: ${active.name} (guest: you see the apps it shares with you, read only)`
@@ -322,7 +323,7 @@ export function OrgSwitcher() {
         }
         // The name starts with the words on the chip, plan included (WCAG 2.5.3): "Team: …" with
         // no plan was the serious axe finding on every page of the 2026-12-10 Screens run.
-        aria-label={headerChipName([active.name, orgPillLabel(active)], 'switch team')}
+        aria-label={headerChipName(active.role === GUEST_ROLE ? [active.name, orgPillLabel(active)] : [active.name], 'switch team')}
         trailing={
           <svg
             width="9"

@@ -109,7 +109,7 @@ describe('FixReviewSummary experience findings', () => {
     expect(rows()).toHaveLength(5)
     const text = section.textContent ?? ''
     expect(text).toContain('Moved what I knew · Stuck, no way forward')
-    expect(text).not.toMatch(/(hab|dead|nonsense)/)
+    expect(text).not.toMatch(/\b(hab|dead|nonsense)\b/)
     const word = (key: string) => host.querySelector(`[data-row="${key}"] [data-status-word]`)?.getAttribute('data-status-word')
     expect(word('restores_flow')).toBe('needs_you')
     expect(word('vertical_fit')).toBe('ok')

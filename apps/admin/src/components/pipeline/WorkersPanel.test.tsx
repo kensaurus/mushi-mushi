@@ -329,18 +329,44 @@ describe('WorkersPanel', () => {
   })
 
   // Lane settings belong to the machine's owner and the app's owners and admins; others queue reports.
-  it('a lane the caller may not change shows its settings read-only and says who can; the queue still works', async () => {
+  it('a lane the caller may not change shows its settings in words and says who can; the queue still works', async () => {
     const data = fixture()
     data.lanes[0]!.canChange = false
     state.data = data
     await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
     expect(q('worker-lane-l1-locked')!.textContent).toMatch(/Only the owner of .+, or an owner or admin of .+, can change these/)
-    expect((q('worker-lane-l1-settings-fields') as HTMLFieldSetElement).disabled).toBe(true)
-    const switches = [...q('worker-lane-l1')!.querySelectorAll('button[role="switch"]')] as HTMLButtonElement[]
-    expect(switches.length).toBeGreaterThan(0)
-    expect(switches.every((b) => b.disabled)).toBe(true)
+    expect(q('worker-lane-l1-settings-fields')).toBeNull()
+    expect(q('worker-lane-l1-settings-saved')!.textContent).toContain('claude-opus-5-5-medium')
+    expect(q('worker-lane-l1')!.querySelectorAll('[role="switch"], select, [data-testid$="-stop"]')).toHaveLength(0)
+    expect(q('workers-group-h1-pause-all')).toBeNull()
     await click(q('worker-lane-l1-queue-r1-down'))
     expect(state.calls).toEqual([{ path: '/v1/admin/work/lanes/l1/queue/move', method: 'POST', body: { reportId: 'r1', to: 'down' } }])
+  })
+
+  it('on a machine with a lane you may not change, the button counts only yours', async () => {
+    const data = fixture()
+    const [one] = data.lanes
+    data.lanes = [one!, { ...one!, id: 'l2', name: 'b' }, { ...one!, id: 'l3', name: 'c', canChange: false, config: { ...one!.config, paused: true } }]
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: null, now: NOW }))
+    expect(q('workers-group-h1')!.textContent).toContain('3 lanes, 1 paused')
+    expect(q('workers-group-h1-pause-all')!.textContent).toBe('Pause 2 lanes')
+    expect(q('workers-group-h1-resume-all')).toBeNull()
+  })
+
+  it("a problem offers only what you may do about it: another person's machine and lane keep the words", async () => {
+    const data = fixture()
+    data.hosts[0]!.mine = false
+    data.lanes[0]!.canChange = false
+    const flag: WorkerFlag = {
+      id: 'f1', kind: 'run_stuck', severity: 'danger', hostId: 'h1', hostname: 'alienware', laneId: 'l1', laneName: 'glot', projectId: 'p1', title: 'A run is stuck', cause: 'It waits.', sinceSec: 60,
+      actions: [{ kind: 'stop_run', label: 'Stop this run', claimId: 'c9' }, { kind: 'pause_lane', label: 'Pause this lane', laneId: 'l1' }, { kind: 'recheck_account', label: 'Re-check', hostId: 'h1' }, { kind: 'open_report', label: 'Open the report', reportId: 'r9' }],
+    }
+    state.data = { ...data, flags: [flag] }
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    const card = q('worker-flag-run_stuck')!
+    expect(card.textContent).toContain('It waits.')
+    expect([...card.querySelectorAll('button, a')].map((b) => b.textContent)).toEqual(['Open the report'])
   })
 
   it('moving a queued report sends only that report and where it goes', async () => {
@@ -820,6 +846,7 @@ describe('Workers round-3 review (2026-11-19)', () => {
     expect(groups.map((g) => g.runs.map((r) => r.claimId))).toEqual([['a', 'b'], ['c', 'd']])
     expect(recentGroupText(groups[1]!.runs)).toBe('2 runs opened a PR')
     expect(recentGroupText(groups[0]!.runs)).toBe('2 runs were already fixed')
+    expect(recentGroupText([{ ...run('x', 'pushed', 'e'), kind: 'upkeep' }, { ...run('y', 'pushed', 'e'), kind: 'upkeep' }])).toBe('2 runs made an upkeep change')
     expect(recentGroupText([run('x', 'failed', 'e'), run('y', 'failed', 'e')])).toBe('2 runs ended with the same error')
   })
 
@@ -1234,6 +1261,14 @@ describe('when a waiting queue starts (a lane is not dead between its checks)', 
     state.data = { ...data }
     await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW + 2 }))
     expect(q('worker-lane-l1-agent-stop')).toBeNull()
+  })
+
+  it('says that the queue waits for an upkeep job, and since when the lane does it', () => {
+    const data = fixture()
+    const upkeep = { ...data.lanes[0]!.active[0]!, kind: 'upkeep' as const, reportId: null, title: 'Upkeep job', since: new Date(NOW - 20 * 60_000).toISOString() }
+    const lane = { ...data.lanes[0]!, active: [upkeep] }
+    expect(queueStartLine(lane, data.hosts[0]!, NOW)).toBe('This lane is doing an upkeep job, started 20 min ago. It takes the first one when that job ends.')
+    expect(queueStartLine({ ...lane, config: { ...lane.config, concurrency: 2 } }, data.hosts[0]!, NOW)).toMatch(/^It takes the first one at its next check/)
   })
 
   it('says nothing while a run is going, or when the lane is not taking reports', () => {

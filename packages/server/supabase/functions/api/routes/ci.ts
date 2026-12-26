@@ -65,8 +65,10 @@ import {
 } from '../../_shared/github.ts'
 import { liveSyncProjects, type CollectorDeps } from '../../_shared/ci-collector.ts'
 import { buildCiOverview, loadCiOverviewRows } from '../../_shared/ci-overview.ts'
-import { ciGithub, listRunsForHeadSha, rerunFailedJobs, RERUN_REFUSED_DEDUPE_PREFIX, type CiGithub } from '../../_shared/ci-jobs.ts'
+import { isPermissionRefusal } from '../../_shared/github-refusal.ts'
+import { ciGithub, listRunsForHeadSha, rerunFailedJobs, rerunRefusal, RERUN_REFUSED_DEDUPE_PREFIX, type CiGithub } from '../../_shared/ci-jobs.ts'
 import { isOneAppKey } from '../../_shared/one-app-key.ts'
+import { githubRefusalError } from '../github-refusal-error.ts'
 import { callerCanAccessProject, callerProjectIds, callerReachableProjectIds, jsonError } from '../shared.ts'
 import { registerRunnerIngestRoute } from './ci-runner-ingest.ts'
 import { defaultCiJobDebugDeps, registerCiJobDebugRoutes, type CiJobDebugDeps } from './ci-job-debug.ts'
@@ -481,6 +483,7 @@ async function rerunFixCi(c: Context, deps: CiRouteDeps): Promise<Response> {
 
   const gh = ciGithub(token, 1 + 5, deps.fetchImpl)
   const runs = await listRunsForHeadSha(gh, repo, headSha)
+  if (gh.refusal && !isPermissionRefusal(gh.refusal)) return githubRefusalError(c, gh.refusal)
   if (runs.status === 403) return jsonError(c, 'GITHUB_ACTIONS_READ_MISSING', 'The GitHub token Mushi Mushi uses cannot read Actions runs. Give it Actions: Read and write.', 403)
   if (runs.status !== 200 || !runs.body) return jsonError(c, 'GITHUB_ERROR', `GitHub answered ${runs.status} when listing the runs.`, 502)
   const failed = runs.body.filter((r) => r.status === 'completed' && RERUN_CONCLUSIONS.has((r.conclusion ?? '').toLowerCase()))
@@ -495,6 +498,13 @@ async function rerunFixCi(c: Context, deps: CiRouteDeps): Promise<Response> {
     if (status === 201 || status === 204) {
       rerun.push(run.id)
       continue
+    }
+    // GitHub also answers 403 for a rate limit, a run over a month old and one
+    // that still runs. None of them is a missing permission to remember.
+    if ([401, 403, 429].includes(status) && gh.refusal && !isPermissionRefusal(gh.refusal)) {
+      if (rerun.length > 0) break
+      const about = rerunRefusal(gh.refusal)
+      return about ? jsonError(c, about.code, about.message, 409) : githubRefusalError(c, gh.refusal)
     }
     if (status === 403) {
       if (rerun.length > 0) break

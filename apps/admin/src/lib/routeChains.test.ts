@@ -29,7 +29,7 @@ import {
   priceLabel,
   providerHealth,
   routedProviders,
-  routesStatusLine,
+  fallbackLead,
   routeUsers,
   runChainSave,
   saveReportText,
@@ -197,13 +197,19 @@ describe('overview', () => {
     expect(chainStepStates([{ provider: 'anthropic', enabled: true }], health).line).toBe('No step can run')
   })
 
-  it('writes the one-line status', () => {
-    const accounts = [acct('openai'), acct('anthropic', false)]
-    const line = routesStatusLine(['openai', 'openrouter', 'anthropic'].map((p) => providerHealth(p, accounts)), 0)
-    expect(line.text).toBe('OpenAI working · OpenRouter not checked yet · Anthropic off for all apps · 0 open incidents')
-    expect(line.tone).toBe('warn')
-    expect(routesStatusLine([providerHealth('openai', [acct('openai')])], 1).text).toBe('OpenAI working · 1 open incident')
-    expect(routesStatusLine([providerHealth('openai', [acct('openai', true, 'down')])], 0).tone).toBe('danger')
+  it('leads to the app a down provider leaves with nothing, else to stop trying it first', () => {
+    const name = (a: string) => a
+    const health = (...h: ProviderHealth[]) => new Map(h.map((x) => [x.provider, x]))
+    const down = providerHealth('openai', [acct('openai', true, 'down')])
+    const fine = providerHealth('anthropic', [acct('anthropic')])
+    const both = [rt('shop', '*', 1, 'openai', 'm'), rt('shop', '*', 2, 'anthropic', 'h')]
+    expect(fallbackLead(both, health(providerHealth('openai', [acct('openai')]), fine), name)).toBeNull()
+    expect(fallbackLead(both, health(down, fine), name)).toEqual({ sentence: 'OpenAI is down. 1 app tries it first, then the next one.', act: { kind: 'switch-off', provider: 'openai' } })
+    const alone = [...both, rt('notes', '*', 1, 'openai', 'm')]
+    expect(fallbackLead(alone, health(down, fine), name)).toMatchObject({ sentence: 'OpenAI is down, and notes has nothing to try after it.', act: { kind: 'open-order', app: 'notes' } })
+    // A provider somebody switched off is not down, and one nobody tries first needs nothing.
+    expect(fallbackLead(alone, health(providerHealth('openai', [acct('openai', false, 'down')]), fine), name)).toBeNull()
+    expect(fallbackLead([rt('shop', '*', 1, 'anthropic', 'h'), rt('shop', '*', 2, 'openai', 'm')], health(down, fine), name)).toBeNull()
   })
 
   it('keys incidents by app and provider, app-reported ones (no account) included', () => {

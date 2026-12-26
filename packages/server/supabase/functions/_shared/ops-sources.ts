@@ -109,6 +109,8 @@ interface DeployOpsDeps {
   commitSubject?: (repo: string, sha: string, installationId: number) => Promise<string | null>
   sleep?: (ms: number) => Promise<void>
   now?: () => Date
+  /** Apps that bound this name to another repository (ADR 0165). */
+  foreign?: ReadonlySet<string>
   /** Passed to the Ops emitter (tests inject Slack's fetch here). */
   ops?: OpsDeps
 }
@@ -133,7 +135,7 @@ export async function routeGithubDeployOps(db: Db, p: DeploymentStatusPayload, d
       .eq('github_app_installation_id', installationId)
       .limit(10)
     if (error) return 0
-    const projectIds = [...new Set(((data ?? []) as Array<{ project_id: string }>).map((r) => r.project_id))]
+    const projectIds = [...new Set(((data ?? []) as Array<{ project_id: string }>).map((r) => r.project_id).filter((id) => !deps.foreign?.has(id)))]
     const release = events.find((e) => e.category === 'releases')
     for (const projectId of projectIds) {
       for (const input of events) {

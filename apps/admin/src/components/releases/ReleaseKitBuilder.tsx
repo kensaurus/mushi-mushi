@@ -20,7 +20,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiFetch, apiFetchMutate } from '../../lib/supabase'
+import { ServerUpdateWords } from './ServerUpdateWords'
 import { actionErrorText } from '../../lib/actionErrorText'
+import { uploadStopped } from '../../lib/connection'
 import {
   bytesText,
   handoffSnippet,
@@ -162,9 +164,9 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit, view = 'video
         return
       }
       const buf = await file.arrayBuffer()
-      const put = await fetch(slot.signedUrl, { method: 'PUT', headers: { 'Content-Type': mime }, body: buf })
-      if (!put.ok) {
-        setNotice({ tone: 'danger', text: `The upload stopped (storage answered ${put.status}). Try again.` })
+      const put = await fetch(slot.signedUrl, { method: 'PUT', headers: { 'Content-Type': mime }, body: buf }).catch(() => null)
+      if (!put?.ok) {
+        setNotice({ tone: 'danger', text: put ? `The upload stopped (storage answered ${put.status}). Try again.` : uploadStopped() })
         return
       }
       const fin = await apiFetchMutate(`${base}/assets/${slot.assetId}/finalize`, { method: 'POST', body: JSON.stringify({ sha256: await sha256Hex(buf) }) })
@@ -199,7 +201,7 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit, view = 'video
   if (load.kind === 'pending') {
     return (
       <Callout tone="neutral">
-        <span role="status">Release kits are not switched on for this server yet (their database update is not applied).</span>
+        <span role="status">Release kits are not switched on for this server yet. <ServerUpdateWords /></span>
       </Callout>
     )
   }

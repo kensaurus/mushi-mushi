@@ -21,7 +21,7 @@ import type { FollowProposal } from '../../lib/kensaurusOpsTypes'
 import { chainStepStates, chainTitle, modelShort, providerName, scoutSuggestions, type AppChains, type ProviderHealth, type RouteChain } from '../../lib/routeChains'
 import { usePageData } from '../../lib/usePageData'
 import { useActiveOrgId } from '../OrgSwitcher'
-import { Btn, Callout, Card } from '../ui'
+import { Btn, Callout, PageEmpty, Section } from '../ui'
 import { Chip } from '../signal/Chip'
 import { StatusMark } from '../signal/StatusMark'
 import { healthStatus } from './RoutesOverview'
@@ -101,7 +101,7 @@ function ChainRow({ chain, health, cheaper, onOpen }: { chain: RouteChain; healt
 function CheaperModels({ apps, found, failed, appName, onOpen }: { apps: readonly AppChains[]; found: Scout; failed: boolean; appName: (a: string) => string; onOpen: (id: string) => void }) {
   const byId = useMemo(() => new Map(apps.flatMap((a) => a.chains.map((c) => [c.id, c] as const))), [apps])
   return (
-    <Callout tone="neutral" label="Cheaper model available">
+    <Section title="Cheaper models">
       <div data-testid="routes-cheaper">
         {!found || found.items.length === 0 ? (
           <p className="text-xs text-fg-secondary" data-testid="routes-cheaper-empty">
@@ -151,7 +151,7 @@ function CheaperModels({ apps, found, failed, appName, onOpen }: { apps: readonl
           </details>
         )}
       </div>
-    </Callout>
+    </Section>
   )
 }
 
@@ -187,7 +187,7 @@ function NewerModels({ proposals, busy, appName, onApply }: { proposals: readonl
     )
   }
   return (
-    <Callout tone="neutral" label="Newer model ready">
+    <Section title="Newer model ready">
       <ul className="flex list-none flex-col gap-1.5 p-0" data-testid="routes-newer">
         {proposals.slice(0, 5).map(item)}
       </ul>
@@ -198,7 +198,7 @@ function NewerModels({ proposals, busy, appName, onApply }: { proposals: readonl
         </details>
       )}
       <p className="mt-1.5 text-xs text-fg-muted">Each answered a test call and costs no more than the model it follows.</p>
-    </Callout>
+    </Section>
   )
 }
 
@@ -244,18 +244,14 @@ export function RoutesPanel({ apps, health, appName, overview, proposals, busy, 
           </p>
         </Callout>
       )}
-      {overview}
+      {apps.length > 0 ? overview : null}
       <NewerModels proposals={proposals} busy={busy} appName={appName} onApply={onApplyProposal} />
-      {orgId && !(feed.loading && !feed.data) ? <CheaperModels apps={apps} found={found} failed={!!feed.error} appName={appName} onOpen={onOpen} /> : null}
+      {apps.length > 0 && orgId && !(feed.loading && !feed.data) ? <CheaperModels apps={apps} found={found} failed={!!feed.error} appName={appName} onOpen={onOpen} /> : null}
       {apps.length === 0 ? (
-        <p className="text-xs text-fg-muted">No routes yet.</p>
+        <PageEmpty title="No AI routes yet" sentence="An app shows here once it has a route: which AI it tries, and what steps in." />
       ) : (
         // One panel for the orders (ADR 0147); each app is a ruled group inside it, not a box.
-        <Card>
-        <section aria-label="Fallback orders" className="flex flex-col gap-2">
-          <h2 className="text-xs font-bold text-fg">
-            Fallback orders <span className="font-normal text-fg-muted">· features with the same steps share one line; open one to change it for all of them</span>
-          </h2>
+        <Section title="Fallback orders by feature" hint="Features with the same steps share one line. Open a line to change it for all of them." className="flex flex-col gap-2">
           {apps.map((a) => (
             <section key={a.app} aria-label={`${appName(a.app)} fallback orders`} className="border-t border-rule-subtle pt-1">
               <h3 className="flex items-baseline justify-between gap-2 border-b border-edge-subtle py-1 text-xs font-bold text-fg" title={a.app}>
@@ -274,8 +270,7 @@ export function RoutesPanel({ apps, health, appName, overview, proposals, busy, 
           <p className="text-xs text-fg-muted">
             Every change is recorded on <Link to="/providers?tab=history" className="font-semibold text-accent">History</Link>.
           </p>
-        </section>
-        </Card>
+        </Section>
       )}
     </div>
   )

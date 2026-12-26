@@ -49,13 +49,3 @@ export const MCP_SETUP_STEPS = [
   'Restart your editor, then ask it: "list mushi tools".',
   'A green Connected label means your editor reached Mushi Mushi.',
 ]
-
-export function isMcpGuideExpanded(topPriority: string | undefined): boolean {
-  return (
-    topPriority === 'no_mcp_key' ||
-    topPriority === 'never_connected' ||
-    topPriority === 'endpoint_mismatch' ||
-    topPriority === 'report_only_keys' ||
-    topPriority === 'no_project'
-  )
-}

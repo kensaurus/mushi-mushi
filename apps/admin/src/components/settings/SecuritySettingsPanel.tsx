@@ -12,11 +12,13 @@ import { Link } from 'react-router-dom'
 import { useActiveProjectId } from '../ProjectSwitcher'
 import { PageLoadError } from '../PageLoadError'
 import { Btn } from '../ui'
+import { NumbersUnread } from '../ui/numbers-unread'
 import { PanelSkeleton } from '../skeletons/PanelSkeleton'
 import { SettingsList, SettingsRow } from './SettingsRow'
 import { AiProbesSection } from '../security/AiProbesSection'
 import { YourPasskeys } from '../security/YourPasskeys'
 import { LiveTestSettings } from '../security/LiveTestSettings'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { usePageData } from '../../lib/usePageData'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import type { SecurityCheckResponse } from '../../lib/securityCheckView'
@@ -32,6 +34,7 @@ export function SecuritySettingsPanel() {
 }
 
 function AppSecuritySetup() {
+  const { canEditProject } = useEntitlements()
   const projectId = useActiveProjectId()
   const sec = usePageData<SecurityCheckResponse>(projectId ? `/v1/admin/projects/${projectId}/security-check` : null)
   const probes = usePageData<AiProbesResponse>(projectId ? `/v1/admin/projects/${projectId}/ai-probes` : null)
@@ -54,14 +57,17 @@ function AppSecuritySetup() {
               title="Your Supabase project"
               purpose="Live tests need it."
               action={
-                <Btn kind="open" size="sm" variant="ghost" to="/connect">
-                  Connect Supabase
-                </Btn>
+                canEditProject ? (
+                  <Btn kind="open" size="sm" variant="ghost" to="/connect">
+                    Connect Supabase
+                  </Btn>
+                ) : null
               }
             />
           </div>
         </SettingsList>
       )}
+      {probes.error && !probes.data ? <NumbersUnread what="the test of your AI endpoint" failed onRetry={probes.reload} /> : null}
       <AiProbesSection projectId={projectId} data={probes.data ?? null} reload={probes.reload} />
     </div>
   )

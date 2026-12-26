@@ -260,6 +260,7 @@ export function PrCheckSettings({ projectId }: { projectId: string }) {
  */
 export function PrCheckLink({ projectId }: { projectId: string }) {
   const [mode, setMode] = useState<MushiCheckMode | null>(null)
+  const word = mayManageActiveOrg(useEntitlements().projectRole) ? 'Change' : 'See'
   useEffect(() => {
     let live = true
     void loadMushiChecks(projectId).then((res) => {
@@ -274,8 +275,8 @@ export function PrCheckLink({ projectId }: { projectId: string }) {
     <p className="text-xs text-fg-secondary" data-testid="pr-check-link">
       {/* A label, its state and the link; no sentence around them (text walls round 4). */}
       PR check: <span className="font-medium text-fg">{MUSHI_CHECK_MODE_META[mode].word}</span>{' '}
-      <Link className="underline" to={`/fixes?view=prs&project=${encodeURIComponent(projectId)}#mushi-check`} aria-label="Change the Mushi check on pull requests on Pull requests">
-        Change
+      <Link className="underline" to={`/fixes?view=prs&project=${encodeURIComponent(projectId)}#mushi-check`} aria-label={`${word} the Mushi check on pull requests on Pull requests`}>
+        {word}
       </Link>
     </p>
   )

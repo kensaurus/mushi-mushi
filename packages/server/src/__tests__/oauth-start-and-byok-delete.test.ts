@@ -75,7 +75,7 @@ beforeAll(async () => {
 beforeEach(() => {
   explicit = true
   warn.mockClear()
-  db = makeFakeDb({ project_settings: [{ project_id: P }], linear_oauth_states: [], byok_audit_log: [] })
+  db = makeFakeDb({ projects: [{ id: P, organization_id: null, owner_id: USER }], project_settings: [{ project_id: P }], linear_oauth_states: [], byok_audit_log: [] })
 })
 
 describe('GET /v1/admin/integrations/slack/install', () => {

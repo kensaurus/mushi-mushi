@@ -57,8 +57,9 @@ export function collapseRepeats<T extends { prompt: string; mode?: string | null
   return out
 }
 
-export function defaultLibraryTab(savedCount: number, recentCount: number): QueryLibraryTab {
+export function defaultLibraryTab(savedCount: number, recentCount: number, onlyTheTeams = false): QueryLibraryTab {
   if (recentCount > 0) return 'recent'
   if (savedCount > 0) return 'saved'
+  if (onlyTheTeams) return 'team'
   return 'recent'
 }

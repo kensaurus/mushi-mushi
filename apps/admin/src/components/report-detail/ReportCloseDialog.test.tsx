@@ -19,6 +19,7 @@ const m = vi.hoisted(() => ({ canManage: true as boolean | null, fetch: vi.fn(),
 vi.mock('../../lib/useOrgCanManage', () => ({ useActiveProjectCanManage: () => ({ canManage: m.canManage }) }))
 vi.mock('../../lib/supabase', () => ({ apiFetch: m.fetch }))
 vi.mock('../../lib/toast', () => ({ useToast: () => ({ success: m.success, error: m.error }) }))
+import { NOT_SENT } from '../../lib/connection'
 import { DeleteReportMenu } from './DeleteReportMenu'
 import { reportCloseKinds, reportClosePatch } from './ReportCloseDialog'
 
@@ -164,13 +165,13 @@ describe('the header ⋯ menu closes a report (F27)', () => {
     expect((button('Close it') as HTMLButtonElement).disabled).toBe(false)
   })
 
-  it('a refusal stays in the dialog and says why (ADR 0131 N3)', async () => {
-    m.fetch.mockResolvedValueOnce({ ok: false, error: { message: 'Only a project owner or admin can change this.' } })
+  it.each([['a refusal', 'Only a project owner or admin can change this.'], ['no network', NOT_SENT]])('%s stays in the dialog and says why (ADR 0131 N3)', async (_name, message) => {
+    m.fetch.mockResolvedValueOnce({ ok: false, error: { message } })
     await show('widget')
     await openMenu()
     await act(async () => item('not_reproducible')!.click())
     await act(async () => (button('Close it') as HTMLButtonElement).click())
-    expect(document.querySelector('[data-testid="report-close-refusal"]')?.textContent).toContain('Only a project owner or admin')
+    expect(document.querySelector('[data-testid="report-close-refusal"]')?.textContent).toContain(message)
     expect(onClosed).not.toHaveBeenCalled()
   })
 })

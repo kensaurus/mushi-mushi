@@ -6,7 +6,7 @@
  * Those writes answer 403 for members and viewers. The cards used to show
  * every write control anyway, so a member filled in a form (credential
  * included) and only learned on submit that it was not theirs to change
- * (QA 177). Same source of truth as the Projects page: the caller's role
+ * (QA 177). Same source of truth as Manage apps: the caller's role
  * from GET /v1/org, through canManageOrg.
  */
 
@@ -24,14 +24,18 @@ export interface OrgManageState {
    * unknown role keeps it, and the server still refuses a member.
    */
   canManage: boolean | null
+  /** false = viewer, who may ask for nothing either; null = not known. */
+  mayAsk: boolean | null
 }
+
+const UNKNOWN: OrgManageState = { canManage: null, mayAsk: null }
 
 export function useOrgCanManage(orgId: string | null | undefined): OrgManageState {
   const { data } = usePageData<{ organizations: OrganizationSummary[] }>('/v1/org', { scope: 'none' })
-  if (!orgId || !data) return { canManage: null }
+  if (!orgId || !data) return UNKNOWN
   const org = data.organizations?.find((o) => o.id === orgId)
-  if (!org) return { canManage: null }
-  return { canManage: canManageOrg(org.role) }
+  if (!org) return UNKNOWN
+  return { canManage: canManageOrg(org.role), mayAsk: org.role !== 'viewer' }
 }
 
 /** Shown where a write control would be, for a member or a viewer. */

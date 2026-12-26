@@ -58,7 +58,7 @@ describe('IsItLiveCard', () => {
     api.apiFetch.mockResolvedValue({ ok: true, data: { state: 'local_only', sample: 'http://localhost:5173', seenAt: new Date().toISOString() } })
     await render()
     expect(host.textContent).toContain('Needs you')
-    expect(host.querySelector('[data-testid="is-it-live-text"]')?.textContent).toMatch(/only on your computer \(localhost:5173\)\. Deploy the change/)
+    expect(host.querySelector('[data-testid="is-it-live-text"]')?.textContent).toMatch(/only on your computer \(localhost:5173\)\. You can report from there now: .* deploy the change/)
     expect(host.textContent).toContain('Check again')
   })
 

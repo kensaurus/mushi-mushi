@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  *
  * FILE: apps/admin/src/lib/checkSignals.test.ts
- * PURPOSE: /checks signals: "14d ago" grades worse than "now", the change since the last
+ * PURPOSE: /checks signals: a run of a week or more is stale, the change since the last
  * visit is only shown against a remembered count, a partial read never resets that count,
  * and the alert cards rank failed, then findings, then stale runs; an unread, unrun or
  * unset check is never an alert.
@@ -22,15 +22,11 @@ function view(state: CheckCardView['state'], over: Partial<CheckCardView> = {}):
 beforeEach(() => window.localStorage.clear())
 
 describe('staleness', () => {
-  it('grades a run 14 days old darker than one from just now, with a worse shape', () => {
-    const fresh = staleness(ago(0.2), NOW)!
-    const old = staleness(ago(14 * 24), NOW)!
-    expect(fresh).toMatchObject({ short: 'now', cellClass: 'ci-cell-0', tone: 'ok', stale: false })
-    expect(old).toMatchObject({ short: '14d', cellClass: 'ci-fail-5', tone: 'danger', stale: true })
-    expect(staleness(ago(5), NOW)).toMatchObject({ short: '5h', tone: 'ok' })
-    // An age under a week is not a failure: neutral, no warning shape (2026-11-18).
-    expect(staleness(ago(3 * 24), NOW)).toMatchObject({ short: '3d', tone: 'ok', cellClass: 'ci-cell-0', stale: false })
-    expect(staleness(ago(4 * 24), NOW)).toMatchObject({ short: '4d', tone: 'ok', cellClass: 'ci-cell-0' })
+  it('calls a run stale from a week on, and never an age under it (2026-11-18)', () => {
+    expect(staleness(ago(0.2), NOW)).toEqual({ days: 0, short: 'now', stale: false })
+    expect(staleness(ago(5), NOW)).toEqual({ days: 0, short: '5h', stale: false })
+    expect(staleness(ago(4 * 24), NOW)).toEqual({ days: 4, short: '4d', stale: false })
+    expect(staleness(ago(14 * 24), NOW)).toEqual({ days: 14, short: '14d', stale: true })
     expect(staleness(ago(STALE_DAYS * 24), NOW)?.stale).toBe(true)
   })
 
@@ -87,8 +83,8 @@ describe('checkAlerts', () => {
     )
     expect(alerts.map((a) => a.path)).toEqual(['/red', '/five', '/two', '/older', '/stale'])
     expect(alerts[0]).toEqual({ path: '/red', severity: 'critical', word: 'Failed', note: 'Could not open the page', stale: false })
-    expect(alerts[1]).toEqual({ path: '/five', severity: 'serious', word: '5 findings', note: '▲ +3 since your last visit', stale: false })
-    expect(alerts[2]).toMatchObject({ word: '2 findings', note: null })
+    expect(alerts[1]).toEqual({ path: '/five', severity: 'serious', word: '5 findings', note: 'The last run left 5 findings · ▲ +3 since your last visit', stale: false })
+    expect(alerts[2]).toMatchObject({ word: '2 findings', note: 'The last run left 2 findings' })
     expect(alerts[3]).toMatchObject({ word: 'Run too old', stale: true })
     expect(alerts[3]?.note).toContain('Its last run passed')
     // Scorecard 2026-12-02: the status line counted failed and findings only, one fewer than the list.
@@ -97,7 +93,7 @@ describe('checkAlerts', () => {
 
   it("leaves the run's time to the age chip", () => {
     const [alert] = checkAlerts([card('/two', view('findings', { count: 2, detail: 'Last run 5h ago', lastRunAt: ago(5) }))], null, NOW)
-    expect(alert?.note).toBeNull()
+    expect(alert?.note).toBe('The last run left 2 findings')
   })
 
   it('never alerts on a check that was not read, has not run, is not set up, or only watches', () => {

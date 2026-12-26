@@ -2,11 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { MemoryRouter } from 'react-router-dom'
 import { ChartAccessibleSummary, sparklineSummaryRows } from './ChartAccessibleSummary'
 import { ChartFrame } from './ChartFrame'
-import { MetricStrip } from '../MetricStrip'
-import { KpiTile, BarSparkline } from '../charts'
+import { BarSparkline } from '../charts'
 
 /** role="img" is presentational — sr-only tables must not be nested inside it. */
 function assertAccessibleTableOutsideRoleImg(html: string) {
@@ -81,18 +79,6 @@ describe('ChartAccessibleSummary a11y placement', () => {
     assertAccessibleTableOutsideRoleImg(html)
   })
 
-  it('KpiTile keeps the sr-only table outside role="img"', () => {
-    const html = renderToStaticMarkup(
-      <KpiTile
-        label="Reports"
-        value="12"
-        series={[3, 5, 8]}
-        seriesDays={['2026-06-01', '2026-06-02', '2026-06-03']}
-      />,
-    )
-    assertAccessibleTableOutsideRoleImg(html)
-  })
-
   it('ChartAccessibleSummary renders a captioned table', () => {
     const html = renderToStaticMarkup(
       <ChartAccessibleSummary
@@ -103,67 +89,6 @@ describe('ChartAccessibleSummary a11y placement', () => {
     )
     expect(html).toContain('<caption>Daily totals</caption>')
     expect(html).toContain('sr-only')
-  })
-})
-
-describe('MetricStrip layout', () => {
-  it('caps column count at seven', async () => {
-    const { MetricStrip } = await import('../MetricStrip')
-    expect(MetricStrip).toBeTypeOf('function')
-  })
-})
-
-describe('KpiTile hero emphasis + stagger forwarding', () => {
-  // `wide` spans two columns; `variant="primary"` is visual emphasis only.
-  it('puts lg:col-span-2 on the grid item when wide is true', () => {
-    const html = renderToStaticMarkup(<KpiTile label="Backlog" value="5" wide />)
-    expect(html).toContain('lg:col-span-2')
-    expect(html.indexOf('lg:col-span-2')).toBeLessThan(html.indexOf('px-3'))
-  })
-
-  it('does not span columns for variant="primary" alone', () => {
-    const html = renderToStaticMarkup(<KpiTile label="Backlog" value="5" variant="primary" />)
-    expect(html).not.toContain('lg:col-span-2')
-    // ADR 0099: the lead tile is a brand rule on top, not a ring around a box.
-    expect(html).toContain('border-t-2 border-t-brand')
-  })
-
-  it('does not span columns for the default variant', () => {
-    const html = renderToStaticMarkup(<KpiTile label="Backlog" value="5" />)
-    expect(html).not.toContain('lg:col-span-2')
-  })
-
-  // Bug 3: MetricStrip(stagger) injects className + style via cloneElement;
-  // KpiTile must forward both to the card root or the entrance animation is a
-  // complete no-op. Render the real composition the dashboard uses.
-  it('wraps MetricStrip stagger children in spring motion containers', () => {
-    const html = renderToStaticMarkup(
-      <MetricStrip stagger cols={4}>
-        <KpiTile label="A" value="1" />
-        <KpiTile label="B" value="2" variant="primary" />
-      </MetricStrip>,
-    )
-    expect(html).toContain('opacity:0')
-    expect(html).toContain('min-w-0 w-full h-full')
-    expect(html).not.toContain('lg:col-span-2')
-  })
-
-  it('forwards className/style on the linked (to) variant too', () => {
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <KpiTile
-          label="Linked"
-          value="9"
-          to="/reports"
-          variant="primary"
-          className="motion-safe:animate-mushi-fade-in"
-          style={{ animationDelay: '80ms' }}
-        />
-      </MemoryRouter>,
-    )
-    expect(html).not.toContain('lg:col-span-2')
-    expect(html).toContain('animate-mushi-fade-in')
-    expect(html).toContain('animation-delay:80ms')
   })
 })
 

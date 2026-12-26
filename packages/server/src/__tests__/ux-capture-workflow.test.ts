@@ -13,6 +13,8 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parse } from 'yaml'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
+import { githubRefusalOf } from '../../supabase/functions/_shared/github-refusal.ts'
+import { ARCHIVED, refusedCall, SECONDARY_LIMIT_WAIT, WORKFLOW_REFUSED_BY_NAME } from './__stubs__/github-answers.ts'
 import {
   CAPTURE_DISPATCH_EVENT,
   CAPTURE_WORKFLOW_MARKER,
@@ -230,6 +232,7 @@ const state = vi.hoisted(() => ({
   variables: new Map<string, string>(),
   variableWrites: [] as string[],
   secretStatus: 201,
+  secretWhy: null as unknown,
   prs: 0,
   budgetOk: true,
   released: 0,
@@ -261,7 +264,7 @@ vi.mock('../../supabase/functions/_shared/github-actions-secrets.ts', () => ({
     return v === undefined ? { present: false } : { present: true, value: v }
   },
   writeActionsSecret: async (_o: string, _r: string, name: string, value: string) => {
-    if (state.secretStatus !== 201) return { ok: false, status: state.secretStatus }
+    if (state.secretStatus !== 201) return { ok: false, status: state.secretStatus, why: state.secretWhy }
     state.secrets.set(name, { present: true, updatedAt: new Date().toISOString() })
     state.secretValues.set(name, value)
     return { ok: true }
@@ -336,6 +339,7 @@ beforeEach(() => {
   state.variables = new Map()
   state.variableWrites = []
   state.secretStatus = 201
+  state.secretWhy = null
   state.prs = 0
   state.budgetOk = true
   state.released = 0
@@ -365,9 +369,15 @@ describe('the automatic-capture routes', () => {
     expect((await call('POST /v1/admin/projects/:pid/ux-captures/automation/pr', { appId: 'com.example.app' })).body.data).toMatchObject({ prUrl: 'https://github.com/acme/shop/pull/7' })
     expect((await call('POST /v1/admin/projects/:pid/ux-captures/automation/pr', { appId: 'not an id' })).status).toBe(400)
     state.pr = async () => {
-      throw new Error('PUT contents → 403')
+      throw refusedCall(WORKFLOW_REFUSED_BY_NAME)
     }
     expect((await call('POST /v1/admin/projects/:pid/ux-captures/automation/pr', { appId: 'com.example.app' })).body.error?.code).toBe('GITHUB_WORKFLOWS_WRITE_MISSING')
+    state.pr = async () => {
+      throw refusedCall(ARCHIVED, 'git/refs', 'POST')
+    }
+    const archived = await call('POST /v1/admin/projects/:pid/ux-captures/automation/pr', { appId: 'com.example.app' })
+    expect(archived.status).toBe(409)
+    expect(archived.body.error?.code).toBe('GITHUB_REPO_ARCHIVED')
     state.role = 'viewer'
     expect((await call('POST /v1/admin/projects/:pid/ux-captures/automation/pr', { appId: 'com.example.app' })).status).toBe(403)
   })
@@ -473,6 +483,29 @@ describe('the automatic-capture routes', () => {
     expect(keys().filter((k) => k.is_active)).toHaveLength(1)
     expect(keys()).toHaveLength(3)
     expect(keys()[2]!.is_active).toBe(false)
+  })
+
+  it('only a missing permission links to the permissions; a limit or an archived repo says so', async () => {
+    const press = async () => {
+      const r = await setup()('POST /v1/admin/projects/:pid/ux-captures/automation/setup', { appId: 'com.example.shop' })
+      const steps = r.body.data!.steps as Array<{ step: string; ok: boolean; message: string; permission?: string | null }>
+      return (step: string) => steps.find((x) => x.step === step)!
+    }
+    state.pr = async () => {
+      throw refusedCall(WORKFLOW_REFUSED_BY_NAME)
+    }
+    expect((await press())('workflow')).toMatchObject({ ok: false, permission: 'Workflows: Read and write' })
+
+    state.secretStatus = 403
+    state.secretWhy = githubRefusalOf(refusedCall(SECONDARY_LIMIT_WAIT))
+    state.pr = async () => {
+      throw refusedCall(ARCHIVED, 'git/refs', 'POST')
+    }
+    const step = await press()
+    expect(step('workflow').message).toMatch(/archived on GitHub/)
+    expect(step('workflow').permission ?? null).toBeNull()
+    expect(step('key').message).toMatch(/Try again after/)
+    expect(step('key').permission ?? null).toBeNull()
   })
 
   it('refuses members and viewers, and asks for the app id only when the repo names several', async () => {

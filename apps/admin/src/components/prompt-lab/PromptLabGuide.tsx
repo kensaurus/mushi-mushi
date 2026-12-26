@@ -1,5 +1,5 @@
 /**
- * Visible Prompt Lab workflow guide.
+ * How prompt tuning works, in the page's help panel.
  */
 
 import { Link } from 'react-router-dom'
@@ -11,11 +11,10 @@ import {
   PROMPT_STAGE_PLAIN,
 } from '../../lib/promptLabExplainer'
 import { promptLabStageOverlay } from '../../lib/guideLiveOverlay'
-import type { PromptLabStats, PromptLabTopPriority } from './PromptLabStatsTypes'
+import type { PromptLabStats } from './PromptLabStatsTypes'
 
 interface Props {
-  topPriority?: PromptLabTopPriority
-  stats?: Pick<
+  stats: Pick<
     PromptLabStats,
     | 'datasetTotal'
     | 'candidatePrompts'
@@ -25,30 +24,15 @@ interface Props {
   >
 }
 
-export function PromptLabGuide({ topPriority, stats }: Props) {
-  const needsGuidance =
-    topPriority === 'no_dataset' ||
-    topPriority === 'untested_ab' ||
-    topPriority === 'promote_ready' ||
-    topPriority === 'candidates_idle'
-
-  const live = stats ?? {
-    datasetTotal: 0,
-    candidatePrompts: 0,
-    abTestingCount: 0,
-    promoteReadyCount: 0,
-    topPriority: topPriority ?? 'healthy',
-  }
-
+export function PromptLabGuide({ stats }: Props) {
   return (
     <FeatureExplainPanel
       title="How prompt tuning works"
       summary={PROMPT_LAB_EXPLAINER_SUMMARY}
-      defaultOpen={needsGuidance}
     >
       <div className="space-y-1">
         {PROMPT_LAB_WORKFLOW.map((step, i) => {
-          const overlay = promptLabStageOverlay(step.id, live)
+          const overlay = promptLabStageOverlay(step.id, stats)
           return (
             <WorkflowStageRow
               key={step.id}

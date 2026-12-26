@@ -59,7 +59,7 @@ export function LocalWorkerModels({ idleShownAbove = false }: { idleShownAbove?:
     return (
       <p className="text-xs text-fg-muted" data-testid="credits-worker-models-empty">
         No worker on your computer yet. A worker runs <code>mushi work --daemon</code> on your machine with your own Cursor account;{' '}
-        <Link className="text-brand underline underline-offset-2" to="/pipeline?tab=workers">
+        <Link className="text-link underline underline-offset-2" to="/pipeline?tab=workers">
           set one up
         </Link>
         .
@@ -106,7 +106,7 @@ export function LocalWorkerModels({ idleShownAbove = false }: { idleShownAbove?:
         </details>
       ))}
       {live.length > 0 && <LaneTable lanes={live} nowOf={nowOf} />}
-      <Link className="text-2xs font-medium text-brand underline underline-offset-2" to="/pipeline?tab=workers">
+      <Link className="text-2xs font-medium text-link underline underline-offset-2" to="/pipeline?tab=workers">
         Change models and lanes on the Workers tab →
       </Link>
     </div>

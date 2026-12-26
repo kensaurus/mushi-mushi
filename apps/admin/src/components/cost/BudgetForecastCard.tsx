@@ -26,7 +26,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Card, Btn } from '../ui'
+import { Section, Btn } from '../ui'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { apiFetch, apiFetchMutate } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
@@ -78,6 +78,9 @@ function ema7(values: number[]): number {
 export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstimate, spendMonthUsd }: Props) {
   const toast = useToast()
   const [budget, setBudget] = useState<number | null>(null)
+  // "No budget set" is an answer: it waits until the budget has been read.
+  const [read, setRead] = useState<'loading' | 'ok' | 'failed'>('loading')
+  const [readAgain, setReadAgain] = useState(0)
   const [budgetInput, setBudgetInput] = useState('')
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -92,10 +95,12 @@ export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstima
   useEffect(() => {
     if (!projectId) return
     let cancelled = false
+    setRead('loading')
     apiFetch<{ monthly_llm_budget_usd?: number | string | null }>(
       `/v1/admin/settings?project_id=${encodeURIComponent(projectId)}`,
     ).then((res) => {
       if (cancelled) return
+      setRead(res.ok && res.data ? 'ok' : 'failed')
       if (res.ok && res.data) {
         // numeric columns arrive as strings from PostgREST
         const raw = res.data.monthly_llm_budget_usd
@@ -105,7 +110,7 @@ export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstima
       }
     })
     return () => { cancelled = true }
-  }, [projectId])
+  }, [projectId, readAgain])
 
   const saveBudget = useCallback(async (budgetToSave: number | null) => {
     if (!projectId) return
@@ -168,24 +173,25 @@ export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstima
   if (series.activeDays === 0) return null
 
   return (
-    <Card className="p-4">
-      <div className="flex items-center justify-between gap-2 mb-3">
-        <div className="flex items-center gap-1.5">
-          <h3 className="text-xs font-semibold text-fg">Month-end forecast</h3>
-          <HelpNote>
-            Starts with logged UTC month-to-date spend. The 14-day average and the 7-day weighted average are each applied to the full UTC days after today.
-          </HelpNote>
-        </div>
-        {projectId && !canManage && (
-          <span className="text-2xs text-fg-muted" title="Only team owners and admins can change the monthly budget.">
+    <Section
+      title="Month-end forecast"
+      action={<>
+        {projectId && read === 'failed' && (
+          <span className="inline-flex items-center gap-1 text-xs text-fg-secondary" data-testid="budget-unread">
+            Could not read the budget
+            <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => setReadAgain((n) => n + 1)}>Retry</Btn>
+          </span>
+        )}
+        {projectId && read === 'ok' && !canManage && (
+          <span className="text-xs text-fg-muted" title="Only team owners and admins can change the monthly budget.">
             {budget !== null ? `Budget: ${fmtSpend(budget)} / mo` : 'No budget set'}
           </span>
         )}
-        {projectId && canManage && (
+        {projectId && read === 'ok' && canManage && (
           <div className="flex items-center gap-2">
             {editing ? (
               <>
-                <span className="text-2xs text-fg-muted">Budget: $</span>
+                <span className="text-xs text-fg-muted">Budget: $</span>
                 <input
                   ref={inputRef}
                   type="number"
@@ -196,11 +202,11 @@ export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstima
                   aria-invalid={inputError != null}
                   aria-describedby={inputError ? 'budget-input-error' : undefined}
                   placeholder="e.g. 50"
-                  className="w-20 rounded border border-edge px-2 py-0.5 text-2xs text-fg bg-surface focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
+                  className="w-20 rounded border border-edge px-2 py-0.5 text-xs text-fg bg-surface focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
                   onKeyDown={(e) => { if (e.key === 'Enter') handleSave(); if (e.key === 'Escape') setEditing(false) }}
                   autoFocus
                 />
-                <Btn kind="save" size="sm" variant="primary" onClick={handleSave} loading={saving}>Save</Btn>
+                <Btn kind="save" size="sm" variant="tonal" onClick={handleSave} loading={saving}>Save</Btn>
                 <Btn kind="quiet" size="sm" variant="cancel" onClick={() => { setEditing(false); setInputError(null) }}>Cancel</Btn>
               </>
             ) : (
@@ -210,8 +216,8 @@ export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstima
             )}
           </div>
         )}
-      </div>
-
+      </>}
+    >
       {inputError && (
         <p id="budget-input-error" role="alert" className="mb-2 text-xs text-danger">{inputError}</p>
       )}
@@ -232,7 +238,7 @@ export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstima
       {forecast.alert && (
         <div
           role="alert"
-          className={`mb-3 flex items-start gap-2 rounded-md px-3 py-2 text-2xs ${
+          className={`mb-3 flex items-start gap-2 rounded-md px-3 py-2 text-xs ${
             isOverBudget100 ? CHIP_TONE.danger : CHIP_TONE.warn
           }`}
         >
@@ -267,9 +273,15 @@ export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstima
         />
       </div>
 
+      <div className="mt-2">
+        <HelpNote label="How this is worked out">
+          Starts with logged UTC month-to-date spend. The 14-day average and the 7-day weighted average are each applied to the full UTC days after today.
+        </HelpNote>
+      </div>
+
       {/* No bar of forecast ÷ budget: it read as money spent ("$25 at 404%"). Spent of budget is the
           server's number (Personas, Settings); this card only forecasts. */}
-    </Card>
+    </Section>
   )
 }
 
@@ -283,9 +295,9 @@ interface ForecastCellProps {
 function ForecastCell({ label, value, hint, accent }: ForecastCellProps) {
   return (
     <div>
-      <p className="text-3xs text-fg-secondary font-semibold">{label}</p>
-      <p className={`mt-0.5 text-sm font-semibold ${accent ?? 'text-fg'}`}>{value}</p>
-      <p className="mt-0.5 text-3xs text-fg-faint">{hint}</p>
+      <p className="text-xs text-fg-secondary">{label}</p>
+      <p className={`mt-0.5 text-sm font-semibold tabular-nums ${accent ?? 'text-fg'}`}>{value}</p>
+      <p className="mt-0.5 text-xs text-fg-muted">{hint}</p>
     </div>
   )
 }

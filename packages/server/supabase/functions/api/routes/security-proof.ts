@@ -29,11 +29,13 @@ import { resolveProjectGithubToken, type GithubRepoRef } from '../../_shared/git
 import { primaryRepoFor } from '../../_shared/fix-verify-db.ts'
 import { fetchDefaultBranch } from '../../_shared/fix-verify-github.ts'
 import { createPrFromFiles } from '../../_shared/github-pr.ts'
+import { githubRefusalOf } from '../../_shared/github-refusal.ts'
 import { fetchWithTimeout } from '../../_shared/http.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { MAX_RESULT_BYTES, SECURITY_TOOLS } from '../../_shared/security-proof.ts'
 import { ingestSecurityResult, loadSecurityProof, SecurityMigrationPending, securityTablesMissing, type ReleaseRef } from '../../_shared/security-proof-db.ts'
 import { fillSecurityWorkflow, SECURITY_WORKFLOW_PATH } from '../../_shared/security-workflow.ts'
+import { githubRefusalError } from '../github-refusal-error.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 
@@ -297,10 +299,12 @@ async function openWorkflowPr(c: Context, deps: SecurityRouteDeps): Promise<Resp
     return c.json({ ok: true, data: { prUrl: pr.url, prNumber: pr.number, branch: pr.branch, path: SECURITY_WORKFLOW_PATH } }, 201)
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    if (/→ (403|404)/.test(message)) {
-      return jsonError(c, 'GITHUB_WORKFLOWS_WRITE_MISSING', 'The GitHub access Mushi Mushi uses cannot add workflow files. Give the GitHub App "Workflows: Read and write" (or a token the workflow scope), or copy the workflow and commit it yourself.', 403)
+    const why = githubRefusalOf(err, now)
+    slog.warn('security workflow PR failed', { projectId: access.projectId, code: why?.code ?? null, err: message.slice(0, 200) })
+    if (why?.code === 'GITHUB_WORKFLOWS_WRITE_MISSING') {
+      return githubRefusalError(c, why, 'The GitHub access Mushi Mushi uses cannot add workflow files. Give the GitHub App "Workflows: Read and write" (or a token the workflow scope), or copy the workflow and commit it yourself.')
     }
-    slog.warn('security workflow PR failed', { projectId: access.projectId, err: message.slice(0, 200) })
+    if (why) return githubRefusalError(c, why)
     return jsonError(c, 'GITHUB_ERROR', 'GitHub did not open the pull request. Try again, or copy the workflow and commit it yourself.', 502)
   }
 }

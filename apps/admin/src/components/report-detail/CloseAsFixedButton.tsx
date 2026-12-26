@@ -14,22 +14,32 @@ import { useState } from 'react'
 import { Btn } from '../ui'
 import { REPORT_CLOSE_LABEL, ReportCloseDialog } from './ReportCloseDialog'
 
-/** `fixed`: a merge, or a merged batch, that could not be read as this bug's fix; its dialog asks how it was fixed. */
-export function CloseAsFixedButton({ reportId, kind = 'not_reproducible', onDone }: { reportId: string; kind?: 'fixed' | 'not_reproducible'; onDone: () => void }) {
+const TEST_ID = { fixed: 'bug-state-close-as-fixed', not_reproducible: 'bug-state-close-without-proof', not_a_bug: 'bug-state-not-a-bug' } as const
+
+/** `not_a_bug`: at the foot of a phone. `fixed`: a merge, or a merged batch, that could not be read as this bug's fix; its dialog asks how it was fixed. */
+export function CloseAsFixedButton({ reportId, kind = 'not_reproducible', hasReporter, onDone, className = '' }: {
+  reportId: string
+  kind?: 'fixed' | 'not_reproducible' | 'not_a_bug'
+  hasReporter?: boolean
+  /** As ReportCloseDialog's onClosed. */
+  onDone: (line: string) => boolean | void
+  className?: string
+}) {
   const [asking, setAsking] = useState(false)
   return (
     <>
-      <Btn kind="quiet" size="sm" variant="ghost" className="shrink-0" onClick={() => setAsking(true)} data-testid={kind === 'fixed' ? 'bug-state-close-as-fixed' : 'bug-state-close-without-proof'}>
-        {kind === 'fixed' ? REPORT_CLOSE_LABEL.fixed : 'Close without proof'}
+      <Btn kind="quiet" size="sm" variant="ghost" className={`shrink-0 ${className}`} onClick={() => setAsking(true)} data-testid={TEST_ID[kind]}>
+        {kind === 'not_reproducible' ? 'Close without proof' : REPORT_CLOSE_LABEL[kind]}
       </Btn>
       {asking ? (
         <ReportCloseDialog
           reportId={reportId}
           kind={kind}
+          hasReporter={hasReporter}
           onCancel={() => setAsking(false)}
-          onClosed={() => {
+          onClosed={(line) => {
             setAsking(false)
-            onDone()
+            return onDone(line)
           }}
         />
       ) : null}

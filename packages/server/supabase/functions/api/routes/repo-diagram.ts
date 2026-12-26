@@ -33,6 +33,7 @@ import { z } from 'npm:zod@3'
 
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { CI_UPKEEP_GATE, UPKEEP_GATE } from '../../_shared/gate-ids.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { ASSIST_EFFORT, ASSIST_FALLBACK, ASSIST_MODEL, THINKING_HEADROOM_TOKENS } from '../../_shared/models.ts'
 import { claudeGenerateObject } from '../../_shared/claude-messages.ts'
@@ -352,8 +353,10 @@ export function registerRepoDiagramRoutes(app: Hono<{ Variables: Variables }>): 
     const since = new Date(Date.now() - OVERLAY_FINDINGS_DAYS * 24 * 60 * 60 * 1000).toISOString()
     const { data: findingRows, error: findingErr } = await db
       .from('gate_findings')
-      .select('id, rule_id, severity, message, file_path, line')
+      .select('id, rule_id, severity, message, file_path, line, gate_runs!inner(gate)')
       .eq('project_id', projectId)
+      .neq('gate_runs.gate', UPKEEP_GATE)
+      .neq('gate_runs.gate', CI_UPKEEP_GATE)
       .eq('allowlisted', false)
       .not('file_path', 'is', null)
       .gte('created_at', since)
@@ -366,7 +369,8 @@ export function registerRepoDiagramRoutes(app: Hono<{ Variables: Variables }>): 
     const overlay = buildDiagramOverlay(
       row.graph.nodes,
       reports,
-      (findingRows ?? []) as OverlayFinding[],
+      // The gate was read to leave upkeep out; it is no part of the answer.
+      ((findingRows ?? []) as Array<OverlayFinding & { gate_runs: unknown }>).map(({ gate_runs: _gate, ...finding }) => finding),
       onlyNode ? MAX_ITEMS_FULL_NODE : undefined,
     )
     if (onlyNode) overlay.nodes = overlay.nodes[onlyNode] ? { [onlyNode]: overlay.nodes[onlyNode] } : {}

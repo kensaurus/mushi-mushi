@@ -28,11 +28,11 @@ const PR = 'https://github.com/o/r/pull/7'
 const fix = (over: Record<string, unknown> = {}) => ({ id: F1, project_id: P, report_id: R1, agent: 'cursor_cloud', pr_url: PR, pr_number: 7, pr_state: 'draft', merged_at: null, combined_into: null, repo_id: null, external_agent_ref: { key_id: KEY, key_source: 'pool' }, ...over })
 const combined = [fix(), fix({ id: F2, report_id: R2, combined_into: F1, pr_url: null })]
 
-function setup(o: { fixes?: unknown[]; takes?: string[]; pull?: Record<string, unknown> | null; rpcError?: { code: string; message: string }; ask?: Partial<FixAskDeps>; role?: string; lane?: boolean } = {}) {
+function setup(o: { run?: string; fixes?: unknown[]; takes?: string[]; pull?: Record<string, unknown> | null; rpcError?: { code: string; message: string }; ask?: Partial<FixAskDeps>; role?: string; lane?: boolean } = {}) {
   const rpcs: Array<Record<string, unknown>> = []
   const db = makeFakeDb({
     project_settings: [{ project_id: P, autofix_enabled: true, cursor_default_model: 'grok-4.7' }],
-    reports: [{ id: R1 }, { id: R2 }], fix_attempts: (o.fixes ?? [fix()]) as never, work_queue: [], fix_change_requests: [],
+    reports: [{ id: R1 }, { id: R2 }], fix_attempts: (o.fixes ?? [fix()]) as never, work_queue: [], fix_change_requests: [], skill_runs: o.run ? [{ id: F1, kind: o.run }] : [],
     work_claims: o.lane ? [{ id: 'c', report_id: R1, lane_id: 'l1', kind: 'fix', claimed_at: '2026-12-07T08:00:00Z' }] : [],
     work_hosts: [{ id: 'h1', owner_user_id: 'u1', takes: o.takes ?? ['continue_pr'], revoked_at: null }],
     work_lanes: [{ id: 'l1', name: 'solo', project_id: P, host_id: 'h1', mode: 'fix' }],
@@ -104,6 +104,29 @@ describe('asking for changes', () => {
     expect(viewer.rpcs).toEqual([])
   })
 
+  it('refuses the pull request of an upkeep run; only the run itself says that it is one', async () => {
+    const s = setup({ fixes: [fix({ agent: 'upkeep' })], run: 'upkeep' })
+    expect(await s.post()).toMatchObject({ status: 409, error: { code: 'UPKEEP_FIX', message: expect.stringContaining('Change its branch on GitHub, or close it') } })
+    expect([s.rpcs, s.github, s.kicks()]).toEqual([[], [], 0])
+    expect((await setup({ fixes: [fix({ agent: 'upkeep' })], run: 'scope' }).post()).status).toBe(200)
+  })
+
+  it('refuses it whoever should do it, and also for another fix on the report of the run', async () => {
+    const other = () => {
+      const s = setup({ lane: true, fixes: [fix({ agent: 'claude_code' })] })
+      s.db.table('skill_runs').push({ id: R1, kind: 'upkeep' })
+      return s
+    }
+    for (const make of [() => setup({ lane: true, fixes: [fix({ agent: 'upkeep' })], run: 'upkeep' }), other]) {
+      for (const runner of ['cursor_cloud', 'worker', 'builtin']) {
+        const s = make()
+        expect((await s.post({ runner })).error?.code, runner).toBe('UPKEEP_FIX')
+        expect([s.rpcs, s.db.table('work_queue'), s.kicks()]).toEqual([[], [], 0])
+      }
+      expect((await make().options()).data).toEqual({ continues: false, refused: expect.stringContaining('no agent changes it') })
+    }
+  })
+
   it('a branch that is gone or conflicts offers Start over, and closes nothing', async () => {
     for (const [pull, code] of [[{ headRepoId: null }, 'BRANCH_GONE'], [{ headRepoId: 2 }, 'BRANCH_GONE'], [{ mergeable: false }, 'CONFLICTS']] as const) {
       const s = setup({ pull })
@@ -131,5 +154,15 @@ describe('what the dialog offers', () => {
   })
   it('without the flag it says asking closes the pull request', async () => {
     expect((await setup({ ask: { flagOn: async () => false } }).options()).data).toEqual({ continues: false })
+  })
+  it('says the same about an upkeep pull request in an app that does not continue pull requests', async () => {
+    const s = setup({ fixes: [fix({ agent: 'upkeep' })], run: 'upkeep', ask: { flagOn: async () => false } })
+    expect((await s.post()).error?.code).toBe('UPKEEP_FIX')
+  })
+  it('an upkeep pull request is not offered to an agent, and says what a person can do, with the flag and without', async () => {
+    for (const on of [true, false]) {
+      const s = setup({ fixes: [fix({ agent: 'upkeep' })], run: 'upkeep', ask: { flagOn: async () => on } })
+      expect((await s.options()).data).toEqual({ continues: false, refused: expect.stringContaining('Change its branch on GitHub, or close it') })
+    }
   })
 })

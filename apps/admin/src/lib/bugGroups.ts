@@ -171,9 +171,13 @@ export function mainOpenReport(g: BugGroup): GroupReport | null {
   return open.find((r) => r.id === g.canonical_report_id) ?? [...open].sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null
 }
 
+/** Said where the server read only a part of the reports or groups, so no number here looks complete. */
+export const ONLY_A_PART = 'Only a part is shown: there are more reports than this page reads. The counts can be too low.'
+
 /** One line over the list: whether anything is left to do. */
-export function groupsHeadline(groups: readonly BugGroup[]): string {
+export function groupsHeadline(groups: readonly BugGroup[], onlyAPart = false): string {
   const open = groups.filter(isStillOpen).length
+  if (open === 0 && onlyAPart) return 'Nothing open in the part that was read.'
   if (open > 0) return `${open} of ${pluralizeWithCount(groups.length, 'group')} ${open === 1 ? 'has' : 'have'} something open.`
   return groups.length === 1 ? 'Nothing open. The one group is closed.' : `Nothing open. All ${groups.length} groups are closed.`
 }

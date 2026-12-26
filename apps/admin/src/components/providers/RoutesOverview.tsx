@@ -1,10 +1,10 @@
 /**
  * FILE: apps/admin/src/components/providers/RoutesOverview.tsx
- * PURPOSE: The top of the Routes tab: one status line, one card per routed provider (health,
- *          24 h calls and cost, how many apps try it, and its switch for every app, confirmed
- *          with the apps it affects), then the app × provider matrix: each app's role for each
- *          provider in its default order, a health mark, and 24 h calls and cost. A table on
- *          wide screens, one line per app on a phone.
+ * PURPOSE: The top of the Routes tab. The page's picture first: one line per app with the providers
+ *          of its default order from left to right, as they are tried, each with the mark of its
+ *          health and its 24 h calls; a step that is turned off stands last with the off sign. It says
+ *          who is tried first, not who answered. Under it one part per provider with its switch for
+ *          every app, confirmed with the apps it affects.
  */
 
 import { useState } from 'react'
@@ -24,8 +24,7 @@ import type { RunStatus } from '../signal/StatusMark'
 import { StatusMark, StatusPill } from '../signal/StatusMark'
 import { ButtonGlyphIcon } from '../ui/button-glyph'
 import { ConfirmDialog } from '../ConfirmDialog'
-import { Card } from '../ui'
-import { Btn } from '../ui'
+import { Btn, Section } from '../ui'
 import { Sign } from '../signal/Sign'
 
 export const healthStatus = (h: ProviderHealth | undefined): RunStatus =>
@@ -69,37 +68,80 @@ export interface RoutesOverviewProps {
   providers: readonly string[]
   health: ReadonlyMap<string, ProviderHealth>
   rows: readonly OverviewRow[]
-  status: { text: string; tone: 'ok' | 'warn' | 'danger' }
   busy: ReadonlySet<string>
   appName: (app: string) => string
   onSwitch: (health: ProviderHealth, enabled: boolean) => void
+  onOpen: (chainId: string) => void
+  /** The provider the page's first action asks to switch off (its confirm is this one). */
+  ask: string | null
+  onAsked: () => void
 }
 
 export const switchPendingKey = (provider: string) => `switch:${provider}`
 
-export function RoutesOverview({ routes, providers, health, rows, status, busy, appName, onSwitch }: RoutesOverviewProps) {
-  const [confirm, setConfirm] = useState<{ h: ProviderHealth; enabled: boolean } | null>(null)
+export function RoutesOverview({ routes, providers, health, rows, busy, appName, onSwitch, onOpen, ask, onAsked }: RoutesOverviewProps) {
+  const [picked, setPicked] = useState<{ h: ProviderHealth; enabled: boolean } | null>(null)
+  const asked = ask ? health.get(ask) : undefined
+  const confirm = asked ? { h: asked, enabled: false } : picked
+  const close = () => {
+    setPicked(null)
+    onAsked()
+  }
   const totals = new Map(providers.map((p) => [p, rows.reduce((t, r) => ({ calls: t.calls + (r.cells.get(p)?.calls ?? 0), cost: t.cost + (r.cells.get(p)?.cost ?? 0) }), { calls: 0, cost: 0 })]))
   const impact = confirm ? killImpact(routes, confirm.h.provider, health) : null
   const users = confirm ? routeUsers(routes, confirm.h.provider, appName).map((u) => appName(u.app)) : []
   const names = (list: string[]) => (list.length === 0 ? 'none' : list.join(', '))
 
   return (
-    // One panel (ADR 0147); inside it the cards, table and list are rules, not boxes.
-    <Card>
-    <section aria-label="Overview" className="flex flex-col gap-2" data-testid="routes-overview">
-      <p
-        role="status"
-        className="flex items-start gap-2 py-1 text-xs font-semibold text-fg"
-        data-testid="routes-status-line"
-        data-tone={status.tone}
-      >
-        <span className="pt-px">
-          <StatusMark status={status.tone === 'danger' ? 'failed' : status.tone === 'warn' ? 'slow' : 'passed'} />
-        </span>
-        <span className="min-w-0">{status.text}</span>
-      </p>
+    <>
+      <Section title="Who is tried first, and what steps in">
+        <ul className="flex list-none flex-col divide-y divide-rule-subtle p-0" data-testid="routes-orders">
+          {rows.map((r) => {
+            const steps = providers
+              .map((p) => ({ p, c: r.cells.get(p)! }))
+              .filter((x) => x.c.inDefault)
+              .sort((a, b) => ROLE_RANK[a.c.role] - ROLE_RANK[b.c.role] || a.c.pos - b.c.pos)
+            return (
+              // mushi-mushi-allowlist: app, its steps, its numbers: one line per app with the steps under each other
+              <li key={r.app} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 py-2 lg:grid-cols-[8rem_minmax(0,1fr)_auto]" data-testid={`matrix-row-${r.app}`}>
+                <span className="min-w-0 text-sm font-semibold text-fg" title={r.app}>
+                  {appName(r.app)}
+                  {r.incidents > 0 && <span className="ml-1.5 text-st-failed-ink" title={`${r.incidents} open incident${r.incidents === 1 ? '' : 's'}`}><Sign char="▲" /> {r.incidents}</span>}
+                </span>
+                <span className="flex items-baseline gap-3 text-sm text-fg-secondary tabular-nums lg:order-3">
+                  <span>{calls(r.calls)} · {formatMicroUsd(r.cost)}</span>
+                  {r.defaultChainId ? <Btn kind="open" glyph="none" size="sm" variant="link" aria-label={`Edit ${appName(r.app)}'s order`} onClick={() => onOpen(r.defaultChainId!)}>Edit</Btn> : null}
+                </span>
+                <div className="col-span-2 min-w-0 lg:order-2 lg:col-span-1">
+                  <ol className="flex list-none flex-wrap items-start gap-y-1 p-0" aria-label={`${appName(r.app)}: tried in this order`}>
+                    {steps.length === 0 ? <li className="text-sm text-fg-secondary">No default order</li> : null}
+                    {steps.map(({ p, c }, i) => {
+                      const st = cellStatus(c, health.get(p))
+                      return (
+                        <li key={p} className="flex w-44 items-start gap-1.5" title={cellTitle(appName(r.app), p, c, health.get(p))} data-testid={`matrix-cell-${r.app}-${p}`} data-role={c.role}>
+                          {/* The off step is out of the line, so no arrow leads to it. */}
+                          <span aria-hidden="true" className={`w-3 shrink-0 text-center text-fg-secondary ${i === 0 ? 'hidden lg:inline lg:invisible' : c.role === 'off' ? 'invisible' : ''}`}>→</span>
+                          <span className="pt-0.5"><StatusMark status={st} /></span>
+                          <span className="min-w-0 text-sm">
+                            <span className={ROLE_CLASS[c.role]}>{providerName(p)}</span>
+                            <span className="sr-only">, {ROLE_WORD[c.role].toLowerCase()}</span>
+                            {c.role === 'off' ? <span className="text-fg-secondary"> off</span> : health.get(p)?.kind === 'down' ? <span className="font-semibold text-st-failed-ink"> down</span> : null}
+                            {c.calls > 0 ? <span className="block text-xs text-fg-secondary tabular-nums">{calls(c.calls)}</span> : null}
+                          </span>
+                        </li>
+                      )
+                    })}
+                  </ol>
+                  {r.ownOrders > 0 ? <p className="text-xs text-fg-secondary lg:pl-4.5">{r.ownOrders === 1 ? '1 feature has its own order' : `${r.ownOrders} features have their own order`}</p> : null}
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+        <p className="mt-1 text-xs text-fg-secondary">Calls and cost of the last 24 hours.</p>
+      </Section>
 
+      <Section title="Each provider, for every app">
       <ul className={`grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2 ${providers.length === 3 ? 'xl:grid-cols-3' : 'xl:grid-cols-4'}`} aria-label="Providers the routes use">
         {providers.map((p) => {
           const h = health.get(p)!
@@ -107,12 +149,12 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
           const appsOn = new Set(routes.filter((r) => r.provider === p && r.enabled).map((r) => r.app)).size
           const isBusy = busy.has(switchPendingKey(p))
           return (
-            <li key={p} className="flex flex-col gap-1 border-t border-rule-subtle pt-2" data-testid={`provider-card-${p}`} data-health={h.kind}>
+            <li key={p} className="flex flex-col gap-1" data-testid={`provider-card-${p}`} data-health={h.kind}>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-bold text-fg">{providerName(p)}</span>
                 <StatusPill status={healthStatus(h)} label={h.word} strike={false} />
               </div>
-              <span className="text-xs text-fg-secondary tabular-nums">
+              <span className="text-sm text-fg-secondary tabular-nums">
                 {appsOn === 1 ? '1 app tries it' : `${appsOn} apps try it`} · 24 h: {calls(t.calls)} · {formatMicroUsd(t.cost)}
               </span>
               {h.kind === 'no_check' ? (
@@ -133,7 +175,7 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
                   variant="ghost"
                   loading={isBusy}
                   disabled={isBusy}
-                  onClick={() => setConfirm({ h, enabled: h.killed })}
+                  onClick={() => setPicked({ h, enabled: h.killed })}
                   data-testid={`provider-switch-${p}`}
                 >
                   {h.killed ? 'Switch on for every app' : 'Switch off for every app'}
@@ -144,86 +186,7 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
         })}
       </ul>
 
-      {/* Wide: app × provider table. */}
-      <div className="hidden overflow-x-auto sm:block">
-        <table className="data-table data-table-flush" data-testid="routes-matrix">
-          <caption className="sr-only">Each app's role for each provider in its default order, with the last 24 hours</caption>
-          <thead>
-            <tr>
-              <th scope="col">
-                App
-              </th>
-              {providers.map((p) => (
-                <th key={p} scope="col">
-                  {providerName(p)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.app} data-testid={`matrix-row-${r.app}`}>
-                <th scope="row" className="font-bold text-fg" title={r.app}>
-                  {appName(r.app)}
-                  {r.incidents > 0 && <span className="ml-1 font-semibold text-st-failed-ink"><Sign char="▲" /> {r.incidents}</span>}
-                </th>
-                {providers.map((p) => {
-                  const c = r.cells.get(p)!
-                  const h = health.get(p)
-                  return (
-                    <td key={p} title={cellTitle(appName(r.app), p, c, h)} data-testid={`matrix-cell-${r.app}-${p}`} data-role={c.role}>
-                      <span className="flex items-center gap-1">
-                        {c.role !== 'none' && <StatusMark status={cellStatus(c, h)} />}
-                        <span className={ROLE_CLASS[c.role]}>{ROLE_WORD[c.role]}</span>
-                        {c.overrides > 0 && (
-                          <span className="text-3xs text-fg-muted">
-                            {c.role === 'none' ? `in ${c.overrides} override${c.overrides === 1 ? '' : 's'}` : `+${c.overrides} override${c.overrides === 1 ? '' : 's'}`}
-                          </span>
-                        )}
-                      </span>
-                      {(c.calls > 0 || c.cost > 0) && (
-                        <span className="block text-3xs text-fg-muted tabular-nums">
-                          {c.calls.toLocaleString('en-US')} · {formatMicroUsd(c.cost)}
-                        </span>
-                      )}
-                    </td>
-                  )
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Phone: one line per app, its providers in the order they are tried. */}
-      <ul className="flex list-none flex-col divide-y divide-edge-subtle border-y border-rule-subtle p-0 sm:hidden" aria-label="Each app's default order" data-testid="routes-matrix-phone">
-        {rows.map((r) => {
-          const tried = providers
-            .map((p) => ({ p, c: r.cells.get(p)! }))
-            .filter((x) => x.c.role !== 'none')
-            .sort((a, b) => ROLE_RANK[a.c.role] - ROLE_RANK[b.c.role])
-          return (
-            <li key={r.app} className="flex flex-col gap-0.5 py-1.5">
-              <span className="flex items-baseline justify-between gap-2">
-                <span className="text-xs font-bold text-fg">{appName(r.app)}</span>
-                <span className="text-3xs text-fg-muted tabular-nums">
-                  {r.incidents > 0 && <span className="mr-1 font-sans font-semibold text-st-failed-ink"><Sign char="▲" /> {r.incidents}</span>}
-                  24 h {r.calls.toLocaleString('en-US')} · {formatMicroUsd(r.cost)}
-                </span>
-              </span>
-              <span className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs">
-                {tried.map(({ p, c }) => (
-                  <span key={p} className="inline-flex items-center gap-1" title={cellTitle(appName(r.app), p, c, health.get(p))}>
-                    <StatusMark status={cellStatus(c, health.get(p))} />
-                    <span className="text-fg-secondary">{providerName(p)}</span>
-                    <span className={ROLE_CLASS[c.role]}>{ROLE_WORD[c.role].toLowerCase()}</span>
-                  </span>
-                ))}
-              </span>
-            </li>
-          )
-        })}
-      </ul>
+      </Section>
 
       {confirm && impact && (
         <ConfirmDialog confirmKind={confirm.enabled ? 'save' : 'destructive'}
@@ -243,15 +206,14 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
           }
           confirmLabel={confirm.enabled ? 'Switch on' : 'Switch off'}
           tone={confirm.enabled ? 'default' : 'danger'}
-          onCancel={() => setConfirm(null)}
+          onCancel={close}
           onConfirm={() => {
             onSwitch(confirm.h, confirm.enabled)
-            setConfirm(null)
+            close()
           }}
         />
       )}
-    </section>
-    </Card>
+    </>
   )
 }
 

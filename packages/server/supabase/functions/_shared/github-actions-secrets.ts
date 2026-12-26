@@ -10,10 +10,13 @@
  * readable, so a reader can check it holds what it should.
  *
  * The `write*` / `read*` helpers return the HTTP status instead of throwing,
- * so a caller can say which permission GitHub refused (403 / 404).
+ * so a caller can say which permission GitHub refused (403 / 404); the `write*`
+ * ones add `why` when GitHub refused for another reason (github-refusal.ts).
  */
 
 import { ghFetch, ghFetchOptional } from './github-pr.ts'
+import { GithubApiError } from './github-api-error.ts'
+import { githubRefusalOfAnswer, type GithubRefusal } from './github-refusal.ts'
 
 const GH_API = 'https://api.github.com'
 
@@ -121,14 +124,20 @@ export async function putRepoVariable(
     })
   } else if (!patchRes.ok) {
     const txt = await patchRes.text()
-    throw new Error(`GitHub PATCH variable ${name} → ${patchRes.status}: ${txt.slice(0, 200)}`)
+    throw new GithubApiError(`GitHub PATCH variable ${name} → ${patchRes.status}: ${txt.slice(0, 200)}`, patchRes.url, patchRes, txt, token)
   }
 }
 
 // ── Status-returning helpers (Screens "Set it up for me") ──────────────────
 
-/** A GitHub write: ok, or the HTTP status GitHub answered (0 = no answer). */
-export type GhWrite = { ok: true } | { ok: false; status: number }
+/** GitHub did not take a write: its HTTP status (0 = no answer), and why when it refused (github-refusal.ts). */
+export type GhRefused = { ok: false; status: number; why?: GithubRefusal | null }
+export type GhWrite = { ok: true } | GhRefused
+
+async function refused(url: string, res: Response | null, token: string): Promise<GhRefused> {
+  if (!res) return { ok: false, status: 0 }
+  return { ok: false, status: res.status, why: githubRefusalOfAnswer(url, res, await res.text().catch(() => ''), token) }
+}
 
 const TIMEOUT_MS = 10_000
 
@@ -140,7 +149,7 @@ async function call(url: string, init: RequestInit): Promise<Response | null> {
 export async function writeActionsSecret(owner: string, repo: string, name: string, value: string, token: string): Promise<GhWrite> {
   const api = `${GH_API}/repos/${owner}/${repo}/actions/secrets`
   const keyRes = await call(`${api}/public-key`, { headers: ghActionsHeaders(token) })
-  if (!keyRes?.ok) return { ok: false, status: keyRes?.status ?? 0 }
+  if (!keyRes?.ok) return await refused(`${api}/public-key`, keyRes, token)
   const pub = (await keyRes.json().catch(() => null)) as GhPublicKey | null
   if (!pub?.key || !pub.key_id) return { ok: false, status: 0 }
   const sealed = await encryptSecret(pub.key, value)
@@ -149,7 +158,7 @@ export async function writeActionsSecret(owner: string, repo: string, name: stri
     headers: ghActionsHeaders(token),
     body: JSON.stringify({ encrypted_value: sealed, key_id: pub.key_id }),
   })
-  return put && (put.status === 201 || put.status === 204) ? { ok: true } : { ok: false, status: put?.status ?? 0 }
+  return put && (put.status === 201 || put.status === 204) ? { ok: true } : await refused(api, put, token)
 }
 
 /** Create or update one variable (PATCH, POST when it does not exist yet). */
@@ -158,9 +167,9 @@ export async function writeActionsVariable(owner: string, repo: string, name: st
   const body = JSON.stringify({ name, value })
   const patch = await call(`${api}/${encodeURIComponent(name)}`, { method: 'PATCH', headers: ghActionsHeaders(token), body })
   if (patch && patch.status === 204) return { ok: true }
-  if (patch?.status !== 404) return { ok: false, status: patch?.status ?? 0 }
+  if (patch?.status !== 404) return await refused(api, patch, token)
   const post = await call(api, { method: 'POST', headers: ghActionsHeaders(token), body })
-  return post?.status === 201 ? { ok: true } : { ok: false, status: post?.status ?? 0 }
+  return post?.status === 201 ? { ok: true } : await refused(api, post, token)
 }
 
 /** A secret's name and dates (never its value): present, missing, or null when GitHub would not say. */

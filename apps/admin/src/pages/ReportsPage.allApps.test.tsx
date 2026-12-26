@@ -48,7 +48,7 @@ const ROWS = [
   },
 ]
 
-const calls = vi.hoisted(() => ({ list: [] as Array<{ path: string; scope?: string }> }))
+const calls = vi.hoisted(() => ({ list: [] as Array<{ path: string; scope?: string }>, bulk: null as unknown }))
 
 vi.mock('../lib/supabase', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
@@ -56,6 +56,7 @@ vi.mock('../lib/supabase', async (importOriginal) => {
     ...actual,
     apiFetch: async (path: string, opts: { scope?: string } = {}) => {
       calls.list.push({ path, scope: opts.scope })
+      if (path === '/v1/admin/reports/bulk') return { ok: true, data: calls.bulk }
       if (path.startsWith('/v1/admin/reports?')) return { ok: true, data: { reports: ROWS, total: ROWS.length } }
       if (path.startsWith('/v1/admin/reports/stats')) {
         return { ok: true, data: { ...EMPTY_REPORTS_STATS, hasAnyProject: true, projectCount: 2, totalAllTime: 5 } }
@@ -98,6 +99,7 @@ vi.mock('../lib/realtime', () => ({
   useRealtimeReload: () => ({ channelState: 'idle' }),
 }))
 
+import { ToastProvider } from '../lib/toast'
 import { ReportsPage } from './ReportsPage'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -143,7 +145,7 @@ async function settle() {
 
 async function render(url: string) {
   await act(async () => {
-    root.render(createElement(MemoryRouter, { initialEntries: [url] }, createElement(ReportsPage)))
+    root.render(createElement(MemoryRouter, { initialEntries: [url] }, createElement(ToastProvider, null, createElement(ReportsPage))))
   })
   await settle()
 }
@@ -188,6 +190,22 @@ describe('ReportsPage All apps', () => {
     expect(tiles.some((c) => c.scope === 'enumeration')).toBe(true)
     expect(list.some((c) => c.scope === 'project')).toBe(false)
     expect(stats.some((c) => c.scope === 'project')).toBe(false)
+  })
+
+  it('a bulk change that changed nothing says so, not the name of the change', async () => {
+    const line = '0 of 1 changed; 1 was changed by someone else first.'
+    calls.bulk = { updated: 0, mutation_id: null, changedByOthers: 1, skipped: [], failed: [], message: line }
+    await render(`/reports?project=${PINNED}`)
+    await act(async () => row('Pinned summary')!.querySelector<HTMLInputElement>('input[aria-label="Select report"]')!.click())
+    const severity = [...host.querySelectorAll('select')].find((s) => s.options[0]?.text === 'Set severity…')!
+    await act(async () => {
+      severity.value = 'low'
+      severity.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await settle()
+    expect(document.body.textContent).toContain('Nothing changed')
+    expect(document.body.textContent).toContain(line)
+    expect(document.body.textContent).not.toContain('Severity → low')
   })
 
   it('does not apply the pinned app checklist or bulk edit to a bug from another app', async () => {

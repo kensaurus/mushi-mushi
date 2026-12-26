@@ -5,20 +5,21 @@
 import type { ReactNode } from 'react'
 import { SpringChromeEnter } from './motion/SpringChromeEnter'
 import { StatusGlyph, type SignalTone } from './signal/StatusGlyph'
+import { useInsideCard } from '../lib/insideCard'
 import { useHandOffBannerAction, usePageStatusShown } from '../lib/pageStatusPresence'
 
 export type StatusBannerTone = 'info' | 'brand' | 'danger' | 'warn' | 'ok' | 'neutral'
 
-// A 2 px rule in its tone inside a section (ADR 0099); on the page itself, a panel tinted only when it
-// needs someone (`.notice`, ADR 0147).
-const BANNER_SHELL: Record<StatusBannerTone, { rule: string; sign: SignalTone; title: string }> = {
-  info: { rule: 'border-info', sign: 'info', title: 'text-fg' },
-  brand: { rule: 'border-brand', sign: 'info', title: 'text-fg' },
-  danger: { rule: 'border-danger', sign: 'danger', title: 'text-danger-foreground' },
-  warn: { rule: 'border-warn', sign: 'warn', title: 'text-warn-foreground' },
-  ok: { rule: 'border-ok', sign: 'ok', title: 'text-fg' },
+// One look for every banner: its sign and its words on the page's own ground, like `PageStatus`. The line
+// under it is the next section's. No coloured rule at the left and no tint (owner's drawing, 2026-12-25).
+const BANNER_SHELL: Record<StatusBannerTone, { sign: SignalTone; title: string }> = {
+  info: { sign: 'info', title: 'text-fg' },
+  brand: { sign: 'info', title: 'text-fg' },
+  danger: { sign: 'danger', title: 'text-danger-foreground' },
+  warn: { sign: 'warn', title: 'text-warn-foreground' },
+  ok: { sign: 'ok', title: 'text-fg' },
   // Nothing known yet, or no longer: neither good nor bad.
-  neutral: { rule: 'border-edge', sign: 'off', title: 'text-fg' },
+  neutral: { sign: 'off', title: 'text-fg' },
 }
 
 export function StatusBannerShell({
@@ -37,16 +38,18 @@ export function StatusBannerShell({
   // An "all good" banner over the page's status sentence said the same thing
   // twice; problems (warn, danger) and running work (brand) still show.
   const pageStatusShown = usePageStatusShown()
+  const insideCard = useInsideCard()
   const steppedAside = tone === 'ok' && pageStatusShown
   // Its button (Refresh, View catalog…) moves to the status block, not away.
   useHandOffBannerAction(action, steppedAside)
   if (steppedAside) return null
   const shell = BANNER_SHELL[tone]
   return (
-    <SpringChromeEnter>
+    <SpringChromeEnter className={insideCard ? '' : 'layout-section'}>
     <div
       data-tone={tone}
-      className={`notice flex flex-col gap-3 border-l-2 py-1.5 pl-3 phone:pl-4 sm:flex-row sm:items-center sm:justify-between ${shell.rule}`}
+      data-status-banner=""
+      className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
     >
       <div className="flex min-w-0 items-start gap-2">
         <StatusGlyph tone={shell.sign} className={`mt-1 ${pulseDot ? 'motion-safe:animate-pulse' : ''}`} />

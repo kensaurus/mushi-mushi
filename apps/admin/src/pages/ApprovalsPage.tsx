@@ -222,8 +222,8 @@ function ApprovalRow({ approval, focused, onDecided }: { approval: Approval; foc
       ref={ref}
       data-testid={`approval-${approval.id}`}
       data-focused={focused ? 'true' : undefined}
-      // The request a link named: a bar at its left edge.
-      className={`flex flex-col gap-1.5 py-2.5 ${focused ? 'border-l-4 border-l-brand pl-3' : ''}`}
+      // The request a link named.
+      className={`flex flex-col gap-1.5 py-2.5 ${focused ? 'row-chosen px-3' : ''}`}
     >
       {proof.dialog}
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -244,7 +244,7 @@ function ApprovalRow({ approval, focused, onDecided }: { approval: Approval; foc
                 onChange={(e) => setReason(e.target.value)}
               />
             </div>
-            <Btn kind={shown.kind === 'fix_merge' ? 'send' : 'fix'} glyph={shown.kind === 'fix_merge' ? 'merge' : 'wrench'} size="sm" variant="success" loading={busy === 'approve'} disabled={busy != null} onClick={() => void decide('approve')}>
+            <Btn kind="send" glyph="check" size="sm" variant="success" loading={busy === 'approve'} disabled={busy != null} onClick={() => void decide('approve')}>
               Approve
             </Btn>
             <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" loading={busy === 'decline'} disabled={busy != null} onClick={() => void decide('decline')}>

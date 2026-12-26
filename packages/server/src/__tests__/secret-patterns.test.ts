@@ -72,7 +72,7 @@ describe('secret-patterns is shared with the CLI', () => {
     const { readFileSync } = await import('node:fs')
     const { resolve } = await import('node:path')
     const server = readFileSync(resolve(__dirname, '../../supabase/functions/_shared/secret-patterns.ts'), 'utf8')
-    const cli = readFileSync(resolve(__dirname, '../../../cli/src/radar/secret-patterns.ts'), 'utf8')
+    const cli = readFileSync(resolve(__dirname, '../../../cli/src/upkeep/shared/secret-patterns.ts'), 'utf8')
     expect(cli).toBe(server)
   })
 })

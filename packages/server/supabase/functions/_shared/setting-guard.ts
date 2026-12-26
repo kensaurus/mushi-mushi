@@ -26,6 +26,7 @@ export type SettingKey =
   | 'release_ring'
   | 'release_flag'
   | 'ai_budget'
+  | 'upkeep_worker'
 
 export type SettingValue = string | number | boolean | null
 

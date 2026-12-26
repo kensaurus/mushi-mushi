@@ -25,8 +25,9 @@ import { StatusMark } from '../components/signal/StatusMark'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { PaneBody } from '../components/split/PaneBody'
 import { PaneItem } from '../components/split/PaneItem'
-import { Btn, EmptyState, ErrorAlert, Sparkline } from '../components/ui'
-import { formatSeconds, lastTestWords, runHeadline, runMark, runnerMessage, runWord, ttfvTrend, type FreshEyesListData, type FreshEyesRunDetail, type FreshEyesRunListItem } from '../lib/freshEyes'
+import { BarCell } from '../components/signal/BarCell'
+import { Btn, EmptyState, ErrorAlert } from '../components/ui'
+import { formatSeconds, lastTestWords, runHeadline, runMark, runnerMessage, runWord, timeChange, type FreshEyesListData, type FreshEyesRunDetail, type FreshEyesRunListItem } from '../lib/freshEyes'
 import { PANE_FROM_REM, PANE_PAD, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { formatUsd } from '../lib/personas'
 import { useRealtimeReload } from '../lib/realtime'
@@ -102,7 +103,9 @@ function FirstUserTests({ projectId }: { projectId: string }) {
   const personaOf = (id: string | null | undefined) => (id ? (data?.personas?.find((p) => p.id === id) ?? null) : null)
   // A look around stops at sign-up on purpose, so it says nothing about the way to the goal (Home leaves it out too).
   const latest = runs.find((r) => r.status === 'done' && !r.dry_run) ?? null
-  const trend = ttfvTrend(data?.trend ?? [])
+  const change = latest?.ttfv_seconds != null ? timeChange(runs) : null
+  // Every row's time on one scale: down the list, the tests are the chart.
+  const slowest = Math.max(0, ...runs.map((r) => r.ttfv_seconds ?? 0))
   const canRun = runnerMessage(data?.runner).canRun
   const missing = inHand.missing && picked !== started
 
@@ -138,17 +141,12 @@ function FirstUserTests({ projectId }: { projectId: string }) {
         head={
           <div className="layout-nested flex shrink-0 flex-col bg-surface-raised">
             <div className="flex flex-col gap-1.5 border-b border-rule-subtle px-4 py-2.5 text-sm" data-testid="fresh-eyes-status">
-              <p className="text-fg">{lastTestWords(latest)}</p>
+              <p className="text-base font-semibold text-fg text-pretty">{lastTestWords(latest)}</p>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-fg-secondary empty:hidden">
                 {latest?.ttfv_seconds != null ? (
                   <span title="App wait and reading time; the model's own thinking time is not counted.">
-                    Time to first value <span className="font-medium tabular-nums text-fg">{formatSeconds(latest.ttfv_seconds)}</span>
-                  </span>
-                ) : null}
-                {trend.length > 1 ? (
-                  <span className="inline-flex items-center gap-2" data-testid="fresh-eyes-trend">
-                    90 days
-                    <Sparkline values={trend} width={96} height={20} ariaLabel={`Time to first value over ${trend.length} tests`} />
+                    Time to the goal <span className="font-medium tabular-nums text-fg">{formatSeconds(latest.ttfv_seconds)}</span>
+                    {change ? `, ${change}` : null}
                   </span>
                 ) : null}
                 {canRun ? <ComputerLine runner={data?.runner} /> : null}
@@ -177,7 +175,7 @@ function FirstUserTests({ projectId }: { projectId: string }) {
                     data-testid="fresh-eyes-test-row"
                   >
                     <StatusMark status={runMark(r)} label={runWord(r)} />
-                    {r.goal ? <span className="min-w-0 truncate" title={r.goal}>{r.goal}</span> : null}
+                    {r.goal ? <span className="min-w-0 flex-1 truncate" title={r.goal}>{r.goal}</span> : null}
                     {persona ? (
                       <span className="inline-flex min-w-0 items-center gap-1.5" data-testid="fresh-eyes-history-persona">
                         <PersonaAvatar persona={persona} size="sm" decorative />
@@ -185,6 +183,7 @@ function FirstUserTests({ projectId }: { projectId: string }) {
                       </span>
                     ) : null}
                     {r.dry_run ? <span>Look around</span> : null}
+                    {r.ttfv_seconds != null ? <span className="ml-auto flex" aria-hidden="true" data-testid="fresh-eyes-row-time"><BarCell value={r.ttfv_seconds} max={slowest} tone="heat" widthClass="w-24 @xl:w-40" /></span> : null}
                   </PaneItem>
                 )
               })}

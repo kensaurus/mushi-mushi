@@ -54,7 +54,7 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('../../lib/supabase', () => ({ apiFetch: mocks.apiFetch }))
 vi.mock('../../lib/useEntitlements', () => ({
-  useEntitlements: () => ({ loading: false, has: () => true, planName: 'Studio' }),
+  useEntitlements: () => ({ loading: false, has: () => true, planName: 'Studio', projectRole: null, canEditProject: true }),
   isByokLocked: () => false,
 }))
 vi.mock('./ByokPoolContext', () => ({

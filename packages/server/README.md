@@ -47,7 +47,7 @@ supabase/functions/
                              `_shared/models.ts#acceptsSamplingKnobs` for the full migration note. Admin UI
                              dropdowns and `project_settings.*_model` defaults read from here.
 
-supabase/templates/          Branded HTML email templates (confirmation, recovery)
+supabase/templates/          Branded HTML email templates (confirmation, recovery, invite, sign-in link, change of address)
 supabase/migrations/         PostgreSQL schema + RLS policies. Recent migrations:
                                - **Teams v1** — `organizations` + `organization_members`
                                  above projects, `invitations` table with
@@ -351,7 +351,7 @@ All routes are served from the `api` function under `/v1/`:
 - `POST | GET | PATCH /v1/admin/inventory/:projectId` — ingest, read, partial-update the project's `inventory.yaml`. `POST` accepts the raw YAML string, validates it through `@mushi-mushi/inventory-schema`, and replaces the active inventory in one transaction. Read returns the parsed object plus stats (`pages`, `actions`, `coverage`)
 - `GET /v1/admin/inventory/:projectId/user-stories` — flat user-story list with derived status (`stub` / `mocked` / `wired` / `verified` / `regressed`) per action, used by the `UserStoryMap` panel
 - `GET /v1/admin/inventory/:projectId/diff` — drift between the accepted inventory and the most recent crawl/SDK observations. The console shows the crawl's own findings instead, on **User stories → Code checks**
-- `GET /v1/admin/inventory/:projectId/findings` — gate findings filtered by `?gate=` / `?status=`. Each row carries the `GateFindingCard` payload (locator, suggested fix, deep-link)
+- `GET /v1/admin/inventory/:projectId/findings` — gate findings filtered by `?gate=` / `?status=`. Each row carries the finding's locator, suggested fix and deep-link
 - `POST /v1/admin/inventory/:projectId/reconcile` — kicks the `status-reconciler` Edge Function for the project; returns the new derived statuses inline
 - `POST /v1/admin/inventory/:projectId/gates/run` — runs Gates 3 + 4 + 5 server-side and persists `gate_runs` / `gate_findings`. Body accepts `{ commit_sha?, pr_number?, gates?: string[], story_node_id?, findings?, discovered_apis?, spec_diff_findings? }` (the CI evidence is validated and size-capped in `_shared/gate-evidence.ts`, then forwarded to `inventory-gates`); answers `{ ok, data: { runs, overall } }`. Called by `@mushi-mushi/mcp-ci` (`gates`, `discover-api`, `spec-drift`)
 - `GET /v1/admin/inventory/:projectId/discovery` — Mushi Mushi v2.1. Aggregates `discovery_observed_inventory` into `{ routes, total_events, ready_to_propose }` for the `/inventory ▸ Discovery` lifecycle stepper + observed-route cards. `ready_to_propose` flips true once the project has a defensible-sized sample

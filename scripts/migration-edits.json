@@ -1,6 +1,14 @@
 {
   "$comment": "Applied migrations whose code was edited after their first commit (scripts/check-migration-edits.mjs, MB-119). Each pins the code hash it has now and says why hosted is fine. A fix to an applied migration is a new migration, not an entry here.",
   "edits": {
+    "deploy/helm/migrations/20261226100000_upkeep_runs.sql": {
+      "reason": "Not applied anywhere when edited (written 2026-12-25 for ADR 0161, edited on the same branch after it was read and before it was applied): a closed run gives out no job, hold_id is not readable, how a run ends is written when it closes (end_as, end_by) instead of a link to a release, an upkeep finding is only info, 3 jobs a day instead of 5. Hosted and self-host first run this version.",
+      "hash": "c98268ade50bf07f"
+    },
+    "packages/server/supabase/migrations/20261226100000_upkeep_runs.sql": {
+      "reason": "Not applied anywhere when edited (written 2026-12-25 for ADR 0161, edited on the same branch after it was read and before it was applied): a closed run gives out no job, hold_id is not readable, how a run ends is written when it closes (end_as, end_by) instead of a link to a release, an upkeep finding is only info, 3 jobs a day instead of 5. Hosted and self-host first run this version.",
+      "hash": "c98268ade50bf07f"
+    },
     "deploy/helm/migrations/20261217130000_fix_role_router.sql": {
       "reason": "Not applied anywhere when edited (written 2026-12-15 for ADR 0140, edited in the same pull request before it was applied): model_router_outcomes leaves out PRs folded into another, and closes decided by Mushi Mushi's own policy or a fold, from the review rule. Hosted and self-host first run this version.",
       "hash": "dd84c38a7bcb8888"
@@ -428,6 +436,14 @@
     "packages/server/supabase/migrations/20261224200000_codebase_index_files.sql": {
       "reason": "Changed on the branch before it was ever applied (2026-12-24): one line added, require_second_step for the new table (ADR 0093). Not on hosted when changed (read 2026-12-24); apply it once, with this text.",
       "hash": "9a8e47706ca6c328"
+    },
+    "deploy/helm/migrations/20261225120000_user_notice_settings.sql": {
+      "reason": "Changed on the branch before it was ever applied (2026-12-25): one line added, require_second_step for the new table (ADR 0093). Not on hosted when changed (read 2026-12-25); apply it once, with this text.",
+      "hash": "4725c36bf9882607"
+    },
+    "packages/server/supabase/migrations/20261225120000_user_notice_settings.sql": {
+      "reason": "Changed on the branch before it was ever applied (2026-12-25): one line added, require_second_step for the new table (ADR 0093). Not on hosted when changed (read 2026-12-25); apply it once, with this text.",
+      "hash": "4725c36bf9882607"
     }
   }
 }

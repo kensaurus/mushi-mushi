@@ -6,6 +6,8 @@ import type { CodebaseImpactResult } from './exploreUnderstandTypes'
 
 interface Props {
   projectId: string
+  /** False for files sent with `mushi index`: without a repo there is no last push, only pasted paths. */
+  connected?: boolean
   onImpact: (nodeIds: Set<string>, filePaths: string[]) => void
   onClear: () => void
   active: boolean
@@ -17,12 +19,12 @@ interface FixRow {
   status: string
 }
 
-export function ExploreImpactControl({ projectId, onImpact, onClear, active }: Props) {
+export function ExploreImpactControl({ projectId, connected = true, onImpact, onClear, active }: Props) {
   const [pathsInput, setPathsInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [lastResult, setLastResult] = useState<CodebaseImpactResult | null>(null)
   const [openFixId, setOpenFixId] = useState<string | null>(null)
-  const [showAdvanced, setShowAdvanced] = useState(false)
+  const [showAdvanced, setShowAdvanced] = useState(!connected)
   const [impactError, setImpactError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -97,9 +99,11 @@ export function ExploreImpactControl({ projectId, onImpact, onClear, active }: P
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <Btn kind="open" glyph="none" size="sm" variant="primary" onClick={() => void runLastPush()} loading={loading}>
-          Last push
-        </Btn>
+        {connected && (
+          <Btn kind="open" glyph="none" size="sm" variant="primary" onClick={() => void runLastPush()} loading={loading}>
+            Last push
+          </Btn>
+        )}
         {openFixId && (
           <Btn kind="open" glyph="none" size="sm" variant="ghost" onClick={() => void runFixPr()} loading={loading}>
             Open fix PR

@@ -20,8 +20,7 @@ import { apiFetchMutate } from '../../lib/supabase'
 import { refreshNavCounts } from '../../lib/useNavCounts'
 import { useToast } from '../../lib/toast'
 import { describeApiError } from '../../lib/humanizeApiError'
-import { useActiveOrgRole } from '../../lib/useActiveOrgRole'
-import { isReadOnlyRole } from '../../lib/orgPermissions'
+import { useEntitlements } from '../../lib/useEntitlements'
 
 interface Props {
   projectId: string
@@ -39,11 +38,11 @@ function validateDismissReason(reason: string): string | null {
 
 export function DismissFindingButton({ projectId, findingId, onDismissed }: Props) {
   const toast = useToast()
-  const { role } = useActiveOrgRole()
+  const { canEditProject } = useEntitlements()
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
 
-  if (isReadOnlyRole(role)) return null
+  if (!canEditProject) return null
 
   const dismiss = async (reason: string) => {
     setSaving(true)

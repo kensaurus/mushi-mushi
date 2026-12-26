@@ -48,6 +48,7 @@ import { canManageDataGovernance, manageableProjectIds } from '../../_shared/dat
 import { readReporterUpdateFunnel, type FunnelNotificationRow, type ReporterUpdateFunnel } from '../../_shared/reporter-update-funnel.ts';
 import { projectOrgRow } from '../../_shared/project-org.ts';
 import { clientIpOf } from '../../_shared/edge-proxy.ts';
+import { asRead } from '../../_shared/request-write-scope.ts';
 import { tracesPending, tracesWaitingText } from '../../_shared/trace-deletions.ts';
 
 const SUPPORT_CATEGORIES = ['billing', 'bug', 'feature', 'other'] as const;
@@ -1333,7 +1334,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     const plan = entitlement?.plan;
     const projectIds = await enumerateAccessibleProjectIds(c, db, userId);
 
-    const [{ data: settingsRows }, usageRows] = await Promise.all([
+    const [{ data: settingsRows, error: settingsError }, usageRows] = await Promise.all([
       db
         .from('project_storage_settings')
         .select(
@@ -1365,6 +1366,9 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
         }),
       ),
     ]);
+
+    // Not read is not "on the built-in storage".
+    if (settingsError) return dbError(c, settingsError);
 
     const settings = settingsRows ?? [];
     const settingsByProject = new Map(settings.map((s) => [s.project_id, s]));
@@ -1459,7 +1463,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
 
     const usage = await Promise.all(
       projectIds.map(async (pid) => {
-        const [{ count }, { data: latest }] = await Promise.all([
+        const [{ count, error: countError }, { data: latest, error: latestError }] = await Promise.all([
           db
             .from('reports')
             .select('id', { count: 'exact', head: true })
@@ -1475,14 +1479,17 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
             .maybeSingle(),
         ]);
         return {
-          project_id: pid,
-          object_count: count ?? 0,
-          last_write_at: latest?.created_at ?? null,
+          failed: countError ?? latestError,
+          row: { project_id: pid, object_count: count ?? 0, last_write_at: latest?.created_at ?? null },
         };
       }),
     );
 
-    return c.json({ ok: true, data: { usage } });
+    // A count that could not be read is not 0 screenshots.
+    const failed = usage.find((u) => u.failed)?.failed;
+    if (failed) return dbError(c, failed);
+
+    return c.json({ ok: true, data: { usage: usage.map((u) => u.row) } });
   });
 
   app.put('/v1/admin/storage/:projectId', jwtAuth, async (c) => {
@@ -2107,12 +2114,12 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
 
     const db = getServiceClient();
 
-    // Project ownership check (when project_id is supplied).
+    // A ticket changes nothing in the app it is about: whoever can read the app may write about it.
     let projectName: string | null = null;
     let planId: string | null = null;
     if (body.project_id) {
-      const owned = await ownedProjectIds(db, userId);
-      if (!owned.includes(body.project_id)) {
+      const readable = await asRead(() => ownedProjectIds(db, userId));
+      if (!readable.includes(body.project_id)) {
         return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
       }
       const { data: project } = await db

@@ -3,11 +3,10 @@
  * PURPOSE: /pipeline as signals (2026-11-18). Six of eight stages used to be pink, so the
  *          colour said nothing. These pure rules decide what earns a colour and a picture:
  *
- *  - stageTones: only the jam takes a colour. The stage holding the most stuck work that
- *    needs a person is the bottleneck (▲ red; the earlier stage wins a tie); at most ONE
- *    runner-up is ◆ amber, and only when it holds at least half as much, so single-digit
- *    counts never paint most of the bar again. Triaged is never coloured: its "stuck" items are the backlog
- *    waiting for a fix, not a person's to-do (owner's fresh-user review, 2026-11-16).
+ *  - stageTones: only the jam takes a colour: the stage holding the most stuck work that needs a
+ *    person (▲ red; the earlier stage wins a tie). At Diagnosed the backlog that only waits for a fix
+ *    does not count, it is no person's to-do (owner's fresh-user review, 2026-11-16); its closed PRs
+ *    and failed runs do, so the colour no longer sits on 4 while 15 of Diagnosed's 38 need you.
  *    Every other stage prints its stuck number in neutral ink.
  *  - stuckAges: the age bar for stuck work, [0–3 d, 3–7 d, 7–30 d, 30 d+], from the server's
  *    per-group `ages` (counted before the item list is cut) or, on an older server or a group
@@ -144,16 +143,23 @@ export function needYouAges(ages: StuckAges): StuckAges {
   }
 }
 
-/** The colour each stage earns: the bottleneck danger, a near-equal second warn, the rest none. */
+/**
+ * The Diagnosed stop's stuck words. Only
+ * the "no fix in 3 days" group is the backlog waiting over 3 days; the other
+ * stuck groups there (a fix PR closed, a run failed, …) date from their last
+ * attempt and need a decision. One line said "2 waiting over 3 days" beside
+ * "oldest 37 h" (Screens check 2026-12-04): both read as one claim.
+ */
+export function diagnosedStuckParts(s: Pick<PipelineStage, 'stuck' | 'groups'>): { waiting: number; stuck: number } {
+  const waiting = s.groups.filter((g) => g.id === 'no_fix_old' && g.tone === 'stuck').reduce((n, g) => n + g.count, 0)
+  return { waiting, stuck: Math.max(0, s.stuck - waiting) }
+}
+
+/** The colour each stage earns: the bottleneck danger, the rest none. */
 export function stageTones(stages: readonly PipelineStage[]): Partial<Record<PipelineStage['id'], SignalTone>> {
-  const counted = stages.filter((s) => s.id !== 'triaged' && s.stuck > 0)
-  const worst = Math.max(0, ...counted.map((s) => s.stuck))
-  const out: Partial<Record<PipelineStage['id'], SignalTone>> = {}
-  if (worst === 0) return out
-  const [first, second] = [...counted].sort((a, b) => b.stuck - a.stuck)
-  if (first) out[first.id] = 'danger'
-  if (second && second.stuck * 2 >= worst) out[second.id] = 'warn'
-  return out
+  const weight = (s: PipelineStage) => (s.id === 'triaged' ? diagnosedStuckParts(s).stuck : s.stuck)
+  const [jam] = stages.filter((s) => weight(s) > 0).sort((a, b) => weight(b) - weight(a))
+  return jam ? { [jam.id]: 'danger' } : {}
 }
 
 /**

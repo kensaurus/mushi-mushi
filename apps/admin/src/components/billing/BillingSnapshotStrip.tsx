@@ -1,7 +1,6 @@
 /**
  * FILE: BillingSnapshotStrip.tsx
- * PURPOSE: The top of Billing, under the plan banner: one usage meter per
- *          limit (diagnoses or reports, seats), fixes merged, and the spend cap.
+ * PURPOSE: The numbers under the allowance ruler: seats, fixes merged, and the spend cap.
  *          The meters come from billingMeters.ts; a plain count never shows
  *          as a ratio (report 1c802df2: "Fixes · period 4/0").
  */

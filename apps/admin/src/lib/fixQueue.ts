@@ -14,8 +14,9 @@
  *                 fixed however they were fixed (lib/numberNames.ts).
  */
 
-import { agentQuestion, type BugState } from './bugState'
+import { agentQuestion, wayOfBug, type BugOnItsWay, type BugState } from './bugState'
 import type { ProposedFixSource } from './proposedFix'
+import { consoleDate } from './format'
 import { mushiFixedLine } from './numberNames'
 
 export interface FixQueueRow {
@@ -60,6 +61,16 @@ export function fixQueueHeadline(counts: FixQueueCounts): string {
   return parts.join(' ')
 }
 
+/**
+ * Where the row's bug stands on its way (lib/bugWay.ts). The queue sends no stored status, so a decision
+ * stands where the agent left the bug: at Fixing when it tried, else at Sorted. A live fix ends at Live: the
+ * queue cannot tell whether anybody has seen it work, so it never draws the seal (ADR 0139).
+ */
+export function wayOfFix(row: Pick<FixQueueRow, 'bug_state'> & Partial<Pick<FixQueueRow, 'attempt'>>): BugOnItsWay | null {
+  const state = row.bug_state
+  return wayOfBug(state, state.state !== 'needs_you' ? '' : row.attempt || state.agent_verdict ? 'fixing' : 'classified')
+}
+
 /** Fixed rows shown before "Show all": done work is proof, not a to-do list. */
 const DONE_PREVIEW = 3
 
@@ -83,15 +94,21 @@ export function showAllLabel(listed: number, count: number): string {
 /**
  * The agent says the bug is already fixed: its verdict, or a question whose notes say the default
  * branch already handles it (server bug-state sets close_offered). Its row leads with "It is fixed:
- * close", never "Answer and try again" (owner walk 2026-12-09, F10/F17).
+ * close", never "Answer and retry" (owner walk 2026-12-09, F10/F17).
  */
 /**
  * The row's one recommended close when Sentry settled the bug (F8): resolved there reads as fixed,
  * archived as not a code bug. Null when it did not.
  */
-export function sentryQuietClose(state: Pick<BugState, 'agent_verdict' | 'sentry_quiet'>): 'fixed' | 'dismissed' | null {
+export function sentryQuietClose(state: Pick<BugState, 'agent_verdict' | 'sentry_quiet'>): SentryQuietClose | null {
   if (!state.agent_verdict || !state.sentry_quiet) return null
-  return state.sentry_quiet.state === 'resolved' ? 'fixed' : 'dismissed'
+  return { as: state.sentry_quiet.state === 'resolved' ? 'fixed' : 'dismissed', since: consoleDate(state.sentry_quiet.since) }
+}
+
+/** The status that close gives the bug, and the day Sentry settled it ("20 Dec"). */
+export interface SentryQuietClose {
+  as: 'fixed' | 'dismissed'
+  since: string
 }
 
 export function agentSaysFixed(state: Pick<BugState, 'agent_verdict' | 'close_offered'>): boolean {

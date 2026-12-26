@@ -301,6 +301,7 @@ describe('plain words', () => {
     expect(plainTriageError('AbortError: The operation was aborted due to timeout')).toBe('Triage took too long and was stopped.')
     expect(plainTriageError('Stage 1 failed: 500 Internal Server Error')).toBe('The triage worker crashed on this report.')
     expect(plainTriageError('TypeError: fetch failed')).toBe('Mushi Mushi could not reach its triage worker.')
+    expect(plainTriageError("stage1_unhandled: llm_privacy_unavailable: Mushi Mushi could not read this app's AI privacy setting, so it did not call the model.")).toBe('Mushi Mushi could not read the AI privacy setting. It tries again by itself.')
     expect(plainTriageError('weird')).toBe('Triage failed for a reason Mushi Mushi does not recognise yet.')
     expect(plainTriageError(null)).toBeNull()
   })

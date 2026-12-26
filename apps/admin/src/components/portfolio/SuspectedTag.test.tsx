@@ -16,7 +16,8 @@ import type { FindingGroup } from '../../lib/portfolioTypes'
 import { fixOnceRows } from '../../lib/groupAppFindings'
 import { findingMark, isSeriousFinding } from '../../lib/findingEvidence'
 import { recipeVerdict } from '../recipe/recipeVerdict'
-import { GateFindingCard } from '../inventory/GateFindingCard'
+import { ToastProvider } from '../../lib/toast'
+import { CheckPane } from '../fullstack-audit/CheckPane'
 import { FindingsMatrix } from './FindingsMatrix'
 import { radarBadge, radarLabel } from './portfolioView'
 
@@ -89,10 +90,13 @@ describe('suspected findings', () => {
   })
 
   it('writes "suspected" in place of the severity on an audit row', async () => {
-    await render(createElement(GateFindingCard, { f: { id: '1', message: 'm', severity: 'warn', evidence: 'suspected', rule_id: 'provider_limit_unset' }, inGroup: true }))
+    const f = { id: '1', message: 'm', severity: 'warn', evidence: 'suspected' as const, rule_id: 'provider_limit_unset', gate_run_id: 'r', gate: 'portfolio_radar' }
+    const group = { gate: 'portfolio_radar', status: 'warn', ranAt: null, commitSha: null, stale: false, open: 1, rules: [], findings: [f] }
+    await render(createElement(ToastProvider, null, createElement(CheckPane, { projectId: 'p', group, onChanged: () => {} })))
     // The word leads the row, so it starts with a capital (2026-12-18); the severity is never said.
-    expect(container.textContent).toMatch(/\bsuspected\b/i)
-    expect(container.textContent).not.toMatch(/\bwarn\b/i)
+    const row = container.querySelector('[data-testid="gate-finding-row"]')!.closest('section')!
+    expect(row.textContent).toContain('Suspected')
+    expect(row.textContent).not.toMatch(/\bwarn/i)
     expect(container.innerHTML).not.toMatch(/text-(danger|warn)\b/)
   })
 })

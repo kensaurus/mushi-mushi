@@ -107,7 +107,7 @@ export function IdentityProvidersSection({ canEdit }: { canEdit: boolean }) {
       }
     >
       {/* The money rule stays on screen (text walls round 3, regression fix). */}
-      <div className="mb-3 flex flex-wrap items-center gap-1 text-2xs text-fg-secondary">
+      <div className="mb-3 flex flex-wrap items-center gap-1 text-xs text-fg-secondary">
         <span>
           A verified JWT is <strong>required</strong> before any monetary payout.
         </span>
@@ -153,7 +153,7 @@ export function IdentityProvidersSection({ canEdit }: { canEdit: boolean }) {
             value={form.issuer}
             onChange={(ev) => setForm((p) => ({ ...p, issuer: ev.target.value }))}
           />
-          <p className="text-xs text-fg-faint">JWKS payloads are cached for 6 hours to avoid rate-limit issues.</p>
+          <p className="text-xs text-fg-secondary">JWKS payloads are cached for 6 hours to avoid rate-limit issues.</p>
           <div className="flex gap-2 justify-end pt-1">
             <Btn kind="quiet" variant="cancel" size="sm" onClick={() => setShowForm(false)}>Cancel</Btn>
             <Btn kind="save" variant="primary" size="sm" loading={saving} onClick={saveProvider}>Save</Btn>
@@ -177,8 +177,8 @@ export function IdentityProvidersSection({ canEdit }: { canEdit: boolean }) {
                 {p.enabled ? 'Active' : 'Disabled'}
               </Badge>
             </div>
-            <div className="text-2xs text-fg-faint mt-0.5 truncate max-w-xs font-mono">{p.jwks_url}</div>
-            {p.audience && <div className="text-2xs text-fg-faint">aud: {p.audience}</div>}
+            <div className="text-xs text-fg-secondary mt-0.5 truncate max-w-xs font-mono">{p.jwks_url}</div>
+            {p.audience && <div className="text-xs text-fg-secondary">aud: {p.audience}</div>}
           </div>
           {canEdit && (
             <div className="flex items-center gap-1.5 shrink-0">

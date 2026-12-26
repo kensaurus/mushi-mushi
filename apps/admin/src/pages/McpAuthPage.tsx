@@ -20,7 +20,7 @@
  *        - One project      → a project key (label 'mcp-oauth'; owner/admin
  *                             projects only get past the server gate).
  *      Account keys act with the user's own role in each project and are
- *      revocable from MCP → Account keys; project keys under Manage apps.
+ *      revocable from Editor agents → Account keys; project keys under Manage apps.
  *   3. POST /v1/mcp-oauth/approve mints the key and returns the client's
  *      redirect URL with the authorization code.
  *   4. The browser navigates to that redirect — usually the MCP client's
@@ -335,7 +335,7 @@ export function McpAuthPage() {
           {access === 'project' ? (
             <>Approving mints an API key for that app (label <code className="font-mono">mcp-oauth</code>) that you can revoke any time under Manage apps.</>
           ) : (
-            <>Approving mints an account key (label <code className="font-mono">mcp-oauth-{access}</code>) that you can revoke any time from MCP → Account keys. In each app it can do only what your role there allows.</>
+            <>Approving mints an account key (label <code className="font-mono">mcp-oauth-{access}</code>) that you can revoke any time from Editor agents → Account keys. In each app it can do only what your role there allows.</>
           )}
         </p>
       </section>
@@ -374,9 +374,9 @@ export function McpAuthPage() {
           {access === 'account' && (
             <ul className="flex flex-wrap gap-1.5" aria-label="Apps included">
               {visible.map((p) => (
-                <li key={p.id} className={`rounded ${CHIP_TONE.neutral} px-2 py-0.5 text-xs`}>
+                <li key={p.id} className={`rounded ${CHIP_TONE.neutral} px-2 py-0.5 text-sm`}>
                   {p.name}
-                  {p.role ? <span className="ml-1 text-fg-muted">· {p.role}</span> : null}
+                  {p.role ? <span className="ml-1 text-fg-secondary">· {p.role}</span> : null}
                 </li>
               ))}
             </ul>
@@ -393,7 +393,7 @@ export function McpAuthPage() {
                     className="size-4 shrink-0 accent-brand"
                   />
                   <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                  {p.role ? <span className="text-xs text-fg-secondary">{p.role}</span> : null}
+                  {p.role ? <span className="text-fg-secondary">{p.role}</span> : null}
                 </label>
               ))}
             </div>

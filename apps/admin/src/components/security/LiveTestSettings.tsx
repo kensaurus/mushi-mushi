@@ -10,11 +10,14 @@ import { useState } from 'react'
 import { Btn, Input, Toggle } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
-import { SettingsList, SettingsRow } from '../settings/SettingsRow'
+import { useEntitlements } from '../../lib/useEntitlements'
+import { SettingsList, SettingsRow, SettingValue } from '../settings/SettingsRow'
 import { liveTestsLine, type SecurityCheckResponse } from '../../lib/securityCheckView'
 
 export function LiveTestSettings({ projectId, settings, summary, onSaved }: { projectId: string; settings: NonNullable<SecurityCheckResponse['settings']>; summary: NonNullable<SecurityCheckResponse['lastRun']>['summary']; onSaved: () => void }) {
   const toast = useToast()
+  // A viewer reads what is set; the server takes changes from everyone else.
+  const { canEditProject } = useEntitlements()
   const [publicKey, setPublicKey] = useState('')
   const [a, setA] = useState({ email: '', password: '' })
   const [b, setB] = useState({ email: '', password: '' })
@@ -41,15 +44,31 @@ export function LiveTestSettings({ projectId, settings, summary, onSaved }: { pr
           ) : undefined
         }
         action={
-          <Toggle
-            label={settings.liveTests ? 'On' : 'Off'}
-            ariaLabel="Run live tests on my connected project"
-            checked={settings.liveTests}
-            disabled={saving}
-            onChange={(v) => save({ liveTests: v }, v ? 'Live tests are on.' : 'Live tests are off. Findings can no longer be proven or closed by a live test.')}
-          />
+          canEditProject ? (
+            <Toggle
+              label={settings.liveTests ? 'On' : 'Off'}
+              ariaLabel="Run live tests on my connected project"
+              checked={settings.liveTests}
+              disabled={saving}
+              onChange={(v) => save({ liveTests: v }, v ? 'Live tests are on.' : 'Live tests are off. Findings can no longer be proven or closed by a live test.')}
+            />
+          ) : (
+            <SettingValue>{settings.liveTests ? 'On' : 'Off'}</SettingValue>
+          )
         }
       />
+      {canEditProject ? null : (
+        <>
+          <SettingsRow title="Publishable (anon) key" purpose="Only if Mushi Mushi can't read it." action={<SettingValue>{settings.publicKeySet ? 'Saved' : 'Not set'}</SettingValue>} />
+          <SettingsRow
+            title="Test logins"
+            tag="Test accounts only, never real ones"
+            purpose="The accounts Mushi Mushi signs in as, to check what one signed-in user can read of another."
+            action={<SettingValue>{settings.testLoginsSet ? 'Accounts A and B saved' : settings.testLoginASet ? 'Account A saved' : 'Not set'}</SettingValue>}
+          />
+        </>
+      )}
+      {canEditProject ? <>
       <SettingsRow title="Publishable (anon) key" purpose="Only if Mushi Mushi can't read it.">
         <div className="flex items-center gap-2">
           <Input containerClassName="min-w-0 flex-1" aria-label="Publishable (anon) key, if Mushi Mushi can't read it" value={publicKey} onChange={(e) => setPublicKey(e.target.value)} placeholder="sb_publishable_…" />
@@ -80,6 +99,7 @@ export function LiveTestSettings({ projectId, settings, summary, onSaved }: { pr
           )}
         </div>
       </SettingsRow>
+      </> : null}
       {settings.rulesOff.length > 0 && (
         <SettingsRow
           title="Rules turned off"

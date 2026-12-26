@@ -1,11 +1,11 @@
 /**
  * RevenuePage — /revenue, "Payments & revenue" (operator only).
  *
- * Every payment of every Kensaurus app and Tsumagoi, from Stripe (the web) and the App Store and
+ * Every payment of every app, from Stripe (the web) and the App Store and
  * Google Play (through RevenueCat), read from kensaurus-ops on kenji (yen-yen
  * docs/kensaurus-provider-watch.md, "Payments and revenue"):
  *   - first, anything paid for and not given;
- *   - what was kept and refunded, this month and in all, per currency, then per app;
+ *   - what each app kept and gave back this month, as bars, one scale per currency;
  *   - subscriptions, the newest payments, when each shop last reported, and what the page
  *     cannot see.
  *
@@ -19,12 +19,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { ResponsiveTable } from '../components/ResponsiveTable'
 import { OpsServiceMissing } from '../components/providers/OpsServiceMissing'
-import { Btn, Card, Loading, PageStatus, PanelGroup } from '../components/ui'
-import { IconRefresh } from '../components/icons'
+import { Btn, Loading, PageStatus, PanelGroup, Section } from '../components/ui'
+import { IconBilling, IconRefresh } from '../components/icons'
 import { Chip } from '../components/signal/Chip'
-import { StatusPill } from '../components/signal/StatusMark'
+import { barPct } from '../components/signal/BarCell'
+import { StatusGlyph } from '../components/signal/StatusGlyph'
+import { StatusMark, StatusPill } from '../components/signal/StatusMark'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { usePageCopy } from '../lib/copy'
 import { formatMoney } from '../lib/opsView'
@@ -32,7 +33,6 @@ import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { usePublishPageContext } from '../lib/pageContext'
 import { ageLabel, makeAppNamer } from '../lib/providersView'
 import {
-  appsWithoutSales,
   blindSpots,
   currencySums,
   exceptionReason,
@@ -76,139 +76,128 @@ function useRevenue() {
 
 type AppNamer = (app: string) => string
 
-const NUM = 'text-right tabular-nums whitespace-nowrap'
-
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Tokyo' })
 
-/** One figure per currency: what was kept, large, with what was paid and given back under it. */
-function Figures({ data }: { data: RevenueData }) {
+/** What each app kept and gave back this month, one drawing per currency: yen and dollars never share a scale. */
+function Kept({ data, appName }: { data: RevenueData; appName: AppNamer }) {
   const sums = currencySums(data.totals)
   if (sums.length === 0) return null
-  const cell = (label: string, m: { count: number; paid: number; refunded: number; kept: number }, currency: string, testId: string) => (
-    <div className="flex min-w-0 flex-col gap-1" data-testid={testId}>
-      <span className="text-xs font-semibold text-fg-secondary">{label}</span>
-      <span className="text-2xl leading-none font-semibold tabular-nums text-fg">{formatMoney(m.kept, currency)}</span>
-      <span className="text-xs text-fg-secondary tabular-nums">
-        {m.count === 0 ? 'No sales yet' : `${m.count} ${m.count === 1 ? 'payment' : 'payments'}, ${formatMoney(m.paid, currency)} paid`}
-        {m.refunded > 0 ? `, ${formatMoney(m.refunded, currency)} refunded` : ''}
-      </span>
-    </div>
-  )
+  const month = monthName(data.month)
   return (
-    <Card className="flex flex-col gap-3" data-testid="revenue-figures">
-      {sums.map((s) => (
-        <div key={s.currency} className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-          {cell(`Kept in ${monthName(data.month)}, ${s.currency}`, s.month, s.currency, `revenue-month-${s.currency}`)}
-          {cell(`Kept in all, ${s.currency}`, s.all, s.currency, `revenue-all-${s.currency}`)}
-        </div>
-      ))}
-    </Card>
+    <Section title={`Kept in ${month}`} icon={<IconBilling size={14} />}>
+      <div className="flex flex-col gap-5" data-testid="revenue-by-app">
+        {sums.map((s) => {
+          const rows = data.totals.filter((t) => t.currency === s.currency).sort((a, b) => b.month.paid - a.month.paid || b.all.kept - a.all.kept)
+          const top = Math.max(0, ...rows.map((t) => t.month.paid))
+          const back = rows.some((t) => t.month.refunded > 0)
+          return (
+            <div key={s.currency} data-testid={`revenue-month-${s.currency}`}>
+              <p className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                <span className="text-2xl leading-none font-semibold tabular-nums text-fg">{formatMoney(s.month.kept, s.currency)}</span>
+                <span className="text-sm text-fg-secondary tabular-nums" data-testid={`revenue-all-${s.currency}`}>
+                  {s.month.count === 0 ? 'no sales yet' : `${s.month.count} ${s.month.count === 1 ? 'payment' : 'payments'}${s.month.refunded > 0 ? `, ${formatMoney(s.month.refunded, s.currency)} given back` : ''}`} · {formatMoney(s.all.kept, s.currency)} kept in all
+                </span>
+              </p>
+              <ul className="mt-2 list-none divide-y divide-rule-subtle p-0" aria-label={`${s.currency} by app, ${month}`}>
+                {rows.map((t) => (
+                  // mushi-mushi-allowlist: app, its bar on the shared scale, this month and all time: columns that line up
+                  <li key={`${t.app}-${t.rail}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 py-1.5 text-sm sm:grid-cols-[11rem_minmax(0,1fr)_7rem_9rem] lg:grid-cols-[15rem_minmax(0,1fr)_7rem_9rem] sm:items-center" data-testid="revenue-app-row">
+                    <span className="min-w-0"><span className="font-semibold text-fg">{appName(t.app)}</span> <span className="text-fg-secondary">{RAIL_NAME[t.rail]}</span></span>
+                    <span className="order-3 col-span-2 flex h-3 min-w-0 sm:order-none sm:col-span-1" role="img" aria-label={`${formatMoney(t.month.kept, t.currency)} kept${t.month.refunded > 0 ? `, ${formatMoney(t.month.refunded, t.currency)} given back` : ''}`}>
+                      <span className="bg-fg" style={{ width: `${barPct(t.month.kept, top)}%` }} />
+                      <span className="ci-nodata border-y border-r border-fg-secondary" hidden={t.month.refunded <= 0} style={{ width: `${barPct(t.month.refunded, top)}%` }} />
+                    </span>
+                    <span className="text-right font-semibold whitespace-nowrap tabular-nums text-fg">{formatMoney(t.month.kept, t.currency)}</span>
+                    <span className="order-4 col-span-2 whitespace-nowrap text-fg-secondary tabular-nums sm:order-none sm:col-span-1 sm:text-right">{formatMoney(t.all.kept, t.currency)} in all</span>
+                  </li>
+                ))}
+              </ul>
+              {back ? (
+                <p className="mt-1.5 flex flex-wrap gap-x-4 text-xs text-fg-secondary">
+                  <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-2.5 bg-fg" />kept</span>
+                  <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="ci-nodata size-2.5 border border-fg-secondary" />given back</span>
+                </p>
+              ) : null}
+            </div>
+          )
+        })}
+      </div>
+    </Section>
   )
 }
 
-function ByApp({ data, appName }: { data: RevenueData; appName: AppNamer }) {
-  const quiet = appsWithoutSales(data.totals, appName)
-  return (
-    <Card className="flex flex-col gap-2" data-testid="revenue-by-app">
-      <h2 className="text-sm font-semibold text-fg">By app</h2>
-      {data.totals.length > 0 && (
-        <ResponsiveTable ariaLabel="Revenue by app">
-          <table className="data-table data-table-flush">
-            <thead>
-              <tr>
-                <th scope="col">App</th>
-                <th scope="col" className="hidden md:table-cell">Sold through</th>
-                <th scope="col" className="text-right">This month</th>
-                <th scope="col" className="text-right">In all</th>
-                <th scope="col" className="hidden text-right md:table-cell">Refunded</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.totals.map((t) => (
-                <tr key={`${t.app}-${t.rail}-${t.currency}`}>
-                  <th scope="row" className="font-bold text-fg">
-                    {appName(t.app)}
-                    <span className="block text-xs font-normal text-fg-secondary md:hidden">{RAIL_NAME[t.rail]}</span>
-                  </th>
-                  <td className="hidden text-fg-secondary md:table-cell">{RAIL_NAME[t.rail]}</td>
-                  <td className={`${NUM} text-fg`}>{formatMoney(t.month.kept, t.currency)}</td>
-                  <td className={`${NUM} font-bold text-fg`}>{formatMoney(t.all.kept, t.currency)}</td>
-                  <td className={`${NUM} hidden text-fg-secondary md:table-cell`}>{t.all.refunded > 0 ? formatMoney(t.all.refunded, t.currency) : '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ResponsiveTable>
-      )}
-      {quiet.length > 0 && (
-        <p className="text-xs text-fg-secondary" data-testid="revenue-quiet-apps">
-          No sales yet: {quiet.join(', ')}.
-        </p>
-      )}
-    </Card>
-  )
+/** Where the payment can be looked at: its own page in Stripe, else the place that knows its shop's orders. */
+function exceptionLink(e: RevenueData['exceptions'][number], data: RevenueData): { href: string; label: string } {
+  const own = data.payments.find((p) => e.ref && p.ref === e.ref)?.link
+  if (own) return { href: own, label: 'Open it in Stripe' }
+  const place = MANAGE_LINKS.find((l) => l.label === (e.provider === 'stripe' ? 'Stripe payments' : 'RevenueCat'))!
+  return { href: place.href, label: `Look it up in ${e.provider === 'stripe' ? 'Stripe' : 'RevenueCat'}` }
 }
 
 function Exceptions({ data, appName }: { data: RevenueData; appName: AppNamer }) {
   if (data.exceptions.length === 0) return null
   return (
-    <Card className="flex flex-col gap-2" data-testid="revenue-exceptions">
-      <h2 className="text-sm font-semibold text-danger-foreground">Paid for, not given</h2>
-      <ul className="list-none divide-y divide-rule-subtle p-0">
-        {data.exceptions.map((e) => (
-          <li key={`${e.at}-${e.ref}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-1.5 text-sm">
-            <span className="font-bold text-fg">{appName(e.app)}</span>
-            <span className="font-bold tabular-nums text-fg">{moneyText(e.amount, e.currency)}</span>
-            <span className="text-fg-secondary">{exceptionReason(e.reason)}</span>
-            <span className="text-xs text-fg-muted tabular-nums">{day(e.at)}</span>
-            {e.ref && <code className="max-w-full truncate text-xs text-fg-muted">{e.ref}</code>}
-          </li>
-        ))}
+    <Section title="Paid for, not given">
+      <ul className="list-none divide-y divide-rule-subtle p-0" data-testid="revenue-exceptions">
+        {data.exceptions.map((e, i) => {
+          const link = exceptionLink(e, data)
+          return (
+            <li key={`${e.at}-${e.ref}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-sm">
+              <StatusGlyph tone="danger" />
+              <span className="font-semibold text-fg">{appName(e.app)}</span>
+              <span className="font-semibold tabular-nums text-fg">{moneyText(e.amount, e.currency)}</span>
+              <span className="text-fg-secondary">{exceptionReason(e.reason)}</span>
+              <span className="text-fg-secondary tabular-nums">{day(e.at)}</span>
+              {e.ref && <code className="max-w-full truncate text-xs text-fg-secondary">{e.ref}</code>}
+              {i > 0 ? <a href={link.href} target="_blank" rel="noreferrer" className={`${LINK_ACCENT} sm:ml-auto`}>{link.label}</a> : null}
+            </li>
+          )
+        })}
       </ul>
-    </Card>
+    </Section>
   )
 }
 
 const SUB_STATES = [
-  ['active', 'Paying'],
-  ['trial', 'On a free trial'],
-  ['cancelling', 'Cancelled, still running'],
-  ['past_due', 'Payment failing'],
-  ['ended', 'Ended'],
+  ['active', 'Paying', 'passed'],
+  ['trial', 'On a free trial', 'waiting'],
+  ['cancelling', 'Cancelled, still running', 'slow'],
+  ['past_due', 'Payment failing', 'failed'],
+  ['ended', 'Ended', 'cancelled'],
 ] as const
 
 function Subscriptions({ data, appName }: { data: RevenueData; appName: AppNamer }) {
   return (
-    <Card className="flex flex-col gap-2" data-testid="revenue-subscriptions">
-      <h2 className="text-sm font-semibold text-fg">Subscriptions</h2>
+    <Section title="Subscriptions">
+      <div data-testid="revenue-subscriptions">
       {data.subscriptions.length === 0 ? (
         <p className="text-sm text-fg-secondary">Nobody has subscribed yet.</p>
       ) : (
         <ul className="list-none divide-y divide-rule-subtle p-0">
           {data.subscriptions.map((s) => (
-            <li key={`${s.app}-${s.rail}`} className="flex flex-col gap-0.5 py-1.5 text-sm">
-              <span>
+            // With room, the states stand beside the app, from where the bars above start.
+            <li key={`${s.app}-${s.rail}`} className="flex flex-col gap-x-4 gap-y-0.5 py-1.5 text-sm lg:flex-row lg:items-baseline">
+              <span className="lg:w-60 lg:shrink-0">
                 <span className="font-bold text-fg">{appName(s.app)}</span> <span className="text-fg-secondary">{RAIL_NAME[s.rail]}</span>
               </span>
-              <span className="text-fg-secondary tabular-nums">
-                {SUB_STATES.filter(([k]) => s[k] > 0)
-                  .map(([k, label]) => `${label}: ${s[k]}`)
-                  .join(' · ')}
+              <span className="flex flex-wrap gap-x-4 gap-y-0.5 text-fg-secondary tabular-nums">
+                {SUB_STATES.filter(([k]) => s[k] > 0).map(([k, label, status]) => (
+                  <span key={k} className="inline-flex items-center gap-1.5"><StatusMark status={status} /> {label} <b className="text-fg">{s[k]}</b></span>
+                ))}
               </span>
             </li>
           ))}
         </ul>
       )}
-    </Card>
+      </div>
+    </Section>
   )
 }
 
 function Payments({ data, appName }: { data: RevenueData; appName: AppNamer }) {
   return (
-    <Card className="flex flex-col gap-2" data-testid="revenue-payments">
-      <h2 className="text-sm font-semibold text-fg">
-        {data.payments_total > data.payments.length ? `Newest ${data.payments.length} of ${data.payments_total} payments` : 'Payments'}
-      </h2>
+    <Section title="Payments" action={data.payments_total > data.payments.length ? <span className="text-sm text-fg-secondary tabular-nums">Newest {data.payments.length} of {data.payments_total}</span> : undefined}>
+      <div className="flex flex-col gap-2" data-testid="revenue-payments">
       {data.tests_left_out > 0 && (
         <p className="text-xs text-fg-secondary">
           {data.tests_left_out} test {data.tests_left_out === 1 ? 'purchase is' : 'purchases are'} marked below and left out of every total.
@@ -223,28 +212,29 @@ function Payments({ data, appName }: { data: RevenueData; appName: AppNamer }) {
             return (
               <li
                 key={p.ref ?? `${p.at}-${i}`}
-                className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2 text-sm md:flex-nowrap md:items-center"
+                className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2 text-sm lg:flex-nowrap lg:items-center"
                 data-testid="revenue-payment"
                 data-status={p.status}
               >
                 {/* On a phone: what and how much on the first line, the rest under it. */}
-                <span aria-hidden="true" className="order-2 h-0 basis-full md:hidden" />
-                <span className="order-3 text-xs text-fg-secondary tabular-nums md:order-none md:w-24 md:shrink-0">{day(p.at)}</span>
-                <span className="min-w-0 flex-1 basis-1/2 md:basis-0">
-                  <span className="block truncate font-bold text-fg" title={p.product}>{p.product}</span>
-                  <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-fg-secondary">
+                <span aria-hidden="true" className="order-2 h-0 basis-full lg:hidden" />
+                <span className="order-3 text-xs text-fg-secondary tabular-nums lg:order-none lg:w-24 lg:shrink-0">{day(p.at)}</span>
+                {/* With room, what was bought and where stand side by side: one line for each payment. */}
+                <span className="min-w-0 flex-1 basis-1/2 lg:basis-0 xl:flex xl:items-center xl:gap-3">
+                  <span className="block truncate font-bold text-fg xl:flex-1" title={p.product}>{p.product}</span>
+                  <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-fg-secondary xl:flex-1">
                     {appName(p.app)}, {RAIL_NAME[p.rail]}
                     {p.test && <Chip>test</Chip>}
                   </span>
                 </span>
-                <span className="order-4 md:order-none md:w-40 md:shrink-0">
+                <span className="order-4 lg:order-none lg:w-40 lg:shrink-0">
                   <StatusPill status={status.key} label={status.label} strike={false} />
                 </span>
-                <span className="shrink-0 text-right whitespace-nowrap tabular-nums md:w-28">
+                <span className="shrink-0 text-right whitespace-nowrap tabular-nums lg:w-28">
                   <span className={`block font-bold ${p.status === 'refunded' || p.status === 'failed' ? 'text-fg-muted' : 'text-fg'}`}>{moneyText(p.amount, p.currency)}</span>
                   {p.refunded > 0 && p.currency && <span className="block text-xs text-fg-secondary">−{formatMoney(p.refunded, p.currency)}</span>}
                 </span>
-                <span className="order-5 ml-auto text-xs md:order-none md:ml-0 md:w-28 md:shrink-0 md:text-right">
+                <span className="order-5 ml-auto text-xs lg:order-none lg:ml-0 lg:w-28 lg:shrink-0 lg:text-right">
                   {p.link ? (
                     <a href={p.link} target="_blank" rel="noreferrer" className={LINK_ACCENT}>
                       Open in Stripe
@@ -258,15 +248,16 @@ function Payments({ data, appName }: { data: RevenueData; appName: AppNamer }) {
           })}
         </ul>
       )}
-    </Card>
+      </div>
+    </Section>
   )
 }
 
 function Footer({ data, now }: { data: RevenueData; now: number }) {
   return (
     <div className="grid gap-3 lg:grid-cols-3">
-      <Card className="flex flex-col gap-2" data-testid="revenue-webhooks">
-        <h2 className="text-sm font-semibold text-fg">Last heard from</h2>
+      <Section title="Last heard from">
+        <div data-testid="revenue-webhooks">
         <ul className="list-none divide-y divide-rule-subtle p-0 text-sm">
           {data.webhooks.map((w) => {
             const age = ageLabel(w.last_at, now)
@@ -281,9 +272,10 @@ function Footer({ data, now }: { data: RevenueData; now: number }) {
           })}
         </ul>
         <p className="text-xs text-fg-secondary">A shop that has gone quiet after steady sales is worth a look.</p>
-      </Card>
-      <Card className="flex flex-col gap-2" data-testid="revenue-manage">
-        <h2 className="text-sm font-semibold text-fg">Refund or look up</h2>
+        </div>
+      </Section>
+      <Section title="Refund or look up">
+        <div data-testid="revenue-manage">
         <ul className="list-none divide-y divide-rule-subtle p-0 text-sm">
           {MANAGE_LINKS.map((l) => (
             <li key={l.href} className="flex flex-col py-1.5">
@@ -294,15 +286,17 @@ function Footer({ data, now }: { data: RevenueData; now: number }) {
             </li>
           ))}
         </ul>
-      </Card>
-      <Card className="flex flex-col gap-2" data-testid="revenue-blind-spots">
-        <h2 className="text-sm font-semibold text-fg">Not on this page</h2>
+        </div>
+      </Section>
+      <Section title="Not on this page">
+        <div data-testid="revenue-blind-spots">
         <ul className="m-0 flex list-disc flex-col gap-1.5 pl-4 text-sm text-fg-secondary">
           {blindSpots(data).map((s) => (
             <li key={s}>{s}</li>
           ))}
         </ul>
-      </Card>
+        </div>
+      </Section>
     </div>
   )
 }
@@ -318,6 +312,7 @@ export function RevenuePage() {
   }, [setup.data?.projects])
   const revenue = data?.revenue ?? null
   const lead = revenue ? revenueLead(revenue) : null
+  const first = revenue?.exceptions[0] ? exceptionLink(revenue.exceptions[0], revenue) : null
   const updated = ageLabel(data?.fetched_at, now)
   const notConfigured = !revenue && error?.code === 'NOT_FOUND'
 
@@ -340,7 +335,7 @@ export function RevenuePage() {
         helpUseCases={copy?.help?.useCases}
         helpHowToUse={copy?.help?.howToUse}
       >
-        {updated && <span className="text-xs text-fg-muted tabular-nums">Updated {updated} ago</span>}
+        {updated && <span className="text-xs text-fg-secondary tabular-nums">Updated {updated} ago</span>}
         <Btn kind="bring" glyph="none" size="sm" variant="ghost" aria-label="Refresh" title="Read the latest payments now" aria-busy={busy || undefined} onClick={() => void load(true)}>
           <IconRefresh size={14} className={busy ? 'motion-safe:animate-spin' : ''} />
         </Btn>
@@ -355,19 +350,28 @@ export function RevenuePage() {
 
       {revenue && lead && (
         <>
+          <div data-first-section="">
           <PanelGroup>
-          <PagePosture slots={[{ priority: POSTURE_PRIORITY.status, children: <PageStatus ariaLabel="Revenue status" tone={lead.tone} sentence={lead.sentence} /> }]} />
+          <PagePosture
+            slots={[{
+              priority: POSTURE_PRIORITY.status,
+              children: (
+                <PageStatus
+                  ariaLabel="Revenue status"
+                  tone={lead.tone}
+                  sentence={lead.sentence}
+                  action={first ? <Btn kind="open" external variant="primary" onClick={() => window.open(first.href, '_blank', 'noreferrer')} data-testid="revenue-first-action">Open the {appName(revenue.exceptions[0]!.app)} payment</Btn> : undefined}
+                />
+              ),
+            }]}
+          />
           <Exceptions data={revenue} appName={appName} />
-          <Figures data={revenue} />
-          <div className="grid gap-3 lg:grid-cols-3">
-            <div className="min-w-0 lg:col-span-2">
-              <ByApp data={revenue} appName={appName} />
-            </div>
-            <Subscriptions data={revenue} appName={appName} />
-          </div>
+          <Kept data={revenue} appName={appName} />
+          <Subscriptions data={revenue} appName={appName} />
           <Payments data={revenue} appName={appName} />
           <Footer data={revenue} now={now} />
           </PanelGroup>
+          </div>
         </>
       )}
     </div>

@@ -27,6 +27,7 @@ import { isNonRealReport } from '../../_shared/first-report.ts';
 import { loadIntegrationSignals, loadProjectSetupSignals } from '../../_shared/setup-signals.ts';
 import { loadActivationSteps } from '../../_shared/activation-steps-load.ts';
 import { log } from '../../_shared/logger.ts';
+import { codeIsRead, loadCodeIndexUse } from '../../_shared/code-index-use.ts';
 
 export function registerActivationRoutes(app: Hono<{ Variables: Variables }>): void {
   app.get('/v1/admin/activation', adminOrApiKey({ scope: 'mcp:read' }), async (c) => {
@@ -227,7 +228,7 @@ async function buildPreflightSummary(
   const settings = settingsRes.data;
   // Same rule as the setup checklist: a repo AND a credential to open PRs with.
   const hasGithub = integrationSignals.get(projectId)?.hasGithub ?? false;
-  const hasCodebase = Boolean(settings?.codebase_index_enabled);
+  const hasCodebase = codeIsRead(await loadCodeIndexUse(db, projectId, settings?.codebase_index_enabled ?? null));
   const hasAutofix = Boolean(settings?.autofix_enabled);
   // The agent that runs the fix and its key, the same line as
   // GET /v1/admin/projects/:id/preflight (it used to demand an Anthropic key

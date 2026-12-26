@@ -25,7 +25,6 @@ type AvatarPersona = Pick<PersonaFields, 'name' | 'device' | 'locale' | 'accessi
 const ACCENT_TONE: Record<AvatarAccent, string> = {
   accent: CHIP_TONE.accent,
   info: CHIP_TONE.info,
-  lime: CHIP_TONE.ok,
   brand: CHIP_TONE.brand,
 }
 

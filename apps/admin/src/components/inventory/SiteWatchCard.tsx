@@ -171,10 +171,10 @@ export function SiteWatchCard({ projectId, locked = null }: { projectId: string;
             Firecrawl checks your live pages once a day. A page that errors, 404s, fails to load or turns blank becomes a
             bug report before a user finds it.
           </HelpNote>
-          {state.error ? <p role="alert" className="text-danger">The watch could not be read: {state.error}</p> : null}
+          {state.error ? <p role="alert" className="text-danger">The watch could not be read: {state.errorMessage ?? state.error}</p> : null}
           {data && !data.firecrawlReady ? (
             <p className="max-w-reading text-fg">
-              Needs a Firecrawl key: <Link to="/settings?tab=byok" className={LINK_ACCENT}>add one in Settings, AI keys</Link>. One shared with all your apps works too.
+              Needs a Firecrawl key{locked ? null : <>: <Link to="/settings?tab=byok" className={LINK_ACCENT}>add one in Settings, AI keys</Link></>}. One shared with all your apps works too.
             </p>
           ) : null}
           {watch ? (
@@ -191,7 +191,7 @@ export function SiteWatchCard({ projectId, locked = null }: { projectId: string;
                   ? `Last check ${lastChecked}: ${summary?.totalPages ?? 0} pages. ${siteWatchBlockedLine(summary?.blocked)}${
                       openCount > 0 ? `${openCount} broken right now.` : 'Nothing broken right now.'
                     }`
-                  : 'No check read yet. The next daily check runs at 01:30 UTC, or press Check now.'}
+                  : 'No check read yet. The next daily check runs at 01:30 UTC' + (locked ? '.' : ', or press Check now.')}
               </p>
               {/* Did not run is not failed (G5, review 2026-12-14 M3): out of credits reads grey, with its reason. */}
               {watch.last_run ? (
@@ -205,24 +205,24 @@ export function SiteWatchCard({ projectId, locked = null }: { projectId: string;
               )}
             </div>
           ) : null}
-          {data && (data.firecrawlReady || watch) ? (
+          {data && !locked && (data.firecrawlReady || watch) ? (
             <div className="flex flex-wrap items-center gap-2">
               {watch && data.firecrawlReady ? (
                 <>
-                  <Btn kind="run" size="sm" variant="ghost" loading={busy === 'run'} disabled={locked !== null || busy === 'run'} title={locked ?? undefined} onClick={() => void runNow()}>
+                  <Btn kind="run" size="sm" variant="ghost" loading={busy === 'run'} disabled={busy === 'run'} onClick={() => void runNow()}>
                     Check now
                   </Btn>
-                  <Btn kind="open" size="sm" variant="ghost" disabled={locked !== null} title={locked ?? undefined} onClick={() => setEditing(true)}>
+                  <Btn kind="open" size="sm" variant="ghost" onClick={() => setEditing(true)}>
                     Change
                   </Btn>
                 </>
               ) : null}
               {watch ? (
-                <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled={locked !== null} title={locked ?? undefined} onClick={() => setConfirmOff(true)}>
+                <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" onClick={() => setConfirmOff(true)}>
                   Turn off
                 </Btn>
               ) : (
-                <Btn kind="open" size="sm" variant="ghost" disabled={locked !== null} title={locked ?? undefined} onClick={() => setEditing(true)}>
+                <Btn kind="open" size="sm" variant="ghost" onClick={() => setEditing(true)}>
                   Turn on
                 </Btn>
               )}

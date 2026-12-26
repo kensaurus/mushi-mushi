@@ -728,3 +728,12 @@ version first, the stores after two weeks of use. The owner accepted the
 direction. Full plan:
 [`console-on-the-phone.md`](console-on-the-phone.md); decision:
 [ADR 0159](../adr/0159-a-small-companion-app-web-first.md).
+
+---
+
+## A switch for Mushi Mushi's AI keys (2026-12-25, no plan number) `PLANNED`
+
+One setting per app: whether Mushi Mushi's AI keys may be used when the app's
+own keys fail. On for every app of today; off means AI work waits and each
+waiting bug says why. BL-417. Full plan:
+[`own-keys-switch.md`](own-keys-switch.md).

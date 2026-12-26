@@ -7,7 +7,7 @@
  * PURPOSE: Round-3 sweep (2026-11-19) on AI prompts and Triage grading:
  *   - eval dataset rows are one line with the body behind "Show" (they printed whole bodies);
  *   - one word and mark for a version's state on both pages;
- *   - the test state is one status line: "1 test running · 1 not started".
+ *   - one line leads the page: a recommendation with its button.
  */
 
 import { act, createElement } from 'react'
@@ -17,10 +17,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { EvalDatasetCard, sampleTitle, severityGlyph } from './EvalDatasetCard'
 import { trafficWords, versionState, versionStateWords } from './VersionStateMark'
-import { promptTestSummary } from './promptLabCounts'
 import { PromptLabSnapshotStrip } from './PromptLabSnapshotStrip'
 import { promptRecommendation } from './promptRecommendation'
-import { EMPTY_PROMPT_LAB_STATS } from './PromptLabStatsTypes'
 import type { PromptVersion } from './types'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -114,18 +112,11 @@ describe('one status line for tests and grades', () => {
     v('stage2', 'v3', { is_candidate: true, traffic_percentage: 50 }),
   ]
 
-  it('says "1 test running · 1 not started" and counts one step testing', () => {
-    expect(promptTestSummary(prompts)).toEqual({ text: '1 test running · 1 not started', testing: 1 })
-    expect(promptTestSummary([v('stage1', 'v1', { is_active: true })])).toBeNull()
-  })
-
   it('leads the status line with one recommendation and its button', () => {
     const html = renderToStaticMarkup(
       createElement(MemoryRouter, null,
         createElement(PromptLabSnapshotStrip, {
-          stats: { ...EMPTY_PROMPT_LAB_STATS, hasAnyProject: true, activePrompts: 12, candidatePrompts: 2 },
           statsFetchedAt: null,
-          testSummary: promptTestSummary(prompts),
           recommendation: promptRecommendation(prompts),
           onAction: () => {},
         }),
@@ -134,7 +125,8 @@ describe('one status line for tests and grades', () => {
     // Fast filter's test gets no reports; built-in, so the step opens for a clone.
     expect(html).toContain('Fast filter has a built-in test version that gets no reports. Clone it to test it.')
     expect(html).toContain('Open step')
-    expect(html).toContain('Steps testing')
+    // The scoreboard under it draws the steps and grades: the line repeats none of them as tiles.
+    expect(html).not.toContain('Steps testing')
     expect(html).not.toContain('>No grades<')
     expect(html).not.toContain('traffic')
   })

@@ -8,9 +8,11 @@ import { withPlainWriting } from './plain-writing.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { createEmbedding } from './embeddings.ts'
 import { formatCodeContext, type CodeContext } from './rag.ts'
+import { hitsToAskFor, keepReadable, loadCodeReading, type CodeReading, type OffRepo } from './code-index-use.ts'
 import { pathMatchesScope, type CodebaseScopeSettings } from './codebase-scope.ts'
 import { createImportResolver, extractImportSpecifiers } from './import-resolve.ts'
-import type { CompactFileGraph } from './codebase-graph-build.ts'
+import type { CompactFileGraph, IndexedFileRow } from './codebase-graph-build.ts'
+import { listIndexedFileRows } from './codebase-graph-write.ts'
 
 export interface CodebaseCitation {
   file_path: string
@@ -406,10 +408,11 @@ export async function retrieveCodeForQuestion(
   projectId: string,
   query: string,
   k = 12,
-  opts?: { scopePrefix?: string | null; includeWiki?: boolean },
+  opts?: { scopePrefix?: string | null; includeWiki?: boolean; reading?: CodeReading },
 ): Promise<{ files: CodeContext[]; wikiChunks: Array<{ article_path: string; title: string | null; preview: string; similarity: number }>; reason: string }> {
   const trimmed = query.trim()
   if (!trimmed) return { files: [], wikiChunks: [], reason: 'empty_query' }
+  const reading = opts?.reading ?? await loadCodeReading(db, projectId)
 
   const scope = await getProjectCodebaseScope(db, projectId)
   const pathPrefix =
@@ -427,12 +430,14 @@ export async function retrieveCodeForQuestion(
   const { data: hits, error } = await db.rpc('match_codebase_files', {
     query_embedding: embedding,
     match_project: projectId,
-    match_count: k,
+    match_count: hitsToAskFor(reading, k),
     path_prefix: pathPrefix,
   })
   if (error) return { files: [], wikiChunks: [], reason: 'rpc_failed' }
+  const readable = await keepReadable(db, projectId, reading, (hits ?? []) as Array<Record<string, unknown>>, (h) => String(h.file_path))
+  if (readable === null) return { files: [], wikiChunks: [], reason: 'not_checked' }
 
-  const mapped = (hits ?? [])
+  const mapped = readable.slice(0, k)
     .map((f: Record<string, unknown>) => ({
       filePath: f.file_path as string,
       preview: f.content_preview as string,
@@ -465,9 +470,16 @@ export async function retrieveCodeForQuestion(
   return { files: mapped, wikiChunks, reason: 'ok' }
 }
 
+/** What the switched-off repos add to a fingerprint: nothing, while there is none. */
+export function offReposMark(off: readonly OffRepo[]): string {
+  return off.length === 0 ? '' : `:off:${off.map((r) => r.id).sort().join(',')}`
+}
+
+/** `off`: for an answer made of the files that may be read, so that switching a repo asks for a new one. */
 export async function getIndexFingerprint(
   db: SupabaseClient,
   projectId: string,
+  off: readonly OffRepo[] = [],
 ): Promise<string> {
   const { count } = await db
     .from('project_codebase_files')
@@ -484,16 +496,35 @@ export async function getIndexFingerprint(
     .limit(1)
     .maybeSingle()
 
-  return `${count ?? 0}:${latest?.indexed_at ?? 'none'}`
+  return `${count ?? 0}:${latest?.indexed_at ?? 'none'}${offReposMark(off)}`
 }
 
+/**
+ * The app's files and their imports, without the files of a repo whose indexing is switched off.
+ * `stored`: everything that is stored, for the map, which draws the same files. Throws when the files,
+ * or whether they may be read, could not be read.
+ */
 export async function loadExploreGraph(
   db: SupabaseClient,
   projectId: string,
-  opts?: { scopePrefix?: string | null },
+  opts?: { scopePrefix?: string | null; reading?: CodeReading; stored?: boolean },
+): Promise<{ nodes: ExploreGraphNode[]; edges: ExploreGraphEdge[] }> {
+  const graph = await loadStoredGraph(db, projectId, opts?.scopePrefix?.trim() || null)
+  if (opts?.stored) return graph
+  const reading = opts?.reading ?? await loadCodeReading(db, projectId)
+  const nodes = await keepReadable(db, projectId, reading, graph.nodes, (n) => n.metadata.file_path)
+  if (nodes === null) throw new Error('whether the code may be read could not be checked')
+  if (nodes.length === graph.nodes.length) return graph
+  const kept = new Set(nodes.map((n) => n.id))
+  return { nodes, edges: graph.edges.filter((e) => kept.has(e.source_node_id) && kept.has(e.target_node_id)) }
+}
+
+async function loadStoredGraph(
+  db: SupabaseClient,
+  projectId: string,
+  pathPrefix: string | null,
 ): Promise<{ nodes: ExploreGraphNode[]; edges: ExploreGraphEdge[] }> {
   const scope = await getProjectCodebaseScope(db, projectId)
-  const pathPrefix = opts?.scopePrefix?.trim() || null
   const inPrefix = (p: string) => !pathPrefix || p === pathPrefix || p.startsWith(`${pathPrefix}/`)
 
   // The stored graph covers every indexed file; the row read below is capped
@@ -505,22 +536,14 @@ export async function loadExploreGraph(
     return { nodes, edges }
   }
 
-  let query = db
-    .from('project_codebase_files')
-    .select('id, file_path, symbol_name, content_preview, imports')
-    .eq('project_id', projectId)
-    .is('tombstoned_at', null)
-    .is('symbol_name', null)
-    .order('file_path')
-    .limit(5000)
-
-  if (pathPrefix) {
-    query = query.or(`file_path.eq.${pathPrefix},file_path.like.${pathPrefix}/%`)
+  // Every part, one entry per file: a file the chunker split into functions has no row for the whole
+  // file, and code sent with `mushi index` never gets a stored graph.
+  const byPath = new Map<string, IndexedFileRow>()
+  for (const r of (await listIndexedFileRows(db, projectId)).rows) {
+    if (!inPrefix(r.file_path) || !pathMatchesScope(r.file_path, scope)) continue
+    if (!byPath.has(r.file_path) || r.symbol_name === null) byPath.set(r.file_path, r)
   }
-
-  const { data: rows } = await query
-
-  const fileRows = (rows ?? []).filter((r) => pathMatchesScope(String(r.file_path), scope))
+  const fileRows = [...byPath.values()]
 
   // Ids are paths, as in the stored-graph branch.
   const nodes: ExploreGraphNode[] = fileRows.map((r) => ({
@@ -535,7 +558,7 @@ export async function loadExploreGraph(
     },
   }))
 
-  const edges = buildImportEdges(fileRows.map((r) => ({ ...r, id: r.file_path })))
+  const edges = buildImportEdges(fileRows.map((r) => ({ ...r, id: r.file_path, symbol_name: null })))
   return { nodes, edges }
 }
 

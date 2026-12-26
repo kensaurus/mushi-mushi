@@ -9,6 +9,8 @@ description: Run npx mushi-mushi, ship, and let Mushi Mushi turn your first user
 
 # Incident loop
 
+A user hit a bug in your live app, and you want your AI to fix it. The bug arrives in your Mushi Mushi list with the likely cause, and you paste its fix prompt into Cursor. If you build with AI, start here.
+
 - A user reports a bug in your live app, and Mushi Mushi works out what probably broke.
 - Your editor reads that over MCP, with instructions for the fix.
 - Your AI makes the change. You read it before it goes live. You need no extra AI key.

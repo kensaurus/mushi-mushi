@@ -152,8 +152,8 @@ export function billableRate(team: BillingTeam): number | null {
   return team.app.tier?.overage_unit_amount_decimal_diagnoses ?? null
 }
 
-/** Any team, from GET /v1/admin/billing. */
-export function allowanceOfTeam(team: BillingTeam): DiagnosisAllowance | null {
+/** Any team, from GET /v1/admin/billing. `planButton`: null away from Billing, where that button does not stand. */
+export function allowanceOfTeam(team: BillingTeam, planButton: string | null = planButtonOf(team)): DiagnosisAllowance | null {
   const { app, apps } = team
   return diagnosisAllowance({
     used: app.diagnoses_used ?? 0,
@@ -164,6 +164,6 @@ export function allowanceOfTeam(team: BillingTeam): DiagnosisAllowance | null {
     noCharge: isNoChargeTeam(team),
     // One app on its own key goes on and the others are stopped: the team's line speaks for those.
     ownKey: apps.every((a) => a.byok_uncapped ?? false),
-    planButton: planButtonOf(team),
+    planButton,
   })
 }

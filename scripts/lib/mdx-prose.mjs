@@ -8,9 +8,11 @@
  *   - `import … from '…'` / `export …` statements, including multi-line
  *     `import {\n  A,\n  B,\n} from '…'` blocks that a one-line regex missed;
  *   - `{/* … *\/}` comments;
- *   - lines that are only an expression such as `{QUICKSTART_ONE_KEY_CALLOUT}`
- *     or `{CLOUD_INTRO.lead}` — the value lives in a TS module, so the braces
- *     are all an agent would see;
+ *   - lines that are only a shared sentence, such as `{QUICKSTART_ONE_KEY_CALLOUT}`
+ *     or `<Lede>{QUICKSTART_HUB_LEDE}</Lede>`, become that sentence when the
+ *     caller passes it (sharedSentences);
+ *   - other lines that are only an expression, such as `{CLOUD_INTRO.lead}`, go:
+ *     the braces are all an agent would see;
  *   - JSX tags, removed to a fixpoint (strip-markup.mjs);
  *   - lines left holding only brackets and punctuation (`)}`, `]}`, `},`)
  *     once a multi-line JSX prop or `.map()` has lost its tags.
@@ -26,6 +28,22 @@ const EXPORT_LINE = /^export\s+(?:default\s+)?(?:const|function|class)\s.*$/gm
 const MDX_COMMENT = /\{\/\*[\s\S]*?\*\/\}/g
 /** A line that is nothing but `{expr}` groups — identifiers and member access only. */
 const EXPRESSION_ONLY_LINE = /^[ \t]*\{[A-Za-z_$][\w$.]*\}(?:[ \t]+\{[A-Za-z_$][\w$.]*\})*[ \t]*$/gm
+/** A line that is one shared sentence: `{NAME}` or `<Lede>{NAME}</Lede>`. */
+const SENTENCE_LINE = /^([ \t]*)(<Lede>)?\{([A-Z][A-Z0-9_]*)\}(?:<\/Lede>)?[ \t]*$/gm
+/** `export const NAME = 'one plain string'` in a copy module. */
+const SENTENCE_CONST = /^export const ([A-Z][A-Z0-9_]*) =\s*'((?:[^'\\\n]|\\.)*)'/gm
+
+/**
+ * The plain-string constants of a copy module (apps/docs/lib/public-copy.ts),
+ * by name. Pages show them as `{NAME}`.
+ *
+ * @param {string} tsSource
+ * @returns {Map<string, string>}
+ */
+export function sharedSentences(tsSource) {
+  return new Map([...tsSource.matchAll(SENTENCE_CONST)].map((m) => [m[1], m[2].replace(/\\(.)/g, '$1')]))
+}
+
 /**
  * A line of nothing but brackets, commas and semicolons: residue of a stripped
  * multi-line JSX expression. Markdown never needs one (`|---|`, `---` and a
@@ -67,9 +85,10 @@ function mapOutsideInlineCode(prose, transform) {
  * from prose.
  *
  * @param {string} src
+ * @param {Map<string, string>} [sentences] from sharedSentences
  * @returns {string}
  */
-export function mdxToPlainMarkdown(src) {
+export function mdxToPlainMarkdown(src, sentences = new Map()) {
   return mapOutsideCodeFences(src, (text) => mapOutsideInlineCode(text, (prose) =>
     stripMarkupToFixpoint(
       prose
@@ -77,6 +96,11 @@ export function mdxToPlainMarkdown(src) {
         .replace(IMPORT_STATEMENT, '')
         .replace(BARE_IMPORT, '')
         .replace(EXPORT_LINE, '')
+        .replace(SENTENCE_LINE, (line, indent, lede, name) => {
+          if (sentences.has(name)) return indent + sentences.get(name)
+          if (lede) throw new Error(`<Lede>{${name}}</Lede>: no plain string with that name`)
+          return line
+        })
         .replace(EXPRESSION_ONLY_LINE, ''),
     ).replace(PUNCTUATION_ONLY_LINE, '')
       .replace(MAP_EXPRESSION_TAIL, ''),

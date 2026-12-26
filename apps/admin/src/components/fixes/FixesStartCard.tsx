@@ -13,6 +13,8 @@
 
 import type { ReactNode } from 'react'
 import { Btn, Card } from '../ui'
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { useDispatchPreflight } from '../../lib/useDispatchPreflight'
 import { useTurnOnAutofix } from '../../lib/useTurnOnAutofix'
 import { HelpNote } from '../ui/HelpNote'
@@ -30,11 +32,12 @@ export function FixesStartCard({
   /** How Autofix works, as a disclosure under step 2: the page's one Autofix explainer (round-2 review). */
   autofixGuide?: ReactNode
 }) {
+  const { canEditProject, projectRole } = useEntitlements()
   const preflight = useDispatchPreflight(projectId)
   const autofix = useTurnOnAutofix(projectId, preflight.reload)
   const autofixCheck = preflight.checks.find((c) => c.key === 'autofix')
   const githubReady = preflight.checks.find((c) => c.key === 'github')?.ready ?? githubConnected
-  const offerAutofix = Boolean(projectId) && githubReady && autofixCheck?.ready === false
+  const offerAutofix = mayManageActiveOrg(projectRole) && Boolean(projectId) && githubReady && autofixCheck?.ready === false
   return (
     <Card className="p-4 space-y-3" data-testid="fixes-start">
       <div>
@@ -42,7 +45,7 @@ export function FixesStartCard({
         {/* Two short steps, not two paragraphs (fresh-eyes sweep 2026-11-18). */}
         <ol className="mt-1 space-y-0.5 text-xs text-fg-secondary" data-testid="fixes-start-steps">
           <li>
-            <strong>1. You:</strong> open a bug, press <strong>Copy fix prompt</strong>, paste it into your editor.
+            <strong>1. You:</strong> open a bug, press <strong>Copy the fix prompt</strong>, paste it into your editor.
           </li>
           <li>
             <strong>2. Or Autofix:</strong> Mushi Mushi opens a draft pull request for you to review.
@@ -60,7 +63,7 @@ export function FixesStartCard({
           </Btn>
         )}
       </div>
-      {!githubReady && (
+      {canEditProject && !githubReady && (
         <div className="border-t border-edge-subtle pt-3">
           <p className="text-xs font-medium text-fg">Optional: let Mushi Mushi make the change for you</p>
           {/* The setup step stays on screen; the why sits in the (i) (text walls round 3, regression fix). */}

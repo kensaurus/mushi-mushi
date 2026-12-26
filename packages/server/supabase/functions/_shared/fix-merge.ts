@@ -35,6 +35,8 @@ import { invokeAiScan } from './ai-scan/invoke.ts';
 import type { FixAttemptMergeRow } from './fix-closed-unmerged.ts';
 import { forEachCombinedChild } from './fix-together-fanout.ts';
 import { mergeDecision, recordFixDecision, type Decider } from './fix-decisions.ts';
+import { UPKEEP_AGENT, UPKEEP_REPORT_SOURCE, UPKEEP_UNREAD } from './upkeep-link.ts';
+import { askTwice, isUpkeepFix, upkeepAmongFixes } from './upkeep-link-db.ts';
 import { BUG_GUARD_FLAGS, shipLeavesOpen, withMergedFix } from './bug-guards-ship.ts';
 import { releaseFlagOn } from './rollout.ts';
 import { OUTSIDE_FIX_AGENT } from './auto-decide.ts';
@@ -189,6 +191,8 @@ async function emitFirstFixMerged(db: Db, attempt: FixAttemptMergeRow, actorUser
       .select('id', { count: 'exact', head: true })
       .eq('project_id', attempt.project_id)
       .not('shipped_at', 'is', null)
+      // Upkeep that merged earlier was no fix of a bug (ADR 0161).
+      .or(`agent.is.null,agent.neq.${UPKEEP_AGENT}`)
       .neq('id', attempt.id);
     const decision = decideFirstStep(error ? null : count);
     if (decision === 'unknown') {
@@ -365,7 +369,9 @@ export async function finalizeFixMerge(
   // (lead, R11 2026-12-07). `onTime` gates the reporter notice, report.status_changed, fix.applied, the
   // team notice and the meter.
   const lateMs = nowDate.getTime() - Date.parse(shippedAt);
-  const onTime = !(Number.isFinite(lateMs) && lateMs > LATE_SHIP_UNMETERED_MS);
+  // Upkeep (ADR 0161) fixed nothing anybody reported: recorded the same way, told to no one and never metered.
+  const upkeep = await isUpkeepFix(db as never, attempt);
+  const onTime = !upkeep && !(Number.isFinite(lateMs) && lateMs > LATE_SHIP_UNMETERED_MS);
   const leaveOpen =
     !!report &&
     shipLeavesOpen(source) &&
@@ -491,7 +497,7 @@ export async function finalizeFixMerge(
     }
   }
 
-  if (justMerged) {
+  if (justMerged && !upkeep) {
     // Company funnel (mushi-self): fire-and-forget, deduped per fix attempt.
     // Actor: the person who merged, else the project's owner (a webhook,
     // ci-sync or the merge queue saw the merge).
@@ -760,16 +766,27 @@ async function reconcileFixingPage(
   summary: FixingReconcileSummary,
 ): Promise<number> {
   let acted = 0;
-  const { data: attemptRows } = await db
-    .from('fix_attempts')
-    .select('id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, pr_state, merged_at, status, created_at, completed_at')
-    .in('report_id', reports.map((r) => r.id));
+  const { data: attemptRows, error: attemptsError } = await askTwice('fixes of reports in fixing', () =>
+    db
+      .from('fix_attempts')
+      .select('id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, pr_state, merged_at, status, created_at, completed_at')
+      .in('report_id', reports.map((r) => r.id)));
+  // Without its fixes no report can be judged: they stay as they are until the next sweep.
+  if (attemptsError) return 0;
   const byReport = new Map<string, Array<FixingAttemptView & FixAttemptMergeRow>>();
   for (const a of (attemptRows ?? []) as Array<FixingAttemptView & FixAttemptMergeRow>) {
     const list = byReport.get(a.report_id) ?? [];
     list.push(a);
     byReport.set(a.report_id, list);
   }
+
+  // Upkeep (ADR 0161): a report and its fix have the id of their run. Asked only where one of the two says upkeep.
+  const { upkeep, unread } = await upkeepAmongFixes(db as never, reports.map((r) => ({
+    id: r.id,
+    agent: (r.custom_metadata as { source?: unknown } | null | undefined)?.source === UPKEEP_REPORT_SOURCE
+      ? UPKEEP_AGENT
+      : (byReport.get(r.id) ?? []).find((a) => a.id === r.id)?.agent ?? null,
+  })));
 
   for (const report of reports) {
     summary.scanned++;
@@ -792,7 +809,17 @@ async function reconcileFixingPage(
       summary.flagged++;
       acted++;
     } else if (verdict.action === 'revert') {
-      const nextStatus = preFixReportStatus(report);
+      if (unread.has(report.id)) {
+        // As above, the update moves the row past the cutoff, and it is looked at again after that.
+        await db.from('reports').update({ processing_error: UPKEEP_UNREAD }).eq('id', report.id).eq('status', 'fixing');
+        summary.flagged++;
+        acted++;
+        continue;
+      }
+      // Upkeep never goes back to the open bugs. Without a fix row skill-runs is still writing it down.
+      if (upkeep.has(report.id) && attempts.length === 0) continue;
+      const isUpkeep = upkeep.has(report.id);
+      const nextStatus = isUpkeep ? 'dismissed' : preFixReportStatus(report);
       const { data: reverted } = await db
         .from('reports')
         .update({
@@ -808,6 +835,7 @@ async function reconcileFixingPage(
       if (!reverted) continue;
       summary.reverted++;
       acted++;
+      if (isUpkeep) continue;
       dispatchPluginEventDetached(db, report.project_id, 'report.status_changed', {
         report: { id: report.id, status: nextStatus },
         previousStatus: 'fixing',

@@ -40,7 +40,7 @@ import { assertLlmBudget, isBudgetedProvider, LlmBudgetUnavailableError } from '
 import { assertLlmNotPaused } from './safety-stops.ts';
 import { aiProviderForProject } from './ai-provider.ts';
 import { isOpenRouterBaseUrl } from './openai-model-id.ts';
-import { parseOpenRouterPrivacy, type OpenRouterPrivacy } from './openrouter-privacy.ts';
+import { LlmPrivacyUnavailableError, parseOpenRouterPrivacy, type OpenRouterPrivacy } from './openrouter-privacy.ts';
 import { checkProviderAddress } from './web-fetch-provider.ts';
 
 const log = rootLog.child('byok');
@@ -115,7 +115,8 @@ const privacyByProject = new Map<string, { level: OpenRouterPrivacy; expiresAt: 
 /**
  * The project's AI privacy setting for OpenRouter (`project_settings.openrouter_privacy`,
  * ADR 0096): 'off' unless the project chose a level. A failed read is logged
- * as an error and reads as 'off' for this call only (not cached).
+ * as an error and stops the call (LlmPrivacyUnavailableError); the next call
+ * reads again.
  */
 export async function projectOpenRouterPrivacy(db: SupabaseClient, projectId: string): Promise<OpenRouterPrivacy> {
   const hit = privacyByProject.get(projectId);
@@ -132,9 +133,23 @@ export async function projectOpenRouterPrivacy(db: SupabaseClient, projectId: st
     privacyByProject.set(projectId, { level, expiresAt: Date.now() + PRIVACY_TTL_MS });
     return level;
   } catch (err) {
-    log.error('Could not read the AI privacy setting', { projectId, err: String(err).slice(0, 200) });
-    return 'off';
+    log.error('Could not read the AI privacy setting; call refused', { projectId, err: String(err).slice(0, 200) });
+    throw new LlmPrivacyUnavailableError();
   }
+}
+
+/**
+ * The app whose key and AI privacy setting one call over several apps runs
+ * under: the first of the strictest. One setting that cannot be read stops the
+ * call. `projectIds` must not be empty.
+ */
+export async function strictestPrivacyProject(db: SupabaseClient, projectIds: readonly string[]): Promise<string> {
+  const levels = await Promise.all(projectIds.map((id) => projectOpenRouterPrivacy(db, id)));
+  for (const strict of ['zero_retention', 'no_training'] as const) {
+    const i = levels.indexOf(strict);
+    if (i !== -1) return projectIds[i]!;
+  }
+  return projectIds[0]!;
 }
 
 /** Forget cached privacy settings (tests, and after the setting changes in this isolate). */
@@ -226,7 +241,7 @@ export async function resolveLlmKey(
   if ((opts.purpose ?? 'generation') === 'generation') {
     await enforceLlmBudget(db, projectId, provider);
   }
-  const candidates = await resolveLlmKeys(db, projectId, provider, { openAiOnly: opts.openAiOnly });
+  const candidates = await resolveLlmKeys(db, projectId, provider, { openAiOnly: opts.openAiOnly, probe: opts.purpose === 'probe' });
   return candidates[0] ?? null;
 }
 
@@ -293,8 +308,10 @@ export async function resolveLlmKeys(
    * `ownOnly`: the app's keys only (own, legacy, shared, universal), never
    * the platform key. withAnthropicOrOpenAi runs platform calls through the
    * KENSAURUS AI routes instead.
+   * `probe`: only a status check. A privacy setting that cannot be read counts
+   * as the strictest level there, so the app's own keys still show.
    */
-  opts: { openAiOnly?: boolean; ownOnly?: boolean } = {},
+  opts: { openAiOnly?: boolean; ownOnly?: boolean; probe?: boolean } = {},
 ): Promise<ResolvedKey[]> {
   // An organization that runs AI on OpenAI (ADR 0039 amendment, 2026-10-31)
   // gets no Claude key at all: not its pool, legacy field or the platform's.
@@ -319,7 +336,12 @@ export async function resolveLlmKeys(
   // The AI privacy setting (ADR 0096): it rides on the app's own OpenRouter
   // keys, and 'zero_retention' leaves Mushi's own keys out entirely.
   const mayUseEnv = appKeys.length === 0 && !opts.ownOnly && (provider === 'openai' || provider === 'openrouter');
-  const privacy = appKeys.some(onOpenRouter) || mayUseEnv ? await projectOpenRouterPrivacy(db, projectId) : 'off';
+  const privacy = appKeys.some(onOpenRouter) || mayUseEnv
+    ? await projectOpenRouterPrivacy(db, projectId).catch((err): OpenRouterPrivacy => {
+      if (opts.probe) return 'zero_retention';
+      throw err;
+    })
+    : 'off';
   const tag = (k: ResolvedKey): ResolvedKey => (privacy !== 'off' && onOpenRouter(k) ? { ...k, openRouterPrivacy: privacy } : k);
   return orderCandidates({
     own: own.map(tag),

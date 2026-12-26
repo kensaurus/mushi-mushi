@@ -22,8 +22,23 @@ export interface CodebaseCoverage {
   measured_at: string | null
 }
 
+/** What fills the index, as the server says it (_shared/code-index-use.ts). */
+export type CodeIndexUse = 'repo' | 'upload' | 'off' | 'none' | 'unknown'
+
+/** The state the console shows. An older server does not say it: then the setting decides, as it did there. */
+export function codeIndexUseOf(use: CodeIndexUse | undefined, enabled: boolean): CodeIndexUse {
+  return use ?? (enabled ? 'repo' : 'off')
+}
+
+/** Diagnoses, fix prompts and Ask read the code. */
+export function codeIsRead(use: CodeIndexUse): boolean {
+  return use === 'repo' || use === 'upload'
+}
+
 export interface CodebaseStats {
   codebase_index_enabled: boolean
+  /** `upload`: no connected repo, but files sent with `mushi index` are read. `off` also wins over the setting. */
+  code_index_use?: CodeIndexUse
   repo_url: string | null
   default_branch: string | null
   installation_id: number | null
@@ -45,6 +60,10 @@ export interface CodebaseStats {
   index_swept_at?: string | null
   last_index_attempt_at: string | null
   last_index_error: string | null
+  /** Files are left over and the next run, within 10 minutes, goes on with them. An older server does not say. */
+  continues?: boolean
+  /** How many files are left; null until a sweep has counted. */
+  files_behind?: number | null
   has_webhook_secret: boolean
   /** Set for PAT-connected repos: where the repo webhook delivers pushes. */
   push_webhook_path?: string | null
@@ -72,8 +91,20 @@ export function lastSweptAt(stats: Pick<CodebaseStats, 'last_indexed_at' | 'inde
  * forever because only a complete sweep sets `last_indexed_at`.
  */
 export function shouldPollCodebaseStats(stats: CodebaseStats | null, editing: boolean): boolean {
-  if (editing || !stats?.codebase_index_enabled) return false
+  if (editing || !stats?.codebase_index_enabled || stats.code_index_use === 'off') return false
   return !(indexedChunks(stats) > 0 && lastSweptAt(stats))
+}
+
+/**
+ * What the card says while files are left over: it goes on by itself, and may be waiting for GitHub.
+ * The server keeps no separate mark for that wait, so the sentence holds in both cases (BL-389).
+ * Without a number above 0 it says only that there may be files left: a sweep can stop with none counted.
+ */
+export function goesOnLine(stats: Pick<CodebaseStats, 'continues' | 'files_behind'>): string | null {
+  if (stats.continues !== true) return null
+  const n = stats.files_behind ?? 0
+  const left = n > 0 ? `${fmt(n)} ${n === 1 ? 'file is' : 'files are'} still to be read.` : 'There may be files still to be read.'
+  return `${left} Mushi Mushi goes on by itself, every 10 minutes. When few GitHub calls are left for the hour, it waits for GitHub and goes on after that.`
 }
 
 export interface CoverageView {

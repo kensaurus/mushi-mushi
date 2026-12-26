@@ -24,9 +24,7 @@ const NOT_A_STATE: Record<string, string> = {
   'lib/copy.ts': 'stat and tab labels that count items ("Failing" tests, failing deliveries, failing probes)',
   'lib/qaCoverageFilter.ts': 'filter chips that pick test runs by outcome',
   'pages/CompliancePage.tsx': 'a filter that lists the failing controls',
-  'lib/appSignals.ts': 'an alert reason: a page of the app does not load',
   'components/home/SitemapCard.tsx': 'a fact about one page: it does not load',
-  'lib/sdkVersionCompare.ts': 'a version chip: this SDK version has not been seen running yet',
 }
 
 const LITERAL = new RegExp(`(['"\`])(${RETIRED.join('|')})\\1|>\\s*(${RETIRED.join('|')})\\s*<`, 'g')

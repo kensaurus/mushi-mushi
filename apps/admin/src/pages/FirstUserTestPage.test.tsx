@@ -423,7 +423,7 @@ describe('tests in the list', () => {
   it('a look-around test shows in the list but never drives the numbers', () => {
     const look = { ...RUN, local_run_id: '20261028-100000-cd34', dry_run: true, reached: 0, ttfv_seconds: null, steps: 30 }
     render({ ...GLOT, runs: [look] }, { [`${LIST}/${look.local_run_id}`]: { run: { ...look, timeline: [] }, shots: {}, reports: [] } })
-    expect(host.textContent).not.toContain('Time to first value')
+    expect(host.textContent).not.toContain('Time to the goal')
     expect(host.textContent).toContain('Look around')
     render({ ...GLOT, runs: [look, RUN] }, { [`${LIST}/${look.local_run_id}`]: { run: { ...look, timeline: [] }, shots: {}, reports: [] } })
     expect(host.textContent).toContain('6 min 12 s')
@@ -449,12 +449,13 @@ describe('tests in the list', () => {
     expect(host.querySelectorAll('[data-testid="fresh-eyes-steps"] > li')).toHaveLength(2)
   })
 
-  it('leads with how the last test went, its time and the trend, and the computer that runs it', () => {
-    render({ ...GLOT, runs: [RUN], trend: [{ metric_name: 'fresh_eyes.ttfv_seconds', dimension: 'a', value: 500, ts: '2026-10-20T00:00:00Z' }, { metric_name: 'fresh_eyes.ttfv_seconds', dimension: 'b', value: 372, ts: '2026-10-27T00:00:00Z' }] })
+  it('leads with how the last test went, its time against the test before, and the computer that runs it', () => {
+    render({ ...GLOT, runs: [RUN, { ...RUN, local_run_id: '20261020-210000-ef56', ttfv_seconds: 500 }] })
     const status = host.querySelector('[data-testid="fresh-eyes-status"]')!
     expect(status.textContent).toContain('2 of 3 visitors reached the goal in the last test.')
-    expect(status.textContent).toContain('Time to first value 6 min 12 s')
-    expect(status.querySelector('[data-testid="fresh-eyes-trend"] svg')).not.toBeNull()
+    expect(status.textContent).toContain('Time to the goal 6 min 12 s, 2 min 8 s faster than the time before')
+    // The times of the tests stand in their rows, on one scale.
+    expect([...host.querySelectorAll<HTMLElement>('[data-testid="fresh-eyes-row-time"] [data-testid="bar-cell-fill"]')].map((b) => Math.round(parseFloat(b.style.width)))).toEqual([74, 100])
     expect(status.querySelector('[data-testid="status-pill"]')!.textContent).toContain('alienware')
     expect(host.querySelector('[data-testid="fresh-eyes-fix"]')).toBeNull()
   })
@@ -489,7 +490,12 @@ describe('tests in the list', () => {
     expect(timeline().textContent).toContain('Did not know what to do next at /mushi-mushi/admin/onboarding, step 1.')
     expect(timeline().textContent).toContain('Felt too many choices: Nine frameworks')
     expect(steps().querySelector('li[data-stalled="true"] [data-status="failed"]')!.textContent).toContain('Got stuck here')
-    act(() => button('Visitor 1')!.click())
+    // Each visitor's try is one line, every step on it, ending at the goal or where it stopped.
+    const tries = () => [...open.querySelectorAll('[data-testid="fresh-eyes-tries"] button')] as HTMLButtonElement[]
+    expect(tries().map((b) => b.querySelector('.justify-between')!.textContent)).toEqual(['Visitor 1Reached the goal in 6 min 12 s', 'Visitor 2Stopped at step 1'])
+    expect(tries().map((b) => b.querySelectorAll('[data-testid="fresh-eyes-try"] > span').length)).toEqual([2, 2])
+    expect(tries().map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true'])
+    act(() => tries()[0]!.click())
     expect(steps().querySelectorAll('li')).toHaveLength(2)
     expect(steps().querySelectorAll('a[target="_blank"] img')).toHaveLength(2)
     expect(timeline().textContent).toContain('Reached the goal in 1 step, 6 min 12 s to first value.')

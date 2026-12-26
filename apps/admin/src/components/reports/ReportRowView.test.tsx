@@ -75,14 +75,15 @@ async function menu(): Promise<HTMLElement[]> {
 }
 
 describe('what stands in a row', () => {
-  it('is the checkbox, the severity once, the title, how it broke, the age and one menu', async () => {
+  it('is the checkbox, the severity once, the title, how it broke, its way, the age and one menu', async () => {
     await render({ row: { ...ROW, eb_primary: 'wait', experience: { source: 'stage2' } } })
-    expect(cells()).toHaveLength(6)
+    expect(cells()).toHaveLength(7)
     expect(container.querySelectorAll('[data-testid="severity-pill"]')).toHaveLength(1)
     expect(cells()[1]!.textContent).toBe('◆High')
     // Nothing in front of the title: every title starts at the same place.
     expect(cells()[2]!.textContent).toBe('Pay button dead')
     expect(cells()[3]!.textContent).toBe('Kept waiting')
+    expect(cells()[4]!.querySelector('svg')).not.toBeNull()
     // No "Fix →" or "Triage →" per row.
     expect([...container.querySelectorAll('button')].map((b) => b.getAttribute('aria-haspopup'))).toEqual(['menu'])
   })
@@ -91,7 +92,7 @@ describe('what stands in a row', () => {
     await render({ row: { ...ROW, known_by: 'inferred', evidence_level: 'suspected' } })
     const sev = container.querySelector('[data-testid="severity-unchecked"]')!
     // The question mark is its own sign, beside the shape: no need to hover (live look, 2026-12-23).
-    expect(sev.textContent).toBe('◆High?, not checked yet')
+    expect(sev.textContent).toBe('◆High?. Not sure yet: Mushi Mushi read this in the code, and nobody has checked it.')
     expect(sev.innerHTML).not.toMatch(/text-(warn|danger)/)
   })
 
@@ -117,7 +118,7 @@ describe('what stands in a row', () => {
 
   it('says the status only where the tab does not', async () => {
     await render({ showStatus: true, row: { ...ROW, status: 'fixed' } })
-    expect(cells()).toHaveLength(7)
+    expect(cells()).toHaveLength(8)
     expect(cells()[4]!.textContent).toBe('Live')
   })
 })

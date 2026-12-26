@@ -55,6 +55,7 @@ describe('matchesQaCoverageFilter', () => {
     expect(matchesQaCoverageFilter(off, 'disabled')).toBe(true)
     expect(matchesQaCoverageFilter(failing, 'disabled')).toBe(false)
     expect(matchesQaCoverageFilter(off, 'all')).toBe(true)
+    expect(matchesQaCoverageFilter(off, 'no_data')).toBe(false)
   })
 })
 

@@ -178,6 +178,19 @@ describe('Screens overview order', () => {
     expect(row.className).toContain('pointer-coarse:min-h-11')
   })
 
+  it('shows the pictures of a closed group small, each one a way to its screen, and not twice when it opens', () => {
+    const onFocus = vi.fn()
+    const shots = screens.map((s) => ({ ...s, url: s.key === '/low' ? null : `https://x${s.key}.png` }))
+    act(() => root.render(createElement(ScreensMap, { screens: shots, focusKey: null, onFocus })))
+    const small = () => [...host.querySelectorAll('[data-testid="screens-group-pictures"]')]
+    // Needs work, OK and Good. A group with no score keeps its small tiles and gets no pictures.
+    expect(small().map((ul) => [...ul.querySelectorAll('img')].map((i) => i.alt))).toEqual([['Zeta'], ['Mid'], ['Alpha']])
+    act(() => small()[0]!.querySelector('button')!.click())
+    expect(onFocus).toHaveBeenCalledWith('/zeta')
+    act(() => (host.querySelector('[data-testid="screens-group-section-needsWork"] summary') as HTMLElement).click())
+    expect(small()).toHaveLength(2)
+  })
+
   it('sorts with the console select, not a raw one', () => {
     act(() => root.render(createElement(ScreensMap, { screens, focusKey: null, onFocus: () => {} })))
     const sort = host.querySelector('select[aria-label="Sort screens"]')

@@ -20,7 +20,8 @@ import {
   runNowBlocker,
   runWord,
   stepNotes,
-  ttfvTrend,
+  timeChange,
+  tryEnd,
   type FreshEyesStep,
 } from './freshEyes'
 
@@ -115,8 +116,22 @@ describe('freshEyes helpers', () => {
     expect(isStartUrl('https://glot.it')).toBe(true)
     expect(isStartUrl('javascript:alert(1)')).toBe(false)
     expect(isStartUrl('https://u:p@glot.it')).toBe(false)
-    expect(ttfvTrend([{ metric_name: 'fresh_eyes.steps', dimension: 'a', value: 3, ts: '' }, { metric_name: 'fresh_eyes.ttfv_seconds', dimension: 'a', value: 9, ts: '' }])).toEqual([9])
     expect(stepNotes({ ...step(1), outcome: 'refused', note: 'refused: "Upgrade" reads as destructive' })).toEqual(['refused: "Upgrade" reads as destructive'])
+  })
+
+  it('say how a try ended, and never count a look around that stops at sign-up as a failure', () => {
+    const s = { index: 1, outcome: 'reached', stall: null, ttfv_seconds: 86, app_seconds: 0, read_seconds: 0, model_seconds: 0, backtracks: 0, steps: [] } as const
+    const stuck = { ...s, outcome: 'stalled', ttfv_seconds: null, stall: { step: 4, screen: '/sign-up', reason: 'signup_wall', detail: '' } } as const
+    expect(tryEnd({ ...s, steps: [] }, false)).toEqual({ status: 'passed', words: 'Reached the goal in 1 min 26 s' })
+    expect(tryEnd({ ...s, steps: [], ttfv_seconds: null }, false).words).toBe('Reached the goal, time not measured')
+    expect(tryEnd({ ...stuck, steps: [] }, false)).toEqual({ status: 'failed', words: 'Stopped at step 4' })
+    expect(tryEnd({ ...stuck, steps: [] }, true)).toEqual({ status: 'idle', words: 'Ended at sign-up' })
+  })
+
+  it('compare the time with the test before it, leaving out look-arounds and tests that did not get there', () => {
+    expect(timeChange([{ ttfv_seconds: 86, dry_run: false }, { ttfv_seconds: 9, dry_run: true }, { ttfv_seconds: null, dry_run: false }, { ttfv_seconds: 74, dry_run: false }])).toBe('12 s slower than the time before')
+    expect(timeChange([{ ttfv_seconds: 60, dry_run: false }, { ttfv_seconds: 74, dry_run: false }])).toBe('14 s faster than the time before')
+    expect(timeChange([{ ttfv_seconds: 60, dry_run: false }])).toBeNull()
   })
 
   it('give the one command that starts a computer, per state', () => {

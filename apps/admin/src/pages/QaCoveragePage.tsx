@@ -29,7 +29,7 @@ import { StatusPill } from '../components/signal/StatusMark'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { PaneBody } from '../components/split/PaneBody'
 import { PaneItem } from '../components/split/PaneItem'
-import { Btn, CodeValue, EmptyState, ErrorAlert, SegmentedControl } from '../components/ui'
+import { Btn, CodeValue, ErrorAlert, PageEmpty, SegmentedControl } from '../components/ui'
 import { apiErrorText } from '../lib/apiErrorText'
 import { apiFetch } from '../lib/supabase'
 import { automationField } from '../lib/automatedBrowser'
@@ -40,7 +40,7 @@ import { QA_COVERAGE_FILTERS, matchesQaCoverageFilter, resolveQaCoverageFilter, 
 import { byUrgency, cliRunCommand, cloudCanRunScript, qaPageStatus, storyRunStatus } from '../lib/qaSkipReason'
 import { sayOutcome } from '../lib/sayOutcome'
 import { useToast } from '../lib/toast'
-import { READ_ONLY_LINE } from '../components/ReadOnlyLine'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { useEntitlements } from '../lib/useEntitlements'
 import { useFocusRefresh } from '../lib/useFocusRefresh'
 import { usePageData } from '../lib/usePageData'
@@ -258,11 +258,18 @@ function ScheduledTests({ projectId }: { projectId: string }) {
     reload()
   }, [projectId, proof.ask, settled, show, reload, reloadPending, toastSuccess, toastError])
 
-  const newTest = (
-    <Btn kind="save" glyph="plus" size="sm" variant="primary" className="whitespace-nowrap" disabled={!canEditProject} title={canEditProject ? undefined : READ_ONLY_LINE} onClick={() => setShowCreate(true)}>
+  // One filled button (2026-12-25): the test in hand has it when it asks for something, then the line above
+  // the list, and only then New test.
+  const act = lead.action
+  const inPane = wide === true || picked !== null ? inHand.row : null
+  const paneLeads = canEditProject && inPane != null && (inPane.review != null || !inPane.test.enabled || matchesQaCoverageFilter(inPane.test, 'failing'))
+  const openWorst = act.kind === 'open_failing' && inPane?.id !== act.storyId ? act : null
+  const headLeads = !paneLeads && (openWorst != null || act.kind === 'run_in_cloud')
+  const newTest = canEditProject ? (
+    <Btn kind="save" glyph="plus" size="sm" variant={paneLeads || headLeads ? 'ghost' : 'primary'} className="whitespace-nowrap" onClick={() => setShowCreate(true)}>
       New test
     </Btn>
-  )
+  ) : undefined
   const count = (id: QaCoverageFilter) => (id === 'all' ? tests.length + reviews.length : id === 'review' ? reviews.length : tests.filter((c) => matchesQaCoverageFilter(c, id)).length)
   const tabs = data && !none ? (
     <SegmentedControl<QaCoverageFilter>
@@ -280,16 +287,16 @@ function ScheduledTests({ projectId }: { projectId: string }) {
     error ? <ErrorAlert message={error} onRetry={reloadAll} /> : <PanelSkeleton rows={4} label="Loading scheduled tests" inCard={false} />
   ) : none ? (
     <div className="flex flex-col gap-4">
-      <EmptyState
+      <ReadOnlyLine />
+      <PageEmpty
         title="No scheduled tests yet"
-        description="A scheduled test walks through one flow of your app on a timer and tells you when it breaks. The first one needs a page address and one sentence."
+        sentence="A test walks through one flow of your app on a timer and says when it breaks."
         action={newTest}
       />
       <QaProviderGuideCard />
     </div>
   ) : null
 
-  const act = lead.action
   const head = (
     <div className="layout-nested flex shrink-0 flex-col bg-surface-raised">
       {tests.length > 0 && (
@@ -299,7 +306,7 @@ function ScheduledTests({ projectId }: { projectId: string }) {
             <Btn
               kind="run"
               size="sm"
-              variant="primary"
+              variant={headLeads ? 'primary' : 'ghost'}
               loading={act.storyIds.some((id) => switchingIds.has(id))}
               onClick={() => void handleRunInCloud(act.storyIds)}
               title="Switch these tests to the Firecrawl cloud runner, so their schedule runs them"
@@ -307,11 +314,16 @@ function ScheduledTests({ projectId }: { projectId: string }) {
             >
               {act.storyIds.length === 1 ? 'Run it in the cloud' : `Run all ${act.storyIds.length} in the cloud`}
             </Btn>
+          ) : openWorst ? (
+            <Btn kind="open" size="sm" variant={headLeads ? 'primary' : 'ghost'} onClick={() => (rows.some((r) => r.id === openWorst.storyId) ? inHand.pick(openWorst.storyId) : setParams((now) => withParam(withParam(withParam(now, 'tab', null), 'run', null), 'story', openWorst.storyId), { preventScrollReset: true }))} title={openWorst.name} data-testid="qa-open-worst">
+              Open the failed test
+            </Btn>
           ) : act.kind === 'copy_cli' ? (
             <CodeValue inline value={cliRunCommand(act.storyId)} />
           ) : null}
         </div>
       )}
+      {canEditProject ? null : <div className="border-b border-rule-subtle px-4 py-2"><ReadOnlyLine /></div>}
       {error && <div className="border-b border-rule-subtle px-4 py-3"><ErrorAlert message={error} onRetry={reloadAll} /></div>}
       {inHand.missing && <p className="border-b border-rule-subtle px-4 py-3 text-sm text-fg-secondary" data-testid="qa-test-missing">The test in this link is not on this list. It may be deleted, or under another tab.</p>}
     </div>

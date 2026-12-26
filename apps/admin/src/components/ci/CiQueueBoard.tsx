@@ -38,7 +38,8 @@ import { Btn, RelativeTime, SegmentedControl } from '../ui'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { CI_OUTCOME_STYLE } from './ciOutcome'
 import { StatusPill } from '../signal/StatusMark'
-import { CiWhyButton } from './CiJobDebug'
+import { CiWhyButton, useCiMayChange } from './CiJobDebug'
+import { ConnectGithubAgain } from '../ConnectGithubAgain'
 
 interface Props {
   jobs: CiJob[]
@@ -137,9 +138,10 @@ function repoName(repo: string): string {
   return repo.split('/').pop() ?? repo
 }
 
-function RerunButton({ fixId }: { fixId: string }) {
+function RerunButton({ fixId, projectId }: { fixId: string; projectId: string }) {
   const [state, setState] = useState<'idle' | 'busy' | 'done' | 'error'>('idle')
   const [message, setMessage] = useState<string | null>(null)
+  const [code, setCode] = useState<string | null>(null)
   const rerun = async () => {
     setState('busy')
     const res = await apiFetchMutate<CiRerunResult>(`/v1/admin/fixes/${fixId}/ci/rerun`, { method: 'POST', body: '{}' })
@@ -149,6 +151,7 @@ function RerunButton({ fixId }: { fixId: string }) {
     } else {
       setState('error')
       setMessage(rerunErrorText(res.error?.code, res.error?.message))
+      setCode(res.error?.code ?? null)
     }
   }
   if (state === 'done') return <span className="text-xs font-medium text-ok">{message}</span>
@@ -164,12 +167,12 @@ function RerunButton({ fixId }: { fixId: string }) {
         <IconRerun size={11} />
         {state === 'busy' ? 'Re-running…' : 'Re-run tests'}
       </button>
-      {state === 'error' && message && <span className="w-full text-xs text-danger">{message}</span>}
+      {state === 'error' && message && <span className="w-full text-xs text-danger">{message}<ConnectGithubAgain code={code} projectId={projectId} /></span>}
     </>
   )
 }
 
-function JobCard({ job, column, now, fixLinks, focused, grouped = false }: { job: CiJob; column: Column; now: number; fixLinks?: CiFixLinks; focused: boolean; grouped?: boolean }) {
+function JobCard({ job, column, now, fixLinks, focused, grouped = false, row = false }: { job: CiJob; column: Column; now: number; fixLinks?: CiFixLinks; focused: boolean; grouped?: boolean; /** One line of a full-width list, instead of a card in a column. */ row?: boolean }) {
   const transition = useMotionTransition()
   const ref = useRef<HTMLLIElement>(null)
   useEffect(() => {
@@ -183,6 +186,7 @@ function JobCard({ job, column, now, fixLinks, focused, grouped = false }: { job
   const runner = runnerDisplayName(job)
   // A finished job that did not pass, or a live one (Inspect / Cancel), opens the debug drawer.
   const debuggable = column !== 'finished' || outcome === 'code_failure' || outcome === 'infra'
+  const mayChange = useCiMayChange()(job.projectId)
   const RunnerIcon = job.runnerKind === 'github_hosted' ? IconCloud : IconServer
   const link = useCiLink(ciJobKeys(job), ciJobKey(job.repo, job.jobName))
 
@@ -199,11 +203,11 @@ function JobCard({ job, column, now, fixLinks, focused, grouped = false }: { job
       onMouseLeave={link.onMouseLeave}
       // One chrome: a neutral border. The outcome is the icon chip and its name, not a second
       // coloured stripe on top of the border (owner, 2026-11-14: "double chrome").
-      className={`${link.className} flex flex-col gap-1 rounded-md border bg-surface-raised px-2.5 py-2 text-xs ${
-        focused ? 'border-brand ring-2 ring-brand/40' : 'border-edge-subtle'
+      className={`${link.className} flex text-xs ${row ? 'flex-wrap items-center gap-x-4 gap-y-0.5 py-1.5' : 'flex-col gap-1 rounded-md border bg-surface-raised px-2.5 py-2'} ${
+        focused ? 'border-brand ring-2 ring-brand/40' : row ? '' : 'border-edge-subtle'
       }`}
     >
-      <div className="flex min-w-0 items-start gap-1.5">
+      <div className={`flex min-w-0 items-start gap-1.5 ${row ? 'w-48' : ''}`}>
         <span className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm ${s.chip}`} title={s.meaning}>
           <s.Icon size={11} />
         </span>
@@ -246,9 +250,9 @@ function JobCard({ job, column, now, fixLinks, focused, grouped = false }: { job
       </p>
       {hint && <p className={CARD_META}>{hint}</p>}
       {(job.htmlUrl || fix || debuggable) && (
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+        <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs ${row ? 'ml-auto flex-row-reverse' : 'mt-0.5'}`}>
           {debuggable && <CiWhyButton jobId={job.id} />}
-          {column === 'finished' && outcome === 'infra' && fix?.fixId && <RerunButton fixId={fix.fixId} />}
+          {column === 'finished' && outcome === 'infra' && mayChange && fix?.fixId && <RerunButton fixId={fix.fixId} projectId={job.projectId} />}
           {fix && (
             <Link to={`/reports/${fix.reportId}`} className={`inline-flex items-center gap-1 ${LINK_ACCENT}`}>
               Open the fix in Mushi Mushi
@@ -292,7 +296,7 @@ export function CiQueueBoard({ jobs, fixLinks, focusJobId, showLive = true }: Pr
         // Above the columns, not inside Finished: a third of the board is too narrow for the four
         // outcomes, which wrapped to two rows as chips at 1280 (owner, 2026-11-14).
         // The window is named once, in the column header; "All N" is the count (round 3: "2 hours" ×3, "42" ×2).
-        <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 sm:justify-end">
+        <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
           <SegmentedControl<FinishedFilter>
             value={filter}
             options={FILTERS.map((f) => ({ id: f.id, label: f.label, count: finishedCounts[f.id] }))}
@@ -346,16 +350,16 @@ export function CiQueueBoard({ jobs, fixLinks, focusJobId, showLive = true }: Pr
               {list.length === 0 ? (
                 passed.length > 0 || skipped.length > 0 ? null : <p className="px-0.5 text-xs text-fg-muted">{all.length === 0 ? meta.empty : 'No finished jobs with this outcome.'}</p>
               ) : (
-                <ul className={`relative ${single ? 'grid gap-1.5 md:grid-cols-2 xl:grid-cols-3' : 'flex flex-col gap-1.5'}`} data-testid={`ci-queue-list-${col}`}>
+                <ul className={`relative ${single ? 'divide-y divide-rule-subtle border-y border-rule-subtle' : 'flex flex-col gap-1.5'}`} data-testid={`ci-queue-list-${col}`}>
                   {/* `relative` makes this list the containing block of the cards' sr-only (absolute) labels.
                       Without it they anchored to <main>: 60 waiting jobs once added about 12,000 px of
                       empty page scroll under the queue (2026-11-06). */}
                   {groupJobsByPr(shown).map((g) =>
                     g.jobs.length === 1 ? (
-                      <JobCard key={g.jobs[0].id} job={g.jobs[0]} column={col} now={now} fixLinks={fixLinks} focused={g.jobs[0].id === focusJobId} />
+                      <JobCard key={g.jobs[0].id} job={g.jobs[0]} column={col} now={now} fixLinks={fixLinks} focused={g.jobs[0].id === focusJobId} row={single} />
                     ) : (
                       // One header for the PR's jobs; the cards under it name only the job and how it ended.
-                      <li key={g.key} className={`flex flex-col gap-1.5 ${single ? 'md:col-span-2 xl:col-span-3' : ''}`} data-testid="ci-queue-pr-group">
+                      <li key={g.key} className={`flex flex-col gap-1.5 ${single ? 'pt-1.5' : ''}`} data-testid="ci-queue-pr-group">
                         <p className={`flex min-w-0 flex-wrap items-center gap-x-1.5 px-0.5 ${CARD_META}`} title={g.repo}>
                           <IconGit size={11} className="shrink-0" />
                           <span className="font-semibold text-fg-secondary">{repoName(g.repo)}</span>
@@ -363,9 +367,9 @@ export function CiQueueBoard({ jobs, fixLinks, focusJobId, showLive = true }: Pr
                           {g.prNumber != null && <span className="tabular-nums">· PR #{g.prNumber}</span>}
                           <span className="tabular-nums">· {g.jobs.length} jobs</span>
                         </p>
-                        <ul className={single ? 'grid gap-1.5 md:grid-cols-2 xl:grid-cols-3' : 'flex flex-col gap-1.5'}>
+                        <ul className={single ? 'divide-y divide-rule-subtle' : 'flex flex-col gap-1.5'}>
                           {g.jobs.map((job) => (
-                            <JobCard key={job.id} job={job} column={col} now={now} fixLinks={fixLinks} focused={job.id === focusJobId} grouped />
+                            <JobCard key={job.id} job={job} column={col} now={now} fixLinks={fixLinks} focused={job.id === focusJobId} grouped row={single} />
                           ))}
                         </ul>
                       </li>

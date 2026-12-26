@@ -88,7 +88,7 @@ export function openChipNote(facets: Pick<ReportListFacets, 'openCount' | 'bySta
   const parts = (
     [
       ['New', (by.new ?? 0) + (by.queued ?? 0)],
-      ['Classified', by.classified ?? 0],
+      ['Sorted', by.classified ?? 0],
       ['Reopened', by.reopened ?? 0],
     ] as const
   ).filter(([, v]) => v > 0)
@@ -171,7 +171,7 @@ export const STATUS_CHIPS: ReadonlyArray<{
   // (violet = selection) misstated plain buckets (R2 sweep 2026-11-18).
   { value: 'open', label: 'Open', tone: 'default' },
   { value: 'new', label: 'New', tone: 'default' },
-  { value: 'classified', label: 'Classified', tone: 'default' },
+  { value: 'classified', label: 'Sorted', tone: 'default' },
   { value: 'fixing', label: 'Fixing', tone: 'info' },
   // ADR 0139: "Live N / Confirmed M", never "Fixed": only a verified bug is proved to work.
   { value: 'fixed', label: DONE_STATUS_WORDS.fixed, tone: 'ok', hint: DONE_STATUS_HINT.fixed },
@@ -236,7 +236,7 @@ const STATUS_FILTER_LABELS: Record<string, string> = {
   unresolved: 'Still open',
   new: 'New',
   queued: 'Queued',
-  classified: 'Classified',
+  classified: 'Sorted',
   fixing: 'Fixing',
   fixed: DONE_STATUS_WORDS.fixed,
   verified: DONE_STATUS_WORDS.verified,

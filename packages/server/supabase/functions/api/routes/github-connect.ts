@@ -41,7 +41,7 @@ import {
   type InstallationRepo,
 } from '../../_shared/github-connect.ts'
 import { dbError, jsonError, parseUuidParam, userCanAccessProject } from '../shared.ts'
-import { requireOrgRole } from '../../_shared/org-role.ts'
+import { isOrgAdminRole, requireOrgRole } from '../../_shared/org-role.ts'
 
 const log = rootLog.child('github-connect')
 
@@ -213,10 +213,14 @@ export function registerGithubConnectRoutes(app: Hono<{ Variables: Variables }>,
     const code = c.req.query('code')
     if (!code) return back({ error: 'authorize_failed' })
 
-    // The person may have left the team between starting and finishing.
+    // The person's role may have changed between starting and finishing: the start's rule again.
     const db = getServiceClient()
-    const access = await userCanAccessProject(db, state.u, state.p)
-    if (!access.allowed || access.role === 'viewer') return back({ error: 'not_allowed' })
+    try {
+      if (!isOrgAdminRole((await userCanAccessProject(db, state.u, state.p)).role)) return back({ error: 'not_allowed' })
+    } catch (err) {
+      log.error('GitHub connect: could not read the role', { projectId: state.p, err: String(err) })
+      return back({ error: 'role_not_read' })
+    }
 
     const exchanged = await exchangeCode(config, code, deps.fetchImpl)
     if (!exchanged.ok) return back({ error: exchanged.reason })
@@ -335,6 +339,17 @@ export function registerGithubConnectRoutes(app: Hono<{ Variables: Variables }>,
     }
 
     const repoUrl = `https://github.com/${chosen.fullName}`
+    // The same repository under its former name (ADR 0165): move the name first, so the app keeps its row.
+    const { error: moveErr } = await db.rpc('move_renamed_repository', {
+      p_github_repo_id: chosen.id,
+      p_installation_id: chosen.installationId,
+      p_old: null,
+      p_new: chosen.fullName,
+      p_project_id: projectId,
+      p_actor_id: c.get('userId') as string,
+    })
+    // PGRST202: the function is not applied yet.
+    if (moveErr && moveErr.code !== 'PGRST202') return dbError(c, moveErr)
     const nowIso = new Date().toISOString()
     // One primary repository per app: the new one replaces the old as primary.
     const { error: demoteErr } = await db
@@ -356,6 +371,8 @@ export function registerGithubConnectRoutes(app: Hono<{ Variables: Variables }>,
       role: 'monorepo',
       default_branch: chosen.defaultBranch,
       github_app_installation_id: chosen.installationId,
+      github_repo_id: chosen.id,
+      reconnect_needed_at: null,
       is_primary: true,
       indexing_enabled: true,
       // A new binding answers the old "no token" error: the sweep kicked

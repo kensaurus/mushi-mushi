@@ -53,7 +53,6 @@ import { PageLoadError } from '../components/PageLoadError'
 import { BarSparkline, LineSparkline } from '../components/charts'
 import { FunnelBars, type FunnelBarStep } from '../components/charts/FunnelBars'
 import { FunnelBuilder } from '../components/FunnelBuilder'
-import { IconGauge } from '../components/icons'
 import {
   SIGNUP_ACTIVATED_PRESET,
   buildFunnelQuery,
@@ -173,7 +172,6 @@ export function AnalyticsPage() {
             'Product events from Mushi.track() — who does what, in which order, and who comes back.'
           }
           projectScope={projectName ?? undefined}
-          icon={<IconGauge />}
           helpTitle={copy?.help?.title ?? 'About Users & funnels'}
           helpWhatIsIt={
             copy?.help?.whatIsIt ??

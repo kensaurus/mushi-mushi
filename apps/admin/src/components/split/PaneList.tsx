@@ -13,7 +13,8 @@ import { agoWords, shortAge } from '../reports/types'
 
 export function PaneGroup({ title, count, after, open = true, onToggle, children, 'data-testid': testId }: {
   title: string
-  count: number
+  /** "20+" where the rest was not counted. */
+  count: number | string
   after?: ReactNode
   /** With `onToggle`, the heading folds its rows away. */
   open?: boolean
@@ -43,7 +44,7 @@ export function PaneGroup({ title, count, after, open = true, onToggle, children
   )
 }
 
-export function PaneRow({ id, current, lead, mark, title, fullTitle, note, to, at, end, onPick, 'data-testid': testId, dataState }: {
+export function PaneRow({ id, current, lead, mark, title, fullTitle, note, way, to, at, end, onPick, 'data-testid': testId, dataState }: {
   id: string
   current: boolean
   /** Before the state: a box to tick. Every row of the list passes it, empty or not, so titles line up. */
@@ -54,6 +55,8 @@ export function PaneRow({ id, current, lead, mark, title, fullTitle, note, to, a
   fullTitle?: string
   /** A few words that stay beside a cut title: a second state, a count. */
   note?: ReactNode
+  /** How far it is on its way, drawn small before the age (signal/BugWay BugWayMark). Every row of the list passes it. */
+  way?: ReactNode
   /** Where the row itself lives: this list with the row in the pane. */
   to: To
   /** Its age, at the right edge; `end` puts something else there. */
@@ -72,7 +75,7 @@ export function PaneRow({ id, current, lead, mark, title, fullTitle, note, to, a
         onPick()
       }}
       // mushi-mushi-allowlist: the state column fits "Resolved in Sentry", so every title starts at the same x
-      className={`grid min-h-10 cursor-pointer items-center gap-x-3 border-b border-l-2 border-b-rule-subtle pr-4 pl-3.5 ${lead === undefined ? 'grid-cols-[9.5rem_minmax(0,1fr)_auto]' : 'grid-cols-[1rem_9.5rem_minmax(0,1fr)_auto]'} ${current ? 'border-l-accent bg-accent-muted' : 'border-l-transparent forced-colors:border-l-[Canvas] hover:bg-surface-overlay/60'}`}
+      className={`grid min-h-10 cursor-pointer items-center gap-x-3 border-b border-l-2 border-b-rule-subtle pr-4 pl-3.5 ${way !== undefined ? 'grid-cols-[9.5rem_minmax(0,1fr)_3rem_4rem]' : lead === undefined ? 'grid-cols-[9.5rem_minmax(0,1fr)_auto]' : 'grid-cols-[1rem_9.5rem_minmax(0,1fr)_auto]'} ${current ? 'border-l-accent bg-accent-muted' : 'border-l-transparent forced-colors:border-l-[Canvas] hover:bg-surface-overlay/60'}`}
       data-pane-row={id}
       data-testid={testId}
       data-state={dataState}
@@ -95,8 +98,9 @@ export function PaneRow({ id, current, lead, mark, title, fullTitle, note, to, a
         </Link>
         {note ? <span className="shrink-0 text-sm text-fg-secondary">{note}</span> : null}
       </span>
+      {way === undefined ? null : <span className="flex items-center">{way}</span>}
       {end !== undefined ? <span className="text-sm whitespace-nowrap tabular-nums text-fg-muted">{end}</span> : at ? (
-        <time dateTime={at} title={consoleDate(at, { time: true })} aria-label={agoWords(at)} className="text-sm whitespace-nowrap tabular-nums text-fg-muted">
+        <time dateTime={at} title={consoleDate(at, { time: true })} aria-label={agoWords(at)} className={`text-sm whitespace-nowrap tabular-nums text-fg-muted ${way === undefined ? '' : 'text-right'}`}>
           {shortAge(at)}
         </time>
       ) : <span />}

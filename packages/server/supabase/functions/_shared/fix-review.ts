@@ -30,8 +30,10 @@ import { RULE_CI, RULE_REMOVES, RULE_RISK, RULE_SCOPE, RULE_TRUNCATED, VERDICT_L
 import { z } from 'npm:zod@3'
 import { AI_MARKDOWN_MARKER, AI_PART, aiNotice } from './ai-text-mark.ts'
 import { describeCiInfra, readFixCiInfra } from './ci-infra.ts'
+import { isLockFile } from './lock-files.ts'
 import { capUntrusted, neutralizeFenceTags, redactSecrets } from './untrusted-fence.ts'
 import { EB_CODES, EB_LABEL, isEbCode, TRACE_LAYERS, type EbCode, type TraceLayer } from './experience-breakdown.ts'
+export { isLockFile }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Verdict schema
@@ -459,25 +461,6 @@ export interface ReviewDiff {
   fileListIncomplete: boolean
 }
 
-/** Lock files, by exact file name, wherever they sit. */
-const LOCK_FILE_NAMES = new Set([
-  'pnpm-lock.yaml',
-  'package-lock.json',
-  'npm-shrinkwrap.json',
-  'yarn.lock',
-  'bun.lock',
-  'bun.lockb',
-  'deno.lock',
-  'Cargo.lock',
-  'Gemfile.lock',
-  'poetry.lock',
-  'uv.lock',
-  'Pipfile.lock',
-  'composer.lock',
-  'go.sum',
-  'Podfile.lock',
-])
-
 /**
  * Build output at the repository ROOT only. A `build/` or `vendor/` folder
  * deeper in the tree (`src/build/auth.ts`, `lib/vendor/session.ts`) is
@@ -486,11 +469,6 @@ const LOCK_FILE_NAMES = new Set([
  * (Go, PHP), so an unshown source-like file there holds the review too.
  */
 const ROOT_BUILD_DIR_RE = /^(dist|build|\.next|node_modules|vendor|coverage)\//
-
-/** A lock file, by exact name: the only change the review may skip entirely. */
-export function isLockFile(path: string): boolean {
-  return LOCK_FILE_NAMES.has(path.split('/').pop() ?? path)
-}
 
 /** Listed by name, never read line by line: lock files and root build output. */
 export function isGeneratedFile(path: string): boolean {

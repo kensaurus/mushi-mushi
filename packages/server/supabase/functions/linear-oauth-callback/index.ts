@@ -8,11 +8,12 @@
  *
  * Flow:
  *   1. Validate the `state` nonce (anti-CSRF, stored in linear_oauth_states).
- *   2. Exchange `code` for access + refresh tokens at Linear's token endpoint.
- *   3. Fetch the workspace name for display.
- *   4. Vault both tokens and upsert project_settings columns.
- *   5. Register an inbound webhook on Linear so issue updates flow back to Mushi.
- *   6. Redirect to the admin console Integrations page with ?connected=linear.
+ *   2. Read the person's role again (`user_id` of the state): owners and admins only, as the start.
+ *   3. Exchange `code` for access + refresh tokens at Linear's token endpoint.
+ *   4. Fetch the workspace name for display.
+ *   5. Vault both tokens and upsert project_settings columns.
+ *   6. Register an inbound webhook on Linear so issue updates flow back to Mushi.
+ *   7. Redirect to the admin console Integrations page with ?connected=linear.
  *
  * Required env vars (Supabase project secrets):
  *   LINEAR_OAUTH_CLIENT_ID       — Linear OAuth app client ID
@@ -24,6 +25,7 @@
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from '../_shared/logger.ts'
+import { isOrgAdminRole } from '../_shared/org-role.ts'
 
 const log = rootLog.child('linear-oauth-callback')
 
@@ -77,7 +79,7 @@ Deno.serve(async (req: Request) => {
     .from('linear_oauth_states')
     .delete()
     .eq('nonce', state)
-    .select('id, project_id, created_at')
+    .select('id, project_id, user_id, created_at')
     .maybeSingle()
 
   if (stateErr || !stateRow) {
@@ -92,6 +94,14 @@ Deno.serve(async (req: Request) => {
   }
 
   const projectId = stateRow.project_id as string
+
+  // The person's role may have changed since they pressed Connect.
+  const { data: role, error: roleErr } = await db.rpc('project_access_role', { p_user_id: stateRow.user_id as string, p_project_id: projectId })
+  if (roleErr) {
+    log.error('Linear OAuth: could not read the role', { projectId, err: roleErr.message })
+    return errorRedirect('role_not_read')
+  }
+  if (!isOrgAdminRole(role as string | null)) return errorRedirect('not_allowed')
 
   // ── Exchange code for tokens ───────────────────────────────────────────────
 

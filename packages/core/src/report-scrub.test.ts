@@ -3,6 +3,8 @@
  * sign-in code in any text field are gone; who the report is about stays as the host sent it.
  */
 import { describe, expect, it } from 'vitest';
+import { collectDiagnostics } from './diagnostics';
+import { scrubPii } from './pii-scrubber';
 import { scrubDiscovery, scrubReport } from './report-scrub';
 import type { MushiReport } from './types';
 
@@ -57,6 +59,18 @@ describe('scrubReport', () => {
     expect(scrubReport(plain)).toEqual(plain);
     const once = scrubReport(report());
     expect(scrubReport(once)).toEqual(once);
+  });
+
+  it('keeps a value that is one ID, and still takes a phone number out of text around one', async () => {
+    // The phone pattern matches inside the ID (`1709-7093-8471`).
+    const id = '01a64ca8-1709-7093-8471-a1546dcc0001';
+    const link = `https://eu.posthog.com/project/phc_AbC123/replay/${id}?t=95`;
+    expect(scrubPii(`See ${id}`)).not.toContain(id);
+    const host = await collectDiagnostics(() => ({ posthogReplay: link, sessions: [id] }));
+    const { metadata } = scrubReport({ ...report(), metadata: { ...host, callMe: '090-1234-5678', text: `${link} or 090-1234-5678`, other: `https://evil.example/project/phc_a/replay/${id}` } } as MushiReport);
+    expect(metadata).toMatchObject({ posthogReplay: link, sessions: [id], callMe: '[REDACTED_PHONE]' });
+    expect(metadata!.text).not.toContain('090-1234-5678');
+    expect(metadata!.other).toContain('[REDACTED_PHONE]');
   });
 
   it('does not change the report it was given', () => {

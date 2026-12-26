@@ -43,6 +43,7 @@ import {
 } from '../components/drift/DriftStatsTypes'
 import { Drawer } from '../components/Drawer'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
+import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { runStatusChipTone } from '../lib/chipTone'
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -127,7 +128,8 @@ export function DriftPage() {
   const projectName = setup.activeProject?.project_name ?? null
   const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = searchParams.get('tab')
-  const activeTab = resolveDriftTab(tabParam)
+  const wantedTab = resolveDriftTab(tabParam)
+  const activeTab = wantedTab === 'scanner' && !canEditProject ? 'overview' : wantedTab
 
   const [selectedFinding, setSelectedFinding] = useState<DriftFinding | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -197,7 +199,7 @@ export function DriftPage() {
 
   const tabOptions = useMemo(
     () =>
-      TABS.map((t) => ({
+      TABS.filter((t) => t.id !== 'scanner' || canEditProject).map((t) => ({
         id: t.id,
         label: copy?.tabLabels?.[t.id] ?? t.label,
         count:
@@ -207,7 +209,7 @@ export function DriftPage() {
               ? stats.criticalOpen
               : undefined,
       })),
-    [copy?.tabLabels, stats.openFindings, stats.criticalOpen],
+    [copy?.tabLabels, stats.openFindings, stats.criticalOpen, canEditProject],
   )
 
   usePublishPageContext({
@@ -261,17 +263,7 @@ export function DriftPage() {
   }, [reloadAll, setActiveTab])
 
   if (statsLoading && !statsData) {
-    return (
-      <div className="space-y-4 animate-pulse" aria-hidden role="status" aria-label="Loading drift">
-        <div className="h-8 w-48 rounded bg-surface-raised" />
-        <div className="h-16 rounded bg-surface-raised/60" />
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-20 rounded bg-surface-raised" />
-          ))}
-        </div>
-      </div>
-    )
+    return <PageState><PanelSkeleton label="Loading the drift checks" inCard={false} /></PageState>
   }
 
   if (statsError) {
@@ -291,7 +283,11 @@ export function DriftPage() {
           'Detect DB columns expected by the FE but removed from the schema',
           'Promote high-severity findings to candidate lessons',
         ]}
-        helpHowToUse={copy?.help?.howToUse ?? 'Run a scan from the Scanner tab, then triage findings. Dismiss false positives to train the sampler.'}
+        helpHowToUse={
+          canEditProject
+            ? copy?.help?.howToUse ?? 'Run a scan from the Run a scan tab, then review the changes.'
+            : 'Open the changes to see what is different since the scan before.'
+        }
       />
 
       <PagePosture
@@ -318,7 +314,7 @@ export function DriftPage() {
                 statsFetchedAt={statsFetchedAt}
                 statsValidating={statsValidating}
                 statLabels={copy?.statLabels}
-                onFirstScan={() => setActiveTab('scanner')}
+                onFirstScan={canEditProject ? () => setActiveTab('scanner') : undefined}
                 onReview={() => setActiveTab('findings')}
                 dailyRead={dailyRead}
               />
@@ -353,6 +349,7 @@ export function DriftPage() {
       {activeTab === 'overview' && stats.projectId ? (
         <DriftReadout
           stats={stats}
+          mayScan={canEditProject}
           fetchedAt={statsFetchedAt}
           validating={statsValidating}
         />
@@ -439,7 +436,9 @@ function FindingsTab({
       title={neverScanned ? 'No scan yet' : 'Nothing to review'}
       description={
         neverScanned
-          ? 'Run a scan to remember how your API, database and pages look today. The next one shows what changed.'
+          ? onRunScan
+            ? 'Run a scan to remember how your API, database and pages look today. The next one shows what changed.'
+            : 'The first scan remembers how the API, database and pages look. The next one shows what changed.'
           : 'Your API, database and pages look the same as in the scan before.'
       }
       action={neverScanned && onRunScan ? <Btn kind="run" size="sm" variant="primary" onClick={onRunScan}>Run scan</Btn> : undefined}
@@ -515,7 +514,7 @@ function SnapshotsTab({
     return (
       <EmptyState
         title="No scan yet"
-        description="Run the first one to have something to compare with."
+        description={onRunScan ? 'Run the first one to have something to compare with.' : 'Each scan is compared with the one before.'}
         action={onRunScan ? <Btn kind="run" size="sm" variant="primary" onClick={onRunScan}>Run scan</Btn> : undefined}
       />
     )
@@ -548,7 +547,6 @@ function SnapshotsTab({
 // ─── Scanner tab ─────────────────────────────────────────────────────────────
 
 function ScannerTab({ projectId, onDone }: { projectId: string; onDone: () => void }) {
-  const { canEditProject } = useEntitlements()
   const toast = useToast()
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<{ findings_inserted: number; findings_found: number; snapshot_id: string } | null>(null)
@@ -612,7 +610,7 @@ function ScannerTab({ projectId, onDone }: { projectId: string; onDone: () => vo
         />
       </label>
       {parsedMaxPaths == null && <p className="text-xs text-danger">Enter a whole number from 10 to 1000.</p>}
-      <Btn kind="run" variant="primary" onClick={run} loading={loading} disabled={!projectId || !canEditProject} className="w-full sm:w-auto">
+      <Btn kind="run" variant="primary" onClick={run} loading={loading} disabled={!projectId} className="w-full sm:w-auto">
         {loading ? 'Scanning…' : 'Run scan'}
       </Btn>
       {result && (

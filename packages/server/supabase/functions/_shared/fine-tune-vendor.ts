@@ -26,7 +26,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { textForModel } from './report-for-model.ts'
 import type { FineTuningJobRow, ExportSampleRow } from './fine-tune.ts'
-import { resolveLlmKey } from './byok.ts'
+import { projectOpenRouterPrivacy, resolveLlmKey } from './byok.ts'
 import { withLlmUsage } from './llm-usage.ts'
 import { LlmBudgetExceededError } from './llm-budget.ts'
 import { resolveVendor, type VendorName } from './fine-tune-base-model.ts'
@@ -110,7 +110,8 @@ export function getAdapter(vendor: VendorName): VendorAdapter {
 
 const OPENAI_BASE = 'https://api.openai.com/v1'
 
-async function resolveOpenAIKey(db: SupabaseClient, projectId: string): Promise<{ apiKey: string; source: 'byok' | 'env' }> {
+/** `sendsData`: the call carries the app's data, so the AI privacy setting decides about the platform key (ADR 0096). */
+async function resolveOpenAIKey(db: SupabaseClient, projectId: string, opts: { sendsData?: boolean } = {}): Promise<{ apiKey: string; source: 'byok' | 'env' }> {
   // Prefer per-project BYOK key; fall back to env for self-hosted / dev.
   // `resolveLlmKey` returns `{ key, source, hint, baseUrl? } | null` — we
   // care about the raw token, and the `source` for the cost row (audit log
@@ -122,6 +123,11 @@ async function resolveOpenAIKey(db: SupabaseClient, projectId: string): Promise<
     return null
   })
   if (resolved?.key) return { apiKey: resolved.key, source: resolved.source }
+  if (opts.sendsData && (await projectOpenRouterPrivacy(db, projectId)) === 'zero_retention') {
+    throw new Error(
+      "Fine-tuning needs the project's own OpenAI key: its AI privacy setting is zero data retention, which Mushi Mushi's own key can't promise.",
+    )
+  }
   // Deno-only: callers are Edge Functions. The legacy `process.env` branch
   // would never resolve at runtime (no Node global) and was a latent bug.
   const env = Deno.env.get('OPENAI_API_KEY') ?? ''
@@ -162,7 +168,7 @@ const openaiAdapter: VendorAdapter = {
   async submit(db, job) {
     if (!job.export_storage_path) throw new Error('job has no export_storage_path — run export step first')
 
-    const { apiKey } = await resolveOpenAIKey(db, job.project_id)
+    const { apiKey } = await resolveOpenAIKey(db, job.project_id, { sendsData: true })
 
     // Pull the JSONL back out of Supabase storage and stream it to OpenAI's
     // /files endpoint. Edge Functions have strict memory limits (~128 MB),
@@ -228,7 +234,7 @@ const openaiAdapter: VendorAdapter = {
     const modelId = job.fine_tuned_model_id
     if (!modelId) throw new Error('job.fine_tuned_model_id is empty — cannot predict without a trained model')
 
-    const { apiKey, source } = await resolveOpenAIKey(db, job.project_id)
+    const { apiKey, source } = await resolveOpenAIKey(db, job.project_id, { sendsData: true })
     const body = await withLlmUsage(db, predictUsage(job, modelId, source), async () => {
       const res = await openaiFetch(apiKey, '/chat/completions', {
         method: 'POST',
@@ -385,8 +391,17 @@ async function bedrockFetch(
   return res
 }
 
+/** Bedrock runs on the server's own AWS account, so the app's AI privacy setting decides (ADR 0096). */
+async function assertBedrockAllowed(db: SupabaseClient, projectId: string): Promise<void> {
+  if ((await projectOpenRouterPrivacy(db, projectId)) !== 'zero_retention') return
+  throw new Error(
+    "Fine-tuning on Bedrock uses the server's AWS account, which can't promise this project's AI privacy setting, zero data retention. Use an OpenAI model with the project's own key, or change the setting.",
+  )
+}
+
 const bedrockAdapter: VendorAdapter = {
   async submit(db, job) {
+    await assertBedrockAllowed(db, job.project_id)
     const roleArn = Deno.env.get('BEDROCK_ROLE_ARN')
     const outputS3 = Deno.env.get('BEDROCK_OUTPUT_S3_URI')
     if (!roleArn) throw new Error('[bedrock] BEDROCK_ROLE_ARN not set — Bedrock needs an IAM role to access your S3 data')
@@ -440,6 +455,7 @@ const bedrockAdapter: VendorAdapter = {
 
   async predict(db, job, input) {
     if (!job.fine_tuned_model_id) throw new Error('[bedrock] fine_tuned_model_id not set — poll until succeeded')
+    await assertBedrockAllowed(db, job.project_id)
     const modelId = encodeURIComponent(job.fine_tuned_model_id)
     // Named by its base model: the tuned model's address carries the AWS account number.
     const json = await withLlmUsage(db, predictUsage(job, job.base_model.replace(/^bedrock:/, ''), 'env'), async () => {

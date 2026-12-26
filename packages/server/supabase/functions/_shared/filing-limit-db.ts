@@ -9,6 +9,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { allowedPerDay, AUDIT_FILE_RATE_SCOPE, DETECTOR_WINDOW_DAYS, detectorRecords, FILING_WINDOW_DAYS, type DetectorRecord, type DetectorRow } from './filing-limit.ts'
+import { isBugFix } from './upkeep-link.ts'
 
 type Db = Pick<SupabaseClient, 'from' | 'rpc'>
 const PAGE = 1000
@@ -17,12 +18,12 @@ const PAGE = 1000
 async function closedInWindow(db: Db, projectId: string, now: Date): Promise<number | null> {
   const since = new Date(now.getTime() - FILING_WINDOW_DAYS * 86_400_000).toISOString()
   const [shipped, verified] = await Promise.all([
-    db.from('fix_attempts').select('report_id').eq('project_id', projectId).gte('shipped_at', since).is('regressed_at', null).limit(PAGE),
+    db.from('fix_attempts').select('report_id, agent').eq('project_id', projectId).gte('shipped_at', since).is('regressed_at', null).limit(PAGE),
     db.from('reports').select('id').eq('project_id', projectId).eq('status', 'verified').or(`closed_at.gte.${since},verified_at.gte.${since}`).limit(PAGE),
   ])
   if (shipped.error || verified.error) return null
   return new Set([
-    ...((shipped.data ?? []) as Array<{ report_id: string | null }>).map((r) => r.report_id),
+    ...((shipped.data ?? []) as Array<{ report_id: string | null; agent?: string | null }>).filter(isBugFix).map((r) => r.report_id),
     ...((verified.data ?? []) as Array<{ id: string }>).map((r) => r.id),
   ].filter(Boolean)).size
 }

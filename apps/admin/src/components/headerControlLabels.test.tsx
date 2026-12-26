@@ -71,7 +71,6 @@ vi.mock('./setup-guide/SetupGuide', () => ({ SetupGuide: () => null }))
 vi.mock('./CommandPalette', () => ({ CommandPalette: () => null }))
 vi.mock('./HotkeysModal', () => ({ HotkeysModal: () => null }))
 vi.mock('./ActivityDrawer', () => ({ ActivityDrawer: () => null }))
-vi.mock('./VersionBadge', () => ({ VersionBadge: () => null }))
 vi.mock('./AskMushiSidebar', () => ({ AskMushiSidebar: () => null }))
 vi.mock('./RouteProgress', () => ({ RouteProgress: () => null }))
 
@@ -165,10 +164,10 @@ describe('desktop header actions', () => {
       [...b.querySelectorAll('span')].some((s) => s.textContent?.trim() === 'Search'),
     )
     expect(search, 'search control').toBeTruthy()
-    // The name holds every word the button shows from xl, keycaps too (axe label-content-name-mismatch, r8).
+    // The name holds every word the button shows from 2xl, keycaps too (axe label-content-name-mismatch, r8).
     expect(search!.getAttribute('aria-label')).toBe('Search Ctrl K')
-    // Search keeps its word from xl, as before this change (it fit at 1280px).
-    expectXlActionWord(search!, 'Search', 'xl')
+    // Search has its word from 1536 px: below that the page's own views and actions need the room (ADR 0163).
+    expectXlActionWord(search!, 'Search', '2xl')
   })
 })
 
@@ -232,8 +231,8 @@ describe('SearchButton', () => {
     render(createElement(SearchButton))
     const button = container.querySelector('button')
     expect(button).not.toBeNull()
-    // Starts with the word on screen; the keycaps shown from xl are part of it too (axe, r8).
+    // Starts with the word on screen; the keycaps shown from 2xl are part of it too (axe, r8).
     expect(button!.getAttribute('aria-label')).toBe('Search Ctrl K')
-    expectXlActionWord(button!, 'Search', 'xl')
+    expectXlActionWord(button!, 'Search', '2xl')
   })
 })

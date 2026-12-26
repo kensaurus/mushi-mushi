@@ -48,6 +48,8 @@ let container: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
+  // jsdom has no matchMedia, which the bar over the page asks for the window's width.
+  window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} })) as unknown as typeof window.matchMedia
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)

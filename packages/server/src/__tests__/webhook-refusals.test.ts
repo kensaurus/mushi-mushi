@@ -255,6 +255,43 @@ describe('a fix whose merge could not be saved', () => {
   })
 })
 
+// ADR 0165: somebody took the old name of a renamed repository and opened a pull request with the same number.
+describe('the same pull request address in somebody else\'s repository', () => {
+  const PR = 'https://github.com/acme/shop/pull/7'
+  // One moment for both calls of a case: the signature is over the same body.
+  const AT = new Date().toISOString()
+  const send = (event: string, id: number, body: Row): Hook => ({
+    ...HOOKS['GitHub App (indexer)']!, headers: { 'X-GitHub-Event': event },
+    body: { repository: { id, full_name: 'acme/shop' }, installation: { id: 9 }, ...body },
+  })
+  const merged = (id: number) => send('pull_request', id, { action: 'closed', pull_request: { html_url: PR, number: 7, merged: true, state: 'closed', merged_at: AT, head: { sha: 'c'.repeat(40) } } })
+  const review = (id: number) => send('pull_request_review', id, { action: 'submitted', review: { id: 1, state: 'approved', user: { login: 'someone', type: 'User' }, submitted_at: AT }, pull_request: { html_url: PR } })
+  beforeEach(() => {
+    Object.assign(db.tables.fix_attempts![0]!, { report_id: 'report-1', agent: 'claude_code', pr_url: PR, pr_number: 7, merged_at: null, combined_into: null, pr_state: 'open', status: 'completed', created_at: '2026-12-20T00:00:00Z' })
+    db.tables.project_repos = [{ id: 'row-1', project_id: PROJECT, repo_url: 'https://github.com/acme/shop', github_repo_id: 101, github_app_installation_id: 5, reconnect_needed_at: null }]
+  })
+  it.each([['a merge', merged], ['a review', review]])('%s there does nothing here', async (_what, hook) => {
+    const before = JSON.stringify([db.tables.fix_attempts, db.tables.reports])
+    const res = await deliver(hook(666), signed(hook(666)))
+    expect(res.status).toBe(202)
+    expect(await res.json()).toMatchObject({ ignored: 'pr_not_a_mushi_fix' })
+    expect(JSON.stringify([db.tables.fix_attempts, db.tables.reports])).toBe(before)
+  })
+  // Merged pull requests keep the address they had, so the former name still leads to them after the move.
+  it.each([['a merge', merged], ['a review', review]])('%s there does nothing here once ours has its new name', async (_what, hook) => {
+    Object.assign(db.tables.project_repos![0]!, { repo_url: 'https://github.com/acme/store', former_names: ['acme/shop'] })
+    const before = JSON.stringify([db.tables.fix_attempts, db.tables.reports])
+    const res = await deliver(hook(666), signed(hook(666)))
+    expect(res.status).toBe(202)
+    expect(await res.json()).toMatchObject({ ignored: 'pr_not_a_mushi_fix' })
+    expect(JSON.stringify([db.tables.fix_attempts, db.tables.reports])).toBe(before)
+  })
+  it('the merge in our own repository counts', async () => {
+    expect((await deliver(merged(101), signed(merged(101)))).status).toBe(200)
+    expect(db.tables.reports![0]!.status).toBe('fixed')
+  })
+})
+
 // GitHub sends a delivery once: what is not handled now is lost.
 describe('the database cannot be reached for a moment', () => {
   const PAGE = { code: '', message: '<!DOCTYPE html>\n<!--[if lt IE 7]> <html class="no-js ie6"> <![endif]--><head><title>db.test | 522: Connection timed out</title></head>', status: 522 }

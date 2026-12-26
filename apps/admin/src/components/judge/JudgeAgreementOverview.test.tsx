@@ -25,7 +25,7 @@ vi.mock('../../lib/usePageData', () => ({
   },
 }))
 
-import { JudgeAgreementOverview, agreementPoints, agreementRuns, agreementStatus } from './JudgeAgreementOverview'
+import { JudgeAgreementOverview, agreementPoints, agreementStatus } from './JudgeAgreementOverview'
 import { judgeStatusSentence } from './JudgeSnapshotStrip'
 import { EMPTY_JUDGE_STATS, type JudgeStats } from './JudgeStatsTypes'
 import type { PeopleAgreement } from '../../lib/judgeReview'
@@ -56,18 +56,6 @@ describe('agreementPoints', () => {
       { ts: '2026-10-05T00:00:00Z', value: 75 },
       { ts: '2026-10-19T00:00:00Z', value: 50 },
     ])
-  })
-})
-
-describe('agreementRuns', () => {
-  const week = (weekStart: string, graded = 4) => ({ weekStart, graded, agreed: graded })
-  it('puts one gap, with its number of weeks, where weeks have no grades', () => {
-    const runs = agreementRuns([week('2026-12-14'), week('2026-11-02'), week('2026-11-30'), week('2026-10-26'), week('2026-11-09', 0)])
-    expect(runs.map((r) => ('missing' in r ? r.missing : r.weekStart))).toEqual(['2026-10-26', '2026-11-02', 3, '2026-11-30', 1, '2026-12-14'])
-  })
-  it('adds nothing to weeks that follow each other', () => {
-    expect(agreementRuns([week('2026-11-02'), week('2026-11-09')])).toHaveLength(2)
-    expect(agreementRuns([])).toEqual([])
   })
 })
 
@@ -109,12 +97,10 @@ describe('JudgeAgreementOverview', () => {
         ),
       ),
     )
-    // One bar per graded week against the target line.
-    const bars = host.querySelector('[data-testid="judge-agreement-bars"]')!
-    expect(bars.querySelectorAll('[role="listitem"]')).toHaveLength(2)
-    expect(bars.querySelector('[data-testid="judge-agreement-target"]')).not.toBeNull()
-    // 4 of 4 and 6 of 10 are both within noise of 80% (review 2026-12-16): grey, never green beside amber.
-    expect([...bars.querySelectorAll('[role="listitem"]')].map((b) => b.getAttribute('data-status'))).toEqual(['idle', 'idle'])
+    // One column per week with both counts on it (2026-12-25): the height is the amount, so a good week
+    // with four grades never looks like a good week with forty.
+    const weeks = host.querySelector('[data-testid="part-columns"]')!
+    expect([...weeks.querySelectorAll('li .sr-only')].map((w) => w.textContent)).toEqual(['Oct 12: 4 agreed of 4 graded', 'Oct 19: 6 agreed of 10 graded'])
     const worst = host.querySelector('[data-testid="judge-worst-disagreements"]')!
     expect(worst.textContent).toContain('Pay button does nothing')
     expect(worst.textContent).toContain('12%')
@@ -171,6 +157,25 @@ describe('JudgeAgreementOverview', () => {
   })
 })
 
+describe('JudgeAgreementOverview: the last days against the target', () => {
+  const draw = (recent: { agreed: number; graded: number; days: number | null } | null) =>
+    act(() => root.render(createElement(MemoryRouter, null, createElement(JudgeAgreementOverview, { weeks: [], windowDays: 14, recent }))))
+  it('says the share, both counts, whose grades and the target, and when it cannot tell yet', () => {
+    mocks.evaluations = []
+    draw({ agreed: 12, graded: 15, days: 14 })
+    const line = host.querySelector('[data-testid="judge-recent-agreement"]')!
+    expect(line.textContent).toContain('80%')
+    expect(line.textContent).toContain('12 of 15')
+    expect(line.textContent).toContain('Agreed · Everyone · 14 days. The tick is the 80% target.')
+    expect(line.querySelector('[data-testid="judge-agreed-unsure"]')).not.toBeNull()
+  })
+  it('is absent when nothing was graded', () => {
+    mocks.evaluations = []
+    draw(null)
+    expect(host.querySelector('[data-testid="judge-recent-agreement"]')).toBeNull()
+  })
+})
+
 describe('JudgeAgreementOverview with one graded week', () => {
   it('shows no chart and no "0% agreed" line: the status line already counts the disagreements', () => {
     mocks.evaluations = []
@@ -183,7 +188,7 @@ describe('JudgeAgreementOverview with one graded week', () => {
         ),
       ),
     )
-    expect(host.querySelector('[data-testid="judge-agreement-bars"]')).toBeNull()
+    expect(host.querySelector('[data-testid="part-columns"]')).toBeNull()
     expect(host.querySelector('[data-testid="judge-agreement-single"]')).toBeNull()
     expect(host.textContent).not.toContain('agreed, week of')
   })

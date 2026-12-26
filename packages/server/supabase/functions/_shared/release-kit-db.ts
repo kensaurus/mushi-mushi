@@ -98,11 +98,20 @@ export async function loadRelease(db: Db, projectId: string, releaseId: string):
   return (data as KitRelease | null) ?? null
 }
 
-/** The release's kit, created on first read with the changelog lines and the project's brand. */
-export async function ensureKit(db: Db, release: KitRelease, userId: string | null): Promise<KitRow> {
+/** Matches no kit: a reader sees the kit a release starts with before anyone made one. */
+const NO_KIT_ID = '00000000-0000-0000-0000-000000000000'
+
+/**
+ * The release's kit, created on first read with the changelog lines and the project's brand.
+ * `mayCreate`: asked only when there is none; without the right, the starting kit is shown and not stored.
+ */
+export async function ensureKit(db: Db, release: KitRelease, userId: string | null, mayCreate: () => Promise<boolean> = async () => true): Promise<KitRow> {
   const { data: existing, error } = await db.from('release_kits').select('*').eq('release_id', release.id).maybeSingle()
   if (missing(error)) throw new KitMigrationPending()
   if (existing) return existing as KitRow
+  if (!(await mayCreate())) {
+    return { id: NO_KIT_ID, release_id: release.id, project_id: release.project_id, preset: 'app_store_preview', brand: {}, changelog: changelogLines(release.body_md), manifest: null, exported_at: null, export_count: 0, updated_at: release.created_at }
+  }
   const { data: created, error: insErr } = await db.from('release_kits').insert({
     release_id: release.id,
     project_id: release.project_id,

@@ -48,6 +48,9 @@ class FakeApp {
   post(path: string, ...handlers: Handler[]) {
     this.routes.set(`POST ${path}`, handlers)
   }
+  put(path: string, ...handlers: Handler[]) {
+    this.routes.set(`PUT ${path}`, handlers)
+  }
   delete(path: string, ...handlers: Handler[]) {
     this.routes.set(`DELETE ${path}`, handlers)
   }
@@ -223,6 +226,22 @@ describe('POST /v1/push/subscriptions', () => {
   })
 })
 
+describe('GET /v1/push/subscriptions', () => {
+  it("lists only the caller's own devices, by address and nothing else", async () => {
+    const row = { p256dh: P256DH, auth: AUTH, user_agent: 'UA' }
+    const db = makeFakeDb({
+      user_push_subscriptions: [
+        { id: 'a', user_id: 'user-1', endpoint: SUB_FCM, ...row },
+        { id: 'b', user_id: 'user-2', endpoint: SUB_FCM, ...row },
+        { id: 'c', user_id: 'user-2', endpoint: SUB_APPLE, ...row },
+      ],
+    })
+    const { app } = harness({}, db)
+    expect((await app.call('GET', '/v1/push/subscriptions', ctx({ userId: 'user-1' }))).body).toEqual({ ok: true, endpoints: [SUB_FCM] })
+    expect((await app.call('GET', '/v1/push/subscriptions', ctx({ userId: 'user-3' }))).body).toEqual({ ok: true, endpoints: [] })
+  })
+})
+
 describe('DELETE /v1/push/subscriptions', () => {
   it('removes only the caller’s row for that endpoint', async () => {
     const db = makeFakeDb(
@@ -243,8 +262,25 @@ describe('DELETE /v1/push/subscriptions', () => {
     const again = await app.call('DELETE', '/v1/push/subscriptions', ctx({ body: { endpoint: SUB_FCM }, userId: 'user-1' }))
     expect(again.body).toEqual({ ok: true, removed: 0 })
 
-    const invalid = await app.call('DELETE', '/v1/push/subscriptions', ctx({ body: {}, userId: 'user-1' }))
-    expect(invalid.status).toBe(400)
+    for (const body of [{}, { all: false }, { all: true, endpoint: SUB_FCM }]) {
+      expect((await app.call('DELETE', '/v1/push/subscriptions', ctx({ body, userId: 'user-2' }))).status, JSON.stringify(body)).toBe(400)
+    }
+    expect(db.table('user_push_subscriptions').map((r) => r.id)).toEqual(['b'])
+  })
+
+  it('all: true removes every device of the caller and nobody else’s', async () => {
+    const row = { p256dh: P256DH, auth: AUTH }
+    const db = makeFakeDb({
+      user_push_subscriptions: [
+        { id: 'a', user_id: 'user-1', endpoint: SUB_FCM, ...row },
+        { id: 'b', user_id: 'user-1', endpoint: SUB_APPLE, ...row },
+        { id: 'c', user_id: 'user-2', endpoint: SUB_FCM, ...row },
+      ],
+    })
+    const { app } = harness({}, db)
+    const res = await app.call('DELETE', '/v1/push/subscriptions', ctx({ body: { all: true }, userId: 'user-1' }))
+    expect(res.body).toEqual({ ok: true, removed: 2 })
+    expect(db.table('user_push_subscriptions').map((r) => r.id)).toEqual(['c'])
   })
 })
 
@@ -282,5 +318,34 @@ describe('POST /v1/push/test', () => {
     const refusedRes = await refused.app.call('POST', '/v1/push/test', ctx())
     expect(refusedRes.status).toBe(502)
     expect(refusedRes.body).toMatchObject({ error: { code: 'UPSTREAM_ERROR', sent: 0, failed: 2 } })
+  })
+})
+
+// ── GET / PUT /v1/push/settings ──────────────────────────────────────────────
+
+describe('/v1/push/settings', () => {
+  const DEFAULTS = { serious: true, ready: true, stuck: true, critical_at_night: false, quiet_from: 22, quiet_to: 8 }
+  const settingsDb = () => makeFakeDb({}, { uniques: { user_notice_settings: ['user_id'] }, defaults: { user_notice_settings: () => ({ ...DEFAULTS }) } })
+  const put = (app: FakeApp, body: unknown, userId = 'user-1') => app.call('PUT', '/v1/push/settings', ctx({ body, userId }))
+
+  it('the time zone makes the row, later changes keep the rest, and each person has their own', async () => {
+    const { app } = harness({}, settingsDb())
+    expect((await app.call('GET', '/v1/push/settings', ctx())).body).toEqual({ ok: true, settings: null })
+    const made = await put(app, { time_zone: 'Asia/Tokyo' })
+    expect(made.body.settings).toMatchObject({ ...DEFAULTS, time_zone: 'Asia/Tokyo' })
+    await put(app, { critical_at_night: true, quiet_from: 23 })
+    const now = await app.call('GET', '/v1/push/settings', ctx())
+    expect(now.body.settings).toMatchObject({ ...DEFAULTS, critical_at_night: true, quiet_from: 23, time_zone: 'Asia/Tokyo' })
+    expect((await app.call('GET', '/v1/push/settings', ctx({ userId: 'user-2' }))).body.settings).toBeNull()
+  })
+
+  it('refuses a time zone it does not know, a change before the time zone, and fields that are not settings', async () => {
+    const { app, db } = harness({}, settingsDb())
+    const unknown = await put(app, { time_zone: 'Mars/Olympus' })
+    expect(unknown.status).toBe(400)
+    expect(JSON.stringify(unknown.body)).toContain('know the time zone')
+    expect(JSON.stringify((await put(app, { ready: false })).body)).toContain('TIME_ZONE_NEEDED')
+    for (const body of [{}, { quiet_from: 24 }, { told: {} }, { user_id: 'user-2', ready: false }]) expect((await put(app, body)).status).toBe(400)
+    expect(db.tables.user_notice_settings ?? []).toEqual([])
   })
 })

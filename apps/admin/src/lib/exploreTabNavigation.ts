@@ -5,6 +5,7 @@
  */
 
 import type { ExploreStats, ExploreTabId } from '../components/explore/ExploreStatsTypes'
+import { codeIndexUseOf } from './codebaseCoverage'
 
 export type ExplorePrimaryTabId = 'overview' | 'understand' | 'map' | 'search' | 'index'
 
@@ -12,7 +13,7 @@ export type ExploreUnderstandView = 'ask' | 'tour' | 'domains' | 'knowledge'
 export type ExploreMapView = 'graph' | 'layers' | 'diagram' | 'heat'
 
 const UNDERSTAND_VIEWS: ExploreUnderstandView[] = ['ask', 'tour', 'domains', 'knowledge']
-const MAP_VIEWS: ExploreMapView[] = ['graph', 'layers', 'diagram', 'heat']
+const MAP_VIEWS: ExploreMapView[] = ['heat', 'layers', 'graph', 'diagram']
 
 export function resolveExploreTab(value: string | null): ExploreTabId {
   if (
@@ -76,14 +77,15 @@ export function primaryTabOf(tab: ExploreTabId): ExplorePrimaryTabId {
   return 'index'
 }
 
-export function defaultTabForPrimary(primary: ExplorePrimaryTabId): ExploreTabId {
+/** Only who may change the app can ask, so for a viewer Understand opens on the tour. */
+export function defaultTabForPrimary(primary: ExplorePrimaryTabId, mayAsk = true): ExploreTabId {
   switch (primary) {
     case 'overview':
       return 'overview'
     case 'understand':
-      return 'ask'
+      return mayAsk ? 'ask' : 'tour'
     case 'map':
-      return 'layers'
+      return 'heat'
     case 'search':
       return 'search'
     case 'index':
@@ -139,14 +141,24 @@ export const EXPLORE_UNDERSTAND_VIEWS: Array<{ id: ExploreUnderstandView; label:
 ]
 
 export const EXPLORE_MAP_VIEWS: Array<{ id: ExploreMapView; label: string }> = [
+  { id: 'heat', label: 'Bugs' },
   { id: 'layers', label: 'Layers' },
   { id: 'graph', label: 'Graph' },
   { id: 'diagram', label: 'Diagram' },
-  { id: 'heat', label: 'Heat' },
 ]
 
-/** A visit with no `?tab=`: Ask once the index can answer, else Summary — not the implicit Graph. */
+/**
+ * True when Ask, Tour, Domains and file explanations cannot answer although files are stored: a person
+ * switched the indexing of the app's repo off. Files sent with `mushi index` are enough for all of them.
+ */
+export function exploreAnswersOff(stats: ExploreStats): boolean {
+  if (stats.indexedFiles === 0) return false
+  const use = codeIndexUseOf(stats.codeIndexUse, stats.codebaseIndexEnabled)
+  // Not checked is not off: the panels ask, and show what the server says.
+  return use === 'off' || use === 'none'
+}
+
+/** A visit with no `?tab=`: where the bugs are, once a file is stored, else Summary. */
 export function resolveExploreLandingTab(stats: ExploreStats): ExploreTabId {
-  if (stats.topPriority === 'ready' && stats.withEmbeddings > 0 && stats.indexedFiles > 0) return 'ask'
-  return 'overview'
+  return stats.indexedFiles > 0 ? defaultTabForPrimary('map') : 'overview'
 }

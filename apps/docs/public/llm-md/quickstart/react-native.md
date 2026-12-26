@@ -12,6 +12,8 @@ description: "Free, open-source bug report widget for React Native and Expo: sha
 This page adds a bug button to your iOS or Android app. Your users tap it or shake
 the phone and write one sentence.
 
+  The wizard makes two keys (passwords your tools use to talk to Mushi Mushi): an SDK key that can only send reports, which goes in your app, and a CLI key that can also read them, which stays on your computer and also works for the MCP tools in your editor.
+
 It works with **Expo** (with a dev client, or bare) and with the **React Native
 CLI**. You need React Native **0.72** or newer. We recommend **0.82** or newer with
 the New Architecture.

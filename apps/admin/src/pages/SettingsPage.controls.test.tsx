@@ -24,7 +24,8 @@ import { SETTINGS_TAB_LABELS } from '../lib/settingsTabExplainer'
 const PROJECT = '44444444-4444-4444-8444-444444444444'
 
 interface Fixture {
-  stats: Record<string, unknown>
+  /** null: the summary cannot be read. */
+  stats: Record<string, unknown> | null
   settings: Record<string, unknown>
 }
 
@@ -94,7 +95,7 @@ const BUDGET = {
 }
 
 // `byok`: the plan includes own AI keys (only the AI keys test turns it on; the budgets stay on Free).
-const state = vi.hoisted(() => ({ fx: null as unknown as Fixture, byok: false, keys: [] as unknown[], project: null as string | null }))
+const state = vi.hoisted(() => ({ fx: null as unknown as Fixture, byok: false, keys: [] as unknown[], project: null as string | null, reload: vi.fn() }))
 const pageData = (data: unknown) => ({ data, loading: false, error: null, errorCode: null, errorMessage: null, isValidating: false, lastFetchedAt: null, reload: vi.fn() })
 
 function dataFor(path: string): unknown {
@@ -110,7 +111,10 @@ function dataFor(path: string): unknown {
 }
 
 vi.mock('../lib/usePageData', () => ({
-  usePageData: (path: string | null) => pageData(path ? dataFor(path) : null),
+  usePageData: (path: string | null) =>
+    path === '/v1/admin/settings/stats' && !state.fx.stats
+      ? { ...pageData(null), error: 'The server had a problem. (DB_ERROR)', errorCode: 'DB_ERROR', errorMessage: 'The server had a problem.', reload: state.reload }
+      : pageData(path ? dataFor(path) : null),
 }))
 vi.mock('../lib/supabase', () => ({
   apiFetch: vi.fn(async (path: string) => ({ ok: true, data: dataFor(path) })),
@@ -128,7 +132,7 @@ vi.mock('../lib/supabase', () => ({
   },
 }))
 vi.mock('../lib/useSetupStatus', () => ({
-  useSetupStatus: () => ({ activeProject: { project_name: state.fx.stats.projectName, project_slug: state.fx.stats.projectName } }),
+  useSetupStatus: () => ({ activeProject: { project_name: state.fx.stats?.projectName, project_slug: state.fx.stats?.projectName } }),
   invalidateSetupStatus: () => {},
 }))
 // A builder on the Free plan: no own-key pool, not staff.
@@ -265,6 +269,24 @@ describe('Settings control budget (ADR 0069)', () => {
     }
   })
 
+  // The whole page was replaced by "Couldn't load your settings" when only its summary failed.
+  it('without its summary, every tab still opens and nothing states an empty default', async () => {
+    const unread: Fixture = { stats: null, settings: ESTABLISHED.settings }
+    for (const [entry, found] of [['/settings', '#web-address'], ['/settings?tab=sdk', '#connection'], ['/settings?tab=display', '#sidebar-pages']] as const) {
+      await mountSettings(unread, entry)
+      expect(container.querySelector(found), entry).not.toBeNull()
+      expect(container.querySelectorAll('[data-testid="settings-tab-strip"] [role="tab"]').length, entry).toBe(7)
+      expect(container.querySelector('[data-testid="settings-tab-strip"]')?.textContent, entry).not.toMatch(/\d/)
+      expect(container.textContent, entry).not.toMatch(/widget is off|cannot be sent yet|Connect Slack|Couldn't load/)
+      expect(container.querySelector('[data-testid="numbers-unread"]')?.textContent, entry).toMatch(/Could not read what still needs you on these tabs\.\s*Retry/)
+      await act(async () => root.unmount())
+      root = createRoot(container)
+    }
+    await mountSettings(unread)
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="numbers-unread"] button')!.click())
+    expect(state.reload).toHaveBeenCalledOnce()
+  })
+
   it('opens Advanced when a link points into it', async () => {
     await mountSettings(ESTABLISHED, '/settings#supabase')
     expect(container.querySelector('#supabase')).not.toBeNull()
@@ -295,7 +317,7 @@ describe('Settings control budget (ADR 0069)', () => {
       await mountSettings(fx, '/settings?tab=byok')
       // The key rows, not the Free-plan upgrade prompt.
       if (keys.length > 0) expect(container.textContent).toContain('NYIA')
-      expect(comprehensionProblems(container), String(fx.stats.projectName)).toEqual([])
+      expect(comprehensionProblems(container), String(fx.stats?.projectName)).toEqual([])
       await act(async () => root.unmount())
       root = createRoot(container)
     }

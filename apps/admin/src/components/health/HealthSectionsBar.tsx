@@ -14,7 +14,7 @@ import { SegmentedControl } from '../ui'
 import { HEALTH_HUB } from '../../lib/pageHubs'
 import type { HealthTabId } from './HealthStatsTypes'
 
-export type HealthView = 'integrations' | 'code' | 'schema' | 'spikes' | 'safety'
+export type HealthView = 'integrations' | 'code' | 'schema' | 'spikes' | 'safety' | 'upkeep'
 export type HealthSection = HealthTabId | Exclude<HealthView, 'integrations'>
 
 const TAB_IDS: readonly HealthTabId[] = ['overview', 'llm', 'cron', 'activity']

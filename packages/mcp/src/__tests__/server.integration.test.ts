@@ -173,6 +173,9 @@ describe('MCP protocol handshake', () => {
       // media upload is a request a person approves (ADR 0074).
       'export_release_kit',
       'request_store_media_upload',
+      // Upkeep (ADR 0161): one takes a job, one gives its result. Neither merges.
+      'get_next_upkeep_job',
+      'finish_upkeep_job',
       // Changing where CI runs: a request a person approves (ADR 0037).
       'request_ci_placement_change',
       'open_ci_cost_fix',

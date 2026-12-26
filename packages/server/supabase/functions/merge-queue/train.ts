@@ -28,6 +28,7 @@ import {
   RED_TRAIN_DETAIL_PREFIX,
   TRAIN_BLOCKED_DETAIL_PREFIX,
   TRAIN_RERUN_DETAIL_PREFIX,
+  UPKEEP_RED_DETAIL_PREFIX,
   benchReason,
   bisectTrain,
   isApprovedAtHead,
@@ -44,6 +45,9 @@ import {
   type TrainCi,
   type TrainMergeMethod,
 } from '../_shared/merge-train.ts'
+import { UPKEEP_CONFLICT, UPKEEP_FINDINGS, UPKEEP_UNREAD, upkeepNeedsPress, upkeepRedText, upkeepWaitsText } from '../_shared/upkeep-link.ts'
+import { askTwice, provenCommits, upkeepAmongFixes } from '../_shared/upkeep-link-db.ts'
+import type { upkeepHeld } from '../_shared/upkeep-held.ts'
 
 const log = rootLog.child('merge-train')
 
@@ -87,6 +91,8 @@ export interface TrainDeps {
    * `detail`: the whole line the row shows instead (ADR 0132: a diff no person read yet).
    */
   quality?: (db: SupabaseClient, m: { fixAttemptId: string; prNumber: number; headSha: string; title: string | null }, token: string, ref: GithubRepoRef) => Promise<{ allowed: boolean; reason: string | null; detail?: string }>
+  /** ADR 0161: why upkeep may not ride now (it removes assertions, ADR 0083). Asked only for upkeep. */
+  upkeepHeld: typeof upkeepHeld
   finalize: typeof finalizeFixMerge
   requeueReview: typeof requeueReviewForNewHead
 }
@@ -420,6 +426,15 @@ async function redTrain(db: SupabaseClient, train: TrainRow, token: string, ref:
       return 'rerun'
     }
   }
+  // Upkeep never holds a fix back (ADR 0161): the fixes go again without it before any of them is looked at.
+  const { data: agents, error: agentsError } = await askTwice('fixes in a red train', () => db.from('fix_attempts').select('id, agent').in('id', train.members.map((m) => m.fixAttemptId)))
+  if (agentsError) {
+    await setTrainNote(db, train.id, { updated_at: now, detail: `CI failed: ${names}. Mushi Mushi could not read the fixes in this train just now. It looks again on its next run.` })
+    return 'testing'
+  }
+  // A link that cannot be read counts as upkeep: the fixes go on.
+  const { upkeep } = await upkeepAmongFixes(db, (agents ?? []) as Array<{ id: string; agent: string | null }>)
+  if (upkeep.size) return redWithUpkeep(db, train, token, ref, names, upkeep, deps)
   const why = `CI failed: ${names}.`
   await deps.closePr(token, ref, train.pr_number!, `${why} Mushi Mushi retries part of this train to find the pull request that breaks it.`)
   await deps.deleteBranch(token, ref, train.branch)
@@ -432,7 +447,12 @@ async function redTrain(db: SupabaseClient, train: TrainRow, token: string, ref:
     return 'held'
   }
   await setRows(db, deferred.map((m) => m.rowId), { state: 'queued', train_id: null, detail: 'Its release train failed CI; it goes in a later one while Mushi Mushi finds the cause.' })
-  const candidates: TrainCandidate[] = retry.map((m) => ({
+  return buildTrain(db, { token, ref, repo: train.repo, projectId: train.project_id, baseRef: train.base_ref, members: ridersAgain(train, retry), attempt: train.attempt + 1, skippedBefore: deferred.length }, deps)
+}
+
+/** Members of a red train that go again in the next one. */
+function ridersAgain(train: TrainRow, members: TrainRow['members']): TrainCandidate[] {
+  return members.map((m) => ({
     rowId: m.rowId,
     fixAttemptId: m.fixAttemptId,
     prNumber: m.prNumber,
@@ -449,7 +469,21 @@ async function redTrain(db: SupabaseClient, train: TrainRow, token: string, ref:
     ci: 'green',
     benched: null,
   }))
-  return buildTrain(db, { token, ref, repo: train.repo, projectId: train.project_id, baseRef: train.base_ref, members: candidates, attempt: train.attempt + 1, skippedBefore: deferred.length }, deps)
+}
+
+/** A red train with upkeep in it: the upkeep waits for a person, and the fixes go again without it. */
+async function redWithUpkeep(db: SupabaseClient, train: TrainRow, token: string, ref: GithubRepoRef, names: string, upkeep: Set<string>, deps: TrainDeps): Promise<string> {
+  const fixes = train.members.filter((m) => !upkeep.has(m.fixAttemptId))
+  const text = upkeepWaitsText(names, fixes.length === 0)
+  await deps.closePr(token, ref, train.pr_number!, `CI failed: ${names}. ${fixes.length ? 'The fixes go again without the upkeep first.' : 'It held only upkeep, which waits for a person.'}`)
+  await deps.deleteBranch(token, ref, train.branch)
+  await setTrainState(db, train.id, { state: 'failed', updated_at: new Date().toISOString(), detail: `${UPKEEP_RED_DETAIL_PREFIX} ${names}.` })
+  for (const m of train.members.filter((x) => upkeep.has(x.fixAttemptId))) {
+    await setRows(db, [m.rowId], { state: 'blocked', train_id: null, queued_by: null, head_sha: m.headSha, detail: text })
+    await trainEvent(db, [{ fix_attempt_id: m.fixAttemptId, project_id: train.project_id, repo: train.repo, pr_number: m.prNumber }], 'fail', 'Release train: goes on without this upkeep', text, `train-upkeep:${train.id}`)
+  }
+  if (!fixes.length) return 'held'
+  return buildTrain(db, { token, ref, repo: train.repo, projectId: train.project_id, baseRef: train.base_ref, members: ridersAgain(train, fixes), attempt: train.attempt + 1, skippedBefore: train.members.length - fixes.length }, deps)
 }
 
 /**
@@ -473,11 +507,24 @@ export async function runTrainTick(
   const notes = new Map<string, { state: 'queued' | 'blocked'; detail: string }>()
   let baseRef: string | null = null
   const ids = args.rows.map((r) => r.fix_attempt_id)
-  const [{ data: reviews }, { data: attempts }, { data: past }] = await Promise.all([
+  const [{ data: reviews }, { data: attempts, error: attemptsError }, { data: past }] = await Promise.all([
     db.from('fix_reviews').select('fix_attempt_id, verdict, head_sha, status, completed_at, created_at, needs_human_decision').in('fix_attempt_id', ids),
-    db.from('fix_attempts').select('id, report_id').in('id', ids),
+    askTwice('fixes in the merge queue', () => db.from('fix_attempts').select('id, report_id, agent').in('id', ids)),
     db.from('release_trains').select('pr_number, detail, members, created_at').eq('repo', args.repo).eq('state', 'failed').order('created_at', { ascending: false }).limit(200),
   ])
+  if (attemptsError) {
+    // A blocked row already says what it waits for.
+    const detail = 'Mushi Mushi could not read this fix just now. It looks again on its next run.'
+    await setRows(db, args.rows.filter((r) => r.state !== 'blocked' && r.detail !== detail).map((r) => r.id), { detail })
+    return 'fixes_unread'
+  }
+  // Only the rows that call themselves upkeep are asked about: a fix never waits because of upkeep (ADR 0161).
+  const { upkeep, unread } = await upkeepAmongFixes(db, (attempts ?? []) as Array<{ id: string; agent: string | null }>)
+  // Before the queue has looked at a row, the commit a person sent on is the one the run proved.
+  const fresh = args.rows.filter((r) => upkeep.has(r.fix_attempt_id) && !unread.has(r.fix_attempt_id) && !r.head_sha).map((r) => r.fix_attempt_id)
+  const proven = await provenCommits(db, fresh)
+  if (!proven) for (const id of fresh) unread.add(id)
+  const saysUnread: string[] = []
   const since = new Date(now.getTime() - RED_TRAIN_HISTORY_MS).toISOString()
   const history = ((past ?? []) as Array<PastTrain & { created_at: string }>).filter((t) => t.created_at >= since)
   const reportIds = ((attempts ?? []) as Array<{ id: string; report_id: string | null }>).map((a) => a.report_id).filter((x): x is string => !!x)
@@ -543,6 +590,7 @@ export async function runTrainTick(
       draft: !!pull.draft,
       ci: 'unknown',
       benched: null,
+      upkeep: upkeep.has(r.fix_attempt_id),
     }
     if (pull.merged) {
       await setRows(db, [r.id], { state: 'merged', detail: 'Merged.', merged_at: now.toISOString() })
@@ -550,6 +598,16 @@ export async function runTrainTick(
     }
     if (!c.prOpen) {
       await setRows(db, [r.id], { state: 'removed', detail: 'The pull request was closed without merging.' })
+      continue
+    }
+    if (unread.has(r.fix_attempt_id)) {
+      if (r.state !== 'blocked') saysUnread.push(r.id)
+      continue
+    }
+    // Upkeep goes on only with the commit a person sent on, and after a red train only when they do so again (ADR 0161).
+    const press = c.upkeep && c.headSha ? upkeepNeedsPress(r, proven?.get(r.fix_attempt_id) ?? null, c.headSha) : null
+    if (press) {
+      if (press.state) await setRows(db, [r.id], press)
       continue
     }
     // It conflicts with main itself, not with the other members: no train can
@@ -562,6 +620,10 @@ export async function runTrainTick(
       const blockedHere = r.state === 'blocked' && (r.detail ?? '').startsWith('Merge conflict') && !!r.head_sha &&
         r.head_sha === pull.headSha && now.getTime() - Date.parse(r.updated_at ?? '') < CONFLICT_RECHECK_MS
       if (blockedHere) continue
+      if (c.upkeep) {
+        await setRows(db, [r.id], { state: 'blocked', head_sha: c.headSha, detail: UPKEEP_CONFLICT })
+        continue
+      }
       if ((r.conflict_agents ?? 0) < MAX_CONFLICT_AGENTS) {
         await setRows(db, [r.id], { state: 'resolving', cursor_agent_id: null, detail: 'Conflicts with the base branch; a Cursor agent merges it in, then it rides a release train.' })
       } else if (r.state !== 'blocked') {
@@ -606,7 +668,7 @@ export async function runTrainTick(
         } else if (ci === 'red') {
           notes.set(r.id, {
             state: 'blocked',
-            detail: (await roundsUsed(r.fix_attempt_id)) >= FOLLOWUP_MAX_PER_PR
+            detail: c.upkeep ? upkeepRedText(names) : (await roundsUsed(r.fix_attempt_id)) >= FOLLOWUP_MAX_PER_PR
               ? `CI fails on its own commit (${names}) and both follow-up rounds are used. Fix it on GitHub; it rides a release train once its CI is green.`
               : `CI fails on its own commit (${names}). With review follow-ups on, a CI-repair agent fixes it; it rides a release train once its CI is green.`,
           })
@@ -626,6 +688,13 @@ export async function runTrainTick(
       else notes.set(m.rowId, { state: 'blocked', detail: ('detail' in q && q.detail ? q.detail : `Approved by the AI review, but ${q.reason ?? 'the quality gate stopped it'}. Approve it on the fix to let it ride.`).slice(0, 500) })
     }
     members = kept
+  }
+  // Upkeep that the merge would refuse stays out before the train is put together (ADR 0161).
+  for (const m of members.filter((x) => x.upkeep)) {
+    const held = await deps.upkeepHeld(db, { projectId: args.projectId, fixAttemptId: m.fixAttemptId, prNumber: m.prNumber }, args.token, ref)
+    if (!held) continue
+    notes.set(m.rowId, { state: held.wait ? 'queued' : 'blocked', detail: held.detail.slice(0, 500) })
+    members = members.filter((x) => x !== m)
   }
   // A rolled-back release froze this repo (ADR 0102): no train opens until its revert merges or a person lifts it.
   let frozen = false
@@ -654,6 +723,7 @@ export async function runTrainTick(
     const key = JSON.stringify(patch)
     byNote.set(key, { patch, ids: [...(byNote.get(key)?.ids ?? []), c.rowId] })
   }
+  if (saysUnread.length) byNote.set(UPKEEP_UNREAD, { patch: { detail: UPKEEP_UNREAD }, ids: saysUnread })
   const rowsNow = args.rows as unknown as Array<Record<string, unknown> & { id: string }>
   for (const { patch, ids: rowIds } of byNote.values()) await setRows(db, rowsToRewrite(rowsNow, rowIds, patch), patch)
   if (frozen) return 'frozen'
@@ -668,6 +738,7 @@ export async function runTrainTick(
 function w0(c: TrainCandidate): string {
   if (c.held) return 'The AI review says do not merge this commit. Open the fix to read why; only you can override it.'
   if (c.personDecides) return 'A person decides: the AI review only says it changes more than the report asked for. Merge it yourself, or ask for changes.'
+  if (c.verdict === 'fix_first' && c.upkeep) return UPKEEP_FINDINGS
   if (c.verdict === 'fix_first') return 'The AI review asked for changes; a follow-up agent works on its findings, then it can ride a release train.'
   if (c.verdict === 'merge' && c.verdictHead !== c.headSha) return 'The AI review is checking the latest commit; it rides a release train once the verdict is merge.'
   if (!c.verdict) return 'Waiting for its AI review before it can ride a release train.'

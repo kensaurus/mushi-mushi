@@ -11,7 +11,9 @@ import {
   CATEGORY_LABEL,
   releaseForTicket,
   isCancellable,
+  ticketSteps,
 } from '../../lib/supportTickets'
+import { StepLine } from '../signal/StepLine'
 import { Modal } from '../Modal'
 import { Btn, DetailRows, RelativeTime, Badge } from '../ui'
 import { ActionPill, ContainedBlock, InlineProof } from '../report-detail/ReportSurface'
@@ -61,12 +63,6 @@ export function SupportTicketDetailModal({
 
   const release = releaseForTicket(ticket)
   const cancellable = isCancellable(ticket.status)
-  const statusLine =
-    ticket.status === 'cancelled' && ticket.cancelled_at
-      ? <>Cancelled <RelativeTime value={ticket.cancelled_at} /></>
-      : ticket.status === 'resolved' && ticket.resolved_at
-        ? <>Resolved <RelativeTime value={ticket.resolved_at} /></>
-        : <>Last updated <RelativeTime value={ticket.updated_at} /></>
 
   return (
     <Modal
@@ -74,7 +70,7 @@ export function SupportTicketDetailModal({
       onClose={onClose}
       size="md"
       ariaLabel={`Support ticket: ${ticket.subject}`}
-      title={<span className="truncate">{ticket.subject}</span>}
+      title={<span>{ticket.subject}</span>}
       headerAction={
         <Badge tone={runStatusTone(ticket.status)}>
           {TICKET_STATUS_LABEL[ticket.status]}
@@ -103,7 +99,8 @@ export function SupportTicketDetailModal({
         </>
       }
     >
-      <div className="space-y-3 text-xs">
+      <div className="space-y-3 text-sm">
+        <StepLine label="What became of it" steps={ticketSteps(ticket)} names />
         {release && release.status === 'published' && (
           <ContainedBlock tone="ok" className="space-y-1">
             <p className="text-xs font-semibold">
@@ -132,8 +129,6 @@ export function SupportTicketDetailModal({
           items={[
             { label: 'Project', value: projectName, tone: 'muted' },
             { label: 'Category', value: CATEGORY_LABEL[ticket.category] ?? ticket.category, tone: 'muted' },
-            { label: 'Submitted', value: <RelativeTime value={ticket.created_at} />, tone: 'muted' },
-            { label: 'Status', value: statusLine, tone: 'muted' },
           ]}
         />
 

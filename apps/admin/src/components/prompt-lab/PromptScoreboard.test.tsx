@@ -103,11 +103,25 @@ describe('PromptScoreboard', () => {
     act(() => root.render(createElement(PromptScoreboard, { stages: ['stage2', 'judge'], grouped, selected: 'stage2', onOpen })))
     const rows = [...host.querySelectorAll('li button')]
     expect(rows[0]!.textContent).toContain('Diagnosis')
-    expect(rows[0]!.textContent).toContain('In use: v3 · 71%')
-    expect(rows[0]!.textContent).toContain('Test version: v4 · 77%')
+    expect(rows[0]!.textContent).toContain('In use: v3 · score 71%')
+    expect(rows[0]!.textContent).toContain('Test version: v4 · score 77%')
     expect(rows[1]!.textContent).toContain('Grading')
     act(() => (rows[1] as HTMLButtonElement).click())
     expect(onOpen).toHaveBeenCalledWith('judge')
+  })
+
+  it('draws how the reports are split: tests take their share, the version in use keeps the rest', () => {
+    act(() => root.render(createElement(PromptScoreboard, { stages: ['stage2', 'judge'], grouped, selected: null, onOpen: vi.fn() })))
+    const [stage2, judge] = [...host.querySelectorAll('[data-testid="prompt-split"]')]
+    expect([...stage2!.children].map((c) => c.getAttribute('data-share'))).toEqual(['80', '10', '10'])
+    expect(stage2!.getAttribute('aria-label')).toBe('Share of reports: v3 80%, v4 10%, v5 10%')
+    expect([...judge!.children].map((c) => c.getAttribute('data-share'))).toEqual(['100'])
+  })
+
+  it('a test nobody approved gets no reports, so the bar gives it none', () => {
+    const g = { stage2: [v('stage2', 'v1', { is_active: true }), v('stage2', 'v2', { is_candidate: true, traffic_percentage: 40, rollout_approved_at: null })] }
+    act(() => root.render(createElement(PromptScoreboard, { stages: ['stage2'], grouped: g, selected: null, onOpen: vi.fn() })))
+    expect(host.querySelector('[data-testid="prompt-split"]')!.getAttribute('aria-label')).toBe('Share of reports: v1 100%')
   })
 
   it('has column headers and one grouped row for baseline-only steps', () => {
@@ -117,9 +131,9 @@ describe('PromptScoreboard', () => {
       judge: [v('judge', 'v1', { is_active: true })],
     }
     act(() => root.render(createElement(PromptScoreboard, { stages: ['stage1', 'fix', 'judge'], grouped: g, selected: 'stage1', onOpen: vi.fn() })))
-    expect(host.querySelector('[data-testid="prompt-scoreboard-head"]')?.textContent).toBe('PromptIn useTest versionStatus')
+    expect(host.querySelector('[data-testid="prompt-scoreboard-head"]')?.textContent).toBe('StepIn useShare of reportsTest versionStatus')
     const group = host.querySelector('[data-testid="prompt-scoreboard-baseline"]')
-    expect(group?.querySelector('summary')?.textContent).toContain('2 prompts')
+    expect(group?.querySelector('summary')?.textContent).toContain('2 more steps')
     // Nothing on the page is graded: the status line says so once, rows do not repeat it
     // on every version (round-2 review 2026-11-18: "no grades yet" ×5).
     expect(group?.querySelector('summary')?.textContent).toContain('In use only')

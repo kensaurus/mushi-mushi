@@ -101,20 +101,22 @@ import { homeHealthChecks } from './health-checks.ts'
 import { attachAffects, problemsByProject, type HealthCheck } from '../../_shared/health-checks.ts'
 import { tagRootCauses } from '../../_shared/pipeline-view.ts'
 import { readFixerOnRequest } from '../../_shared/fix-availability-db.ts'
-import { readWorkerFlags } from './work-status.ts'
+import { readWorkerFlags } from './work-flag-reads.ts'
 import { flagsForProject, type WorkerFlag } from '../../_shared/work-flags.ts'
 import { readEndingProviderKeys } from '../../_shared/provider-key-end.ts'
 import { accessibleProjectIds } from '../../_shared/project-access.ts'
 import { combineOrGroups, reportWindowStartIso } from '../../_shared/report-list-filters.ts'
 import { reportSourceKindFilter } from '../../_shared/report-source-kind.ts'
 import { NON_REAL_REPORT_SOURCES } from '../../_shared/first-report.ts'
+import { NO_UPKEEP_FIXES } from '../../_shared/upkeep-link.ts'
 import { loadActivationSteps } from '../../_shared/activation-steps-load.ts'
 import { computeGoalSteps, parseGoal, type GoalId } from '../../_shared/goal-steps.ts'
 import { loadGoalSignals } from '../../_shared/goal-steps-load.ts'
 import { releaseFlagOn } from '../../_shared/rollout.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { dbError, memberTeams, parseUuidParam, userCanAccessProject } from '../shared.ts'
-import { openBugsQuery } from '../../_shared/open-bugs.ts'
+import { viewerOnly } from '../viewer-gate.ts'
+import { fixingBugsQuery, openAndFixingBugsQuery, openBugsQuery, splitFixing } from '../../_shared/open-bugs.ts'
 import { createTtlCache } from '../../_shared/ttl-cache.ts'
 import { onConsoleWrite } from '../../_shared/console-write-hooks.ts'
 import { diagnosisAgreement, JUDGE_AGREEMENT_DAYS, type JudgeGradeRow } from '../../_shared/judge-agreement.ts'
@@ -329,7 +331,7 @@ export async function readProjectHome(
   const NOT_SAMPLE = `custom_metadata->>source.is.null,custom_metadata->>source.not.in.(${[...NON_REAL_REPORT_SOURCES].join(',')})`
   const reportCount = () => db.from('reports').select('id', { count: 'exact', head: true }).eq('project_id', id).eq('lane', 'bug').or(NOT_SAMPLE)
   // Home counts what reached the app: shipped through its own PR or a batch (2026-12-05).
-  const mergedCount = () => db.from('fix_attempts').select('id', { count: 'exact', head: true }).eq('project_id', id)
+  const mergedCount = () => db.from('fix_attempts').select('id', { count: 'exact', head: true }).eq('project_id', id).or(NO_UPKEEP_FIXES)
   const started = performance.now()
   // When each section settled, in ms since the call began (it never throws: every section settles).
   const timed = <T,>(name: string, p: Promise<T>): Promise<T> =>
@@ -353,7 +355,7 @@ export async function readProjectHome(
     ).catch(() => null),
     rows<{ merged_at: string | null }>(
       'merged series',
-      db.from('fix_attempts').select('merged_at:shipped_at').eq('project_id', id).gte('shipped_at', priorStart).order('shipped_at', { ascending: true }).limit(rowCap),
+      db.from('fix_attempts').select('merged_at:shipped_at').eq('project_id', id).or(NO_UPKEEP_FIXES).gte('shipped_at', priorStart).order('shipped_at', { ascending: true }).limit(rowCap),
     ).catch(() => null),
     rows<{ started_at: string | null }>(
       'sessions series',
@@ -640,18 +642,28 @@ export async function readProjectHome(
   // ── Release ──
   // THE open bugs (_shared/open-bugs.ts), read once: the severity bar tallies them and Pages places
   // them, so the two cannot disagree (Pages said "5 bugs", all fixed, beside "0 open bugs").
-  const openBugsP = settle(rows<{ severity: string | null; url: string | null }>(
+  // The ones being fixed come in the same read (the /home read budget), for the Fixing tab's number.
+  const bugRowsP = settle(rows<{ status: string | null; severity: string | null; url: string | null }>(
     'open bugs',
-    openBugsQuery<ReturnType<typeof reportCount>>(db, [id], { columns: 'severity, url:environment->>url' }).limit(WEEK_SERIES_ROW_CAP),
+    openAndFixingBugsQuery<ReturnType<typeof reportCount>>(db, [id], 'severity, url:environment->>url').limit(WEEK_SERIES_ROW_CAP),
   ))
+  const openBugsP = bugRowsP.then((r) => (r.ok ? { ok: true as const, value: splitFixing(r.value).open } : r))
+  /** Bugs with a fix under way, as the Bugs page's Fixing tab counts them; null when it could not be counted, never 0. */
+  const fixingP: Promise<number | null> = (async () => {
+    const r = await bugRowsP
+    if (!r.ok) return null
+    if (r.value.length < rowCap) return splitFixing(r.value).fixing
+    const { count: n, error } = await within(fixingBugsQuery<ReturnType<typeof reportCount>>(db, [id]), 'bugs being fixed')
+    return error ? null : n
+  })().catch(() => null)
   const waitingP = timed('waiting', settle(
     (async () => {
       // The Bugs page's Open chip, its severity chips and the sidebar badge count the same rows.
       // MB-089: one read of the open bugs' severities, tallied exactly as the five head counts did
       // (an exact severity match; unrated = no severity). Over the cap, the head counts run instead.
-      const openRead = await openBugsP
-      const openRows = openRead.ok ? openRead.value : null
-      if (openRows && openRows.length < rowCap) {
+      const read = await bugRowsP
+      if (read.ok && read.value.length < rowCap) {
+        const openRows = splitFixing(read.value).open
         const n = (s: string | null) => openRows.filter((r) => r.severity === s).length
         return waitingBySeverity({ critical: n('critical'), high: n('high'), medium: n('medium'), low: n('low'), unrated: n(null) } satisfies Record<SeverityKey, number>)
       }
@@ -829,10 +841,10 @@ export async function readProjectHome(
     return data?.signedUrl ? { url: toPublicSupabaseUrl(data.signedUrl), capturedAt: thumb.value.captured_at, pageUrl: thumb.value.page_url } : null
   })().catch(() => null))
 
-  const [keys, watch, liveUrls, repo, pipeline, deploy, thumb, firecrawl, health, setupRun, waiting, week, activity, sitemap, access, workers, thumbnail, healthRead, fixQueue, versionReport, lessonsWaiting, approvalsWaiting, cleanupWaiting, placementWaiting] =
+  const [keys, watch, liveUrls, repo, pipeline, deploy, thumb, firecrawl, health, setupRun, waiting, week, activity, sitemap, access, workers, thumbnail, healthRead, fixQueue, versionReport, lessonsWaiting, approvalsWaiting, cleanupWaiting, placementWaiting, fixing] =
     await Promise.all([
       keysP, watchP, liveUrlP, repoP, pipelineP, deployP, thumbP, firecrawlP, healthSignalsP, setupRunP,
-      waitingP, weekP, activityP, sitemapP, accessP, workersP, thumbnailP, healthP, fixQueueP, versionReportP, lessonsWaitingP, approvalsWaitingP, cleanupWaitingP, placementWaitingP,
+      waitingP, weekP, activityP, sitemapP, accessP, workersP, thumbnailP, healthP, fixQueueP, versionReportP, lessonsWaitingP, approvalsWaitingP, cleanupWaitingP, placementWaitingP, fixingP,
     ])
   const setup = setupSignal({ run: setupRun })
   if (setup) health.push(setup)
@@ -876,7 +888,9 @@ export async function readProjectHome(
       lastAttemptAt: thumb.value?.last_attempt_at ?? null,
       now,
     }) &&
-    assertSafeOutboundUrl(liveUrl).ok
+    assertSafeOutboundUrl(liveUrl).ok &&
+    // It spends the app's credits and is stored: someone who may change the app sets it off.
+    !(userId && (await viewerOnly(db, userId, [id])))
   ) {
     const key = firecrawl.value.key
     // The key goes only to its own provider (the cloud, or the server saved with it).
@@ -933,6 +947,7 @@ export async function readProjectHome(
       seenInApp,
       waiting: waiting.ok ? waiting.value : null,
       waitingError: waiting.ok ? null : String(waiting.error instanceof Error ? waiting.error.message : waiting.error),
+      fixing,
     }
     const hasAnything = data.stations.some((s) => s.count > 0) || !!data.train || !!lastDeploy || (waiting.ok && waiting.value.total > 0)
     release = hasAnything || (repo.ok && repo.value) ? okSection(data) : notConnected({ label: 'Connect GitHub', to: '/connect' }, data)

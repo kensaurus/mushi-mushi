@@ -78,7 +78,8 @@ export function TrainHistory({ trains, projectNames, showApp, now, busyProjectId
                     <StatusMark status={repo.merged > 0 ? 'passed' : 'idle'} size={10} />
                     {repo.merged} merged
                   </span>
-                  <span className={`inline-flex items-center gap-1 ${repo.failed > 0 ? 'font-medium text-danger-foreground' : ''}`}>
+                  {/* No red: a failed batch is tried again, there is nothing to do about it here. */}
+                  <span className="inline-flex items-center gap-1">
                     <StatusMark status={repo.failed > 0 ? 'failed' : 'idle'} size={10} />
                     {repo.failed} failed
                   </span>

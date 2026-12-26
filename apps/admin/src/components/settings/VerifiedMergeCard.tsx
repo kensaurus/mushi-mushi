@@ -48,6 +48,7 @@ import { Btn, ErrorAlert, Input, ResultChip, SelectField, Textarea, Toggle } fro
 import { SettingsFormFooter } from './SettingsFormFooter'
 import { Details } from '../ui/Details'
 import { Readout, SettingsList, SettingsRow, SettingValue } from './SettingsRow'
+import { ConnectGithubAgain } from '../ConnectGithubAgain'
 
 /** Where `?tab=fixes` scrolls to. */
 const VERIFIED_MERGE_SECTION_ID = SETTINGS_SECTION_IDS.verifiedMerge
@@ -104,7 +105,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
   const [newLabel, setNewLabel] = useState('')
   const [labelError, setLabelError] = useState<string | null>(null)
   const [workflowBusy, setWorkflowBusy] = useState<'copy' | 'pr' | null>(null)
-  const [workflowNotice, setWorkflowNotice] = useState<{ ok: boolean; message: string } | null>(null)
+  const [workflowNotice, setWorkflowNotice] = useState<{ ok: boolean; message: string; code?: string } | null>(null)
   const [fallbackYaml, setFallbackYaml] = useState<string | null>(null)
   const [workflowPr, setWorkflowPr] = useState<VerifyWorkflowPrResponse | null>(null)
 
@@ -259,6 +260,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
       setWorkflowNotice({
         ok: false,
         message: res.error?.message ?? 'Mushi Mushi could not open the pull request.',
+        code: res.error?.code,
       })
       return
     }
@@ -285,7 +287,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
         : {
             state: 'attention' as const,
             label: 'Unknown',
-            detail: 'Mushi Mushi could not read your repository. Connect GitHub on the Projects page.',
+            detail: 'Mushi Mushi could not read your repository. Connect GitHub on the Connect page.',
           }
 
   return (
@@ -430,7 +432,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
             )}
             <p className="text-xs text-fg-faint">
               Up to {VERIFY_BOUNDS.runsOnMax} labels: letters, numbers, dots, dashes and underscores.{' '}
-              <Link to="/ci" className="text-accent-foreground underline underline-offset-2">
+              <Link to="/ci" className="text-link underline underline-offset-2">
                 See your runners
               </Link>
             </p>
@@ -534,7 +536,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
                 <>
                   <span aria-hidden="true">! </span>
                   No OpenAI or OpenRouter key, so the second review cannot run and Mushi Mushi never merges on its own.{' '}
-                  <Link to="/settings?tab=byok" className="text-accent-foreground underline underline-offset-2">
+                  <Link to="/settings?tab=byok" className="text-link underline underline-offset-2">
                     Add a key
                   </Link>
                 </>
@@ -660,7 +662,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
               className={`text-sm ${workflowNotice.ok ? 'text-fg-secondary' : 'text-warn'}`}
             >
               <span aria-hidden="true">{workflowNotice.ok ? '✓ ' : '! '}</span>
-              {workflowNotice.message}
+              {workflowNotice.message}<ConnectGithubAgain code={workflowNotice.code} projectId={projectId} />
             </p>
           )}
           {fallbackYaml && (

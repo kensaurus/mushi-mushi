@@ -33,7 +33,7 @@ const topBelowAppChromeClass =
  * `<main>` follows the header in DOM order.
  */
 export const appChromeHeaderClass =
-  'relative z-40 overflow-visible shrink-0 bg-surface-root/95 backdrop-blur-sm'
+  'relative z-40 overflow-visible shrink-0 bg-surface-raised'
 export const appChromeMainClass = 'relative z-0 isolate'
 
 /** Shared panel surface for header switcher / version menus. */

@@ -3,7 +3,7 @@
  * PURPOSE: Connected apps: the MCP clients (Claude, Cursor, ...) the signed-in
  *          user approved on the consent page, with one Remove each. Remove ends
  *          every key that app got, so it must sign in again; when nobody else
- *          uses its sign-in, that is deleted too. Shown on the MCP page (all
+ *          uses its sign-in, that is deleted too. Shown on Editor agents (all
  *          connections) and on an app's Keys section (`projectId`: only the
  *          ones that reach that app).
  *
@@ -94,14 +94,14 @@ export function McpConnectedApps({ projectId, onRemoved }: { projectId?: string;
   }
 
   // On an app's Keys section: nothing while loading or when empty, so the section stays quiet.
-  if (loading) return projectId ? null : <p className="text-xs text-fg-muted">Loading connected apps…</p>
+  if (loading) return projectId ? null : <p className="text-xs text-fg-secondary">Loading connected apps…</p>
   if (error) return <ErrorAlert message={`Could not load connected apps: ${error}`} onRetry={reload} />
 
   const rows = data?.connections ?? []
   if (rows.length === 0) {
     if (projectId) return null
     return (
-      <p className="text-xs text-fg-muted" data-testid="mcp-connected-apps-empty">
+      <p className="text-xs text-fg-secondary" data-testid="mcp-connected-apps-empty">
         No apps connected. An editor or Claude you sign in to Mushi Mushi from shows up here.
       </p>
     )
@@ -115,10 +115,10 @@ export function McpConnectedApps({ projectId, onRemoved }: { projectId?: string;
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-fg">
                 {row.name}
-                {row.host ? <span className="ml-1.5 text-2xs font-normal text-fg-muted">from {row.host}</span> : null}
+                {row.host ? <span className="ml-1.5 text-xs font-normal text-fg-secondary">from {row.host}</span> : null}
               </p>
               {/* Text walls round 3: three chips, not one sentence per row; sr-only keeps the words. */}
-              <p className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-fg-muted">
+              <p className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-fg-secondary">
                 <span className="sr-only">
                   {connectionReach(row)} · {row.can_write ? 'can read and make changes' : 'read only'} · {lastUsed(row)}
                 </span>
@@ -131,7 +131,7 @@ export function McpConnectedApps({ projectId, onRemoved }: { projectId?: string;
                 >
                   {row.can_write ? 'read + change' : 'read only'}
                 </span>
-                <span className="text-fg-faint" aria-hidden="true">{lastUsed(row)}</span>
+                <span className="text-fg-secondary" aria-hidden="true">{lastUsed(row)}</span>
               </p>
             </div>
             <Btn kind="destructive" variant="ghost" size="sm" onClick={() => setConfirming(row)} aria-label={`Remove ${row.name}`}>
@@ -146,7 +146,7 @@ export function McpConnectedApps({ projectId, onRemoved }: { projectId?: string;
           title={`Remove ${confirming.name}?`}
           body="It stops working at once in every project it reaches. To use it again, sign in from the app."
           details={
-            <span className="text-2xs">
+            <span className="text-xs">
               {connectionReach(confirming)} · {confirming.keys.length} key{confirming.keys.length === 1 ? '' : 's'}
             </span>
           }

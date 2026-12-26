@@ -7,6 +7,7 @@
  *            - only an owner turns it off, never an agent's account;
  *            - nothing joins the queue in such an app, and a row already there stops and says who merges;
  *            - a rule that cannot be read stops the tick without touching the rows.
+ *          On the same routes: only a person sends upkeep on (ADR 0161).
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
@@ -95,6 +96,79 @@ describe('the setting', () => {
     // Tightening never asks.
     seed(false)
     expect((await set(true)).status).toBe(200)
+  })
+})
+
+describe('upkeep in the merge queue', () => {
+  const SAYS = "Only a person sends upkeep on. An AI agent's account can close this run, drop it or open its pull request."
+  const [SAW, NEWER] = ['a'.repeat(40), 'b'.repeat(40)]
+  const ROW = '4000000f-0000-4000-8000-0000000000ae'
+  const upkeep = (state?: Record<string, unknown>) => {
+    seed(false)
+    Object.assign(db.table('fix_attempts')[0]!, { agent: 'upkeep' })
+    db.tables.skill_runs = [{ id: FIX, project_id: P, kind: 'upkeep', head_sha: SAW }]
+    db.tables.fix_merge_queue = state ? [{ id: ROW, fix_attempt_id: FIX, project_id: P, repo: 'acme/app', pr_number: 7, ...state }] : []
+  }
+  const queue = (commit: string | null = SAW) => call('POST', '/v1/admin/merge-queue', { fixIds: [FIX], ...(commit ? { commits: { [FIX]: commit } } : {}) })
+  const restore = (commit?: string | null) => call('POST', `/v1/admin/merge-queue/${ROW}/restore`, commit === undefined ? {} : { commit })
+  const MOVED = 'This has a new commit since you opened the page. Please look again.'
+  it('is queued by a person, never by an agent account; a fix of a bug by both', async () => {
+    mocks.agents = USER
+    upkeep()
+    expect((await queue()).json.data).toMatchObject({ queued: 0, skipped: [{ fixId: FIX, reason: SAYS }] })
+    expect(db.table('fix_merge_queue')).toHaveLength(0)
+    db.table('fix_attempts')[0]!.agent = 'claude_code'
+    expect((await queue()).json.data).toMatchObject({ queued: 1, skipped: [] })
+    mocks.agents = ''
+    upkeep()
+    expect((await queue()).json.data).toMatchObject({ queued: 1, skipped: [] })
+  })
+  it('is put back by a person, never by an agent account', async () => {
+    for (const [agents, status, state] of [[USER, 403, 'removed'], ['', 200, 'queued']] as const) {
+      mocks.agents = agents
+      upkeep({ state: 'removed', detail: 'Taken out of the queue.', updated_at: new Date().toISOString() })
+      const res = await restore()
+      expect([res.status, res.json.error?.message]).toEqual([status, agents ? SAYS : undefined])
+      expect(db.table('fix_merge_queue')[0]!.state).toBe(state)
+    }
+  })
+  it('is sent on with the commit the page showed, and with no other', async () => {
+    // Before the queue has looked at it, that is the commit the run proved; the row then names it.
+    upkeep()
+    expect((await queue()).json.data).toMatchObject({ queued: 1, skipped: [] })
+    expect(db.table('fix_merge_queue')).toMatchObject([{ state: 'queued', queued_by: USER, head_sha: SAW }])
+    // The queue saw another one since.
+    const waits = { state: 'blocked', detail: 'It waits.', queued_by: null, head_sha: NEWER }
+    upkeep(waits)
+    expect((await queue()).json.data).toMatchObject({ queued: 0, skipped: [{ fixId: FIX, reason: MOVED }] })
+    expect(db.table('fix_merge_queue')).toMatchObject([waits])
+    expect((await queue(NEWER)).json.data).toMatchObject({ queued: 1 })
+    expect(db.table('fix_merge_queue')).toMatchObject([{ state: 'queued', detail: null, queued_by: USER, head_sha: NEWER }])
+    // Without a commit, or while it cannot be read, nothing is sent on.
+    upkeep()
+    expect((await queue(null)).json.data).toMatchObject({ queued: 0, skipped: [{ reason: 'Send upkeep on with "Take along" in the merge queue: there you see its commit.' }] })
+    db.table('skill_runs')[0]!.head_sha = null
+    expect((await queue()).json.data).toMatchObject({ queued: 0, skipped: [{ reason: 'Mushi Mushi could not check this upkeep pull request just now. Please try again.' }] })
+    expect(db.table('fix_merge_queue')).toEqual([])
+    // A fix of a bug needs none, and its row keeps its own.
+    upkeep({ state: 'blocked', head_sha: NEWER })
+    db.table('fix_attempts')[0]!.agent = 'claude_code'
+    expect((await queue(null)).json.data).toMatchObject({ queued: 1 })
+    expect(db.table('fix_merge_queue')).toMatchObject([{ state: 'queued', head_sha: NEWER }])
+  })
+  it('Undo gives back what was there, for the commit the page showed: it is no press', async () => {
+    const removed = { state: 'removed', detail: 'Taken out of the queue.', updated_at: new Date().toISOString(), queued_by: null, head_sha: NEWER }
+    upkeep(removed)
+    for (const commit of [undefined, SAW]) {
+      const res = await restore(commit)
+      expect([res.status, res.json.error]).toEqual([409, { code: 'NEW_COMMIT', message: MOVED }])
+      expect(db.table('fix_merge_queue')).toMatchObject([removed])
+    }
+    expect((await restore(NEWER)).status).toBe(200)
+    expect(db.table('fix_merge_queue')).toMatchObject([{ state: 'queued', queued_by: null, head_sha: NEWER }])
+    db.table('fix_attempts')[0]!.agent = 'claude_code'
+    Object.assign(db.table('fix_merge_queue')[0]!, removed)
+    expect((await restore()).status).toBe(200)
   })
 })
 

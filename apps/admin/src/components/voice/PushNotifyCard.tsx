@@ -25,14 +25,17 @@ import {
   unsubscribeFromPush,
   type PushSubscriptionSummary,
 } from '../../lib/pwa'
+import { ensureNoticeSettings } from '../../lib/noticeSettings'
 import { HelpNote } from '../ui/HelpNote'
 
 interface PushNotifyCardProps {
   /** Compact variant for the Settings card. */
   compact?: boolean
+  /** This device was just signed up, or stopped. */
+  onChanged?: () => void
 }
 
-export function PushNotifyCard({ compact }: PushNotifyCardProps) {
+export function PushNotifyCard({ compact, onChanged }: PushNotifyCardProps) {
   const [support] = useState(() => (typeof window === 'undefined' ? null : detectPushSupportInBrowser()))
   const [current, setCurrent] = useState<PushSubscriptionSummary | null>(null)
   const [checking, setChecking] = useState(true)
@@ -57,10 +60,14 @@ export function PushNotifyCard({ compact }: PushNotifyCardProps) {
     setBusy('subscribe')
     setResult(null)
     const res = await subscribeToPush()
+    // The first device makes the person's settings; without them no bug is announced.
+    const settings = res.ok ? await ensureNoticeSettings() : null
     setBusy(null)
     if (res.ok) {
       setCurrent(res.subscription)
-      note('success', `This device will get pushes via ${pushServiceLabel(res.subscription.host)}.`)
+      if (settings?.ok) note('success', `This device will get pushes via ${pushServiceLabel(res.subscription.host)}.`)
+      else note('error', `This device is signed up, but it hears of no bug yet. ${settings?.message ?? ''}`)
+      onChanged?.()
     } else {
       note('error', res.message)
     }
@@ -83,6 +90,7 @@ export function PushNotifyCard({ compact }: PushNotifyCardProps) {
     if (res.ok) {
       setCurrent(null)
       note('info', 'This device will no longer receive pushes.')
+      onChanged?.()
     } else {
       note('error', res.message ?? 'Could not unsubscribe')
     }

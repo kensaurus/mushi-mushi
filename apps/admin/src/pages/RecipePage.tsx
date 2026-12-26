@@ -1,9 +1,9 @@
 // mushi-mushi-allowlist: a page of panes (pageFrameForPath): Layout adds no padding here, so there is no stack root; each pane pads itself with PANE_PAD
 /**
  * FILE: apps/admin/src/pages/RecipePage.tsx
- * PURPOSE: /recipe — the App blueprint (ADR 0016): the risk checks that are not met, worst first, then the
- *          eight parts the app is made of and its recipe file, beside the one in hand. A second view draws
- *          the parts as a diagram. The blueprint is what every diagnosis reads to respect the app's own
+ * PURPOSE: /recipe — the App blueprint (ADR 0016): the eight parts the app is made of as a small
+ *          plan, then the risk checks that are not met and the parts to look at, worst first, beside the
+ *          one in hand. What is fine is folded. A second view draws the parts as a large diagram. The blueprint is what every diagnosis reads to respect the app's own
  *          tokens and schema. Not checked is never shown as a pass.
  *
  * Data: GET /v1/admin/projects/:id/recipe, …/recipe/elements/:element (the part in hand), …/radar,
@@ -13,7 +13,7 @@
 
 import { lazy, Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import type { KnownHolesView } from '../components/code-health/KnownHolesCard'
+import type { KnownHolesView } from '../components/code-health/KnownHolesPane'
 import { CopyPromptButton } from '../components/gates/CopyFixPromptButton'
 import { NoAppState } from '../components/NoAppState'
 import { PageHeaderBar } from '../components/PageHeaderBar'
@@ -21,6 +21,7 @@ import { groupRadarDetectors } from '../components/portfolio/portfolioView'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { fixAllHolesPrompt, holeRowsFromFindings, holeRowsFromGroups, holesSplit, type HoleRow } from '../components/recipe/dependencyHoles'
 import { PartPane } from '../components/recipe/PartPane'
+import { PartPlan } from '../components/recipe/PartPlan'
 import { RecipeFilePane, recipeFileState } from '../components/recipe/RecipeFilePane'
 import { elementsBehindWorst, elementStateMeta, orderedRecipeElements, partStatus, reasonAfterState, worstFirst } from '../components/recipe/recipeState'
 import { DEPENDENCY_RULE, findingsInAll, rankProblems, recipeVerdict } from '../components/recipe/recipeVerdict'
@@ -40,7 +41,7 @@ import type { RadarView } from '../lib/radarTypes'
 import type { RecipeElementSummary, RecipeRefreshResult, RecipeResponse } from '../lib/recipeTypes'
 import { apiFetchMutate } from '../lib/supabase'
 import { useToast } from '../lib/toast'
-import { READ_ONLY_LINE, ReadOnlyLine } from '../components/ReadOnlyLine'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { useEntitlements } from '../lib/useEntitlements'
 import { useFocusRefresh } from '../lib/useFocusRefresh'
 import { usePageData } from '../lib/usePageData'
@@ -52,11 +53,12 @@ const RecipeFlow = lazy(() => import('../components/recipe/RecipeFlow').then((m)
 type View = 'list' | 'diagram'
 const VIEWS = [{ id: 'list', label: 'List' }, { id: 'diagram', label: 'Diagram' }] as const
 
-type GroupId = 'risk' | 'parts' | 'unchecked' | 'passing'
+type GroupId = 'risk' | 'parts' | 'unchecked' | 'fine' | 'passing'
 const GROUPS: ReadonlyArray<{ id: GroupId; title: string; folds: boolean }> = [
   { id: 'risk', title: 'Risk checks to look at', folds: false },
-  { id: 'parts', title: 'Parts of your app', folds: false },
+  { id: 'parts', title: 'Parts of your app to look at', folds: false },
   { id: 'unchecked', title: 'Risk checks not checked yet', folds: true },
+  { id: 'fine', title: 'Parts that are OK', folds: true },
   { id: 'passing', title: 'Risk checks passing', folds: true },
 ]
 
@@ -114,7 +116,7 @@ function Frame({ tabs, actions, children }: { tabs: ReactNode; actions?: ReactNo
 function Blueprint({ projectId }: { projectId: string }) {
   const toast = useToast()
   const { canEditProject } = useEntitlements()
-  const locked = canEditProject ? null : READ_ONLY_LINE
+  const locked = !canEditProject
   const [params, setParams] = useSearchParams()
   const [bodyRef, wide] = useWideBody<HTMLDivElement>(PANE_FROM_REM)
   const [toggled, setToggled] = useState<Partial<Record<GroupId, boolean>>>({})
@@ -152,17 +154,18 @@ function Blueprint({ projectId }: { projectId: string }) {
     const rows: Row[] = checks ? rankProblems(checks.problems).map(checkRow('risk')) : []
     if (recipe.data) {
       const file = recipeFileState(recipe.data.manifest)
-      const fileRow: Row = { id: FILE, group: 'parts', name: 'Recipe file', at: recipe.data.manifest.capturedAt, status: file.status, label: file.label, words: file.words }
+      const fileRow: Row = { id: FILE, group: file.status === 'passed' ? 'fine' : 'parts', name: 'Recipe file', at: recipe.data.manifest.capturedAt, status: file.status, label: file.label, words: file.words }
       const parts = worstFirst(elements).map((e): Row => {
         const meta = elementStateMeta(e.state, e.lastCheckedAt)
-        return { id: e.key, group: 'parts', name: e.label, at: e.lastCheckedAt, status: partStatus(meta.state), label: meta.label, words: reasonAfterState(e.reason, meta.label), part: e }
+        return { id: e.key, group: meta.state === 'ok' ? 'fine' : 'parts', name: e.label, at: e.lastCheckedAt, status: partStatus(meta.state), label: meta.label, words: reasonAfterState(e.reason, meta.label), part: e }
       })
       // A broken file stands with the parts that need the person; one that is fine, or not there, comes last.
       const at = file.problems.length > 0 ? parts.filter((r) => r.status === 'failed' || r.status === 'waiting').length : parts.length
       rows.push(...parts.slice(0, at), fileRow, ...parts.slice(at))
     }
     if (checks) rows.push(...checks.notChecked.map(checkRow('unchecked')), ...checks.passing.map(checkRow('passing')))
-    return rows
+    // In the order the groups stand on the page, so the next row is the one below.
+    return GROUPS.flatMap((g) => rows.filter((r) => r.group === g.id))
   }, [radar.data, recipe.data, elements, holes])
 
   // A folded group opens for the row a link names, until the person folds it again.
@@ -256,6 +259,7 @@ function Blueprint({ projectId }: { projectId: string }) {
         <p className="min-w-0 flex-1 basis-64 text-fg">{verdict.sentence}</p>
         {lead}
       </div>
+      {recipe.data ? <PartPlan elements={elements} inHand={row?.id ?? null} onOpen={(key) => inHand.pick(key)} /> : null}
       {locked ? <div className="border-b border-rule-subtle px-4 py-2"><ReadOnlyLine /></div> : null}
       {following ? (
         <p role="status" className="flex items-center gap-2 border-b border-rule-subtle px-4 py-2 text-sm text-fg-secondary" data-testid="recipe-running">
@@ -315,7 +319,7 @@ function Blueprint({ projectId }: { projectId: string }) {
     <RiskCheckPane check={row.check} holes={holes} locked={locked} running={running} onRun={() => void run()} />
   ) : row.part ? (
     // A refresh builds the page anew, and the part's details with it.
-    <PartPane key={`${row.id}:${recipe.data?.generatedAt ?? ''}`} projectId={projectId} element={row.part} />
+    <PartPane key={`${row.id}:${recipe.data?.generatedAt ?? ''}`} projectId={projectId} element={row.part} mayChange={canEditProject} />
   ) : recipe.data ? (
     <RecipeFilePane manifest={recipe.data.manifest} builtAt={recipe.data.generatedAt} />
   ) : null
@@ -372,7 +376,7 @@ function leadAction({ next, holes, radar, inHand, locked, running, onRun, onShow
   holes: HoleRow[] | null
   radar: RadarView | null
   inHand: string | null
-  locked: string | null
+  locked: boolean
   running: boolean
   onRun: () => void
   onShow: (id: string) => void

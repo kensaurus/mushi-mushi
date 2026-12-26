@@ -50,7 +50,7 @@ interface Props {
   statsFetchedAt: string | null
   statsValidating?: boolean
   statLabels?: Record<string, string>
-  /** Opens the scanner: the first step on a project never scanned. */
+  /** Opens the scanner: the first step on a project never scanned. Absent for who may not run a scan. */
   onFirstScan?: () => void
   /** Opens the list of changes: the one action while any wait. */
   onReview?: () => void
@@ -66,6 +66,8 @@ function driftSentence(stats: DriftStats): string {
 }
 
 export function DriftSnapshotStrip({ stats, statsFetchedAt, statsValidating, statLabels, onFirstScan, onReview, dailyRead }: Props) {
+  // Without the scan, the daily read is still a step; with neither, the status line says it.
+  const empty = onFirstScan ? driftFirstStep(dailyRead, onFirstScan) : dailyRead ? { ...driftFirstStep(dailyRead), learnMore: undefined } : undefined
   return (
     <PageStatus
       ariaLabel="Schema changes status"
@@ -101,7 +103,7 @@ export function DriftSnapshotStrip({ stats, statsFetchedAt, statsValidating, sta
           to: driftLinks.snapshots,
         },
       ]}
-      empty={driftFirstStep(dailyRead, onFirstScan)}
+      empty={empty}
     />
   )
 }

@@ -8,6 +8,7 @@
  *            - merged → "Revert this fix" (opens a revert PR; the result
  *              lists every step);
  *          plus "Check again" for the PR's current commit.
+ *          The main action is an owner's or admin's; a viewer only reads.
  */
 
 import { useCallback, useEffect, useState } from 'react'
@@ -26,6 +27,8 @@ import {
   type FixQualityView,
   type RollbackResult,
 } from '../../lib/qualityGate'
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { HelpNote } from '../ui/HelpNote'
 import { RollbackResultView } from './RollbackResultView'
 
@@ -52,6 +55,9 @@ export function FixQualityPanel({ fixId }: Props) {
       setError(res.error?.message ?? 'could not load')
     }
   }, [fixId])
+
+  const { canEditProject, projectRole } = useEntitlements()
+  const manage = mayManageActiveOrg(projectRole)
 
   useEffect(() => {
     setView(null)
@@ -141,12 +147,12 @@ export function FixQualityPanel({ fixId }: Props) {
   // This commit already has a base/head capture (its screens check carries pair evidence): offer Score again.
   const screensPaired = q?.checks.some((c) => c.id === 'screens' && screensCoverageLine(c.evidence) !== null) ?? false
   const stopped = q && q.verdict !== 'ship' && !q.approvedAt
-  const showApprove = !view.merged && !!stopped
-  const showRevert = view.merged && view.canRevert && !result?.revertPrUrl
+  const showApprove = manage && !view.merged && !!stopped
+  const showRevert = manage && view.merged && view.canRevert && !result?.revertPrUrl
   // A screen change nobody compared yet: scoring it is the main action, approving it blind is not (ADR 0112).
   const scoreFirst = !view.merged && !!q && q.uiTouched && q.verdict === 'needs_you' && !screensPaired
     && q.checks.some((c) => c.id === 'screens' && (c.status === 'not_checked' || c.status === 'needs_person'))
-  const scoreButton = !view.merged && (!q || q.uiTouched) && (
+  const scoreButton = canEditProject && !view.merged && (!q || q.uiTouched) && (
     <Btn kind="run"
       size="sm"
       variant={scoreFirst ? undefined : 'ghost'}
@@ -183,7 +189,7 @@ export function FixQualityPanel({ fixId }: Props) {
             </Btn>
           )}
           {!scoreFirst && scoreButton}
-          {!view.merged && (
+          {canEditProject && !view.merged && (
             <Btn kind="run" size="sm" variant="ghost" onClick={() => void recheck()} loading={busy === 'recheck'} disabled={busy !== null} title="Check the pull request's latest commit again now">
               Check again
             </Btn>
@@ -255,7 +261,7 @@ export function FixQualityPanel({ fixId }: Props) {
       ) : (
         view.installed && (
           <p className="text-xs text-fg-muted" data-testid="fix-quality-unchecked">
-            Not checked yet. Mushi checks a fix before "Decide for me" queues it{view.merged ? '' : ', or press Check again'}.
+            Not checked yet. Mushi checks a fix before "Decide for me" queues it{view.merged || !canEditProject ? '' : ', or press Check again'}.
           </p>
         )
       )}

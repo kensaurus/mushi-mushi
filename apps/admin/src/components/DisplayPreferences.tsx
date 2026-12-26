@@ -44,11 +44,11 @@ export function DisplayPreferences({
   const { theme, setTheme } = useTheme()
   const { density, setDensity } = useDensity()
   const [tableRows, setTableRows] = useTableDensity()
-  const row = layout === 'menu' ? 'flex items-center justify-between gap-2 px-2 py-1' : 'flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2.5 max-sm:has-[[role=switch]]:flex-nowrap'
+  const row = layout === 'menu' ? 'flex items-center justify-between gap-2 px-2 py-1' : 'flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-2.5 phone:px-4 max-sm:has-[[role=switch]]:flex-nowrap'
   const name = layout === 'menu' ? 'text-2xs font-medium text-fg-secondary' : 'text-sm font-medium text-fg'
 
   return (
-    <div className={layout === 'menu' ? 'space-y-0.5' : '-mx-4 divide-y divide-rule-subtle'} data-testid={`display-preferences-${layout}`}>
+    <div className={layout === 'menu' ? 'space-y-0.5' : 'divide-y divide-rule-subtle px-0!'} data-testid={`display-preferences-${layout}`}>
       <div className={row}>
         <span className={name}>Theme</span>
         <SegmentedControl value={theme} options={THEMES} onChange={setTheme} ariaLabel="Theme" size={layout === 'menu' ? 'sm' : 'md'} />

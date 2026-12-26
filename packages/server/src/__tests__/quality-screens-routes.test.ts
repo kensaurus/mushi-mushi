@@ -116,9 +116,12 @@ describe('POST /v1/admin/fixes/:id/quality/score-screens', () => {
     expect(r.json.data).toMatchObject({ queued: true, headSha: HEAD })
     expect(db.table('ux_runs')[0]).toMatchObject({ account_granted_by: USER, current_progress: { kind: 'branch_capture', sign_in: 'pressed', head_sha: HEAD } })
     expect((await call('POST', `/v1/admin/fixes/${FIX}/quality/score-screens`, {})).json.data).toMatchObject({ queued: false })
+    // One that failed is not "already waiting": the same press takes the pages again.
+    db.table('ux_runs').at(-1)!.status = 'failed'
+    expect((await call('POST', `/v1/admin/fixes/${FIX}/quality/score-screens`, {})).json.data).toMatchObject({ queued: true })
     db.table('ux_runs')[0]!.status = 'done'
     expect((await call('POST', `/v1/admin/fixes/${FIX}/quality/score-screens`, { again: true })).json.data).toMatchObject({ queued: true })
-    expect(db.table('ux_runs')).toHaveLength(2)
+    expect(db.table('ux_runs')).toHaveLength(3)
   })
 
   it('a member asks signed out; a viewer cannot; no serve command and a closed PR say why', async () => {

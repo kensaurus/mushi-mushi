@@ -1,67 +1,46 @@
 /**
  * FILE: apps/admin/src/pages/ResearchPage.tsx
- * PURPOSE: Banner + RESEARCH SNAPSHOT + tabs: Search | History, readout at the foot.
+ * PURPOSE: Find an answer on the web and keep it with a bug: the search box, its findings, the earlier searches.
  */
 
 import { NoAppState } from '../components/NoAppState'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
+import { useEntitlements } from '../lib/useEntitlements'
 import { usePageData } from '../lib/usePageData'
 import { useRealtimeReload } from '../lib/realtime'
 import { usePublishPageContext } from '../lib/pageContext'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { usePageCopy } from '../lib/copy'
-import { useMarkPageEmpty } from '../lib/pageHelpContext'
-import { resolveResearchLandingTab } from '../lib/researchView'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { PageState } from '../components/PageState'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { Btn,
   Input,
-  SegmentedControl,
-  EmptyState,
-  Card,
   RelativeTime,
   PanelGroup,
+  Section,
 } from '../components/ui'
-import { InlineProof } from '../components/report-detail/ReportSurface'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { useToast } from '../lib/toast'
-import { ResearchStatusBanner } from '../components/research/ResearchStatusBanner'
 import { PageLoadError } from '../components/PageLoadError'
 import { describeApiError } from '../lib/humanizeApiError'
-import { ResearchSnapshotStrip } from '../components/research/ResearchSnapshotStrip'
+import { ResearchSnapshotStrip, researchFault } from '../components/research/ResearchSnapshotStrip'
 import { ResearchReadout } from '../components/research/ResearchReadout'
 import { withoutAddresses } from '../lib/format'
 import {
   EMPTY_RESEARCH_STATS,
   type ResearchStats,
-  type ResearchTabId,
 } from '../components/research/ResearchStatsTypes'
 import { ResearchSnippetCard } from '../components/research/ResearchSnippetCard'
 import { reportPickerTitle, type PickableReport } from '../components/reports/ReportPicker'
 import { ResearchSessionTable } from '../components/research/ResearchSessionTable'
 import type { SearchResponse, SessionRow } from '../components/research/types'
-
-type SessionMode = 'all' | 'search' | 'scrape'
-type SessionAge = 'all' | '24h' | '7d'
-
-// No Overview tab: the banner states the Firecrawl posture and the readout sits at the page foot.
-const TABS: Array<{ id: ResearchTabId; label: string; description: string }> = [
-  {
-    id: 'search',
-    label: 'Search',
-    description: 'Run a Firecrawl web query and attach snippets to a report as triage evidence.',
-  },
-  {
-    id: 'history',
-    label: 'History',
-    description: 'Reopen past sessions, filter by mode or age, and continue attaching evidence.',
-  },
-]
+import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 
 const SUGGESTIONS = [
   'react query 5 cache invalidation breaking change',
@@ -71,12 +50,6 @@ const SUGGESTIONS = [
   'cloudflare workers fetch ECONNRESET intermittent',
 ]
 
-/** The tab named in the URL, or null so the posture picks one. */
-function explicitResearchTab(value: string | null): ResearchTabId | null {
-  if (value === 'search' || value === 'history') return value
-  return null
-}
-
 export function ResearchPage() {
   const copy = usePageCopy('/research')
   const [searchParams, setSearchParams] = useSearchParams()
@@ -85,12 +58,12 @@ export function ResearchPage() {
   const setup = useSetupStatus(activeProjectId)
   const projectName = setup.activeProject?.project_name ?? null
   const toast = useToast()
+  // A search spends credits and an attachment changes a bug: the server refuses both to a viewer (research.ts).
+  const { canEditProject } = useEntitlements()
 
   const [query, setQuery] = useState('')
   const [searching, setSearching] = useState(false)
   const [active, setActive] = useState<SearchResponse | null>(null)
-  const [modeFilter, setModeFilter] = useState<SessionMode>('all')
-  const [ageFilter, setAgeFilter] = useState<SessionAge>('all')
 
   const {
     data: statsData,
@@ -102,20 +75,9 @@ export function ResearchPage() {
     isValidating: statsValidating,
   } = usePageData<ResearchStats>('/v1/admin/research/stats')
   const stats = { ...EMPTY_RESEARCH_STATS, ...statsData }
-  // Every mode lands on the work tab that matches the posture; the URL wins.
-  const postureTab = resolveResearchLandingTab(stats)
-  const activeTab: ResearchTabId = explicitResearchTab(searchParams.get('tab')) ?? (postureTab === 'overview' ? 'search' : postureTab)
+  const fault = researchFault(stats)
 
-  // No searches yet and the Search form is open: the form is the first step, so the
-  // "Run first search" card above it (the same action as the Search button) steps aside.
-  const searchIsFirstStep = stats.topPriority === 'ready_no_sessions' && activeTab === 'search'
-  useMarkPageEmpty(searchIsFirstStep)
-  // The snapshot turns into its "No searches yet" first-step card when Firecrawl
-  // is ready and every number is 0; the History list then stays quiet.
-  const researchFirstStepShown =
-    !searchIsFirstStep && stats.firecrawlReady && stats.sessions === 0 && stats.attached === 0 && stats.unattachedSnippets === 0
-
-  const sessionsPath = activeProjectId && activeTab === 'history' ? '/v1/admin/research/sessions?limit=50' : null
+  const sessionsPath = activeProjectId && stats.sessions > 0 ? '/v1/admin/research/sessions?limit=50' : null
 
   const {
     data: historyData,
@@ -123,7 +85,7 @@ export function ResearchPage() {
     error: historyError,
     errorCode: historyErrorCode,
     reload: loadHistory,
-  } = usePageData<{ sessions: SessionRow[] }>(sessionsPath, { deps: [activeProjectId, activeTab] })
+  } = usePageData<{ sessions: SessionRow[] }>(sessionsPath, { deps: [activeProjectId] })
 
   const sessions = historyData?.sessions ?? []
 
@@ -133,17 +95,6 @@ export function ResearchPage() {
   }, [reloadStats, loadHistory])
 
   useRealtimeReload(['research_sessions', 'research_snippets'], reloadAll, { projectId: activeProjectId })
-
-  const setActiveTab = useCallback(
-    (tab: ResearchTabId) => {
-      setSearchParams((prev) => {
-        const next = new URLSearchParams(prev)
-        next.set('tab', tab)
-        return next
-      })
-    },
-    [setSearchParams],
-  )
 
   usePublishPageContext({
     route: '/research',
@@ -155,21 +106,6 @@ export function ResearchPage() {
         : `${stats.sessions} session${stats.sessions === 1 ? '' : 's'} · ${stats.attached} attached`,
     criticalCount: stats.unattachedSnippets,
   })
-
-  const tabOptions = useMemo(
-    () =>
-      TABS.map((t) => ({
-        id: t.id,
-        label: copy?.tabLabels?.[t.id] ?? t.label,
-        count:
-          t.id === 'history' && stats.sessions > 0
-            ? stats.sessions
-            : t.id === 'search' && stats.unattachedSnippets > 0
-              ? stats.unattachedSnippets
-              : undefined,
-      })),
-    [copy?.tabLabels, stats.sessions, stats.unattachedSnippets],
-  )
 
   const runSearch = useCallback(async (q: string) => {
     if (!activeProjectId) {
@@ -189,7 +125,6 @@ export function ResearchPage() {
     setSearching(false)
     if (res.ok && res.data) {
       setActive(res.data)
-      setActiveTab('search')
       reloadAll()
       toast.success(`Found ${res.data.results.length} result${res.data.results.length === 1 ? '' : 's'}`)
     } else {
@@ -205,7 +140,7 @@ export function ResearchPage() {
         toast.error(e.title, e.hint)
       }
     }
-  }, [activeProjectId, reloadAll, setActiveTab, toast])
+  }, [activeProjectId, reloadAll, toast])
 
   const loadSession = useCallback(async (id: string) => {
     const res = await apiFetch<{ session: SessionRow; snippets: SearchResponse['results'] }>(
@@ -218,12 +153,11 @@ export function ResearchPage() {
         query: res.data.session.query,
         results: res.data.snippets,
       })
-      setActiveTab('search')
     } else {
       const e = describeApiError(res.error, 'Could not open that search')
       toast.error(e.title, e.hint)
     }
-  }, [setActiveTab, toast])
+  }, [toast])
 
   // Deep links (and the status banner) carry ?session=<id>: open that
   // search with its snippets so they can be attached straight away.
@@ -237,11 +171,6 @@ export function ResearchPage() {
       return next
     }, { replace: true })
   }, [sessionParam, activeProjectId, active?.sessionId, loadSession, setSearchParams])
-
-  const openUnattached = useCallback(() => {
-    if (stats.latestUnattachedSessionId) void loadSession(stats.latestUnattachedSessionId)
-    else setActiveTab('history')
-  }, [stats.latestUnattachedSessionId, loadSession, setActiveTab])
 
   const attach = useCallback(async (snippetId: string, report: PickableReport): Promise<boolean> => {
     const reportId = report.id
@@ -272,17 +201,7 @@ export function ResearchPage() {
   }, [active, reloadStats, toast])
 
   if (statsLoading && !statsData) {
-    return (
-      <div className="space-y-4 animate-pulse" aria-hidden role="status" aria-label="Loading research">
-        <div className="h-8 w-48 rounded bg-surface-raised" />
-        <div className="h-16 rounded bg-surface-raised/60" />
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-20 rounded bg-surface-raised" />
-          ))}
-        </div>
-      </div>
-    )
+    return <PageState><PanelSkeleton label="Loading the research" inCard={false} /></PageState>
   }
 
   if (statsError) {
@@ -293,9 +212,6 @@ export function ResearchPage() {
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-research">
       <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
-        strip={
-          <SegmentedControl<ResearchTabId> appearance="tabs" size="sm" scrollable ariaLabel="Research sections" value={activeTab} options={tabOptions} onChange={setActiveTab} />
-        }
         title={copy?.title ?? 'Research'}
         projectScope={stats.projectName ?? projectName ?? undefined}
         helpTitle={copy?.help?.title ?? 'About web research'}
@@ -309,35 +225,12 @@ export function ResearchPage() {
       />
       </div>
 
-      <PanelGroup>
       <PagePosture
         slots={[
           {
             priority: POSTURE_PRIORITY.status,
-            // Empty page: the snapshot below is its one first step (P3).
-            show: stats.topPriority !== 'ready_no_sessions',
-            children: (
-              <ResearchStatusBanner
-                stats={stats}
-                onTab={setActiveTab}
-                onAttach={openUnattached}
-                onRefresh={reloadAll}
-                refreshing={statsValidating}
-              />
-            ),
-          },
-          {
-            priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: !searchIsFirstStep,
-            children: (
-              <ResearchSnapshotStrip
-                stats={stats}
-                statsFetchedAt={statsFetchedAt}
-                statsValidating={statsValidating}
-                statLabels={copy?.statLabels}
-                onSearch={() => setActiveTab('search')}
-              />
-            ),
+            show: activeProjectId != null && fault != null,
+            children: <ResearchSnapshotStrip stats={stats} mayOpenKeys={canEditProject} />,
           },
         ]}
       />
@@ -345,148 +238,120 @@ export function ResearchPage() {
       {!activeProjectId ? (
         <NoAppState purpose="look things up on the web for its bugs" />
       ) : (
-        <>
-          {activeTab === 'search' && (
-            <Card className="space-y-4">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  void runSearch(query)
-                }}
-                className="flex flex-col gap-2 sm:flex-row sm:items-end"
-              >
-                {/* className lands on the <input>, which never widened this row
-                    and clipped the placeholder at a 1440px console. The wrapper
-                    is the form's flex item. containerClassName puts the same
-                    min-w-0 flex-1 on the label, the element a flex row sizes
-                    when Input itself is the item. */}
-                <div className="min-w-0 flex-1">
-                  <Input
-                    label="Web query"
-                    type="text"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="error signature, library name, doc topic…"
-                    containerClassName="min-w-0 flex-1"
-                    disabled={searching || !stats.firecrawlReady}
-                  />
-                </div>
-                <Btn kind="run"
-                  type="submit"
-                  variant="primary"
-                  disabled={searching || !stats.firecrawlReady}
-                  loading={searching}
-                  className="shrink-0 sm:self-end"
+        <div data-first-section="">
+          <PanelGroup>
+            <Section title="Look something up on the web">
+              {canEditProject ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    void runSearch(query)
+                  }}
+                  className="flex flex-col gap-2 sm:flex-row sm:items-end"
                 >
-                  Search
-                </Btn>
-              </form>
-
-              {/* One left-aligned line per example (2026-11-18): centred pills wrapped to two
-                  lines inside a grey box at 390px. */}
-              <div data-testid="research-examples">
-                <p className="text-sm font-medium text-fg">Example queries</p>
-                <ul className="mt-1 divide-y divide-edge-subtle">
-                  {SUGGESTIONS.map((s) => (
-                    <li key={s} className="min-w-0">
-                      <button
-                        type="button"
-                        title={s}
-                        disabled={searching || !stats.firecrawlReady}
-                        onClick={() => {
-                          setQuery(s)
-                          void runSearch(s)
-                        }}
-                        className="block w-full truncate py-1.5 text-left text-sm text-fg-secondary hover:text-fg disabled:opacity-50"
-                      >
-                        {s}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {!stats.firecrawlReady && (
-                <EmptyState
-                  title="Firecrawl not ready"
-                  description="Add and test your Firecrawl API key before searching. The fix-worker also uses this key when local RAG is sparse."
-                  action={
-                    <Btn kind="open" to="/settings?tab=byok#key-firecrawl" size="sm" variant="primary">Open Firecrawl key</Btn>
-                  }
-                  hints={[
-                    'Set an allow-list of domains to keep results on-topic',
-                    'Duplicate queries within 24h hit the Firecrawl cache',
-                  ]}
-                />
-              )}
-
-              {active && (
-                <div className="space-y-3 border-t border-edge-subtle pt-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h3 className="text-sm font-medium text-fg">
-                        Results — &ldquo;{withoutAddresses(active.query)}&rdquo;
-                      </h3>
-                      <InlineProof className="mt-1">
-                        Session {active.sessionId.slice(0, 8)}… ·{' '}
-                        <RelativeTime value={active.createdAt} />
-                      </InlineProof>
-                    </div>
-                    <Btn kind="open" glyph="none" size="sm" variant="ghost" onClick={() => setActive(null)}>
-                      Clear results
-                    </Btn>
-                  </div>
-
-                  {active.results.length === 0 ? (
-                    <EmptyState
-                      title="No results returned"
-                      description="Try a broader query or relax the domain allow-list in Settings → Web tools."
-                      hints={[
-                        'Check allowed domains include the site you expect',
-                        `Page cap is ${stats.maxPagesPerCall} results per call`,
-                      ]}
+                  {/* className lands on the <input>, which never widened this row
+                      and clipped the placeholder at a 1440px console. The wrapper
+                      is the form's flex item. containerClassName puts the same
+                      min-w-0 flex-1 on the label, the element a flex row sizes
+                      when Input itself is the item. */}
+                  <div className="min-w-0 flex-1">
+                    <Input
+                      label="An error message, a library or a question"
+                      type="text"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="error signature, library name, doc topic…"
+                      containerClassName="min-w-0 flex-1"
+                      disabled={searching || fault != null}
                     />
-                  ) : (
-                    <div className="space-y-3">
-                      {active.results.map((r) => (
-                        <ResearchSnippetCard key={r.id} snippet={r} onAttach={(report) => attach(r.id, report)} />
-                      ))}
-                    </div>
-                  )}
+                  </div>
+                  {/* While the key is the first step, its button is the filled one. */}
+                  <Btn kind="run" type="submit" variant={fault ? 'ghost' : 'primary'} disabled={searching || fault != null} loading={searching} className="shrink-0 sm:self-end">
+                    Search
+                  </Btn>
+                </form>
+              ) : <ReadOnlyLine />}
+
+              {/* Before the first search only; after it the earlier searches are the examples. */}
+              {canEditProject && !fault && !active && stats.sessions === 0 ? (
+                <div className="mt-4" data-testid="research-examples">
+                  <p className="text-sm font-medium text-fg">Try one of these</p>
+                  {/* One left-aligned line per example (2026-11-18): centred pills wrapped to two
+                      lines inside a grey box at 390px. */}
+                  <ul className="mt-1 divide-y divide-edge-subtle border-y border-edge-subtle">
+                    {SUGGESTIONS.map((s) => (
+                      <li key={s} className="min-w-0">
+                        <button
+                          type="button"
+                          title={s}
+                          disabled={searching}
+                          onClick={() => {
+                            setQuery(s)
+                            void runSearch(s)
+                          }}
+                          className="block w-full truncate py-1.5 text-left text-sm text-fg-secondary hover:text-fg disabled:opacity-50"
+                        >
+                          {s}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-              )}
-            </Card>
-          )}
+              ) : null}
+            </Section>
 
-          {activeTab === 'history' && (
-            <div className="space-y-3">
-              {historyLoading && (
-                <TableSkeleton rows={4} columns={5} showFilters={false} label="Loading research history" />
-              )}
-              {historyError && (
-                <PageLoadError error={historyError} code={historyErrorCode} resource="research history" onRetry={loadHistory} />
-              )}
-              {!historyLoading && !historyError && (
-                <ResearchSessionTable
-                  sessions={sessions}
-                  projectName={projectName}
-                  modeFilter={modeFilter}
-                  ageFilter={ageFilter}
-                  onModeFilterChange={setModeFilter}
-                  onAgeFilterChange={setAgeFilter}
-                  onOpenSession={(id) => void loadSession(id)}
-                  activeSessionId={active?.sessionId ?? null}
-                  firstStepShown={researchFirstStepShown}
-                  onSearch={() => setActiveTab('search')}
-                />
-              )}
-            </div>
-          )}
-        </>
+            {active ? (
+              <Section
+                title={`Found for “${withoutAddresses(active.query)}”`}
+                action={
+                  <span className="flex flex-wrap items-center gap-3 text-sm text-fg-secondary">
+                    <RelativeTime value={active.createdAt} />
+                    <Btn kind="open" glyph="none" size="sm" variant="ghost" onClick={() => setActive(null)}>Close</Btn>
+                  </span>
+                }
+              >
+                {active.results.length === 0 ? (
+                  <p className="text-sm text-fg-secondary">Nothing came back. Try fewer words, or allow more sites under Settings, Web tools.</p>
+                ) : (
+                  <ul className="divide-y divide-edge-subtle border-t border-edge-subtle" aria-label="Findings">
+                    {active.results.map((r) => (
+                      <ResearchSnippetCard key={r.id} snippet={r} mayAttach={canEditProject} onAttach={(report) => attach(r.id, report)} />
+                    ))}
+                  </ul>
+                )}
+              </Section>
+            ) : null}
+
+            {stats.sessions > 0 ? (
+              <Section
+                title="Earlier searches"
+                action={
+                  stats.unattachedSnippets > 0 && stats.latestUnattachedSessionId && stats.latestUnattachedSessionId !== active?.sessionId ? (
+                    <Btn kind="open" size="sm" variant="ghost" onClick={() => void loadSession(stats.latestUnattachedSessionId!)}>
+                      Newest findings on no bug yet
+                    </Btn>
+                  ) : undefined
+                }
+              >
+                {historyError ? (
+                  <PageLoadError error={historyError} code={historyErrorCode} resource="earlier searches" onRetry={loadHistory} />
+                ) : historyLoading ? (
+                  <TableSkeleton rows={4} columns={3} showFilters={false} label="Loading earlier searches" />
+                ) : (
+                  <>
+                    <ResearchSessionTable sessions={sessions} onOpenSession={(id) => void loadSession(id)} activeSessionId={active?.sessionId ?? null} />
+                    {stats.sessions > sessions.length && sessions.length > 0 ? (
+                      <p className="mt-2 text-sm text-fg-secondary">The newest {sessions.length} of {stats.sessions.toLocaleString()} searches.</p>
+                    ) : null}
+                  </>
+                )}
+              </Section>
+            ) : null}
+
+            <ResearchReadout stats={stats} fetchedAt={statsFetchedAt} isValidating={statsValidating} />
+          </PanelGroup>
+        </div>
       )}
-
-      {activeProjectId && <ResearchReadout stats={stats} fetchedAt={statsFetchedAt} isValidating={statsValidating} />}
-      </PanelGroup>
     </div>
   )
 }

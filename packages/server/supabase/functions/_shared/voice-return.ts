@@ -75,6 +75,17 @@ export function voiceReturnText(
 }
 
 /**
+ * A ready or failed fix is in Needs you, and the person's notices tell it (bug-notices.ts): with that switch
+ * on, a push from here would tell the same thing twice. A read that fails sends the push.
+ */
+async function toldByNotices(db: SupabaseClient, userId: string, event: VoiceReturnEvent): Promise<boolean> {
+  const kind = event === 'fix_pr_opened' ? 'ready' : event === 'fix_failed' ? 'stuck' : null
+  if (!kind) return false
+  const { data, error } = await db.from('user_notice_settings').select('ready, stuck').eq('user_id', userId).maybeSingle()
+  return !error && (data as { ready: boolean; stuck: boolean } | null)?.[kind] === true
+}
+
+/**
  * Reply to every voice session that dispatched a fix for this report.
  * `fix_dispatched` is skipped: the confirmation step already replied in
  * channel, and doubling up reads as spam.
@@ -136,7 +147,7 @@ export async function notifyVoiceSessionsForReport(
       }
 
       const userId = str(channel.userId)
-      if (userId) {
+      if (userId && !(await toldByNotices(db, userId, event))) {
         tasks.push(
           sendWebPushToUser(db, userId, {
             title:

@@ -27,7 +27,8 @@ export type VerifiedReadVia = 'hold_fine' | 'merge' | 'approve' | 'queue'
  */
 export async function recordVerifiedReads(
   db: SupabaseClient,
-  input: { attemptIds: readonly string[]; proofId: string; userId: string; via: VerifiedReadVia },
+  /** `heads`: the commit the person's page showed, by fix, where the page names it. */
+  input: { attemptIds: readonly string[]; proofId: string; userId: string; via: VerifiedReadVia; heads?: Readonly<Record<string, string>> },
 ): Promise<string[]> {
   const ids = [...new Set(input.attemptIds.filter(Boolean))]
   if (ids.length === 0 || !input.proofId) return []
@@ -35,6 +36,7 @@ export async function recordVerifiedReads(
     const { data, error } = await db.from('fix_attempts').select('id, project_id, commit_sha').in('id', ids)
     if (error) throw new Error(error.message)
     const rows = ((data ?? []) as Array<{ id: string; project_id: string; commit_sha: string | null }>)
+      .map((a) => ({ ...a, commit_sha: input.heads?.[a.id] ?? a.commit_sha }))
       .filter((a) => typeof a.commit_sha === 'string' && a.commit_sha.length > 0)
       .map((a) => ({ fix_attempt_id: a.id, project_id: a.project_id, head_sha: a.commit_sha, proof_id: input.proofId, user_id: input.userId, via: input.via }))
     if (rows.length === 0) return []

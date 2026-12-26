@@ -2135,6 +2135,55 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     },
   );
 
+  // Upkeep (ADR 0161). The work itself is done with `mushi upkeep` in the clone.
+  const upkeepPost = async (path: string, body: Record<string, unknown>) => {
+    try {
+      return jsonText(await apiCall(path, { method: 'POST', body: JSON.stringify(body) }));
+    } catch (err) {
+      // An older server has none of these addresses; this one names what it did not find.
+      if (err instanceof MushiApiError && err.status === 404 && !/project not found|no such upkeep job/i.test(err.message)) {
+        throw new MushiApiError(404, 'UPKEEP_NOT_HERE', 'This server has no upkeep yet. Update it. Nothing was changed.');
+      }
+      throw err;
+    }
+  };
+
+  server.registerTool(
+    'get_next_upkeep_job',
+    {
+      title: titleOf('get_next_upkeep_job'),
+      description: descOf('get_next_upkeep_job'),
+      annotations: annotationsFor('get_next_upkeep_job'),
+      inputSchema: PROJECT_ID_INPUT,
+    },
+    async (args) => upkeepPost(`/v1/admin/projects/${encodeURIComponent(await resolveProjectId(args.projectId))}/upkeep/next`, {}),
+  );
+
+  server.registerTool(
+    'finish_upkeep_job',
+    {
+      title: titleOf('finish_upkeep_job'),
+      description: descOf('finish_upkeep_job'),
+      annotations: annotationsFor('finish_upkeep_job'),
+      inputSchema: z.object({
+        projectId: z.string().optional().describe('Project UUID — defaults to the server-configured project when omitted'),
+        jobId: z.string().uuid().describe('The id of the job from get_next_upkeep_job'),
+        holdId: z.string().uuid().describe('The holdId of the job from get_next_upkeep_job'),
+        commit: z.string().optional().describe('The full commit that `mushi upkeep send` printed. Leave out when there is no change'),
+        reason: z.string().optional().describe('Why there is no change, as a short code in lowercase and underscores, such as already_gone'),
+        nothingToDo: z.boolean().optional().describe('With reason: true when the code is right as it is'),
+        detail: z.string().optional().describe('With reason: one or two sentences for the person'),
+      }),
+    },
+    async ({ projectId: project, jobId, holdId, commit, reason, nothingToDo, detail }) => {
+      if (!commit === !reason) throw new MushiApiError(400, 'COMMIT_OR_REASON', 'Pass commit for a change, or reason when there is none, and not both.');
+      const pid = encodeURIComponent(await resolveProjectId(project));
+      return commit
+        ? upkeepPost(`/v1/admin/projects/${pid}/upkeep/jobs/${jobId}/send`, { holdId, commit })
+        : upkeepPost(`/v1/admin/projects/${pid}/upkeep/jobs/${jobId}/give-back`, { holdId, reason, ...(nothingToDo ? { nothingToDo } : {}), ...(detail ? { detail } : {}) });
+    },
+  );
+
   // The iteration timeline and UX runs (Plan 025 P1/P7, ADR 0072). No model call in any of these.
   server.registerTool(
     'get_timeline',

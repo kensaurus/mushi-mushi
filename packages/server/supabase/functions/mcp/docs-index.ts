@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 276 pages, generated from llms.txt. @internal Exported for tests. */
+/** 277 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -210,8 +210,8 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/design",
     markdown: "admin/design.md",
     keywords: ["admin", "design", "system"],
-    headings: ["Tokens", "The deviance score", "How an edit becomes a draft PR", "Related"],
-    excerpt: "The Design system page in Mushi Mushi shows tokens, contrast pairs, type scale and a score for off-token code. Token and rule edits open a draft PR.",
+    headings: ["Tokens", "The drift check", "How an edit becomes a draft PR", "Directions", "Related"],
+    excerpt: "The Design system page lists the files with hard-coded styles, your tokens, contrast pairs and a drift score. Token and rule edits open a draft PR.",
   },
   {
     title: "Docs bridge",
@@ -246,7 +246,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/explore",
     markdown: "admin/explore.md",
     keywords: ["admin", "explore", "code", "map"],
-    headings: ["Tab groups", "Copy digest", "Map views", "Diagram", "Heat", "Graph", "Layers", "Search"],
+    headings: ["Tab groups", "Copy digest", "Map views", "Diagram", "Bugs", "Graph", "Layers", "Search"],
     excerpt: "The Code map page in the Mushi Mushi console is a visual, searchable map of your indexed source files, with architectural layers, imports and search by meaning.",
   },
   {
@@ -265,7 +265,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "admin/feedback.md",
     keywords: ["admin", "feedback", "help", "support"],
     headings: ["Related pages"],
-    excerpt: "The Help & support page in Mushi Mushi lists the support tickets you filed from the console, active, shipped and all, with unread replies in one place.",
+    excerpt: "The Help & support page in Mushi Mushi shows what became of each bug or idea you sent from the console, and when it was sent, answered and shipped.",
   },
   {
     title: "Fine-tuning",
@@ -300,7 +300,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/fullstack-audit",
     markdown: "admin/fullstack-audit.md",
     keywords: ["admin", "fullstack-audit", "fullstack", "audit", "full-stack"],
-    headings: ["Scorecard sections", "Open findings by check", "Mushi Mushi setup checks and \"Apply suggested caps\"…", "Prerequisites", "CLI", "Related pages"],
+    headings: ["The list", "A check and its findings", "Known holes in your dependencies [#dependency-holes]", "Database health [#database-health]", "Run audit", "Mushi Mushi setup checks and \"Apply suggested caps\"…", "Prerequisites", "CLI"],
     excerpt: "The Full-stack audit in Mushi Mushi runs one health check across RLS gaps, recent backend errors and API contract drift, and returns a readable scorecard.",
   },
   {
@@ -363,7 +363,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/iterate",
     markdown: "admin/iterate.md",
     keywords: ["admin", "iterate", "improvement", "runs"],
-    headings: ["Understanding the score", "Runs table", "Run detail drawer", "Score timeline", "Iterations list", "Succeeded run", "Creating a run", "Common tasks"],
+    headings: ["Understanding the score", "Runs table", "Run detail panel", "Score by round", "Succeeded run", "Creating a run", "Common tasks", "Running a UX audit before a release"],
     excerpt: "The Improvement runs page in Mushi Mushi queues runs where one AI critiques a live URL against your goal and a second scores it, iteration by iteration.",
   },
   {
@@ -498,7 +498,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/prompt-lab",
     markdown: "admin/prompt-lab.md",
     keywords: ["admin", "prompt-lab", "prompt", "lab", "ai", "prompts"],
-    headings: ["The 4-step workflow", "Approvals", "Summary tiles", "Steps", "Prompt table columns", "Actions per row", "Common tasks", "Fixing wrong component classification"],
+    headings: ["The 4-step workflow", "Approvals", "Steps", "Prompt table columns", "Actions per row", "Common tasks", "Fixing wrong component classification", "Investigating a bad judge score"],
     excerpt: "The AI prompts page in the Mushi Mushi console lets you edit and A/B compare the prompts behind each AI step before you promote a new version.",
   },
   {
@@ -579,7 +579,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/repo",
     markdown: "admin/repo.md",
     keywords: ["admin", "repo", "pull", "requests"],
-    headings: ["Summary", "Pull requests tab", "Open pull requests", "Fix attempt branches", "Activity tab", "Clean up tab", "Managing the GitHub connection", "API"],
+    headings: ["Summary", "Pull requests tab", "Open pull requests", "Fix attempt branches", "Activity tab", "Clean up tab", "Managing the GitHub connection", "When a repository is renamed or moved"],
     excerpt: "The Pull requests page in the Mushi Mushi console lists open pull requests in connected GitHub repos, with fix branches, CI status and what each fix agent did.",
   },
   {
@@ -705,7 +705,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/sso",
     markdown: "admin/sso.md",
     keywords: ["admin", "sso", "single", "sign-on"],
-    headings: ["Supported protocols", "Registering an identity provider", "Verifying a domain", "Providers table", "Disconnecting a provider", "Signing in", "API", "Related pages"],
+    headings: ["Supported protocols", "Registering an identity provider", "Verifying a domain", "Identity providers", "Disconnecting a provider", "Signing in", "API", "Related pages"],
     excerpt: "Register a SAML 2.0 identity provider for Mushi Mushi in Supabase Auth, and record OIDC provider details, from the Single sign-on view of the console.",
   },
   {
@@ -745,12 +745,21 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "The Timeline shows your app release by release: bugs fixed, screens improved, scores, AI cost and a before/after of every screen.",
   },
   {
+    title: "Routine upkeep",
+    url: docUrl("/admin/upkeep"),
+    route: "/admin/upkeep",
+    markdown: "admin/upkeep.md",
+    keywords: ["admin", "upkeep", "routine"],
+    headings: ["What you need", "Set it up", "Who does the jobs", "The limits of a job", "What \"checked\" means", "How a run ends", "What slows down your CI", "API"],
+    excerpt: "Let a coding agent tidy your app in small steps. Each step keeps the behaviour, is checked by your own tests, and goes out in one pull request.",
+  },
+  {
     title: "All users",
     url: docUrl("/admin/users"),
     route: "/admin/users",
     markdown: "admin/users.md",
     keywords: ["admin", "users", "all"],
-    headings: ["Metrics row", "User directory", "User detail drawer", "API", "Related pages"],
+    headings: ["Who pays", "User directory", "User detail drawer", "API", "Related pages"],
     excerpt: "All users is an operator-only directory of every Mushi Mushi account with plan, MRR and churn; other visitors see a not-found page instead.",
   },
   {
@@ -1713,7 +1722,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/quickstart/cli-console-loop",
     markdown: "quickstart/cli-console-loop.md",
     keywords: ["quickstart", "cli-console-loop", "cli", "console", "loop", "setup", "terminal", "step"],
-    headings: ["Set up in five steps", "1. Run the wizard", "2. Approve in the browser", "3. Pick or create a project", "4. SDK installed", "5. Connect Cursor (optional)", "Which CLI command?", "Two terminals, or a second run"],
+    headings: ["Set up in five steps", "Run the wizard", "Approve in the browser", "Pick or create a project", "SDK installed", "Connect Cursor (optional)", "Which CLI command?", "Two terminals, or a second run"],
     excerpt: "How npx mushi-mushi creates a Mushi Mushi project, mints an SDK key and installs the SDK through browser sign-in, and how to recover when the setup loop fails.",
   },
   {

@@ -310,7 +310,7 @@ export interface ReportDetail {
   /**
    * Stage-2 deep-analysis payload. `code_context` records whether the
    * diagnosis was grounded in the indexed codebase — `status` is 'ok' or a
-   * RagSkipReason ('disabled' | 'empty_query' | 'embedding_failed' |
+   * RagSkipReason ('disabled' | 'switched_off' | 'not_checked' | 'empty_query' | 'embedding_failed' |
    * 'rpc_failed' | 'no_matches') so the UI can say WHY grounding was absent.
    */
   stage2_analysis?: {

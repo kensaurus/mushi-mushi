@@ -96,6 +96,11 @@ describe('a folder sent as one check', () => {
   })
 })
 
+it('a picture that does not get there ends the check in our words, not the browser\'s', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+  await expect(uploadScreens('p1', [screen(1)], { platform: 'web' }, () => {})).rejects.toThrow('The upload stopped before it finished. Try again.')
+})
+
 describe('what this page says at the end', () => {
   it('counts what the server saved and names each screen it left out, and why', async () => {
     server.status = [done({ scored: 1, notReviewed: 1, failures: [{ label: 'Page 1', why: 'The model did not answer.' }] })]

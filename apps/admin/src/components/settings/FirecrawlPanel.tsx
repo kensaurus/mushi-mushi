@@ -34,7 +34,7 @@ import { describeByokError } from '../../lib/byokErrors';
 import { providerPoolKeys, selectPrimaryProviderKey } from './byokPool';
 import { useByokPool } from './ByokPoolContext';
 import { duplicateKeyCopies, providerStatusView } from './keyStatus';
-import { SettingsList, SettingsRow } from './SettingsRow';
+import { SettingsList, SettingsRow, SettingValue } from './SettingsRow';
 import { firecrawlServerLine } from '../../lib/firecrawlServer';
 
 interface FirecrawlConfig {
@@ -58,6 +58,8 @@ const FIRECRAWL_KEY_HREF = '/settings?tab=byok#key-firecrawl';
 export function FirecrawlPanel() {
   const entitlements = useEntitlements();
   const byokLocked = isByokLocked(entitlements);
+  // A viewer reads what is saved; the server takes changes from everyone else.
+  const mayEdit = entitlements.canEditProject;
   const {
     data,
     loading,
@@ -185,9 +187,11 @@ export function FirecrawlPanel() {
           }
           status={status}
           action={
-            <Btn kind="open" size="sm" variant={configured ? 'ghost' : 'primary'} to={FIRECRAWL_KEY_HREF}>
-              {configured ? 'Manage key in AI keys' : 'Add key in AI keys'}
-            </Btn>
+            mayEdit ? (
+              <Btn kind="open" size="sm" variant="ghost" to={FIRECRAWL_KEY_HREF}>
+                {configured ? 'Manage key in AI keys' : 'Add key in AI keys'}
+              </Btn>
+            ) : null
           }
         />
 
@@ -208,13 +212,37 @@ export function FirecrawlPanel() {
               );
             })()}
             action={
-              <Btn kind="open" size="sm" variant="ghost" to={FIRECRAWL_KEY_HREF}>
-                Change in AI keys
-              </Btn>
+              mayEdit ? (
+                <Btn kind="open" size="sm" variant="ghost" to={FIRECRAWL_KEY_HREF}>
+                  Change in AI keys
+                </Btn>
+              ) : null
             }
           />
         ) : null}
 
+        {mayEdit ? null : (
+          <>
+            <SettingsRow
+              title="Allowed websites"
+              purpose="Only these websites are read."
+              action={<SettingValue><span className="whitespace-pre-line">{savedDomains || 'Any public website'}</span></SettingValue>}
+            />
+            <SettingsRow
+              title="Pages per lookup"
+              tag="Lower costs less"
+              purpose="The most pages one lookup may read. Lower keeps costs down; higher finds more."
+              action={<SettingValue>{savedPages}</SettingValue>}
+            />
+            <SettingsRow
+              title="Zero data retention"
+              tag="Needs a Firecrawl plan that offers it"
+              purpose="Ask Firecrawl to keep nothing from each request."
+              action={<SettingValue>{savedZdr ? 'On' : 'Off'}</SettingValue>}
+            />
+          </>
+        )}
+        {mayEdit ? <>
         <SettingsRow
           title="Allowed websites"
           // Text walls round 3: a short instruction on screen, the rest in the (i).
@@ -271,16 +299,19 @@ export function FirecrawlPanel() {
           }
           below={feedback ? <ResultChip tone={feedback.ok ? 'success' : 'error'}>{feedback.message}</ResultChip> : undefined}
         />
+        </> : null}
       </SettingsList>
 
-      <SettingsFormFooter
-        dirty={dirty}
-        saving={pending}
-        changeCount={changeCount}
-        onSave={() => void save()}
-        onDiscard={resetDraft}
-        saveLabel="Save changes"
-      />
+      {mayEdit ? (
+        <SettingsFormFooter
+          dirty={dirty}
+          saving={pending}
+          changeCount={changeCount}
+          onSave={() => void save()}
+          onDiscard={resetDraft}
+          saveLabel="Save changes"
+        />
+      ) : null}
     </>
   );
 }

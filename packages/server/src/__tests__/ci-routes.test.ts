@@ -19,6 +19,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+import { BAD_CREDENTIALS, RUN_ALREADY_RUNNING, RUN_TOO_OLD, SECONDARY_LIMIT } from './__stubs__/github-answers.ts'
 import { hashApiKey, mintProjectApiKey } from '../../supabase/functions/_shared/api-key-mint.ts'
 
 const fakeLog = vi.hoisted(() => {
@@ -96,6 +97,7 @@ interface Setup {
   rate: { allowed: boolean }
   role: { value: string | null }
   github: Record<string, { status: number; body: unknown }>
+  fixToken: { value: string }
   audits: unknown[][]
   orgAudits: unknown[]
 }
@@ -131,6 +133,7 @@ function setup(seed: Record<string, Array<Record<string, unknown>>> = {}, dbOpts
   const rate = { allowed: true }
   const role = { value: 'member' as string | null }
   const github: Setup['github'] = {}
+  const fixToken = { value: 'ghp_test' }
   const audits: unknown[][] = []
   const orgAudits: unknown[] = []
   const fetchImpl = async (url: string, init: RequestInit) => {
@@ -152,7 +155,7 @@ function setup(seed: Record<string, Array<Record<string, unknown>>> = {}, dbOpts
     callerReachableProjectIds: async (c: any) => (c.get('authMethod') === 'apiKey' ? [P1] : [P1, P2]),
     callerCanAccessProject: async () => ({ allowed: role.value != null, role: role.value }) as never,
     collector: { resolveToken: async () => 'ghp_test', now: () => clock },
-    resolveAttemptToken: async () => 'ghp_test',
+    resolveAttemptToken: async () => fixToken.value,
     fetchPullRequest: (async () => ({ number: 152, draft: false, state: 'open', merged: false, headSha: 'head1' })) as never,
     mintKey: mintProjectApiKey,
     logAudit: (async (...args: unknown[]) => { audits.push(args) }) as never,
@@ -160,7 +163,7 @@ function setup(seed: Record<string, Array<Record<string, unknown>>> = {}, dbOpts
     fetchImpl,
     now: () => clock,
   })
-  return Object.assign({ db, app, calls, rate, role, github, audits, orgAudits }, { tick: (ms: number) => { clock = new Date(clock.getTime() + ms) } })
+  return Object.assign({ db, app, calls, rate, role, github, fixToken, audits, orgAudits }, { tick: (ms: number) => { clock = new Date(clock.getTime() + ms) } })
 }
 
 const heartbeat = (over: Record<string, unknown> = {}) => ({
@@ -324,6 +327,38 @@ describe('POST /v1/admin/fixes/:id/ci/rerun', () => {
     expect(events).toHaveLength(1)
     expect(events[0]).toMatchObject({ fix_attempt_id: FIX, project_id: P1, kind: 'ci_started', status: 'fail', payload: { rerunRefused: 'actions_write' } })
     expect(String(events[0].dedupe_key)).toMatch(/^ci_rerun_refused:/)
+  })
+
+  it.each([
+    ['a rate limit', SECONDARY_LIMIT, 429, 'GITHUB_RATE_LIMITED'],
+    ['a run over a month old', RUN_TOO_OLD, 409, 'RUN_TOO_OLD'],
+    ['a run that is still going', RUN_ALREADY_RUNNING, 409, 'CI_RUNNING'],
+  ])('a 403 for %s is no missing permission: nothing is remembered', async (_name, answer, status, code) => {
+    const s = setup({ fix_attempts: [fix] })
+    s.github['/actions/runs?head_sha=head1'] = { status: 200, body: { workflow_runs: [{ id: 9001, status: 'completed', conclusion: 'failure' }] } }
+    s.github['/rerun-failed-jobs'] = answer
+    const res = await rerun(s)
+    expect(res.status).toBe(status)
+    expect(res.body.error?.code).toBe(code)
+    expect(s.db.tables.fix_events ?? []).toHaveLength(0)
+  })
+
+  it('an ended stored token asks to connect again; an App token that ended says to try again', async () => {
+    for (const [token, status, code] of [['ghp_test', 409, 'GITHUB_ACCESS_ENDED'], ['ghs_test', 502, 'GITHUB_ERROR']] as const) {
+      const s = setup({ fix_attempts: [fix] })
+      s.fixToken.value = token
+      s.github['/actions/runs?head_sha=head1'] = { status: 200, body: { workflow_runs: [{ id: 9001, status: 'completed', conclusion: 'failure' }] } }
+      s.github['/rerun-failed-jobs'] = BAD_CREDENTIALS
+      const res = await rerun(s)
+      expect([res.status, res.body.error?.code]).toEqual([status, code])
+      expect(s.db.tables.fix_events ?? []).toHaveLength(0)
+    }
+  })
+
+  it('a rate limit while listing the runs is not a missing read permission', async () => {
+    const s = setup({ fix_attempts: [fix] })
+    s.github['/actions/runs?head_sha=head1'] = SECONDARY_LIMIT
+    expect((await rerun(s)).body.error?.code).toBe('GITHUB_RATE_LIMITED')
   })
 })
 

@@ -93,10 +93,10 @@ describe('LessonsPage recurring patterns', () => {
     expect(text).not.toMatch(/coherence/i)
     expect(text).toContain('Recurring patterns')
     // Most reports first.
-    const names = [...host.querySelectorAll('p.text-sm.font-medium')].map((p) => p.textContent)
+    const names = [...host.querySelectorAll('[data-testid="pattern-name"]')].map((p) => p.textContent)
     expect(names.slice(0, 3)).toEqual(['Pattern big', 'Pattern norule', 'Pattern small'])
     expect(text).toContain('7 reports')
-    expect(host.querySelector('[data-testid="suggested-rule"]')?.textContent).toBe('Suggested rule: Rule for big')
+    expect(host.querySelector('[data-testid="suggested-rule"]')?.textContent).toBe('Rule for big')
     // One Promote, on the only pattern with 3+ reports and a rule.
     const promotes = [...host.querySelectorAll('button')].filter((b) => b.textContent === 'Promote')
     expect(promotes).toHaveLength(1)
@@ -104,15 +104,17 @@ describe('LessonsPage recurring patterns', () => {
     expect(text).toContain('Still growing')
   })
 
-  it('says the next step, not the counts the numbers already show', async () => {
-    mocks.stats = { ...EMPTY_LESSONS_STATS, hasAnyProject: true, activeLessons: 2, candidateClusters: 3, readyToPromote: 1, topPriority: 'candidates_ready' }
-    mocks.clusters = []
+  it('draws each pattern from its first to its last report on one line, larger with more reports', async () => {
+    mocks.stats = { ...EMPTY_LESSONS_STATS, hasAnyProject: true, candidateClusters: 2, readyToPromote: 1, topPriority: 'candidates_ready' }
+    mocks.clusters = [cluster('old', 8, { first_seen_at: '2026-09-01T00:00:00Z' }), cluster('young', 1, { suggested_rule: null })]
     await render('/lessons?tab=clusters')
-    const status = host.querySelector('[data-testid="page-status"]')?.textContent ?? ''
-    // The lead names the next step and the button does it (console UX overhaul, 2026-11-19).
-    expect(status).toContain('1 recurring bug is ready to become a rule.')
-    expect(status).toContain('Promote 1')
-    expect(status).not.toContain('lessons in use;')
+    const bars = [...host.querySelectorAll('[data-testid="span-bar"]')]
+    expect(bars.map((b) => b.getAttribute('aria-label'))).toEqual(['8 reports, from 1 Sep to 20 Oct', '1 report, from 1 Oct to 20 Oct'])
+    const size = (b: Element) => parseFloat(b.querySelector<HTMLElement>('[data-end="last"]')!.style.width)
+    expect(size(bars[0]!)).toBeGreaterThan(size(bars[1]!))
+    // Nothing stands over the rows: no sentence, no numbers that repeat them.
+    expect(host.querySelector('[data-testid="page-status"]')).toBeNull()
+    expect([...host.querySelectorAll('button.btn-primary, button.bg-brand')].map((b) => b.textContent)).toEqual(['Promote'])
   })
 
   it('folds identical unnamed patterns into one row', async () => {
@@ -146,7 +148,7 @@ describe('LessonsPage round-2 sweep', () => {
     expect(host.querySelector('[role="tablist"]')).toBeNull()
   })
 
-  it('with nothing learned yet, says it once in a sans heading and shows no 0 tiles', async () => {
+  it('with nothing learned yet, says it once in a sans heading', async () => {
     mocks.stats = { ...EMPTY_LESSONS_STATS, hasAnyProject: true, topPriority: 'no_lessons' }
     mocks.clusters = []
     await render('/lessons?tab=lessons')
@@ -156,17 +158,6 @@ describe('LessonsPage round-2 sweep', () => {
     expect(text).not.toContain('No lessons yet')
     expect(host.querySelector('[data-testid="page-status"]')).toBeNull()
     expect(host.querySelector('.font-serif')).toBeNull()
-  })
-
-  it('shows only non-zero numbers with labels that fit a phone, and never repeats the 3-report rule', async () => {
-    mocks.stats = { ...EMPTY_LESSONS_STATS, hasAnyProject: true, candidateClusters: 2, totalClusterReports: 4, topPriority: 'no_lessons' }
-    mocks.clusters = []
-    await render('/lessons?tab=lessons')
-    const status = host.querySelector('[data-testid="page-status"]')!
-    const labels = [...status.querySelectorAll('dt')].map((d) => d.textContent)
-    expect(labels).toEqual(['In patterns'])
-    expect(host.textContent ?? '').not.toMatch(/3 reports share its cause/)
-    expect((host.textContent ?? '').split('share one cause').length - 1).toBeLessThanOrEqual(1)
   })
 
   it('a folded group row says "still growing" once', async () => {
@@ -185,14 +176,6 @@ describe('LessonsPage round-2 sweep', () => {
     const btn = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Query lessons')) as HTMLButtonElement
     expect(btn.disabled).toBe(true)
     expect(host.querySelector('[data-testid="lessons-query-blocked"]')?.textContent).toBe('No lessons to match yet.')
-  })
-
-  it('shows "In patterns" only when it says more than the pattern count', async () => {
-    mocks.stats = { ...EMPTY_LESSONS_STATS, hasAnyProject: true, candidateClusters: 2, totalClusterReports: 2, topPriority: 'no_lessons' }
-    mocks.clusters = []
-    await render('/lessons?tab=lessons')
-    const status = host.querySelector('[data-testid="page-status"]')
-    expect([...(status?.querySelectorAll('dt') ?? [])].map((d) => d.textContent)).not.toContain('In patterns')
   })
 })
 
@@ -291,38 +274,5 @@ describe('LessonsPage All apps', () => {
     fetchMock.mockClear()
     await act(async () => button('Try again').click())
     expect(fetchMock.mock.calls.map((c) => c[0])).toEqual(['/v1/admin/lessons/b2'])
-  })
-})
-
-describe('the button in the top line, on the tab it names', () => {
-  const lesson = (id: string, extra: Record<string, unknown> = {}) => ({
-    id, project_id: 'p1', cluster_id: null, rule_text: `Rule ${id}`, anti_pattern: null, severity: 'warn', frequency: 3, first_seen_at: '2026-10-01T00:00:00Z',
-    last_reinforced_at: '2026-10-20T00:00:00Z', retired_at: null, promoted_by: 'auto', approved_at: '2026-10-02T00:00:00Z', ...extra,
-  })
-  const lead = () => host.querySelector<HTMLButtonElement>('[data-testid="lessons-lead-action"]')!
-
-  it('goes to the waiting lesson, also when the list shows the retired ones', async () => {
-    mocks.role = 'owner'
-    mocks.stats = { ...EMPTY_LESSONS_STATS, hasAnyProject: true, activeLessons: 2, waitingApproval: 1, topPriority: 'lessons_waiting' }
-    mocks.lessons = [lesson('a'), lesson('b', { approved_at: null })]
-    await render('/lessons?tab=lessons')
-    await act(async () => lead().click())
-    expect(document.activeElement?.textContent).toContain('Approve')
-
-    const retired = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Retired')!
-    await act(async () => retired.click())
-    expect(host.textContent).not.toContain('Rule b')
-    await act(async () => lead().click())
-    expect(host.textContent).toContain('Rule b')
-    expect((document.activeElement as HTMLElement).dataset.testid).toBe('lessons-tab-body')
-    mocks.role = undefined
-  })
-
-  it('with nothing waiting it goes to the list itself', async () => {
-    mocks.stats = { ...EMPTY_LESSONS_STATS, hasAnyProject: true, activeLessons: 1, criticalLessons: 1, topPriority: 'critical_lessons' }
-    mocks.lessons = [lesson('a', { severity: 'critical' })]
-    await render('/lessons?tab=lessons')
-    await act(async () => lead().click())
-    expect((document.activeElement as HTMLElement).dataset.testid).toBe('lessons-tab-body')
   })
 })

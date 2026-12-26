@@ -27,6 +27,8 @@ export type ApiResult<T> = {
    * must survive coercion. Additive: `data` is shaped exactly as before.
    */
   meta?: Record<string, unknown>
+  /** The server was not reached: this is the last answer, kept on the phone at this time (ms). */
+  keptAt?: number
 }
 
 /** Turns `snake_case` / `camelCase` field paths into "Snake case" words. */

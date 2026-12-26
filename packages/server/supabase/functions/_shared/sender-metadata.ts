@@ -34,11 +34,18 @@ const SERVER_ONLY = new Set([
 /** The server stores an object here; a host may use the same word for a plain value (a screen resolution). */
 const SERVER_OBJECTS = new Set(['resolution', 'expired', 'collapse', 'cap', 'regressed'])
 
+/**
+ * Values of `source` that only the server writes, on rows it adds itself: they stay out of the counts of real reports
+ * (first-report.ts). The report is stored without the word and counts like any other.
+ */
+const SERVER_SOURCES = new Set(['upkeep', 'mushi_sample'])
+const isServerSource = (v: unknown): boolean => typeof v === 'string' && SERVER_SOURCES.has(v.replace(/[^\w-]/g, ''))
+
 /** The sender's metadata without the keys only the server writes. */
 export function cleanSenderMetadata(meta: Record<string, unknown> | null | undefined): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(meta ?? {})) {
-    if (SERVER_ONLY.has(key)) continue
+    if (SERVER_ONLY.has(key) || (key === 'source' && isServerSource(value))) continue
     if (SERVER_OBJECTS.has(key) && value !== null && typeof value === 'object') continue
     out[key] = value
   }
@@ -48,9 +55,13 @@ export function cleanSenderMetadata(meta: Record<string, unknown> | null | undef
 /** Who the report is about, as the host sent it: the console shows it on purpose (identity at ingest). */
 const IDENTITY = new Set(['user', 'userId', 'userEmail', 'userName', 'userProvider'])
 
+/** The whole value is one ID, a UUID or a PostHog replay link: kept, the phone pattern would break it. Same as ID_ONLY in packages/core. */
+const ID_ONLY =
+  /^(https:\/\/\w+\.posthog\.com\/project\/phc_\w+\/replay\/)?[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}(\?t=\d+)?$/i
+
 /** Strings anywhere inside `v`, scrubbed. Past 8 levels (no real payload) a value is dropped, never stored unscrubbed. */
 function scrubDeep(v: unknown, scrub: (text: string) => string, depth: number): unknown {
-  if (typeof v === 'string') return scrub(v)
+  if (typeof v === 'string') return ID_ONLY.test(v) ? v : scrub(v)
   if (!v || typeof v !== 'object') return v
   if (depth > 7) return undefined
   if (Array.isArray(v)) return v.map((x) => scrubDeep(x, scrub, depth + 1))

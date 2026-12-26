@@ -12,6 +12,8 @@
 
 import { useState } from 'react'
 import { apiFetch, apiFetchMutate } from '../../lib/supabase'
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
 import { Btn, Checkbox, CopyButton, Input, ResultChip, SecretInput, Toggle } from '../ui'
@@ -20,10 +22,8 @@ import { ConfirmDialog } from '../ConfirmDialog'
 import { SettingsChangeHint } from './SettingsChangeHint'
 import { SettingsFormFooter } from './SettingsFormFooter'
 import { countChangedFields } from './settingsDiff'
-import { PushNotifyCard } from '../voice/PushNotifyCard'
-import { PUSH_SENDS } from '../../lib/pwa'
 import { describeByokError } from '../../lib/byokErrors'
-import { SettingsList, SettingsRow } from './SettingsRow'
+import { SettingsList, SettingsRow, SettingValue } from './SettingsRow'
 import { telegramRowStatus } from './telegramStatus'
 import { PageLoadError } from '../PageLoadError'
 import { consoleDate } from '../../lib/format'
@@ -70,8 +70,10 @@ function secretHint(value: string | null | undefined): string | null {
 
 export function VoiceIntakePanel() {
   const toast = useToast()
+  // The server takes this from an owner or admin; anyone else reads what is saved.
+  const maySettle = mayManageActiveOrg(useEntitlements().projectRole)
   const { data, loading, error, reload } = usePageData<VoiceSettings>('/v1/admin/settings')
-  const telegram = usePageData<TelegramStatus>('/v1/admin/telegram/status') // error-handled-by-parent
+  const telegram = usePageData<TelegramStatus>('/v1/admin/telegram/status')
 
   const saved: VoiceSettings = data ?? {}
   const [draft, setDraft] = useState<Partial<VoiceSettings> | null>(null)
@@ -174,7 +176,32 @@ export function VoiceIntakePanel() {
   const bindings = telegram.data?.bindings ?? []
   const webhookConnected = telegram.data?.webhook_registered === true
 
-  const telegramStatus = telegramRowStatus(telegramConfigured, telegram.data)
+  const telegramStatus = telegramRowStatus(telegramConfigured, telegram.data, telegram.error ? 'failed' : telegram.loading ? 'loading' : 'ok')
+
+  const linkedChats =
+    bindings.length > 0 ? (
+      <ul className="divide-y divide-edge-subtle border-t border-edge-subtle">
+        {bindings.map((b) => (
+          <li key={b.chat_id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+            <span className="text-fg-secondary">
+              Linked chat <code className="text-2xs text-fg-faint">{b.chat_id}</code>
+            </span>
+            {b.bound_at && <span className="text-fg-muted">since {consoleDate(b.bound_at)}</span>}
+            {maySettle ? (
+              <Btn kind="destructive" glyph="stop"
+                variant="cancel"
+                size="sm"
+                className="ml-auto"
+                onClick={() => setRemoveChat(b.chat_id)}
+                disabled={tgBusy !== null}
+              >
+                Unlink
+              </Btn>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    ) : null
 
   return (
     <>
@@ -185,7 +212,7 @@ export function VoiceIntakePanel() {
         <SettingsRow
           title="Accept voice reports"
           purpose="Turns on the Voice page, the Telegram and Slack inboxes, and phone shortcuts for this project."
-          action={<Toggle label={enabled ? 'On' : 'Off'} checked={enabled} onChange={(v) => update({ voice_intake_enabled: v })} />}
+          action={maySettle ? <Toggle label={enabled ? 'On' : 'Off'} checked={enabled} onChange={(v) => update({ voice_intake_enabled: v })} /> : <SettingValue>{enabled ? 'On' : 'Off'}</SettingValue>}
           below={<SettingsChangeHint current={enabled} saved={saved.voice_intake_enabled ?? false} kind="bool" />}
         />
 
@@ -194,7 +221,7 @@ export function VoiceIntakePanel() {
           tag="0 deletes each one once it is transcribed"
           purpose="0 deletes each recording as soon as it is transcribed. The transcript stays on the report either way."
           action={
-            <>
+            !maySettle ? <SettingValue>{retention} {retention === 1 ? 'day' : 'days'}</SettingValue> : <>
               <Input
                 aria-label="Keep recordings for this many days"
                 containerClassName="w-20"
@@ -215,7 +242,7 @@ export function VoiceIntakePanel() {
           title="Languages"
           purpose="The languages you speak in. They help transcription; pick at least one."
           action={
-            <div className="flex flex-wrap gap-x-4 gap-y-2">
+            !maySettle ? <SettingValue>{LANGUAGES.filter((l) => languages.includes(l.code)).map((l) => l.label).join(', ')}</SettingValue> : <div className="flex flex-wrap gap-x-4 gap-y-2">
               {LANGUAGES.map((l) => (
                 <Checkbox
                   key={l.code}
@@ -242,9 +269,11 @@ export function VoiceIntakePanel() {
           title="iPhone Shortcut or any phone"
           purpose="A Shortcut dictates on your phone and sends the text with a voice-only key that can't do anything else."
           action={
-            <Btn kind="open" size="sm" variant="ghost" to="/projects?keyScope=voice">
-              Make a voice key
-            </Btn>
+            maySettle ? (
+              <Btn kind="open" size="sm" variant="ghost" to="/projects?keyScope=voice">
+                Make a voice key
+              </Btn>
+            ) : null
           }
         />
       </SettingsList>
@@ -255,10 +284,10 @@ export function VoiceIntakePanel() {
           purpose="Voice notes sent to your bot become reports for this project."
           status={telegramStatus}
           action={
-            telegramConfigured ? (
+            telegramConfigured && maySettle ? (
               <>
                 <Btn kind="send" glyph="link"
-                  variant={webhookConnected ? 'ghost' : 'primary'}
+                  variant={webhookConnected || !telegram.data ? 'ghost' : 'primary'}
                   size="sm"
                   onClick={() => void connectWebhook()}
                   loading={tgBusy === 'webhook'}
@@ -279,6 +308,10 @@ export function VoiceIntakePanel() {
             ) : null
           }
         >
+          {telegram.error && !telegram.data ? (
+            <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={telegram.reload}>Retry</Btn>
+          ) : null}
+          {!maySettle ? linkedChats : <>
           <SecretInput
             label={telegramConfigured ? 'Replace the bot token' : 'Bot token from @BotFather'}
             value={telegramTokenDraft}
@@ -310,27 +343,8 @@ export function VoiceIntakePanel() {
               {tgResult.text}
             </ResultChip>
           )}
-          {bindings.length > 0 && (
-            <ul className="divide-y divide-edge-subtle border-t border-edge-subtle">
-              {bindings.map((b) => (
-                <li key={b.chat_id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
-                  <span className="text-fg-secondary">
-                    Linked chat <code className="text-2xs text-fg-faint">{b.chat_id}</code>
-                  </span>
-                  {b.bound_at && <span className="text-fg-muted">since {consoleDate(b.bound_at)}</span>}
-                  <Btn kind="destructive" glyph="stop"
-                    variant="cancel"
-                    size="sm"
-                    className="ml-auto"
-                    onClick={() => setRemoveChat(b.chat_id)}
-                    disabled={tgBusy !== null}
-                  >
-                    Unlink
-                  </Btn>
-                </li>
-              ))}
-            </ul>
-          )}
+          {linkedChats}
+          </>}
         </SettingsRow>
       </SettingsList>
 
@@ -345,36 +359,30 @@ export function VoiceIntakePanel() {
               : { state: 'not_connected' }
           }
         >
-          <SecretInput
-            label={githubConfigured ? 'Replace the GitHub token' : 'GitHub token'}
-            value={githubTokenDraft}
-            onChange={(e) => setGithubTokenDraft(e.target.value)}
-            placeholder={
-              githubConfigured
-                ? `Saved (${secretHint(saved.github_user_token_ref) ?? 'in Vault'}). Paste a new token to replace it.`
-                : 'github_pat_…'
-            }
-          />
+          {maySettle ? (
+            <SecretInput
+              label={githubConfigured ? 'Replace the GitHub token' : 'GitHub token'}
+              value={githubTokenDraft}
+              onChange={(e) => setGithubTokenDraft(e.target.value)}
+              placeholder={
+                githubConfigured
+                  ? `Saved (${secretHint(saved.github_user_token_ref) ?? 'in Vault'}). Paste a new token to replace it.`
+                  : 'github_pat_…'
+              }
+            />
+          ) : null}
         </SettingsRow>
       </SettingsList>
 
-      {/* The push card below says what it sends; a row purpose and a list
-          intro said it twice more (round-3 review 2026-11-19). */}
-      <SettingsList title="Notifications">
-        <SettingsRow
-          title="Push to this device"
-          purpose={PUSH_SENDS}
-          action={<PushNotifyCard compact />}
+      {maySettle ? (
+        <SettingsFormFooter
+          dirty={dirty}
+          saving={saving}
+          changeCount={changeCount}
+          onSave={() => void save()}
+          onDiscard={resetDraft}
         />
-      </SettingsList>
-
-      <SettingsFormFooter
-        dirty={dirty}
-        saving={saving}
-        changeCount={changeCount}
-        onSave={() => void save()}
-        onDiscard={resetDraft}
-      />
+      ) : null}
 
       {removeChat && (
         <ConfirmDialog confirmKind="destructive"

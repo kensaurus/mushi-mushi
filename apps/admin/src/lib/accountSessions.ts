@@ -27,11 +27,13 @@
  *          plan; do NOT copy this file's approach there.)
  */
 
-import type { Session } from '@supabase/supabase-js'
+import { createClient, type Session } from '@supabase/supabase-js'
 import { supabase, invalidateApiCache } from './supabase'
 import { clearActiveOrg } from './activeOrg'
 import { clearActiveProject } from './activeProject'
 import { notifyAccountSwitched } from './authBroadcast'
+import { RESOLVED_SUPABASE_ANON_KEY, RESOLVED_SUPABASE_URL } from './env'
+import { isUnreached } from './storedSession'
 import { hardNavigate } from './appPath'
 import {
   detectProvider,
@@ -211,10 +213,33 @@ export function clearAllAccounts(): void {
 }
 
 /**
+ * A session of a stored account that the server accepts, asked for on a client of its own: when the server
+ * refuses the account, the library removes the session it holds, and on the console's own client that is
+ * the session of whoever is signed in now.
+ */
+export async function sessionOfStoredAccount(account: StoredAccount): Promise<{ session: Session } | { error: string; signedOut: boolean }> {
+  const asking = createClient(RESOLVED_SUPABASE_URL, RESOLVED_SUPABASE_ANON_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'mushi-other-account' },
+  })
+  const { data, error } = await asking.auth.setSession({
+    access_token: account.session.access_token,
+    refresh_token: account.session.refresh_token,
+  })
+  if (data.session) {
+    // Its old refresh token may be used up now.
+    upsertAccount(data.session, false)
+    return { session: data.session }
+  }
+  if (isUnreached(error)) return { error: 'No connection to the sign-in server. Try again in a moment.', signedOut: false }
+  markNeedsReauth(account.userId, true)
+  return { error: error?.message ?? 'Session expired — please sign in again.', signedOut: true }
+}
+
+/**
  * Switch the live session to a stored account with NO credential re-entry.
- * `setSession` refreshes silently if the stored access token is stale; if the
- * refresh token itself is dead (rotated/expired), we flag the account for
- * re-auth and abort rather than leaving the app in a half-switched state.
+ * A stale access token is renewed silently; if the refresh token itself is
+ * dead (rotated/expired), the account is flagged for re-auth and the person
+ * who is signed in stays signed in.
  *
  * On success we reset tenant context (org/project belong to the previous
  * account) and hard-navigate to /dashboard — a clean reload is the simplest
@@ -228,14 +253,10 @@ export async function switchToAccount(userId: string): Promise<{ error?: string 
   if (!account) return { error: 'Account not found' }
   if (userId === state.activeUserId) return {}
 
-  const { data, error } = await supabase.auth.setSession({
-    access_token: account.session.access_token,
-    refresh_token: account.session.refresh_token,
-  })
-  if (error || !data.session) {
-    markNeedsReauth(userId, true)
-    return { error: error?.message ?? 'Session expired — please sign in again.' }
-  }
+  const theirs = await sessionOfStoredAccount(account)
+  if ('error' in theirs) return { error: theirs.error }
+  const { data, error } = await supabase.auth.setSession(theirs.session)
+  if (error || !data.session) return { error: error?.message ?? 'The account could not be opened. Try again in a moment.' }
 
   // setSession fires onAuthStateChange (SIGNED_IN/TOKEN_REFRESHED) → upsert
   // keeps the token fresh; make the activation explicit here too.

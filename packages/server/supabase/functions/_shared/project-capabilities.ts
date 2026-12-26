@@ -39,13 +39,14 @@ function asRole(value: string | null): ProjectRole | null {
 
 export function projectCapabilities(input: ProjectCapabilityInput): ProjectCapabilities {
   const orgRole = asRole(input.orgRole)
-  // userCanAccessProject: direct owner first, then the org role, then the
-  // project_members role.
+  // userCanAccessProject: direct owner first, then the org role. An app row
+  // without the team only reads, whatever its role; it decides alone where
+  // the app has no team.
   const my_role: ProjectRole | null =
     input.ownerId === input.userId
       ? 'owner'
-      : input.organizationId && orgRole
-        ? orgRole
+      : input.organizationId
+        ? orgRole ?? (asRole(input.projectRole) && 'viewer')
         : asRole(input.projectRole)
   const can_manage = my_role === 'owner' || my_role === 'admin'
   // Rename/delete: an org-backed project needs an org owner/admin; a legacy

@@ -20,6 +20,7 @@ import { closePullRequest } from './fix-close.ts'
 import { finalizeFixClosedUnmerged } from './fix-closed-unmerged.ts'
 import { commentOnPullRequest } from './github-pr.ts'
 import { parsePullRequestUrl } from './pr-substance.ts'
+import { upkeepAmongFixes } from './upkeep-link-db.ts'
 import { supersedeComment, supersededFixPrs, type ReportFixPrRow } from './fix-pr-reuse.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -56,7 +57,9 @@ export async function loadReportFixPrs(db: Db, projectId: string, reportId: stri
   // lead is the attempt they point at.
   const rows = (data ?? []) as unknown as Array<ReportFixPrFullRow & { combined_into?: string | null }>
   // A person's own pull request (adopted as a fix) is never pushed to nor closed by another fix.
-  const own = rows.filter((r) => !r.combined_into && r.agent !== OUTSIDE_FIX_AGENT)
+  // Nor is the pull request of an upkeep run (ADR 0161), also while its run cannot be read.
+  const { upkeep } = await upkeepAmongFixes(db as never, rows)
+  const own = rows.filter((r) => !r.combined_into && r.agent !== OUTSIDE_FIX_AGENT && !upkeep.has(r.id))
   if (own.length === 0) return []
   const { data: kids, error: kidsErr } = await db.from('fix_attempts').select('combined_into').in('combined_into', own.map((r) => r.id))
   if (kidsErr) {

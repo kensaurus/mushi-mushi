@@ -52,14 +52,21 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  /* The four typography vars below drive the per-density personality —
+  /* The typography vars below drive the per-density personality —
      see the matrix table next to the html[data-density] block above.
      Defaults are inlined so consumers without a density attribute
-     still pick up tabular-nums + standard rhythm. */
+     still pick up the standard rhythm. */
   font-size: calc(14px * var(--ui-scale, 1));
   line-height: calc(1.5 * var(--ui-line-scale, 1));
   letter-spacing: var(--ui-tracking, 0);
-  font-variant-numeric: var(--ui-numeric, tabular-nums);
+  /* Running text keeps Inter's own figures. `tabular-nums` here made every hyphen as wide as a digit
+     ("high - severity") and narrowed the space between words, because Inter's tnum feature covers those
+     too (2026-12-25). Numbers that are compared ask for it: number columns below, `.tabular-nums` elsewhere. */
+}
+
+:where(td, th):is(.text-right, .text-end),
+input[type="number"] {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Headings get their own tracking — Inter's optical kerning at heading
@@ -91,8 +98,8 @@ h1, h2, h3, h4, h5, h6,
      handle for density without weight change; we approximate with
      `font-variant-numeric` swaps and tracking instead because the
      project ships static Inter, not Inter Variable.
-   • Linear, Stripe, Vercel — `tabular-nums` is universal on
-     dashboards; `slashed-zero` (Inter `cv11`) adds engineering
+   • Linear, Stripe, Vercel — `tabular-nums` wherever numbers are
+     compared, not in running text; `slashed-zero` adds engineering
      legibility at the smallest sizes.
    • NN/g — `text-wrap: balance` improves headlines when the user has
      dwell time (comfortable / tablet); skip it at compact where the
@@ -102,9 +109,9 @@ h1, h2, h3, h4, h5, h6,
 
    | Mode        | font   | line   | tracking  | numerics                | headings        |
    | ----------- | ------ | ------ | --------- | ----------------------- | --------------- |
-   | compact     | ×0.86  | ×0.92  | +0.006em  | tabular; mono slashed-0 | tighter         |
-   | default     | ×1.00  | ×1.00  |  0        | tabular-nums            | -0.015em        |
-   | comfortable | ×1.14  | ×1.08  | -0.012em  | tabular-nums            | -0.025em + balance |
+   | compact     | ×0.86  | ×0.92  | +0.006em  | mono slashed-0          | tighter         |
+   | default     | ×1.00  | ×1.00  |  0        | as the text             | -0.015em        |
+   | comfortable | ×1.14  | ×1.08  | -0.012em  | as the text             | -0.025em + balance |
 
    `--ui-pad` is the spacing multiplier (0.65 / 1 / 1.35) wired into
    nav link padding, section header padding, page-stack margins, and
@@ -112,6 +119,10 @@ h1, h2, h3, h4, h5, h6,
    table cells outside the row tokens) intentionally don't read this
    var so we don't warp grid math; the goal is "more rows visible",
    not "everything half-size". */
+/* The line about no connection (OfflineBanner) is above the page then, and takes the top edge itself. */
+:root:has([data-offline-line]) {
+  --safe-top: 0px;
+}
 /* The edges a phone keeps for itself (notch, home bar): 0 everywhere else. `--safe-N`: at least that much
    room; `--float-N`: that much room on top of it. */
 :root {
@@ -138,7 +149,6 @@ html {
   --ui-pad: 1;
   --ui-tracking: 0;
   --ui-tracking-heading: -0.015em;
-  --ui-numeric: tabular-nums;
   --ui-balance: pretty;
 }
 
@@ -150,7 +160,6 @@ html[data-density="compact"] {
   --ui-tracking-heading: -0.005em;
   /* Slashed zero only on mono IDs (below). Inherited by every numeral it
      drew KPI zeros as "∅", which reads as null rather than zero. */
-  --ui-numeric: tabular-nums;
   /* `pretty` balances orphans without doing the more expensive layout
      pass `balance` triggers — right at compact's "scan, don't read"
      intent. */
@@ -167,7 +176,6 @@ html[data-density="comfortable"] {
   --ui-pad: 1.35;
   --ui-tracking: -0.012em;
   --ui-tracking-heading: -0.025em;
-  --ui-numeric: tabular-nums;
   /* `balance` is fine on comfortable — the user has chosen dwell time. */
   --ui-balance: balance;
 }
@@ -248,6 +256,7 @@ html[data-theme="light"] {
   --color-brand-hover:  oklch(0.32 0.02 262);
   --color-brand-fg:     oklch(0.99 0 0);
   --color-brand-subtle: oklch(0.93 0.008 262);
+  --color-brand-mark:   oklch(0.24 0.02 262);
 
   --color-accent:        oklch(0.48 0.22 280);
   --color-accent-hover:  oklch(0.42 0.22 280);
@@ -353,7 +362,7 @@ html[data-theme="light"] {
   --color-rose:          oklch(0.55 0.20 5);
   --color-rose-muted:    oklch(0.93 0.06 5);
 
-  --color-overlay:       oklch(0.22 0.006 285 / 0.35);
+  --color-overlay:       oklch(0.22 0.006 285 / 0.2);
 
   --flow-grid-dot:       oklch(0.74 0.007 285);
   --flow-grid-line:      oklch(0.82 0.005 285);
@@ -366,7 +375,7 @@ html[data-theme="light"] {
   --color-chrome-border: oklch(0.80 0.003 285);
 
   --color-nav-active-bg:     oklch(0.94 0.003 285);
-  --color-nav-active-border: oklch(0.48 0.16 80);
+  --color-nav-active-border: oklch(0.24 0.02 262);
   --color-nav-hover-bg:      oklch(0.94 0.004 285);
   --color-nav-section-label: oklch(0.46 0.005 285);
 
@@ -435,8 +444,8 @@ html[data-theme="high-contrast"] {
   --color-fg-secondary: oklch(0.92 0 0);
   --color-fg-muted: oklch(0.85 0 0);
   --color-fg-faint: oklch(0.78 0 0);
-  --color-brand: oklch(0.88 0.18 80);
-  --color-brand-hover: oklch(0.92 0.16 80);
+  --color-brand: oklch(1 0 0);
+  --color-brand-hover: oklch(0.90 0 0);
   --color-brand-fg: oklch(0 0 0);
   /* Button edges (ADR 0130): as bright as the edges above, not the dark theme's. */
   --color-neutral-edge: oklch(0.85 0 0);

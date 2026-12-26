@@ -196,9 +196,9 @@ export const SELECTED_TONE =
 export const SELECTED_TONE_IDLE =
   'border-edge-subtle bg-surface-raised text-fg-muted hover:text-fg'
 
-/** Links on plain (non-tinted) surfaces — accent hue, AA on surface bg. */
+/** Links on plain (non-tinted) surfaces: words that lead to another page. */
 export const LINK_ACCENT =
-  'text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity'
+  'text-link hover:text-accent underline underline-offset-2 motion-safe:transition-opacity'
 
 /**
  * Pull-request lifecycle chips, GitHub's convention: open green, merged

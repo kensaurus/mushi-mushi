@@ -43,6 +43,7 @@ import { logAudit } from '../../_shared/audit.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { runInBackground } from '../../_shared/background.ts'
 import { resolveProjectGithubToken, type GithubRepoRef } from '../../_shared/github.ts'
+import { githubRefusalOf } from '../../_shared/github-refusal.ts'
 import {
   VERIFY_RERUNS_PER_HOUR,
   verifySettingsPatchSchema,
@@ -62,6 +63,7 @@ import {
 import { fetchDefaultBranch, openVerifyWorkflowPr, verifyWorkflowInstalled } from '../../_shared/fix-verify-github.ts'
 import { DEFAULT_TOOLCHAIN, fillVerifyWorkflow, VERIFY_WORKFLOW_PATH, type RepoToolchain } from '../../_shared/verify-workflow.ts'
 import { readRepoToolchain } from '../../_shared/verify-workflow-repo.ts'
+import { githubRefusalError } from '../github-refusal-error.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
@@ -325,16 +327,16 @@ async function openWorkflowPr(c: Context, deps: VerifyRouteDeps): Promise<Respon
     pr = await deps.openWorkflowPr({ token, ref, defaultBranch: branch, yaml: fillVerifyWorkflow(read.settings, toolchain), now: deps.now() })
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    // GitHub refuses writes under .github/workflows without the workflows permission.
-    if (/→ (403|404)/.test(message)) {
-      return jsonError(
+    const why = githubRefusalOf(err, deps.now())
+    vlog.warn('verify workflow PR failed', { projectId: access.projectId, code: why?.code ?? null, err: message.slice(0, 200) })
+    if (why?.code === 'GITHUB_WORKFLOWS_WRITE_MISSING') {
+      return githubRefusalError(
         c,
-        'GITHUB_WORKFLOWS_WRITE_MISSING',
+        why,
         'The GitHub access Mushi Mushi uses cannot add workflow files. Give the GitHub App "Workflows: Read and write" (or a token the workflow scope), or copy the workflow and commit it yourself.',
-        403,
       )
     }
-    vlog.warn('verify workflow PR failed', { projectId: access.projectId, err: message.slice(0, 200) })
+    if (why) return githubRefusalError(c, why)
     return jsonError(c, 'GITHUB_ERROR', 'GitHub did not open the pull request. Try again, or copy the workflow and commit it yourself.', 502)
   }
   await deps.logAudit(db as never, access.projectId, c.get('userId') as string, 'settings.updated', 'project_repo', `${repo.owner}/${repo.repo}`, {

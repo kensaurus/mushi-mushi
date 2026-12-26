@@ -53,6 +53,7 @@ vi.mock('../../lib/personProof', async (orig) => ({
   verifyItsYou: mocks.verify,
 }))
 
+import { setOnline } from '../../lib/__fixtures__/fakeCaches'
 import { SecondStepGate, SignInSecondStepHost } from './SignInSecondStepHost'
 
 /** SignInSecondStepHost's own limits: the plain line after a second, the page after five. */
@@ -66,6 +67,7 @@ let root: Root
 const reload = vi.fn()
 
 beforeEach(() => {
+  setOnline(true)
   mocks.aal = { currentLevel: 'aal1', nextLevel: 'aal2' }
   mocks.aalError = null
   mocks.aalNever = false
@@ -131,6 +133,20 @@ describe('SignInSecondStepHost', () => {
     mocks.totp = []
     await renderAgain()
     expect(q('sign-in-second-step')).toBeNull()
+  })
+
+  it('without a network it opens at once and asks nothing; with one again it does ask', async () => {
+    setOnline(false)
+    mocks.aalNever = true
+    await render()
+    expect(q('sign-in-second-step')).toBeNull()
+    mocks.aalNever = false
+    await act(async () => {
+      setOnline(true)
+      window.dispatchEvent(new Event('online'))
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    expect(q('sign-in-second-step')).not.toBeNull()
   })
 
   it('still asks for the code when the status cannot be read', async () => {

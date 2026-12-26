@@ -113,23 +113,26 @@ export function YourPasskeys() {
 
   const heading = passkeys ? 'Your passkeys and authenticator apps' : 'Your authenticator app'
 
+  // The first one is this view's next step; with one in the list, another is an extra.
+  const none = status !== null && status.factors.length === 0
+  const addButtons = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Btn kind="save" glyph="key" size="sm" variant={none ? 'primary' : 'ghost'} disabled={busy !== null || adding} onClick={() => { setMessage(null); setAdding(true) }} data-testid="your-passkeys-add-app">
+        Add an authenticator app
+      </Btn>
+      {passkeys ? (
+        <Btn kind="save" glyph="key" size="sm" variant="ghost" loading={busy === 'add'} disabled={busy !== null} onClick={() => void add()} data-testid="your-passkeys-add">
+          Add a passkey
+        </Btn>
+      ) : null}
+    </div>
+  )
+
   return (
     <section aria-label={heading} data-testid="your-passkeys">
       <SettingsList
         title={heading}
         description="A decision counts as yours only after this check in this browser, so an agent using your browser cannot decide for you."
-        action={
-          <>
-            <Btn kind="save" glyph="key" size="sm" disabled={busy !== null || adding} onClick={() => { setMessage(null); setAdding(true) }} data-testid="your-passkeys-add-app">
-              Add an authenticator app
-            </Btn>
-            {passkeys ? (
-              <Btn kind="save" glyph="key" size="sm" variant="ghost" loading={busy === 'add'} disabled={busy !== null} onClick={() => void add()} data-testid="your-passkeys-add">
-                Add a passkey
-              </Btn>
-            ) : null}
-          </>
-        }
       >
         {adding ? (
           <div className="space-y-2 py-3" data-testid="your-passkeys-enrol">
@@ -161,9 +164,12 @@ export function YourPasskeys() {
             Loading…
           </div>
         ) : status.factors.length === 0 ? (
-          <div className="py-3" data-testid="your-passkeys-empty">
-            <p className="text-sm font-medium text-fg">No {words} yet.</p>
-            <div className="max-w-md text-xs text-fg-faint">Without one you cannot clear a held fix or use Merge anyway.</div>
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3" data-settings-row="" data-testid="your-passkeys-empty">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-fg">No {words} yet.</p>
+              <div className="max-w-md text-xs text-fg-faint">Without one you cannot clear a held fix or use Merge anyway.</div>
+            </div>
+            {addButtons}
           </div>
         ) : (
           <ul className="divide-y divide-rule-subtle" data-testid="your-passkeys-list">
@@ -181,6 +187,8 @@ export function YourPasskeys() {
             ))}
           </ul>
         )}
+        {/* Also when the list could not be read: adding one does not need it. */}
+        {none ? null : <div className="py-3">{addButtons}</div>}
       </SettingsList>
     </section>
   )

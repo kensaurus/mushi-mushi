@@ -18,9 +18,9 @@ import { StatusPill } from '../signal/StatusMark'
 import { VitalText } from '../signal/VitalText'
 import { fixRunStatus } from './fixRunStatus'
 import { isGithubUrl } from '../../lib/githubUrl'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { useRowFlash } from '../../lib/useRowFlash'
-import { useStaggeredAppear } from '../../lib/useStaggeredAppear'
-import { fixStatusStripeClass } from './fixPipelineStages'
+import { BugTries } from './TryMarks'
 import type { FixAttempt } from './types'
 import { credentialAdvice, failureHeadline, fixReportLabel, isSuperseded, needsAttention, supersededLabel } from '../../lib/fixReportTruth'
 import { IconChevronDown, IconChevronUp } from '../icons'
@@ -54,6 +54,10 @@ interface Props {
   selectionDisabled?: boolean
   actionLabels?: ActionLabels
   /**
+   * Every loaded try on this row's bug, oldest first; one try draws nothing.
+   */
+  tries?: readonly FixAttempt[]
+  /**
    * The row above has the same summary (six rows each said "The six reports are…" at 390 px, text
    * walls round 4): the summary is said once, this row points up.
    */
@@ -67,7 +71,6 @@ function useFixRowModel(fix: FixAttempt) {
   const superseded = isSuperseded(fix)
   const stopped = needsAttention(fix)
   return {
-    stripe: fixStatusStripeClass(fix),
     // The one agent name (lib/fixAgentName): its own list lacked `claude_code`, and All attempts
     // showed the raw id "claude_code" (walk r9 NEW 10).
     agentShort: fixAgentKind(fix) ?? 'Agent not recorded',
@@ -80,8 +83,8 @@ function useFixRowModel(fix: FixAttempt) {
 
 type FixRowModel = ReturnType<typeof useFixRowModel>
 
-/** A row flashes in its new state's tone when the status changes, and rows fade in staggered. */
-function useFixRowMotion(fix: FixAttempt, index: number) {
+/** A row flashes in its new state's tone when the status changes. No entrance: a working list stands whole in its first frame. */
+function useFixRowMotion(fix: FixAttempt) {
   const flashToneFor = useCallback((s: FixAttempt['status']) => {
     switch (s) {
       case 'completed':
@@ -99,8 +102,7 @@ function useFixRowMotion(fix: FixAttempt, index: number) {
     }
   }, [])
   const flash = useRowFlash({ rowKey: fix.id, value: fix.status, toneFor: flashToneFor })
-  const stagger = useStaggeredAppear({ stepMs: 18, max: 12 })
-  return { flash, style: { ...stagger(index), ...flash.style } }
+  return flash
 }
 
 function rowLabels(actionLabels: ActionLabels | undefined) {
@@ -192,6 +194,7 @@ function FixRowReport({
   repeatsAbove?: boolean
 }) {
   const { superseded, stopped, headline, keyAdvice } = model
+  const { canEditProject } = useEntitlements()
   const [detailsOpen, setDetailsOpen] = useState(false)
   const summaryLine = !superseded && !headline && Boolean(plainTitle(fix.summary))
   return (
@@ -199,7 +202,7 @@ function FixRowReport({
       <Link
         to={`/reports/${fix.report_id}`}
         onClick={(e) => e.stopPropagation()}
-        className={`block text-sm font-medium text-fg hover:underline ${wrapTitle ? 'line-clamp-3 wrap-break-word' : 'truncate'}`}
+        className={`block text-sm font-medium text-fg hover:underline ${wrapTitle ? 'line-clamp-3 wrap-break-word' : 'truncate max-lg:line-clamp-2 max-lg:whitespace-normal'}`}
         title={fix.report_title ?? undefined}
       >
         {fixReportLabel(fix)}
@@ -282,7 +285,7 @@ function FixRowReport({
       ) : canLinkShippedIn(fix) && !isExpanded ? (
         <p className="shrink-0 text-xs text-fg-muted" data-testid="fix-row-link-shipped">
           {`PR${fix.pr_number ? ` #${fix.pr_number}` : ''} closed without merging. `}
-          <button
+          {canEditProject && <button
             type="button"
             className="text-accent underline underline-offset-2 hover:text-accent-hover"
             onClick={(e) => {
@@ -291,7 +294,7 @@ function FixRowReport({
             }}
           >
             Shipped in another PR? Link it
-          </button>
+          </button>}
         </p>
       ) : null}
       </div>
@@ -354,7 +357,7 @@ function FixRowActions({
       <button
         type="button"
         onClick={onToggle}
-        className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-sm border border-edge-subtle bg-surface-raised px-2 text-xs font-medium text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:h-10"
+        className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-sm px-2 text-xs font-medium text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:h-10"
         aria-expanded={isExpanded}
         data-testid="fix-row-details"
       >
@@ -378,24 +381,21 @@ function FixRowViewInner({
   selectionDisabled = false,
   actionLabels,
   repeatsAbove = false,
+  tries,
 }: Props) {
   const model = useFixRowModel(fix)
-  const { flash, style } = useFixRowMotion(fix, index)
+  const flash = useFixRowMotion(fix)
 
   return (
     <tr
       id={fixRowDomId(fix.id)}
-      className={`group border-t border-rule-subtle hover:bg-surface-overlay/50 motion-safe:transition-opacity cursor-pointer motion-safe:animate-mushi-fade-in ${flash.className}`}
-      style={style}
+      className={`group border-t border-rule-subtle hover:bg-surface-overlay/50 motion-safe:transition-opacity cursor-pointer ${flash.className}`}
+      style={flash.style}
       onAnimationEnd={flash.onAnimationEnd}
       onClick={onToggle}
       data-testid={index === 0 ? 'fix-row' : undefined}
       data-tour-id={index === 0 ? 'fix-card' : undefined}
     >
-      <td className={`${FIXES_TABLE_COL.stripe} p-0 align-stretch`}>
-        {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
-        <span className={`block w-1 min-h-[2.75rem] ${model.stripe}`} aria-hidden />
-      </td>
       <td className={`${FIXES_TABLE_COL.status} ${TABLE_CELL.pxMeta} py-2 align-middle whitespace-nowrap`}>
         <div className="flex flex-col gap-0.5 min-w-0">
           <FixRowState
@@ -405,15 +405,19 @@ function FixRowViewInner({
             onSelectChange={onSelectChange}
             selectionDisabled={selectionDisabled}
           />
-          <FixRowAgent model={model} payer={fix.payer_label} />
+          <span className="flex min-w-0 items-center gap-2">
+            <FixRowAgent model={model} payer={fix.payer_label} />
+            <BugTries tries={tries ?? []} current={fix.id} />
+          </span>
+          <span className="lg:hidden"><RelativeTime value={fix.started_at} className="text-xs text-fg-muted" /></span>
         </div>
       </td>
       <td className={`${FIXES_TABLE_COL.report} ${TABLE_CELL.pxLead} py-2 align-middle min-w-0 overflow-hidden`}>
         <FixRowReport fix={fix} model={model} isExpanded={isExpanded} onToggle={onToggle} wrapTitle={false} repeatsAbove={repeatsAbove} />
       </td>
 
-      <td className={`${FIXES_TABLE_COL.started} ${TABLE_CELL.pxMeta} py-2 align-middle text-right tabular-nums whitespace-nowrap`}>
-        <RelativeTime value={fix.started_at} className="text-2xs text-fg-muted" />
+      <td className={`${FIXES_TABLE_COL.started} ${TABLE_CELL.pxMeta} py-2 align-middle text-right tabular-nums whitespace-nowrap max-lg:p-0`}>
+        <span className="max-lg:hidden"><RelativeTime value={fix.started_at} className="text-2xs text-fg-muted" /></span>
       </td>
       <td className={`${FIXES_TABLE_COL.action} py-2 pr-4 pl-1 align-middle text-right whitespace-nowrap`}>
         <FixRowActions
@@ -448,23 +452,23 @@ function FixRowCardInner({
   selectionDisabled = false,
   actionLabels,
   repeatsAbove = false,
+  tries,
   children,
 }: Props & { children?: ReactNode }) {
   const model = useFixRowModel(fix)
-  const { flash, style } = useFixRowMotion(fix, index)
+  const flash = useFixRowMotion(fix)
 
   return (
     <li
       id={fixRowDomId(fix.id)}
-      className={`min-w-0 motion-safe:animate-mushi-fade-in ${flash.className}`}
-      style={style}
+      className={`min-w-0 ${flash.className}`}
+      style={flash.style}
       onAnimationEnd={flash.onAnimationEnd}
       data-testid={index === 0 ? 'fix-row' : undefined}
       data-tour-id={index === 0 ? 'fix-card' : undefined}
     >
-      <div className="flex min-w-0 cursor-pointer hover:bg-surface-overlay/50" onClick={onToggle}>
-        <span className={`w-1 shrink-0 ${model.stripe}`} aria-hidden />
-        <div className="min-w-0 flex-1 space-y-1 py-2 pl-2 pr-1">
+      <div className="flex min-w-0 cursor-pointer px-4 hover:bg-surface-overlay/50" onClick={onToggle}>
+        <div className="min-w-0 flex-1 space-y-1 py-2">
           <div className="flex min-w-0 items-center gap-1.5">
             <FixRowState
               fix={fix}
@@ -486,10 +490,11 @@ function FixRowCardInner({
             </div>
           </div>
           <FixRowReport fix={fix} model={model} isExpanded={isExpanded} onToggle={onToggle} wrapTitle repeatsAbove={repeatsAbove} />
-          <p className="flex min-w-0 items-baseline gap-1 text-2xs text-fg-muted" data-testid="fix-row-started-phone">
+          <p className="flex min-w-0 items-center gap-1 text-2xs text-fg-muted" data-testid="fix-row-started-phone">
             <FixRowAgent model={model} payer={fix.payer_label} />
             <span aria-hidden>·</span>
             <RelativeTime value={fix.started_at} className="text-2xs text-fg-muted whitespace-nowrap" />
+            <span className="ml-auto"><BugTries tries={tries ?? []} current={fix.id} /></span>
           </p>
         </div>
       </div>

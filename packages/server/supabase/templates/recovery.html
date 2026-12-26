@@ -4,50 +4,65 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
 <title>Reset your Mushi Mushi password</title>
+<style>
+@media (prefers-color-scheme: dark) {
+.m-page { background:#0c0c0e !important; }
+.m-ink { color:#e7e7eb !important; }
+.m-sec { color:#bdbdc1 !important; }
+.m-rule { border-color:#424245 !important; }
+.m-btn { background:#e7e7eb !important; }
+.m-btn a { color:#0c0c0e !important; }
+}
+[data-ogsc] .m-ink { color:#e7e7eb !important; }
+[data-ogsc] .m-sec { color:#bdbdc1 !important; }
+[data-ogsb] .m-btn { background:#e7e7eb !important; }
+[data-ogsc] .m-btn a { color:#0c0c0e !important; }
+</style>
 </head>
-<body style="margin:0;padding:0;background:#f6f7f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0b1220;">
-<!-- Preheader (shown in inbox preview, hidden in body) -->
-<div style="display:none;font-size:1px;color:#f6f7f9;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">One tap to reset your password. The link expires in one hour.</div>
+<body class="m-page" style="margin:0;padding:0;background:#ffffff;">
+<div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;color:transparent;">Somebody asked for a new password for your account.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="m-page" bgcolor="#ffffff" style="background:#ffffff;">
+<tr><td style="font-size:0;line-height:0;">&nbsp;</td><td width="520" align="left" style="padding:32px 20px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;text-align:left;">
 
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f6f7f9;">
-<tr><td align="center" style="padding:40px 20px;">
-
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;background:#ffffff;border:1px solid #e2e6ee;border-radius:14px;">
-
-<!-- Header: wordmark + tagline -->
-<tr><td style="padding:32px 32px 0 32px;">
-<p style="margin:0;font-family:'JetBrains Mono', 'SF Mono', ui-monospace, monospace;font-size:20px;font-weight:600;letter-spacing:-0.3px;color:#0b1220;" aria-label="Mushi Mushi">Mushi Mushi</p>
-<p style="margin:6px 0 0 0;font-size:12px;color:#6b7585;letter-spacing:0.04em;text-transform:uppercase;">The bug your monitoring can't see</p>
+<!-- Who it is from -->
+<tr><td class="m-rule" style="padding:0 0 14px 0;border-bottom:1px solid #caced3;">
+<p class="m-ink" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:24px;font-weight:700;color:#07090d;">Mushi Mushi</p>
 </td></tr>
 
-<!-- Heading + body copy -->
-<tr><td style="padding:28px 32px 0 32px;">
-<h1 style="margin:0;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;font-size:24px;line-height:32px;font-weight:600;letter-spacing:-0.4px;color:#0b1220;">Reset password.</h1>
-<p style="margin:8px 0 0 0;font-size:15px;line-height:22px;color:#3b4659;">Tap the button below to set a new password. The link works once and expires in one hour. Your workspace, queue, and integrations stay exactly as they are.</p>
+<!-- What it is about -->
+<tr><td style="padding:28px 0 0 0;">
+<h1 class="m-ink" style="margin:0 0 12px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:24px;line-height:31px;font-weight:700;color:#07090d;">Choose a new password</h1>
+<p class="m-ink" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:24px;color:#07090d;">Somebody asked for a new password for the Mushi Mushi account of <strong style="font-weight:600;overflow-wrap:anywhere;word-break:break-word;">{{ .Email }}</strong>. If that was you, choose it now. Your apps and settings stay as they are.</p>
 </td></tr>
 
-<!-- Primary CTA -->
-<tr><td style="padding:24px 32px 0 32px;">
-<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#0ea5e9" style="border-radius:10px;">
-<a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:14px 24px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:10px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">Reset password</a>
+<!-- The one button, how long it works, and its address in full -->
+<tr><td style="padding:24px 0 0 0;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td class="m-btn" bgcolor="#1a1f29" style="border-radius:8px;background:#1a1f29;mso-padding-alt:14px 22px;">
+<a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:14px 22px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:20px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;">Choose a new password</a>
 </td></tr></table>
 </td></tr>
-
-<!-- Plain-text fallback URL -->
-<tr><td style="padding:20px 32px 0 32px;">
-<p style="margin:0 0 6px 0;font-size:13px;line-height:20px;color:#6b7585;">If the button does not open, paste this address into your browser:</p>
-<p style="margin:0;font-size:12px;line-height:18px;color:#3b4659;word-break:break-all;"><a href="{{ .ConfirmationURL }}" style="color:#3b4659;text-decoration:underline;">{{ .ConfirmationURL }}</a></p>
+<tr><td style="padding:20px 0 28px 0;">
+<p class="m-sec" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:21px;color:#3d4653;">The link works once, for one hour.</p>
+<p class="m-sec" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:21px;color:#3d4653;margin-top:12px;">If the button does nothing, open this address in your browser:</p>
+<p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:21px;color:#3d4653;word-break:break-all;"><a class="m-ink" href="{{ .ConfirmationURL }}" style="color:#07090d;text-decoration:underline;">{{ .ConfirmationURL }}</a></p>
 </td></tr>
 
-<!-- Footer: why + support + origin -->
-<tr><td style="padding:24px 32px 28px 32px;border-top:1px solid #eef1f6;">
-<p style="margin:20px 0 12px 0;font-size:12px;line-height:18px;color:#6b7585;">You are receiving this because a password reset was requested for the Mushi Mushi account on <strong>{{ .Email }}</strong>. If you didn't ask for this, ignore the email — your password is unchanged.</p>
-<p style="margin:0;font-size:12px;line-height:18px;color:#6b7585;">Made in Tokyo. Questions? Write to <a href="mailto:kensaurus@gmail.com" style="color:#3b4659;text-decoration:underline;">kensaurus@gmail.com</a>.</p>
+<!-- If it wasn't you, and who answers -->
+<tr><td class="m-rule" style="padding:18px 0 0 0;border-top:1px solid #caced3;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+<td width="56" valign="top" style="padding:0 16px 0 0;"><img src="{{ .SiteURL }}/brand/kenji-mail.png" width="56" height="56" alt="" style="display:block;border:0;width:56px;height:56px;"></td>
+<td valign="top">
+<p class="m-sec" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:21px;color:#3d4653;">Wasn't you? Ignore this email. Your password stays as it is.</p>
+<p class="m-sec" style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:21px;color:#3d4653;margin-top:8px;">Questions? Write to <a class="m-ink" href="mailto:kensaurus@gmail.com" style="color:#07090d;text-decoration:underline;">kensaurus@gmail.com</a>.</p>
+</td>
+</tr></table>
 </td></tr>
 
 </table>
-
-</td></tr></table>
+</td><td style="font-size:0;line-height:0;">&nbsp;</td></tr></table>
 </body>
 </html>

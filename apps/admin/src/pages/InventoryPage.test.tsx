@@ -140,15 +140,27 @@ describe('with no map', () => {
     mocks.tree = { tree: [] }
   })
 
-  it('opens on one "Map my live site" step and nothing else (no SDK change needed)', async () => {
+  it('opens on one "Map my live site" step under the views, and nothing else (no SDK change needed)', async () => {
     mocks.findings = { runs: [], findings: [{ id: 'f1', message: 'x', severity: 'warn', node_id: null }] }
     await render()
     const step = one('inventory-first-step')
     expect(step?.textContent).toContain('Map my live site')
     expect(step?.querySelector('a[href="/inventory?tab=discovery&map=1#map-live"]')).not.toBeNull()
     expect(one('inventory-status')).toBeNull()
-    expect(host.querySelector('[aria-label="Inventory sections"]')).toBeNull()
+    // The views stand from the first paint: with them gone again here, the page would jump by their line.
+    expect(host.querySelector('[aria-label="Inventory sections"]')).not.toBeNull()
     expect(host.textContent).not.toContain('Check every action')
+  })
+
+  it.each([
+    ['tree', 'No actions yet'],
+    ['gates', 'No code checks yet'],
+  ])('leads to the same step on ?tab=%s, never an empty frame', async (tab, title) => {
+    await render(`/inventory?tab=${tab}`)
+    const step = one('inventory-first-step')
+    expect(step?.textContent).toContain(title)
+    expect(step?.querySelector('a[href="/inventory?tab=discovery&map=1#map-live"]')?.textContent).toContain('Map my live site')
+    expect(host.textContent).not.toContain('Crawl the app')
   })
 
   it('points at a waiting draft instead of saying there are no stories', async () => {
@@ -171,7 +183,10 @@ describe('the stories', () => {
   it('lead with the sentence, then the stories worst first; the first broken action stands open', async () => {
     mocks.findings = CHECKS
     await render()
-    expect(one('inventory-status')?.textContent).toContain('1 of 3 actions is broken: 1 stopped working. 2 of 3 are proven by a test.')
+    expect(one('inventory-status')?.textContent).toContain('1 of 3 actions is broken.')
+    expect(one('inventory-states')?.textContent).toBe('1 stopped working2 proven by a test')
+    // One mark per action, the worst first.
+    expect(one('inventory-story-row')?.querySelector('[data-testid="state-marks"] [role="img"]')?.getAttribute('aria-label')).toBe('Actions of Buy without an account: 1 Stopped working, 1 Proven by a test')
     expect(rows('inventory-story-row')[0]).toContain('Buy without an account')
     expect(one('inventory-story')?.textContent).toContain('Buy without an account')
     const open = one('inventory-action')?.textContent ?? ''
@@ -199,6 +214,23 @@ describe('the stories', () => {
     ])
   })
 
+  it('have one filled button: the worst story while another is open, then its own check', async () => {
+    const filled = () => [...host.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent?.trim())
+    await render('/inventory?story=s1')
+    expect(filled()).toEqual(['Open the worst story'])
+    await press(button('Open the worst story'))
+    expect(address).toBe('/inventory?story=s2')
+    expect(filled()).toEqual(['Check this story'])
+  })
+
+  it('leave the filled button to the whole check while nothing is broken', async () => {
+    mocks.tree = { tree: [TREE.tree[0]!] }
+    mocks.inventory = { ...MAP, summary: { total: 1, verified: 1, regressed: 0, stub: 0 } }
+    await render()
+    expect([...host.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent?.trim())).toEqual(['Check every action'])
+    expect(one('inventory-states')).toBeNull()
+  })
+
   it('say when they could not be read, never "no stories"', async () => {
     mocks.errors = { '/user-stories': 'HTTP 500' }
     await render()
@@ -206,13 +238,11 @@ describe('the stories', () => {
     expect(host.textContent).not.toContain('no user stories')
   })
 
-  it('leave a viewer the reading and close the buttons with the reason', async () => {
+  it('leave a viewer the reading, without the buttons, and say why', async () => {
     mocks.canEdit = false
     await render()
-    for (const name of ['Check every action', 'Crawl the app']) expect(button(name), name).toBeUndefined()
+    for (const name of ['Check every action', 'Crawl the app', 'Check this story', 'Crawl its pages']) expect(button(name), name).toBeUndefined()
     expect(document.body.textContent).toContain('You can look at this app, not change it.')
-    expect(button('Check this story')?.disabled).toBe(true)
-    expect(button('Check this story')?.title).toContain('not change it')
   })
 })
 
@@ -285,7 +315,7 @@ describe('code checks', () => {
 describe('inventorySentence', () => {
   it('says what is broken first, then what is proven', () => {
     expect(inventorySentence({ total: 10, verified: 4, regressed: 1, stub: 2 })).toBe(
-      '3 of 10 actions are broken: 1 stopped working, 2 have no code behind them yet.',
+      '3 of 10 actions are broken.',
     )
     expect(inventorySentence({ total: 5, verified: 5, regressed: 0, stub: 0 })).toBe('All 5 actions work and a test proves each one.')
     expect(inventorySentence({ total: 5, verified: 1, regressed: 0, stub: 0 })).toBe(

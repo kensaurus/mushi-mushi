@@ -273,7 +273,7 @@ describe('between two of our functions', () => {
 })
 
 describe('every API function takes it on all its routes', () => {
-  it.each(['api', 'api-ext', 'api-more', 'api-loop', 'api-repo'])('%s', (fn) => {
+  it.each(['api', 'api-ext', 'api-more', 'api-loop', 'api-repo', 'api-work'])('%s', (fn) => {
     const src = readFileSync(resolve(FUNCTIONS, fn, 'index.ts'), 'utf8')
     const at = src.indexOf("app.use('/v1/*', decodeBody())")
     expect(at).toBeGreaterThan(-1)

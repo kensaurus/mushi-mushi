@@ -49,6 +49,10 @@ export interface CiAlert {
   title: string
   detail: string
   metric: { value: string; unit: string }
+  /** The title as it reads right after `metric`, where the title itself says that number or leaves open what it counts. */
+  beside?: string
+  /** The words on the link to `jump`. */
+  jumpLabel: string
   /** Hovering the card lights these up across the page; the first is the one a click pins. */
   keys: CiKey[]
   /** The newest relevant GitHub log. */
@@ -178,6 +182,7 @@ export function rankCiAlerts(overview: CiOverview, status: CiStatus, now: number
       keys: [...host.runners.map((r) => ciRunnerKey(r.name)), `machine:${host.hostname}`],
       href: null,
       jump: '?view=machines#ci-machines',
+      jumpLabel: 'See the machine',
       score: 3 + Math.min(1, silentS / 86_400),
     })
   }
@@ -210,6 +215,7 @@ export function rankCiAlerts(overview: CiOverview, status: CiStatus, now: number
       keys: [...types.map((t) => ciJobKey(t.repo, t.job)), ...new Set(types.map((t) => ciRepoKey(t.repo)))],
       href: newestLog(overview.jobs, failingJob),
       jump: '#ci-job-times',
+      jumpLabel: 'See its runs',
       bars: types.map((t) => {
         const appShare = listedFailRate(t.codeFailures, t.runs) ?? 0
         return {
@@ -240,6 +246,7 @@ export function rankCiAlerts(overview: CiOverview, status: CiStatus, now: number
       keys: [ciJobKey(t.repo, t.job), ciRepoKey(t.repo)],
       href: newestLog(overview.jobs, failingJob),
       jump: '#ci-job-times',
+      jumpLabel: 'See its runs',
       rate: share,
       score: 2 + Math.min(1, (t.codeFailures * share) / 10),
     })
@@ -270,6 +277,8 @@ export function rankCiAlerts(overview: CiOverview, status: CiStatus, now: number
       keys: group.map((f) => ciRepoKey(f.r.repo)),
       href: one ? newestLog(overview.jobs, (j) => j.repo === worst.r.repo && jobOutcome(j) === 'code_failure') : null,
       jump: '#ci-week',
+      jumpLabel: 'See the week',
+      ...(one ? { beside: 'Its checks fail too often' } : {}),
       bars: one
         ? undefined
         : group.map((f) => ({
@@ -306,6 +315,7 @@ export function rankCiAlerts(overview: CiOverview, status: CiStatus, now: number
       keys: slow.flatMap((r) => ciJobKeys(r.job)),
       href: worst.job.htmlUrl,
       jump: '#ci-attention',
+      jumpLabel: 'See the job',
       bars: slow.map((r) => ({ key: ciJobKey(r.job.repo, r.job.jobName), label: r.job.jobName, value: overOf(r), display: `+${minWords(overOf(r))}`, severity: 'serious' as const })),
       score: 3 + Math.min(1, overOf(worst) / 1800),
     })
@@ -325,6 +335,7 @@ export function rankCiAlerts(overview: CiOverview, status: CiStatus, now: number
       keys: ciJobKeys(r.job),
       href: r.job.htmlUrl,
       jump: '#ci-attention',
+      jumpLabel: 'See the job',
       score: 3 + Math.min(1, over / 1800),
     })
   }
@@ -347,6 +358,8 @@ export function rankCiAlerts(overview: CiOverview, status: CiStatus, now: number
       keys: [...waitingRepos.map(ciRepoKey), ...(labels?.needs ?? []).map((l): CiKey => `label:${l.toLowerCase()}`)],
       href: null,
       jump: '#ci-queue',
+      jumpLabel: 'See the jobs',
+      beside: status.waiting === 1 ? '1 job waits for a machine' : `${status.waiting} jobs wait for a machine${status.waitWhy ? `, the oldest for ${minWords(status.oldestWaitS)}` : ''}`,
       ...(labels ? { labels } : {}),
       score: 2.5 + Math.min(1, status.oldestWaitS / 3600) / 2,
     })
@@ -373,6 +386,8 @@ export function rankCiAlerts(overview: CiOverview, status: CiStatus, now: number
       keys: [...new Set([...stopped.flatMap((j) => (j.runnerName ? [ciRunnerKey(j.runnerName)] : [])), ...stopped.map((j) => ciRepoKey(j.repo))])],
       href: null,
       jump: '?view=machines#ci-infra',
+      jumpLabel: 'See the jobs',
+      beside: `${overview.stats.infraFailures} of the newest ${overview.stats.jobs.toLocaleString('en-US')} jobs never finished`,
       score: 1 + Math.min(1, overview.stats.infraFailures / 20) / 2,
     })
   }
@@ -391,11 +406,13 @@ export function rankCiAlerts(overview: CiOverview, status: CiStatus, now: number
       projectId: slowStart.length === 1 ? slowStart[0]!.projectId : null,
       debugJobId: null,
       title: slowStart.length === 1 ? `1 job in 20 waits ${minWords(worstS)}` : `${slowStart.length} apps: 1 job in 20 waits ${minWords(worstS)}`,
-      detail: `Over the last ${overview.window.days} ${overview.window.days === 1 ? 'day' : 'days'}, 1 job in 20 waits this long for a machine.`,
+      detail: `Over the last ${overview.window.days} ${overview.window.days === 1 ? 'day' : 'days'}, not right now.`,
       metric: mins(worstS),
       keys: slowStart.map((r) => ciRepoKey(r.repo)),
       href: null,
       jump: '#ci-timeline',
+      jumpLabel: 'See the machines',
+      beside: `${slowStart.length === 1 ? '1' : `In the slowest of ${slowStart.length} apps, 1`} job in 20 waited over ${minWords(worstS)} for a machine`,
       bars: slowStart.map((r) => ({
         key: ciRepoKey(r.repo),
         label: appOf(overview, r.repo),

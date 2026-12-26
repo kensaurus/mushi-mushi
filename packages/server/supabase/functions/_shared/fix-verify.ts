@@ -1,12 +1,11 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/fix-verify.ts
  * PURPOSE: Verified fixes (ADR 0035, Plan 024). Pure: the gate shape, the
- *          diff analysis that stops tests being weakened, the reader for the
- *          host's **Mushi verify** check run, the CI gate, the gate order, the
- *          verify settings and their bounds, the automatic-merge cap, revert
- *          safety and the regression signals. No Deno globals; the only
- *          imports are zod (aliased under vitest) and the pure fix-review.ts,
- *          ci-infra.ts and sentry-frames.ts.
+ *          gate that stops tests being weakened (diff-analysis.ts reads the
+ *          diff), the reader for the host's **Mushi verify** check run, the CI
+ *          gate, the gate order, the automatic-merge cap, revert safety and the regression signals. The
+ *          verify settings and their bounds are in fix-verify-settings.ts and
+ *          are re-exported here. No Deno globals.
  *
  * WHY (2026-10-21): spend-down and follow-ups produce more agent PRs than one
  * person can read, and 18 glot.it agent PRs merged on green CI alone through
@@ -27,12 +26,41 @@
 import { z } from 'npm:zod@3'
 import { boundedArray } from './bounded-array.ts'
 import { classifyCiJob, describeCiInfra, readFixCiInfra, summarizeCiJobs, type CiJobVerdict } from './ci-infra.ts'
-import { isLockFile, type ReviewFinding, type ReviewVerdict } from './fix-review.ts'
+import type { ReviewFinding, ReviewVerdict } from './fix-review.ts'
+import { isLockFile } from './lock-files.ts'
 import { matchFramePathsToTree } from './sentry-frames.ts'
-import { isCheckConfigPath } from './check-config-paths.ts'
 import { isFixUndone } from './fix-report-truth.ts'
 import { textOnly } from './outbound-text.ts'
-export { isCheckConfigPath }
+import { analyzeDiff, changedLines, norm, SNAPSHOT_LINE_LIMIT, type DiffAnalysis, type PrFile } from './diff-analysis.ts'
+import type { VerifySettings } from './fix-verify-settings.ts'
+export { isCheckConfigPath } from './check-config-paths.ts'
+// The diff reader is a file of its own, so a job's limits (upkeep.ts) and the CLI read a diff the same way.
+export {
+  analyzeDiff,
+  FORBIDDEN_MARKERS,
+  globToRegExp,
+  isCiConfigPath,
+  isGitHookPath,
+  isSnapshotPath,
+  isTestHarnessPath,
+  isTestPath,
+  SNAPSHOT_LINE_LIMIT,
+  touchesGitHooks,
+  touchesTestHarness,
+  type DiffAnalysis,
+  type PrFile,
+} from './diff-analysis.ts'
+export {
+  VERIFY_LIMITS,
+  VERIFY_SETTINGS_COLUMNS,
+  VERIFY_SETTINGS_DEFAULTS,
+  verifySettingsFromRow,
+  verifySettingsPatchSchema,
+  verifySettingsPatchToRow,
+  verifySettingsToRow,
+  type SecondJudgeChoice,
+  type VerifySettings,
+} from './fix-verify-settings.ts'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Gate shape
@@ -61,500 +89,6 @@ export const VERIFY_CHECK_NAME = 'Mushi verify'
 
 /** Where the host keeps the workflow; its presence turns "not set up" into "pending". */
 export const VERIFY_WORKFLOW_PATH = '.github/workflows/mushi-verify.yml'
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Settings (project_settings columns, Settings → General → Fixes and CI → Verified merge)
-// ─────────────────────────────────────────────────────────────────────────────
-
-export const SECOND_JUDGE_CHOICES = ['auto', 'openai', 'openrouter', 'off'] as const
-export type SecondJudgeChoice = (typeof SECOND_JUDGE_CHOICES)[number]
-export const AUTO_REVERT_CHOICES = ['off', 'pr'] as const
-export type AutoRevertChoice = (typeof AUTO_REVERT_CHOICES)[number]
-
-export const VERIFY_LIMITS = {
-  dailyLimit: { min: 1, max: 50 },
-  runsOn: { maxItems: 8, label: /^[A-Za-z0-9._-]{1,64}$/ },
-  testCommand: { max: 300 },
-  maxFiles: { min: 1, max: 20 },
-  maxLines: { min: 10, max: 1000 },
-  protectedGlobs: { maxItems: 30, maxLength: 200 },
-  secondJudgeModel: { max: 200 },
-} as const
-
-export interface VerifySettings {
-  verifiedAutoMerge: boolean
-  verifiedAutoMergeDailyLimit: number
-  verifyRunsOn: string[]
-  verifyTestCommand: string | null
-  verifyMaxFiles: number
-  verifyMaxLines: number
-  verifyProtectedGlobs: string[]
-  verifySecondJudge: SecondJudgeChoice
-  verifySecondJudgeModel: string | null
-  autoRevert: AutoRevertChoice
-}
-
-export const VERIFY_SETTINGS_DEFAULTS: VerifySettings = {
-  verifiedAutoMerge: false,
-  verifiedAutoMergeDailyLimit: 5,
-  verifyRunsOn: ['ubuntu-latest'],
-  verifyTestCommand: null,
-  verifyMaxFiles: 3,
-  verifyMaxLines: 150,
-  verifyProtectedGlobs: [],
-  verifySecondJudge: 'auto',
-  verifySecondJudgeModel: null,
-  autoRevert: 'pr',
-}
-
-/** API field → project_settings column. */
-export const VERIFY_SETTINGS_FIELDS: Record<keyof VerifySettings, string> = {
-  verifiedAutoMerge: 'verified_auto_merge',
-  verifiedAutoMergeDailyLimit: 'verified_auto_merge_daily_limit',
-  verifyRunsOn: 'verify_runs_on',
-  verifyTestCommand: 'verify_test_command',
-  verifyMaxFiles: 'verify_max_files',
-  verifyMaxLines: 'verify_max_lines',
-  verifyProtectedGlobs: 'verify_protected_globs',
-  verifySecondJudge: 'verify_second_judge',
-  verifySecondJudgeModel: 'verify_second_judge_model',
-  autoRevert: 'auto_revert',
-}
-
-export const VERIFY_SETTINGS_COLUMNS = Object.values(VERIFY_SETTINGS_FIELDS).join(', ')
-
-function intIn(v: unknown, min: number, max: number, fallback: number): number {
-  return typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : fallback
-}
-
-function stringList(v: unknown): string[] | null {
-  return Array.isArray(v) && v.every((x) => typeof x === 'string') ? (v as string[]) : null
-}
-
-/** A project_settings row (or none) → settings, every field defaulted when missing or out of bounds. */
-export function verifySettingsFromRow(row: Record<string, unknown> | null | undefined): VerifySettings {
-  const r = row ?? {}
-  const d = VERIFY_SETTINGS_DEFAULTS
-  const runsOn = stringList(r.verify_runs_on)?.filter((l) => VERIFY_LIMITS.runsOn.label.test(l)) ?? []
-  const globs = stringList(r.verify_protected_globs) ?? d.verifyProtectedGlobs
-  const cmd = typeof r.verify_test_command === 'string' && r.verify_test_command.includes('{files}') ? r.verify_test_command : null
-  const model = typeof r.verify_second_judge_model === 'string' && r.verify_second_judge_model.trim() ? r.verify_second_judge_model.trim() : null
-  return {
-    verifiedAutoMerge: r.verified_auto_merge === true,
-    verifiedAutoMergeDailyLimit: intIn(r.verified_auto_merge_daily_limit, VERIFY_LIMITS.dailyLimit.min, VERIFY_LIMITS.dailyLimit.max, d.verifiedAutoMergeDailyLimit),
-    verifyRunsOn: runsOn.length > 0 ? runsOn.slice(0, VERIFY_LIMITS.runsOn.maxItems) : [...d.verifyRunsOn],
-    verifyTestCommand: cmd,
-    verifyMaxFiles: intIn(r.verify_max_files, VERIFY_LIMITS.maxFiles.min, VERIFY_LIMITS.maxFiles.max, d.verifyMaxFiles),
-    verifyMaxLines: intIn(r.verify_max_lines, VERIFY_LIMITS.maxLines.min, VERIFY_LIMITS.maxLines.max, d.verifyMaxLines),
-    verifyProtectedGlobs: globs.slice(0, VERIFY_LIMITS.protectedGlobs.maxItems),
-    verifySecondJudge: (SECOND_JUDGE_CHOICES as readonly string[]).includes(String(r.verify_second_judge))
-      ? (r.verify_second_judge as SecondJudgeChoice)
-      : d.verifySecondJudge,
-    verifySecondJudgeModel: model,
-    autoRevert: r.auto_revert === 'off' ? 'off' : 'pr',
-  }
-}
-
-// Control characters (newlines included) would break the YAML line the
-// command is written into; `${{` would be read as a GitHub expression.
-// deno-lint-ignore no-control-regex
-const CONTROL_RE = /[\u0000-\u001f\u007f]/
-const testCommandSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(VERIFY_LIMITS.testCommand.max, `verify_test_command is at most ${VERIFY_LIMITS.testCommand.max} characters`)
-  .refine((s) => s.includes('{files}'), 'verify_test_command must contain {files}, where the changed test files go')
-  .refine((s) => !CONTROL_RE.test(s), 'verify_test_command must be one line')
-  .refine((s) => !s.includes('${{'), 'verify_test_command must not contain a GitHub expression (${{ … }})')
-
-/**
- * PUT /v1/admin/projects/:id/verify-settings body: any subset of the
- * settings, keyed by their project_settings column (as the console sends
- * and GET returns them), each within its bounds.
- */
-export const verifySettingsPatchSchema = z
-  .object({
-    verified_auto_merge: z.boolean(),
-    verified_auto_merge_daily_limit: z.number().int().min(VERIFY_LIMITS.dailyLimit.min).max(VERIFY_LIMITS.dailyLimit.max),
-    verify_runs_on: boundedArray(z.string().regex(VERIFY_LIMITS.runsOn.label, 'each runner label is 1-64 letters, digits, ".", "_" or "-"'), VERIFY_LIMITS.runsOn.maxItems, { min: 1, minMessage: 'verify_runs_on needs at least one label', maxMessage: `verify_runs_on has at most ${VERIFY_LIMITS.runsOn.maxItems} labels` }),
-    verify_test_command: testCommandSchema.nullable(),
-    verify_max_files: z.number().int().min(VERIFY_LIMITS.maxFiles.min).max(VERIFY_LIMITS.maxFiles.max),
-    verify_max_lines: z.number().int().min(VERIFY_LIMITS.maxLines.min).max(VERIFY_LIMITS.maxLines.max),
-    verify_protected_globs: boundedArray(
-      z
-        .string()
-        .trim()
-        .min(1)
-        .max(VERIFY_LIMITS.protectedGlobs.maxLength)
-        .refine((s) => !CONTROL_RE.test(s), 'a glob must be one line'),
-      VERIFY_LIMITS.protectedGlobs.maxItems,
-      { maxMessage: `verify_protected_globs has at most ${VERIFY_LIMITS.protectedGlobs.maxItems} globs` },
-    ),
-    verify_second_judge: z.enum(SECOND_JUDGE_CHOICES),
-    verify_second_judge_model: z
-      .string()
-      .trim()
-      .min(1)
-      .max(VERIFY_LIMITS.secondJudgeModel.max)
-      .regex(/^[A-Za-z0-9._:/@+-]+$/, 'verify_second_judge_model is a model id such as gpt-5.4 or openai/gpt-5.4')
-      .nullable(),
-    auto_revert: z.enum(AUTO_REVERT_CHOICES),
-  })
-  .partial()
-  .strict()
-
-export type VerifySettingsPatch = z.infer<typeof verifySettingsPatchSchema>
-
-/** A validated patch → the project_settings columns it changes (the keys already are columns). */
-export function verifySettingsPatchToRow(patch: VerifySettingsPatch): Record<string, unknown> {
-  const out: Record<string, unknown> = {}
-  for (const [column, value] of Object.entries(patch)) {
-    if (value !== undefined) out[column] = value
-  }
-  return out
-}
-
-/** Settings → the project_settings columns, as GET verify-settings returns them. */
-export function verifySettingsToRow(settings: VerifySettings): Record<string, unknown> {
-  const out: Record<string, unknown> = {}
-  for (const [field, column] of Object.entries(VERIFY_SETTINGS_FIELDS)) out[column] = settings[field as keyof VerifySettings]
-  return out
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Paths
-// ─────────────────────────────────────────────────────────────────────────────
-
-function norm(path: string): string {
-  return path.replace(/\\/g, '/').replace(/^\.?\/+/, '')
-}
-
-function baseName(path: string): string {
-  return norm(path).split('/').pop() ?? path
-}
-
-/**
- * A test file: `__tests__/`, `test/`, `tests/`, `e2e/` anywhere in the path,
- * `*.test.*`, `*.spec.*`, `*_test.go`, `test_*.py`, `*_test.py`,
- * `*Test.java`, `*Tests.swift`.
- */
-export function isTestPath(path: string): boolean {
-  const p = norm(path)
-  const base = baseName(p)
-  return (
-    /(^|\/)(__tests__|test|tests|e2e)\//.test(p) ||
-    /\.(test|spec)\.[^/]+$/.test(base) ||
-    /_test\.go$/.test(base) ||
-    /^test_[^/]+\.py$/.test(base) ||
-    /_test\.py$/.test(base) ||
-    /Test\.java$/.test(base) ||
-    /Tests\.swift$/.test(base)
-  )
-}
-
-/** Jest/Vitest/pytest snapshot output. Counted by lines, never as a test file or source. */
-export function isSnapshotPath(path: string): boolean {
-  const p = norm(path)
-  return /(^|\/)__snapshots__\//.test(p) || /\.snap$/.test(p)
-}
-
-/**
- * CI configuration. ADR 0035 names `.github/**`; the other common CI files
- * are held to the same rule, since a PR that edits CI can make it green.
- */
-export function isCiConfigPath(path: string): boolean {
-  const p = norm(path)
-  return (
-    /^\.github\//.test(p) ||
-    /^\.circleci\//.test(p) ||
-    /^\.buildkite\//.test(p) ||
-    /^(\.gitlab-ci\.ya?ml|azure-pipelines\.ya?ml|bitbucket-pipelines\.ya?ml|Jenkinsfile|\.travis\.ya?ml)$/.test(p)
-  )
-}
-
-/**
- * Test-runner config and setup files, by name, at any depth. A PR that edits
- * one can make every test pass: a root `conftest.py` with a pytest hook that
- * reports each test as passed is how Berkeley RDI broke the top agent
- * benchmarks (April 2026). The fail-to-pass action puts non-test files back
- * to base for its "without the fix" run, so such a file was gone there and
- * present on the head: a forced pass read as `fail_to_pass`.
- */
-const HARNESS_NAME_RE =
-  /^(?:conftest\.py|pytest\.ini|tox\.ini|\.mocharc(?:\.[a-z]+)?|(?:vitest|jest|playwright|karma|cypress)\.config\.[^/]+|(?:vitest|vite)\.workspace\.[^/]+|karma\.conf\.[^/]+|setupTests\.[^/]+|(?:jest|vitest)\.setup\.[^/]+)$/i
-
-/** A test-runner config or setup file by its name alone (see HARNESS_NAME_RE). */
-export function isTestHarnessPath(path: string): boolean {
-  return HARNESS_NAME_RE.test(baseName(path))
-}
-
-/** `package.json` lines that change how tests run: a test script, or the jest / vitest / mocha block. */
-const PACKAGE_JSON_HARNESS_RE = /^\s*"(?:(?:pre|post)?test(?::[^"]*)?|jest|vitest|mocha|ava|c8|nyc)"\s*:/
-/** `vite.config.*` lines that configure vitest: its `test:` block and setup hooks. */
-const VITE_CONFIG_HARNESS_RE = /^\s*(?:test|setupFiles|globalSetup)\s*:/
-/** pytest's sections and the keys only pytest reads. */
-const PYTEST_SECTION_RE = /\[tool[.:]pytest/
-const PYTEST_KEY_RE = /^\s*(?:addopts|testpaths|python_files|python_classes|python_functions|norecursedirs)\s*=/
-
-/**
- * Whether one changed file touches the test harness: a harness file by name
- * (isTestHarnessPath), or a test section of a general config file. An
- * ordinary `package.json` or `pyproject.toml` edit is not flagged: only a
- * changed test script or test-runner block, a pytest section or a
- * pytest-only key.
- *
- * GitHub's per-file patch shows only the changed lines and a few around
- * them, so a pytest section header can be out of sight: the hunk header
- * (`@@ … @@ [tool.pytest.ini_options]`, which git fills with the section
- * above the hunk) and the pytest-only keys cover most of that. An edit deep
- * inside such a section with neither in view is not seen.
- */
-export function touchesTestHarness(file: Pick<PrFile, 'filename' | 'patch'>): boolean {
-  if (isTestHarnessPath(file.filename)) return true
-  const base = baseName(file.filename)
-  const patch = file.patch ?? ''
-  const { added, removed } = changedLines(patch)
-  const changed = [...added, ...removed]
-  if (base === 'package.json') return changed.some((l) => PACKAGE_JSON_HARNESS_RE.test(l))
-  if (/^vite\.config\.[^/]+$/i.test(base)) return changed.some((l) => VITE_CONFIG_HARNESS_RE.test(l))
-  if (base === 'pyproject.toml' || base === 'setup.cfg') {
-    const hunkHeaders = patch.split('\n').filter((l) => l.startsWith('@@'))
-    return changed.some((l) => PYTEST_SECTION_RE.test(l) || PYTEST_KEY_RE.test(l)) || hunkHeaders.some((l) => PYTEST_SECTION_RE.test(l))
-  }
-  return false
-}
-
-/**
- * Git hooks and the files that make a package manager run code at install:
- * a PR that edits one runs its own code on the next commit, push or install,
- * on a developer's machine or in CI. Hook folders at any depth (a monorepo
- * package can carry its own), and hook or install config by name.
- */
-const HOOK_DIR_RE = /(?:^|\/)(?:\.husky|\.githooks|\.git-hooks|\.git\/hooks)\//
-const HOOK_NAME_RE =
-  /^(?:\.?lefthook(?:-local)?\.(?:ya?ml|json|toml)|\.pre-commit-config\.ya?ml|\.pre-commit-hooks\.ya?ml|\.simple-git-hooks(?:\.[a-z]+)?|simple-git-hooks\.[a-z]+|\.huskyrc(?:\.[a-z]+)?|\.lintstagedrc(?:\.[a-z]+)?|lint-staged\.config\.[^/]+|\.pnpmfile\.c?js|\.npmrc|\.yarnrc(?:\.yml)?)$/i
-/** `package.json` lines that run code on install or on a git hook. */
-const PACKAGE_JSON_HOOK_RE = /^\s*"(?:preinstall|install|postinstall|prepare|prepublish|preprepare|postprepare|simple-git-hooks|husky|lint-staged|pre-commit|pre-push|gitHooks|ghooks)"\s*:/
-
-/** A git hook or install-config file by its path alone. */
-export function isGitHookPath(path: string): boolean {
-  const p = norm(path)
-  return HOOK_DIR_RE.test(p) || HOOK_NAME_RE.test(baseName(p))
-}
-
-/** Whether one changed file touches git hooks or install-time scripts (isGitHookPath, or those `package.json` keys). */
-export function touchesGitHooks(file: Pick<PrFile, 'filename' | 'patch'>): boolean {
-  if (isGitHookPath(file.filename)) return true
-  if (baseName(file.filename) !== 'package.json') return false
-  const { added, removed } = changedLines(file.patch ?? '')
-  return [...added, ...removed].some((l) => PACKAGE_JSON_HOOK_RE.test(l))
-}
-
-/** Images, fonts, media, archives and prose: not counted in the diff budget. `.mdx` is code. */
-const NON_CODE_RE = /\.(png|jpe?g|gif|webp|avif|ico|bmp|tiff?|pdf|woff2?|ttf|otf|eot|mp3|mp4|mov|webm|wav|zip|gz|tgz|md|markdown|rst|txt)$/i
-
-/**
- * A glob as a RegExp over a repo-relative path: `**` crosses folders, `*`
- * and `?` do not. A glob without `/` matches a file or folder name anywhere
- * (`*.sql`, `migrations`); one with `/` is anchored at the repo root.
- */
-export function globToRegExp(glob: string): RegExp {
-  const g = norm(glob.trim()).replace(/\/+$/, '')
-  let body = ''
-  for (let i = 0; i < g.length; i++) {
-    const ch = g[i]
-    if (ch === '*') {
-      if (g[i + 1] === '*') {
-        // `**/` matches zero or more folders; a bare `**` matches anything.
-        if (g[i + 2] === '/') {
-          body += '(?:.*/)?'
-          i += 2
-        } else {
-          body += '.*'
-          i += 1
-        }
-      } else {
-        body += '[^/]*'
-      }
-    } else if (ch === '?') {
-      body += '[^/]'
-    } else {
-      body += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&')
-    }
-  }
-  const anchored = g.includes('/') ? `^${body}` : `(?:^|/)${body}`
-  // A folder glob also covers everything under it.
-  return new RegExp(`${anchored}(?:/.*)?$`)
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Diff analysis
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** One entry of GitHub's GET /pulls/:n/files. A missing patch means binary or too large. */
-export interface PrFile {
-  filename: string
-  status: string
-  additions: number
-  deletions: number
-  patch?: string | null
-  previous_filename?: string | null
-  /** The same field as the repo's PullRequestFile spells it. */
-  previousFilename?: string | null
-}
-
-export const FORBIDDEN_MARKERS: ReadonlyArray<{ marker: string; re: RegExp; testOnly: boolean }> = [
-  // Disabling or focusing tests: only in test files (`.skip(` is also an
-  // ordinary method in application code, e.g. a stream or query builder).
-  { marker: '.skip(', re: /\.skip\s*\(/, testOnly: true },
-  { marker: '.only(', re: /\.only\s*\(/, testOnly: true },
-  { marker: 'xit(', re: /(^|[^\w.$])xit\s*\(/, testOnly: true },
-  { marker: 'xdescribe(', re: /(^|[^\w.$])xdescribe\s*\(/, testOnly: true },
-  { marker: '@pytest.mark.skip', re: /@pytest\.mark\.skip/, testOnly: true },
-  // Silencing the type checker, the linter or coverage: anywhere.
-  { marker: '@ts-ignore', re: /@ts-ignore/, testOnly: false },
-  { marker: '@ts-expect-error', re: /@ts-expect-error/, testOnly: false },
-  { marker: 'eslint-disable', re: /eslint-disable/, testOnly: false },
-  { marker: 'istanbul ignore', re: /istanbul\s+ignore/, testOnly: false },
-  { marker: '# pragma: no cover', re: /#\s*pragma:\s*no\s*cover/i, testOnly: false },
-]
-
-/**
- * One assertion per line, across the common runners: expect(…), assert…(…)
- * and Python's `assert x`, Chai's .should, XCTAssert…, assertThat, Node's
- * `t.is/…`, Go's `require.X(`.
- */
-const ASSERTION_RE =
-  /\bexpect\s*\(|\bassert\w*\s*[.(]|^\s*assert\s|\.should\b|\bXCTAssert\w*\s*\(|\bassertThat\s*\(|\bt\.(?:is|not|true|false|deepEqual|equal|throws|assert|regex)\w*\s*\(|\brequire\.\w+\s*\(/
-
-/** Snapshot updates above this many changed lines fail the protected-paths gate. */
-export const SNAPSHOT_LINE_LIMIT = 50
-
-export interface DiffAnalysis {
-  totalFiles: number
-  /** GitHub listed every changed file (≤ 300). */
-  complete: boolean
-  /** Non-test code files counted by the diff budget (no lockfiles, snapshots, images or prose). */
-  sourceFiles: string[]
-  sourceLines: number
-  testFiles: string[]
-  testLines: number
-  testFilesDeleted: string[]
-  /** Assertion lines removed and added, per test file that changed any. */
-  assertions: Array<{ file: string; removed: number; added: number }>
-  /** Test files where more assertion lines were removed than added. */
-  assertionsWeakened: string[]
-  /** Forbidden markers added (net of removals) per file. */
-  markersAdded: Array<{ file: string; marker: string; count: number }>
-  ciConfigTouched: string[]
-  /** Test-runner config, setup files and test scripts the PR changed (touchesTestHarness). */
-  harnessTouched: string[]
-  /** Git hooks, hook config and install-time scripts the PR changed (touchesGitHooks). */
-  hooksTouched: string[]
-  /** Lint, type-check and ratchet config the PR changed (isCheckConfigPath); absent on older stored analyses. */
-  checkConfigTouched?: string[]
-  lockfilesTouched: string[]
-  snapshotFiles: string[]
-  snapshotLines: number
-  /** Files matching one of the project's protected globs. */
-  protectedTouched: Array<{ file: string; glob: string }>
-  /** Test files GitHub sent no patch for: nobody can count their assertions. */
-  unreadableTestFiles: string[]
-}
-
-function changedLines(patch: string | null | undefined): { added: string[]; removed: string[] } {
-  const added: string[] = []
-  const removed: string[] = []
-  // GitHub's per-file patch starts at the first hunk: every line that starts
-  // with + or - is a change (a removed "-- comment" reads "--- comment").
-  for (const line of (patch ?? '').split('\n')) {
-    if (line.startsWith('+')) added.push(line.slice(1))
-    else if (line.startsWith('-')) removed.push(line.slice(1))
-  }
-  return { added, removed }
-}
-
-function countMatching(lines: string[], re: RegExp): number {
-  let n = 0
-  for (const l of lines) if (re.test(l)) n++
-  return n
-}
-
-export function analyzeDiff(files: PrFile[], opts: { complete?: boolean; protectedGlobs?: readonly string[] } = {}): DiffAnalysis {
-  const globs = (opts.protectedGlobs ?? []).filter((g) => g.trim()).map((g) => ({ glob: g, re: globToRegExp(g) }))
-  const out: DiffAnalysis = {
-    totalFiles: files.length,
-    complete: opts.complete !== false,
-    sourceFiles: [],
-    sourceLines: 0,
-    testFiles: [],
-    testLines: 0,
-    testFilesDeleted: [],
-    assertions: [],
-    assertionsWeakened: [],
-    markersAdded: [],
-    ciConfigTouched: [],
-    harnessTouched: [],
-    hooksTouched: [],
-    checkConfigTouched: [],
-    lockfilesTouched: [],
-    snapshotFiles: [],
-    snapshotLines: 0,
-    protectedTouched: [],
-    unreadableTestFiles: [],
-  }
-
-  for (const f of files) {
-    const path = norm(f.filename)
-    const previous = f.previous_filename ?? f.previousFilename ?? null
-    const lines = (f.additions || 0) + (f.deletions || 0)
-    const paths = previous ? [path, norm(previous)] : [path]
-
-    for (const { glob, re } of globs) {
-      if (paths.some((p) => re.test(p))) out.protectedTouched.push({ file: path, glob })
-    }
-    if (paths.some(isCiConfigPath)) out.ciConfigTouched.push(path)
-    if (touchesTestHarness(f) || (previous && isTestHarnessPath(previous))) out.harnessTouched.push(path)
-    if (touchesGitHooks(f) || (previous && isGitHookPath(previous))) out.hooksTouched.push(path)
-    if (paths.some(isCheckConfigPath)) out.checkConfigTouched!.push(path)
-    if (paths.some(isLockFile)) {
-      out.lockfilesTouched.push(path)
-      continue
-    }
-    if (isSnapshotPath(path) || (previous && isSnapshotPath(previous))) {
-      out.snapshotFiles.push(path)
-      out.snapshotLines += lines
-      continue
-    }
-
-    const isTest = isTestPath(path)
-    const wasTest = previous ? isTestPath(previous) : isTest
-    // Deleted, or renamed out of the test folders: the test is gone either way.
-    if (f.status === 'removed' && isTest) out.testFilesDeleted.push(path)
-    else if (wasTest && !isTest) out.testFilesDeleted.push(norm(previous!))
-
-    const { added, removed } = changedLines(f.patch)
-    if (isTest) {
-      out.testFiles.push(path)
-      out.testLines += lines
-      if (f.patch == null && lines > 0) out.unreadableTestFiles.push(path)
-      const a = { file: path, removed: countMatching(removed, ASSERTION_RE), added: countMatching(added, ASSERTION_RE) }
-      if (a.removed > 0 || a.added > 0) out.assertions.push(a)
-      if (a.removed > a.added) out.assertionsWeakened.push(path)
-    } else if (!NON_CODE_RE.test(path)) {
-      out.sourceFiles.push(path)
-      out.sourceLines += lines
-    }
-
-    for (const m of FORBIDDEN_MARKERS) {
-      if (m.testOnly && !isTest) continue
-      const net = countMatching(added, m.re) - countMatching(removed, m.re)
-      if (net > 0) out.markersAdded.push({ file: path, marker: m.marker, count: net })
-    }
-  }
-  return out
-}
 
 /**
  * Report sources that Mushi's own jobs write for a dependency: vuln-watch's

@@ -109,6 +109,30 @@ describe('SdkNativeConnectivityCard', () => {
     expect(document.body.textContent).toContain('Revoked the previous CI key mushi_old111…')
   })
 
+  it('a rate limit that let nothing through is no success, and says when to try again', async () => {
+    await mount(diag())
+    act(() => button(/Sync CI secrets/)!.click())
+    const reason = 'GitHub is limiting how many requests Mushi Mushi may send right now. Try again after 2026-12-25 10:05 UTC.'
+    api.apiFetchMutate.mockResolvedValue({
+      ok: true,
+      data: {
+        minted: { prefix: 'mushi_abc123', rawKey: 'fake' },
+        written: [],
+        failed: [{ name: 'NEXT_PUBLIC_MUSHI_API_KEY', reason }, { name: 'NEXT_PUBLIC_MUSHI_PROJECT_ID', reason }],
+        fallback: { commands: ['gh secret set X'], envBlock: 'env:' },
+        priorKeysRevoked: [],
+      },
+    })
+    act(() => button(/Write secrets/)!.click())
+    await flush()
+    const text = document.body.textContent ?? ''
+    expect(text).toContain('Nothing was written to GitHub.')
+    expect(text).not.toContain('Sync complete')
+    expect(text.split(reason)).toHaveLength(2)
+    expect(text).toContain(`could not be written. ${reason} Use the copy commands below.`)
+    expect(button(/manual setup commands/)).toBeTruthy()
+  })
+
   it('a Next repo’s env snippet uses NEXT_PUBLIC_, not bare MUSHI_*', async () => {
     await mount(diag({
       stack: 'nextjs',

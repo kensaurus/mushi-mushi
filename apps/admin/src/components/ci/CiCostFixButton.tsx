@@ -25,9 +25,11 @@ import {
 } from '../../lib/ciCostFix'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { Btn, CodeChip } from '../ui'
+import { useCiMayChange } from './CiJobDebug'
 import { IconExternalLink } from '../icons'
 import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
 import { clearVisibleTimeout, visibleTimeout } from '../../lib/visibleTimeout'
+import { ConnectGithubAgain } from '../ConnectGithubAgain'
 
 /** How often a job in flight is read again. */
 const COST_FIX_POLL_MS = LIVE_RUN_POLL_MS
@@ -66,6 +68,7 @@ export function useCostFixJobs(projectIds: readonly string[]): Map<string, CiCos
 
 export function CiCostFixButton({ fixable, initialJob = null }: { fixable: CiAdviceFixable; initialJob?: CiCostFixJob | null }) {
   const { autofix } = fixable
+  const mayChange = useCiMayChange()(autofix.projectId)
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [job, setJob] = useState<CiCostFixJob | null>(initialJob)
@@ -129,7 +132,7 @@ export function CiCostFixButton({ fixable, initialJob = null }: { fixable: CiAdv
   const inFlight = isCostFixInFlight(job)
   const prOpen = job?.status === 'pr_opened' && !job.closedAt
   const saving = job ? costFixSavingText(job) : null
-  const canOpen = !inFlight && !prOpen && job?.status !== 'no_change'
+  const canOpen = mayChange && !inFlight && !prOpen && job?.status !== 'no_change'
 
   return (
     <div className="flex min-w-0 flex-col gap-1" data-testid="ci-cost-fix">
@@ -167,7 +170,7 @@ export function CiCostFixButton({ fixable, initialJob = null }: { fixable: CiAdv
           role="status"
           className={`wrap-break-word text-xs ${job.status === 'failed' || job.status === 'refused' ? 'text-danger' : 'text-fg-secondary'}`}
         >
-          {costFixStatusText(job)}
+          {costFixStatusText(job)}<ConnectGithubAgain code={job.errorCode} projectId={autofix.projectId} />
         </p>
       )}
       {saving && <p className="wrap-break-word text-xs font-medium text-ok">{saving}</p>}

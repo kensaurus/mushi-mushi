@@ -80,12 +80,40 @@ export function openBugsQuery<T = OpenBugsChain>(
   projectIds: readonly string[],
   opts: { columns?: string; count?: boolean; rowCount?: 'exact' } = {},
 ): T {
+  return realBugsQuery<T>(db, projectIds, OPEN_REPORT_STATUSES, opts)
+}
+
+/** The status of a bug with a fix under way: the Bugs page's Fixing tab (`?status=fixing`). */
+const FIXING_REPORT_STATUS = 'fixing'
+
+/** The bugs with a fix under way, counted. Home said "13 being fixed", its fixes, beside that tab's 5 (2026-12-25). */
+export function fixingBugsQuery<T = OpenBugsChain>(db: OpenBugsDb, projectIds: readonly string[]): T {
+  return realBugsQuery<T>(db, projectIds, [FIXING_REPORT_STATUS], { count: true })
+}
+
+/** The open bugs and the ones being fixed in one read, `status` in the columns; splitFixing tells them apart. */
+export function openAndFixingBugsQuery<T = OpenBugsChain>(db: OpenBugsDb, projectIds: readonly string[], columns: string): T {
+  return realBugsQuery<T>(db, projectIds, [...OPEN_REPORT_STATUSES, FIXING_REPORT_STATUS], { columns: `status, ${columns}` })
+}
+
+/** A bug is open or being fixed, never both. */
+export function splitFixing<R extends { status: string | null }>(rows: readonly R[]): { open: R[]; fixing: number } {
+  const open = rows.filter((r) => r.status !== FIXING_REPORT_STATUS)
+  return { open, fixing: rows.length - open.length }
+}
+
+function realBugsQuery<T>(
+  db: OpenBugsDb,
+  projectIds: readonly string[],
+  statuses: readonly string[],
+  opts: { columns?: string; count?: boolean; rowCount?: 'exact' },
+): T {
   const countOpt = opts.count ? ({ count: 'exact', head: true } as const) : opts.rowCount ? ({ count: 'exact' } as const) : undefined
   const select = db.from('reports').select(opts.columns ?? 'id', countOpt) as OpenBugsChain
   return select
     .in('project_id', projectIds)
     .eq('lane', 'bug')
-    .in('status', OPEN_REPORT_STATUSES)
+    .in('status', statuses)
     .or(REAL_REPORT_OR_FILTER) as unknown as T
 }
 

@@ -1,7 +1,7 @@
 /**
  * FILE: apps/admin/src/lib/checkSignals.ts
  * PURPOSE: /checks as signals, not sentences (2026-11-18, the CI page's visual language rolled
- *          out): how stale each check's last run is (graded on the red ramp, with a shape), how
+ *          out): how old each check's last run is, how
  *          its count moved since your last visit ("▲ +3"), and which checks need you, worst first.
  *
  * Rules (kept from lib/checkCardStatus.ts): a check Mushi could not read, has not run, or is not
@@ -13,16 +13,13 @@
  * No remembered count, no change shown (never a made-up "+0").
  */
 
-import { badnessClass } from '../components/signal/scale'
-import type { SignalTone } from '../components/signal/StatusGlyph'
 import type { CheckCardState, CheckCardView } from './checkCardStatus'
+import { pluralizeWithCount } from './format'
 
 const DAY = 24 * 60 * 60 * 1000
 
-/** A run older than this is stale: a serious alert and the darkest steps of the age ramp. */
+/** A run older than this is stale: a serious alert. */
 export const STALE_DAYS = 7
-/** The age ramp tops out here (darkest red). */
-const AGE_TOP_DAYS = 14
 
 /** States whose run time means something (a result was read). */
 const HAS_RESULT: ReadonlySet<CheckCardState> = new Set(['pass', 'findings', 'failed'])
@@ -30,10 +27,6 @@ const HAS_RESULT: ReadonlySet<CheckCardState> = new Set(['pass', 'findings', 'fa
 interface Staleness {
   /** Whole days since the run (0 under a day). */
   days: number
-  /** The cell class: neutral until STALE_DAYS (an age is not a failure), then the red ramp up to AGE_TOP_DAYS. */
-  cellClass: string
-  /** ● until STALE_DAYS, ▲ past it. */
-  tone: SignalTone
   /** "now", "5h", "3d", "14d". */
   short: string
   stale: boolean
@@ -48,15 +41,8 @@ export function staleness(lastRunAt: string | null | undefined, now: number): St
   const days = Math.floor(ms / DAY)
   const hours = Math.floor(ms / (60 * 60 * 1000))
   const short = hours < 1 ? 'now' : days < 1 ? `${hours}h` : `${days}d`
-  const stale = days >= STALE_DAYS
-  return {
-    days,
-    // 2026-11-18: a red "◆4d" read as a failure. Only a stale run takes colour.
-    cellClass: stale ? badnessClass(days, AGE_TOP_DAYS) : 'ci-cell-0',
-    tone: stale ? 'danger' : 'ok',
-    short,
-    stale,
-  }
+  // 2026-11-18: a red "◆4d" read as a failure. An age is words; only a stale run is an alert.
+  return { days, short, stale: days >= STALE_DAYS }
 }
 
 /** @internal The number a check's state counts, for the "since your last visit" change; null = not a result (exported for tests). */
@@ -130,7 +116,7 @@ export interface CheckAlert {
   path: string
   severity: 'critical' | 'serious'
   word: string
-  note: string | null
+  note: string
   /** A pass whose run is too old (counted on its own in the status line). */
   stale: boolean
 }
@@ -148,13 +134,15 @@ export function checkAlerts(cards: readonly CheckSignalInput[], baseline: CheckB
     const age = staleness(v.lastRunAt, now)
     const change = countChange(path, v, baseline)
     const since = change ? `${change.text} since your last visit` : null
-    // A failed run can say why ("Could not open the page"); "Last run 1d ago" is the age chip's.
-    const why = v.detail && !v.detail.startsWith('Last run') ? v.detail : null
-    const note = [since, why].filter(Boolean).join(' · ') || null
+    // What is wrong, or a failed run's own reason ("Could not open the page"); "Last run 1d ago" is the age chip's.
+    const why = v.wrong ?? (v.detail && !v.detail.startsWith('Last run') ? v.detail : null)
+    const n = signalCount(v) ?? 1
+    // Never without a reason: a result that brought none says at least how much the run left.
+    const note = [why ?? (v.state === 'failed' ? 'The last run failed' : `The last run left ${pluralizeWithCount(n, 'finding')}`), since].filter(Boolean).join(' · ')
     if (v.state === 'failed') {
       failed.push({ path, severity: 'critical', word: v.chip, note, stale: false })
     } else if (v.state === 'findings') {
-      found.push({ n: signalCount(v) ?? 1, alert: { path, severity: 'serious', word: v.chip, note, stale: false } })
+      found.push({ n, alert: { path, severity: 'serious', word: v.chip, note, stale: false } })
     } else if (age?.stale) {
       stale.push({
         days: age.days,

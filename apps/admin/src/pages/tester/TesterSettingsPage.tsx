@@ -15,7 +15,7 @@ import { Modal } from '../../components/Modal'
 import { PageLoadError } from '../../components/PageLoadError'
 import { PanelSkeleton } from '../../components/skeletons/PanelSkeleton'
 import { KycForm } from '../../components/tester/KycForm'
-import { TesterPageIntro } from '../../components/tester/tester-ui'
+import { TesterPageName } from '../../components/tester/tester-ui'
 import { SELECTED_TONE, SELECTED_TONE_IDLE } from '../../lib/chipTone'
 import { HelpNote } from '../../components/ui/HelpNote'
 import { PAGE_CONTENT_STACK } from '../../lib/pageLayout'
@@ -279,7 +279,7 @@ export function TesterSettingsPage() {
 
   return (
     <div className={PAGE_CONTENT_STACK}>
-      <TesterPageIntro title="Profile settings" description="What others see of you, your tax details, and your data." />
+      <TesterPageName>Profile settings</TesterPageName>
 
       {loading ? <PanelSkeleton rows={4} label="Loading your profile" /> : null}
       {!loading && profileError ? <PageLoadError error={profileError} resource="your profile" onRetry={reload} /> : null}

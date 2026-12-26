@@ -22,7 +22,7 @@ export interface DailySpendSeries {
   todayLabel: string
 }
 
-export function formatShortDay(yyyyMmDd: string): string | null {
+function formatShortDay(yyyyMmDd: string): string | null {
   if (!yyyyMmDd) return null
   const label = shortDay(yyyyMmDd.slice(0, 10))
   return label || null

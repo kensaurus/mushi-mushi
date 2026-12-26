@@ -32,7 +32,7 @@ function scrollScreenGroup(id: ScreenGroupId) {
   el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
 }
 
-export function ScreensGrid<T extends OverviewScreen>({
+export function ScreensGrid<T extends OverviewScreen & { url?: string | null }>({
   screens,
   focusKey,
   focusFinding,
@@ -94,22 +94,9 @@ export function ScreensGrid<T extends OverviewScreen>({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Screen groups">
-          {chips.map((g) => (
-            <button
-              key={g.id}
-              type="button"
-              aria-pressed={filter === g.id}
-              data-testid={`screens-group-${g.id}`}
-              onClick={() => pickFilter(g.id)}
-              className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-edge-subtle bg-surface-raised px-2.5 text-sm text-fg hover:bg-surface-overlay max-sm:min-h-10"
-            >
-              <StatusGlyph tone={groupSign(g.tone)} />
-              {g.label}
-              <span className="tabular-nums text-fg-muted">{g.count}</span>
-            </button>
-          ))}
-        </div>
+        <h2 className="mr-auto text-sm font-semibold text-fg">
+          Every screen <span className="font-normal tabular-nums text-fg-muted">{screens.length}</span>
+        </h2>
         <SegmentedControl<ScreenLayout>
           ariaLabel="Screen layout"
           size="sm"
@@ -129,6 +116,22 @@ export function ScreensGrid<T extends OverviewScreen>({
             ))}
           </SelectField>
         </div>
+      </div>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Screen groups">
+        {chips.map((g) => (
+          <button
+            key={g.id}
+            type="button"
+            aria-pressed={filter === g.id}
+            data-testid={`screens-group-${g.id}`}
+            onClick={() => pickFilter(g.id)}
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-edge-subtle bg-surface-raised px-2.5 text-sm text-fg hover:bg-surface-overlay max-sm:min-h-10"
+          >
+            <StatusGlyph tone={groupSign(g.tone)} />
+            {g.label}
+            <span className="tabular-nums text-fg-muted">{g.count}</span>
+          </button>
+        ))}
       </div>
       {groups.map((g) => {
         const screenOpen = focusKey != null && g.items.some((s) => s.key === focusKey)
@@ -153,7 +156,6 @@ export function ScreensGrid<T extends OverviewScreen>({
             renderTile={renderTile}
             caption={caption}
             action={groupAction?.(g.id) ?? null}
-            total={groups.reduce((n, x) => n + x.count, 0)}
           />
         )
       })}

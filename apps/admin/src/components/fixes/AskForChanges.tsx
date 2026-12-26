@@ -19,11 +19,12 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ConfirmDialog } from '../ConfirmDialog'
-import { SelectField } from '../ui'
+import { Btn, SelectField } from '../ui'
 import { WhoPaysField } from './WhoPaysField'
 import { WordsCount } from './WordsCount'
 import { useToast } from '../../lib/toast'
 import { usePageData } from '../../lib/usePageData'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { useWhoPays } from '../../lib/useWhoPays'
 import {
   AGENT_WORDS_MAX,
@@ -41,33 +42,42 @@ import {
 import type { FixAttempt } from './types'
 
 interface Props {
-  fix: Pick<FixAttempt, 'id' | 'project_id' | 'pr_url' | 'pr_number' | 'pr_state' | 'merged_at'>
+  fix: Pick<FixAttempt, 'id' | 'project_id' | 'pr_url' | 'pr_number' | 'pr_state' | 'merged_at'> & { agent?: string | null }
   /** Refresh the list after the changes were sent, or the redo started. */
   onDone?: () => void
   /** A starting text the person edits (the review's findings on the bug page). */
   prefill?: string
+  /** At the foot of a phone, beside Merge: a button as tall as a thumb. */
+  atFoot?: boolean
 }
 
-/** Only a fix with an open (or draft) pull request that has not merged can be changed this way. @internal Exported for tests. */
+/** Only a fix with an open (or draft) pull request that has not merged can be changed this way; upkeep never (ADR 0161). @internal Exported for tests. */
 export function canAskForChanges(fix: Props['fix']): boolean {
-  return !!fix.project_id && !!fix.pr_url && !fix.merged_at && (fix.pr_state === 'open' || fix.pr_state === 'draft')
+  return fix.agent !== 'upkeep' && !!fix.project_id && !!fix.pr_url && !fix.merged_at && (fix.pr_state === 'open' || fix.pr_state === 'draft')
 }
 
-export function AskForChanges({ fix, onDone, prefill }: Props) {
+export function AskForChanges({ fix, onDone, prefill, atFoot = false }: Props) {
   const [open, setOpen] = useState(false)
   // Kept here, so closing the dialog or switching to Start over never loses it.
   const [text, setText] = useState(prefill ?? '')
-  if (!canAskForChanges(fix)) return null
+  const { canEditProject } = useEntitlements()
+  if (!canEditProject || !canAskForChanges(fix)) return null
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="text-accent hover:text-accent-hover underline"
-        data-testid="fix-ask-for-changes"
-      >
-        Ask for changes
-      </button>
+      {atFoot ? (
+        <Btn kind="open" glyph="none" size="md" variant="ghost" className="min-h-11 shrink-0" onClick={() => setOpen(true)} data-testid="fix-ask-for-changes">
+          Ask for changes
+        </Btn>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="text-accent hover:text-accent-hover underline"
+          data-testid="fix-ask-for-changes"
+        >
+          Ask for changes
+        </button>
+      )}
       {open && (
         <AskDialog
           fix={fix}
@@ -105,7 +115,7 @@ function AskDialog(props: DialogProps) {
   if (options.data) {
     return options.data.continues === true
       ? <ContinueDialog {...props} options={options.data} onStartOver={() => setStartOver(true)} />
-      : <CannotContinueDialog {...props} onStartOver={() => setStartOver(true)} />
+      : <CannotContinueDialog {...props} refused={options.data.refused} onStartOver={() => setStartOver(true)} />
   }
   return (
     <ConfirmDialog title="Ask for changes" confirmLabel="Try again" confirmKind="bring" confirmDisabled={!options.error} onCancel={onClose} onConfirm={() => options.reload()}>
@@ -134,18 +144,18 @@ function StartOverLine({ fix, disabled, onStartOver }: { fix: Props['fix']; disa
 }
 
 /** This app's agents cannot add to an open pull request yet: said first, with nothing to fill in and nothing to send. */
-function CannotContinueDialog({ fix, onClose, onStartOver }: DialogProps & { onStartOver: () => void }) {
+function CannotContinueDialog({ fix, refused, onClose, onStartOver }: DialogProps & { refused?: string; onStartOver: () => void }) {
   return (
     <ConfirmDialog
       title="Ask for changes"
-      body={`Mushi Mushi cannot add changes to ${prName(fix)} yet. It stays open.`}
+      body={refused ?? `Mushi Mushi cannot add changes to ${prName(fix)} yet. It stays open.`}
       cancelLabel="Close"
       hideConfirm
       onCancel={onClose}
       onConfirm={onClose}
     >
       <div className="mt-3" data-testid="fix-ask-unavailable">
-        <StartOverLine fix={fix} onStartOver={onStartOver} />
+        {refused ? null : <StartOverLine fix={fix} onStartOver={onStartOver} />}
       </div>
     </ConfirmDialog>
   )

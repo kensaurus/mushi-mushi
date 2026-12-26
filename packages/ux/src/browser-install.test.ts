@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { isMissingBrowser, withBrowserInstall } from './browser-install.js'
+import { installFailure, isMissingBrowser, withBrowserInstall } from './browser-install.js'
 
 // The message Playwright gave on the overseas-ci worker after an upgrade (2026-12-12).
 const MISSING = new Error(
@@ -56,5 +56,24 @@ describe('isMissingBrowser', () => {
     expect(isMissingBrowser(MISSING)).toBe(true)
     expect(isMissingBrowser(new Error("Chromium distribution 'chrome' is not found"))).toBe(false)
     expect(isMissingBrowser('nope')).toBe(false)
+  })
+})
+
+describe('installFailure', () => {
+  it("carries the installer's own last lines and the command that installs it by hand", () => {
+    const err = Object.assign(new Error('Command failed: node cli.js install chromium'), {
+      stdout: 'Downloading Chrome for Testing\n|■■■■      |  40% of 170 MiB\n',
+      stderr: "Failed to install browsers\nError: EROFS: read-only file system, mkdir '/home/u/.cache/ms-playwright/__dirlock'\n    at async install (/x/index.js:1:2)\n",
+    })
+    const m = installFailure(err, ['/usr/bin/node', '/home/a b/cli.js', 'install', 'chromium']).message
+    expect(m).toContain('EROFS: read-only file system')
+    expect(m).not.toContain('■')
+    expect(m).not.toContain('Command failed')
+    expect(m.endsWith('/usr/bin/node "/home/a b/cli.js" install chromium')).toBe(true)
+  })
+
+  it("falls back to Node's error, and says when it took too long", () => {
+    expect(installFailure(new Error('spawn ENOENT'), ['node']).message).toContain('spawn ENOENT')
+    expect(installFailure(Object.assign(new Error('Command failed'), { killed: true }), ['node']).message).toContain('it took too long')
   })
 })

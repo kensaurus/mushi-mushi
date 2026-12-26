@@ -74,13 +74,21 @@ const ISO_TAIL = /^\d\d\.\d{3,4}-(?:0\d|1[0-2])[0-5]\d$/;
 /** What follows makes it part of a longer number or word: `…45.090-1234-5678`, `…45.090-1234 5678`. */
 const ISO_JOINED = /^(?:[\w@:/+-]|\.\w|\s\d{3})/;
 
+/**
+ * The whole text is one ID: a UUID, or the link PostHog's `get_session_replay_url()` gives. The phone pattern
+ * takes about one UUID in 40 for a number (`…-1709-7093-8471-…`), so such a text stays as sent. An ID inside
+ * other text is scrubbed as before. Same rule at ingest: _shared/sender-metadata.ts.
+ */
+const ID_ONLY =
+  /^(https:\/\/\w+\.posthog\.com\/project\/phc_\w+\/replay\/)?[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}(\?t=\d+)?$/i;
+
 export function createPiiScrubber(config: PiiScrubberConfig = {}) {
   const merged = { ...DEFAULT_CONFIG, ...config };
 
   const activePatterns = ORDERED_PATTERNS.filter((p) => merged[p.key]);
 
   function scrub(text: string): string {
-    if (!text) return text;
+    if (!text || ID_ONLY.test(text)) return text;
     let result = text;
     for (const { regex, replacement } of activePatterns) {
       result = result.replace(new RegExp(regex.source, regex.flags), (m: string, ...rest: unknown[]) => {

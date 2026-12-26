@@ -37,6 +37,7 @@ import { isProductionDeployment } from './production-deploy.ts'
 import { publishRelease, type PublishReleaseResult } from './release-publish.ts'
 import type { ReleaseDelivery } from './release-reporters.ts'
 import { declaredProductionTargets } from './report-deploy-live.ts'
+import { NO_UPKEEP_REPORTS } from './upkeep-link.ts'
 
 const arLog = log.child('auto-release')
 
@@ -274,6 +275,7 @@ export async function runAutoRelease(
     .select('id')
     .eq('project_id', projectId)
     .eq('status', 'fixed')
+    .or(NO_UPKEEP_REPORTS)
     .is('fixed_release_id', null)
     .gte('updated_at', windowStart)
     .limit(1)
@@ -406,6 +408,8 @@ export async function routeGithubShipEvent(
   event: 'release' | 'deployment_status',
   payload: GithubShipPayload,
   schedule: (db: SupabaseClient, projectId: string, trigger: AutoReleaseTrigger) => unknown = scheduleAutoRelease,
+  /** Apps that bound this name to another repository (ADR 0165). */
+  foreign: ReadonlySet<string> = new Set(),
 ): Promise<GithubShipRouting> {
   const trigger = event === 'release' ? triggerFromGithubRelease(payload) : triggerFromGithubDeploymentStatus(payload)
   if (!trigger) return { status: 202, body: { ok: true, ignored: `${event}_not_a_production_ship` }, projectIds: [] }
@@ -424,7 +428,7 @@ export async function routeGithubShipEvent(
     arLog.error('auto-release: project_repos lookup failed', { event, repo, err: error.message })
     return { status: 500, body: { ok: false, error: 'project_repos lookup failed; redeliver' }, projectIds: [] }
   }
-  const projectIds = [...new Set(((data ?? []) as Array<{ project_id: string }>).map((r) => r.project_id))]
+  const projectIds = [...new Set(((data ?? []) as Array<{ project_id: string }>).map((r) => r.project_id).filter((id) => !foreign.has(id)))]
   if (projectIds.length === 0) {
     return { status: 202, body: { ok: true, ignored: 'no_project_for_repo', repoFullName: repo }, projectIds }
   }

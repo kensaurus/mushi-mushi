@@ -44,6 +44,7 @@
     "GET /v1/intake/voice/sessions voiceIntakeSessions",
     "GET /v1/intake/voice/{id} voiceIntakeSession",
     "GET /v1/notifications listReporterNotifications",
+    "GET /v1/push/subscriptions pushDevices",
     "GET /v1/push/vapid-public-key pushVapidPublicKey",
     "GET /v1/reporter/feature-board getReporterFeatureBoard",
     "GET /v1/reporter/notification-prefs getReporterNotificationPrefs",
@@ -524,6 +525,10 @@
     },
     "GET /v1/admin/projects/{id}/store/reviews": {
       "reason": "contract-debt"
+    },
+    "GET /v1/admin/projects/{id}/upkeep": {
+      "reason": "worker",
+      "why": "The mushi CLI, the MCP tools and a worker call it, and they are released together with it."
     },
     "GET /v1/admin/projects/{id}/verify-workflow": {
       "reason": "contract-debt"
@@ -1008,6 +1013,26 @@
     },
     "POST /v1/admin/projects/{id}/store/reviews/pull": {
       "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/upkeep/items": {
+      "reason": "worker",
+      "why": "The mushi CLI, the MCP tools and a worker call it, and they are released together with it."
+    },
+    "POST /v1/admin/projects/{id}/upkeep/jobs/{jobId}/give-back": {
+      "reason": "worker",
+      "why": "The mushi CLI, the MCP tools and a worker call it, and they are released together with it."
+    },
+    "POST /v1/admin/projects/{id}/upkeep/jobs/{jobId}/prove": {
+      "reason": "worker",
+      "why": "The mushi CLI, the MCP tools and a worker call it, and they are released together with it."
+    },
+    "POST /v1/admin/projects/{id}/upkeep/jobs/{jobId}/send": {
+      "reason": "worker",
+      "why": "The mushi CLI, the MCP tools and a worker call it, and they are released together with it."
+    },
+    "POST /v1/admin/projects/{id}/upkeep/next": {
+      "reason": "worker",
+      "why": "The mushi CLI, the MCP tools and a worker call it, and they are released together with it."
     },
     "POST /v1/admin/projects/{id}/vulnerabilities/scan": {
       "reason": "console-only"

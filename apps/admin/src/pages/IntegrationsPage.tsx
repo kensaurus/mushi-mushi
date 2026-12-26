@@ -59,6 +59,7 @@ import { alertChannelGap, isPaused, type GridToolId } from '../components/integr
 import { integrationToolForHash } from '../lib/integrationAnchors'
 import { Drawer } from '../components/Drawer'
 import { BrandIcon } from '../components/ui/BrandIcon'
+import { NumbersUnread } from '../components/ui/numbers-unread'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { IntegrationsProvenanceReadout } from '../components/integrations/IntegrationsProvenanceReadout'
 import { usePageCopy } from '../lib/copy'
@@ -453,6 +454,8 @@ export function IntegrationsPage() {
 
   // The grid is the page; each tool's settings open in a drawer (owner,
   // 2026-11-18). One verdict per tile, from the same rules as its card.
+  const channelsUnread = settingsQuery.error != null && !settingsQuery.data
+  const githubUnread = preflight.error != null && !githubAccess
   const tiles = useConnectionTiles({
     platform: platformQuery.data ?? null,
     history,
@@ -461,8 +464,10 @@ export function IntegrationsPage() {
       canPost: Boolean(settingsQuery.data?.slackCanPost),
       channelId: settingsQuery.data?.slackChannelId ?? null,
     },
-    discordConfigured: Boolean(settingsQuery.data?.discordConfigured),
-    teamsConfigured: Boolean(settingsQuery.data?.teamsConfigured),
+    discordConfigured: settingsQuery.data ? Boolean(settingsQuery.data.discordConfigured) : null,
+    teamsConfigured: settingsQuery.data ? Boolean(settingsQuery.data.teamsConfigured) : null,
+    channelsUnread,
+    githubUnread,
     linearConnected,
     routing,
     github: githubAccess,
@@ -545,6 +550,7 @@ export function IntegrationsPage() {
       onRemoveKey={() => setPendingRemoveKeyKind(def.kind)}
       removingKey={removingKeyKind === def.kind}
       canManage={canManage}
+      canEdit={canEditProject}
     />
   )
 
@@ -571,7 +577,7 @@ export function IntegrationsPage() {
               <GitHubShareAccess projectId={activeProjectId} onShared={preflight.reload} />
             )}
             {activeProjectId && (
-              <GitHubConnectCard projectId={activeProjectId} returnTo="integrations" access={githubAccess} onConnected={preflight.reload} />
+              <GitHubConnectCard projectId={activeProjectId} returnTo="integrations" access={githubAccess} onConnected={preflight.reload} canManage={canManage} />
             )}
             {PLATFORM_DEFS.filter((d) => d.group === 'required' && d.kind === 'github').map((def) => (
               // The token form is the advanced path (self-hosted, or no App
@@ -592,7 +598,7 @@ export function IntegrationsPage() {
             {activeProjectId && (
               <div id="integrations-codebase" className="scroll-mt-chrome space-y-3" data-dav-anchor="integrations:verify">
                 <CodebaseIndexCard projectId={activeProjectId} canManage={canManage} githubAccess={githubAccess} />
-                <DryRunPanel projectId={activeProjectId} />
+                {canEditProject && <DryRunPanel projectId={activeProjectId} />}
               </div>
             )}
           </div>
@@ -605,6 +611,7 @@ export function IntegrationsPage() {
             teamName={settingsQuery.data?.slackTeamName ?? null}
             channelId={settingsQuery.data?.slackChannelId ?? null}
             canPost={Boolean(settingsQuery.data?.slackCanPost)}
+            mayChange={canManage}
             latestProbe={latestByKind['slack']}
             sparkline={sparklineByKind['slack'] ?? []}
             onChanged={reloadChannels}
@@ -635,7 +642,7 @@ export function IntegrationsPage() {
           <div id={`platform-card-${id}`} className="scroll-mt-chrome space-y-2">
             <p className="text-xs leading-snug text-fg-secondary">
               Or fix bugs with the agent in your own editor from{' '}
-              <Link to="/mcp" className="text-accent-foreground underline underline-offset-2 hover:text-accent max-sm:py-3">
+              <Link to="/mcp" className="text-link underline underline-offset-2 max-sm:py-3">
                 Editor agents
               </Link>
               .
@@ -646,7 +653,7 @@ export function IntegrationsPage() {
             {id === 'cursor_cloud' && cursorCreditsNote ? (
               <p className="text-xs leading-snug text-fg-secondary" data-testid="cursor-credits-ended-note">
                 {cursorCreditsNote}{' '}
-                <Link to="/credits" className="text-accent-foreground underline underline-offset-2 hover:text-accent">
+                <Link to="/credits" className="text-link underline underline-offset-2">
                   Spend credits
                 </Link>
               </p>
@@ -666,7 +673,7 @@ export function IntegrationsPage() {
             latestProbe={latestByKind['linear']}
             sparkline={sparklineByKind['linear'] ?? []}
             onReload={reloadAll}
-            onTest={() => void testKind('linear')}
+            onTest={canEditProject ? () => void testKind('linear') : undefined}
             testing={testing === 'linear'}
             canManage={canManage}
           />
@@ -700,6 +707,7 @@ export function IntegrationsPage() {
                 onTogglePause={() => existing && void toggleRoutingActive(provider, !existing.is_active)}
                 onDisconnect={() => void deleteRouting(provider)}
                 canManage={canManage}
+                canEdit={canEditProject}
               />
             </div>
           )
@@ -760,6 +768,14 @@ export function IntegrationsPage() {
           user test, 2026-10-28). Each tile opens that tool's settings. */}
       {!canEditProject ? <ReadOnlyLine /> : !canManage ? <p className="text-sm text-fg-secondary">Only an owner or admin of your team can connect or change these.</p> : null}
 
+      {channelsUnread || githubUnread ? (
+        <NumbersUnread
+          what={channelsUnread && githubUnread ? 'whether GitHub and your alert channels are connected' : channelsUnread ? 'which alert channels are connected' : 'whether GitHub is connected'}
+          failed
+          onRetry={() => { settingsQuery.reload(); preflight.reload() }}
+        />
+      ) : null}
+
       <PagePosture
         slots={[
           {
@@ -778,6 +794,7 @@ export function IntegrationsPage() {
                   } : undefined}
                   checkingId={checkingTool}
                   alertEventsOn={alertEventsOn}
+                  githubKnown={!preflight.loading && !githubUnread}
                   groups={[
                     {
                       id: 'integrations-required',
@@ -798,7 +815,7 @@ export function IntegrationsPage() {
                       lede: (
                         <>
                           A cloud agent writes the fix and opens the pull request. Or use the agent in your own editor from{' '}
-                          <Link to="/mcp" className="text-accent-foreground underline underline-offset-2 hover:text-accent max-sm:py-3">
+                          <Link to="/mcp" className="text-link underline underline-offset-2 max-sm:py-3">
                             Editor agents
                           </Link>
                           .

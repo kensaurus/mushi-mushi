@@ -58,7 +58,7 @@ Mushi Mushi's own apps, few fixes for them ship. The bug says so. Your users' re
 
 **Who writes the fixes** (shown once fixes are on; owners and admins; audited) picks
 the coding agent for the app's fixes: Mushi Mushi's fixer, Cursor (now Grok Build), or GitHub's coding
-agent. **Start a fix** and **Answer and try again** use it; a retry can still pick its
+agent. **Start a fix** and **Answer and retry** use it; a retry can still pick its
 own agent. Cursor needs a Cursor key in **AI keys** that serves the app. The same
 choice is `GET`/`PUT /v1/admin/projects/:id/fix-agent` (`fix-agent.ts`), with the
 values `claude_code`, `cursor_cloud` and `github_cloud_agent`.
@@ -150,7 +150,7 @@ recorded in the audit log.
 | --- | --- |
 | **Any provider** (default) | OpenRouter may send a call to any provider of the model. |
 | **Don't train** | Only providers that don't train on your data. |
-| **Keep nothing** | Only OpenRouter's zero-data-retention routes. Claude runs on Amazon Bedrock or Google Vertex, GPT on Microsoft Azure, and some models may be unavailable. Mushi Mushi's own AI keys are not used for this app, because they can't promise zero retention. |
+| **Keep nothing** | Only OpenRouter's zero-data-retention routes. Claude runs on Amazon Bedrock or Google Vertex, GPT on Microsoft Azure, and some models may be unavailable. Mushi Mushi's own AI keys are not used for this app, because they can't promise zero retention. The console's assistant can still run on Mushi Mushi's keys. |
 
 If no provider for a model meets the choice, the call fails with a clear error
 (`AI_PRIVACY_NO_PROVIDER`) and nothing is sent by a less private route. On **Keep
@@ -197,6 +197,39 @@ switch shows or hides the page in its own group in the sidebar (there is no sepa
 group any more). All are shown by default except Voice reports and Improvement runs. A
 hidden page still opens from ⌘K and by link. The **Account** group in the sidebar links
 here too. `?tab=labs` links still open this tab.
+
+#### Notices on your devices
+
+Press **Notify this device** on each phone or browser that should tell you when a bug needs you.
+Home offers it on a phone too, once your app has a fix, and on a device that signed up for
+voice reports earlier. **Not now** closes that line for good on this device.
+On an iPhone or iPad, add the console to the Home Screen first and open it from there.
+The switches below it are yours and count on all your devices:
+
+| Notice | When |
+|---|---|
+| **A serious bug** | Somebody reported a critical or high bug, and the diagnosis is there |
+| **A fix is ready** | A pull request waits for your review |
+| **A fix is stuck** | It failed, or it needs a decision from you |
+
+- You get notices only for apps where you may decide, not where you can only look.
+- News is collected: at most one notice every two hours. A critical bug waits ten minutes at most.
+- Nothing is told twice. In rare cases, when a notice reaches none of your devices, it isn't sent again. The bug still stands under **Needs you**.
+- **Quiet hours** are 22:00 to 08:00 in your time zone at first. What comes in between is one notice
+  when they end. **Critical bugs in quiet hours** lets those through at night.
+- The first time, nothing is told about what is already waiting. Each bug is told once.
+- A tap opens the bug, or the list when there are several.
+- With several accounts on one device, each presses **Notify this device** once and gets its own notices there.
+  Taking an account off the device ends its notices on it; the others keep theirs.
+- **Stop on all devices** ends your notices everywhere at once, for example for a phone you lost. It shows when a
+  device other than this one gets them, and says how many there are.
+- The icon of the installed console shows how many bugs need you in all these apps. On an iPhone it needs
+  iOS 16.4 and allowed notices. Android shows its own dot instead. The number changes when you use the console and with
+  each notice, so a bug you decided on another device can still count until then.
+
+The same devices also hear when a reporter writes back, and get the daily summary if your team turned it on.
+The server keeps a device until you press **Stop** or sign out there, or its push service drops it. Your choices, your
+time zone and the ids of the bugs you were told about go with your account.
 
 ---
 

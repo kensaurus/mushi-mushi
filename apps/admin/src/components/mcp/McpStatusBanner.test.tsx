@@ -46,24 +46,18 @@ describe('McpStatusBanner', () => {
     expect(line.querySelector('p')!.outerHTML).not.toMatch(/danger|brand/)
   })
 
-  // Round-2 review (2026-11-18): "Mint MCP key" while cursor-mcp-org already reached every project.
-  it('with an account key that reaches the app, offers the snippet, not another key', () => {
+  // The server makes an app's keys for an owner or admin only.
+  it.each(['report_only_keys', 'no_mcp_key'] as const)('sends a member to their own account key (%s)', (topPriority) => {
     act(() => {
       root.render(
         createElement(
           MemoryRouter,
           null,
-          createElement(McpStatusBanner, {
-            stats: { ...EMPTY_MCP_STATS, hasAnyProject: true, topPriority: 'report_only_keys', reportOnlyKeyCount: 4, projectId: 'p1' },
-            accountKey: { label: 'cursor-mcp-org' },
-            onTab: () => {},
-          }),
+          createElement(McpStatusBanner, { stats: { ...EMPTY_MCP_STATS, hasAnyProject: true, topPriority, projectId: 'p1' }, mayMakeKey: false }),
         ),
       )
     })
-    expect(host.querySelector('[data-testid="mcp-sdk-keys-line"]')).toBeNull()
-    const line = host.querySelector('[data-testid="mcp-account-key-line"]')!
-    expect(line.textContent).toContain('cursor-mcp-org')
-    expect(host.textContent).not.toContain('Mint MCP key')
+    const links = [...host.querySelectorAll('a')]
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Use an account key', '/mcp?tab=setup#mcp-account-key']])
   })
 })

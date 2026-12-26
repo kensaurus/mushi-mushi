@@ -24,7 +24,6 @@ export function TesterWelcomeEnroll() {
   return (
     <div className={PAGE_CONTENT_STACK}>
       <TesterPageIntro
-        inBar={false}
         title="Turn real bugs into mushi-points"
         description="Report what breaks in other people's apps. Redeeming isn't open yet. Your points stay in your wallet."
         actions={

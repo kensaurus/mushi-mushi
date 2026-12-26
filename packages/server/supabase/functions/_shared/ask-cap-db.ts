@@ -24,6 +24,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { askCapFor, askExempt, countAiAsks, decideAskCap, decideSourceDraft, type AskRow, type BrakeVerdict, type DiagnosisReportRow } from './autofix-brakes.ts'
 import { isOperatorUser } from './operator-gate.ts'
 import { notDraftedOf, type NotDraftedWhy } from './not-drafted.ts'
+import { withoutUpkeep } from './upkeep-link-db.ts'
 
 /** How long one owner's count is reused in this isolate. */
 const ASK_COUNT_TTL_MS = 60_000
@@ -66,7 +67,7 @@ async function readAiAsks(db: Db, projectId: string): Promise<{ owner: string; c
   }
   const { data: open, error: oErr } = await db
     .from('fix_attempts')
-    .select('id, report_id, pr_url, pr_number, pr_state, merged_at, status')
+    .select('id, report_id, agent, pr_url, pr_number, pr_state, merged_at, status')
     .in('project_id', projectIds)
     .not('pr_url', 'is', null)
     .is('merged_at', null)
@@ -74,7 +75,7 @@ async function readAiAsks(db: Db, projectId: string): Promise<{ owner: string; c
     .gte('created_at', ASK_CAP_COUNTS_FROM)
     .limit(1000)
   if (oErr) return null
-  const rows = (open ?? []) as Array<AskRow & { report_id: string }>
+  const rows = await withoutUpkeep(db, (open ?? []) as Array<AskRow & { report_id: string; agent: string | null }>)
   // Fixes Mushi started on its own with no PR yet: cloud jobs it queued, and reports a lane picked itself.
   const since = new Date(Math.max(Date.now() - IN_FLIGHT_MAX_AGE_MS, Date.parse(ASK_CAP_COUNTS_FROM))).toISOString()
   const [jobs, claims] = await Promise.all([

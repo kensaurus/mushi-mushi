@@ -31,6 +31,7 @@ import { DashboardChartReadError, loadDashboardCharts } from '../../_shared/dash
 import { isSdkKey } from '../../_shared/setup-signals.ts';
 import { SETUP_REQUIRED_TOTAL, requiredSetupProgress } from '../../_shared/setup-steps.ts';
 import { inboxBannerLabel } from '../../_shared/inbox-banner.ts';
+import { NO_UPKEEP_FIXES } from '../../_shared/upkeep-link.ts';
 
 /** Activity-feed line for one fix attempt, read against its report's current state. */
 function fixActivityLabel(
@@ -1095,6 +1096,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
             .from('fix_attempts')
             .select('id, report_id, status, agent, pr_number, pr_state, merged_at, merged_via_pr_number, llm_model, created_at')
             .in('project_id', projectIds)
+            .or(NO_UPKEEP_FIXES)
             .gte('created_at', sevenDaysAgoIso)
             .order('created_at', { ascending: false })
             .limit(CHART_ROW_CAP),

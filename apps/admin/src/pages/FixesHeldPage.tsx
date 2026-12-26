@@ -56,6 +56,7 @@ import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
 import { withPersonProof } from '../lib/personProof'
 import { PaneBody, PaneFoot } from '../components/split/PaneBody'
 import { PaneGroup } from '../components/split/PaneList'
+import { StateMarks } from '../components/signal/StateMarks'
 import { SignOffDetail, SignOffPaneRow, SignOffQueueRow } from '../components/signoffs/SignOffInbox'
 import { usePageCopy } from '../lib/copy'
 import { signOffGroups, signOffOrder, signOffProgress } from '../lib/signOffs'
@@ -78,6 +79,9 @@ import { SampleReading } from '../components/signoffs/SampleReading'
 import { samplePath, type SampleView } from '../lib/heldSample'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Up to this many high-risk fixes get a mark each; more are a bar, so the list below loses no row. */
+const MARKS_MAX = 12
 
 /** Rows the queue draws first, and adds per "Show more". */
 const QUEUE_FIRST_ROWS = 14
@@ -424,9 +428,17 @@ function SignOffProgressLine({ counts }: { counts: HeldFixesData['counts'] }) {
   if (p.high === 0) return null
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <span className="w-24 shrink-0">
-        <TargetMeter value={p.high > 0 ? p.read / p.high : 0} barClass="bg-ok" label={p.line} />
-      </span>
+      {p.high <= MARKS_MAX ? (
+        <StateMarks
+          label="High-risk fixes"
+          counts={false}
+          marks={Array.from({ length: p.high }, (_, i) => ({ id: String(i), label: `High-risk fix ${i + 1}`, ...(i < p.read ? { status: 'passed' as const, word: 'read' } : { status: 'idle' as const, word: 'not read' }) }))}
+        />
+      ) : (
+        <span className="w-24 shrink-0">
+          <TargetMeter value={p.read / p.high} barClass="bg-ok" label={p.line} />
+        </span>
+      )}
     <p className="text-sm text-fg" data-testid="sign-offs-progress">
       <span className="font-medium tabular-nums">{p.line}</span>
       {p.time ? (

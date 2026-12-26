@@ -216,6 +216,29 @@ describe('queuePrBranchCapture (ADR 0116)', () => {
     expect(await queue({ retryFailed: true })).toMatchObject({ ok: true, created: true })
     expect(db.table('ux_runs')).toHaveLength(2)
   })
+
+  it("a capture that failed on the worker's computer runs again by itself after half an hour, three times at most", async () => {
+    db = makeFakeDb({ project_settings: db.table('project_settings'), ux_runs: [], work_claims: [] }, { autoId: true })
+    const fail = (kind: string, at: string) => {
+      const row = db.table('ux_runs').at(-1)!
+      Object.assign(row, { status: 'failed', finished_at: at, started_at: at })
+      db.table('work_claims').push({ id: `c-${at}`, ux_run_id: row.id, failure_kind: kind, claimed_at: at })
+    }
+    const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString()
+    await queue()
+    fail('code', ago(90))
+    expect(await queue()).toMatchObject({ created: false })
+    db.table('work_claims')[0]!.failure_kind = 'infra'
+    expect(await queue()).toMatchObject({ created: true })
+    fail('infra', ago(10))
+    expect(await queue()).toMatchObject({ created: false })
+    db.table('ux_runs').at(-1)!.finished_at = ago(31)
+    expect(await queue()).toMatchObject({ created: true })
+    fail('infra', ago(5))
+    db.table('ux_runs').at(-1)!.finished_at = ago(31)
+    expect(await queue()).toMatchObject({ created: false })
+    expect(db.table('ux_runs')).toHaveLength(3)
+  })
 })
 
 describe('claiming a branch capture', () => {

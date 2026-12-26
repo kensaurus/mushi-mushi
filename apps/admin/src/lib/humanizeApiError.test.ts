@@ -44,6 +44,31 @@ describe('plainApiError', () => {
   })
 })
 
+// Server: _shared/github-refusal.ts. Only a missing permission may send a person to the permissions.
+describe('why GitHub refused', () => {
+  it.each([
+    ['GITHUB_RATE_LIMITED', /limiting/, 'soft'],
+    ['GITHUB_APP_SUSPENDED', /suspended/, 'hard'],
+    ['GITHUB_ACCESS_ENDED', /no longer accepts/, 'hard'],
+    ['GITHUB_REPO_ARCHIVED', /archived/, 'hard'],
+    ['GITHUB_REPO_NOT_FOUND', /did not find/, 'hard'],
+    ['GITHUB_WORKFLOWS_WRITE_MISSING', /workflow files/, 'hard'],
+    ['GITHUB_PERMISSION_MISSING', /missing a permission/, 'hard'],
+    ['GITHUB_REFUSED', /refused/, 'hard'],
+  ])('%s has its own words, and the server sentence wins in a toast', (code, title, severity) => {
+    const shown = humanizeApiError('x', code)!
+    expect(shown.title).toMatch(title)
+    expect(shown.severity).toBe(severity)
+    expect(`${shown.title} ${shown.hint}`.includes('Read and write')).toBe(code === 'GITHUB_WORKFLOWS_WRITE_MISSING')
+    expect(/permission/i.test(`${shown.title} ${shown.hint}`)).toBe(code === 'GITHUB_PERMISSION_MISSING')
+    expect(plainApiError({ code, message: 'GitHub said this in plain words.' }, 'x')).toBe('GitHub said this in plain words.')
+  })
+
+  it('GitHub failing is no missing permission', () => {
+    expect(humanizeApiError('x', 'GITHUB_ERROR')?.hint).not.toMatch(/write/)
+  })
+})
+
 describe('parsePageDataError', () => {
   it('extracts code from usePageData format', () => {
     expect(parsePageDataError('X-Mushi-Org-Id header required (NO_ORG)')).toEqual({

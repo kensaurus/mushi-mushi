@@ -23,7 +23,7 @@ export function RetentionAnalyticsTab() {
 
   return (
     <Section title="Retention impact" icon={<IconDashboard />}>
-      <p className="text-xs text-fg-muted mb-4">
+      <p className="text-xs text-fg-secondary mb-4">
         Median days between first and last visit: testers who reached the top tier vs everyone else.
       </p>
 
@@ -51,11 +51,11 @@ export function RetentionAnalyticsTab() {
                 label: 'Retention lift',
                 value: lift.kind === 'lift' ? `${lift.pct > 0 ? '+' : ''}${lift.pct.toLocaleString()}%` : 'Not enough data',
                 hint: lift.kind === 'insufficient' ? lift.reason : 'Top-tier median relative to the others median.',
-                tone: lift.kind === 'lift' ? (lift.tone === 'ok' ? 'text-ok-foreground' : lift.tone === 'danger' ? 'text-danger-foreground' : 'text-warn-foreground') : 'text-fg-muted',
+                tone: lift.kind === 'lift' ? (lift.tone === 'ok' ? 'text-ok-foreground' : lift.tone === 'danger' ? 'text-danger-foreground' : 'text-warn-foreground') : 'text-fg-secondary',
               },
             ].map((m) => (
               <div key={m.label} className="min-w-0" title={m.hint}>
-                <dt className="text-2xs text-fg-muted">{m.label}</dt>
+                <dt className="text-xs text-fg-secondary">{m.label}</dt>
                 <dd className={`text-lg font-semibold tabular-nums ${m.tone}`}>{m.value}</dd>
               </div>
             ))}
@@ -67,13 +67,13 @@ export function RetentionAnalyticsTab() {
             </p>
           )}
           {lift.kind === 'lift' && lift.negative && (
-            <div className="rounded-xl p-3 text-xs bg-warn-muted/50 text-warn-foreground border border-warn/25">
+            <div className="text-sm text-warn-foreground">
               Top contributors are retaining <strong>less</strong> than average. Consider adding
               recurring incentives or time-gated perks to retain power users after they hit the top tier.
             </div>
           )}
 
-          <p className="text-xs text-fg-faint">Recounted daily from each tester&apos;s first and last visit.</p>
+          <p className="text-xs text-fg-secondary">Recounted daily from each tester&apos;s first and last visit.</p>
         </div>
       )}
     </Section>

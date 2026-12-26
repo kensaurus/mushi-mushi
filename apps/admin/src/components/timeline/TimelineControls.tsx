@@ -1,46 +1,26 @@
 /**
  * FILE: apps/admin/src/components/timeline/TimelineControls.tsx
  * PURPOSE: The Timeline's role-aware controls (ADR 0072):
- *          - a viewer sees Pin and Keep forever disabled, with the reason as a
- *            tooltip, instead of a click that ends in a 403;
+ *          - a viewer reads which shots are kept and gets no button to pin or keep one;
  *          - a run links to /ux-runs only for an operator (that page is
  *            operator-only); a builder gets the run's screens on this page.
  */
 
 import { Link } from 'react-router-dom'
-import { Btn } from '../ui'
 import { formatCost, type TimelinePoint } from '../../lib/timeline'
-import { isReadOnlyRole } from '../../lib/orgPermissions'
-
-export const VIEWER_EDIT_HINT = 'Viewers can look but not change the timeline. Ask a member, admin or owner of this team.'
-
-/** A known viewer cannot pin or keep shots; an unknown role (still loading) lets the server decide. */
-export function canEditTimeline(role: string | null | undefined): boolean {
-  return !isReadOnlyRole(role)
-}
 
 export function KeepForeverButton({ pinned, canEdit, onToggle }: { pinned: boolean; canEdit: boolean; onToggle: () => void }) {
+  if (!canEdit) return pinned ? <span className="self-start text-xs text-fg-secondary">Kept forever</span> : null
   return (
     <button
       type="button"
       aria-pressed={pinned}
-      disabled={!canEdit}
-      onClick={canEdit ? onToggle : undefined}
-      className="self-start text-2xs text-fg-secondary underline underline-offset-2 hover:text-fg disabled:cursor-not-allowed disabled:no-underline disabled:opacity-60"
-      title={!canEdit ? VIEWER_EDIT_HINT : pinned ? 'Kept forever. Click to let the retention setting remove it.' : 'Keep this shot beyond the retention setting.'}
+      onClick={onToggle}
+      className="self-start text-2xs text-fg-secondary underline underline-offset-2 hover:text-fg"
+      title={pinned ? 'Kept forever. Click to let the retention setting remove it.' : 'Keep this shot beyond the retention setting.'}
     >
       {pinned ? 'Kept forever' : 'Keep forever'}
     </button>
-  )
-}
-
-export function PinButton({ label, canEdit, busy, disabled, onPin }: { label: string; canEdit: boolean; busy: boolean; disabled?: boolean; onPin: () => void }) {
-  return (
-    <span title={!canEdit ? VIEWER_EDIT_HINT : undefined}>
-      <Btn variant="primary" size="sm" loading={busy} onClick={onPin} disabled={!canEdit || disabled}>
-        {label}
-      </Btn>
-    </span>
   )
 }
 
@@ -65,7 +45,7 @@ export function RunLinks({ runs, isOperator, onShowScreens }: { runs: TimelinePo
           <li key={r.id} className="text-xs">
             {isOperator ? (
               <Link
-                className="text-brand underline underline-offset-2"
+                className="text-link underline underline-offset-2"
                 to={r.kind === 'scorecard' ? `/ux-runs?view=scorecard&run=${encodeURIComponent(r.local_run_id)}` : `/ux-runs?run=${encodeURIComponent(r.local_run_id)}`}
               >
                 {label}

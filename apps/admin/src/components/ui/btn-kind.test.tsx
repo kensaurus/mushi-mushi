@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
 /**
- * Btn kinds (ADR 0130): a button that does something has a solid cell, one that only opens or
- * closes has none, destructive is dashed, and the accessible name never changes.
+ * Btn kinds (ADR 0130): what a button does stands in its icon and the icon's hue, one that only opens
+ * has its chevron after the words, destructive is dashed, and the accessible name never changes.
  */
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BUTTON_KINDS, installButtonPress, type ButtonKind } from '../../lib/buttonKind'
 import { Btn, Toggle } from './forms'
@@ -28,22 +27,24 @@ function clear() {
   root = host = null
 }
 afterEach(clear)
-const cell = (b: HTMLElement) => b.querySelector('span[class*="inset-y-"]')
+const glyph = (b: HTMLElement) => b.querySelector<HTMLElement>('[data-button-glyph]')
 
 describe('Btn kind', () => {
-  it('a words-only save is round, so its check never reads as a ticked box, and a sentence link keeps its accent', () => {
-    expect(show(<Btn kind="save" variant="link">Sign in with SSO</Btn>).querySelector('button > span')!.className).toContain('rounded-full')
+  it("a words-only save has a bare check, so it never reads as a ticked box, and a sentence link keeps its accent", () => {
+    expect(glyph(show(<Btn kind="save" variant="link">Sign in with SSO</Btn>))!.className).not.toMatch(/bg-|border|ring/)
     const link = show(<Btn kind="open" variant="linkAccent">Sign up</Btn>).querySelector('button')!
-    expect(link.className).toContain('text-accent-foreground')
+    expect(link.className).toContain('text-link')
     expect(link.querySelector('svg')).toBeNull()
   })
 
-  it('gives every kind that does something a cell, and only those; a Refresh is words and a bare icon', () => {
+  it('says the kind with an icon in its hue, before the words; Open has its chevron after them and Quiet none', () => {
     for (const kind of Object.keys(BUTTON_KINDS) as ButtonKind[]) {
       const b = show(<Btn kind={kind} variant="ghost">Go</Btn>).querySelector('button')!
       expect(b.textContent).toBe('Go')
       expect(b.dataset.buttonKind).toBe(kind)
-      expect(!!cell(b), kind).toBe(BUTTON_KINDS[kind].cell && kind !== 'bring')
+      const at = [...b.childNodes].indexOf(glyph(b) as ChildNode)
+      expect(at, kind).toBe(kind === 'quiet' ? -1 : kind === 'open' ? 1 : 0)
+      if (at === 0) expect(glyph(b)!.className, kind).toContain(BUTTON_KINDS[kind].icon)
       expect(b.dataset.buttonStrength).toBe(kind === 'bring' ? 'third' : 'second')
     }
   })
@@ -52,6 +53,11 @@ describe('Btn kind', () => {
     const strength = (variant: 'primary' | 'ghost' | 'destructive') => show(<Btn kind="destructive" variant={variant}>Delete</Btn>).querySelector('button')!.dataset.buttonStrength
     expect([strength('primary'), strength('ghost'), strength('destructive')]).toEqual(['second', 'second', 'main'])
     expect(show(<Btn kind="bring">Import CSV</Btn>).querySelector('button')!.dataset.buttonStrength).toBe('main')
+  })
+
+  it('a copy a person acts on has an edge, a Refresh is words: a Copy fix prompt read as a link (2026-12-25)', () => {
+    const strength = (variant: 'tonal' | 'ghost') => show(<Btn kind="bring" glyph="copy" variant={variant}>Copy fix prompt</Btn>).querySelector('button')!.dataset.buttonStrength
+    expect([strength('tonal'), strength('ghost')]).toEqual(['second', 'third'])
   })
 
   it('has a real border in forced colours, 2px when it is the main one, and an outline on focus', () => {
@@ -92,10 +98,12 @@ describe('Btn kind', () => {
     expect(track(false)).toContain('forced-colors:bg-[Canvas]')
   })
 
-  it('a filled Open is an outline, not a fill', () => {
-    const link = show(<MemoryRouter><Btn kind="open" to="/fixes">Open fixes</Btn></MemoryRouter>).querySelector('a')!
-    expect(link.className).toContain('inset-ring-2')
-    expect(link.className).not.toMatch(/bg-(brand|act|danger)/)
+  it('the first action of a view is filled in ink, whatever its kind; every other one is an outline', () => {
+    const cls = (kind: ButtonKind, variant: 'primary' | 'ghost') => show(<Btn kind={kind} variant={variant}>Go</Btn>).querySelector('button')!.className
+    for (const kind of ['save', 'fix', 'triage', 'run', 'send', 'bring', 'open'] as const) {
+      expect(cls(kind, 'primary'), kind).toContain('bg-brand text-brand-fg')
+      if (kind !== 'bring') expect(cls(kind, 'ghost'), kind).toMatch(/bg-surface-raised text-fg inset-ring/)
+    }
   })
 
   it('keeps one arrow, and the spinner takes the icon’s place', () => {

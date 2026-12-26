@@ -157,7 +157,7 @@ function renderSidebarContent(compact: boolean, user: ReturnType<typeof useAuth>
                 {/* Two words to a screen reader and axe, one wordmark on screen (as in Layout): as
                     "mushimushi" it was not in the name "Mushi Mushi home" (walk r9). */}
                 <span className="inline-flex">
-                  <span className="text-brand">mushi</span>{' '}
+                  <span className="text-brand-mark">mushi</span>{' '}
                   <span className="text-fg-secondary">mushi</span>
                 </span>
               </a>

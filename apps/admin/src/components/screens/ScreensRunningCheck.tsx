@@ -17,6 +17,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { apiFetch, apiFetchMutate } from '../../lib/supabase'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { usePageData } from '../../lib/usePageData'
 import { cancelSiteCheckPath, runningCheckLine, type UxCheckingNow } from '../../lib/uxScorecard'
 import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
@@ -67,6 +68,7 @@ export function ScreensRunningCheck({ projectId, checking, onFinished }: { proje
     return () => clearVisibleTimeout(t)
   }, [watching, answered, active?.runId, active?.captured, active?.scored, active?.step, info.data])
 
+  const { canEditProject } = useEntitlements()
   if (!active) return null
 
   const cancel = async () => {
@@ -85,10 +87,10 @@ export function ScreensRunningCheck({ projectId, checking, onFinished }: { proje
     <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-fg-secondary" role="status" data-testid="screens-running-check">
       <span className="inline-block h-1.5 w-1.5 rounded-full bg-brand motion-safe:animate-pulse" aria-hidden />
       <span>{runningCheckLine(active)}</span>
-      <span aria-hidden className="text-fg-muted">·</span>
+      {canEditProject ? <><span aria-hidden className="text-fg-muted">·</span>
       <button type="button" onClick={() => void cancel()} disabled={cancelling} className="font-medium text-accent-foreground hover:text-accent underline underline-offset-2 disabled:opacity-50" data-testid="screens-running-cancel">
         {cancelling ? 'Cancelling…' : 'Cancel'}
-      </button>
+      </button></> : null}
       <span className="text-fg-muted">You can leave this page: the check carries on.</span>
       {note ? <span className="w-full text-danger" role="alert">{note}</span> : null}
     </p>

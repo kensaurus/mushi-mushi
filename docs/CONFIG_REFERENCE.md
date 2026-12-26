@@ -3,7 +3,7 @@
 > Auto-generated from [`apps/admin/src/lib/configDocs.ts`](../apps/admin/src/lib/configDocs.ts).
 > Do not edit by hand — run `pnpm gen:config-docs` instead.
 
-_129 configuration knobs across 19 sections · last regenerated 2026-12-24._
+_129 configuration knobs across 19 sections · last regenerated 2026-12-25._
 
 Every knob in the admin console has an in-app `i` icon next to it that opens a longer-form explanation. The same content is mirrored here so you can search, link, and review configuration choices outside the app.
 
@@ -291,7 +291,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — Your Anthropic key — used to read bugs in plain English and draft fixes. Stored encrypted; only a vault reference is saved in settings.
 
-**How it works** — When set, bug reading and fix drafting bill your Anthropic account instead of platform credits. The key is stored encrypted in Supabase Vault — rotation is instant. When unset, Mushi Mushi falls back to the platform default (if your plan includes one). Powers fast-filter, classify-report, and fix-worker.
+**How it works** — When set, bug reading and fix drafting bill your Anthropic account instead of platform credits. The key is stored encrypted in Supabase Vault — rotation is instant. When unset, or when your own keys fail, Mushi Mushi's keys take over, unless AI privacy is set to "Keep nothing". Powers fast-filter, classify-report, and fix-worker.
 
 **Default** — `unset (uses platform default)`
 
@@ -821,7 +821,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — The code repository the auto-fix worker opens draft PRs against.
 
-**How it works** — Full HTTPS URL (SSH URLs are normalised). The fix-worker clones the default branch, applies the LLM patch on a feature branch, and pushes a draft PR with the report id in the body.
+**How it works** — Full HTTPS URL (SSH URLs are normalised). The fix worker reads the files it may change through the GitHub API, commits the change to a branch of its own, and opens a draft PR with the report id in the body.
 
 **Default** — `unset (autofix disabled)`
 
@@ -1451,15 +1451,15 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 `sso.entity_id`
 
-**Summary** — Unique identifier for this Mushi Mushi project as seen by the IdP — also called the audience.
+**Summary** — The name a SAML identity provider gives itself, read from its metadata.
 
-**How it works** — For SAML, Mushi Mushi replaces what you type with the Entity ID Supabase Auth reports after registering the provider; that is the value to enter as the audience in your IdP. For OIDC the column holds the client ID. Mushi Mushi only displays it; Supabase Auth checks assertions.
+**How it works** — For SAML, Mushi Mushi reads it from the metadata URL when the provider is registered; there is nothing to type. The Entity ID your provider asks for (the audience) is a different value: the row of a registered provider shows it with the reply URL. For OIDC the column holds the client ID. Mushi Mushi only displays it; Supabase Auth checks assertions.
 
 **Default** — `unset`
 
 **Where it lives** — table `enterprise_sso_configs.entity_id` · endpoint `POST /v1/admin/sso` · read by `api edge function (GET /v1/admin/sso)`
 
-**When to change** — Set once during provisioning. Match exactly what the IdP's app config has for "Audience URI".
+**When to change** — Leave it empty for SAML: the metadata has it.
 
 ### SSO email domains
 

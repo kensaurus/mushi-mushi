@@ -18,10 +18,11 @@ Cursor (now Grok Build) and Firecrawl credits that lapse at the end of a period 
 
 ## What the credit bought
 
-The page has two tabs. This one shows, for each Cursor account, what its credit bought in its current period
-(the month before its meter resets):
+The page has two tabs. **Your credits** opens with one row per key, the one that ends first on
+top, and **Turn on spend-down** when a key is not being spent. Below it, for each Cursor account,
+is what its credit bought in its current period (the month before its meter resets):
 
-- **Written → Approved → Shipped → Confirmed**: pull requests, not fix runs, because one pull
+- **Written, approved, shipped, confirmed**: four bars on one scale, for pull requests, not fix runs, because one pull
   request can take several runs. Shipped counts every way a fix merged, the console included.
   Confirmed means the bug reads verified after the fix shipped.
 - **One bar per pool**: Cursor meters first-party models and other models apart, so the two are

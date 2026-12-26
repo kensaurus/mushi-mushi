@@ -86,7 +86,7 @@ describe('CssScopeColumns', () => {
     render(SCOPES)
     const grid = container.querySelector('[data-testid="css-scopes"]')
     expect(grid?.classList.contains('grid-cols-1')).toBe(true)
-    expect(grid?.className).toContain('md:grid-cols-2')
+    expect(grid?.className).toContain('@lg:grid-cols-2')
     const selector = container.querySelectorAll('[data-testid="css-scope"] code')[1]
     expect(selector?.classList.contains('break-all')).toBe(true)
     expect(selector?.classList.contains('min-w-0')).toBe(true)

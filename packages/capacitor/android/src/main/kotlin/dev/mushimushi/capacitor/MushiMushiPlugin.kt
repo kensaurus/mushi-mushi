@@ -8,6 +8,7 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import dev.mushimushi.sdk.Mushi
 import dev.mushimushi.sdk.capture.ScreenshotCapture
 import dev.mushimushi.sdk.config.MushiConfig
+import dev.mushimushi.sdk.config.ProactiveConfig
 import dev.mushimushi.sdk.config.Theme
 import dev.mushimushi.sdk.config.TriggerInset
 import dev.mushimushi.sdk.config.TriggerMode
@@ -58,7 +59,10 @@ class MushiMushiPlugin : Plugin() {
             captureScreenshot = call.getBoolean("captureScreenshot", true) ?: true,
             minDescriptionLength = call.getInt("minDescriptionLength", 20) ?: 20,
             theme = theme,
-            triggerInset = triggerInset
+            triggerInset = triggerInset,
+            // The form opens only when somebody asks for it. To these triggers
+            // the whole web view is one view, and `triggerMode` does not stop them.
+            proactive = ProactiveConfig(rageTap = false, slowScreen = false)
         )
         Mushi.init(activity.application, config)
 

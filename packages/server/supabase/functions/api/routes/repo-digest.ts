@@ -45,6 +45,7 @@ import { getRelevantCode } from '../../_shared/rag.ts'
 import { computeImportImpact, loadExploreGraph } from '../../_shared/codebase-understand.ts'
 import { emitProductEvent } from '../../_shared/product-events.ts'
 import { callerCanAccessProject, dbError } from '../shared.ts'
+import { viewerOnly } from '../viewer-gate.ts'
 
 const routeLog = log.child('repo-digest')
 
@@ -222,7 +223,7 @@ export function registerRepoDigestRoutes(app: Hono<{ Variables: Variables }>): v
 
     // A viewer reads a digest someone already made and never spends the app's GitHub token or
     // builds one (security review r5).
-    if (access.role === 'viewer') {
+    if (await viewerOnly(db, userId, [projectId])) {
       const scopeKey = report ? `report:${report.id}` : pathPrefix ? 'path' : 'repo'
       const { data: latest } = await db
         .from('repo_digest_cache')

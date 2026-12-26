@@ -27,6 +27,7 @@ import {
   EmptyState,
   ErrorAlert,
   StatCard, StatGrid,
+  DetailRows,
 } from '../ui'
 import { TableSkeleton } from '../skeletons/TableSkeleton'
 import { bountyRowState, publishBlockedReason } from './rewardsView'
@@ -97,8 +98,8 @@ function statusBadge(visibility: PublishedApp['visibility']) {
 
 // ─── Main component ──────────────────────────────────────────
 
-/** `paused`: the app's rewards are off, so enabled bounties pay nothing right now. */
-export function PublishingTab({ paused = false }: { paused?: boolean }) {
+/** `paused`: the app's rewards are off, so enabled bounties pay nothing right now. `canEdit` false: the listing in words. */
+export function PublishingTab({ paused = false, canEdit = true }: { paused?: boolean; canEdit?: boolean }) {
   const projectId = getActiveProjectIdSnapshot()
   const toast = useToast()
   const navigate = useNavigate()
@@ -402,7 +403,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
             {/* Always said, so the tab never implies a live listing (2026-11-18). */}
             {statusBadge(visibility)}
           </div>
-          <p className="text-sm text-fg-muted mt-0.5">
+          <p className="text-sm text-fg-secondary mt-0.5">
             Publish this project to the Mushi Mushi Bounties marketplace so public testers can find and test it.
           </p>
           {marketplaceUrl && isLive && (
@@ -419,11 +420,11 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
         <div className="flex flex-wrap gap-2 sm:shrink-0">
           <Link
             to="/rewards/tester-review"
-            className="inline-flex items-center rounded-md border border-edge-subtle px-3 py-1.5 text-xs font-medium text-fg-muted hover:text-fg hover:border-fg-muted transition-opacity"
+            className="inline-flex items-center rounded-md border border-edge-subtle px-3 py-1.5 text-xs font-medium text-fg-secondary hover:text-fg hover:border-fg-muted transition-opacity"
           >
             Review submissions
           </Link>
-          {isLive ? (
+          {!canEdit ? null : isLive ? (
             <Btn kind="save" variant="ghost" size="sm" loading={publishing} onClick={handlePause}>
               Pause
             </Btn>
@@ -437,9 +438,9 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
           )}
         </div>
       </div>
-      {!isLive && publishBlocked && (
+      {canEdit && !isLive && publishBlocked && (
         // Why Publish is grey, said once beside it (2026-11-18: disabled with no reason).
-        <p id="rewards-publish-blocked" className="-mt-4 text-xs text-fg-muted sm:text-right" data-testid="rewards-publish-blocked">
+        <p id="rewards-publish-blocked" className="-mt-4 text-xs text-fg-secondary sm:text-right" data-testid="rewards-publish-blocked">
           {publishBlocked}
         </p>
       )}
@@ -457,13 +458,13 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
             label="Budget used"
             // A % of a $0 cap is not a number (2026-11-18 data-honesty rule).
             value={stats.monthly_budget_usd > 0 ? `${Math.round(stats.monthly_budget_used_pct)}%` : 'No cap set'}
-            hint={stats.monthly_budget_usd > 0 ? `$${stats.monthly_budget_usd} cap` : 'Set a monthly budget below to track spend.'}
+            hint={stats.monthly_budget_usd > 0 ? `$${stats.monthly_budget_usd} cap` : canEdit ? 'Set a monthly budget below to track spend.' : undefined}
           />
         </StatGrid>
       )}
 
-      {!pendingCountHint && !sLoading && (
-        <p className="text-xs text-fg-muted">
+      {canEdit && !pendingCountHint && !sLoading && (
+        <p className="text-xs text-fg-secondary">
           Publish your listing, set bounties, then{' '}
           <Link to="/rewards/tester-review" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
             review submissions
@@ -474,9 +475,22 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
 
       {/* ── Listing form ── */}
       <Section title="Listing details">
+        {!canEdit ? (
+          app ? (
+            <DetailRows items={[
+              { label: 'App name', value: app.name },
+              { label: 'Tagline', value: app.tagline || 'None' },
+              { label: 'Description', value: app.description || 'None', wrap: true },
+              { label: 'Platforms', value: app.platforms.map(platformLabel).join(', ') || 'None' },
+              { label: 'Sentry', value: app.sentry_dsn ? 'Tester reports go there too' : 'Not connected' },
+            ]} />
+          ) : (
+            <p className="text-xs text-fg-secondary">No listing yet.</p>
+          )
+        ) : (
           <div className="space-y-4">
             <div>
-              <label className="block text-xs font-medium text-fg-muted mb-1">App name *</label>
+              <label className="block text-xs font-medium text-fg-secondary mb-1">App name *</label>
               <Input
                 value={name}
                 onChange={e => { setName(e.target.value) }}
@@ -485,7 +499,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-fg-muted mb-1">Tagline</label>
+              <label className="block text-xs font-medium text-fg-secondary mb-1">Tagline</label>
               <Input
                 value={tagline}
                 onChange={e => { setTagline(e.target.value) }}
@@ -494,11 +508,11 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-fg-muted mb-1">Description</label>
+              <label className="block text-xs font-medium text-fg-secondary mb-1">Description</label>
               <textarea
                 // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
                 className="w-full rounded-md border border-edge-subtle bg-surface px-3 py-2 text-sm text-fg
-                           placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/60
+                           placeholder:text-fg-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/60
                            min-h-[100px] resize-y"
                 value={description}
                 onChange={e => { setDesc(e.target.value) }}
@@ -507,7 +521,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-fg-muted mb-1">Platforms</label>
+              <label className="block text-xs font-medium text-fg-secondary mb-1">Platforms</label>
               <div className="flex flex-wrap gap-2">
                 {MARKETPLACE_PLATFORMS.map(p => (
                   <button
@@ -517,7 +531,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
                     className={`rounded-full border px-3 py-1 text-xs font-medium transition-opacity ${
                       platforms.includes(p)
                         ? 'border-brand bg-brand/12 text-brand border border-brand/28'
-                        : 'border-edge-subtle bg-transparent text-fg-muted hover:border-fg-muted'
+                        : 'border-edge-subtle bg-transparent text-fg-secondary hover:border-fg-muted'
                     }`}
                   >
                     {platformLabel(p)}
@@ -526,9 +540,9 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
               </div>
             </div>
             <div>
-              <label className="block text-xs font-medium text-fg-muted mb-1">
+              <label className="block text-xs font-medium text-fg-secondary mb-1">
                 Sentry DSN{' '}
-                <span className="text-fg-faint font-normal">(optional — tester reports forward here)</span>
+                <span className="text-fg-secondary font-normal">(optional — tester reports forward here)</span>
               </label>
               <Input
                 value={sentryDsn}
@@ -537,24 +551,30 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
               />
             </div>
             <div className="flex justify-end pt-2">
-              <Btn kind="save" variant="primary" size="sm" loading={saving} onClick={handleSave}
+              <Btn kind="save" variant="ghost" size="sm" loading={saving} onClick={handleSave}
                 disabled={!name.trim()}
               >
                 Save draft
               </Btn>
             </div>
           </div>
+        )}
       </Section>
 
       {/* ── Budget & caps ── */}
       <Section title="Payout budget">
         {mLoading ? (
           <TableSkeleton rows={2} />
+        ) : !canEdit ? (
+          <DetailRows items={[
+            { label: 'Monthly gift-card budget', value: Number(monthlyBudget) > 0 ? `$${monthlyBudget}` : 'No gift cards' },
+            { label: 'Most testers this listing takes', value: Number(maxTesters) > 0 ? maxTesters : 'No limit' },
+          ]} />
         ) : (
           <>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-medium text-fg-muted mb-1">
+                <label className="block text-xs font-medium text-fg-secondary mb-1">
                   Monthly gift-card budget (USD)
                 </label>
                 <Input
@@ -564,13 +584,13 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
                   onChange={e => { setMonthlyBudget(e.target.value) }}
                   placeholder="0 = no gift cards"
                 />
-                <p className="mt-1 text-xs text-fg-faint">
+                <p className="mt-1 text-xs text-fg-secondary">
                   Mushi Mushi funds redemptions; this caps per-project Tremendous spend.
                 </p>
-                <p className="mt-1 text-xs text-fg-faint">Redeeming points is not switched on in the hosted service.</p>
+                <p className="mt-1 text-xs text-fg-secondary">Redeeming points is not switched on in the hosted service.</p>
               </div>
               <div>
-                <label className="block text-xs font-medium text-fg-muted mb-1">
+                <label className="block text-xs font-medium text-fg-secondary mb-1">
                   Most testers this listing takes
                 </label>
                 <Input
@@ -583,7 +603,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
               </div>
             </div>
             <div className="mt-3 flex justify-end border-t border-edge-subtle/40 pt-3">
-              <Btn kind="save" variant="primary" size="sm" loading={savingBudget} onClick={handleSaveBudget}>
+              <Btn kind="save" variant="ghost" size="sm" loading={savingBudget} onClick={handleSaveBudget}>
                 Save budget
               </Btn>
             </div>
@@ -595,11 +615,16 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
       <Section title="Bounty schedule">
         {bLoading || bountyDraft.length === 0 ? (
           <TableSkeleton rows={5} />
+        ) : !canEdit ? (
+          <DetailRows items={bountyDraft.map((row) => ({
+            label: row.label,
+            value: `${row.points_per_event} points · ${row.daily_cap ? `${row.daily_cap} a day at most` : 'No cap'} · ${bountyRowState(row.enabled, paused).label}`,
+          }))} />
         ) : (
           <div data-testid="rewards-bounty-rows">
             <div
               // mushi-mushi-allowlist: bounty columns shared by the header and every row
-              className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_7rem_7rem_5rem] sm:gap-3 border-b border-edge-subtle pb-2 text-xs font-medium text-fg-muted">
+              className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_7rem_7rem_5rem] sm:gap-3 border-b border-edge-subtle pb-2 text-xs font-medium text-fg-secondary">
               <span>Severity</span>
               <span className="text-right">Points</span>
               <span className="text-right">Daily cap</span>
@@ -617,7 +642,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
                   >
                     <span className={`col-span-2 sm:col-span-1 text-xs font-medium ${row.color}`}>{row.label}</span>
                     <div>
-                      <span aria-hidden="true" className="mb-1 block text-2xs text-fg-muted sm:hidden">Points</span>
+                      <span aria-hidden="true" className="mb-1 block text-xs text-fg-secondary sm:hidden">Points</span>
                       <Input
                         type="number"
                         min={0}
@@ -635,7 +660,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
                       />
                     </div>
                     <div>
-                      <span aria-hidden="true" className="mb-1 block text-2xs text-fg-muted sm:hidden">Daily cap</span>
+                      <span aria-hidden="true" className="mb-1 block text-xs text-fg-secondary sm:hidden">Daily cap</span>
                       <Input
                         type="number"
                         min={1}
@@ -676,10 +701,10 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
               })}
             </ul>
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-edge-subtle/40 pt-3">
-              <p className="text-xs text-fg-muted">
+              <p className="text-xs text-fg-secondary">
                 1,000 pts ≈ $10 gift card or $13 Mushi Mushi Pro credit (1.3×). Points are stamped at submit time.
               </p>
-              <Btn kind="save" variant="primary" size="sm" loading={savingBounties} onClick={handleSaveBounties}>
+              <Btn kind="save" variant="ghost" size="sm" loading={savingBounties} onClick={handleSaveBounties}>
                 Save bounties
               </Btn>
             </div>
@@ -691,10 +716,18 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
       <Section title="Tester targeting">
         {tLoading ? (
           <TableSkeleton rows={4} />
+        ) : !canEdit ? (
+          <DetailRows items={[
+            { label: 'Countries', value: countryCodes || 'All' },
+            { label: 'Languages', value: languages || 'All' },
+            { label: 'Expertise', value: expertiseTags || 'Open to all' },
+            { label: 'Minimum reputation', value: reputationMin },
+            { label: 'Minimum age', value: minAge || 'None' },
+          ]} />
         ) : (
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-fg-muted mb-1">
+                <label className="block text-xs font-medium text-fg-secondary mb-1">
                   Country codes (ISO-2, comma-separated)
                 </label>
                 <Input
@@ -704,7 +737,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-fg-muted mb-1">
+                <label className="block text-xs font-medium text-fg-secondary mb-1">
                   Languages (comma-separated)
                 </label>
                 <Input
@@ -714,7 +747,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-fg-muted mb-1">
+                <label className="block text-xs font-medium text-fg-secondary mb-1">
                   Expertise tags (comma-separated)
                 </label>
                 <Input
@@ -725,7 +758,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-medium text-fg-muted mb-1">
+                  <label className="block text-xs font-medium text-fg-secondary mb-1">
                     Minimum reputation
                   </label>
                   <Input
@@ -736,7 +769,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-fg-muted mb-1">
+                  <label className="block text-xs font-medium text-fg-secondary mb-1">
                     Minimum age (optional)
                   </label>
                   <Input
@@ -750,7 +783,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
                 </div>
               </div>
               <div className="flex justify-end pt-2">
-                <Btn kind="save" variant="primary" size="sm" loading={savingTargeting} onClick={handleSaveTargeting}>
+                <Btn kind="save" variant="ghost" size="sm" loading={savingTargeting} onClick={handleSaveTargeting}>
                   Save targeting
                 </Btn>
               </div>

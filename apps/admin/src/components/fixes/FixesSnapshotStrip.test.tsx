@@ -22,7 +22,7 @@ vi.mock('../../lib/usePageData', () => ({
   },
 }))
 
-import { FixesSnapshotStrip } from './FixesSnapshotStrip'
+import { FixesSnapshotStrip, fixesStripHasNews } from './FixesSnapshotStrip'
 import { EMPTY_FIXES_STATS } from './FixesStatsTypes'
 
 let container: HTMLDivElement
@@ -68,15 +68,21 @@ describe('FixesSnapshotStrip with no fixes yet', () => {
   })
 })
 
-describe('FixesSnapshotStrip once fixes have run (ADR 0069)', () => {
-  it('is one line: each clause links to the list it counts, with no number tiles', () => {
-    render({ ...EMPTY_FIXES_STATS, totalAttempts: 5, failed: 2, prsOpen: 1, completed: 3 }, 1)
+describe('FixesSnapshotStrip once fixes have run', () => {
+  it('says only how many reports auto-fix stopped on, linked to them', () => {
+    const stats = { ...EMPTY_FIXES_STATS, totalAttempts: 5, failed: 2, prsOpen: 1, completed: 3 }
+    render(stats, 1)
     const status = container.querySelector('[aria-label="Fixes status"]')!
-    expect(status.querySelector('dl')).toBeNull()
-    const links = [...status.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])
-    expect(links).toContainEqual(['1 fix running', '/fixes?status=inflight'])
-    expect(links.some(([, href]) => href?.includes('status=failed'))).toBe(true)
-    // The Queue's Done owns the merged count (ADR 0075 batch 2): no second "fixed in 30 days" number here.
-    expect(links.some(([text]) => text?.includes('fixed in the last 30 days'))).toBe(false)
+    expect(status.textContent).toBe('Auto-fix stopped on 2 reports in the last 30 days.')
+    expect(status.querySelector('a')!.getAttribute('href')).toContain('status=failed')
+    expect(fixesStripHasNews(stats, 1)).toBe(true)
+  })
+
+  // What is ready has its block and what runs its filter: no good news in this line.
+  it('is not there when nothing stopped', () => {
+    const stats = { ...EMPTY_FIXES_STATS, totalAttempts: 5, prsOpen: 1, completed: 3 }
+    render(stats, 1)
+    expect(container.textContent).toBe('')
+    expect(fixesStripHasNews(stats, 1)).toBe(false)
   })
 })

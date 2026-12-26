@@ -378,11 +378,12 @@ describe('ProvidersPage tabs', () => {
     expect(q('[data-testid="spend-cell-yen-yen-anthropic"]')?.className).toContain('ring-danger')
   })
 
-  it('opens on Routes: one status line, a card per routed provider, the matrix and folded chains', async () => {
+  // 2026-12-25: the line of provider words became one sentence with its first action, and the matrix each app's order.
+  it('opens on Routes: what to do about the provider that is down, each app\'s order, a card per routed provider and folded chains', async () => {
     await render()
-    const line = q('[data-testid="routes-status-line"]')!
-    expect(line.textContent).toBe('OpenAI down · Anthropic working · OpenRouter not checked yet · 1 open incident')
-    expect(line.getAttribute('data-tone')).toBe('danger')
+    expect(q('[aria-label="Providers status"]')!.textContent).toContain('OpenAI is down')
+    expect(q('[data-testid="providers-lead-action"]')).not.toBeNull()
+    expect([...q('[data-testid="matrix-row-yen-yen"]')!.querySelectorAll('ol > li')].map((l) => l.getAttribute('data-testid'))).toEqual(['matrix-cell-yen-yen-openai', 'matrix-cell-yen-yen-anthropic'])
     expect([...container.querySelectorAll('[data-testid^="provider-card-"]')].map((c) => c.getAttribute('data-testid'))).toEqual([
       'provider-card-openai',
       'provider-card-anthropic',
@@ -392,8 +393,8 @@ describe('ProvidersPage tabs', () => {
     expect(q('[data-testid="provider-card-openrouter"]')?.getAttribute('data-health')).toBe('no_check')
     expect(q<HTMLButtonElement>('[data-testid="provider-switch-openrouter"]')!.disabled).toBe(true)
     const role = (app: string, p: string) => q(`[data-testid="matrix-cell-${app}-${p}"]`)?.getAttribute('data-role')
-    expect([role('yen-yen', 'openai'), role('yen-yen', 'anthropic'), role('yen-yen', 'openrouter')]).toEqual(['primary', 'last', 'none'])
-    expect([role('glot-it', 'openai'), role('glot-it', 'openrouter'), role('glot-it', 'anthropic')]).toEqual(['primary', 'last', 'none'])
+    expect([role('yen-yen', 'openai'), role('yen-yen', 'anthropic'), role('yen-yen', 'openrouter')]).toEqual(['primary', 'last', undefined])
+    expect([role('glot-it', 'openai'), role('glot-it', 'openrouter'), role('glot-it', 'anthropic')]).toEqual(['primary', 'last', undefined])
     expect(q('[data-testid="matrix-cell-yen-yen-openai"]')?.textContent).toContain('100')
     // glot-it's three features share one line; yen-yen's chat has its own order.
     expect(q('[data-testid="chain-glot-it-*"]')?.getAttribute('data-features')).toBe('3')
@@ -597,18 +598,15 @@ describe('ProvidersPage providers', () => {
     expect(q('[data-testid="provider-row-kenji:elevenlabs"] [data-testid="provider-used-by"]')?.textContent).toBe('no AI routes')
   })
 
-  it('"Need a look" says it leaves switched-off accounts out, so 0 beside "3 are switched off" agrees', async () => {
+  it('with one account on, the switched-off ones are only mentioned', async () => {
     const read = opsRead()
     read.snapshot.providers = read.snapshot.providers.map((p) => ({ ...p, enabled: false }))
     read.snapshot.providers.push({ ...read.snapshot.providers[2]!, id: 'kenji:anthropic-2', label: 'Anthropic 2', enabled: true })
     await render('/providers', read)
     const status = q('[aria-label="Providers status"]')!
+    expect(status.textContent).toContain('The switched-on account passed its last check.')
     expect(status.textContent).toContain('are switched off')
-    const metric = [...status.querySelectorAll('dl > div')].find((el) => el.querySelector('dt')?.textContent?.includes('Need a look'))!
-    expect(metric.querySelector('dd:last-child')?.textContent).toBe('0')
-    const hint = metric.querySelector('dt [aria-label]')?.getAttribute('aria-label') ?? ''
-    expect(hint).toContain('Switched-off accounts are not counted')
-    expect(hint).not.toMatch(/^Accounts that are off/)
+    expect(q('[data-testid="providers-lead-action"]')).toBeNull()
   })
 
   it('says the page is not connected when the server has no ops URL', async () => {

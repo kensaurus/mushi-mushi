@@ -41,9 +41,8 @@ import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
 import { PaneGroup, PaneRow } from '../split/PaneList'
 import { causeCounted, causeDismissed, causeFixedSince, causeIsSerious, causeScreenList, splitCauseTitle, type UxScorecardCause, type UxScorecardRow } from '../../lib/uxScorecard'
 import { useMediaQuery } from '../../lib/useMediaQuery'
+import { CauseFilterTabs, type CauseCounts, type CauseFilter } from './CauseFilterTabs'
 import { markLine, ScreensFindingActions } from './ScreensFindingActions'
-
-export type CauseFilter = 'all' | 'serious' | 'many'
 
 const FIRST = 5
 const PHONE = '(max-width: 639px)'
@@ -69,7 +68,7 @@ function causeTone(cause: UxScorecardCause, fixed: boolean): SignalTone {
 
 /** What a problem is, in shape and word. One whose fix shipped since asks for a new check (ADR 0139: never "Fixed"). */
 export function CauseMark({ cause, fixed }: { cause: UxScorecardCause; fixed: boolean }) {
-  const word = fixed ? 'Check again' : causeDismissed(cause) ? 'Not a problem' : causeIsSerious(cause) ? 'Serious' : 'Other'
+  const word = fixed ? 'Check again' : causeDismissed(cause) ? 'Not a problem' : causeIsSerious(cause) ? 'Serious' : 'Worth fixing'
   return (
     <span className="inline-flex max-w-full items-center gap-1.5 text-sm text-fg-secondary">
       <StatusGlyph tone={causeTone(cause, fixed)} />
@@ -88,9 +87,10 @@ export function causeGroups(causes: readonly UxScorecardCause[], checkedAt: stri
 }
 
 /** The same problems beside a pane: one line each, the one in hand marked. */
-export function ScreensCauseRows({ groups, rows, filter, onFilter, current, to, onPick }: {
+export function ScreensCauseRows({ groups, rows, counts, filter, onFilter, current, to, onPick }: {
   groups: ReturnType<typeof causeGroups>
   rows: ScreensCausesRows
+  counts: CauseCounts
   filter: CauseFilter
   onFilter: (f: CauseFilter) => void
   /** The problem in the pane; null while the pane shows something else. */
@@ -130,11 +130,7 @@ export function ScreensCauseRows({ groups, rows, filter, onFilter, current, to, 
         after={
           <>
             <InfoHint content={SUBHEADING[filter]} />
-            {filter !== 'all' ? (
-              <button type="button" className="ml-auto inline-flex min-h-8 items-center text-sm font-medium text-link hover:underline" onClick={() => onFilter('all')}>
-                Show every problem
-              </button>
-            ) : null}
+            <CauseFilterTabs counts={counts} filter={filter} onFilter={onFilter} />
           </>
         }
       >
@@ -162,6 +158,7 @@ function noneLeft(fixed: number, setAside: number): string {
 export function ScreensCauses({
   causes,
   rows,
+  counts,
   filter,
   onFilter,
   onOpenScreen,
@@ -171,6 +168,7 @@ export function ScreensCauses({
   /** Already filtered by the page, in the server's order. Causes marked "not a problem" are listed after the rest, greyed. */
   causes: readonly UxScorecardCause[]
   rows: ReadonlyArray<Pick<UxScorecardRow, 'key' | 'label' | 'sameAs'>>
+  counts: CauseCounts
   filter: CauseFilter
   onFilter: (f: CauseFilter) => void
   onOpenScreen: (key: string) => void
@@ -197,11 +195,7 @@ export function ScreensCauses({
             </h2>
             <p className="text-xs text-fg-secondary">{SUBHEADING[filter]}</p>
           </div>
-          {filter !== 'all' ? (
-            <button type="button" className="inline-flex min-h-10 items-center text-sm font-medium text-accent-foreground hover:text-accent underline underline-offset-2" onClick={() => onFilter('all')}>
-              Show every problem
-            </button>
-          ) : null}
+          <CauseFilterTabs counts={counts} filter={filter} onFilter={onFilter} />
         </div>
         {live.length ? (
           <ListRows ordered aria-label={HEADING[filter]}>
@@ -291,14 +285,14 @@ function CauseRow({
       id={id}
       data-testid="screens-cause"
       data={{ finding: c.patternKey }}
-      className={focused ? 'rounded-md ring-2 ring-brand/40' : ''}
+      className={`${TITLE_FIRST} ${focused ? 'rounded-md ring-2 ring-brand/40' : ''}`}
       // A linked finding (?finding=) opens.
       defaultOpen={focused}
       toggleLabel={`More on: ${short}`}
       mark={
         <>
           <StatusGlyph tone={causeTone(c, fixed)} />
-          <span className="sr-only">{fixed ? 'Fixed since this check: ' : serious ? 'Serious: ' : 'Other: '}</span>
+          <span className="sr-only">{fixed ? 'Fixed since this check: ' : serious ? 'Serious: ' : 'Worth fixing: '}</span>
         </>
       }
       title={
@@ -360,6 +354,10 @@ function CauseRow({
     />
   )
 }
+
+/** Between a phone and 1024 px the title has its own line and the buttons stand under it: beside them ten letters were left of it. */
+const TITLE_FIRST =
+  'sm:max-lg:[&>[data-list-row-line]]:flex-wrap sm:max-lg:[&>[data-list-row-line]]:gap-y-1 sm:max-lg:[&>[data-list-row-line]>:first-child]:basis-full sm:max-lg:[&>[data-list-row-line]>:last-child]:ml-auto'
 
 type ScreensCausesRows = ReadonlyArray<Pick<UxScorecardRow, 'key' | 'label' | 'sameAs'>>
 

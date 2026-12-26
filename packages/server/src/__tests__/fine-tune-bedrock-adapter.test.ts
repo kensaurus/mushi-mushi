@@ -13,7 +13,7 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   return { log: noop, createLogger: () => noop }
 })
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
-vi.mock('../../supabase/functions/_shared/byok.ts', () => ({ resolveLlmKey: vi.fn() }))
+vi.mock('../../supabase/functions/_shared/byok.ts', () => ({ resolveLlmKey: vi.fn(), projectOpenRouterPrivacy: async () => 'off' }))
 
 const envVars: Record<string, string> = {
   MUSHI_BEDROCK_FINETUNE_ENABLED: '1',

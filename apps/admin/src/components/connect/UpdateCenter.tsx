@@ -154,7 +154,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
           {githubCheck?.fixHref && (
             <Link
               to={githubCheck.fixHref}
-              className="mt-1 inline-flex text-xs font-medium text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity focus-visible:ring-2 focus-visible:ring-focus"
+              className="mt-1 inline-flex text-xs font-medium text-link underline underline-offset-2 motion-safe:transition-opacity focus-visible:ring-2 focus-visible:ring-focus"
             >
               Fix GitHub connection
             </Link>
@@ -312,7 +312,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
 
         {/* A bare copy icon beside "Check again" named nothing (round-3 review, 2026-11-19). */}
         <span className="inline-flex items-center gap-1 text-2xs text-fg-muted">
-          or run <code className="font-mono text-fg-secondary">mushi upgrade</code>
+          {canEditProject ? 'or run' : 'Run'} <code className="font-mono text-fg-secondary">mushi upgrade</code>
           <CopyButton value="mushi upgrade" label="Copy CLI command" copiedLabel="Copied" size="sm" />
         </span>
 

@@ -58,7 +58,10 @@ select public.safety_set_widget_switch(null, '<operator user id>', true, null, '
    goes the other way round. The older `api` serves the routes that a later
    release moved out of it, and the older `api-repo` does not have them: put
    back in the release order, those routes answer 404 until `api` is back (73
-   seconds in the full deploy of 2026-12-23). If `api` fails, the run stops and
+   seconds in the full deploy of 2026-12-23). `api-more` comes back before
+   `api-work`, which serves the local workers and upkeep since 2026-12-25. A
+   commit from before that has no `api-work`: the live one stays and gets no
+   more requests once `api` and `api-more` are back. If `api` fails, the run stops and
    has changed no other function: fix the cause and run it again.
 
    Fallback, if the run's "Deploy order" notice does not start with `api`:

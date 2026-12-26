@@ -141,9 +141,26 @@ export function sentryQuiet(links: readonly SentryLinkState[]): SentryQuiet | nu
   return { state, since }
 }
 
+/**
+ * The bug's state with `sentry_quiet` when it is an agent's answer and Sentry settled the bug since. The queue
+ * (fix-queue-load.ts) and the bug page (api/routes/reports.ts) both use it, so both lead with the same close.
+ */
+export function withSentryQuiet<S extends { state: string; agent_verdict?: string | null }>(state: S, links: readonly SentryLinkState[]): S & { sentry_quiet?: SentryQuiet } {
+  if (!answeredWithoutPr(state)) return state
+  const quiet = sentryQuiet(links)
+  return quiet ? { ...state, sentry_quiet: quiet } : state
+}
+
+/** The agent answered without a pull request, and a person decides. */
+export function answeredWithoutPr(state: { state: string; agent_verdict?: string | null }): boolean {
+  return state.state === 'needs_you' && Boolean(state.agent_verdict)
+}
+
 export interface FixQueueRow {
   report_id: string
   title: string | null
+  /** The title is the AI's summary, not the reporter's words. */
+  title_by_ai?: boolean
   severity?: string | null
   bug_state: { state: string; label: string; line: string; action: { kind: string; label: string; url?: string | null; provider?: string }; fix_offered: boolean; agent_verdict?: string; sentry_quiet?: SentryQuiet | null }
   /** The latest attempt (the merged one for Done), for "Proposed fix". */
@@ -240,6 +257,20 @@ function oneRowPerPullRequest(rows: FixQueueRow[]): FixQueueRow[] {
  * last 30 days" are one number. `limit` caps each list, never its count.
  * Needs you shows a combined pull request once, and counts it once.
  */
+/** The order of Needs you, in one app and over all of them. */
+export function compareNeedsYou(a: FixQueueRow, b: FixQueueRow): number {
+  return (
+    (NEEDS_YOU_ORDER[a.bug_state.state] ?? 9) - (NEEDS_YOU_ORDER[b.bug_state.state] ?? 9) ||
+    severityRank(a.severity) - severityRank(b.severity) ||
+    Number(b.from_person === true) - Number(a.from_person === true) ||
+    time(b.at) - time(a.at)
+  )
+}
+
+export function compareNewest(a: FixQueueRow, b: FixQueueRow): number {
+  return time(b.at) - time(a.at)
+}
+
 export function buildFixQueue(rows: FixQueueRow[], opts: { doneSince: string; limit?: number }): FixQueue {
   const since = time(opts.doneSince)
   const needsYou: FixQueueRow[] = []
@@ -255,14 +286,8 @@ export function buildFixQueue(rows: FixQueueRow[], opts: { doneSince: string; li
     else if (section === 'done' && time((row.attempt?.shipped_at ?? row.attempt?.merged_at) ?? row.at) >= since) done.push(row)
   }
   const needs = oneRowPerPullRequest(oneRowPerSeriousBug(needsYou, working))
-  needs.sort(
-    (a, b) =>
-      (NEEDS_YOU_ORDER[a.bug_state.state] ?? 9) - (NEEDS_YOU_ORDER[b.bug_state.state] ?? 9) ||
-      severityRank(a.severity) - severityRank(b.severity) ||
-      Number(b.from_person === true) - Number(a.from_person === true) ||
-      time(b.at) - time(a.at),
-  )
-  working.sort((a, b) => time(b.at) - time(a.at))
+  needs.sort(compareNeedsYou)
+  working.sort(compareNewest)
   done.sort((a, b) => time((b.attempt?.shipped_at ?? b.attempt?.merged_at) ?? b.at) - time((a.attempt?.shipped_at ?? a.attempt?.merged_at) ?? a.at))
   const cap = opts.limit ?? Number.POSITIVE_INFINITY
   return {

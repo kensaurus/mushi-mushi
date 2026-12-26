@@ -47,7 +47,7 @@ export function SlackBotCard({ id }: { id?: string }) {
   const orgId = useActiveOrgId()
   const toast = useToast()
   const path = orgId ? `/v1/admin/ops/slack-settings?org=${encodeURIComponent(orgId)}` : null
-  const { data, error, errorCode, reload } = usePageData<OpsSlackSettings>(path, { scope: 'enumeration' })
+  const { data, error, errorMessage, errorCode, reload } = usePageData<OpsSlackSettings>(path, { scope: 'enumeration' })
   const [botToken, setBotToken] = useState('')
   const [signingSecret, setSigningSecret] = useState('')
   const [channels, setChannels] = useState<Partial<Record<OpsCategory, string>>>({})
@@ -69,7 +69,7 @@ export function SlackBotCard({ id }: { id?: string }) {
     return (
       <Card id={id} className="scroll-mt-6 p-4" data-testid="ops-slack-bot">
         <h2 className="text-sm font-semibold text-fg">Slack bot</h2>
-        <Callout tone="danger" label="Could not load">{error}</Callout>
+        <Callout tone="danger" label="Could not load">{errorMessage ?? error}</Callout>
       </Card>
     )
   }

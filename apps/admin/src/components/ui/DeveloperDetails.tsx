@@ -38,20 +38,21 @@ export function SettingsFold({
   children?: ReactNode
 }) {
   return (
-    <Card id={id} className="scroll-mt-6">
+    <Card id={id} className="@container scroll-mt-6">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <div className="min-w-0 flex-1">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-fg">
+        {/* What it holds stands where the rows of the sections above stand (SettingsList). */}
+        <div className="min-w-0 flex-1 @4xl:flex @4xl:items-center @4xl:gap-8">
+          <h2 className="flex items-center gap-2 @4xl:w-52 @4xl:shrink-0 text-sm font-semibold text-fg">
             {panelIcon(title)}
             {title}
           </h2>
-          {holds.length > 0 ? <div className="max-w-sm text-xs text-fg-faint">{holds.join(', ')}</div> : null}
+          {holds.length > 0 ? <div className="max-w-sm text-xs text-fg-faint @4xl:max-w-reading">{holds.join(', ')}</div> : null}
         </div>
         <Btn kind="open" glyph="down" size="sm" variant="ghost" aria-expanded={open} aria-controls={bodyId} aria-label={`${open ? 'Hide' : 'Show'} ${title}`} onClick={onToggle} data-testid={toggleTestId}>
           {open ? 'Hide' : 'Show'}
         </Btn>
       </div>
-      {open && children ? <div className="-mx-4 mt-3 border-t border-rule-subtle px-4 pt-3">{children}</div> : null}
+      {open && children ? <div className="mt-3 border-t border-rule-subtle pt-3 phone:-mx-4 phone:px-4">{children}</div> : null}
     </Card>
   )
 }

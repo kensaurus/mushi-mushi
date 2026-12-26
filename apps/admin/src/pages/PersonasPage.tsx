@@ -6,7 +6,7 @@
  *          language they read, the device they hold, how much they know, what
  *          they need to use an app, how patient they are and what one test may
  *          spend. Start from a preset, change it with a live preview of what the
- *          visitor model will read, and see each persona's tests as a sparkline.
+ *          visitor model will read, and see each persona's tests as dots.
  *          The app's test-account setting (may a test sign up?) lives here too,
  *          behind the line at the foot of the list. The list stays beside the
  *          persona being read (ADR 0153); on a phone one of the two has the page.
@@ -22,18 +22,19 @@ import { useLocation, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PhoneLead } from '../components/phone/PhoneBar'
 import { PageLoadError } from '../components/PageLoadError'
+import { ReadOnlyNote } from '../components/ReadOnlyLine'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { StatusMark } from '../components/signal/StatusMark'
 import { PaneBody, PaneFoot } from '../components/split/PaneBody'
 import { PaneRow } from '../components/split/PaneList'
 import { Btn, Loading } from '../components/ui'
-import { formatRelative } from '../components/ui/metrics'
-import { StatLine } from '../components/ui/stat-line'
+import { shortAge } from '../components/reports/types'
 import { PersonaAvatar } from '../components/personas/PersonaAvatar'
 import { PersonaDetail, personaHolds, PersonaResult, PersonaRow } from '../components/personas/PersonaDetail'
 import { PersonaEditor, type TypedPersona } from '../components/personas/PersonaEditor'
 import { PresetGallery } from '../components/personas/PresetGallery'
+import { TestDots } from '../components/personas/TestDots'
 import { TestAccountsCard, testAccountsNow } from '../components/personas/TestAccountsCard'
 import { usePageData } from '../lib/usePageData'
 import { usePaneList, withParam } from '../lib/usePaneList'
@@ -41,13 +42,13 @@ import { useWideBody } from '../lib/useWideBody'
 import { useRealtimeReload } from '../lib/realtime'
 import { apiFetchMutate } from '../lib/supabase'
 import { PANE_FROM_REM, PANE_PAD, TOP_LINE_CLASS } from '../lib/pageLayout'
-import { budgetLine, formatUsd, type Persona, type PersonaFields, type PersonaPresetId, type PersonasData } from '../lib/personas'
+import { budgetLine, type Persona, type PersonaFields, type PersonaPresetId, type PersonasData } from '../lib/personas'
 
 export function PersonasPage() {
   const projectId = useActiveProjectId()
   if (projectId) return <PersonaStudio key={projectId} projectId={projectId} />
   return (
-    <Frame numbers={null}>
+    <Frame>
       <div className={PANE_PAD}>
         <NoAppState purpose="see its personas" />
       </div>
@@ -56,17 +57,16 @@ export function PersonasPage() {
 }
 
 /** The page's top line, and what fills the window under it. */
-function Frame({ numbers, action, dialogs, children }: { numbers: ReactNode; action?: ReactNode; /** Beside the body, never in it: the body is measured, so it must stay the same element while the page loads. */ dialogs?: ReactNode; children: ReactNode }) {
+function Frame({ action, dialogs, children }: { action?: ReactNode; /** Beside the body, never in it: the body is measured, so it must stay the same element while the page loads. */ dialogs?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col" data-testid="mushi-page-personas">
       <div className={TOP_LINE_CLASS.panes}>
         <PageHeaderBar
           title="Personas"
-          strip={numbers}
           keepTitle
           helpTitle="What is a persona?"
           helpWhatIsIt="A persona is a kind of person your first-time user test plays: someone on a phone who reads Japanese, a screen-reader user, someone who leaves after a few taps. Each one sets the browser the visitor gets (screen size, zoom, language), how it moves (mouse, touch, keyboard only), how patient it is and the most one test may spend on AI. The short text the visitor model reads is shown as you edit."
-          helpHowToUse="Press New persona to add a preset or make your own. Pick a persona in the list to see it: the window its visitor gets, how its tests went and the words the visitor model reads. Press Test with this persona to open the first-time user test with it picked. Test accounts, at the foot of the list, let a test get past your sign-up page."
+          helpHowToUse="Press Add a persona to add a preset or make your own. Pick a persona in the list to see it: the window its visitor gets, how its tests went and the words the visitor model reads. Press Test with this persona to open the first-time user test with it picked. Test accounts, at the foot of the list, let a test get past your sign-up page."
           helpFlowPath="/personas"
         >
           {action ? <PhoneLead>{action}</PhoneLead> : null}
@@ -98,17 +98,17 @@ function blankStart(data: PersonasData): PersonaFields {
   }
 }
 
-/** What New persona opens: the presets not in use yet, one line each, and an empty form. */
+/** What Add a persona opens: the presets not in use yet, one line each, and an empty form. */
 function NewPersona({ first, presets, canEdit, canAdd, adding, onAdd, onOwn, onCancel }: { /** The app has none yet. */ first: boolean; presets: PersonasData['presets']; canEdit: boolean; canAdd: boolean; adding: PersonaPresetId | null; onAdd: (id: PersonaPresetId) => void; onOwn: () => void; onCancel?: () => void }) {
   return (
     <section aria-labelledby="persona-presets" className="flex flex-col gap-2" data-testid="persona-new">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="persona-presets" className="text-xl leading-7 font-semibold tracking-tight text-fg">
-          {first ? 'Start from a preset' : 'New persona'}
+          {first ? 'Start from a preset' : 'Add a persona'}
         </h3>
         <div className="flex items-center gap-2">
           {canEdit && (
-            <Btn kind="save" glyph="edit" size="sm" variant="ghost" onClick={onOwn}>
+            <Btn kind="save" glyph="edit" size="sm" variant="primary" onClick={onOwn}>
               Make your own
             </Btn>
           )}
@@ -122,7 +122,7 @@ function NewPersona({ first, presets, canEdit, canAdd, adding, onAdd, onOwn, onC
       {first && <p className="max-w-prose text-sm text-fg-secondary" data-testid="personas-none">No personas yet. Every test plays a plain first-time visitor until you add one.</p>}
       <p className="max-w-prose text-sm text-fg-secondary">
         {!canEdit
-          ? 'Each is a person your app should work for. Anyone on the team who is not a viewer can add them.'
+          ? 'Each is a person your app should work for.'
           : presets.length === 0
             ? 'Every preset is in your list already.'
             : first
@@ -198,7 +198,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
   if (!data) {
     const waiting = q.error ? <PageLoadError error={q.error} code={q.errorCode} resource="personas" endpoint={path} requestId={q.requestId} onRetry={q.reload} /> : <Loading text="Loading personas…" />
     return (
-      <Frame numbers={null}>
+      <Frame>
         <PaneBody bodyRef={bodyRef} wide={wide} instead={waiting} id="personas" listName="persona list" listRef={inHand.listRef} list={null} label="The selected persona" itemId={null} pane={null} />
       </Frame>
     )
@@ -208,10 +208,6 @@ function PersonaStudio({ projectId }: { projectId: string }) {
   const atLimit = n >= data.limit
   const canAdd = data.canEdit && !atLimit
   const usedPresets = new Set(personas.map((p) => p.preset).filter(Boolean))
-  const lastRunAt = personas
-    .flatMap((p) => (p.runs ?? []).map((r) => r.started_at))
-    .sort()
-    .at(-1)
 
   async function addPreset(id: PersonaPresetId) {
     setAdding(id)
@@ -247,26 +243,9 @@ function PersonaStudio({ projectId }: { projectId: string }) {
     q.reload()
   }
 
-  const budget = data.budget
-  const numbers =
-    // On a phone the open persona needs the room, and the month's budget stands under the list.
-    n === 0 || alone ? null : (
-      <StatLine
-        className="-mx-1.5"
-        label="Personas"
-        data-testid="personas-status"
-        items={[
-          { key: 'count', label: 'In use', value: `${n} of ${data.limit}` },
-          { key: 'last', label: 'Last test', value: lastRunAt ? formatRelative(lastRunAt) : 'None yet' },
-          ...(wide ? [{ key: 'budget', label: 'This month', value: !budget ? 'unknown' : budget.monthlyUsd == null ? 'no limit' : `${formatUsd(budget.spentUsd)} of ${formatUsd(budget.monthlyUsd)}`, detail: budgetLine(budget) }] : []),
-        ]}
-      />
-    )
-  // The line above has room for the sum only: what it holds or estimates is said here.
-  const budgetSays = wide === true && (!budget || budget.monthlyUsd == null || (budget.heldUsd ?? 0) > 0 || (budget.estimatedUsd ?? 0) > 0)
   const budgetText = (
     <p className="text-sm text-fg-secondary" data-testid="personas-budget">
-      {budgetLine(budget)}
+      {budgetLine(data.budget)}
     </p>
   )
   const says = (
@@ -285,7 +264,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
     </>
   )
   const saysNow = Boolean(q.error || notice || actionError)
-  const listSays = !data.canEdit || atLimit || budgetSays
+  const listSays = !data.canEdit || atLimit
   const headed = saysNow || listSays
 
   const editor = at?.kind === 'new' || at?.kind === 'edit' ? (
@@ -306,6 +285,8 @@ function PersonaStudio({ projectId }: { projectId: string }) {
   ) : null
 
   const persona = inHand.row
+  // One filled button: Add a persona, except where a form is open, the app has all it may keep, or a persona has the phone's page.
+  const addLeads = canAdd && at === null && !alone
   const choose = (first: boolean) => (
     <NewPersona
       first={first}
@@ -318,7 +299,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
       onCancel={first ? undefined : () => openPanel(null)}
     />
   )
-  const accounts = <TestAccountsCard projectId={projectId} setting={data.testAccounts} secret={secret} onSecret={setSecret} onSaved={q.reload} />
+  const accounts = <TestAccountsCard projectId={projectId} setting={data.testAccounts} secret={secret} leads={n > 0} onSecret={setSecret} onSaved={q.reload} />
   const pane =
     editor ??
     (at?.kind === 'choose' ? (
@@ -326,7 +307,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
     ) : at?.kind === 'accounts' ? (
       accounts
     ) : persona ? (
-      <PersonaDetail persona={persona} gone={inHand.gone} canEdit={data.canEdit} onEdit={() => openPanel({ kind: 'edit', id: persona.id })} onDelete={() => setDeleting(persona)} />
+      <PersonaDetail persona={persona} gone={inHand.gone} canEdit={data.canEdit} leads={!addLeads} onEdit={() => openPanel({ kind: 'edit', id: persona.id })} onDelete={() => setDeleting(persona)} />
     ) : null)
 
   const accountsWords = secret ? 'Copy the new signing secret' : testAccountsNow(data.testAccounts)
@@ -353,6 +334,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
   const instead =
     n === 0 && at === null ? (
       <div className="@container flex flex-col gap-4">
+        {!data.canEdit && <ReadOnlyNote />}
         {says}
         {choose(true)}
         <div className="border-t border-rule-subtle pt-4">{accounts}</div>
@@ -397,12 +379,11 @@ function PersonaStudio({ projectId }: { projectId: string }) {
 
   return (
     <Frame
-      numbers={numbers}
       dialogs={dialogs}
       action={
         data.canEdit && n > 0 ? (
-          <Btn kind="save" glyph="plus" size="sm" onClick={() => leaving(() => openPanel({ kind: 'choose' }))} disabled={atLimit || at?.kind === 'choose'}>
-            New persona
+          <Btn kind="save" glyph="plus" size="sm" variant={addLeads ? 'primary' : 'ghost'} onClick={() => leaving(() => openPanel({ kind: 'choose' }))} disabled={atLimit || at?.kind === 'choose'}>
+            Add a persona
           </Btn>
         ) : undefined
       }
@@ -419,9 +400,8 @@ function PersonaStudio({ projectId }: { projectId: string }) {
           headed ? (
             <div className="layout-nested flex shrink-0 flex-col gap-1 border-b border-rule-subtle bg-surface-raised px-4 py-3">
               {says}
-              {!data.canEdit && <p className="text-sm text-fg-secondary">You can see this app’s personas. Viewers cannot add, change or delete them.</p>}
+              {!data.canEdit && <ReadOnlyNote />}
               {atLimit && data.canEdit && <p className="text-sm text-fg-secondary">This app keeps at most {data.limit} personas. Delete one to add another.</p>}
-              {budgetSays && budgetText}
             </div>
           ) : null
         }
@@ -445,7 +425,14 @@ function PersonaStudio({ projectId }: { projectId: string }) {
                     fullTitle={p.name}
                     note={personaHolds(p)}
                     to={{ search: withParam(params, 'persona', p.id).toString() }}
-                    at={p.runs?.[0]?.started_at}
+                    end={
+                      p.runs?.length ? (
+                        <span className="flex items-center gap-3">
+                          <TestDots runs={p.runs} />
+                          <time dateTime={p.runs[0]!.started_at} className="w-16 text-right">{shortAge(p.runs[0]!.started_at)}</time>
+                        </span>
+                      ) : null
+                    }
                     onPick={() => pick(p.id)}
                   />
                 ) : (
@@ -453,12 +440,8 @@ function PersonaStudio({ projectId }: { projectId: string }) {
                 ),
               )}
             </ul>
-            {wide ? null : (
-              <>
-                {accountsLine}
-                <div className="px-4 py-3">{budgetText}</div>
-              </>
-            )}
+            {wide ? null : accountsLine}
+            <div className="px-4 py-3">{budgetText}</div>
           </>
         }
         foot={accountsLine}

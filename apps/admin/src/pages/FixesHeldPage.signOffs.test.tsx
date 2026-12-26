@@ -72,6 +72,8 @@ const data: HeldFixesData = {
   days: 30,
   rows: [
     row(1, 'High risk one', {
+      prUrl: 'https://github.com/o/r/pull/1401',
+      diffUrl: 'https://github.com/o/r/pull/1401/files',
       high: true,
       areas: ['server functions'],
       highFiles: ['supabase/functions/_shared/db.ts', 'supabase/functions/api/index.ts'],
@@ -82,7 +84,7 @@ const data: HeldFixesData = {
       readBasis: 'contract',
     }),
     row(2, 'High risk two', { high: true, areas: ['payments'] }),
-    row(3, 'Low risk one'),
+    row(3, 'Low risk one', { prUrl: 'https://github.com/o/r/pull/1403', diffUrl: 'https://github.com/o/r/pull/1403/files' }),
     row(4, 'Came back, low risk', { cameBack: true, bugBack: true, reviewSummary: 'No test covers the last row.', findings: [], readBucket: 'le10', readBasis: 'file_list' }),
     row(5, 'Low risk two'),
   ],
@@ -200,5 +202,27 @@ describe('Sign-offs detail pane', () => {
     expect(pane().querySelector('[data-testid="fixes-held-fine"]')!.textContent).toContain('I read it: fine')
     expect(pane().querySelector('[data-testid="fixes-held-needs-fix"]')!.textContent).toContain('Needs a fix')
     expect(pane().querySelector('[data-testid="sign-off-revert-open"]')!.textContent).toBe('Revert it')
+  })
+
+  // ADR 0163: the first action is to read. "Fine" and "Needs a fix" weigh the same, after what each does.
+  it('fills the button that opens the diff, never an answer, and says what each answer does', async () => {
+    await render('/sign-offs')
+    const filled = () => Array.from(pane().querySelectorAll('[data-button-strength="main"]')).map((b) => b.textContent)
+    await select('High risk one')
+    expect(filled()).toEqual(['Read the diff here'])
+    expect(pane().querySelector('[data-testid="sign-off-what-happens"]')!.textContent).toBe('Fine keeps it as it shipped. Needs a fix opens the bug again with your note.')
+    await act(async () => {
+      pane().querySelector<HTMLElement>('[data-testid="sign-off-open-diff"]')!.click()
+    })
+    expect(filled()).toEqual([])
+    // Low risk: its diff opens on GitHub, from the one filled button.
+    await select('Low risk one')
+    expect(filled()).toEqual(['Open the diff'])
+    expect(pane().querySelectorAll('a[href$="/files"]')).toHaveLength(1)
+  })
+
+  it('draws one mark for each high-risk fix, a ring until it is read', async () => {
+    await render('/sign-offs')
+    expect(container.querySelector('[data-testid="state-marks"] [role="img"]')!.getAttribute('aria-label')).toBe('High-risk fixes: 2 not read')
   })
 })

@@ -203,7 +203,7 @@ export function canDeleteProject(project: Project): boolean {
  * server. Members saw these controls and got 403s, "Project not found" or a
  * spinner that never ended (QA bug 128).
  */
-export function canManageProject(project: Project): boolean {
+export function canManageProject(project: Pick<Project, 'organization_role' | 'can_manage'>): boolean {
   if (typeof project.can_manage === 'boolean') return project.can_manage
   return project.organization_role === 'owner' || project.organization_role === 'admin'
 }

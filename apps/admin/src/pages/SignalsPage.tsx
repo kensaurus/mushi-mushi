@@ -8,6 +8,7 @@
  *          /reports?view=signals redirects here (ReportsPage).
  */
 
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PANE_PAD, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { NoAppState, useAppPresence } from '../components/NoAppState'
@@ -18,7 +19,6 @@ import { combinedFetchScope, useProjectScopeMode } from '../lib/projectScope'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { SegmentedControl } from '../components/ui'
 import { SignalsList } from '../components/reports/SignalsList'
-import { IconReports } from '../components/icons'
 import { EMPTY_REPORTS_STATS, type ReportsStats } from '../components/reports/ReportsStatsTypes'
 import { usePublishPageContext } from '../lib/pageContext'
 import { usePageCopy } from '../lib/copy'
@@ -36,7 +36,9 @@ export function SignalsPage() {
   const projectName = setup.activeProject?.project_name ?? null
   const stats = usePageData<ReportsStats>(allApps ? '/v1/admin/reports/stats?apps=all' : '/v1/admin/reports/stats', { deps: [fetchScope], scope: fetchScope })
   // No app, no number: a kept or wider count beside "No apps yet" would be another workspace's.
-  const openSignals = noApps ? undefined : (stats.data ?? EMPTY_REPORTS_STATS).openSignals
+  // The list groups guesses by cause; once it is read, the tab counts the same rows.
+  const [listed, setListed] = useState<number | null>(null)
+  const openSignals = noApps ? undefined : (listed ?? (stats.data ?? EMPTY_REPORTS_STATS).openSignals)
   // The browser tab names the page (re-check 2026-12-01, N6).
   usePublishPageContext({
     route: '/signals',
@@ -48,7 +50,6 @@ export function SignalsPage() {
       <div className={TOP_LINE_CLASS.panes}>
       <PageHeaderBar
         title={copy?.title ?? 'Signals'}
-        icon={<IconReports />}
         strip={
           <SegmentedControl
             appearance="tabs"
@@ -71,7 +72,7 @@ export function SignalsPage() {
         helpHowToUse="Work down the list; j and k move. The signal you pick opens beside it: promote or dismiss it there. The line at the foot of the list shows what is collected and what keeps coming back."
       />
       </div>
-      {noApps ? <div className={PANE_PAD}><NoAppState purpose="collect its signals" /></div> : <SignalsList scope={fetchScope} enabled onChanged={stats.reload} />}
+      {noApps ? <div className={PANE_PAD}><NoAppState purpose="collect its signals" /></div> : <SignalsList scope={fetchScope} enabled onChanged={stats.reload} onListed={setListed} />}
     </div>
   )
 }

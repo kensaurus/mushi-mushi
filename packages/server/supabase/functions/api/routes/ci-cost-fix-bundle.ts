@@ -45,6 +45,7 @@ import { COST_FIXES_PER_HOUR, costFixRequestSchema, invokeCostFixWorker, REFIRE_
 import { knownWorkflowsAbility } from '../../_shared/setup-gaps.ts'
 import { callerCanAccessProject, callerProjectIds, jsonError } from '../shared.ts'
 import type { Variables } from '../types.ts'
+import { runForRequestMethod } from '../../_shared/request-write-scope.ts'
 
 const blog = log.child('ci-cost-fix-bundle-routes')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -340,6 +341,10 @@ async function getBundle(c: Context, deps: CiCostFixBundleRouteDeps): Promise<Re
   if (rows.length === 0) return jsonError(c, 'NOT_FOUND', 'Bundle not found', 404)
   const access = await deps.callerCanAccessProject(c, db, c.get('userId') as string, rows[0].project_id)
   if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Bundle not found', 404)
+
+  // Same as one fix (ci-cost-fix.ts): a reader gets what is stored and starts nothing.
+  const mayChange = await runForRequestMethod('POST', () => deps.callerCanAccessProject(c, db, c.get('userId') as string, rows[0].project_id))
+  if (!mayChange.allowed) return c.json({ ok: true, data: { bundle: toCostFixBundleView(id, rows) } })
 
   const now = deps.now().getTime()
   // Queued too long (the call was lost), or `running` past the stale window

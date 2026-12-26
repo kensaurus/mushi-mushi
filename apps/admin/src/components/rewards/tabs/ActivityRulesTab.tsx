@@ -25,7 +25,8 @@ const BUILTIN_POINTS: ReadonlyArray<{ action: string; points: number }> = [
   { action: 'session_minute', points: 1 },
 ]
 
-export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
+/** `needsPlan`: the team's plan has no rewards. With the plan, only a role is missing, and the page says so. */
+export function ActivityRulesTab({ canEdit, needsPlan = !canEdit }: { canEdit: boolean; needsPlan?: boolean }) {
   const toast = useToast()
   const { data: rules, loading, error, reload } = usePageData<RewardRule[]>(
     `/v1/admin/rewards/rules`,
@@ -69,8 +70,8 @@ export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
 
   return (
     <div className="space-y-4">
-      {!canEdit && (
-        <div className="rounded-xl p-3 text-xs bg-warn-muted/50 text-warn-foreground border border-warn/25">
+      {needsPlan && (
+        <div className="text-sm text-warn-foreground">
           Upgrade to Builder or higher to configure activity rules.
         </div>
       )}
@@ -113,7 +114,7 @@ export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
                 ))}
               </tbody>
             </table>
-            <p className="text-xs text-fg-muted">Copy them into rules you can edit; any recommended tier you don&apos;t have yet is added too.</p>
+            {canEdit && <p className="text-xs text-fg-secondary">Copy them into rules you can edit; any recommended tier you don&apos;t have yet is added too.</p>}
             {canEdit && (
               <Btn kind="save" variant="primary" size="sm" loading={saving} onClick={applyPresets}>
                 Use recommended defaults
@@ -136,20 +137,30 @@ export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
                 {allRules.map((rule) => {
                   const e = edited[rule.id] ?? {}
                   const cur = { ...rule, ...e }
+                  // Who cannot change a rule reads its values.
+                  const cap = (value: number | null) => value ?? 'No cap'
                   return (
                     <tr key={rule.id}>
                       <td className="text-fg-secondary">
                         {rule.action}
                         {/* No app of its own: a change here is a change for every app of the team. */}
-                        {rule.project_id === null && <span className="text-fg-muted"> · all apps</span>}
+                        {rule.project_id === null && <span className="text-fg-secondary"> · all apps</span>}
                       </td>
+                      {!canEdit ? (
+                        <>
+                          <td className="tabular-nums">{cur.base_points}</td>
+                          <td className="tabular-nums">{cap(cur.max_per_day)}</td>
+                          <td className="tabular-nums">{cap(cur.max_per_user_lifetime)}</td>
+                          <td>{cur.enabled ? 'On' : 'Off'}</td>
+                        </>
+                      ) : (
+                      <>
                       <td>
                         <Input
                           type="number"
                           value={String(cur.base_points)}
                           onChange={(ev) => patch(rule.id, 'base_points', parseInt(ev.target.value, 10))}
-                          disabled={!canEdit}
-                          className="w-20"
+                          className="w-20 min-w-20"
                         />
                       </td>
                       <td>
@@ -158,8 +169,7 @@ export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
                           placeholder="∞"
                           value={cur.max_per_day != null ? String(cur.max_per_day) : ''}
                           onChange={(ev) => patch(rule.id, 'max_per_day', ev.target.value ? parseInt(ev.target.value, 10) : null)}
-                          disabled={!canEdit}
-                          className="w-20"
+                          className="w-20 min-w-20"
                         />
                       </td>
                       <td>
@@ -168,8 +178,7 @@ export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
                           placeholder="∞"
                           value={cur.max_per_user_lifetime != null ? String(cur.max_per_user_lifetime) : ''}
                           onChange={(ev) => patch(rule.id, 'max_per_user_lifetime', ev.target.value ? parseInt(ev.target.value, 10) : null)}
-                          disabled={!canEdit}
-                          className="w-20"
+                          className="w-20 min-w-20"
                         />
                       </td>
                       <td>
@@ -177,10 +186,11 @@ export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
                           type="checkbox"
                           checked={Boolean(cur.enabled)}
                           onChange={(e) => patch(rule.id, 'enabled', e.target.checked)}
-                          disabled={!canEdit}
                           className="h-3.5 w-3.5 rounded border-edge text-brand focus:ring-brand/50"
                         />
                       </td>
+                      </>
+                      )}
                     </tr>
                   )
                 })}

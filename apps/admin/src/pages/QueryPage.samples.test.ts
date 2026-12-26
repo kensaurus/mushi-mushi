@@ -1,8 +1,7 @@
 /**
- * SQL query listed the same sample questions twice on an empty page: chips
- * under the box and the prompt library below (console sweep, 2026-10-28).
- * The chips now wait until results replace the library. The page is too
- * heavy to render here, so this is pinned in source.
+ * SQL query listed the same sample questions twice on an empty page: chips under the box and the
+ * prompt library below (console sweep, 2026-10-28). Since 2026-12-25 there are no chips at all: the
+ * one list stays under the answers. The page is too heavy to render here, so this is pinned in source.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -12,10 +11,10 @@ import { join } from 'node:path'
 const src = readFileSync(join(__dirname, 'QueryPage.tsx'), 'utf8')
 
 describe('SQL query sample questions', () => {
-  it('shows the chips only when the prompt library is gone', () => {
-    expect(src).toContain("{queryMode === 'nl' && runs.length > 0 && (")
-    // The library is the empty-state branch of the same runs check.
-    expect(src).toMatch(/runs\.length > 0 \? \([\s\S]*?\) : \(\s*queryMode === 'nl' \? \(\s*<QueryPromptLibrary/)
+  it('lists them once, under the answers', () => {
+    expect(src.match(/<QueryPromptLibrary/g)).toHaveLength(1)
+    expect(src).not.toContain('PROMPT_CATEGORIES')
+    expect(src.indexOf('runs.map(')).toBeLessThan(src.indexOf('<QueryPromptLibrary'))
   })
 })
 

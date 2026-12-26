@@ -7,9 +7,9 @@
 import { docsUrl } from '../../lib/docsUrl'
 import type { RecipeIssue, RecipeManifestStatus } from '../../lib/recipeTypes'
 import { StatusPill, type RunStatus } from '../signal/StatusMark'
+import { PanePart } from '../split/PanePart'
 import { Btn, RelativeTime } from '../ui'
 import { RecipeIssueList } from './RecipeIssueList'
-import { PanePart } from './RiskCheckPane'
 
 /** "No mushi.recipe.json at the repo root" restates that there is no file: said once. */
 function fileProblems(manifest: RecipeManifestStatus): RecipeIssue[] {

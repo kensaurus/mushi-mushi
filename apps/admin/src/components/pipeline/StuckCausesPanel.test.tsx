@@ -135,7 +135,7 @@ describe('StuckCausesPanel', () => {
 
   it('lists each cause with its count, age, apps and a link to see them', async () => {
     await render([expireCause, workerCause])
-    expect(q('whats-stuck-lead')!.textContent).toBe('5 stuck · 2 reasons')
+    expect(q('whats-stuck-lead')!.textContent).toBe('2 reasons')
     const row = q('whats-stuck-parked_after_tries')!
     // One line a reason (2026-12-10): the count in its own column, the reason, the longest wait.
     expect(row.textContent).toContain('Mushi tried 3 fixes on each, closed them and stopped')

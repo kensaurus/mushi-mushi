@@ -149,10 +149,10 @@ export function isWorkersTabLink(action: WorkerFlagAction): boolean {
   return action.kind === 'open_page' && /^\/pipeline(\?|#|$)/.test(action.to) && /[?&]tab=workers(&|#|$)/.test(action.to)
 }
 
-function FlagItem({ flag, onChanged }: { flag: WorkerFlag; onChanged: () => void }) {
+function FlagItem({ flag, onChanged, mayRun }: { flag: WorkerFlag; onChanged: () => void; mayRun: NonNullable<Props['mayRun']> }) {
   const commands = flag.actions.filter((a): a is Extract<WorkerFlagAction, { kind: 'copy_command' }> => a.kind === 'copy_command')
   // These cards show on the Workers tab: a button back to it is dropped.
-  const buttons = flag.actions.filter((a) => a.kind !== 'copy_command' && !isWorkersTabLink(a))
+  const buttons = flag.actions.filter((a) => a.kind !== 'copy_command' && !isWorkersTabLink(a) && mayRun(flag, a))
   const head = flagHeading(flag)
   return (
     <li data-testid={`worker-flag-${flag.kind}`} data-flag-id={flag.id} data-tone={flagTone(flag)}>
@@ -201,6 +201,8 @@ function FlagItem({ flag, onChanged }: { flag: WorkerFlag; onChanged: () => void
 interface Props {
   flags: WorkerFlag[]
   onChanged: () => void
+  /** False for an action the server would refuse this person: it is not offered. */
+  mayRun?: (flag: WorkerFlag, action: WorkerFlagAction) => boolean
 }
 
 /** "2 things stop the workers on your computer from fixing bugs (1 to fix now)." The Workers status says it once, above the cards. */
@@ -210,14 +212,14 @@ export function flagsSentence(flags: ReadonlyArray<Pick<WorkerFlag, 'kind' | 'se
 }
 
 /** Every flag, worst first, each with its actions. Empty → nothing. */
-export function WorkerFlags({ flags, onChanged }: Props) {
+export function WorkerFlags({ flags, onChanged, mayRun = () => true }: Props) {
   if (flags.length === 0) return null
   return (
     <section aria-label="Worker problems" className="space-y-2" data-testid="worker-flags">
       {flags.some((f) => f.kind === 'lanes_waiting' || f.kind === 'run_stuck') && <p className="text-xs text-fg-muted">{AGENT_SPACE}</p>}
       <ul className="space-y-2">
         {flags.map((f) => (
-          <FlagItem key={f.id} flag={f} onChanged={onChanged} />
+          <FlagItem key={f.id} flag={f} onChanged={onChanged} mayRun={mayRun} />
         ))}
       </ul>
     </section>

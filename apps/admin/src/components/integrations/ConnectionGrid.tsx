@@ -19,6 +19,7 @@
 import type { ReactNode } from 'react'
 import { BrandIcon } from '../ui/BrandIcon'
 import { Btn, PageStatus, RelativeTime } from '../ui'
+import { AnswerMarks } from './AnswerMarks'
 import type { ConnectionState } from '../ui/ConnectionStatus'
 import { usePageData } from '../../lib/usePageData'
 import type { InboundDeliveryLike } from '../../lib/integrationConnection'
@@ -50,13 +51,13 @@ const CONNECTION_STATUS: Record<ConnectionState, RunStatus> = {
 }
 
 /** A tile's status mark (also the page drawer's header). Never checked, or too long ago, is hollow ○, never ✓ or ✕. */
-function tileRunStatus(tile: Pick<GridTile, 'view' | 'neverChecked'>): RunStatus {
-  return tile.neverChecked || tile.view.stale ? 'idle' : CONNECTION_STATUS[tile.view.state]
+function tileRunStatus(tile: Pick<GridTile, 'view' | 'neverChecked' | 'unread'>): RunStatus {
+  return tile.unread || tile.neverChecked || tile.view.stale ? 'idle' : CONNECTION_STATUS[tile.view.state]
 }
 
 /** A tile's state in words, for its row and the drawer's header. */
 function tileWord(tile: Pick<GridTile, 'view'>): string {
-  return tile.view.label ?? (tile.view.stale ? 'Not checked' : CONNECTION_WORD[tile.view.state])
+  return tile.view.label ?? (tile.view.stale ? 'Old check' : CONNECTION_WORD[tile.view.state])
 }
 
 /** A connection state in words. */
@@ -72,14 +73,14 @@ const CONNECTION_WORD: Record<ConnectionState, string> = {
 
 /** A row's one next step, at its right edge. */
 const STEP =
-  'tap mr-4 inline-flex h-7 max-sm:h-10 shrink-0 items-center justify-center rounded-sm border border-edge bg-surface-raised px-2.5 text-xs font-medium text-fg ' +
+  'tap phone:mr-4 inline-flex h-7 max-sm:h-10 shrink-0 items-center justify-center rounded-sm border border-edge bg-surface-raised px-2.5 text-xs font-medium text-fg ' +
   'hover:border-accent hover:text-accent disabled:opacity-60 ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand'
 
 /** Every row: its words open the settings, its step stands beside them. */
 const ROW = 'flex min-w-0 items-center'
 const ROW_WORDS =
-  'min-h-10 max-sm:min-h-12 min-w-0 flex-1 px-4 py-1.5 text-left text-fg hover:bg-surface-hover ' +
+  'min-h-10 max-sm:min-h-12 min-w-0 flex-1 phone:px-4 py-1.5 text-left text-fg hover:bg-surface-hover ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand'
 
 /** One group of tiles. */
@@ -115,6 +116,7 @@ export function ConnectionGrid({
   onCheck,
   checkingId = null,
   alertEventsOn = null,
+  githubKnown = true,
 }: {
   tiles: readonly GridTile[]
   groups: readonly ConnectionGroup[]
@@ -130,6 +132,8 @@ export function ConnectionGrid({
   checkingId?: GridToolId | null
   /** Alert events switched on (null while the prefs load). With no channel connected they go nowhere. */
   alertEventsOn?: number | null
+  /** False while the app's GitHub status is still being read: no "Connect GitHub" before the answer. */
+  githubKnown?: boolean
 }) {
   const broken = brokenConnections(tiles)
   const { sentence, tone } = connectionGridSentence(tiles)
@@ -139,12 +143,14 @@ export function ConnectionGrid({
   const only = broken.length === 1 ? first : null
   const checkOnly = Boolean(only && canCheckNow(only, onCheck))
   const tally = connectionTally(tiles)
+  // GitHub is the one tool the product needs, so without it that is the next step, before a channel.
+  const noGithub = githubKnown && broken.length === 0 && tiles.some((t) => t.id === 'github' && t.view.state === 'not_connected')
   const gap = alertChannelGap(tiles, alertEventsOn)
   // The switches below draw OFF while no channel exists (2026-11-19), so "8 alert
   // events go nowhere" above eight OFF switches read as a contradiction
   // (2026-11-24). Say what is missing; the saved count stays as the metric.
   const gapText = "No alert channel: alerts can't be sent yet"
-  const showTally = broken.length === 0 && !gap && tally.working + tally.unchecked + tally.paused > 0
+  const showTally = broken.length === 0 && !gap && !noGithub && tally.working + tally.unchecked + tally.paused > 0
   // Nothing broken: the counts as marks, not a sentence. The status row's own
   // dot is the first mark (green when something works), so the tally never
   // draws a second dot beside it ("● ● 1 working", round-2 review).
@@ -153,7 +159,9 @@ export function ConnectionGrid({
       `${only.label} was checked too long ago. ${only.view.detail ?? ''}`
     ) : only?.view.detail ? (
       `${only.label} is not working: ${only.view.detail}`
-    ) : broken.length === 0 && gap ? (
+    ) : noGithub && tally.working + tally.unchecked + tally.paused > 0 ? (
+      'GitHub is not connected, so fixes cannot arrive as pull requests.'
+    ) : broken.length === 0 && gap && !noGithub ? (
       <span data-testid="integrations-channel-gap">{gapText}</span>
     ) : showTally ? (
       <span className="inline-flex flex-wrap items-center gap-x-1.5" data-testid="integrations-tally">
@@ -171,7 +179,7 @@ export function ConnectionGrid({
     ) : (
       sentence
     )
-  const leadTone = broken.length === 0 && gap ? 'warn' : showTally ? (tally.working > 0 ? 'ok' : 'neutral') : tone
+  const leadTone = noGithub ? 'warn' : broken.length === 0 && gap ? 'warn' : showTally ? (tally.working > 0 ? 'ok' : 'neutral') : tone
   const gapAlert: SignalAlert = {
     id: 'alert-channel-gap',
     severity: 'serious',
@@ -203,9 +211,18 @@ export function ConnectionGrid({
             >
               {checkOnly ? 'Check' : 'Fix'} {only.label}
             </Btn>
-          ) : canManage && broken.length === 0 && gap ? (
-            <Btn external kind="send" glyph="link" size="sm" variant="primary" onClick={() => onConnect('slack')} data-testid="integrations-channel-gap-connect">
-              Connect Slack
+          ) : canManage && (noGithub || (broken.length === 0 && gap)) ? (
+            // GitHub opens its settings; Slack is asked for its consent there.
+            <Btn
+              external={!noGithub}
+              kind={noGithub ? 'open' : 'send'}
+              glyph={noGithub ? undefined : 'link'}
+              size="sm"
+              variant="primary"
+              onClick={() => onConnect(noGithub ? 'github' : 'slack')}
+              data-testid={noGithub ? 'integrations-connect-github' : 'integrations-channel-gap-connect'}
+            >
+              {noGithub ? 'Connect GitHub' : 'Connect Slack'}
             </Btn>
           ) : null
         }
@@ -366,6 +383,8 @@ function ConnectionTile({
         </span>
         {reason ? <span className="block pl-6 text-xs leading-snug text-fg-secondary">{reason}</span> : null}
         {canCheck ? whenText : null}
+        {/* How it answered the last checks. One check is only its state again. */}
+        {tile.answers.length > 1 ? <span className="mt-0.5 block pl-6"><AnswerMarks rows={tile.answers} time /></span> : null}
         {/* After the words on screen: the full state when the pill shows the short one, and where it goes. */}
         <span className="sr-only"> {word !== fullWord ? `${fullWord}. ` : ''}Open its settings.</span>
       </button>

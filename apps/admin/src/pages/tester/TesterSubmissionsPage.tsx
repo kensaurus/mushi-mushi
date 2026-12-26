@@ -3,7 +3,8 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { TesterPageIntro } from '../../components/tester/tester-ui'
+import { StackedShareBar } from '../../components/charts/StackedShareBar'
+import { TesterPageName } from '../../components/tester/tester-ui'
 import { usePhone } from '../../lib/phone'
 import { usePageData } from '../../lib/usePageData'
 import { TESTER_API_OPTS, normalizeListItems } from '../../lib/tester-page-data'
@@ -43,6 +44,18 @@ const STATUS_LABELS: Record<TesterSubmission['status'], { label: string; tone: B
   spam: { label: 'Spam', tone: 'danger' },
 }
 
+/** The server's page (tester-marketplace.ts). */
+const PAGE_SIZE = 20
+
+const STATE_ORDER = ['accepted', 'pending', 'informative', 'duplicate', 'spam'] as const
+const STATE_FILL: Record<TesterSubmission['status'], { barClass: string; textClass: string; glyph: string }> = {
+  accepted: { barClass: 'bg-ok', textClass: 'text-ok', glyph: '●' },
+  pending: { barClass: 'bg-warn', textClass: 'text-warn', glyph: '◆' },
+  informative: { barClass: 'bg-info', textClass: 'text-info', glyph: '■' },
+  duplicate: { barClass: 'bg-part-grey-2', textClass: 'text-part-grey-2', glyph: '○' },
+  spam: { barClass: 'bg-danger', textClass: 'text-danger', glyph: '▲' },
+}
+
 export function TesterSubmissionsPage() {
   const phone = usePhone()
   const toast = useToast()
@@ -50,8 +63,9 @@ export function TesterSubmissionsPage() {
   const prefillAppId = searchParams.get('appId') ?? ''
   const openNew = searchParams.get('new') === '1'
 
+  const [page, setPage] = useState(1)
   const { data: subsRaw, loading, error: subsError, reload } = usePageData<{ items: TesterSubmission[]; total: number }>(
-    '/v1/tester/submissions',
+    page > 1 ? `/v1/tester/submissions?page=${page}` : '/v1/tester/submissions',
     TESTER_API_OPTS,
   )
   const { data: appsRaw, loading: appsLoading, error: appsError, reload: reloadApps } = usePageData<JoinedAppOption[] | { data: JoinedAppOption[] }>(
@@ -115,7 +129,12 @@ export function TesterSubmissionsPage() {
     }
   }
 
-  const pendingCount = submissions.filter((s) => s.status === 'pending').length
+  const total = (subsRaw as { total?: number } | null)?.total ?? submissions.length
+  // Drawn only from the whole list: one page of it would be a wrong share.
+  const states =
+    total <= submissions.length && total > 2
+      ? STATE_ORDER.map((key) => ({ key, label: STATUS_LABELS[key].label, value: submissions.filter((s) => s.status === key).length, ...STATE_FILL[key] })).filter((s) => s.value > 0)
+      : []
   // What did not load is not known: neither "No reports yet" nor "Join an app first" is said then.
   const reportsKnown = !loading && !subsError
   const appsKnown = !appsLoading && !appsError
@@ -124,22 +143,7 @@ export function TesterSubmissionsPage() {
 
   return (
     <div className={PAGE_CONTENT_STACK}>
-      <TesterPageIntro
-        title="My reports"
-        description="What you reported, and what the developers said."
-        meta={pendingCount > 0 ? <Badge tone="warn">{pendingCount} pending review</Badge> : undefined}
-        actions={
-          formOpen ? undefined : canReport ? (
-            <Btn kind="open" glyph="plus" variant="primary" onClick={() => setShowForm(true)}>
-              Report a bug
-            </Btn>
-          ) : appsKnown && submissions.length > 0 ? (
-            <Btn kind="open" variant="primary" to="/tester/apps">
-              Join an app first
-            </Btn>
-          ) : undefined
-        }
-      />
+      <TesterPageName>My reports</TesterPageName>
 
       {subsError || appsError ? (
         <PageLoadError
@@ -214,7 +218,13 @@ export function TesterSubmissionsPage() {
               : 'Join an app, use it as you normally would, and report the first thing that breaks.'
           }
           action={
-            canReport ? undefined : (
+            canReport ? (
+              formOpen ? undefined : (
+                <Btn kind="open" glyph="plus" variant="primary" onClick={() => setShowForm(true)}>
+                  Report a bug
+                </Btn>
+              )
+            ) : (
               <Btn kind="open" variant="primary" to="/tester/apps">
                 Browse apps
               </Btn>
@@ -224,44 +234,64 @@ export function TesterSubmissionsPage() {
       ) : null}
 
       {submissions.length > 0 ? (
-        <Section title="Sent so far">
-          <ListRows aria-label="My reports">
-            {submissions.map((sub) => {
-              const status = STATUS_LABELS[sub.status] ?? STATUS_LABELS.pending
-              const points =
-                sub.pointsAwarded != null && sub.pointsAwarded > 0 ? (
-                  <span className="text-xs font-medium tabular-nums text-fg">+{sub.pointsAwarded.toLocaleString()} pts</span>
-                ) : undefined
-              return (
-                <ListRow
-                  key={sub.id}
-                  mark={
-                    <>
-                      <Badge tone={status.tone}>{status.label}</Badge>
-                      {phone ? points : null}
-                    </>
-                  }
-                  title={<span title={sub.title}>{sub.title}</span>}
-                  sub={`${sub.appName} · sent ${consoleDate(sub.submittedAt)}`}
-                  // On a phone beside the state: as a line of its own it left an empty strip in the row.
-                  meta={phone ? undefined : points}
-                  toggleLabel={`More on ${sub.title}`}
-                  detail={
-                    <div className="space-y-2">
-                      {sub.reviewerNote ? (
-                        <p className="text-fg">
-                          <span className="font-medium">Reviewer note:</span> {sub.reviewerNote}
-                        </p>
-                      ) : null}
-                      <p className="whitespace-pre-wrap wrap-break-word text-fg-secondary">{sub.description}</p>
-                      {sub.reviewedAt ? <p className="text-fg-secondary">Reviewed {consoleDate(sub.reviewedAt)}</p> : null}
-                    </div>
-                  }
-                />
+        <div data-first-section={formOpen || subsError || appsError ? undefined : ''}>
+          <Section
+            title="Sent so far"
+            action={
+              // Without a joined app the first step is joining one; while that is not known, neither is said.
+              formOpen || !(canReport || appsKnown) ? undefined : (
+                <Btn kind="open" glyph={canReport ? 'plus' : undefined} variant="primary" {...(canReport ? { onClick: () => setShowForm(true) } : { to: '/tester/apps' })}>
+                  {canReport ? 'Report a bug' : 'Join an app first'}
+                </Btn>
               )
-            })}
-          </ListRows>
-        </Section>
+            }
+          >
+            {states.length > 0 ? <StackedShareBar segments={states} ariaLabel="What became of your reports" className="mb-3" /> : null}
+            <ListRows aria-label="My reports">
+              {submissions.map((sub) => {
+                const status = STATUS_LABELS[sub.status] ?? STATUS_LABELS.pending
+                const points =
+                  sub.pointsAwarded != null && sub.pointsAwarded > 0 ? (
+                    <span className="text-xs font-medium tabular-nums text-fg">+{sub.pointsAwarded.toLocaleString()} pts</span>
+                  ) : undefined
+                return (
+                  <ListRow
+                    key={sub.id}
+                    mark={
+                      <>
+                        <Badge tone={status.tone}>{status.label}</Badge>
+                        {phone ? points : null}
+                      </>
+                    }
+                    title={<span title={sub.title}>{sub.title}</span>}
+                    sub={`${sub.appName} · sent ${consoleDate(sub.submittedAt)}`}
+                    // On a phone beside the state: as a line of its own it left an empty strip in the row.
+                    meta={phone ? undefined : points}
+                    toggleLabel={`More on ${sub.title}`}
+                    detail={
+                      <div className="space-y-2">
+                        {sub.reviewerNote ? (
+                          <p className="text-fg">
+                            <span className="font-medium">Reviewer note:</span> {sub.reviewerNote}
+                          </p>
+                        ) : null}
+                        <p className="whitespace-pre-wrap wrap-break-word text-fg-secondary">{sub.description}</p>
+                        {sub.reviewedAt ? <p className="text-fg-secondary">Reviewed {consoleDate(sub.reviewedAt)}</p> : null}
+                      </div>
+                    }
+                  />
+                )
+              })}
+            </ListRows>
+            {total > PAGE_SIZE ? (
+              <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-fg-secondary">
+                <Btn kind="open" glyph="none" variant="ghost" size="sm" disabled={page === 1} onClick={() => setPage((n) => n - 1)}>Newer</Btn>
+                <Btn kind="open" glyph="none" variant="ghost" size="sm" disabled={page * PAGE_SIZE >= total} onClick={() => setPage((n) => n + 1)}>Older</Btn>
+                <span className="tabular-nums">{(page - 1) * PAGE_SIZE + 1} to {(page - 1) * PAGE_SIZE + submissions.length} of {total.toLocaleString()}</span>
+              </div>
+            ) : null}
+          </Section>
+        </div>
       ) : null}
     </div>
   )

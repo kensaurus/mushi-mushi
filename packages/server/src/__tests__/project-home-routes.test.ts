@@ -74,6 +74,7 @@ vi.mock('../../supabase/functions/api/shared.ts', () => ({
   dbError: (c: { json: (b: unknown, s: number) => unknown }, err: { message?: string } | null) => c.json({ ok: false, error: { code: 'DB_ERROR', message: err?.message ?? 'db' } }, 500),
   OPEN_REPORT_STATUSES: ['new', 'queued', 'pending', 'submitted', 'classified', 'triaged', 'grouped', 'reopened'],
   parseUuidParam: (c: { req: { param: (k: string) => string } }) => ({ ok: true, value: c.req.param('id') }),
+  memberTeams: async (db: FakeDb, userId: string) => new Set((db.tables.organization_members ?? []).filter((m) => m.user_id === userId).map((m) => m.organization_id)),
   userCanAccessProject: async (_db: unknown, _user: string, projectId: string) => ({
     allowed: state.accessible.includes(projectId),
     role: state.accessible.includes(projectId) ? (state.roles[projectId] ?? 'member') : null,
@@ -219,6 +220,20 @@ function setup(opts: {
 describe('GET /v1/admin/projects/:id/home', () => {
   beforeEach(() => vi.clearAllMocks())
 
+  it('a stale screenshot is taken again for who may change the app, not for a viewer or a guest', async () => {
+    const T = '9000000a-0000-4000-8000-000000000000'
+    for (const [who, taken] of [['u1', 1], ['member', 1], ['viewer', 0], ['guest', 0]] as const) {
+      const { app, db } = setup()
+      state.firecrawl = { key: 'fc-own', source: 'byok' }
+      Object.assign(db.tables.projects![0]!, { organization_id: T })
+      db.tables.organization_members = [{ organization_id: T, user_id: 'member', role: 'member' }, { organization_id: T, user_id: 'viewer', role: 'viewer' }]
+      state.userId = who
+      expect((await app.call('GET', '/v1/admin/projects/:id/home')).status, who).toBe(200)
+      await Promise.all(state.background)
+      expect(state.captures, who).toHaveLength(taken)
+    }
+  })
+
   it('hides another team\'s app', async () => {
     const { app } = setup()
     state.accessible = []
@@ -260,6 +275,22 @@ describe('GET /v1/admin/projects/:id/home', () => {
     // Any age, as the bar counts them; a machine guess (lane 'signal') is in neither.
     expect(await read({ status: 'classified', created_at: ago(24 * 60) })).toEqual(open)
     expect(await read({ status: 'classified', lane: 'signal' })).toEqual({ open: 0, pages: {} })
+  })
+
+  // Home said "13 being fixed", its fixes, beside the Bugs page's "Fixing 5" (2026-12-25).
+  it('counts the bugs being fixed as the Bugs page\'s Fixing tab does, and says null when it cannot', async () => {
+    const read = async (over: Record<string, unknown>, opts: Parameters<typeof setup>[0] = {}) => {
+      const { app, db } = setup(opts)
+      db.tables.reports = [1, 2, 3].map((i) => ({ id: `x${i}`, project_id: P, status: 'fixing', severity: 'medium', created_at: ago(30), lane: 'bug', custom_metadata: null, ...over }))
+      return (await app.call('GET', '/v1/admin/projects/:id/home')).body.data!.release.data
+    }
+    // Being fixed is not open: each bug is in one of the two.
+    expect(await read({})).toMatchObject({ fixing: 3, waiting: { total: 0 } })
+    expect(await read({ lane: 'signal' })).toMatchObject({ fixing: 0 })
+    expect(await read({ status: 'fixed' })).toMatchObject({ fixing: 0 })
+    // Too many to read as rows: a count of its own.
+    expect(await read({}, { seriesRowCap: 1 })).toMatchObject({ fixing: 3, waiting: { total: 0 } })
+    expect(await read({}, { failRead: (t) => (t === 'reports' ? 'boom' : null) })).toMatchObject({ fixing: null, waiting: null })
   })
 
   it('returns every section with exact counts and plain links', async () => {

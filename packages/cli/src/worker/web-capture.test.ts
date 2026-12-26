@@ -10,6 +10,7 @@
  *              browser that would not start is this computer's.
  */
 
+import { uxFolder } from '../commands/ux.js'
 import { describe, expect, it, vi } from 'vitest'
 import type { Proc } from '../commands/work.js'
 import { parseCaptureTarget, type WebCaptureTarget } from './capture-protocol.js'
@@ -49,7 +50,7 @@ describe('the web capture claim', () => {
 
 describe('running it', () => {
   it('sends the account on stdin only, gives the capture step no Mushi key, and uploads with the worker key', async () => {
-    const run = vi.fn(async (_cmd: string, argv: readonly string[], _o: { env?: NodeJS.ProcessEnv; input?: string }) =>
+    const run = vi.fn(async (_cmd: string, argv: readonly string[], _o: { cwd?: string; env?: NodeJS.ProcessEnv; input?: string }) =>
       argv.includes('capture') ? proc({ stdout: 'Captured 2 of 2 page(s) to /tmp/x\n' }) : proc({ stdout: 'Run 20261204-080000-ab12: 2 screenshot(s) of 2 screen(s); 2 scored, typical score 6/10, 1 root cause(s).\n' }),
     )
     const lines: string[] = []
@@ -64,6 +65,7 @@ describe('running it', () => {
     expect(upCall![1]).toEqual(['/opt/ux/cli.js', 'upload', expect.stringContaining('pages-out'), '--platform', 'web', '--source', 'playwright', '--device', 'Desktop browser 1440x900', '--file'])
     expect(upCall![2].env).toMatchObject({ MUSHI_API_KEY: 'mushi_worker', MUSHI_PROJECT_ID: 'p1', MUSHI_API_ENDPOINT: 'https://api.example' })
     expect(upCall![2].input).toBeUndefined()
+    expect([capCall![2].cwd, upCall![2].cwd]).toEqual([uxFolder(), uxFolder()])
     expect(lines.join('\n')).not.toMatch(new RegExp(`${PASSWORD}|visitor-1@`))
   })
 

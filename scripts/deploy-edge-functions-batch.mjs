@@ -5,7 +5,7 @@
 //
 // Usage:
 //   node scripts/deploy-edge-functions-batch.mjs [--rollback] slug1 slug2 slug3 …
-// Deploys in the workflow's order: api-repo first and api last, the other way round with --rollback.
+// Deploys in the workflow's order: api-repo and api-work first and api last, the other way round with --rollback.
 
 import { spawn } from 'node:child_process'
 import { deployOrder, rollbackOrder } from './edge-fns-affected.mjs'

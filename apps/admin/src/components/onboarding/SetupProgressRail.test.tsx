@@ -126,7 +126,7 @@ function openSteps(): string[] {
     .map((li) => li.dataset.step ?? '')
 }
 
-const row = (step: string) => host.querySelector<HTMLButtonElement>(`#setup-step-${step} > button`)!
+const row = (step: string) => host.querySelector<HTMLButtonElement>(`[data-step="${step}"] > button`)!
 const bodyOf = (step: string) => host.querySelector(`#setup-step-${step}-body`)
 
 function button(text: string): HTMLButtonElement | undefined {

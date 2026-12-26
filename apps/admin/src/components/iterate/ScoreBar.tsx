@@ -1,29 +1,23 @@
 /**
  * FILE: apps/admin/src/components/iterate/ScoreBar.tsx
- * PURPOSE: Compact score visualization with semantic tone colors.
+ * PURPOSE: A score from 0 to 100% as a bar with its number, and the run's target as a tick on it. Green once
+ *          the target is reached, neutral before: a run has no other line between good and bad. No score is
+ *          said, never drawn as a zero.
  */
 
-import { scoreBarClass } from './types'
+import { TargetMeter } from '../ui/kpi-tile'
 
-interface Props {
-  score: number | null
-  className?: string
-}
+const pct = (v: number) => Math.round(v * 100)
 
-export function ScoreBar({ score, className = '' }: Props) {
-  if (score == null) {
-    return <span className={`text-xs text-fg-secondary ${className}`}>—</span>
-  }
-  const pct = Math.round(score * 100)
+export function ScoreBar({ score, target, className = '' }: { score: number | null; /** 0 to 1. */ target?: number; className?: string }) {
+  if (score == null) return <span className={`text-sm text-fg-secondary ${className}`}>Not scored</span>
+  const reached = target != null && score >= target
   return (
-    <div className={`flex items-center gap-2 ${className}`}>
-      <div className="h-1.5 w-20 overflow-hidden rounded-full bg-surface-raised">
-        <div
-          className={`h-full rounded-full ${scoreBarClass(pct)}`}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-      <span className="text-2xs tabular-nums text-fg-secondary">{pct}%</span>
-    </div>
+    <span className={`flex items-center gap-2 ${className}`}>
+      <span className="block w-24 shrink-0">
+        <TargetMeter value={score} target={target} barClass={reached ? 'bg-ok' : 'bg-fg-secondary'} label={target == null ? `${pct(score)}%` : `${pct(score)}%, target ${pct(target)}%`} />
+      </span>
+      <span className="text-sm tabular-nums text-fg">{pct(score)}%</span>
+    </span>
   )
 }

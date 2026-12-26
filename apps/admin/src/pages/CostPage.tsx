@@ -16,18 +16,13 @@ import { PageLoadError } from '../components/PageLoadError'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageState } from '../components/PageState'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { ResponsiveTable } from '../components/ResponsiveTable'
-import { Card, Section, SegmentedControl, Btn } from '../components/ui'
+import { Section, SegmentedControl, Btn } from '../components/ui'
+import { NumbersUnread } from '../components/ui/numbers-unread'
 import { PanelGroup } from '../components/ui/page-layout'
-import {
-  ActionPill,
-  ActionPillRow,
-  ContainedBlock,
-  InlineProof,
-} from '../components/report-detail/ReportSurface'
 import { EmptySectionMessage } from '../components/report-detail/ReportClassification'
-import { buildDailySpendSeries, formatShortDay } from '../components/cost/dailySpendSeries'
-import { DailySpendChart } from '../components/cost/DailySpendChart'
+import { buildDailySpendSeries } from '../components/cost/dailySpendSeries'
+import { DailySpendChart, UnpricedLine } from '../components/cost/DailySpendChart'
+import { spendByTask } from '../components/cost/spendByTask'
 import { BudgetForecastCard } from '../components/cost/BudgetForecastCard'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { useReadTimedOut } from '../lib/ciReadTimeout'
@@ -47,8 +42,7 @@ import {
   type CostTabId,
   type SummaryRow,
 } from '../components/cost/types'
-import { OperationChip } from '../components/OperationChip'
-import { ModelChip, UsdAmount } from '../components/cost/CostDisplayChips'
+import { SpendList, TaskName } from '../components/cost/SpendList'
 import { formatSpendUsd, usesPlatformKeysOnly } from '../lib/costView'
 
 const TABS: Array<{ id: CostTabId; label: string; description: string }> = [
@@ -114,7 +108,7 @@ export function CostPage() {
   const summaryPath = activeProjectId
     ? `/v1/admin/costs/summary?project_id=${activeProjectId}`
     : null
-  const { data: summaryData, loading: summaryLoading, reload: reloadSummary } =
+  const { data: summaryData, loading: summaryLoading, error: summaryError, reload: reloadSummary } =
     usePageData<SummaryRow[]>(summaryPath, { deps: [activeProjectId] })
 
   const summary = listRows(summaryData)
@@ -140,6 +134,16 @@ export function CostPage() {
     },
     [searchParams, setSearchParams],
   )
+
+  /** One task's calls in the raw log, the most expensive first. */
+  const openTask = useCallback((operation: string) => {
+    const next = new URLSearchParams(searchParams)
+    for (const key of ['log_status', 'log_since', 'log_page', 'log_order']) next.delete(key)
+    next.set('tab', 'log')
+    next.set('log_q', operation)
+    next.set('log_sort', 'cost_usd')
+    setSearchParams(next, { preventScrollReset: true })
+  }, [searchParams, setSearchParams])
 
   // "N failed calls in 24h → View failures" lands on exactly those rows.
   const viewFailures = useCallback(() => {
@@ -171,15 +175,7 @@ export function CostPage() {
     }
   }, [summary])
 
-  const dailyBarTitles = useMemo(
-    () =>
-      dailySeries.days.map((d, i) => {
-        const label = formatShortDay(d) ?? d
-        const v = dailySeries.values[i]
-        return v > 0 ? `${label}: ${fmtSpend(v)}` : `${label}: no spend`
-      }),
-    [dailySeries.days, dailySeries.values],
-  )
+  const spend = useMemo(() => spendByTask(summary), [summary])
 
   const criticalCount =
     (stats.totalCalls === 0 ? 1 : 0) +
@@ -247,7 +243,13 @@ export function CostPage() {
         />
       )
     }
-    return <PageState><PanelSkeleton rows={6} label="Loading LLM cost" /></PageState>
+    // In words too: with thousands of calls the sums can take a second or two.
+    return (
+      <PageState>
+        <p className="mb-3 text-sm text-fg-secondary" aria-hidden="true">Adding up the AI calls…</p>
+        <PanelSkeleton rows={6} label="Adding up the AI calls" />
+      </PageState>
+    )
   }
   if (statsError) {
     return <PageState><PageLoadError error={statsError} code={statsErrorCode} onRetry={reloadAll} /></PageState>
@@ -258,6 +260,7 @@ export function CostPage() {
       <PageHeaderBar
         title={copy?.title ?? 'AI spend'}
         projectScope={stats.projectName ?? undefined}
+        helpExtra={<CostStageGuide topPriority={stats.topPriority} topOperation={stats.topOperation} />}
         helpTitle={copy?.help?.title ?? 'About AI cost tracking'}
         helpWhatIsIt={
           copy?.help?.whatIsIt ??
@@ -289,23 +292,6 @@ export function CostPage() {
               />
             ),
           },
-          {
-            priority: POSTURE_PRIORITY.heroOrSnapshot,
-            children: (
-              <CostSnapshotStrip
-                stats={stats}
-                fetchedAt={lastFetchedAt}
-                isValidating={isValidating}
-                sectionTitle={copy?.sections?.snapshot ?? 'Spend snapshot'}
-                hint={activeMeta.description}
-                statLabels={copy?.statLabels}
-              />
-            ),
-          },
-          {
-            priority: POSTURE_PRIORITY.guide,
-            children: <CostStageGuide topPriority={stats.topPriority} topOperation={stats.topOperation} />,
-          },
         ]}
       />
 
@@ -323,23 +309,34 @@ export function CostPage() {
         aria-labelledby={`cost-tab-${active}`}
       >
         {active === 'overview' && (
-          <div className="space-y-4">
-            <CostUnpricedPanel stats={stats} projectId={activeProjectId} onPriced={reloadAll} />
-            {dailySeries.activeDays > 0 ? (
-              <Card className="p-4">
-                <div className="mb-4 flex items-center justify-between gap-2 flex-wrap">
-                  {/* A heading like "Month-end forecast" below, not a grey pill. */}
-                  <h3 className="text-xs font-semibold text-fg">Daily spend</h3>
-                  <Btn kind="open" to="/billing" size="sm" variant="ghost">Compare to plan usage</Btn>
+          <PanelGroup>
+            <Section title="AI spend each day">
+              {summaryError ? (
+                <NumbersUnread what="what each task cost" failed onRetry={reloadSummary} />
+              ) : !summaryData && summaryLoading ? (
+                <TableSkeleton rows={3} />
+              ) : spend.top ? (
+                <DailySpendChart spend={spend} onOpenTask={openTask} onOpenUnpriced={() => setActive('breakdown')} />
+              ) : spend.unpricedCalls > 0 ? (
+                <UnpricedLine calls={spend.unpricedCalls} onOpen={() => setActive('breakdown')} alone />
+              ) : (
+                <div className="space-y-3">
+                  <EmptySectionMessage
+                    text="No AI spend in the last 14 days."
+                    hint="Send a report or run a Health smoke test: each AI call it makes is logged here."
+                  />
+                  <Btn kind="open" to="/health" size="sm" variant="ghost">Open Health</Btn>
                 </div>
-                <DailySpendChart
-                  series={dailySeries}
-                  barTitles={dailyBarTitles}
-                  fmtSpend={fmtSpend}
-                />
-              </Card>
-            ) : null}
-            {dailySeries.activeDays > 0 && (
+              )}
+            </Section>
+            <CostSnapshotStrip
+              stats={stats}
+              fetchedAt={lastFetchedAt}
+              isValidating={isValidating}
+              sectionTitle={copy?.sections?.snapshot ?? 'Spend snapshot'}
+              statLabels={copy?.statLabels}
+            />
+            {!summaryError && dailySeries.activeDays > 0 && (
               <BudgetForecastCard
                 projectId={activeProjectId}
                 series={dailySeries}
@@ -348,108 +345,43 @@ export function CostPage() {
                 unpricedEstimate={{ usd: stats.budgetEstimateUsd ?? 0, calls: stats.budgetEstimateCalls ?? 0 }}
               />
             )}
-            {dailySeries.activeDays === 0 ? (
-              <ContainedBlock tone="muted" className="p-4 space-y-3">
-                <h3 className="text-xs font-semibold text-fg">Daily spend</h3>
-                <EmptySectionMessage
-                  text="No daily rollups yet."
-                  hint="Send a report or run a Health smoke test: each AI call it makes is logged here."
-                />
-                <ActionPillRow>
-                  <ActionPill to="/health" tone="brand">
-                    Open Health
-                  </ActionPill>
-                </ActionPillRow>
-              </ContainedBlock>
-            ) : null}
             <CostVendorCheck projectId={activeProjectId} />
-            <CostReadout
-              stats={stats}
-              projectId={activeProjectId}
-              fetchedAt={lastFetchedAt}
-              isValidating={isValidating}
-            />
-          </div>
+            <CostReadout projectId={activeProjectId} />
+          </PanelGroup>
         )}
 
         {active === 'breakdown' && (
-          <div className="space-y-4">
-          <CostUnpricedPanel stats={stats} projectId={activeProjectId} onPriced={reloadAll} />
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Card className="p-4">
-              <h3 className="mb-3 text-xs font-semibold text-fg">By operation</h3>
-              {summaryLoading ? (
-                <TableSkeleton rows={3} />
-              ) : Object.keys(byOp).length === 0 ? (
-                <EmptySectionMessage
-                  text="No LLM calls yet."
-                  hint="Operations appear here once edge functions run."
+          <PanelGroup>
+            <div className="@container">
+            <div className="grid grid-cols-1 gap-x-8 gap-y-4 @3xl:grid-cols-2" data-first-section="">
+              <Section title="By task">
+                <SpendList
+                  what="what each task cost"
+                  totals={byOp}
+                  unread={{ loading: summaryLoading && !summaryData, failed: Boolean(summaryError), onRetry: reloadSummary }}
+                  empty="Tasks appear here once an AI call is made."
+                  name={(op) => <TaskName operation={op} />}
                 />
-              ) : (
-                <ResponsiveTable ariaLabel="Cost by operation">
-                <table className="w-full text-sm">
-                  <tbody>
-                    {Object.entries(byOp)
-                      .sort(([, a], [, b]) => b - a)
-                      .map(([op, cost]) => (
-                        <tr key={op} className="border-b border-edge-subtle last:border-0">
-                          <td className="py-1.5">
-                            <OperationChip operation={op} />
-                          </td>
-                          <td className="py-1.5 text-right">
-                            <UsdAmount value={cost} />
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-                </ResponsiveTable>
-              )}
-            </Card>
-
-            <Card className="p-4">
-              <h3 className="mb-3 text-xs font-semibold text-fg">By model</h3>
-              {summaryLoading ? (
-                <TableSkeleton rows={3} />
-              ) : Object.keys(byModel).length === 0 ? (
-                <EmptySectionMessage
-                  text="No model usage yet."
-                  hint="Models appear here once edge functions run."
+              </Section>
+              <Section title="By model">
+                <SpendList
+                  what="what each model cost"
+                  totals={byModel}
+                  unread={{ loading: summaryLoading && !summaryData, failed: Boolean(summaryError), onRetry: reloadSummary }}
+                  empty="Models appear here once an AI call is made."
+                  name={(model) => model}
                 />
-              ) : (
-                <ResponsiveTable ariaLabel="Cost by model">
-                <table className="w-full text-sm">
-                  <tbody>
-                    {Object.entries(byModel)
-                      .sort(([, a], [, b]) => b - a)
-                      .map(([model, cost]) => (
-                        <tr key={model} className="border-b border-edge-subtle last:border-0">
-                          <td className="max-w-40 truncate py-1.5">
-                            <ModelChip model={model} />
-                          </td>
-                          <td className="py-1.5 text-right">
-                            <UsdAmount value={cost} />
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-                </ResponsiveTable>
-              )}
-            </Card>
-          </div>
-          </div>
+              </Section>
+            </div>
+            </div>
+            <CostUnpricedPanel stats={stats} projectId={activeProjectId} onPriced={reloadAll} />
+          </PanelGroup>
         )}
 
         {active === 'stages' && activeProjectId && <AiStagesPanel projectId={activeProjectId} />}
 
         {active === 'log' && activeProjectId && (
-          <Section title="Invocation log">
-            <ContainedBlock tone="muted" className="mb-3">
-              <InlineProof className="border-0 bg-transparent px-0 py-0">
-                One row per AI call. A search also finds the older cost records, from before each call was logged.
-              </InlineProof>
-            </ContainedBlock>
+          <Section title="Every AI call" hint="One row per AI call. A search also finds the older cost records, from before each call was logged.">
             <CostRawLogTable projectId={activeProjectId} />
           </Section>
         )}

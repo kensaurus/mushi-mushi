@@ -1,17 +1,18 @@
 /**
  * TesterWalletPage: the points a tester has, what they can become, this year's gift cards against
- * the yearly limits, and every change.
+ * the yearly limits, and every change. While nothing can be redeemed, the changes stand above the rewards.
  */
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { TesterBar, TesterPageIntro } from '../../components/tester/tester-ui'
+import { StackedShareBar } from '../../components/charts/StackedShareBar'
+import { TesterBar, TesterPageName } from '../../components/tester/tester-ui'
 import { usePageData } from '../../lib/usePageData'
 import { TESTER_API_OPTS } from '../../lib/tester-page-data'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { refreshTesterStatus } from '../../lib/useTesterStatus'
 import { plainApiError } from '../../lib/humanizeApiError'
-import { Badge, Btn, ListRow, ListRows, PageColumns, Section, StatLineSection } from '../../components/ui'
+import { Badge, Btn, ListRow, ListRows, PageColumns, Section } from '../../components/ui'
 import { PageLoadError } from '../../components/PageLoadError'
 import { PanelSkeleton } from '../../components/skeletons/PanelSkeleton'
 import { PAGE_CONTENT_STACK } from '../../lib/pageLayout'
@@ -90,7 +91,7 @@ export function MilestoneBar({ ytd, threshold, cap, kycCleared }: {
         ${ytd.toFixed(0)} redeemed this year
         {verify && ' · identity verification required'}
         {overThreshold && kycCleared && ' · KYC cleared ✓'}
-        {!overThreshold && ` · ${(threshold - ytd).toFixed(0)} until KYC required`}
+        {!overThreshold && ` · $${(threshold - ytd).toFixed(0)} until KYC required`}
       </p>
       <div className="mt-3">
         <TesterBar value={ytd} max={cap} mark={{ at: threshold, title: `KYC required at $${threshold}` }} needsYou={verify} />
@@ -180,29 +181,118 @@ export function TesterWalletPage() {
     }
   }
 
+  const redeemed = Math.max(0, wallet?.totalRedeemed ?? 0)
   const anyOpen = wallet?.catalog.some((item) => item.isAvailable) ?? false
+
+  const redeem = wallet ? (
+    <Section title="Redeem points">
+      <p className="text-sm text-fg-secondary">
+        Pro credit skips the $599/yr gift-card KYC gate and pays a 1.3× bonus.
+        {anyOpen ? ' Each reward below says whether it is open now.' : null}
+      </p>
+      <ul className="mt-2 divide-y divide-rule-subtle">
+        {wallet.catalog.map((item) => {
+          const missing = item.pointsCost - wallet.balance
+          return (
+            <li key={item.id} className="flex flex-wrap items-start gap-x-4 gap-y-2 py-3">
+              <div className="min-w-0 flex-1 basis-60 text-sm">
+                <p className="flex flex-wrap items-center gap-2 font-medium text-fg">
+                  {item.name}
+                  {item.category === 'pro' ? <Badge>1.3× premium</Badge> : null}
+                </p>
+                <p className="text-fg-secondary">{item.description}</p>
+                {item.conversionPreview ? <p className="text-fg-secondary">{item.conversionPreview}</p> : null}
+                {item.unavailableReason && anyOpen ? <p className="text-fg">{item.unavailableReason}</p> : null}
+                {item.isAvailable && missing > 0 ? <p className="text-fg">You need {missing.toLocaleString()} more pts.</p> : null}
+              </div>
+              <div className="flex shrink-0 items-center gap-3">
+                <span className="text-sm tabular-nums text-fg">{item.pointsCost.toLocaleString()} pts</span>
+                <Btn kind="send" glyph="pay"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Redeem ${item.name}`}
+                  disabled={!item.isAvailable || missing > 0}
+                  loading={redeeming === item.id}
+                  onClick={() => handleRedeem(item)}
+                >
+                  Redeem
+                </Btn>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+      {/* Money and KYC copy stays on screen as one line (text walls round 3, regression fix). */}
+      <div className="flex flex-wrap items-center gap-1 border-t border-rule-subtle pt-3 text-xs text-fg-secondary">
+        <span>
+          1,000 pts = $10 gift card · gift cards capped at ${wallet.kycCapUsd ?? 599}/yr before KYC.
+        </span>
+        <HelpNote>
+          1,000 pts = $10 gift card (Tremendous) or $13 Mushi Mushi Pro credit (1.3× premium).
+          {wallet.nextRedemptionEtaHours !== null && ` Gift card delivery: ~${wallet.nextRedemptionEtaHours}h based on recent orders.`}
+        </HelpNote>
+      </div>
+    </Section>
+  ) : null
+
+  const recent = wallet ? (
+    <Section title="Recent activity">
+      {wallet.recentLedger.length > 0 ? (
+        <ListRows aria-label="Recent activity">
+          {wallet.recentLedger.map((entry) => (
+            <ListRow
+              key={entry.id}
+              title={LEDGER_REASON_LABEL[entry.reason] ?? entry.reason}
+              sub={consoleDate(entry.createdAt)}
+              meta={
+                <span className="text-sm font-medium tabular-nums text-fg">
+                  {entry.type === 'credit' ? '+' : '-'}
+                  {entry.points.toLocaleString()} pts
+                </span>
+              }
+            />
+          ))}
+        </ListRows>
+      ) : (
+        <div className="space-y-3 text-sm">
+          <p className="text-fg">No points yet. Join an app and report a bug to earn the first ones.</p>
+          <Btn kind="open" variant="ghost" size="sm" to="/tester/apps">
+            Browse apps
+          </Btn>
+        </div>
+      )}
+    </Section>
+  ) : null
 
   return (
     <div className={PAGE_CONTENT_STACK}>
-      <TesterPageIntro
-        title="Wallet"
-        description={anyOpen ? 'Redeem mushi-points for Mushi Mushi Pro credit (1.3× bonus) or gift cards via Tremendous.' : "Redeeming isn't open yet. Your points stay in your wallet."}
-      />
+      <TesterPageName>Wallet</TesterPageName>
 
       {loading ? <PanelSkeleton rows={5} label="Loading your wallet" /> : null}
       {error ? <PageLoadError error={error} resource="your wallet" onRetry={reload} /> : null}
 
       {!loading && wallet ? (
         <>
-          <StatLineSection
-            title="Points"
-            items={[
-              { key: 'balance', label: 'Balance', value: `${wallet.balance.toLocaleString()} pts` },
-              { key: 'earned', label: 'Total earned', value: `${wallet.totalEarned.toLocaleString()} pts` },
-              { key: 'redeemed', label: 'Total redeemed', value: `${Math.max(0, wallet.totalRedeemed).toLocaleString()} pts` },
-              { key: 'ytd', label: 'YTD gift cards', value: `$${wallet.ytdGiftCardUsd.toFixed(2)} of $${wallet.kycCapUsd} cap` },
-            ]}
-          />
+          <div data-first-section="">
+            <Section title="Your points">
+              <p className="text-sm text-fg">
+                <span className="font-semibold tabular-nums">{wallet.balance.toLocaleString()} pts</span> in your wallet. {anyOpen ? 'Use them for Mushi Mushi Pro credit (1.3× bonus) or a gift card via Tremendous.' : "Redeeming isn't open yet. Your points stay in your wallet."}
+              </p>
+              {/* Drawn only where the two parts make up what was earned. */}
+              {redeemed > 0 && redeemed + wallet.balance === wallet.totalEarned ? (
+                <StackedShareBar
+                  className="mt-3"
+                  ariaLabel={`${wallet.totalEarned.toLocaleString()} points earned`}
+                  segments={[
+                    { key: 'left', label: 'in your wallet', value: wallet.balance, barClass: 'bg-brand', textClass: 'text-brand', glyph: '●' },
+                    { key: 'redeemed', label: 'redeemed', value: redeemed, barClass: 'bg-part-grey-2', textClass: 'text-part-grey-2', glyph: '■' },
+                  ]}
+                />
+              ) : wallet.totalEarned > 0 ? (
+                <p className="mt-1 text-sm tabular-nums text-fg-secondary">{wallet.totalEarned.toLocaleString()} earned · {redeemed.toLocaleString()} redeemed</p>
+              ) : null}
+            </Section>
+          </div>
 
           <PageColumns
             asideLabel="Gift cards this year and your redemptions"
@@ -234,81 +324,8 @@ export function TesterWalletPage() {
               </>
             }
           >
-            <Section title="Redeem points">
-              <p className="text-sm text-fg-secondary">
-                Pro credit skips the $599/yr gift-card KYC gate and pays a 1.3× bonus.
-                {anyOpen ? ' Each reward below says whether it is open now.' : null}
-              </p>
-              <ul className="mt-2 divide-y divide-rule-subtle">
-                {wallet.catalog.map((item) => {
-                  const missing = item.pointsCost - wallet.balance
-                  return (
-                    <li key={item.id} className="flex flex-wrap items-start gap-x-4 gap-y-2 py-3">
-                      <div className="min-w-0 flex-1 basis-60 text-sm">
-                        <p className="flex flex-wrap items-center gap-2 font-medium text-fg">
-                          {item.name}
-                          {item.category === 'pro' ? <Badge>1.3× premium</Badge> : null}
-                        </p>
-                        <p className="text-fg-secondary">{item.description}</p>
-                        {item.conversionPreview ? <p className="text-fg-secondary">{item.conversionPreview}</p> : null}
-                        {item.unavailableReason && anyOpen ? <p className="text-fg">{item.unavailableReason}</p> : null}
-                        {item.isAvailable && missing > 0 ? <p className="text-fg">You need {missing.toLocaleString()} more pts.</p> : null}
-                      </div>
-                      <div className="flex shrink-0 items-center gap-3">
-                        <span className="text-sm tabular-nums text-fg">{item.pointsCost.toLocaleString()} pts</span>
-                        <Btn kind="send" glyph="pay"
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Redeem ${item.name}`}
-                          disabled={!item.isAvailable || missing > 0}
-                          loading={redeeming === item.id}
-                          onClick={() => handleRedeem(item)}
-                        >
-                          Redeem
-                        </Btn>
-                      </div>
-                    </li>
-                  )
-                })}
-              </ul>
-              {/* Money and KYC copy stays on screen as one line (text walls round 3, regression fix). */}
-              <div className="flex flex-wrap items-center gap-1 border-t border-rule-subtle pt-3 text-xs text-fg-secondary">
-                <span>
-                  1,000 pts = $10 gift card · gift cards capped at ${wallet.kycCapUsd ?? 599}/yr before KYC.
-                </span>
-                <HelpNote>
-                  1,000 pts = $10 gift card (Tremendous) or $13 Mushi Mushi Pro credit (1.3× premium).
-                  {wallet.nextRedemptionEtaHours !== null && ` Gift card delivery: ~${wallet.nextRedemptionEtaHours}h based on recent orders.`}
-                </HelpNote>
-              </div>
-            </Section>
-
-            <Section title="Recent activity">
-              {wallet.recentLedger.length > 0 ? (
-                <ListRows aria-label="Recent activity">
-                  {wallet.recentLedger.map((entry) => (
-                    <ListRow
-                      key={entry.id}
-                      title={LEDGER_REASON_LABEL[entry.reason] ?? entry.reason}
-                      sub={consoleDate(entry.createdAt)}
-                      meta={
-                        <span className="text-sm font-medium tabular-nums text-fg">
-                          {entry.type === 'credit' ? '+' : '-'}
-                          {entry.points.toLocaleString()} pts
-                        </span>
-                      }
-                    />
-                  ))}
-                </ListRows>
-              ) : (
-                <div className="space-y-3 text-sm">
-                  <p className="text-fg">No points yet. Join an app and report a bug to earn the first ones.</p>
-                  <Btn kind="open" variant="ghost" size="sm" to="/tester/apps">
-                    Browse apps
-                  </Btn>
-                </div>
-              )}
-            </Section>
+            {anyOpen ? redeem : recent}
+            {anyOpen ? recent : redeem}
           </PageColumns>
         </>
       ) : null}

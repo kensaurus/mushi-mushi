@@ -11,9 +11,11 @@ import { consoleDate } from '../../lib/format'
 interface Props {
   benchmark: BenchmarkSettings
   onToggle: (next: boolean) => void
+  /** False for a viewer: the state in words, no switch. */
+  mayChange: boolean
 }
 
-export function BenchmarkOptInCard({ benchmark, onToggle }: Props) {
+export function BenchmarkOptInCard({ benchmark, onToggle, mayChange }: Props) {
   return (
     <Card className={`p-4 ${benchmark.optIn ? 'border-ok/30 bg-ok/5' : 'border-edge-subtle'}`}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -34,12 +36,12 @@ export function BenchmarkOptInCard({ benchmark, onToggle }: Props) {
             </p>
           )}
         </div>
-        <Toggle
+        {mayChange ? <Toggle
           checked={benchmark.optIn}
           onChange={onToggle}
           helpId="intelligence.benchmarking_optin"
           label={benchmark.optIn ? 'Sharing on' : 'Sharing off'}
-        />
+        /> : <span className="shrink-0 text-sm text-fg-secondary">{benchmark.optIn ? 'Sharing on' : 'Sharing off'}</span>}
       </div>
     </Card>
   )
