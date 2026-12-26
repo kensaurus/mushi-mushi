@@ -12,7 +12,7 @@ import { printErrText } from '../print.js'
 // not raise it by hand: an unpublished version breaks every `mushi ux` run (MUSHI_UX_BIN runs a local
 // build). ux.test.ts fails when it is not the workspace's ux.
 /** The worker's captures and their browser install run it too. */
-export const UX_PACKAGE = '@mushi-mushi/ux@0.8.0'
+export const UX_PACKAGE = '@mushi-mushi/ux@0.8.1'
 
 interface UxSpawn {
   cmd: string
