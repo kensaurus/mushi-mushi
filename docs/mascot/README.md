@@ -53,7 +53,7 @@ accent. Each app draws him in its own art style; this is Mushi Mushi's.
 | --- | --- | --- | --- | --- |
 | `wave` | Welcome, first open | Sign-in; Set up overview before any app exists | Quickstart | Join |
 | `point` | A setup step or a tip | First run "Name your project"; Set up tabs; first diagnosis before sending | | Empty leaderboard |
-| `magnify` | Diagnosing, loading; the job itself | First diagnosis while sending, queued and classifying; Set up "Test it" tab | Landing hero (desktop only) | |
+| `magnify` | Diagnosing, loading; the job itself | First diagnosis while sending, queued and classifying; Set up "Test it" tab | Landing hero | |
 | `found` | Diagnosis ready, success | First diagnosis ready; setup complete; editor connected | | |
 | `think` | Waiting, nothing found | Offline, quota used, slow diagnosis; 404; editor on an old address; Set up "Fix a problem" tab | 404 | |
 | `allclear` | Empty because nothing is wrong (Mushi-chan asleep on his knee) | Home "Needs you", only when every read answered and the app has real reports | | |
@@ -162,12 +162,10 @@ who the guide is.
   landing page; decorative (`alt=""`), the link carries the name. The hero
   eyebrow keeps its vermillion dot: two marks and a figure on one screen was
   one Kenji too many (owner, 2026-11-14).
-- The landing hero's right half, at 1024 px and up (`LandingHeroVisual.tsx`),
-  shows the poster of the real-bug walkthrough (`bug-to-fix`), which plays on
-  click, with the `magnify` pose (magnifier in hand, Mushi-chan on his
-  shoulder) at its lower-right corner, peering in. Everything is a `<picture>`
-  source, so phones download nothing. The figure is decorative and not
-  clickable. The slot (`HERO_GUIDES`) holds one figure or a pair side by
-  side, for a second character.
+- The landing hero (`LandingHeroVisual.tsx`) draws one bug from the tap to its
+  cause, at every width: the `magnify` pose with the bug under the magnifier.
+  The figure and the drawn phone are one picture to a screen reader, and
+  nothing in it can be pressed. On the dark theme the drawing stays on a sheet
+  of washi paper, because Kenji is a watercolour.
 - The SDK widget, the npm packages, `packages/brand` and the testers app keep
   their marks. The placement rules above apply to the icon too.

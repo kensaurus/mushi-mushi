@@ -23,11 +23,15 @@ import {
   LANDING_FAQ,
   LANDING_FEATURE_MOCKS,
   LANDING_FAQ_GROUPS,
+  LANDING_FAQ_MORE,
+  type QUESTIONS_PAGE,
   LANDING_FIX_PROMPT,
   LANDING_HERO,
   LANDING_HERO_START,
+  LANDING_HERO_STORY,
   LANDING_HOW_IT_WORKS,
   LANDING_HOW_STEPS,
+  LANDING_STORY,
   LANDING_INSTALL,
   LANDING_INSTALL_LEAD,
   LANDING_INSTALL_LOVABLE,
@@ -38,7 +42,6 @@ import {
   LANDING_REAL_DIAGNOSIS,
   LANDING_SAMPLE_LINK,
   LANDING_SETUP_PROMPT,
-  LANDING_TRUST_HEADLINE,
   LANDING_TRUST_LINKS,
   type LandingFaqItem,
 } from './landing-copy'
@@ -59,12 +62,48 @@ type Localized<T> = T extends string
 
 export const LANDING_HERO_JA: Localized<typeof LANDING_HERO> = {
   eyebrow: 'オープンソース',
-  lead: 'アプリにボタンを置くだけ。ユーザーがバグを報告すると、Mushi Mushi がスクリーンショットとコンソール、通信ログを読んでコードの中から原因を見つけ、Cursor・Claude Code・Lovable・Bolt でそのまま使える修正プロンプトを書きます。',
+  lead: 'アプリにボタンを置くだけ。ユーザーがバグを報告すると、Mushi Mushi がスクリーンショットとコンソール、通信ログを読み、考えられる原因を挙げて、Cursor・Claude Code・Lovable・Bolt でそのまま使える修正プロンプトを書きます。',
   facts: [
     'アプリ 3 本まで無料（診断は月 300 件、カード登録なし）',
     'セットアップは 5 分ほど',
     'Lovable や Bolt ならコードを書かずに使えます',
   ],
+}
+
+const LANDING_HERO_STORY_JA: Localized<typeof LANDING_HERO_STORY> = {
+  summary:
+    'ひとつのバグを描いた絵です。架空の植物店で、合計が $NaN になっています。誰かが「バグを報告」を押します。Kenji が虫めがねでバグを見ます。返ってくるのは、ありそうな原因と修正プロンプトです。',
+  caption: '架空のお店の例です。',
+  shop: { cart: 'カート', first: 'モンステラ', second: '金鯱サボテン', total: '合計', checkout: '購入する', report: 'バグを報告' },
+  received: '受付',
+  said: '「合計が $NaN です」',
+  backLabel: '返ってくるもの',
+  back: 'ありそうな原因（英語）',
+  backMore: 'AI に渡せる修正プロンプトつき。',
+}
+
+const LANDING_STORY_JA: Localized<typeof LANDING_STORY> = {
+  heading: '実際のバグを、失敗も含めて',
+  lead: '私がつくっている、タイ語を学ぶアプリ glot.it で起きたことです。',
+  quote: LANDING_STORY.quote,
+  quoteBy: '届いた報告（英語）：レッスンの続きへ進むボタンが、下のタブバーに隠れて押せない。書いたのは、はじめて使う人のようにアプリを操作する、私のテストです。',
+  before: '直す前',
+  after: '直した後',
+  screensSummary: '同じスマホ画面を描いた 2 枚の絵です。直す前は「Continue to Listening」ボタンがタブバーの後ろに隠れています。直した後は、タブバーの上に出ています。',
+  screensCaption: '直す前の画面と、修正で変わるところを、簡単な線で描いたものです。',
+  days: [
+    { day: '1 日目', name: '先に進めない', text: '報告が届きます。スマホでは、レッスンがそこで止まります。Mushi Mushi の判断は「high（深刻）」です。' },
+    { day: '10 日目', name: '2 回直して、2 回とも止まる', text: 'AI が原因を見つけます。ボタンの下の余白を決めるルールが 2 つあり、間違ったほうが勝っていました。直し方を 1 つ、続けてもう 1 つ書きますが、別の AI が読んで両方とも止めます。テストが通っていなかったからです。' },
+    { day: '18 日目', name: 'もっと小さな直し方', text: '3 回目は 3 分ほどでした。ルールを 1 つ外し、戻ってこないようにテストを足しただけです。' },
+    { day: '19 日目', name: '取り込まれる', text: '別の AI も、今度は「よし」と言いました。' },
+  ],
+  fixesLabel: '3 つの修正の大きさ',
+  fixes: [
+    { label: '1 回目', lines: 543, what: '543 行・止められた', went: false },
+    { label: '2 回目', lines: 147, what: '147 行・止められた', went: false },
+    { label: '3 回目', lines: 24, what: '24 行・取り込まれた', went: true },
+  ],
+  end: '19 日近くかかりましたが、ほとんどは待ち時間です。「直っていました」のボタンは、まだだれも押していません。',
 }
 
 const LANDING_SAMPLE_LINK_JA: Localized<typeof LANDING_SAMPLE_LINK> = {
@@ -145,6 +184,35 @@ const LANDING_FAQ_GROUPS_JA: Localized<typeof LANDING_FAQ_GROUPS> = [
   { id: 'developers', label: '開発者の方' },
 ]
 
+/** QUESTIONS_PAGE in Japanese: the same five, on the same page. */
+export const QUESTIONS_PAGE_JA: typeof QUESTIONS_PAGE = [
+  {
+    q: 'Mushi Mushi とは、ひとことで言うと何ですか？',
+    a: 'アプリに置く、「うまく動かない」と伝えるためのボタンです。誰かが押すと、Mushi Mushi が書かれた文とそのときのアプリの様子を読んで、どこが壊れていそうかを考え、AI が直すための指示を書きます。指示は Lovable や Bolt に貼るか、コードエディタの AI がそのまま読みます。登録なしで、公開中のサイトを 1 回無料でチェックすることもできます。エラーになるページ、切れたリンクや出ない画像、「Lovable App」のままのタイトルなどを探します。名前は「虫（バグ）」からきています。',
+  },
+  {
+    q: 'Lovable や Bolt で作っていて、ターミナルがありません。使えますか？',
+    a: 'はい。無料で登録して、セットアップ画面のスクリプトタグをコピーします。それを index.html の <head> に入れるよう Lovable や Bolt に頼み、公開します。これで報告ボタンが付きます。誰かが使うと、何が起きたかの説明と、Lovable や Bolt に貼るプロンプトが届きます（英語）。',
+  },
+  {
+    q: '誰が作っていますか？今すぐ使えますか？',
+    a: '私、櫻元賢次が、日本でひとりで作っています。会社は Kensaurus 合同会社です。自分の公開中のアプリやサイトでも使っています。ホスト版は今日から使えます。ライブラリは npm、コードは GitHub にあります。iOS・Android・Flutter のネイティブライブラリは、まだプレビュー版です。',
+  },
+  {
+    q: 'Sentry の代わりになりますか？',
+    a: '代わりにも、併用にもなります。Sentry は「コードが投げたエラー」を中心に作られていて、ユーザーフィードバックのウィジェットやリプレイも備えています。Mushi Mushi は「ユーザーが報告したこと」から始まり、Sentry のエラーも取り込んで、1 件ずつ平易な英語で説明し、エージェントが着手できる修正プロンプトを渡します。Sentry があってもなくても、ひとつのキューで扱えます。',
+  },
+  {
+    q: 'Sentry は必要ですか？',
+    a: 'いいえ。すでに Sentry（コードがクラッシュしたときのエラーを記録する定番サービス）を使っているなら、そのままで大丈夫です。アラートを Mushi Mushi に向けると、エラーがユーザーの報告と同じ一覧に入ります。同じバグは 1 行にまとまります。修正がマージされると、Sentry でも解決済みになります。',
+  },
+]
+
+const LANDING_FAQ_MORE_JA: Localized<typeof LANDING_FAQ_MORE> = {
+  label: 'ほかの質問：ひとことで言うと何か、ターミナルなしで使えるか、作っている人、Sentry のこと →',
+  href: '/questions#ja',
+}
+
 export const LANDING_FAQ_HEADING = { en: 'Frequently asked questions', ja: 'よくある質問' } as const
 
 /** Same questions, same order and groups as LANDING_FAQ (a test holds them equal in count). */
@@ -161,16 +229,6 @@ const LANDING_FAQ_JA: readonly LandingFaqItem[] = [
   },
   {
     group: 'no-code',
-    q: 'Mushi Mushi とは、ひとことで言うと何ですか？',
-    a: 'アプリに置く、「うまく動かない」と伝えるためのボタンです。誰かが押すと、Mushi Mushi が書かれた文とそのときのアプリの様子を読んで、どこが壊れていそうかを考え、AI が直すための指示を書きます。指示は Lovable や Bolt に貼るか、コードエディタの AI がそのまま読みます。登録なしで、公開中のサイトを 1 回無料でチェックすることもできます。エラーになるページ、切れたリンクや出ない画像、「Lovable App」のままのタイトルなどを探します。名前は「虫（バグ）」からきています。',
-  },
-  {
-    group: 'no-code',
-    q: 'Lovable や Bolt で作っていて、ターミナルがありません。使えますか？',
-    a: 'はい。無料で登録して、セットアップ画面のスクリプトタグをコピーします。それを index.html の <head> に入れるよう Lovable や Bolt に頼み、公開します。これで報告ボタンが付きます。誰かが使うと、何が起きたかの説明と、Lovable や Bolt に貼るプロンプトが届きます（英語）。',
-  },
-  {
-    group: 'no-code',
     q: 'ユーザーから何を集めますか？',
     a: '報告が送られたときに集めるのは、入力された文章、添付された場合は画面のスクリーンショット（送る前に本人が確認・削除でき、パスワード欄とカード番号欄は黒塗りになります）、ページのアドレス、ブラウザと画面サイズ、アプリの直近のエラーメッセージです。ページの訪問数もランダムな ID で数えますが、トラッキングを拒否しているブラウザは数えません。アプリが渡さない限り、名前やメールアドレスは集めません。無料プランでは、報告は 30 日後に削除されます。',
     more: { label: '集める項目の一覧と、プライバシーポリシーに使える一文（英語）→', href: '/quickstart/lovable-bolt#what-it-collects-from-your-users' },
@@ -184,22 +242,12 @@ const LANDING_FAQ_JA: readonly LandingFaqItem[] = [
   {
     group: 'no-code',
     q: '自分の AI キーは必要ですか？',
-    a: 'いいえ。原因を調べるのは Mushi Mushi の AI です。無料プランはアプリ 3 本、月 300 件の診断まで、カード登録なしで使えます。直すのは、いつも使っている AI（Cursor、Claude Code、Lovable など）です。自分のキーを入れると、無料プランの月の上限がなくなります。',
-  },
-  {
-    group: 'no-code',
-    q: '誰が作っていますか？今すぐ使えますか？',
-    a: '私、櫻元賢次が、日本でひとりで作っています。会社は Kensaurus 合同会社です。自分の公開中のアプリやサイトでも使っています。ホスト版は今日から使えます。ライブラリは npm、コードは GitHub にあります。iOS・Android・Flutter のネイティブライブラリは、まだプレビュー版です。',
+    a: 'いいえ。原因を調べるのは Mushi Mushi の AI です。直すのは、いつも使っている AI（Cursor、Claude Code、Lovable など）です。自分のキーを入れると、無料プランの月の上限がなくなります。',
   },
   {
     group: 'developers',
-    q: 'Sentry の代わりになりますか？',
-    a: '代わりにも、併用にもなります。Sentry は「コードが投げたエラー」を中心に作られていて、ユーザーフィードバックのウィジェットやリプレイも備えています。Mushi Mushi は「ユーザーが報告したこと」から始まり、Sentry のエラーも取り込んで、1 件ずつ平易な英語で説明し、エージェントが着手できる修正プロンプトを渡します。Sentry があってもなくても、ひとつのキューで扱えます。',
-  },
-  {
-    group: 'developers',
-    q: 'Sentry は必要ですか？',
-    a: 'いいえ。すでに Sentry（コードがクラッシュしたときのエラーを記録する定番サービス）を使っているなら、そのままで大丈夫です。アラートを Mushi Mushi に向けると、エラーがユーザーの報告と同じ一覧に入ります。同じバグは 1 行にまとまります。修正がマージされると、Sentry でも解決済みになります。',
+    q: 'Sentry は必要ですか？代わりになりますか？',
+    a: 'Sentry がなくても使えます。使っているなら、やめる必要もありません。Sentry は「コードが投げたエラー」を中心に作られていて、ユーザーフィードバックのウィジェットやリプレイも備えています。Mushi Mushi は「ユーザーが報告したこと」から始まります。Sentry のアラートを Mushi Mushi に向けると、エラーがユーザーの報告と同じ一覧に入り、同じバグは 1 行にまとまります。修正がマージされると、Sentry でも解決済みになります。',
   },
   {
     group: 'developers',
@@ -214,7 +262,7 @@ const LANDING_FAQ_JA: readonly LandingFaqItem[] = [
   {
     group: 'developers',
     q: 'オープンソースですか？セルフホストできますか？',
-    a: 'はい。アプリに入れるライブラリ（SDK）は MIT ライセンス、サーバーは AGPLv3 です。コマンド 1 つで、全部を自分のサーバーで動かせます。サーバーを持ちたくなければ、ホスト版の無料プラン（アプリ 3 本、月 300 件の診断、カード登録なし）があります。',
+    a: 'はい。アプリに入れるライブラリ（SDK）は MIT ライセンス、サーバーは AGPLv3 です。コマンド 1 つで、全部を自分のサーバーで動かせます。',
   },
   {
     group: 'developers',
@@ -287,9 +335,6 @@ const LANDING_PRICING_STRIP_JA: Localized<typeof LANDING_PRICING_STRIP> = {
   href: LANDING_PRICING_STRIP.href,
   ctaId: LANDING_PRICING_STRIP.ctaId,
 }
-
-const LANDING_TRUST_HEADLINE_JA: Localized<typeof LANDING_TRUST_HEADLINE> =
-  'オープンソース（SDK は MIT ライセンス）・自分のサーバーでも動かせます・追加の AI キーは不要'
 
 const LANDING_TRUST_LINKS_JA: Localized<typeof LANDING_TRUST_LINKS> = [
   { label: 'ライセンス', text: 'SDK は MIT・サーバーは AGPL', href: LANDING_TRUST_LINKS[0].href },
@@ -404,7 +449,8 @@ export const LANDING_FEATURES_JA = {
 export const LANDING_PROMISE_JA: Localized<typeof LANDING_PROMISE> = {
   heading: 'ひとつの約束から作っています',
   promise: 'ユーザーが「やろうとしていたこと」を途中で止めさせない。止まってしまったときは、何が起きたかを見せて、元に戻せるようにする。',
-  why: 'だから診断は、ユーザーが何をしようとしていたかから始めます。「直りました」と伝えるのは、修正が本当にアプリに入ってからです。N1〜N7 は、この約束の 7 つの項目です。',
+  why: 'だから診断は、ユーザーが何をしようとしていたかから始めます。「直りました」と伝えるのは、修正が本当にアプリに入ってからです。',
+  partsLabel: '約束の 7 つの項目（N1〜N7）',
   loopLabel: 'この約束が守る流れ',
   loop: [
     { step: '使っている', line: 'やりたいことを進めている。' },
@@ -524,7 +570,7 @@ export const WALKTHROUGH_BUG_TO_FIX_JA = {
  */
 export const LANDING_REAL_DIAGNOSIS_JA: Localized<typeof LANDING_REAL_DIAGNOSIS> = {
   ...LANDING_REAL_DIAGNOSIS,
-  heading: '診断は、こんなふうに届きます',
+  heading: '診断は、こう届きます',
   evidence: '手がかり 1 つ',
   evidenceFrom: 'ユーザーの言葉',
   provenance:
@@ -551,6 +597,7 @@ export function landingCopy(lang: LandingLang = 'en') {
   const ja = lang === 'ja'
   return {
     LANDING_HERO: ja ? LANDING_HERO_JA : (LANDING_HERO as Localized<typeof LANDING_HERO>),
+    LANDING_HERO_STORY: ja ? LANDING_HERO_STORY_JA : (LANDING_HERO_STORY as Localized<typeof LANDING_HERO_STORY>),
     LANDING_SAMPLE_LINK: ja ? LANDING_SAMPLE_LINK_JA : (LANDING_SAMPLE_LINK as Localized<typeof LANDING_SAMPLE_LINK>),
     LANDING_CHECK: ja ? LANDING_CHECK_JA : (LANDING_CHECK as Localized<typeof LANDING_CHECK>),
     LANDING_INSTALL_LEAD: ja ? LANDING_INSTALL_LEAD_JA : LANDING_INSTALL_LEAD,
@@ -560,11 +607,12 @@ export function landingCopy(lang: LandingLang = 'en') {
     LANDING_INSTALL: ja ? LANDING_INSTALL_JA : (LANDING_INSTALL as Localized<typeof LANDING_INSTALL>),
     LANDING_INSTALL_LOVABLE: ja ? LANDING_INSTALL_LOVABLE_JA : (LANDING_INSTALL_LOVABLE as Localized<typeof LANDING_INSTALL_LOVABLE>),
     LANDING_FAQ: ja ? LANDING_FAQ_JA : LANDING_FAQ,
+    LANDING_FAQ_MORE: ja ? LANDING_FAQ_MORE_JA : (LANDING_FAQ_MORE as Localized<typeof LANDING_FAQ_MORE>),
     LANDING_FAQ_GROUPS: ja ? LANDING_FAQ_GROUPS_JA : (LANDING_FAQ_GROUPS as Localized<typeof LANDING_FAQ_GROUPS>),
+    LANDING_STORY: ja ? LANDING_STORY_JA : (LANDING_STORY as Localized<typeof LANDING_STORY>),
     LANDING_HOW_STEPS: ja ? LANDING_HOW_STEPS_JA : (LANDING_HOW_STEPS as Localized<typeof LANDING_HOW_STEPS>),
     LANDING_HOW_IT_WORKS: ja ? LANDING_HOW_IT_WORKS_JA : (LANDING_HOW_IT_WORKS as Localized<typeof LANDING_HOW_IT_WORKS>),
     LANDING_PRICING_STRIP: ja ? LANDING_PRICING_STRIP_JA : (LANDING_PRICING_STRIP as Localized<typeof LANDING_PRICING_STRIP>),
-    LANDING_TRUST_HEADLINE: ja ? LANDING_TRUST_HEADLINE_JA : LANDING_TRUST_HEADLINE,
     LANDING_TRUST_LINKS: ja ? LANDING_TRUST_LINKS_JA : (LANDING_TRUST_LINKS as Localized<typeof LANDING_TRUST_LINKS>),
     LANDING_OPERATOR: ja ? LANDING_OPERATOR_JA : (LANDING_OPERATOR as Localized<typeof LANDING_OPERATOR>),
     LANDING_COMMUNITY: ja ? LANDING_COMMUNITY_JA : (LANDING_COMMUNITY as Localized<typeof LANDING_COMMUNITY>),

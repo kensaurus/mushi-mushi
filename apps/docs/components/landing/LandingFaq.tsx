@@ -32,7 +32,7 @@ function faqJsonLd(items: readonly LandingFaqItem[]) {
 }
 
 export function LandingFaq({ items, lang = 'en' }: Props) {
-  const { LANDING_FAQ, LANDING_FAQ_GROUPS } = landingCopy(lang)
+  const { LANDING_FAQ, LANDING_FAQ_GROUPS, LANDING_FAQ_MORE } = landingCopy(lang)
   const list = items ?? LANDING_FAQ
   // Every item, in the order the groups are shown.
   const shown: LandingFaqItem[] = LANDING_FAQ_GROUPS.flatMap((g) => list.filter((item) => item.group === g.id))
@@ -48,7 +48,7 @@ export function LandingFaq({ items, lang = 'en' }: Props) {
         if (groupItems.length === 0) return null
         return (
           <div key={group.id} className="not-prose mt-5">
-            <h3 className="m-0 text-sm font-semibold uppercase tracking-wide text-mushi-ink-muted">{group.label}</h3>
+            <h3 className="m-0 text-base font-semibold text-mushi-ink">{group.label}</h3>
             <div className="mt-2 border border-mushi-rule rounded-md divide-y divide-mushi-rule">
               {groupItems.map((item) => {
                 const i = shown.indexOf(item)
@@ -90,6 +90,11 @@ export function LandingFaq({ items, lang = 'en' }: Props) {
           </div>
         )
       })}
+      <p className="not-prose mt-4 text-sm">
+        <Link href={LANDING_FAQ_MORE.href} className="font-medium text-mushi-vermillion hover:underline">
+          {LANDING_FAQ_MORE.label}
+        </Link>
+      </p>
     </section>
   )
 }

@@ -77,6 +77,9 @@
  *    hover, search highlights, and selected callouts in a single stroke.
  * ------------------------------------------------------------------------- */
 :root {
+  /* Our own heading face (lib/fonts.ts), for the docs only: the brand token
+   * also feeds the console's public pages, which keep the system stack. */
+  --mushi-font-display: 'Mushi Display', 'Mushi Display Fallback', Georgia, serif;
   --nextra-primary-hue: 5;
   --nextra-primary-saturation: 75%;
   --nextra-primary-lightness: 52%;
@@ -123,7 +126,18 @@
  * ------------------------------------------------------------------------- */
 main :is(h1, h2, h3, h4) {
   font-family: var(--mushi-font-display);
-  letter-spacing: -0.025em;
+  letter-spacing: -0.012em;
+  word-spacing: 0.04em;
+  font-weight: 600;
+  /* Nextra's slate reads as navy beside washi paper. */
+  color: var(--mushi-ink);
+}
+
+/* The pages the landing leads to (/check, /connect, /proof, /r) are not Nextra
+   articles, so the rule above missed them and they fell back to system-ui. */
+.min-h-screen.bg-mushi-paper :is(h1, h2) {
+  font-family: var(--mushi-font-display);
+  letter-spacing: -0.012em;
   font-weight: 600;
 }
 
@@ -134,7 +148,7 @@ main :is(h1, h2, h3, h4) {
 main h1 {
   font-size: clamp(2.25rem, 4.5vw, 3.25rem);
   line-height: 1.05;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.016em;
   font-weight: 600;
   margin-bottom: 1.25rem;
 }
@@ -487,6 +501,11 @@ main :not(pre) > code {
   .nextra-navbar .nextra-search input:focus::placeholder {
     color: var(--mushi-ink-muted);
   }
+}
+
+/* Nextra's footer is a cold grey; ours is the darker paper. */
+div:has(> footer > div > .site-footer__links) {
+  background: var(--mushi-paper-wash);
 }
 
 /* "Beta" chip beside the navbar logo (owner, 2026-11-07). Outlined in the
@@ -1049,7 +1068,7 @@ html[data-mushi-signed-in] .mushi-auth-signed-out {
   overflow: hidden;
   border-radius: 0.85rem;
   border: 1px solid var(--mushi-rule);
-  background: color-mix(in oklch, var(--mushi-paper) 88%, white);
+  background: color-mix(in oklab, var(--mushi-paper) 88%, white);
   box-shadow: 0 18px 50px -36px rgba(14, 13, 11, 0.35);
 }
 
@@ -1059,7 +1078,7 @@ html[data-mushi-signed-in] .mushi-auth-signed-out {
   gap: 0.35rem;
   border-bottom: 1px solid var(--mushi-rule);
   padding: 0.45rem 0.65rem;
-  background: color-mix(in oklch, var(--mushi-paper) 82%, white);
+  background: color-mix(in oklab, var(--mushi-paper) 82%, white);
 }
 
 .docs-screenshot__dot {
@@ -1123,7 +1142,7 @@ html.dark .docs-screenshot__img--light {
   z-index: 2;
   border-radius: 999px;
   border: 1px solid var(--mushi-rule);
-  background: color-mix(in oklch, var(--mushi-paper) 88%, white);
+  background: color-mix(in oklab, var(--mushi-paper) 88%, white);
   padding: 0.28rem 0.55rem;
   font-family: var(--mushi-font-mono);
   font-size: 0.58rem;
@@ -1259,6 +1278,11 @@ html.dark .docs-screenshot__img--light {
   }
 }
 
+/* A long page title ended right against the floated "Copy page" button. */
+article .nextra-border[class*='float-end'] {
+  margin-inline-start: 1.25rem;
+}
+
 /* ---------------------------------------------------------------------------
  * Landing hero (CinematicEditorialHero). Since 2026-12-09 a grid: the copy and
  * the clip side by side from 1024px. The install box left it on 2026-12-20
@@ -1335,122 +1359,9 @@ html.dark .docs-screenshot__img--light {
   transform-origin: center;
 }
 
-/* The hero's right half on a desktop (LandingHeroVisual, owner 2026-11-14):
-   a phone playing the button clip (.landing-button-clip), with Field Kenji
-   beside it, peering in through his magnifier. A paper spot sits
-   behind the watercolour so he reads on the dark theme, as in <Mascot>.
-   The guide slot holds one figure or a pair ([data-guides="2"]): side by
-   side, overlapping a little, on one wide spot. Nothing shows below 1024px.
-   The copy column narrows to 34rem below 1280px so the frame has room. */
-.landing-hero-visual {
-  display: none;
-}
-
-@media (min-width: 1024px) {
-  .landing-cinematic-hero {
-    --landing-copy-width: 34rem;
-  }
-
-  .landing-hero-visual {
-    display: block;
-    grid-area: visual;
-    position: relative;
-    z-index: 1;
-    align-self: center;
-    /* Kenji stands beside the phone: over it he would hide the clip's Send
-       button and the caption. */
-    padding: 0 34% 1rem 0;
-    pointer-events: none;
-  }
-
-  .landing-hero-guide {
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    width: 36%;
-    aspect-ratio: 1;
-    pointer-events: none;
-  }
-
-  .landing-hero-guide::before {
-    content: '';
-    position: absolute;
-    left: 50%;
-    bottom: 0;
-    width: 84%;
-    aspect-ratio: 1;
-    transform: translateX(-50%);
-    border-radius: 9999px;
-    background: var(--mushi-paper);
-    box-shadow: inset 0 0 0 1px var(--mushi-rule);
-  }
-
-  .dark .landing-hero-guide::before {
-    background: var(--mushi-dark-ink);
-  }
-
-  .landing-hero-guide__figure {
-    position: relative;
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-
-  .landing-hero-guide img {
-    position: relative;
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    user-select: none;
-  }
-
-  .landing-hero-guide[data-guides='2'] {
-    display: flex;
-    align-items: flex-end;
-    width: 52%;
-    aspect-ratio: 5 / 3;
-  }
-
-  .landing-hero-guide[data-guides='2']::before {
-    width: 92%;
-    aspect-ratio: 2 / 1;
-    border-radius: 50%;
-  }
-
-  .landing-hero-guide[data-guides='2'] .landing-hero-guide__figure {
-    flex: 0 0 60%;
-    width: 60%;
-    height: auto;
-    aspect-ratio: 1;
-  }
-
-  .landing-hero-guide[data-guides='2'] .landing-hero-guide__figure + .landing-hero-guide__figure {
-    margin-left: -20%;
-  }
-}
-
-@media (min-width: 1280px) {
-  .landing-cinematic-hero {
-    --landing-copy-width: 40rem;
-  }
-}
-
-@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
-  .landing-hero-visual .landing-button-clip {
-    animation: docs-guide-enter var(--mushi-duration-slow) var(--mushi-ease-stamp) 120ms both;
-  }
-  .landing-hero-guide {
-    animation: docs-guide-enter var(--mushi-duration-slow) var(--mushi-ease-stamp) 320ms both;
-  }
-  .landing-hero-guide img {
-    animation: docs-guide-idle 3600ms ease-in-out 1200ms 3;
-  }
-}
-
 /* The button clip: a phone, a round play and pause button, one line saying
-   the shop is made up. In the hero from 1024px, in "How it works" below that
-   (data-place); the other copy is never drawn and never downloaded. */
+   the shop is made up. In "How it works" at every width: above the steps,
+   and from 1024px beside them. */
 .landing-button-clip {
   width: fit-content;
   margin: 0 auto 1.75rem;
@@ -1543,19 +1454,20 @@ html.dark .docs-screenshot__img--light {
 }
 
 @media (min-width: 1024px) {
-  .landing-button-clip[data-place='steps'] {
-    display: none;
+  .landing-diagnosis-with-film {
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 1fr);
+    align-items: center;
+    column-gap: 3.5rem;
   }
 
-  .landing-button-clip[data-place='hero'] {
-    margin-bottom: 0;
+  .landing-diagnosis-with-film .landing-button-clip {
+    margin: 0;
   }
 
-}
-
-@media (min-width: 1280px) {
-  .landing-button-clip[data-place='hero'] .landing-button-clip__phone {
-    width: 14.5rem;
+  .landing-diagnosis-with-film :is(.landing-button-clip__phone, figcaption) {
+    width: 15rem;
+    max-width: none;
   }
 }
 
@@ -1687,11 +1599,11 @@ main .landing-oneclick__cmd-row code,
 
 /* Landing home — paper page bg so the reading column doesn't float on
    Nextra's near-white html. Native scroll (docs/MOTION.md — no Lenis). */
-body:has(.landing-cinematic-hero) {
+html:has(> head > meta[name='mushi-landing']) body {
   background-color: var(--mushi-paper);
 }
 
-html:has(.landing-cinematic-hero) {
+html:has(> head > meta[name='mushi-landing']) {
   overflow-x: clip;
 }
 
@@ -1699,12 +1611,12 @@ html:has(.landing-cinematic-hero) {
    logo and no release banner (audit 2026-11-11). Nextra's ClientBanner writes
    --nextra-banner-height inline on <html>; zeroing it with !important keeps the
    navbar and sidebar from leaving a gap where the hidden banner was. */
-body:has(.landing-cinematic-hero) .docs-logo-suffix,
-body:has(.landing-cinematic-hero) .nextra-banner {
+html:has(> head > meta[name='mushi-landing']) body .docs-logo-suffix,
+html:has(> head > meta[name='mushi-landing']) body .nextra-banner {
   display: none;
 }
 
-html:has(.landing-cinematic-hero) {
+html:has(> head > meta[name='mushi-landing']) {
   --nextra-banner-height: 0px !important;
 }
 
@@ -2187,19 +2099,6 @@ html:has(.landing-cinematic-hero) {
   margin: 2rem 0 0.5rem;
 }
 
-.landing-trust__headline {
-  margin: 0 0 0.75rem;
-  font-family: var(--mushi-font-mono);
-  font-size: 0.72rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--mushi-ink-muted);
-}
-
-.dark .landing-trust__headline {
-  color: var(--mushi-dark-ink-muted);
-}
-
 /* One cohesive credential bar with hairline dividers — not four floating
    cards. Reads as an editorial run, the Supabase/Langfuse trust pattern. */
 .landing-trust__list {
@@ -2211,11 +2110,11 @@ html:has(.landing-cinematic-hero) {
   border: 1px solid var(--mushi-rule);
   border-radius: 0.6rem;
   overflow: hidden;
-  background: color-mix(in oklch, var(--mushi-paper) 88%, white);
+  background: color-mix(in oklab, var(--mushi-paper) 88%, white);
 }
 
 .dark .landing-trust__list {
-  background: color-mix(in oklch, var(--mushi-dark-paper) 84%, black);
+  background: color-mix(in oklab, var(--mushi-dark-paper) 84%, black);
 }
 
 .landing-trust__list > li {
@@ -2316,7 +2215,7 @@ html:has(.landing-cinematic-hero) {
   padding: 1.15rem 1.15rem 1.3rem;
   border: 1px solid var(--mushi-rule);
   border-left: 3px solid var(--mushi-vermillion);
-  background: color-mix(in oklch, var(--mushi-paper) 90%, white);
+  background: color-mix(in oklab, var(--mushi-paper) 90%, white);
   text-decoration: none;
   color: inherit;
   border-radius: 0 0.5rem 0.5rem 0;
@@ -2324,7 +2223,7 @@ html:has(.landing-cinematic-hero) {
 }
 
 .dark .landing-use-cases__link {
-  background: color-mix(in oklch, var(--mushi-dark-paper) 86%, black);
+  background: color-mix(in oklab, var(--mushi-dark-paper) 86%, black);
 }
 
 .landing-use-cases__link::after {
@@ -2376,100 +2275,6 @@ html:has(.landing-cinematic-hero) {
 .landing-diagnosis {
   margin: 3rem 0 2rem;
   padding: 0.25rem 0 1rem;
-}
-
-.landing-diagnosis-progress {
-  height: 2px;
-  width: 100%;
-  margin: 0 0 1.75rem;
-  background: var(--mushi-vermillion);
-  transform: scaleX(1);
-  transform-origin: left center;
-  border-radius: 999px;
-}
-
-.landing-diagnosis-track {
-  display: grid;
-  gap: 1rem;
-  grid-template-columns: 1fr;
-}
-
-@media (min-width: 1024px) {
-  .landing-diagnosis-track {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1.25rem;
-  }
-}
-
-/* How it works since ADR 0056: four steps, two by two from tablet width up
- * (four in a row would squeeze each "You / Mushi Mushi" pair). */
-@media (min-width: 640px) {
-  .landing-diagnosis-track--four {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1024px) {
-  .landing-diagnosis-track--four {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* Four explicit row tracks — glyph, step, name, prose. Each card is its own
- * grid (sharing tracks across siblings needs `subgrid`), but the glyph and
- * step label are fixed-height, so every card resolves the upper tracks
- * identically and the names align. `1fr` on the prose track lets it absorb
- * the height difference; `height: 100%` squares the bottom edges.
- *
- * Previously these were auto rows and the four titles sat at four different
- * heights. Residual risk: a `__name` that wraps to two lines re-introduces
- * the divergence — use `subgrid` if that happens. */
-.landing-diagnosis-card {
-  border: 1px solid var(--mushi-rule);
-  border-radius: 0.5rem;
-  padding: 1.15rem 1.2rem 1.25rem;
-  background: color-mix(in oklch, var(--mushi-paper) 92%, white);
-  display: grid;
-  /* Content from the top: a fixed row template spread the spare height
-     between "STEP 1" and the title. */
-  align-content: start;
-  gap: 0.45rem;
-  /* Stretch every card to the tallest sibling so the bottom edges line up
-   * too — otherwise the shorter cards float and the row looks unfinished. */
-  height: 100%;
-}
-
-.dark .landing-diagnosis-card {
-  background: color-mix(in oklch, var(--mushi-dark-paper) 88%, black);
-}
-
-/* The stage mark. A quiet vermillion-tinted chip keeps the accent budget on
- * the step labels while giving each card a distinct, scannable identity — the
- * cards previously carried no graphic at all. */
-.landing-diagnosis-glyph {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.375rem;
-  height: 2.375rem;
-  margin-bottom: 0.3rem;
-  border-radius: 0.65rem;
-  color: var(--mushi-vermillion);
-  background: color-mix(in oklch, var(--mushi-vermillion) 8%, transparent);
-  border: 1px solid color-mix(in oklch, var(--mushi-vermillion) 18%, transparent);
-}
-
-.dark .landing-diagnosis-glyph {
-  background: color-mix(in oklch, var(--mushi-vermillion) 15%, transparent);
-  border-color: color-mix(in oklch, var(--mushi-vermillion) 28%, transparent);
-}
-
-.landing-diagnosis-step {
-  font-family: var(--mushi-font-mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--mushi-vermillion);
 }
 
 .landing-diagnosis-name {
@@ -2552,11 +2357,11 @@ html:has(.landing-cinematic-hero) {
   border: 1px solid var(--mushi-rule);
   border-radius: 0.6rem;
   overflow: hidden;
-  background: color-mix(in oklch, var(--mushi-paper) 92%, white);
+  background: color-mix(in oklab, var(--mushi-paper) 92%, white);
 }
 
 .dark .landing-real-diagnosis {
-  background: color-mix(in oklch, var(--mushi-dark-paper) 88%, black);
+  background: color-mix(in oklab, var(--mushi-dark-paper) 88%, black);
 }
 
 @media (min-width: 768px) {
@@ -2738,11 +2543,11 @@ html:has(.landing-cinematic-hero) {
   padding: 1.15rem 1.25rem;
   border: 1px solid var(--mushi-rule);
   border-radius: 0.6rem;
-  background: color-mix(in oklch, var(--mushi-paper) 92%, white);
+  background: color-mix(in oklab, var(--mushi-paper) 92%, white);
 }
 
 .dark .sample-dx__card {
-  background: color-mix(in oklch, var(--mushi-dark-paper) 88%, black);
+  background: color-mix(in oklab, var(--mushi-dark-paper) 88%, black);
 }
 
 main .sample-dx .sample-dx__label {
@@ -3247,7 +3052,7 @@ main .sample-dx__trail h3:first-child {
   --landing-ok: var(--mushi-jade);
   --landing-ok-wash: var(--mushi-jade-wash);
   --landing-faint: var(--mushi-ink-faint);
-  --landing-surface: color-mix(in oklch, var(--mushi-paper) 70%, white);
+  --landing-surface: color-mix(in oklab, var(--mushi-paper) 70%, white);
 }
 
 .dark {
@@ -3257,7 +3062,7 @@ main .sample-dx__trail h3:first-child {
   --landing-ok: var(--mushi-dark-jade);
   --landing-ok-wash: var(--mushi-dark-jade-wash);
   --landing-faint: #6d675d;
-  --landing-surface: color-mix(in oklch, var(--mushi-dark-paper) 85%, white);
+  --landing-surface: color-mix(in oklab, var(--mushi-dark-paper) 85%, white);
 }
 
 /* ---------------------------------------------------------------------------
@@ -4642,14 +4447,14 @@ main .sample-dx__trail h3:first-child {
 }
 
 /* ---------------------------------------------------------------------------
- * Japanese typography (/ja, owner brief 2026-12-09). Zero-byte system stacks:
- * Gothic for the body, one Mincho treatment (600) for display headings, Latin
- * letters inside a heading keep the brand serif. No negative tracking on kana
+ * Japanese typography (/ja, owner brief 2026-12-09). System Gothic for the
+ * body; headings in Kaisei Tokumin (lib/fonts.ts), Latin letters inside a
+ * heading in the site's own heading face, system Mincho behind both. No negative tracking on kana
  * and kanji; "palt" on headings only; body leading 1.8; lines of about 40
  * characters at most (W3C jlreq). Widths in em, since ch measures a Latin 0.
  * ------------------------------------------------------------------------- */
 [lang='ja'] {
-  --mushi-font-display: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Hiragino Mincho ProN', 'Yu Mincho', YuMincho,
+  --mushi-font-display: 'Mushi Display', 'Mushi Kaisei', 'Hiragino Mincho ProN', 'Yu Mincho', YuMincho,
     'Noto Serif JP', 'Noto Serif CJK JP', serif;
   --mushi-font-body: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Yu Gothic', YuGothic, Meiryo,
     'Noto Sans JP', 'Noto Sans CJK JP', sans-serif;
@@ -4732,19 +4537,13 @@ main .sample-dx__trail h3:first-child {
     .landing-plug__heading,
     .landing-plug__optional,
     .landing-pricing__name,
-    .landing-mock__example,
-    .landing-diagnosis-step
+    .landing-mock__example
   ) {
   font-family: var(--mushi-font-body);
   letter-spacing: 0.04em;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .landing-diagnosis-progress {
-    transform: scaleX(1) !important;
-  }
-
-  .landing-diagnosis-card,
   .landing-hero-word {
     opacity: 1 !important;
     transform: none !important;
@@ -5340,7 +5139,7 @@ main details > summary > h3 {
   padding: 0.8rem 1rem;
   border-radius: 0.85rem;
   border: 1px solid var(--mushi-rule);
-  background: color-mix(in oklch, var(--mushi-paper) 92%, white);
+  background: color-mix(in oklab, var(--mushi-paper) 92%, white);
 }
 
 .dark .docs-flow__card {

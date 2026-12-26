@@ -7,6 +7,7 @@
  * the install box (Lovable or Bolt first) the one secondary action. The tests
  * below hold that shape; changing it again needs a superseding ADR.
  */
+import { PAGE_WAY } from '../components/landing/PageWay'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -181,9 +182,13 @@ describe('landing cinematic copy SSOT', () => {
   })
 
   it('leads with the plain subline from the brand ladder: the button, then what every bug gets (ADR 0075)', () => {
-    expect(LANDING_HERO.lead).toBe(MUSHI_TAGLINE_V2.subHero)
+    // Word for word but one phrase: without a connected repo nothing is read "in your code".
+    expect(MUSHI_TAGLINE_V2.subHero).toContain('finds the cause in your code')
+    expect(LANDING_HERO.lead).toBe(MUSHI_TAGLINE_V2.subHero.replace('finds the cause in your code', 'works out the likely cause'))
     expect(LANDING_HERO.lead).toMatch(/taps it to report a bug/)
-    expect(LANDING_HERO.lead).toMatch(/finds the cause in your code/)
+    // What a connected repo adds stands once on the page, in both languages.
+    expect(read('content', 'index.mdx')).toContain('**Connect your GitHub repo and it names the file and line.**')
+    expect(read('content', 'ja.mdx')).toContain('**GitHub のリポジトリをつなぐと、ファイル名と行番号まで出ます。**')
     expect(LANDING_HERO.lead).toMatch(/fix prompt/)
   })
 
@@ -220,33 +225,65 @@ describe('landing cinematic copy SSOT', () => {
     expect(existsSync(join(DOCS, 'content', 'demo', 'diagnosis.mdx'))).toBe(true)
   })
 
-  it('plays the button clip once per width: in the hero on a desktop, in the steps on a phone', () => {
+  it('tells one bug in the hero as a drawing, and films the real button in the steps (2026-12-25)', () => {
     const hero = read('components', 'landing', 'CinematicEditorialHero.tsx')
     const visual = read('components', 'landing', 'LandingHeroVisual.tsx')
+    const stage = read('components', 'landing', 'HeroStoryStage.tsx')
     const steps = read('components', 'landing', 'DiagnosisScrollStage.tsx')
     const clip = read('components', 'landing', 'LandingButtonClip.tsx')
     const css = read('app', 'globals.css')
-    expect(hero).toContain('<LandingHeroVisual />')
+    const look = read('app', 'landing.css')
+    expect(hero).toContain('<LandingHeroVisual lang={lang} />')
     // The eyebrow keeps its dot stamp: the navbar mark and the figure are enough.
     expect(hero).toContain('docs-editorial-hero__stamp landing-hanko')
-    expect(visual).toContain('<LandingButtonClip place="hero" />')
-    expect(steps).toContain('<LandingButtonClip place="steps" />')
-    // The copy that is not shown downloads nothing: a poster behind a media
-    // query, and a video that mounts only once its frame is on screen.
-    expect(clip).toContain("hero: '(min-width: 1024px)'")
-    expect(clip).toContain("steps: '(max-width: 1023.98px)'")
-    expect(clip).toContain('src={BLANK_PIXEL}')
-    expect(clip).toMatch(/\{near \? \(\s*<video/)
-    expect(css.slice(css.indexOf('.landing-hero-visual {'))).toMatch(/^\.landing-hero-visual \{\s*display: none;/)
-    expect(css).toMatch(/\.landing-button-clip\[data-place='steps'\] \{\s*display: none;/)
-    // The hero still has one action: a pause button is not a link.
-    expect(clip.match(/<button\s/g)).toHaveLength(1)
-    expect(visual + clip).not.toMatch(/<Link\s|<a\s/)
-    // Kenji with his magnifier, decorative; the slot takes a second guide later.
+    // The words are there at the first paint, not after the script.
+    expect(hero.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/'use client'|motion\/react|opacity/)
+    // The header is drawn before the browser reads the hero, so its rules wait for a mark in <head>, not for the hero.
+    expect(hero).toContain('<meta name="mushi-landing" content="" />')
+    expect(look + read('app', 'globals.css')).not.toMatch(/(?:body|html):has\(\.landing-/)
+    // The drawn button is the widget's own tag, with the words on the filmed button.
+    expect(look).toMatch(/\.hero-story__report \{[^}]*background: #fff;[^}]*box-shadow: inset 0 -0\.22em 0 #000;/)
+    const journeys = readFileSync(join(DOCS, '..', '..', 'scripts', 'docs-walkthroughs', 'journeys.mjs'), 'utf8')
+    for (const lang of ['en', 'ja'] as const) {
+      expect(journeys).toContain(`button: '${landingCopy(lang).LANDING_HERO_STORY.shop.report}'`)
+    }
+    // One picture with one sentence for a screen reader, and no second action in the hero.
+    expect(visual).toContain('role="img" aria-label={S.summary}')
+    expect(visual + stage).not.toMatch(/<Link\s|<a\s|<button\s|<video/)
+    // Kenji looks at the bug through his magnifier.
     expect(visual).toContain("from '../../assets/mascot/mascot-magnify.webp'")
-    expect(visual).toContain('<div className="landing-hero-guide" data-guides={HERO_GUIDES.length} aria-hidden="true">')
-    expect(css).toContain(".landing-hero-guide[data-guides='2'] {")
-    expect(css).toMatch(/\.landing-hero-guide img \{\s*animation: docs-guide-idle [^;]* 3;/)
+    // The shop is made up, and the page says so in both languages.
+    expect(visual).toContain('<figcaption>{S.caption}</figcaption>')
+    expect(landingCopy('en').LANDING_HERO_STORY.caption).toMatch(/made-up shop/)
+    expect(landingCopy('ja').LANDING_HERO_STORY.caption).toContain('架空')
+    // It names no file, line or cause: one we wrote ourselves would pass for a real answer.
+    for (const lang of ['en', 'ja'] as const) expect(JSON.stringify(landingCopy(lang).LANDING_HERO_STORY)).not.toMatch(/\.tsx?\b/)
+    // Wide screens load his picture early; phones, where it is under the words, do not.
+    expect(visual).toMatch(/media="\(min-width: 1200px\)" fetchPriority="high"/)
+    expect(visual).toMatch(/<img [^>]*fetchPriority="low"/)
+    // It plays once, never under reduced motion, and only transform and opacity move (docs/MOTION.md).
+    const animations = [...look.matchAll(/animation: hero-story-[^;]*;/g)].map((m) => m[0])
+    expect(animations).toHaveLength(8)
+    for (const a of animations) {
+      expect(a).not.toMatch(/infinite/)
+      const [length, delay] = [...a.matchAll(/(\d+)ms/g)].map((m) => Number(m[1]))
+      expect(length! + delay!, a).toBeLessThan(5000)
+    }
+    expect(look.slice(0, look.indexOf('animation: hero-story-')).lastIndexOf('prefers-reduced-motion: no-preference')).toBeGreaterThan(0)
+    for (const [, body] of look.matchAll(/@keyframes hero-story-[\w-]+ \{([\s\S]*?)\n\}/g)) {
+      expect(body!.replace(/opacity|transform/g, '')).not.toMatch(/[a-z-]+: /)
+    }
+    // The film is on the page at every width, and the hero has the drawing: a visitor can always
+    // see the real button work.
+    expect(steps).toContain('<LandingButtonClip />')
+    expect(clip).not.toMatch(/data-place|matchMedia|max-width|min-width/)
+    for (const [, selector, body] of (css + look).matchAll(/([^{}]*landing-(?:button-clip|diagnosis-with-film)[^{}]*)\{([^{}]*)\}/g)) {
+      expect(body, selector).not.toMatch(/display: none|visibility: hidden/)
+    }
+    // It costs nothing until it comes near.
+    expect(clip).toContain('loading="lazy"')
+    expect(clip).toMatch(/\{near \? \(\s*<video/)
+    expect(clip.match(/<button\s/g)).toHaveLength(1)
   })
 
   it('films the clip in each language and says the shop is made up', () => {
@@ -302,7 +339,17 @@ describe('landing cinematic copy SSOT', () => {
     expect(faq).toContain('<JsonLd data={faqJsonLd(shown)} />')
     expect(faq).toContain('LANDING_FAQ_GROUPS.flatMap')
     // A no-code reader is not told it only works in a code editor.
-    expect(LANDING_WHAT_THIS_IS.boundary).toMatch(/Lovable or Bolt/)
+    expect(noCode[0] && LANDING_FAQ[0]?.a).toMatch(/Lovable or Bolt/)
+  })
+
+  it('tells who makes it once, and keeps "who it is for" one click away (2026-12-25)', () => {
+    for (const [page, heading] of [['index.mdx', 'Who makes it'], ['ja.mdx', '作っている人']] as const) {
+      const mdx = read('content', page)
+      expect(mdx.match(new RegExp(`^## ${heading}$`, 'gm')), page).toHaveLength(1)
+      expect(mdx, page).toContain('](/who-its-for)')
+      expect(mdx, page).toContain('](/proof)')
+      for (const href of ['/use-cases/no-code-founder', '/use-cases/agency-client-apps', '/use-cases/mobile-app']) expect(mdx, page).toContain(`](${href})`)
+    }
   })
 
   it('turns what a visitor types into an address /check accepts', () => {
@@ -322,16 +369,45 @@ describe('landing cinematic copy SSOT', () => {
     for (const page of ['index.mdx', 'ja.mdx']) {
       const blocks = [...read('content', page).matchAll(/^<(\w+)/gm)].map((m) => m[1]).filter((b) => /^(Cinematic|RealDiagnosis|LandingInstall|DiagnosisScroll)/.test(b))
       expect(blocks, page).toEqual(['CinematicEditorialHero', 'RealDiagnosisCard', 'LandingInstall', 'DiagnosisScrollStage'])
+      // A closing action, then only the links to the rest.
+      expect(read('content', page).indexOf('<ClosingCta'), page).toBeLessThan(read('content', page).indexOf('className="landing-more"'))
     }
     expect(read('components', 'landing', 'CinematicEditorialHero.tsx')).not.toContain('RealDiagnosisCard')
   })
 
-  it('orders the landing: hero, a diagnosis, the install box, how it works, more than bug reports, what it takes, FAQ, closing (ADR 0056, 0150)', () => {
-    const landing = read('content', 'index.mdx')
-    const order = ['<CinematicEditorialHero', '<RealDiagnosisCard', '<LandingInstall', '<DiagnosisScrollStage', '<LandingFeatures', '## What it takes', '<LandingFaq', '<ClosingCta']
-    const at = order.map((s) => landing.indexOf(s))
-    expect(at.every((i) => i >= 0)).toBe(true)
-    expect(at).toEqual([...at].sort((a, b) => a - b))
+  it('orders both landings by a visitor\'s questions (ADR 0164, amending 0056 and 0150)', () => {
+    for (const [page, customers, takes, data, who] of [
+      ['index.mdx', '## Will my customers actually report bugs?', '## What it takes', "Your customers' data: ", '## Who makes it'],
+      ['ja.mdx', '## ユーザーは、本当にバグを報告してくれる？', '## 必要なもの', '報告に入るデータについて：', '## 作っている人'],
+    ] as const) {
+      const landing = read('content', page)
+      const order = [
+        '<CinematicEditorialHero', '<RealDiagnosisCard', '<LandingInstall', '<LandingStory', '<DiagnosisScrollStage', customers, '<Walkthrough id="bug-to-fix"',
+        '<LandingBeforeAfter', '<LandingPromise', '<LandingFeatures', takes, '<LandingPlugIn', '<OssTrustStrip', '<PricingStrip', data, who, '<LandingFaq', '<ClosingCta',
+      ]
+      const at = order.map((s) => landing.indexOf(s))
+      expect(order.filter((_, i) => at[i]! < 0), page).toEqual([])
+      expect(at, page).toEqual([...at].sort((a, b) => a - b))
+    }
+  })
+
+  it('draws one line through the page: it falls under the hero, climbs piece by piece, ends level in the seal (ADR 0164)', () => {
+    for (const page of ['index.mdx', 'ja.mdx']) {
+      expect([...read('content', page).matchAll(/<PageWay part="(\w+)"/g)].map((m) => m[1]), page).toEqual(['fall', 'low', 'up1', 'up2', 'up3'])
+    }
+    // Each piece enters where the one before it left.
+    const ends = Object.values(PAGE_WAY).map(({ way }) => {
+      const ys = [...way.matchAll(/[\d.]+/g)].map(Number)
+      return [ys[1]!, Number(/ ([\d.]+) H1000$/.exec(way)?.[1] ?? ys[1])]
+    })
+    for (let i = 1; i < ends.length; i++) expect(ends[i]![0], Object.keys(PAGE_WAY)[i]).toBe(ends[i - 1]![1])
+    expect(ends.at(-1)).toEqual([ends[0]![0], ends[0]![0]])
+    expect(read('components', 'landing', 'ClosingCta.tsx')).toContain('<PageWay part="home" />')
+    // The line is a still drawing; the bug's walk needs both a browser that can and a reader who has not said no.
+    const look = read('app', 'landing.css')
+    expect(look.match(/animation-timeline: view\(\);/g)).toHaveLength(2)
+    expect(look).toMatch(/@supports \(animation-timeline: view\(\)\) \{\s+@media \(prefers-reduced-motion: no-preference\) \{\s+\.page-way__bug/)
+    expect(read('components', 'landing', 'PageWay.tsx')).not.toMatch(/'use client'|useEffect|addEventListener/)
   })
 
   it('keeps the other jobs off the landing but one click away (ADR 0052)', () => {

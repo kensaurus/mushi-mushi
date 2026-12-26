@@ -1,0 +1,1789 @@
+/* The landing's own look (/ and /ja), after globals.css (app/layout.tsx).
+ *
+ * One palette: washi, sumi, vermillion, a little jade. One text face and one
+ * heading face, both ours (lib/fonts.ts). One signature: the bug's way, a
+ * thin ink line with the bug on it, from the tap to the cause.
+ */
+
+/* ---------------------------------------------------------------------------
+ * 1. Type and page ground
+ * ------------------------------------------------------------------------- */
+main:has(.landing-cinematic-hero) {
+  --landing-text: 'Mushi Text', 'Mushi Text Fallback', var(--mushi-font-body);
+  font-family: var(--landing-text);
+}
+
+/* Japanese text stays on the visitor's own Gothic (globals.css): a Japanese
+   text face weighs more than the whole first screen. */
+main:has([lang='ja'] .landing-cinematic-hero) {
+  --landing-text: var(--mushi-font-body);
+}
+
+main:has(.landing-cinematic-hero) :is(h1, h2, h3, h4) {
+  /* The heading face has a drawn bold; never let the browser fake one. */
+  font-synthesis: none;
+}
+
+/* The docs theme sets slate text, navy headings and blue links. Here all of
+   it is ink, and a link is ink with a vermillion line under it. */
+main:has(.landing-cinematic-hero) {
+  color: color-mix(in oklab, var(--mushi-ink) 84%, var(--mushi-paper));
+}
+
+.dark main:has(.landing-cinematic-hero) {
+  color: color-mix(in oklab, var(--mushi-dark-ink) 88%, var(--mushi-dark-paper));
+}
+
+main:has(.landing-cinematic-hero) h2 {
+  border-bottom: 0;
+  font-size: clamp(1.7rem, 3vw, 2.4rem);
+  font-weight: 720;
+  line-height: 1.15;
+  color: var(--mushi-ink);
+}
+
+.dark main:has(.landing-cinematic-hero) h2 {
+  color: var(--mushi-dark-ink);
+}
+
+main:has(.landing-cinematic-hero) a[class*='x:text-primary'] {
+  color: inherit;
+  text-decoration-color: var(--mushi-vermillion);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.22em;
+}
+
+/* Small labels in the text face: no capitals, no spread letters. */
+main:has(.landing-cinematic-hero)
+  :is(
+    .landing-ba__caption,
+    .landing-ba__tick,
+    .landing-ba__axis-label,
+    .landing-plug__heading,
+    .landing-plug__optional,
+    .landing-pricing__name,
+    .landing-mock__example,
+    .landing-trust__label
+  ) {
+  font-family: var(--landing-text);
+  font-size: 0.8rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* The clock's name stood under its first mark, on the same spot. */
+main:has(.landing-cinematic-hero) .landing-ba__axis-label {
+  bottom: -0.9rem;
+}
+
+main:has(.landing-cinematic-hero)
+  :is(.landing-ba__caption, .landing-plug__heading, .landing-plug__optional, .landing-pricing__name) {
+  font-size: 0.95rem;
+}
+
+/* Running text stays readable: about 75 letters a line. */
+main:has(.landing-cinematic-hero) article > :is(p, ul) {
+  max-width: 46rem;
+}
+
+/* Without scripts nothing waits to be revealed. */
+@media (scripting: none) {
+  main:has(.landing-cinematic-hero) [style*='opacity:0'] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * 1b. The header: brand, three links, one action. The search is a small icon
+ *     after the links, as on tablets (globals.css has the same rules for
+ *     768 to 1279px on every page).
+ * ------------------------------------------------------------------------- */
+html:has(> head > meta[name='mushi-landing']) body .nextra-navbar {
+  font-family: 'Mushi Text', 'Mushi Text Fallback', var(--mushi-font-body);
+}
+
+/* At the top of the page the header is the same sheet of paper. */
+html:has(> head > meta[name='mushi-landing']) body .nextra-navbar-blur {
+  border-bottom-color: transparent;
+  background: color-mix(in oklab, var(--mushi-paper) 88%, transparent);
+}
+
+html:has(> head > meta[name='mushi-landing']) body .nextra-navbar nav > * {
+  order: 2;
+}
+
+html:has(> head > meta[name='mushi-landing']) body .nextra-navbar nav > a:first-child {
+  order: 0;
+}
+
+html:has(> head > meta[name='mushi-landing']) body .nextra-navbar nav > .docs-nav-links {
+  order: 1;
+  gap: 1.75rem;
+  margin-right: 0.75rem;
+  font-size: 1.05rem;
+}
+
+/* Sign-up stays one step behind the free check and "Sign in" (ADR 0056). */
+html:has(> head > meta[name='mushi-landing']) body .mushi-auth-signed-out a[href*='/signup'] {
+  display: none;
+}
+
+html:has(> head > meta[name='mushi-landing']) body .docs-logo-beta {
+  font-family: inherit;
+  font-size: 0.8rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+@media (max-width: 420px) {
+  html:has(> head > meta[name='mushi-landing']) body .docs-logo-beta {
+    font-size: 0.65rem;
+  }
+}
+
+/* The shorter button leaves room for the chip beside the name again. */
+@media (min-width: 375px) and (max-width: 420px) {
+  html:has(> head > meta[name='mushi-landing']) body .docs-logo-beta {
+    position: static;
+    margin-left: 0.35rem;
+  }
+}
+
+.landing-cinematic-hero .docs-editorial-hero__eyebrow {
+  font-family: inherit;
+  font-size: 1rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+@media (min-width: 1280px) {
+  html:has(> head > meta[name='mushi-landing']) body .nextra-navbar .nextra-search {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  html:has(> head > meta[name='mushi-landing']) body .nextra-navbar .nextra-search::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 1rem;
+    height: 1rem;
+    background-color: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5 20 20'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5 20 20'/%3E%3C/svg%3E") center / contain no-repeat;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  html:has(> head > meta[name='mushi-landing']) body .nextra-navbar .nextra-search input {
+    width: 2.25rem !important;
+    height: 2.25rem;
+    padding: 0 !important;
+    color: transparent;
+    caret-color: transparent;
+    cursor: pointer;
+  }
+
+  html:has(> head > meta[name='mushi-landing']) body .nextra-navbar .nextra-search input::placeholder {
+    color: transparent;
+  }
+
+  html:has(> head > meta[name='mushi-landing']) body .nextra-navbar .nextra-search kbd {
+    display: none;
+  }
+
+  html:has(> head > meta[name='mushi-landing']) body .nextra-navbar .nextra-search:focus-within::before {
+    display: none;
+  }
+
+  html:has(> head > meta[name='mushi-landing']) body .nextra-navbar .nextra-search input:focus,
+  html:has(> head > meta[name='mushi-landing']) body .nextra-navbar .nextra-search input:not(:placeholder-shown) {
+    position: absolute;
+    right: 0;
+    top: 0;
+    z-index: 30;
+    width: 16rem !important;
+    padding: 0.5rem 0.75rem !important;
+    color: inherit;
+    caret-color: auto;
+    cursor: text;
+    background-color: var(--mushi-paper);
+    box-shadow: 0 0 0 1px var(--mushi-rule), 0 0.5rem 1.25rem -0.5rem rgba(0, 0, 0, 0.35);
+  }
+
+  html:has(> head > meta[name='mushi-landing']) body .nextra-navbar .nextra-search input:focus::placeholder {
+    color: var(--mushi-ink-muted);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * 2. The first screen
+ * ------------------------------------------------------------------------- */
+.landing-cinematic-hero {
+  padding-block: 1.25rem 2.5rem;
+  column-gap: 2rem;
+}
+
+/* The picture ends the hero; a hairline under it would cut the bug's way. */
+.landing-cinematic-hero::after {
+  display: none;
+}
+
+/* A small file with only these two headings' letters, so they are there at once. */
+.landing-cinematic-hero :is(.docs-editorial-hero__title, .landing-check-box__heading) {
+  font-family: 'Mushi Hero', 'Mushi Display Fallback', Georgia, serif;
+}
+
+[lang='ja'] .landing-cinematic-hero :is(.docs-editorial-hero__title, .landing-check-box__heading) {
+  font-family: 'Mushi Hero', 'Hiragino Mincho ProN', 'Yu Mincho', YuMincho, 'Noto Serif JP', serif;
+}
+
+.landing-cinematic-hero .docs-editorial-hero__title {
+  font-size: clamp(2.6rem, 11.4vw, 4.25rem) !important;
+  font-weight: 760;
+  line-height: 1 !important;
+  letter-spacing: -0.016em;
+  word-spacing: 0.08em;
+  /* "The bug button" stays one line: balanced lines split the name in two. */
+  max-width: 8em;
+  text-wrap: wrap;
+}
+
+.landing-cinematic-hero .docs-editorial-hero__title em {
+  display: block;
+  font-weight: inherit;
+}
+
+.landing-cinematic-hero .docs-editorial-hero__lead {
+  max-width: 33rem;
+  line-height: 1.5;
+  color: color-mix(in oklab, var(--mushi-ink) 78%, var(--mushi-paper));
+}
+
+.landing-cinematic-hero .landing-check-box {
+  max-width: 35rem;
+  margin-top: 0.75rem;
+}
+
+.landing-cinematic-hero .landing-check-box__heading {
+  font-size: 1.2rem;
+  font-weight: 760;
+  letter-spacing: 0;
+  word-spacing: 0.06em;
+}
+
+[lang='ja'] .landing-cinematic-hero .docs-editorial-hero__title {
+  max-width: none;
+  font-size: clamp(1.9rem, 8.3vw, 3.25rem) !important;
+  line-height: 1.24 !important;
+  letter-spacing: 0;
+  word-spacing: 0;
+}
+
+[lang='ja'] .landing-cinematic-hero .landing-check-box__heading {
+  word-spacing: 0;
+}
+
+/* No line may start with ー or a small kana, and no word in the label breaks. */
+[lang='ja'] .landing-cinematic-hero {
+  line-break: strict;
+}
+
+[lang='ja'] .landing-cinematic-hero :is(.docs-editorial-hero__lead, .hero-story__label),
+[lang='ja'] .landing-how .landing-diagnosis-name {
+  word-break: auto-phrase;
+}
+
+@media (min-width: 1024px) {
+  .landing-cinematic-hero {
+    --landing-copy-width: 34rem;
+  }
+
+  /* From the top: centred, the words moved once the picture beside them arrived. */
+  .landing-cinematic-hero__content {
+    align-self: start;
+  }
+
+  .landing-cinematic-hero .docs-editorial-hero__title {
+    font-size: 3.9rem !important;
+  }
+
+  [lang='ja'] .landing-cinematic-hero .docs-editorial-hero__title {
+    font-size: 2.9rem !important;
+  }
+}
+
+@media (min-width: 1200px) {
+  .landing-cinematic-hero {
+    --landing-copy-width: 33.5rem;
+    /* The picture may lean into the page margin, as Kenji's back does. */
+    margin-right: -0.75rem;
+  }
+
+  .landing-cinematic-hero .docs-editorial-hero__title {
+    font-size: 4.5rem !important;
+  }
+
+  [lang='ja'] .landing-cinematic-hero .docs-editorial-hero__title {
+    font-size: 3.1rem !important;
+  }
+}
+
+@media (min-width: 1360px) {
+  .landing-cinematic-hero {
+    --landing-copy-width: 36.5rem;
+  }
+
+  .landing-cinematic-hero .docs-editorial-hero__title {
+    font-size: 5rem !important;
+  }
+
+  [lang='ja'] .landing-cinematic-hero .docs-editorial-hero__title {
+    font-size: 3.4rem !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * 3. The hero's picture (LandingHeroVisual)
+ *    1em of .hero-story__picture is one unit of the drawing: 1/34.2 of its
+ *    width in the tall form, 1/74 in the wide one. Text sets its own size on
+ *    the innermost element, so every position stays in drawing units.
+ * ------------------------------------------------------------------------- */
+.hero-story {
+  --s-sheet: var(--mushi-paper);
+  --s-white: color-mix(in oklab, var(--mushi-paper) 35%, white);
+  --s-ink: var(--mushi-ink);
+  --s-muted: var(--mushi-ink-muted);
+  --s-rule: color-mix(in oklab, var(--s-ink) 14%, var(--s-white));
+  --s-red: color-mix(in oklab, var(--mushi-vermillion) 80%, black);
+  container-type: inline-size;
+  width: 100%;
+  max-width: 26rem;
+  margin: 1rem auto 0;
+  color: var(--s-ink);
+}
+
+/* On the dark theme the drawing stays on a sheet of washi: Kenji is a
+   watercolour, and ink lines need paper under them. */
+.dark .hero-story {
+  --s-sheet: var(--mushi-dark-ink);
+  --s-white: color-mix(in oklab, var(--mushi-dark-ink) 35%, white);
+  --s-ink: var(--mushi-dark-paper);
+  --s-muted: color-mix(in oklab, var(--mushi-dark-paper) 72%, var(--mushi-dark-ink));
+}
+
+.dark .hero-story__stage {
+  border-radius: 1rem;
+  background: var(--s-sheet);
+  box-shadow: 0 0 0 0.75rem var(--s-sheet);
+}
+
+/* The sheet spreads beyond its box; keep it clear of the language link. */
+@media (min-width: 1200px) {
+  .dark .hero-story__stage {
+    margin-top: 2.25rem;
+  }
+}
+
+.hero-story__picture {
+  position: relative;
+  height: 47em;
+  font-size: calc(100cqw / 34.2);
+  line-height: 1.25;
+}
+
+.hero-story p {
+  margin: 0;
+}
+
+.hero-story figcaption {
+  margin-top: 0.75rem;
+  font-size: 0.85rem;
+  color: var(--mushi-ink-muted);
+}
+
+.dark .hero-story figcaption {
+  margin-top: 1.4rem;
+}
+
+/* The phone. Tall form: only its lower half, the part where it goes wrong. */
+.hero-story__phone {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 19.4em;
+  height: 21em;
+  overflow: hidden;
+  border: 0.7em solid var(--s-ink);
+  border-top: 0;
+  border-radius: 0 0 3em 3em;
+  background: var(--s-white);
+}
+
+.hero-story__screen {
+  position: absolute;
+  inset: auto 1.4em 6em;
+}
+
+.hero-story__screen p {
+  font-size: 1.3em;
+}
+
+.hero-story :is(.hero-story__shop, .hero-story__cart),
+.hero-story__cart + .hero-story__row + .hero-story__row {
+  display: none;
+}
+
+.hero-story__shop b {
+  color: var(--mushi-jade);
+}
+
+.hero-story__row,
+.hero-story__total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.hero-story__row {
+  padding-block: 0.55em;
+  border-bottom: 1px solid var(--s-rule);
+}
+
+.hero-story__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.hero-story__count i {
+  display: grid;
+  place-items: center;
+  width: 1.6em;
+  height: 1.6em;
+  border: 1px solid color-mix(in oklab, var(--s-ink) 24%, var(--s-white));
+  border-radius: 0.45em;
+  font-style: normal;
+}
+
+.hero-story__screen .hero-story__total {
+  padding-block: 0.7em 0.5em;
+  font-size: 1.45em;
+  font-weight: 700;
+}
+
+.hero-story__nan {
+  font-size: 1.5em;
+  line-height: 1;
+  color: var(--s-red);
+}
+
+.hero-story__checkout {
+  padding: 0.6em;
+  border-radius: 0.6em;
+  background: var(--mushi-jade);
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* The widget's own tag with words on it (packages/web/src/styles.ts,
+   .mushi-trigger.text): white, a thin edge, a black foot, a small dot. */
+.hero-story__report {
+  position: absolute;
+  right: 0.8em;
+  bottom: 1.2em;
+  padding: 0.75em 1.3em 0.9em 0.95em;
+  border: 1px solid color-mix(in oklab, #000 16%, #fff);
+  border-radius: 0.25em;
+  background: #fff;
+  color: #000;
+  font-size: 1.3em;
+  font-weight: 700;
+  line-height: 1.25;
+  box-shadow: inset 0 -0.22em 0 #000;
+}
+
+.hero-story__report::before {
+  content: '';
+  position: absolute;
+  top: 0.42em;
+  right: 0.42em;
+  width: 0.4em;
+  height: 0.4em;
+  border-radius: 999px;
+  background: #000;
+}
+
+/* The tap: one ring, once, and it stays. */
+.hero-story__report::after {
+  content: '';
+  position: absolute;
+  inset: -0.6em;
+  border: 0.22em solid var(--mushi-vermillion);
+  border-radius: 0.7em;
+}
+
+.hero-story__kenji {
+  position: absolute;
+  top: 17em;
+  left: 13em;
+  width: 21.2em;
+  height: 27em;
+  overflow: hidden;
+}
+
+.hero-story__kenji img {
+  width: 27em;
+  height: 27em;
+  max-width: none;
+  user-select: none;
+}
+
+.hero-story__way {
+  position: absolute;
+  inset: 0;
+  width: 34.2em;
+  height: 47em;
+  overflow: visible;
+  fill: none;
+  stroke: var(--s-ink);
+  stroke-width: 2;
+}
+
+.hero-story__way circle {
+  fill: var(--s-ink);
+  stroke: none;
+}
+
+.hero-story__way[data-form='wide'] {
+  display: none;
+}
+
+.hero-story__said {
+  position: absolute;
+  top: 5.4em;
+  left: 21em;
+  width: 13em;
+}
+
+.hero-story :is(.hero-story__said, .hero-story__label) small {
+  display: block;
+  font-size: 1.2em;
+  color: var(--s-muted);
+}
+
+.hero-story__said q {
+  display: block;
+  margin-top: 0.15em;
+  quotes: none;
+  font-family: var(--mushi-font-display);
+  font-size: 1.9em;
+  font-weight: 760;
+  line-height: 1.12;
+  word-spacing: 0.06em;
+}
+
+.hero-story__bug {
+  position: absolute;
+  top: 25.2em;
+  left: 21em;
+  width: 2.9em;
+  height: 2.9em;
+  margin: -1.45em 0 0 -1.45em;
+}
+
+.hero-story__bug svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: rotate(18deg);
+}
+
+.landing-bug__shell {
+  fill: var(--mushi-vermillion);
+  stroke: var(--s-ink);
+  stroke-width: 2;
+}
+
+.landing-bug__ink {
+  fill: var(--s-ink);
+}
+
+.landing-bug__line {
+  fill: none;
+  stroke: var(--s-ink);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+/* The specimen label: a double rule, and what comes back in words. */
+.hero-story__label {
+  position: absolute;
+  top: 33.2em;
+  left: 0;
+  width: 25.5em;
+  padding: 1.7em 1.7em 1.6em;
+  border: 1.5px solid var(--s-ink);
+  outline: 1px solid var(--s-ink);
+  outline-offset: -5px;
+  background: var(--s-white);
+}
+
+/* The last station of the bug's way, on the label's edge. */
+.hero-story__label::before {
+  content: '';
+  position: absolute;
+  top: -0.85em;
+  left: 20.2em;
+  width: 1.5em;
+  height: 1.5em;
+  border: 2px solid var(--s-ink);
+  border-radius: 999px;
+  background: var(--mushi-vermillion);
+}
+
+.hero-story__label b {
+  display: block;
+  margin: 0.1em 0 0.3em;
+  font-size: 1.9em;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.hero-story__label p {
+  font-size: 1.35em;
+  line-height: 1.35;
+}
+
+@media (min-width: 1024px) {
+  .hero-story {
+    grid-area: visual;
+    align-self: center;
+  }
+}
+
+@media (min-width: 1200px) {
+  .hero-story {
+    max-width: 46.25rem;
+    margin: 0;
+  }
+
+  .hero-story__picture {
+    height: 58em;
+    font-size: calc(100cqw / 74);
+  }
+
+  /* The caption goes under the phone it speaks of. */
+  .hero-story figcaption {
+    margin-top: calc(100cqw / 74 * -4.6);
+    width: 33%;
+    text-align: center;
+  }
+
+  .hero-story__phone {
+    top: 2.2em;
+    width: 24.6em;
+    height: 50em;
+    border: 0.9em solid var(--s-ink);
+    border-radius: 3.8em;
+  }
+
+  .hero-story__screen {
+    inset: 0;
+    padding: 0 1.5em;
+  }
+
+  .hero-story :is(.hero-story__shop, .hero-story__cart) {
+    display: block;
+  }
+
+  .hero-story__cart + .hero-story__row + .hero-story__row {
+    display: flex;
+  }
+
+  .hero-story__screen .hero-story__shop {
+    margin: 0 -1.05em;
+    padding: 1em 1.05em 0.75em;
+    border-bottom: 1px solid var(--s-rule);
+    font-size: 1.4em;
+    font-weight: 700;
+  }
+
+  .hero-story__screen .hero-story__cart {
+    padding: 1.6em 0 0.5em;
+    font-size: 1.4em;
+    font-weight: 700;
+  }
+
+  .hero-story__screen .hero-story__row {
+    min-height: 3.2em;
+  }
+
+  .hero-story__screen .hero-story__total {
+    padding-block: 1.1em 0.8em;
+    font-size: 1.6em;
+  }
+
+  .hero-story__screen .hero-story__checkout {
+    padding: 0.75em;
+  }
+
+  .hero-story__report {
+    right: 1em;
+    bottom: 1.9em;
+  }
+
+  /* 44em is 440px at most, so his 600px file stays sharp on most screens,
+     and his back keeps 4em of air to the edge. */
+  .hero-story__kenji {
+    top: 13em;
+    left: 37em;
+    width: 37em;
+    height: 44em;
+  }
+
+  .hero-story__kenji img {
+    width: 44em;
+    height: 44em;
+  }
+
+  .hero-story__way {
+    width: 74em;
+    height: 58em;
+    stroke-width: 2.5;
+  }
+
+  .hero-story__way[data-form='wide'] {
+    display: block;
+  }
+
+  .hero-story__way[data-form='tall'] {
+    display: none;
+  }
+
+  .hero-story__said {
+    top: 16em;
+    left: 29em;
+    width: 19.5em;
+  }
+
+  .hero-story__said q {
+    font-size: 2.5em;
+    line-height: 1.08;
+    text-wrap: balance;
+  }
+
+  .hero-story__bug {
+    top: 26.2em;
+    left: 50em;
+    width: 3em;
+    height: 3em;
+    margin: -1.5em 0 0 -1.5em;
+  }
+
+  .hero-story__label {
+    top: 35.5em;
+    left: 29em;
+    width: 24.5em;
+  }
+
+  .hero-story__label p {
+    font-size: 1.4em;
+  }
+}
+
+/* It plays once and rests, well inside five seconds. At rest nothing is
+   hidden, so every rule below only says where a part comes from. */
+@keyframes hero-story-tap {
+  from { opacity: 0; transform: scale(0.72); }
+  45% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes hero-story-in {
+  from { opacity: 0; transform: translateY(0.6em); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes hero-story-walk-tall {
+  0% { opacity: 0; transform: translate(-8em, -5.4em); }
+  6% { opacity: 1; }
+  44% { transform: translate(-8em, 0); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes hero-story-walk-wide {
+  0% { opacity: 0; transform: translate(-24.4em, 21.3em); }
+  4% { opacity: 1; }
+  8% { transform: translate(-23em, 21.3em); }
+  56% { transform: translate(-23em, 0); }
+  100% { opacity: 1; transform: none; }
+}
+
+@media (min-width: 1200px) and (prefers-reduced-motion: no-preference) {
+  .hero-story__stage .hero-story__report::after {
+    animation: hero-story-tap 500ms var(--mushi-ease-stamp) 500ms both;
+  }
+
+  .hero-story__stage .hero-story__said {
+    animation: hero-story-in 420ms var(--mushi-ease-stamp) 900ms both;
+  }
+
+  .hero-story__stage .hero-story__bug {
+    animation: hero-story-walk-wide 1900ms cubic-bezier(0.4, 0, 0.3, 1) 1100ms both;
+  }
+
+  .hero-story__stage .hero-story__label {
+    animation: hero-story-in 480ms var(--mushi-ease-stamp) 3050ms both;
+  }
+}
+
+/* Below 1200px HeroStoryStage starts it, once the picture is on screen. */
+@media (max-width: 1199.98px) and (prefers-reduced-motion: no-preference) {
+  .hero-story__stage[data-play] .hero-story__report::after {
+    animation: hero-story-tap 500ms var(--mushi-ease-stamp) 500ms both;
+  }
+
+  .hero-story__stage[data-play] .hero-story__said {
+    animation: hero-story-in 420ms var(--mushi-ease-stamp) 900ms both;
+  }
+
+  .hero-story__stage[data-play] .hero-story__bug {
+    animation: hero-story-walk-tall 1900ms cubic-bezier(0.4, 0, 0.3, 1) 1100ms both;
+  }
+
+  .hero-story__stage[data-play] .hero-story__label {
+    animation: hero-story-in 480ms var(--mushi-ease-stamp) 3050ms both;
+  }
+
+  .hero-story__stage[data-play='wait'] :is(.hero-story__said, .hero-story__bug, .hero-story__label),
+  .hero-story__stage[data-play='wait'] .hero-story__report::after {
+    animation-play-state: paused;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * 4. A diagnosis: the same bug's label, this time a real answer. On the left
+ *    the words somebody typed, large; on the right the label, joined by the
+ *    bug's way.
+ * ------------------------------------------------------------------------- */
+main h2:has(+ .landing-real-diagnosis) {
+  max-width: 16ch;
+  margin-top: 4.5rem !important;
+  margin-bottom: 2rem !important;
+  font-size: clamp(2.1rem, 4.6vw, 3.5rem);
+  font-weight: 760;
+  line-height: 1.04;
+  letter-spacing: -0.016em;
+  word-spacing: 0.06em;
+  text-wrap: balance;
+}
+
+[lang='ja'] h2:has(+ .landing-real-diagnosis) {
+  max-width: none;
+  font-size: clamp(1.7rem, 3.4vw, 2.6rem);
+  line-height: 1.35;
+  letter-spacing: 0;
+  word-spacing: 0;
+}
+
+/* Japanese headings and short facts break between phrases, not inside one. */
+[lang='ja'] :is(h2, h3, .landing-hero-facts li) {
+  word-break: auto-phrase;
+}
+
+.landing-real-diagnosis,
+.dark .landing-real-diagnosis {
+  gap: 2.75rem;
+  margin: 0 0 5rem;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.landing-real-diagnosis__label {
+  font-family: var(--landing-text);
+  font-size: 0.95rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--mushi-ink-muted);
+}
+
+.landing-real-diagnosis__report {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.landing-real-diagnosis__quote {
+  font-family: var(--mushi-font-display);
+  font-size: clamp(1.3rem, 2vw, 1.6rem);
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.32;
+}
+
+.landing-real-diagnosis__read {
+  position: relative;
+  gap: 1rem;
+  padding: 1.75rem 1.35rem;
+  border: 1.5px solid var(--mushi-ink);
+  outline: 1px solid var(--mushi-ink);
+  outline-offset: -6px;
+  background: color-mix(in oklab, var(--mushi-paper) 35%, white);
+}
+
+.dark .landing-real-diagnosis__read {
+  background: color-mix(in oklab, var(--mushi-dark-paper) 92%, white);
+}
+
+/* The way, from the words to the label. */
+.landing-real-diagnosis__read::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: 2.25rem;
+  width: 0;
+  height: 2.75rem;
+  border-left: 2px solid var(--mushi-ink);
+}
+
+.landing-real-diagnosis__read::after {
+  content: '';
+  position: absolute;
+  top: -0.45rem;
+  left: calc(2.25rem + 1px - 0.4rem);
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 2px solid var(--mushi-ink);
+  border-radius: 999px;
+  background: var(--mushi-vermillion);
+}
+
+.landing-real-diagnosis__title {
+  font-size: clamp(1.45rem, 2.4vw, 1.9rem);
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.landing-real-diagnosis__chips {
+  gap: 0.25rem 1.25rem;
+}
+
+.landing-real-diagnosis__chips li {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font-family: inherit;
+  font-size: 0.95rem;
+}
+
+.landing-real-diagnosis__fields dt {
+  margin-top: 0.9rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.landing-real-diagnosis__fields dd {
+  max-width: 62ch;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: color-mix(in oklab, var(--mushi-ink) 82%, var(--mushi-paper));
+}
+
+.landing-real-diagnosis__provenance {
+  max-width: 70ch;
+  padding: 0;
+  border: 0;
+  font-size: 0.9rem;
+}
+
+@media (min-width: 768px) {
+  .landing-real-diagnosis__report {
+    border: 0;
+  }
+
+  .landing-real-diagnosis__read {
+    padding: 2.25rem 2.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .landing-real-diagnosis {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+    column-gap: 4.5rem;
+    row-gap: 1.5rem;
+  }
+
+  .landing-real-diagnosis__report {
+    padding-top: 2.25rem;
+  }
+
+  .landing-real-diagnosis__fields {
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+    gap: 0.9rem 1rem;
+  }
+
+  .landing-real-diagnosis__fields dt {
+    margin: 0;
+  }
+
+  .landing-real-diagnosis__read::before {
+    top: 2.75rem;
+    bottom: auto;
+    left: -4.5rem;
+    width: 4.5rem;
+    height: 0;
+    border-left: 0;
+    border-top: 2px solid var(--mushi-ink);
+  }
+
+  .landing-real-diagnosis__read::after {
+    top: calc(2.75rem + 1px - 0.4rem);
+    left: -0.45rem;
+  }
+
+  /* Beside the long label, under the words it is about. */
+  .landing-real-diagnosis__read {
+    grid-row: span 2;
+  }
+
+  .landing-real-diagnosis__provenance {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: end;
+  }
+}
+
+/* Between the two breakpoints the pieces stay stacked. */
+@media (min-width: 768px) and (max-width: 1023.98px) {
+  .landing-real-diagnosis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * 5. The install box: one wide band of darker paper, no box in a box.
+ * ------------------------------------------------------------------------- */
+.landing-install-row {
+  margin-block: 0 4rem;
+  padding-block: 3rem 3.25rem;
+  background: var(--mushi-paper-wash);
+  /* To both edges of the window; html clips the overflow. */
+  box-shadow: 0 0 0 100vmax var(--mushi-paper-wash);
+  clip-path: inset(0 -100vmax);
+}
+
+.landing-install-row .landing-install-lead {
+  margin: 0 0 1.25rem;
+  font-family: var(--mushi-font-display);
+  font-size: clamp(1.6rem, 3vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.15;
+  word-spacing: 0.05em;
+}
+
+[lang='ja'] .landing-install-row .landing-install-lead {
+  font-size: clamp(1.4rem, 2.6vw, 1.9rem);
+  line-height: 1.4;
+  word-spacing: 0;
+}
+
+.landing-install-row .landing-install-box {
+  max-width: none;
+  margin-top: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.landing-install-row .landing-install-box__tabs {
+  gap: 0.25rem 1.5rem;
+  padding: 0;
+  border-bottom: 1.5px solid var(--mushi-ink);
+  background: none;
+}
+
+.landing-install-row .landing-install-box__tab {
+  min-height: 2.75rem;
+  margin-bottom: -1.5px;
+  padding: 0.35rem 0;
+  border: 0;
+  border-bottom: 4px solid transparent;
+  border-radius: 0;
+  background: none;
+  font-size: 1rem;
+}
+
+.landing-install-row .landing-install-box__tab[aria-selected='true'] {
+  border-bottom-color: var(--mushi-vermillion);
+  background: none;
+}
+
+.landing-install-row .landing-install-box__step {
+  padding: 1.5rem 0;
+}
+
+.landing-install-row .landing-install-box__title {
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.landing-install-row :is(.landing-install-box__desc, .landing-install-box__check) {
+  font-size: 1rem;
+}
+
+.landing-install-row .landing-install-box__no-editor {
+  padding: 1rem 0 0;
+  background: none;
+}
+
+/* A prompt: the whole text, then its button under it. Side by side in a
+   narrow column the script tag broke into one word a line. */
+.landing-install-row .landing-oneclick__cmd-row--prompt {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+  padding: 0.9rem;
+  border-radius: 0.3rem;
+}
+
+.landing-install-row .landing-oneclick__cmd-row--prompt .landing-oneclick__copy {
+  align-self: flex-start;
+  min-height: 2.25rem;
+  font-size: 0.9rem;
+}
+
+@media (min-width: 1024px) {
+  .landing-install-row .landing-install-box__step {
+    padding: 1.75rem 2rem;
+  }
+
+  .landing-install-row .landing-install-box__step:first-child {
+    padding-left: 0;
+  }
+
+  .landing-install-row .landing-install-box__step:last-child {
+    padding-right: 0;
+  }
+
+  /* The step that holds the text to paste gets the room. */
+  .landing-install-row .landing-install-box__steps:has(.landing-oneclick__cmd-row--prompt) {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 6fr) minmax(0, 4fr);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * 6. How it works: the bug's way through the four steps (BugWay)
+ * ------------------------------------------------------------------------- */
+.landing-how {
+  --s-ink: var(--mushi-ink);
+  --s-sheet: var(--mushi-paper);
+}
+
+.dark .landing-how {
+  --s-ink: var(--mushi-dark-ink);
+  --s-sheet: var(--mushi-dark-paper);
+}
+
+.bug-way svg[data-form] {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.bug-way svg[data-form='wide'] {
+  display: none;
+}
+
+.bug-way svg[data-form='small'] {
+  max-width: 34rem;
+}
+
+.bug-way__gap {
+  fill: color-mix(in oklab, var(--mushi-vermillion) 13%, var(--s-sheet));
+}
+
+.bug-way__level {
+  stroke: color-mix(in oklab, var(--s-ink) 55%, var(--s-sheet));
+  stroke-width: 1.5;
+  stroke-dasharray: 2 5;
+}
+
+.bug-way__line {
+  fill: none;
+  stroke: var(--s-ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.bug-way__stop {
+  fill: var(--s-ink);
+  stroke: var(--s-sheet);
+  stroke-width: 4;
+}
+
+.bug-way__number,
+.landing-how__number {
+  font-family: var(--landing-text);
+  font-weight: 700;
+  color: var(--s-sheet);
+  fill: var(--s-sheet);
+}
+
+.landing-diagnosis-with-film {
+  margin-bottom: 2.25rem;
+}
+
+.landing-how__steps {
+  display: grid;
+  gap: 1.75rem;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.landing-how__step {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  padding-left: 2.6rem;
+}
+
+.landing-how__number {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 999px;
+  background: var(--s-ink);
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+/* Over `main h3`, whose top margin pushed the name below its number. */
+main .landing-how .landing-diagnosis-name {
+  margin: 0 !important;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.landing-how .landing-diagnosis-role {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+@media (min-width: 768px) and (max-width: 1279.98px) {
+  .landing-how__steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 2rem;
+  }
+}
+
+/* The wide drawing's stops stand over the four columns: 1048 units, four
+   columns with 32 between them (BugWay.tsx). */
+@media (min-width: 1280px) {
+  .bug-way svg[data-form='wide'] {
+    display: block;
+  }
+
+  .bug-way svg[data-form='small'] {
+    display: none;
+  }
+
+  .landing-how__steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: 3.05%;
+    margin-top: 0.75rem;
+  }
+
+  .landing-how__step {
+    padding-left: 0;
+  }
+
+  /* The number stands on the line above. */
+  .landing-how__number > [aria-hidden] {
+    display: none;
+  }
+
+  .landing-how__number {
+    background: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * 7. The line through the page (PageWay): one piece between two sections, as
+ *    wide as the window (html clips the scrollbar's width).
+ * ------------------------------------------------------------------------- */
+.page-way {
+  --s-ink: var(--mushi-ink);
+  --s-sheet: var(--mushi-paper);
+  position: relative;
+  width: 100vw;
+  height: 84px;
+  margin: 4.5rem 0 4.5rem calc(50% - 50vw);
+  container-type: inline-size;
+  pointer-events: none;
+}
+
+.dark .page-way {
+  --s-ink: var(--mushi-dark-ink);
+  --s-sheet: var(--mushi-dark-paper);
+}
+
+.page-way__drawing {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.page-way__level {
+  stroke: color-mix(in oklab, var(--s-ink) 45%, var(--s-sheet));
+  stroke-width: 1.5;
+  stroke-dasharray: 2 6;
+}
+
+.page-way__line {
+  fill: none;
+  stroke: var(--s-ink);
+  stroke-width: 3;
+}
+
+/* `left` and `top` are the bug's middle, set in the drawing's own numbers. */
+.page-way__bug {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+}
+
+/* Past the wall by the bug's own width, on every screen. */
+.page-way[data-part='fall'] .page-way__bug {
+  margin-left: 6px;
+}
+
+.page-way__walker {
+  display: block;
+  rotate: 90deg;
+}
+
+/* It landed on its back edge, legs in the air. */
+.page-way[data-part='fall'] .page-way__walker {
+  rotate: 200deg;
+}
+
+.page-way + :is(section, h2, h3) {
+  margin-top: 0 !important;
+}
+
+/* The seal stands on the line, where the page's column ends. */
+.page-way[data-part='home'] {
+  height: 4.5rem;
+  margin-block: 0 2.25rem;
+}
+
+.page-way[data-part='home'] .page-way__drawing {
+  position: absolute;
+  top: calc(50% - 14px);
+  height: 84px;
+}
+
+.page-way .landing-closing-stamp {
+  position: absolute;
+  top: 0;
+  right: max(1.5rem, calc(50cqw - 33rem));
+  width: 4.5rem;
+  height: 4.5rem;
+  border-width: 3px;
+  background: var(--s-sheet);
+  font-size: 2.1rem;
+}
+
+.landing-closing {
+  margin-top: 5rem;
+  padding: 0;
+  gap: 0;
+  border-top: 0;
+}
+
+.landing-closing .landing-closing-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+  padding: 0 1.6rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--mushi-ink);
+  color: var(--mushi-paper);
+  font-family: var(--landing-text);
+  font-weight: 700;
+}
+
+.dark .landing-closing .landing-closing-link {
+  background: var(--mushi-dark-ink);
+  color: var(--mushi-dark-paper);
+}
+
+.landing-closing .landing-section-title {
+  font-size: clamp(2.1rem, 4.6vw, 3.5rem);
+  font-weight: 760;
+  line-height: 1.06;
+}
+
+/* The bug walks its piece while the piece crosses the window: no script, no
+   hold on the scroll, and without it the drawing above is what you see. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .page-way__bug {
+      animation: page-way-walk linear both;
+      animation-timeline: view();
+      animation-range: entry 60% cover 60%;
+    }
+
+    .page-way[data-part='fall'] .page-way__bug {
+      animation-name: page-way-fall;
+    }
+
+    .page-way[data-part='fall'] .page-way__walker {
+      animation: page-way-tumble linear both;
+      animation-timeline: view();
+      animation-range: entry 60% cover 60%;
+    }
+
+    .page-way[data-part='low'] .page-way__bug {
+      --rise: 0px;
+    }
+  }
+}
+
+/* A climbing piece rises 19px over 52% of the width. */
+@keyframes page-way-walk {
+  from {
+    transform: translate(-26cqw, var(--rise, 9.5px));
+  }
+}
+
+@keyframes page-way-fall {
+  from {
+    transform: translate(-30cqw, -56px);
+  }
+
+  60% {
+    transform: translate(-8cqw, -56px);
+  }
+
+  72% {
+    transform: translate(-5.5cqw, -50px);
+  }
+}
+
+@keyframes page-way-tumble {
+  from,
+  60% {
+    transform: rotate(-110deg);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * 8. The promise: the sentence stands, its seven parts open on a click.
+ * ------------------------------------------------------------------------- */
+.landing-promise__quote {
+  margin-bottom: 1.25rem;
+}
+
+.landing-promise__parts > summary {
+  width: fit-content;
+  padding-block: 0.35rem;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--mushi-vermillion);
+  text-underline-offset: 0.22em;
+}
+
+.landing-promise__parts > .landing-promise__diagram {
+  margin-top: 1.75rem;
+}
+
+/* ---------------------------------------------------------------------------
+ * 9. One real bug (LandingStory): the screen before and after, the report,
+ *    and four days on the line, which runs down here. Further right is worse.
+ * ------------------------------------------------------------------------- */
+.landing-story {
+  --s-ink: var(--mushi-ink);
+  --s-sheet: var(--mushi-paper);
+}
+
+.dark .landing-story {
+  --s-ink: var(--mushi-dark-ink);
+  --s-sheet: var(--mushi-dark-paper);
+}
+
+.landing-story__body {
+  display: grid;
+  gap: 2.5rem;
+  margin-top: 2rem;
+}
+
+.landing-story__pair {
+  display: flex;
+  gap: 1.25rem;
+}
+
+.landing-story__screens figcaption {
+  max-width: 21rem;
+  margin-top: 0.9rem;
+  font-size: 0.95rem;
+}
+
+.landing-story__screen {
+  flex: 0 1 10.5rem;
+  min-width: 0;
+}
+
+.landing-story__when {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 700;
+}
+
+/* Paper on both grounds: it is a drawing of a screen. */
+.landing-story__phone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  height: 17.5rem;
+  padding: 1.4rem 0.75rem 0;
+  overflow: hidden;
+  border: 5px solid #111;
+  border-radius: 1.4rem;
+  background: #fffdf9;
+  color: #1b1712;
+  font-family: var(--landing-text);
+  font-size: 0.85rem;
+  line-height: 1.2;
+}
+
+.dark .landing-story__phone {
+  border-color: #56504a;
+}
+
+.landing-story__title {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.landing-story__text {
+  height: 0.5rem;
+  border-radius: 999px;
+  background: #e8e1d6;
+}
+
+.landing-story__text:nth-of-type(4) {
+  width: 62%;
+}
+
+.landing-story__again,
+.landing-story__on {
+  display: grid;
+  place-items: center;
+  height: 2.2rem;
+  border-radius: 0.5rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.landing-story__again {
+  margin-top: 0.5rem;
+  border: 1.5px solid #1b1712;
+}
+
+.landing-story__on {
+  position: absolute;
+  inset: auto 0.75rem 0.55rem;
+  border: 0;
+  background: #2f7d53;
+  color: #fff;
+  font-size: 0.72rem;
+}
+
+.landing-story__phone[data-after] .landing-story__on {
+  bottom: 3.4rem;
+}
+
+.landing-story__tabs {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  height: 2.85rem;
+  border-top: 1px solid #cfc6b8;
+  background: #f6f0e6;
+}
+
+/* The button's upper edge still shows above the bar: that is how it was found. */
+.landing-story__phone:not([data-after]) .landing-story__on {
+  outline: 2px dashed var(--mushi-vermillion);
+  outline-offset: 3px;
+}
+
+.landing-story__tabs i {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 0.3rem;
+  background: #b9ad9b;
+}
+
+.landing-story__report {
+  margin: 0;
+}
+
+.landing-story__report blockquote {
+  max-width: 32rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-family: var(--mushi-font-display);
+  font-size: clamp(1.25rem, 2.2vw, 1.6rem);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--s-ink);
+}
+
+.landing-story__report figcaption {
+  max-width: 36rem;
+  margin-top: 0.6rem;
+}
+
+.landing-story__days {
+  margin: 1.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.landing-story__day {
+  position: relative;
+  padding: 0 0 1.75rem 4rem;
+}
+
+.landing-story__line {
+  position: absolute;
+  top: 0.75rem;
+  left: 0;
+  width: 44px;
+  height: 100%;
+  overflow: visible;
+}
+
+.landing-story__line path {
+  fill: none;
+  stroke: var(--s-ink);
+  stroke-width: 3;
+}
+
+.landing-story__day:last-child {
+  padding-bottom: 0.5rem;
+}
+
+.landing-story__stop {
+  position: absolute;
+  top: 0.75rem;
+  width: 15px;
+  height: 15px;
+  margin: -7.5px 0 0 -7.5px;
+  border: 3px solid var(--s-sheet);
+  border-radius: 999px;
+  background: var(--s-ink);
+  box-sizing: content-box;
+}
+
+.landing-story__day:last-child .landing-story__line {
+  height: calc(100% - 0.75rem);
+}
+
+/* Over `main h3`. */
+main .landing-story .landing-story__name {
+  margin: 0 !important;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.landing-story__name span {
+  margin-right: 0.5rem;
+  font-family: var(--landing-text);
+  font-size: 1rem;
+  color: var(--mushi-vermillion);
+}
+
+.landing-story__day p {
+  max-width: 34rem;
+  margin: 0.3rem 0 0;
+}
+
+.landing-story__fixes {
+  display: grid;
+  gap: 0.35rem;
+  max-width: 34rem;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.landing-story__fixes li {
+  display: grid;
+  grid-template-columns: 3.6rem minmax(0, 1fr) 9.5rem;
+  gap: 0.75rem;
+  align-items: center;
+  font-size: 0.95rem;
+}
+
+.landing-story__bar {
+  width: var(--share);
+  min-width: 4px;
+  height: 0.6rem;
+  background: color-mix(in oklab, var(--s-ink) 38%, var(--s-sheet));
+}
+
+.landing-story__fixes [data-in] .landing-story__bar {
+  background: #2f7d53;
+}
+
+.landing-story__end {
+  max-width: 36rem;
+  margin-top: 1rem;
+}
+
+@media (min-width: 1024px) {
+  .landing-story__body {
+    grid-template-columns: 24rem minmax(0, 1fr);
+    column-gap: 4rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  .landing-story__body {
+    grid-template-columns: 32rem minmax(0, 1fr);
+  }
+
+  .landing-story__screen {
+    flex-basis: 15.3rem;
+  }
+
+  .landing-story__phone {
+    zoom: 1.45;
+  }
+}

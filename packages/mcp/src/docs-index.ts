@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 275 pages, generated from llms.txt. @internal Exported for tests. */
+/** 276 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -39,7 +39,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/",
     markdown: "index.md",
     keywords: ["bug", "button", "apps", "built", "ai"],
-    headings: ["This is what a diagnosis looks like", "Will my customers actually report bugs?", "See it work, on a real bug", "What it takes", "Why I built it", "What this is (and is not)"],
+    headings: ["This is what a diagnosis looks like", "Will my customers actually report bugs?", "See it work, on a real bug", "What it takes", "Who makes it"],
     excerpt: "The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.",
   },
   {
@@ -211,7 +211,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "admin/design.md",
     keywords: ["admin", "design", "system"],
     headings: ["Tokens", "The deviance score", "How an edit becomes a draft PR", "Related"],
-    excerpt: "The Design system page in Mushi Mushi shows tokens, contrast pairs, type scale and a deviance score for off-token code. Token and rule edits open a draft PR.",
+    excerpt: "The Design system page in Mushi Mushi shows tokens, contrast pairs, type scale and a score for off-token code. Token and rule edits open a draft PR.",
   },
   {
     title: "Docs bridge",
@@ -1218,8 +1218,8 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/ja",
     markdown: "ja.md",
     keywords: ["ja", "ai"],
-    headings: ["診断は、こんなふうに届きます", "ユーザーは、本当にバグを報告してくれる？", "実際のバグで、流れを見る", "必要なもの", "なぜ作ったのか", "Mushi Mushi とは（そして、何ではないか）", "報告ボタンは日本語で表示されます", "詳しい始め方"],
-    excerpt: "AI で作ったアプリに置くバグ報告ボタン。ユーザーが押すと原因を見つけ、Cursor や Claude Code、Lovable にそのまま渡せる修正プロンプトを用意します。オープンソース。",
+    headings: ["診断は、こう届きます", "ユーザーは、本当にバグを報告してくれる？", "実際のバグで、流れを見る", "必要なもの", "作っている人", "報告ボタンは日本語で表示されます", "詳しい始め方", "運営者情報"],
+    excerpt: "AI で作ったアプリに置くバグ報告ボタン。ユーザーが押すと、ありそうな原因と、Cursor や Claude Code、Lovable にそのまま渡せる修正プロンプトが届きます。オープンソース。",
   },
   {
     title: "Launch Week",
@@ -1643,6 +1643,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["pricing", "free", "builder", "studio", "self-host"],
     headings: ["All plans", "What counts as a diagnosis", "Pricing estimator", "Example bills", "Why apps, not reports?", "Why diagnoses, not events", "Your own AI key and the self-host path", "Compared to Sentry + Seer"],
     excerpt: "Mushi Mushi pricing. Free for three apps and 300 AI bug diagnoses a month. Builder $29/mo for 1,000 diagnoses, Studio $79/mo for 10 apps. Free to self-host.",
+  },
+  {
+    title: "Questions about Mushi Mushi",
+    url: docUrl("/questions"),
+    route: "/questions",
+    markdown: "questions.md",
+    keywords: ["questions", "about"],
+    headings: ["What is Mushi Mushi, in plain terms?", "I build in Lovable or Bolt and have no terminal. Can I use it?", "Who makes it, and can I use it today?", "Is Mushi Mushi a Sentry alternative?", "Do I need Sentry to use it?", "See also", "日本語", "Mushi Mushi とは、ひとことで言うと何ですか？"],
+    excerpt: "What Mushi Mushi is in plain terms, whether you can use it without a terminal, who makes it, and how it fits with Sentry. In English and Japanese.",
   },
   {
     title: "Quickstart: from the install to your first diagnosis",

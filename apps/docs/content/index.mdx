@@ -3,15 +3,19 @@ title: "Mushi Mushi: the bug button for apps built with AI"
 description: "The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source."
 ---
 
-import { LANDING_HERO, LANDING_WHAT_THIS_IS } from '@/lib/landing-copy'
+import { LANDING_HERO } from '@/lib/landing-copy'
 
 {/* The bug button for apps built with AI (ADR 0075, owner 2026-11-30,
     superseding ADR 0058's "one place to improve AI-built apps"): the product
     is the diagnosis. ADR 0056's front door stays: one primary
     action (the free check's address box in the hero), a diagnosis, one secondary
-    action (the install box, Lovable or Bolt first), how it works with the sample diagnosis,
-    proof, FAQ. Everything else lives on docs pages linked from "More".
-    Native scroll + component-scoped Motion reveals (docs/MOTION.md).
+    action (the install box, Lovable or Bolt first). After that the order is the
+    order of a visitor's questions (ADR 0164): how does it go for me, will my
+    customers use it, does it fit my tools, what does it cost and what happens to
+    the data, who makes it. Everything else lives on docs pages linked from "More".
+    <PageWay> is one line through the whole page: it falls under the hero, climbs
+    while the page explains the fix, and ends level in the seal.
+    Native scroll, CSS only (docs/MOTION.md).
     House rule: no block longer than about three short lines. */}
 
 <LandingJsonLd />
@@ -29,6 +33,8 @@ import { LANDING_HERO, LANDING_WHAT_THIS_IS } from '@/lib/landing-copy'
   lead={LANDING_HERO.lead}
 />
 
+<PageWay part="fall" />
+
 {/* The product is the diagnosis, so one comes right after the hero (ADR 0150,
     owner 2026-12-20). The hero keeps one action; the install box follows the card. The
     card says itself that the report is a sample and the answer is the model's. */}
@@ -38,6 +44,10 @@ import { LANDING_HERO, LANDING_WHAT_THIS_IS } from '@/lib/landing-copy'
 <RealDiagnosisCard />
 
 <LandingInstall />
+
+<PageWay part="low" />
+
+<LandingStory />
 
 <DiagnosisScrollStage />
 
@@ -59,11 +69,7 @@ More words, in plain English: [the glossary](/glossary).
 
 ## Will my customers actually report bugs?
 
-Some will, because it takes one tap. But don't count on it. On my own apps, only a small share of the bugs came from people: [here are the numbers](/proof). You can [check your live site free](/check?src=landing-customers), with no sign-up, and turn on the [deeper checks](/what-it-does) later.
-
-{/* One bug report, with and without Mushi Mushi, on one time axis (HTML, both
-    languages; replaced the before-and-after PNG on 2026-12-09). */}
-<LandingBeforeAfter />
+Some will, because it is one tap. But don't count on it. On my own apps, people reported only a small share of the bugs: [here are the numbers](/proof). So you can also [check your live site free](/check?src=landing-customers), with no sign-up. It looks for pages that fail, dead links and images, and a title still saying "Lovable App".
 
 {/* ADR 0052's "how it works" block, shown on a real bug instead of described.
     It stays on the one job (report → diagnosis → fix prompt → fix); the
@@ -74,14 +80,19 @@ Some will, because it takes one tap. But don't count on it. On my own apps, only
 
 <Walkthrough id="bug-to-fix" compact title={null} />
 
+{/* One bug report, with and without Mushi Mushi, on one time axis (HTML, both
+    languages; replaced the before-and-after PNG on 2026-12-09). */}
+<LandingBeforeAfter />
+
+<PageWay part="up1" />
+
 {/* The experience promise (ADR 0131, owner 2026-12-08): why the product works
-    the way it does. Below the proof of the one job, so the diagnosis still
-    leads (ADR 0075). */}
+    the way it does. The promise itself is on the page; its seven parts open on a click. */}
 <LandingPromise />
 
-<LandingAudience />
-
 <LandingFeatures />
+
+<PageWay part="up2" />
 
 ## What it takes
 
@@ -89,36 +100,44 @@ Some will, because it takes one tap. But don't count on it. On my own apps, only
 <LandingPlugIn />
 
 - **You don't need Sentry, a logging service or an AI key.** Mushi Mushi uses its own AI.
-- **It's free to start.** Three apps and 300 diagnoses a month, no card. If ten people report the same bug, it counts once.
-- **Your AI writes the fix, and you decide.** Cursor, Claude Code or Lovable gets the prompt from Mushi Mushi. Nothing goes live until you say so. If an agent opens the fix as a pull request, a second AI can read it next to the original report and stop it. [Here is one it stopped](https://github.com/kensaurus/mushi-mushi/pull/864).
+- **Connect your GitHub repo and it names the file and line.** Without it you still get the likely cause, in words.
+- **Your AI writes the fix, and you decide.** Cursor, Claude Code or Lovable gets the prompt from Mushi Mushi. Nothing goes live until you say so.
+- **A second AI can check the fix.** If an agent opens it as a pull request, the second one reads it next to the original report and can stop it. [Here is one it stopped](https://github.com/kensaurus/mushi-mushi/pull/864).
 
 <OssTrustStrip />
 
 <PricingStrip />
 
-## Why I built it
+Your customers' data: [Everything it collects](/quickstart/lovable-bolt#what-it-collects-from-your-users) · [How to remove it](/quickstart/lovable-bolt#how-to-remove-it) · [Privacy policy](/legal/privacy)
 
-I build apps with Cursor and Claude Code, mostly on my own, and people use them. When one broke, I often didn't know where to start. I hadn't written the code line by line.
+<PageWay part="up3" />
 
-So I built Mushi Mushi, and I run it on 9 of my own apps. You can see [what it found and fixed there](/proof), counted live.
-
-## What this is (and is not)
-
-{/* Plain text, not {LANDING_WHAT_THIS_IS.definition}: the llms-full.txt and
+{/* One section in place of "Who it's for", "Why I built it" and "What this is"
+    (2026-12-25): they told the same story three times. Who it is for has its
+    own page, linked below. The definition is plain text: the llms-full.txt and
     llm-md mirrors drop expression-only lines, and this is the sentence answer
     engines quote. lib/landing-cinematic.test.ts fails if it drifts from the
     brand-built LANDING_WHAT_THIS_IS.definition. */}
+
+## Who makes it
+
+I'm Kenji Sakuramoto, one developer in Japan. I build apps with Cursor and Claude Code, mostly on my own, and people use them. When one broke, I often didn't know where to start. I hadn't written the code line by line. Some people call this vibe coding.
+
+So I built Mushi Mushi, and I run it on 9 of my own apps. You can see [what it found and fixed there](/proof), counted live. Some of the reports there are my own tests.
+
 Mushi Mushi is the open-source bug button for apps built with AI: a user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor.
 
-**Who it is for.** {LANDING_WHAT_THIS_IS.who} {LANDING_WHAT_THIS_IS.boundary}
+It's live, and free to try, on npm and GitHub. The native iOS, Android and Flutter libraries are still previews. 虫 (mushi) is Japanese for insect: a bug. My company is Kensaurus 合同会社. You can find me at [kensaur.us](https://kensaur.us), on [X](https://x.com/sakuramotokenji) and on [GitHub](https://github.com/kensaurus).
 
-**Where it stands.** It's live, and free to try. The packages are on npm and the source is public. One developer in Japan makes it: me, Kenji Sakuramoto ([kensaur.us](https://kensaur.us), [X](https://x.com/sakuramotokenji), [GitHub](https://github.com/kensaurus)). My company is Kensaurus 合同会社. On [the page with the numbers](/proof), bugs my own checks found are counted apart from bugs people reported. The native iOS, Android and Flutter libraries are still previews.
+Your situation: [built with Lovable or Bolt](/use-cases/no-code-founder) · [apps for clients](/use-cases/agency-client-apps) · [a phone app](/use-cases/mobile-app) · [who it's for](/who-its-for)
 
 <LandingFaq />
 
+<ClosingCta />
+
 <div className="landing-more">
 
-More: [How it works, on video](/how-it-works) · [Who it’s for](/who-its-for) · [What else it does](/what-it-does) · [How a bug moves, step by step](/concepts/closed-loop) ·
+More: [How it works, on video](/how-it-works) · [What else it does](/what-it-does) · [How a bug moves, step by step](/concepts/closed-loop) ·
 [Sentry, Linear, Slack and other tools](/plugins) ·
 [Compared with Sentry](/compare/sentry-vs-mushi) ·
 [More ways to install](/quickstart) ·
@@ -126,5 +145,3 @@ More: [How it works, on video](/how-it-works) · [Who it’s for](/who-its-for) 
 [Self-host](/self-hosting)
 
 </div>
-
-<ClosingCta />

@@ -14,10 +14,11 @@ export const LANDING_HERO = {
   eyebrow: 'Open source',
   /**
    * The plain subline under the H1: what happens when someone taps the
-   * button. Straight from the brand ladder so the landing, README and npm
-   * cannot drift.
+   * button. The brand ladder's line, less "in your code": without a connected
+   * repo the diagnosis is made from the report alone, so the page says in
+   * "What it takes" what connecting one adds (2026-12-25).
    */
-  lead: MUSHI_TAGLINE_V2.subHero,
+  lead: MUSHI_TAGLINE_V2.subHero.replace('finds the cause in your code', 'works out the likely cause'),
   /**
    * The facts row under the hero's check box: what trying it costs. Plain text,
    * no links, so the hero keeps one primary action and one secondary one.
@@ -28,6 +29,25 @@ export const LANDING_HERO = {
     'About 5 minutes to set up',
     'No coding needed with Lovable or Bolt',
   ],
+} as const
+
+/**
+ * The hero's picture: one bug from the tap to what comes back, drawn, not
+ * filmed. The shop is made up and `caption` says so on the page.
+ * No link and no button in it, so the hero keeps its one action (ADR 0056).
+ */
+export const LANDING_HERO_STORY = {
+  /** What a screen reader hears instead of the picture. */
+  summary:
+    'A drawing of one bug. In a made-up plant shop, the total says $NaN. Someone taps “Report a bug”. Kenji looks at the bug through a magnifier. What comes back is the likely cause and a fix prompt.',
+  caption: 'A made-up shop, as an example.',
+  shop: { cart: 'Your cart', first: 'Monstera', second: 'Golden cactus', total: 'Total', checkout: 'Check out', report: 'Report a bug' },
+  received: 'Received',
+  said: '“The total says $NaN”',
+  /** What a person gets back, in general words: an example cause written by us would be an invented answer. */
+  backLabel: 'What you get back',
+  back: 'The likely cause, in plain English.',
+  backMore: 'And a fix prompt for your AI.',
 } as const
 
 /**
@@ -200,6 +220,41 @@ export interface LandingFaqItem {
 
 export type LandingFaqGroupId = 'no-code' | 'developers'
 
+/**
+ * The questions that left the landing on 2026-12-25 because the page already
+ * answers them, word for word as they stood there. They are the page
+ * /questions, in both languages; its structured data is built from this list,
+ * and lib/questions-page.test.ts holds the page's text to it.
+ */
+export const QUESTIONS_PAGE: ReadonlyArray<{ q: string; a: string }> = [
+  {
+    q: 'What is Mushi Mushi, in plain terms?',
+    a: 'It is a button in your app that people tap when something goes wrong. Mushi Mushi reads what they wrote and what the app was doing, works out what probably broke, and writes instructions your AI can follow to fix it. You paste those into Lovable or Bolt, or the AI in your code editor reads them itself. You can also check your live site once for free, without signing up. That looks for pages that fail, dead links and images, and a title still saying "Lovable App". The name comes from 虫 (mushi), Japanese for insect. A bug, in other words.',
+  },
+  {
+    q: 'I build in Lovable or Bolt and have no terminal. Can I use it?',
+    a: 'Yes. Sign up free and copy the script tag from your setup page. Ask Lovable or Bolt to put it in the <head> of index.html, then publish. Your app now has a report button. When someone uses it, you get a note about what went wrong and a prompt to paste back into Lovable or Bolt.',
+  },
+  {
+    q: 'Who makes it, and can I use it today?',
+    a: 'I do. I am Kenji Sakuramoto, one developer in Japan, and my company is Kensaurus 合同会社. I run Mushi Mushi on my own live apps and sites. You can use the hosted version today. The libraries are on npm and the code is on GitHub. The native iOS, Android and Flutter libraries are still previews.',
+  },
+  {
+    q: 'Is Mushi Mushi a Sentry alternative?',
+    a: "It can be, or it can run alongside Sentry. Sentry is built around what the code threw, with a User Feedback widget and replay alongside. Mushi Mushi starts from what the user reported, ingests Sentry's errors too, explains each one in plain English, and hands your agent a fix prompt to start from. One queue, with or without Sentry.",
+  },
+  {
+    q: 'Do I need Sentry to use it?',
+    a: 'No. If you already have Sentry (a popular service that records errors when code crashes), keep it. Point its alerts at Mushi Mushi and those errors join the same list as the reports from your users. Repeats of one bug become one row. When the fix is merged, the bug is marked resolved in Sentry too.',
+  },
+] as const
+
+/** The link from the landing's question list to that page. */
+export const LANDING_FAQ_MORE = {
+  label: 'More questions: what it is in plain terms, no terminal, who makes it, Sentry →',
+  href: '/questions',
+} as const
+
 /** The FAQ's two groups, in the order they are shown (ADR 0056: the no-code path first). */
 export const LANDING_FAQ_GROUPS: readonly { id: LandingFaqGroupId; label: string }[] = [
   { id: 'no-code', label: 'No coding' },
@@ -219,16 +274,6 @@ export const LANDING_FAQ: readonly LandingFaqItem[] = [
   },
   {
     group: 'no-code',
-    q: 'What is Mushi Mushi, in plain terms?',
-    a: 'It is a button in your app that people tap when something goes wrong. Mushi Mushi reads what they wrote and what the app was doing, works out what probably broke, and writes instructions your AI can follow to fix it. You paste those into Lovable or Bolt, or the AI in your code editor reads them itself. You can also check your live site once for free, without signing up. That looks for pages that fail, dead links and images, and a title still saying "Lovable App". The name comes from 虫 (mushi), Japanese for insect. A bug, in other words.',
-  },
-  {
-    group: 'no-code',
-    q: 'I build in Lovable or Bolt and have no terminal. Can I use it?',
-    a: 'Yes. Sign up free and copy the script tag from your setup page. Ask Lovable or Bolt to put it in the <head> of index.html, then publish. Your app now has a report button. When someone uses it, you get a note about what went wrong and a prompt to paste back into Lovable or Bolt.',
-  },
-  {
-    group: 'no-code',
     q: 'What does it collect from my users?',
     a: 'When someone sends a report: what they typed, a picture of the screen if they attach one (they see it first and can remove it; password and card-number boxes are blacked out), the page address, their browser and screen size, and the app\'s recent error messages. It also counts page visits with a random ID, and skips browsers that ask not to be tracked. No name or email is collected unless your app passes one. On the free plan, reports are deleted after 30 days.',
     more: { label: 'The full list, and one sentence for your own privacy note →', href: '/quickstart/lovable-bolt#what-it-collects-from-your-users' },
@@ -242,22 +287,12 @@ export const LANDING_FAQ: readonly LandingFaqItem[] = [
   {
     group: 'no-code',
     q: 'Do I need my own AI key?',
-    a: 'No. Mushi Mushi uses its own AI to work out what went wrong. The free plan covers three apps and 300 diagnoses a month, no card. The fix is written by the AI you already use, such as Cursor, Claude Code or Lovable. If you do add a key of your own, the free plan has no monthly limit.',
-  },
-  {
-    group: 'no-code',
-    q: 'Who makes it, and can I use it today?',
-    a: 'I do. I am Kenji Sakuramoto, one developer in Japan, and my company is Kensaurus 合同会社. I run Mushi Mushi on my own live apps and sites. You can use the hosted version today. The libraries are on npm and the code is on GitHub. The native iOS, Android and Flutter libraries are still previews.',
+    a: 'No. Mushi Mushi uses its own AI to work out what went wrong. The fix is written by the AI you already use, such as Cursor, Claude Code or Lovable. If you do add a key of your own, the free plan has no monthly limit.',
   },
   {
     group: 'developers',
-    q: 'Is Mushi Mushi a Sentry alternative?',
-    a: "It can be, or it can run alongside Sentry. Sentry is built around what the code threw, with a User Feedback widget and replay alongside. Mushi Mushi starts from what the user reported, ingests Sentry's errors too, explains each one in plain English, and hands your agent a fix prompt to start from. One queue, with or without Sentry.",
-  },
-  {
-    group: 'developers',
-    q: 'Do I need Sentry to use it?',
-    a: 'No. If you already have Sentry (a popular service that records errors when code crashes), keep it. Point its alerts at Mushi Mushi and those errors join the same list as the reports from your users. Repeats of one bug become one row. When the fix is merged, the bug is marked resolved in Sentry too.',
+    q: 'Do I need Sentry, or does this replace it?',
+    a: 'You don\'t need Sentry, and you don\'t have to drop it. Sentry is built around what the code threw, with a User Feedback widget and replay alongside. Mushi Mushi starts from what the user reported. If you already have Sentry, keep it and point its alerts at Mushi Mushi: those errors join the same list, and repeats of one bug become one row. When the fix is merged, the bug is marked resolved in Sentry too.',
   },
   {
     group: 'developers',
@@ -272,7 +307,7 @@ export const LANDING_FAQ: readonly LandingFaqItem[] = [
   {
     group: 'developers',
     q: 'Is it open source? Can I self-host?',
-    a: 'Yes. The libraries you add to your app (SDKs) are MIT and the server is AGPLv3. One command runs the whole thing on your own server. If you would rather not run a server, the hosted free plan covers three apps and 300 diagnoses a month, no card.',
+    a: 'Yes. The libraries you add to your app (SDKs) are MIT and the server is AGPLv3. One command runs the whole thing on your own server.',
   },
   {
     group: 'developers',
@@ -298,9 +333,6 @@ export const LANDING_WHAT_THIS_IS = {
    * drift from the H1, the npm cards or the JSON-LD.
    */
   definition: `Mushi Mushi is the open-source ${MUSHI_TAGLINE_V2.short.replace(/^The /, '')}: ${lowerFirst(MUSHI_TAGLINE_V2.promise)}.`,
-  who: 'You build apps with AI, mostly on your own. Then something breaks, and a whole afternoon goes into code you did not write by hand. Some people call this vibe coding.',
-  boundary:
-    'You stay where you already work: paste the fix into Lovable or Bolt, or let Cursor or Claude Code read it. You do not have to keep another dashboard open. Sentry, Linear and Slack can feed the same list, and you need none of them to start.',
 } as const
 
 export const LANDING_WHERE_TO_START_INTRO =
@@ -506,6 +538,41 @@ export const LANDING_PILLARS: readonly LandingPillar[] = [
 ] as const
 
 /**
+ * One real bug, told as it went (ADR 0164): glot.it, one of Kenji's own apps.
+ * From the report's record and the three pull requests, read 2026-12-25:
+ * reported 11 Oct 2026 by our journey test (its browser calls itself
+ * MushiJourneyAudit/1.0); two fixes on 20 Oct, 537+6 and 144+3 lines, both held
+ * by the review with failing tests and closed; the third started 28 Oct, was
+ * done 3 min 10 s later and has 23+1 lines; merged 29 Oct. `verified_at` is
+ * empty, so the page says that nobody has confirmed it. The quote is the
+ * report's own text, cut where an ellipsis stands. Change a word only with the record open.
+ */
+export const LANDING_STORY = {
+  heading: 'One real bug, wrong turns included',
+  lead: 'It comes from glot.it, my own app for learning Thai.',
+  quote: '“… the ‘Continue to Listening’ button is hidden under the bottom tab bar even when I scroll all the way down. …”',
+  quoteBy: 'The report. My own test wrote it: it clicks through the app like a new user.',
+  before: 'Before',
+  after: 'After',
+  screensSummary:
+    'Two drawings of the same phone screen. Before: the button “Continue to Listening” is hidden behind the tab bar. After: it stands above the tab bar.',
+  screensCaption: 'The screen before, and what the fix does, drawn in simple lines.',
+  days: [
+    { day: 'Day 1', name: 'The way on is gone', text: 'The report comes in. On a phone, the lesson stops there. Mushi Mushi rates it “high”.' },
+    { day: 'Day 10', name: 'Two fixes, both stopped', text: 'An AI finds the cause: two rules set the space under the button, and the wrong one wins. It writes a fix, then another. A second AI reads both and stops them, because their tests fail.' },
+    { day: 'Day 18', name: 'A smaller fix', text: 'The third try takes about three minutes. One rule goes, and a test keeps it out.' },
+    { day: 'Day 19', name: 'It goes in', text: 'The second AI says yes this time.' },
+  ],
+  fixesLabel: 'The three fixes, by size',
+  fixes: [
+    { label: 'First', lines: 543, what: '543 lines, stopped', went: false },
+    { label: 'Second', lines: 147, what: '147 lines, stopped', went: false },
+    { label: 'Third', lines: 24, what: '24 lines, went in', went: true },
+  ],
+  end: 'So it took almost 19 days, and most of that was waiting. Nobody has pressed “it works now” on this one yet.',
+} as const
+
+/**
  * The landing's "How it works" since ADR 0056: four steps, each with what you
  * do and what Mushi Mushi does. Same wording as /what-is-mushi-mushi, kept to
  * one card per step so it reads on a phone. `role` is what Mushi Mushi does.
@@ -664,7 +731,8 @@ export const LANDING_PRICING_STRIP = {
 export const LANDING_PROMISE = {
   heading: 'Built on one promise',
   promise: 'Never take the user’s flow away from their intent. When it happens, make it visible and recoverable.',
-  why: 'So a diagnosis starts from what your user was trying to do, and Mushi Mushi says “fixed” to them only once the fix is live. N1 to N7 are the seven parts of the promise.',
+  why: 'So a diagnosis starts from what your user was trying to do, and Mushi Mushi says “fixed” to them only once the fix is live.',
+  partsLabel: 'The seven parts of the promise, N1 to N7',
   loopLabel: 'The loop the promise protects',
   loop: [
     { step: 'In flow', line: 'Your user is doing what they meant to do.' },
@@ -812,15 +880,6 @@ export const LANDING_MEDIA_CAPTIONS = {
     captionRest: '· the screenshot, the plain-English read and the fix history',
   },
 } as const
-
-/**
- * Trust-strip headline for the landing. The brand ladder's
- * MUSHI_OSS.trustStrip says the same thing in developer shorthand
- * ("self-hostable", "no second LLM key"); this is the plain version a
- * first-time visitor can read.
- */
-export const LANDING_TRUST_HEADLINE =
-  'Open source (MIT-licensed SDKs) · run it on your own server if you like · no extra AI key needed'
 
 export const LANDING_TRUST_LINKS = [
   {

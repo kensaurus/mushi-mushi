@@ -6,14 +6,15 @@ import Link from 'next/link'
 import { NavbarAuthChrome } from '../components/NavbarAuthChrome'
 import { MushiSiteAnalytics } from '../components/MushiSiteAnalytics'
 import { SiteFooter } from '../components/SiteFooter'
-/* globals.css imports both `tailwindcss` AND `nextra-theme-docs/style.css`,
+/* site.css: globals.css imports both `tailwindcss` AND `nextra-theme-docs/style.css`,
  * so we only import the one entry file to keep the cascade ordering stable
  * (Tailwind base layer before Nextra theme styles). */
-import './globals.css'
+import './site.css'
 import changelog from '../data/changelog.json'
 import { MUSHI_TAGLINE_V2 } from '@mushi-mushi/brand'
 import { JsonLd } from '../components/JsonLd'
 import brandMark from '../assets/brand/mushi-mark.webp'
+import { FONT_FACE_CSS } from '../lib/fonts'
 import { bannerRelease } from '../lib/release-headline'
 import { SIGNED_IN_HINT_SCRIPT } from '../lib/site-session-hint'
 import { DOCS_NEXT_THEMES } from '../lib/theme'
@@ -133,7 +134,7 @@ const navbar = (
   >
     {/* Plain site links for a first-time visitor (audit 2026-11-11). Hidden
         below lg: at 390px the row is already full, and the menu carries the pages. */}
-    <span className="hidden items-center gap-4 whitespace-nowrap text-sm lg:inline-flex">
+    <span className="docs-nav-links hidden items-center gap-4 whitespace-nowrap text-sm lg:inline-flex">
       <Link href="/how-it-works" className="hover:underline">How it works</Link>
       <Link href="/pricing" className="hover:underline">Pricing</Link>
       <Link href="/what-is-mushi-mushi" className="hover:underline">Docs</Link>
@@ -163,6 +164,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             the sign-in buttons (lib/site-session-hint.ts). Hashed into the page
             CSP by scripts/docs-csp-hashes.mjs. */}
         <script dangerouslySetInnerHTML={{ __html: SIGNED_IN_HINT_SCRIPT }} />
+        {/* Our own typefaces (lib/fonts.ts). Nothing is preloaded: the first
+            words come sooner in a system face of the same size. */}
+        <style dangerouslySetInnerHTML={{ __html: FONT_FACE_CSS }} />
       </Head>
       <body>
         <JsonLd data={ORGANIZATION_JSONLD} />
