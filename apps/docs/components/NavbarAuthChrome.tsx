@@ -143,7 +143,7 @@ export function NavbarAuthChrome() {
             {initial}
           </span>
           {/* Email — hidden on mobile to prevent navbar wrapping */}
-          <span className="hidden max-w-36 truncate font-mono text-2xs uppercase tracking-[0.14em] text-[var(--mushi-ink)] sm:inline">
+          <span className="hidden max-w-36 truncate text-sm text-[var(--mushi-ink)] sm:inline">
             {label}
           </span>
         </a>
@@ -151,7 +151,7 @@ export function NavbarAuthChrome() {
         {/* Open console CTA */}
         <a
           href={`${ADMIN_CONSOLE}/dashboard`}
-          className="rounded-full bg-[var(--mushi-ink)] px-2.5 py-1 font-mono text-2xs font-medium uppercase tracking-[0.16em] text-[var(--mushi-paper)] shadow-[inset_0_-1px_0_rgba(255,255,255,0.15)] transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
+          className="rounded-full bg-[var(--mushi-ink)] px-3.5 py-1.5 text-sm font-semibold text-[var(--mushi-paper)] shadow-[inset_0_-1px_0_rgba(255,255,255,0.15)] transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
         >
           <span className="sm:hidden">Console</span>
           <span className="hidden sm:inline">Open console</span>
@@ -163,7 +163,7 @@ export function NavbarAuthChrome() {
           onClick={handleSignOut}
           disabled={signingOut}
           aria-label="Sign out of Mushi Mushi docs sync"
-          className="rounded-full px-2 py-1 font-mono text-2xs uppercase tracking-[0.14em] text-[var(--mushi-ink-muted)] transition hover:bg-[var(--mushi-paper-wash)] hover:text-[var(--mushi-ink)] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
+          className="rounded-full px-2 py-1 text-sm text-[var(--mushi-ink-muted)] transition hover:bg-[var(--mushi-paper-wash)] hover:text-[var(--mushi-ink)] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
         >
           {signingOut ? '…' : 'Sign out'}
         </button>
@@ -194,7 +194,7 @@ export function NavbarAuthChrome() {
       <div className="mushi-auth-signed-in flex items-center gap-1">
         <a
           href={`${ADMIN_CONSOLE}/dashboard`}
-          className="whitespace-nowrap rounded-full border border-[var(--mushi-ink)] bg-[var(--mushi-ink)] px-2.5 py-1 font-mono text-2xs font-medium uppercase tracking-[0.16em] text-[var(--mushi-paper)] transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
+          className="whitespace-nowrap rounded-full border border-[var(--mushi-ink)] bg-[var(--mushi-ink)] px-3.5 py-1.5 text-sm font-semibold text-[var(--mushi-paper)] transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
         >
           <span className="sm:hidden">Console</span>
           <span className="hidden sm:inline">Open console</span>
@@ -203,19 +203,19 @@ export function NavbarAuthChrome() {
       <div className="mushi-auth-signed-out flex items-center gap-1">
         <a
           href={`${ADMIN_CONSOLE}/login`}
-          className="hidden whitespace-nowrap rounded-full px-2.5 py-1 font-mono text-2xs uppercase sm:inline-block tracking-[0.16em] text-[var(--mushi-ink-muted)] transition hover:bg-[var(--mushi-paper-wash)] hover:text-[var(--mushi-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
+          className="hidden whitespace-nowrap rounded-full px-2.5 py-1 text-sm sm:inline-block text-[var(--mushi-ink-muted)] transition hover:bg-[var(--mushi-paper-wash)] hover:text-[var(--mushi-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
         >
           Sign in
         </a>
         <a
           href={`${ADMIN_CONSOLE}/signup?src=docs-nav`}
-          className="hidden whitespace-nowrap rounded-full px-2.5 py-1 font-mono text-2xs uppercase xl:inline-block tracking-[0.16em] text-[var(--mushi-ink-muted)] transition hover:bg-[var(--mushi-paper-wash)] hover:text-[var(--mushi-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
+          className="hidden whitespace-nowrap rounded-full px-2.5 py-1 text-sm xl:inline-block text-[var(--mushi-ink-muted)] transition hover:bg-[var(--mushi-paper-wash)] hover:text-[var(--mushi-ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
         >
           Start free
         </a>
         <Link
           href="/check"
-          className="whitespace-nowrap rounded-full border border-[var(--mushi-ink)] bg-[var(--mushi-ink)] px-2.5 py-1 font-mono text-2xs font-medium uppercase tracking-[0.16em] text-[var(--mushi-paper)] transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
+          className="whitespace-nowrap rounded-full border border-[var(--mushi-ink)] bg-[var(--mushi-ink)] px-3.5 py-1.5 text-sm font-semibold text-[var(--mushi-paper)] transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
         >
           Free check
         </Link>

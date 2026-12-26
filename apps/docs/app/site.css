@@ -1,0 +1,4 @@
+/* The site's one stylesheet, so the browser asks for one file: Tailwind, the
+   docs theme and our rules (globals.css), then the landing's own look. */
+@import './globals.css';
+@import './landing.css';

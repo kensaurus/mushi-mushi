@@ -94,47 +94,50 @@ export function LandingPromise({ lang = 'en' }: { lang?: LandingLang } = {}) {
         <figcaption>{c.why}</figcaption>
       </figure>
 
-      <div className="landing-promise__diagram">
-        <ol className="landing-promise__loop" aria-label={c.loopLabel}>
-          {c.loop.map((station, i) => {
-            const pins = c.promises.filter((p) => PROMISE_STATION[p.id] === i)
-            return (
-              <li key={station.step} className="landing-promise__station" data-station={i}>
-                <span className="landing-promise__mark" aria-hidden="true">
-                  <StationGlyph index={i} />
-                </span>
-                {i < c.loop.length - 1 ? <span className="landing-promise__arrow" aria-hidden="true" /> : null}
-                <div className="landing-promise__body">
-                  <h3 className="landing-promise__step">
-                    <span className="landing-promise__num">{i + 1}</span> {station.step}
-                    {i === c.loop.length - 1 ? <span aria-hidden="true"> ↺</span> : null}
-                  </h3>
-                  <p className="landing-promise__line">{station.line}</p>
-                  {pins.length > 0 ? (
-                    <ul className="landing-promise__pins" aria-label={c.promisesLabel}>
-                      {pins.map((p) => (
-                        <li key={p.id} className="landing-promise__pin">
-                          <span className="landing-promise__id">{p.id}</span>
-                          <span className="landing-promise__name">{p.name}</span>
-                          <span className="landing-promise__pin-line">{p.line}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </div>
-              </li>
-            )
-          })}
-        </ol>
-        {/* Repair returns to In flow: a bracket under the row on a desktop,
-            a closing line on the rail on a phone. */}
-        <p className="landing-promise__return">
-          <span className="landing-promise__return-label">
-            <span aria-hidden="true">↺ </span>
-            {c.loopBack}: {c.loop[c.loop.length - 1].step} → {c.loop[0].step}
-          </span>
-        </p>
-      </div>
+      <details className="landing-promise__parts">
+        <summary>{c.partsLabel}</summary>
+        <div className="landing-promise__diagram">
+          <ol className="landing-promise__loop" aria-label={c.loopLabel}>
+            {c.loop.map((station, i) => {
+              const pins = c.promises.filter((p) => PROMISE_STATION[p.id] === i)
+              return (
+                <li key={station.step} className="landing-promise__station" data-station={i}>
+                  <span className="landing-promise__mark" aria-hidden="true">
+                    <StationGlyph index={i} />
+                  </span>
+                  {i < c.loop.length - 1 ? <span className="landing-promise__arrow" aria-hidden="true" /> : null}
+                  <div className="landing-promise__body">
+                    <h3 className="landing-promise__step">
+                      <span className="landing-promise__num">{i + 1}</span> {station.step}
+                      {i === c.loop.length - 1 ? <span aria-hidden="true"> ↺</span> : null}
+                    </h3>
+                    <p className="landing-promise__line">{station.line}</p>
+                    {pins.length > 0 ? (
+                      <ul className="landing-promise__pins" aria-label={c.promisesLabel}>
+                        {pins.map((p) => (
+                          <li key={p.id} className="landing-promise__pin">
+                            <span className="landing-promise__id">{p.id}</span>
+                            <span className="landing-promise__name">{p.name}</span>
+                            <span className="landing-promise__pin-line">{p.line}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                </li>
+              )
+            })}
+          </ol>
+          {/* Repair returns to In flow: a bracket under the row on a desktop,
+              a closing line on the rail on a phone. */}
+          <p className="landing-promise__return">
+            <span className="landing-promise__return-label">
+              <span aria-hidden="true">↺ </span>
+              {c.loopBack}: {c.loop[c.loop.length - 1].step} → {c.loop[0].step}
+            </span>
+          </p>
+        </div>
+      </details>
 
       <p className="landing-promise__links">
         <Link href="/concepts/experience-promise">{c.readPromise}</Link>

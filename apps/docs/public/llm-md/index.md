@@ -30,31 +30,32 @@ More words, in plain English: [the glossary](/glossary).
 
 ## Will my customers actually report bugs?
 
-Some will, because it takes one tap. But don't count on it. On my own apps, only a small share of the bugs came from people: [here are the numbers](/proof). You can [check your live site free](/check?src=landing-customers), with no sign-up, and turn on the [deeper checks](/what-it-does) later.
+Some will, because it is one tap. But don't count on it. On my own apps, people reported only a small share of the bugs: [here are the numbers](/proof). So you can also [check your live site free](/check?src=landing-customers), with no sign-up. It looks for pages that fail, dead links and images, and a title still saying "Lovable App".
 
 ## See it work, on a real bug
 
 ## What it takes
 
 - **You don't need Sentry, a logging service or an AI key.** Mushi Mushi uses its own AI.
-- **It's free to start.** Three apps and 300 diagnoses a month, no card. If ten people report the same bug, it counts once.
-- **Your AI writes the fix, and you decide.** Cursor, Claude Code or Lovable gets the prompt from Mushi Mushi. Nothing goes live until you say so. If an agent opens the fix as a pull request, a second AI can read it next to the original report and stop it. [Here is one it stopped](https://github.com/kensaurus/mushi-mushi/pull/864).
+- **Connect your GitHub repo and it names the file and line.** Without it you still get the likely cause, in words.
+- **Your AI writes the fix, and you decide.** Cursor, Claude Code or Lovable gets the prompt from Mushi Mushi. Nothing goes live until you say so.
+- **A second AI can check the fix.** If an agent opens it as a pull request, the second one reads it next to the original report and can stop it. [Here is one it stopped](https://github.com/kensaurus/mushi-mushi/pull/864).
 
-## Why I built it
+Your customers' data: [Everything it collects](/quickstart/lovable-bolt#what-it-collects-from-your-users) · [How to remove it](/quickstart/lovable-bolt#how-to-remove-it) · [Privacy policy](/legal/privacy)
 
-I build apps with Cursor and Claude Code, mostly on my own, and people use them. When one broke, I often didn't know where to start. I hadn't written the code line by line.
+## Who makes it
 
-So I built Mushi Mushi, and I run it on 9 of my own apps. You can see [what it found and fixed there](/proof), counted live.
+I'm Kenji Sakuramoto, one developer in Japan. I build apps with Cursor and Claude Code, mostly on my own, and people use them. When one broke, I often didn't know where to start. I hadn't written the code line by line. Some people call this vibe coding.
 
-## What this is (and is not)
+So I built Mushi Mushi, and I run it on 9 of my own apps. You can see [what it found and fixed there](/proof), counted live. Some of the reports there are my own tests.
 
 Mushi Mushi is the open-source bug button for apps built with AI: a user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor.
 
-**Who it is for.** {LANDING_WHAT_THIS_IS.who} {LANDING_WHAT_THIS_IS.boundary}
+It's live, and free to try, on npm and GitHub. The native iOS, Android and Flutter libraries are still previews. 虫 (mushi) is Japanese for insect: a bug. My company is Kensaurus 合同会社. You can find me at [kensaur.us](https://kensaur.us), on [X](https://x.com/sakuramotokenji) and on [GitHub](https://github.com/kensaurus).
 
-**Where it stands.** It's live, and free to try. The packages are on npm and the source is public. One developer in Japan makes it: me, Kenji Sakuramoto ([kensaur.us](https://kensaur.us), [X](https://x.com/sakuramotokenji), [GitHub](https://github.com/kensaurus)). My company is Kensaurus 合同会社. On [the page with the numbers](/proof), bugs my own checks found are counted apart from bugs people reported. The native iOS, Android and Flutter libraries are still previews.
+Your situation: [built with Lovable or Bolt](/use-cases/no-code-founder) · [apps for clients](/use-cases/agency-client-apps) · [a phone app](/use-cases/mobile-app) · [who it's for](/who-its-for)
 
-More: [How it works, on video](/how-it-works) · [Who it’s for](/who-its-for) · [What else it does](/what-it-does) · [How a bug moves, step by step](/concepts/closed-loop) ·
+More: [How it works, on video](/how-it-works) · [What else it does](/what-it-does) · [How a bug moves, step by step](/concepts/closed-loop) ·
 [Sentry, Linear, Slack and other tools](/plugins) ·
 [Compared with Sentry](/compare/sentry-vs-mushi) ·
 [More ways to install](/quickstart) ·

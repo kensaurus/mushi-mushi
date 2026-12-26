@@ -1,6 +1,6 @@
 ---
 title: "Mushi Mushi：AI で作ったアプリに、バグ報告ボタンを"
-description: AI で作ったアプリに置くバグ報告ボタン。ユーザーが押すと原因を見つけ、Cursor や Claude Code、Lovable にそのまま渡せる修正プロンプトを用意します。オープンソース。
+description: AI で作ったアプリに置くバグ報告ボタン。ユーザーが押すと、ありそうな原因と、Cursor や Claude Code、Lovable にそのまま渡せる修正プロンプトが届きます。オープンソース。
 ---
 
 import { LANDING_HERO_JA, WALKTHROUGH_BUG_TO_FIX_JA } from '@/lib/landing-copy-ja'
@@ -33,11 +33,17 @@ import { LANDING_HERO_JA, WALKTHROUGH_BUG_TO_FIX_JA } from '@/lib/landing-copy-j
 
 </aside>
 
-## 診断は、こんなふうに届きます
+<PageWay part="fall" />
+
+## 診断は、こう届きます
 
 <RealDiagnosisCard lang="ja" />
 
 <LandingInstall lang="ja" />
+
+<PageWay part="low" />
+
+<LandingStory lang="ja" />
 
 <DiagnosisScrollStage lang="ja" />
 
@@ -59,9 +65,7 @@ import { LANDING_HERO_JA, WALKTHROUGH_BUG_TO_FIX_JA } from '@/lib/landing-copy-j
 
 ## ユーザーは、本当にバグを報告してくれる？
 
-1 タップで済むので、してくれる人はいます。でも、当てにしすぎないほうがいいです。私のアプリでも、人からの報告で見つかったバグはほんの一部でした（[数字はこちら](/proof)）。だから待つだけでなく、[公開中のサイトを無料でチェック](/check?src=ja-landing-customers)できるようにしました。登録は要りません。[もっと深いチェック](/what-it-does)は、あとから足せます。
-
-<LandingBeforeAfter lang="ja" />
+1 タップで済むので、してくれる人はいます。でも、当てにしすぎないほうがいいです。私のアプリでも、人からの報告で見つかったバグはほんの一部でした（[数字はこちら](/proof)）。だから待つだけでなく、[公開中のサイトを無料でチェック](/check?src=ja-landing-customers)できるようにしました。登録は要りません。エラーになるページ、切れたリンクや出ない画像、「Lovable App」のままのタイトルなどを探します。
 
 ## 実際のバグで、流れを見る
 
@@ -69,19 +73,24 @@ import { LANDING_HERO_JA, WALKTHROUGH_BUG_TO_FIX_JA } from '@/lib/landing-copy-j
 
 動画の中の文字は英語です。
 
+<LandingBeforeAfter lang="ja" />
+
+<PageWay part="up1" />
+
 <LandingPromise lang="ja" />
 
-<LandingAudience lang="ja" />
-
 <LandingFeatures lang="ja" />
+
+<PageWay part="up2" />
 
 ## 必要なもの
 
 <LandingPlugIn lang="ja" />
 
 - **Sentry もログサービスも、自分の AI キーも要りません。** Mushi Mushi の AI が原因を調べます。
-- **無料で始められます。** アプリ 3 本、月 300 件の診断まで、カード登録なしです。10 人が同じバグを報告しても、1 件と数えます。
-- **直すのはいつもの AI で、決めるのは自分です。** Cursor、Claude Code、Lovable が、Mushi Mushi からプロンプトを受け取ります。「これでいい」と言うまで、何も公開されません。エージェントがプルリクエストを作った場合は、別の AI が元の報告と並べて読み、止めることもできます。[実際に止めた例](https://github.com/kensaurus/mushi-mushi/pull/864)です。
+- **GitHub のリポジトリをつなぐと、ファイル名と行番号まで出ます。** つながなくても、ありそうな原因は文章で届きます。
+- **直すのはいつもの AI で、決めるのは自分です。** Cursor、Claude Code、Lovable が、Mushi Mushi からプロンプトを受け取ります。「これでいい」と言うまで、何も公開されません。
+- **別の AI に、直し方を確かめてもらえます。** エージェントがプルリクエストを作ったら、もうひとつの AI が元の報告と並べて読み、おかしければ止めます。[実際に止めた例](https://github.com/kensaurus/mushi-mushi/pull/864)です。
 
 <OssTrustStrip lang="ja" />
 
@@ -92,19 +101,21 @@ import { LANDING_HERO_JA, WALKTHROUGH_BUG_TO_FIX_JA } from '@/lib/landing-copy-j
 - 料金は米ドル建てで、Stripe でカード決済されます。円での金額は、カード会社のレートで決まります。
 - サーバーを自分で運用する場合（セルフホスト）は無料です。
 
-## なぜ作ったのか
+報告に入るデータについて：[集めるものの一覧（英語）](/quickstart/lovable-bolt#what-it-collects-from-your-users) · [外し方（英語）](/quickstart/lovable-bolt#how-to-remove-it) · [プライバシーポリシー（英語）](/legal/privacy)
 
-私は Cursor と Claude Code で、ほとんどひとりでアプリを作っています。使ってくれている人がいます。それが壊れたとき、どこから見ればいいのか、よくわからなくなりました。1 行ずつ自分で書いたコードではないからです。
+<PageWay part="up3" />
 
-それで Mushi Mushi を作りました。いまは自分の 9 つのアプリで動かしています。[そこで見つけて直したものの数](/proof)は、いつでも見られます。
+## 作っている人
 
-## Mushi Mushi とは（そして、何ではないか）
+櫻元賢次です。日本で、ひとりで開発しています。Cursor と Claude Code でアプリを作っていて、使ってくれている人がいます。それが壊れたとき、どこから見ればいいのか、よくわからなくなりました。1 行ずつ自分で書いたコードではないからです。こういう作り方は、バイブコーディングとも呼ばれます。
+
+それで Mushi Mushi を作りました。いまは自分の 9 つのアプリで動かしています。[そこで見つけて直したものの数](/proof)は、いつでも見られます。報告の中には、私自身のテストも混じっています。
 
 Mushi Mushi は、AI で作ったアプリのためのオープンソースのバグ報告ボタンです。ユーザーが押すと、原因がファイル名と行番号つきの平易な英語で届き、エディタには修正プロンプトが用意されます。
 
-**こんな方に。** AI を使って、ほとんどひとりでアプリを作っている。何かが壊れると、自分の手で書いていないコードを相手に、午後がまるごとつぶれる。そんな方のために作りました（こういう作り方は、バイブコーディングとも呼ばれます）。いつもの場所で作業を続けられます。修正は Lovable や Bolt に貼るか、Cursor や Claude Code が自分で読みます。管理画面をずっと開いておく必要はありません。Sentry、Linear、Slack も同じ一覧につなげますが、なくても始められます。
+もう動いていて、無料で試せます。パッケージは npm に、コードは GitHub にあります。iOS・Android・Flutter のネイティブライブラリは、まだプレビュー版です。会社は Kensaurus 合同会社です。連絡先は [kensaur.us](https://kensaur.us)、[X](https://x.com/sakuramotokenji)、[GitHub](https://github.com/kensaurus) です。
 
-**いまの状況。** もう動いていて、無料で試せます。パッケージは npm に、コードは GitHub にあります。作っているのは私、櫻元賢次（[kensaur.us](https://kensaur.us)、[X](https://x.com/sakuramotokenji)、[GitHub](https://github.com/kensaurus)）ひとりです。会社は Kensaurus 合同会社です。[数字のページ](/proof)では、自分のチェックで見つけたバグと、人から報告されたバグを分けて数えています。iOS・Android・Flutter のネイティブライブラリは、まだプレビュー版です。
+こんな状況なら：[Lovable や Bolt で作った](/use-cases/no-code-founder) · [クライアント向けのアプリ](/use-cases/agency-client-apps) · [スマホアプリ](/use-cases/mobile-app) · [対象ユーザー（英語）](/who-its-for)
 
 ## 報告ボタンは日本語で表示されます
 
@@ -159,14 +170,14 @@ Mushi Mushi は、日本の Kensaurus 合同会社が開発・運営していま
 
 料金、自動更新と解約の方法、返金の扱いは[特定商取引法に基づく表記](/legal/tokushoho)に記載しています。
 
+<ClosingCta lang="ja" />
+
 <div className="landing-more">
 
-もっと見る（英語）：[動画で見る使い方](/how-it-works) · [Mushi Mushi とは](/what-is-mushi-mushi) · [対象ユーザー](/who-its-for) · [ほかにできること](/what-it-does) · [診断のサンプル（登録不要）](/demo/diagnosis) · [バグが進む流れ](/concepts/closed-loop) ·
+もっと見る（英語）：[動画で見る使い方](/how-it-works) · [Mushi Mushi とは](/what-is-mushi-mushi) · [ほかにできること](/what-it-does) · [診断のサンプル（登録不要）](/demo/diagnosis) · [バグが進む流れ](/concepts/closed-loop) ·
 [体験の約束](/concepts/experience-promise) · [Sentry・Linear・Slack などとの連携](/plugins) · [Sentry との比較](/compare/sentry-vs-mushi) ·
 [料金](/pricing) · [クイックスタート](/quickstart) · [Lovable・Bolt 向けクイックスタート](/quickstart/lovable-bolt) · [セルフホスト](/self-hosting)
 
 </div>
-
-<ClosingCta lang="ja" />
 
 </div>

@@ -140,7 +140,7 @@ export function LandingBeforeAfter({ lang = 'en' }: { lang?: LandingLang } = {})
               <span className="landing-ba__label">
                 {e.key === 'cause' ? (
                   <>
-                    {c.with.steps.cause} <code className="landing-ba__file">cart.tsx:42</code>
+                    {c.with.steps.cause} <code className="landing-ba__file">cart.tsx:16</code>
                   </>
                 ) : (
                   c.with.steps[e.key]

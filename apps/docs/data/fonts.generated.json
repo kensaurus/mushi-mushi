@@ -1,0 +1,55 @@
+{
+  "hero": {
+    "family": "Mushi Hero",
+    "file": "fonts/piazzolla.b9398590.woff2",
+    "weight": "760",
+    "sha256": "b939859053e74d350eba8a909c5b30e64a92d4c087e69c47f31d3ac65ae475e1",
+    "bytes": 3012,
+    "chars": " .ACITabcefghiklnoprstuvwy"
+  },
+  "heroJapanese": {
+    "family": "Mushi Hero",
+    "file": "fonts/kaiseitokumin-extrabold.44b3aa4d.woff2",
+    "weight": "760",
+    "sha256": "44b3aa4d8dac5ce1e6ddf7ab1eb35b0a490ff5a8871053c87d761a1d8a8324e9",
+    "bytes": 6732,
+    "chars": "、。たっでにのをアェクグタチッバプボリン中作公告報料無開"
+  },
+  "display": {
+    "family": "Mushi Display",
+    "file": "fonts/piazzolla.314770b5.woff2",
+    "weight": "600 800",
+    "sha256": "314770b549e8d7811eab55650322cd3c32a92ba572d5db536e7b6379d2f1006f",
+    "bytes": 23240
+  },
+  "text": {
+    "family": "Mushi Text",
+    "file": "fonts/alegreyasans-regular.140bbe61.woff2",
+    "weight": "400",
+    "sha256": "140bbe611d67dba23768511a42109337ed8acf373a231c4cce16d5a2a5c65761",
+    "bytes": 11024
+  },
+  "textBold": {
+    "family": "Mushi Text",
+    "file": "fonts/alegreyasans-bold.4d122073.woff2",
+    "weight": "600 700",
+    "sha256": "4d1220733e1614ab37e82b42d3cf24b60f70d28f11c221405c89a86ac89cb866",
+    "bytes": 11300
+  },
+  "japaneseFirst": {
+    "family": "Mushi Kaisei",
+    "file": "fonts/kaiseitokumin-extrabold.940b72a6.woff2",
+    "weight": "600 800",
+    "sha256": "940b72a685f67caab4e1006ac615b412767675de4e421db92449deaf1bba1f59",
+    "bytes": 36448,
+    "chars": "…、。々「」『』〜ぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをんゔゕゖァアィイゥウェエォオカガキギクグケゲコゴサザシジスズセゼソゾタダチヂッツヅテデトドナニヌネノハバパヒビピフブプヘベペホボポマミムメモャヤュユョヨラリルレロヮワヰヱヲンヴヵヶヷヸヹヺ・ーヽヾ中作公合告報料無計開！（）：？"
+  },
+  "japaneseRest": {
+    "family": "Mushi Kaisei",
+    "file": "fonts/kaiseitokumin-extrabold.9adc5e86.woff2",
+    "weight": "600 800",
+    "sha256": "9adc5e86ff176182382f4c1f6ecab1007bb4ca883a15d3d17a77eeb955f6e99f",
+    "bytes": 57428,
+    "chars": "一上下両並主互人今他付代件任会伝位体何余使例信修停働元先入具内再出分切初判別刻前力加動勝単原去反取受各同向含問営回因図場壊変外夜大失始字守宛実容対導小届店度弱張当待後従得必応性情意感慣戻手扱押拠探描操敗数文断新方既日明時更書替最月有未本束枚架根案構権次止正段決況流消深済渡物状現理生用由画発登白目直知確示社私秒種稼積空立答管築簡約細終経結絵続緒線績置習考者脆自致英葉行表要見覧解言記診試詳語説読誰貼質購起足身込近返追送途通週進遅運過道違選金録間階際隠集面項順頼題額類験高黙／"
+  }
+}

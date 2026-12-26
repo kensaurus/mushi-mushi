@@ -7,10 +7,10 @@
  * `button-tap-ja`), and the caption says so. It ends when the report is sent:
  * what Mushi Mushi answers is the real diagnosis on the page, never a mock.
  *
- * It sits in the hero from 1024px and in "How it works" below that, so a phone
- * still meets the address box and then the diagnosis first (ADR 0150). The
- * hidden copy downloads nothing: its poster is a `<source media>` over a blank
- * pixel, and the video mounts only once the frame is on screen.
+ * It sits in "How it works" at every width, because it is the one place where
+ * a visitor sees the real button work; the hero tells the same story as a
+ * drawing (LandingHeroVisual). The poster loads when it comes near, and the
+ * video mounts only once the frame is on screen.
  *
  * Plays only while on screen, never by itself under reduced motion, and the
  * button pauses it (WCAG 2.2.2).
@@ -20,7 +20,6 @@ import walkthroughs from '../../data/walkthroughs.generated.json'
 import { publicAssetPath } from '../../lib/public-asset-path'
 import { landingCopy } from '../../lib/landing-copy-ja'
 import { useLandingLang } from './landing-lang'
-import { BLANK_PIXEL } from './blank-pixel'
 import { usePrefersReducedMotion } from './use-prefers-reduced-motion'
 
 interface Clip {
@@ -33,13 +32,7 @@ interface Clip {
 
 const CLIPS = walkthroughs as unknown as Record<string, Clip | undefined>
 
-/** Where the clip shows, and the screen widths that download it. */
-const PLACES = {
-  hero: '(min-width: 1024px)',
-  steps: '(max-width: 1023.98px)',
-} as const
-
-export function LandingButtonClip({ place }: { place: keyof typeof PLACES }) {
+export function LandingButtonClip() {
   const lang = useLandingLang()
   const { UI } = landingCopy(lang)
   const clip = CLIPS[`button-tap-${lang}`]
@@ -93,12 +86,17 @@ export function LandingButtonClip({ place }: { place: keyof typeof PLACES }) {
   }
 
   return (
-    <figure className="landing-button-clip" data-place={place}>
+    <figure className="landing-button-clip">
       <div className="landing-button-clip__phone" ref={frame}>
-        <picture>
-          <source media={PLACES[place]} srcSet={publicAssetPath(clip.poster)} />
-          <img src={BLANK_PIXEL} alt="" width={clip.width} height={clip.height} decoding="async" draggable={false} />
-        </picture>
+        <img
+          src={publicAssetPath(clip.poster)}
+          alt=""
+          width={clip.width}
+          height={clip.height}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+        />
         {near ? (
           <video
             ref={video}

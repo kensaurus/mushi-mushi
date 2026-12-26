@@ -15,6 +15,7 @@ import { describe, expect, it } from 'vitest'
 import { LandingPromise, PROMISE_STATION } from '../components/landing/LandingPromise'
 import { LandingBeforeAfter, WITH_EVENTS, WITHOUT_EVENTS } from '../components/landing/LandingBeforeAfter'
 import { LandingPlugIn } from '../components/landing/LandingPlugIn'
+import { LandingStory } from '../components/landing/LandingStory'
 import { LandingFeatures } from '../components/landing/LandingFeatures'
 import { LandingAudience } from '../components/landing/LandingAudience'
 import { PricingStrip } from '../components/landing/PricingStrip'
@@ -30,6 +31,7 @@ import {
   LANDING_FEATURE_MOCKS_JA,
   LANDING_PLUG_IN_JA,
   LANDING_PROMISE_JA,
+  landingCopy,
   type LandingLang,
 } from './landing-copy-ja'
 import { leadingNumber, priceAmount, tierBars } from './landing-pricing'
@@ -99,7 +101,7 @@ describe('with and without, on one clock (LandingBeforeAfter)', () => {
       const t = text(render(LandingBeforeAfter, lang))
       for (const step of Object.values(c.without.steps)) expect(t).toContain(step)
       for (const step of Object.values(c.with.steps)) expect(t).toContain(step)
-      expect(t).toContain('cart.tsx:42')
+      expect(t).toContain('cart.tsx:16')
       expect(t).toContain(c.with.title)
       expect(t).toContain(c.without.title)
     }
@@ -122,6 +124,23 @@ describe('with and without, on one clock (LandingBeforeAfter)', () => {
       expect(mdx).toMatch(/<LandingBeforeAfter( lang="ja")? \/>/)
       expect(mdx).toMatch(/<LandingPlugIn( lang="ja")? \/>/)
     }
+  })
+})
+
+describe('one real bug (LandingStory)', () => {
+  it('tells the same days, sizes and honest end in both languages, and says the screens are drawn', () => {
+    for (const lang of LANGS) {
+      const S = landingCopy(lang).LANDING_STORY
+      const t = text(render(LandingStory, lang))
+      expect(S.fixes.map((f) => f.lines)).toEqual([543, 147, 24])
+      for (const f of S.fixes) expect(f.what).toContain(String(f.lines))
+      expect(S.days.map((d) => d.day.match(/\d+/)?.[0])).toEqual(['1', '10', '18', '19'])
+      for (const line of [S.quote, S.quoteBy, S.screensCaption, S.end, ...S.days.map((d) => d.text)]) expect(t).toContain(text(line))
+      // No report id, pull request or app internals on the page.
+      expect(t).not.toMatch(/#\d|\b[0-9a-f]{8}\b|safe-keyboard/)
+    }
+    expect(landingCopy('en').LANDING_STORY.end).toMatch(/Nobody has pressed/)
+    expect(landingCopy('en').LANDING_STORY.quoteBy).toMatch(/My own test wrote it/)
   })
 })
 
