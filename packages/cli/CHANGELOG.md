@@ -1,5 +1,28 @@
 # @mushi-mushi/cli
 
+## 0.55.0
+
+### Minor Changes
+
+- 96e0032: `mushi index` works without GitHub: on a server from this release on, diagnoses and fix prompts read the files you send, and the command's last line says so. Until now they read them only in an app with a connected repo. If indexing is switched off for the app's repo, the server reads none of its code, and the command tells you where to switch it on. A file of which nothing could be stored, for example without an OpenAI key, now counts as failed and shows the reason; before, it was printed as `ok … 0 chunks`. A file of which only some parts could be stored counts as failed too.
+
+  On such a server, uploading the same folder again embeds only the code that changed. The plan's file limit now holds for uploads: when the index is full, new files are not taken, and the command says how many were taken and how many were not.
+
+- 96e0032: Routine upkeep: your coding agent tidies your app in small steps, such as removing a function nothing uses or giving copied code one place. It is off until a person turns it on in the console, and it needs a server that has it.
+
+  - `mushi code-health find` lists unused and copied code in the project you are in, with the tools the project already has. It sends nothing; with `--send` your app gets names, places and sizes, never code.
+  - `mushi upkeep next`, `open`, `send`, `prove`, `give-back` and `close` do one job. `send` refuses a change that is too large, loosens a test or touches sign-in, payments, data or CI. `prove` runs your finder, type check and tests before and after the change, and can run on another computer.
+  - The MCP tools `get_next_upkeep_job` and `finish_upkeep_job` let your agent take a job and give its result.
+  - `mushi work --daemon` takes an upkeep job on a Cursor lane when no bug waits and the app gives its jobs to a worker.
+  - Your project's commands for this stand in `.mushi/upkeep.json`.
+
+### Patch Changes
+
+- 96e0032: `mushi index` opens each file once, so the size it checks belongs to the text it sends.
+- 96e0032: The setup no longer asks "Enable Mushi Rewards?". A yes changed no setting: it only printed a code sample. You turn rewards on in the console, under Tester rewards.
+- 96e0032: The last line of the setup tells you to send one report with the report button in your app.
+- 96e0032: After an update, `mushi work` downloads the browser its captures need by itself, before a fix's screenshots start in the sandbox. A failed download now says why and which command to run, and `mushi-ux install-browser` does it on its own.
+
 ## 0.54.0
 
 ### Minor Changes

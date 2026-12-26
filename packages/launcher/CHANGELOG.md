@@ -1,5 +1,21 @@
 # mushi-mushi
 
+## 1.50.1
+
+### Patch Changes
+
+- 96e0032: The setup no longer asks "Enable Mushi Rewards?". A yes changed no setting: it only printed a code sample. You turn rewards on in the console, under Tester rewards.
+- 96e0032: The last line of the setup tells you to send one report with the report button in your app.
+- Updated dependencies [96e0032]
+- Updated dependencies [96e0032]
+- Updated dependencies [96e0032]
+- Updated dependencies [96e0032]
+- Updated dependencies [96e0032]
+- Updated dependencies [96e0032]
+- Updated dependencies [96e0032]
+  - @mushi-mushi/core@1.50.1
+  - @mushi-mushi/cli@0.55.0
+
 ## 1.50.0
 
 ### Minor Changes
