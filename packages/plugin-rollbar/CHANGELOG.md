@@ -1,5 +1,13 @@
 # @mushi-mushi/plugin-rollbar
 
+## 0.1.12
+
+### Patch Changes
+
+- 88e8778: A fix resolves its Rollbar item. Rollbar answers a new item with the uuid of the occurrence and no item id, so the plugin now keeps the uuid and looks the item up when the fix is applied. The access token needs the scopes `read` and `write` for that; without them items are still created, stay open, and the log says so.
+- Updated dependencies [9b16f0a]
+  - @mushi-mushi/plugin-sdk@0.9.5
+
 ## 0.1.11
 
 ### Patch Changes

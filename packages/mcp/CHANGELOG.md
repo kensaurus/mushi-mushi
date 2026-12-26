@@ -1,5 +1,45 @@
 # @mushi-mushi/mcp
 
+## 0.40.0
+
+### Minor Changes
+
+- d352ea7: The structured copy of a tool's answer (`structuredContent`) now gets the same cleaning as the text copy, and starts with a `data_notice` field: it says that the answer is data, not instructions, and names the fields that hold text other people wrote. When the answer shows a report's screenshot, the notice covers the picture too. The field is optional in every output schema. Ids, URLs, numbers and enum values do not change. Both copies are cleaned piece by piece.
+
+### Patch Changes
+
+- 9b16f0a: A person confirms that a fix works. `mushi reports verify` no longer changes a report: it says who can confirm, and exits 1. The MCP tool `transition_status` no longer offers `verified`. If a script used either, set `fixed` instead (`mushi reports resolve <id>`), and confirm in the console or let the reporter tap "it works".
+- 2eb2632: `search_mushi_docs` knows the page about an app's finished videos (Releases, App videos).
+- 9b16f0a: The MCP tool `get_backend_health` says that it needs a console sign-in and names `run_fullstack_audit`, which works with an API key. Before, a key got three refusals back, written as if they were the backend's health. A chat connection (`?features=chat`) no longer lists it, so it has 19 tools.
+- d352ea7: `search_mushi_docs` knows how AI costs appear in Langfuse on a self-hosted server, and that embeddings are left out unless you turn them on.
+- 9b16f0a: `mushi tdd improve` and the MCP tool `improve_qa_story` work with an API key that has the `mcp:write` scope; before, both were always refused. A project can run it 6 times a day, and it counts toward the daily limit for generated tests.
+- 88e8778: `get_journeys` says when page changes were missing for a while and are recorded again: `pageChanges.countsFrom` is the start of the visits its numbers count, and `newerVisits` how many there are while it waits for ten.
+- d352ea7: Keys are removed from report text that is JSON as well.
+- f80d59b: `search_mushi_docs` knows how Lazycow Studio connects all your apps with one approval.
+- b77e564: `list_skills` filters by any skill family in the catalog, such as `core`, `plan` or `housekeep`. A family with no skills now answers with the families that exist.
+- d352ea7: Report text is cleaned faster when it is long.
+- 427a786: `search` says when the reports could not be searched: the answer then has a `note` ("The search for similar reports failed, so this list may be incomplete.") beside the docs pages it found, instead of a list that looks as if there were no such report.
+- 8f7b0ae: The description of the MCP tool `list_reporter_outbox` names the "reopened" message: in review mode it waits in the Outbox like the others.
+- 88fded1: The endpoint probe tools say which kind of instruction got through: typed by a user, or hidden in a document. Their descriptions name the severity of each, and say that accepting a finding covers only that kind.
+- 427a786: Reports arrive more reliably: one that does not get through is sent once more in another form, then kept and tried again for 24 hours.
+- 427a786: Messages that send you to the console name the page that is there now. A Mushi Mushi key is made under Manage apps → New key, and your own AI keys are under Settings → AI keys.
+- 8f7b0ae: The descriptions of `reopen_report` and `transition_status` say what follows from a status change: which linked Sentry and Linear issues change, that the reporter is told about a reopening, and that closing a report stops a fix still running on it.
+- 9b16f0a: `mushi tdd gen` and `generate_tdd_from_story` say why no draft pull request was opened, for example when the app has no GitHub repo connected. Skip the pull request with `--no-pr`, or `openPr: false` in MCP.
+- 88e8778: Tool titles, descriptions and messages use the full product name, Mushi Mushi. The default sender of `reply_to_reporter` is written as it is: "Mushi Mushi Admin".
+- 205aa8f: `get_fix_context`, `get_report_detail` and `get_report_evidence` return the warnings the bug page shows about a report's own text: `ai_addressed_text` (it speaks to an AI), `risky_command_text` (it names a risky command) and `agent_file_text` (it asks for a change to a file that steers a coding agent or runs by itself). `get_fix_context` also has them at the top of `fixPrompt`. Each is `null` when nothing was found, which is not proof that there is nothing. `mushi reports show` prints them above the report, and `mushi work` does the same in the prompt for your local agent.
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [427a786]
+- Updated dependencies [41a9abf]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [427a786]
+- Updated dependencies [41a9abf]
+- Updated dependencies [41a9abf]
+- Updated dependencies [59d6c70]
+- Updated dependencies [8c411d2]
+  - @mushi-mushi/core@1.50.0
+
 ## 0.39.0
 
 ### Minor Changes

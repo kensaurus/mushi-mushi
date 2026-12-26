@@ -1,5 +1,48 @@
 # @mushi-mushi/web
 
+## 1.50.0
+
+### Minor Changes
+
+- 41a9abf: The rewards question remembers a no. "No thanks" used to be forgotten, so people were asked again on every visit. Nothing is recorded and no points are read before a yes. The question now speaks every language of the widget, sits by the launcher without covering your page's buttons, has 44 px buttons and closes with Escape. New: `setRewardsConsent('granted' | 'denied' | 'ask')` for a switch on your own settings page.
+
+  A yes now names the text it answers. The question sends its own version, and now says what is recorded: pages, time, buttons and other steps, and that reports earn points unless the person says no. If your app asks by itself, pass yours: `setRewardsConsent('granted', { textVersion: 'terms-2026-12' })`; without it the yes does not count. When your app proves who the person is, the answer reaches the server and counts on every device.
+
+  **What changes for your app**
+
+  - `consentMode: 'auto'` no longer counts as a yes. Activity and points stay off until you pass one.
+  - People who answered before, also with "No thanks", are asked once more, and see no points or tier until they say yes: an old yes does not say which text they saw, and an old no was not kept.
+  - React Native has `setRewardsConsent` too, and `recordActivity()` records nothing before a yes. Before, it recorded for everybody.
+  - Points for a report a person sends need no yes. After a no there are none. If your app proves who the person is (`verifyUserToken` or `identifyWithToken()`), a no counts everywhere. Without proof, a known person's no stays on their device: activity stops there, and each report they send from it carries the no and earns nothing.
+
+### Patch Changes
+
+- 88e8778: A visit now belongs to one signed-in person. When somebody else signs in in the same tab, in the page or after a full page load, a new visit starts with the page that is open. Signing in after an anonymous start, and signing in again as the same person, stays one visit.
+- 88e8778: A visit of several full page loads keeps its numbers. Rage clicks add up over the pages of the visit, and its page speed (LCP, CLS, INP) stays that of the page it began with, instead of both being replaced by those of the last page.
+- 88e8778: The Ask tab says when a question is longer than 2,000 characters, before it is sent, and keeps the text in the box so you can shorten it.
+- 88e8778: `beforeSend` now also sees the reports your code sends with `captureEvent()` and `captureException()`: it can change them or return `null` to drop them, as it already could for reports from the widget. A hook that changes the report in place and returns nothing no longer loses it. The rewards option `showNotifications` is marked deprecated, because the widget shows no such notification.
+- 59d6c70: The report form now fits small and unusual screens. On a phone on its side, a narrow phone, a zoomed page or with the keyboard open, the text box stays visible: the "What happened?" answers become one row you can swipe, and the form uses the full height. Pinch zoom is no longer mistaken for a keyboard, iPhones no longer zoom in when you tap a field, Send stays visible in Windows high contrast, its arrow points the right way in right-to-left pages, and the button is left out of printed pages. A button with words on it (`triggerText`) now grows around them instead of letting them spill out of a small square, and screen readers read those same words.
+- 427a786: When the server cannot confirm the signed-in person, the SDK says so and gives the reason. It printed "Credentials rejected" before, as if the project ID or API key were wrong.
+- 41a9abf: Page inventory (`capture.discoverInventory`) now follows Do Not Track, Global Privacy Control and the analytics consent, like visits. With `analytics: { consent: 'required' }` it starts after `setConsent('granted')`. `analytics: { respectDoNotTrack: false }` counts for it too.
+- 6940369: The receipt after a report shows points only when the report earns some. A project that switched points for reports off, or a server that doesn't say, no longer shows "+0 pts" or a guess.
+- 427a786: Reports arrive more reliably: one that does not get through is sent once more in another form, then kept and tried again for 24 hours.
+- 41a9abf: The SDK follows the console's "Count visits" switch. When it is off, no visits, page views, product events or found pages leave the page; bug reports still do. The web SDK remembers the answer, so the next visit sends nothing from its first moment.
+- 59d6c70: "Point at it" works without a mouse. With a keyboard or a switch, Tab and the arrow keys move between elements, Enter picks one and Esc cancels, and a screen reader hears each name. On a phone, tapping the hint cancels; before, the only way out was the Esc key. The form gets its focus back afterwards.
+- 59d6c70: When part of the widget cannot load (offline, or a page that blocks it), it now says so and offers Retry, instead of trying again without end. `Mushi.destroy()` takes away every page listener it added, never mounts the button late, and no longer makes the next start think the page crashed. The brand banner is easier to read: black words on the red bar instead of white.
+- 8c411d2: The widget no longer offers email sign-in ("Join community" in its menu and "Sign in to see your rank" under the leaderboard): no email was ever sent. Reports, replies and rewards work as before, without an account.
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [427a786]
+- Updated dependencies [41a9abf]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [427a786]
+- Updated dependencies [41a9abf]
+- Updated dependencies [41a9abf]
+- Updated dependencies [59d6c70]
+- Updated dependencies [8c411d2]
+  - @mushi-mushi/core@1.50.0
+
 ## 1.49.1
 
 ### Patch Changes

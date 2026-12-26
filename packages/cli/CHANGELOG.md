@@ -1,5 +1,71 @@
 # @mushi-mushi/cli
 
+## 0.54.0
+
+### Minor Changes
+
+- 88e8778: In an Angular app the setup writes your project ID and key to `src/environments/mushi.ts`, with the address of your own server if you use one, and prints the `app.config.ts` code that reads it. The Angular CLI reads no `.env.local` and has no `import.meta.env`. `mushi connect` writes the same file and `mushi doctor` finds it.
+- 41a9abf: A fix's or a pull request's pages are opened once before the first picture and then loaded twice on each side, so a page that was still being built or a request that failed once is no longer taken for a difference. The capture stops starting loads when its time is used up, and each page keeps the commit it was taken from.
+- 88e8778: The worker no longer runs a local model beside the cloud model to compare the two. A `localModels` entry in `worker.json` is ignored, so an older file still loads and you can delete the entry.
+- 88e8778: With your own server, the setup now makes sure your app sends its reports there.
+
+  If you run your own server and set up Expo, React Native, Node, Express, Fastify, Hono, Nuxt, Remix, Astro, Create React App or Capacitor with an earlier version, run `mushi doctor` once. Your app may still be sending its reports to our hosted server. You can also check the address in your app's Mushi Mushi settings. Until it names your server, reports may have gone to ours.
+
+  The code the setup prints passes the address on for the SDKs that do not read it from the env file: Expo, React Native, Node (Express, Fastify, Hono), Nuxt, Remix, Astro, Create React App and the Capacitor plugin. `mushi connect` writes the address to the env file and prints the same line, and `mushi doctor` says when your app would still send to the hosted server.
+
+- 88e8778: `mushi selfhost push-keys --contact you@example.com` makes the keys a self-hosted server needs to send notices to phones and browsers, and writes them to a private file. `mushi selfhost secrets --push-contact you@example.com` puts them into the Compose file. `mushi selfhost doctor` says whether the server can send notices.
+- 88e8778: `mushi sentry policy` shows and changes which Sentry issues become bugs, by level, events, users, environment and title. It also sets what happens in Sentry when an agent opens no pull request.
+- 88e8778: The setup wizard asks a new app once whether to count visits, says in one line what a yes sends, and writes the answer into your snippet as `trackSessions`. After a no, nothing is sent until you start a recording on the Journeys page. Apps that already use the SDK are not asked and not changed, and a second run keeps the `trackSessions` and `analytics` settings of the init block it refreshes. With `--yes` nothing is asked: visits are counted as before, and the wizard ends by saying so and how to turn it off.
+
+  React Native has `trackSessions: 'on-demand'` like the web SDK: visits are sent only while the console has a recording window open, for its share of devices.
+
+- 88e8778: The setup ends with a question: "What is wrong in your app right now?" Your sentence goes in as your own report, and the likely cause is printed in the terminal within 30 seconds, or a link if it takes longer. Press Enter to send the short test report instead. With `--yes`, in CI or without a terminal, nothing is asked.
+- 9b16f0a: The help of `mushi sourcemaps upload` says what it does: it records which source maps a release has (name, hash, size) and does not make stack traces readable. The packaged GitHub Action no longer runs it by default; set `upload-sourcemaps: 'true'` to keep it. Files the release already has are skipped again instead of sent every time.
+
+### Patch Changes
+
+- 9b16f0a: A person confirms that a fix works. `mushi reports verify` no longer changes a report: it says who can confirm, and exits 1. The MCP tool `transition_status` no longer offers `verified`. If a script used either, set `fixed` instead (`mushi reports resolve <id>`), and confirm in the console or let the reporter tap "it works".
+- 1d5f90c: `mushi work` now asks its coding agent to say on its own line what it needs from you, or that it needs nothing. The console then shows a question only when there is one.
+- 6940369: `mushi billing status` shows your plan, usage, overage rate and spend cap. With `--json` it now prints the same fields as `mushi usage --json`, in place of the list of projects and plans.
+
+  - `mushi billing cap <usd>` no longer ends in an error after it has set the cap. Clearing the cap says that the plan's default cap can still apply.
+  - `mushi usage`, `mushi billing status` and `mushi billing cap` show the team of the configured project. With an account key they could show another team.
+  - When diagnoses are paused at the spend cap, `mushi usage` names the cap and how to raise it.
+  - On an annual plan, `mushi usage` shows when the included diagnoses reset and when the subscription renews. It showed only the renewal.
+  - `mushi tdd run` prints the id of the run it started.
+
+- 39ae4d1: The CLI shows report text, names and server messages as plain text: terminal control characters and characters that turn the reading direction are left out, and a title stays on one line in a list. `--json` output is unchanged.
+- 9b16f0a: `mushi doctor --auth` no longer calls a working key invalid. Its "Saved credentials valid" check asked the server in a way it never answers, so it failed for everyone.
+- 9b16f0a: `mushi fixes tail --report-id <id>` works again: it looks up the fix that is running for the report and follows it to the end. It ends with an error code when the fix failed, and says so when no fix is running.
+- 9b16f0a: `mushi tdd improve` and the MCP tool `improve_qa_story` work with an API key that has the `mcp:write` scope; before, both were always refused. A project can run it 6 times a day, and it counts toward the daily limit for generated tests.
+- 6940369: `mushi index ./src` stores each file under its path in the git repo, such as `src/app.ts`. Until now it left out the folder you named, so the code index could hold a file twice. In an app without a connected repo, sending a file again also removes the entry an older version made for it when you named the same folder, unless your repo has a file at that path. Outside a git repo the paths still start at that folder, and the command says so.
+- 88e8778: `mushi index ./build` reads the folder you name. Until now it sent nothing and gave no reason, because folders such as `build` and `dist` were skipped even when the command named one. Such folders inside the one you name are still skipped.
+- 6940369: `mushi index` no longer skips files whose name contains 'build' or 'dist'.
+- d352ea7: Keys are removed from report text that is JSON as well.
+- 9b16f0a: Long logs, reports and pull request texts are read faster.
+- d352ea7: Report text is cleaned faster when it is long.
+- 36078cf: `mushi ux` runs the `@mushi-mushi/ux` version that this CLI was released with. The range is written with each release now, so a new minor of `ux` reaches you with the CLI.
+- 88e8778: The Nuxt code that `mushi init` shows reads the project ID and key from Nuxt's runtime config, and names the two lines to add to `nuxt.config.ts`.
+- 8c411d2: A pull request that Mushi Mushi writes shows a picture found in a report or in a model's answer as words, for example "[Picture not shown: a chart]". The Slack app no longer adds link previews under its messages.
+- bd315f2: A fix's screen capture keeps a keyed fingerprint of the address behind each link, so Mushi check can tell a renamed link from one that is gone. The address itself is not kept, and the key is made for one capture and then forgotten.
+- 427a786: Reports arrive more reliably: one that does not get through is sent once more in another form, then kept and tried again for 24 hours.
+- 9b16f0a: `mushi reset` says where an app is deleted: in the console, by an owner or admin. The command never deleted anything, although its help said it would. It ends with an error code, with `--json` too.
+- 41a9abf: `mushi fixes review` prints the line that stands above the review on GitHub, and why the verdict was raised above what the reviewer said. "Things to change" counts only what must change, not small notes.
+- 88e8778: `mushi security scan` finds two more things in GitHub workflows that strangers can start: an AI agent that every bot may start (`allowed_bots: "*"` on claude-code-action), and a job that hands all its secrets to a workflow in another repository, listed as CHECK because the scan does not read that file. A star inside a list of names (`"octocat,*"`) is no longer reported: both actions read it as a name.
+- 39ae4d1: The AI and agents scan reads more: keys saved in agent settings, scripts a skill ships (packed code that is unpacked and run, or a script that starts as soon as the skill loads), and AI agents in GitHub workflows that anyone who opens an issue can start. `security scan --user` reads the scripts of your own installed skills too.
+- 8fcb3f0: A screen check no longer counts a request its own sandbox refused (a font or picture on another site) as an error of the page. Those counts changed from load to load and held pull requests that changed nothing there.
+- 07d7380: A screen check no longer counts the development server's live reload (Next.js and Vite) as errors of the page, and keeps the words of each error. A pull request is held for a new error, not for the same one printed once more.
+- 88e8778: `selfhost up` sets `MUSHI_ALLOW_LOCAL_SANDBOX=1`, so a new server of your own drafts fixes. Without it, the server's fix worker skipped every fix. It runs no code from your repository, so it needs no sandbox.
+- 427a786: Messages that send you to the console name the page that is there now. A Mushi Mushi key is made under Manage apps → New key, and your own AI keys are under Settings → AI keys.
+- d352ea7: `mushi skills sync` counts a skill that Mushi Mushi kept out on its own ("1 kept out") instead of as an error, and prints which skill it was, why, and what to do. The exit code is unchanged.
+- 6940369: `mushi sourcemaps upload` sends each map's path and release, its hash and size (and its Debug ID with `--inject`), never its content. The files stay on your machine. A self-hosted server from before this release records them without the size.
+- 88e8778: "Stop this run" in the console now also ends a commit hook, a pre-push hook, an install or a test that is running, with everything it started, within seconds. Nothing is pushed and the change is kept on the computer.
+- 9b16f0a: `mushi tdd gen` and `generate_tdd_from_story` say why no draft pull request was opened, for example when the app has no GitHub repo connected. Skip the pull request with `--no-pr`, or `openPr: false` in MCP.
+- 427a786: A fix's screen check scores a page once when it shows the same before and after the change. The "after" waits for its "before" and reuses that score. Pages that differ are scored side by side as before.
+- 205aa8f: `get_fix_context`, `get_report_detail` and `get_report_evidence` return the warnings the bug page shows about a report's own text: `ai_addressed_text` (it speaks to an AI), `risky_command_text` (it names a risky command) and `agent_file_text` (it asks for a change to a file that steers a coding agent or runs by itself). `get_fix_context` also has them at the top of `fixPrompt`. Each is `null` when nothing was found, which is not proof that there is nothing. `mushi reports show` prints them above the report, and `mushi work` does the same in the prompt for your local agent.
+- 9b16f0a: `mushi whoami` with an SDK key says that this key shows no report counts, and that an agent key does.
+- 41a9abf: The setup wizard now ends by saying that Mushi Mushi counts visits, so you can name it in your privacy page or turn it off. The docs list every call the SDK makes without a report, what it carries and which setting stops it.
+
 ## 0.53.0
 
 ### Minor Changes

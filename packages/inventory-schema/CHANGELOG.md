@@ -1,5 +1,11 @@
 # @mushi-mushi/inventory-schema
 
+## 0.4.9
+
+### Patch Changes
+
+- 9b16f0a: `parseInventory` refuses an inventory over 100,000 characters, 50 levels or 1,000 names in one group, as Mushi's server does. A YAML error names its line and column, without the excerpt of the text.
+
 ## 0.4.8
 
 ### Patch Changes

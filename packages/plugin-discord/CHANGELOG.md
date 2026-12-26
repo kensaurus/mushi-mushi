@@ -1,5 +1,13 @@
 # @mushi-mushi/plugin-discord
 
+## 0.1.12
+
+### Patch Changes
+
+- 9b16f0a: Report titles, fix summaries and statuses show as plain text in Discord messages: they mention nobody, stay on one line, and are cut to the length Discord accepts, so a long text no longer fails the post.
+- Updated dependencies [9b16f0a]
+  - @mushi-mushi/plugin-sdk@0.9.5
+
 ## 0.1.11
 
 ### Patch Changes

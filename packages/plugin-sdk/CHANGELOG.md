@@ -1,5 +1,11 @@
 # @mushi-mushi/plugin-sdk
 
+## 0.9.5
+
+### Patch Changes
+
+- 9b16f0a: `createMushiClient` works: `fetchReport`, `comment` and `setStatus` answered 404 on every call. A comment is a team note, or a reply to the reporter with `visibleToReporter: true`. The client needs a key with the `mcp:write` scope.
+
 ## 0.9.4
 
 ### Patch Changes

@@ -1,5 +1,102 @@
 # mushi-mushi
 
+## 1.50.0
+
+### Minor Changes
+
+- 41a9abf: The rewards question remembers a no. "No thanks" used to be forgotten, so people were asked again on every visit. Nothing is recorded and no points are read before a yes. The question now speaks every language of the widget, sits by the launcher without covering your page's buttons, has 44 px buttons and closes with Escape. New: `setRewardsConsent('granted' | 'denied' | 'ask')` for a switch on your own settings page.
+
+  A yes now names the text it answers. The question sends its own version, and now says what is recorded: pages, time, buttons and other steps, and that reports earn points unless the person says no. If your app asks by itself, pass yours: `setRewardsConsent('granted', { textVersion: 'terms-2026-12' })`; without it the yes does not count. When your app proves who the person is, the answer reaches the server and counts on every device.
+
+  **What changes for your app**
+
+  - `consentMode: 'auto'` no longer counts as a yes. Activity and points stay off until you pass one.
+  - People who answered before, also with "No thanks", are asked once more, and see no points or tier until they say yes: an old yes does not say which text they saw, and an old no was not kept.
+  - React Native has `setRewardsConsent` too, and `recordActivity()` records nothing before a yes. Before, it recorded for everybody.
+  - Points for a report a person sends need no yes. After a no there are none. If your app proves who the person is (`verifyUserToken` or `identifyWithToken()`), a no counts everywhere. Without proof, a known person's no stays on their device: activity stops there, and each report they send from it carries the no and earns nothing.
+
+- 88e8778: The setup wizard asks a new app once whether to count visits, says in one line what a yes sends, and writes the answer into your snippet as `trackSessions`. After a no, nothing is sent until you start a recording on the Journeys page. Apps that already use the SDK are not asked and not changed, and a second run keeps the `trackSessions` and `analytics` settings of the init block it refreshes. With `--yes` nothing is asked: visits are counted as before, and the wizard ends by saying so and how to turn it off.
+
+  React Native has `trackSessions: 'on-demand'` like the web SDK: visits are sent only while the console has a recording window open, for its share of devices.
+
+- 88e8778: The setup ends with a question: "What is wrong in your app right now?" Your sentence goes in as your own report, and the likely cause is printed in the terminal within 30 seconds, or a link if it takes longer. Press Enter to send the short test report instead. With `--yes`, in CI or without a terminal, nothing is asked.
+
+### Patch Changes
+
+- 88e8778: In an Angular app the setup writes your project ID and key to `src/environments/mushi.ts`, with the address of your own server if you use one, and prints the `app.config.ts` code that reads it. The Angular CLI reads no `.env.local` and has no `import.meta.env`. `mushi connect` writes the same file and `mushi doctor` finds it.
+- b77e564: Brings the report form that fits every screen and works with a keyboard to apps that install `mushi-mushi`. The form lives in `@mushi-mushi/web`, so without a new version here an app with a lockfile would keep the old one.
+- 88e8778: With your own server, the setup now makes sure your app sends its reports there.
+
+  If you run your own server and set up Expo, React Native, Node, Express, Fastify, Hono, Nuxt, Remix, Astro, Create React App or Capacitor with an earlier version, run `mushi doctor` once. Your app may still be sending its reports to our hosted server. You can also check the address in your app's Mushi Mushi settings. Until it names your server, reports may have gone to ours.
+
+  The code the setup prints passes the address on for the SDKs that do not read it from the env file: Expo, React Native, Node (Express, Fastify, Hono), Nuxt, Remix, Astro, Create React App and the Capacitor plugin. `mushi connect` writes the address to the env file and prints the same line, and `mushi doctor` says when your app would still send to the hosted server.
+
+- 41a9abf: Page inventory (`capture.discoverInventory`) now follows Do Not Track, Global Privacy Control and the analytics consent, like visits. With `analytics: { consent: 'required' }` it starts after `setConsent('granted')`. `analytics: { respectDoNotTrack: false }` counts for it too.
+- 41a9abf: The SDK follows the console's "Count visits" switch. When it is off, no visits, page views, product events or found pages leave the page; bug reports still do. The web SDK remembers the answer, so the next visit sends nothing from its first moment.
+- 41a9abf: The setup wizard now ends by saying that Mushi Mushi counts visits, so you can name it in your privacy page or turn it off. The docs list every call the SDK makes without a report, what it carries and which setting stops it.
+- Updated dependencies [9b16f0a]
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [1d5f90c]
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [6940369]
+- Updated dependencies [39ae4d1]
+- Updated dependencies [41a9abf]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [59d6c70]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [427a786]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [6940369]
+- Updated dependencies [88e8778]
+- Updated dependencies [6940369]
+- Updated dependencies [d352ea7]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [d352ea7]
+- Updated dependencies [36078cf]
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [41a9abf]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [8c411d2]
+- Updated dependencies [6940369]
+- Updated dependencies [bd315f2]
+- Updated dependencies [427a786]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [41a9abf]
+- Updated dependencies [41a9abf]
+- Updated dependencies [88e8778]
+- Updated dependencies [39ae4d1]
+- Updated dependencies [8fcb3f0]
+- Updated dependencies [07d7380]
+- Updated dependencies [41a9abf]
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [427a786]
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [d352ea7]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [6940369]
+- Updated dependencies [88e8778]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [427a786]
+- Updated dependencies [205aa8f]
+- Updated dependencies [59d6c70]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [59d6c70]
+- Updated dependencies [8c411d2]
+- Updated dependencies [41a9abf]
+  - @mushi-mushi/cli@0.54.0
+  - @mushi-mushi/core@1.50.0
+  - @mushi-mushi/web@1.50.0
+  - @mushi-mushi/node@1.3.10
+
 ## 1.49.1
 
 ### Patch Changes

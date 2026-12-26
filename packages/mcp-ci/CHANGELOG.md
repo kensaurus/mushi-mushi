@@ -1,5 +1,15 @@
 # @mushi-mushi/mcp-ci
 
+## 0.8.0
+
+### Minor Changes
+
+- 88e8778: The GitHub Action (`uses: kensaurus/mushi-mushi/packages/mcp-ci@master`) runs this npm package in the version of the action you name. The runner needs Node.js 20.19 or newer. `check-coverage` reads the counts per status, so it fails a step whose reports are not classified, and it also fails when the server sends no counts or `min-coverage` is not a number from 0 to 1.
+
+### Patch Changes
+
+- 88e8778: A request whose plain JSON is not accepted on the way to the server is sent once more in the encoded form, as the CLI and the SDKs do. If that is not accepted either, the message says that your key is not the problem.
+
 ## 0.7.0
 
 ### Minor Changes
