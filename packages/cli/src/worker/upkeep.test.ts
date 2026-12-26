@@ -69,7 +69,8 @@ afterEach(() => {
 })
 
 const PROJECT = { 'src/a.js': A, 'src/main.js': "import { used } from './a.js'\nconsole.log(used)\n", 'scripts/find.mjs': FIND, 'scripts/check.mjs': CHECK, 'package.json': '{"type":"module"}', '.mushi/upkeep.json': JSON.stringify(CONFIG) }
-const plain: RunFn = (cmd, args, opts) => runProc(cmd, args, opts ?? {})
+// As the real sandbox does: the caller's variables come on top of the machine's. Without PATH, `node` is found only in a system folder.
+const plain: RunFn = (cmd, args, opts) => runProc(cmd, args, { ...opts, env: { ...process.env, ...opts?.env } })
 const proc = (o: Partial<Awaited<ReturnType<RunFn>>> = {}) => ({ code: 0, stdout: '', stderr: '', timedOut: false, ...o })
 
 /** What the agent does in its checkout. */
