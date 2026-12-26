@@ -22,22 +22,6 @@ It's a GitHub Projects v2 board with these single-select fields:
 
 Want something else? [Start a discussion](https://github.com/kensaurus/mushi-mushi/discussions).
 
-## What's next
-
-- **Early access now:** bug guards, where a fixed bug keeps a test so it can't come back unnoticed. Also a trial of local AI models on one small job. [How to switch on early access](https://kensaur.us/mushi-mushi/docs/admin/safety-stops#widget-on-your-sites-and-early-access).
-- **Being built:** simpler console pages with one job each, lighter page loads, and a report button on every console page.
-- **Planned:** a router that picks the AI model for each job, and a view of what each job costs.
-
-Want something else? [Start a discussion](https://github.com/kensaurus/mushi-mushi/discussions).
-
-## What's next
-
-- **Early access now:** bug guards, where a fixed bug keeps a test so it can't come back unnoticed. Also a trial of local AI models on one small job. [How to switch on early access](https://kensaur.us/mushi-mushi/docs/admin/safety-stops#widget-on-your-sites-and-early-access).
-- **Being built:** simpler console pages with one job each, lighter page loads, and a report button on every console page.
-- **Planned:** a router that picks the AI model for each job, and a view of what each job costs.
-
-Want something else? [Start a discussion](https://github.com/kensaurus/mushi-mushi/discussions).
-
 ## How items get on the board
 
 Every issue and PR opened against `kensaurus/mushi-mushi` is auto-added

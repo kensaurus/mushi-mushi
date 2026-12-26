@@ -20,6 +20,7 @@ A user taps it; you get the cause in plain English with the file and line, and a
 
 - **What it does:** puts a report button in your app. Each report comes back as a cause and a fix prompt for your AI editor.
 - **Who it is for:** the solo builder who ships with Cursor (now Grok Build), Claude Code, Lovable or Bolt. I am one, and I made it for people like me.
+- **Who it is not for:** teams who mainly want performance traces and release health. [Sentry](https://kensaur.us/mushi-mushi/docs/compare/sentry-vs-mushi?src=github-readme) fits better, and the two work together.
 - **Start:** run `npx mushi-mushi` in your app's folder. Free for 3 apps and 300 diagnoses a month, no card. You need neither Sentry nor an AI key.
 - **Try it first, no sign-up:** [check your live app](https://kensaur.us/mushi-mushi/docs/check?src=github-readme) or [see a sample diagnosis](https://kensaur.us/mushi-mushi/docs/demo/diagnosis?src=github-readme).
 - **Where it is live:** the [console](https://kensaur.us/mushi-mushi/admin/?src=github-readme) and the [docs](https://kensaur.us/mushi-mushi/docs?src=github-readme). You can also [run it yourself](#run-it-yourself).
