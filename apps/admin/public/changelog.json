@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-27-a-menu-that-follows-a-bug",
+      "date": "2026-12-27",
+      "title": "The menu follows a bug, and every page says what it is for",
+      "summary": "The menu has five steps in the order of the work: Catch, Fix, Check, Ship and Improve. A note at the top of each page says what the page is, how things stand now and what to do next. Pages have plain names, and the search still finds them by their old names. A button that starts a job tells you that it runs and how it ended. Wasted check time can look at all your apps at once, every day, without AI.",
+      "upgrade": {
+        "change": "Messages on pull requests and the reasons a fix was skipped name the pages of the console by their new names. What Mushi Mushi does to your apps and repos is the same.",
+        "default": "unchanged",
+        "turnOff": "There is nothing to turn off: only the words changed."
+      }
+    },
+    {
       "id": "2026-12-26-pictures-are-no-text",
       "date": "2026-12-26",
       "title": "Pull requests with many new pictures are read in full",
