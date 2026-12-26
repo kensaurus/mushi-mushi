@@ -1,5 +1,14 @@
 # @mushi-mushi/capacitor
 
+## 1.3.2
+
+### Patch Changes
+
+- 96e0032: In Capacitor apps the report form opens only when somebody asks for it. On Android it could open by itself after three quick taps or on a slow screen.
+- 96e0032: On iPhone the plugin now loads. Before, no call reached it, so no report button appeared.
+- Updated dependencies [96e0032]
+  - @mushi-mushi/core@1.50.1
+
 ## 1.3.1
 
 ### Patch Changes

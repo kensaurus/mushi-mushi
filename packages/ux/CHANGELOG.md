@@ -1,5 +1,11 @@
 # @mushi-mushi/ux
 
+## 0.8.1
+
+### Patch Changes
+
+- 96e0032: After an update, `mushi work` downloads the browser its captures need by itself, before a fix's screenshots start in the sandbox. A failed download now says why and which command to run, and `mushi-ux install-browser` does it on its own.
+
 ## 0.8.0
 
 ### Minor Changes
