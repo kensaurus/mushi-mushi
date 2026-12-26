@@ -1,5 +1,25 @@
 # @mushi-mushi/mcp
 
+## 0.41.0
+
+### Minor Changes
+
+- 96e0032: Routine upkeep: your coding agent tidies your app in small steps, such as removing a function nothing uses or giving copied code one place. It is off until a person turns it on in the console, and it needs a server that has it.
+
+  - `mushi code-health find` lists unused and copied code in the project you are in, with the tools the project already has. It sends nothing; with `--send` your app gets names, places and sizes, never code.
+  - `mushi upkeep next`, `open`, `send`, `prove`, `give-back` and `close` do one job. `send` refuses a change that is too large, loosens a test or touches sign-in, payments, data or CI. `prove` runs your finder, type check and tests before and after the change, and can run on another computer.
+  - The MCP tools `get_next_upkeep_job` and `finish_upkeep_job` let your agent take a job and give its result.
+  - `mushi work --daemon` takes an upkeep job on a Cursor lane when no bug waits and the app gives its jobs to a worker.
+  - Your project's commands for this stand in `.mushi/upkeep.json`.
+
+### Patch Changes
+
+- 96e0032: The text of the MCP tool `propose_recipe_change` no longer says that a draft pull request holds back your CI. Whether drafts run it is up to your workflows.
+- 96e0032: `get_file_summary` and `get_codebase_tour` say what `force` does with a read-only key: an answer that still fits is not renewed. `get_file_summary` also says what someone who may only view the app gets, and names the fields it really returns. `get_codebase_tour` and `get_codebase_domains` name the fields of their answers as they are: the files are in `file_paths`.
+- b28e8ae: `search_mushi_docs` finds the new page with common questions, and the docs home reads as on the website.
+- Updated dependencies [96e0032]
+  - @mushi-mushi/core@1.50.1
+
 ## 0.40.0
 
 ### Minor Changes
