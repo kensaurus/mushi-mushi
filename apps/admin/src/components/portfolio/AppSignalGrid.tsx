@@ -38,9 +38,9 @@ const RELEASE_AGE_TOP_DAYS = 60
 const COLUMNS: HeatColumn[] = [
   { id: 'bugs', label: 'Open bugs', scale: 'bad', hint: 'Open bug reports. A count cut short shows "+".' },
   { id: 'risks', label: 'Risks', scale: 'bad', hint: 'Open risks from the daily checks: serious plus to look at.' },
-  { id: 'sdk', label: 'SDK', scale: 'state', hint: 'The Mushi Mushi SDK against its latest release.' },
+  { id: 'sdk', label: 'SDK version', scale: 'state', hint: 'The Mushi Mushi SDK in the app against its latest release.' },
   { id: 'release', label: 'Release age', scale: 'bad', max: RELEASE_AGE_TOP_DAYS, hint: `Days since the app last shipped: its newest production deploy, else its newest release. Darkest at ${RELEASE_AGE_TOP_DAYS} days.` },
-  { id: 'ci', label: 'CI fails today', scale: 'bad', hint: 'CI job failures since midnight UTC. A lost machine or an expired queue is not counted.' },
+  { id: 'ci', label: 'Code checks failed today', scale: 'bad', hint: 'Automatic checks on your code (CI jobs) that failed since midnight UTC. A lost machine or an expired queue is not counted.' },
   { id: 'checkin', label: 'Last check-in', scale: 'state', hint: 'When the SDK last called Mushi Mushi: under 1 hour live, up to 7 days quiet, then silent.' },
 ]
 
@@ -62,7 +62,7 @@ function signalCells(r: AppSignals, now: number): Record<string, HeatCellValue> 
     r.sdk === 'behind'
       ? { value: 1, tone: 'warn', display: 'behind', title: `SDK behind: ${r.sdkNote}` }
       : r.sdk === 'new'
-        ? { value: 0, tone: 'info', display: 'new out', title: `SDK: ${r.sdkNote}` }
+        ? { value: 0, tone: 'info', display: 'update out', title: `SDK: ${r.sdkNote}` }
         : r.sdk === 'current'
         ? { value: 0, tone: 'ok', display: 'latest', title: `SDK: ${r.sdkNote}` }
         : { value: null, tone: 'off', display: '?', title: `SDK unknown: ${r.sdkNote}` }

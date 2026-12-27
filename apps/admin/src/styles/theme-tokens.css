@@ -63,6 +63,46 @@
   --color-brand-subtle: oklch(0.29 0.008 285);
   --color-brand-mark: oklch(0.80 0.16 80);
 
+  /* ── The menu's pine (ADR 0168) ─────────────────────────────────────
+     One dark column in every theme, so the menu is the same place everywhere. `on-pine*` stand on it, `pine-here`
+     is the page you are on. Measured in packages/server/src/__tests__/menu-ground-contrast.test.ts. */
+  --color-pine: #0c241d;
+  --color-pine-raised: #1b4337;
+  --color-pine-rule: #35614f;
+  --color-on-pine: #f4f8f5;
+  --color-on-pine-soft: #c3d9ce;
+  --color-on-pine-warn: #f6c453;
+  --color-on-pine-danger: #ff9d89;
+  --color-pine-here: #e6f0ea;
+  --color-pine-here-fg: #13201b;
+  --color-pine-here-danger: #a8261a;
+
+  /* ── The ground (ADR 0168) ──────────────────────────────────────────
+     The picture over Home, Fixes and All apps (components/ground): sky, two rows of hills, soil, and what stands
+     on it. `deep` is the brown under it that carries the numbers, in every theme; a bug has the colour of its
+     severity. `sage` is the quiet column beside the work. */
+  --color-ground-sky: #17303b;
+  --color-ground-far: #1b4143;
+  --color-ground-near: #20503f;
+  --color-ground-soil: #6b4825;
+  --color-ground-stone: #8d6a3f;
+  --color-ground-stone-dark: #4b2f16;
+  --color-ground-deep: #2b180d;
+  --color-ground-grass: #3f9a63;
+  --color-ground-ink: #07110d;
+  --color-ground-leaf: #3f9a63;
+  --color-ground-wood: #a8794a;
+  --color-ground-sage: #182822;
+  --color-ground-sage-rule: #33493f;
+  --color-ground-bug-critical: #ff6b55;
+  --color-ground-bug-high: #ff9f45;
+  --color-ground-bug-medium: #ffd75e;
+  --color-ground-bug-low: #fff4dc;
+  --color-ground-bug-unrated: #a9b6af;
+  --color-ground-flag: #35b56f;
+  --color-on-deep: #ffffff;
+  --color-on-deep-soft: #f0dfcf;
+
   /* ── Accent (violet) ───────────────────────────────────────────────── */
   --color-accent: oklch(0.58 0.22 280);
   --color-accent-hover: oklch(0.53 0.22 280);
@@ -288,6 +328,8 @@
 
   /* ── Typography ────────────────────────────────────────────────────── */
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  /* Headings on the three pages with a ground (ADR 0168). */
+  --font-ground: "Piazzolla", Georgia, "Times New Roman", serif;
   --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, monospace;
   /* 2026-06-01 type-floor pass: raised from 11px/10px so every call site
      (1550+ usages of text-2xs/text-3xs) lifts to the dev-console legibility

@@ -71,7 +71,9 @@ import { WorstApps } from '../components/portfolio/WorstApps'
 import { AppSignalGrid } from '../components/portfolio/AppSignalGrid'
 import { appsLead, appsNeedingYou, lastCheckIns, rankApps } from '../lib/appSignals'
 import { usePublishPageContext } from '../lib/pageContext'
-import { useKenjiSpeaks } from '../lib/pageNotes'
+import { usePagePurpose } from '../lib/pageNotes'
+import { AppsGround } from '../components/ground/AppsGround'
+import { GROUND_BLEED } from '../components/ground/GroundBand'
 import { usePhone } from '../lib/phone'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { withoutApps } from '../lib/groupAppFindings'
@@ -226,10 +228,11 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
   const now = portfolio ? Date.parse(portfolio.generatedAt) || 0 : 0
   // The ranking behind the headline, the alert cards and the heat grid (lib/appSignals).
   const ranked = useMemo(() => rankApps(cards, checkIns, now), [cards, checkIns, now])
-  // Kenji names the app to start with (ADR 0167), once the check-ins that rank it are in too.
+  // The picture names the app to start with (ADR 0168), once the check-ins that rank it are in too.
   const lead = useMemo(() => (tab === 'apps' && portfolio && (setup.data || setup.error) ? appsLead(ranked, { complete: !setup.error && portfolio.readErrors.length === 0, inGroup: group !== null }) : null), [tab, portfolio, setup.data, setup.error, ranked, group])
-  const saidAbove = useKenjiSpeaks() && lead !== null
-  usePublishPageContext({ route: '/portfolio', title: 'All apps', lead, questions: ['Which app should I fix first?', 'What is open in more than one app?'] })
+  const saidAbove = lead !== null
+  const purpose = usePagePurpose() ?? 'All your apps side by side, and what needs you in each.'
+  usePublishPageContext({ route: '/portfolio', title: 'All apps', questions: ['Which app should I fix first?', 'What is open in more than one app?'] })
   const [view, setViewState] = useState<PortfolioView>(readView)
   const setView = (next: PortfolioView) => {
     setViewState(next)
@@ -304,7 +307,8 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
     </div>
   )
 
-  const worstHidden = saidAbove && appsNeedingYou(ranked).length === 0
+  // The picture says the first one, or that none needs you: what is left is the next ones.
+  const worstHidden = saidAbove && appsNeedingYou(ranked).length < 2
   const tabs = (chips: ReactNode) => (
     <TabbedSubNav
       flush
@@ -343,7 +347,7 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
 
   return (
     <HighlightProvider>
-      <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-portfolio">
+      <div className={`${PAGE_CONTENT_STACK} on-ground`} data-testid="mushi-page-portfolio">
         <div className={TOP_LINE_CLASS.page}>
         <PageHeaderBar
           title="All apps"
@@ -361,9 +365,19 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
         </PageHeaderBar>
         </div>
 
+        {tab === 'apps' && !knownEmpty && !(page.error && !portfolio) ? (
+          <AppsGround
+            className={GROUND_BLEED}
+            lead={lead}
+            reading={!portfolio || !(setup.data || setup.error)}
+            purpose={purpose}
+            ranked={ranked}
+            iconFor={iconFor}
+          />
+        ) : null}
         <ReadOnlyLine />
         {page.error && (
-          <PageLoadError error={page.error} code={page.errorCode} resource="portfolio" endpoint={page.errorEndpoint} requestId={page.requestId} onRetry={page.reload} />
+          <PageLoadError error={page.error} code={page.errorCode} resource="your apps" endpoint={page.errorEndpoint} requestId={page.requestId} onRetry={page.reload} />
         )}
         {portfolio && portfolio.readErrors.length > 0 && <ReadErrorsCallout errors={portfolio.readErrors} />}
         {knownEmpty && groupList.length === 0 ? null : groupsBar}

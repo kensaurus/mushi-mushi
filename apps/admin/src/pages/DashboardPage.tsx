@@ -1,9 +1,11 @@
 /**
  * FILE: apps/admin/src/pages/DashboardPage.tsx
- * PURPOSE: Home: one list of next actions (ADR 0069). What needs me comes
- *          first, one button each; then whether the app is up, erroring or
- *          slow; then what is shipping, which pages hurt and who can reach
- *          it, each card only once it has something to show. No view tabs:
+ * PURPOSE: Home: one list of next actions (ADR 0069) under one picture (ADR 0168).
+ *          The picture says the first thing to do, with the page's one filled
+ *          button, and where this app's bugs are. Under it, in the wide column,
+ *          what else needs me, one button each, and whether the app is up,
+ *          erroring or slow; in the quiet column beside it, the numbers about the
+ *          app itself. Each card only once it has something to show. No view tabs:
  *          the views Home used to carry live under Apps (/portfolio), and
  *          `/dashboard?view=<id>` redirects there.
  *
@@ -18,7 +20,7 @@ import { useCallback, useEffect, useMemo } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { usePageData } from '../lib/usePageData'
 import { useRealtimeReload } from '../lib/realtime'
-import { usePublishPageContext } from '../lib/pageContext'
+import { usePublishPageContext, type PageLead } from '../lib/pageContext'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useToast } from '../lib/toast'
@@ -27,7 +29,7 @@ import { useEntitlements } from '../lib/useEntitlements'
 import { useAuth } from '../lib/auth'
 import { firstMergedFixMilestone, firstMergedFixSignal } from '../components/dashboard/firstMergedFix'
 import { Confetti } from '../components/Confetti'
-import { Card, FreshnessPill, KpiRow, RefreshIconButton } from '../components/ui'
+import { FreshnessPill, RefreshIconButton } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { PageHeaderBar } from '../components/PageHeaderBar'
@@ -41,7 +43,7 @@ import { AllAppsHome } from '../components/home/AllAppsHome'
 import { AppCard, AppCardSkeleton } from '../components/home/AppCard'
 import { HealthStrip } from '../components/home/HealthStrip'
 import { homeLead } from '../lib/homeFirst'
-import { useKenjiSpeaks } from '../lib/pageNotes'
+import { usePagePurpose } from '../lib/pageNotes'
 import { NeedsYouCard, NeedsYouSkeleton, keyEndLine } from '../components/home/NeedsYouCard'
 import { AllowanceRow } from '../components/home/AllowanceRow'
 import { NoticeOffer } from '../components/home/NoticeOffer'
@@ -55,7 +57,9 @@ import { SignOffHero } from '../components/home/SignOffHero'
 import { SecurityLine, useSecurityLine } from '../components/home/SecurityLine'
 import { securityNeeds } from '../lib/securityLine'
 import { VoiceBar } from '../components/home/VoiceBar'
-import { WhereBugsStand } from '../components/home/WhereBugsStand'
+import { OnTheWay } from '../components/home/OnTheWay'
+import { HomeGround } from '../components/ground/HomeGround'
+import { GROUND_BLEED } from '../components/ground/GroundBand'
 import { PromiseTiles, usePromiseTileReads } from '../components/home/PromiseTiles'
 import { isMushiSelfProject } from '../lib/projectMushiEnv'
 import { ReleaseCard } from '../components/home/ReleaseCard'
@@ -210,7 +214,7 @@ function HomeToday() {
   // A light's connect button that Needs you (or another light) already carries is dropped.
   const health = data && needsYou ? healthWithoutRepeatedConnects(data.health, needsYou.status === 'ok' ? (needsYou.data ?? []) : []) : null
   const cards = data ? homeCardsWithContent(shown ?? data) : null
-  const showLeft = !openStep && !!cards && (cards.release || cards.sitemap)
+  const showPages = !openStep
   const showTrend = !openStep && !!cards?.week
   // While setup is open or the app has no data yet, Home drops what repeats the sidebar or the
   // header: the Related row, the empty logs links, the checklist's second refresh (ADR 0069).
@@ -233,38 +237,46 @@ function HomeToday() {
   const attentionRow: NeedsYouItem | null = phone && attention && needsYou
     ? { id: 'gate_connections', impact: 90, text: attention, action: { label: 'Open Connections', to: CONNECTIONS_VIEW_HREF } }
     : null
-  const shownGates = [...securityRows, ...(attentionRow ? [attentionRow] : []), ...gates, ...(otherApps ? [otherApps] : [])]
+  const shownGates = [...securityRows, ...gates, ...(attentionRow ? [attentionRow] : []), ...(otherApps ? [otherApps] : [])]
   // While a setup step or a security finding is open it is what needs you: an empty Needs you says
   // nothing more, and never "Nothing needs you right now" under open security findings.
   const needsRowEmpty = (!!openStep || securityOpen > 0) && !hasRootCauses && shownGates.length === 0 && needsYou?.status === 'ok' && (needsYou.data ?? []).length === 0
   const needsYouHasItems = shownGates.length > 0 || (needsYou?.status === 'ok' && (needsYou.data ?? []).length > 0)
 
-  // What Kenji says first (ADR 0167), once every read it rests on has answered: a security finding that arrives
-  // late must not push another task out of his mouth. While a setup step or the first report leads the page, or
-  // the first-steps card holds the filled button, he keeps to what the page is for.
-  const kenjiSpeaks = useKenjiSpeaks()
+  // What the picture says first (ADR 0168; the order is ADR 0167's), once every read it rests on has answered: a
+  // security finding that arrives late must not push another task out of its place. While a setup step or the first
+  // report leads the page, or the first-steps card holds the filled button, it names that step and has no button.
   const roleKnown = !(ent.loading && ent.projectRole == null)
   const settled = !!data && !!needsYou && !heldPending && roleKnown && (!!setup.data || !!setup.error) && (!activeProjectId || !!security.data || !!security.error)
   const setupUnread = !setup.resolved && !!setup.error && !setup.loading
   const pageLeads = setupUnread || !!openStep || showFirstReportHero || !needsYou || needsYou.status !== 'ok'
-  const said = kenjiSpeaks && settled && !pageLeads && activeProjectId
+  const said = settled && !pageLeads && activeProjectId
     ? homeLead({ gates: shownGates, causes: data.fixFirst?.status === 'ok' ? (data.fixFirst.data ?? []).slice(0, 3) : [], items: needsYou.data ?? [] }, activeProjectId, keyEndLine)
     : null
-  // Counted, all of it: only then "nothing needs you", here or in the note's "Right now".
+  // Counted, all of it: only then "nothing needs you".
   const nothingWaits = settled && !ent.error && !needsYouHasItems && !hasRootCauses && securityOpen === 0 && partial.length === 0
-  const allClear = kenjiSpeaks && nothingWaits && !pageLeads && !firstSteps && !!project && project.report_count > 0
+  const allClear = nothingWaits && !pageLeads && !firstSteps && !!project && project.report_count > 0
   const summary = useMemo(() => {
     if (!data) return loading ? 'Loading Home…' : undefined
     const bad = (data.health.data ?? []).filter((h) => h.light === 'bad').map((h) => h.label)
     // No count of rows here: "3 need you" beside the row "4 bugs need you" was two numbers
-    // for one thing (ADR 0075 batch 2). The rows carry the counts; Kenji's note reads this line (ADR 0166).
+    // for one thing (ADR 0075 batch 2). The rows carry the counts.
     return [needsYouHasItems || hasRootCauses || securityOpen > 0 ? 'Something needs you. Start with the first one below.' : nothingWaits ? 'Nothing needs you.' : null, bad.length ? `Problem: ${bad.join(', ')}.` : null].filter(Boolean).join(' ')
   }, [data, loading, needsYouHasItems, hasRootCauses, nothingWaits, securityOpen])
+  const purpose = usePagePurpose() ?? 'The one thing to do first, and where everything stands.'
+  const lead: PageLead | null = said?.lead ??
+    (allClear ? { headline: 'Nothing needs you right now.', facts: 'It shows here the moment something does.' }
+    : openStep && settled ? { headline: `Next: ${openStep.label}.`, facts: 'How to do it is right below.' }
+    : showFirstReportHero && settled ? { headline: 'Send your first bug report.', facts: 'The button for it is right below.' }
+    : settled && needsYou.status !== 'ok' ? { headline: 'What needs you could not be read just now.', facts: 'Refresh Home to try again.' }
+    // Nothing waits in what answered: say so, and never as a clear state (N4).
+    : settled && !pageLeads && !firstSteps && !needsYouHasItems && !hasRootCauses && securityOpen === 0 && !allClear && partial.length > 0 ? { headline: 'Nothing needs you, in what could be read.', facts: 'Some checks did not answer. Refresh Home to ask them again.' }
+    : null)
   usePublishPageContext({
     route: '/dashboard',
     title: projectName ? `Home · ${projectName}` : 'Home',
     summary,
-    lead: said?.lead ?? (allClear ? { headline: 'Nothing needs you right now.', facts: 'I list it here the moment something does.' } : null),
+    lead,
     criticalCount: needs.length,
     questions: [
       needs[0] ? `Help me with: ${needs[0].text}` : 'Is my app healthy this week?',
@@ -279,11 +291,6 @@ function HomeToday() {
   if (setupUnread) {
     return <PageState><PageLoadError error={setup.error} onRetry={setup.reload} resource="your setup status" endpoint="/v1/admin/setup" /></PageState>
   }
-
-  // Needs you beside where the bugs stand and the week. The health lights close the short column, so "is it up"
-  // is on the first screen; without the second column they go across the page.
-  const leadColumns = Boolean(showTrend && needsYou && !needsRowEmpty && needsYouHasItems)
-  const healthStrip = data ? <HealthStrip section={health ?? data.health} hideSetupConnect={sdkStepOpen} projectId={activeProjectId} onChanged={reload} /> : null
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-dashboard">
@@ -324,6 +331,20 @@ function HomeToday() {
         />
       </PageHeaderBar>
 
+      {!activeProjectId || (error && !data) ? null : (
+        <HomeGround
+          className={GROUND_BLEED}
+          lead={lead}
+          reading={!settled}
+          purpose={purpose}
+          release={data?.release}
+          promises={promiseReads.health.data ?? null}
+          promisesRead={!!promiseReads.health.data || !!promiseReads.health.error}
+          watched={!!project && project.report_count > 0}
+          projectId={activeProjectId}
+          ready={!!data && (!!promiseReads.health.data || !!promiseReads.health.error)}
+        />
+      )}
       <ReadOnlyLine />
       <PagePosture
         slots={[
@@ -369,92 +390,65 @@ function HomeToday() {
               startingPoint={startingPointOn ? { goal, onChoose: (g) => void setStartingPoint(g, 'home') } : undefined}
             />
           )}
-          {/* A new app has no numbers yet: its setup steps lead, with the security tile alone if an audit
-              already found something. The numbers of an app with bugs stand under Needs you. */}
           {phone ? <RunDone /> : null}
-          {!sparse ? null : securityOpen > 0 || (security.data?.unsorted ?? 0) > 0 || (security.error && !security.data) ? (
-            <KpiRow label="This app's numbers">
-              <SecurityLine read={security} projectId={activeProjectId} />
-            </KpiRow>
-          ) : null}
-          {/* What to act on, beside what changed. With nothing to do, Needs you is one calm line and the
-              trend takes the room (ADR 0147). */}
-          <div className={`grid grid-cols-1 items-start gap-[var(--page-gap,1rem)] [&>*]:min-w-0 xl:gap-x-10 ${leadColumns ? 'xl:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]' : ''}`} data-first-section="" data-testid="home-lead">
-          <div className="flex flex-col gap-[var(--page-gap,1rem)]">
-          {/* Needs you (ADR 0069), one button per item. */}
-          {needsYou && (!needsRowEmpty || attentionRow || otherApps) && (
-            <div data-first-section="" data-testid="home-needs-row">
-              {kenjiSpeaks && !settled && !pageLeads ? <NeedsYouSkeleton /> : <NeedsYouCard
-                section={needsYou}
-                fixFirst={data.fixFirst}
-                gates={shownGates}
-                partial={partial}
-                pending={heldPending || (!!activeProjectId && !security.data && !security.error)}
-                hasReports={!!project && project.report_count > 0}
-                // One "do this next" on the page: the setup step wins while it is open.
-                primaryElsewhere={Boolean(openStep && project)}
-                saidAbove={said?.id ?? null}
-                kenjiSpeaks={allClear}
-                userId={user?.id ?? null}
-              />}
-            </div>
-          )}
-          {leadColumns ? healthStrip : null}
-          </div>
-          <div className="flex min-w-0 flex-col gap-[var(--page-gap,1rem)] xl:border-l xl:border-rule-subtle xl:pl-10" data-first-section="">
-            {!sparse && <WhereBugsStand section={data.release} promises={promiseReads.health.data ?? null} projectId={activeProjectId} />}
-            {showTrend && <WeekCard section={data.week} visitsOffFor={data.visitsOff ? activeProjectId : null} />}
-          </div>
-          </div>
-          {/* Three numbers in fixed places, open security findings first. Across the page, so each number has
-              room for its words. What is proven fixed stands in the picture above. */}
-          {!sparse ? (
-            <KpiRow label="This app's numbers" pairs three>
-              <SecurityLine read={security} projectId={activeProjectId} />
-              <SignOffHero state={held.state} projectId={activeProjectId} />
-              <VoiceBar />
-            </KpiRow>
-          ) : null}
-          {user?.id && canAct ? <NoticeOffer userId={user.id} newDevice={phone && hasFixes} /> : null}
-          {leadColumns ? null : healthStrip}
-          {/* The seven promises (spec §3.6 item 3), once the app has reports: on a new app they would
-              only say "not measured" beside the setup steps. */}
-          {!sparse && <PromiseTiles projectId={activeProjectId} reads={promiseReads} />}
-          {/* Where flow breaks (ADR 0131): area x how it broke, once the app has reports (spec §3.6 item 4). */}
-          {!sparse && <FlowBreaksCard projectId={activeProjectId} />}
-
-          {/* Two stacked columns, not rows of pairs: a short card beside a
-              tall one left 100-200 px of empty space (round-3 sweep
-              2026-11-19). A card with nothing to show is not drawn. */}
-          <div className={`grid items-start gap-[var(--page-gap,1rem)] [&>*]:min-w-0 ${showLeft ? 'lg:grid-cols-2' : ''}`} data-testid="home-columns">
-            {showLeft && cards && (
-              <div className="flex flex-col gap-[var(--page-gap,1rem)]">
-                {cards.release && sparse && <ReleaseCard section={data.release} projectId={activeProjectId} />}
-                {cards.sitemap && <SitemapCard section={(shown ?? data).sitemap} visitsOffFor={data.visitsOff ? activeProjectId : null} />}
-                {cards.activity && <ActivityCard section={(shown ?? data).activity} />}
-                <ScreensCard projectId={activeProjectId} />
-              </div>
-            )}
-            <div className="flex flex-col gap-[var(--page-gap,1rem)]">
-              {/* The app and its details are one panel: they were two boxes about the same thing. */}
-              <Card>
-                <div className="space-y-3 [&>*+*]:border-t [&>*+*]:border-rule-subtle [&>*+*]:pt-3">
-                  <AppCard section={data.app} projectId={activeProjectId} />
-                  <AccessCard
-                    section={data.access}
-                    // The Activity log is on every plan now (ADR 0090); it stays one
-                    // click away under Team so Home keeps its control budget (ADR 0069).
-                    auditLog={false}
-                    showFixHistory={hasFixes || !sparse}
-                    showUserActivity={hasVisits || !sparse}
-                    sdkLinkElsewhere={(needsYou?.data ?? []).some((n) => ctaTarget(n.action.to) === '/connect')}
-                  />
+          {/* The work in the wide column, the app itself in the quiet one (ADR 0168). On a phone, one after the other. */}
+          <div className="ground-columns on-ground" data-testid="home-columns">
+            <div className="flex min-w-0 flex-col gap-[var(--page-gap,1rem)]" data-testid="home-lead" data-first-section="">
+              {/* Needs you (ADR 0069), one button per item. */}
+              {needsYou && (!needsRowEmpty || attentionRow || otherApps) && (
+                <div data-first-section="" data-testid="home-needs-row">
+                  {!settled && !pageLeads ? <NeedsYouSkeleton /> : <NeedsYouCard
+                    section={needsYou}
+                    fixFirst={data.fixFirst}
+                    gates={shownGates}
+                    partial={partial}
+                    pending={heldPending || (!!activeProjectId && !security.data && !security.error)}
+                    hasReports={!!project && project.report_count > 0}
+                    // One "do this next" on the page: the setup step wins while it is open.
+                    primaryElsewhere={Boolean(openStep && project)}
+                    saidAbove={said?.id ?? null}
+                    clearAbove={allClear}
+                    userId={user?.id ?? null}
+                  />}
                 </div>
-              </Card>
-              {!showLeft && cards?.activity && <ActivityCard section={(shown ?? data).activity} />}
-              {/* The last Screens check in one line, with a link (re-check 2026-12-01, N12). No check yet: nothing. */}
-              {!showLeft && <ScreensCard projectId={activeProjectId} />}
+              )}
+              <HealthStrip section={health ?? data.health} hideSetupConnect={sdkStepOpen} projectId={activeProjectId} onChanged={reload} />
+              {user?.id && canAct ? <NoticeOffer userId={user.id} newDevice={phone && hasFixes} /> : null}
+              {showTrend && <WeekCard section={data.week} visitsOffFor={data.visitsOff ? activeProjectId : null} />}
+              {/* The seven promises (spec §3.6 item 3), once the app has reports: on a new app they would
+                  only say "not measured" beside the setup steps. */}
+              {!sparse && <PromiseTiles projectId={activeProjectId} reads={promiseReads} />}
+              {/* Where flow breaks (ADR 0131): area x how it broke, once the app has reports (spec §3.6 item 4). */}
+              {!sparse && <FlowBreaksCard projectId={activeProjectId} />}
+              {showPages && cards?.sitemap && <SitemapCard section={(shown ?? data).sitemap} visitsOffFor={data.visitsOff ? activeProjectId : null} />}
             </div>
+            <aside aria-label="About this app" className="ground-aside" data-testid="home-aside">
+              {/* A new app has no numbers yet: the security tile alone, if an audit already found something. */}
+              {!sparse ? (
+                <>
+                  <SecurityLine read={security} projectId={activeProjectId} />
+                  <SignOffHero state={held.state} projectId={activeProjectId} />
+                  <VoiceBar />
+                </>
+              ) : securityOpen > 0 || (security.data?.unsorted ?? 0) > 0 || (security.error && !security.data) ? (
+                <SecurityLine read={security} projectId={activeProjectId} />
+              ) : null}
+              {!sparse && <OnTheWay section={data.release} projectId={activeProjectId} />}
+              {sparse && showPages && cards?.release ? <ReleaseCard section={data.release} projectId={activeProjectId} /> : null}
+              <AppCard section={data.app} projectId={activeProjectId} />
+              <AccessCard
+                section={data.access}
+                // The Activity log is on every plan now (ADR 0090); it stays one
+                // click away under Team so Home keeps its control budget (ADR 0069).
+                auditLog={false}
+                showFixHistory={hasFixes || !sparse}
+                showUserActivity={hasVisits || !sparse}
+                sdkLinkElsewhere={(needsYou?.data ?? []).some((n) => ctaTarget(n.action.to) === '/connect')}
+              />
+              {/* The last Screens check in one line, with a link (re-check 2026-12-01, N12). No check yet: nothing. */}
+              <ScreensCard projectId={activeProjectId} />
+              {cards?.activity && <ActivityCard section={(shown ?? data).activity} />}
+            </aside>
           </div>
 
           {/* The first steps say the same journey with a button, so the explainer waits until they are done. */}

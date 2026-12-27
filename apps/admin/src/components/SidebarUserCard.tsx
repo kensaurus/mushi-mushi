@@ -251,6 +251,8 @@ interface SidebarUserCardProps {
   signOut: () => Promise<unknown> | void
   /** Shown at the top of the menu (the admin console puts its display settings here). */
   menuTop?: ReactNode
+  /** On the card itself, never on the menu it opens. */
+  className?: string
 }
 
 /**
@@ -292,7 +294,7 @@ export function SignOutAllDialog({
   )
 }
 
-export function SidebarUserCard({ user, signOut, menuTop }: SidebarUserCardProps) {
+export function SidebarUserCard({ user, signOut, menuTop, className = '' }: SidebarUserCardProps) {
   const { signInWithGoogle, signInWithGitHub } = useAuth()
   const { accounts, activeUserId } = useAccounts()
   const [open, setOpen] = useState(false)
@@ -431,7 +433,7 @@ export function SidebarUserCard({ user, signOut, menuTop }: SidebarUserCardProps
 
         {/* Sign-out lives only in the menu above (owner, 2026-11-20: it sat
             one tap from the old Collapse row). The card is one button. */}
-        <div className="flex items-center">
+        <div className={`flex items-center ${className}`}>
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
@@ -461,7 +463,7 @@ export function SidebarUserCard({ user, signOut, menuTop }: SidebarUserCardProps
             />
           </button>
           {/* The plan's one place in the frame. */}
-          <span className="shrink-0 [&>*]:border-0! [&>*]:bg-transparent! [&>*]:px-1!"><PlanBadge density="header" /></span>
+          <span className="max-w-24 min-w-0 shrink-0"><PlanBadge density="menu" /></span>
         </div>
       </div>
       {confirmOpen && <SignOutAllDialog signOut={signOut} onClose={() => setConfirmOpen(false)} />}

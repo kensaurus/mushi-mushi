@@ -59,7 +59,7 @@ export function heldShipsGate(data: HeldShipCounts | null, projectId: string): N
     id: 'gate_held_ships',
     impact: 0,
     count: n,
-    text: 'Read the fixes that shipped past a hold',
+    text: 'Read the fixes that went live without an OK',
     // The fact's one wording (lib/facts.ts), as Sign-offs says it.
     detail: `${factWords('held.not_read_since_ship_30d', heldNotReadSinceShip(c))}, ${heldRiskWords(c)}.`,
     fact: factAttrs('held.not_read_since_ship_30d', heldNotReadSinceShip(c)),

@@ -47,7 +47,7 @@ describe('Home sign-off tile', () => {
     expect(help.match(/1 more that only changes a check's own baseline/g)).toHaveLength(1)
     expect(help).not.toMatch(/\b18\b/)
     // The baseline-only one can wait with the rest.
-    expect(tile.querySelector('[data-testid="stacked-share-bar"]')!.getAttribute('aria-label')).toBe('Fixes shipped past a hold that nobody read: read first 17, can wait 44')
+    expect(tile.querySelector('[data-testid="stacked-share-bar"]')!.getAttribute('aria-label')).toBe('Fixes that went live without an OK and nobody read: read first 17, can wait 44')
   })
 
   // Console review 2026-12-18 (G6): "at least 35½ hours" broke across two lines inside the unit.

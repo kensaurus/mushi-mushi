@@ -56,14 +56,14 @@ function densityClasses(sidebar: boolean) {
 }
 
 export interface PlanBadgeProps {
-  /** `sidebar` fits the stacked profile card in `SidebarUserCard`. */
-  density?: 'header' | 'sidebar'
+  /** `sidebar` fits a stacked profile card; `menu` is the plan's name alone, for the account row (the rest is in its name and title). */
+  density?: 'header' | 'sidebar' | 'menu'
 }
 
 export function PlanBadge({ density = 'header' }: PlanBadgeProps) {
   const { plan, loading } = useActivePlan()
 
-  const sidebar = density === 'sidebar'
+  const sidebar = density !== 'header'
 
   if (loading) {
     return (
@@ -119,7 +119,7 @@ export function PlanBadge({ density = 'header' }: PlanBadgeProps) {
         {/* {' '}: axe joins side-by-side spans with no space ("Studio· no charge"), which the name
             "Studio · no charge. …" does not hold (live check of 0.1.835). Flex ignores the space. */}
         <span className={sidebar ? 'truncate font-semibold text-fg-secondary' : ''}>{plan.displayName}</span>{' '}
-        {sidebar ? (
+        {density === 'menu' ? null : sidebar ? (
           <span className="text-fg-muted text-2xs shrink-0">· {COMPLIMENTARY_NOTE}</span>
         ) : (
           <span aria-hidden="true" className="shrink-0">

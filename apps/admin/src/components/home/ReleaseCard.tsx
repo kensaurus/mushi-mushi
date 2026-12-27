@@ -127,10 +127,10 @@ export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeR
  * Home said "Version 0.1.787 seen in a bug report 5 days ago" while commit 13856c5 had been live since
  * that morning (lead's walk, 2026-12-10): a report's version is old news, never "the version".
  */
-/** @internal Also under the bugs' way on Home (WhereBugsStand). */
+/** @internal Also in "On the way to your users" on Home (OnTheWay). */
 export function LiveLine({ live, seenInApp }: { live: LiveDeploy | null; seenInApp: SeenInApp | null }) {
   return (
-    <span className="inline-flex flex-col gap-0.5 sm:items-end" data-testid="home-release-live">
+    <span className="inline-flex flex-col gap-0.5" data-testid="home-release-live">
       {live ? (
         <Link to="/releases" className="hover:underline tap max-sm:inline-block max-sm:py-2.5">
           <span className="font-medium text-fg">{liveDeployLabel(live)}</span> is live{deployAge(live.at, Date.now()) ? <>, deployed <DeployAgeText at={live.at} /></> : null}

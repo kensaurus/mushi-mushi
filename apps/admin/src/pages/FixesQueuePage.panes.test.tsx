@@ -10,7 +10,6 @@ import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FixQueueRow } from '../lib/fixQueue'
 import type { PageLead } from '../lib/pageContext'
-import { PageNoteFrame, resetPageNotes } from '../lib/pageNotes'
 
 const mocks = vi.hoisted(() => ({ error: null as string | null, data: null as unknown, wide: true, reload: vi.fn(), project: 'p1' }))
 
@@ -208,48 +207,43 @@ describe('the fix queue in two panes', () => {
   })
 })
 
-describe('the first bug is said by Kenji above the page (ADR 0167)', () => {
-  const underKenji = (data: unknown) => {
-    mocks.data = data
-    act(() => root.render(createElement(MemoryRouter, { initialEntries: ['/fixes'] }, createElement(PageNoteFrame, { value: true }, createElement(FixesQueuePage)))))
-  }
+describe('the picked bug stands on the ground with the one filled button (ADR 0168)', () => {
   const actions = () => [...host.querySelectorAll('[data-testid="fixes-queue-action"]')].map((b) => [b.textContent, b.getAttribute('data-button-strength')])
-  beforeEach(() => { localStorage.clear(); resetPageNotes() })
 
-  it('its button is his, so its pane has none, and another bug\'s button is quiet', () => {
-    underKenji(queue([review('a'), review('b')]))
-    expect(published.ctx!.lead).toMatchObject({ headline: '2 bugs need you. Start with the first one.', action: { label: 'Review a', to: 'https://example.test/1', external: true } })
-    expect(actions()).toEqual([])
+  it('for the first bug, and for every other one picked', () => {
+    update(queue([review('a'), review('b')]))
+    expect(host.querySelector('[data-testid="fix-pane"] [data-testid="fix-ground"]')).not.toBeNull()
+    expect(actions()).toEqual([['Review a ↗', 'main']])
     click(host.querySelector('[data-pane-row="b"] a'))
-    expect(actions()).toHaveLength(1)
-    expect(actions()[0]![0]).toBe('Review b ↗')
-    expect(actions()[0]![1]).not.toBe('main')
+    expect(actions()).toEqual([['Review b ↗', 'main']])
   })
 
   it('a decision with a form keeps its buttons with the bug', () => {
-    underKenji(queue([asks('a')]))
-    expect(published.ctx!.lead!.action).toBeUndefined()
+    update(queue([asks('a')]))
+    expect(host.querySelector('[data-testid="fix-ground-say"] a')).toBeNull()
     expect(host.querySelector('[data-testid="settle"]')).not.toBeNull()
-  })
-
-  it('says nothing from a kept answer: a failed read, or the queue of the app before', () => {
-    mocks.error = 'timeout'
-    underKenji(queue([review('a')]))
-    expect(published.ctx!.lead).toBeNull()
-    mocks.error = null
-    mocks.project = 'p2'
-    underKenji(queue([review('a')]))
-    expect(published.ctx!.lead).toBeNull()
-  })
-
-  it('the pane has the button when no note stands over the page', () => {
-    update(queue([review('a')]))
-    expect(actions()).toEqual([['Review a ↗', 'main']])
   })
 })
 
 describe('the fix queue in one pane', () => {
-  it('keeps the button on every row and Supervision under the list', () => {
+  it('says the first task over the list, with the filled button; that bug\'s row has none', () => {
+    mocks.wide = false
+    update(queue([review('a'), review('b')]))
+    const say = host.querySelector('[data-testid="queue-say"]')!
+    expect(say.querySelector('h2')!.textContent).toBe('2 bugs need you. Start with the first one.')
+    expect(say.querySelector('a')!.getAttribute('data-button-strength')).toBe('main')
+    expect(host.querySelectorAll('[data-button-strength="main"]')).toHaveLength(1)
+  })
+
+  it('names no task from a kept answer: a failed read', () => {
+    mocks.wide = false
+    mocks.error = 'timeout'
+    update(queue([review('a')]))
+    mocks.error = null
+    expect(host.querySelector('[data-testid="queue-say"] a')).toBeNull()
+  })
+
+  it('keeps the button on every other row and Supervision under the list', () => {
     mocks.wide = false
     update(queue([review('a'), review('b')]))
     expect(host.querySelector('[data-testid="fix-pane"]')).toBeNull()

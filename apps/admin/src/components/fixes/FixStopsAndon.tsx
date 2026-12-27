@@ -2,7 +2,10 @@
  * FILE: apps/admin/src/components/fixes/FixStopsAndon.tsx
  * PURPOSE: The Fixes queue's andon (ADR 0092, ADR 0131 N3, plan B4): what holds or stops fixes
  *          for this app, one row per cause: why, how many, since when, a mark (stopped ✕,
- *          held ◷), and one decision for that cause. Nothing when nothing is held or stopped.
+ *          held ◷), and one decision for that cause. When nothing is held or stopped, one
+ *          line (`quiet`): whether fixes are paused, and the way to pause them, so "stop the
+ *          agents" is always one press away (newcomer test, 2026-12-27). That line shows only
+ *          what was read: a failed read says nothing.
  *
  *            stopped (an open safety stop)   Reset: resets every open stop of that cause, with
  *                                            the person's reason (POST …/safety/stops/:id/reset)
@@ -140,6 +143,7 @@ export function FixStopsAndon({
   held,
   projectId,
   onChanged,
+  quiet = false,
   now,
 }: {
   stops: readonly OpenStopGroup[] | null | undefined
@@ -147,6 +151,8 @@ export function FixStopsAndon({
   projectId?: string | null
   /** After a change: read the queue again. */
   onChanged?: () => void
+  /** Nothing is stopped or held: still say whether fixes are paused. */
+  quiet?: boolean
   now?: Date
 }) {
   const toast = useToast()
@@ -160,9 +166,9 @@ export function FixStopsAndon({
   const [busy, setBusy] = useState(false)
   const [version, setVersion] = useState(0)
 
-  // The switches and who may change them: read only while the andon shows something.
+  // The switches and who may change them: read only while the strip shows something.
   useEffect(() => {
-    if (!any || !projectId) return
+    if (!(any || quiet) || !projectId) return
     let live = true
     void apiFetch<SafetyRead>(`/v1/admin/projects/${projectId}/safety`).then((res) => {
       if (!live) return
@@ -172,9 +178,9 @@ export function FixStopsAndon({
     return () => {
       live = false
     }
-  }, [any, projectId, version])
+  }, [any, quiet, projectId, version])
 
-  if (!any) return null
+  if (!any && !quiet) return null
 
   const base = projectId ? `/v1/admin/projects/${projectId}/safety` : null
   // Until the read ends the controls are drawn unseen (visibility: hidden, so out of reach for every
@@ -253,6 +259,80 @@ export function FixStopsAndon({
     )
   }
 
+  const pauseAll = (
+    <Btn
+      kind="destructive"
+      glyph="stop"
+      variant="ghost"
+      size="sm"
+      data-testid="fix-stops-andon-stop-all"
+      onClick={() =>
+        setPending({
+          kind: 'pause',
+          on: ALL_FIX_SWITCHES,
+          title: 'Pause all fixes for this app?',
+          body: 'No new fix is queued, no coding agent starts and no fix is merged, until a person turns them back on. New bugs still come in and are still sorted.',
+          reason: 'Paused all fixes from the Fixes queue.',
+          destructive: true,
+        })
+      }
+    >
+      Pause all fixes
+    </Btn>
+  )
+  const dialogs = (
+    <>
+      {pending?.kind === 'pause' && (
+        <PromptDialog
+          title={pending.title}
+          body={pending.body}
+          label="Why?"
+          defaultValue={pending.reason}
+          confirmLabel={pending.destructive ? 'Pause all fixes' : 'Pause'}
+          confirmKind="destructive"
+          loading={busy}
+          validate={(v) => (v.length < 5 ? 'Say why in a few words (at least 5 characters).' : null)}
+          onConfirm={(reason) => run(pending, reason)}
+          onCancel={() => setPending(null)}
+        />
+      )}
+      {pending?.kind === 'reset' && (
+        <PromptDialog
+          title={`Reset: ${stopCauseLabel(pending.cause)}?`}
+          body={pending.ids.length === 1 ? 'Automatic work this stop paused starts again.' : `Automatic work these ${pending.ids.length} stops paused starts again.`}
+          label="Why is it safe to resume?"
+          placeholder="For example: the CI runner was broken, it is fixed now."
+          confirmLabel="Reset and resume"
+          confirmKind="save"
+          loading={busy}
+          validate={(v) => (v.length < 5 ? 'Say why it is safe to resume (at least 5 characters).' : null)}
+          onConfirm={(reason) => run(pending, reason)}
+          onCancel={() => setPending(null)}
+        />
+      )}
+    </>
+  )
+
+  if (!any) {
+    const off = current ? ALL_FIX_SWITCHES.filter((k) => current[k]) : []
+    if (!reading && !current) return null
+    return (
+      <section aria-label="Pause fixes" className={`flex min-h-8 flex-wrap items-center gap-x-3 text-sm ${reading ? 'invisible' : ''}`} data-testid="fix-pause-line">
+        <span className="inline-flex items-center gap-1.5 font-medium text-fg">
+          <StatusMark status={off.length ? 'cancelled' : 'passed'} />
+          {off.length === 0 ? 'Fixes are not paused' : allPaused ? 'All fixes are paused' : `Paused: ${off.map((k) => SWITCH_LABELS[k].label.toLowerCase()).join(', ')}`}
+        </span>
+        {manage ? (
+          <span className="ml-auto flex flex-wrap items-center gap-3">
+            {off.length > 0 ? <Link to="/health?view=safety" className="font-medium text-link underline-offset-2 hover:underline max-sm:min-h-10">Turn back on</Link> : null}
+            {allPaused ? null : pauseAll}
+          </span>
+        ) : null}
+        {dialogs}
+      </section>
+    )
+  }
+
   const title = stopRows.length > 0 ? 'Automatic fixes are paused' : 'Fixes are held'
   return (
     <section aria-label={title} className="layout-section" data-testid="fix-stops-andon">
@@ -272,25 +352,7 @@ export function FixStopsAndon({
                 All fixes paused
               </span>
             ) : (
-              <Btn
-                kind="destructive"
-                glyph="stop"
-                variant="ghost"
-                size="sm"
-                data-testid="fix-stops-andon-stop-all"
-                onClick={() =>
-                  setPending({
-                    kind: 'pause',
-                    on: ALL_FIX_SWITCHES,
-                    title: 'Pause all fixes for this app?',
-                    body: 'No new fix is queued, no coding agent starts and no fix is merged, until a person turns them back on in Safety stops. AI calls and triage keep running.',
-                    reason: 'Paused all fixes from the Fixes queue.',
-                    destructive: true,
-                  })
-                }
-              >
-                Pause all fixes
-              </Btn>
+              pauseAll
             ))}
         </span>
       </h2>
@@ -333,34 +395,7 @@ export function FixStopsAndon({
           )
         })}
       </ul>
-      {pending?.kind === 'pause' && (
-        <PromptDialog
-          title={pending.title}
-          body={pending.body}
-          label="Why?"
-          defaultValue={pending.reason}
-          confirmLabel={pending.destructive ? 'Pause all fixes' : 'Pause'}
-          confirmKind="destructive"
-          loading={busy}
-          validate={(v) => (v.length < 5 ? 'Say why in a few words (at least 5 characters).' : null)}
-          onConfirm={(reason) => run(pending, reason)}
-          onCancel={() => setPending(null)}
-        />
-      )}
-      {pending?.kind === 'reset' && (
-        <PromptDialog
-          title={`Reset: ${stopCauseLabel(pending.cause)}?`}
-          body={pending.ids.length === 1 ? 'Automatic work this stop paused starts again.' : `Automatic work these ${pending.ids.length} stops paused starts again.`}
-          label="Why is it safe to resume?"
-          placeholder="For example: the CI runner was broken, it is fixed now."
-          confirmLabel="Reset and resume"
-          confirmKind="save"
-          loading={busy}
-          validate={(v) => (v.length < 5 ? 'Say why it is safe to resume (at least 5 characters).' : null)}
-          onConfirm={(reason) => run(pending, reason)}
-          onCancel={() => setPending(null)}
-        />
-      )}
+      {dialogs}
     </section>
   )
 }

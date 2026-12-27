@@ -305,7 +305,7 @@ function resolveUncapped(
         kind: 'health',
         tone: 'warn',
         count: n,
-        label: `${n} held ${n === 1 ? 'fix' : 'fixes'} shipped past a hold, not read since`,
+        label: `${n} held ${n === 1 ? 'fix' : 'fixes'} went live without an OK, not read since`,
         hideWhenZero: true,
       }
     }

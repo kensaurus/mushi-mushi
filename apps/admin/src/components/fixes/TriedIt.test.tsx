@@ -1,0 +1,64 @@
+// @vitest-environment jsdom
+/**
+ * FILE: apps/admin/src/components/fixes/TriedIt.test.tsx
+ * PURPOSE: The answer to "does it work now?" is saved before it is said, and a refusal shows its reason.
+ */
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const apiFetch = vi.fn()
+let canEditProject = true
+vi.mock('../../lib/supabase', () => ({ apiFetch: (...a: unknown[]) => apiFetch(...a) }))
+vi.mock('../../lib/useEntitlements', () => ({ useEntitlements: () => ({ canEditProject }) }))
+const { TriedIt, canSayIfItWorks } = await import('./TriedIt')
+
+let root: Root
+let host: HTMLDivElement
+const onChanged = vi.fn()
+const press = async (id: string) => { await act(async () => { host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click() }) }
+
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  canEditProject = true
+  apiFetch.mockReset()
+  onChanged.mockReset()
+  host = document.body.appendChild(document.createElement('div'))
+  root = createRoot(host)
+  act(() => root.render(<TriedIt reportId="r1" onChanged={onChanged} />))
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+
+describe('TriedIt', () => {
+  it.each([['tried-it-works', 'verified', 'Confirmed: it works.'], ['tried-it-back', 'reopened', 'It is open again']])('%s saves %s, then says so', async (id, status, words) => {
+    apiFetch.mockResolvedValue({ ok: true, data: null })
+    await press(id)
+    expect(apiFetch).toHaveBeenCalledWith('/v1/admin/reports/r1', { method: 'PATCH', body: JSON.stringify({ status }) })
+    expect(host.querySelector('[role=status]')?.textContent).toContain(words)
+    expect(onChanged).toHaveBeenCalledOnce()
+  })
+
+  it('shows why the server refused, and leaves both answers open', async () => {
+    apiFetch.mockResolvedValue({ ok: false, error: { code: 'PERSON_ONLY', message: 'Only a person can confirm this.' } })
+    await press('tried-it-works')
+    expect(host.querySelector('[role=alert]')?.textContent).toBe('Only a person can confirm this.')
+    expect(host.querySelectorAll('button:not(:disabled)')).toHaveLength(2)
+    expect(onChanged).not.toHaveBeenCalled()
+  })
+
+  it('offers nothing to someone who may only look', () => {
+    canEditProject = false
+    act(() => root.render(<TriedIt key="viewer" reportId="r1" onChanged={onChanged} />))
+    expect(host.textContent).toBe('')
+  })
+
+  it('asks only about a live fix that nobody confirmed', () => {
+    const row = (state: string, label: string) => ({ bug_state: { state, label } }) as Parameters<typeof canSayIfItWorks>[0]
+    expect(canSayIfItWorks(row('live', 'Live'))).toBe(true)
+    expect(canSayIfItWorks(row('live', 'Confirmed'))).toBe(false)
+    expect(canSayIfItWorks(row('merged', 'Merged'))).toBe(false)
+  })
+})

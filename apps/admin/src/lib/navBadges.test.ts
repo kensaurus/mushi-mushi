@@ -81,7 +81,7 @@ describe('Changes to read badge (owner\'s North Star UI spec, 2026-12-14, §3.4)
       kind: 'health',
       tone: 'warn',
       count: 61,
-      label: '61 held fixes shipped past a hold, not read since',
+      label: '61 held fixes went live without an OK, not read since',
       hideWhenZero: true,
     })
     expect(resolveNavBadge('/sign-offs', base, { openCriticalBugs: 0, signOffsWaiting: 0 })).toBeNull()

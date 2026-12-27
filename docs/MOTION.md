@@ -55,14 +55,12 @@ The web widget reads them from `@mushi-mushi/core` inside Shadow DOM CSS.
 - **Web widget** — `packages/web/src/styles.ts` (Shadow DOM)
 - **Admin** — `theme-tokens.css`, `components.css`, `lib/motion-tokens.ts`
   What moves in the console's frame, and why:
-  - **The way on Home is drawn once per tab** (`JourneyStrip`, `data-draw`): the line uncovers from Catch to
-    Improve, and each step's number and picture appear as it passes. It shows the order of the work. It does not
-    repeat when you come back to Home.
-  - **One bar goes from step to step** (`StepBar`, `stepBarTransition`): it shows where you were and where you are.
+  - **The ground enters once per page and tab** (`GroundBand`, `data-entering`, 2.2 s): bugs walk to their place,
+    flags and trees rise. It shows which way a bug goes. A new count later changes in place, without an entrance.
   - **A step's picture makes one small move on hover or keyboard focus**, then rests.
   - **Nothing in the frame loops.** An unread dot stands still: a pulse asks for attention all day.
   - **A place is kept before its content comes.** The top bar stands as it last stood on that page
-    (`useHeadLines`), a note's "Right now" line and the strip's counts have their room from the start, and what
+    (`useHeadLines`), a note's "Right now" line and the numbers under the ground have their room from the start, and what
     arrives fades in there. Measure it: layout shift on a second visit stays under 0.03.
 - **Docs landing** — native scroll + Motion `whileInView` / CSS only
   (`apps/docs/components/landing/*`, wired from `apps/docs/content/index.mdx`).

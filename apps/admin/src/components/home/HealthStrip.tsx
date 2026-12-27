@@ -40,7 +40,7 @@ export function HealthStrip({
       <HomeSectionBody section={section} what="the app's health" notConnectedText="No health signals yet.">
         {(signals) => signals.length === 0 ? <p className="text-sm text-fg-secondary">No health signals yet.</p> : (
           // mushi-mushi-allowlist: as many equal cells as lights; they wrap when a cell would be under 9rem
-          <ul className="-my-1 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-6 gap-y-2">
+          <ul className="-my-1 grid grid-cols-[repeat(auto-fit,minmax(6.75rem,1fr))] gap-x-4 gap-y-2">
             {signals.map((s) => (
               <li key={s.id} className="min-w-0">
                 <HealthTile

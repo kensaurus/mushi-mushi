@@ -15,8 +15,8 @@
  *          and Mushi Mushi's own decisions waiting for an answer. They never
  *          count against the five rows, so a bug is never pushed out by them.
  *
- *          Where Kenji's note stands over Home (ADR 0167) he says the first task, with its button. The
- *          list then starts with the second one and has no filled button of its own.
+ *          The picture over Home says the first task, with its button (ADR 0168). The list then starts with
+ *          the second one and has no filled button of its own.
  */
 
 import { useEffect, useState } from 'react'
@@ -116,10 +116,10 @@ interface Props {
    * (owner's walkthrough, 2026-11-17).
    */
   primaryElsewhere?: boolean
-  /** The task Kenji's note over the page says already (lib/homeFirst): left out here. */
+  /** The task the picture over the page says already (lib/homeFirst): left out here. */
   saidAbove?: string | null
-  /** Kenji's note stands over the page, so "nothing needs you" is his to say too. */
-  kenjiSpeaks?: boolean
+  /** The picture over the page says "nothing needs you" already. */
+  clearAbove?: boolean
   /** The signed-in person: "since you last looked" is kept per person and app. */
   userId?: string | null
 }
@@ -274,7 +274,7 @@ function OwnerGates({ items, primary }: { items: readonly NeedsYouItem[]; primar
   )
 }
 
-export function NeedsYouCard({ section, fixFirst, leading = [], gates: allGates = [], partial = [], pending = false, hasReports = false, primaryElsewhere = false, saidAbove = null, kenjiSpeaks = false, userId = null }: Props) {
+export function NeedsYouCard({ section, fixFirst, leading = [], gates: allGates = [], partial = [], pending = false, hasReports = false, primaryElsewhere = false, saidAbove = null, clearAbove = false, userId = null }: Props) {
   const since = useSinceLastLooked(fixesCountOf(section, partial), userId)
   const allCauses = fixFirst?.status === 'ok' ? (fixFirst.data ?? []).slice(0, 3) : []
   const gates = allGates.filter((g) => g.id !== saidAbove)
@@ -286,10 +286,10 @@ export function NeedsYouCard({ section, fixFirst, leading = [], gates: allGates 
   // Nothing needs you: one calm line, not a card (ADR 0069). The health
   // lights under it are the app's live status.
   const nothingWaits = section.status === 'ok' && allCauses.length === 0 && allGates.length + leading.length + (section.data ?? []).length === 0
-  const kenjiSaysClear = nothingWaits && trulyClear && kenjiSpeaks
-  // Kenji says it here, so the note at the top of the page comes without him.
-  useMarkPageEmpty(nothingWaits && trulyClear && !kenjiSpeaks)
-  if (kenjiSaysClear) return since ? <div id="home-needs-you" data-testid="home-needs-you-clear"><SinceLine line={since} /></div> : null
+  const saidClear = nothingWaits && trulyClear && clearAbove
+  // The field guide says it here.
+  useMarkPageEmpty(nothingWaits && trulyClear && !clearAbove)
+  if (saidClear) return since ? <div id="home-needs-you" data-testid="home-needs-you-clear"><SinceLine line={since} /></div> : null
   if (nothingWaits) {
     return (
       <div id="home-needs-you" aria-label="Needs you" role="status" data-testid="home-needs-you-clear" className="flex min-w-0 items-center gap-2">
@@ -303,7 +303,7 @@ export function NeedsYouCard({ section, fixFirst, leading = [], gates: allGates 
       </div>
     )
   }
-  // He said the only thing that waits: no heading over an empty list.
+  // The picture said the only thing that waits: no heading over an empty list.
   if (saidAbove && section.status === 'ok' && partial.length === 0 && gates.length + causes.length === 0 && [...leading, ...(section.data ?? [])].every((i) => i.id === saidAbove)) {
     return <p id="home-needs-you" className="text-sm text-fg-secondary" data-testid="home-needs-you-only-one">Nothing else needs you right now.</p>
   }

@@ -2,7 +2,7 @@
  * FILE: ChromeBreadcrumb.tsx
  * PURPOSE: The page's name in the frame's one bar, with the way back before it, following the sidebar
  *          the user sees (lib/sidebarTree.ts). The page's own title is for screen readers there:
- *            - a page of a step is one crumb, "Bugs" or "Robot tests": the strip above already
+ *            - a page of a step is one crumb, "Bugs" or "Robot tests": the menu already
  *              marks the step (ADR 0166);
  *            - a page listed under Home or Settings is "Parent › Page": "Settings", then "Team";
  *            - a view of a page names the page: "Fixes › Timeline".
@@ -98,7 +98,7 @@ function breadcrumbTrail(pathname: string, search: string, cameFrom: string | nu
     const childView = child.split('?')[0] === pathname ? hubViewEntry(pathname, search) : null
     if (childView && childView.path !== child) return { parent: { label: registryLabel(child) ?? routeFallbackTitle(pathname) ?? 'Console', to: child }, current: childView.label }
     const current = registryLabel(child) ?? routeFallbackTitle(pathname, search) ?? 'Console'
-    // The strip marks the step, so the page stands alone.
+    // The menu marks the step, so the page stands alone.
     const inStep = JOURNEY_STEPS.some((id) => id === activePlace(pathname, search))
     return { parent: inStep ? null : { label: parentLabel, to: parent }, current }
   }

@@ -5,9 +5,9 @@
  *          owner, 2026-12-18: "the grouping the ordering is weird").
  *
  *          - The places are Home, the five steps of the work (Catch, Fix, Check, Ship, Improve) and
- *            Settings (ADR 0166). The strip at the top of the console names them (nav/JourneyStrip).
+ *            Settings (ADR 0166). The menu lists them (nav/PlaceMenu, ADR 0168).
  *          - Every page sits in one place, in one group. The page's registry `navGroup` decides both
- *            (ADR 0148), so the strip, the menu beside the page, the phone's menu, "Choose sidebar
+ *            (ADR 0148), so the menu, the phone's menu, "Choose sidebar
  *            pages", ⌘K and the breadcrumb read the same place.
  *          - Mushi Mushi's own machinery sits in the Operator section, for operators only. Operator
  *            is not a page, so it is not in NAV_CHILDREN (keyed by top-level path).

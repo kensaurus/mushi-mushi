@@ -1,0 +1,144 @@
+/**
+ * FILE: apps/admin/src/components/ground/HomeGround.tsx
+ * PURPOSE: Home's picture (ADR 0168): the first thing to do, and this app's bugs where they stand. Open ones lie
+ *          in the hole, worst first; the ones being fixed climb out; each live fix is a flag, each confirmed one
+ *          a tree. The number under each place opens the list it counts.
+ *
+ *          Every number counts bugs, and each bug stands in one place: Open and Being fixed are the same counts
+ *          as the Bugs page's tabs, Live and Confirmed are the ones shipped in the promise's window (30 days).
+ *          REGRESSION: "13 being fixed" counted fixes beside "Fixing 5" on Bugs, and the merged ones stood under
+ *          Live as well (2026-12-25). So "fixes nobody has read" is a row of the list, not a place on the ground:
+ *          those fixes are already live.
+ */
+
+import { Link } from 'react-router-dom'
+import { bugsPerMark, markRule } from '../../lib/bugPile'
+import { DONE_STATUS_HINT } from '../../lib/doneWords'
+import { columnsIn, HOME_PLACES, homeGround, pileUp, type HomePlace, type Point } from '../../lib/groundShape'
+import type { PageLead } from '../../lib/pageContext'
+import { SEVERITIES, SEVERITY_LABEL, type HomeRelease, type HomeSection } from '../../lib/projectHome'
+import type { PromiseHealthData } from '../../lib/promiseHealth'
+import { releaseProgress } from '../../lib/releaseStations'
+import { stuckViewHref } from '../../lib/stuckView'
+import { GroundBand, GroundNumber, GroundSay } from './GroundBand'
+import { Bug, BugMark, Flag, Tree } from './marks'
+
+const BUG = 25
+const FLAG = 17
+const TREE = 26
+/** Rows of bugs the hole holds before one drawn bug stands for several. */
+const ROWS = 3
+
+/** @internal Exported for tests: where this app's bugs stand; null is a count nobody has. */
+export function homeCounts(release: HomeSection<HomeRelease> | undefined, promises: PromiseHealthData | null) {
+  const r = release?.status === 'ok' ? release.data : null
+  const metric = promises?.promises.flatMap((p) => p.metrics).find((m) => m.id === 'confirmed_after_ship')
+  const got = (key: string) => metric?.detail?.[key] ?? 0
+  return {
+    open: r?.waiting ?? null,
+    // An older server does not count the bugs being fixed.
+    fixing: r?.fixing ?? null,
+    stuck: r ? releaseProgress(r.stations).stuck : 0,
+    live: metric ? got('not_seen') + got('no_chance') : null,
+    confirmed: metric ? got('confirmed') : null,
+    back: got('came_back'),
+    days: metric?.windowDays ?? null,
+  }
+}
+
+export function HomeGround({ lead, reading, purpose, release, promises, promisesRead, watched, projectId, ready, className }: {
+  lead: PageLead | null
+  reading: boolean
+  purpose: string
+  release: HomeSection<HomeRelease> | undefined
+  promises: PromiseHealthData | null
+  /** The 30-day counts have answered, or failed. */
+  promisesRead: boolean
+  /** The app has sent a report before: only then can "0 open" mean that nothing is broken. */
+  watched: boolean
+  projectId: string
+  ready: boolean
+  className?: string
+}) {
+  const c = homeCounts(release, promises)
+  const groups = c.open ? SEVERITIES.map((s) => c.open!.counts[s]) : []
+  const scene = (w: number, h: number, ground: (points: readonly Point[]) => (x: number) => number) => {
+    const points = homeGround(w, h)
+    const y = ground(points)
+    const span = (p: HomePlace) => [HOME_PLACES[p][0] * w, HOME_PLACES[p][1] * w] as const
+    const unit = unitFor(w)
+    const n = (count: number | null) => Math.ceil((count ?? 0) / unit)
+    const worstFirst = SEVERITIES.flatMap((s) => Array.from({ length: n(c.open?.counts[s] ?? 0) }, () => s))
+    const lying = pileUp(worstFirst.length, span('open'), y, BUG)
+    const climbing = pileUp(n(c.fixing), span('fixing'), y, BUG)
+    const flags = pileUp(n(c.live), span('live'), y, FLAG)
+    const trees = pileUp(n(c.confirmed), span('confirmed'), y, TREE)
+    const tilt = (x: number) => (Math.atan2(y(x + 5) - y(x - 5), 10) * 180) / Math.PI
+    return {
+      points,
+      kenji: { at: 0.565 * w, pose: lead?.action ? ('magnify' as const) : ('wave' as const) },
+      marks: (
+        <>
+          {lying.map(([x, by], i) => <Bug key={i} x={x} y={by} size={BUG} severity={worstFirst[i]!} i={i} />)}
+          {climbing.map(([x, by], i) => <Bug key={i} x={x} y={by} size={BUG} severity="unrated" i={i} tilt={tilt(x)} />)}
+          {flags.map(([x, by], i) => <Flag key={i} x={x} y={by} i={i} />)}
+          {trees.map(([x, by], i) => <Tree key={i} x={x} y={by} i={i} />)}
+        </>
+      ),
+    }
+  }
+  const unitFor = (w: number) => {
+    const room = (p: HomePlace, size: number, rows: number) => columnsIn(HOME_PLACES[p][0] * w, HOME_PLACES[p][1] * w, size) * rows
+    return bugsPerMark([
+      { groups, room: room('open', BUG, ROWS) },
+      { groups: [c.fixing ?? 0], room: room('fixing', BUG, 1) },
+      { groups: [c.live ?? 0], room: room('live', FLAG, 1) },
+      { groups: [c.confirmed ?? 0], room: room('confirmed', TREE, 1) },
+    ])
+  }
+  return (
+    <GroundBand
+      id="home"
+      label="What to do now, and where your bugs are"
+      ready={ready}
+      className={className}
+      data-testid="home-ground"
+      say={<GroundSay lead={lead} purpose={purpose} reading={reading} testId="home-say" />}
+      scene={({ w, h, ground }) => scene(w, h, ground)}
+      numbers={(w) => (
+        <>
+        <ul className="ground-numbers ground-numbers-home" aria-label="Where your bugs are" data-testid="home-way-numbers">
+          <GroundNumber n={c.open?.total ?? null} label={c.open?.total === 1 ? 'open bug' : 'open bugs'} unread={ready ? 'could not be counted' : 'counting…'} to="/reports?status=open" testId="ground-open">
+            {c.open?.total === 0 ? (watched ? 'None is waiting for a fix' : 'No report has come in yet') : c.open ? (
+              <ul className="flex flex-wrap gap-x-3">
+                {SEVERITIES.filter((s) => c.open!.counts[s] > 0).map((s) => (
+                  <li key={s}>
+                    <Link to={s === 'unrated' ? '/reports?status=open' : `/reports?status=open&severity=${s}`} className="inline-flex min-h-6 items-center gap-1 tabular-nums hover:underline">
+                      <BugMark severity={s} />
+                      {c.open!.counts[s]} {SEVERITY_LABEL[s].toLowerCase()}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </GroundNumber>
+          <GroundNumber n={c.fixing} label="being fixed" unread={ready ? 'not counted' : 'counting…'} to="/reports?status=fixing" testId="ground-fixing">
+            {c.stuck > 0 ? (
+              <Link to={stuckViewHref(projectId)} className="inline-flex min-h-6 items-center underline underline-offset-2">{c.stuck} {c.stuck === 1 ? 'fix is' : 'fixes are'} stuck</Link>
+            ) : null}
+          </GroundNumber>
+          <GroundNumber n={c.live} label={c.days ? `live in ${c.days} days` : 'live'} unread={promisesRead ? 'could not be counted' : 'counting…'} to="/promises" title={DONE_STATUS_HINT.fixed} testId="ground-live">
+            {c.live ? 'Not confirmed yet' : null}
+          </GroundNumber>
+          <GroundNumber n={c.confirmed} label="confirmed" unread={promisesRead ? 'could not be counted' : 'counting…'} to="/promises" title={DONE_STATUS_HINT.verified} testId="ground-confirmed">
+            {c.back > 0 ? (
+              <Link to="/promises" className="inline-flex min-h-6 items-center underline underline-offset-2">{c.back} came back after a fix</Link>
+            ) : c.confirmed ? 'Someone saw it work' : c.confirmed === 0 ? 'None yet' : null}
+          </GroundNumber>
+        </ul>
+        {ready && w > 0 && markRule(unitFor(w)) ? <div className="ground-notes" data-testid="home-ground-rule">{markRule(unitFor(w))!.replace('One mark', 'One drawn bug, flag or tree')}</div> : null}
+        </>
+      )}
+    />
+  )
+}
