@@ -129,6 +129,8 @@ export function HomeGround({ lead, reading, purpose, release, promises, promises
             {c.stuck > 0 ? (
               <Link to={stuckViewHref(projectId)} className="inline-flex min-h-6 items-center underline underline-offset-2">{c.stuck} {c.stuck === 1 ? 'fix is' : 'fixes are'} stuck</Link>
             ) : null}
+            {/* Newcomers looked for "stop the robot" in Settings: the switch stands on Fixes (2026-12-27). */}
+            {!c.fixing ? null : <Link to="/fixes" className="flex min-h-6 items-center underline underline-offset-2">Watch or pause fixes</Link>}
           </GroundNumber>
           <GroundNumber n={c.live} label={c.days ? `live in ${c.days} days` : 'live'} unread={promisesRead ? 'could not be counted' : 'counting…'} to="/reports?status=fixed" title={`${DONE_STATUS_HINT.fixed} Opens every live bug, older ones too.`} testId="ground-live">
             {c.live ? <Link to="/reports?status=fixed" className="inline-flex min-h-6 items-center underline underline-offset-2">Tried one? Say if it works</Link> : null}

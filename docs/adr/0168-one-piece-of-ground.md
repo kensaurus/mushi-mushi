@@ -54,20 +54,23 @@ words and in what a person could do, so this record changes those too.
 
 ## Tested
 
-Three newcomer agents, a new one each time, did the same 12 tasks on pictures: where would you press first?
+Four newcomer agents, a new one each time, did the same 12 tasks on pictures: where would you press first?
 
 | Pages | Right first choice | Right and sure |
 | --- | --- | --- |
 | Before | 9 of 12 | 6 |
+| The drawing | 9 of 12 | 5 |
 | Built, first version | 10 of 12 | 7 |
-| Built, final | 11 of 12 | 10 |
+| Built, later version | 11 of 12 | 10 |
 
-The first version missed "I tried it and it works" and "change what you pay". Both are right in the final one, after the
-live number got "Tried one? Say if it works" and the plan in the menu got the word "plan". The final one missed "stop the
-robot for today": the newcomer looked in Settings, and nothing on Home says that Fixes has the switch. That is open.
+The first version missed "I tried it and it works" and "change what you pay". Both are right in the later one, after the
+live number got "Tried one? Say if it works" and the plan in the menu got the word "plan". The later one missed "stop the
+robot for today": the newcomer looked in Settings. Home then got "Watch or pause fixes" under the bugs being fixed. That
+line, and the last small changes after it, have not been tested again.
 
-An agent stands in for a person here, and it had this project's instructions loaded, so it was not fully new to the
-product. One run each. It is not user research.
+The runs are not exactly alike. Before the last run, "Tried one? Say if it works" was added to the key as a right answer,
+because it was new, and one of the four pictures became the Live tab of Bugs. An agent stands in for a person here, and it
+had this project's instructions loaded, so it was not fully new to the product. One run each. It is not user research.
 
 ## What gets worse
 

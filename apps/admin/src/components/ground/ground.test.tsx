@@ -76,7 +76,7 @@ describe('HomeGround', () => {
     expect(text('ground-open')).toContain('57 open bugs')
     expect(to('ground-open')).toBe('/reports?status=open')
     // Before 2026-12-25 this read "13 being fixed": the fixes, beside "Fixing 5" on Bugs.
-    expect(text('ground-fixing')).toBe('5 being fixed1 fix is stuck')
+    expect(text('ground-fixing')).toBe('5 being fixed1 fix is stuckWatch or pause fixes')
     expect(to('ground-fixing')).toBe('/reports?status=fixing')
     expect(text('ground-live')).toBe('11 live in 30 daysTried one? Say if it works')
     expect(to('ground-live')).toBe('/reports?status=fixed')

@@ -24,7 +24,10 @@ let host: HTMLDivElement
 const onChanged = vi.fn()
 const press = async (id: string) => { await act(async () => { host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click() }) }
 
+// Long after the answer of the test before.
+let clock = Date.now()
 beforeEach(() => {
+  vi.spyOn(Date, 'now').mockReturnValue((clock += 60_000))
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   canEditProject = true
   apiFetch.mockReset()
@@ -53,6 +56,17 @@ describe('TriedIt', () => {
     show(null)
     act(() => success.mock.calls[0]![2].onClick())
     expect(host.querySelector('[data-testid="where"]')!.textContent).toBe('/reports/r1')
+  })
+
+  it('does not take a second press for the next bug, which stands where this one was', async () => {
+    apiFetch.mockResolvedValue({ ok: true, data: null })
+    await press('tried-it-works')
+    show(<TriedIt key="r2" reportId="r2" bugPath="/reports/r2" onChanged={onChanged} />)
+    await press('tried-it-works')
+    expect(apiFetch).toHaveBeenCalledOnce()
+    vi.mocked(Date.now).mockReturnValue(clock + 1500)
+    await press('tried-it-works')
+    expect(apiFetch).toHaveBeenLastCalledWith('/v1/admin/reports/r2', expect.anything())
   })
 
   it('shows why the server refused, and leaves both answers open', async () => {

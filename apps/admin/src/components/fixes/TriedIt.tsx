@@ -21,6 +21,11 @@ import { Btn } from '../ui'
 
 type Answer = 'verified' | 'reopened'
 
+/** After an answer the list moves on, and the next bug's buttons stand where these were: a second press in this time
+ *  would answer for a bug nobody tried, and tell its reporter. */
+const SECOND_PRESS_MS = 1000
+let lastSaved = { id: '', at: 0 }
+
 const SAID: Record<Answer, string> = {
   verified: 'Confirmed: it works.',
   reopened: 'It is open again and back in your bugs.',
@@ -61,7 +66,7 @@ export function TriedIt({ reportId, onChanged, bugPath, live = true }: {
   if (!canEditProject) return null
 
   async function answer(status: Answer) {
-    if (busy || saved) return
+    if (busy || saved || (lastSaved.id !== reportId && Date.now() - lastSaved.at < SECOND_PRESS_MS)) return
     setBusy(status)
     setRefused(null)
     const res = await apiFetch(`/v1/admin/reports/${encodeURIComponent(reportId)}`, { method: 'PATCH', body: JSON.stringify({ status }) })
@@ -71,6 +76,7 @@ export function TriedIt({ reportId, onChanged, bugPath, live = true }: {
       return
     }
     setSaved(true)
+    lastSaved = { id: reportId, at: Date.now() }
     if (bugPath) toast.success(SAID[status], 'Pressed the wrong one? Open the bug to change it.', { label: 'Open the bug', onClick: () => navigate(bugPath) })
     else toast.success(SAID[status])
     onChanged()
