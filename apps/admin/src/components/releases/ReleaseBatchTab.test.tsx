@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * The /releases "Batch" tab (console ops plan 2026-10-27, P1): one card per
+ * The /releases "Next to ship" tab (console ops plan 2026-10-27, P1): one card per
  * repo with the open or next train, each member's verdict, CI and why it
  * rides or waits, the rules with their counts, migration files (listed,
  * never run; an unread change says the list may be incomplete), the deploy

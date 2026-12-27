@@ -54,7 +54,7 @@ export function signalTrailLines(hours: readonly SignalTrailHour[] | null | unde
       if (d.dismissed) parts.push(`${d.dismissed} dismissed`)
       if (d.cleared) parts.push(`${d.cleared} cleared by Mushi Mushi's clean-up`)
       if (d.expired) parts.push(`${d.expired} past their 14 days with no decision`)
-      return `${plural(total, 'signal', 'signals')} left on ${d.label}: ${parts.join(', ')}.`
+      return `${plural(total, 'guess', 'guesses')} left on ${d.label}: ${parts.join(', ')}.`
     })
     .filter((l): l is string => l !== null)
     .slice(0, opts.max ?? 5)

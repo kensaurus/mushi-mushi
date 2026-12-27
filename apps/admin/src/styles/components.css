@@ -658,7 +658,7 @@
   }
   /* Nor does what stands right under a tab strip on the page: the strip draws its own line. */
   [data-page-surface='panels'] :has(> [data-segment-appearance='tabs']) + :is(.layout-section, .card-flat, .panel, .page-block),
-  [data-page-surface='panels'] :is([data-tabbed-sub-nav], :has(> [data-segment-appearance='tabs'])) + :not([data-page-posture], .layout-section) > :is(.layout-section, .card-flat, .panel, .page-block):first-child,
+  [data-page-surface='panels'] :is([data-tabbed-sub-nav], [data-tabs-with-tools]:has(> [data-tabbed-sub-nav]:last-child), :has(> [data-segment-appearance='tabs'])) + :not([data-page-posture], .layout-section) > :is(.layout-section, .card-flat, .panel, .page-block):first-child,
   [data-page-surface='panels'] :has(> [data-segment-appearance='tabs']) + [data-page-posture] > :nth-child(1 of :not(:empty)) > :is(.layout-section, .card-flat, .panel, .page-block) {
     border-top: 0;
     padding-top: 0;

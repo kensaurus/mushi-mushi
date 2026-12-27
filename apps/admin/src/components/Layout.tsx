@@ -38,6 +38,7 @@ import { journeyNow, lineWithPages } from '../lib/journeyNow'
 import { JourneyStrip, type StepNow } from './nav/JourneyStrip'
 import { AllPlaces, PlacePages, type MenuPlace } from './nav/PlaceMenu'
 import { PageNote, PageNoteBack } from './guide/PageNote'
+import { PageNoteFrame } from '../lib/pageNotes'
 import { usePhone } from '../lib/phone'
 import { PhoneBar, PhoneBarProvider } from './phone/PhoneBar'
 import { useSidebarPages } from '../lib/sidebarPages'
@@ -1128,7 +1129,7 @@ export function Layout({ children }: { children: ReactNode }) {
             >
               <ScrollToHashAnchor />
               {appNotOpen ? null : <PageNote panes={pageFrame === 'panes'} />}
-              {appNotOpen ? <AppNotOpen /> : children}
+              {appNotOpen ? <AppNotOpen /> : <PageNoteFrame value={true}>{children}</PageNoteFrame>}
               {!focusMode && !appNotOpen && pageFrame === 'page' && <DemoProjectHint />}
               {/* No page help under the content (owner 2026-12-06): it lives in the header's
                   "How this page works" panel, with the page's related pages. */}

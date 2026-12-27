@@ -22,8 +22,10 @@ is grey and its button says how to connect it; a part whose read failed says
 
 All of it comes from one call, `GET /v1/admin/projects/:id/home`.
 
-Home has no tabs. **Needs you** comes first, one button per item; when nothing
-needs you it is one line, and the health lights below it are the app's live status.
+Home has no tabs. Kenji's note says the first thing to do, with its button, and **Then these**
+lists the rest, one button per item. With the note hidden, on a phone or while you set up, the
+list is called **Needs you** and starts with that first thing. When nothing needs you it is one
+line, and the health lights below it are the app's live status.
 A card with nothing to show yet (no release, no page visits, a quiet week) stays
 hidden until it has something.
 

@@ -17,8 +17,8 @@ const glot = [
 describe('signalTrailLines', () => {
   it('one line per day, newest first, with how each guess left', () => {
     expect(signalTrailLines(glot, { timeZone: 'Asia/Tokyo' })).toEqual([
-      '143 signals left on 1 Dec: 1 promoted to a bug, 8 dismissed, 134 past their 14 days with no decision.',
-      "200 signals left on 21 Nov: 200 cleared by Mushi Mushi's clean-up.",
+      '143 guesses left on 1 Dec: 1 promoted to a bug, 8 dismissed, 134 past their 14 days with no decision.',
+      "200 guesses left on 21 Nov: 200 cleared by Mushi Mushi's clean-up.",
     ])
   })
 

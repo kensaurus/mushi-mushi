@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-27-kenji-says-the-first-thing-to-do",
+      "date": "2026-12-27",
+      "title": "Kenji says the first thing to do",
+      "summary": "On Home, Fixes and All apps, the note at the top now starts with the first thing to do and has the button for it. On Home, the list below starts with the second thing. When nothing needs you, it says so. If you hide the note, the first thing and its button are in the list again. Four names are clearer: the tab Signals is now Guesses, the tab Batch is Next to ship, the button Confirm on a screen's finding is Real problem, and Re-analyze graph is Rebuild the code map.",
+      "upgrade": {
+        "change": "Only the console changed: where the first task stands, and four names. Addresses and the API are the same.",
+        "default": "unchanged",
+        "turnOff": "Press Hide on the note: the first thing and its button go back to the list."
+      }
+    },
+    {
       "id": "2026-12-27-pages-hold-still",
       "date": "2026-12-27",
       "title": "Pages hold still while they load, and jobs say how they ended",

@@ -16,6 +16,7 @@ import { act, createElement, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PageLead } from '../lib/pageContext'
 
 const PROJECT = '22222222-2222-4222-8222-222222222222'
 
@@ -114,7 +115,8 @@ vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => setup }))
 vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ canEditProject: ent.projectRole !== 'viewer', projectRole: ent.projectRole, has: () => false, isOperator: ent.isOperator }) }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => PROJECT }))
 vi.mock('../lib/realtime', () => ({ useRealtimeReload: () => ({ channelState: 'idle' }) }))
-vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => {} }))
+const published = vi.hoisted(() => ({ ctx: null as { lead?: PageLead | null } | null }))
+vi.mock('../lib/pageContext', () => ({ usePublishPageContext: (ctx: typeof published.ctx) => { published.ctx = ctx } }))
 vi.mock('../lib/copy', () => ({ usePageCopy: () => null }))
 vi.mock('../lib/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }))
 vi.mock('../lib/useMilestoneCelebration', () => ({ useMilestoneCelebration: () => ({ triggerKey: 0 }) }))
@@ -173,12 +175,13 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
     vi.unstubAllEnvs()
   })
 
-  async function mount(isOperator: boolean | undefined, now: string) {
+  async function mount(isOperator: boolean | undefined, now: string, underKenji = false) {
     ent.isOperator = isOperator
     vi.setSystemTime(new Date(now))
     const { DashboardPage } = await import('./DashboardPage')
+    const { PageNoteFrame } = await import('../lib/pageNotes')
     act(() => {
-      root.render(createElement(MemoryRouter, null, createElement(DashboardPage)))
+      root.render(createElement(MemoryRouter, { initialEntries: ['/dashboard'] }, createElement(PageNoteFrame, { value: underKenji }, createElement(DashboardPage))))
     })
     await flush()
   }
@@ -418,6 +421,52 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
   it('shows nothing while the operator flag is still loading', async () => {
     await mount(undefined, '2027-06-01T00:00:00Z')
     expect(row()).toBeNull()
+  })
+
+  describe('Kenji says the first one (ADR 0167)', () => {
+    const NOW = '2026-12-19T08:00:00Z'
+    const waiting = home.needsYou
+    afterEach(() => { home.needsYou = waiting })
+    const lead = () => published.ctx!.lead
+    const inList = (id: string) => container.querySelector(`[data-testid="home-needs-you-${id}"]`)
+
+    it('the security step he says is not in the list under him, and the next task is', async () => {
+      security.data = { open: 2, reproduced: 0, verified: 2, suspected: 0, notRated: 0, held: 0, beingFixed: 0, fixWaiting: 0, waitingForRelease: 0, notStarted: 2, notStartedHigh: 2, notStartedCritical: 0 }
+      await mount(false, NOW, true)
+      expect(lead()).toMatchObject({ headline: 'Start with the 2 high-severity security findings nobody has started.', action: { projectId: PROJECT } })
+      expect(inList('security_high_not_started')).toBeNull()
+      expect(inList('critical_waiting')).toBeTruthy()
+      expect(container.textContent).toContain('Then these')
+    })
+
+    it('says nothing yet while the security findings are read, and holds the place of the list', async () => {
+      security.data = null
+      await mount(false, NOW, true)
+      expect(lead()).toBeNull()
+      expect(inList('critical_waiting')).toBeNull()
+    })
+
+    it('says that nothing waits, and the list does not say it again', async () => {
+      home.needsYou = section([])
+      await mount(false, NOW, true)
+      expect(lead()).toEqual({ headline: 'Nothing needs you right now.', facts: 'I list it here the moment something does.' })
+      expect(container.textContent).not.toContain('Nothing needs you right now')
+    })
+
+    it('two security steps and nothing else: he says one, the other has its row', async () => {
+      home.needsYou = section([])
+      security.data = { open: 3, reproduced: 0, verified: 3, suspected: 0, notRated: 0, held: 0, beingFixed: 0, fixWaiting: 1, waitingForRelease: 0, notStarted: 2, notStartedHigh: 2, notStartedCritical: 0 }
+      await mount(false, NOW, true)
+      expect(lead()!.facts).toBe('1 other thing waits below.')
+      expect(inList('security_fixes_waiting')).toBeTruthy()
+    })
+
+    it('the page is as before when no note stands over it', async () => {
+      await mount(false, NOW)
+      expect(lead()).toBeNull()
+      expect(inList('critical_waiting')).toBeTruthy()
+      expect(container.textContent).not.toContain('Then these')
+    })
   })
 
   it('no authenticator row when nothing waits that needs it (lead, on the owner\'s delegation, 2026-12-11)', async () => {

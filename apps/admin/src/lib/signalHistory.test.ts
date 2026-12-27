@@ -51,7 +51,7 @@ describe('sourceCards', () => {
     expect(cards.map((c) => [c.state, c.note])).toEqual([
       ['Not run yet', 'Sentry is not connected.'],
       ['Not run yet', 'Sentry is connected but has not brought anything in for a day.'],
-      ['Collecting', '14 signals in the last 30 days (12 slow pages, 2 noise titles).'],
+      ['Collecting', '14 guesses in the last 30 days (12 slow pages, 2 noise titles).'],
     ])
   })
 
@@ -74,17 +74,17 @@ describe('sourceCards', () => {
 describe('emptyCopy', () => {
   const s = (over: Partial<CollectionSource>): CollectionSource => ({ id: 'sentry_behaviour', state: 'collecting', windowDays: 30, ...over })
   it('separates not collected, collecting and none found, and could not read', () => {
-    expect(emptyCopy(null).title).toBe('No signals listed')
+    expect(emptyCopy(null).title).toBe('No guesses listed')
     expect(emptyCopy([s({ state: 'not_collected' }), s({ id: 'code_audit', state: 'not_collected' })]).title).toBe('Nothing is collected yet')
     expect(emptyCopy([s({}), s({ id: 'code_audit', state: 'not_collected' })])).toEqual({
-      title: 'No signals in the last 14 days',
-      sentence: 'Looking in 1 place, none found. A signal shows here for 14 days.',
+      title: 'No guesses in the last 14 days',
+      sentence: 'Looking in 1 place, none found. A guess shows here for 14 days.',
       kind: 'clear',
     })
     expect(emptyCopy([s({}), s({ id: 'sentry_kinds', state: 'error' })]).sentence).toContain('could not be read')
     // Rage clicks are counted, not listed: a count there does not mean rows left the list.
-    expect(emptyCopy([s({ id: 'sdk_rage', state: 'found', found: 3 })]).title).toBe('No signals in the last 14 days')
-    expect(emptyCopy([s({ state: 'found', found: 3 })]).title).toBe('No signals on the list now')
+    expect(emptyCopy([s({ id: 'sdk_rage', state: 'found', found: 3 })]).title).toBe('No guesses in the last 14 days')
+    expect(emptyCopy([s({ state: 'found', found: 3 })]).title).toBe('No guesses on the list now')
     // Points at "Keeps coming back" only when it lists something (every code-audit group of Dec 2026 came on one day).
     expect(emptyCopy([s({ state: 'found', found: 3 })]).sentence).not.toContain('coming back')
     expect(emptyCopy([s({ state: 'found', found: 3 })], { comingBack: true }).sentence).toContain('“Keeps coming back”')

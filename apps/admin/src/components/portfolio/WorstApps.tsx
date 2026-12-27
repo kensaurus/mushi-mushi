@@ -18,7 +18,7 @@ import type { IconFor } from './AppIconChips'
 /** Rows before the table takes over; a phone shows one, so the table is in view. */
 const SHOWN = 3
 
-function WorstApp({ app, first, iconFor }: { app: AppSignals; first: boolean; iconFor: IconFor }) {
+function WorstApp({ app, first, filled, iconFor }: { app: AppSignals; first: boolean; filled: boolean; iconFor: IconFor }) {
   const { projectId, name } = app.card
   const [top, ...rest] = app.reasons
   const link = useLinked([appKey(projectId)], appKey(projectId), true)
@@ -45,7 +45,7 @@ function WorstApp({ app, first, iconFor }: { app: AppSignals; first: boolean; ic
         </p>
       </div>
       <span className="ml-auto shrink-0" onClick={(e) => e.stopPropagation()}>
-        <Btn kind="open" size="sm" variant={fill(first)} {...open}>
+        <Btn kind="open" size="sm" variant={fill(filled)} {...open}>
           {first ? `Fix ${name}` : ACTION_LABEL[top!.id]}
         </Btn>
       </span>
@@ -55,10 +55,10 @@ function WorstApp({ app, first, iconFor }: { app: AppSignals; first: boolean; ic
 
 const sentenceStart = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
-/** Only the worst app's button is filled. */
-const fill = (first: boolean) => (first ? 'primary' : 'ghost')
+/** Only the worst app's button is filled, and not when Kenji's note holds that button. */
+const fill = (filled: boolean) => (filled ? 'primary' : 'ghost')
 
-export function WorstApps({ ranked, iconFor }: { ranked: readonly AppSignals[]; iconFor: IconFor }) {
+export function WorstApps({ ranked, iconFor, saidAbove = false }: { ranked: readonly AppSignals[]; iconFor: IconFor; /** Kenji's note over the page says the worst app and how many need you (ADR 0167). */ saidAbove?: boolean }) {
   const needing = appsNeedingYou(ranked)
   if (needing.length === 0) {
     return (
@@ -71,11 +71,11 @@ export function WorstApps({ ranked, iconFor }: { ranked: readonly AppSignals[]; 
   return (
     <div className="@container" data-testid="worst-apps">
       <h2 className="text-sm font-semibold text-fg">
-        {needing.length} of {ranked.length} {ranked.length === 1 ? 'app' : 'apps'} {needing.length === 1 ? 'needs' : 'need'} you
+        {saidAbove ? 'Worst first' : `${needing.length} of ${ranked.length} ${ranked.length === 1 ? 'app' : 'apps'} ${needing.length === 1 ? 'needs' : 'need'} you`}
       </h2>
       <ul className="divide-rule-subtle @xl:divide-y">
         {needing.slice(0, SHOWN).map((r, i) => (
-          <WorstApp key={r.card.projectId} app={r} first={i === 0} iconFor={iconFor} />
+          <WorstApp key={r.card.projectId} app={r} first={i === 0} filled={i === 0 && !saidAbove} iconFor={iconFor} />
         ))}
       </ul>
     </div>

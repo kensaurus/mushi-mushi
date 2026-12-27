@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-27T02:19:38.145Z",
+  "generatedAt": "2026-12-27T05:11:36.363Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -24,10 +24,10 @@
       "doc_path": "recipes/connect-github-and-sdk.md",
       "section": "main",
       "title": "Connect GitHub and install SDK",
-      "body": "# Connect GitHub and install SDK\n\nWire your repository and capture widget so Mushi can index code and receive reports.\n\n## Steps\n\n1. Open **Connect** (`/connect`).\n2. Click **Connect GitHub** and authorize the Mushi GitHub App for your org/repo.\n3. Copy the **SDK install** snippet (`@mushi-mushi/web`) and add it to your app bootstrap.\n4. Click **Add to Cursor** (MCP) to install the Mushi MCP server for agent tooling.\n5. Optional: run **Create Upgrade PR** to bump `@mushi-mushi/*` packages in your repo.\n6. Verify indexing on **Explore** (`/explore`) → Index tab → **Re-analyze graph**.\n\n## Tips\n\n- MCP setup details also live on `/mcp`.\n- If embeddings fail, add an OpenAI BYOK key under Settings → AI keys.",
+      "body": "# Connect GitHub and install SDK\n\nWire your repository and capture widget so Mushi can index code and receive reports.\n\n## Steps\n\n1. Open **Connect** (`/connect`).\n2. Click **Connect GitHub** and authorize the Mushi GitHub App for your org/repo.\n3. Copy the **SDK install** snippet (`@mushi-mushi/web`) and add it to your app bootstrap.\n4. Click **Add to Cursor** (MCP) to install the Mushi MCP server for agent tooling.\n5. Optional: run **Create Upgrade PR** to bump `@mushi-mushi/*` packages in your repo.\n6. Verify indexing on **Explore** (`/explore`) → Index tab → **Rebuild the code map**.\n\n## Tips\n\n- MCP setup details also live on `/mcp`.\n- If embeddings fail, add an OpenAI BYOK key under Settings → AI keys.",
       "route_path": null,
       "kind": "recipe",
-      "content_hash": "7a6741fc0c30f76f9a5683910ff23fac8f21457d4b7591b20fbd8e4e503282b0"
+      "content_hash": "522e8f6a5a1d2eebbc41e41fb663e41dc78abc4548404a61f7b6e715a7b25f67"
     },
     {
       "doc_path": "recipes/review-and-merge-a-fix.md",

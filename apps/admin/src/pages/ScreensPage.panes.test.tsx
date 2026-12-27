@@ -72,13 +72,13 @@ describe('Screens, two panes', () => {
     await mount()
     expect(shown()).toBe('pay')
     expect(byTest('screens-cause-pane')!.textContent).toContain('No waiting state: the fix')
-    expect([...host.querySelectorAll('button')].filter((b) => b.textContent === 'Confirm')).toHaveLength(1)
+    expect([...host.querySelectorAll('button')].filter((b) => b.textContent === 'Real problem')).toHaveLength(1)
   })
 
   it('has one filled button: the verdict on the problem in hand, else Check new screens', async () => {
     const filled = () => [...host.querySelectorAll<HTMLElement>('[data-button-strength="main"]')].map((b) => b.textContent)
     await mount()
-    expect(filled()).toEqual(['Confirm'])
+    expect(filled()).toEqual(['Real problem'])
     await click(byTest('screens-cause-screens')!.querySelector('button'))
     expect(filled()).toEqual(['Check new screens'])
   })

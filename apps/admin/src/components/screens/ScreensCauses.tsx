@@ -112,7 +112,7 @@ export function ScreensCauseRows({ groups, rows, counts, filter, onFilter, curre
             mark={<CauseMark cause={c} fixed={fixed} />}
             title={short}
             fullTitle={c.title}
-            note={c.kind === 'contradiction' ? 'Screens disagree' : c.mark?.verdict === 'confirmed' ? 'Confirmed' : c.mark?.verdict === 'bug' ? 'A bug now' : undefined}
+            note={c.kind === 'contradiction' ? 'Screens disagree' : c.mark?.verdict === 'confirmed' ? 'Real problem' : c.mark?.verdict === 'bug' ? 'A bug now' : undefined}
             to={to(c.patternKey)}
             end={n > 0 ? `${n} ${n === 1 ? 'screen' : 'screens'}` : <span />}
             onPick={() => onPick(c.patternKey)}

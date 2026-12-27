@@ -29,6 +29,8 @@ import type { SetupProject } from './useSetupStatus'
 import { sdkFreshness, type SdkFreshness } from './heartbeat'
 import { appProblems, appUrgency, urgencyRank } from '../components/portfolio/portfolioView'
 import { deployAge } from './deployAge'
+import { appLink } from './openApp'
+import type { PageLead } from './pageContext'
 
 const DAY_MS = 86_400_000
 
@@ -231,6 +233,11 @@ export function appsNeedingYou(ranked: readonly AppSignals[]): AppSignals[] {
 
 /** What to say when no app needs you. */
 export function clearSentence(ranked: readonly AppSignals[]): string {
+  // A part that could not be read may hide a reason: never "clear" over it.
+  if (ranked.some((r) => r.card.unreadable.length > 0)) return 'No app needs you, in what could be read just now.'
+  // Red CI is no small chore, also where nothing in the app itself waits for a person.
+  const ciRed = ranked.filter((r) => r.reasons.some((x) => x.id === 'ci')).length
+  if (ciRed > 0) return `No app needs you right now. ${plural(ciRed, 'app')} had CI jobs fail today.`
   const chores = ranked.filter((r) => r.reasons.length > 0).length
   if (chores > 0) return `No app needs you right now. ${plural(chores, 'app has', 'apps have')} small chores, like an SDK update.`
   return ranked.length === 1 ? `${ranked[0].card.name} is clear.` : `All ${ranked.length} apps are clear.`
@@ -252,4 +259,32 @@ export const ACTION_LABEL: Record<AppReasonId, string> = {
   watch: 'Open risks',
   quiet: 'Check SDK',
   sdk: 'Update SDK',
+}
+
+/**
+ * What Kenji says first on All apps (ADR 0167): the worst app and what is wrong with it, or that none needs you.
+ * The second only when every read answered (`complete`). `inGroup`: a group filter is on, so he counts its apps.
+ */
+export function appsLead(ranked: readonly AppSignals[], { complete = true, inGroup = false }: { complete?: boolean; inGroup?: boolean } = {}): PageLead | null {
+  if (ranked.length === 0) return null
+  const needing = appsNeedingYou(ranked)
+  const worst = needing[0]
+  // A read that failed may hide an app: no count of the rest then, and never "clear".
+  const allRead = complete && !ranked.some((r) => r.card.unreadable.length > 0)
+  if (!worst) {
+    if (!allRead) return null
+    const [headline, ...rest] = clearSentence(ranked).split(/(?<=\.) (?=\d)/)
+    return { headline: headline!, ...(rest.length ? { facts: rest.join(' ') } : {}) }
+  }
+  const { projectId, name } = worst.card
+  const here = inGroup ? ' in this group' : ''
+  const [top, ...more] = worst.reasons
+  return {
+    headline: `Start with ${name}: ${top!.short}.`,
+    facts: [
+      more.length ? `Also ${more.slice(0, 2).map((r) => r.short).join(' and ')}.` : null,
+      ranked.length === 1 || (!allRead && needing.length < ranked.length) ? null : needing.length === 1 ? `No other app${here} needs you.` : `${needing.length === ranked.length ? `All ${ranked.length}` : `${needing.length} of ${ranked.length}`} apps${here} need you. The worst one is first.`,
+    ].filter(Boolean).join(' ') || undefined,
+    action: { label: `Fix ${name}`, to: appLink(top!.to, projectId), projectId },
+  }
 }

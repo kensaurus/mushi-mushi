@@ -43,7 +43,7 @@ Below the deploys are your release notes. Their status line counts drafts and pu
 **Bugs closed, all time** counts the same bugs as the Live chip on Bugs: closed as fixed, not
 necessarily confirmed.
 
-The tabs are **Drafts**, **Published**, **Draft** (generate a new one), **Batch** and
+The tabs are **Drafts**, **Published**, **Draft** (generate a new one), **Next to ship** and
 **App stores**.
 
 ---
@@ -156,9 +156,9 @@ answer gives that version in `autoReleaseVersion` and lists any others in
 
 ---
 
-## Batch tab: what ships next
+## Next to ship: the fixes that merge next [#batch-tab-what-ships-next]
 
-The **Batch** tab shows, for each repo, the release train that is running now or
+The **Next to ship** tab shows, for each repo, the release train that is running now or
 leaves next. A release train collects your approved fix pull requests and merges
 them together, so they ship as one deploy. The tab only reads: re-run, merge and
 remove fixes from [Pipeline](/admin/pipeline).

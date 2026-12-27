@@ -17,12 +17,14 @@ import { BugStateBadge } from './BugStateBadge'
 import { FixRowLine } from './FixRowLine'
 import { FixRowAction } from './FixRowParts'
 
-export function FixPane({ row, bugPath, projectId, gone, onChanged }: {
+export function FixPane({ row, bugPath, projectId, gone, buttonAbove = null, onChanged }: {
   row: FixQueueRow
   bugPath: string
   projectId: string | null
   /** It left the queue while it was being read: what it said stays, its buttons do not. */
   gone: boolean
+  /** Kenji's note over the page holds a filled button (ADR 0167): this fix's own, or another one's. */
+  buttonAbove?: 'this' | 'other' | null
   onChanged: () => void
 }) {
   const state = row.bug_state
@@ -47,9 +49,9 @@ export function FixPane({ row, bugPath, projectId, gone, onChanged }: {
         <p role="status" className="text-sm text-fg-secondary" data-testid="fix-pane-gone">
           This fix is no longer in the list. Open the bug to see where it stands now.
         </p>
-      ) : (
+      ) : buttonAbove === 'this' ? null : (
         <div className="flex flex-wrap items-center gap-2 empty:hidden">
-          <FixRowAction row={row} bugPath={bugPath} projectId={projectId} onChanged={onChanged} primary inPane />
+          <FixRowAction row={row} bugPath={bugPath} projectId={projectId} onChanged={onChanged} primary={buttonAbove === null} inPane />
         </div>
       )}
 

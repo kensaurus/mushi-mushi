@@ -72,7 +72,7 @@ describe('SignalHeatStripView', () => {
     await render(heat)
     const [practice, fixes] = rows()
     expect(practice!.querySelector('[data-testid="mushi-signal-heat-sum"]')!.textContent).toBe('2 of 3 watched days')
-    expect(practice!.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('/practice: signals on 2 of the last 30 days, watched on 1 day.')
+    expect(practice!.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('/practice: guesses on 2 of the last 30 days, watched on 1 day.')
     expect(cell(practice!, '5 Dec').dataset.state).toBe('high')
     expect(cell(practice!, '24 Nov').dataset.state).toBe('low')
     expect(fixes!.querySelector('[data-testid="mushi-signal-heat-sum"]')!.textContent).toBe('0 of 2 watched days')
@@ -89,7 +89,7 @@ describe('SignalHeatStripView', () => {
     expect(container.querySelector('[data-testid="mushi-signal-heat-from"]')!.textContent).toBe('Nothing was watched before 24 Nov')
     expect(rows()).toHaveLength(7)
     const more = container.querySelector<HTMLButtonElement>('[data-testid="mushi-signal-heat-quiet"]')!
-    expect(more.textContent).toBe('3 more screens watched, no signal')
+    expect(more.textContent).toBe('3 more screens watched, no guess')
     await act(async () => more.click())
     expect(rows()).toHaveLength(10)
   })

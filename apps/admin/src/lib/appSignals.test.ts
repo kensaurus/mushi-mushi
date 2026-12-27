@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PortfolioCard } from './portfolioTypes'
 import type { SetupProject } from './useSetupStatus'
-import { appSignals, appsNeedingYou, clearSentence, lastCheckIns, lastShipOf, rankApps, shortAge } from './appSignals'
+import { appSignals, appsLead, appsNeedingYou, clearSentence, lastCheckIns, lastShipOf, rankApps, shortAge } from './appSignals'
 
 const NOW = Date.parse('2026-11-18T12:00:00Z')
 const hoursAgo = (h: number) => new Date(NOW - h * 3600_000).toISOString()
@@ -163,5 +163,35 @@ describe('helpers', () => {
     expect(m.has('b') && m.get('b')).toBeNull()
     expect(m.get('c')).toBeNull()
     expect(m.has('z')).toBe(false)
+  })
+})
+
+describe('what Kenji says first on All apps (ADR 0167)', () => {
+  const lead = (cards: PortfolioCard[]) => appsLead(rankApps(cards, NONE, NOW))
+
+  it('names the worst app, what is wrong with it, and how many need you; the button opens that app', () => {
+    const said = lead([card({ name: 'calm' }), card({ name: 'ci-red', ciFailsToday: 4, openReports: 1 }), card({ name: 'buggy', openReports: 2 })])!
+    expect(said.headline).toBe('Start with ci-red: 4 CI jobs failed today.')
+    expect(said.facts).toContain('2 of 3 apps need you. The worst one is first.')
+    expect(said.action).toMatchObject({ label: 'Fix ci-red', projectId: 'ci-red' })
+  })
+
+  it('has no button when no app needs you, and says nothing with no apps', () => {
+    expect(lead([card({ name: 'a' }), card({ name: 'b' })])).toEqual({ headline: 'All 2 apps are clear.' })
+    expect(lead([])).toBeNull()
+  })
+
+  it('red CI alone is told as what it is, not as a small chore', () => {
+    expect(lead([card({ name: 'a', ciFailsToday: 4 }), card({ name: 'b' })])).toEqual({ headline: 'No app needs you right now.', facts: '1 app had CI jobs fail today.' })
+  })
+
+  it('never says clear over a read that failed, and counts a group as a group', () => {
+    expect(lead([card({ name: 'a', unreadable: ['ci'] }), card({ name: 'b' })])).toBeNull()
+    expect(appsLead(rankApps([card({ name: 'a' })], NONE, NOW), { complete: false })).toBeNull()
+    // One app needs you and another could not be read: he names the one, and says nothing about the rest.
+    const partly = rankApps([card({ name: 'a', openReports: 4 }), card({ name: 'b', unreadable: ['reports'] })], NONE, NOW)
+    expect(appsLead(partly)).toMatchObject({ headline: 'Start with a: 4 open bugs.', facts: undefined })
+    expect(clearSentence(rankApps([card({ name: 'a', unreadable: ['ci'] })], NONE, NOW))).toBe('No app needs you, in what could be read just now.')
+    expect(appsLead(rankApps([card({ name: 'a', openReports: 4 }), card({ name: 'b' })], NONE, NOW), { inGroup: true })!.facts).toBe('No other app in this group needs you.')
   })
 })

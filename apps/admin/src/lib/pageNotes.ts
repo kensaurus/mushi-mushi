@@ -4,8 +4,10 @@
  *          this browser, per page: putting one away says nothing about a page you have not seen yet.
  */
 
-import { useCallback, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useContext, useSyncExternalStore } from 'react'
+import { useLocation } from 'react-router-dom'
 import { pageEntryFor, type NavRegistryEntry } from './navRegistry'
+import { usePhone } from './phone'
 
 const KEY = 'mushi:page-notes-hidden'
 const EVENT = 'mushi:page-notes-change'
@@ -69,4 +71,41 @@ export function notedPage(pathname: string, search: string): NavRegistryEntry | 
   // A super-admin page answers everyone else with a look-alike 404, so no note names it.
   if (!entry?.when || entry.superAdmin) return null
   return entry.path.split('?')[0] === pathname ? entry : null
+}
+
+/** True inside Layout, which draws the note over the page. A page on its own (a test, an embed) has none. */
+export const PageNoteFrame = createContext(false)
+
+/**
+ * The pages where Kenji says what to do now, in large words (ADR 0167): their first view only. A page not named
+ * here keeps the small note, however it is opened.
+ */
+const SPEAKS_FIRST: Readonly<Record<string, readonly string[]>> = {
+  '/dashboard': ['view'],
+  '/fixes': ['view'],
+  '/portfolio': ['view', 'tab'],
+}
+const FIRST_VIEW: ReadonlySet<string> = new Set(['queue', 'all', 'apps'])
+
+export function speaksFirst(pathname: string, search: string): boolean {
+  const params = SPEAKS_FIRST[pathname]
+  if (!params) return false
+  const asked = new URLSearchParams(search)
+  return params.every((p) => {
+    const v = asked.get(p)
+    // `/portfolio?view=apps` is Overview, `?tab=apps` is the first tab.
+    return !v || (FIRST_VIEW.has(v) && !(p === 'view' && v === 'apps'))
+  })
+}
+
+/**
+ * Whether Kenji's large note stands over this page now. Only then may a page hand him its first task: put away, or
+ * on a phone, the note is not there and the page says it itself.
+ */
+export function useKenjiSpeaks(): boolean {
+  const framed = useContext(PageNoteFrame)
+  const { pathname, search } = useLocation()
+  const [hidden] = usePageNoteHidden(notedPage(pathname, search)?.id ?? null)
+  const phone = usePhone()
+  return framed && !hidden && !phone && speaksFirst(pathname, search)
 }

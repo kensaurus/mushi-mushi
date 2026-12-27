@@ -9,15 +9,18 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FixQueueRow } from '../lib/fixQueue'
+import type { PageLead } from '../lib/pageContext'
+import { PageNoteFrame, resetPageNotes } from '../lib/pageNotes'
 
-const mocks = vi.hoisted(() => ({ data: null as unknown, wide: true, reload: vi.fn(), project: 'p1' }))
+const mocks = vi.hoisted(() => ({ error: null as string | null, data: null as unknown, wide: true, reload: vi.fn(), project: 'p1' }))
 
 vi.mock('../lib/usePageData', () => ({
-  usePageData: () => ({ data: mocks.data, loading: false, error: null, reload: mocks.reload, lastFetchedAt: null, isValidating: false }),
+  usePageData: () => ({ data: mocks.data, loading: false, error: mocks.error, reload: mocks.reload, lastFetchedAt: null, isValidating: false }),
 }))
 vi.mock('../lib/useWideBody', () => ({ useWideBody: () => [{ current: null }, mocks.wide] }))
 vi.mock('../lib/realtime', () => ({ useRealtimeReload: () => ({ channelState: 'idle' }) }))
-vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => {} }))
+const published = vi.hoisted(() => ({ ctx: null as { lead?: PageLead | null } | null }))
+vi.mock('../lib/pageContext', () => ({ usePublishPageContext: (ctx: typeof published.ctx) => { published.ctx = ctx } }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => mocks.project }))
 vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => ({ activeProject: { project_name: 'yen-yen' } }) }))
 vi.mock('../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, data: {} })) }))
@@ -202,6 +205,46 @@ describe('the fix queue in two panes', () => {
     mocks.project = 'p2'
     update(queue([review('q')]))
     expect(shown()).toBe('q')
+  })
+})
+
+describe('the first bug is said by Kenji above the page (ADR 0167)', () => {
+  const underKenji = (data: unknown) => {
+    mocks.data = data
+    act(() => root.render(createElement(MemoryRouter, { initialEntries: ['/fixes'] }, createElement(PageNoteFrame, { value: true }, createElement(FixesQueuePage)))))
+  }
+  const actions = () => [...host.querySelectorAll('[data-testid="fixes-queue-action"]')].map((b) => [b.textContent, b.getAttribute('data-button-strength')])
+  beforeEach(() => { localStorage.clear(); resetPageNotes() })
+
+  it('its button is his, so its pane has none, and another bug\'s button is quiet', () => {
+    underKenji(queue([review('a'), review('b')]))
+    expect(published.ctx!.lead).toMatchObject({ headline: '2 bugs need you. Start with the first one.', action: { label: 'Review a', to: 'https://example.test/1', external: true } })
+    expect(actions()).toEqual([])
+    click(host.querySelector('[data-pane-row="b"] a'))
+    expect(actions()).toHaveLength(1)
+    expect(actions()[0]![0]).toBe('Review b ↗')
+    expect(actions()[0]![1]).not.toBe('main')
+  })
+
+  it('a decision with a form keeps its buttons with the bug', () => {
+    underKenji(queue([asks('a')]))
+    expect(published.ctx!.lead!.action).toBeUndefined()
+    expect(host.querySelector('[data-testid="settle"]')).not.toBeNull()
+  })
+
+  it('says nothing from a kept answer: a failed read, or the queue of the app before', () => {
+    mocks.error = 'timeout'
+    underKenji(queue([review('a')]))
+    expect(published.ctx!.lead).toBeNull()
+    mocks.error = null
+    mocks.project = 'p2'
+    underKenji(queue([review('a')]))
+    expect(published.ctx!.lead).toBeNull()
+  })
+
+  it('the pane has the button when no note stands over the page', () => {
+    update(queue([review('a')]))
+    expect(actions()).toEqual([['Review a ↗', 'main']])
   })
 })
 
