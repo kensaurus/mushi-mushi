@@ -24,7 +24,7 @@ let host: HTMLDivElement
 const onChanged = vi.fn()
 const press = async (id: string) => { await act(async () => { host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click() }) }
 
-// Long after the answer of the test before.
+// A clock that stands still, so the time between two presses is the test's own.
 let clock = Date.now()
 beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue((clock += 60_000))
@@ -36,6 +36,7 @@ beforeEach(() => {
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
   show(<TriedIt reportId="r1" bugPath="/reports/r1" onChanged={onChanged} />)
+  vi.mocked(Date.now).mockReturnValue((clock += 60_000))
 })
 afterEach(() => {
   act(() => root.unmount())
@@ -61,6 +62,8 @@ describe('TriedIt', () => {
   it('does not take a second press for the next bug, which stands where this one was', async () => {
     apiFetch.mockResolvedValue({ ok: true, data: null })
     await press('tried-it-works')
+    // The list took its time: what counts is when the next buttons appeared.
+    vi.mocked(Date.now).mockReturnValue((clock += 5000))
     show(<TriedIt key="r2" reportId="r2" bugPath="/reports/r2" onChanged={onChanged} />)
     await press('tried-it-works')
     expect(apiFetch).toHaveBeenCalledOnce()

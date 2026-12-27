@@ -365,6 +365,10 @@ export function ReportsPage() {
     setSelected(new Set())
     setCursor(0)
   }, [queryString])
+  // The last bug left the list (answered, dismissed): the one above takes its place, not an empty panel.
+  useEffect(() => {
+    if (drawn.length > 0) setCursor((c) => Math.min(c, drawn.length - 1))
+  }, [drawn.length])
 
   // A tick is only for changing bugs, so a viewer has none.
   const toggleSelect = useCallback((id: string) => {
@@ -1014,7 +1018,11 @@ export function ReportsPage() {
     fixGate: fixGateFor(row?.project_id, activeProjectId, entitlements),
     dispatchBusy: Boolean(row && dispatching.has(row.id)),
     onOpen: handleOpen,
-    onChanged: reload,
+    onChanged: () => {
+      // The answered bug leaves the list: a clicked one stayed in the panel with two dead buttons.
+      if (previewId) setPreview(null, { replace: true })
+      reload()
+    },
     hrefOf,
     onDismiss: handleDismiss,
     onDispatchFix: handleDispatchFix,

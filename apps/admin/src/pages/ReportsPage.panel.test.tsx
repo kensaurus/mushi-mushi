@@ -124,6 +124,19 @@ describe('the panel beside the list', () => {
     expect(at).not.toContain('preview')
   })
 
+  it('moves on after "It works now" on a clicked bug, which the list no longer holds', async () => {
+    const live = (r: (typeof ROWS)[number]) => ({ ...r, report_group_id: null, status: 'fixed', bug_state: { state: 'live', label: 'Live', line: 'Live.', action: { kind: 'none', label: '' }, fix_offered: false } })
+    server.list = { ok: true, data: { reports: [live(ROWS[0]!), live(ROWS[2]!)], total: 2, facets: { total: 2, openCount: 0 } } }
+    await open(WIDE, `/reports?project=${APP}&status=fixed&preview=c`)
+    expect(inPanel()).toBe('Gamma')
+    server.list = { ok: true, data: { reports: [live(ROWS[0]!)], total: 1, facets: { total: 1, openCount: 0 } } }
+    await act(async () => panel()!.querySelector<HTMLElement>('[data-testid="tried-it-works"]')!.click())
+    await settle()
+    expect(at).not.toContain('preview')
+    expect(inPanel()).toBe('Alpha')
+    expect(panel()!.querySelector<HTMLButtonElement>('[data-testid="tried-it-works"]')!.disabled).toBe(false)
+  })
+
   // It never shows the answer, so looking at it is not reading it (2026-12-25).
   it('keeps "New reply" on a bug that was only previewed', async () => {
     server.list = { ok: true, data: { reports: [ROWS[0], { ...ROWS[2], last_reporter_reply_at: '2026-10-03T10:00:00Z', admin_seen_at: null }], total: 2, facets: { total: 2, openCount: 2 } } }
