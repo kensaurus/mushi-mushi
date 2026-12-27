@@ -245,3 +245,66 @@ describe('FixStopsAndon', () => {
     expect(switchesWith(all, ['merge'], 'why not')).toEqual({ dispatch: true, fix: true, merge: true, llm: true, reason: 'why not' })
   })
 })
+
+// Review, 2026-12-27: a green "Fixes are not paused" stood over fixes that were paused.
+describe('the line when nothing is stopped or held', () => {
+  const OFF = { dispatch: false, fix: false, merge: false, llm: false, reason: null, updatedAt: null }
+  const read = (over: object) => ({ ok: true, data: { canManage: true, switches: { project: OFF, platform: OFF }, stops: [], ...over } })
+  const line = () => q('fix-pause-line')?.textContent ?? ''
+  const show = (over: object) => {
+    state.apiFetch.mockResolvedValue(read(over))
+    return render({ stops: null, quiet: true, projectId: PID })
+  }
+
+  it('says fixes are not paused only when nothing pauses them, with the way to pause them', async () => {
+    await show({})
+    expect(line()).toContain('Fixes are not paused')
+    expect(q('fix-stops-andon-stop-all')).not.toBeNull()
+  })
+
+  it.each([
+    ['a pause for every app', { switches: { project: OFF, platform: { ...OFF, fix: true } } }, 'Paused by Mushi Mushi for every app: coding agents'],
+    ['an open safety stop the queue could not list', { stops: SAFETY.stops }, 'A safety stop has paused automatic fixes'],
+    ['one switch of this app', { switches: { project: { ...OFF, llm: true }, platform: OFF } }, 'Paused: AI calls'],
+    ['every fix switch of this app', { switches: { project: { ...OFF, dispatch: true, fix: true, merge: true }, platform: OFF } }, 'All fixes are paused'],
+  ])('says %s', async (_name, over, words) => {
+    await show(over)
+    expect(line()).toContain(words)
+    expect(line()).not.toContain('not paused')
+  })
+
+  const pauseAllNow = async () => {
+    act(() => q('fix-stops-andon-stop-all')!.click())
+    await submitDialog('Stop for today')
+  }
+
+  // REGRESSION (review, 2026-12-27): the four switches were sent from the page's first read, which undid a colleague's pause.
+  it('keeps a pause someone else made while this page was open', async () => {
+    await show({})
+    state.apiFetch.mockResolvedValue(read({ switches: { project: { ...OFF, llm: true }, platform: OFF } }))
+    await pauseAllNow()
+    const [path, init] = state.apiFetchMutate.mock.calls[0]!
+    expect(path).toContain('/switches')
+    expect(JSON.parse(init.body)).toMatchObject({ dispatch: true, fix: true, merge: true, llm: true })
+  })
+
+  it('changes nothing when what is paused now cannot be read', async () => {
+    await show({})
+    state.apiFetch.mockResolvedValue({ ok: false, error: { message: 'no' } })
+    await pauseAllNow()
+    expect(state.apiFetchMutate).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('nothing was changed')
+  })
+
+  it('reads again when the person comes back to the page', async () => {
+    await show({})
+    state.apiFetch.mockResolvedValue(read({ switches: { project: { ...OFF, dispatch: true, fix: true, merge: true }, platform: OFF } }))
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    expect(line()).toContain('All fixes are paused')
+  })
+
+  it('says nothing when the switches could not be read', async () => {
+    await render({ stops: null, quiet: true, projectId: PID })
+    expect(q('fix-pause-line')).toBeNull()
+  })
+})

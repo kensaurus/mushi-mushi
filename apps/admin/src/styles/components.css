@@ -76,47 +76,406 @@
   background: transparent;
 }
 
+/* The menu's ground (ADR 0168): one pine column in both themes. Everything drawn on it reads the same tokens as the
+   rest of the console, so `on-pine` gives those tokens their value there. It goes on the parts that stand on the
+   pine, never round a list that opens out of it: the app list and the account menu are the page's white. */
+.on-pine {
+  --color-fg: var(--color-on-pine);
+  --color-fg-secondary: var(--color-on-pine-soft);
+  --color-fg-muted: var(--color-on-pine-soft);
+  --color-fg-faint: var(--color-on-pine-soft);
+  --color-surface-root: var(--color-pine);
+  --color-surface-raised: var(--color-pine);
+  --color-surface-overlay: var(--color-pine-raised);
+  --color-surface-hover: var(--color-pine-raised);
+  --color-edge: var(--color-pine-rule);
+  --color-edge-subtle: var(--color-pine-rule);
+  --color-rule: var(--color-pine-rule);
+  --color-rule-subtle: var(--color-pine-rule);
+  --color-brand: var(--color-on-pine);
+  --color-brand-fg: var(--color-pine);
+  --color-brand-mark: var(--color-on-pine);
+  --color-danger: var(--color-on-pine-danger);
+  --color-danger-fg: var(--color-pine-here-fg);
+  --color-danger-muted: var(--color-pine-raised);
+  --color-danger-foreground: var(--color-on-pine-danger);
+  --color-warn: var(--color-on-pine-warn);
+  --color-warn-fill: var(--color-on-pine-warn);
+  --color-warn-fill-fg: var(--color-pine-here-fg);
+  --color-warn-foreground: var(--color-on-pine-warn);
+  --color-nav-hover-bg: var(--color-pine-raised);
+  --color-nav-active-bg: var(--color-pine-here);
+  --color-nav-active-border: var(--color-pine-here);
+  --color-nav-section-label: var(--color-on-pine-soft);
+  color: var(--color-fg);
+}
+/* Operator reads as the other places do. */
+.on-pine .nav-section {
+  padding-inline: 0.625rem;
+  font-size: var(--text-sm);
+  letter-spacing: 0;
+  text-transform: none;
+}
+/* The page you are on is cut out of the pine, in the colour of the page it opens. */
+.on-pine :is(.nav-link, .nav-rail-item)[aria-current='page'] {
+  --color-fg: var(--color-pine-here-fg);
+  --color-fg-secondary: var(--color-pine-here-fg);
+  --color-fg-muted: var(--color-pine-here-fg);
+  --color-brand: var(--color-pine-here-fg);
+  --color-danger: var(--color-pine-here-danger);
+  --color-danger-fg: var(--color-pine-here);
+}
+.on-pine .nav-link[aria-current='page']::before {
+  box-shadow: none;
+}
+/* Its focus ring stands on the pine, not on the cut-out: in the cut-out's dark ink nobody saw it. */
+.on-pine :is(.nav-link, .nav-rail-item)[aria-current='page']:focus-visible {
+  outline: 2px solid var(--color-on-pine);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+.on-pine .nav-link-icon {
+  opacity: 0.85;
+}
+
+/* The app over the menu. Unlayered: it is the header's chip (ui/chrome), and its utilities would win. */
+.menu-app {
+  display: flex;
+  width: 100%;
+  min-height: 2.75rem;
+  gap: 0.5rem;
+  border-radius: 0;
+  padding: 0 1rem;
+  background: var(--color-pine-raised);
+  font-size: var(--text-base);
+  font-weight: 600;
+  text-align: left;
+  color: var(--color-fg);
+}
+.menu-app:is(:hover, [aria-expanded='true']) {
+  background: var(--color-pine-rule);
+  color: var(--color-fg);
+}
+.menu-app > span:first-child {
+  max-width: none;
+  flex: 1;
+}
+.menu-app-rail {
+  padding: 0.375rem 0.25rem;
+  font-size: var(--text-2xs);
+}
+.menu-app-rail > span:first-child,
+.menu-app-rail > span:first-child > span {
+  flex-direction: column;
+  gap: 0.1875rem;
+  max-width: 100%;
+}
+
 @layer components {
-  /* The strip of steps (ADR 0166): Home, then five equal steps. The line starts where the steps do. */
-  .journey-strip {
-    --journey-home: 6rem;
-    grid-template-columns: var(--journey-home) repeat(5, minmax(0, 1fr));
+  /* The five steps hang on one line, from the first number to the last. */
+  .menu-step:has(+ .menu-step)::before {
+    content: '';
+    position: absolute;
+    top: 1rem;
+    bottom: -0.75rem;
+    left: 1.1875rem;
+    border-left: 2px solid var(--color-rule);
   }
-  .journey-line {
-    left: var(--journey-home);
-    width: calc(100% - var(--journey-home));
+  /* The names under a closed step: one line in a low window, two in a tall one. */
+  .menu-names {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    line-height: 1.35;
   }
-  @media (min-width: 80rem) {
-    .journey-strip {
-      --journey-home: 7.5rem;
+  .menu-names-two {
+    -webkit-line-clamp: 2;
+  }
+  @media (min-height: 52rem) {
+    .menu-names {
+      -webkit-line-clamp: 2;
     }
+  }
+  .menu-foot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+    border-top: 1px solid var(--color-pine-rule);
+    padding: 0.5rem 0.75rem;
   }
 }
 
-/* The strip's motion (nav/JourneyStrip.tsx), transform and opacity only. The line is drawn by a window that
-   slides in from the left while the line inside it stays where it is. Each number and picture comes as the
-   line reaches it. Point at a step and its picture makes one small move. */
-@keyframes journey-window {
-  from { transform: translateX(-100%); }
-}
-@keyframes journey-still {
-  from { transform: translateX(100%); }
-}
-@keyframes journey-mark {
-  from { opacity: 0; transform: scale(0.7); }
-}
-@media (prefers-reduced-motion: no-preference) {
-  [data-draw] .journey-line-window { animation: journey-window 900ms linear both; }
-  [data-draw] .journey-line-window > svg { animation: journey-still 900ms linear both; }
-  [data-draw] [data-way-mark] {
-    animation: journey-mark var(--duration-base) var(--ease-stamp) calc(var(--mark) * 180ms) both;
+/* ---------------------------------------------------------------------------
+   THE GROUND (ADR 0168) — the picture over Home, Fixes and All apps
+   One band: what to do now over the picture, the counts on the soil under it. components/ground draws it.
+--------------------------------------------------------------------------- */
+@layer components {
+  .ground {
+    --ground-side: 1.5rem;
+    position: relative;
+    flex-shrink: 0;
+    overflow: hidden;
+    background: var(--color-ground-sky);
+    color: var(--color-fg);
   }
-  [data-way-art] { transition: transform var(--duration-base) var(--ease-stamp); }
-  .group:is(:hover, :focus-visible) > [data-way-art='catch'] { transform: translateX(7px) rotate(8deg); }
-  .group:is(:hover, :focus-visible) > [data-way-art='fix'] { transform: scale(1.12); }
-  .group:is(:hover, :focus-visible) > [data-way-art='check'] { transform: rotate(-12deg); }
-  .group:is(:hover, :focus-visible) > [data-way-art='ship'] { transform: rotate(-9deg); transform-origin: 24% 90%; }
-  .group:is(:hover, :focus-visible) > [data-way-art='improve'] { transform: translate(4px, -4px); }
+  /* The words take the room they need; under them there is always the depth of the hole. */
+  .ground-view {
+    position: relative;
+    min-height: 15rem;
+    padding: 1.125rem var(--ground-side) 5.75rem;
+  }
+  .ground[data-ground='pane'] .ground-view {
+    min-height: 14rem;
+  }
+  .ground-land {
+    position: absolute;
+    inset: 0;
+    display: block;
+  }
+  .ground-say {
+    position: relative;
+    z-index: 2;
+    pointer-events: none;
+  }
+  .ground-words {
+    display: flex;
+    width: fit-content;
+    max-width: min(36rem, 100%);
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+    pointer-events: auto;
+  }
+  .ground-words-beside {
+    width: 100%;
+    max-width: none;
+    flex-flow: row wrap;
+    justify-content: space-between;
+    gap: 0.75rem 2rem;
+  }
+  .ground-words-beside > :first-child {
+    flex: 1 1 24rem;
+  }
+  .ground-title {
+    font-family: var(--font-ground);
+    font-size: 1.625rem;
+    font-weight: 700;
+    line-height: 1.16;
+    word-spacing: 0.06em;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+  .ground[data-ground='pane'] .ground-title {
+    font-size: 1.375rem;
+  }
+  .ground-kenji {
+    position: absolute;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .ground-numbers {
+    position: relative;
+    display: grid;
+    background: var(--color-ground-deep);
+    padding: 0.375rem var(--ground-side) 0.75rem;
+    color: var(--color-on-deep);
+  }
+  .ground-numbers > li {
+    padding-right: 1rem;
+  }
+  /* Each number stands under its place on the ground (lib/groundShape HOME_PLACES). */
+  .ground-numbers-home {
+    grid-template-columns: 35fr 29fr 19fr 17fr;
+  }
+  .ground-count {
+    display: inline-block;
+    font-size: 1.0625rem;
+    font-weight: 650;
+    line-height: 1.5rem;
+    color: var(--color-on-deep);
+    text-underline-offset: 3px;
+  }
+  /* A number that opens its list says so before the pointer is on it. */
+  .ground-count-link {
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+    text-decoration-thickness: 1px;
+  }
+  .ground-count-link:hover {
+    text-decoration-color: currentColor;
+  }
+  .ground-under {
+    font-size: var(--text-sm);
+    line-height: 1.375rem;
+    color: var(--color-on-deep-soft);
+  }
+  .ground :is(.ground-numbers, .ground-way) a:focus-visible {
+    outline: 2px solid var(--color-on-deep);
+    outline-offset: 2px;
+  }
+  /* Titles of the sections under the picture share its lettering. */
+  .on-ground :is(h2, h3).panel-title,
+  .on-ground .layout-section > div:first-child :is(h2, h3) {
+    font-family: var(--font-ground);
+    font-size: 1.0625rem;
+    font-weight: 700;
+    word-spacing: 0.05em;
+  }
+  /* The five steps of one bug, each under its place. */
+  .ground-way {
+    position: relative;
+    height: 5.375rem;
+    background: var(--color-ground-deep);
+    color: var(--color-on-deep);
+  }
+  .ground-way li {
+    position: absolute;
+    top: 0.375rem;
+    white-space: nowrap;
+  }
+  .ground-step {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.5rem;
+  }
+  .ground-way li[data-current] .ground-step {
+    font-weight: 750;
+    text-decoration: underline 3px;
+    text-underline-offset: 5px;
+  }
+  .ground-way li[data-current] .ground-under {
+    margin-top: 0.25rem;
+    color: var(--color-on-deep);
+  }
+  .ground-way li[data-ahead] .ground-step {
+    font-weight: 400;
+    color: var(--color-on-deep-soft);
+  }
+  /* A button on the picture has its own ground, so it reads over sky and hills. */
+  .ground-words :is(button, a)[data-button-strength='second'] {
+    background: var(--color-surface-raised);
+  }
+  .ground-sign {
+    position: absolute;
+    z-index: 1;
+    display: block;
+    border-bottom: 0;
+    padding-bottom: 1.125rem;
+    pointer-events: none;
+  }
+  .ground-sign::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: calc(50% - 1px);
+    width: 2px;
+    height: 1.125rem;
+    background: var(--color-ground-ink);
+  }
+  .ground-numbers-apps .ground-count {
+    font-size: var(--text-base);
+    white-space: nowrap;
+  }
+  .ground-numbers-apps > li {
+    padding-right: 0.5rem;
+  }
+  .ground-notes {
+    background: var(--color-ground-deep);
+    padding: 0 var(--ground-side) 0.5rem;
+    font-size: var(--text-xs);
+    color: var(--color-on-deep-soft);
+  }
+  /* Under the picture: the work, and beside it the quiet column about the app, to the window's edge. */
+  .ground-columns {
+    display: grid;
+    gap: var(--page-gap, 1rem);
+  }
+  .ground-aside {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--page-gap, 1rem);
+  }
+  @media (min-width: 1280px) {
+    .ground-columns {
+      flex: 1;
+      grid-template-columns: minmax(0, 1fr) clamp(20rem, 26%, 27rem);
+      gap: 1.5rem;
+      margin-top: calc(var(--page-gap, 1rem) * -1);
+      margin-right: -1.5rem;
+    }
+    .ground-columns > :first-child {
+      padding-top: 1rem;
+    }
+    .ground-aside {
+      background: var(--color-ground-sage);
+      padding: 1rem 1.5rem 2rem 1.25rem;
+    }
+    [data-page-surface='panels'] .ground-aside .layout-section:not(.layout-section *) {
+      border-top: 1px solid var(--color-ground-sage-rule);
+    }
+    [data-page-surface='panels'] .ground-aside > .layout-section:first-child {
+      border-top: 0;
+      padding-top: 0;
+    }
+  }
+  @media (max-width: 1023.98px) {
+    .ground-numbers-home {
+      grid-template-columns: 1fr 1fr;
+      row-gap: 0.375rem;
+    }
+  }
+  @media (max-width: 639.98px), (max-height: 480px) and (max-width: 1023.98px) {
+    .ground {
+      --ground-side: 1rem;
+    }
+    .ground-view,
+    .ground[data-ground='pane'] .ground-view {
+      min-height: 0;
+      padding-block: 0.75rem 5.5rem;
+    }
+    .ground-title {
+      font-size: 1.375rem;
+    }
+    /* No button under the words: room for the flags and trees, so none stands behind a word. */
+    .ground-view:not(:has(.ground-say a, .ground-say button)) {
+      padding-bottom: 8.25rem;
+    }
+    /* The signs stand higher than a hole's edge. */
+    .ground.ground-apps .ground-view {
+      padding-bottom: 8.75rem;
+    }
+  }
+
+  /* The one entrance (docs/MOTION.md): the hills rise, bugs walk in, flags and trees stand up. Once per page and tab. */
+  .ground[data-entering] .ground-hill {
+    animation: ground-rise 620ms var(--ease-stamp) backwards;
+  }
+  .ground[data-entering] .ground-bug {
+    animation: ground-walk 760ms ease-out backwards;
+    animation-delay: calc(140ms + min(var(--i, 0), 24) * 26ms);
+  }
+  .ground[data-entering] .ground-up {
+    transform-origin: 0 0;
+    animation: ground-stand 380ms var(--ease-stamp) backwards;
+    animation-delay: calc(420ms + min(var(--i, 0), 24) * 28ms);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ground[data-entering] :is(.ground-hill, .ground-bug, .ground-up) {
+      animation: none;
+    }
+  }
+}
+@keyframes ground-rise {
+  from { transform: translateY(2.5rem); }
+}
+@keyframes ground-walk {
+  from { opacity: 0; transform: translateX(-90px) rotate(-6deg); }
+  75% { opacity: 1; transform: translateX(-12px) rotate(4deg); }
+}
+@keyframes ground-stand {
+  from { transform: scaleY(0); }
 }
 
 /* ---------------------------------------------------------------------------

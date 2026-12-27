@@ -21,7 +21,6 @@ import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PortfolioCard, PortfolioResponse } from '../lib/portfolioTypes'
 import type { PortfolioPage as PortfolioPageType } from './PortfolioPage'
-import { PageNoteFrame } from '../lib/pageNotes'
 
 const NOW = Date.now()
 const hoursAgo = (h: number) => new Date(NOW - h * 3600_000).toISOString()
@@ -156,9 +155,9 @@ function LocationProbe() {
   return createElement('output', { 'data-testid': 'location' }, `${location.pathname}${location.search}`)
 }
 
-async function render(entry = '/portfolio', underKenji = false) {
+async function render(entry = '/portfolio') {
   await act(async () => {
-    root.render(createElement(MemoryRouter, { initialEntries: [entry] }, createElement(PageNoteFrame, { value: underKenji }, createElement(PortfolioPage)), createElement(LocationProbe)))
+    root.render(createElement(MemoryRouter, { initialEntries: [entry] }, createElement(PortfolioPage), createElement(LocationProbe)))
   })
 }
 
@@ -192,20 +191,19 @@ describe('Apps Refresh', () => {
 
 const text = (sel: string) => container.querySelector(sel)?.textContent ?? ''
 
-describe('Kenji says the worst app (ADR 0167)', () => {
-  const strengths = () => [...container.querySelectorAll('[data-testid^="worst-app-"] a')].map((b) => b.getAttribute('data-button-strength'))
-
-  it('the list under him says its order, and holds no filled button', async () => {
-    await render('/portfolio', true)
-    expect(text('[data-testid="worst-apps"]')).toContain('Worst first')
-    expect(text('[data-testid="worst-apps"]')).not.toContain('apps need you')
-    expect(strengths()).not.toContain('main')
+describe('the worst app stands on the ground (ADR 0168)', () => {
+  it('is said with the page\'s one filled button, which names what it opens; the list has the next ones', async () => {
+    await render('/portfolio')
+    expect(text('[data-testid="apps-say"] h2')).toBe('Start with glot.it: 4 code checks failed today.')
+    expect([...container.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent)).toEqual(['See what failed'])
+    expect(container.querySelector('[data-testid="worst-app-glot"]')).toBeNull()
+    expect(text('[data-testid="worst-apps"]')).toContain('Then these')
   })
 
-  it('without him the list counts, and its first button is filled', async () => {
+  it('names no app while the first read is under way or failed', async () => {
+    state.data = null
     await render('/portfolio')
-    expect(text('[data-testid="worst-apps"]')).toContain('apps need you')
-    expect(strengths().filter((s) => s === 'main')).toHaveLength(1)
+    expect(container.querySelector('[data-testid="apps-say"] a')).toBeNull()
   })
 })
 
@@ -244,20 +242,15 @@ describe('Apps signals', () => {
     expect(container.querySelector('[data-testid="heat-row-glot"] [data-col="release"]')!.textContent).toBe('3d')
   })
 
-  it('leads with the worst three, one line and one way in each, and fills only the first button', async () => {
+  it('lists the next worst apps, one line and one way in each', async () => {
     await render()
     const rows = [...container.querySelectorAll<HTMLElement>('[data-testid^="worst-app-"]')]
-    expect(rows.map((c) => c.getAttribute('data-testid'))).toEqual(['worst-app-glot', 'worst-app-yen', 'worst-app-twm'])
-    expect(container.querySelector('[data-testid="worst-apps"] h2')!.textContent).toBe('4 of 4 apps need you')
+    expect(rows.map((c) => c.getAttribute('data-testid'))).toEqual(['worst-app-yen', 'worst-app-twm', 'worst-app-calm'])
     // The top problem with its number, then the rest.
-    expect(rows[0]!.getAttribute('data-severity')).toBe('critical')
-    expect(rows[0]!.querySelector('p')!.textContent).toBe('4 CI jobs failed today · 3 open bugs')
-    expect(rows[1]!.querySelector('p')!.textContent).toContain('12 open bugs · 2 serious risks')
-    expect(rows[0]!.querySelector('a')!.textContent).toBe('Fix glot.it')
-    const open = rows[1]!.querySelector('a')!
+    expect(rows[0]!.querySelector('p')!.textContent).toContain('12 open bugs · 2 serious risks')
+    const open = rows[0]!.querySelector('a')!
     expect(open.textContent).toBe('Open bugs')
     expect(open.getAttribute('href')).toMatch(/^\/reports\?.*project=yen/)
-    expect([...container.querySelectorAll('a.bg-brand, button.bg-brand')].map((b) => b.textContent)).toEqual(['Fix glot.it'])
     // No number tiles above the grid that repeat it.
     expect(container.querySelector('[data-testid="page-status"]')).toBeNull()
   })
@@ -266,7 +259,9 @@ describe('Apps signals', () => {
     state.data = portfolio([card({ projectId: 'ok', name: 'ok-app', worst: 'ok' })])
     await render()
     expect(container.querySelector('[data-testid^="worst-app-"]')).toBeNull()
-    expect(text('[data-testid="worst-apps-clear"]')).toBe('ok-app is clear.')
+    expect(text('[data-testid="apps-say"] h2')).toBe('ok-app is clear.')
+    // Said once.
+    expect(container.textContent!.split('ok-app is clear.')).toHaveLength(2)
   })
 
   it('lights an app across its line, the grid row and its card', async () => {
@@ -286,9 +281,9 @@ describe('Apps signals', () => {
     expect(container.querySelector('[data-testid="portfolio-signal-grid"]')).toBeNull()
     expect(container.querySelector('[data-testid="portfolio-card-glot"]')).not.toBeNull()
     expect(localStorage.getItem('mushi:portfolio:view')).toBe('cards')
-    const alert = container.querySelector('[data-testid="worst-app-glot"]') as HTMLElement
+    const alert = container.querySelector('[data-testid="worst-app-yen"]') as HTMLElement
     act(() => alert.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })))
-    expect(container.querySelector('[data-testid="portfolio-card-glot"]')!.getAttribute('data-hl')).toBe('on')
+    expect(container.querySelector('[data-testid="portfolio-card-yen"]')!.getAttribute('data-hl')).toBe('on')
 
     act(() => root.unmount())
     root = createRoot(container)
@@ -368,8 +363,8 @@ describe('Apps tabs', () => {
     expect(container.querySelector('[data-testid="portfolio-signal-grid"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="mock-MonetizationCard"]')).toBeNull()
     expect(tabLink('Each app').getAttribute('aria-selected')).toBe('true')
-    // The worst apps lead the Each app tab.
-    expect(container.querySelector('[data-testid="portfolio-tab-apps"] [data-testid="worst-app-glot"]')).not.toBeNull()
+    // The next worst apps lead the Each app tab; the worst one is on the ground over it.
+    expect(container.querySelector('[data-testid="portfolio-tab-apps"] [data-testid="worst-app-yen"]')).not.toBeNull()
   })
 
   it('?tab=payments shows only Payments, and every tab keeps the other params', async () => {

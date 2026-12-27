@@ -114,19 +114,19 @@ export const FACTS: Readonly<Record<FactId, FactDef>> = {
   },
   'held.shipped_past_hold_30d': {
     id: 'held.shipped_past_hold_30d',
-    name: 'Held fixes shipped past a hold',
+    name: 'Held fixes that went live',
     scope: 'Fixes the AI review held that shipped inside a batch in the last 30 days, and older ones nobody read.',
-    words: (v) => `${v.value} held ${v.value === 1 ? 'fix' : 'fixes'} shipped past a hold`,
+    words: (v) => `${v.value} held ${v.value === 1 ? 'fix' : 'fixes'} went live`,
   },
   'held.not_read_since_ship_30d': {
     id: 'held.not_read_since_ship_30d',
     name: 'Held fixes not read since shipping',
-    scope: 'Of the held fixes shipped past a hold, however long ago, the ones no person has read since they shipped.',
+    scope: 'Of the held fixes that went live, however long ago, the ones no person has read since they shipped.',
     words: (v) => `${v.value} not read since shipping`,
   },
   'held.shipped_unsigned_30d': {
     id: 'held.shipped_unsigned_30d',
-    name: 'Shipped past a hold, unsigned (held only)',
+    name: 'Went live without an OK, unsigned (held only)',
     scope: "Held fixes that shipped with no person's decision before they shipped, out of every fix shipped in the window.",
     // "61 held, out of 75 fixes shipped": the total names its own scope (every fix), so it never reads
     // as 75 held fixes beside Sign-offs' 61.

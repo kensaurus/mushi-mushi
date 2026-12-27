@@ -106,19 +106,3 @@ export function wayGapPath(box: WayBox): string {
 export function wayPoint(box: WayBox, step: WayStep): { x: number; y: number } {
   return { x: r(xOf(box, step)), y: r(yOf(box, step)) }
 }
-
-/** The way's floor and its climb, as shares of the width: where a picture of many bugs has its places. */
-export const WAY_FLOOR = { from: WAY_AT.received.x, to: CLIMB.from }
-export const WAY_CLIMB = CLIMB
-
-/** The y of the way at a share of its width, from its floor on. */
-export function wayYAt(box: WayBox, x: number): number {
-  const up = Math.min(1, Math.max(0, (x - CLIMB.from) / (CLIMB.to - CLIMB.from)))
-  return r(box.floor - up * (box.floor - box.top))
-}
-
-/** It fell again: from Live straight down to the floor, and no further. */
-export function wayFallPath(box: WayBox): string {
-  const x = xOf(box, 'live')
-  return smooth([[x, box.top], [x + fallWidth(box), box.floor], [x + fallWidth(box) + box.round * 2, box.floor]], box.round)
-}

@@ -40,6 +40,10 @@ export const appChromeMainClass = 'relative z-0 isolate'
 export const headerDropdownPanelClass =
   'absolute right-0 top-full z-50 mt-1 overflow-hidden rounded-md border border-edge-subtle bg-surface-raised shadow-raised'
 
+/** The app list under the menu's app button: it opens to the right, over the page. */
+export const menuDropdownPanelClass =
+  'absolute left-2 top-full z-50 mt-1 overflow-hidden rounded-md border border-edge-subtle bg-surface-raised text-fg shadow-raised'
+
 /** The same lists on a phone: across the whole width, under the header line, as tall as the screen allows. */
 export const phonePanelClass = 'absolute inset-x-0 top-full z-50 border-b border-edge bg-surface-raised shadow-raised max-h-[calc(100dvh-3.5rem-var(--safe-top)-var(--safe-bottom))] overflow-y-auto'
 

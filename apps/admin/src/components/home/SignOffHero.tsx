@@ -53,14 +53,14 @@ export function SignOffHero({ state, projectId }: { state: SignOffCountsState; p
       ) : null}
       {counts.unreviewed > 0 ? (
         <StackedShareBar
-          ariaLabel="Fixes shipped past a hold that nobody read"
+          ariaLabel="Fixes that went live without an OK and nobody read"
           segments={[
             { key: 'lead', label: 'read first', value: lead, barClass: 'bg-part-amber-1', textClass: 'text-part-amber-1', glyph: '◆' },
             { key: 'later', label: 'can wait', value: later, barClass: 'bg-part-amber-2', textClass: 'text-part-amber-2', glyph: '●' },
           ]}
         />
       ) : (
-        <p className="text-sm text-fg-secondary">Nothing shipped past a hold waits for you.</p>
+        <p className="text-sm text-fg-secondary">No fix that went live without an OK waits for you.</p>
       )}
     </KpiTile>
   )

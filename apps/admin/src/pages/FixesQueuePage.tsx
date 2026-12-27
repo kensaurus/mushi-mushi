@@ -31,7 +31,8 @@ import { PANE_FROM_REM, PANE_PAD, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { usePageData } from '../lib/usePageData'
 import { useRealtimeReload } from '../lib/realtime'
 import { usePublishPageContext } from '../lib/pageContext'
-import { useKenjiSpeaks } from '../lib/pageNotes'
+import { usePagePurpose } from '../lib/pageNotes'
+import { QueueGround } from '../components/ground/FixGround'
 import { queueLead } from '../lib/queueLead'
 import { usePaneList, withParam } from '../lib/usePaneList'
 import { useWideBody } from '../lib/useWideBody'
@@ -99,16 +100,15 @@ function OneAppQueue() {
   if (data && firstNeedsYou?.projectId !== projectId) setFirstNeedsYou({ projectId, n: data.counts.needs_you })
   const [doneOpen, setDoneOpen] = useState(false)
   const needsYouSince = sinceOpenedLine(firstNeedsYou?.projectId === projectId ? firstNeedsYou.n : null, data?.counts.needs_you ?? null)
-  // Kenji says the first bug that waits, with its button (ADR 0167); the bug's own pane then has no second one.
-  // Not from a kept answer: after a failed read, or while another app's queue is still on its way, he says nothing.
+  // Where the list has the page to itself, the picture over it says the first bug that waits, with its button
+  // (ADR 0168). Not from a kept answer: after a failed read, or while another app's queue is still on its way, it
+  // says only what the page is for.
   const lead = data && !error && (!data.projectId || data.projectId === projectId) ? queueLead(data, (r) => reportDetailPath(r.report_id, projectId, { from: 'fixes' })) : null
-  const kenjiSpeaks = useKenjiSpeaks() && lead !== null
-  const leadBug = kenjiSpeaks && lead?.action ? (data?.needs_you[0]?.report_id ?? null) : null
+  const purpose = usePagePurpose() ?? 'Every repair in one list: waiting for you, being written, done.'
   usePublishPageContext({
     route: '/fixes',
     title: projectName ? `Fixes · ${projectName}` : 'Fixes',
     summary: headline ?? 'Loading fixes…',
-    lead,
     questions: ['Which fix should I review first?', 'Why did the last fix fail?'],
   })
 
@@ -118,6 +118,7 @@ function OneAppQueue() {
   const wide = phone ? false : roomForTwo
   const [params, setParams] = useSearchParams()
   const picked = params.get('bug')
+  const buttonAbove = wide === false && Boolean(lead?.action)
   const supervisionShown = params.get('show') === 'supervision'
   const rowsOf = (id: SectionId) => (data ? queueRowsShown(id, data[id], doneOpen || (id === 'done' && data.done.some((r) => r.report_id === picked))) : [])
   const drawn = SECTIONS.flatMap((s) => rowsOf(s.id))
@@ -145,7 +146,8 @@ function OneAppQueue() {
 
   const unread = data?.supervision ? shippedBeforeRead(data.supervision) : null
 
-  const notices = (
+  /** `quiet`: also say that nothing is paused, with the way to pause. An app without fixes has nothing to pause. */
+  const notices = (quiet: boolean) => (
     <>
       <ReadOnlyLine />
       {inHand.missing && picked ? (
@@ -155,10 +157,13 @@ function OneAppQueue() {
         </p>
       ) : null}
       <FixStopsAndon
+        // What was read about one app is never said about another.
+        key={projectId}
         stops={(data as { stops?: OpenStopGroup[] | null } | null | undefined)?.stops}
         held={(data as { held?: HeldGroup[] | null } | null | undefined)?.held}
         projectId={projectId}
         onChanged={reload}
+        quiet={quiet}
       />
       {/* One cause said once (ADR 0131 N3/N4): a repo check that refuses every fix push. */}
       <RepoCheckBlockNote groups={repoCheckGroups(data?.needs_you ?? [])} bugPath={(id) => reportDetailPath(id, projectId)} />
@@ -167,8 +172,9 @@ function OneAppQueue() {
 
   const list = data ? (
     <>
-      {/* What the page has to say before the list: nothing, most days. */}
-      <div className="layout-nested flex flex-col gap-3 px-4 py-3 empty:hidden">{notices}</div>
+      {wide === false ? <QueueGround row={data.needs_you[0] ?? data.working[0] ?? null} lead={lead} reading={false} purpose={purpose} /> : null}
+      {/* What the page has to say before the list. */}
+      <div className="layout-nested flex flex-col gap-3 px-4 py-3 empty:hidden">{notices(true)}</div>
       {/* The section headings carry the same counts; the sentence is for screen readers (ADR 0081). */}
       <p className="sr-only" data-testid="fixes-queue-headline">{headline}</p>
       {SECTIONS.map((s) => {
@@ -193,7 +199,7 @@ function OneAppQueue() {
             {/* What "done" counts, read to screen readers; on screen it is the (i) beside the heading (owner, 2026-12-15). */}
             {s.id === 'done' && <p className="sr-only" data-testid="fixes-queue-done-scope">{MUSHI_FIX_SCOPE}</p>}
             {count === 0 ? (
-              <div className="layout-nested px-4 py-3"><EmptySectionMessage text={kenjiSpeaks ? 'No bug waits here.' : (s.empty ?? '')} /></div>
+              <div className="layout-nested px-4 py-3"><EmptySectionMessage text={wide === false && lead ? 'No bug waits here.' : (s.empty ?? '')} /></div>
             ) : wide ? (
               <ul aria-label={s.title}>
                 {rows.map((row) => (
@@ -229,7 +235,7 @@ function OneAppQueue() {
               <div className="border-b border-rule-subtle px-4">
                 <ListRows aria-label={s.title}>
                   {rows.map((row, i) => (
-                    <QueueRow key={row.report_id} row={row} projectId={projectId} onChanged={reload} primary={s.id === 'needs_you' && i === 0 && !leadBug} defaultOpen={row.report_id === picked} />
+                    <QueueRow key={row.report_id} row={row} projectId={projectId} onChanged={reload} primary={s.id === 'needs_you' && i === 0 && !buttonAbove} defaultOpen={row.report_id === picked} />
                   ))}
                 </ListRows>
               </div>
@@ -285,7 +291,7 @@ function OneAppQueue() {
             <PageLoadError error={error} resource="the fixes" onRetry={reload} />
           ) : none ? (
             <div className="flex flex-col gap-3">
-              {notices}
+              {notices(false)}
               {appPresence(setup) === 'none' ? (
                 // No app yet: the setup step leads, not "open a bug" (Screens 2026-12-10, review r4).
                 <NoAppState purpose="get fixes for its bugs" />
@@ -305,12 +311,12 @@ function OneAppQueue() {
         listRef={inHand.listRef}
         list={list}
         listTestId="fixes-queue-list"
-        foot={<PaneFoot title="Supervision" words={unread ? `${factWords('fixes.shipped_before_read_30d', unread)} shipped before anyone read the diff` : 'Not checked yet'} shown={supervisionShown} onShow={showSupervision} data-testid="fixes-supervision-line" />}
+        foot={<PaneFoot title="Supervision" words={unread ? `${factWords('fixes.shipped_before_read_30d', unread)} went live before anyone read the change` : 'Not checked yet'} shown={supervisionShown} onShow={showSupervision} data-testid="fixes-supervision-line" />}
         label={supervisionShown ? 'Fixes: supervision' : 'The selected fix'}
         itemId={supervisionShown ? 'supervision' : inHand.rowId}
         paneTestId="fixes-side-pane"
         pane={supervisionShown || !inHand.row ? supervision : (
-          <FixPane row={inHand.row} bugPath={reportDetailPath(inHand.row.report_id, projectId, { from: 'fixes' })} projectId={projectId} gone={inHand.gone} buttonAbove={!leadBug ? null : leadBug === inHand.row.report_id ? 'this' : 'other'} onChanged={() => { inHand.settled(handId); reload() }} />
+          <FixPane row={inHand.row} bugPath={reportDetailPath(inHand.row.report_id, projectId, { from: 'fixes' })} projectId={projectId} gone={inHand.gone} onChanged={() => { inHand.settled(handId); reload() }} />
         )}
       />
     </div>

@@ -13,13 +13,12 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ ctx: null as { route: string; summary?: string; about?: string; lead?: PageLead | null } | null, empty: false }))
+const state = vi.hoisted(() => ({ ctx: null as { route: string; summary?: string; about?: string } | null, empty: false }))
 vi.mock('../../lib/pageContext', async (importOriginal) => ({ ...(await importOriginal<object>()), usePageContext: () => state.ctx }))
 vi.mock('../../lib/pageHelpContext', async (importOriginal) => ({ ...(await importOriginal<object>()), usePageIsEmpty: () => state.empty }))
 
 import { NAV_REGISTRY, navParentOf } from '../../lib/navRegistry'
-import type { PageLead } from '../../lib/pageContext'
-import { PageNoteFrame, resetPageNotes, speaksFirst, useKenjiSpeaks } from '../../lib/pageNotes'
+import { hasGround, resetPageNotes } from '../../lib/pageNotes'
 import { PageNote, PageNoteBack, SAYS_NOW, stateLine } from './PageNote'
 
 let root: Root
@@ -48,7 +47,7 @@ const back = () => container.querySelector<HTMLButtonElement>('[data-testid="pag
 
 describe('PageNote', () => {
   it('says what the page is and when to come, for every page of the five steps', () => {
-    for (const e of NAV_REGISTRY.filter((x) => x.when && !x.superAdmin && x.inSidebar !== false)) {
+    for (const e of NAV_REGISTRY.filter((x) => x.when && !x.superAdmin && x.inSidebar !== false && !hasGround(x.path.split('?')[0]!, x.path.split('?')[1] ?? ''))) {
       at(e.path)
       expect(note()?.textContent, e.path).toContain(e.paletteDescription)
       expect(note()?.textContent, e.path).toContain('Come here when:')
@@ -127,59 +126,17 @@ describe('PageNote', () => {
     act(() => back()!.click())
     expect(note()).not.toBeNull()
     expect(back()).toBeNull()
-    at('/fixes')
+    at('/signals')
     expect(note()).not.toBeNull()
   })
 
-  describe('speaks first (ADR 0167)', () => {
-    const lead: PageLead = { headline: 'One bug waits for your decision.', facts: '3 fixes shipped.', action: { label: 'Read the evidence', to: '/reports/r1', projectId: 'p1' } }
-    const said = () => container.querySelector('[data-testid="page-note-lead"]')
-
-    it('says what to do once, large, with the facts, what the page is for and its one filled button', () => {
-      state.ctx = { route: '/fixes', summary: '1 bug needs you.', lead }
-      at('/fixes')
-      expect(said()!.querySelector('h2')!.textContent).toBe('One bug waits for your decision.')
-      expect(said()!.textContent).toContain('3 fixes shipped.')
-      expect(said()!.textContent).toContain('Fixes: every repair in one list')
-      expect(note()!.textContent).not.toContain('Right now:')
-      const button = said()!.querySelector('a')!
-      expect([button.textContent, button.getAttribute('href'), button.dataset.buttonStrength]).toEqual(['Read the evidence', '/reports/r1', 'main'])
-    })
-
-    it('has no button when there is nothing to do', () => {
-      state.ctx = { route: '/fixes', lead: { headline: 'Nothing needs you right now.' } }
-      at('/fixes')
-      expect(said()!.querySelector('a')).toBeNull()
-    })
-
-    it('only says what the page is for while it is read, when it failed, and with another page\'s words', () => {
-      for (const ctx of [null, { route: '/fixes', lead: null }, { route: '/dashboard', lead }]) {
-        state.ctx = ctx
-        at('/fixes')
-        expect(said()).toBeNull()
-        expect(note()!.textContent).toContain('Come here when:')
-      }
-    })
-
-    it('is for the first view of three pages', () => {
-      expect([['/dashboard', ''], ['/fixes', ''], ['/fixes', '?view=queue&bug=1'], ['/portfolio', '?tab=apps']].map(([p, s]) => speaksFirst(p!, s!))).toEqual([true, true, true, true])
-      expect([['/fixes', '?view=timeline'], ['/portfolio', '?view=apps'], ['/portfolio', '?tab=spend'], ['/reports', ''], ['/fixes/1', '']].map(([p, s]) => speaksFirst(p!, s!))).toEqual([false, false, false, false, false])
-      state.ctx = { route: '/reports', lead }
-      at('/reports')
-      expect(said()).toBeNull()
-    })
-
-    it('a page hands him its first task only where he stands: in the frame, and not put away', () => {
-      let speaks: boolean | null = null
-      const Page = () => { speaks = useKenjiSpeaks(); return null }
-      const draw = (framed: boolean) => act(() => root.render(<MemoryRouter initialEntries={['/fixes']}><PageNoteFrame value={framed}><PageNote /><Page /></PageNoteFrame></MemoryRouter>))
-      draw(false)
-      expect(speaks).toBe(false)
-      draw(true)
-      expect(speaks).toBe(true)
-      act(() => ([...note()!.querySelectorAll('button')].find((b) => b.textContent === 'Hide') as HTMLButtonElement).click())
-      expect(speaks).toBe(false)
-    })
+  it('leaves the three pages that begin with the ground alone (ADR 0168), and only their first view', () => {
+    for (const p of ['/dashboard', '/fixes', '/fixes?view=queue&bug=1', '/portfolio?tab=apps']) {
+      at(p)
+      expect(note(), p).toBeNull()
+      expect(back(), p).toBeNull()
+    }
+    expect([['/fixes', '?view=timeline'], ['/portfolio', '?tab=spend'], ['/reports', ''], ['/fixes/1', '']].map(([p, q]) => hasGround(p!, q!))).toEqual([false, false, false, false])
   })
 
   it('comes without the figure on an empty page, where he already stands', () => {

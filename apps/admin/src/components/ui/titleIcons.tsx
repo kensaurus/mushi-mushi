@@ -128,7 +128,7 @@ const PANELS: Record<string, Icon> = {
   'runner map (advanced)': IconNetwork, 'speed it up': IconBolt, 'slow jobs': IconClock, 'cost and speed': IconCost, 'where ci runs': IconCloud,
   // Ops and all apps
   'needs a look': IconAlertTriangle, today: IconClock, 'is every app reporting?': IconHealth, feed: IconAudit,
-  'incoming reports and deploys': IconInbox, 'merge batches, last 7 days': IconGit, 'on the way to a release': IconReleases,
+  'incoming reports and deploys': IconInbox, 'merge batches, last 7 days': IconGit, 'on the way to a release': IconReleases, 'on the way to your users': IconReleases,
   "what's stuck": IconAlertTriangle, 'set up a worker': IconServer, workers: IconServer, 'flow map': IconNetwork, 'oversized files': IconGauge, 'token files': IconSliders,
   // The bug page and voice
   'recommended skills': IconSkills, environment: IconGlobe, 'device & build': IconMobile, evidence: IconShieldCheck,

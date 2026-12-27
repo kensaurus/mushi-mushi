@@ -49,7 +49,7 @@ import { ProjectFavicon } from './ProjectFavicon'
 import { faviconSourceFromProject, summarizeProjectHeartbeat } from '../lib/resolveProjectDomain'
 import { useProjectSnapshots } from '../lib/useProjectSnapshots'
 import { usePhone } from '../lib/phone'
-import { headerDropdownPanelClass, phonePanelClass } from '../lib/appChrome'
+import { headerDropdownPanelClass, menuDropdownPanelClass, phonePanelClass } from '../lib/appChrome'
 import { offerProjectCreate } from '../lib/orgPermissions'
 import { readRememberedProjectName } from '../lib/projectPresence'
 import type { OrganizationSummary } from './OrgSwitcher'
@@ -106,8 +106,18 @@ function AllAppsGlyph({ size }: { size: number }) {
   )
 }
 
-/** On a phone (PhoneBar): the app's picture alone, its list across the whole width, and the team's chip on top of it. */
-export function ProjectSwitcher({ pictureOnly = false, teamSlot }: { pictureOnly?: boolean; teamSlot?: (el: HTMLElement | null) => void } = {}) {
+interface ProjectSwitcherProps {
+  /** On a phone (PhoneBar): the app's picture alone, its list across the whole width. */
+  pictureOnly?: boolean
+  /** The team's chip, on top of the phone's list. */
+  teamSlot?: (el: HTMLElement | null) => void
+  /** Over the console's menu: the whole width of it, or in the icon rail the app's picture with its name under it. */
+  menu?: 'wide' | 'rail'
+}
+
+export function ProjectSwitcher({ pictureOnly = false, teamSlot, menu }: ProjectSwitcherProps = {}) {
+  const chipLook = menu ? `on-pine menu-app ${menu === 'rail' ? 'menu-app-rail' : ''}` : pictureOnly ? 'min-h-11 min-w-11 justify-center' : undefined
+  const pictureSize = pictureOnly || menu ? 24 : 14
   const setup = useSetupStatus()
   const snapshots = useProjectSnapshots()
   // Adding ?project= or ?apps= must keep a link's #section (lib/projectScope.ts).
@@ -421,6 +431,7 @@ export function ProjectSwitcher({ pictureOnly = false, teamSlot }: { pictureOnly
     if (setup.error && setup.retrying) {
       return (
         <HeaderContextChip
+          className={chipLook}
           label="Loading apps"
           trailing={<span className="text-fg-faint">Retrying…</span>}
           onClick={() => asUserRetry(setup.reload)}
@@ -431,6 +442,7 @@ export function ProjectSwitcher({ pictureOnly = false, teamSlot }: { pictureOnly
     if (setup.error) {
       return (
         <HeaderContextChip
+          className={chipLook}
           label="Apps unavailable"
           trailing={<span className="text-fg-faint">Retry</span>}
           onClick={() => asUserRetry(setup.reload)}
@@ -449,13 +461,14 @@ export function ProjectSwitcher({ pictureOnly = false, teamSlot }: { pictureOnly
       // off so the control is not skipped as unavailable.
       return (
         <HeaderContextChip
+          className={chipLook}
           data-testid="project-switcher-chip"
           aria-label={headerChipName(['All apps'], 'switch app')}
           title="All apps. The app list is still loading. Click to try again."
           onClick={() => asUserRetry(setup.reload)}
           label={
             <span className="inline-flex items-center gap-1.5 min-w-0">
-              <AllAppsGlyph size={14} />
+              <AllAppsGlyph size={pictureSize} />
               <span className="truncate">All apps</span>
             </span>
           }
@@ -470,6 +483,7 @@ export function ProjectSwitcher({ pictureOnly = false, teamSlot }: { pictureOnly
     if (pendingName) {
       return (
         <HeaderContextChip
+          className={chipLook}
           data-testid="project-switcher-chip"
           aria-label={headerChipName([pendingName], 'switch app')}
           title={
@@ -486,12 +500,12 @@ export function ProjectSwitcher({ pictureOnly = false, teamSlot }: { pictureOnly
         />
       )
     }
-    return <HeaderContextChipSkeleton label="Loading app" />
+    return <HeaderContextChipSkeleton label="Loading app" className={chipLook} />
   }
   if (setup.data.projects.length === 0) {
     return (
       // No app yet: the guided setup, as every "Add your first app" (lib/noAppCopy.ts, review r4).
-      <HeaderContextChipLink to={ADD_FIRST_APP_TO} title="No apps in this team yet">
+      <HeaderContextChipLink className={chipLook} to={ADD_FIRST_APP_TO} title="No apps in this team yet">
         <span className="truncate max-w-48">No apps yet</span>
         <span aria-hidden className="text-fg-faint">→</span>
       </HeaderContextChipLink>
@@ -579,7 +593,7 @@ export function ProjectSwitcher({ pictureOnly = false, teamSlot }: { pictureOnly
     : otherTeams
 
   return (
-    <div ref={containerRef} className={pictureOnly ? 'contents' : 'relative inline-flex min-w-0 max-w-full items-center gap-1'}>
+    <div ref={containerRef} className={pictureOnly ? 'contents' : menu ? 'relative shrink-0' : 'relative inline-flex min-w-0 max-w-full items-center gap-1'}>
       {created ? (
         <Modal open onClose={() => setCreated(null)} title="Your new app" size="lg">
           <ProjectCreatedSuccessPanel project={created} onDismiss={() => setCreated(null)} />
@@ -595,18 +609,18 @@ export function ProjectSwitcher({ pictureOnly = false, teamSlot }: { pictureOnly
         label={
           <span className="inline-flex items-center gap-1.5 min-w-0">
             {notListed ? null : showingAllApps ? (
-              <AllAppsGlyph size={pictureOnly ? 24 : 14} />
+              <AllAppsGlyph size={pictureSize} />
             ) : (
               <ProjectFavicon
                 {...faviconSourceFromProject(active, snapshot)}
-                size={pictureOnly ? 24 : 14}
+                size={pictureSize}
               />
             )}
             {pictureOnly && !notListed ? null : <span className="truncate">{chipName}</span>}
           </span>
         }
-        className={pictureOnly ? 'min-h-11 min-w-11 justify-center' : undefined}
-        trailing={pictureOnly ? null : (
+        className={chipLook}
+        trailing={pictureOnly || menu === 'rail' ? null : (
           <svg
             width="9"
             height="9"
@@ -630,7 +644,7 @@ export function ProjectSwitcher({ pictureOnly = false, teamSlot }: { pictureOnly
         // Manage apps and New app stay pinned at its foot.
         <div
           // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
-          className={pictureOnly ? phonePanelClass : `${headerDropdownPanelClass} w-80 max-w-[calc(100vw-2rem)] max-h-[min(36rem,calc(100dvh-5rem))] overflow-y-auto`}
+          className={pictureOnly ? phonePanelClass : `${menu ? menuDropdownPanelClass : headerDropdownPanelClass} w-80 max-w-[calc(100vw-2rem)] max-h-[min(36rem,calc(100dvh-5rem))] overflow-y-auto`}
           data-testid="project-switcher-panel"
         >
           {teamSlot ? <div ref={teamSlot} className="border-b border-edge-subtle p-1" /> : null}

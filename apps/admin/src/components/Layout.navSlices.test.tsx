@@ -19,7 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { navSlicesForPaths } from '../lib/navBadges'
 import { BUILDER_CORE_NAV_PATHS } from '../lib/navRegistry'
 
-/** What the strip and Settings show a badge for. */
+/** What the menu shows a number for. */
 const SLICES = ['dashboard', 'fixes', 'releases', 'settings']
 
 const state = vi.hoisted(() => ({

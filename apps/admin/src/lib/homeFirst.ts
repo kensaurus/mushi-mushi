@@ -1,9 +1,9 @@
 /**
  * FILE: apps/admin/src/lib/homeFirst.ts
- * PURPOSE: The one thing to do first on Home, decided in one place (ADR 0167). Kenji's note says it over the
- *          page and the list under it starts with the second one; with the note put away, or on a phone, the
- *          list says it itself. Order: the person's own gates (security first), then a root cause with a
- *          one-click fix, then the most costly thing that needs you.
+ * PURPOSE: The one thing to do first on Home, decided in one place (ADR 0167, 0168). The ground over the page
+ *          says it and the list under it starts with the second one. Order: the person's own gates (security
+ *          first), then a root cause with a one-click fix, then the most costly thing that needs you, and what
+ *          waits in another app last.
  */
 
 import type { PageLead } from './pageContext'
@@ -22,11 +22,19 @@ export interface HomeTasks {
   items: readonly NeedsYouItem[]
 }
 
+/**
+ * Rows on a phone about another app. REGRESSION (2026-12-27): "2 bugs need you in Shop" took the headline of an
+ * app with a critical bug of its own.
+ */
+const ELSEWHERE: ReadonlySet<string> = new Set(['gate_connections', 'gate_other_apps'])
+
 export function homeFirst({ gates, causes, items }: HomeTasks): HomeFirst | null {
-  if (gates[0]) return { from: 'gates', id: gates[0].id, item: gates[0] }
+  const own = gates.find((g) => !ELSEWHERE.has(g.id))
+  if (own) return { from: 'gates', id: own.id, item: own }
   const cause = causes[0]
   if (cause?.fix?.kind === 'one_click') return { from: 'fix_first', id: cause.key, cause, fix: cause.fix }
-  return items[0] ? { from: 'needs_you', id: items[0].id, item: items[0] } : null
+  if (items[0]) return { from: 'needs_you', id: items[0].id, item: items[0] }
+  return gates[0] ? { from: 'gates', id: gates[0].id, item: gates[0] } : null
 }
 
 /** What waits: the bugs no agent can start on, or the written fixes (server: ROOT_CAUSE_OF_GROUP). */
@@ -44,7 +52,7 @@ function othersLine(n: number): string | null {
 const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`)
 
 /**
- * The first task in Kenji's words. Null for a task that comes with its own steps: they need the list's room, so
+ * The first task as a sentence. Null for a task that comes with its own steps: they need the list's room, so
  * the list keeps the task whole.
  */
 export function homeLead(tasks: HomeTasks, projectId: string, endLine: (iso: string) => string): { lead: PageLead; id: string } | null {

@@ -189,7 +189,7 @@ export function leadCount(c: Pick<HeldCounts, 'highUnreviewed' | 'leadUnreviewed
 }
 
 /**
- * The hero's headline: "17 high-risk fixes shipped past a hold, and nobody read the diff since".
+ * The hero's headline: "17 high-risk fixes went live without an OK, and nobody has read the change since".
  * A fix with no stored file list counts with the high-risk ones and is named apart (heldRiskWords,
  * r8 #2a), so one count is never said two ways.
  */
@@ -199,7 +199,7 @@ export function signOffHeadline(c: Pick<HeldCounts, 'highUnreviewed' | 'riskUnkn
   const known = lead - unknown
   const fixes = (n: number) => (n === 1 ? 'fix' : 'fixes')
   const what = [known > 0 ? `${known} high-risk ${fixes(known)}` : null, unknown > 0 ? `${unknown} ${fixes(unknown)} of unknown risk` : null].filter(Boolean).join(' and ')
-  return `${what} shipped past a hold, and nobody read the diff since`
+  return `${what} went live without an OK, and nobody has read the change since`
 }
 
 /**

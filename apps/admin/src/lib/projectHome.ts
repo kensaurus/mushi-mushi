@@ -82,7 +82,7 @@ export interface NeedsYouItem {
   endsAt?: string
   /** One short line under `text`: why it waits for a person. */
   detail?: string
-  /** The row in Kenji's words when it is the first task (lib/homeFirst), where `text` and its number read badly as one sentence. */
+  /** The row as one sentence when it is the first task (lib/homeFirst), where `text` and its number read badly as one sentence. */
   say?: { headline: string; facts?: string }
   /** What to do about each Cursor key, when automatic fixes are already stopped. */
   steps?: string[]

@@ -1,0 +1,213 @@
+// @vitest-environment jsdom
+/**
+ * FILE: apps/admin/src/components/ground/ground.test.tsx
+ * PURPOSE: The pictures over Home, Fixes and All apps draw only what was counted, and the numbers under them
+ *          count what the pages they open count (ADR 0168; the counting rules are from 2026-12-25).
+ */
+import { act, type ReactNode } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AppSignals } from '../../lib/appSignals'
+import type { FixQueueRow } from '../../lib/fixQueue'
+import type { HomeRelease } from '../../lib/projectHome'
+import type { PromiseHealthData } from '../../lib/promiseHealth'
+import { AppsGround } from './AppsGround'
+import { FixGround } from './FixGround'
+import { resetGroundEntrance } from './GroundBand'
+import { HomeGround } from './HomeGround'
+
+const station = (id: HomeRelease['stations'][number]['id'], count: number, stuck = 0) => ({ id, label: id, count, stuck, failed: 0, reverts: 0 })
+const release = (over: Partial<HomeRelease> = {}): HomeRelease => ({
+  stations: [station('waiting', 57), station('fix', 5, 1), station('ci', 2), station('train', 2), station('merged', 4), station('deployed', 9)],
+  train: null, lastDeploy: null, waitingError: null, fixing: 5,
+  waiting: { counts: { critical: 8, high: 16, medium: 22, low: 11, unrated: 0 }, total: 57 },
+  ...over,
+})
+const promises = (detail: Record<string, number>) => ({
+  promises: [{ promise: 'N4', state: 'ok', measured: 1, total: 1, metrics: [{ id: 'confirmed_after_ship', windowDays: 30, detail }] }],
+}) as unknown as PromiseHealthData
+const SHIPPED = promises({ confirmed: 9, not_seen: 5, no_chance: 6, came_back: 0 })
+
+let root: Root
+let host: HTMLDivElement
+const draw = (el: ReactNode) => act(() => root.render(<MemoryRouter>{el}</MemoryRouter>))
+const text = (id: string) => host.querySelector(`[data-testid="${id}"]`)?.textContent ?? ''
+const bugs = () => host.querySelectorAll('.ground-land .ground-bug').length
+/** Flags and trees: both stand up. */
+const standing = () => host.querySelectorAll('.ground-land .ground-up').length
+
+function home(r: HomeRelease, p: PromiseHealthData | null = SHIPPED, over: Partial<Parameters<typeof HomeGround>[0]> = {}) {
+  draw(<HomeGround lead={null} reading={false} purpose="What this page is for." release={{ status: 'ok', data: r, connect: null, error: null }} promises={p} promisesRead watched canEdit canPause projectId="p1" ready {...over} />)
+}
+
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  // jsdom lays nothing out: every element is this wide and high.
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1200)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(240)
+  resetGroundEntrance()
+  host = document.body.appendChild(document.createElement('div'))
+  root = createRoot(host)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  vi.restoreAllMocks()
+})
+
+describe('HomeGround', () => {
+  // REGRESSION (review, 2026-12-27): a read that failed was drawn as "0 live" and "0 confirmed, None yet".
+  it('says a count that could not be read, and never calls it 0', () => {
+    const failed = { promises: [{ metrics: [{ id: 'confirmed_after_ship', windowDays: 30, value: null, state: 'not_checked', notMeasuredReason: 'read_failed' }] }] } as unknown as PromiseHealthData
+    home(release(), failed)
+    expect(text('ground-live')).toBe('live in 30 days: could not be counted')
+    expect(text('ground-confirmed')).toBe('confirmed: could not be counted')
+    expect(standing()).toBe(0)
+    // Only the second look failed: how many are live is not known, how many are confirmed is.
+    home(release(), promises({ confirmed: 3, shipped: 12 }))
+    expect(text('ground-live')).toBe('live in 30 days: could not be counted')
+    expect(text('ground-confirmed')).toBe('3 confirmedSomeone saw it work')
+  })
+
+  it('counts bugs like the tabs of the Bugs page, one drawn thing for each', () => {
+    home(release())
+    const to = (id: string) => host.querySelector(`[data-testid="${id}"] a`)?.getAttribute('href')
+    expect(text('ground-open')).toContain('57 open bugs')
+    expect(to('ground-open')).toBe('/reports?status=open')
+    // Before 2026-12-25 this read "13 being fixed": the fixes, beside "Fixing 5" on Bugs.
+    expect(text('ground-fixing')).toBe('5 being fixed1 fix is stuckWatch or pause fixes')
+    expect(to('ground-fixing')).toBe('/reports?status=fixing')
+    expect(text('ground-live')).toBe('11 live in 30 daysTried one? Say if it works')
+    expect(to('ground-live')).toBe('/reports?status=fixed')
+    expect(text('ground-confirmed')).toBe('9 confirmedSomeone saw it work')
+    expect(to('ground-confirmed')).toBe('/reports?status=verified')
+    const unit = Number(/up to (\d+) bugs/.exec(text('home-ground-rule'))?.[1] ?? 1)
+    const drawn = (n: number) => Math.ceil(n / unit)
+    expect(bugs()).toBe([8, 16, 22, 11, 5].reduce((n, c) => n + drawn(c), 0))
+    expect(standing()).toBe(drawn(11) + drawn(9))
+  })
+
+  it.each([undefined, null])('says a count nobody has in words, and draws nothing for it (%s)', (fixing) => {
+    home(release({ fixing }))
+    expect(text('ground-fixing')).toContain('being fixed: not counted')
+    home(release({ fixing, waiting: null }), null)
+    expect(text('ground-open')).toBe('open bugs: could not be counted')
+    expect(text('ground-live')).toBe('live: could not be counted')
+    expect(bugs() + standing()).toBe(0)
+  })
+
+  it('plants no tree while nothing is confirmed', () => {
+    home(release({ fixing: 0, waiting: { counts: { critical: 0, high: 0, medium: 0, low: 0, unrated: 0 }, total: 0 }, stations: [] }), promises({ confirmed: 0, not_seen: 0, no_chance: 0, came_back: 0 }))
+    expect(text('ground-confirmed')).toBe('0 confirmedNone yet')
+    // Nothing to open under a zero.
+    expect(host.querySelector('[data-testid="home-way-numbers"] a')).toBeNull()
+    expect(text('ground-open')).toBe('0 open bugsNone is waiting for a fix')
+    expect(bugs() + standing()).toBe(0)
+  })
+
+  // REGRESSION (review, 2026-12-27): an app with no repo has counts that were read, and they were called uncounted.
+  it('says the counts of an app with nothing connected yet', () => {
+    const none = release({ fixing: 0, stations: [], waiting: { counts: { critical: 0, high: 0, medium: 0, low: 0, unrated: 0 }, total: 0 } })
+    home(none, SHIPPED, { release: { status: 'not_connected', data: none, connect: { label: 'Connect GitHub', to: '/connect' }, error: null } })
+    expect(text('ground-open')).toBe('0 open bugsNone is waiting for a fix')
+    expect(text('ground-fixing')).toContain('0 being fixed')
+    home(none, SHIPPED, { release: { status: 'error', data: null, connect: null, error: 'no' } })
+    expect(text('ground-open')).toBe('open bugs: could not be counted')
+  })
+
+  it('asks a person only for what they may do', () => {
+    home(release(), SHIPPED, { canEdit: false, canPause: false })
+    expect(text('ground-live')).toBe('11 live in 30 days')
+    expect(text('ground-fixing')).toContain('Watch them on Fixes')
+    expect(host.textContent).not.toContain('pause')
+  })
+
+  it('opens the fixes that came back', () => {
+    home(release(), promises({ confirmed: 9, not_seen: 5, no_chance: 6, came_back: 2 }))
+    expect(text('ground-confirmed')).toContain('2 came back after a fix')
+    expect(host.querySelector('[data-testid="ground-confirmed"] a[href="/promises"]')).not.toBeNull()
+  })
+
+  it('does not call an app that never sent a report free of bugs', () => {
+    home(release({ waiting: { counts: { critical: 0, high: 0, medium: 0, low: 0, unrated: 0 }, total: 0 } }), SHIPPED, { watched: false })
+    expect(text('ground-open')).toBe('0 open bugsNo report has come in yet')
+  })
+
+  it('groups the bugs when there is no room for one each, and says so', () => {
+    home(release({ waiting: { counts: { critical: 1, high: 99, medium: 180, low: 120, unrated: 0 }, total: 400 } }))
+    expect(text('home-ground-rule')).toMatch(/^One drawn bug, flag or tree is up to \d+ bugs\.$/)
+  })
+
+  it('says the task with the one filled button, and what the page is for to a screen reader', () => {
+    home(release(), SHIPPED, { lead: { headline: 'Read this first.', facts: 'It waits.', action: { label: 'Read it', to: '/x', projectId: 'p1' } } })
+    expect(host.querySelector('h2')?.textContent).toBe('Read this first.')
+    expect(host.querySelectorAll('[data-button-strength="main"]')).toHaveLength(1)
+    expect(text('home-say')).toContain('What this page is for.')
+  })
+
+  it('enters once: a new count is drawn without a second entrance', () => {
+    vi.useFakeTimers()
+    try {
+      home(release())
+      const band = () => host.querySelector('[data-testid="home-ground"]')!
+      expect(band().hasAttribute('data-entering')).toBe(true)
+      act(() => { vi.advanceTimersByTime(2500) })
+      expect(band().hasAttribute('data-entering')).toBe(false)
+      home(release({ fixing: 6 }))
+      expect(band().hasAttribute('data-entering')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('FixGround', () => {
+  const row = (state: string, over: Partial<FixQueueRow> = {}) => ({
+    report_id: 'r1', title: 'The page is empty', severity: 'high', at: '2026-12-20T00:00:00Z', attempt: { id: 'a1' },
+    bug_state: { state, label: state, line: 'A line.', action: { kind: 'none' }, fix_offered: false }, ...over,
+  }) as unknown as FixQueueRow
+  const current = () => host.querySelector('[data-testid="bug-way"] [data-current]')?.textContent ?? ''
+
+  it.each([
+    ['ready_to_review', 'FixingWritten, waits for your review'],
+    ['fix_failed', 'FixingThe fix failed'],
+    ['needs_you', 'FixingStopped, waits for you'],
+    ['live', 'LiveNot confirmed yet'],
+  ])('says at its step what holds a bug that is %s', (state, words) => {
+    draw(<FixGround row={row(state)} />)
+    expect(current().startsWith(words)).toBe(true)
+  })
+
+  it('draws a bug until the fix is live, then a flag, and never a tree for a fix nobody confirmed', () => {
+    draw(<FixGround row={row('drafting')} />)
+    expect([bugs(), standing()]).toEqual([1, 0])
+    draw(<FixGround row={row('live')} />)
+    expect([bugs(), standing()]).toEqual([0, 1])
+    expect(host.querySelector('.fill-ground-leaf')).toBeNull()
+  })
+})
+
+describe('AppsGround', () => {
+  const app = (i: number, bugsOpen: number, reason?: { id: string; short: string; to: string }) => ({
+    card: { projectId: `p${i}`, name: `app-${i}` }, openBugs: { value: bugsOpen, atLeast: false },
+    reasons: reason ? [reason] : [{ id: 'bugs', short: `${bugsOpen} open bugs`, to: '/reports' }],
+  }) as unknown as AppSignals
+  const show = (ranked: AppSignals[]) => draw(<AppsGround lead={null} reading={false} purpose="p" ranked={ranked} iconFor={(id) => ({ project_id: id, project_name: id, project_slug: '' })} />)
+
+  it('gives every app its number, and says why an app stands first when it is not its bugs', () => {
+    show([app(1, 2, { id: 'ci', short: '4 code checks failed today', to: '/ci' }), app(2, 9), app(3, 0)])
+    expect(text('ground-app-p1')).toBe('2 open bugsapp-14 code checks failed today')
+    expect(text('ground-app-p2')).toBe('9 open bugsapp-2')
+    expect(text('ground-app-p3')).toContain('0 open bugs')
+    expect(bugs()).toBe(11)
+    expect(host.querySelector('[data-testid="ground-app-p2"] a')?.getAttribute('href')).toBe('/reports?status=open&project=p2')
+  })
+
+  it('says how many apps it left out', () => {
+    show(Array.from({ length: 14 }, (_, i) => app(i, 1)))
+    const drawn = host.querySelectorAll('[data-testid^="ground-app-"]').length
+    expect(drawn).toBeLessThan(14)
+    expect(text('apps-ground-notes')).toContain(`${14 - drawn} more app`)
+  })
+})

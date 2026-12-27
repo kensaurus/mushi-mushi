@@ -2,7 +2,10 @@
  * FILE: apps/admin/src/components/fixes/FixStopsAndon.tsx
  * PURPOSE: The Fixes queue's andon (ADR 0092, ADR 0131 N3, plan B4): what holds or stops fixes
  *          for this app, one row per cause: why, how many, since when, a mark (stopped ✕,
- *          held ◷), and one decision for that cause. Nothing when nothing is held or stopped.
+ *          held ◷), and one decision for that cause. When nothing is held or stopped, one
+ *          line (`quiet`): whether fixes are paused, and the way to pause them, so "stop the
+ *          agents" is always one press away (newcomer test, 2026-12-27). That line shows only
+ *          what was read: a failed read says nothing.
  *
  *            stopped (an open safety stop)   Reset: resets every open stop of that cause, with
  *                                            the person's reason (POST …/safety/stops/:id/reset)
@@ -39,6 +42,7 @@ import { apiFetch, apiFetchMutate } from '../../lib/supabase'
 import { reportDetailPath } from '../../lib/reportUrl'
 import { SWITCH_LABELS, type SafetyStop, type SwitchState } from '../../lib/safetyStops'
 import { useToast } from '../../lib/toast'
+import { useFocusRefresh } from '../../lib/useFocusRefresh'
 
 export interface OpenStopGroup {
   cause: string
@@ -94,6 +98,8 @@ const PAUSE_WHAT: Readonly<Record<SwitchKey, string>> = {
 
 /** A held check: queue no more fixes. */
 const HELD_SWITCH: SwitchKey = 'dispatch'
+/** Every switch that can hold a fix up, for saying what is paused. */
+const ANY_SWITCH: readonly SwitchKey[] = ['dispatch', 'fix', 'merge', 'llm']
 /** "Pause all fixes": every switch a fix goes through. */
 const ALL_FIX_SWITCHES: readonly SwitchKey[] = ['dispatch', 'fix', 'merge']
 
@@ -112,10 +118,14 @@ export function switchForStopCause(cause: string): SwitchKey {
   return STOP_CAUSE_SWITCH[cause] ?? 'dispatch'
 }
 
-/** "Pause merges", "Pause AI calls" (an acronym keeps its capitals). */
-function pauseLabel(k: SwitchKey): string {
+/** "merges", "AI calls" (an acronym keeps its capitals). */
+function inSentence(k: SwitchKey): string {
   const l = SWITCH_LABELS[k].label
-  return `Pause ${/^[A-Z]{2}/.test(l) ? l : l.charAt(0).toLowerCase() + l.slice(1)}`
+  return /^[A-Z]{2}/.test(l) ? l : l.charAt(0).toLowerCase() + l.slice(1)
+}
+
+function pauseLabel(k: SwitchKey): string {
+  return `Pause ${inSentence(k)}`
 }
 
 /** @internal Exported for tests. The PUT body: the current flags, with `on` turned on. Never turns one off. */
@@ -127,7 +137,7 @@ export function switchesWith(current: SwitchState, on: readonly SwitchKey[], rea
 
 interface SafetyRead {
   canManage: boolean
-  switches: { project: SwitchState }
+  switches: { project: SwitchState; /** Paused for every app, by Mushi Mushi's operator: it wins over the app's own. */ platform?: SwitchState | null }
   stops: SafetyStop[]
 }
 
@@ -140,6 +150,7 @@ export function FixStopsAndon({
   held,
   projectId,
   onChanged,
+  quiet = false,
   now,
 }: {
   stops: readonly OpenStopGroup[] | null | undefined
@@ -147,6 +158,8 @@ export function FixStopsAndon({
   projectId?: string | null
   /** After a change: read the queue again. */
   onChanged?: () => void
+  /** Nothing is stopped or held: still say whether fixes are paused. */
+  quiet?: boolean
   now?: Date
 }) {
   const toast = useToast()
@@ -160,9 +173,9 @@ export function FixStopsAndon({
   const [busy, setBusy] = useState(false)
   const [version, setVersion] = useState(0)
 
-  // The switches and who may change them: read only while the andon shows something.
+  // The switches and who may change them: read only while the strip shows something.
   useEffect(() => {
-    if (!any || !projectId) return
+    if (!(any || quiet) || !projectId) return
     let live = true
     void apiFetch<SafetyRead>(`/v1/admin/projects/${projectId}/safety`).then((res) => {
       if (!live) return
@@ -172,16 +185,18 @@ export function FixStopsAndon({
     return () => {
       live = false
     }
-  }, [any, projectId, version])
+  }, [any, quiet, projectId, version])
+  // Someone else can pause while this page is open: read again when the person comes back to it.
+  useFocusRefresh(() => setVersion((v) => v + 1), { enabled: (any || quiet) && Boolean(projectId) })
 
-  if (!any) return null
+  if (!any && !quiet) return null
 
   const base = projectId ? `/v1/admin/projects/${projectId}/safety` : null
   // Until the read ends the controls are drawn unseen (visibility: hidden, so out of reach for every
   // reader and key), and the queue under the strip stays where it is when they show.
   const unseen = Boolean(base) && reading
   const manage = unseen || Boolean(base && safety?.canManage)
-  const current = safety?.switches.project
+  const current = safety?.switches?.project
   const paused = (ks: readonly SwitchKey[]) => !!current && ks.every((k) => current[k])
   const allPaused = paused(ALL_FIX_SWITCHES)
 
@@ -192,9 +207,17 @@ export function FixStopsAndon({
     let message: string | undefined
     let reset = 0
     if (p.kind === 'pause') {
-      const res = await apiFetchMutate(`${base}/switches`, { method: 'PUT', body: JSON.stringify(switchesWith(current, p.on, reason)) })
-      ok = res.ok
-      message = res.error?.message
+      // All four switches are sent, so start from what they are now: an old read would undo another person's pause.
+      const read = await apiFetch<SafetyRead>(base)
+      const newest = read.ok ? read.data?.switches?.project : null
+      if (newest) {
+        const res = await apiFetchMutate(`${base}/switches`, { method: 'PUT', body: JSON.stringify(switchesWith(newest, p.on, reason)) })
+        ok = res.ok
+        message = res.error?.message
+      } else {
+        ok = false
+        message = 'What is paused now could not be read, so nothing was changed. Try again in a minute.'
+      }
     } else {
       for (const id of p.ids) {
         const res = await apiFetchMutate(`${base}/stops/${id}/reset`, { method: 'POST', body: JSON.stringify({ reason }) })
@@ -253,6 +276,88 @@ export function FixStopsAndon({
     )
   }
 
+  const pauseAll = (
+    <Btn
+      kind="destructive"
+      glyph="stop"
+      variant="ghost"
+      size="sm"
+      data-testid="fix-stops-andon-stop-all"
+      onClick={() =>
+        setPending({
+          kind: 'pause',
+          on: ALL_FIX_SWITCHES,
+          title: 'Pause all fixes for this app?',
+          body: 'No new fix is queued, no coding agent starts and no fix is merged, until a person turns them back on. New bugs still come in and are still sorted.',
+          reason: 'Paused all fixes from the Fixes queue.',
+          destructive: true,
+        })
+      }
+    >
+      Pause all fixes
+    </Btn>
+  )
+  const dialogs = (
+    <>
+      {pending?.kind === 'pause' && (
+        <PromptDialog
+          title={pending.title}
+          body={pending.body}
+          label="Why?"
+          defaultValue={pending.reason}
+          confirmLabel={pending.destructive ? 'Pause all fixes' : 'Pause'}
+          confirmKind="destructive"
+          loading={busy}
+          validate={(v) => (v.length < 5 ? 'Say why in a few words (at least 5 characters).' : null)}
+          onConfirm={(reason) => run(pending, reason)}
+          onCancel={() => setPending(null)}
+        />
+      )}
+      {pending?.kind === 'reset' && (
+        <PromptDialog
+          title={`Reset: ${stopCauseLabel(pending.cause)}?`}
+          body={pending.ids.length === 1 ? 'Automatic work this stop paused starts again.' : `Automatic work these ${pending.ids.length} stops paused starts again.`}
+          label="Why is it safe to resume?"
+          placeholder="For example: the CI runner was broken, it is fixed now."
+          confirmLabel="Reset and resume"
+          confirmKind="save"
+          loading={busy}
+          validate={(v) => (v.length < 5 ? 'Say why it is safe to resume (at least 5 characters).' : null)}
+          onConfirm={(reason) => run(pending, reason)}
+          onCancel={() => setPending(null)}
+        />
+      )}
+    </>
+  )
+
+  if (!any) {
+    const on = (s: SwitchState | null | undefined) => (s ? ANY_SWITCH.filter((k) => s[k]) : [])
+    const off = on(current)
+    const everyApp = on(safety?.switches?.platform)
+    // The queue's own list of stops can fail to load while this read answers.
+    const stopped = (safety?.stops ?? []).some((s) => !s.reset_at)
+    const list = (ks: readonly SwitchKey[]) => ks.map(inSentence).join(', ')
+    const said = everyApp.length
+      ? `Paused by Mushi Mushi for every app: ${list(everyApp)}`
+      : stopped ? 'A safety stop has paused automatic fixes' : allPaused ? 'All fixes are paused' : off.length ? `Paused: ${list(off)}` : 'Fixes are not paused'
+    if (!reading && !current) return null
+    return (
+      <section aria-label="Pause fixes" className={`flex min-h-8 flex-wrap items-center gap-x-3 text-sm ${reading ? 'invisible' : ''}`} data-testid="fix-pause-line">
+        <span className="inline-flex items-center gap-1.5 font-medium text-fg">
+          <StatusMark status={everyApp.length || stopped || off.length ? 'cancelled' : 'passed'} />
+          {said}
+        </span>
+        {manage ? (
+          <span className="ml-auto flex flex-wrap items-center gap-3">
+            {stopped || off.length > 0 ? <Link to="/health?view=safety" className="font-medium text-link underline-offset-2 hover:underline max-sm:min-h-10">{stopped ? 'See why' : 'Turn back on'}</Link> : null}
+            {allPaused ? null : pauseAll}
+          </span>
+        ) : null}
+        {dialogs}
+      </section>
+    )
+  }
+
   const title = stopRows.length > 0 ? 'Automatic fixes are paused' : 'Fixes are held'
   return (
     <section aria-label={title} className="layout-section" data-testid="fix-stops-andon">
@@ -272,25 +377,7 @@ export function FixStopsAndon({
                 All fixes paused
               </span>
             ) : (
-              <Btn
-                kind="destructive"
-                glyph="stop"
-                variant="ghost"
-                size="sm"
-                data-testid="fix-stops-andon-stop-all"
-                onClick={() =>
-                  setPending({
-                    kind: 'pause',
-                    on: ALL_FIX_SWITCHES,
-                    title: 'Pause all fixes for this app?',
-                    body: 'No new fix is queued, no coding agent starts and no fix is merged, until a person turns them back on in Safety stops. AI calls and triage keep running.',
-                    reason: 'Paused all fixes from the Fixes queue.',
-                    destructive: true,
-                  })
-                }
-              >
-                Pause all fixes
-              </Btn>
+              pauseAll
             ))}
         </span>
       </h2>
@@ -333,34 +420,7 @@ export function FixStopsAndon({
           )
         })}
       </ul>
-      {pending?.kind === 'pause' && (
-        <PromptDialog
-          title={pending.title}
-          body={pending.body}
-          label="Why?"
-          defaultValue={pending.reason}
-          confirmLabel={pending.destructive ? 'Pause all fixes' : 'Pause'}
-          confirmKind="destructive"
-          loading={busy}
-          validate={(v) => (v.length < 5 ? 'Say why in a few words (at least 5 characters).' : null)}
-          onConfirm={(reason) => run(pending, reason)}
-          onCancel={() => setPending(null)}
-        />
-      )}
-      {pending?.kind === 'reset' && (
-        <PromptDialog
-          title={`Reset: ${stopCauseLabel(pending.cause)}?`}
-          body={pending.ids.length === 1 ? 'Automatic work this stop paused starts again.' : `Automatic work these ${pending.ids.length} stops paused starts again.`}
-          label="Why is it safe to resume?"
-          placeholder="For example: the CI runner was broken, it is fixed now."
-          confirmLabel="Reset and resume"
-          confirmKind="save"
-          loading={busy}
-          validate={(v) => (v.length < 5 ? 'Say why it is safe to resume (at least 5 characters).' : null)}
-          onConfirm={(reason) => run(pending, reason)}
-          onCancel={() => setPending(null)}
-        />
-      )}
+      {dialogs}
     </section>
   )
 }

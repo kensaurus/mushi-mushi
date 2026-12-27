@@ -381,7 +381,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     pdcaStage: 'plan',
     iconKey: 'reports',
     paletteDescription: 'Everything that went wrong in your app, worst first.',
-    when: 'You want to know what to fix today.',
+    when: 'You want to know what to fix today, or to say if a fix works.',
     paletteKeywords: ['reports', 'bugs to fix', 'bug reports', 'triage', 'complaints', 'issues', 'incidents', 'tickets'],
     navGroup: 'catch',
   },

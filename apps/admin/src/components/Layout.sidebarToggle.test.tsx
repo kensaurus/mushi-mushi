@@ -5,8 +5,7 @@
 /**
  * FILE: apps/admin/src/components/Layout.sidebarToggle.test.tsx
  * PURPOSE: Owner, 2026-11-20: "collapse and expand button is too near logout".
- *          The collapse / expand toggle now sits at the top, by the brand (over
- *          the strip of steps while the menu is wide, ADR 0166), and sign-out stays at the bottom (in the
+ *          The collapse / expand toggle now sits at the top, by the brand, and sign-out stays at the bottom (in the
  *          account menu when expanded, a confirmed rail tile when collapsed).
  *          These tests pin that order and that the toggle (and `[`) still
  *          collapses and expands the sidebar.

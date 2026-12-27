@@ -32,7 +32,7 @@ import { deployAge } from './deployAge'
 import { appLink } from './openApp'
 import type { PageLead } from './pageContext'
 
-/** The CI page with every failure of today, not of the last 2 hours: "3 CI jobs failed today" must lead to those 3. */
+/** The CI page with every failure of today, not of the last 2 hours: "3 code checks failed today" must lead to those 3. */
 const CI_BROKE_TODAY_PATH = '/ci?broke=today#ci-broke'
 
 const DAY_MS = 86_400_000
@@ -41,7 +41,7 @@ type AppReasonId = 'broken' | 'ci' | 'risks' | 'bugs' | 'silent' | 'fix' | 'watc
 
 interface AppReason {
   id: AppReasonId
-  /** A few words with the number: "4 CI jobs failed today". */
+  /** A few words with the number: "4 code checks failed today". */
   short: string
   /** The problem without its number ("CI failing today"), for a line beside the number. */
   title: string
@@ -138,7 +138,7 @@ export function appSignals(card: PortfolioCard, checkIns: ReadonlyMap<string, st
   const ciFailsToday = card.ciFailsToday == null ? null : { value: card.ciFailsToday, atLeast: ciUnread }
   if (ciFailsToday && ciFailsToday.value > 0) {
     const n = ciFailsToday.value
-    reasons.push({ id: 'ci', title: 'CI failing today', short: `${n}${ciFailsToday.atLeast ? '+' : ''} CI ${n === 1 ? 'job' : 'jobs'} failed today`, to: CI_BROKE_TODAY_PATH, weight: 15 * Math.min(n, 4) })
+    reasons.push({ id: 'ci', title: 'Code checks failing today', short: `${n}${ciFailsToday.atLeast ? '+' : ''} code ${n === 1 ? 'check' : 'checks'} failed today`, to: CI_BROKE_TODAY_PATH, weight: 15 * Math.min(n, 4) })
   }
 
   const radarUnread = card.unreadable.includes('gate_runs') || card.unreadable.includes('findings')
@@ -165,7 +165,7 @@ export function appSignals(card: PortfolioCard, checkIns: ReadonlyMap<string, st
   const freshness: SdkFreshness | 'unknown' = known ? sdkFreshness(seenAt, now) : 'unknown'
   if (freshness === 'cold' && seenAt) {
     const days = Math.floor((now - Date.parse(seenAt)) / DAY_MS)
-    reasons.push({ id: 'silent', title: 'SDK stopped calling in', short: `SDK silent ${days} days`, to: '/connect', weight: 10 })
+    reasons.push({ id: 'silent', title: 'The app stopped checking in', short: `no check-in for ${days} days`, to: '/connect', weight: 10 })
   }
 
   if (tier !== 0) {
@@ -189,7 +189,7 @@ export function appSignals(card: PortfolioCard, checkIns: ReadonlyMap<string, st
     reasons.push({ id: 'watch', title: 'Risks to look at', short: watchShort, to: '/recipe', weight: 2 * Math.min(risks.warn, 5) })
   }
   if (freshness === 'stale' && seenAt) {
-    reasons.push({ id: 'quiet', title: 'SDK gone quiet', short: `SDK quiet ${shortAge(seenAt, now)}`, to: '/connect', weight: 2 })
+    reasons.push({ id: 'quiet', title: 'The app went quiet', short: `last check-in ${shortAge(seenAt, now)} ago`, to: '/connect', weight: 2 })
   }
 
   const sdkUnread = card.unreadable.includes('sdk')
@@ -206,7 +206,7 @@ export function appSignals(card: PortfolioCard, checkIns: ReadonlyMap<string, st
         : current
         ? `${current.package ?? 'SDK'} ${current.version} (latest)`
         : (card.sdk[0]?.reason ?? 'No SDK has reported yet')
-  if (behind) reasons.push({ id: 'sdk', title: 'SDK out of date', short: `SDK ${behind.version} → ${behind.latest}`, to: '/connect', weight: 2 })
+  if (behind) reasons.push({ id: 'sdk', title: 'SDK out of date', short: `SDK update to ${behind.latest} waits`, to: '/connect', weight: 2 })
 
   const ship = lastShipOf(card)
   // One rounding for a deploy's age on every page (lib/deployAge.ts, review r9 NEW 11).
@@ -240,7 +240,7 @@ export function clearSentence(ranked: readonly AppSignals[]): string {
   if (ranked.some((r) => r.card.unreadable.length > 0)) return 'No app needs you, in what could be read just now.'
   // Red CI is no small chore, also where nothing in the app itself waits for a person.
   const ciRed = ranked.filter((r) => r.reasons.some((x) => x.id === 'ci')).length
-  if (ciRed > 0) return `No app needs you right now. ${plural(ciRed, 'app')} had CI jobs fail today.`
+  if (ciRed > 0) return `No app needs you right now. ${plural(ciRed, 'app')} had code checks fail today.`
   const chores = ranked.filter((r) => r.reasons.length > 0).length
   if (chores > 0) return `No app needs you right now. ${plural(chores, 'app has', 'apps have')} small chores, like an SDK update.`
   return ranked.length === 1 ? `${ranked[0].card.name} is clear.` : `All ${ranked.length} apps are clear.`
@@ -254,19 +254,19 @@ export function appKey(projectId: string): string {
 /** The way in to an app's top problem. */
 export const ACTION_LABEL: Record<AppReasonId, string> = {
   broken: 'See why',
-  ci: 'Open CI',
+  ci: 'See what failed',
   risks: 'Open risks',
   bugs: 'Open bugs',
-  silent: 'Check SDK',
-  fix: 'Fix it',
+  silent: 'Check the connection',
+  fix: 'See what to fix',
   watch: 'Open risks',
-  quiet: 'Check SDK',
+  quiet: 'Check the connection',
   sdk: 'Update SDK',
 }
 
 /**
- * What Kenji says first on All apps (ADR 0167): the worst app and what is wrong with it, or that none needs you.
- * The second only when every read answered (`complete`). `inGroup`: a group filter is on, so he counts its apps.
+ * What the picture says first on All apps (ADR 0168): the worst app and what is wrong with it, or that none needs you.
+ * The second only when every read answered (`complete`). `inGroup`: a group filter is on, so it counts that group's apps.
  */
 export function appsLead(ranked: readonly AppSignals[], { complete = true, inGroup = false }: { complete?: boolean; inGroup?: boolean } = {}): PageLead | null {
   if (ranked.length === 0) return null
@@ -282,12 +282,14 @@ export function appsLead(ranked: readonly AppSignals[], { complete = true, inGro
   const { projectId, name } = worst.card
   const here = inGroup ? ' in this group' : ''
   const [top, ...more] = worst.reasons
+  // REGRESSION (newcomer test, 2026-12-27): "the worst one is first" over a picture whose deepest hole was another app's.
+  const moreBugsElsewhere = ranked.some((r) => r.openBugs.value > worst.openBugs.value)
   return {
     headline: `Start with ${name}: ${top!.short}.`,
     facts: [
       more.length ? `Also ${more.slice(0, 2).map((r) => r.short).join(' and ')}.` : null,
-      ranked.length === 1 || (!allRead && needing.length < ranked.length) ? null : needing.length === 1 ? `No other app${here} needs you.` : `${needing.length === ranked.length ? `All ${ranked.length}` : `${needing.length} of ${ranked.length}`} apps${here} need you. The worst one is first.`,
+      ranked.length === 1 || (!allRead && needing.length < ranked.length) ? null : needing.length === 1 ? `No other app${here} needs you.` : `${needing.length === ranked.length ? `All ${ranked.length}` : `${needing.length} of ${ranked.length}`} apps${here} need you.${moreBugsElsewhere ? ' Worst first counts failed checks, risks and open bugs together.' : ' The worst one is first.'}`,
     ].filter(Boolean).join(' ') || undefined,
-    action: { label: `Fix ${name}`, to: appLink(top!.to, projectId), projectId },
+    action: { label: ACTION_LABEL[top!.id], to: appLink(top!.to, projectId), projectId },
   }
 }

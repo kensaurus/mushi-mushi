@@ -39,8 +39,8 @@ export function HealthStrip({
       <h2 className="sr-only">Health</h2>
       <HomeSectionBody section={section} what="the app's health" notConnectedText="No health signals yet.">
         {(signals) => signals.length === 0 ? <p className="text-sm text-fg-secondary">No health signals yet.</p> : (
-          // mushi-mushi-allowlist: as many equal cells as lights; they wrap when a cell would be under 9rem
-          <ul className="-my-1 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-6 gap-y-2">
+          // mushi-mushi-allowlist: as many equal cells as lights; they wrap when a cell would be under 6.75rem
+          <ul className="-my-1 grid grid-cols-[repeat(auto-fit,minmax(6.75rem,1fr))] gap-x-4 gap-y-2">
             {signals.map((s) => (
               <li key={s.id} className="min-w-0">
                 <HealthTile
@@ -134,12 +134,12 @@ function HealthTile({
         {/* One link per light, on its value (ADR 0069). The state is the mark and its colour; the word stays for screen readers. */}
         <Link
           to={s.href}
-          className={`inline-flex min-h-6 min-w-0 items-center gap-1.5 text-sm font-medium leading-tight max-sm:min-h-10 hover:underline ${TONE_INK[tone]}`}
+          className={`inline-flex min-h-6 max-w-full min-w-0 items-center gap-1.5 text-sm font-medium leading-tight max-sm:min-h-10 hover:underline ${TONE_INK[tone]}`}
           title={s.detail ?? undefined}
           data-tone={tone}
         >
           <StatusGlyph tone={tone} label={healthLightWord(s)} />
-          <span className="min-w-0 truncate">{s.headline}</span>
+          <span className="min-w-0">{s.headline}</span>
         </Link>
         {showHealthDetail(s) && <p className="line-clamp-1 text-sm leading-snug text-fg-muted">{s.detail}</p>}
       </div>

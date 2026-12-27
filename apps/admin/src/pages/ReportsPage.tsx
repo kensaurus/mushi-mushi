@@ -20,6 +20,7 @@ import { useToast } from '../lib/toast'
 import { useUndoableBulk } from '../lib/useUndoableBulk'
 import { pressedOnControl, useHotkeys } from '../lib/useHotkeys'
 import { useSetupStatus } from '../lib/useSetupStatus'
+import { fixedNotConfirmed } from '../components/fixes/TriedIt'
 import { fixGateFor } from '../lib/fixGate'
 import { useEntitlements } from '../lib/useEntitlements'
 import { ReadOnlyLine } from '../components/ReadOnlyLine'
@@ -365,6 +366,20 @@ export function ReportsPage() {
     setSelected(new Set())
     setCursor(0)
   }, [queryString])
+  // The last bug left the list (answered, dismissed): the one above takes its place, not an empty panel.
+  useEffect(() => {
+    if (drawn.length > 0) setCursor((c) => Math.min(c, drawn.length - 1))
+  }, [drawn.length])
+  // A live bug waits for an answer: a list that comes back in another order must not put another bug under its buttons.
+  const asking = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    const at = asking.current ? drawn.findIndex((d) => d.row.id === asking.current) : -1
+    if (at >= 0) setCursor(at)
+  }, [drawn])
+  useEffect(() => {
+    const row = drawn[cursor]?.row
+    asking.current = row && fixedNotConfirmed(row) ? row.id : null
+  }, [drawn, cursor])
 
   // A tick is only for changing bugs, so a viewer has none.
   const toggleSelect = useCallback((id: string) => {
@@ -664,6 +679,20 @@ export function ReportsPage() {
     },
     [searchParams, setSearchParams],
   )
+  // The answer can come after the person went on: only the address of now is changed, and only if it still shows that bug.
+  const now = useRef<{ previewId: string | null; setPreview: typeof setPreview } | null>(null)
+  useEffect(() => {
+    now.current = { previewId, setPreview }
+    return () => {
+      now.current = null
+    }
+  }, [previewId, setPreview])
+  const handleAnswered = (id: string) => {
+    if (!now.current) return
+    // The answered bug leaves the list: a clicked one stayed in the panel with two dead buttons.
+    if (now.current.previewId === id) now.current.setPreview(null, { replace: true })
+    reload()
+  }
   const shownId = openId ?? previewId
   useEffect(() => {
     const at = shownId ? drawn.findIndex((d) => d.row.id === shownId) : -1
@@ -1014,6 +1043,7 @@ export function ReportsPage() {
     fixGate: fixGateFor(row?.project_id, activeProjectId, entitlements),
     dispatchBusy: Boolean(row && dispatching.has(row.id)),
     onOpen: handleOpen,
+    onChanged: handleAnswered,
     hrefOf,
     onDismiss: handleDismiss,
     onDispatchFix: handleDispatchFix,

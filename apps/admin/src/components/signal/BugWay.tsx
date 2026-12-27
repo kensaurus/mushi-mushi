@@ -15,7 +15,8 @@ import { CONFIRMED_WORD, LIVE_WORD } from '../../lib/doneWords'
 import { IconCheck, IconClose, IconEye, IconFixes, IconGlobe, IconInbox, IconUser } from '../icons'
 import { RelativeTime } from '../ui'
 
-const WAY_WORDS: Record<WayStep, string> = {
+/** @internal Also on the soil under a fix (components/ground/FixGround). */
+export const WAY_WORDS: Record<WayStep, string> = {
   received: 'Received',
   classified: 'Sorted',
   fixing: 'Fixing',

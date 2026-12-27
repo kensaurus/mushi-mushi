@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/lib/homeFirst.test.ts
- * PURPOSE: The first task on Home is one task, wherever it is said (ADR 0167): the note's sentence, button and
+ * PURPOSE: The first task on Home is one task, wherever it is said (ADR 0167): the sentence on the ground, button and
  *          the id the list leaves out all come from here.
  */
 
@@ -23,6 +23,13 @@ describe('the first task on Home', () => {
     expect(homeFirst(tasks({ ...all, gates: [] }))?.id).toBe('c')
     expect(homeFirst(tasks({ causes: [cause('c', guided)], items: [need('n')] }))?.id).toBe('n')
     expect(homeFirst(tasks({}))).toBeNull()
+  })
+
+  it('puts what waits in another app after everything this app needs', () => {
+    const elsewhere = [need('gate_connections'), need('gate_other_apps')]
+    expect(homeFirst(tasks({ gates: elsewhere, items: [need('n')] }))?.id).toBe('n')
+    expect(homeFirst(tasks({ gates: [...elsewhere, need('g')], items: [need('n')] }))?.id).toBe('g')
+    expect(homeFirst(tasks({ gates: elsewhere }))?.id).toBe('gate_connections')
   })
 
   it('says the task, its facts, how many wait below, and carries its button to the same app', () => {

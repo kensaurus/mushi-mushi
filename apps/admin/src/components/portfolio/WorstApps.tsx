@@ -1,8 +1,8 @@
 /**
  * FILE: apps/admin/src/components/portfolio/WorstApps.tsx
  * PURPOSE: The answer to "Which app needs me first?": the worst apps that need you, one line
- *          each, worst first, with what is wrong and one way in. The first line holds the page's
- *          one filled button and names the app. The table below it has every app and number.
+ *          each, worst first, with what is wrong and one way in. The picture over the page says the
+ *          first one, with the page's filled button (`saidAbove`): the list then holds the next ones. The table below it has every app and number.
  *          A row carries its app's highlight key, so its table row lights with it.
  */
 
@@ -18,7 +18,7 @@ import type { IconFor } from './AppIconChips'
 /** Rows before the table takes over; a phone shows one, so the table is in view. */
 const SHOWN = 3
 
-function WorstApp({ app, first, filled, iconFor }: { app: AppSignals; first: boolean; filled: boolean; iconFor: IconFor }) {
+function WorstApp({ app, first, onPhone, filled, iconFor }: { app: AppSignals; /** Drawn large: the app to start with. */ first: boolean; onPhone: boolean; filled: boolean; iconFor: IconFor }) {
   const { projectId, name } = app.card
   const [top, ...rest] = app.reasons
   const link = useLinked([appKey(projectId)], appKey(projectId), true)
@@ -27,7 +27,7 @@ function WorstApp({ app, first, filled, iconFor }: { app: AppSignals; first: boo
   return (
     <li
       {...link}
-      className={`${link.className} min-w-0 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 py-2 hover:bg-surface-hover ${first ? 'flex' : 'hidden @xl:flex'}`}
+      className={`${link.className} min-w-0 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 py-2 hover:bg-surface-hover ${onPhone ? 'flex' : 'hidden @xl:flex'}`}
       data-testid={`worst-app-${projectId}`}
       data-severity={critical ? 'critical' : 'serious'}
     >
@@ -46,7 +46,7 @@ function WorstApp({ app, first, filled, iconFor }: { app: AppSignals; first: boo
       </div>
       <span className="ml-auto shrink-0" onClick={(e) => e.stopPropagation()}>
         <Btn kind="open" size="sm" variant={fill(filled)} {...open}>
-          {first ? `Fix ${name}` : ACTION_LABEL[top!.id]}
+          {ACTION_LABEL[top!.id]}
         </Btn>
       </span>
     </li>
@@ -55,10 +55,10 @@ function WorstApp({ app, first, filled, iconFor }: { app: AppSignals; first: boo
 
 const sentenceStart = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
-/** Only the worst app's button is filled, and not when Kenji's note holds that button. */
+/** Only the worst app's button is filled, and not when the picture holds that button. */
 const fill = (filled: boolean) => (filled ? 'primary' : 'ghost')
 
-export function WorstApps({ ranked, iconFor, saidAbove = false }: { ranked: readonly AppSignals[]; iconFor: IconFor; /** Kenji's note over the page says the worst app and how many need you (ADR 0167). */ saidAbove?: boolean }) {
+export function WorstApps({ ranked, iconFor, saidAbove = false }: { ranked: readonly AppSignals[]; iconFor: IconFor; /** The picture over the page says the worst app and how many need you (ADR 0168). */ saidAbove?: boolean }) {
   const needing = appsNeedingYou(ranked)
   if (needing.length === 0) {
     return (
@@ -71,11 +71,11 @@ export function WorstApps({ ranked, iconFor, saidAbove = false }: { ranked: read
   return (
     <div className="@container" data-testid="worst-apps">
       <h2 className="text-sm font-semibold text-fg">
-        {saidAbove ? 'Worst first' : `${needing.length} of ${ranked.length} ${ranked.length === 1 ? 'app' : 'apps'} ${needing.length === 1 ? 'needs' : 'need'} you`}
+        {saidAbove ? 'Then these' : `${needing.length} of ${ranked.length} ${ranked.length === 1 ? 'app' : 'apps'} ${needing.length === 1 ? 'needs' : 'need'} you`}
       </h2>
       <ul className="divide-rule-subtle @xl:divide-y">
-        {needing.slice(0, SHOWN).map((r, i) => (
-          <WorstApp key={r.card.projectId} app={r} first={i === 0} filled={i === 0 && !saidAbove} iconFor={iconFor} />
+        {needing.slice(saidAbove ? 1 : 0, saidAbove ? 1 + SHOWN : SHOWN).map((r, i) => (
+          <WorstApp key={r.card.projectId} app={r} first={i === 0 && !saidAbove} onPhone={i === 0} filled={i === 0 && !saidAbove} iconFor={iconFor} />
         ))}
       </ul>
     </div>

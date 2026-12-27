@@ -50,7 +50,7 @@ describe('ChromeBreadcrumb', () => {
     expect(await trailAt('/dashboard')).toBe('Home')
     expect(await trailAt('/reports')).toBe('Bugs')
     expect(await trailAt('/settings')).toBe('Settings')
-    // ADR 0166: the strip above already says the step, so a step's page is one crumb.
+    // ADR 0168: the menu already says the step, so a step's page is one crumb.
     expect(await trailAt('/screens')).toBe('Screen scores')
     expect(await trailAt('/checks')).toBe('All checks in one list')
     expect(await trailAt('/rewards')).toBe('Thank-you points')

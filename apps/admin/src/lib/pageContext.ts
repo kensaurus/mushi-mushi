@@ -59,7 +59,7 @@ interface PageSelection {
   label: string
 }
 
-/** What Kenji says first on this page (ADR 0167): what to do now, the facts behind it and the one button that
+/** What stands on the ground of this page (ADR 0168): what to do now, the facts behind it and the one button that
  *  does it. Plain data only: a function here would go stale, because only `actions` keep their latest closures. */
 export interface PageLead {
   /** One sentence. */
@@ -92,8 +92,6 @@ export interface PageContext {
   /** What the open section holds, for a page with no state to report. Never in `summary`: Kenji's note
    *  shows that one after "Right now:", and a list of topics is not how things stand. */
   about?: string
-  /** What Kenji says first, once everything it rests on has been read; null until then, and when it failed. */
-  lead?: PageLead | null
   /** Optional count of critical-severity items on this page. When > 0,
    *  `useFaviconBadge` draws a red dot on the favicon so the operator
    *  sees something needs attention even from another browser tab.

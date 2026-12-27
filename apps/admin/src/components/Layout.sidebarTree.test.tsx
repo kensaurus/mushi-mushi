@@ -6,9 +6,8 @@
  * FILE: apps/admin/src/components/Layout.sidebarTree.test.tsx
  * PURPOSE: The rendered sidebar shows where you are (owner, 2026-10-27:
  *          "some of the pages and subpages are not showing on the sidebar"):
- *          the strip names Home and the five steps of the work, the menu
- *          beside the page lists the pages of the step you are in (ADR 0166),
- *          the phone's menu lists every place, the Operator section is for
+ *          the menu names Home, All apps, the five steps of the work and Settings,
+ *          and opens the step you are in (ADR 0168); the Operator section is for
  *          operators only, and the display settings are in the account menu.
  */
 
@@ -143,47 +142,47 @@ function current(): string[] {
   return [...nav().querySelectorAll('a[aria-current="page"]')].map((a) => a.getAttribute('href') ?? '')
 }
 
-/** The steps as the strip lists them. */
-const strip = () => container!.querySelector('[data-testid="journey-strip"]') as HTMLElement
-const stripNow = () => [...strip().querySelectorAll('a[aria-current="step"]')].map((a) => a.getAttribute('href'))
-const place = () => nav().querySelector('[data-testid="place-pages"]')?.getAttribute('data-place') ?? null
+/** The steps, and Settings, as the menu lists them. */
+const heads = () => [...nav().querySelectorAll<HTMLAnchorElement>('[data-place-row] > a')]
+const stepNow = () => heads().filter((a) => a.getAttribute('aria-current') === 'step').map((a) => a.getAttribute('href'))
+const names = (id: string) => nav().querySelector(`[data-place-row="${id}"] [data-testid="nav-place-names"]`)
+const place = () => nav().querySelector('[data-testid="place-menu"]')?.getAttribute('data-place') ?? null
 const rows = (root: Element = nav()) => [...root.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'))
+/** The pages of the step that is open. */
+const openPages = () => rows(nav().querySelector('[id^="nav-place-"]')!)
 
-describe('the strip and the menu beside the page show where you are', () => {
-  it('names Home and the five steps in order, on every page', () => {
+describe('the menu shows where you are', () => {
+  it('names the five steps in order and Settings, on every page', () => {
     renderAt('/credits')
-    expect(rows(strip())).toEqual(['/dashboard', '/reports', '/fixes', '/sign-offs', '/releases', '/screens'])
-    for (const [i, name] of ['Catch', 'Fix', 'Check', 'Ship', 'Improve'].entries()) {
-      expect(strip().querySelectorAll('a')[i + 1]!.textContent).toContain(`${i + 1}${name}`)
-    }
-    // Settings is no step.
-    expect(stripNow()).toEqual([])
+    expect(heads().map((a) => a.getAttribute('href'))).toEqual(['/reports', '/fixes', '/sign-offs', '/releases', '/screens', '/settings'])
+    for (const [i, name] of ['Catch', 'Fix', 'Check', 'Ship', 'Improve'].entries()) expect(heads()[i]!.textContent).toContain(`${i + 1}${name}`)
+    expect(rows().slice(0, 2)).toEqual(['/dashboard', '/portfolio'])
+    expect(stepNow()).toEqual(['/settings'])
     expect(place()).toBe('settings')
   })
 
-  it('is drawn in full on Home only', () => {
+  it('names the pages of a closed step, so a page can be found before a press', () => {
     renderAt('/dashboard')
-    expect(strip().hasAttribute('data-full')).toBe(true)
-    act(() => root!.unmount())
-    root = createRoot(container!)
-    renderAt('/reports')
-    expect(strip().hasAttribute('data-full')).toBe(false)
+    expect(names('catch')!.textContent).toContain('Bugs')
+    expect(names('catch')!.textContent).toContain('Spam')
+    expect(names('settings')!.textContent).toContain('Team')
+    expect(stepNow()).toEqual([])
   })
 
-  it('marks Check on one of its pages, and lists only that step\'s pages, each with its sentence', () => {
+  it('marks Check on one of its pages, and lists only that step\'s pages', () => {
     renderAt('/checks')
-    expect(stripNow()).toEqual(['/sign-offs'])
+    expect(stepNow()).toEqual(['/sign-offs'])
     expect(place()).toBe('check')
     expect(current()).toEqual(['/checks'])
-    expect(rows()).toContain('/qa-coverage')
-    expect(rows()).toContain('/security')
-    expect(rows()).not.toContain('/reports')
-    expect(nav().querySelector('a[href="/security"]')!.textContent).toContain('Open security holes')
+    expect(openPages()).toContain('/qa-coverage')
+    expect(openPages()).toContain('/security')
+    expect(openPages()).not.toContain('/reports')
+    expect(names('check')).toBeNull()
   })
 
   it('opens the app\'s own views of /health under Improve, and never lights the operators\' row for them', () => {
     renderAt('/health?view=code')
-    expect(stripNow()).toEqual(['/screens'])
+    expect(stepNow()).toEqual(['/screens'])
     expect(current()).toEqual(['/health?view=code'])
     act(() => (nav().querySelector('[data-testid="nav-operator-toggle"]') as HTMLButtonElement).click())
     expect(nav().querySelector('a[href="/health"]')!.getAttribute('aria-current')).toBeNull()
@@ -232,9 +231,9 @@ describe('the strip and the menu beside the page show where you are', () => {
 
   it('lists Home and every app on Home', () => {
     renderAt('/dashboard')
-    expect(stripNow()).toEqual(['/dashboard'])
+    expect(place()).toBe('home')
     expect(current()).toEqual(['/dashboard'])
-    expect(rows()).toEqual(['/dashboard', '/portfolio'])
+    expect(rows().slice(0, 2)).toEqual(['/dashboard', '/portfolio'])
   })
 
   it('names the link to the sidebar choices in plain words, in full', () => {
@@ -338,7 +337,7 @@ describe('the brand mark links home', () => {
   })
 })
 
-/** The phone's menu has no strip over it, so it lists every place. */
+/** A step folds open and shut there: a link would close the menu. */
 describe("the phone's menu", () => {
   function openMenu(entry: string): HTMLElement {
     state.phone = true
@@ -350,8 +349,7 @@ describe("the phone's menu", () => {
 
   it('lists every place with the one you are in open', () => {
     const menu = openMenu('/qa-coverage')
-    expect(container!.querySelector('[data-testid="journey-strip"]')).toBeNull()
-    expect([...menu.querySelectorAll('button[aria-expanded]')].filter((b) => b.getAttribute('data-testid')?.startsWith('nav-place')).map((b) => b.getAttribute('aria-expanded'))).toEqual(['false', 'false', 'false', 'true', 'false', 'false', 'false'])
+    expect([...menu.querySelectorAll('button[aria-expanded]')].filter((b) => b.getAttribute('data-testid')?.startsWith('nav-place')).map((b) => b.getAttribute('aria-expanded'))).toEqual(['false', 'false', 'true', 'false', 'false', 'false'])
     expect(menu.querySelector('#nav-place-check a[href="/qa-coverage"][aria-current="page"]')).not.toBeNull()
     act(() => toggle('catch').click())
     expect(menu.querySelector('#nav-place-catch a[href="/signals"]')).not.toBeNull()
@@ -362,8 +360,8 @@ describe("the phone's menu", () => {
   it('gives a builder every page they may open, no operator page, and never the word Operator', () => {
     state.isOperator = false
     const menu = openMenu('/dashboard')
-    const seen: Array<string | null> = []
-    for (const id of ['home', 'catch', 'fix', 'check', 'ship', 'improve', 'settings']) {
+    const seen: Array<string | null> = rows(menu)
+    for (const id of ['catch', 'fix', 'check', 'ship', 'improve', 'settings']) {
       if (toggle(id).getAttribute('aria-expanded') === 'false') act(() => toggle(id).click())
       seen.push(...rows(menu.querySelector(`#nav-place-${id}`)!))
     }
@@ -384,8 +382,8 @@ describe('an optional page', () => {
     state.choices = { ops: false }
     renderAt('/ops')
     expect(rows()).not.toContain('/ops')
-    // The strip still marks the step.
-    expect(stripNow()).toEqual(['/releases'])
+    // The menu still marks the step.
+    expect(stepNow()).toEqual(['/releases'])
   })
 })
 
@@ -411,12 +409,12 @@ describe('the Operator section (ADR 0148)', () => {
     expect(toggle().getAttribute('aria-expanded')).toBe('true')
     expect(nav().querySelector('#nav-section-operator a[href="/ci"][aria-current="page"]')).not.toBeNull()
     expect(current()).toEqual(['/ci'])
-    expect(stripNow()).toEqual([])
-    expect(place()).toBeNull()
+    expect(stepNow()).toEqual([])
+    expect(place()).toBe('operator')
   })
 })
 
-describe('the menu beside the page', () => {
+describe('the open step', () => {
   it('heads the three parts of Improve', () => {
     renderAt('/personas')
     expect([...nav().querySelectorAll('[data-testid^="nav-child-group-"] > p')].map((p) => p.textContent)).toEqual(['Your screens', 'Your people', 'Your code'])
@@ -432,28 +430,26 @@ describe('the menu beside the page', () => {
 
 const ZERO_COUNTS = { untriagedBacklog: 0, untriagedAutomated: 0, fixesInFlight: 0, fixesFailed: 0, fixesRetryable: 0, prsOpen: 0, urgentOpenReports: 0, regressedActions: 0, fixesNeedsYou: 0, notificationsUnread: 0, queueFailed: 0, healthIssues: 0, flaggedDevices: 0, feedbackWithReply: 0, judgeDisagreements: 0, projectCount: 0, projectsNeedingAttention: 0, neverIngestedCount: 0, staleKeyCount: 0, memberCount: null, pendingInvites: 0, membersInactiveCount: 0, membersAtSeatCap: false, membersExpiringInvites: 0, superAdminSignups7d: null, superAdminChurn30d: null, slices: {}, ready: true }
 
-describe('the strip says what waits in a step', () => {
+describe('a closed step says what waits in it', () => {
   it('says nothing while the counts load', () => {
     renderAt('/dashboard')
-    expect(strip().querySelector('[data-testid="nav-folded-attention"]')).toBeNull()
-    expect(strip().textContent).not.toMatch(/Nothing|bugs? /)
+    expect(nav().querySelector('[data-testid="place-menu"]')!.textContent).not.toMatch(/\d (?:·|$)|!/)
   })
 
-  it('puts the one page\'s count on its step, and says it in words on Home', () => {
-    state.counts = { ...ZERO_COUNTS, fixesNeedsYou: 9 }
+  it('puts the count beside the page it counts, first in its step, and leaves an unread one out', () => {
+    state.counts = { ...ZERO_COUNTS, fixesNeedsYou: 9, flaggedDevices: 3 }
     renderAt('/dashboard')
-    const fix = strip().querySelector('[data-testid="journey-step-fix"]')!
-    expect(fix.textContent).toContain('9 bugs need you')
-    expect(strip().querySelector('[data-testid="journey-step-catch"]')!.textContent).toContain('Every bug is sorted')
-    // Never a claim about a count nobody read.
-    expect(strip().querySelector('[data-testid="journey-step-check"]')!.textContent).not.toContain('Everything is read')
+    expect(names('fix')!.textContent).toMatch(/^Fixes 9 \(9 bugs need you\) · /)
+    expect(names('catch')!.textContent).toMatch(/^Spam 3 \(3 flagged devices[^)]*\) · /)
+    // Nobody read the count of Changes to read yet.
+    expect(names('check')!.textContent).not.toMatch(/\d/)
   })
 
-  it('shows one dot naming the pages when several need you', () => {
-    state.counts = { ...ZERO_COUNTS, untriagedBacklog: 200, flaggedDevices: 3, notificationsUnread: 400 }
+  it('marks a page with a long list, without a number nobody would act on', () => {
+    state.counts = { ...ZERO_COUNTS, untriagedBacklog: 200, flaggedDevices: 3 }
     renderAt('/credits')
-    const dot = strip().querySelector('[data-testid="journey-step-catch"] [data-testid="nav-folded-attention"]')!
-    expect(dot.getAttribute('aria-label')).toBe('Something to look at under Catch: Bugs, Spam')
+    expect(names('catch')!.textContent).toMatch(/^! Bugs \(200 untriaged reports\) · /)
+    expect(names('catch')!.textContent).toContain('Spam 3')
   })
 })
 

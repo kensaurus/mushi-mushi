@@ -131,12 +131,12 @@ export function HeaderContextChip({
 }
 
 /** Non-interactive skeleton matching HeaderContextChip footprint. */
-export function HeaderContextChipSkeleton({ label }: { label: string }) {
+export function HeaderContextChipSkeleton({ label, className = '' }: { label: string; className?: string }) {
   return (
     <div
       aria-busy="true"
       aria-label={label}
-      className={`${TRIGGER_BASE} text-fg-faint motion-safe:animate-pulse`}
+      className={`${TRIGGER_BASE} text-fg-faint motion-safe:animate-pulse ${className}`.trim()}
     >
       {label}
     </div>

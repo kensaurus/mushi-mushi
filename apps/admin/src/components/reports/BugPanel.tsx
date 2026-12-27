@@ -22,6 +22,7 @@ import { VitalText } from '../signal/VitalText'
 import { gradedHappenedEvidence, reportEvidence } from '../../lib/assessment'
 import { bugStateLabel, bugStepStatus, reportIsClosed } from '../../lib/bugState'
 import { BugStateBadge } from '../fixes/BugStateBadge'
+import { fixedNotConfirmed, TriedIt } from '../fixes/TriedIt'
 import { reportHeadline } from '../../lib/format'
 import { inlineMarkdown } from '../../lib/inlineMarkdown'
 import { isLocalDevUrl, LOCAL_DEV_TOOLTIP } from '../../lib/reportOrigin'
@@ -45,6 +46,8 @@ export interface BugActionsProps {
   onDismiss: (row: ReportRow) => void
   onDispatchFix: (row: ReportRow) => void
   onOpen: (row: ReportRow) => void
+  /** Its status changed here: read the list again. */
+  onChanged?: (id: string) => void
   /** The full report's address, with the list's filters in it. */
   hrefOf?: (row: ReportRow) => string
   dispatchBusy?: boolean
@@ -175,8 +178,13 @@ function HowSure({ bug, preview }: { bug: ReportRow; preview?: ReportPreviewStat
  * One black button, the bug's next step, then the quiet ones. As on the bug's own page (ADR 0163): on a wide
  * screen the prompt leads, because the coding agent is open beside it; on a phone nobody pastes, so the fix leads.
  */
-function BugActions({ bug, preview, detailPath, people, onDismiss, onDispatchFix, onOpen, dispatchBusy = false, preflight, dispatchScopeNote = null, readOnly = false, fixGate = 'can' }: BugActionsProps & { bug: ReportRow; preview?: ReportPreviewState; detailPath: string; people: number }) {
+function BugActions({ bug, preview, detailPath, people, onDismiss, onDispatchFix, onOpen, onChanged, dispatchBusy = false, preflight, dispatchScopeNote = null, readOnly = false, fixGate = 'can' }: BugActionsProps & { bug: ReportRow; preview?: ReportPreviewState; detailPath: string; people: number }) {
   const phone = usePhone()
+  // The Live tab holds these; Home sends people here to say if a fix works (newcomer test, 2026-12-27).
+  if (fixedNotConfirmed(bug) && !readOnly && fixGate === 'can') {
+    const state = preview?.report?.bug_state ?? bug.bug_state
+    return <TriedIt reportId={bug.id} projectId={bug.project_id} bugPath={detailPath} live={state?.state === 'live'} onChanged={() => onChanged?.(bug.id)} />
+  }
   if (reportIsClosed(bug.status)) return null
   if (readOnly || fixGate === 'viewer') {
     return (

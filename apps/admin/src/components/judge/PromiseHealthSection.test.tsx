@@ -233,7 +233,7 @@ describe('PromiseHealthView', () => {
   it("N6 counts held fixes shipped without a person's decision, out of the fixes shipped", () => {
     render(DATA)
     const held = container.querySelector('[data-metric="held_shipped_without_person"]')!
-    expect(withTooltips(held)).toContain('Shipped past a hold, unsigned (held only)')
+    expect(withTooltips(held)).toContain('Went live without an OK, unsigned (held only)')
     expect(held.textContent).toContain('62 held, out of 78 fixes shipped')
     expect(held.textContent).toContain('last 30 days')
     expect(held.querySelector('.text-danger')).not.toBeNull()

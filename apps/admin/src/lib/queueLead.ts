@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/lib/queueLead.ts
- * PURPOSE: What Kenji says first on the Fixes queue (ADR 0167): the bug that waits, in one sentence, with its
+ * PURPOSE: What is said first on the Fixes queue (ADR 0167, 0168): the bug that waits, in one sentence, with its
  *          button when that button is a link. A decision that needs a form, and "Copy the fix prompt", stay with
  *          the bug: he then speaks without a button.
  */

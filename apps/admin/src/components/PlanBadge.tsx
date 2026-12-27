@@ -5,31 +5,17 @@
  *          free-tier quota percentage so hobby users can see how close they
  *          are to upgrading without opening /billing first.
  *
- *          Clickable — deep-links to `/billing`. Tier tones match the existing
- *          `TIER_TONE` map on `BillingPage` so the badge feels consistent
- *          whether you see it in the header, sidebar, in a picker, or on a card.
+ *          Clickable: it opens /billing. It stands in the menu's account row, and says "plan", so a person who looks
+ *          for what they pay finds it (newcomer test, 2026-12-27).
  */
 
 import { Link } from 'react-router-dom'
 import { COMPLIMENTARY_NOTE, useActivePlan } from '../lib/useActivePlan'
-import { CHIP_TONE } from '../lib/chipTone'
-import { Badge } from './ui/layout'
 import { Sign } from './signal/Sign'
 
-// A plan is a tag, not a state: every tier is the outlined neutral tag and the
-// glyph tells them apart (ADR 0077). A green "Studio" read as "healthy".
-// Keys are pricing_plans ids, not names: free_cloud = Free, indie = Builder, pro = Studio. The
-// badge always shows the plan's display_name; hobby and starter are retired rows kept for old
-// subscriptions.
-const TONE: Record<string, string> = {
-  hobby: CHIP_TONE.neutral,
-  starter: CHIP_TONE.neutral,
-  free_cloud: CHIP_TONE.neutral,
-  indie: CHIP_TONE.neutral,
-  pro: CHIP_TONE.neutral,
-  enterprise: CHIP_TONE.neutral,
-}
-
+// A plan is a tag, not a state: the glyph tells the tiers apart, never a colour (ADR 0077). A green "Studio" read as
+// "healthy". Keys are pricing_plans ids, not names: free_cloud = Free, indie = Builder, pro = Studio; hobby and starter
+// are retired rows kept for old subscriptions.
 const GLYPH: Record<string, string> = {
   hobby: '○',
   starter: '◆',
@@ -44,32 +30,17 @@ export function planGlyph(planId: string): string {
   return GLYPH[planId] ?? GLYPH.free_cloud
 }
 
-// Complimentary — ghost text row in sidebar; bordered pill in header only.
-const COMPLIMENTARY_TONE = 'text-fg-muted hover:text-brand border-0 bg-transparent'
-const COMPLIMENTARY_TONE_HEADER = CHIP_TONE.neutral
+const SHAPE = 'inline-flex w-full min-w-0 shrink-0 items-center justify-center gap-1 border-0 bg-transparent text-2xs font-medium'
 
-function densityClasses(sidebar: boolean) {
-  if (sidebar) {
-    return 'w-full min-w-0 justify-center text-2xs px-0 py-0 gap-1 border-0 ring-0 bg-transparent font-normal shrink-0'
-  }
-  return 'text-2xs px-2 py-1 gap-1.5 rounded-sm'
-}
-
-export interface PlanBadgeProps {
-  /** `sidebar` fits the stacked profile card in `SidebarUserCard`. */
-  density?: 'header' | 'sidebar'
-}
-
-export function PlanBadge({ density = 'header' }: PlanBadgeProps) {
+/** The plan's name in the account row; the rest (used, free of charge) is in its name and title. */
+export function PlanBadge() {
   const { plan, loading } = useActivePlan()
-
-  const sidebar = density === 'sidebar'
 
   if (loading) {
     return (
       <span
         aria-busy="true"
-        className={`inline-flex items-center gap-1 border border-edge-subtle bg-surface-raised/40 font-medium text-fg-faint motion-safe:animate-pulse ${densityClasses(sidebar)}`}
+        className={`text-fg-faint motion-safe:animate-pulse ${SHAPE}`}
       >
         Plan…
       </span>
@@ -106,32 +77,18 @@ export function PlanBadge({ density = 'header' }: PlanBadgeProps) {
         title={tooltip}
         // The name starts with the words on the badge (WCAG 2.5.3, Screens axe check walk r9: it
         // began "Admin account with Studio entitlements" beside "Studio · no charge").
-        aria-label={`${plan.displayName} · ${COMPLIMENTARY_NOTE}. Admin account with ${plan.displayName} entitlements. ${usageHint ? `${usageHint}. ` : ''}Open billing.`}
+        aria-label={`${plan.displayName} plan, ${COMPLIMENTARY_NOTE}. Admin account with ${plan.displayName} entitlements. ${usageHint ? `${usageHint}. ` : ''}Open billing.`}
         data-tour-id="plan-badge"
-        className={`inline-flex items-center font-medium motion-safe:transition-opacity min-w-0 ${
-          sidebar ? COMPLIMENTARY_TONE : `${COMPLIMENTARY_TONE_HEADER} hover:brightness-110`
-        } ${densityClasses(sidebar)}`}
+        className={`text-fg-muted hover:text-brand motion-safe:transition-opacity ${SHAPE}`}
       >
         <Sign char="◆" className="text-brand/80" />
-        {/* "Studio · no charge", not "Admin Studio": "Admin" read as a role or a
-            second product (journey walk, 2026-11-28). Not "Studio · free" either: "free"
-            read as a second plan, the Free plan (walk r8 #6). */}
-        {/* {' '}: axe joins side-by-side spans with no space ("Studio· no charge"), which the name
-            "Studio · no charge. …" does not hold (live check of 0.1.835). Flex ignores the space. */}
-        <span className={sidebar ? 'truncate font-semibold text-fg-secondary' : ''}>{plan.displayName}</span>{' '}
-        {sidebar ? (
-          <span className="text-fg-muted text-2xs shrink-0">· {COMPLIMENTARY_NOTE}</span>
-        ) : (
-          <span aria-hidden="true" className="shrink-0">
-            <Badge tone="neutral">{COMPLIMENTARY_NOTE}</Badge>
-          </span>
-        )}
+        <span className="truncate font-semibold text-fg-secondary">{plan.displayName} plan</span>
       </Link>
     )
   }
 
-  const tone = TONE[plan.planId] ?? TONE.hobby
   const glyph = planGlyph(plan.planId)
+  const warns = plan.overQuota || (plan.usagePct != null && plan.usagePct >= 80)
   const label = plan.displayName
   const tooltip = [
     `${plan.displayName}${plan.monthlyPriceUsd > 0 ? ` · $${plan.monthlyPriceUsd}/mo` : ''}`,
@@ -144,12 +101,13 @@ export function PlanBadge({ density = 'header' }: PlanBadgeProps) {
       to="/billing"
       title={tooltip}
       // The shown words first (WCAG 2.5.3): the plan, then the warning the badge shows, if any.
-      aria-label={`${label}${plan.overQuota ? ', over quota' : plan.usagePct != null && plan.usagePct >= 80 ? `, ${plan.usagePct}% used` : ''}. Current plan. ${usageHint ? `${usageHint}. ` : ''}Open billing.`}
+      aria-label={`${label} plan${plan.overQuota ? ', over quota' : plan.usagePct != null && plan.usagePct >= 80 ? `, ${plan.usagePct}% used` : ''}. ${usageHint ? `${usageHint}. ` : ''}Open billing.`}
       data-tour-id="plan-badge"
-      className={`inline-flex items-center font-medium motion-safe:transition-opacity hover:brightness-110 min-w-0 ${tone} ${densityClasses(sidebar)}`}
+      className={`motion-safe:transition-opacity hover:brightness-110 text-fg-secondary ${SHAPE}`}
     >
-      <span aria-hidden="true" className={`leading-none shrink-0 ${sidebar ? 'scale-90' : ''}`}>{glyph}</span>
-      <span className={sidebar ? 'truncate min-w-0' : ''}>{label}</span>{' '}
+      {/* The warning needs the room more than the glyph does. */}
+      {warns ? null : <span aria-hidden="true" className="shrink-0 scale-90 leading-none">{glyph}</span>}
+      <span className="min-w-0 truncate">{label} plan</span>{' '}
       {plan.overQuota && (
         <span className="ml-0.5 shrink-0 text-2xs font-bold text-danger-foreground" aria-label="Over quota">
           !
