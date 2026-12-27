@@ -32,8 +32,9 @@ words and in what a person could do, so this record changes those too.
 4. **The first task and the page's one filled button stand on the ground**, from the same function as before
    (`homeLead`, `queueLead`, `appsLead`). These three pages have no note. The other pages keep theirs.
 5. **Below the ground the work is on white and the context in a sage column beside it.**
-6. **A live fix asks "does it work now?"** with two answers of the same weight, "It works now" and "It came back". The bug's own
-   page asks too: before, it had "Reopen" and no way to say that it works.
+6. **A live fix asks "does it work now?"** with two answers of the same weight, "It works now" and "It came back". The same question
+   stands on every bug of the Bugs page's Live tab, beside the list and on the bug's own page, where Home's "Tried one?
+   Say if it works" leads. Before, they had "Reopen" or nothing. Where nobody has seen the fix go live, it says so.
 7. **Fixes says whether fixes are paused, and has the switch.** Before, it showed only while something was stopped.
 8. **Words**: "shipped past a hold" is "went live without an OK", "CI" is "code checks", and a button on All apps says
    what it opens.

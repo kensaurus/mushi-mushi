@@ -11,6 +11,7 @@
 
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import type { BugState } from '../../lib/bugState'
 import { CONFIRMED_WORD } from '../../lib/doneWords'
 import type { FixQueueRow } from '../../lib/fixQueue'
 import { apiFetch } from '../../lib/supabase'
@@ -30,10 +31,25 @@ export function canSayIfItWorks(row: Pick<FixQueueRow, 'bug_state'>): boolean {
   return row.bug_state.state === 'live' && row.bug_state.label !== CONFIRMED_WORD
 }
 
-export function TriedIt({ reportId, onChanged, bugPath }: {
+/**
+ * A bug closed as fixed that nobody has confirmed: what the Live tab of Bugs holds. Whether the fix is in production
+ * is often not known (the list never checks, and an app without deploy news never says), so this goes by the status.
+ */
+export function fixedNotConfirmed(bug: { status: string; bug_state?: Pick<BugState, 'label'> | null }): boolean {
+  return bug.status === 'fixed' && bug.bug_state?.label !== CONFIRMED_WORD
+}
+
+/** The question itself. On the bug's page it stands in the state bar, over the two buttons. */
+export function tryItLine(live: boolean): string {
+  return `${live ? 'Try it in your app.' : 'Once the fix is live, try it in your app.'} Does it work now? If a person reported it, we tell them your answer.`
+}
+
+export function TriedIt({ reportId, onChanged, bugPath, live = true }: {
   reportId: string
+  /** Mushi Mushi has seen the fix in production. */
+  live?: boolean
   onChanged: () => void
-  /** The bug's page. Left out on that page itself, where "Reopen", with its reason, stands in the state bar already. */
+  /** The bug's page. Left out on that page itself: there it is only the button, beside "Reopen" in the state bar. */
   bugPath?: string
 }) {
   const { canEditProject } = useEntitlements()
@@ -60,14 +76,17 @@ export function TriedIt({ reportId, onChanged, bugPath }: {
     onChanged()
   }
 
+  const refusal = refused ? <p role="alert" className="mt-2 basis-full text-sm font-medium text-danger-foreground">{refused}</p> : null
+  const works = <Btn kind="save" size="sm" variant="ghost" className="phone:min-h-11" loading={busy === 'verified'} disabled={busy !== null || saved} onClick={() => void answer('verified')} data-testid="tried-it-works">It works now</Btn>
+  if (!bugPath) return <>{works}{refusal}</>
   return (
     <div data-testid="tried-it">
-      <p className="mb-2 text-base leading-snug text-fg">{bugPath ? 'Try it in your app. Does it work now?' : 'Try it in your app. If it works now, say so. If not, reopen the bug.'} If a person reported it, we tell them your answer.</p>
+      <p className="mb-2 text-base leading-snug text-fg">{tryItLine(live)}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <Btn kind="save" size="sm" variant="ghost" loading={busy === 'verified'} disabled={busy !== null || saved} onClick={() => void answer('verified')} data-testid="tried-it-works">It works now</Btn>
-        {bugPath ? <Btn kind="send" glyph="undo" size="sm" variant="ghost" loading={busy === 'reopened'} disabled={busy !== null || saved} onClick={() => void answer('reopened')} data-testid="tried-it-back">It came back</Btn> : null}
+        {works}
+        <Btn kind="send" glyph="undo" size="sm" variant="ghost" className="phone:min-h-11" loading={busy === 'reopened'} disabled={busy !== null || saved} onClick={() => void answer('reopened')} data-testid="tried-it-back">It came back</Btn>
       </div>
-      {refused ? <p role="alert" className="mt-2 text-sm font-medium text-danger-foreground">{refused}</p> : null}
+      {refusal}
     </div>
   )
 }

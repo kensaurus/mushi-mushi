@@ -463,7 +463,7 @@ export function SidebarUserCard({ user, signOut, menuTop, className = '' }: Side
             />
           </button>
           {/* The plan's one place in the frame. */}
-          <span className="max-w-24 min-w-0 shrink-0"><PlanBadge /></span>
+          <span className="max-w-28 min-w-0 shrink-0"><PlanBadge /></span>
         </div>
       </div>
       {confirmOpen && <SignOutAllDialog signOut={signOut} onClose={() => setConfirmOpen(false)} />}

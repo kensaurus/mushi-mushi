@@ -16,6 +16,7 @@ vi.mock('../../lib/supabase', () => ({ apiFetch }))
 import type * as PhoneModule from '../../lib/phone'
 let onPhone = false
 vi.mock('../../lib/phone', async (load) => ({ ...(await load<typeof PhoneModule>()), usePhone: () => onPhone }))
+vi.mock('../../lib/useEntitlements', () => ({ useEntitlements: () => ({ canEditProject: true }) }))
 vi.mock('../../lib/track', () => ({ trackSelf: vi.fn() }))
 
 import { actionBudgetProblems } from '../../lib/actionBudget'
@@ -131,8 +132,25 @@ describe('the next step', () => {
   })
 
   // A red "Triage →" on finished work read as an alarm (2026-10-04).
+  // Home's "Tried one? Say if it works" opens the Live tab: the question stands on the bug it lands on.
+  it('a fix nobody confirmed asks if it works, saves the answer and reads the list again', async () => {
+    const onChanged = vi.fn()
+    const asked = () => $('bug-panel-body')!.querySelectorAll('[data-testid="tried-it"] button').length
+    await show({ status: 'fixed', bug_state: state({ state: 'merged', label: 'Merged' }) }, { onChanged })
+    expect($('tried-it')!.textContent).toContain('Once the fix is live, try it in your app. Does it work now?')
+    expect(asked()).toBe(2)
+    apiFetch.mockResolvedValue({ ok: true, data: null })
+    await act(async () => $('tried-it-works')!.click())
+    expect(apiFetch).toHaveBeenCalledWith(`/v1/admin/reports/${BUG.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'verified' }) })
+    expect(onChanged).toHaveBeenCalledOnce()
+    for (const over of [{ readOnly: true }, { fixGate: 'viewer' as const }]) {
+      await show({ status: 'fixed' }, over)
+      expect($('tried-it')).toBeNull()
+    }
+  })
+
   it('a closed bug has nothing left to press', async () => {
-    for (const status of ['fixed', 'verified', 'resolved', 'dismissed']) {
+    for (const status of ['verified', 'resolved', 'dismissed']) {
       await show({ status })
       expect($('bug-actions')).toBeNull()
       expect($('bug-open-full')!.getAttribute('href')).toContain(`/reports/${BUG.id}`)

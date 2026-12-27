@@ -1014,6 +1014,7 @@ export function ReportsPage() {
     fixGate: fixGateFor(row?.project_id, activeProjectId, entitlements),
     dispatchBusy: Boolean(row && dispatching.has(row.id)),
     onOpen: handleOpen,
+    onChanged: reload,
     hrefOf,
     onDismiss: handleDismiss,
     onDispatchFix: handleDispatchFix,

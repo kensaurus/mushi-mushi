@@ -5,30 +5,17 @@
  *          free-tier quota percentage so hobby users can see how close they
  *          are to upgrading without opening /billing first.
  *
- *          Clickable — deep-links to `/billing`. Tier tones match the existing
- *          `TIER_TONE` map on `BillingPage` so the badge feels consistent
- *          whether you see it in the header, sidebar, in a picker, or on a card.
+ *          Clickable: it opens /billing. It stands in the menu's account row, and says "plan", so a person who looks
+ *          for what they pay finds it (newcomer test, 2026-12-27).
  */
 
 import { Link } from 'react-router-dom'
 import { COMPLIMENTARY_NOTE, useActivePlan } from '../lib/useActivePlan'
-import { CHIP_TONE } from '../lib/chipTone'
 import { Sign } from './signal/Sign'
 
-// A plan is a tag, not a state: every tier is the outlined neutral tag and the
-// glyph tells them apart (ADR 0077). A green "Studio" read as "healthy".
-// Keys are pricing_plans ids, not names: free_cloud = Free, indie = Builder, pro = Studio. The
-// badge always shows the plan's display_name; hobby and starter are retired rows kept for old
-// subscriptions.
-const TONE: Record<string, string> = {
-  hobby: CHIP_TONE.neutral,
-  starter: CHIP_TONE.neutral,
-  free_cloud: CHIP_TONE.neutral,
-  indie: CHIP_TONE.neutral,
-  pro: CHIP_TONE.neutral,
-  enterprise: CHIP_TONE.neutral,
-}
-
+// A plan is a tag, not a state: the glyph tells the tiers apart, never a colour (ADR 0077). A green "Studio" read as
+// "healthy". Keys are pricing_plans ids, not names: free_cloud = Free, indie = Builder, pro = Studio; hobby and starter
+// are retired rows kept for old subscriptions.
 const GLYPH: Record<string, string> = {
   hobby: '○',
   starter: '◆',
@@ -100,8 +87,8 @@ export function PlanBadge() {
     )
   }
 
-  const tone = TONE[plan.planId] ?? TONE.hobby
   const glyph = planGlyph(plan.planId)
+  const warns = plan.overQuota || (plan.usagePct != null && plan.usagePct >= 80)
   const label = plan.displayName
   const tooltip = [
     `${plan.displayName}${plan.monthlyPriceUsd > 0 ? ` · $${plan.monthlyPriceUsd}/mo` : ''}`,
@@ -116,9 +103,10 @@ export function PlanBadge() {
       // The shown words first (WCAG 2.5.3): the plan, then the warning the badge shows, if any.
       aria-label={`${label} plan${plan.overQuota ? ', over quota' : plan.usagePct != null && plan.usagePct >= 80 ? `, ${plan.usagePct}% used` : ''}. ${usageHint ? `${usageHint}. ` : ''}Open billing.`}
       data-tour-id="plan-badge"
-      className={`motion-safe:transition-opacity hover:brightness-110 ${tone} ${SHAPE}`}
+      className={`motion-safe:transition-opacity hover:brightness-110 text-fg-secondary ${SHAPE}`}
     >
-      <span aria-hidden="true" className="shrink-0 scale-90 leading-none">{glyph}</span>
+      {/* The warning needs the room more than the glyph does. */}
+      {warns ? null : <span aria-hidden="true" className="shrink-0 scale-90 leading-none">{glyph}</span>}
       <span className="min-w-0 truncate">{label} plan</span>{' '}
       {plan.overQuota && (
         <span className="ml-0.5 shrink-0 text-2xs font-bold text-danger-foreground" aria-label="Over quota">

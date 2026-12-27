@@ -97,6 +97,8 @@ interface Props {
    * The optional reason is kept as a team note with the reopen, never sent to the reporter.
    */
   onReopen?: (reason?: string) => void
+  /** A fix nobody confirmed (fixes/TriedIt): the question, and the button that says it works, beside Reopen. */
+  tried?: { line: string; button: ReactNode } | null
   /** The run a coding agent has on this bug now (StopFixButton stopTargetOf); null when none. */
   stop?: { target: StopTarget; onDone: () => void } | null
   /** Why it broke and what fixes it, between the bug's way and its next step. */
@@ -229,9 +231,10 @@ export function BugStateBar(props: Props) {
       {fixGate === 'viewer' && !verdict ? (
         <p className="text-sm text-fg-secondary" data-testid="bug-state-viewer">{BUG_VIEWER_LINE}</p>
       ) : null}
+      {props.tried && may && decides ? <p className="text-base leading-snug text-fg">{props.tried.line}</p> : null}
       <BugActions>
         {!decides ? null : props.onReopen && bugState.action.kind === 'none' ? (
-          may ? <ReopenButton onReopen={props.onReopen} /> : null
+          may ? <>{props.tried?.button}<ReopenButton onReopen={props.onReopen} /></> : null
         ) : may || noCode || !CHANGES.has(bugState.action.kind) ? (
           <MainAction {...props} noCode={noCode} fixLeads={fixLeads} />
         ) : null}
