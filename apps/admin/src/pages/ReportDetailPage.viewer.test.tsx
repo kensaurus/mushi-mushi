@@ -124,6 +124,30 @@ const words = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim()
 const changes = () => [...container.querySelectorAll('[data-button-kind]')].filter((b) => !LOOKS.has(b.getAttribute('data-button-kind') as never)).map(words)
 const pressable = () => [...container.querySelectorAll('button, a')].map(words).join(' | ')
 
+// Newcomer test, 2026-12-27: "I tried it and it works" had no button on the bug's own page.
+describe('a fix that is live', () => {
+  const live = (label: string) => ({ status: label === 'Live' ? 'fixed' : 'verified', bug_state: { state: 'live', label, line: 'The fix is live.', action: { kind: 'none', label: '' }, fix_offered: false } })
+  const asked = () => container.querySelectorAll('[data-testid="tried-it-works"]').length
+
+  it('asks an editor if it works, until somebody said so', async () => {
+    me.role = 'admin'
+    await render(live('Live'))
+    expect(asked()).toBe(1)
+    expect(container.querySelector('[data-testid="tried-it-back"]')).toBeNull()
+    expect(pressable()).toContain('Reopen')
+    await render(live('Confirmed'))
+    expect(asked()).toBe(0)
+  })
+
+  it('asks nothing of a viewer, and nothing while the bug is open', async () => {
+    await render(live('Live'))
+    expect(asked()).toBe(0)
+    me.role = 'admin'
+    await render()
+    expect(asked()).toBe(0)
+  })
+})
+
 describe('an open bug as a viewer', () => {
   it.each(STATES)('%s offers no button that sends a change, and says who can', async (_name, over) => {
     await render(over)
