@@ -37,9 +37,11 @@ interface Props {
   reusedNote?: string | null
   /** Ask for a new, paid review of the same commit anyway. */
   onRerunAnyway?: () => void
+  /** The running review did not answer in time: say so and offer it again. */
+  late?: boolean
 }
 
-export function FixReviewSummary({ review, loading, error, rerunning, onRerun, reusedNote, onRerunAnyway }: Props) {
+export function FixReviewSummary({ review, loading, error, rerunning, onRerun, reusedNote, onRerunAnyway, late = false }: Props) {
   if (loading && !review) {
     return <p className="text-xs text-fg-faint">Loading the AI review…</p>
   }
@@ -57,7 +59,7 @@ export function FixReviewSummary({ review, loading, error, rerunning, onRerun, r
     <section aria-label="AI review" className="rounded-sm border border-edge-subtle bg-surface p-2 space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <StatusPill status={reviewStatus(review)} label={review.label} />
-        {canRerunReview(review) && (
+        {(canRerunReview(review) || late) && (
           <Btn kind="run" type="button" variant="ghost" size="sm" onClick={onRerun} disabled={rerunning} loading={rerunning}>
             {review.state === 'not_reviewed' ? 'Run the AI review' : 'Re-run review'}
           </Btn>
@@ -72,8 +74,8 @@ export function FixReviewSummary({ review, loading, error, rerunning, onRerun, r
         </p>
       )}
       {(review.state === 'queued' || review.rerunning) && (
-        <p className="text-xs text-fg-muted">
-          Reading the diff, a few minutes{review.verdict ? '; the last verdict applies until then.' : '.'}
+        <p role="status" className="text-xs text-fg-muted" data-testid="review-running">
+          {late ? 'No answer from the reviewer yet. Read the diff on GitHub, or run the review again.' : `Reading the diff, a few minutes${review.verdict ? '; the last verdict applies until then.' : '.'}`}
         </p>
       )}
       {reusedNote && (

@@ -97,13 +97,13 @@ pages that need a real browser. Expected output:
 ......
 ✓ Done! 12 pages crawled.
   Proposal id: <proposal-id>
-  Review in the console: Inventory → Discovery → Past proposals
+  Review in the console: What people can do → Discovery → Past proposals
 ```
 
 A failed crawl prints `✗ Crawl failed: <reason>` and exits non-zero.
 
-Accept the proposal in the console (**Inventory → Discovery → Past proposals
-→ Accept**). The accepted stories appear under **Inventory**. MCP:
+Accept the proposal in the console (**What people can do → Discovery →
+Past proposals → Accept**). The accepted stories appear on the page "What people can do". MCP:
 `map_user_stories` starts a crawl and `get_map_run_status { projectId }` shows
 recent ones.
 
@@ -146,7 +146,7 @@ mushi qa runs <qa-story-id>
 
 Expected: a new run marked `PASS` or `FAIL` (`PEND` while it runs). A failure
 is fine here: the test ran and caught real friction. Approved tests then run
-on their cron (hourly by default). In the console, **QA Coverage** shows each
+on their cron (hourly by default). In the console, **Robot tests** shows each
 story's pass rate, last run and replay link.
 
 MCP: `approve_qa_story`, `run_qa_story { projectId, qaStoryId }`,
@@ -168,7 +168,7 @@ mushi tdd improve
 
 Failing generated tests are rewritten (selector and timing fixes), linked to
 the original through `parent_story_id`, created with `source=pdca` and queued
-for review: they show in `mushi tdd pending` and under **QA Coverage**. The
+for review: they show in `mushi tdd pending` and under **Robot tests**. The
 improver also runs on a schedule. Accept the improved version and reject the
 old one. MCP: `improve_qa_story`.
 

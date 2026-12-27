@@ -477,7 +477,7 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
     }
     if (r.ok && data?.looksLikeHome) {
       lookalikes.add(s.facts.key)
-      progress(`${s.facts.key}: looks like the launch screen, not scored. If it is a real screen, press Score it anyway on the Screens page`)
+      progress(`${s.facts.key}: looks like the launch screen, not scored. If it is a real screen, press Score it anyway on the Screen scores page`)
       return
     }
     const score = data?.score
@@ -495,7 +495,7 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
   await pool(toScore.filter((s) => !waits.has(s.facts.key)), opts.concurrency ?? 3, scoreScreen)
   await pool(toScore.filter((s) => waits.has(s.facts.key)), opts.concurrency ?? 3, scoreScreen)
   if (budgetLeft.size) {
-    const why = `${budgetLeft.size} screen(s) not scored: the AI budget held for this check covered ${scores.size}. Press Score the rest on the Screens page to review them.`
+    const why = `${budgetLeft.size} screen(s) not scored: the AI budget held for this check covered ${scores.size}. Press Score the rest on the Screen scores page to review them.`
     result.errors.push(why)
     progress(why)
   }

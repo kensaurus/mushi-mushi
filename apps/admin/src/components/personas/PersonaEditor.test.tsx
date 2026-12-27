@@ -154,8 +154,8 @@ describe('what the server would refuse', () => {
     await type(select('Language they read'), 'other')
     await type(field('Language code'), 'Japanese')
     await type(field('Most a test may spend'), '25')
-    await act(async () => submit('Add persona').click())
-    expect(host.textContent).toContain('Give the persona a name (up to 60 characters).')
+    await act(async () => submit('Add test person').click())
+    expect(host.textContent).toContain('Give the test person a name (up to 60 characters).')
     expect(host.textContent).toContain('The language is a code like en-US or ja-JP.')
     expect(host.textContent).toContain('The cost cap is from $0.05 to $20 a test.')
     expect(field('Language code').getAttribute('aria-invalid')).toBe('true')
@@ -164,7 +164,7 @@ describe('what the server would refuse', () => {
 
   it('refuses patience out of range (an old row saved before the limits)', async () => {
     render({ ...BLANK, name: 'Old row', patienceSteps: 3 })
-    await act(async () => submit('Add persona').click())
+    await act(async () => submit('Add test person').click())
     expect(host.textContent).toContain('Patience is a whole number of steps from 5 to 80.')
     expect(slider().getAttribute('aria-invalid')).toBe('true')
     expect(mocks.calls).toEqual([])
@@ -174,7 +174,7 @@ describe('what the server would refuse', () => {
     mocks.reply = { ok: false, error: { code: 'NAME_TAKEN', message: 'This app already has a persona called "Busy parent". Pick another name.' } }
     render(BLANK)
     await type(field('Name'), 'Busy parent')
-    await act(async () => submit('Add persona').click())
+    await act(async () => submit('Add test person').click())
     expect(host.querySelector('[role="alert"]')!.textContent).toContain('Pick another name.')
     expect(onSaved).not.toHaveBeenCalled()
   })
@@ -186,7 +186,7 @@ describe('saving', () => {
     await type(field('Name'), '  Busy   parent ')
     act(() => radio('Device', 'Phone').click())
     act(() => need('Reduced motion').click())
-    await act(async () => submit('Add persona').click())
+    await act(async () => submit('Add test person').click())
     expect(mocks.calls).toEqual([
       {
         path: `/v1/admin/projects/${P}/personas`,

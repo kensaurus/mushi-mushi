@@ -42,14 +42,14 @@ export function SignalsPage() {
   // The browser tab names the page (re-check 2026-12-01, N6).
   usePublishPageContext({
     route: '/signals',
-    title: allApps ? 'Signals · All apps' : projectName ? `Signals · ${projectName}` : 'Signals',
-    summary: stats.loading ? undefined : (openSignals ?? 0) > 0 ? `${openSignals} open ${openSignals === 1 ? 'signal' : 'signals'}` : 'No open signals',
+    title: allApps ? 'Trouble nobody reported · All apps' : projectName ? `Trouble nobody reported · ${projectName}` : 'Trouble nobody reported',
+    summary: stats.loading || (listed == null && !stats.data) ? undefined : (openSignals ?? 0) > 0 ? `${openSignals} on the list now` : 'Nothing on the list now',
   })
   return (
     <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col" data-testid="mushi-page-signals">
       <div className={TOP_LINE_CLASS.panes}>
       <PageHeaderBar
-        title={copy?.title ?? 'Signals'}
+        title={copy?.title ?? 'Trouble nobody reported'}
         strip={
           <SegmentedControl
             appearance="tabs"

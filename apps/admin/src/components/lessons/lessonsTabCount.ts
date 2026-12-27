@@ -15,3 +15,10 @@ export function lessonsTabCount(tab: LessonsTabId, stats: Pick<LessonsStats, 'ac
   if (tab === 'clusters') return stats.readyToPromote > 0 ? stats.readyToPromote : undefined
   return undefined
 }
+
+/** The page's line about right now: only what the tabs count too. `candidateClusters` also holds bugs seen once. */
+export function lessonsNow(stats: Pick<LessonsStats, 'activeLessons' | 'waitingApproval' | 'readyToPromote'>): string {
+  const inUse = rulesInUse(stats)
+  const wait = (stats.waitingApproval ?? 0) + stats.readyToPromote
+  return `${inUse} ${inUse === 1 ? 'rule' : 'rules'} in use, ${wait === 0 ? 'none waits for you' : `${wait} new ${wait === 1 ? 'one waits' : 'ones wait'} for you`}`
+}

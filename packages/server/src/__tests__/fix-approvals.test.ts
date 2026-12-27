@@ -188,7 +188,7 @@ describe('a key\'s fix dispatch waits for a person (ADR 0088)', () => {
     Object.assign(db.table('reports')[0]!, { environment: { securityCheck: { ruleId: 'live_only', target: { kind: 'drift', name: 'objects' } } }, custom_metadata: { security_check: { remove: { objects: ['public.f'], reason: 'old plan', at: '2026-12-04', by: 'u' } } } })
     const res = await ask()
     expect(res.status).toBe(409)
-    expect(res.json.error).toMatchObject({ code: 'DRIFT_CONFIRM_FIRST', message: 'Confirm these removals on the Security page first: tick the objects to remove there and press Fix it. Waiting: public.f.' })
+    expect(res.json.error).toMatchObject({ code: 'DRIFT_CONFIRM_FIRST', message: 'Confirm these removals on the page "Is it safe to ship?" first: tick the objects to remove there and press Fix it. Waiting: public.f.' })
     asKey()
     const key = await ask()
     expect(key.json.error.code).toBe('DRIFT_CONFIRM_FIRST')

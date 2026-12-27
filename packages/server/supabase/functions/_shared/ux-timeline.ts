@@ -463,7 +463,7 @@ export function buildTimeline(input: {
     let prev = -Infinity
     for (const r of runs) {
       const at = ms(r.started_at)
-      const p = emptyPoint({ id: `run:${r.id}`, kind: 'run', at: r.started_at, label: r.started_at.slice(0, 10), title: r.kind === 'scorecard' ? 'Screens check' : r.kind === 'fresh_eyes' ? 'First-time user test' : 'UX run', status: r.status, version: null })
+      const p = emptyPoint({ id: `run:${r.id}`, kind: 'run', at: r.started_at, label: r.started_at.slice(0, 10), title: r.kind === 'scorecard' ? 'Screens check' : r.kind === 'fresh_eyes' ? 'First visit test' : 'UX run', status: r.status, version: null })
       addRun(p, r, { at: -Infinity })
       const fixed = reports.filter((x) => ms(x.at) > prev && ms(x.at) <= at)
       p.reports_closed = read ? fixed.length : null

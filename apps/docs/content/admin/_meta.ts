@@ -1,11 +1,9 @@
-// Grouped the way the console's sidebar is (ADR 0148, "The sidebar follows the
-// job"): Home, Bugs, Fixes, Health, Settings, then the operators' Operator
-// section. Signals, Sign-offs, Screens and Promises sit with the rows the rail
-// shows them beside; palette-only views and docs-only pages sit under the page
-// they belong to, and retired pages sit next to where they redirect. Titles are
-// the console's current page names (apps/admin/src/lib/navRegistry.ts,
-// lib/pageHubs.ts). Keys are URL slugs that other docs link to: rename a title,
-// never a key.
+// Grouped the way the console's menu is (ADR 0166): Home, the five steps Catch, Fix,
+// Check, Ship and Improve, then Settings and the operators' Operator section.
+// Views and docs-only pages sit under the page they belong to, and retired pages
+// sit next to where they redirect. Titles are the console's current page names
+// (apps/admin/src/lib/navRegistry.ts, lib/pageHubs.ts). Keys are URL slugs that
+// other docs link to: rename a title, never a key.
 export default {
   index: 'Console overview',
 
@@ -15,18 +13,17 @@ export default {
   overview: 'Overview (all apps)',
   activity: 'User activity',
   intelligence: 'Weekly insights',
-  ops: 'Ops',
 
-  '-- Bugs': { type: 'separator', title: 'Bugs' },
+  '-- Catch': { type: 'separator', title: 'Catch' },
   reports: 'Bugs',
   'acceptance-checks': 'Acceptance checks',
-  graph: 'Similar bugs',
-  voice: 'Voice reports',
-  notifications: 'Reporter updates',
-  rewards: 'Tester rewards',
-  'anti-gaming': 'Spam & abuse',
+  graph: 'Same bug, many reports',
+  voice: 'Report by voice',
+  notifications: 'Answers to reporters',
+  rewards: 'Thank-you points',
+  'anti-gaming': 'Spam',
 
-  '-- Fixes': { type: 'separator', title: 'Fixes' },
+  '-- Fix': { type: 'separator', title: 'Fix' },
   fixes: 'Fixes',
   inbox: 'To-do',
   pipeline: 'Pipeline',
@@ -35,28 +32,37 @@ export default {
   'fix-together': 'Fix selected together',
   'verified-merge': 'Verified merge',
   approvals: 'Waiting for your OK',
-  'sign-offs': 'Sign-offs',
+  lessons: 'Rules for your agent',
   explore: 'Code map',
-  lessons: 'Lessons',
-  releases: 'Releases',
+  research: 'Fresh docs for a fix',
+  'ux-runs': 'Screen repairs',
+  iterate: 'Draft and review rounds',
+
+  '-- Check': { type: 'separator', title: 'Check' },
+  'sign-offs': 'Changes to read',
+  security: 'Is it safe to ship?',
+  'qa-coverage': 'Robot tests',
+  inventory: 'What people can do',
+  checks: 'All checks in one list',
+  recipe: 'What it is built from',
+  'fullstack-audit': 'Front to back check',
+
+  '-- Ship': { type: 'separator', title: 'Ship' },
+  releases: 'What went live',
   'security-proof': 'Security proof',
   'release-kits': 'Release kits',
-  research: 'Research',
-  'ux-runs': 'UX runs',
-  iterate: 'Improvement runs',
+  ops: 'Alarms',
 
-  '-- Health': { type: 'separator', title: 'Health' },
-  screens: 'Screens',
-  checks: 'Health',
-  promises: 'Promises',
-  'qa-coverage': 'Scheduled tests',
-  inventory: 'User stories',
-  security: 'Security check',
-  journeys: 'Journey optimizer',
-  content: 'Content checks',
-  recipe: 'App blueprint',
-  'fullstack-audit': 'Full-stack audit',
-  design: 'Design system',
+  '-- Improve': { type: 'separator', title: 'Improve' },
+  screens: 'Screen scores',
+  promises: 'Experience goals',
+  content: 'Wrong or weak texts',
+  design: 'Matching colors and sizes',
+  journeys: 'Where people get stuck',
+  upkeep: 'Code clean-up',
+  'code-health': 'App weight',
+  drift: 'Database changes',
+  anomalies: 'Sudden jumps',
 
   '-- Settings': { type: 'separator', title: 'Settings' },
   settings: 'Settings',
@@ -74,7 +80,7 @@ export default {
   billing: 'Billing',
   cost: 'AI spend',
   sso: 'Single sign-on',
-  audit: 'Audit log',
+  audit: 'Activity log',
   compliance: 'Compliance',
   storage: 'Storage',
   projects: 'Manage apps',
@@ -88,10 +94,6 @@ export default {
 
   '-- Operator': { type: 'separator', title: 'Operator' },
   health: 'Mushi Mushi health',
-  'code-health': 'Code size',
-  upkeep: 'Routine upkeep',
-  drift: 'Schema changes',
-  anomalies: 'Unusual spikes',
   'safety-stops': 'Safety stops',
   queue: 'Processing jobs',
   ci: 'CI runners',

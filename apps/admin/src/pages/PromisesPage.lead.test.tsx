@@ -57,7 +57,7 @@ describe('Promises, the one that needs you', () => {
     expect(lead.textContent).toContain('Closed without a fix or a word: 11 of 64')
     expect(lead.textContent).toContain('Target: 0 reports.')
     expect(lead.querySelector('[data-testid="promise-trend"]')?.getAttribute('data-points')).toBe('4')
-    expect(filled()).toEqual(['Open this promise'])
+    expect(filled()).toEqual(['Open this goal'])
     expect(metricsShown()).not.toContain('reporter_told')
     await act(async () => byTest('promises-open-broken')!.click())
     expect(metricsShown()).toContain('reporter_told')

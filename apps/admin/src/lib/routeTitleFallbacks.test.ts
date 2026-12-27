@@ -12,13 +12,13 @@ describe('routeFallbackTitle', () => {
   it('uses IA nav labels from the registry', () => {
     expect(routeFallbackTitle('/fixes')).toBe('Fixes')
     expect(routeFallbackTitle('/queue')).toBe('Processing jobs')
-    expect(routeFallbackTitle('/notifications')).toBe('Reporter updates')
+    expect(routeFallbackTitle('/notifications')).toBe('Answers to reporters')
     expect(routeFallbackTitle('/setup-copilot')).toBe('Setup copilot')
   })
 
   it('resolves dynamic App.tsx segments via extra matchers', () => {
     expect(routeFallbackTitle('/reports/abc-123')).toBe('Bug report')
-    expect(routeFallbackTitle('/content/asset-1')).toBe('Content checks')
+    expect(routeFallbackTitle('/content/asset-1')).toBe('Wrong or weak texts')
     expect(routeFallbackTitle('/integrations')).toBe('Integrations')
     expect(routeFallbackTitle('/integrations/config')).toBe('Integrations')
   })

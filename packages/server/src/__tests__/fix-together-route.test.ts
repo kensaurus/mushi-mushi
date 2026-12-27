@@ -146,7 +146,7 @@ describe('POST /v1/admin/projects/:id/fixes/together', () => {
     const res = await s.post({ reportIds: [R(1), R(2), R(3)] })
     expect(res.status).toBe(200)
     expect(res.body.data.groups).toEqual([{ leadReportId: R(1), reportIds: [R(1), R(2)], dispatchId: expect.any(String) }])
-    expect(res.body.data.skipped).toEqual([{ reportId: R(3), code: 'confirm_first', reason: 'Confirm these removals on the Security page first: tick the objects to remove there and press Fix it. Waiting: public.f.' }])
+    expect(res.body.data.skipped).toEqual([{ reportId: R(3), code: 'confirm_first', reason: 'Confirm these removals on the page "Is it safe to ship?" first: tick the objects to remove there and press Fix it. Waiting: public.f.' }])
     expect(JSON.stringify(s.db.table('fix_dispatch_jobs'))).not.toContain(R(3))
   })
 

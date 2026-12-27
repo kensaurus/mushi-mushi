@@ -164,14 +164,14 @@ describe('the studio loads', () => {
   it('says it is loading', () => {
     mocks.page = { data: null, loading: true, error: null, reload: mocks.reload }
     render()
-    expect(host.textContent).toContain('Loading personas…')
+    expect(host.textContent).toContain('Loading test people…')
     expect(rows()).toHaveLength(0)
   })
 
   it('says a failed read failed, with Retry', () => {
     mocks.page = { data: null, loading: false, error: 'Internal error (INTERNAL_ERROR)', errorCode: 'INTERNAL_ERROR', requestId: null, reload: mocks.reload }
     render()
-    expect(host.textContent).toContain("Couldn't load personas")
+    expect(host.textContent).toContain("Couldn't load test people")
     act(() => byText('Retry')!.click())
     expect(mocks.reload).toHaveBeenCalledTimes(1)
   })
@@ -184,7 +184,7 @@ describe('an app with no personas', () => {
     expect(host.querySelector('#persona-presets')!.textContent).toBe('Start from a preset')
     expect(host.querySelectorAll('[data-testid="persona-preset"]')).toHaveLength(2)
     expect(rows()).toHaveLength(0)
-    expect(host.querySelector('[data-testid="personas-none"]')!.textContent).toContain('No personas yet')
+    expect(host.querySelector('[data-testid="personas-none"]')!.textContent).toContain('No test people yet')
     expect(host.querySelector('[data-testid="test-accounts"]')).not.toBeNull()
     mocks.reply = { ok: true, data: { persona: { ...JA, runs: [] } } }
     await act(async () => byLabel('Add Japanese visitor')!.click())
@@ -379,11 +379,11 @@ describe('on a phone', () => {
     mocks.page = ready(DATA({ personas: [JA, { ...JA, id: '2000000f-0000-4000-8000-000000000002', name: 'Power user', preset: null }] }))
     render()
     act(() => (rows()[0]!.querySelector('button') as HTMLButtonElement).click())
-    expect((byLabel('Previous persona') as HTMLButtonElement).disabled).toBe(true)
-    act(() => byLabel('Next persona')!.click())
+    expect((byLabel('Previous test person') as HTMLButtonElement).disabled).toBe(true)
+    act(() => byLabel('Next test person')!.click())
     expect(host.querySelector('[data-testid="persona-detail"] h3')!.textContent).toBe('Power user')
     act(() => byLabel('Edit Power user')!.click())
-    expect(byLabel('Next persona')).toBeFalsy()
+    expect(byLabel('Next test person')).toBeFalsy()
   })
 })
 

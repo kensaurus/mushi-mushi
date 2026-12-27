@@ -50,7 +50,7 @@ export function PersonasPage() {
   return (
     <Frame>
       <div className={PANE_PAD}>
-        <NoAppState purpose="see its personas" />
+        <NoAppState purpose="see its test people" />
       </div>
     </Frame>
   )
@@ -62,11 +62,11 @@ function Frame({ action, dialogs, children }: { action?: ReactNode; /** Beside t
     <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col" data-testid="mushi-page-personas">
       <div className={TOP_LINE_CLASS.panes}>
         <PageHeaderBar
-          title="Personas"
+          title="Test people"
           keepTitle
-          helpTitle="What is a persona?"
-          helpWhatIsIt="A persona is a kind of person your first-time user test plays: someone on a phone who reads Japanese, a screen-reader user, someone who leaves after a few taps. Each one sets the browser the visitor gets (screen size, zoom, language), how it moves (mouse, touch, keyboard only), how patient it is and the most one test may spend on AI. The short text the visitor model reads is shown as you edit."
-          helpHowToUse="Press Add a persona to add a preset or make your own. Pick a persona in the list to see it: the window its visitor gets, how its tests went and the words the visitor model reads. Press Test with this persona to open the first-time user test with it picked. Test accounts, at the foot of the list, let a test get past your sign-up page."
+          helpTitle="What is a test person?"
+          helpWhatIsIt="A test person is somebody your first visit test plays: someone on a phone who reads Japanese, a screen-reader user, someone who leaves after a few taps. Each one sets the browser the visitor gets (screen size, zoom, language), how it moves (mouse, touch, keyboard only), how patient it is and the most one test may spend on AI. The short text the visitor model reads is shown as you edit."
+          helpHowToUse="Press Add a test person to add a preset or make your own. Pick one in the list to see it: the window its visitor gets, how its tests went and the words the visitor model reads. Press Test with this person to open the first visit test with them picked. Test accounts, at the foot of the list, let a test get past your sign-up page."
           helpFlowPath="/personas"
         >
           {action ? <PhoneLead>{action}</PhoneLead> : null}
@@ -104,7 +104,7 @@ function NewPersona({ first, presets, canEdit, canAdd, adding, onAdd, onOwn, onC
     <section aria-labelledby="persona-presets" className="flex flex-col gap-2" data-testid="persona-new">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="persona-presets" className="text-xl leading-7 font-semibold tracking-tight text-fg">
-          {first ? 'Start from a preset' : 'Add a persona'}
+          {first ? 'Start from a preset' : 'Add a test person'}
         </h3>
         <div className="flex items-center gap-2">
           {canEdit && (
@@ -119,7 +119,7 @@ function NewPersona({ first, presets, canEdit, canAdd, adding, onAdd, onOwn, onC
           )}
         </div>
       </div>
-      {first && <p className="max-w-prose text-sm text-fg-secondary" data-testid="personas-none">No personas yet. Every test plays a plain first-time visitor until you add one.</p>}
+      {first && <p className="max-w-prose text-sm text-fg-secondary" data-testid="personas-none">No test people yet. Every test plays a plain first-time visitor until you add one.</p>}
       <p className="max-w-prose text-sm text-fg-secondary">
         {!canEdit
           ? 'Each is a person your app should work for.'
@@ -185,7 +185,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
     },
     // The keys never throw away what is being typed.
     wide: wide && !dirty,
-    noun: 'persona',
+    noun: 'test person',
   })
   const pick = (id: string) => leaving(() => inHand.pick(id))
 
@@ -196,10 +196,10 @@ function PersonaStudio({ projectId }: { projectId: string }) {
 
   // Only without data: a failed refresh keeps what is on screen (a signing secret shown once must not vanish with it).
   if (!data) {
-    const waiting = q.error ? <PageLoadError error={q.error} code={q.errorCode} resource="personas" endpoint={path} requestId={q.requestId} onRetry={q.reload} /> : <Loading text="Loading personas…" />
+    const waiting = q.error ? <PageLoadError error={q.error} code={q.errorCode} resource="test people" endpoint={path} requestId={q.requestId} onRetry={q.reload} /> : <Loading text="Loading test people…" />
     return (
       <Frame>
-        <PaneBody bodyRef={bodyRef} wide={wide} instead={waiting} id="personas" listName="persona list" listRef={inHand.listRef} list={null} label="The selected persona" itemId={null} pane={null} />
+        <PaneBody bodyRef={bodyRef} wide={wide} instead={waiting} id="personas" listName="test people list" listRef={inHand.listRef} list={null} label="The selected test person" itemId={null} pane={null} />
       </Frame>
     )
   }
@@ -216,11 +216,11 @@ function PersonaStudio({ projectId }: { projectId: string }) {
     const res = await apiFetchMutate<{ persona: Persona }>(path, { method: 'POST', body: JSON.stringify({ preset: id }) })
     setAdding(null)
     if (!res.ok) {
-      setActionError(res.error?.message ?? 'The persona was not added. Try again in a minute.')
+      setActionError(res.error?.message ?? 'The test person was not added. Try again in a minute.')
       return
     }
     setPanel(null)
-    setNotice(`Added ${res.data?.persona.name ?? 'the persona'}. Change it with Edit, or test with it now.`)
+    setNotice(`Added ${res.data?.persona.name ?? 'the test person'}. Change it with Edit, or test with it now.`)
     if (res.data) show(res.data.persona.id)
     q.reload()
   }
@@ -250,7 +250,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
   )
   const says = (
     <>
-      {q.error && <PageLoadError error={q.error} code={q.errorCode} resource="personas" endpoint={path} requestId={q.requestId} onRetry={q.reload} />}
+      {q.error && <PageLoadError error={q.error} code={q.errorCode} resource="test people" endpoint={path} requestId={q.requestId} onRetry={q.reload} />}
       {notice && !actionError && (
         <p role="status" className="text-sm text-fg">
           {notice}
@@ -366,7 +366,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
       {deleting && (
         <ConfirmDialog confirmKind="destructive"
           title={`Delete ${deleting.name}?`}
-          body="Past tests keep it and still show who they played. It leaves this page and the persona picker of the first-time user test."
+          body="Past tests keep it and still show who they played. It leaves this page and the list of the first visit test."
           confirmLabel="Delete"
           tone="danger"
           loading={deleteBusy}
@@ -393,7 +393,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
         wide={wide}
         instead={instead}
         id="personas"
-        listName="persona list"
+        listName="test people list"
         listRef={inHand.listRef}
         listTestId="persona-list"
         head={
@@ -401,13 +401,13 @@ function PersonaStudio({ projectId }: { projectId: string }) {
             <div className="layout-nested flex shrink-0 flex-col gap-1 border-b border-rule-subtle bg-surface-raised px-4 py-3">
               {says}
               {!data.canEdit && <ReadOnlyNote />}
-              {atLimit && data.canEdit && <p className="text-sm text-fg-secondary">This app keeps at most {data.limit} personas. Delete one to add another.</p>}
+              {atLimit && data.canEdit && <p className="text-sm text-fg-secondary">This app keeps at most {data.limit} test people. Delete one to add another.</p>}
             </div>
           ) : null
         }
         list={
           <>
-            <ul aria-label="Your personas">
+            <ul aria-label="Your test people">
               {personas.map((p) =>
                 wide ? (
                   <PaneRow
@@ -445,7 +445,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
           </>
         }
         foot={accountsLine}
-        label={at?.kind === 'accounts' ? 'Test accounts' : at ? 'New or changed persona' : 'The selected persona'}
+        label={at?.kind === 'accounts' ? 'Test accounts' : at ? 'New or changed test person' : 'The selected test person'}
         itemId={at ? `${at.kind}${at.kind === 'edit' ? `:${at.id}` : ''}` : inHand.rowId}
         paneTestId="persona-pane"
         pane={
@@ -460,7 +460,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
         }
         back={
           alone
-            ? { label: 'Back to personas', noun: 'persona', onBack: back, ...(at === null && !inHand.missing ? { onPrevious: inHand.onPrevious, onNext: inHand.onNext } : {}) }
+            ? { label: 'Back to test people', noun: 'test person', onBack: back, ...(at === null && !inHand.missing ? { onPrevious: inHand.onPrevious, onNext: inHand.onNext } : {}) }
             : null
         }
       />

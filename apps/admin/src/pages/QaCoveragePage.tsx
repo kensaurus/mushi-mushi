@@ -42,7 +42,7 @@ import { sayOutcome } from '../lib/sayOutcome'
 import { useToast } from '../lib/toast'
 import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { useEntitlements } from '../lib/useEntitlements'
-import { useFocusRefresh } from '../lib/useFocusRefresh'
+import { LIVE_RUN_POLL_MS, useFocusRefresh } from '../lib/useFocusRefresh'
 import { usePageData } from '../lib/usePageData'
 import { usePaneList, withParam } from '../lib/usePaneList'
 import { useSetupStatus } from '../lib/useSetupStatus'
@@ -72,10 +72,10 @@ function Frame({ tabs, appName, action, dialogs, children }: { tabs: ReactNode; 
     <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col" data-testid="mushi-page-qa-coverage">
       <div className={TOP_LINE_CLASS.panes}>
         <PageHeaderBar
-          title="Scheduled tests"
+          title="Robot tests"
           projectScope={appName}
           strip={tabs}
-          helpTitle="About Scheduled tests"
+          helpTitle="About Robot tests"
           helpWhatIsIt="A scheduled test walks through one flow of your app on a timer and tells you when it breaks. You write what must be true in plain words, or bring a Playwright script. It runs in the cloud with Firecrawl or Browserbase, or on your computer with the command line."
           helpUseCases={[
             'Hear that login or checkout broke before a user tells you',
@@ -94,6 +94,18 @@ function Frame({ tabs, appName, action, dialogs, children }: { tabs: ReactNode; 
   )
 }
 
+/** A run asked for with Run now. */
+interface AskedRun {
+  /** '' when the server named none. */
+  runId: string
+  before: string | null
+  /** No result in time. */
+  late: boolean
+}
+
+/** Longer than one cloud run can take. */
+const RUN_LIMIT_MS = 10 * 60_000
+
 function ScheduledTests({ projectId }: { projectId: string }) {
   const setup = useSetupStatus(projectId)
   // One app's tests, also while All apps is selected: the header names that app, from the last
@@ -106,8 +118,10 @@ function ScheduledTests({ projectId }: { projectId: string }) {
   const [params, setParams] = useSearchParams()
   const [bodyRef, wide] = useWideBody<HTMLDivElement>(PANE_FROM_REM)
   const [showCreate, setShowCreate] = useState(false)
-  /** Tests asked to run now, with the run the server started. */
-  const [asked, setAsked] = useState<ReadonlyMap<string, string>>(new Map())
+  /** Tests asked to run now: the run the server started, and the newest run there was before it. */
+  const [asked, setAsked] = useState<ReadonlyMap<string, AskedRun>>(new Map())
+  const [starting, setStarting] = useState<ReadonlySet<string>>(new Set())
+  const queued = (id: string) => asked.has(id) && !asked.get(id)!.late
   const [deciding, setDeciding] = useState<string | null>(null)
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
   const [rejecting, setRejecting] = useState<PendingReviewStory | null>(null)
@@ -172,17 +186,33 @@ function ScheduledTests({ projectId }: { projectId: string }) {
     reloadAll()
   }, [reloadAll])
   const handleRunNow = useCallback(async (id: string) => {
-    if (asked.has(id)) return
+    if (starting.has(id) || (asked.has(id) && !asked.get(id)!.late)) return
+    const before = data?.coverage.find((c) => c.story_id === id)?.last_run_at ?? null
+    setStarting((prev) => new Set(prev).add(id))
     const res = await apiFetch<{ run_id?: string }>(`/v1/admin/projects/${projectId}/qa-stories/${id}/run`, { method: 'POST' })
+    setStarting((prev) => new Set([...prev].filter((x) => x !== id)))
     if (!res.ok) {
       toastError(res.error?.message?.includes('disabled') ? 'This test is turned off. Turn it on, then run it.' : (res.error?.message ?? 'The run did not start. Try again.'))
       return
     }
     toastSuccess('Run queued')
-    setAsked((prev) => new Map(prev).set(id, res.data?.run_id ?? ''))
-    // The button comes back after 90 s even when the answer was missed.
-    setTimeout(() => runEnded(id), 90_000)
-  }, [projectId, asked, runEnded, toastSuccess, toastError])
+    const run: AskedRun = { runId: res.data?.run_id ?? '', before, late: false }
+    setAsked((prev) => new Map(prev).set(id, run))
+    // No answer in time: the button comes back and the test says so.
+    setTimeout(() => {
+      setAsked((prev) => (prev.get(id) === run ? new Map(prev).set(id, { ...run, late: true }) : prev))
+      reloadAll()
+    }, RUN_LIMIT_MS)
+  }, [projectId, asked, starting, data, reloadAll, toastSuccess, toastError])
+  // The test in hand reads its own runs; any other one ends when the list has a newer run for it.
+  const askedAny = [...asked.values()].some((run) => !run.late)
+  useFocusRefresh(reload, { enabled: askedAny, intervalMs: LIVE_RUN_POLL_MS, live: true })
+  useEffect(() => {
+    for (const [id, run] of asked) {
+      const test = data?.coverage.find((c) => c.story_id === id)
+      if (test?.last_run_at && test.last_run_at !== run.before && test.last_run_status !== 'pending' && test.last_run_status !== 'running') runEnded(id)
+    }
+  }, [asked, data, runEnded])
 
   // "Run in the cloud": the story moves to the Firecrawl runner, so its schedule runs it
   // (a story set to run on your computer is skipped by every tick, qa-story-runner).
@@ -337,7 +367,7 @@ function ScheduledTests({ projectId }: { projectId: string }) {
       </Btn>
     </p>
   ) : (
-    <ul aria-label="Scheduled tests">
+    <ul aria-label="Robot tests">
       {rows.map(({ id, test, review }) => (
         <PaneItem
           data-testid="qa-test-row"
@@ -349,7 +379,7 @@ function ScheduledTests({ projectId }: { projectId: string }) {
           to={{ search: withParam(params, 'story', id).toString() }}
           onPick={() => inHand.pick(id)}
         >
-          {test ? <TestStandingWords test={test} queued={asked.has(id)} /> : <StatusPill status="waiting" label="To review" />}
+          {test ? <TestStandingWords test={test} queued={queued(id)} /> : <StatusPill status="waiting" label="To review" />}
         </PaneItem>
       ))}
     </ul>
@@ -363,7 +393,9 @@ function ScheduledTests({ projectId }: { projectId: string }) {
       projectId={projectId}
       gone={inHand.gone}
       canEdit={canEditProject}
-      askedRunId={asked.get(row.id) ?? null}
+      askedRunId={queued(row.id) ? asked.get(row.id)!.runId : null}
+      starting={starting.has(row.id)}
+      late={asked.get(row.id)?.late === true}
       initialRunId={row.id === picked ? params.get('run') : null}
       switching={switchingIds.has(row.id)}
       onRunNow={(id) => void handleRunNow(id)}

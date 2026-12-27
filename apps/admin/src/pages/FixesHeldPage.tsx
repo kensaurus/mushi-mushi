@@ -333,10 +333,10 @@ export function FixesHeldPage() {
     <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col" data-testid="mushi-page-fixes-held">
       <div className={TOP_LINE_CLASS.panes}>
         <PageHeaderBar
-          title={copy?.title ?? 'Sign-offs'}
+          title={copy?.title ?? 'Changes to read'}
           purpose={copy?.description ?? 'Fixes the AI review held that shipped with nobody deciding. Read the riskiest first.'}
           contextChip={null}
-          helpTitle={copy?.help?.title ?? 'About Sign-offs'}
+          helpTitle={copy?.help?.title ?? 'About Changes to read'}
           helpWhatIsIt={copy?.help?.whatIsIt ?? 'When the AI review says hold or fix first, a person decides whether the fix ships. These fixes shipped inside a batch before anyone did.'}
           helpUseCases={copy?.help?.useCases ?? ['Read a held fix that already shipped', 'Reopen a bug whose fix needs more work']}
           helpHowToUse={copy?.help?.howToUse ?? 'Open the diff and read it. Then choose I read it: fine, or Needs a fix with a note. Needs a fix reopens the bug.'}
@@ -390,7 +390,7 @@ export function FixesHeldPage() {
             />
           ) : null
         }
-        label={sampleShown ? 'Sign-offs: a random sample' : 'The selected fix'}
+        label={sampleShown ? 'Changes to read: a random sample' : 'The selected fix'}
         itemId={sampleShown ? 'sample' : inHand.rowId}
         paneTestId="sign-offs-side-pane"
         pane={

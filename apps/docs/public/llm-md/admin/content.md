@@ -1,15 +1,15 @@
-# Content checks
+# Wrong or weak texts
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/content
 
 ---
-title: Content checks
-description: The Content checks page in the Mushi Mushi console queues low-scoring or flagged AI-generated copy, release notes and knowledge snippets so you can fix them.
+title: Wrong or weak texts
+description: The Wrong or weak texts page in the Mushi Mushi console lists AI-written copy, release notes and knowledge snippets that scored low or were flagged.
 ---
 
-# Content checks
+# Wrong or weak texts
 
-**Route:** `/content` (sidebar: **Health › Scans › Content checks**)
+**Route:** `/content` (sidebar: **Improve › Your screens › Wrong or weak texts**; formerly Content checks)
 
 When your app has never sent anything, the page is one first step: **Copy the
 request** copies a ready `curl` call to `POST /v1/content-quality` (put your
@@ -25,7 +25,7 @@ users flagged**.
 > poorly or got user flags, and you need a queue of fixable assets.
 
 Your own app sends these items to Mushi Mushi (`POST /v1/content-quality` with your
-project API key). Content checks lists the ones that need review:
+project API key). This page lists the ones that need review:
 
 | Reason | Meaning |
 |--------|---------|
@@ -54,4 +54,4 @@ flags, new downvotes or a clearly lower score reopen it.
 ## Related pages
 
 - [Triage grading](/admin/judge) — Mushi Mushi's own grading of its triage (not the scores your app sends here)
-- [Releases](/admin/releases) — changelog / release-note surfaces
+- [What went live](/admin/releases) — changelog / release-note surfaces

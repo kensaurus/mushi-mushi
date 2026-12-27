@@ -1,18 +1,18 @@
-# UX runs
+# Screen repairs
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/ux-runs
 
 ---
-title: UX runs
-description: The UX runs page in Mushi Mushi shows each screen your agent worked on in a mushi ux run, with its plan, attempts, before/after screenshots, and what was kept.
+title: Screen repairs
+description: Screen repairs shows each screen your agent worked on in a mushi ux run, with its plan, attempts, before/after screenshots, and what was kept.
 robots:
   index: false
   follow: true
 ---
 
-# UX runs
+# Screen repairs
 
-**Route:** `/ux-runs` (sidebar: **Fixes › UX runs**, operators only. It is optional and shown by default: hide it under **Settings → Display & sidebar → Choose sidebar pages**)
+**Route:** `/ux-runs` (sidebar: **Fix › Screen repairs**, operators only; formerly UX runs. It is optional and shown by default: hide it under **Settings → Display & sidebar → Choose sidebar pages**)
 
 > **Scenario:** You let your coding agent work through every page, tab and dialog of
 > your app overnight and want to see, screen by screen, what it changed and whether
@@ -116,9 +116,9 @@ model to point out concrete visual defects on whole pages. `--file` files at mos
 reports a run and skips one still open or filed in the last 14 days; `--dry-run` lists
 them instead.
 
-## First-time user test
+## First visit test [#first-time-user-test]
 
-The **First-time user test** page (it was the Fresh eyes tab of this page) tests the path
+The **First visit test** page (sidebar: **Improve › Your people**; formerly First-time user test) tests the path
 a stranger takes: a model that has never seen your app tries one goal from your start
 page, such as "sign up and start using the app", reading only what is on screen. Code
 decides everything else:

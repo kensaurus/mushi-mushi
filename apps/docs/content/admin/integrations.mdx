@@ -32,7 +32,7 @@ The top of the page shows which tools are connected, what is broken, and the nex
 | **Errors you already catch (optional)** | Sentry; Langfuse under **Advanced: trace Mushi Mushi's AI calls in your own Langfuse** |
 
 At the foot of the page are links to [Editor agents](/admin/mcp), [Agent skills](/admin/skill-pipelines),
-and [Reporter updates](/admin/notifications).
+and [Answers to reporters](/admin/notifications).
 
 ---
 

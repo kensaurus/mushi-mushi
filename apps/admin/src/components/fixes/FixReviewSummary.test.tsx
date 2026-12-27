@@ -66,6 +66,18 @@ describe('FixReviewSummary', () => {
     expect(host.textContent).not.toContain('set the verdict')
   })
 
+  it('says when the reviewer gave no answer in time, and offers the review again', () => {
+    const queued = { ...base, state: 'queued', label: 'Reviewing', verdict: null } as FixReview
+    const show = (late: boolean) => act(() => root.render(createElement(FixReviewSummary, { review: queued, loading: false, error: null, rerunning: false, onRerun: vi.fn(), late })))
+    const line = () => host.querySelector('[data-testid="review-running"]')!.textContent
+    show(false)
+    expect(line()).toContain('Reading the diff')
+    const before = host.querySelectorAll('button').length
+    show(true)
+    expect(line()).toContain('No answer from the reviewer yet.')
+    expect(host.querySelectorAll('button').length).toBeGreaterThan(before)
+  })
+
   it('draws the verdict as a status pill', () => {
     render(base)
     expect(pillStatus()).toBe('passed')

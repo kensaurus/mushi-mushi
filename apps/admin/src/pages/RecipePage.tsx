@@ -27,7 +27,8 @@ import { elementsBehindWorst, elementStateMeta, orderedRecipeElements, partStatu
 import { DEPENDENCY_RULE, findingsInAll, rankProblems, recipeVerdict } from '../components/recipe/recipeVerdict'
 import { RiskCheckPane, shipWords } from '../components/recipe/RiskCheckPane'
 import { checkFixPrompt, riskCheckMark, type RiskCheck } from '../components/recipe/riskChecks'
-import { StatusMark, StatusPill, type RunStatus } from '../components/signal/StatusMark'
+import { RunLine } from '../components/signal/RunLine'
+import { StatusPill, type RunStatus } from '../components/signal/StatusMark'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { PaneBody } from '../components/split/PaneBody'
 import { PaneItem } from '../components/split/PaneItem'
@@ -43,7 +44,7 @@ import { apiFetchMutate } from '../lib/supabase'
 import { useToast } from '../lib/toast'
 import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { useEntitlements } from '../lib/useEntitlements'
-import { useFocusRefresh } from '../lib/useFocusRefresh'
+import { useFollowRun } from '../lib/useFollowRun'
 import { usePageData } from '../lib/usePageData'
 import { usePaneList, withParam } from '../lib/usePaneList'
 import { useWideBody } from '../lib/useWideBody'
@@ -77,7 +78,7 @@ interface Row {
   part?: RecipeElementSummary
 }
 
-/** How long a run the person started is followed before the page stops asking. */
+/** With no result after this long, the page says so. */
 const FOLLOW_MS = 5 * 60_000
 
 export function RecipePage() {
@@ -86,7 +87,7 @@ export function RecipePage() {
   return (
     <Frame tabs={null}>
       <div className={PANE_PAD}>
-        <NoAppState purpose="see its blueprint" />
+        <NoAppState purpose="see what it is built from" />
       </div>
     </Frame>
   )
@@ -98,9 +99,9 @@ function Frame({ tabs, actions, children }: { tabs: ReactNode; actions?: ReactNo
     <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col" data-testid="mushi-page-content">
       <div className={TOP_LINE_CLASS.panes}>
         <PageHeaderBar
-          title="App blueprint"
+          title="What it is built from"
           strip={tabs}
-          helpTitle="What is the app blueprint?"
+          helpTitle="What is this page?"
           helpWhatIsIt="What this app is made of (database, design system, pages, automated checks, CI builds, what is live, environment variables and connected tools) and whether each part works. Mushi Mushi hands this to every diagnosis, so a fix respects your own design and database. The risk checks look for problems that never throw an error: store rules, an expiring domain, a broken privacy link, a known hole in a dependency."
           helpHowToUse="Start at the top of the list: the worst comes first, and picking a row shows what is wrong and how to fix it. Not checked is never a pass. A part that is not set up is optional. To declare design tokens, deploy targets and budgets, add a file named mushi.recipe.json at your repo root."
           helpFlowPath="/recipe"
@@ -122,8 +123,6 @@ function Blueprint({ projectId }: { projectId: string }) {
   const [toggled, setToggled] = useState<Partial<Record<GroupId, boolean>>>({})
   const [refreshing, setRefreshing] = useState(false)
   const [starting, setStarting] = useState(false)
-  /** The run started here: the result there was before it, and when it was asked for. */
-  const [asked, setAsked] = useState<{ before: string | null; at: number } | null>(null)
 
   const base = `/v1/admin/projects/${projectId}`
   const recipe = usePageData<RecipeResponse>(`${base}/recipe`)
@@ -182,16 +181,21 @@ function Blueprint({ projectId }: { projectId: string }) {
   const row = wide === false && (picked === null || inHand.missing) ? null : inHand.row
 
   // ── Run checks: started here, followed until the result changes ──
-  const following = asked !== null && (radar.data?.checkedAt ?? null) === asked.before && Date.now() - asked.at < FOLLOW_MS
-  useFocusRefresh(() => {
-    radar.reload()
-    vulns.reload()
-  }, { enabled: following, intervalMs: 15_000, live: true })
+  const checkedAt = radar.data ? (radar.data.checkedAt ?? null) : undefined
+  const checks = useFollowRun({
+    mark: checkedAt,
+    read: () => {
+      radar.reload()
+      vulns.reload()
+    },
+    limitMs: FOLLOW_MS,
+  })
+  const following = checks.state === 'running'
   const run = async () => {
     setStarting(true)
     try {
       const res = await apiFetchMutate<{ started: boolean }>(`${base}/radar/run`, { method: 'POST', body: '{}' })
-      if (res.ok) setAsked({ before: radar.data?.checkedAt ?? null, at: Date.now() })
+      if (res.ok) checks.start(checkedAt)
       else toast.error('The checks could not start', apiErrorText(res.error, 'Try again in a moment.'))
     } catch {
       toast.error('The checks could not start', 'Check your connection and try again.')
@@ -243,9 +247,9 @@ function Blueprint({ projectId }: { projectId: string }) {
   // From the diagram a card opens in the list, and Back returns to the diagram.
   const openPart = useCallback((key: string) => setParams((now) => withParam(withParam(now, 'view', null), 'item', key)), [setParams])
   const instead = !read.current ? (
-    <PanelSkeleton rows={5} label="Loading the blueprint" inCard={false} />
+    <PanelSkeleton rows={5} label="Loading the parts of your app" inCard={false} />
   ) : !recipe.data && !radar.data ? (
-    <ErrorAlert title="The blueprint could not be read" message={recipe.error ?? undefined} onRetry={() => { recipe.reload(); radar.reload() }} />
+    <ErrorAlert title="Your app’s parts and risk checks could not be read" message={recipe.error ?? undefined} onRetry={() => { recipe.reload(); radar.reload() }} />
   ) : view === 'diagram' ? (
     <Suspense fallback={<PanelSkeleton rows={5} label="Loading the diagram" inCard={false} />}>
       <RecipeFlow elements={elements} selectedKey={null} onSelect={openPart} />
@@ -261,15 +265,17 @@ function Blueprint({ projectId }: { projectId: string }) {
       </div>
       {recipe.data ? <PartPlan elements={elements} inHand={row?.id ?? null} onOpen={(key) => inHand.pick(key)} /> : null}
       {locked ? <div className="border-b border-rule-subtle px-4 py-2"><ReadOnlyLine /></div> : null}
-      {following ? (
-        <p role="status" className="flex items-center gap-2 border-b border-rule-subtle px-4 py-2 text-sm text-fg-secondary" data-testid="recipe-running">
-          <StatusMark status="running" />
-          The checks are running. The results show here by themselves.
-        </p>
-      ) : null}
+      <RunLine
+        testId="recipe-running"
+        className="border-b border-rule-subtle px-4 py-2"
+        state={checks.state}
+        running="The checks are running. The results show here by themselves."
+        ended={{ status: 'idle', text: 'The checks have ended. Their results are below.' }}
+        late="No new results after 5 minutes. The checks also run by themselves every day."
+      />
       {recipe.error ? <div className="border-b border-rule-subtle px-4 py-3"><ErrorAlert title="The parts of your app could not be read" message={recipe.error} onRetry={recipe.reload} /></div> : null}
       {radar.error ? <div className="border-b border-rule-subtle px-4 py-3"><ErrorAlert title="The risk checks could not be read" message={radar.error} onRetry={radar.reload} /></div> : null}
-      {inHand.missing ? <p className="border-b border-rule-subtle px-4 py-3 text-sm text-fg-secondary" data-testid="recipe-item-missing">The row in this link is not part of this blueprint.</p> : null}
+      {inHand.missing ? <p className="border-b border-rule-subtle px-4 py-3 text-sm text-fg-secondary" data-testid="recipe-item-missing">The row in this link is not in this app’s list.</p> : null}
     </div>
   )
 
@@ -284,7 +290,7 @@ function Blueprint({ projectId }: { projectId: string }) {
             key={g.id}
             title={g.title}
             count={inGroup.length}
-            after={g.id === 'parts' && found ? <span className="ml-auto font-normal text-fg-secondary" title="Every finding on a part that needs you, the number Checks shows for App blueprint">{found}</span> : null}
+            after={g.id === 'parts' && found ? <span className="ml-auto font-normal text-fg-secondary" title="Every finding on a part that needs you, the number Checks shows for What it is built from">{found}</span> : null}
             open={open}
             onToggle={g.folds ? () => setToggled((now) => ({ ...now, [g.id]: !open })) : undefined}
             data-testid={`recipe-${g.id}`}
@@ -310,7 +316,7 @@ function Blueprint({ projectId }: { projectId: string }) {
         )
       })}
       <p className="px-4 py-3 text-sm text-fg-secondary">
-        Mushi Mushi's own setup checks are on the <Link to="/fullstack-audit" className={LINK_ACCENT}>Full-stack audit</Link> page.
+        Mushi Mushi's own setup checks are on the <Link to="/fullstack-audit" className={LINK_ACCENT}>Front to back check</Link> page.
       </p>
     </>
   )
@@ -331,7 +337,7 @@ function Blueprint({ projectId }: { projectId: string }) {
           appearance="tabs"
           size="sm"
           scrollable
-          ariaLabel="How to show the blueprint"
+          ariaLabel="How to show the parts"
           value={view}
           options={VIEWS}
           onChange={(next) => setParams((now) => withParam(withParam(now, 'item', null), 'view', next === 'diagram' ? next : null), { replace: true })}
@@ -344,7 +350,7 @@ function Blueprint({ projectId }: { projectId: string }) {
         wide={wide}
         instead={instead}
         id="recipe"
-        listName="blueprint list"
+        listName="list of parts"
         listRef={inHand.listRef}
         listTestId="recipe-list"
         head={head}
@@ -352,7 +358,7 @@ function Blueprint({ projectId }: { projectId: string }) {
         label="The selected check or part"
         itemId={row?.id ?? null}
         pane={pane}
-        back={picked && !inHand.missing && view === 'list' ? { label: 'Back to the blueprint', noun: 'row', onBack: () => show(null), onPrevious: inHand.onPrevious, onNext: inHand.onNext } : null}
+        back={picked && !inHand.missing && view === 'list' ? { label: 'Back to the list', noun: 'row', onBack: () => show(null), onPrevious: inHand.onPrevious, onNext: inHand.onNext } : null}
       />
     </Frame>
   )

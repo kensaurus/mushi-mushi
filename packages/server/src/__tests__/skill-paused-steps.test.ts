@@ -71,7 +71,7 @@ describe('a skill paused after the run started', () => {
     row('build').is_active = false
     const text = await packet(run)
     expect(text).not.toMatch(/BUILD TEXT|BUILD TAIL/)
-    expect(text).toContain('Step 2 (`build`) is not given because its skill is paused or was removed; the Skill Pipelines page in the console says why.')
+    expect(text).toContain('Step 2 (`build`) is not given because its skill is paused or was removed; the Agent skills page in the console says why.')
     expect(text).toContain('FLOW TEXT')
     expect(text).toContain('SHIP TEXT')
     expect(text).toContain('## Execution Checklist')

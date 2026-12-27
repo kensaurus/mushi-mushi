@@ -865,9 +865,9 @@ export function FixesPage() {
   usePublishPageContext({
     route: '/fixes',
     title: projectName ? `Fixes · ${projectName}` : 'Fixes',
-    summary: loading
-      ? 'Loading fixes…'
-      : `${pluralizeWithCount(Math.max(fixesTotal ?? 0, fixes.length), 'attempt')} · ${inFlightCount} in flight · ${Math.max(bucketCounts.failed, fixesStats.failed)} stopped`,
+    summary: loading || (error && fixes.length === 0)
+      ? loading ? 'Loading fixes…' : undefined
+      : `${pluralizeWithCount(Math.max(fixesTotal ?? 0, fixes.length), 'attempt')}: ${inFlightCount} running now, ${Math.max(bucketCounts.failed, fixesStats.failed)} stopped`,
     filters: {
       bucket: statusBucket,
     },

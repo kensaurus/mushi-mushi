@@ -1,17 +1,17 @@
-# Ops
+# Alarms
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/ops
 
 ---
-title: Ops
-description: The Ops page in Mushi Mushi shows every app's payments, releases and alerts in one feed, which app is not reporting, and what is still open.
+title: Alarms
+description: The Alarms page in Mushi Mushi shows every app's payments, releases and alerts in one feed, which app is not reporting, and what is still open.
 ---
 
-# Ops
+# Alarms
 
-Ops covers every app in your team, whichever app is selected, so its title carries an **All apps** label.
+Alarms covers every app in your team, whichever app is selected, so its title carries an **All apps** label.
 
-**Route:** `/ops` (sidebar: **Home › Ops**; it is optional and shown by default: hide it under Settings → Display & sidebar → Choose sidebar pages)
+**Route:** `/ops` (sidebar: **Ship › Alarms**; formerly Ops; it is optional and shown by default: hide it under Settings → Display & sidebar → Choose sidebar pages)
 
 One team's operational events, from every app, worst first:
 

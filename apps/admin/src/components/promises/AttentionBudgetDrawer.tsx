@@ -108,7 +108,7 @@ export function AttentionBudgetDrawer({ projectId, attention, onSaved, marks }: 
           <>
             {' · '}
             <Link to="/sign-offs" className="text-link hover:underline">
-              Open Sign-offs
+              Open Changes to read
             </Link>
           </>
         ) : null}

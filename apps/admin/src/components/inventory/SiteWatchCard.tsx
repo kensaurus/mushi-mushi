@@ -7,14 +7,16 @@
  *          key; lists the pages that are broken right now.
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Btn, Section } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { RunLine } from '../signal/RunLine'
 import { StatusPill, type RunStatus } from '../signal/StatusMark'
 import { apiFetch } from '../../lib/supabase'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { useToast } from '../../lib/toast'
+import { useFollowRun } from '../../lib/useFollowRun'
 import { usePageData } from '../../lib/usePageData'
 import { useReadTimedOut } from '../../lib/ciReadTimeout'
 import { CiNotChecked } from '../ci/CiNotChecked'
@@ -85,20 +87,23 @@ export function siteWatchBlockedLine(blocked: number | null | undefined): string
   return `${n} ${n === 1 ? 'page was' : 'pages were'} not checked: the site's bot protection stopped the check. `
 }
 
+/** A check reads at most 100 pages. */
+const CHECK_LIMIT_MS = 10 * 60_000
+
 export function SiteWatchCard({ projectId, locked = null }: { projectId: string; /** Why nothing can be changed here; null when it can. */ locked?: string | null }) {
   const toast = useToast()
   const state = usePageData<SiteWatchResponse>(`/v1/admin/projects/${projectId}/site-watch`, { deps: [projectId] })
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState<null | 'save' | 'run' | 'off'>(null)
   const [confirmOff, setConfirmOff] = useState(false)
-  const timers = useRef<number[]>([])
-  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), [])
 
   const data = state.data
   const watch = data?.watch ?? null
   const waiting = state.loading && !data && !state.error
   const wait = useReadTimedOut(waiting)
   const unread = !data && (!!state.error || wait.timedOut)
+  const checkedAt = data ? (watch?.last_checked_at ?? null) : undefined
+  const check = useFollowRun({ mark: checkedAt, read: state.reload, limitMs: CHECK_LIMIT_MS })
   async function save(values: { baseUrl: string; pageLimit: number }) {
     setBusy('save')
     const res = await apiFetch<{ estimatedCreditsPerMonth: number | null }>(`/v1/admin/projects/${projectId}/site-watch`, {
@@ -126,9 +131,7 @@ export function SiteWatchCard({ projectId, locked = null }: { projectId: string;
       toast.error('The check did not start', res.error?.message ?? 'Retry in a moment.')
       return
     }
-    toast.success('Check started', 'Results show here in 1–3 minutes; broken pages become reports.')
-    timers.current.push(window.setTimeout(() => state.reload(), 75_000))
-    timers.current.push(window.setTimeout(() => state.reload(), 155_000))
+    check.start(checkedAt)
   }
 
   async function turnOff() {
@@ -209,7 +212,7 @@ export function SiteWatchCard({ projectId, locked = null }: { projectId: string;
             <div className="flex flex-wrap items-center gap-2">
               {watch && data.firecrawlReady ? (
                 <>
-                  <Btn kind="run" size="sm" variant="ghost" loading={busy === 'run'} disabled={busy === 'run'} onClick={() => void runNow()}>
+                  <Btn kind="run" size="sm" variant="ghost" loading={busy === 'run'} disabled={busy === 'run' || check.state === 'running'} onClick={() => void runNow()}>
                     Check now
                   </Btn>
                   <Btn kind="open" size="sm" variant="ghost" onClick={() => setEditing(true)}>
@@ -228,6 +231,13 @@ export function SiteWatchCard({ projectId, locked = null }: { projectId: string;
               )}
             </div>
           ) : null}
+          <RunLine
+            testId="site-watch-run"
+            state={check.state}
+            running="Checking your live pages now. This takes one to three minutes."
+            ended={{ status: 'idle', text: 'This check has ended. Its result is above.' }}
+            late="No result from this check yet. The daily check still runs at 01:30 UTC."
+          />
           {data && data.openPages.length > 0 ? (
             <div className="flex flex-col gap-1">
               <h4 className="font-semibold text-fg">Broken right now</h4>

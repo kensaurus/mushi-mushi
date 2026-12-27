@@ -70,7 +70,7 @@ describe('usePublishPageContext', () => {
 // ("Overview · Notifications · Messages your bug reporters see i…").
 describe('tabbedPageTitle', () => {
   it('leads with the page and adds the tab only when it is not the first', () => {
-    expect(tabbedPageTitle('Reporter updates', 'Summary', true)).toBe('Reporter updates')
-    expect(tabbedPageTitle('Reporter updates', 'Sent', false)).toBe('Reporter updates · Sent')
+    expect(tabbedPageTitle('Answers to reporters', 'Summary', true)).toBe('Answers to reporters')
+    expect(tabbedPageTitle('Answers to reporters', 'Sent', false)).toBe('Answers to reporters · Sent')
   })
 })

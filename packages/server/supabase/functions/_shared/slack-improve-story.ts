@@ -12,7 +12,7 @@ import { claimImproveRun } from './story-improve.ts'
 const REASONS: Record<string, string> = {
   not_eligible: 'it only rewrites tests that were generated from a story, have a script and are not set to manual approval',
   no_recent_failure: 'it has no failed run in the last 24 hours',
-  already_improved: 'an improved version already exists in QA Coverage. Delete that one first to get a new try',
+  already_improved: 'an improved version already exists in Robot tests. Delete that one first to get a new try',
   low_confidence: 'the AI was not sure enough that its version fixes the failure',
   secret_detected: 'the AI’s version contained something that looks like a key',
 }
@@ -40,8 +40,8 @@ export async function improveStoryFromSlack(
     if (!res.ok || !out) return `:x: Could not improve this test — HTTP ${res.status}`
     if (out.improved) {
       return out.approval === 'approved'
-        ? ':robot_face: An improved version of this test is in QA Coverage, approved by this test’s automatic mode.'
-        : ':robot_face: An improved version of this test is in QA Coverage under "Pending review".'
+        ? ':robot_face: An improved version of this test is in Robot tests, approved by this test’s automatic mode.'
+        : ':robot_face: An improved version of this test is in Robot tests under "Pending review".'
     }
     const why = out.reason ? REASONS[out.reason] : undefined
     return why

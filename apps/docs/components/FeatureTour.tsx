@@ -49,7 +49,7 @@ function Icon({ children }: { children: ReactNode }) {
 export const FEATURES: Feature[] = [
   {
     id: 'journeys',
-    name: 'Journey optimizer',
+    name: 'Where people get stuck',
     pain: 'You don’t know where people get lost in your app, or which pages say the same thing twice.',
     does: 'Draws how people really move from page to page and scans your site’s own links. It points out dead ends, pages people leave from, duplicate pages, pages nothing links to and pages buried too deep, each with a prompt you paste into your coding agent.',
     needs: 'The Mushi Mushi SDK in your app for real visits (page views are on by default, or record on demand), and your own Firecrawl key for the site scan. Either one is enough to start.',
@@ -62,12 +62,12 @@ export const FEATURES: Feature[] = [
         <path d="M7 6h10M6.2 7.7 10.8 16.3M17.8 7.7 13.2 16.3" />
       </Icon>
     ),
-    start: { label: 'Open Journeys', href: `${CONSOLE}/journeys` },
+    start: { label: 'Open Where people get stuck', href: `${CONSOLE}/journeys` },
     more: { label: 'How it works', href: '/admin/journeys' },
   },
   {
     id: 'first-user-test',
-    name: 'First-time user test',
+    name: 'First visit test',
     pain: 'You can’t use your own app like a stranger. You already know where every button is.',
     does: 'An AI that has never seen your app starts at your home page and tries one goal, like signing up. It times every step, notes where it got stuck, and files those stalls as bugs with screenshots.',
     needs: 'A computer of yours running the Mushi Mushi worker, or run it once yourself with mushi ux fresh-eyes.',
@@ -78,7 +78,7 @@ export const FEATURES: Feature[] = [
         <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
       </Icon>
     ),
-    start: { label: 'Open First-time user test', href: `${CONSOLE}/first-user-test` },
+    start: { label: 'Open First visit test', href: `${CONSOLE}/first-user-test` },
     more: { label: 'How it works', href: '/admin/ux-runs' },
   },
   {
@@ -143,7 +143,7 @@ export const FEATURES: Feature[] = [
         <path d="M12 8v5M12 16h.01" />
       </Icon>
     ),
-    start: { label: 'Open Checks', href: `${CONSOLE}/checks` },
+    start: { label: 'Open All checks in one list', href: `${CONSOLE}/checks` },
   },
   {
     id: 'ci-cost',
@@ -219,7 +219,7 @@ export const FEATURES: Feature[] = [
         <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
       </Icon>
     ),
-    start: { label: 'Open Voice reports', href: `${CONSOLE}/voice` },
+    start: { label: 'Open Report by voice', href: `${CONSOLE}/voice` },
     more: { label: 'Set it up', href: '/admin/voice' },
   },
 ]

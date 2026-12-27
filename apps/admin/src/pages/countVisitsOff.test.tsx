@@ -221,7 +221,7 @@ describe('Journeys', () => {
   })
 })
 
-describe('User stories, Discovery', () => {
+describe('What people can do, Discovery', () => {
   const show = (counting: unknown) => {
     data.byPath = {
       '/v1/admin/projects/p1/count-visits': counting,

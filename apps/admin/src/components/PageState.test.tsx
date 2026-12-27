@@ -14,8 +14,8 @@ import { PageState } from './PageState'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 it.each([
-  ['/notifications', 'Reporter updates'],
-  ['/graph', 'Similar bugs'],
+  ['/notifications', 'Answers to reporters'],
+  ['/graph', 'Same bug, many reports'],
   ['/team?view=spend', 'AI spend'],
 ])('%s keeps its title while there is nothing to show', (at, title) => {
   const host = document.createElement('div')

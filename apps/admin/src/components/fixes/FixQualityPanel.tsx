@@ -12,6 +12,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Badge, Btn, Input } from '../ui'
 import {
   approveFixQuality,
@@ -27,14 +28,20 @@ import {
   type FixQualityView,
   type RollbackResult,
 } from '../../lib/qualityGate'
+import { LINK_ACCENT } from '../../lib/chipTone'
 import { mayManageActiveOrg } from '../../lib/orgPermissions'
 import { useEntitlements } from '../../lib/useEntitlements'
+import { useFollowRun } from '../../lib/useFollowRun'
+import { RunLine } from '../signal/RunLine'
 import { HelpNote } from '../ui/HelpNote'
 import { RollbackResultView } from './RollbackResultView'
 
 interface Props {
   fixId: string
 }
+
+/** A capture waits for a worker and then serves the app twice, so it may take a while. */
+const CAPTURE_LIMIT_MS = 30 * 60_000
 
 export function FixQualityPanel({ fixId }: Props) {
   const [view, setView] = useState<FixQualityView | null>(null)
@@ -45,6 +52,8 @@ export function FixQualityPanel({ fixId }: Props) {
   const [revertReason, setRevertReason] = useState('')
   const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null)
   const [result, setResult] = useState<RollbackResult | null>(null)
+  /** False: a capture of this commit was already waiting when the button was pressed. */
+  const [queuedNow, setQueuedNow] = useState(true)
 
   const load = useCallback(async () => {
     const res = await loadFixQuality(fixId)
@@ -56,6 +65,10 @@ export function FixQualityPanel({ fixId }: Props) {
     }
   }, [fixId])
 
+  // The capture is done once the screens check says something else, or is about another commit.
+  const screensNow = view?.quality ? `${view.quality.headSha} ${JSON.stringify(view.quality.checks.find((c) => c.id === 'screens') ?? null)}` : null
+  const { state: capture, start: followCapture, clear: stopFollowing } = useFollowRun({ mark: view ? screensNow : undefined, read: () => void load(), limitMs: CAPTURE_LIMIT_MS })
+
   const { canEditProject, projectRole } = useEntitlements()
   const manage = mayManageActiveOrg(projectRole)
 
@@ -64,8 +77,9 @@ export function FixQualityPanel({ fixId }: Props) {
     setResult(null)
     setNotice(null)
     setConfirmRevert(false)
+    stopFollowing()
     void load()
-  }, [load])
+  }, [load, stopFollowing])
 
   const recheck = async () => {
     setBusy('recheck')
@@ -87,12 +101,8 @@ export function FixQualityPanel({ fixId }: Props) {
     const res = await scoreFixScreens(fixId, again)
     setBusy(null)
     if (res.ok && res.data) {
-      setNotice({
-        ok: true,
-        message: res.data.queued
-          ? "Queued: a worker of this app serves this fix's base and head and captures the same pages. The result shows here."
-          : 'A capture of this commit is already waiting for a worker.',
-      })
+      setQueuedNow(res.data.queued)
+      followCapture(screensNow)
     } else {
       setNotice({ ok: false, message: res.error?.message ?? "The capture could not be queued." })
     }
@@ -158,7 +168,7 @@ export function FixQualityPanel({ fixId }: Props) {
       variant={scoreFirst ? undefined : 'ghost'}
       onClick={() => void score(!!screensPaired)}
       loading={busy === 'score'}
-      disabled={busy !== null}
+      disabled={busy !== null || capture === 'running'}
       title="Serve this fix's base and head on the app's worker and compare the same pages"
       data-testid="fix-quality-score-screens"
       data-main={scoreFirst ? 'true' : undefined}
@@ -340,6 +350,14 @@ export function FixQualityPanel({ fixId }: Props) {
         </div>
       )}
 
+      <RunLine
+        testId="fix-quality-capture"
+        state={capture}
+        runningMark="waiting"
+        running={queuedNow ? "Queued: a worker of this app serves this fix's two versions and compares the pages." : 'A capture of this commit is already waiting for a worker.'}
+        ended={{ status: 'idle', text: 'The screens are compared. The result is in the checks above.' }}
+        late={<>No result yet. A worker of this app has to be on: <Link to="/pipeline?tab=workers" className={LINK_ACCENT}>see Workers</Link>.</>}
+      />
       {notice && (
         <p role="status" data-testid="fix-quality-notice" className={`text-xs ${notice.ok ? 'text-fg-secondary' : 'text-warn'}`}>
           <span aria-hidden="true">{notice.ok ? '✓ ' : '! '}</span>

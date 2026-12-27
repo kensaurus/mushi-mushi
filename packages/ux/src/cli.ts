@@ -331,7 +331,7 @@ program
         if (state.branch) console.log(`Review: git log ${state.baseSha?.slice(0, 8)}..${state.branch}`)
         if (sync) {
           const err = await sync.finish()
-          console.log(err ? `Console sync did not finish: ${err}. Re-run with --resume ${state.runId} --sync to retry.` : 'Synced to the console (Check → UX runs).')
+          console.log(err ? `Console sync did not finish: ${err}. Re-run with --resume ${state.runId} --sync to retry.` : 'Synced to the console (Fix → Screen repairs).')
         }
         if (dash) {
           console.log('The dashboard stays up until you press Ctrl+C.')
@@ -437,7 +437,7 @@ program
   .option('--concurrency <n>', 'Pages scored at once')
   .option('--allow <rule>', 'Allow a non-GET request that only reads, e.g. "POST /rest/v1/rpc/*" (repeatable)', collect, [])
   .option('--ignore <selector>', 'CSS selector that is not part of the app (repeatable)', collectSelector, [])
-  .option('--sync', 'Show the run on the console (Check → UX runs → Scorecard); MUSHI_API_KEY / MUSHI_PROJECT_ID')
+  .option('--sync', 'Show the run on the console (Fix → Screen repairs → Scorecard); MUSHI_API_KEY / MUSHI_PROJECT_ID')
   .option('--file', 'File the top root causes as reports (one per cause, at most 5 a run); implies --sync')
   .option('--dry-run', 'With --file: show what would be filed, file nothing')
   .action(
@@ -779,7 +779,7 @@ program
   .option('--setup-command <cmd>', 'With --terminal: the setup command; {projectId} and {apiKey} are filled in')
   .option('--allow <rule>', 'Allow a non-GET request that only reads (repeatable)', collect, [])
   .option('--out <dir>', 'Where the timeline, screenshots and result go')
-  .option('--sync', 'Mirror the run to the console (First-time user test page)')
+  .option('--sync', 'Mirror the run to the console (First visit test page)')
   .option('--file', 'File confirmed findings as Mushi reports (at most 15 a run, deduped); mirrors the run to the console too')
   .option('--dry-run', 'Read-only, no account, nothing filed: tests up to the sign-up wall (with --sync it still shows in the console)')
   .option('--request-stdin', 'Read the run as JSON on stdin (run id, start page, goal, visitors, test accounts): how a local worker runs a test the console queued')
@@ -868,7 +868,7 @@ program
       let syncError: string | null = null
       if (cfg && syncsToConsole(o, true)) {
         syncError = await syncFreshEyes(cfg, result, null)
-        console.log(syncError ? `Console sync failed: ${syncError}` : 'Synced to the console (First-time user test).')
+        console.log(syncError ? `Console sync failed: ${syncError}` : 'Synced to the console (Improve → First visit test).')
         if (syncError) process.exitCode = 1
       }
       if (o.file && syncError) {

@@ -62,7 +62,7 @@ const HELP = {
     'Share a voice memo from Google Recorder straight into the console (Android)',
   ],
   howToUse:
-    'Turn the feature on under Settings → Voice reports first. Tap to talk (max 2 minutes), or upload a clip. Read the transcript, then Confirm or Cancel. Open Notifications and tap "Notify this device" once so the PR link comes back as a push.',
+    'Turn the feature on under Settings → Report by voice first. Tap to talk (max 2 minutes), or upload a clip. Read the transcript, then Confirm or Cancel. Open Notifications and tap "Notify this device" once so the PR link comes back as a push.',
 }
 
 interface VoiceProjectSettings {
@@ -120,7 +120,7 @@ export function VoicePage() {
 
   usePublishPageContext({
     route: '/voice',
-    title: 'Voice reports',
+    title: 'Report by voice',
     summary: awaitingCount > 0 ? `${awaitingCount} awaiting confirmation` : undefined,
     filters: { project_id: activeProjectId ?? undefined },
     criticalCount: awaitingCount,
@@ -235,7 +235,7 @@ export function VoicePage() {
   if (!activeProjectId) {
     return (
       <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-voice">
-        <div className={TOP_LINE_CLASS.page}><PageHeaderBar strip={null} title="Voice reports" helpTitle={HELP.title} helpWhatIsIt={HELP.whatIsIt} helpUseCases={HELP.useCases} helpHowToUse={HELP.howToUse} /></div>
+        <div className={TOP_LINE_CLASS.page}><PageHeaderBar strip={null} title="Report by voice" helpTitle={HELP.title} helpWhatIsIt={HELP.whatIsIt} helpUseCases={HELP.useCases} helpHowToUse={HELP.howToUse} /></div>
         <NoAppState purpose="see its voice requests" />
       </div>
     )
@@ -252,7 +252,7 @@ export function VoicePage() {
       <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
         strip={null}
-        title="Voice reports"
+        title="Report by voice"
         projectScope={projectName ?? undefined}
         description="Say a bug or a fix request, confirm the words, and get the draft PR on this phone."
         helpTitle={HELP.title}
@@ -280,7 +280,7 @@ export function VoicePage() {
           {off ? (
             // An optional feature that is off is not a warning (2026-11-19): one sentence and the switch.
             <PageEmpty
-              title="Voice reports are off"
+              title="Report by voice is off"
               kind="off"
               sentence={canEditProject ? 'Say a bug or a fix request, read the exact words, and confirm before anything starts.' : 'Someone who can edit this app can turn them on.'}
               action={canEditProject ? <Btn kind="open" variant="primary" to="/settings?tab=voice">Turn on voice reports</Btn> : undefined}

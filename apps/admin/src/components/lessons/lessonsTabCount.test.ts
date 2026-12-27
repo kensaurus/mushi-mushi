@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lessonsTabCount } from './lessonsTabCount'
+import { lessonsNow, lessonsTabCount } from './lessonsTabCount'
 
 describe('lessonsTabCount', () => {
   it('shows the rules in use on the rules tab, the same number as the header (review §4.11: 23 vs 2)', () => {
@@ -15,5 +15,13 @@ describe('lessonsTabCount', () => {
     expect(lessonsTabCount('clusters', { activeLessons: 23, readyToPromote: 4 })).toBe(4)
     expect(lessonsTabCount('clusters', { activeLessons: 23, readyToPromote: 0 })).toBeUndefined()
     expect(lessonsTabCount('query', { activeLessons: 23, readyToPromote: 4 })).toBeUndefined()
+  })
+})
+
+describe('lessonsNow', () => {
+  it('says the numbers the tabs show, never the groups of bugs seen once', () => {
+    expect(lessonsNow({ activeLessons: 21, readyToPromote: 1 })).toBe('21 rules in use, 1 new one waits for you')
+    expect(lessonsNow({ activeLessons: 4, waitingApproval: 1, readyToPromote: 2 })).toBe('3 rules in use, 3 new ones wait for you')
+    expect(lessonsNow({ activeLessons: 1, readyToPromote: 0 })).toBe('1 rule in use, none waits for you')
   })
 })

@@ -179,7 +179,7 @@ export function TesterSubmissionsReviewPage() {
           to="/rewards?tab=publishing"
           className="text-xs font-medium text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity shrink-0"
         >
-          Tester rewards · Bounties
+          Thank-you points · Bounties
         </Link>
       </PageHeaderBar>
       </div>

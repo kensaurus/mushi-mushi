@@ -44,10 +44,10 @@ interface PageCopy {
 
 const PAGE_COPY: Record<string, PageCopy> = {
   '/sign-offs': {
-    title: 'Sign-offs',
+    title: 'Changes to read',
     description: 'Fixes the AI review held that shipped with nobody deciding. Read the riskiest first.',
     help: {
-      title: 'About Sign-offs',
+      title: 'About Changes to read',
       whatIsIt:
         'When the AI review says hold or fix first, a person decides whether the fix ships. These fixes shipped inside a batch before anyone did. Only a person can clear them.',
       useCases: ['Read the fixes whose bug came back first', 'Then read the high-risk ones: server functions, payments, dependencies, deploy settings', 'Reopen a bug whose fix needs more work'],
@@ -55,13 +55,13 @@ const PAGE_COPY: Record<string, PageCopy> = {
     },
   },
   '/promises': {
-    title: 'Promises',
-    description: 'Each promise’s numbers, for your users and for everyone, against their targets.',
+    title: 'Experience goals',
+    description: 'Seven questions about how your app feels to use, each with a number and a target.',
     help: {
-      title: 'About Promises',
+      title: 'About Experience goals',
       whatIsIt:
-        'Mushi Mushi promises to keep people’s flow toward what they meant, and to show it when that breaks. Each of the seven promises has numbers; this table shows each one for your users and for everyone, its target, its window and how new its data is.',
-      useCases: ['See which promise needs you', 'Tell a number counted over your users from one counted over everyone', 'Spot a number that stopped getting new data'],
+        'An app can have no bugs and still feel bad to use. These seven questions check that. Each has numbers: for your users and for everyone, with a target, the days it covers and how new the data is.',
+      useCases: ['See which question needs you', 'Tell a number counted over your users from one counted over everyone', 'Spot a number that stopped getting new data'],
       howToUse: 'Your users counts the reports your app’s users sent. Everyone adds your team, agents and checks. A number whose newest data is older than half its window needs you.',
     },
   },
@@ -148,7 +148,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
     },
   },
   '/inventory': {
-    title: 'User stories',
+    title: 'What people can do',
     description:
       'Every page of your app and what users do on it, with broken actions in red.',
     sections: { snapshot: 'Summary' },
@@ -169,14 +169,14 @@ const PAGE_COPY: Record<string, PageCopy> = {
     },
     tabLabels: {
       overview: 'Summary',
-      stories: 'User stories',
+      stories: 'Stories',
       tree: 'All actions',
       gates: 'Code checks',
       discovery: 'Discovery',
       yaml: 'Map file',
     },
     help: {
-      title: 'About user stories',
+      title: 'About What people can do',
       whatIsIt:
         "Your app's map: each page, what users do on it, and whether each action still works, from code checks, the crawler and live probes.",
       useCases: [
@@ -185,7 +185,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
         'Open code findings: review them on the Code checks tab',
       ],
       howToUse:
-        'User stories lists each story with its broken actions first. Code checks lists findings. Discovery drafts the map from a crawl or from what the SDK sees.',
+        'Stories lists each story with its broken actions first. Code checks lists findings. Discovery drafts the map from a crawl or from what the SDK sees.',
     },
   },
   '/query': {
@@ -203,7 +203,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
     },
   },
   '/research': {
-    title: 'Research',
+    title: 'Fresh docs for a fix',
     description: 'The search box first, then what it found, then the earlier searches.',
     help: {
       title: 'About web research',
@@ -407,7 +407,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
     },
   },
   '/qa-coverage': {
-    title: 'Scheduled tests',
+    title: 'Robot tests',
     description:
       'Banner + QA SNAPSHOT first — Summary for posture, Stories for all tests, Failing for sub-80% pass rate.',
     sections: { snapshot: 'Summary' },
@@ -434,7 +434,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
       failing: 'Failing',
     },
     help: {
-      title: 'About scheduled tests',
+      title: 'About Robot tests',
       whatIsIt: 'Automated tests written in plain English that run on your live app on a schedule — like hiring a robot QA tester that never sleeps.',
       useCases: [
         'Write a test like "A user can log in and see their dashboard" and run it every hour',
@@ -445,7 +445,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
     },
   },
   '/anti-gaming': {
-    title: 'Spam & abuse',
+    title: 'Spam',
     description: 'Devices that send reports, with a flag on those that look like spam or many accounts.',
     help: {
       title: 'About spam & abuse',
@@ -459,10 +459,10 @@ const PAGE_COPY: Record<string, PageCopy> = {
     },
   },
   '/rewards': {
-    title: 'Tester rewards',
+    title: 'Thank-you points',
     description: 'Banner + REWARDS SNAPSHOT — Overview for 24h feed, Rules/Tiers to configure, Settings for webhooks and disputes.',
     help: {
-      title: 'About tester rewards',
+      title: 'About Thank-you points',
       whatIsIt: 'Org-scoped loyalty loop: SDK activity → points → tiers → perks (Pro access, payouts, host webhooks).',
       useCases: [
         'Reward beta testers with tier perks when they file quality bug reports',
@@ -473,7 +473,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
     },
   },
   '/lessons': {
-    title: 'Lessons',
+    title: 'Rules for your agent',
     description:
       'Bugs that keep coming back, how many reports each has, and the rule Mushi Mushi suggests for it.',
     sections: { snapshot: 'Summary' },
@@ -495,7 +495,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
     },
   },
   '/releases': {
-    title: 'Releases',
+    title: 'What went live',
     description:
       'Banner + RELEASES SNAPSHOT first — Summary for posture, Drafts/Published to manage, Draft to generate with AI.',
     sections: { snapshot: 'Summary' },
@@ -524,7 +524,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
       draft: 'New draft',
     },
     help: {
-      title: 'About Releases',
+      title: 'About What went live',
       whatIsIt: 'What is live in production, what each deploy carried, and whether it worked. Below that, release notes: drafts written from closed bug reports that credit the reporters.',
       useCases: [
         'See which commit is live and when it was deployed',
@@ -538,7 +538,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
     },
   },
   '/iterate': {
-    title: 'Improvement runs',
+    title: 'Draft and review rounds',
     description:
       'Point Mushi Mushi at one page: an AI drafts a change, a second one scores it, round by round.',
     tabLabels: {
@@ -546,7 +546,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
       new: 'New Run',
     },
     help: {
-      title: 'About improvement runs',
+      title: 'About Draft and review rounds',
       whatIsIt: 'Each run fetches a live page, generates improved markup, then scores it with an AI critic. The loop repeats until the target score or max iterations.',
       useCases: [
         'Improve a dashboard page\'s visual hierarchy automatically',
@@ -557,7 +557,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
     },
   },
   '/drift': {
-    title: 'Schema changes',
+    title: 'Database changes',
     description:
       'Whether your API routes or database tables changed since the last scan, and which change can break a caller.',
     sections: { snapshot: 'Summary' },
@@ -585,7 +585,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
       scanner: 'Run a scan',
     },
     help: {
-      title: 'About schema changes',
+      title: 'About Database changes',
       whatIsIt: 'Each scan reads your API routes, your app map and your database tables, and compares them with the scan before. A change that can break a caller (a removed route, a dropped column) is marked serious.',
       useCases: [
         'Find an API route your app calls that no longer exists',
@@ -596,7 +596,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
     },
   },
   '/anomalies': {
-    title: 'Unusual spikes',
+    title: 'Sudden jumps',
     description:
       'Metrics that jumped far outside their normal range, and whether the jump started with a release.',
     sections: { snapshot: 'Summary' },
@@ -622,7 +622,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
       metrics: 'Metrics',
     },
     help: {
-      title: 'About unusual spikes',
+      title: 'About Sudden jumps',
       whatIsIt: 'Send any number your app tracks (error rate, latency, sign-ups). Mushi Mushi checks them every hour, draws each one with your releases on it, and opens a bug report when a spike starts right after a release.',
       useCases: [
         'See a crash-rate jump that started with a release',
@@ -672,7 +672,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
     },
   },
   '/notifications': {
-    title: 'Reporter updates',
+    title: 'Answers to reporters',
     description:
       'Whether the people who report bugs hear back when their bug is diagnosed, fixed and shipped, and whether they opened it.',
     sections: { snapshot: 'Summary' },
@@ -697,7 +697,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
       setup: 'Setup',
     },
     help: {
-      title: 'About reporter updates',
+      title: 'About Answers to reporters',
       whatIsIt: 'The messages people get after they report a bug: diagnosed, fixed, shipped, or a reply from you. They show in the bug widget of your app.',
       useCases: [
         'See whether the people who report bugs hear back, and whether they open it',
@@ -830,30 +830,30 @@ const PAGE_COPY: Record<string, PageCopy> = {
     },
   },
   '/code-health': {
-    title: 'Code size',
+    title: 'App weight',
     description: 'Bundle-size trends and oversized-file warnings from your app\'s CI.',
     help: {
-      title: 'About code health',
+      title: 'About App weight',
       whatIsIt: 'CI-sent bundle budgets and oversized-file warnings for the connected app.',
       useCases: ['Spot bundle regressions after a release', 'Find files that need splitting before they become unmaintainable'],
       howToUse: 'Send metrics from your repo CI; open this page to see the latest numbers and gate findings.',
     },
   },
   '/content': {
-    title: 'Content checks',
+    title: 'Wrong or weak texts',
     description: 'AI-written content your app says scored low, was flagged or got bad ratings.',
     help: {
-      title: 'About content checks',
+      title: 'About Wrong or weak texts',
       whatIsIt: 'The pieces of AI-written content your app says need a look: a low score, user flags or bad ratings.',
       useCases: ['Find the texts your users complain about', 'Have your app write a better version, kept only if it scores better'],
       howToUse: 'Pick one to read why it is here, then regenerate it, resolve it or dismiss it.',
     },
   },
   '/fullstack-audit': {
-    title: 'Full-stack audit',
+    title: 'Front to back check',
     description: 'One-click health scorecard — schema, API contracts, access rules, and backend logs.',
     help: {
-      title: 'About full-stack audit',
+      title: 'About Front to back check',
       whatIsIt: 'Runs health checks and backend probes to surface contract drift, missing access rules, and error spikes.',
       useCases: ['Pre-release sanity check', 'Onboard a new repo with a baseline scorecard'],
       howToUse: 'Configure Supabase PAT + project ref in Settings, then run audit and review findings by severity.',
@@ -934,7 +934,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
   },
   // Review r4 P2-11b (2026-12-15): Signals is its own page, /signals.
   '/signals': {
-    title: 'Signals',
+    title: 'Trouble nobody reported',
     description: 'Guesses Mushi Mushi made on its own. Keep the real bugs; the rest leave after 14 days.',
   },
   '/reports': {
@@ -978,14 +978,14 @@ const PAGE_COPY: Record<string, PageCopy> = {
     },
   },
   '/graph': {
-    title: 'Similar bugs',
+    title: 'Same bug, many reports',
     description: 'Reports that read alike, so you read one bug once.',
     actionLabels: {
       verify: 'Send test bug',
       reports: 'Open bugs',
     },
     help: {
-      title: 'About Similar bugs',
+      title: 'About Same bug, many reports',
       whatIsIt: 'Reports that read alike stand together here. A group is a likeness of words, not a proven cause.',
       useCases: [
         'See which groups still have something open',

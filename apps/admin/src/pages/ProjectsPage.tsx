@@ -153,7 +153,7 @@ export function ProjectsPage() {
   // Per-project preset selection so multiple keys can be minted without
   // losing the user's last choice on rerender.
   const [keyScopePreset, setKeyScopePreset] = useState<Record<string, ScopePresetId>>({})
-  // Deep link (Settings → Voice reports → "Mint a voice:write key"):
+  // Deep link (Settings → Report by voice → "Mint a voice:write key"):
   // `?keyScope=voice` preselects that preset on every row until the user
   // picks another one for a specific project.
   const keyScopeParam = searchParams.get('keyScope')

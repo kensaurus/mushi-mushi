@@ -17,6 +17,7 @@
 
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 import type { Browser } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
@@ -67,7 +68,7 @@ async function renderMarkup(): Promise<string> {
   document.body.appendChild(container)
   const root = createRoot(container)
   await act(async () => {
-    root.render(createElement(FixQualityPanel, { fixId: 'f1' }))
+    root.render(createElement(MemoryRouter, null, createElement(FixQualityPanel, { fixId: 'f1' })))
   })
   for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve() })
   const html = container.innerHTML

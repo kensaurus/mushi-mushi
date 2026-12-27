@@ -80,7 +80,7 @@ export function prBody(state: RunState): string {
     lines.push('')
   }
   if (review.length) lines.push('## Read these diffs', `Nothing visible changed in a screenshot, so the measurements could not judge them: ${review.join(', ')}.`, '')
-  lines.push(`Run \`${state.runId}\`, branch \`${state.branch}\`. Screenshots of every attempt are on the Mushi console's UX runs page.`)
+  lines.push(`Run \`${state.runId}\`, branch \`${state.branch}\`. Screenshots of every attempt are on the Mushi console's Screen repairs page.`)
   return lines.join('\n')
 }
 

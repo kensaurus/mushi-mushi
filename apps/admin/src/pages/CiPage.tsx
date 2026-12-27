@@ -553,7 +553,7 @@ export function CiPage() {
             <CiAdviceList advice={data.advice} />
             {scope === 'project' ? (
               <p className={`${HINT} mt-3`}>
-                Checks that are always red, or jobs that hit their time limit: <Link className={LINK_ACCENT} to="/health?view=upkeep">upkeep looks for these every day</Link>, if you want it to.
+                Checks that are always red, or jobs that hit their time limit: <Link className={LINK_ACCENT} to="/health?view=checks">Mushi Mushi can look for these</Link>, now or every day.
               </p>
             ) : null}
           </Section>

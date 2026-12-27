@@ -186,7 +186,7 @@ export async function runSafetySweep(db: SupabaseClient, deps: SafetyNotifyDeps,
         const name = await projectName(db, projectId)
         const lines = driftSentences(due)
         const subject = `Mushi Mushi's agents are doing worse on ${name}`
-        const text = `${name}: ${lines.join(' ')} Nothing was paused. Look at Health > Safety stops to see the trend.`
+        const text = `${name}: ${lines.join(' ')} Nothing was paused. Look at Mushi Mushi health > Safety stops to see the trend.`
         const url = safetyStopsUrl(deps.consoleUrl, projectId)
         const { to, slack } = await channels(db, projectId, deps)
         const results = await Promise.allSettled([

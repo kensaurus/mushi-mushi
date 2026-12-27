@@ -22,6 +22,7 @@ import { LIVE_RUN_POLL_MS, tabVisible } from '../../lib/useFocusRefresh'
 import { matchesQaCoverageFilter } from '../../lib/qaCoverageFilter'
 import { cliRunCommand, cloudCanRunScript, providerWords, scheduleWords, skipReason, storyRunStatus } from '../../lib/qaSkipReason'
 import { RunDetail } from './RunDetail'
+import { RunLine } from '../signal/RunLine'
 import { RunStrip } from './RunStrip'
 import { TestAddressDrawer } from './TestAddressDrawer'
 import type { PendingReviewStory, QaRun, QaTest, QaTestDay } from './types'
@@ -37,10 +38,14 @@ function dayWords(t: QaTestDay): string {
 }
 
 /** @internal Exported for tests. How the test stands now, and what to press. */
-export function TestStanding({ test, queued, cloudCan = true, onRunNow, onRunInCloud, switching = false, lead = false, more }: {
+export function TestStanding({ test, queued, starting = false, late = false, cloudCan = true, onRunNow, onRunInCloud, switching = false, lead = false, more }: {
   test: QaTestDay
   /** A run was asked for and has not ended. */
   queued: boolean
+  /** Pressed, and the server has not answered yet. */
+  starting?: boolean
+  /** The run asked for gave no result in time. */
+  late?: boolean
   /** False for a Playwright script: the cloud runner would ignore it and could pass without running it. */
   cloudCan?: boolean
   /** Absent for viewers: the API refuses their runs. */
@@ -87,8 +92,8 @@ export function TestStanding({ test, queued, cloudCan = true, onRunNow, onRunInC
               size="sm"
               variant={lead ? 'primary' : 'ghost'}
               className="min-h-8 min-w-8"
-              loading={queued}
-              disabled={queued || !test.enabled}
+              loading={queued || starting}
+              disabled={queued || starting || !test.enabled}
               onClick={() => onRunNow(test.story_id)}
               title={queued ? 'A run is already queued or in progress' : test.enabled ? 'Run it now' : 'Turn the test on first'}
             >
@@ -98,6 +103,7 @@ export function TestStanding({ test, queued, cloudCan = true, onRunNow, onRunInC
           {more}
         </div>
       ) : null}
+      <RunLine testId="qa-run-late" state={late ? 'late' : 'idle'} running={null} ended={null} late="No result from the last run you started. If it ends, it shows under Runs." />
     </div>
   )
 }
@@ -203,13 +209,17 @@ function readsTextOnly(script: string | null | undefined): boolean {
   }
 }
 
-export function TestPane({ test, projectId, gone, canEdit, askedRunId, initialRunId, switching, onRunNow, onRunInCloud, onRunEnded, onChanged, onDeleted }: {
+export function TestPane({ test, projectId, gone, canEdit, askedRunId, starting = false, late = false, initialRunId, switching, onRunNow, onRunInCloud, onRunEnded, onChanged, onDeleted }: {
   test: QaTestDay
   projectId: string
   gone: boolean
   canEdit: boolean
   /** The run asked for with Run now, until it ends ('' when the server named none). */
   askedRunId: string | null
+  /** Run now was pressed and the server has not answered yet. */
+  starting?: boolean
+  /** The run asked for gave no result in time. */
+  late?: boolean
   /** The run the address names (a Slack link). */
   initialRunId: string | null
   switching: boolean
@@ -313,6 +323,8 @@ export function TestPane({ test, projectId, gone, canEdit, askedRunId, initialRu
       <TestStanding
         test={test}
         queued={asked}
+        starting={starting}
+        late={late}
         cloudCan={cloudCan}
         switching={switching}
         lead={test.enabled && matchesQaCoverageFilter(test, 'failing')}

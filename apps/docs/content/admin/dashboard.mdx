@@ -27,7 +27,11 @@ needs you it is one line, and the health lights below it are the app's live stat
 A card with nothing to show yet (no release, no page visits, a quiet week) stays
 hidden until it has something.
 
-The views Home used to carry are tabs of [Apps](/admin/portfolio) now:
+Above the page, the strip of the five steps is drawn in full on Home: Catch, Fix, Check, Ship and
+Improve, with a line that joins them, what each step gets you and what waits in it now. A step says
+nothing when its count is not known. [The console overview](/admin#the-five-steps) explains the steps.
+
+The views Home used to carry are tabs of [All apps](/admin/portfolio) now:
 **Overview** ([all apps](/admin/overview), `/portfolio?view=apps`), **User activity**
 ([sessions](/admin/activity), `?view=users`), **Users & funnels** (`?view=funnels`)
 and **Weekly insights** ([intelligence reports](/admin/intelligence), `?view=insights`).
@@ -38,8 +42,8 @@ Old links (`/dashboard?view=users`, `/overview`, `/activity`, `/analytics`,
 
 ## Top to bottom
 
-1. **Sign-offs**, only while a high-risk held fix shipped and nobody read its diff since: how many,
-   how long they take to read, and a link to [Sign-offs](/admin/sign-offs). Needs you then leaves
+1. **Changes to read**, only while a high-risk held fix shipped and nobody read its diff since: how many,
+   how long they take to read, and a link to [Changes to read](/admin/sign-offs). Needs you then leaves
    out its own held-fixes row.
 2. **Needs you**, one button per item.
 3. **Whose voice, last 30 days**: the reports by who wrote them (your users, your team, agents,
@@ -50,7 +54,7 @@ Old links (`/dashboard?view=users`, `/overview`, `/activity`, `/analytics`,
    Predicted), with at most two
    numbers. Each number says whose reports it counts, how many, over how many days and how new
    its data is. A number whose newest data is older than half its window needs you. The full table
-   is [Promises](/admin/promises).
+   is [Experience goals](/admin/promises).
 5. **Where flow breaks**, then the health lights and the app card.
 
 A new app shows its setup steps instead of 3 to 5.
@@ -99,7 +103,7 @@ At most five things, most costly first, each one sentence and one button: a brok
 live site, open critical bugs, CI failing on main, an app that stopped
 sending, a local worker that stopped, a setting that blocks every fix (no Claude key
 for reviews, no coding agent, a red base branch), lessons waiting for your approval
-before agents can use them (owners and admins only; see [Lessons](/admin/lessons)),
+before agents can use them (owners and admins only; see [Rules for your agent](/admin/lessons)),
 and an SDK update. Bugs take one
 row, "N bugs need you", with the same number as the **Needs you** section of
 [Fixes](/admin/fixes) and the sidebar badge: a fix to review, a fix that failed, a
@@ -112,15 +116,15 @@ browser, such as "+3 since you last looked" or "12 fewer since you last looked".
 It compares the bugs count with the one this browser saw on your last visit, and
 says nothing the first time. "Needs you" always means this bugs count. Other
 pages use their own names: **Apps with work waiting** on Apps, and **Something to
-look at** on the dot beside a folded sidebar row (Home, Bugs, Fixes, Health or Settings).
+look at** on the dot beside a step or place (Home, Catch, Fix, Check, Ship, Improve or Settings).
 
 The page list counts page views in the last 7 days. The week table's **App
 sessions** row counts the visits your app started, leaving out bots. "This week"
-is today and the 6 days before it, counted from midnight UTC. Overview, Signals
+is today and the 6 days before it, counted from midnight UTC. Overview, Trouble nobody reported
 and Promise health count sessions over the same 7 days, so they show the same
-number. The Journey optimizer counts the same **Visits**, each with the first page
+number. The page "Where people get stuck" counts the same **Visits**, each with the first page
 it opened, over the days you pick.
-For an app with **Count visits** off, Home, Overview and Signals say **switched off** and link to the switch.
+For an app with **Count visits** off, Home, Overview and Trouble nobody reported say **switched off** and link to the switch.
 
 While a setup step is still open, the setup card at the top of Home names the step and
 its fix, and Needs you shows only what else waits.
@@ -139,7 +143,7 @@ a fix. Before that it is hidden; the CI light carries **Connect GitHub**.
   deploys. Mark the app as having a live site on Home to bring the deploy step back.
 - **Train and version:** the release train on the tracks (or the last one) and the
   newest version Mushi Mushi saw, from a deploy check or a bug report's release tag
-  ([Releases](/admin/releases)).
+  ([What went live](/admin/releases)).
 - **Open bugs:** one bar split by severity (critical, high, medium, low, not rated
   yet), the same bugs as the **Open** filter on [Bugs](/admin/reports). Each colour
   opens the open bugs of that severity.

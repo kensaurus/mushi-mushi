@@ -108,7 +108,7 @@ Everything else works without them. To try them on an app:
 | `low_risk_holds_to_agent` | A coding agent gets up to two tries at what the AI review asked for on a low-risk fix | The held fix waits for you |
 | `held_prs_do_not_count` | Fixes that only wait for you to read them don't count toward the limit on open fixes, so more fixes start | Every open fix counts |
 | `ask_continues_pr` | **Ask for changes** adds to the open pull request | You start the fix over instead |
-| `screens_explore` | Screens signs in with a test account on your computer and opens every page, tab and dialog it can reach. A click can change data, so give it a test account on an app where that does no harm | Screens captures the pages you list or people visited |
+| `screens_explore` | A Screen scores check signs in with a test account on your computer and opens every page, tab and dialog it can reach. A click can change data, so give it a test account on an app where that does no harm | The check captures the pages you list or people visited |
 | `verdict_auto_close` | A bug closes when the coding agent finds nothing to change, and keeps the agent's notes | It waits for you under **Needs you** |
 | `scan_closes_advisory` | A report about a known hole closes when the dependency scan finds every copy upgraded past it | You close it |
 | `outside_fix_pr_adopt` | A pull request that names a report with `Mushi report: <id>` becomes that report's fix | It stays a pull request of its own |
@@ -136,7 +136,7 @@ Everything else works without them. To try them on an app:
 ### Load freeze
 
 The Mushi operator can freeze heavy work when the hosted database is under strain.
-While it is on, **Scan now** (Security), the Supabase data check, **Retry indexing
+While it is on, **Scan now** (Is it safe to ship?), the Supabase data check, **Retry indexing
 now** and the bulk diagnosis re-runs say "Paused while Mushi is under a load
 freeze" and start nothing. Through the API they answer `423 LOAD_FROZEN`
 (`_shared/load-freeze-gate.ts`). Single light actions, such as one report's retry,
@@ -146,7 +146,7 @@ self-hosted install the operator is you.
 
 ## Resetting a stop
 
-Open **Health → Safety stops**, read why it stopped, fix the cause, then write a
+Open **Mushi Mushi health → Safety stops**, read why it stopped, fix the cause, then write a
 short reason (at least 5 characters) and choose **Reset and resume**. Only an
 owner or admin signed in to the console can reset. An API key cannot.
 

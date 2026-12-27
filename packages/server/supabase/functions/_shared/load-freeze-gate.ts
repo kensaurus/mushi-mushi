@@ -28,7 +28,7 @@ export async function loadFreezeRefusal(
       ok: false,
       error: {
         code: 'LOAD_FROZEN',
-        message: `${LOAD_FROZEN_MESSAGE}. Heavy actions start again when the operator lifts it in Health > Safety stops.`,
+        message: `${LOAD_FROZEN_MESSAGE}. Heavy actions start again when the operator lifts it in Mushi Mushi health > Safety stops.`,
       },
     },
     423,

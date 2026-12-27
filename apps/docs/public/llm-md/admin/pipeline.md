@@ -18,7 +18,7 @@ In Mushi Mushi, every bug moves from a report to a fix PR, an Opus review, CI, a
 | Stage | What is in it |
 | --- | --- |
 | **Reported** | Reports not triaged yet (stuck after an hour, or when triage failed), and reports the API refused at intake. |
-| **Diagnosed** | Open bugs past diagnosis with no fix running: "bugs wait for a fix". Stuck after 3 days. Machine guesses stay on the Signals tab. |
+| **Diagnosed** | Open bugs past diagnosis with no fix running: "bugs wait for a fix". Stuck after 3 days. Machine guesses stay on **Trouble nobody reported**. |
 | **Fix being written** | Apps whose auto-fix cannot start, agents writing a fix, agents that failed without a PR, and drafts whose tests never ran. These are fix attempts, not open PRs. |
 | **In review** | PRs waiting for the Opus review, and PRs Opus held or sent back ("fix first"). |
 | **Tests** | PRs whose own CI is red, never ran, is still running, or stopped on the test machine. |
@@ -95,7 +95,7 @@ A lane's **mode** says what it does:
 
 **Takes: Queue only (nothing new).** The lane takes only reports someone put in its queue, never a new report on its own, whatever its severity. Mushi Mushi enforces it when the machine asks for work, so every CLI version obeys it. Use it for a lane that should finish a chosen list (critical only still takes a fresh critical report).
 
-**Takes: Captures only (no code).** The lane runs Screens captures and first-time user tests, and never fixes code: it claims no report, and no report can be sent to it. Mushi Mushi enforces it when the machine asks for work and again when a claim is stored, so every CLI version obeys it. Use it for a machine that drives an emulator but runs coding agents without a sandbox: the rest of your machines keep fixing the same app. Reports queued before you switched stay on the card: **Move all** asks first, then sends them to the end of another lane of yours for the same app, where each one says where it came from and why. A revoked machine's lanes offer the same button, since their queues never run. A queued report that already has an open fix PR says so on its row ("waits: PR #N is open"); the lane takes it once that PR is merged or closed.
+**Takes: Captures only (no code).** The lane runs Screen scores captures and first visit tests, and never fixes code: it claims no report, and no report can be sent to it. Mushi Mushi enforces it when the machine asks for work and again when a claim is stored, so every CLI version obeys it. Use it for a machine that drives an emulator but runs coding agents without a sandbox: the rest of your machines keep fixing the same app. Reports queued before you switched stay on the card: **Move all** asks first, then sends them to the end of another lane of yours for the same app, where each one says where it came from and why. A revoked machine's lanes offer the same button, since their queues never run. A queued report that already has an open fix PR says so on its row ("waits: PR #N is open"); the lane takes it once that PR is merged or closed.
 
 A lane change reaches the machine at its next heartbeat, within a minute. The machine opens no port: it asks Mushi Mushi for its settings, and the settings are values (a model id, a number, a date), never a command or a path. Viewers can read this tab but cannot change it.
 

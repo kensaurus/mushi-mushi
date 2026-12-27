@@ -11,7 +11,7 @@ something is on fire.
 
 ## 1. Stop the harm (console, about a minute)
 
-Console: **Health > Safety stops** (ADR 0092). Each switch needs a reason and
+Console: **Mushi Mushi health > Safety stops** (ADR 0092). Each switch needs a reason and
 is audited.
 
 | What is going wrong | Switch | Who |
@@ -130,7 +130,7 @@ stops using it. That is what keeps step 2 safe.
 ## 7. After the rollback
 
 - Turn the step 1 switches back off in the console, one at a time, with a
-  reason, and watch Health > Safety stops for an hour.
+  reason, and watch Mushi Mushi health > Safety stops for an hour.
 - Write what happened in the release PR, and in a changeset for each package
   that changed (`docs/CHANGELOG.md` is generated from them).
 

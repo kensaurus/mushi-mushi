@@ -325,7 +325,7 @@ export function CostPage() {
                     text="No AI spend in the last 14 days."
                     hint="Send a report or run a Health smoke test: each AI call it makes is logged here."
                   />
-                  <Btn kind="open" to="/health" size="sm" variant="ghost">Open Health</Btn>
+                  <Btn kind="open" to="/health" size="sm" variant="ghost">Open Mushi Mushi health</Btn>
                 </div>
               )}
             </Section>

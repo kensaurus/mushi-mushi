@@ -39,6 +39,7 @@ const mocks = vi.hoisted(() => {
     job,
     items: [job],
     refuse: '',
+    waiting: 1,
     retried: [] as string[],
   }
 })
@@ -55,7 +56,7 @@ vi.mock('../lib/supabase', () => ({
       data: {
         items: mocks.items,
         total: mocks.items.length,
-        byStatus: { pending: 1, dead_letter: 0, failed: 0, running: 0, completed: 0 },
+        byStatus: { pending: mocks.waiting, dead_letter: 0, failed: 0, running: 0, completed: 0 },
         byStage: {},
         stages: [] as string[],
         days: [] as unknown[],
@@ -110,6 +111,7 @@ beforeEach(() => {
   mocks.waiters = []
   mocks.items = [mocks.job]
   mocks.retried = []
+  mocks.waiting = 1
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -182,6 +184,9 @@ describe('trying this page of stopped jobs again', () => {
     expect(mocks.retried).toEqual(['job-1', 'job-2'])
     expect(document.body.textContent).toContain('Started 1 of 2 jobs again')
     expect(document.body.textContent).toContain('1 is still stopped. The queue is full.')
+    // The page keeps the count until the queue is empty, without a reload.
+    const line = () => host.querySelector('[data-testid="queue-run"]')!.textContent
+    expect(line()).toContain('1 job waiting or running.')
     mocks.retried = []
     await act(async () => toastButton().click())
     expect(mocks.retried).toEqual(['job-2'])

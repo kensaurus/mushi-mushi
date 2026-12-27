@@ -65,23 +65,13 @@ describe('PageFirstStep', () => {
     expect(onClick).toHaveBeenCalledTimes(1)
   })
 
-  it('marks the page empty while mounted, and not after', async () => {
-    const card = createElement(PageFirstStep, { key: 'c', title: 'Empty', sentence: 'Start.', action: { label: 'Go', to: '/x' } })
-    await render(createElement('div', null, card, createElement(EmptyProbe, { key: 'p' })))
+  it('leaves Kenji in the note of a page with a small card, and takes him out under the big empty picture', async () => {
+    const step = { key: 'c', title: 'Empty', sentence: 'Start.', action: { label: 'Go', to: '/x' } }
+    await render(createElement('div', null, createElement(PageFirstStep, step), createElement(EmptyProbe, { key: 'p' })))
+    expect(container.querySelector('[data-testid="probe"]')?.textContent).toBe('full')
+    await render(createElement('div', null, createElement(PageFirstStep, { ...step, placement: 'page' }), createElement(EmptyProbe, { key: 'p' })))
     expect(container.querySelector('[data-testid="probe"]')?.textContent).toBe('empty')
     await render(createElement('div', null, createElement(EmptyProbe, { key: 'p' })))
-    expect(container.querySelector('[data-testid="probe"]')?.textContent).toBe('full')
-  })
-
-  it('leaves the page alone when marksPageEmpty is false', async () => {
-    await render(
-      createElement(
-        'div',
-        null,
-        createElement(PageFirstStep, { key: 'c', title: 'Empty', sentence: 'Start.', action: { label: 'Go', to: '/x' }, marksPageEmpty: false }),
-        createElement(EmptyProbe, { key: 'p' }),
-      ),
-    )
     expect(container.querySelector('[data-testid="probe"]')?.textContent).toBe('full')
   })
 })

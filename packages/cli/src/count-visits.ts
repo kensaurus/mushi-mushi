@@ -109,7 +109,7 @@ export function visitsNote(framework: FrameworkId, settings: readonly SnippetSet
     return 'Mushi Mushi counts no visits: your settings turn them off.'
   }
   if (track && /^['"]on-demand['"]$/.test(track)) {
-    return 'Mushi Mushi counts no visits. To record some for a while, open Journeys in the console and start "Record visits on demand".'
+    return 'Mushi Mushi counts no visits. To record some for a while, open the page "Where people get stuck" in the console and start "Record visits on demand".'
   }
   if (track === 'true') {
     return 'Mushi Mushi counts visits, as you chose. Say so in your privacy page. To stop, set trackSessions to false.'

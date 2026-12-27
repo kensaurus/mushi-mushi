@@ -68,7 +68,7 @@ describe('signOffProgress', () => {
   })
 })
 
-describe("Home's Sign-offs line", () => {
+describe("Home's Changes to read line", () => {
 
   it('says how many, how long, and what else waits', () => {
     expect(signOffHeadline(counts())).toBe('17 high-risk fixes shipped past a hold, and nobody read the diff since')
@@ -88,7 +88,7 @@ describe('the sidebar count', () => {
 })
 
 describe('signOffsRedirect', () => {
-  it('sends the old holds view to Sign-offs with the fix and app it carried', () => {
+  it('sends the old holds view to Changes to read with the fix and app it carried', () => {
     expect(signOffsRedirect('?view=holds&project=p1&held=fa-1')).toBe('/sign-offs?project=p1&held=fa-1')
     expect(signOffsRedirect('?view=holds')).toBe('/sign-offs')
     expect(signOffsRedirect('?view=queue')).toBeNull()

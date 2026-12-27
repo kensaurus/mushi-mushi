@@ -46,7 +46,7 @@ Every report that comes in through the SDK key is checked. A device is flagged w
 - one reporter sends more than 10 reports in 24 hours
 
 A flag never blocks a report: it is stored and diagnosed like any other. The
-flagged device shows on the [Spam & abuse](/admin/anti-gaming) page with the
+flagged device shows on the [Spam](/admin/anti-gaming) page with the
 reason, where you can clear the flag, mark the device as your own, or flag one
 by hand. If the reporter takes part in [rewards](/concepts/rewards), the flag
 takes them off the leaderboard and holds their payouts for review.

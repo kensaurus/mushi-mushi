@@ -13,7 +13,7 @@ import type { getServiceClient } from '../db.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
-export const DRIFT_CONFIRM_FIRST = 'Confirm these removals on the Security page first: tick the objects to remove there and press Fix it.'
+export const DRIFT_CONFIRM_FIRST = 'Confirm these removals on the page "Is it safe to ship?" first: tick the objects to remove there and press Fix it.'
 
 /**
  * The objects a drift report's saved plan removes without a person's confirmation, or null when

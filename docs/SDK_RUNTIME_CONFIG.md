@@ -198,7 +198,7 @@ trigger is non-auto.
 ## Widget switch (ADR 0122)
 
 `paused` is present only while someone turned the widget off in the console
-(Health > Safety stops > Widget on your sites; the platform row is the Mushi
+(Mushi Mushi health > Safety stops > Widget on your sites; the platform row is the Mushi
 operator's). `{ "paused": { "versions": null } }` covers every SDK version;
 `{ "versions": ["1.42.0"] }` covers only those.
 

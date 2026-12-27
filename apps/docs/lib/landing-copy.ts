@@ -362,7 +362,7 @@ export const LANDING_WHERE_TO_START: readonly LandingPathCard[] = [
   },
   {
     title: 'I want the web dashboard',
-    desc: 'Create a project, connect GitHub (where your code lives), and follow the setup checklist.',
+    desc: 'Create a project, connect GitHub (where your code lives), and follow the setup checklist. The menu follows a bug in five steps, and each page says at the top what it is for.',
     // Absolute URL (not `/admin/onboarding`) so the apex-redirect CloudFront
     // Function — which treats `/admin/*` as a docs-nested prefix — never gets
     // a chance to send this to the *documentation* page instead of the app.

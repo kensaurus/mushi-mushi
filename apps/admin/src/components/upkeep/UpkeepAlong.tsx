@@ -46,8 +46,8 @@ export function UpkeepAlong({ offers, projectId, ask, onDone }: Props) {
     const why = await send()
     setBusy(false)
     if (why === 'cancelled') return
-    if (why !== null) toast.error('Upkeep was not taken along', why)
-    else toast.success('Upkeep goes along', offer.press === 'close' ? 'Its pull request opens within 10 minutes, then it waits in this queue. If it does not, Upkeep says why.' : `Pull request #${offer.pullRequest} is in the queue.`)
+    if (why !== null) toast.error('The clean-up was not taken along', why)
+    else toast.success('The clean-up goes along', offer.press === 'close' ? 'Its pull request opens within 10 minutes, then it waits in this queue. If it does not, Code clean-up says why.' : `Pull request #${offer.pullRequest} is in the queue.`)
     onDone()
   }
 

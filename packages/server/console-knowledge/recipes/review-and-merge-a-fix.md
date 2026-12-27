@@ -16,7 +16,7 @@ Review AI-generated pull requests before merging to production.
 2. Click a fix row to expand CI feedback and the linked report.
 3. Open the **GitHub PR** link to review the diff in GitHub (or use the in-console merge preflight).
 4. Use **Refresh CI** if checks are stale, then **Merge** when green.
-5. Track shipped impact on **Releases** (`/releases`) and **Dashboard** (`/dashboard`).
+5. Track shipped impact on the page "What went live" (`/releases`) and **Home** (`/dashboard`).
 
 ## Tips
 

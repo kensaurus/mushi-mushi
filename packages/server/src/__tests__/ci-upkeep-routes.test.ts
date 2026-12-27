@@ -5,7 +5,7 @@
  *          an answer does, and a rule that switches itself off and is switched on again. All names are made up.
  */
 import { Hono } from 'hono'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
 
 const state = vi.hoisted(() => ({ db: null as unknown }))
@@ -19,6 +19,12 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
 })
 const agent = vi.hoisted(() => ({ id: '' }))
 vi.mock('../../supabase/functions/_shared/fix-decisions.ts', async (real) => ({ ...(await real<object>()), isAgentAccount: (u: string) => u === agent.id }))
+
+// GitHub, and the work that goes on behind an answer: a test waits for it with done().
+const github = vi.hoisted(() => ({ tasks: [] as Promise<unknown>[], token: async (): Promise<string | null> => null }))
+vi.mock('../../supabase/functions/_shared/background.ts', async (real) => ({ ...(await real<object>()), runInBackground: (task: Promise<unknown>) => { github.tasks.push(task) } }))
+vi.mock('../../supabase/functions/_shared/ci-upkeep-look-deps.ts', () => ({ ciLookDeps: { resolveToken: () => github.token(), requiredChecks: async () => null } }))
+const done = () => Promise.all(github.tasks.splice(0))
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const [ORG, OTHER_ORG, APP, SISTER, OTHER_APP, OWNER, MEMBER, VIEWER, STRANGER, AGENT] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(id) as [string, string, string, string, string, string, string, string, string, string]
@@ -39,10 +45,13 @@ beforeAll(async () => {
   app = new Hono()
   registerCiUpkeepRoutes(app as never)
 }, 120_000)
+afterEach(() => void vi.useRealTimers())
 afterAll(() => vi.unstubAllGlobals())
 
 beforeEach(async () => {
   agent.id = AGENT
+  github.tasks.length = 0
+  github.token = async () => null
   const keyRow = async (name: string, project: string, scopes: string[], n: number) => ({
     id: id(300 + n), key_hash: await hash(`mushi_test_${name}`), key_prefix: name, label: name, project_id: project, is_org_scoped: false, allowed_project_ids: null,
     is_active: true, scopes, owner_user_id: OWNER, last_seen_origin: null, browser_seen_at: null, expires_at: null, projects: { name: 'App' },
@@ -51,7 +60,9 @@ beforeEach(async () => {
     {
       organizations: [{ id: ORG, owner_id: OWNER, plan_id: 'pro' }, { id: OTHER_ORG, owner_id: STRANGER, plan_id: 'pro' }],
       organization_members: [[OWNER, 'owner'], [MEMBER, 'member'], [VIEWER, 'viewer'], [AGENT, 'member']].map(([user_id, role]) => ({ organization_id: ORG, user_id, role })).concat({ organization_id: OTHER_ORG, user_id: STRANGER, role: 'owner' }),
-      projects: [{ id: APP, owner_id: OWNER, organization_id: ORG }, { id: SISTER, owner_id: OWNER, organization_id: ORG }, { id: OTHER_APP, owner_id: STRANGER, organization_id: OTHER_ORG }],
+      projects: [{ id: APP, name: 'Shop', slug: 'shop', owner_id: OWNER, organization_id: ORG }, { id: SISTER, name: 'Blog', slug: 'blog', owner_id: OWNER, organization_id: ORG }, { id: OTHER_APP, name: 'Elsewhere', slug: 'elsewhere', owner_id: STRANGER, organization_id: OTHER_ORG }],
+      project_repos: [{ project_id: APP, repo_url: 'https://github.com/example/shop', default_branch: 'main', github_app_installation_id: null }],
+      ci_jobs: [], ci_commit_trees: [],
       project_members: [],
       project_api_keys: await Promise.all([keyRow('sdk', APP, ['report:write'], 1), keyRow('agent', APP, ['mcp:read', 'mcp:write', 'worker:run'], 2), keyRow('otherApp', OTHER_APP, ['mcp:write'], 3)]),
       project_settings: [{ project_id: APP, ci_upkeep_enabled: true, upkeep_enabled: false }],
@@ -75,18 +86,26 @@ async function call(who: string, method: string, tail = '', body?: unknown, proj
   return { status: res.status, data: json.data ?? {}, code: json.error?.code ?? '' }
 }
 const see = async () => (await call(OWNER, 'GET')).data
+const look = (who = OWNER, project = APP) => call(who, 'POST', '/look', {}, project)
+async function apps(who: string, org = ORG) {
+  const res = await app.request(`/v1/admin/orgs/${org}/ci-upkeep`, { headers: who.startsWith('key:') ? { 'X-Mushi-Api-Key': `mushi_test_${who.slice(4)}` } : { Authorization: `Bearer jwt---${who}` } })
+  return { status: res.status, apps: ((await res.json()) as { data?: { apps: Row[] } }).data?.apps ?? [] }
+}
+const at = (time: string) => vi.useFakeTimers({ toFake: ['Date'], now: new Date(time) })
 const said = (answer: string, n = 1, who = OWNER) => call(who, 'POST', '/answers', { findingId: id(200 + n), answer })
 
 describe('who gets in', () => {
   const routes: Array<[string, string, unknown]> = [
     ['GET', '', undefined],
     ['PUT', '/settings', { enabled: false }],
+    ['POST', '/look', {}],
     ['POST', '/answers', { findingId: id(201), answer: 'useful' }],
     ['POST', '/rules/often_red/on', {}],
   ]
   it.each(routes)('%s %s', async (method, tail, body) => {
+    at('2027-02-15T09:00:00Z')
     db.table('ci_upkeep_answers').push(...answers('not_useful', 20))
-    const all = () => JSON.stringify([db.table('project_settings'), db.table('ci_upkeep_answers')])
+    const all = () => JSON.stringify([db.table('project_settings'), db.table('ci_upkeep_answers'), db.table('gate_runs')])
     const before = all()
     // No key at all: an app's SDK key stands in public web pages.
     for (const k of ['key:sdk', 'key:agent', 'key:otherApp']) expect((await call(k, method, tail, body)).status, k).toBe(401)
@@ -94,7 +113,9 @@ describe('who gets in', () => {
     expect((await call(VIEWER, method, tail, body)).status).toBe(method === 'GET' ? 200 : 404)
     expect(await call(AGENT, method, tail, body)).toMatchObject(method === 'GET' ? { status: 200 } : { status: 403, code: 'PERSON_ONLY' })
     expect(all()).toBe(before)
-    expect((await call(MEMBER, method, tail, body)).status).toBe(200)
+    expect(github.tasks).toEqual([])
+    expect((await call(MEMBER, method, tail, body)).status).toBe(tail === '/look' ? 202 : 200)
+    await done()
     if (method !== 'GET') expect(all()).not.toBe(before)
   })
 })
@@ -123,14 +144,11 @@ describe('what the page is told', () => {
   it('a look that never ended is one that failed, and one that just started is not', async () => {
     const started = (at: string) => db.table('gate_runs').push({ id: id(450), project_id: APP, gate: 'ci_upkeep', status: 'running', started_at: at, completed_at: null, summary: null })
     started('2027-02-15T09:00:00Z')
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-02-15T09:30:00Z') })
-    try {
-      expect((await see()).failedAt).toBeNull()
-      vi.setSystemTime(new Date('2027-02-15T10:01:00Z'))
-      expect(await see()).toMatchObject({ failedAt: '2027-02-15T09:00:00Z', finds: [{}, {}] })
-    } finally {
-      vi.useRealTimers()
-    }
+    // No edge function call lives past 400 s.
+    at('2027-02-15T09:06:00Z')
+    expect(await see()).toMatchObject({ failedAt: null, running: { startedAt: '2027-02-15T09:00:00Z' }, finds: [{}, {}] })
+    at('2027-02-15T09:08:00Z')
+    expect(await see()).toMatchObject({ failedAt: '2027-02-15T09:00:00Z', failedWhy: 'never_ended', running: null, finds: [{}, {}] })
   })
   it('a newer look that failed leaves the older list, and says so', async () => {
     db.table('gate_runs').push(...Array.from({ length: 40 }, (_, i) => ({ id: id(400 + i), project_id: APP, gate: 'ci_upkeep', status: 'error', started_at: `2027-02-15T09:${String(i).padStart(2, '0')}:00Z`, completed_at: null, summary: { error: 'GitHub answered 502' } })))
@@ -139,6 +157,111 @@ describe('what the page is told', () => {
     expect(seen.failedAt).toBe('2027-02-15T09:39:00Z')
     // The reason is for the logs: it can hold words of a database.
     expect(JSON.stringify(seen)).not.toContain('502')
+  })
+})
+
+describe('Check now', () => {
+  beforeEach(() => void at('2027-02-15T09:00:00Z'))
+  const runs = () => db.table('gate_runs').filter((r) => r.gate === 'ci_upkeep')
+
+  it('answers at once, and the page sees it run and then the result', async () => {
+    let answer = (_: null) => {}
+    db.table('ci_jobs').push({ id: 'j1', project_id: APP, repo: 'example/shop', run_id: 1, run_attempt: 1, event: 'push', from_fork: false, head_branch: 'main', head_sha: null, gh_created_at: '2027-02-14T09:00:00Z', job_name: 'Build', workflow_name: 'Checks', conclusion: 'success', infra: false, runner_labels: [] })
+    github.token = () => new Promise<null>((r) => { answer = r })
+    expect(await look()).toMatchObject({ status: 202, data: { running: { startedAt: '2027-02-15T09:00:00.000Z' } } })
+    // The older list stays on the page while it runs.
+    expect(await see()).toMatchObject({ running: { startedAt: '2027-02-15T09:00:00.000Z' }, look: { jobs: 900 }, finds: [{}, {}] })
+    expect((await apps(OWNER)).apps.find((a) => a.projectId === APP)).toMatchObject({ running: { startedAt: '2027-02-15T09:00:00.000Z' } })
+    answer(null)
+    await done()
+    expect(await see()).toMatchObject({ running: null, failedAt: null, look: { jobs: 1 }, finds: [] })
+    expect(runs().at(-1)).toMatchObject({ status: 'pass', triggered_by: 'person' })
+    expect(db.table('audit_logs')).toMatchObject([{ action: 'inventory.gates_run', resource_type: 'ci_upkeep', actor_id: OWNER }])
+  })
+  it('works with the daily look off, and leaves it off', async () => {
+    db.table('project_settings')[0]!.ci_upkeep_enabled = false
+    expect((await look()).status).toBe(202)
+    await done()
+    expect(await see()).toMatchObject({ enabled: false, queue: null, look: { jobs: 0 } })
+  })
+  it('does not start a second one while one runs, also not one of the daily look', async () => {
+    db.table('gate_runs').push({ id: id(450), project_id: APP, gate: 'ci_upkeep', status: 'running', triggered_by: 'cron', started_at: '2027-02-15T08:59:00Z', completed_at: null, summary: {} })
+    expect(await look()).toMatchObject({ status: 409, code: 'TASK_ALREADY_RUNNING' })
+    expect(github.tasks).toEqual([])
+    // One that never ended does not block for an hour.
+    at('2027-02-15T09:06:30Z')
+    expect((await look()).status).toBe(202)
+  })
+  it('two presses at the same moment make one look', async () => {
+    const got = await Promise.all([look(), look(MEMBER)])
+    expect(got.map((r) => r.status).sort()).toEqual([202, 409])
+    expect(github.tasks).toHaveLength(1)
+    expect(runs().filter((r) => r.status === 'running' || r.started_at === '2027-02-15T09:00:00.000Z')).toHaveLength(1)
+  })
+  it('waits two minutes after a look, and says when', async () => {
+    await look()
+    await done()
+    runs().at(-1)!.completed_at = '2027-02-15T09:00:50Z'
+    at('2027-02-15T09:01:00Z')
+    expect(await see()).toMatchObject({ restUntil: '2027-02-15T09:02:50.000Z' })
+    const res = await app.request(`/v1/admin/projects/${APP}/ci-upkeep/look`, { method: 'POST', headers: { Authorization: `Bearer jwt---${OWNER}` } })
+    expect([res.status, res.headers.get('Retry-After')]).toEqual([429, '110'])
+    expect(await res.json()).toMatchObject({ error: { code: 'RATE_LIMITED', message: expect.stringContaining('again in 2 minutes') } })
+    at('2027-02-15T09:03:00Z')
+    expect((await look()).status).toBe(202)
+  })
+  it('without a repository it says what to connect, and stores no look that found nothing', async () => {
+    const before = runs().length
+    expect(await look(OWNER, SISTER)).toMatchObject({ status: 409, code: 'GITHUB_NOT_CONNECTED' })
+    expect(runs()).toHaveLength(before)
+    expect((await call(OWNER, 'GET', '', undefined, SISTER)).data).toMatchObject({ connected: false, look: null })
+  })
+  it('one that failed says whose fault it was, and not the words of the error', async () => {
+    db.table('ci_jobs').push({ id: 'j1', project_id: APP, repo: 'example/shop', run_id: 1, event: 'push', from_fork: false, head_branch: 'main', head_sha: null, gh_created_at: '2027-02-14T09:00:00Z', job_name: 'Build', runner_labels: [] })
+    github.token = async () => { throw new Error('installation token mint failed: 503') }
+    await look()
+    await done()
+    const seen = await see()
+    expect(seen).toMatchObject({ running: null, failedAt: '2027-02-15T09:00:00.000Z', failedWhy: 'github', finds: [{}, {}] })
+    expect((await apps(OWNER)).apps.find((a) => a.projectId === APP)).toMatchObject({ failed: { why: 'github' }, finds: 2 })
+    expect(JSON.stringify(seen)).not.toContain('503')
+  })
+  it('an app that waits for its daily look knows how many are ahead', async () => {
+    db.table('project_settings').push({ project_id: SISTER, ci_upkeep_enabled: true })
+    db.table('gate_runs').splice(0, 2, { id: id(451), project_id: APP, gate: 'ci_upkeep', status: 'pass', started_at: '2027-02-13T08:00:00Z', completed_at: '2027-02-13T08:01:00Z', summary: { days: 14, jobs: 3 } })
+    expect((await see()).queue).toEqual({ ahead: 1 })
+    expect((await call(OWNER, 'GET', '', undefined, SISTER)).data.queue).toEqual({ ahead: 0 })
+  })
+})
+
+describe('all apps', () => {
+  beforeEach(() => void at('2027-02-15T09:00:00Z'))
+  it('one line for each app of the team, with the numbers of its own page', async () => {
+    const got = await apps(OWNER)
+    expect(got.apps).toMatchObject([
+      { projectId: SISTER, name: 'Blog', enabled: false, connected: false, look: null, finds: 0, machineHoursWeek: 0 },
+      { projectId: APP, name: 'Shop', enabled: true, connected: true, mayChange: true, running: null, failed: null, look: { jobs: 900 }, finds: 2, machineHoursWeek: 6 },
+    ])
+  })
+  it('a job that two rules found has its hours once, and a rule that is off counts nowhere', async () => {
+    db.table('gate_findings').push(finding(3, 'repeated_on_main', { job: 'Build', machineHoursWeek: 4 }))
+    expect((await apps(OWNER)).apps[1]).toMatchObject({ finds: 3, machineHoursWeek: 6 })
+    db.table('ci_upkeep_answers').push(...answers('not_useful', 20))
+    expect((await apps(OWNER)).apps[1]).toMatchObject({ finds: 2, machineHoursWeek: 5 })
+  })
+  it('who sees what: a viewer and an agent account may only read, and nobody reads another team', async () => {
+    for (const who of [VIEWER, AGENT]) expect((await apps(who)).apps.map((a) => a.mayChange), who).toEqual([false, false])
+    expect((await apps(MEMBER)).apps.map((a) => a.mayChange)).toEqual([true, true])
+    expect(await apps(STRANGER)).toMatchObject({ status: 403, apps: [] })
+    expect(await apps(OWNER, OTHER_ORG)).toMatchObject({ status: 403, apps: [] })
+    expect((await apps(STRANGER, OTHER_ORG)).apps.map((a) => a.name)).toEqual(['Elsewhere'])
+    for (const k of ['key:sdk', 'key:agent']) expect((await apps(k)).status, k).toBe(401)
+  })
+  it('leaves out what is not of this team, and is not for a guest who was given one app', async () => {
+    const GUEST = id(11)
+    db.table('project_members').push({ project_id: SISTER, user_id: GUEST, role: 'member' }, { project_id: OTHER_APP, user_id: OWNER, role: 'member' })
+    expect((await apps(OWNER)).apps.map((a) => a.name)).toEqual(['Blog', 'Shop'])
+    expect(await apps(GUEST)).toMatchObject({ status: 403, apps: [] })
   })
 })
 

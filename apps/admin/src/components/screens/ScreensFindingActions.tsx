@@ -196,25 +196,25 @@ export function ScreensFindingActions({
             // In a list row the three verdicts are one quiet segmented control (ADR 0081,
             // 2026-12-02): three outlined buttons per row read louder than the problem itself.
             <div role="group" aria-label="Your verdict" className="inline-flex divide-x divide-edge-subtle overflow-hidden rounded-md border border-edge-subtle">
-              <button type="button" className={SEGMENT} onClick={() => void save('confirmed')} disabled={busy != null} aria-busy={busy === 'confirmed'} data-testid="finding-confirm">
+              <button type="button" className={SEGMENT} onClick={() => void save('confirmed')} disabled={busy != null} aria-busy={busy === 'confirmed'} data-testid="finding-confirm" title="Yes, this is a real problem">
                 {busy === 'confirmed' ? 'Confirming…' : 'Confirm'}
               </button>
               <button type="button" className={SEGMENT} onClick={() => setAsking((v) => !v)} disabled={busy != null} aria-expanded={asking} aria-controls={`${id}-why`} data-testid="finding-not-a-problem">
                 Not a problem
               </button>
-              <button type="button" className={SEGMENT} onClick={() => void makeBug()} disabled={busy != null} aria-busy={busy === 'bug'} data-testid="finding-make-bug">
+              <button type="button" className={SEGMENT} onClick={() => void makeBug()} disabled={busy != null} aria-busy={busy === 'bug'} data-testid="finding-make-bug" title="Put it under Bugs, so it can be fixed">
                 {busy === 'bug' ? 'Filing…' : 'Make it a bug'}
               </button>
             </div>
           ) : (
             <>
-              <Btn kind="triage" glyph="check" size="sm" variant={lead ? 'primary' : 'ghost'} onClick={() => void save('confirmed')} loading={busy === 'confirmed'} disabled={busy != null} data-testid="finding-confirm">
+              <Btn kind="triage" glyph="check" size="sm" variant={lead ? 'primary' : 'ghost'} onClick={() => void save('confirmed')} loading={busy === 'confirmed'} disabled={busy != null} data-testid="finding-confirm" title="Yes, this is a real problem">
                 Confirm
               </Btn>
               <Btn kind="triage" glyph="cross" size="sm" variant="link" className="text-fg!" onClick={() => setAsking((v) => !v)} disabled={busy != null} aria-expanded={asking} aria-controls={`${id}-why`} data-testid="finding-not-a-problem">
                 Not a problem
               </Btn>
-              <Btn kind="triage" glyph="flag" size="sm" variant="link" className="text-fg!" onClick={() => void makeBug()} loading={busy === 'bug'} disabled={busy != null} data-testid="finding-make-bug">
+              <Btn kind="triage" glyph="flag" size="sm" variant="link" className="text-fg!" onClick={() => void makeBug()} loading={busy === 'bug'} disabled={busy != null} data-testid="finding-make-bug" title="Put it under Bugs, so it can be fixed">
                 Make it a bug
               </Btn>
             </>

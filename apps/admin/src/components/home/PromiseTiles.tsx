@@ -53,8 +53,8 @@ export function PromiseTiles({ projectId, reads: { health: q, owner } }: { proje
  */
 function PromiseTilesPlaceholder() {
   return (
-    <Section title="Seven promises" id="home-promises">
-      <div aria-busy="true" aria-label="Reading the promise numbers" data-testid="home-promises-placeholder" className="divide-y divide-rule-subtle border-t border-rule-subtle">
+    <Section title="Experience goals" id="home-promises">
+      <div aria-busy="true" aria-label="Reading the goal numbers" data-testid="home-promises-placeholder" className="divide-y divide-rule-subtle border-t border-rule-subtle">
         {Array.from({ length: 7 }, (_, i) => (
           <div key={i} className="flex h-10 items-center">
             <span className="block h-3 w-48 rounded-xs bg-surface-overlay motion-safe:animate-pulse" />
@@ -77,18 +77,18 @@ export function PromiseTilesView({ data, failed = false, now, projectId = null }
     : ''
   return (
     <Section
-      title="Seven promises"
+      title="Experience goals"
       id="home-promises"
       hint={notes}
       action={
         <Link to="/promises" className="text-xs text-link hover:underline max-sm:leading-10">
-          Open Promises
+          Open Experience goals
         </Link>
       }
     >
       <div data-testid="home-promises">
         {failed || !data ? (
-          <p className="text-sm text-fg-secondary">Could not read the promise numbers just now. Home tries again on its next refresh.</p>
+          <p className="text-sm text-fg-secondary">Could not read the goal numbers just now. Home tries again on its next refresh.</p>
         ) : tiles.length === 0 ? (
           <p className="text-sm text-fg-secondary">Nothing is measured yet.</p>
         ) : (
@@ -97,11 +97,11 @@ export function PromiseTilesView({ data, failed = false, now, projectId = null }
             <p className="sr-only">
               {PROMISE_POPULATION_SENTENCE} Counted {consoleDate(data.generatedAt, { time: true })}; each number says how new its data is.
             </p>
-            <ResponsiveTable className="panel-bleed" ariaLabel="Promises">
+            <ResponsiveTable className="panel-bleed" ariaLabel="Experience goals">
               <table className="w-full text-sm lg:table-fixed">
                 <thead>
                   <tr className="border-y border-rule-subtle bg-surface-root text-left text-2xs text-fg-secondary">
-                    <th scope="col" className="lg:w-1/4 py-1.5 pr-3 pl-4 font-semibold">Promise</th>
+                    <th scope="col" className="lg:w-1/4 py-1.5 pr-3 pl-4 font-semibold">Question</th>
                     <th scope="col" className="lg:w-1/4 py-1.5 pr-3 font-semibold max-md:hidden">Measured by</th>
                     <th scope="col" className="lg:w-1/10 py-1.5 pr-4 text-right font-semibold">Now</th>
                     {showTrend ? <th scope="col" className="lg:w-1/12 py-1.5 pr-3 font-semibold max-lg:hidden">30 days</th> : null}
@@ -137,7 +137,6 @@ function PromiseRow({ tile, attention, trends, metrics, now }: { tile: PromiseTi
     <tr className="align-top hover:bg-surface-hover" data-testid="promise-tile" data-promise={tile.promise} data-state={tile.state}>
       <th scope="row" className="py-2.5 pr-3 pl-4 text-left font-medium text-fg">
         <span className="flex items-baseline gap-2.5">
-          <span className="w-5 shrink-0 text-2xs font-semibold tabular-nums text-fg-faint">{tile.promise}</span>
           <span className="min-w-0">
             {tile.name}
             {n ? <span className="block text-2xs font-normal text-fg-faint md:hidden" data-meta>{n.short}</span> : null}

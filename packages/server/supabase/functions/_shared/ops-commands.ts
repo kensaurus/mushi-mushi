@@ -141,7 +141,7 @@ export function answerStatus(rows: StatusRow[], now: Date, consoleBase: string |
   })
   const bad = rows.filter((r) => r.urgentAlerts > 0).length
   const blocks = [header(`Status · ${shortUtc(now.toISOString())}`), ...sections(lines)]
-  if (consoleBase) blocks.push(footer(`<${consoleBase}/ops|Open the Ops page in Mushi Mushi>`))
+  if (consoleBase) blocks.push(footer(`<${consoleBase}/ops|Open Alarms in Mushi Mushi>`))
   return eph(bad ? `${bad} app${bad === 1 ? '' : 's'} with urgent alerts` : 'All apps: no urgent alerts', blocks)
 }
 

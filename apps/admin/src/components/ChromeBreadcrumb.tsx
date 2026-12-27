@@ -2,10 +2,10 @@
  * FILE: ChromeBreadcrumb.tsx
  * PURPOSE: The page's name in the frame's one bar, with the way back before it, following the sidebar
  *          the user sees (lib/sidebarTree.ts). The page's own title is for screen readers there:
- *            - a core page is one crumb: "Bugs", "Settings";
- *            - a page listed under a core page is "Parent › Page":
- *              "Apps › Overview", "Checks › Scheduled tests";
- *            - a page under a top-level row names it: "Bugs › Similar bugs" (spec P3, 2026-12-14).
+ *            - a page of a step is one crumb, "Bugs" or "Robot tests": the strip above already
+ *              marks the step (ADR 0166);
+ *            - a page listed under Home or Settings is "Parent › Page": "Settings", then "Team";
+ *            - a view of a page names the page: "Fixes › Timeline".
  *          A URL that is not a page reads "Page not found". A redirect that
  *          is still a real address keeps "Console".
  *
@@ -21,9 +21,9 @@
 import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { usePageContext } from '../lib/pageContext'
-import { BUILDER_CORE_NAV_PATHS, CORE_NAV_PATHS, MISSING_PAGE_TITLE, NAV_REGISTRY, routeChromeLabel, routeFallbackTitle, routeSection } from '../lib/navRegistry'
+import { BUILDER_CORE_NAV_PATHS, CORE_NAV_PATHS, JOURNEY_STEPS, MISSING_PAGE_TITLE, NAV_REGISTRY, routeChromeLabel, routeFallbackTitle, routeSection } from '../lib/navRegistry'
 import { PageIcon } from './ui/titleIcons'
-import { NAV_CHILDREN, activeParent, isNavPathActive } from '../lib/sidebarTree'
+import { NAV_CHILDREN, activeParent, activePlace, isNavPathActive } from '../lib/sidebarTree'
 
 function registryLabel(path: string): string | null {
   return NAV_REGISTRY.find((e) => e.path === path)?.label ?? null
@@ -96,19 +96,22 @@ function breadcrumbTrail(pathname: string, search: string, cameFrom: string | nu
     }
     // A sub-page that is a hub (Apps, Team) names its view under itself: "Team › Billing", without "Settings" before it.
     const childView = child.split('?')[0] === pathname ? hubViewEntry(pathname, search) : null
-    if (childView) return { parent: { label: registryLabel(child) ?? routeFallbackTitle(pathname) ?? 'Console', to: child }, current: childView.label }
-    return { parent: { label: parentLabel, to: parent }, current: registryLabel(child) ?? routeFallbackTitle(pathname) ?? 'Console' }
+    if (childView && childView.path !== child) return { parent: { label: registryLabel(child) ?? routeFallbackTitle(pathname) ?? 'Console', to: child }, current: childView.label }
+    const current = registryLabel(child) ?? routeFallbackTitle(pathname, search) ?? 'Console'
+    // The strip marks the step, so the page stands alone.
+    const inStep = JOURNEY_STEPS.some((id) => id === activePlace(pathname, search))
+    return { parent: inStep ? null : { label: parentLabel, to: parent }, current }
   }
-  const title = routeFallbackTitle(pathname)
+  const title = routeFallbackTitle(pathname, search)
   // A page the console does not know (the 404 page) read "Console", which
   // did not say which page was open. A redirect keeps "Console".
-  if (!title) return { parent: null, current: routeChromeLabel(pathname) ?? 'Console' }
+  if (!title) return { parent: null, current: routeChromeLabel(pathname, search) ?? 'Console' }
   // A sidebar page (Screens is one since 2026-11-30) names itself: it read "Verify › Screens" (live walk 2026-12-01).
   if (CORE_NAV_PATHS.includes(pathname) || BUILDER_CORE_NAV_PATHS.includes(pathname)) {
     const view = hubViewEntry(pathname, search)
     return view ? { parent: { label: registryLabel(pathname) ?? title, to: pathname }, current: view.label } : { parent: null, current: title }
   }
-  const section = routeSection(pathname)
+  const section = routeSection(pathname, search)
   return { parent: { label: section?.title ?? 'Console', to: section ? null : '/dashboard' }, current: title }
 }
 
@@ -127,7 +130,7 @@ export function ChromeBreadcrumb() {
   return (
     <nav
       aria-label="Breadcrumb"
-      className="flex min-w-0 max-w-64 shrink items-center gap-1.5 text-sm text-fg-secondary"
+      className="flex min-w-0 max-w-80 shrink items-center gap-1.5 text-sm text-fg-secondary"
     >
       <span className="shrink-0 text-fg-muted [&>svg]:size-4" aria-hidden="true"><PageIcon pathname={pathname} /></span>
       {parent ? (

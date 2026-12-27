@@ -49,8 +49,8 @@ export function UxRunsPage() {
   if (!projectId) {
     return (
       <div className="flex flex-1 flex-col">
-        <PageHeaderBar title="UX runs" />
-        <NoAppState purpose="see its UX runs" />
+        <PageHeaderBar title="Screen repairs" />
+        <NoAppState purpose="see its screen repairs" />
       </div>
     )
   }
@@ -64,7 +64,7 @@ function UxViewSwitch({ view }: { view: 'runs' | 'scorecard' }) {
   return (
     <SegmentedControl
       appearance="tabs"
-      ariaLabel="UX runs sections"
+      ariaLabel="Screen repairs sections"
       value={view}
       options={[
         { id: 'runs', label: 'Agent runs' },
@@ -88,7 +88,7 @@ function ProjectUxScorecard({ projectId }: { projectId: string }) {
       <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
         strip={<UxViewSwitch view="scorecard" />}
-        title="UX runs"
+        title="Screen repairs"
         helpTitle="What is the UX scorecard?"
         helpWhatIsIt="Every page of your app, scored 1 to 10 on a written rubric: clarity, hierarchy, consistency, loading/empty/error states, truthfulness, copy, accessibility and speed. A page's score follows its worst problem. Problems that repeat across pages are grouped into one root cause, so one fix lifts many pages."
         helpHowToUse="Run mushi-ux scorecard --url <your app> --profile-dir <your signed-in browser profile> --sync on your computer. Read the root causes first; each says where to fix it. Add --file to file the top ones as bugs (one per cause, at most five a run). Run it again after a fix to see each page's trend."
@@ -166,7 +166,7 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
       <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
         strip={<UxViewSwitch view="runs" />}
-        title="UX runs"
+        title="Screen repairs"
         helpTitle="What is a UX run?"
         helpWhatIsIt="Your coding agent (Claude Code, Cursor, Codex) works through every page, tab and dialog of your app on your machine, or on your repo's GitHub Actions with a Cursor Cloud agent, one screen at a time, in a separate git branch. An edit is kept only if accessibility, layout and console measurements did not get worse. Screens a kept change moved elsewhere are flagged."
         helpHowToUse="Press Start another run: the studio (mushi ux ui) runs on your own computer, or start a cloud run. This page mirrors the run and merges its PR; it cannot open the studio for you. Start with screens marked Moved by another fix or Rolled back. File anything you want fixed as a bug. Review the branch, open it as a draft PR from the studio, and merge it here once its required checks pass. Nothing merges until you confirm."
@@ -212,11 +212,11 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
           ]}
         />
 
-        {list.error && <PageLoadError error={list.error} resource="UX runs" endpoint={listPath} onRetry={list.reload} />}
-        {list.loading && !list.data && <Loading text="Loading UX runs…" />}
+        {list.error && <PageLoadError error={list.error} resource="screen repairs" endpoint={listPath} onRetry={list.reload} />}
+        {list.loading && !list.data && <Loading text="Loading screen repairs…" />}
 
         <ReadOnlyLine />
-        {canEditProject && list.data && (!hasRuns || starting) && <UxStartRunCard hasRuns={hasRuns} projectId={projectId} />}
+        {canEditProject && list.data && (!hasRuns || starting) && <UxStartRunCard hasRuns={hasRuns} projectId={projectId} newestRun={runs[0]?.local_run_id ?? null} onRead={list.reload} />}
         {!canEditProject && list.data && runs.length === 0 && <p className="text-sm text-fg-secondary">No runs yet.</p>}
         {canEditProject && list.data && runs.length === 0 && (
           <p className="text-sm text-fg-secondary">

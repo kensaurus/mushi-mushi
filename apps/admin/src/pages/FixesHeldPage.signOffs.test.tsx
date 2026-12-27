@@ -104,7 +104,7 @@ async function render(entry: string) {
 }
 const titles = () => Array.from(container.querySelectorAll('[data-testid="fixes-held-title"]')).map((a) => a.textContent)
 
-describe('Sign-offs page', () => {
+describe('Changes to read page', () => {
   it('reads came back first, then high risk, then the rest', async () => {
     await render('/sign-offs')
     expect(titles()).toEqual(['Came back, low risk', 'High risk one', 'High risk two', 'Low risk one', 'Low risk two'])
@@ -128,7 +128,7 @@ describe('Sign-offs page', () => {
 
 // P2 (spec §3.4): selecting a fix opens it beside the queue: why the review held it, what to look at
 // in the diff (local ticks only), its reading time and the decisions it already had.
-describe('Sign-offs detail pane', () => {
+describe('Changes to read detail pane', () => {
   const pane = () => container.querySelector('[data-testid="sign-off-detail"]')!
   const select = async (title: string) => {
     const btn = Array.from(container.querySelectorAll('[data-testid="fixes-held-select"]')).find((b) => b.textContent?.includes(title))!

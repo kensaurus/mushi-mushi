@@ -233,7 +233,7 @@ describe('a skill paused after the run started', () => {
     await stepsDb.advanceAuditSteps(db as never, { deps: testDeps() })
     expect(agentCalls.filter((c) => c.url.endsWith('/v1/agents'))).toHaveLength(0)
     expect(mocks.pick).not.toHaveBeenCalled()
-    expect(db.table('skill_pipeline_step_runs')[0]).toMatchObject({ status: 'failed', notes: 'Step 1 (`audit-security`) is not given because its skill is paused or was removed; the Skill Pipelines page in the console says why.' })
+    expect(db.table('skill_pipeline_step_runs')[0]).toMatchObject({ status: 'failed', notes: 'Step 1 (`audit-security`) is not given because its skill is paused or was removed; the Agent skills page in the console says why.' })
     expect(db.table('skill_pipeline_runs')[0]).toMatchObject({ status: 'failed' })
   })
 

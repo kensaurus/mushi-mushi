@@ -78,7 +78,7 @@ afterEach(async () => {
 })
 
 describe('defaults', () => {
-  it('shows every optional page except Voice reports and Improvement runs', async () => {
+  it('shows every optional page except Report by voice and Draft and review rounds', async () => {
     await mount()
     const hidden = mod.OPTIONAL_PAGES.filter((p) => !latest!.isShown(p.id)).map((p) => p.id)
     expect(hidden.sort()).toEqual(['improvement-runs', 'voice-reports'])
@@ -112,9 +112,9 @@ describe('a choice', () => {
   })
 
   it('ignores ids that are not optional pages, stored or set', async () => {
-    window.localStorage.setItem(KEY, JSON.stringify({ ghost: true, 'bug-clusters': 'no', 'code-map': false, releases: true }))
+    window.localStorage.setItem(KEY, JSON.stringify({ ghost: true, 'bug-clusters': 'no', 'code-map': false, research: true }))
     await mount()
-    // 'releases: true' is its default, so it is not a choice.
+    // 'research: true' is its default, so it is not a choice.
     expect(latest!.choices).toEqual({ 'code-map': false })
     await act(async () => latest!.setShown('sql-query', false))
     expect(latest!.choices).toEqual({ 'code-map': false })
@@ -123,7 +123,7 @@ describe('a choice', () => {
 
 describe('the old Labs pins (mushi:labs) carry over once', () => {
   it('shows a pinned page that is hidden by default, hides nothing, and drops the old key', async () => {
-    window.localStorage.setItem(LEGACY_KEY, JSON.stringify(['voice-reports', 'releases', 'sql-query', 'apps']))
+    window.localStorage.setItem(LEGACY_KEY, JSON.stringify(['voice-reports', 'research', 'sql-query', 'apps']))
     await mount()
     expect(latest!.isShown('voice-reports')).toBe(true)
     expect(mod.OPTIONAL_PAGES.filter((p) => !latest!.isShown(p.id)).map((p) => p.id)).toEqual(['improvement-runs'])

@@ -86,6 +86,6 @@ super-admin session. Other sessions get `404 NOT_FOUND`.
 
 ## Related pages
 
-- [Organization members](/admin/teams): manage roles within your own org
+- [Team members](/admin/teams): manage roles within your own org
 - [Audit log](/admin/audit): action history per project
 - [Billing](/admin/billing): subscription and plan detail

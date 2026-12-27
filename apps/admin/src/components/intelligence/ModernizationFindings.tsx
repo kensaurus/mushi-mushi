@@ -119,7 +119,7 @@ export function ModernizationFindings({
                         size="sm"
                         variant="ghost"
                         onClick={() => onDispatch(f.id, 'minor')}
-                        disabled={dispatchingId === f.id}
+                        loading={dispatchingId === f.id}
                         title="One report and one fix for every pending minor or patch bump in this repo"
                       >
                         Bump all minor

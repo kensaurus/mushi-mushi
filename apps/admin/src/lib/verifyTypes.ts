@@ -108,4 +108,6 @@ export interface FixVerification {
   secondJudge: SecondJudgeResult | null
   autoMerge: { state: AutoMergeState; detail: string | null }
   regressions: FixRegression[]
+  /** When these gates were checked: a re-check has ended once it is another time. */
+  evaluatedAt?: string | null
 }

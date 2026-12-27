@@ -135,7 +135,7 @@ a host app sends them. The SDK attaches `$surface` and, in a browser,
 
 The web SDK counts rage clicks in each session: three quick clicks on the
 same spot. It skips clicks people make on purpose, like selecting text,
-pressing a `+` button or playing media. The Judge page uses the count to
+pressing a `+` button or playing media. The Triage grading page uses the count to
 show **Rage taps per 1,000 visits** under promise N2.
 
 - **What is sent:** one number per session, `rage_clicks`. It is never which
@@ -158,7 +158,7 @@ show **Rage taps per 1,000 visits** under promise N2.
 ### Page speed per session
 
 The web SDK sends three numbers with each session, so promise N2 on the
-Promises page describes everyone's visits, not only people who filed a report.
+Experience goals page describes everyone's visits, not only people who filed a report.
 
 | Number | What it is | Good is |
 |---|---|---|

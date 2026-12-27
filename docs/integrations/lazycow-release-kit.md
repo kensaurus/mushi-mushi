@@ -106,7 +106,7 @@ with that URL.
 ## Videos in the console
 
 A finished video does not need a release. Lazycow sends it to the app, and it
-plays under **Releases → App videos** (`/releases?view=videos`). Auth is the
+plays under **What went live → App videos** (`/releases?view=videos`). Auth is the
 same as the kit uploads: a console JWT or an API key in the `X-Mushi-Api-Key`
 header. The key holds `videos:write` (every route below), or `mcp:read` for the
 reads and `mcp:write` for the rest. Call from Lazycow's own process, never from

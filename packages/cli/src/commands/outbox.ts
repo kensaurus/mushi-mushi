@@ -60,7 +60,7 @@ function renderHeld(verb: string, d: HeldActionData): string {
 export function registerOutboxCommands(program: Command): void {
   const outbox = program
     .command('outbox')
-    .description('Reporter updates held for your review before they are sent')
+    .description('Answers to reporters held for your review before they are sent')
 
   outbox
     .command('list')

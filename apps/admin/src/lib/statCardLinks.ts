@@ -215,7 +215,7 @@ const TAB_LABELS: Record<string, string> = {
   search: 'Search',
   catalog: 'Catalog',
   clusters: 'Patterns',
-  lessons: 'Lessons',
+  lessons: 'Rules for your agent',
   runs: 'Runs',
   experiments: 'Experiments',
   reports: 'Reports',

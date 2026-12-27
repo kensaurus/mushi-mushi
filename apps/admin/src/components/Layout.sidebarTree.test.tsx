@@ -6,11 +6,10 @@
  * FILE: apps/admin/src/components/Layout.sidebarTree.test.tsx
  * PURPOSE: The rendered sidebar shows where you are (owner, 2026-10-27:
  *          "some of the pages and subpages are not showing on the sidebar"):
- *          every account sees Home and the same eight top-level rows in the
- *          order of the job (ADR 0148), split into bands by a thin rule, every
- *          other page folded under its top-level row and open while you are in
- *          that family, the Operator section for operators only, and the
- *          display settings in the account menu, not in the sidebar footer.
+ *          the strip names Home and the five steps of the work, the menu
+ *          beside the page lists the pages of the step you are in (ADR 0166),
+ *          the phone's menu lists every place, the Operator section is for
+ *          operators only, and the display settings are in the account menu.
  */
 
 import { act, createElement } from 'react'
@@ -144,30 +143,57 @@ function current(): string[] {
   return [...nav().querySelectorAll('a[aria-current="page"]')].map((a) => a.getAttribute('href') ?? '')
 }
 
-const TOP = ['/dashboard', '/reports', '/signals', '/fixes', '/sign-offs', '/screens', '/checks', '/promises', '/settings']
-/** The top-level rows: links in the core section that are not inside a folded sub-page list. */
-function topRows(): string[] {
-  return [...nav().querySelectorAll('#nav-section-core a[href]')]
-    .filter((a) => !a.closest('[data-testid="nav-children"]'))
-    .map((a) => a.getAttribute('href') ?? '')
-}
+/** The steps as the strip lists them. */
+const strip = () => container!.querySelector('[data-testid="journey-strip"]') as HTMLElement
+const stripNow = () => [...strip().querySelectorAll('a[aria-current="step"]')].map((a) => a.getAttribute('href'))
+const place = () => nav().querySelector('[data-testid="place-pages"]')?.getAttribute('data-place') ?? null
+const rows = (root: Element = nav()) => [...root.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'))
 
-describe('the sidebar shows where you are', () => {
-  it('marks Health on /checks and lists its pages under it', () => {
+describe('the strip and the menu beside the page show where you are', () => {
+  it('names Home and the five steps in order, on every page', () => {
+    renderAt('/credits')
+    expect(rows(strip())).toEqual(['/dashboard', '/reports', '/fixes', '/sign-offs', '/releases', '/screens'])
+    for (const [i, name] of ['Catch', 'Fix', 'Check', 'Ship', 'Improve'].entries()) {
+      expect(strip().querySelectorAll('a')[i + 1]!.textContent).toContain(`${i + 1}${name}`)
+    }
+    // Settings is no step.
+    expect(stripNow()).toEqual([])
+    expect(place()).toBe('settings')
+  })
+
+  it('is drawn in full on Home only', () => {
+    renderAt('/dashboard')
+    expect(strip().hasAttribute('data-full')).toBe(true)
+    act(() => root!.unmount())
+    root = createRoot(container!)
+    renderAt('/reports')
+    expect(strip().hasAttribute('data-full')).toBe(false)
+  })
+
+  it('marks Check on one of its pages, and lists only that step\'s pages, each with its sentence', () => {
     renderAt('/checks')
+    expect(stripNow()).toEqual(['/sign-offs'])
+    expect(place()).toBe('check')
     expect(current()).toEqual(['/checks'])
-    const kids = nav().querySelector('[data-testid="nav-children"]')!
-    expect(kids.querySelector('a[href="/qa-coverage"]')).not.toBeNull()
-    expect(kids.querySelector('a[href="/security"]')).not.toBeNull()
+    expect(rows()).toContain('/qa-coverage')
+    expect(rows()).toContain('/security')
+    expect(rows()).not.toContain('/reports')
+    expect(nav().querySelector('a[href="/security"]')!.textContent).toContain('Open security holes')
+  })
+
+  it('opens the app\'s own views of /health under Improve, and never lights the operators\' row for them', () => {
+    renderAt('/health?view=code')
+    expect(stripNow()).toEqual(['/screens'])
+    expect(current()).toEqual(['/health?view=code'])
+    act(() => (nav().querySelector('[data-testid="nav-operator-toggle"]') as HTMLButtonElement).click())
+    expect(nav().querySelector('a[href="/health"]')!.getAttribute('aria-current')).toBeNull()
   })
 
   // ADR 0075 batch 2: Pipeline, Pull requests, To-do and Timeline are views of Fixes.
   it('lists no Pipeline, Pull requests, To-do or Timeline page; Fixes holds them', () => {
-    renderAt('/credits')
-    for (const p of ['/pipeline', '/repo', '/inbox', '/timeline']) {
-      expect(nav().querySelector(`a[href="${p}"]`), p).toBeNull()
-    }
-    expect(nav().querySelector('a[href="/fixes"]')).not.toBeNull()
+    renderAt('/lessons')
+    for (const p of ['/pipeline', '/repo', '/inbox', '/timeline']) expect(rows(), p).not.toContain(p)
+    expect(rows()).toContain('/fixes')
   })
 
   it('marks Signals, not Bugs, on the Signals page (r4 P2-11b: its own route)', () => {
@@ -183,10 +209,8 @@ describe('the sidebar shows where you are', () => {
   it('opens Settings on Team and marks Team on one of its tabs', () => {
     renderAt('/team?view=billing')
     expect(current()).toEqual(['/team'])
-    const kids = nav().querySelector('[data-testid="nav-children"]')!
-    expect(kids.querySelector('a[href="/team"][aria-current="page"]')).not.toBeNull()
     // Team's own tabs are not repeated as rows.
-    expect(nav().querySelector('a[href="/team?view=billing"]')).toBeNull()
+    expect(rows()).not.toContain('/team?view=billing')
   })
 
   it('scrolls the page you are on into view, even low under Settings', async () => {
@@ -206,27 +230,11 @@ describe('the sidebar shows where you are', () => {
     }
   })
 
-  it("opens only Home's own list on Home (every app), and lists no More pages", () => {
+  it('lists Home and every app on Home', () => {
     renderAt('/dashboard')
-    const lists = nav().querySelectorAll('[data-testid="nav-children"]')
-    expect(lists).toHaveLength(1)
-    expect([...lists[0]!.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'))).toEqual(['/portfolio', '/ops'])
+    expect(stripNow()).toEqual(['/dashboard'])
     expect(current()).toEqual(['/dashboard'])
-    expect(nav().textContent).not.toContain('More pages')
-  })
-
-  it('splits the top level into the bands of the job with thin rules, never boxes (ADR 0147)', () => {
-    renderAt('/credits')
-    const rules = [...nav().querySelectorAll('#nav-section-core [data-testid="nav-band-rule"]')]
-    expect(rules).toHaveLength(4)
-    // Each rule sits right above the first row of its band.
-    const nextHref = (rule: Element) => rule.parentElement!.querySelector('a[href]')?.getAttribute('href')
-    expect(rules.map(nextHref)).toEqual(['/reports', '/fixes', '/screens', '/settings'])
-    for (const rule of rules) {
-      expect(rule.getAttribute('aria-hidden')).toBe('true')
-      expect(rule.className).toContain('border-t')
-      expect(rule.className).not.toMatch(/\b(rounded|bg-|shadow|ring-|border-[lrb]\b|border )/)
-    }
+    expect(rows()).toEqual(['/dashboard', '/portfolio'])
   })
 
   it('names the link to the sidebar choices in plain words, in full', () => {
@@ -252,18 +260,23 @@ describe('the icon rail shows where you are too', () => {
     return container!.querySelector('aside nav[aria-label="Main navigation"]') as HTMLElement
   }
 
-  it('shows the sub-page you are on under its page, and no other sub-page', () => {
+  it('has one icon for each place, named after the place, and marks the one you are in', () => {
     state.collapsed = true
     renderAt('/qa-coverage')
-    expect(rail().querySelector('a[href="/qa-coverage"][aria-current="page"]')).not.toBeNull()
-    expect(rail().querySelector('a[href="/judge"]')).toBeNull()
-    expect(rail().querySelector('[data-testid="nav-rail-more"]')).toBeNull()
+    expect(rows(rail())).toEqual(['/dashboard', '/reports', '/fixes', '/sign-offs', '/releases', '/screens', '/settings'])
+    const here = rail().querySelector('a[aria-current="page"]')!
+    expect(here.getAttribute('href')).toBe('/sign-offs')
+    expect(here.getAttribute('aria-label')).toBe('Check')
+    // One thin rule above the steps and one above Settings (ADR 0147: a rule, never a box).
+    const rules = [...rail().querySelectorAll('[data-testid="nav-band-rule"]')]
+    expect(rules).toHaveLength(2)
+    for (const rule of rules) expect(rule.className).not.toMatch(/\b(rounded|bg-|shadow|ring-|border-[lrb]\b|border )/)
   })
 
-  it('shows a Settings page you are on', () => {
+  it('marks Settings on one of its pages', () => {
     state.collapsed = true
     renderAt('/credits')
-    expect(rail().querySelector('a[href="/credits"]')).not.toBeNull()
+    expect(rail().querySelector('a[aria-current="page"]')!.getAttribute('href')).toBe('/settings')
   })
 })
 
@@ -274,7 +287,7 @@ describe('the icon rail shows where you are too', () => {
  */
 describe('the brand mark links home', () => {
   function brandLinks(): HTMLAnchorElement[] {
-    return [...container!.querySelectorAll<HTMLAnchorElement>('aside [data-testid="brand-home-link"]')]
+    return [...container!.querySelectorAll<HTMLAnchorElement>('[data-testid="brand-home-link"]')]
   }
 
   it('links the full sidebar brand to the landing page, with the Beta chip beside it', () => {
@@ -289,7 +302,7 @@ describe('the brand mark links home', () => {
     expect(link.textContent).toBe('mushi mushi')
     expect(labelInNameProblems(link)).toEqual([])
     expect(link.querySelector('a')).toBeNull()
-    const beta = container!.querySelector('aside a[href="/feedback"][aria-label="Beta: send feedback"]')
+    const beta = container!.querySelector('a[href="/feedback"][aria-label="Beta: send feedback"]')
     expect(beta).not.toBeNull()
     expect(link.contains(beta)).toBe(false)
   })
@@ -325,53 +338,54 @@ describe('the brand mark links home', () => {
   })
 })
 
-/**
- * Console audit 2026-11-11, finding 8: a builder (not a Mushi Mushi operator) saw SQL query,
- * Processing jobs and Agent skills. The new top level keeps that gating (spec P3).
- */
-describe('a builder gets the same top level, without the operator pages', () => {
-  it('lists Home and the eight rows, every other page they may open under one, and no operator page', () => {
+/** The phone's menu has no strip over it, so it lists every place. */
+describe("the phone's menu", () => {
+  function openMenu(entry: string): HTMLElement {
+    state.phone = true
+    renderAt(entry)
+    act(() => container!.querySelector<HTMLButtonElement>('[data-phone-bar] [aria-label="Open navigation menu"]')!.click())
+    return nav()
+  }
+  const toggle = (id: string) => nav().querySelector(`[data-testid="nav-place-toggle-${id}"]`) as HTMLButtonElement
+
+  it('lists every place with the one you are in open', () => {
+    const menu = openMenu('/qa-coverage')
+    expect(container!.querySelector('[data-testid="journey-strip"]')).toBeNull()
+    expect([...menu.querySelectorAll('button[aria-expanded]')].filter((b) => b.getAttribute('data-testid')?.startsWith('nav-place')).map((b) => b.getAttribute('aria-expanded'))).toEqual(['false', 'false', 'false', 'true', 'false', 'false', 'false'])
+    expect(menu.querySelector('#nav-place-check a[href="/qa-coverage"][aria-current="page"]')).not.toBeNull()
+    act(() => toggle('catch').click())
+    expect(menu.querySelector('#nav-place-catch a[href="/signals"]')).not.toBeNull()
+    expect(menu.querySelector('#nav-place-check')).toBeNull()
+  })
+
+  // Console audit 2026-11-11, finding 8: a builder saw SQL query, Processing jobs and Agent skills.
+  it('gives a builder every page they may open, no operator page, and never the word Operator', () => {
     state.isOperator = false
-    renderAt('/credits')
-    expect(topRows()).toEqual(TOP)
-    const parentOf: Record<string, string> = {
-      '/team': '/settings', '/connect': '/settings', '/integrations/config': '/settings',
-      '/security': '/checks', '/journeys': '/checks', '/portfolio': '/dashboard', '/rewards': '/reports', '/releases': '/fixes',
+    const menu = openMenu('/dashboard')
+    const seen: Array<string | null> = []
+    for (const id of ['home', 'catch', 'fix', 'check', 'ship', 'improve', 'settings']) {
+      if (toggle(id).getAttribute('aria-expanded') === 'false') act(() => toggle(id).click())
+      seen.push(...rows(menu.querySelector(`#nav-place-${id}`)!))
     }
-    for (const [p, parent] of Object.entries(parentOf)) {
-      const toggle = [...nav().querySelectorAll('[data-testid="nav-children-toggle"]')].find((b) => b.getAttribute('aria-controls') === `nav-children${parent.replace(/\W+/g, '-')}`) as HTMLButtonElement
-      if (toggle.getAttribute('aria-expanded') === 'false') act(() => toggle.click())
-      expect(nav().querySelector(`#nav-children${parent.replace(/\W+/g, '-')} a[href="${p}"]`), p).not.toBeNull()
-    }
-    for (const op of ['/queue', '/query', '/skills', '/judge', '/prompt-lab', '/health', '/ci', '/ux-runs', '/research']) {
-      expect(nav().querySelector(`a[href="${op}"]`), op).toBeNull()
-    }
-    // No Operator section, so the word never shows.
-    expect(nav().querySelector('#nav-section-operator')).toBeNull()
-    expect(nav().textContent).not.toContain('Operator')
+    for (const p of ['/portfolio', '/rewards', '/lessons', '/security', '/releases', '/ops', '/journeys', '/health?view=upkeep', '/health?view=checks', '/team', '/connect']) expect(seen, p).toContain(p)
+    for (const op of ['/queue', '/query', '/skills', '/judge', '/prompt-lab', '/health', '/ci', '/ux-runs', '/research']) expect(seen, op).not.toContain(op)
+    expect(menu.querySelector('#nav-section-operator')).toBeNull()
+    expect(menu.textContent).not.toContain('Operator')
   })
 })
 
-/** Owner's North Star UI spec (2026-12-14, P3; ADR 0069 amendment, Proposed). */
-describe('the owner gets the same top level as a builder', () => {
-  it('lists Home, Promises, Sign-offs, Bugs, Fixes, Signals, Screens, Health and Settings, and no More pages', () => {
-    renderAt('/credits')
-    expect(topRows()).toEqual(TOP)
-    expect(nav().querySelector('#nav-section-labs')).toBeNull()
-    expect(nav().querySelector('[data-testid="nav-more-pages"]')).toBeNull()
-  })
-
-  it('lists a shown optional page in its own group only, and a hidden one nowhere', () => {
-    renderAt('/releases')
-    expect(nav().querySelector('#nav-children-fixes a[href="/releases"][aria-current="page"]')).not.toBeNull()
-    expect(nav().querySelectorAll('a[href="/releases"]')).toHaveLength(1)
-    expect(current()).toEqual(['/releases'])
-
-    state.choices = { releases: false }
-    renderAt('/releases')
-    expect(nav().querySelector('a[href="/releases"]')).toBeNull()
-    // Its page has no row, so its parent marks where you are.
-    expect(current()).toEqual(['/fixes'])
+describe('an optional page', () => {
+  it('is listed once while shown, and nowhere once hidden', () => {
+    renderAt('/ops')
+    expect(rows().filter((h) => h === '/ops')).toHaveLength(1)
+    expect(current()).toEqual(['/ops'])
+    act(() => root!.unmount())
+    root = createRoot(container!)
+    state.choices = { ops: false }
+    renderAt('/ops')
+    expect(rows()).not.toContain('/ops')
+    // The strip still marks the step.
+    expect(stripNow()).toEqual(['/releases'])
   })
 })
 
@@ -392,80 +406,54 @@ describe('the Operator section (ADR 0148)', () => {
     expect(rows).toEqual(['/health', '/queue', '/ci', '/providers', '/revenue', '/judge', '/prompt-lab', '/skills', '/query'])
   })
 
-  it('opens on one of its pages and marks it, with no top-level row marked', () => {
+  it('opens on one of its pages and marks it, with no step marked', () => {
     renderAt('/ci')
     expect(toggle().getAttribute('aria-expanded')).toBe('true')
     expect(nav().querySelector('#nav-section-operator a[href="/ci"][aria-current="page"]')).not.toBeNull()
     expect(current()).toEqual(['/ci'])
-    // CI runners left Health (it was "Builds & tests (CI)").
-    expect(nav().textContent).not.toContain('Builds & tests (CI)')
+    expect(stripNow()).toEqual([])
+    expect(place()).toBeNull()
   })
 })
 
-describe('a page under a top-level row', () => {
-  for (const isOperator of [false, true]) {
-    it(`opens its row's list and marks it (${isOperator ? 'operator' : 'builder'})`, () => {
-      state.isOperator = isOperator
-      renderAt('/qa-coverage')
-      expect(current()).toEqual(['/qa-coverage'])
-      const kids = nav().querySelector('[data-testid="nav-children"]')!
-      expect(kids.querySelector('a[href="/qa-coverage"][aria-current="page"]')).not.toBeNull()
-      expect(nav().querySelector('[data-testid="nav-children-toggle"][aria-expanded="true"]')!.getAttribute('aria-label')).toMatch(/under Health$/)
-    })
-  }
-
-  it('heads Health\'s pages Tests and Scans', () => {
-    renderAt('/security')
-    const kids = nav().querySelector('#nav-children-checks')!
-    expect([...kids.querySelectorAll('p')].map((p) => p.textContent)).toEqual(['Tests', 'Scans'])
-    expect(kids.querySelector('[data-testid="nav-child-group-health-scans"] a[href="/security"][aria-current="page"]')).not.toBeNull()
-  })
-
-  it('keeps sub-pages folded on other pages until you open them', () => {
-    renderAt('/credits')
-    const toggle = [...nav().querySelectorAll('[data-testid="nav-children-toggle"]')].find((b) =>
-      b.getAttribute('aria-label')?.endsWith('under Health'),
-    ) as HTMLButtonElement
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    act(() => toggle.click())
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(nav().querySelector('#nav-children-checks a[href="/qa-coverage"]')).not.toBeNull()
+describe('the menu beside the page', () => {
+  it('heads the three parts of Improve', () => {
+    renderAt('/personas')
+    expect([...nav().querySelectorAll('[data-testid^="nav-child-group-"] > p')].map((p) => p.textContent)).toEqual(['Your screens', 'Your people', 'Your code'])
+    expect(nav().querySelector('[data-testid="nav-child-group-improve-people"] a[href="/personas"][aria-current="page"]')).not.toBeNull()
   })
 
   it('lists Manage apps under Settings', () => {
     renderAt('/projects')
-    expect(nav().querySelector('#nav-children-settings a[href="/projects"][aria-current="page"]')).not.toBeNull()
-  })
-
-  it('shows no number beside a row, so it never reads as a count; the name says how many', () => {
-    renderAt('/credits')
-    const toggles = nav().querySelectorAll('[data-testid="nav-children-toggle"]')
-    // Home, Bugs, Fixes, Health and Settings.
-    expect(toggles.length).toBe(5)
-    for (const toggle of toggles) {
-      expect(toggle.textContent ?? '').not.toMatch(/\d/)
-      expect(toggle.getAttribute('aria-label')).toMatch(/^(Show|Hide) (the \d+ pages|the page) under /)
-    }
+    expect(current()).toEqual(['/projects'])
+    expect(place()).toBe('settings')
   })
 })
 
 const ZERO_COUNTS = { untriagedBacklog: 0, untriagedAutomated: 0, fixesInFlight: 0, fixesFailed: 0, fixesRetryable: 0, prsOpen: 0, urgentOpenReports: 0, regressedActions: 0, fixesNeedsYou: 0, notificationsUnread: 0, queueFailed: 0, healthIssues: 0, flaggedDevices: 0, feedbackWithReply: 0, judgeDisagreements: 0, projectCount: 0, projectsNeedingAttention: 0, neverIngestedCount: 0, staleKeyCount: 0, memberCount: null, pendingInvites: 0, membersInactiveCount: 0, membersAtSeatCap: false, membersExpiringInvites: 0, superAdminSignups7d: null, superAdminChurn30d: null, slices: {}, ready: true }
 
-describe('a folded row still says when something under it needs you', () => {
-  it('shows one dot naming the pages, and drops it once the list is open', () => {
-    state.counts = { ...ZERO_COUNTS, flaggedDevices: 3, notificationsUnread: 400 }
+describe('the strip says what waits in a step', () => {
+  it('says nothing while the counts load', () => {
     renderAt('/dashboard')
-    const dot = nav().querySelector('[data-testid="nav-folded-attention"]')!
-    expect(dot.getAttribute('aria-label')).toBe('Something to look at under Bugs: Spam & abuse')
-    const toggle = dot.closest('button') as HTMLButtonElement
-    act(() => toggle.click())
-    expect(nav().querySelector('[data-testid="nav-folded-attention"]')).toBeNull()
+    expect(strip().querySelector('[data-testid="nav-folded-attention"]')).toBeNull()
+    expect(strip().textContent).not.toMatch(/Nothing|bugs? /)
   })
 
-  it('shows nothing when nothing under it needs you', () => {
-    state.counts = { ...ZERO_COUNTS, notificationsUnread: 400 }
+  it('puts the one page\'s count on its step, and says it in words on Home', () => {
+    state.counts = { ...ZERO_COUNTS, fixesNeedsYou: 9 }
     renderAt('/dashboard')
-    expect(nav().querySelector('[data-testid="nav-folded-attention"]')).toBeNull()
+    const fix = strip().querySelector('[data-testid="journey-step-fix"]')!
+    expect(fix.textContent).toContain('9 bugs need you')
+    expect(strip().querySelector('[data-testid="journey-step-catch"]')!.textContent).toContain('Every bug is sorted')
+    // Never a claim about a count nobody read.
+    expect(strip().querySelector('[data-testid="journey-step-check"]')!.textContent).not.toContain('Everything is read')
+  })
+
+  it('shows one dot naming the pages when several need you', () => {
+    state.counts = { ...ZERO_COUNTS, untriagedBacklog: 200, flaggedDevices: 3, notificationsUnread: 400 }
+    renderAt('/credits')
+    const dot = strip().querySelector('[data-testid="journey-step-catch"] [data-testid="nav-folded-attention"]')!
+    expect(dot.getAttribute('aria-label')).toBe('Something to look at under Catch: Bugs, Spam')
   })
 })
 

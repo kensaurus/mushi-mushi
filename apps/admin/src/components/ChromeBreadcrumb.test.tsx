@@ -50,31 +50,24 @@ describe('ChromeBreadcrumb', () => {
     expect(await trailAt('/dashboard')).toBe('Home')
     expect(await trailAt('/reports')).toBe('Bugs')
     expect(await trailAt('/settings')).toBe('Settings')
-    // Live walk 2026-12-01: Screens read "Verify › Screens".
-    expect(await trailAt('/screens')).toBe('Screens')
-    // The owner's North Star UI spec (2026-12-14, P3): Signals is a top-level row of its own.
-    expect(await trailAt('/checks')).toBe('Health')
+    // ADR 0166: the strip above already says the step, so a step's page is one crumb.
+    expect(await trailAt('/screens')).toBe('Screen scores')
+    expect(await trailAt('/checks')).toBe('All checks in one list')
+    expect(await trailAt('/rewards')).toBe('Thank-you points')
+    expect(await trailAt('/releases')).toBe('What went live')
+    expect(await trailAt('/journeys')).toBe('Where people get stuck')
+    expect(await trailAt('/graph')).toBe('Same bug, many reports')
+    expect(await trailAt('/security')).toBe('Is it safe to ship?')
+    expect(await trailAt('/explore')).toBe('Code map')
+    expect(await trailAt('/health?view=code')).toBe('App weight')
   })
 
-  it('puts a sub-page under the page the sidebar lists it under', async () => {
+  it('puts a page of Home or Settings, which are no steps, under its place', async () => {
     expect(await trailAt('/portfolio?view=apps')).toBe('All apps›Overview')
     expect(await trailAt('/portfolio?view=users')).toBe('All apps›User activity')
-    // ADR 0148: every app is under Home; the reporters' pages under Bugs.
     expect(await trailAt('/portfolio')).toBe('Home›All apps')
-    expect(await trailAt('/rewards')).toBe('Bugs›Tester rewards')
-    expect(await trailAt('/releases')).toBe('Fixes›Releases')
-    expect(await trailAt('/journeys')).toBe('Health›Journey optimizer')
-    expect(await trailAt('/content')).toBe('Health›Content checks')
-    expect(await trailAt('/team?view=billing')).toBe('Team›Billing')
-  })
-
-  // Spec P3: every page that is not top level sits under Bugs, Fixes, Health or Settings, and the
-  // breadcrumb says which (it said the cycle section, "Find & sort bugs", while More pages existed).
-  it('names the top-level page a moved page sits under', async () => {
-    expect(await trailAt('/graph')).toBe('Bugs›Similar bugs')
     expect(await trailAt('/connect')).toBe('Settings›Connect')
-    expect(await trailAt('/security')).toBe('Health›Security')
-    expect(await trailAt('/explore')).toBe('Fixes›Code map')
+    expect(await trailAt('/team?view=billing')).toBe('Team›Billing')
   })
 
   // ADR 0148: Operator is a section, not a page, so an operator page names no parent; a builder who

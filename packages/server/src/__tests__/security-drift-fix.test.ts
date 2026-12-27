@@ -262,7 +262,7 @@ describe('a removal plan nobody confirmed on the Security page never starts', ()
 
   it('refuses saved removals without confirmed, with the same words as the Security page', () => {
     expect(driftConfirmRefusal(row({ objects: ['public.execute_sql', 'a', 'b', 'c'] }))).toBe(
-      'Confirm these removals on the Security page first: tick the objects to remove there and press Fix it. Waiting: public.execute_sql, a, b and 1 more.',
+      'Confirm these removals on the page "Is it safe to ship?" first: tick the objects to remove there and press Fix it. Waiting: public.execute_sql, a, b and 1 more.',
     )
   })
 

@@ -121,7 +121,7 @@ describe('PromiseTilesView', () => {
   it('says so when the numbers could not be read', async () => {
     await render(null, true)
     expect(tiles()).toHaveLength(0)
-    expect(container.textContent).toContain('Could not read the promise numbers just now.')
+    expect(container.textContent).toContain('Could not read the goal numbers just now.')
   })
 })
 

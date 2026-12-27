@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-25T00:57:59.760Z",
+  "generatedAt": "2026-12-26T15:37:25.085Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -33,19 +33,19 @@
       "doc_path": "recipes/review-and-merge-a-fix.md",
       "section": "main",
       "title": "Review and merge a fix",
-      "body": "# Review and merge a fix\n\nReview AI-generated pull requests before merging to production.\n\n## Steps\n\n1. Open **Fixes** (`/fixes`) — lists draft PRs with status, branch, and summary.\n2. Click a fix row to expand CI feedback and the linked report.\n3. Open the **GitHub PR** link to review the diff in GitHub (or use the in-console merge preflight).\n4. Use **Refresh CI** if checks are stale, then **Merge** when green.\n5. Track shipped impact on **Releases** (`/releases`) and **Dashboard** (`/dashboard`).\n\n## Tips\n\n- **Repo** (`/repo`) shows all branches and PR activity in one timeline.\n- Use `/draft-pr-summary` in Ask Mushi on a fix detail page for a PR description draft.",
+      "body": "# Review and merge a fix\n\nReview AI-generated pull requests before merging to production.\n\n## Steps\n\n1. Open **Fixes** (`/fixes`) — lists draft PRs with status, branch, and summary.\n2. Click a fix row to expand CI feedback and the linked report.\n3. Open the **GitHub PR** link to review the diff in GitHub (or use the in-console merge preflight).\n4. Use **Refresh CI** if checks are stale, then **Merge** when green.\n5. Track shipped impact on the page \"What went live\" (`/releases`) and **Home** (`/dashboard`).\n\n## Tips\n\n- **Repo** (`/repo`) shows all branches and PR activity in one timeline.\n- Use `/draft-pr-summary` in Ask Mushi on a fix detail page for a PR description draft.",
       "route_path": null,
       "kind": "recipe",
-      "content_hash": "5dfb5146640fedcde2b0562b4896c0a85f9daab6df75ec0622a70ecfd40a3746"
+      "content_hash": "474dc45ffb1af55d55ebd3623f8a106546841786f1124017adfae3e7312a9dad"
     },
     {
       "doc_path": "recipes/run-a-qa-story.md",
       "section": "main",
       "title": "Run a QA story",
-      "body": "# Run a QA story\n\nExecute scheduled Playwright user-story tests against your live app.\n\n## Steps\n\n1. Open **QA Coverage** (`/qa-coverage`).\n2. Browse existing **qa_stories** or create one with a natural-language prompt or Playwright script.\n3. Set **approval_status** to approved before scheduled runs execute.\n4. Click **Run now** on a story for a manual trigger.\n5. Review run evidence (screenshots, console logs) in the run detail drawer.\n6. Failures notify Slack/Discord per your notification rules on `/notifications`.\n\n## Tips\n\n- Generate tests from reports via \"Generate test from report\" on the Reports page.\n- User stories inventory lives on `/inventory` (advanced mode).",
+      "body": "# Run a QA story\n\nExecute scheduled Playwright user-story tests against your live app.\n\n## Steps\n\n1. Open **Robot tests** (`/qa-coverage`).\n2. Browse existing **qa_stories** or create one with a natural-language prompt or Playwright script.\n3. Set **approval_status** to approved before scheduled runs execute.\n4. Click **Run now** on a story for a manual trigger.\n5. Review run evidence (screenshots, console logs) in the run detail drawer.\n6. Failures notify Slack/Discord per your notification rules on `/notifications`.\n\n## Tips\n\n- Generate tests from reports via \"Generate test from report\" on the Reports page.\n- The stories of your app are listed on the page \"What people can do\" (`/inventory`).",
       "route_path": null,
       "kind": "recipe",
-      "content_hash": "3d0f53fe02f575a3d1094686bd955b567318b0085409e65f8f09adc0ca3bd2e2"
+      "content_hash": "8d5b501c287315df4808e2d809a1863c2699054b55fb56b0f7906c36ed3c4e31"
     },
     {
       "doc_path": "recipes/set-up-a-project.md",
@@ -60,10 +60,10 @@
       "doc_path": "recipes/triage-and-dispatch-a-fix.md",
       "section": "main",
       "title": "Triage and dispatch a fix",
-      "body": "# Triage and dispatch a fix\n\nUse this flow when a user reports a bug and you want Mushi to open a draft pull request.\n\n## Steps\n\n1. Open **Reports** (`/reports`) — the inbox of inbound bug reports from your app.\n2. Filter by **status=new** or **severity=critical** to find urgent items (or use Cmd+K → \"Open critical bugs\").\n3. Click a report to open **Report detail** (`/reports/:id`). Review the screenshot, console log, and classification.\n4. Set **status** and **severity** in the triage bar if the auto-classification needs correction.\n5. Click **Dispatch fix** to start the fix-worker agent. Watch the progress stream for branch + PR creation.\n6. Open **Fixes** (`/fixes`) to review drafted PRs, CI status, and merge when ready.\n7. Optionally open **Repo** (`/repo`) for a branch-level view across all auto-fix activity.\n\n## Tips\n\n- Use `@report:<id>` in Ask Mushi to ask questions about a specific report.\n- Skill Pipelines (`/skills`) can attach a kenji skills workflow to a report for guided handoff.",
+      "body": "# Triage and dispatch a fix\n\nUse this flow when a user reports a bug and you want Mushi to open a draft pull request.\n\n## Steps\n\n1. Open **Reports** (`/reports`) — the inbox of inbound bug reports from your app.\n2. Filter by **status=new** or **severity=critical** to find urgent items (or use Cmd+K → \"Open critical bugs\").\n3. Click a report to open **Report detail** (`/reports/:id`). Review the screenshot, console log, and classification.\n4. Set **status** and **severity** in the triage bar if the auto-classification needs correction.\n5. Click **Dispatch fix** to start the fix-worker agent. Watch the progress stream for branch + PR creation.\n6. Open **Fixes** (`/fixes`) to review drafted PRs, CI status, and merge when ready.\n7. Optionally open **Repo** (`/repo`) for a branch-level view across all auto-fix activity.\n\n## Tips\n\n- Use `@report:<id>` in Ask Mushi to ask questions about a specific report.\n- **Agent skills** (`/skills`) can attach a kenji skills workflow to a report for guided handoff.",
       "route_path": null,
       "kind": "recipe",
-      "content_hash": "cd6c22a9881d7847423d9cc777b98c727bf473ceaf74718ca59f2738f7172e50"
+      "content_hash": "137f424b256e01c29b9dd0762f7935533f4c026dc20f55c369bc442407633a2e"
     },
     {
       "doc_path": "recipes/understand-your-codebase.md",
@@ -87,28 +87,28 @@
       "doc_path": "pages/connect.md",
       "section": "main",
       "title": "Connect",
-      "body": "# Connect\n\nWire up your editor and app: SDK install, MCP for Cursor/Claude, upgrade PRs.\n\nRoute: /connect\nSection: settings\n\nKeywords: connect & update, install, sdk, upgrade, update, mcp, cursor, npm, package, editor\n\nUse this page when the user asks about: connect & update, install, sdk, upgrade, update, mcp",
+      "body": "# Connect\n\nAdd Mushi Mushi to your app and your editor, and keep it up to date.\n\nRoute: /connect\nSection: settings\n\nKeywords: connect & update, install, sdk, upgrade, update, mcp, cursor, npm, package, editor\n\nUse this page when the user asks about: connect & update, install, sdk, upgrade, update, mcp",
       "route_path": "/connect",
       "kind": "page",
-      "content_hash": "2e24516949082c22d8dcd6edd7cfbfa315c3d010b65df5ad146a35e34399db25"
+      "content_hash": "daf02ca869fd680fd1f768bae6a810ccc6645a22e617e051628267161a7cbd31"
     },
     {
       "doc_path": "pages/integrations/config.md",
       "section": "main",
       "title": "Integrations",
-      "body": "# Integrations\n\nConnect services: Slack, Sentry, GitHub, Linear, Discord — tokens, webhooks, health.\n\nRoute: /integrations/config\nSection: settings\n\nKeywords: slack, discord, github, sentry, linear, stripe, webhook, connect, plug, integrations, services\n\nUse this page when the user asks about: slack, discord, github, sentry, linear, stripe",
+      "body": "# Integrations\n\nLink the services you use, such as GitHub, Slack and Sentry, and see if each link works.\n\nRoute: /integrations/config\nSection: settings\n\nKeywords: slack, discord, github, sentry, linear, stripe, webhook, connect, plug, integrations, services\n\nUse this page when the user asks about: slack, discord, github, sentry, linear, stripe",
       "route_path": "/integrations/config",
       "kind": "page",
-      "content_hash": "4a1e125303d8d84edd3dacc36ad52e6afb1d58d97a270a302e06935724f91061"
+      "content_hash": "cb290f4369e215ce8be4f7ab9d4b353b130cf12662bee97db8bd90f3276d2769"
     },
     {
       "doc_path": "pages/mcp.md",
       "section": "main",
       "title": "Editor agents",
-      "body": "# Editor agents\n\nConnect Cursor, Claude and other coding agents to this app through MCP.\n\nRoute: /mcp\nSection: settings\n\nKeywords: mcp, agent help, claude, cursor, agent, tools, context, windsurf, editor\n\nUse this page when the user asks about: mcp, agent help, claude, cursor, agent, tools",
+      "body": "# Editor agents\n\nLet Cursor, Claude and other coding agents read this app’s bugs.\n\nRoute: /mcp\nSection: settings\n\nKeywords: mcp, agent help, claude, cursor, agent, tools, context, windsurf, editor\n\nUse this page when the user asks about: mcp, agent help, claude, cursor, agent, tools",
       "route_path": "/mcp",
       "kind": "page",
-      "content_hash": "fcda6ab95d2cababe39088b598a0fe4f7faa460ef8b5eb786ee59c1fcf49716d"
+      "content_hash": "d32eb78ffdd863ec1412a82e5ecc9ea5292e6566c5157c97cb6ec4c2bd7d3bca"
     },
     {
       "doc_path": "pages/skills.md",
@@ -123,235 +123,235 @@
       "doc_path": "pages/dashboard.md",
       "section": "main",
       "title": "Home",
-      "body": "# Home\n\nSummary for the selected app: open bugs, fixes in progress, setup and recent activity.\n\nRoute: /dashboard\nSection: home\n\nKeywords: dashboard, home, overview, kpi, metrics, loop, landing, summary, uptime, is my app up, app status, availability, monitoring, incidents\n\nUse this page when the user asks about: dashboard, home, overview, kpi, metrics, loop",
+      "body": "# Home\n\nThe one thing to do first, and where everything stands.\n\nRoute: /dashboard\nSection: home\n\nKeywords: dashboard, home, overview, kpi, metrics, loop, landing, summary, uptime, is my app up, app status, availability, monitoring, incidents\n\nUse this page when the user asks about: dashboard, home, overview, kpi, metrics, loop",
       "route_path": "/dashboard",
       "kind": "page",
-      "content_hash": "bfe5d8db9b585507a2d0774c640478bb82eefe3fac9d323b653836979da8b7ec"
+      "content_hash": "edd555c39bbf1d511f049c5a522d955a04227e7bb6f415083d4e87881ab52c88"
     },
     {
       "doc_path": "pages/promises.md",
       "section": "main",
-      "title": "Promises",
-      "body": "# Promises\n\nThe seven promises of the experience promise: each number, for your users and for everyone, against its target.\n\nRoute: /promises\nSection: health\n\nKeywords: promises, promise health, north star, experience promise, n1, n7, targets, metrics\n\nUse this page when the user asks about: promises, promise health, north star, experience promise, n1, n7",
+      "title": "Experience goals",
+      "body": "# Experience goals\n\nSeven questions about how your app feels to use, each with a number and a goal.\n\nRoute: /promises\nSection: improve\n\nKeywords: promises, promise health, north star, experience promise, n1, n7, targets, metrics\n\nUse this page when the user asks about: promises, promise health, north star, experience promise, n1, n7",
       "route_path": "/promises",
       "kind": "page",
-      "content_hash": "adee948e107bf7736170347f1c036f092b326a50eb17dc1acf46c2f1255151ee"
+      "content_hash": "334570e4a5ef7667e6d9e58cf7e08ded8b9139fd3dbee24e79d82c506119104d"
     },
     {
       "doc_path": "pages/reports.md",
       "section": "main",
       "title": "Bugs",
-      "body": "# Bugs\n\nEvery bug report from your users — search, filter, sort and open one to fix it.\n\nRoute: /reports\nSection: bugs\n\nKeywords: reports, bugs to fix, bug reports, triage, complaints, issues, incidents, tickets\n\nUse this page when the user asks about: reports, bugs to fix, bug reports, triage, complaints, issues",
+      "body": "# Bugs\n\nEverything that went wrong in your app, worst first.\n\nRoute: /reports\nSection: catch\n\nKeywords: reports, bugs to fix, bug reports, triage, complaints, issues, incidents, tickets\n\nUse this page when the user asks about: reports, bugs to fix, bug reports, triage, complaints, issues",
       "route_path": "/reports",
       "kind": "page",
-      "content_hash": "933efda1045a37636a1da5250bc2e3d7e9962c5f345c65a08fa657b895d6ec00"
+      "content_hash": "46fa11f4d80c7eb2de530db14e4fc2f45f79ddbd17910e6d4771a176ba140d62"
     },
     {
       "doc_path": "pages/signals.md",
       "section": "main",
-      "title": "Signals",
-      "body": "# Signals\n\nWhat nobody reported: rage and dead clicks, code-audit guesses, and which sources are collecting.\n\nRoute: /signals\nSection: bugs\n\nKeywords: signals, machine guesses, rage clicks, dead clicks, weak signals, code audit findings, promote to bug\n\nUse this page when the user asks about: signals, machine guesses, rage clicks, dead clicks, weak signals, code audit findings",
+      "title": "Trouble nobody reported",
+      "body": "# Trouble nobody reported\n\nAngry clicks, dead buttons and slow pages, seen without a report.\n\nRoute: /signals\nSection: catch\n\nKeywords: signals, machine guesses, rage clicks, dead clicks, weak signals, code audit findings, promote to bug\n\nUse this page when the user asks about: signals, machine guesses, rage clicks, dead clicks, weak signals, code audit findings",
       "route_path": "/signals",
       "kind": "page",
-      "content_hash": "a7c6d317673f87f2574d555ade81a8c2be5f9c5d2cc4fffcf5dc520b26841188"
+      "content_hash": "f759f30787073b1f1980b50e63007321ba4afffddb2b91704c2e2f057a9af104"
     },
     {
       "doc_path": "pages/graph.md",
       "section": "main",
-      "title": "Similar bugs",
-      "body": "# Similar bugs\n\nReports that read alike, together, so you read one bug once.\n\nRoute: /graph\nSection: bugs\n\nKeywords: bug clusters, clusters, graph, knowledge graph, groups, merge, duplicates, dedup, root cause\n\nUse this page when the user asks about: bug clusters, clusters, graph, knowledge graph, groups, merge",
+      "title": "Same bug, many reports",
+      "body": "# Same bug, many reports\n\nReports about the same problem, put together, so you read it once.\n\nRoute: /graph\nSection: catch\n\nKeywords: similar bugs, bug clusters, clusters, graph, knowledge graph, groups, merge, duplicates, dedup, root cause\n\nUse this page when the user asks about: similar bugs, bug clusters, clusters, graph, knowledge graph, groups",
       "route_path": "/graph",
       "kind": "page",
-      "content_hash": "291b99ec6ce856816d4d150b7bbd87788d1319088cca7b16de67a9098055d0e4"
+      "content_hash": "813f83c879b297112968f7f2f03a2a4fd7cd830999ed32fd1eca29d03347d017"
     },
     {
       "doc_path": "pages/voice.md",
       "section": "main",
-      "title": "Voice reports",
-      "body": "# Voice reports\n\nTalk a bug or a fix request from your phone; confirm the transcript; the draft PR comes back as a push.\n\nRoute: /voice\nSection: bugs\n\nKeywords: voice, mic, microphone, record, dictate, phone, audio, telegram, push, notify, pwa\n\nUse this page when the user asks about: voice, mic, microphone, record, dictate, phone",
+      "title": "Report by voice",
+      "body": "# Report by voice\n\nSay a bug into your phone and check the text before it is sent.\n\nRoute: /voice\nSection: catch\n\nKeywords: voice reports, voice, mic, microphone, record, dictate, phone, audio, telegram, push, notify, pwa\n\nUse this page when the user asks about: voice reports, voice, mic, microphone, record, dictate",
       "route_path": "/voice",
       "kind": "page",
-      "content_hash": "2b0da12ad40b4b78d63ace7848f2861ffdd13b70e278e152eb3130a0d9c549dc"
+      "content_hash": "d6c449abedb4096320b1ffbd9c394377ada9f4a64e9dddffdfdeb97a4fee672e"
     },
     {
       "doc_path": "pages/anti-gaming.md",
       "section": "main",
-      "title": "Spam & abuse",
-      "body": "# Spam & abuse\n\nReview devices flagged for many accounts or too many reports.\n\nRoute: /anti-gaming\nSection: bugs\n\nKeywords: anti-gaming, anti gaming, spam, abuse, collusion, rate limit, fraud, dupes\n\nUse this page when the user asks about: anti-gaming, anti gaming, spam, abuse, collusion, rate limit",
+      "title": "Spam",
+      "body": "# Spam\n\nDevices that send too many reports or use many accounts.\n\nRoute: /anti-gaming\nSection: catch\n\nKeywords: spam & abuse, anti-gaming, anti gaming, spam, abuse, collusion, rate limit, fraud, dupes\n\nUse this page when the user asks about: spam & abuse, anti-gaming, anti gaming, spam, abuse, collusion",
       "route_path": "/anti-gaming",
       "kind": "page",
-      "content_hash": "b0b5da39f651188fc48d4cd43036012e4492627cd66c632aca43b829b924ef92"
+      "content_hash": "5333b1ce1f6cf92080b16966927e6e16d5c547e4e914ee0b8e420845640e02fc"
     },
     {
       "doc_path": "pages/fixes.md",
       "section": "main",
       "title": "Fixes",
-      "body": "# Fixes\n\nEvery fix in one list: what needs you, what a coding agent is writing, and what merged.\n\nRoute: /fixes\nSection: fixes\n\nKeywords: to-do, todo, to do, action inbox, inbox, needs you, queue, merge queue, fixes ready, pull request, pr, patch, diff, merge, codex, llm, agent, drafts\n\nUse this page when the user asks about: to-do, todo, to do, action inbox, inbox, needs you",
+      "body": "# Fixes\n\nEvery repair in one list: waiting for you, being written, done.\n\nRoute: /fixes\nSection: fix\n\nKeywords: to-do, todo, to do, action inbox, inbox, needs you, queue, merge queue, fixes ready, pull request, pr, patch, diff, merge, codex, llm, agent, drafts\n\nUse this page when the user asks about: to-do, todo, to do, action inbox, inbox, needs you",
       "route_path": "/fixes",
       "kind": "page",
-      "content_hash": "e8f9f4ecce25ccda6d4d5d23fc2a08f157f7385161111e9cb701bdf19da07922"
+      "content_hash": "89f6666bb0736afa0e7e4c77819f774ed4bf24cfed6be546feed11100c8671ec"
     },
     {
       "doc_path": "pages/sign-offs.md",
       "section": "main",
-      "title": "Sign-offs",
-      "body": "# Sign-offs\n\nHeld fixes that shipped with nobody deciding: read the ones whose bug came back and the high-risk ones first.\n\nRoute: /sign-offs\nSection: fixes\n\nKeywords: sign-offs, sign off, signoff, held fixes, shipped past a hold, holds, read the diff, decide, review\n\nUse this page when the user asks about: sign-offs, sign off, signoff, held fixes, shipped past a hold, holds",
+      "title": "Changes to read",
+      "body": "# Changes to read\n\nChanges written by AI that a person should read, riskiest first.\n\nRoute: /sign-offs\nSection: check\n\nKeywords: sign-offs, sign off, signoff, held fixes, shipped past a hold, holds, read the diff, decide, review\n\nUse this page when the user asks about: sign-offs, sign off, signoff, held fixes, shipped past a hold, holds",
       "route_path": "/sign-offs",
       "kind": "page",
-      "content_hash": "a1fdb4f2bca7326cc50c1c17c2c7d3b25521a801af82df8c901127b1b00a9930"
+      "content_hash": "5d453fb29f5a93e3124e670d82a870d9e0a56c3de1ad2b0c22194a7402c6ba68"
     },
     {
       "doc_path": "pages/approvals.md",
       "section": "main",
       "title": "Waiting for your OK",
-      "body": "# Waiting for your OK\n\nMerges and fixes a coding agent or the CLI asked for. Nothing runs until you approve it.\n\nRoute: /approvals\nSection: fixes\n\nKeywords: approvals, approve, decline, waiting, ok, confirm, agent asked, mcp, merge request, human in the loop\n\nUse this page when the user asks about: approvals, approve, decline, waiting, ok, confirm",
+      "body": "# Waiting for your OK\n\nMerges and fixes a coding agent or the CLI asked for. Nothing runs until you approve it.\n\nRoute: /approvals\nSection: fix\n\nKeywords: approvals, approve, decline, waiting, ok, confirm, agent asked, mcp, merge request, human in the loop\n\nUse this page when the user asks about: approvals, approve, decline, waiting, ok, confirm",
       "route_path": "/approvals",
       "kind": "page",
-      "content_hash": "c493bb36545eb67ecf01e1302b02f8276297f49ca5d4331f482dc431d3a5283f"
+      "content_hash": "1de9b8acfd484b1c68d882ef15aeb1317ccb3890117ab1ea80d05a003e7bbc8d"
     },
     {
       "doc_path": "pages/fixes--view-pipeline.md",
       "section": "main",
       "title": "Fix progress",
-      "body": "# Fix progress\n\nEvery bug from report to deploy as one picture: what is stuck where, why, and one-click fixes.\n\nRoute: /fixes?view=pipeline\nSection: fixes\n\nKeywords: pipeline, progress, stuck, funnel, release train, merge queue, ci red, conflict, triage, retry, blocked, workers, local worker, lanes, mushi work\n\nUse this page when the user asks about: pipeline, progress, stuck, funnel, release train, merge queue",
+      "body": "# Fix progress\n\nEvery bug from report to deploy as one picture: what is stuck where, why, and one-click fixes.\n\nRoute: /fixes?view=pipeline\nSection: fix\n\nKeywords: pipeline, progress, stuck, funnel, release train, merge queue, ci red, conflict, triage, retry, blocked, workers, local worker, lanes, mushi work\n\nUse this page when the user asks about: pipeline, progress, stuck, funnel, release train, merge queue",
       "route_path": "/fixes",
       "kind": "page",
-      "content_hash": "8d50aabd0f10f5eea43e0ece284260c7a7e7e55196886dc5247c9a2747382f2c"
+      "content_hash": "9eb7664fde9f57f8bc0d3e1b4dbde7f35817da1da8c67de5507a42ed94f90855"
     },
     {
       "doc_path": "pages/fixes--view-prs.md",
       "section": "main",
       "title": "Pull requests",
-      "body": "# Pull requests\n\nEvery fix branch and pull request in your connected GitHub repo, with CI status.\n\nRoute: /fixes?view=prs\nSection: fixes\n\nKeywords: repo, repository, branch, branches, git, github, pr, prs, pull request, pull requests, mergeable, ci, checks, merge, activity\n\nUse this page when the user asks about: repo, repository, branch, branches, git, github",
+      "body": "# Pull requests\n\nEvery fix branch and pull request in your connected GitHub repo, with CI status.\n\nRoute: /fixes?view=prs\nSection: fix\n\nKeywords: repo, repository, branch, branches, git, github, pr, prs, pull request, pull requests, mergeable, ci, checks, merge, activity\n\nUse this page when the user asks about: repo, repository, branch, branches, git, github",
       "route_path": "/fixes",
       "kind": "page",
-      "content_hash": "9b6842dc1609c4346a3209d847d5ffa6bae90bfe558011d54a3d398659c35832"
+      "content_hash": "18adae41bd2fe30b0f466989f66251047c6c837152e2140b4940318e473a7814"
     },
     {
       "doc_path": "pages/explore.md",
       "section": "main",
       "title": "Code map",
-      "body": "# Code map\n\nMap, ask questions about, and tour your indexed repository.\n\nRoute: /explore\nSection: fixes\n\nKeywords: explore, codebase, atlas, understand, architecture, ask, tour, domains, codebase map\n\nUse this page when the user asks about: explore, codebase, atlas, understand, architecture, ask",
+      "body": "# Code map\n\nA picture of your code that shows where the bugs sit.\n\nRoute: /explore\nSection: fix\n\nKeywords: explore, codebase, atlas, understand, architecture, ask, tour, domains, codebase map\n\nUse this page when the user asks about: explore, codebase, atlas, understand, architecture, ask",
       "route_path": "/explore",
       "kind": "page",
-      "content_hash": "e8a1995caee9f17a372e0db2730cc245e4f1a63b65b0b700cc40397658f19dbe"
+      "content_hash": "d5b787b37eed715726e90d328ac54e10932f3fa7977c03ebb33f7b0791629eae"
     },
     {
       "doc_path": "pages/ux-runs.md",
       "section": "main",
-      "title": "UX runs",
-      "body": "# UX runs\n\nYour coding agent worked through every screen; see which were improved, rolled back or moved by another fix, with before/after screenshots.\n\nRoute: /ux-runs\nSection: fixes\n\nKeywords: ux, ux runs, ui, screens, screenshots, before after, agent, mushi ux, visual, accessibility\n\nUse this page when the user asks about: ux, ux runs, ui, screens, screenshots, before after",
+      "title": "Screen repairs",
+      "body": "# Screen repairs\n\nBefore and after pictures of the screens your agent improved.\n\nRoute: /ux-runs\nSection: fix\n\nKeywords: ux, ux runs, ui, screens, screenshots, before after, agent, mushi ux, visual, accessibility\n\nUse this page when the user asks about: ux, ux runs, ui, screens, screenshots, before after",
       "route_path": "/ux-runs",
       "kind": "page",
-      "content_hash": "090e3d6d19f8d59875400cc7b7acf26cbb52f907afe25374e2b6d3fc96648e25"
+      "content_hash": "dd91499c6104e3dcec94ba07b6ffb83ce4b10f018ee96679d5bc79e0d97c9b8a"
     },
     {
       "doc_path": "pages/fixes--view-timeline.md",
       "section": "main",
       "title": "Timeline",
-      "body": "# Timeline\n\nRelease by release: bugs fixed, screens improved, scores, AI cost, and a before/after of every screen.\n\nRoute: /fixes?view=timeline\nSection: fixes\n\nKeywords: timeline, history, before after, filmstrip, releases, screenshots, baseline, compare, progress, cost\n\nUse this page when the user asks about: timeline, history, before after, filmstrip, releases, screenshots",
+      "body": "# Timeline\n\nRelease by release: bugs fixed, screens improved, scores, AI cost, and a before/after of every screen.\n\nRoute: /fixes?view=timeline\nSection: fix\n\nKeywords: timeline, history, before after, filmstrip, releases, screenshots, baseline, compare, progress, cost\n\nUse this page when the user asks about: timeline, history, before after, filmstrip, releases, screenshots",
       "route_path": "/fixes",
       "kind": "page",
-      "content_hash": "d0036bf4e45f64eb5dc67033ca15997dc194b13c6cd144f2badca62a7a1960eb"
+      "content_hash": "8f5a08e51687154e5d8a09a95f40b60aee44462dd3d7eeff53a11a1032082ac5"
     },
     {
       "doc_path": "pages/iterate.md",
       "section": "main",
-      "title": "Improvement runs",
-      "body": "# Improvement runs\n\nRuns where one AI drafts a change and a second AI critiques it until it passes — for fixes, prompts and tests.\n\nRoute: /iterate\nSection: fixes\n\nKeywords: iterate, pdca, improve, loop, producer critic, runs\n\nUse this page when the user asks about: iterate, pdca, improve, loop, producer critic, runs",
+      "title": "Draft and review rounds",
+      "body": "# Draft and review rounds\n\nOne AI drafts a change and a second one criticises it until it passes.\n\nRoute: /iterate\nSection: fix\n\nKeywords: improvement runs, iterate, pdca, improve, loop, producer critic, runs\n\nUse this page when the user asks about: improvement runs, iterate, pdca, improve, loop, producer critic",
       "route_path": "/iterate",
       "kind": "page",
-      "content_hash": "f4659a655986b34387c3563bd28fc538e143a6ffaf6d489d36d83d292b73d232"
+      "content_hash": "ff72fa6e3d9d2a4d2fb3c5c43245a3379a952bbec88f025ae6d1eace64dd0d42"
     },
     {
       "doc_path": "pages/qa-coverage.md",
       "section": "main",
-      "title": "Scheduled tests",
-      "body": "# Scheduled tests\n\nBrowser tests of your user stories that run on a schedule and alert when one breaks.\n\nRoute: /qa-coverage\nSection: health\n\nKeywords: qa coverage, qa, playwright, stories, coverage, test, tests\n\nUse this page when the user asks about: qa coverage, qa, playwright, stories, coverage, test",
+      "title": "Robot tests",
+      "body": "# Robot tests\n\nA browser clicks through your app on a schedule and tells you when something breaks.\n\nRoute: /qa-coverage\nSection: check\n\nKeywords: scheduled tests, qa coverage, qa, playwright, stories, coverage, test, tests\n\nUse this page when the user asks about: scheduled tests, qa coverage, qa, playwright, stories, coverage",
       "route_path": "/qa-coverage",
       "kind": "page",
-      "content_hash": "03ebb6a5abb3695b56fea9cdebf6e1b66af278f93526d527c00761bd5721920c"
+      "content_hash": "f38467dd22d4e94d7eddb653f1720a226e093e8f84347cccc80913baef9f862e"
     },
     {
       "doc_path": "pages/screens.md",
       "section": "main",
-      "title": "Screens",
-      "body": "# Screens\n\nYour app's screens on one map, each with Claude's review beside it and which pages the check reached; download them all; compare with the last check.\n\nRoute: /screens\nSection: health\n\nKeywords: screens, screenshots, ui review, design review, emulator, zip, site map, claude review, ux\n\nUse this page when the user asks about: screens, screenshots, ui review, design review, emulator, zip",
+      "title": "Screen scores",
+      "body": "# Screen scores\n\nEvery screen gets a score and a list of what to fix first.\n\nRoute: /screens\nSection: improve\n\nKeywords: screens, screenshots, ui review, design review, emulator, zip, site map, claude review, ux\n\nUse this page when the user asks about: screens, screenshots, ui review, design review, emulator, zip",
       "route_path": "/screens",
       "kind": "page",
-      "content_hash": "521134dc2827840a8cfdb6bde8b93defd14b62fee0235e3e607ee013a6bfede8"
+      "content_hash": "094f655012c75c31294f7d52b91b9ab9a4f2c10b1e847006772ae107063ad01b"
     },
     {
       "doc_path": "pages/security.md",
       "section": "main",
-      "title": "Security",
-      "body": "# Security\n\nWhat your Supabase data leaves open (row level security, policies, buckets, secret keys), proven by a live test, fixed by a migration PR and re-tested until it's closed.\n\nRoute: /security\nSection: health\n\nKeywords: security, security check, rls, row level security, policies, supabase, anon key, service role, leak, exposed data, storage bucket, scan\n\nUse this page when the user asks about: security, security check, rls, row level security, policies, supabase",
+      "title": "Is it safe to ship?",
+      "body": "# Is it safe to ship?\n\nOpen security holes, and which safety checks have not run.\n\nRoute: /security\nSection: check\n\nKeywords: security, security check, rls, row level security, policies, supabase, anon key, service role, leak, exposed data, storage bucket, scan\n\nUse this page when the user asks about: security, security check, rls, row level security, policies, supabase",
       "route_path": "/security",
       "kind": "page",
-      "content_hash": "714f557751a8965f6ddbb5f0465cddfa280dc41f2e3d16f22b1e752eba28b9cf"
+      "content_hash": "42bb8899dfc52cc458a432a5cc4f06be3740d580e748459a3add572baf3520ed"
     },
     {
       "doc_path": "pages/journeys.md",
       "section": "main",
-      "title": "Journey optimizer",
-      "body": "# Journey optimizer\n\nA map of how people move through your app: dead ends, pages people leave from, duplicate pages and pages nothing links to, each with a fix to hand your coding agent.\n\nRoute: /journeys\nSection: health\n\nKeywords: journey, journeys, journey optimizer, user journey, user flow, flow map, site map, sitemap, navigation, dead end, drop-off, exit rate, duplicate page, orphan page, information architecture, ia, ux\n\nUse this page when the user asks about: journey, journeys, journey optimizer, user journey, user flow, flow map",
+      "title": "Where people get stuck",
+      "body": "# Where people get stuck\n\nA map of how people move through your app and where they leave.\n\nRoute: /journeys\nSection: improve\n\nKeywords: journey, journeys, journey optimizer, user journey, user flow, flow map, site map, sitemap, navigation, dead end, drop-off, exit rate, duplicate page, orphan page, information architecture, ia, ux\n\nUse this page when the user asks about: journey, journeys, journey optimizer, user journey, user flow, flow map",
       "route_path": "/journeys",
       "kind": "page",
-      "content_hash": "8e39a3ed782eb614b3bfdc7e19c6a80a226997a4194bb0a1aebebf030ff14066"
+      "content_hash": "97e5a24ad9b080fac1b5573a7bedf2abf9468b12399f5c7b3f28e3b7375a342f"
     },
     {
       "doc_path": "pages/first-user-test.md",
       "section": "main",
-      "title": "First-time user test",
-      "body": "# First-time user test\n\nAn AI that has never seen your app tries to sign up and use it; see where a new user gets stuck and how long it takes.\n\nRoute: /first-user-test\nSection: health\n\nKeywords: fresh eyes, first-time user, first time user, first-time user test, onboarding test, new user test, new user, first run, sign up test, signup test, time to first value, ttfv, first impression\n\nUse this page when the user asks about: fresh eyes, first-time user, first time user, first-time user test, onboarding test, new user test",
+      "title": "First visit test",
+      "body": "# First visit test\n\nAn AI that has never seen your app tries to use it. You see where it gets stuck.\n\nRoute: /first-user-test\nSection: improve\n\nKeywords: fresh eyes, first-time user, first time user, first-time user test, onboarding test, new user test, new user, first run, sign up test, signup test, time to first value, ttfv, first impression\n\nUse this page when the user asks about: fresh eyes, first-time user, first time user, first-time user test, onboarding test, new user test",
       "route_path": "/first-user-test",
       "kind": "page",
-      "content_hash": "be554bc6b1d3246cc4e4d32662e1236f8f92283c678e1d4356d703223319909e"
+      "content_hash": "113e6d31e71f69edee5add82898b77fa01ef5170a6ad477bbe2872ef98e7b7da"
     },
     {
       "doc_path": "pages/personas.md",
       "section": "main",
-      "title": "Personas",
-      "body": "# Personas\n\nThe kinds of people a first-time user test plays: their device, language, needs, patience and AI budget, and test accounts for your sign-up.\n\nRoute: /personas\nSection: health\n\nKeywords: personas, persona, user persona, visitor profile, test persona, accessibility persona, screen reader, test accounts, test account hook\n\nUse this page when the user asks about: personas, persona, user persona, visitor profile, test persona, accessibility persona",
+      "title": "Test people",
+      "body": "# Test people\n\nWho the first visit test pretends to be: device, language, patience.\n\nRoute: /personas\nSection: improve\n\nKeywords: personas, persona, user persona, visitor profile, test persona, accessibility persona, screen reader, test accounts, test account hook\n\nUse this page when the user asks about: personas, persona, user persona, visitor profile, test persona, accessibility persona",
       "route_path": "/personas",
       "kind": "page",
-      "content_hash": "7899b24bef3a7004c60554cb63e4e5892f293c6d5f9c0fe61c056f8124aa445c"
+      "content_hash": "7382068a71da5d0126fbb558922ecfa2907b4991c8b683ade6752fd65116e2a3"
     },
     {
       "doc_path": "pages/inventory.md",
       "section": "main",
-      "title": "User stories",
-      "body": "# User stories\n\nThe things users can do in your app, found by crawling it, and which ones broke.\n\nRoute: /inventory\nSection: health\n\nKeywords: stories, inventory, discovery, crawl, user stories\n\nUse this page when the user asks about: stories, inventory, discovery, crawl, user stories",
+      "title": "What people can do",
+      "body": "# What people can do\n\nEvery action in your app, and which ones a test has proven to work.\n\nRoute: /inventory\nSection: check\n\nKeywords: stories, inventory, discovery, crawl, user stories\n\nUse this page when the user asks about: stories, inventory, discovery, crawl, user stories",
       "route_path": "/inventory",
       "kind": "page",
-      "content_hash": "c34cff9bc2a4dcfe371c2dd98690e3fe30e60517f680bd1e6bb0130202f79756"
+      "content_hash": "89c5d4daa50956fdccb2628455f99fd09c27a1f5f3d27555049d6dcc793845c3"
     },
     {
       "doc_path": "pages/checks.md",
       "section": "main",
-      "title": "Health",
-      "body": "# Health\n\nEvery automatic check on this app in one place: scheduled tests, audits, user stories, design, content, AI diagnosis quality and Mushi Mushi’s own health.\n\nRoute: /checks\nSection: health\n\nKeywords: checks, verify, quality, health, app health, is my app ok, audit, tests, qa\n\nUse this page when the user asks about: checks, verify, quality, health, app health, is my app ok",
+      "title": "All checks in one list",
+      "body": "# All checks in one list\n\nEvery automatic check on this app and its last result.\n\nRoute: /checks\nSection: check\n\nKeywords: checks, verify, quality, health, app health, is my app ok, audit, tests, qa\n\nUse this page when the user asks about: checks, verify, quality, health, app health, is my app ok",
       "route_path": "/checks",
       "kind": "page",
-      "content_hash": "2ffd695f58ed29c5ca1295e4f6f0bdb847a5616f6150e43cce482527ff55ff3b"
+      "content_hash": "04aa159f87e4b99ffdf050b87d59cfd5be22fc43cc5414fb42d7a758380818b9"
     },
     {
       "doc_path": "pages/fullstack-audit.md",
       "section": "main",
-      "title": "Full-stack audit",
-      "body": "# Full-stack audit\n\nEnd-to-end audit across frontend, API, and database.\n\nRoute: /fullstack-audit\nSection: health\n\nKeywords: full-stack audit, audit, fullstack, fe, be, schema\n\nUse this page when the user asks about: full-stack audit, audit, fullstack, fe, be, schema",
+      "title": "Front to back check",
+      "body": "# Front to back check\n\nLooks at the screens, the server and the database together.\n\nRoute: /fullstack-audit\nSection: check\n\nKeywords: full-stack audit, audit, fullstack, fe, be, schema\n\nUse this page when the user asks about: full-stack audit, audit, fullstack, fe, be, schema",
       "route_path": "/fullstack-audit",
       "kind": "page",
-      "content_hash": "513cac354738824ce41ac7caf243e6385413d26d76e631b9a765f6fa48403d76"
+      "content_hash": "5ca7801c5387c3587932e355778128c82344aab2db584f962bd2466a6b55fb59"
     },
     {
       "doc_path": "pages/recipe.md",
       "section": "main",
-      "title": "App blueprint",
-      "body": "# App blueprint\n\nWhat your app is built from, such as its database and hosting, and what changed.\n\nRoute: /recipe\nSection: health\n\nKeywords: recipe, app recipe, blueprint, stack, design system, tokens, gates, ci, deploy, env, integrations, manifest, mushi.recipe.json\n\nUse this page when the user asks about: recipe, app recipe, blueprint, stack, design system, tokens",
+      "title": "What it is built from",
+      "body": "# What it is built from\n\nThe database, hosting and services your app uses, and what changed.\n\nRoute: /recipe\nSection: check\n\nKeywords: app blueprint, recipe, app recipe, blueprint, stack, design system, tokens, gates, ci, deploy, env, integrations, manifest, mushi.recipe.json\n\nUse this page when the user asks about: app blueprint, recipe, app recipe, blueprint, stack, design system",
       "route_path": "/recipe",
       "kind": "page",
-      "content_hash": "1fec04f9a970b2257ff8b62457f9508aa634003a6ae8794006ddbf91d5646b3b"
+      "content_hash": "25181408c5838061a52fe75b2d9cc3c9992ed4d8f80073979b9ded3e6994d786"
     },
     {
       "doc_path": "pages/ci.md",
@@ -392,20 +392,20 @@
     {
       "doc_path": "pages/design.md",
       "section": "main",
-      "title": "Design system",
-      "body": "# Design system\n\nThe colors, type sizes and spacing of your app, and where the code does not follow them.\n\nRoute: /design\nSection: health\n\nKeywords: design, design system, tokens, dtcg, colors, contrast, typography, spacing, radius, deviance, off-token, rules\n\nUse this page when the user asks about: design, design system, tokens, dtcg, colors, contrast",
+      "title": "Matching colors and sizes",
+      "body": "# Matching colors and sizes\n\nWhere the code does not follow your own colors, sizes and spacing.\n\nRoute: /design\nSection: improve\n\nKeywords: design, design system, tokens, dtcg, colors, contrast, typography, spacing, radius, deviance, off-token, rules\n\nUse this page when the user asks about: design, design system, tokens, dtcg, colors, contrast",
       "route_path": "/design",
       "kind": "page",
-      "content_hash": "d5e3e902bd75a2220a2b3f7ecf4df7fb8fb190bde037c93c6db9492f3d1a9305"
+      "content_hash": "7b8ac704ecb88be7f794bdd7b57e6a6ac380dcac5b3f8c67e5ffec4998854281"
     },
     {
       "doc_path": "pages/content.md",
       "section": "main",
-      "title": "Content checks",
-      "body": "# Content checks\n\nReview AI-generated and user-submitted content flagged as wrong or low quality.\n\nRoute: /content\nSection: health\n\nKeywords: content qa, content, qa, quality, moderation\n\nUse this page when the user asks about: content qa, content, qa, quality, moderation",
+      "title": "Wrong or weak texts",
+      "body": "# Wrong or weak texts\n\nTexts by AI or by users that look wrong.\n\nRoute: /content\nSection: improve\n\nKeywords: content checks, content qa, content, qa, quality, moderation\n\nUse this page when the user asks about: content checks, content qa, content, qa, quality, moderation",
       "route_path": "/content",
       "kind": "page",
-      "content_hash": "a2c55193f0b22fbf22f0353baab0f8e40428a0aa7845b730a5a10d1ce2dd4496"
+      "content_hash": "582447d9539a072d781aac1b90717e4b3669784ef1e5d62074002108e0ecad5b"
     },
     {
       "doc_path": "pages/judge.md",
@@ -419,11 +419,11 @@
     {
       "doc_path": "pages/lessons.md",
       "section": "main",
-      "title": "Lessons",
-      "body": "# Lessons\n\nPatterns learned from past bugs and fixes.\n\nRoute: /lessons\nSection: fixes\n\nKeywords: lessons, learned, patterns\n\nUse this page when the user asks about: lessons, learned, patterns",
+      "title": "Rules for your agent",
+      "body": "# Rules for your agent\n\nWhat past bugs taught Mushi Mushi. Your agent reads the ones you approve.\n\nRoute: /lessons\nSection: fix\n\nKeywords: lessons, learned, patterns\n\nUse this page when the user asks about: lessons, learned, patterns",
       "route_path": "/lessons",
       "kind": "page",
-      "content_hash": "2998fd9a8463900c285bbfc015cf3406e4b1f9906346804e75226c1aa2235e43"
+      "content_hash": "82175620b03a11b59c5555bf4d8c8c78be7efb2110064c68f60de21dbb97efe4"
     },
     {
       "doc_path": "pages/prompt-lab.md",
@@ -438,46 +438,46 @@
       "doc_path": "pages/portfolio.md",
       "section": "main",
       "title": "All apps",
-      "body": "# All apps\n\nEvery app in this team side by side: setup state, open bugs, SDK version and problems to fix once across apps.\n\nRoute: /portfolio\nSection: home\n\nKeywords: portfolio, all apps, apps, fix once, sdk skew, sdk version, radar, holes, team, organization\n\nUse this page when the user asks about: portfolio, all apps, apps, fix once, sdk skew, sdk version",
+      "body": "# All apps\n\nAll your apps side by side, and what needs you in each.\n\nRoute: /portfolio\nSection: home\n\nKeywords: portfolio, all apps, apps, fix once, sdk skew, sdk version, radar, holes, team, organization\n\nUse this page when the user asks about: portfolio, all apps, apps, fix once, sdk skew, sdk version",
       "route_path": "/portfolio",
       "kind": "page",
-      "content_hash": "2b7cc6d38d1b430caa07402f6ac2a4f51b9acaf9cd4bd74ccaffe4f08b22aa45"
+      "content_hash": "e00fa519ba26a5ffed5bc027e7ea098df34c0f35c43f6f1c4495a2ddf230eedd"
     },
     {
       "doc_path": "pages/releases.md",
       "section": "main",
-      "title": "Releases",
-      "body": "# Releases\n\nShipped releases with reporter credit.\n\nRoute: /releases\nSection: fixes\n\nKeywords: releases, changelog, ship, deploy, app videos, video, lazycow\n\nUse this page when the user asks about: releases, changelog, ship, deploy, app videos, video",
+      "title": "What went live",
+      "body": "# What went live\n\nEvery release, what was in it and who reported the bugs it fixed.\n\nRoute: /releases\nSection: ship\n\nKeywords: releases, changelog, ship, deploy, app videos, video, lazycow\n\nUse this page when the user asks about: releases, changelog, ship, deploy, app videos, video",
       "route_path": "/releases",
       "kind": "page",
-      "content_hash": "1248a26b888ca614e686e733767eab37300ca15e3ee49e60995ae58dda3042ee"
+      "content_hash": "bbd23e24215b9491b8e484cfd24781d2f7d4533eb191da51c810b9488f9b2d2b"
     },
     {
       "doc_path": "pages/ops.md",
       "section": "main",
-      "title": "Ops",
-      "body": "# Ops\n\nPayments, releases and alerts from every app in one feed, which app is not reporting, and your team's Slack bot.\n\nRoute: /ops\nSection: home\n\nKeywords: ops, ops hub, payments, sales, revenue, releases, deploys, alerts, incidents, slack bot, slash command, uptime, is everything connected\n\nUse this page when the user asks about: ops, ops hub, payments, sales, revenue, releases",
+      "title": "Alarms",
+      "body": "# Alarms\n\nErrors, payments and releases of all your apps, as they happen.\n\nRoute: /ops\nSection: ship\n\nKeywords: ops, ops hub, payments, sales, revenue, releases, deploys, alerts, incidents, slack bot, slash command, uptime, is everything connected\n\nUse this page when the user asks about: ops, ops hub, payments, sales, revenue, releases",
       "route_path": "/ops",
       "kind": "page",
-      "content_hash": "f9e3e93886d9f72d6ddb2f48cd896f47636c5e5e7667ba728863ff721fbe62e5"
+      "content_hash": "45838157117bb1bba6f6b44829348ea297e2e4cb17ec177760384620624e4701"
     },
     {
       "doc_path": "pages/notifications.md",
       "section": "main",
-      "title": "Reporter updates",
-      "body": "# Reporter updates\n\nThe updates your bug reporters see in the widget: classified, fixed, replied.\n\nRoute: /notifications\nSection: bugs\n\nKeywords: notifications, reporter notifications, reporter updates, widget messages, alert routing\n\nUse this page when the user asks about: notifications, reporter notifications, reporter updates, widget messages, alert routing",
+      "title": "Answers to reporters",
+      "body": "# Answers to reporters\n\nWhat the people who reported a bug were told, and whether they saw it.\n\nRoute: /notifications\nSection: catch\n\nKeywords: notifications, reporter notifications, reporter updates, widget messages, alert routing\n\nUse this page when the user asks about: notifications, reporter notifications, reporter updates, widget messages, alert routing",
       "route_path": "/notifications",
       "kind": "page",
-      "content_hash": "448994049fa28b241652cb861bcecf0e31909c00ca4a159d510564587f66f462"
+      "content_hash": "a4932a4d789a9409b9a24f6d205fdc73ab24c06eaed12abc3f7363b933d0fc3e"
     },
     {
       "doc_path": "pages/research.md",
       "section": "main",
-      "title": "Research",
-      "body": "# Research\n\nPull web pages and docs (via Firecrawl) into a fix so it uses current information.\n\nRoute: /research\nSection: fixes\n\nKeywords: research, firecrawl, web search, docs, scrape, crawl, knowledge\n\nUse this page when the user asks about: research, firecrawl, web search, docs, scrape, crawl",
+      "title": "Fresh docs for a fix",
+      "body": "# Fresh docs for a fix\n\nWeb pages and docs added to a fix, so it uses current facts.\n\nRoute: /research\nSection: fix\n\nKeywords: research, firecrawl, web search, docs, scrape, crawl, knowledge\n\nUse this page when the user asks about: research, firecrawl, web search, docs, scrape, crawl",
       "route_path": "/research",
       "kind": "page",
-      "content_hash": "12b05cbc5a0b0e7a5c85520bdd70b0c761e0fb1ac85e765c7e2c4492943e6b79"
+      "content_hash": "318dbf4d817f085e6b01f6c294b5446890acadec0bbec22f9c33d6786361b772"
     },
     {
       "doc_path": "pages/credits.md",
@@ -492,28 +492,28 @@
       "doc_path": "pages/settings.md",
       "section": "main",
       "title": "Settings",
-      "body": "# Settings\n\nProject settings: your AI keys, alerts, web research, voice and health check.\n\nRoute: /settings\nSection: settings\n\nKeywords: settings, config, api key, api keys, ai keys, your ai keys, byok, bring your own key, anthropic, openai, keys, preferences, firecrawl, web tools, web research, browserbase, cloud browser, voice, voice reports, sdk, sdk & connection, install widget, test bug, debug logging, health check, theme, branding\n\nUse this page when the user asks about: settings, config, api key, api keys, ai keys, your ai keys",
+      "body": "# Settings\n\nHow this app works with Mushi Mushi: AI keys, alerts and limits.\n\nRoute: /settings\nSection: settings\n\nKeywords: settings, config, api key, api keys, ai keys, your ai keys, byok, bring your own key, anthropic, openai, keys, preferences, firecrawl, web tools, web research, browserbase, cloud browser, voice, voice reports, sdk, sdk & connection, install widget, test bug, debug logging, health check, theme, branding\n\nUse this page when the user asks about: settings, config, api key, api keys, ai keys, your ai keys",
       "route_path": "/settings",
       "kind": "page",
-      "content_hash": "072c817465b401764edc37ca76e5e4c6301ff0107edb036cf2fb66301b0e5e65"
+      "content_hash": "75ec5e797f987a1351068a7b03c3c0b154ff3cc46ae3cc6f7363b80ece4caed1"
     },
     {
       "doc_path": "pages/team.md",
       "section": "main",
       "title": "Team",
-      "body": "# Team\n\nYour team in one place: members, billing, AI spend, audit log, single sign-on, compliance and storage.\n\nRoute: /team\nSection: settings\n\nKeywords: team, organization, members, billing, spend, cost, audit, sso, compliance, storage, workspace\n\nUse this page when the user asks about: team, organization, members, billing, spend, cost",
+      "body": "# Team\n\nWho is in your team, what you pay and what the AI costs.\n\nRoute: /team\nSection: settings\n\nKeywords: team, organization, members, billing, spend, cost, audit, sso, compliance, storage, workspace\n\nUse this page when the user asks about: team, organization, members, billing, spend, cost",
       "route_path": "/team",
       "kind": "page",
-      "content_hash": "8df7afc8f17afab62d88386055cbd2029fd39a764f836160beb116de65865f44"
+      "content_hash": "6b3832b4738f8b3679da1236abc3b4e70ca5c597b2df39de988b96727200e763"
     },
     {
       "doc_path": "pages/projects.md",
       "section": "main",
       "title": "Manage apps",
-      "body": "# Manage apps\n\nCreate, rename and archive apps (projects), and see their keys and setup.\n\nRoute: /projects\nSection: settings\n\nKeywords: projects, apps, create project, new app, delete project, delete app, archive, rename, sdk key, ingest key, team, members, organisation, workspace\n\nUse this page when the user asks about: projects, apps, create project, new app, delete project, delete app",
+      "body": "# Manage apps\n\nAdd, rename or archive an app, and see its key and set-up.\n\nRoute: /projects\nSection: settings\n\nKeywords: projects, apps, create project, new app, delete project, delete app, archive, rename, sdk key, ingest key, team, members, organisation, workspace\n\nUse this page when the user asks about: projects, apps, create project, new app, delete project, delete app",
       "route_path": "/projects",
       "kind": "page",
-      "content_hash": "81c297dbf46315a77a479cc1962299b4a613cc40768080eb5721f1570a4a60e3"
+      "content_hash": "d4feb1c5810e011fcd8fbf1dd64c1d1bf9e3e28cd75b91f6550940cbc91b7511"
     },
     {
       "doc_path": "pages/queue.md",
@@ -527,11 +527,11 @@
     {
       "doc_path": "pages/rewards.md",
       "section": "main",
-      "title": "Tester rewards",
-      "body": "# Tester rewards\n\nPoints, tiers and payouts for the people who report bugs.\n\nRoute: /rewards\nSection: bugs\n\nKeywords: rewards, tester, testers, tester rewards, bounty, wallet, points\n\nUse this page when the user asks about: rewards, tester, testers, tester rewards, bounty, wallet",
+      "title": "Thank-you points",
+      "body": "# Thank-you points\n\nPoints and gifts for people who report bugs.\n\nRoute: /rewards\nSection: catch\n\nKeywords: rewards, tester, testers, tester rewards, bounty, wallet, points\n\nUse this page when the user asks about: rewards, tester, testers, tester rewards, bounty, wallet",
       "route_path": "/rewards",
       "kind": "page",
-      "content_hash": "8cdf04ac28cfccb379be703ae65b4370f1e2da044d5fe7876b7217768817238c"
+      "content_hash": "9351d9ab00083d91e22384a3183964b03a244bc23740fbd12954b9c83d0393ad"
     },
     {
       "doc_path": "pages/query.md",
@@ -573,64 +573,73 @@
       "doc_path": "pages/portfolio--view-connections.md",
       "section": "main",
       "title": "Connections",
-      "body": "# Connections\n\nEvery app's GitHub, Sentry, fix agent and Screens captures, with one button to fix each problem.\n\nRoute: /portfolio?view=connections\nSection: home\n\nKeywords: connections, health, github access, reconnect, integrations, all apps, needs attention, set it up, screens capture\n\nUse this page when the user asks about: connections, health, github access, reconnect, integrations, all apps",
+      "body": "# Connections\n\nWhich links of your apps are broken, with one button to fix each.\n\nRoute: /portfolio?view=connections\nSection: home\n\nKeywords: connections, health, github access, reconnect, integrations, all apps, needs attention, set it up, screens capture\n\nUse this page when the user asks about: connections, health, github access, reconnect, integrations, all apps",
       "route_path": "/portfolio",
       "kind": "page",
-      "content_hash": "97470e320c5997fdc4961ee09fb56f06246b0018ca120154b351e81b47b35759"
+      "content_hash": "4e206a22566b0e7764b9e2a2ef62a22267e0ccfe0a0bdb7ef6b718b5d3ed8e20"
     },
     {
       "doc_path": "pages/health--view-code.md",
       "section": "main",
-      "title": "Code size",
-      "body": "# Code size\n\nBundle-size trends and very large files, pushed from your repo’s CI.\n\nRoute: /health?view=code\nSection: health\n\nKeywords: code health, bundle, loc, god file, refactor, gzip, ci, budget, file size\n\nUse this page when the user asks about: code health, bundle, loc, god file, refactor, gzip",
+      "title": "App weight",
+      "body": "# App weight\n\nHow big the app is getting, and which files are too large.\n\nRoute: /health?view=code\nSection: improve\n\nKeywords: code size, code health, bundle, loc, god file, refactor, gzip, ci, budget, file size\n\nUse this page when the user asks about: code size, code health, bundle, loc, god file, refactor",
       "route_path": "/health",
       "kind": "page",
-      "content_hash": "a8a554c29bcb1185c6f62dd6fa07a66f2ba4f8133c261e25d8fadafedf22aec6"
+      "content_hash": "b7541e36360e1315b2b8bbcaf45eaecde9689b95d4dc8235e30d868346daec95"
+    },
+    {
+      "doc_path": "pages/health--view-checks.md",
+      "section": "main",
+      "title": "Wasted check time",
+      "body": "# Wasted check time\n\nFinds automatic checks on GitHub that run twice, often fail or get cut off.\n\nRoute: /health?view=checks\nSection: improve\n\nKeywords: upkeep, ci, ci upkeep, github actions, slow checks, duplicate runs, machine time, minutes\n\nUse this page when the user asks about: upkeep, ci, ci upkeep, github actions, slow checks, duplicate runs",
+      "route_path": "/health",
+      "kind": "page",
+      "content_hash": "b317aed6ba1d02f538e27f7b410484ae600f4b856a28db465b14750498a57fdb"
     },
     {
       "doc_path": "pages/health--view-upkeep.md",
       "section": "main",
-      "title": "Upkeep",
-      "body": "# Upkeep\n\nYour agent tidies the code in small steps: unused and copied code, one pull request per run.\n\nRoute: /health?view=upkeep\nSection: health\n\nKeywords: upkeep, unused code, copied code, dead code, clean up, refactor, duplicate\n\nUse this page when the user asks about: upkeep, unused code, copied code, dead code, clean up, refactor",
+      "title": "Code clean-up",
+      "body": "# Code clean-up\n\nYour agent removes code nothing uses, one small tested step at a time.\n\nRoute: /health?view=upkeep\nSection: improve\n\nKeywords: upkeep, unused code, copied code, dead code, clean up, refactor, duplicate\n\nUse this page when the user asks about: upkeep, unused code, copied code, dead code, clean up, refactor",
       "route_path": "/health",
       "kind": "page",
-      "content_hash": "eb832adfd634e6e483a5c46c86350145a81f221102f35b22cd640663220432c6"
+      "content_hash": "44f87d040ffce631a9d698c278844f5ae86ac8e16a0839dfcb83806a732e9f41"
     },
     {
       "doc_path": "pages/health--view-schema.md",
       "section": "main",
-      "title": "Schema changes",
-      "body": "# Schema changes\n\nYour database schema compared with the last scan: dropped columns, missing access rules, unexpected changes.\n\nRoute: /health?view=schema\nSection: health\n\nKeywords: drift, schema, backend, migration, database\n\nUse this page when the user asks about: drift, schema, backend, migration, database",
+      "title": "Database changes",
+      "body": "# Database changes\n\nWhat is different in your database since the last look.\n\nRoute: /health?view=schema\nSection: improve\n\nKeywords: schema changes, drift, schema, backend, migration, database\n\nUse this page when the user asks about: schema changes, drift, schema, backend, migration, database",
       "route_path": "/health",
       "kind": "page",
-      "content_hash": "8dde37af4caef84604c58b85689cc4ef5a025dc000345aa194aca57dbbf1f5fc"
+      "content_hash": "4b084fc818860d037abba9c88c186d457ea4d297234acf7e785091702ae50935"
     },
     {
       "doc_path": "pages/health--view-spikes.md",
       "section": "main",
-      "title": "Unusual spikes",
-      "body": "# Unusual spikes\n\nSudden jumps in errors or reports, including ones that started with a release.\n\nRoute: /health?view=spikes\nSection: health\n\nKeywords: anomalies, anomaly, spike, outlier, metrics\n\nUse this page when the user asks about: anomalies, anomaly, spike, outlier, metrics",
+      "title": "Sudden jumps",
+      "body": "# Sudden jumps\n\nErrors or reports that suddenly went up, and the release they started with.\n\nRoute: /health?view=spikes\nSection: improve\n\nKeywords: unusual spikes, anomalies, anomaly, spike, outlier, metrics\n\nUse this page when the user asks about: unusual spikes, anomalies, anomaly, spike, outlier, metrics",
       "route_path": "/health",
       "kind": "page",
-      "content_hash": "357e2320ebed330b3b0e3f2d4e19e8e9e7d3e859778d61bed8b4a85ea47b3097"
+      "content_hash": "4cd2dedabd292d8d18cd66afdb211fb8be421cd503c19109f6962215de083725"
     },
     {
       "doc_path": "pages/portfolio--view-users.md",
       "section": "main",
       "title": "User activity",
-      "body": "# User activity\n\nPer-app activity — sessions, page views, identified vs. anonymous users, top routes.\n\nRoute: /portfolio?view=users\nSection: home\n\nKeywords: activity, sessions, users, page views, analytics, dau, engagement\n\nUse this page when the user asks about: activity, sessions, users, page views, analytics, dau",
+      "body": "# User activity\n\nHow many people use each app, and which pages they open.\n\nRoute: /portfolio?view=users\nSection: home\n\nKeywords: activity, sessions, users, page views, analytics, dau, engagement\n\nUse this page when the user asks about: activity, sessions, users, page views, analytics, dau",
       "route_path": "/portfolio",
       "kind": "page",
-      "content_hash": "68f0c767e35c256ad6cab245c64dea8a962f8522d389dcbb100d35d75a19cbe3"
+      "content_hash": "3ad7bed9e259b949aaaa2e37f5cd72fcca26df4f7fa3084ab05a4d22a4296f6f"
     },
     {
       "doc_path": "pages/portfolio--view-funnels.md",
       "section": "main",
       "title": "Users & funnels",
-      "body": "# Users & funnels\n\nProduct analytics from Mushi.track() — event volume, funnels, next-step paths, people, and weekly retention.\n\nRoute: /portfolio?view=funnels\nSection: home\n\nKeywords: users & funnels, funnel, funnels, events, track, analytics, retention, paths, people, conversion, cohort\n\nUse this page when the user asks about: users & funnels, funnel, funnels, events, track, analytics",
+      "body": "# Users & funnels\n\nWhere people stop on their way through your app, and who comes back.\n\nRoute: /portfolio?view=funnels\nSection: home\n\nKeywords: users & funnels, funnel, funnels, events, track, analytics, retention, paths, people, conversion, cohort\n\nUse this page when the user asks about: users & funnels, funnel, funnels, events, track, analytics",
       "route_path": "/portfolio",
       "kind": "page",
-      "content_hash": "c8221a66f531d76b4e42e479ceac4ce6cba13e1b8e10438f309e18b5696af808"
+      "content_hash": "d203e75bebbcf8c4284f0e5a00cdc8970a5f9e9edae99dfdca738ae2532f89f1"
     },
     {
       "doc_path": "pages/portfolio--view-insights.md",
@@ -663,10 +672,10 @@
       "doc_path": "pages/team--view-billing.md",
       "section": "main",
       "title": "Billing",
-      "body": "# Billing\n\nPlan, seats, invoices, and usage-based charges.\n\nRoute: /team?view=billing\nSection: settings\n\nKeywords: billing, stripe, plan, invoice, seats, usage, subscription, upgrade\n\nUse this page when the user asks about: billing, stripe, plan, invoice, seats, usage",
+      "body": "# Billing\n\nYour plan, your invoices and what you pay for use.\n\nRoute: /team?view=billing\nSection: settings\n\nKeywords: billing, stripe, plan, invoice, seats, usage, subscription, upgrade\n\nUse this page when the user asks about: billing, stripe, plan, invoice, seats, usage",
       "route_path": "/team",
       "kind": "page",
-      "content_hash": "c3d7d05c1cd4de5df3181a1896aa909ce1244bcc58414ddc0ddbe128d39164d5"
+      "content_hash": "49ed8fd682626248f25bbdb3c30a93c85522d36812356938100252af8462182f"
     },
     {
       "doc_path": "pages/team--view-spend.md",
@@ -681,19 +690,19 @@
       "doc_path": "pages/team--view-sso.md",
       "section": "main",
       "title": "Single sign-on",
-      "body": "# Single sign-on\n\nSingle sign-on, SAML, and identity provider setup.\n\nRoute: /team?view=sso\nSection: settings\n\nKeywords: sso, saml, oidc, identity, login, auth\n\nUse this page when the user asks about: sso, saml, oidc, identity, login, auth",
+      "body": "# Single sign-on\n\nLet your team sign in with your company’s own accounts (SAML).\n\nRoute: /team?view=sso\nSection: settings\n\nKeywords: sso, saml, oidc, identity, login, auth\n\nUse this page when the user asks about: sso, saml, oidc, identity, login, auth",
       "route_path": "/team",
       "kind": "page",
-      "content_hash": "80b7b56b836a64a91d442fd92692b2122bacc8d157ef1a2b53c23d4fccc927ae"
+      "content_hash": "1ba6048a2a25fe1eebabb3cb1a6c68854c0e00d8b0adb64cf9782cd0daa89e20"
     },
     {
       "doc_path": "pages/team--view-compliance.md",
       "section": "main",
       "title": "Compliance",
-      "body": "# Compliance\n\nSOC 2, GDPR, and DSAR — evidence bundles and retention rules.\n\nRoute: /team?view=compliance\nSection: settings\n\nKeywords: compliance, soc2, gdpr, dsar, privacy, retention, evidence, regulator\n\nUse this page when the user asks about: compliance, soc2, gdpr, dsar, privacy, retention",
+      "body": "# Compliance\n\nPrivacy requests, how long data is kept, and proof for an audit.\n\nRoute: /team?view=compliance\nSection: settings\n\nKeywords: compliance, soc2, gdpr, dsar, privacy, retention, evidence, regulator\n\nUse this page when the user asks about: compliance, soc2, gdpr, dsar, privacy, retention",
       "route_path": "/team",
       "kind": "page",
-      "content_hash": "624f8d6fd495910aeadea3185281b2e59211ba00f7a492faef3b749d127ef3af"
+      "content_hash": "096753d583926142974241a0b34461f13e8ff4582f1b724e168f7cdeb837917e"
     },
     {
       "doc_path": "pages/team--view-audit.md",
@@ -708,10 +717,10 @@
       "doc_path": "pages/team--view-storage.md",
       "section": "main",
       "title": "Storage",
-      "body": "# Storage\n\nBucket usage, screenshot retention, and data-lifecycle policies.\n\nRoute: /team?view=storage\nSection: settings\n\nKeywords: storage, s3, bucket, screenshots, attachments, retention, lifecycle\n\nUse this page when the user asks about: storage, s3, bucket, screenshots, attachments, retention",
+      "body": "# Storage\n\nHow much space screenshots take, and when they are deleted.\n\nRoute: /team?view=storage\nSection: settings\n\nKeywords: storage, s3, bucket, screenshots, attachments, retention, lifecycle\n\nUse this page when the user asks about: storage, s3, bucket, screenshots, attachments, retention",
       "route_path": "/team",
       "kind": "page",
-      "content_hash": "cf9b6d21ce5978e007a7b8a2a847de28dc765e949246a55dbca3265e3017d0cc"
+      "content_hash": "c3c82bb50475e18db6b459c430dadecb2d625244d266571878b91931192232b7"
     },
     {
       "doc_path": "pages/setup-copilot.md",

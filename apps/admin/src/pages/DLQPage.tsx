@@ -27,6 +27,8 @@ import { NoAppState } from '../components/NoAppState'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { useToast } from '../lib/toast'
 import { sayOutcome } from '../lib/sayOutcome'
+import { useFollowRun } from '../lib/useFollowRun'
+import { RunLine } from '../components/signal/RunLine'
 import { NumbersUnread } from '../components/ui/numbers-unread'
 import { usePageData } from '../lib/usePageData'
 import { statsWithProjectPresence } from '../lib/projectPresence'
@@ -47,6 +49,9 @@ import {
   type StatusFilter,
   type ThroughputDay,
 } from '../components/dlq/types'
+
+/** After this long the line says how many jobs still wait. */
+const QUEUE_LIMIT_MS = 10 * 60_000
 
 export function DLQPage() {
   const [items, setItems] = useState<QueueItem[]>([])
@@ -132,6 +137,12 @@ export function DLQPage() {
     loadAll()
   }, [loadAll])
 
+  // Jobs started again here are followed until none waits or runs.
+  const left = summary ? (summary.byStatus.pending ?? 0) + (summary.byStatus.running ?? 0) : undefined
+  const stopped = summary ? (summary.byStatus.failed ?? 0) + (summary.byStatus.dead_letter ?? 0) : 0
+  const { state: again, start: followQueue } = useFollowRun({ mark: left === undefined ? undefined : left === 0 ? 'none' : 'some', read: () => void loadAll(), limitMs: QUEUE_LIMIT_MS })
+  const leftWords = `${left ?? 0} ${left === 1 ? 'job' : 'jobs'}`
+
   // Reset to page 1 whenever the filter or stage changes so the user
   // doesn't see "page 4 of nothing" after switching status.
   useEffect(() => {
@@ -168,6 +179,7 @@ export function DLQPage() {
     if (res.ok) {
       toast.push({ tone: 'success', message: 'Retry scheduled' })
       await loadAll()
+      followQueue('some')
     } else {
       toast.push({ tone: 'error', message: apiErrorText(res.error, 'The job was not retried. Try again in a moment.') })
     }
@@ -211,6 +223,7 @@ export function DLQPage() {
             : 'Nothing had stopped.',
       })
       await loadAll()
+      if (total > 0) followQueue('some')
     } else {
       toast.push({ tone: 'error', message: apiErrorText(res.error, 'They were not started again. Try again in a moment.') })
     }
@@ -234,6 +247,7 @@ export function DLQPage() {
       retry: () => void retryAll(left),
     })
     await loadAll()
+    if (ok > 0) followQueue('some')
   }
 
   const canRetryPage = !loading && !error && retryableItems.length > 0 && canEditProject
@@ -281,6 +295,14 @@ export function DLQPage() {
         startingAgain={flushing}
       />
       )}
+
+      <RunLine
+        testId="queue-run"
+        state={again}
+        running={`${leftWords} waiting or running. This number goes down by itself.`}
+        ended={{ status: 'idle', text: stopped > 0 ? `No job waits or runs now. ${stopped} stopped and can be tried again.` : 'No job waits or runs now, and none stopped.' }}
+        late={`${leftWords} still waiting or running after 10 minutes. Pick a status below to see which.`}
+      />
 
       {summary && summary.stages.length > 0 ? (
         <QueueStageBreakdown summary={summary} lane={filter} selectedStage={stage} onPick={(next, nextStage) => { setFilter(next); setStage(nextStage) }} />

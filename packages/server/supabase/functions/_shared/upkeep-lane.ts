@@ -19,7 +19,7 @@ const isReady = (host: Host) => (host.takes ?? []).includes('upkeep') && hostRun
 
 export const laneDoesUpkeep = (lane: { agent?: string | null }, host: Host): boolean => isReady(host) && runsCursor(lane, host)
 
-const OR_OWN_AGENT = 'Or give the jobs to your own agent in the upkeep settings.'
+const OR_OWN_AGENT = 'Or give the jobs to your own agent in the clean-up settings.'
 /** From the farthest away to the nearest: the lane that lacks least decides what is said. */
 const WAITS = [
   `No worker lane of this app takes fixes. Add one on a machine that stays on, with mushi work --daemon. ${OR_OWN_AGENT}`,

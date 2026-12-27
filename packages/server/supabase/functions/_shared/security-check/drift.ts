@@ -320,7 +320,7 @@ function draft(repo: string, header: string, blocks: string[], notes: string[]):
     `-- ${header} exist in your live database, but no SQL file in ${repo} creates them.`,
     '-- Each one has a block below. "keep" writes it down exactly as it is live, so a fresh database,',
     '-- a branch or a restore gets it too, and it is reviewed like any other change: that changes',
-    '-- nothing live. "remove" drops it. Choose on the Security page: tick the ones to remove.',
+    '-- nothing live. "remove" drops it. Choose on the page "Is it safe to ship?": tick the ones to remove.',
     ...notes.map((n) => `-- ${n}`),
     '',
     blocks.join('\n\n'),

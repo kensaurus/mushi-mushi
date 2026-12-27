@@ -251,7 +251,7 @@ describe('codeHealthNavBadge', () => {
 })
 
 describe('checkSectionAttention, content checks', () => {
-  it('rolls up content QA attention under 4 · Verify, where Content checks lives', () => {
+  it('rolls up content QA attention under 4 · Verify, where Wrong or weak texts lives', () => {
     const result = checkSectionAttention({
       ...EMPTY_NAV_STAT_SLICES,
       contentQuality: {

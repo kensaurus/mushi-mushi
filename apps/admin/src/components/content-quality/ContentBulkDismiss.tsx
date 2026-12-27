@@ -125,7 +125,7 @@ function BulkDismissDialog({ projectId, scope, onDone, onCancel }: DialogProps) 
 
   return (
     <ConfirmDialog confirmKind="save"
-      title="Dismiss content checks"
+      title="Dismiss texts"
       body="Dismissed rows leave the Open list. The source sending the same item again does not reopen them; new flags, new downvotes or a clearly lower score do. You can reopen any row from its page."
       details={
         <p className="font-medium text-fg" aria-live="polite">

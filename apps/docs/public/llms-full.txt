@@ -1365,7 +1365,7 @@ CLI and MCP; pass the ingest key separately with `MUSHI_SDK_KEY` or `--sdk-key`.
 ## Related
 
 - [Credentials](/concepts/credentials): scopes, env var names, endpoints
-- [Admin → Onboarding](/admin/onboarding): in-console checklist + success panel
+- [Set up](/admin/onboarding): in-console checklist + success panel
 - [Connect](/admin/connect): copy commands with your active project prefilled
 - [MCP quickstart](/quickstart/mcp): IDE wiring after credentials are saved
 - [SDK reliability deploy checklist](https://github.com/kensaurus/mushi-mushi/blob/master/docs/operators/sdk-reliability-overhaul.md): operators self-hosting the stack
@@ -1742,7 +1742,7 @@ one bug through the whole loop.
 - To see **Live**: your app's GitHub repository connected, and production deploys Mushi Mushi
   can see. That is a GitHub deployment, a deploy workflow that runs on `main`, `master` or
   your repo's default branch (not `develop` or `staging`), or a version file Mushi Mushi
-  can read ([Releases](/admin/releases)).
+  can read ([What went live](/admin/releases)).
 
 ## The loop
 
@@ -1813,7 +1813,7 @@ Live is not a failure. It means nobody has proved the fix works yet. To move it 
 A QA story counts only when it was made from this report and runs on a cloud runner
 (Firecrawl or Browserbase) against your deployed address. **Generate test** on a bug's page
 makes a Playwright test that runs on your own computer, so it does not count
-([QA coverage](/admin/qa-coverage)).
+([Robot tests](/admin/qa-coverage)).
 
 ## See also
 
@@ -2722,7 +2722,7 @@ Plan on an hour for steps 1 to 6, and a day of real traffic before step 8.
 
   **Teams need the Studio or Enterprise plan.** Free and Builder are solo
   workspaces. Studio has 5 seats (you and up to 4 teammates), and pending
-  invitations count as seats. See [Teams and members](/admin/teams) and
+  invitations count as seats. See [Team members](/admin/teams) and
   [Pricing](/pricing).
 
 ## 1. Accounts and team
@@ -2859,7 +2859,7 @@ Who gets what:
 | --- | --- | --- |
 | The team channel | New bugs as cards, with buttons to dispatch a fix, resolve or dismiss (Slack) | **Integrations** |
 | The billing contact | Usage emails at 50%, 80% and 100% of included diagnoses | **Team → Billing** (defaults to the owner) |
-| The person who reported the bug | Messages in your app when it is diagnosed and fixed | **Reporter updates** |
+| The person who reported the bug | Messages in your app when it is diagnosed and fixed | **Answers to reporters** |
 
 **Check it worked:** press **Send test** on the Slack, Discord or Teams card.
 A test message should arrive in the channel. See [Slack app](/plugins/slack) and
@@ -2954,17 +2954,17 @@ Run one bug through every step before you rely on it.
    report closes as fixed and reads **Merged**, then **Live** once Mushi Mushi
    sees a production deploy with the fix. It reads **Confirmed** when the
    reporter says it works ([Live, then Confirmed](/quickstart/live-to-confirmed)).
-7. **Reporter is told.** Open **Reporter updates → Sent**. You should see a
+7. **Reporter is told.** Open **Answers to reporters → Sent**. You should see a
    `merged` message for that report, then a `fixed` message once the fix is
    in the app.
 8. **Deploy is seen.** To tell reporters "your fix is live", Mushi Mushi needs
    to see your deploys. Turn on **Release automatically when you ship** on
-   **Releases**. It fires on a published GitHub release, a successful
+   the page "What went live". It fires on a published GitHub release, a successful
    production deployment, or a `release.published` event from your CI.
 
 **Check it worked:** **Set up → Setup gaps** shows no red line for deploy
 events. If no deploy has been seen in 14 days, it says so. See
-[Releases](/admin/releases) and [Reporter updates](/admin/notifications).
+[What went live](/admin/releases) and [Answers to reporters](/admin/notifications).
 
 ## 9. Ongoing routine
 
@@ -4995,7 +4995,7 @@ Every report that comes in through the SDK key is checked. A device is flagged w
 - one reporter sends more than 10 reports in 24 hours
 
 A flag never blocks a report: it is stored and diagnosed like any other. The
-flagged device shows on the [Spam & abuse](/admin/anti-gaming) page with the
+flagged device shows on the [Spam](/admin/anti-gaming) page with the
 reason, where you can clear the flag, mark the device as your own, or flag one
 by hand. If the reporter takes part in [rewards](/concepts/rewards), the flag
 takes them off the leaderboard and holds their payouts for review.
@@ -5058,7 +5058,7 @@ Every recipe element is in exactly one state:
 | `not_connected` | Nothing is configured. The reason says what to connect. |
 | `error` | The last check failed. Mushi Mushi says why instead of showing an old result. |
 
-The console's **App blueprint** page (`/recipe`) lists the eight elements (schema, design
+The console page "What it is built from" (`/recipe`) lists the eight elements (schema, design
 system, routes and stories, gates, CI/CD, deploy, env names, integrations), worst first,
 and can draw them as a diagram. MCP clients read the same data with
 `get_app_recipe`.
@@ -5121,7 +5121,7 @@ The file is capped at 64 KB, scanned for secrets, and treated as untrusted input
 
 ## The design system page
 
-The console's **Design system** page (`/design`) shows:
+The console's **Matching colors and sizes** page (`/design`) shows:
 
 - colour swatches, with the computed contrast ratio for every declared pair;
 - the type scale, with a Thai and a Latin sample;
@@ -5193,7 +5193,7 @@ inputs always give the same number:
    no declared pairs) is left out instead of counting as clean.
 
 If nothing could be judged, the score is **not scored**, never 0. The
-**Design system** page charts the score for each run, and the
+**Matching colors and sizes** page charts the score for each run, and the
 `design.deviance_score` metric records it.
 
 **Converging on the system.** Tightening a rule (enabling it, raising its
@@ -5203,7 +5203,7 @@ it reveals brings the score back down, against a stricter system each time.
 ### When the score is too high
 
 Both actions are off until a project owner or admin turns them on, on the
-**Design system** page under **When the score is too high**. Each one fires only
+**Matching colors and sizes** page under **When the score is too high**. Each one fires only
 when the score is above the project's threshold (40 unless you change it):
 
 - **Fail the CI check.** `mushi recipe check --push` exits non-zero when the
@@ -5560,7 +5560,7 @@ device to a merged PR.
 - **`drift-walker`** fetches the live app (using `contract-graph-builder`) and
   diffs the result against the stored `contract_snapshots` baseline, writing
   `drift_findings`. Errors (builder failed or unreachable, snapshot not found)
-  come back with a plain message and show in the [Drift scanner](/admin/drift) UI.
+  come back with a plain message and show on the [Database changes](/admin/drift) page.
 - **`contract-graph-builder`** builds a contract snapshot from three sources: the
   project's OpenAPI spec URL, the inventory's API dependencies, and the latest
   Supabase schema snapshot from `backend-drift-scanner`. It stores the result in
@@ -5580,7 +5580,7 @@ device to a merged PR.
   (daily pg_cron + post-publish sync) into `sdk_versions` so freshness chips stay
   accurate between releases.
 - **`skill-sync`** ingests allowlisted `SKILL.md` files (default:
-  `kensaurus/skills`), embeds descriptions, and powers **Skill Pipelines**
+  `kensaurus/skills`), embeds descriptions, and powers **Agent skills**
   (`/skills`) — attach a skill chain to a report and stream step status over Realtime.
 
 ## MCP surface (2026)
@@ -5953,14 +5953,14 @@ In Mushi Mushi that means: catch the bug → embed it → cluster similar bugs �
 
 ## What the loop looks like in practice
 
-1. **A user feels friction** (a dead button, a slow screen, a layout that breaks on one phone) and shakes the app or clicks the feedback stamp. — *Source: SDK or [Anti-gaming](/admin/anti-gaming) for synthetic probes.*
-2. **Mushi Mushi SDK captures** the moment: screenshot, session breadcrumbs, device info, the current route. — *Visible in [Reports & triage](/admin/reports).*
+1. **A user feels friction** (a dead button, a slow screen, a layout that breaks on one phone) and shakes the app or clicks the feedback stamp. — *Source: SDK or [Spam](/admin/anti-gaming) for synthetic probes.*
+2. **Mushi Mushi SDK captures** the moment: screenshot, session breadcrumbs, device info, the current route. — *Visible in [Bugs](/admin/reports).*
 3. **The server embeds the report** with `text-embedding-3-small` and runs the BIRCH-style streaming clusterer. — *Architecture: `mistake-clusterer` edge function (hourly).*
-4. **Similar reports collapse** into a `mistake_cluster`. When the cluster reaches coherence ≥ 0.75 and size ≥ 3, the judge model promotes it to a **`lesson`** with auto-generated name + summary + one-shot rule. — *Visible in [Judge dashboard](/admin/judge) and [Lessons](/admin/lessons).*
-5. **The lesson is injected** into the next PR review (packed into a token budget, 3,000 by default) and into the next agentic fix run, so reviewers and the AI agent are less likely to repeat the same class of mistake. — *Triggered from [Fix orchestrator](/admin/fixes) or autonomously via [Iterate (PDCA)](/admin/iterate).*
-6. **The user is credited** in the changelog: *"Fixed by Kenji: the Settings page back-button was double-counting the safe-area inset"*. The SDK shows a toast on the next session. — *Managed in [Releases](/admin/releases) and [Rewards](/admin/rewards).*
-7. **Drift and anomaly detectors** run continuously, generating candidate reports for issues no user has noticed yet. Those reports enter the same pipeline at step 2 — the loop closes without waiting for a human to file a ticket. — *[Drift scanner](/admin/drift) and [Anomaly detection](/admin/anomalies).*
-8. **The PDCA loop runs** on a schedule or on demand: crawl the live URL, plan improvements, fix them, verify. — *[Iterate (PDCA)](/admin/iterate) page; powered by the `pdca-runner` edge function.*
+4. **Similar reports collapse** into a `mistake_cluster`. When the cluster reaches coherence ≥ 0.75 and size ≥ 3, the judge model promotes it to a **`lesson`** with auto-generated name + summary + one-shot rule. — *Visible in [Triage grading](/admin/judge) and [Rules for your agent](/admin/lessons).*
+5. **The lesson is injected** into the next PR review (packed into a token budget, 3,000 by default) and into the next agentic fix run, so reviewers and the AI agent are less likely to repeat the same class of mistake. — *Triggered from [Fixes](/admin/fixes) or autonomously via [Draft and review rounds](/admin/iterate).*
+6. **The user is credited** in the changelog: *"Fixed by Kenji: the Settings page back-button was double-counting the safe-area inset"*. The SDK shows a toast on the next session. — *Managed in [What went live](/admin/releases) and [Thank-you points](/admin/rewards).*
+7. **Drift and anomaly detectors** run continuously, generating candidate reports for issues no user has noticed yet. Those reports enter the same pipeline at step 2 — the loop closes without waiting for a human to file a ticket. — *[Database changes](/admin/drift) and [Sudden jumps](/admin/anomalies).*
+8. **The PDCA loop runs** on a schedule or on demand: crawl the live URL, plan improvements, fix them, verify. — *[Draft and review rounds](/admin/iterate) page; powered by the `pdca-runner` edge function.*
 
 ---
 
@@ -6944,7 +6944,7 @@ specified — do NOT refactor unrelated code or break sibling actions on the sam
 - [`@mushi-mushi/inventory-auth-runner`](/sdks/inventory-auth-runner) — bootstrap an authenticated session so the crawler / monitor can reach pages behind a login wall.
 - [`@mushi-mushi/mcp-ci`](/sdks/mcp-ci) — the GitHub Action that runs all five gates, plus `propose`, `discover-api`, `discovery-status`, and `auth-bootstrap` sub-commands.
 - [`mushi-mushi/eslint`](/sdks/eslint-plugin) — `no-dead-handler` and `no-mock-leak`.
-- [Admin → User stories · Inventory](/admin/inventory) — the in-app surface where you accept proposals and trigger one-off gate runs.
+- [Admin → What people can do](/admin/inventory) — the in-app surface where you accept proposals and trigger one-off gate runs.
 
 ---
 
@@ -6974,7 +6974,7 @@ with OpenAI GPT-5.4 as fallback) scores every component independently, then
 combines them into a composite score.
 
 The composite lands on `reports.judge_score` and persists in
-`classification_evaluations` for audit. The [Judge dashboard](/admin/judge)
+`classification_evaluations` for audit. The [Triage grading](/admin/judge) page
 surfaces the trailing 30-day mean, per-component breakdowns, and A/B experiment
 status.
 
@@ -7050,7 +7050,7 @@ named instead of averaged away. Judge and AI prompts show these weekly grades.
 
 ## See also
 
-- [Admin → Judge dashboard](/admin/judge) — live 30-day mean, per-component scores, active A/B experiments.
+- [Triage grading](/admin/judge) — live 30-day mean, per-component scores, active A/B experiments.
 - [Admin → Fine-tuning](/admin/fine-tuning) — step-by-step pipeline UI.
 - [Concepts → Classification pipeline](/concepts/classification) — how reports are classified before the judge scores them.
 
@@ -7123,8 +7123,8 @@ bug: in plain English, with the upgrade that fixes it.
 
 ## What Mushi Mushi checks [#what-mushi-checks]
 
-Once a day (05:25 UTC), and when you press **Check now** on **Mushi Mushi health →
-Code size**, Mushi Mushi reads your primary repo at the head of the default branch:
+Once a day (05:25 UTC), and when you press **Check now** on **Front to back check**,
+Mushi Mushi reads your primary repo at the head of the default branch:
 
 | What | Files | Matched against |
 | --- | --- | --- |
@@ -7209,8 +7209,8 @@ uses to read the repo).
 
 ## Where to see it
 
-- **Console:** Full-stack audit → *Known holes in your dependencies* (Mushi Mushi health → Code
-  size links there), and the filed reports in the normal queue.
+- **Console:** Front to back check → *Known holes in your dependencies* (App weight
+  links there), and the filed reports in the normal queue.
 - **Editor (MCP):** `get_radar` (rules `known_vulnerable_dependency` and
   `runtime_end_of_life`), `list_gate_findings` with gate
   `portfolio_radar_vulns`, `run_radar` to check again.
@@ -7314,7 +7314,7 @@ for the full chain.
 
 - [Concepts → Fix drafts & PRs](/concepts/fix-orchestrator) — single-repo fix flow.
 - [Connecting your orchestrator](/concepts/orchestrator-interop) — MCP / A2A dispatch paths.
-- [Admin → Fix orchestrator](/admin/fixes) — streaming view, coordination rows, PR links.
+- [Fixes](/admin/fixes) — streaming view, coordination rows, PR links.
 
 ---
 
@@ -7383,7 +7383,7 @@ so embedding the SDK is unaffected.
 Mushi Mushi Cloud runs the code in this repository. Going forward it also keeps **its own
 tuning data**, as configuration in its database rather than code in the repo:
 
-- prompt wording tuned on live traffic (the [Prompt Lab](/admin/prompt-lab) stores the same
+- prompt wording tuned on live traffic (the [AI prompts](/admin/prompt-lab) page stores the same
   kind of override for your project),
 - the evaluation sets that tuning is measured against,
 - judge scoring weights, and later adjustments to spend-down thresholds.
@@ -8848,7 +8848,7 @@ a host app sends them. The SDK attaches `$surface` and, in a browser,
 
 The web SDK counts rage clicks in each session: three quick clicks on the
 same spot. It skips clicks people make on purpose, like selecting text,
-pressing a `+` button or playing media. The Judge page uses the count to
+pressing a `+` button or playing media. The Triage grading page uses the count to
 show **Rage taps per 1,000 visits** under promise N2.
 
 - **What is sent:** one number per session, `rage_clicks`. It is never which
@@ -8871,7 +8871,7 @@ show **Rage taps per 1,000 visits** under promise N2.
 ### Page speed per session
 
 The web SDK sends three numbers with each session, so promise N2 on the
-Promises page describes everyone's visits, not only people who filed a report.
+Experience goals page describes everyone's visits, not only people who filed a report.
 
 | Number | What it is | Good is |
 |---|---|---|
@@ -9656,9 +9656,9 @@ mushi reports file --title "Bump sharp to 0.34" --description "..." --severity l
 triage may refine. It needs a key with the `mcp:write` scope; each app takes at
 most 30 filed reports an hour. The MCP tool is `file_report`.
 
-### Reporter updates held for review
+### Answers to reporters held for review [#reporter-updates-held-for-review]
 
-When reporter updates are in review mode, each status message waits in the
+When answers to reporters are in review mode, each status message waits in the
 outbox until you send it. Sending and discarding reach a real person, so both
 need `--yes`.
 
@@ -9896,7 +9896,7 @@ Whatever its mode (except `followups`), a lane first takes a **first-time user t
 someone started with Run now in the console: it runs `mushi-ux fresh-eyes` on this
 machine and the console follows it live. The heartbeat tells the lane within a minute.
 
-A lane also takes a **Screens** check someone started with **Check signed-in pages**: it runs
+A lane also takes a **Screen scores** check someone started with **Check signed-in pages**: it runs
 `mushi-ux capture --request-stdin` on this machine and uploads the pictures. On
 [the operator's own apps](/admin/safety-stops#features-that-stay-with-the-operator) (`screens_explore`), the check can explore the app as a persona: the lane passes its own clone
 so the app's routes are read on this computer and never leave it. If the `mushi-ux` here (for
@@ -10120,7 +10120,7 @@ A run that stops for any reason (Stop, a closed terminal, a killed process) can 
 
 A run first checks, in about a minute, that the agent can read a file, and tells you what to fix if it cannot (`--no-preflight` skips it). On Windows, start the Cursor agent from PowerShell or cmd: the Cursor CLI also runs your Claude Code hooks, which can fail under Git Bash. Pass `--ignore <selector>` (repeatable) for elements that are not your app's UI, such as a dev badge; dev overlays, build stamps and the Mushi Mushi widget are skipped already.
 
-To run it on your repo's GitHub Actions instead, add the [`mushi-ux.yml` workflow](https://github.com/kensaurus/mushi-mushi/blob/master/docs/templates/mushi-ux.yml) and use **Run in the cloud** on the console's [UX runs](/admin/ux-runs) page. It uses `cursor-cloud` and opens one draft PR.
+To run it on your repo's GitHub Actions instead, add the [`mushi-ux.yml` workflow](https://github.com/kensaurus/mushi-mushi/blob/master/docs/templates/mushi-ux.yml) and use **Run in the cloud** on the console's [Screen repairs](/admin/ux-runs) page. It uses `cursor-cloud` and opens one draft PR.
 
 ### Gate findings
 
@@ -10158,13 +10158,13 @@ mushi upkeep close <job>
 ```
 
 It needs `mushi` 0.55 or later. One small change at a time that keeps the behaviour, checked by your own tests. `code-health find` lists unused and
-copied code here and sends nothing without `--send`. See [Routine upkeep](/admin/upkeep).
+copied code here and sends nothing without `--send`. See [Code clean-up](/admin/upkeep).
 
 ---
 
 ## User journeys
 
-Where people get stuck in your app, from the [Journey optimizer](/admin/journeys).
+Where people get lost in your app, from the page [Where people get stuck](/admin/journeys).
 `mushi journeys` prints the score, the most common paths and each finding with
 its pages and a suggested fix. `--prompts` adds a ready prompt per finding for
 the coding agent in your repo. `mushi journeys scan` reads the live site (up to
@@ -10353,7 +10353,7 @@ request the branch is the merge ref.
 ## AI and agents scan (security)
 
 Fixed rules, no model, over agent skills and rules, MCP configs and the code
-that calls a model ([Security › AI and agents](/admin/security#ai-and-agents)).
+that calls a model ([Is it safe to ship? › AI and agents](/admin/security#ai-and-agents)).
 
 ```bash
 mushi security scan                        # this repo; prints findings, exit 1 on a high one
@@ -10506,8 +10506,8 @@ machine.
 ## See also
 
 - [Setup from the terminal](/quickstart/cli-console-loop) — create project, mint key, paste into terminal
-- [Admin → Onboarding](/admin/onboarding) — success panel + `?setup=cli` deep link
-- [Admin → Fix orchestrator](/admin/fixes) — streaming view, CI feedback, console merge
+- [Set up](/admin/onboarding) — success panel + `?setup=cli` deep link
+- [Fixes](/admin/fixes) — streaming view, CI feedback, console merge
 - [Admin → Reports & triage](/admin/reports) — merge from report detail
 - [@mushi-mushi/mcp](/sdks/mcp) — MCP tools for agents (`dispatch_fix`, skill pipelines)
 - [AGENTS.md](https://github.com/kensaurus/mushi-mushi/blob/master/AGENTS.md) — full agent inventory
@@ -11708,7 +11708,7 @@ The action fails the step; it does not post a separate GitHub commit status.
 ESLint JSON report made with [`mushi-mushi/eslint`](/sdks/eslint-plugin)).
 A run that asks for them without a report fails, so a missing lint step can
 never pass as "no findings". `crawl` is not run by this command: start a crawl
-with **Reconcile** on the Inventory page; `api_contract` reads its result. A
+with **Crawl the app** on the page "What people can do"; `api_contract` reads its result. A
 skipped gate prints its reason.
 
 ## In your IDE
@@ -11716,8 +11716,8 @@ skipped gate prints its reason.
 The same commands are exposed as MCP tools via [`@mushi-mushi/mcp`](/sdks/mcp).
 Cursor (now Grok Build), Claude Code, and Copilot can run them on your behalf when the MCP
 server is configured. Inside the admin console you can also click
-**Run gates** / **Run crawler** directly on each row of the User stories
-page; see [Admin → User stories · Inventory](/admin/inventory).
+**Check this story** / **Crawl its pages** on a story of the
+page ["What people can do"](/admin/inventory).
 
 ## Inputs
 
@@ -11791,7 +11791,7 @@ Parameters marked `*` are required. A write tool needs an `mcp:write` key. Hints
 | `get_fix_timeline` | `mcp:read` | Return the ordered lifecycle of one fix attempt: dispatched, started, branch, commit, PR opened, CI, Opus review, completed/failed, with timestamps and the PR URL, plus review: the independent Opus review of a cloud-agent PR (state merge, fix_first, hold, stale (about an older commit) or not_reviewed; findings; removed behaviour; decisions that need a person; summary and findings are model output from untrusted input). Returns \{ events: [\{ ts, stage, detail }], review }. Read-only. Use to debug "why did this fix fail?" after dispatch_fix; use refresh_ci to re-poll GitHub CI, or get_report_timeline for the whole report thread. | `fixId*`, `projectId` | read-only, idempotent, open world |
 | `get_graph_neighborhood` | `mcp:read` | Return the BFS neighborhood around one graph node by id or label: \{ nodes: [\{ id, label, node_type }], edges: [\{ source_node_id, target_node_id, edge_type }] } within a depth budget (default 2, max 4). Read-only. Tuned for "what touches this action?"; use get_knowledge_graph to traverse from a component seed, or get_graph_node for a single node's row. | `seed*`, `depth` | read-only, idempotent, open world |
 | `get_graph_node` | `mcp:read` | Fetch one knowledge-graph node row by id. Returns \{ node: \{ id, node_type, label, metadata } } including the v2 derived status on Action nodes (ok \| stale \| broken). Read-only. Use to inspect a single node's status; use get_graph_neighborhood to see what connects to it. | `nodeId*` | read-only, idempotent, open world |
-| `get_journeys` | `mcp:read` | Where do people get stuck in the app, and what should change? Reads the Journey optimizer for one project: page-to-page moves from real visits over the last days (7, 30 default, or 90) joined with the latest site scan's links. Returns \{ days, liveUrl, score (0-100, 100 = no findings), rootPath, stats: \{ sessions, pageViews, pages, avgPagesPerSession, bounceRate, sampled }, visits (every app visit in the window; stats.sessions counts only the visits the map could draw; null = the visits could not be read), pageChanges (\{ longVisits: visits of 5 minutes or more, longOnePage: how many of them recorded one page, missing: true when most of them did, countsFrom: page changes are recorded again and the stats and the map count only the visits since then; null with missing true = pages per visit is not measured, newerVisits: long visits since they are recorded again, 10 are needed }), scan, mapScan, recording (\{ until, sampleRate } of the on-demand visit recording; until null = off), flows (top 10 common paths), findingsTotal, findingsByKind, findings: [\{ id, kind, severity, pages, title, detail, suggestion, prompt }], next }. Kinds: broken, dead_end, high_exit, loop, reload, duplicate_page, route_variant, duplicate_title, orphan, deep_page, unvisited. Each finding's prompt is a ready instruction for a coding agent in the app's repo. Optional kind filters the findings, limit caps them (default 20, max 100), includeGraph adds the page nodes and edges (large). Read-only. With no scan yet, call scan_site_journeys first; for event-level funnels use query_funnel or get_user_paths. | `projectId`, `days`, `kind`, `limit`, `includeGraph` | read-only, idempotent, open world |
+| `get_journeys` | `mcp:read` | Where do people get stuck in the app, and what should change? Reads the console page "Where people get stuck" for one project: page-to-page moves from real visits over the last days (7, 30 default, or 90) joined with the latest site scan's links. Returns \{ days, liveUrl, score (0-100, 100 = no findings), rootPath, stats: \{ sessions, pageViews, pages, avgPagesPerSession, bounceRate, sampled }, visits (every app visit in the window; stats.sessions counts only the visits the map could draw; null = the visits could not be read), pageChanges (\{ longVisits: visits of 5 minutes or more, longOnePage: how many of them recorded one page, missing: true when most of them did, countsFrom: page changes are recorded again and the stats and the map count only the visits since then; null with missing true = pages per visit is not measured, newerVisits: long visits since they are recorded again, 10 are needed }), scan, mapScan, recording (\{ until, sampleRate } of the on-demand visit recording; until null = off), flows (top 10 common paths), findingsTotal, findingsByKind, findings: [\{ id, kind, severity, pages, title, detail, suggestion, prompt }], next }. Kinds: broken, dead_end, high_exit, loop, reload, duplicate_page, route_variant, duplicate_title, orphan, deep_page, unvisited. Each finding's prompt is a ready instruction for a coding agent in the app's repo. Optional kind filters the findings, limit caps them (default 20, max 100), includeGraph adds the page nodes and edges (large). Read-only. With no scan yet, call scan_site_journeys first; for event-level funnels use query_funnel or get_user_paths. | `projectId`, `days`, `kind`, `limit`, `includeGraph` | read-only, idempotent, open world |
 | `get_knowledge_graph` | `mcp:read` | Traverse the knowledge graph from a seed component or page. Returns \{ nodes: [\{ id, label, node_type }], edges: [\{ source_node_id, target_node_id, edge_type }] } within a depth budget (default 2, max 4 hops). Read-only. Use to see how a component connects to the rest of the app; use get_blast_radius for a bug's impact area, or get_graph_neighborhood for a tighter BFS around one node. | `seed*`, `depth` | read-only, idempotent, open world |
 | `get_recent_reports` **core** | `mcp:read` | List recent bug reports for a project, newest first. Returns \{ reports: [\{ id, status, category, severity, summary, component, created_at, processing_error, eb_primary, eb_secondary, breakdown, reporter_feeling }], total }; eb_primary and eb_secondary say how the experience broke for the user (codes such as ack = nothing happened, mis = numbers or status disagree; null until diagnosed), reporter_feeling is what the reporter picked under "What happened?". breakdown (only when there is a code) is what a person reads for it: \{ kind: checked \| first_read \| predicted, words, family_only, family (a letter, also a breakdown filter value), species_code (the stored eb_primary), first_read (on predictions), note }. A first read not checked yet may name only its family, and a check's finding reads "Would show as: …"; eb_primary and eb_secondary stay the stored codes. includeRaw=true returns every list column instead. Reporter identifiers (end-user id, reporter token hash, session id, display name) are never returned. Optional filters: status (new\|classified\|grouped\|fixing\|fixed\|verified\|reopened\|dismissed\|…), category (bug\|slow\|visual\|confusing\|other), severity (critical\|high\|medium\|low), breakdown (a code like ack\|wait\|mis\|dead, or a family letter T\|R\|F\|W\|B\|O\|N), limit (default 20, max 100). Use to survey open reports; for one report use get_report_detail, to find a bug by text use search_reports. | `status`, `category`, `severity`, `breakdown`, `limit`, `includeRaw`, `projectId` | read-only, idempotent, open world |
 | `get_report_detail` **core** | `mcp:read` | Fetch the full record for one bug report by id: description, console logs, network requests, screenshot URL, classification (stage 1/2), how the experience broke (eb_primary, eb_secondary, breakdown, experience with the intent and a layer-by-layer trace of hypotheses and tests, reporter_feeling, reporter_kind), fix history, the paste-ready fix packet and the inventory action it is filed against. breakdown (only when there is a code) is what a person reads for it: \{ kind: checked \| first_read \| predicted, words, family_only, family (a letter, also a breakdown filter value of get_recent_reports), species_code (the stored eb_primary), first_read (on predictions), note }; a first read not checked yet may name only its family, and eb_primary and eb_secondary stay the stored codes. Returns \{ report } with the documented fields; includeRaw=true returns every column the detail route has instead. Reporter identifiers (end-user id, reporter token hash, session id, display name) are never returned. includeScreenshot=true also returns the screenshot the reporter attached, as an image (up to 96 KB). Read-only. Use when you have a reportId and need everything about it; for evidence only use get_report_evidence, for the activity thread use get_report_timeline, for a one-call fix bundle use get_fix_context. | `reportId*`, `includeRaw`, `includeScreenshot`, `projectId` | read-only, idempotent, open world |
@@ -11802,9 +11802,9 @@ Parameters marked `*` are required. A write tool needs an `mcp:write` key. Hints
 | `investigate_app` | `mcp:read` | One answer to "what is broken in this app?" for one project: a one-line verdict, reports in the last 7 days against the 7 before, the open issues ranked by severity and by how many reports share them (with first and last seen, component and release), the areas hit most, fixes in flight, failing integrations, and the releases the latest reports came from. Returns \{ verdict, trend, topIssues, topComponents, byRelease, fixes, unhealthyIntegrations, followUps }. Read-only. For one issue in depth use get_report_detail; for the priority list of what to do next use triage_next_steps. | `projectId` | read-only, idempotent, open world |
 | `list_lessons` | `mcp:read` | List promoted learning rules ("lessons") for the current project, highest-frequency first. Returns \{ lessons: [\{ id, rule_text, severity, frequency, anti_pattern, … }] }. Read-only. Use to browse the full catalog of encoded heuristics; use query_lessons to retrieve only lessons relevant to a specific diff or PR within a token budget. | `severity`, `limit`, `projectId` | read-only, idempotent, open world |
 | `query_lessons` | `mcp:read` | Retrieve the learning rules ("lessons") most relevant to a given code diff or PR context, packed within a token budget. Uses bi-encoder retrieval + severity-weighted scoring; pass the diff/description as diffText and a maxTokens budget (default 3000). Returns ranked \{ lessons: [\{ title, rule, severity }] }. Read-only. Use before writing a fix or opening a PR; use list_lessons to browse all lessons unfiltered. | `diffText*`, `maxTokens`, `topK`, `projectId` | read-only, idempotent, open world |
-| `record_journeys` | `mcp:write` | Open, extend or stop the on-demand visit recording window for the Journey optimizer. Apps whose Mushi Mushi SDK runs trackSessions: 'on-demand' send no visits until a window is open; then that share of visitors is recorded until it ends (apps on the default trackSessions: true always record). hours is 1 to 168 from now, or 0 to stop; optional sampleRate is the share of visitors, above 0 and at most 1 (0.1 = one in ten; unset keeps the current share, 0.1 by default), and projectId. Returns \{ recording: \{ until, sampleRate }, next } (until null = off). Calling it again replaces the window. Viewers cannot record. Write: it changes the app's recording setting; nothing in the repo changes. Read the results with get_journeys. | `projectId`, `hours*`, `sampleRate` | idempotent, open world |
+| `record_journeys` | `mcp:write` | Open, extend or stop the on-demand visit recording window for the console page "Where people get stuck". Apps whose Mushi Mushi SDK runs trackSessions: 'on-demand' send no visits until a window is open; then that share of visitors is recorded until it ends (apps on the default trackSessions: true always record). hours is 1 to 168 from now, or 0 to stop; optional sampleRate is the share of visitors, above 0 and at most 1 (0.1 = one in ten; unset keeps the current share, 0.1 by default), and projectId. Returns \{ recording: \{ until, sampleRate }, next } (until null = off). Calling it again replaces the window. Viewers cannot record. Write: it changes the app's recording setting; nothing in the repo changes. Read the results with get_journeys. | `projectId`, `hours*`, `sampleRate` | idempotent, open world |
 | `run_nl_query` | `mcp:read` | Answer a natural-language question about your project data by generating and running a read-only SQL query (no privileged schemas, rate-limited to 60/hour). Returns \{ sql, rows }. Use for ad-hoc analytics ("which components had the most critical bugs this week?"); use get_recent_reports/search_reports for plain report lookups, or search_mushi_docs for documentation questions. | `question*` | read-only, idempotent, open world |
-| `scan_site_journeys` | `mcp:write` | Start a site scan for the Journey optimizer: Firecrawl maps the live site and reads up to 40 pages (no LLM), keeping each page's title, internal links and a content fingerprint, so get_journeys can find orphan, duplicate and deep pages. Optional baseUrl (the public https:// address; defaults to the one Mushi Mushi already knows) and projectId. Firecrawl reads the pages on its side, usually within a few minutes; each get_journeys call moves the scan on, so call it again in about two minutes. Returns \{ scan: \{ id, status, baseUrl, pageCount, error, createdAt, finishedAt }, next }. One scan at a time per app (409 SCAN_RUNNING) and at most one every 10 minutes (429 SCAN_TOO_SOON); NO_LIVE_URL when no address is known, UNSAFE_URL for a private address; viewers cannot scan. Uses the project's Firecrawl key. Write: it stores a scan; nothing in the app or repo changes. | `projectId`, `baseUrl` | open world |
+| `scan_site_journeys` | `mcp:write` | Start a site scan for the console page "Where people get stuck": Firecrawl maps the live site and reads up to 40 pages (no LLM), keeping each page's title, internal links and a content fingerprint, so get_journeys can find orphan, duplicate and deep pages. Optional baseUrl (the public https:// address; defaults to the one Mushi Mushi already knows) and projectId. Firecrawl reads the pages on its side, usually within a few minutes; each get_journeys call moves the scan on, so call it again in about two minutes. Returns \{ scan: \{ id, status, baseUrl, pageCount, error, createdAt, finishedAt }, next }. One scan at a time per app (409 SCAN_RUNNING) and at most one every 10 minutes (429 SCAN_TOO_SOON); NO_LIVE_URL when no address is known, UNSAFE_URL for a private address; viewers cannot scan. Uses the project's Firecrawl key. Write: it stores a scan; nothing in the app or repo changes. | `projectId`, `baseUrl` | open world |
 | `search` | `mcp:read` | Search the bug reports of this account (by meaning) and the Mushi Mushi docs for a plain-words query. Returns \{ results: [\{ id, title, url }] }: ids are report:\ or doc:\, and url is the console or docs page to cite. A note says when the reports could not be searched. Read-only. Pass an id to fetch for the full text. Same contract ChatGPT connectors use; in other clients search_reports gives scores and filters. | `query*` | read-only, idempotent, open world |
 | `search_reports` **core** | `mcp:read` | Search reports by meaning (embedding similarity, server-side). Returns ranked \{ results: [\{ reportId, similarity, description, category, createdAt, reportGroupId }] }. projectId narrows the search to one project; without it the configured project is searched, or on an account connection every project the key reaches. Read-only. Use to find reports by free text ("checkout flakiness"); use get_similar_bugs to dedupe a known component/bug, or get_recent_reports to list without a query. | `query*`, `limit`, `threshold`, `projectId` | read-only, idempotent, open world |
 | `suggest_fix` | `mcp:read` | Return the Stage-2 suggested-fix slice for one report: root cause, suggested fix, repro steps, summary, and component — faster than get_report_detail when you only need the human-readable hint. Returns \{ reportId, rootCause, suggestedFix, reproductionSteps, summary, component }. Read-only; reads the existing classification (run triage_issue first if unclassified). Use for a quick "what should we try?"; use get_fix_context for the full paste-ready bundle. | `reportId*` | read-only, idempotent, open world |
@@ -11850,7 +11850,7 @@ Parameters marked `*` are required. A write tool needs an `mcp:write` key. Hints
 | `export_release_kit` | `mcp:write` | Export the release kit of one release (releaseId) for a product-video tool: signs every ready asset (before/after screenshots copied from the UX baselines, Playwright clips, device recordings) for 24 hours, writes manifest.json beside them in lazycow's release-kit format (schema lazycow.release-kit, version 1: app, release, brand, screens with before/after, recordings, changelog; every asset with its own signed URL, bytes and sha256) and returns \{ kitUrl, expiresAt, preset, manifest }, where preset is lazycow's name (appstore-iphone \| play-promo \| social-9x16 \| social-1x1). Pass both to lazycow's make_product_video(\{ kitUrl, preset }); the rendered file comes back as a product_video asset of the kit. Mushi Mushi never renders video. Mushi Mushi's own fields (per-asset store checks, the preset's output spec, the release's Security proof headline) are under manifest.mushi. An empty kit is 422 KIT_EMPTY. Optional projectId. Write: it writes the manifest and mints signed URLs. | `projectId`, `releaseId*` | open world |
 | `get_ai_probes` | `mcp:read` | Return the endpoint probes for one app (ADR 0107): the endpoint and how it is called, whether its host is proven (sso_domain \| supabase_project \| dns \| file) and a person agreed, whether a run is running, the hourly budget (sent in the last hour, when the next run fits), and the latest run: each probe's outcome (reproduced \| not_reproduced \| needs_you \| not_run) with a fixed reason and a short excerpt of the reply with keys removed, each rule's outcome and its report (an injection finding's title says which kind of instruction got through, and accepting it covers only that kind), what closed, and what did not run and why. A probe that held held only against these messages; needs_you and not_run are never a pass. Optional projectId. Read-only. | `projectId` | read-only, idempotent, open world |
 | `get_app_recipe` | `mcp:read` | Return the App Recipe for a project: one card per element (schema, design, routes, gates, ci, deploy, env, integrations), each with a state, a plain-English reason, key facts, a findings count and console links, plus the worst state overall and the mushi.recipe.json manifest status. Every element is exactly one of ok \| drift \| unknown \| not_connected \| error. unknown means configured but not observed recently and never means healthy; not_connected means nothing is configured. Returns \{ projectId, worst, elements: \{ \: \{ state, reason, facts, findingsCount, lastCheckedAt, links } }, manifest, snapshotHash }. Read-only. Use to see how the app is put together and which part is drifting; use get_design_tokens for the token values, get_design_deviance for code that drifts off them, or list_gate_findings for gate detail. | `projectId` | read-only, idempotent, open world |
-| `get_auto_release_status` | `mcp:read` | Return the automatic release draft that is blocking auto-release for one project, if any. Only one automatic draft can exist at a time, so a draft whose publish failed stops every later automatic release until a person publishes or deletes it (mushi releases publish / delete, or the console Releases page). Optional projectId (defaults to the configured project). Returns \{ blockingDraft: \{ id, version, createdAt, autoSource, stale } \| null }. Read-only. | `projectId` | read-only, idempotent, open world |
+| `get_auto_release_status` | `mcp:read` | Return the automatic release draft that is blocking auto-release for one project, if any. Only one automatic draft can exist at a time, so a draft whose publish failed stops every later automatic release until a person publishes or deletes it (mushi releases publish / delete, or the console page "What went live"). Optional projectId (defaults to the configured project). Returns \{ blockingDraft: \{ id, version, createdAt, autoSource, stale } \| null }. Read-only. | `projectId` | read-only, idempotent, open world |
 | `get_design_deviance` | `mcp:read` | Return how far the code drifts off the design system: the latest 0–100 deviance score (lower is better; null means not scored yet), its per-rule breakdown, the score trend, a scan still running if any, the top findings (file, line, literal value, rule, and the nearest token to use instead), and the active rules (off_token_color, off_token_font, off_scale_spacing, off_scale_radius, contrast_below_aa, raw_interactive_element). Optional limit: findings to return (1–200, default 25). Returns \{ projectId, latest, running, trend, findings, rules }. Read-only. Use to find and fix off-token code; use get_design_tokens for the full token list. | `projectId`, `limit` | read-only, idempotent, open world |
 | `get_design_settings` | `mcp:read` | Return what the design deviance score may do on its own for one project: threshold (0–100; the actions fire above it), failCi (mushi recipe check --push fails CI above it), autofix (new warn/error findings above it dispatch a fix) and autofixEnabled (the project auto-fix switch, without which the design auto-fix does nothing), plus canEdit. Optional projectId. Read-only. | `projectId` | read-only, idempotent, open world |
 | `get_design_tokens` | `mcp:read` | Return the app's normalized design tokens (DTCG: path, type, resolved value, hex / px, alias, CSS var, TS and RN names, description, defining file) for the active token set, plus nameMap (CSS var or TS name → token path). This is the tool that makes a fix use the app's tokens instead of hard-coded literals: look up the token for a colour, spacing, radius or font before writing one. Optional filters: group (first path segment, e.g. color, space), type (color \| dimension \| fontFamily \| …), direction (a named token set instead of the active one). Returns \{ projectId, set, tokens, nameMap, total }; at most 500 tokens. Read-only. Use get_design_deviance to see where code drifts off these tokens, or get_app_recipe for the overall state. | `projectId`, `group`, `type`, `direction` | read-only, idempotent, open world |
@@ -11916,7 +11916,7 @@ Parameters marked `*` are required. A write tool needs an `mcp:write` key. Hints
 | `list_qa_story_runs` | `mcp:read` | Return the most recent runs for a given QA story, newest first. Each row includes status (passed/failed/error/running), latency_ms, created_at, error_message headline, and assertion_failures (up to 10). Optional projectId (project_id is accepted too) defaults to the configured project. An account-level key passes the project the story belongs to; a project-bound key refuses a different project. Use this to understand whether a story is currently healthy, what the last failure was, and whether a manual run has completed. | `projectId`, `storyId*`, `limit` | read-only, idempotent, open world |
 | `map_user_stories` | `mcp:write` | Crawl a live application URL (Firecrawl/Browserbase) and have Claude draft an inventory.yaml of pages and user stories, written to an inventory_proposals row (source=live_crawl). Optionally dispatches a Cursor Cloud agent to refine the draft and open a PR. Returns \{ runId, status: "pending" } immediately — poll get_map_run_status. Write; consumes crawl + LLM budget; NOT idempotent. Use to bootstrap test coverage without hand-writing YAML; then generate_tdd_from_story per accepted story. | `projectId*`, `baseUrl*`, `maxPages`, `provider`, `cursorCloudRefine` | open world |
 | `run_qa_story` | `mcp:write` | Queue an immediate manual run for an enabled + approved qa_story (equivalent to "Run now" in the console). Returns \{ runId } right away; poll list_qa_story_runs or get_qa_story_run for progress and results. Write; NOT idempotent — each call creates a new run; returns 409 if the story is disabled or pending review. Use to verify a flow on demand; use improve_qa_story to repair a failing story. | `projectId*`, `qaStoryId*` | open world |
-| `start_fresh_eyes` | `mcp:write` | Queue a first-time user test (fresh eyes, ADR 0053) for the user's own local worker: an AI that has never seen the app tries one goal from its start page while Mushi Mushi times every step and notes where it got stuck. Optional personaId (from list_personas: the visitor's device, language, needs and step cap), url (default: the app's known address), goal (default: the persona's goal, else the last one, else "sign up and start using the app"), sessions (1–5, default 3), successText (words on screen that mean the goal was reached), dryRun (true: look around only, file nothing; false, the default, files what stops the visitor as reports) and projectId. It never signs up with test accounts: only an owner or admin can grant those, from the console. Answers 409 NO_WORKER with the one thing to do when no computer of the user's can run it, 402 when the AI budget cannot cover the run, 404 PERSONA_NOT_FOUND. Returns \{ runId, status: "queued", runner, personaId, reservedUsd }. Write: it queues a run that may file reports. The result shows on the console's First-time user test page. | `projectId`, `personaId`, `url`, `goal`, `sessions`, `successText`, `dryRun` | open world |
+| `start_fresh_eyes` | `mcp:write` | Queue a first-time user test (fresh eyes, ADR 0053) for the user's own local worker: an AI that has never seen the app tries one goal from its start page while Mushi Mushi times every step and notes where it got stuck. Optional personaId (from list_personas: the visitor's device, language, needs and step cap), url (default: the app's known address), goal (default: the persona's goal, else the last one, else "sign up and start using the app"), sessions (1–5, default 3), successText (words on screen that mean the goal was reached), dryRun (true: look around only, file nothing; false, the default, files what stops the visitor as reports) and projectId. It never signs up with test accounts: only an owner or admin can grant those, from the console. Answers 409 NO_WORKER with the one thing to do when no computer of the user's can run it, 402 when the AI budget cannot cover the run, 404 PERSONA_NOT_FOUND. Returns \{ runId, status: "queued", runner, personaId, reservedUsd }. Write: it queues a run that may file reports. The result shows on the console's First visit test page. | `projectId`, `personaId`, `url`, `goal`, `sessions`, `successText`, `dryRun` | open world |
 | `test_notification_channel` | `mcp:write` | Send a test notification to a configured notification channel for the project. Supported channel kinds: "slack" (posts a test Block Kit message to the configured channel), "discord" (posts to the project discord_webhook_url). Returns ok=true if the message was accepted. Use this to verify the integration is working after setup or after changing credentials. | `kind*` | open world |
 | `upload_ux_captures` | `mcp:write` | Open a UX scorecard run for screens another driver captured (a Maestro flow, adb screencap, the iOS simulator, an SDK debug build or a browser), so each screen is scored on the same written rubric as a web page (ADR 0073). platform is ios \| android \| flutter \| react_native \| capacitor \| web \| other; optional device ("Pixel 8 (API 35)"), source (maestro \| adb \| simctl \| sdk \| playwright \| other), app (a name), viewport ("390x844"), maxCostUsd (0.05–20, caps the scoring budget the run reserves) and projectId. Which build the screens show: appVersion, buildNumber, otaId, commitSha, osVersion, deviceModel (with dir, \/build.json fills them). pages is 1 to 60 of \{ facts, shots }: facts are the scorecard page facts \{ key, path (starts with /), label, title, headings, text, controls, settleMs (null), axe (null), overflowX, consoleErrors, cls, viewport \{ width, height } } and shots is ["settled"] or ["early", "settled"]. Returns \{ runId, reservedUsd, uploads: [\{ page, name, signedUrl }], next }: PUT each PNG (Content-Type image/png, at most 8 MB) to its signedUrl, then score each page with POST next.score \{ facts, shots: [name] }, group with POST next.group, and close the run with PUT next.finish. On the stdio server, dir instead reads \/pages/\/settled.png (plus early.png, facts.json, an Android window.xml or a Maestro hierarchy.json) and does the uploads itself; score=true also scores (sending a shot_hash for each picture), groups and closes the run, and returns the typical score and how many screens fall in each band. Refused with 402 when the AI budget cannot cover the run. Viewers cannot upload. Write: it stores screenshots and a run; nothing in the app or repo changes. | `projectId`, `platform*`, `device`, `source`, `app`, `viewport`, `maxCostUsd`, `appVersion`, `buildNumber`, `otaId`, `commitSha`, `osVersion`, `deviceModel`, `pages`, `dir`, `score` | open world |
 
@@ -11967,7 +11967,7 @@ Parameters marked `*` are required. A write tool needs an `mcp:write` key. Hints
 | `get_timeline` | `mcp:read` | Return how one app got better, release by release (Plan 025, ADR 0072), without screenshots: rail ('releases' when the app has release rows, else 'runs': each UX or scorecard run is a stop), points oldest first [\{ id, kind (release \| unreleased \| run), at, label, title, status, version, runs (run ids), cost_usd (what the runs' AI calls cost; null = not recorded), judged (verdicts that were a model call), cached (verdicts reused because the page had not changed), score (the newest scorecard mean, 1-10), improved_screens, reports_closed, reports [\{ id, title }], baselines (screens pinned to it) }], surfaces [\{ key, label, path, latest_score, first_score, frames (pinned shots) }], month (the last 30 days: releases, reports_closed (null = the repairs could not be read), top_reports, screens_improved (screens an improve run kept a change on), screens_up and screens_down (every screen whose score rose or fell across a new version; movers lists the top five), runs, cost_usd, judged, cached, movers [\{ key, label, from, to }]) and settings \{ keep_releases }. Optional projectId (defaults to the configured project). Read-only, no model call. Use get_surface_history with a surface key for that screen's screenshots, scores and kept changes; get_ux_run with a run id for one run. | `projectId` | read-only, idempotent, open world |
 | `get_ux_run` | `mcp:read` | Return one UX run (ADR 0020/0067) by its local run id (from get_timeline's points[].runs, or the CLI): run \{ status, phase, agent, model, judge_model, branch, pr_url, counts, cost_usd, cost \{ judged, cached, unpriced }, started_at, finished_at, error }, surfaces (each screen with status, problem scores before and after, the review's verdict, and signed screenshot URLs valid for one hour) and iterations (each attempt with outcome, reason, commit and files). Required runId; optional projectId. Read-only. Use to see what a run changed and what it cost; get_timeline for the history across runs. | `runId*`, `projectId` | read-only, idempotent, open world |
 | `run_fullstack_audit` | `mcp:write` | Fan out a full-stack health audit for the current project: DB schema + advisors, API contract gate results (Gates 3–8), recent backend error logs, and RLS gap detection. Returns a PM-readable scorecard with severity-ranked findings and fix hints. Backend analysis needs supabase_project_ref set (Settings → General) and a scoped, read-only Supabase access token added (Settings → AI keys, slug: supabase). The audit completes synchronously in ~10 s. Triggers a background gate run for orphan_endpoint and unknown_call gates if they have not run today. | `projectId` | idempotent, open world |
-| `start_ux_run` | `mcp:read` | Return how to start a UX run for one app, without starting one (ADR 0017/0020/0072): a cloud run spends the repo's Actions minutes and Cursor credits, so only a person in the console starts it. Returns \{ started: false, why, console_path (the UX runs page, where Run in the cloud is one click), commands \{ scorecard, loop } (run on your own machine with your own keys; --sync mirrors the run to the console), next }. Optional kind (scorecard \| loop, default scorecard) and projectId. No change is made and no model is called. After the run, read it with get_ux_run or get_timeline. | `kind`, `projectId` | read-only, idempotent |
+| `start_ux_run` | `mcp:read` | Return how to start a UX run for one app, without starting one (ADR 0017/0020/0072): a cloud run spends the repo's Actions minutes and Cursor credits, so only a person in the console starts it. Returns \{ started: false, why, console_path (the Screen repairs page, where Run in the cloud is one click), commands \{ scorecard, loop } (run on your own machine with your own keys; --sync mirrors the run to the console), next }. Optional kind (scorecard \| loop, default scorecard) and projectId. No change is made and no model is called. After the run, read it with get_ux_run or get_timeline. | `kind`, `projectId` | read-only, idempotent |
 
 ## `docs` toolset
 
@@ -13304,20 +13304,20 @@ GitHub repo (SKILL.md files)
   → skill-sync edge function (daily + manual)
   → agent_skills catalog in your project
   → classify-report recommends skills per bug
-  → Skill Pipelines page runs a chain against a report
+  → Agent skills page runs a chain against a report
 ```
 
 ## Console & MCP
 
 | Surface | What to read |
 |---------|----------------|
-| [Skill Pipelines (admin)](/admin/skill-pipelines) | Catalog, live pipeline runs, skill sources |
+| [Agent skills (console)](/admin/skill-pipelines) | Catalog, live pipeline runs, skill sources |
 | [MCP server](/sdks/mcp) | `list_skills`, `start_skill_pipeline`, `checkin_pipeline_step` |
 | [Connect hub](/connect) | One-click skills install lane |
 
 ## Related
 
-- [Skill Pipelines operator guide](/admin/skill-pipelines): handoff vs cloud execution
+- [Agent skills operator guide](/admin/skill-pipelines): handoff vs cloud execution
 - [MCP tools reference](/sdks/mcp-tools): full tool catalog
 - [Incident loop](/quickstart/incident-loop): start here if prod is broken right now
 
@@ -13651,7 +13651,7 @@ with `--login-url`.
 1. **Studio (your computer).** `mushi ux ui` opens a page on 127.0.0.1.
    Pick the agent, model, skill and pages, then watch each attempt live.
 2. **Console (mirror and review).** With sync on, the run is mirrored to
-   the console's [UX runs](/admin/ux-runs) page as it goes. The studio
+   the console's [Screen repairs](/admin/ux-runs) page as it goes. The studio
    offers sync when you are signed in with the Mushi Mushi CLI; from the
    terminal, add `--sync`.
 3. **Merge.** Open the kept changes as a draft PR from the studio, then
@@ -13791,7 +13791,7 @@ mushi-ux explore --url https://example.com/admin \
 
 `mushi-ux capture --request-stdin --out <dir>` is what a local worker
 (`mushi work --daemon`) runs when someone presses **Check signed-in pages** on
-[Screens](/admin/screens). It reads one JSON request on stdin (the address,
+[Screen scores](/admin/screens). It reads one JSON request on stdin (the address,
 the viewport, up to 25 pages and, with test accounts on, one account that is
 never an argument, logged or written to the page facts), signs in, and takes
 each page. `mushi-ux upload` then sends the folder.
@@ -13808,7 +13808,7 @@ On [the operator's own apps](/admin/safety-stops#features-that-stay-with-the-ope
 - `sourceDir` is the worker's clone: the app's routes are read there and
   never leave the computer.
 - It writes `coverage.json`, which `mushi-ux upload` sends to
-  `POST /v1/ux/captures/:runId/coverage` (at most 512 KB) for the Screens
+  `POST /v1/ux/captures/:runId/coverage` (at most 512 KB) for the Screen scores
   coverage map.
 
 ## On GitHub Actions
@@ -13817,7 +13817,7 @@ Copy
 [`docs/templates/mushi-ux.yml`](https://github.com/kensaurus/mushi-mushi/blob/master/docs/templates/mushi-ux.yml)
 to `.github/workflows/mushi-ux.yml` and set its `dev-command`. Start it from
 the Actions tab, or with **Run in the cloud** on the console's
-[UX runs](/admin/ux-runs) page. It uses `cursor-cloud`, sees the app signed
+[Screen repairs](/admin/ux-runs) page. It uses `cursor-cloud`, sees the app signed
 out, and opens one draft PR. Its pushes go to `mushi-ux/**`, so add
 `branches-ignore: ['mushi-ux/**']` to any CI that runs on every push.
 
@@ -17473,7 +17473,7 @@ rule.
 ### Noise: signals, filters and minimums
 
 Some Sentry issues are not bugs you fix from a stack. These go to
-**Signals** on the Bugs page instead of Bugs: listed for 14 days, given the
+**Trouble nobody reported** instead of Bugs: listed for 14 days, given the
 quick first check, never diagnosed or counted against your plan unless you
 promote one.
 
@@ -17487,7 +17487,7 @@ promote one.
 Only the automatic import checks the minimum again. Sentry's alerts carry no
 event or user counts, and its issue webhooks fire once, when the issue is
 created. So with the automatic import off, an issue under your minimum stays
-in Signals and leaves after 14 days unless you promote it.
+in **Trouble nobody reported** and leaves after 14 days unless you promote it.
 
 Two optional filters leave issues out entirely (off by default, so every
 error is filed): **Lowest level to file** (debug, info, warning, error,
@@ -17919,10 +17919,10 @@ description: Every app sends payments, releases and alerts to Mushi Mushi with o
 # Ops hub
 
 Each app sends one event to Mushi Mushi. Mushi Mushi stores it, shows it on the console's
-**Ops** page and posts it to your team's Slack with your team's own bot.
+**Alarms** page and posts it to your team's Slack with your team's own bot.
 
 ```
-your app's server ──POST /v1/ops/events (ops:write key)──▶ Mushi Mushi ──▶ Ops page (the record)
+your app's server ──POST /v1/ops/events (ops:write key)──▶ Mushi Mushi ──▶ Alarms page (the record)
 GitHub production deploys ─┐                                      └──▶ your Slack bot ──▶ #payments
 Sentry production errors ──┼──▶ (Mushi Mushi's own sources) ──────────────────────────▶ #releases
 edge canaries (down / up) ─┘                                                          ▶ #alerts
@@ -17934,11 +17934,11 @@ The bot can. A failed deploy and the next good one sit in one thread, and the fi
 the original message to ✅ and says what fixed it.
 
 Slack is the alert; Mushi Mushi is the record. Slack's free plan shows 90 days of history,
-and the Ops page keeps everything.
+and the Alarms page keeps everything.
 
 ## What you get
 
-- **Ops page** (`/ops`): today's payments per currency, releases and open alerts; a matrix
+- **Alarms page** (`/ops`): today's payments per currency, releases and open alerts; a matrix
   of when each app last sent each kind of event (a hatched row has never sent one); and the
   feed, with follow-ups nested under the event that opened their thread.
 - **Slack messages**, one format for every kind: a line with the app's icon, name,
@@ -18113,7 +18113,7 @@ that publishes a live update (OTA):
 - `url` is the GitHub Actions run that published the update. Mushi Mushi reads the commit from
   that run and checks that it contains the fix. The run must be on `main`, `master` or the
   repository's default branch (a `develop` or `staging` branch does not count), in a repository
-  whose jobs show on the [CI page](/admin/ci).
+  whose jobs show on the [CI runners](/admin/ci) page.
 - You publish from another CI, or by hand? Leave out `url`, or link your own release page, and add
   a **Commit** fact with the full SHA of the commit you published:
   `{ "label": "Commit", "value": "<git rev-parse HEAD>" }`. The commit must be on GitHub, in the
@@ -18130,7 +18130,7 @@ Without this event, the reporter hears 7 days after the merge: "A fix for your r
 
 ### Alert rules
 
-Ops → Team Slack bot → **Alert rules** decides what reaches Slack, and when. With the rules on,
+Alarms → Team Slack bot → **Alert rules** decides what reaches Slack, and when. With the rules on,
 one problem is one Slack message:
 
 | Rule | Default | What it does |
@@ -18206,7 +18206,7 @@ Voice intake is **off by default** because speech is personal data.
 
 ### Turn it on
 
-Console → **Settings** → **Voice reports** tab: turn on **Accept voice reports**, pick the languages you speak, and set **Keep recordings for**. `0` days (the default) deletes every recording the moment its transcript is stored.
+Console → **Settings** → **Report by voice** tab: turn on **Accept voice reports**, pick the languages you speak, and set **Keep recordings for**. `0` days (the default) deletes every recording the moment its transcript is stored.
 
 ### Mint a `voice:write` key
 
@@ -18239,7 +18239,7 @@ Two Shortcuts: one to speak, one to confirm.
        - URL: `https://<ref>.supabase.co/functions/v1/api/v1/intake/voice/<session id>/confirm`
        - Method: `POST` · Body: JSON with `token` = the saved `confirm_token`
        - Header: `X-Mushi-Api-Key: mushi_…`
-    2. **Show Result** — `session.message` says *"Draft PR requested"*; the PR link arrives as a push notification, or on the console's **Voice reports** page, once the agent opens it.
+    2. **Show Result** — `session.message` says *"Draft PR requested"*; the PR link arrives as a push notification, or on the console's **Report by voice** page, once the agent opens it.
 
     A single Shortcut with an *If Dictated Text contains "確認"* branch works too.
   
@@ -18279,7 +18279,7 @@ Message [@BotFather](https://t.me/BotFather) → `/newbot` → copy the token.
 
 ### Connect it
 
-Console → **Settings** → **Voice reports** tab → **Telegram** → paste the bot token and save. It is stored in Vault, never in plain text. Then click **Connect webhook**.
+Console → **Settings** → **Report by voice** tab → **Telegram** → paste the bot token and save. It is stored in Vault, never in plain text. Then click **Connect webhook**.
 
 ### Bind your chat
 
@@ -18300,7 +18300,7 @@ Two ways in, both need the Mushi Mushi Slack app installed with `files:read`, `c
 
 ## Installed console (PWA)
 
-Install the console to your Home Screen (Chrome on Android: *Install app*; Safari on iOS: *Add to Home Screen*). The **Voice reports** page has a tap-to-talk button (max 120 s) and, on Android, the console appears in the share sheet for audio files; Google Recorder's `.m4a` works. Pictures can be shared the same way: they open **Report an issue** on Bugs, not a voice report. A shared file stays on the phone only until the console opens it. One that nobody opens is not used any more after an hour and is removed the next time the console starts; signing out removes it at once. The recording is uploaded through a short-lived signed URL into the private `voice-intake` bucket and deleted after transcription. Confirmation is a button on the page; the PR link arrives as a web push notification when you granted permission.
+Install the console to your Home Screen (Chrome on Android: *Install app*; Safari on iOS: *Add to Home Screen*). The **Report by voice** page has a tap-to-talk button (max 120 s) and, on Android, the console appears in the share sheet for audio files; Google Recorder's `.m4a` works. Pictures can be shared the same way: they open **Report an issue** on Bugs, not a voice report. A shared file stays on the phone only until the console opens it. One that nobody opens is not used any more after an hour and is removed the next time the console starts; signing out removes it at once. The recording is uploaded through a short-lived signed URL into the private `voice-intake` bucket and deleted after transcription. Confirmation is a button on the page; the PR link arrives as a web push notification when you granted permission.
 
 ## What voice intake refuses
 
@@ -19056,8 +19056,8 @@ to the others with the caller's headers:
 | Function | Holds, for example |
 | --- | --- |
 | `api-ext` | CI runner, verified fixes, inventory, per-app Home, release batches, server doctor |
-| `api-loop` | UX runs, Screens captures and coverage, personas and test accounts, the live-site watch, Home's "Where flow breaks", Promise health |
-| `api-more` | The Security page (security check, AI and agents, endpoint probes, Encryption), quality gate and rollback, the Costs page |
+| `api-loop` | Screen repairs, Screen scores captures and coverage, personas and test accounts, the live-site watch, Home's "Where flow breaks", Promise health |
+| `api-more` | The page Is it safe to ship? (security check, AI and agents, endpoint probes, Encryption), quality gate and rollback, the Costs page |
 | `api-repo` | Anything that reads or changes an app's connected repo: the Codebase Atlas, the codebase diagram and digest, SDK upgrade pull requests |
 | `api-work` | Work on your own machine: local workers (`mushi work`) and upkeep |
 
@@ -19592,7 +19592,7 @@ Functions with several steps have a trace of their own. Any other AI call gets a
 
 ### Viewing traces
 
-In Langfuse: **Traces**, then filter by the project ID in the trace metadata. The **Health** page in the Mushi Mushi admin console lists recent LLM calls from `llm_invocations`, each with its Langfuse trace ID.
+In Langfuse: **Traces**, then filter by the project ID in the trace metadata. The **Mushi Mushi health** page in the Mushi Mushi admin console lists recent LLM calls from `llm_invocations`, each with its Langfuse trace ID.
 
 ## Sentry (error tracking)
 
@@ -19721,7 +19721,7 @@ An install lifts the plan limits and turns on most plan features. These two stay
 
 | Feature | What it opens |
 | --- | --- |
-| `inventory_v2` | **User stories** in the console, its API and the MCP tools that say "Requires inventory_v2" |
+| `inventory_v2` | The page "What people can do" in the console, its API and the MCP tools that say "Requires inventory_v2" |
 | `soc2` | **Compliance** in the console, under **Team**. The nightly `soc2-evidence` job runs on every install, with or without it |
 
 Turn them on in your database, with the SQL editor of your Supabase project or `psql`:
@@ -19733,7 +19733,7 @@ set feature_flags = coalesce(feature_flags, '{}'::jsonb) || '{"inventory_v2": tr
 
 Leave out the one you don't want. The server reads the plans again within a minute; then reload the console. To turn one off, run it again with `false`. An upgrade keeps your choice, unless a new migration sets the features of a plan; then run it again.
 
-User stories has one more switch, per app. The job that works out the status of each story every 5 minutes runs only for apps that have it, and the console has no control for it:
+That page has one more switch, per app. The job that works out the status of each story every 5 minutes runs only for apps that have it, and the console has no control for it:
 
 ```sql
 update public.project_settings set inventory_v2_enabled = true where project_id = '<app id>';
@@ -20086,7 +20086,7 @@ nothing unless you add `--push`. This rule needs the CLI release after 0.52.1.
 
 ## What Mushi Mushi does
 
-- **It reports a planted script as a high finding** in **Security › AI and
+- **It reports a planted script as a high finding** in **Is it safe to ship? › AI and
   agents**. A script counts as planted when a hook or a folder-open task starts
   a file straight inside `.github/`, or when three or more tools start the same
   script and one of them does it as the folder opens.
@@ -20313,8 +20313,8 @@ example `https://firecrawl.your-domain.com`. Leave it empty for Firecrawl's clou
   and a cloud key only to Firecrawl's cloud.
 - A self-hosted Firecrawl reads, maps and searches pages. It cannot take screenshots, click
   inside pages or watch pages for changes, so features that need those say so instead of
-  failing. **Screens** takes its pictures on your own computer instead
-  ([Screens](/admin/screens)).
+  failing. **Screen scores** takes its pictures on your own computer instead
+  ([Screen scores](/admin/screens)).
 
 **Settings → Web tools** shows where pages are read: "Firecrawl cloud" or "Your server at …",
 with what that server can and cannot do.
@@ -20457,7 +20457,7 @@ gives the full detail for each one.
 | **Browserbase** | The pages of your app that a QA story visits, when a story runs on Browserbase | US |
 | **GitHub** | Sign-in profile; repo metadata, code index and draft PRs when you connect a repository | US |
 | **Stripe** | Billing name, email, card details and invoices (paid plans only) | US |
-| **Firecrawl** | Public URLs you ask Mushi Mushi to crawl, Research page queries, and the opt-in known-fix search | US |
+| **Firecrawl** | Public URLs you ask Mushi Mushi to crawl, queries on the page Fresh docs for a fix, and the opt-in known-fix search | US |
 | **Tremendous** | Gift-card delivery for Bounties testers | US |
 
 With [bring-your-own-key](/security/byok), diagnosis, fix and review calls run
@@ -21136,7 +21136,7 @@ Not urgent: start with the first row, and stop where it stops being easy.
 | Use Node.js 22.20, 24.5 or later | From those versions Node offers the new key exchange on its own requests |
 | Don't write your own encryption or add a "quantum-safe" proxy | It adds something that can break, and your platforms are doing this work |
 
-**Security › Encryption** in the console checks these for you, one row per
+**Is it safe to ship? › Encryption** in the console checks these for you, one row per
 layer, and gives your editor a prompt when there is something to do. It only
 checks: it changes no key and no setting. [How each row is
 checked](/admin/security#encryption).
@@ -23205,6 +23205,13 @@ Mushi Mushi is built in the open. [docs/VISION.md](https://github.com/kensaurus/
 | Verified merge | 🔄 In progress | An agent pull request merges on its own only with proof: a test that fails without the fix and passes with it, no weakened tests, a small diff, and two AI reviews that can stop it. Off by default |
 | Run Mushi Mushi on your own machines | ⏭ Planned | A local-only mode with a self-test that proves nothing leaves your network (`mushi local verify`) |
 
+## A console that explains itself (December 2026, shipped)
+
+- **A menu that follows a bug**: five steps in the order of the work: Catch, Fix, Check, Ship and Improve. A page is named after what you get from it, and the search still finds it by its old name. See the [console overview](/admin).
+- **A note on every page**: what the page is, when to come and how things stand now. **Hide** puts it away, and **Explain this page** brings it back.
+- **Buttons that answer**: a button that starts a job says that it runs, then how it ended. If no result comes, it says that no answer came and where to look.
+- **[Wasted check time](/admin/upkeep#checks-that-waste-time)**: lists the CI checks that cost time and bring little, for one app or for all apps of a team with one button. It can look every day, and it uses no AI.
+
 ## Wave D highlights (shipped)
 
 - **One-click SDK install & upgrade** — `npx mushi-mushi` + `npm create mushi-mushi` wizard, SDK upgrade PRs from the Connect hub
@@ -23222,7 +23229,7 @@ Mushi Mushi is built in the open. [docs/VISION.md](https://github.com/kensaurus/
 - **Data residency** — a region (US / EU / JP) is picked at project creation, but Mushi Mushi Cloud runs one production cluster in Tokyo today; EU and US clusters are reserved, not live ([details](/security/data-residency))
 - **BYO storage** — S3, Cloudflare R2, GCS, MinIO, or Supabase Storage per project
 - **BYOK** — project-scoped Anthropic + OpenAI keys via Supabase Vault
-- **PDCA runner** — closed-loop iteration engine: fix → judge → promote, visible in the Iterate console page
+- **PDCA runner** — closed-loop iteration engine: fix → judge → promote, visible on the Draft and review rounds page of the console
 - **Drift scanner** — `drift-walker` + `contract-graph-builder` detect API contract drift against live routes
 - **QA coverage stories** — define and schedule user-story tests from the admin console
 
@@ -24504,7 +24511,7 @@ English. New to all of it? Start with [What is Mushi Mushi?](/what-is-mushi-mush
 - **Breakdown**: How a person's experience broke, in plain words, such as "Nothing happened" or "Numbers don't agree". It sits next to a bug's severity, never instead of it. Rolling out now. See [How an experience broke](/concepts/how-it-broke).
 - **Bug mediator**: A name some pages here use for Mushi Mushi's job as the go-between. Bugs come in from your users and from other tools you may use. Mushi Mushi puts them in one list, explains each one once, and passes the fix to your AI builder.
 - **CI (continuous integration)**: A service, such as GitHub Actions, that runs your app's tests every time the code changes. You don't need it to use Mushi Mushi.
-- **Console**: Your Mushi Mushi account on the web. You sign in there to copy your script tag, read your bug reports and each diagnosis, copy fix prompts and change your settings. It is not the "console" inside a browser's developer tools.
+- **Console**: Your Mushi Mushi account on the web. You sign in there to copy your script tag, read your bug reports and each diagnosis, copy fix prompts and change your settings. Its menu follows a bug in five steps: Catch, Fix, Check, Ship and Improve. It is not the "console" inside a browser's developer tools.
 - **Diagnosis**: Mushi Mushi's short written explanation of one bug: how serious it is, the likely cause, how sure it is, and a suggested fix. Your plan counts these.
 - **Duplicate reports**: When several people report the same bug, Mushi Mushi groups them into one item, and they count as one diagnosis.
 - **Evidence level**: How much Mushi Mushi actually saw behind a diagnosis, in five steps from "Guess" to "Confirmed live". It is shown instead of an AI's own percentage. Rolling out now. See [Evidence, not confidence](/concepts/evidence-not-confidence).
@@ -24621,6 +24628,10 @@ The [Connect page guide](/admin/connect) covers each editor, and
 
 The console shows where each bug stands, from reported to live, and which fixes
 wait for your decision. [Pipeline](/admin/pipeline) explains each stage and button.
+
+The console's menu follows a bug in five steps: Catch, Fix, Check, Ship and Improve. A note at the
+top of each page says what the page is, when to come and how things stand now.
+[The console overview](/admin) lists every page.
 
 ## Where to go next
 
@@ -25939,7 +25950,7 @@ with nothing to install. Or see [everything else it does](/what-it-does).
 Source: https://kensaur.us/mushi-mushi/docs/admin
 
 ---
-description: Guide to the Mushi Mushi admin console. The Bugs list, fix drafts and pull requests, plain-English questions about your bug data, and links to every page.
+description: Guide to the Mushi Mushi admin console. The five steps of its menu, the note on every page, what a button tells you, and links to every page.
 ---
 
 # Mushi Mushi admin console
@@ -25954,43 +25965,61 @@ The Mushi Mushi dashboard, the report button on a real app (glot.it), and light 
 
 - [Bugs](/admin/reports): every bug report, sorted and searchable
 - [Fixes](/admin/fixes): draft pull requests and their checks
-- [SQL query](/admin/query): ask about your bug data in plain English on the **Ask** tab, or write read-only SQL
+- [Changes to read](/admin/sign-offs): what an agent changed, to read before you trust it
 
-## The sidebar
+## The five steps
 
-The sidebar follows the job, top to bottom: [Home](/admin/dashboard) | [Bugs](/admin/reports),
-**Signals** (its own page, `/signals`) | [Fixes](/admin/fixes), [Sign-offs](/admin/sign-offs) |
-[Screens](/admin/screens), [Health](/admin/checks), [Promises](/admin/promises) | [Settings](/admin/settings),
-with a thin rule between each band. Every other page is folded under one of them:
+The console follows a bug from start to finish in five steps. **Catch** shows what is wrong, and
+**Fix** gets it repaired. **Check** is where you read and test what changed, and **Ship** shows it
+live. **Improve** is for making the app better when nothing is on fire.
 
-| Row | What it holds |
+## The menu
+
+A strip across the top of every page lists Home and the five steps, each with what it gets you. On
+Home the strip is drawn in full, with a line that joins the steps and what waits in each one. A step
+shows a count only when it was counted. The menu beside the page lists only the pages of the place you
+are in, each with a short sentence. On a phone there is no strip: the menu lists the same places. Focus
+mode hides the strip.
+
+| Place | What it holds |
 |---|---|
-| Home | [All apps](/admin/portfolio), [Ops](/admin/ops) |
-| Bugs | **Sort & file**: Similar bugs, Voice reports. **Reporters**: Reporter updates, Tester rewards, Spam & abuse |
-| Fixes | Code map, Lessons, Releases, and for operators Research, UX runs and Improvement runs |
-| Health | **Tests**: Scheduled tests, User stories, First-time user test, Personas. **Scans**: Security, Journey optimizer, Content checks, App blueprint, and for operators Full-stack audit and Design system |
-| Settings | **Set up & connect**: Set up, Connect, Integrations, Editor agents. **Account**: Team, Manage apps, Spend credits, then **Choose sidebar pages** |
+| Home | [Home](/admin/dashboard), [All apps](/admin/portfolio) |
+| Catch | [Bugs](/admin/reports), [Same bug, many reports](/admin/graph), **Trouble nobody reported** (`/signals`), [Report by voice](/admin/voice). **People who report**: [Answers to reporters](/admin/notifications), [Thank-you points](/admin/rewards), [Spam](/admin/anti-gaming) |
+| Fix | [Fixes](/admin/fixes), [Rules for your agent](/admin/lessons), [Code map](/admin/explore), and for operators [Fresh docs for a fix](/admin/research), [Screen repairs](/admin/ux-runs) and [Draft and review rounds](/admin/iterate) |
+| Check | [Changes to read](/admin/sign-offs), [Is it safe to ship?](/admin/security), [Robot tests](/admin/qa-coverage), [What people can do](/admin/inventory), [All checks in one list](/admin/checks), [What it is built from](/admin/recipe), and for operators [Front to back check](/admin/fullstack-audit) |
+| Ship | [What went live](/admin/releases), [Alarms](/admin/ops) |
+| Improve | **Your screens**: [Screen scores](/admin/screens), [Experience goals](/admin/promises), [Wrong or weak texts](/admin/content), and for operators [Matching colors and sizes](/admin/design). **Your people**: [First visit test](/admin/ux-runs#first-time-user-test), **Test people** (`/personas`), [Where people get stuck](/admin/journeys). **Your code**: [Wasted check time](/admin/upkeep#checks-that-waste-time), [Code clean-up](/admin/upkeep), [App weight](/admin/code-health), [Database changes](/admin/drift), [Sudden jumps](/admin/anomalies) |
+| Settings | **Set up & connect**: Set up, Connect, Integrations, Editor agents. **Account**: Settings, Team, Manage apps, Spend credits |
 
-A row opens while you are on one of its pages, and a dot on a folded row means something under it needs you.
-Some pages are optional: Ops, Similar bugs, Voice reports, Reporter updates, Tester rewards, Spam & abuse,
-Code map, Releases, Research, UX runs, Improvement runs and Journey optimizer. Under **Settings → Display &
-sidebar → Choose sidebar pages**, a switch shows or hides each one in its own group. All are shown by default
-except Voice reports and Improvement runs. A hidden page still opens from ⌘K and by link.
+A note at the top of each page says what the page is, when to come and how things stand now.
+**Hide** puts it away for that page, and **Explain this page** brings it back.
 
-Mushi Mushi operators also get a folded **Operator** section below Settings: Mushi Mushi health, Processing
-jobs, CI runners, Providers & AI routes, Triage grading, AI prompts, Agent skills, SQL query, and All users
-(super-admins only). **Help & support** stays in the sidebar footer. ⌘K groups its results the same way:
-Home, Bugs, Fixes, Health, Settings, Operator.
+Some pages are optional: Alarms; Same bug, many reports; Report by voice; Answers to reporters; Thank-you
+points; Spam; Code map; Fresh docs for a fix; Screen repairs; Draft and review rounds; and Where people get
+stuck. Under **Settings → Display & sidebar → Choose sidebar pages**, a switch shows or hides each one in its
+own step. All are shown by default except Report by voice and Draft and review rounds. A hidden page still
+opens from ⌘K and by link.
+
+Mushi Mushi operators also get an **Operator** section: Mushi Mushi health, Processing jobs, CI runners,
+Providers & AI routes, Triage grading, AI prompts, Agent skills, SQL query, and All users (super-admins
+only). ⌘K groups its results by the same places, and it still finds a page by its old name.
+
+## What a button tells you
+
+Some buttons start a job that the server finishes later, such as a check or a scan. Such a button
+answers in the same place. First it says that the job runs. Then it says how the job ended, in the
+server's words. If no result comes within a set time, it says that no answer came and where to look.
+It never says that a job failed when nobody reported that.
 
 ## Deeper surfaces
 
 [Agent skills](/admin/skill-pipelines) ·
-[Tester rewards](/admin/rewards) ·
-[Similar bugs](/admin/graph) ·
+[Thank-you points](/admin/rewards) ·
+[Same bug, many reports](/admin/graph) ·
 [Triage grading](/admin/judge) ·
 [Weekly insights](/admin/intelligence) ·
 [Fine-tuning](/admin/fine-tuning) ·
-[Live collaboration](/admin/realtime) ·
+[Real-time collaboration](/admin/realtime) ·
 [Editor agents (MCP)](/admin/mcp) ·
 [Connect](/admin/connect)
 
@@ -26036,7 +26065,7 @@ the reporter wrote.
    from **Settings** (the crawl address, else the monitor address). From the report it
    takes only the page path, and only when that page is on the same site. Report text
    can never send the runner to another site.
-3. It runs once at once, then every day. It shows up in **Scheduled tests** like any
+3. It runs once at once, then every day. It shows up in **Robot tests** like any
    other test.
 
 Each app can make 10 acceptance checks a day, from the bug page and triage together. A
@@ -26063,7 +26092,7 @@ So the check's **first result** decides whether it can ever count:
 | Its first run came after the fix went live | It can't prove this fix. It still guards against the bug coming back. |
 | Failed before the fix and passes since it went live | The fix is confirmed (once a person approved the check). |
 | Failed before the fix and still fails | The fix did not work in production. |
-| Its runs couldn't finish | No first result yet. See **Scheduled tests** for why (often no Firecrawl key, or a page that needs sign-in). |
+| Its runs couldn't finish | No first result yet. See **Robot tests** for why (often no Firecrawl key, or a page that needs sign-in). |
 
 Make the check **before** the fix goes live. A check made after it can't prove that fix.
 
@@ -26077,7 +26106,7 @@ wrote the check, so a person looks at it once and says it tests the right thing.
 
 Every check needs this approval, also one you made on the bug page: you approve it once
 you can see what it looks for. The bug page says **Counts once a person approves it.**
-Click **Approve** on the bug page, approve it in the review queue on **Scheduled tests**,
+Click **Approve** on the bug page, approve it in the review queue on **Robot tests**,
 or turn it on there.
 
 Approving asks you to **verify it's you** first, with the 6-digit code from your
@@ -26178,7 +26207,7 @@ If numbers are zero after a real install, confirm the SDK has `trackSessions`
 enabled (default on), that **Count visits** is on for the app under **Manage apps** (the page says when it is off),
 and that ingest is healthy under [SDK health](/admin/sdk-health).
 With `trackSessions: 'on-demand'` visits are recorded only while a recording
-window is open on the [Journey optimizer](/admin/journeys) page, or in a tab
+window is open on the page ["Where people get stuck"](/admin/journeys), or in a tab
 opened with `?mushi_journeys=1`.
 
 ---
@@ -26186,7 +26215,7 @@ opened with `?mushi_journeys=1`.
 ## Related
 
 - [Overview](/admin/overview) — every app in the team
-- [Tester rewards](/admin/rewards) — points and tiers that depend on identified users
+- [Thank-you points](/admin/rewards) — points and tiers that depend on identified users
 - [Bugs](/admin/reports) — triage the bugs counted under “Open reports”
 - Session tracking shipped in `@mushi-mushi/web` / `@mushi-mushi/core` **1.25.0**
   (see `docs/CHANGELOG.md`)
@@ -26196,18 +26225,18 @@ opened with `?mushi_journeys=1`.
 
 ---
 
-## Unusual spikes
+## Sudden jumps
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/anomalies
 
 ---
-title: Unusual spikes
-description: The Unusual spikes view in the Mushi Mushi console runs statistical detectors on your metrics and files a bug report when a spike starts right after a release.
+title: Sudden jumps
+description: The Sudden jumps page in the Mushi Mushi console watches your metrics and files a bug report when a jump starts right after a release.
 ---
 
-# Unusual spikes
+# Sudden jumps
 
-**Route:** `/health?view=spikes` (**Mushi Mushi health → Unusual spikes**). The old `/anomalies`
+**Route:** `/health?view=spikes` (sidebar: **Improve › Your code › Sudden jumps**; formerly Unusual spikes). The old `/anomalies`
 link redirects there. Until October 2026 this was its own page, called Anomaly detection.
 
 **First on the page:** one sentence on the spikes to confirm or dismiss. Once metrics
@@ -26316,22 +26345,22 @@ PATCH /v1/admin/anomalies/<id>
 ## Related pages
 
 - [Bugs](/admin/reports) — auto-filed regression reports appear here
-- [Releases](/admin/releases) — the releases drawn on each metric chart
+- [What went live](/admin/releases) — the releases drawn on each metric chart
 
 ---
 
-## Spam & abuse
+## Spam
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/anti-gaming
 
 ---
-title: Spam & abuse
-description: The Spam & abuse page in Mushi Mushi lists devices that send reports and flags any that look like one person with many accounts or a report flood, for review.
+title: Spam
+description: The Spam page in Mushi Mushi lists devices that send reports and flags any that look like one person with many accounts or a report flood, for review.
 ---
 
-# Spam & abuse
+# Spam
 
-**Route:** `/anti-gaming` (sidebar: **Bugs › Reporters › Spam & abuse**; the page was called Anti-gaming before October 2026)
+**Route:** `/anti-gaming` (sidebar: **Catch › People who report › Spam**; formerly Spam & abuse, and Anti-gaming before October 2026)
 
 Mushi Mushi tracks every device that sends reports to your project and flags the ones
 whose pattern looks like abuse: many reporter accounts behind one device, or one reporter
@@ -26402,8 +26431,8 @@ POST /v1/admin/anti-gaming/devices/:id/trust    { "trusted": true | false }
 
 ## Related pages
 
-- [Reports](/admin/reports): the reports these devices sent
-- [Rewards](/admin/rewards): the reward program that abuse targets
+- [Bugs](/admin/reports): the reports these devices sent
+- [Thank-you points](/admin/rewards): the reward program that abuse targets
 
 ---
 
@@ -26678,7 +26707,7 @@ All of them need an owner or admin, except `mcp-calls?scope=mine`.
 
 - [Compliance](/admin/compliance): SOC 2 evidence that references audit data
 - [Fixes](/admin/fixes): fix run history
-- [Organization members](/admin/teams): who has access
+- [Team members](/admin/teams): who has access
 
 ---
 
@@ -26816,18 +26845,18 @@ The cap covers the whole team. In a team with more than one app, set it in the c
 
 ---
 
-## Health
+## All checks in one list
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/checks
 
 ---
-title: Health
-description: The Health page in the Mushi Mushi console shows every automatic check on this app with its state, when it last ran and its open count, failing checks first.
+title: All checks in one list
+description: All checks in one list shows every automatic check on this app with its state, when it last ran and its open count, failing checks first.
 ---
 
-# Health
+# All checks in one list
 
-**Route:** `/checks` (sidebar: **Health**; it was called Checks until 2026-12-14, and every check page is listed under it)
+**Route:** `/checks` (sidebar: **Check › All checks in one list**; formerly Health, and Checks before 2026-12-14)
 
 Is my app OK, and which check is red? Every automatic check Mushi Mushi runs on this app, in one list, failing checks first. The line at the top counts the checks that need you. Click anywhere on a row to open its check.
 
@@ -26844,7 +26873,7 @@ Each row has a mark, when it last ran and a state. A check that failed or found 
 
 Passing and watching checks fold into one line at the bottom.
 
-An Upgrade pill means the check needs a higher plan. AI prompts and CI runners are Operator pages: their rows show only to Mushi Mushi operators. In the sidebar, Health lists every check under **Tests** and **Scans** while you are on one of them.
+An Upgrade pill means the check needs a higher plan. AI prompts and CI runners are Operator pages: their rows show only to Mushi Mushi operators. The pages of these checks stand under the steps **Check** and **Improve** in the sidebar.
 
 ## The checks
 
@@ -26854,15 +26883,15 @@ Is the app itself sound: scheduled tests, user stories, audits, its blueprint, d
 
 | Check | Route | What it covers |
 | --- | --- | --- |
-| [Scheduled tests](/admin/qa-coverage) | `/qa-coverage` | Browser tests of your user stories that run on a schedule and alert when one breaks. |
-| [Mushi Mushi health](/admin/health) | `/health` | Is Mushi Mushi itself working: its AI calls and background jobs. Also your code size, schema changes and unusual spikes. |
+| [Robot tests](/admin/qa-coverage) | `/qa-coverage` | Browser tests of your user stories that run on a schedule and alert when one breaks. |
+| [Mushi Mushi health](/admin/health) | `/health` | Is Mushi Mushi itself working: its AI calls and background jobs. Also the views App weight, Database changes and Sudden jumps. |
 | [CI runners](/admin/ci) | `/ci` | Where your tests run, how long they wait for a machine, and what slows your fixes down. |
-| [Full-stack audit](/admin/fullstack-audit) | `/fullstack-audit` | An end-to-end audit across the frontend, the API and the database. |
-| [User stories](/admin/inventory) | `/inventory` | The things users can do in your app, found by crawling it, and which ones broke. |
-| App blueprint | `/recipe` | What your app is built from, such as its database and hosting, and what changed. |
-| Design system | `/design` | The colors, type sizes and spacing of your app, and where the code does not follow them. An edit there opens a draft pull request. |
-| [Content checks](/admin/content) | `/content` | AI-generated and user-submitted content flagged as wrong or low quality. |
-| First-time user test | `/first-user-test` | An AI that has never seen your app tries to sign up and use it; where a new user gets stuck and how long it takes. See [UX runs](/admin/ux-runs#first-time-user-test). |
+| [Front to back check](/admin/fullstack-audit) | `/fullstack-audit` | An end-to-end audit across the frontend, the API and the database. |
+| [What people can do](/admin/inventory) | `/inventory` | The things users can do in your app, found by crawling it, and which ones broke. |
+| What it is built from | `/recipe` | What your app is built from, such as its database and hosting, and what changed. |
+| Matching colors and sizes | `/design` | The colors, type sizes and spacing of your app, and where the code does not follow them. An edit there opens a draft pull request. |
+| [Wrong or weak texts](/admin/content) | `/content` | AI-generated and user-submitted content flagged as wrong or low quality. |
+| First visit test | `/first-user-test` | An AI that has never seen your app tries to sign up and use it; where a new user gets stuck and how long it takes. See [Screen repairs](/admin/ux-runs#first-time-user-test). |
 
 ### AI quality
 
@@ -26871,7 +26900,7 @@ How good the AI's triage is: grading, lessons learned and the prompts behind it.
 | Check | Route | What it covers |
 | --- | --- | --- |
 | [Triage grading](/admin/judge) | `/judge` | A second AI grades how well each bug was triaged and flags where it disagrees with the first. |
-| [Lessons](/admin/lessons) | `/lessons` | Patterns learned from past bugs and fixes. |
+| [Rules for your agent](/admin/lessons) | `/lessons` | Patterns learned from past bugs and fixes. |
 | [AI prompts](/admin/prompt-lab) | `/prompt-lab` | Edit and compare the prompts that turn bug reports into pull requests. |
 
 ---
@@ -26890,7 +26919,7 @@ robots:
 
 # CI runners
 
-**Route:** `/ci` (sidebar: **Operator › CI runners**, for Mushi Mushi operators only; its card on the Health grid shows to operators too)
+**Route:** `/ci` (sidebar: **Operator › CI runners**, for Mushi Mushi operators only; its row on All checks in one list shows to operators too)
 
 Every fix Mushi Mushi opens is tested by your CI before it can merge. This page shows the machines that run those tests, the jobs waiting for one, and why a fix takes as long as it does to land. **This app** follows the app you have open. **All apps** reads every project you can see.
 
@@ -27131,19 +27160,19 @@ Operator deep-dive: [SDK reliability overhaul](https://github.com/kensaurus/mush
 
 ---
 
-## Code size
+## App weight
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/code-health
 
 ---
-title: Code size
-description: The Code size view in the Mushi Mushi console charts bundle size and oversized files from your CI over time, so you see an app getting heavier before users do.
+title: App weight
+description: The App weight page in the Mushi Mushi console charts bundle size and oversized files from your CI over time, so you see an app getting heavier before users do.
 ---
 
-# Code size
+# App weight
 
-**Route:** `/health?view=code` (**Mushi Mushi health → Code size**). The old `/code-health` link
-redirects there. Until October 2026 this was its own page, called Code health.
+**Route:** `/health?view=code` (sidebar: **Improve › Your code › App weight**). The old `/code-health` link
+redirects there. Until October 2026 this was called Code health, and until December 2026 Code size.
 
 > **Scenario:** Your mobile CI posts bundle KB and god-file LOC on every push to
 > your main branch. You want one console view that shows whether the app is getting heavier
@@ -27167,7 +27196,7 @@ Mushi Mushi only **reads** here: the view never triggers a scan. Data arrives vi
 | **What the code lives with** | The newest weekly count of each kind of known shortcut (errors caught and dropped, tests skipped, lint rules and type errors switched off, TODO notes, "known issue" lines), with the change since the week before. CI sends one `code_health.unknown_knowns` point per kind; Mushi Mushi's own repo does it from `scripts/unknown-knowns.mjs --metrics` in its weekly digest |
 
 Known security holes in your dependencies are not repeated here: one line links to
-[Full-stack audit](/admin/fullstack-audit), where they are listed and managed.
+[Front to back check](/admin/fullstack-audit), where they are listed and managed.
 
 ---
 
@@ -27219,8 +27248,8 @@ own project; an account-level key needs `projectId` (`project_id` on the API).
 
 ## Related pages
 
-- [Full-stack audit](/admin/fullstack-audit) — DB advisors + gate runs (push-button)
-- [Schema changes](/admin/drift) — schema drift vs previous snapshot
+- [Front to back check](/admin/fullstack-audit) — DB advisors + gate runs (push-button)
+- [Database changes](/admin/drift) — schema drift vs previous snapshot
 - [Connect](/admin/connect) — wire GitHub + CI secrets in one place
 
 ---
@@ -27565,18 +27594,18 @@ submit a report from your app.
 
 ---
 
-## Content checks
+## Wrong or weak texts
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/content
 
 ---
-title: Content checks
-description: The Content checks page in the Mushi Mushi console queues low-scoring or flagged AI-generated copy, release notes and knowledge snippets so you can fix them.
+title: Wrong or weak texts
+description: The Wrong or weak texts page in the Mushi Mushi console lists AI-written copy, release notes and knowledge snippets that scored low or were flagged.
 ---
 
-# Content checks
+# Wrong or weak texts
 
-**Route:** `/content` (sidebar: **Health › Scans › Content checks**)
+**Route:** `/content` (sidebar: **Improve › Your screens › Wrong or weak texts**; formerly Content checks)
 
 When your app has never sent anything, the page is one first step: **Copy the
 request** copies a ready `curl` call to `POST /v1/content-quality` (put your
@@ -27592,7 +27621,7 @@ users flagged**.
 > poorly or got user flags, and you need a queue of fixable assets.
 
 Your own app sends these items to Mushi Mushi (`POST /v1/content-quality` with your
-project API key). Content checks lists the ones that need review:
+project API key). This page lists the ones that need review:
 
 | Reason | Meaning |
 |--------|---------|
@@ -27621,7 +27650,7 @@ flags, new downvotes or a clearly lower score reopen it.
 ## Related pages
 
 - [Triage grading](/admin/judge) — Mushi Mushi's own grading of its triage (not the scores your app sends here)
-- [Releases](/admin/releases) — changelog / release-note surfaces
+- [What went live](/admin/releases) — changelog / release-note surfaces
 
 ---
 
@@ -27668,13 +27697,13 @@ output tokens, cache tokens, the prompt version, which key paid (`key_source`), 
 |-------|----------------|
 | **Monthly AI budget** | Settings → General → Spend limits, or the budget card on the Overview tab (team owners and admins). Generation calls stop for the rest of the month once spend reaches it; embeddings count toward it but are not blocked |
 | **Auto-fix limits** | Settings → General → Spend limits: spend per 30 days, automatic fixes per day, and an approval threshold |
-| **Improvement run size** | Each run on [Improvement runs](/admin/iterate) sets its own iteration target |
+| **Improvement run size** | Each run on [Draft and review rounds](/admin/iterate) sets its own iteration target |
 
 ---
 
 ## Related pages
 
-- [Improvement runs](/admin/iterate): a large per-run cost driver
+- [Draft and review rounds](/admin/iterate): a large per-run cost driver
 - [Fixes](/admin/fixes): what the fix agent spends
 - [Settings](/admin/settings): spend limits and AI keys
 - [Billing](/admin/billing): plan usage
@@ -27697,7 +27726,7 @@ robots:
 
 **Route:** `/credits` (sidebar: **Settings › Account › Spend credits**)
 
-Cursor (now Grok Build) and Firecrawl credits that lapse at the end of a period are worth more spent on your apps. This page shows when each key's credits expire and lists every place Mushi Mushi can spend them, with a switch for each. The full form behind each switch stays where it was (Settings → AI keys, Settings → Web tools, Inventory → Discovery); this page answers one question: is anything spending them, and on what?
+Cursor (now Grok Build) and Firecrawl credits that lapse at the end of a period are worth more spent on your apps. This page shows when each key's credits expire and lists every place Mushi Mushi can spend them, with a switch for each. The full form behind each switch stays where it was (Settings → AI keys, Settings → Web tools, What people can do → Discovery); this page answers one question: is anything spending them, and on what?
 
 ## What the credit bought
 
@@ -27830,7 +27859,11 @@ needs you it is one line, and the health lights below it are the app's live stat
 A card with nothing to show yet (no release, no page visits, a quiet week) stays
 hidden until it has something.
 
-The views Home used to carry are tabs of [Apps](/admin/portfolio) now:
+Above the page, the strip of the five steps is drawn in full on Home: Catch, Fix, Check, Ship and
+Improve, with a line that joins them, what each step gets you and what waits in it now. A step says
+nothing when its count is not known. [The console overview](/admin#the-five-steps) explains the steps.
+
+The views Home used to carry are tabs of [All apps](/admin/portfolio) now:
 **Overview** ([all apps](/admin/overview), `/portfolio?view=apps`), **User activity**
 ([sessions](/admin/activity), `?view=users`), **Users & funnels** (`?view=funnels`)
 and **Weekly insights** ([intelligence reports](/admin/intelligence), `?view=insights`).
@@ -27841,8 +27874,8 @@ Old links (`/dashboard?view=users`, `/overview`, `/activity`, `/analytics`,
 
 ## Top to bottom
 
-1. **Sign-offs**, only while a high-risk held fix shipped and nobody read its diff since: how many,
-   how long they take to read, and a link to [Sign-offs](/admin/sign-offs). Needs you then leaves
+1. **Changes to read**, only while a high-risk held fix shipped and nobody read its diff since: how many,
+   how long they take to read, and a link to [Changes to read](/admin/sign-offs). Needs you then leaves
    out its own held-fixes row.
 2. **Needs you**, one button per item.
 3. **Whose voice, last 30 days**: the reports by who wrote them (your users, your team, agents,
@@ -27853,7 +27886,7 @@ Old links (`/dashboard?view=users`, `/overview`, `/activity`, `/analytics`,
    Predicted), with at most two
    numbers. Each number says whose reports it counts, how many, over how many days and how new
    its data is. A number whose newest data is older than half its window needs you. The full table
-   is [Promises](/admin/promises).
+   is [Experience goals](/admin/promises).
 5. **Where flow breaks**, then the health lights and the app card.
 
 A new app shows its setup steps instead of 3 to 5.
@@ -27902,7 +27935,7 @@ At most five things, most costly first, each one sentence and one button: a brok
 live site, open critical bugs, CI failing on main, an app that stopped
 sending, a local worker that stopped, a setting that blocks every fix (no Claude key
 for reviews, no coding agent, a red base branch), lessons waiting for your approval
-before agents can use them (owners and admins only; see [Lessons](/admin/lessons)),
+before agents can use them (owners and admins only; see [Rules for your agent](/admin/lessons)),
 and an SDK update. Bugs take one
 row, "N bugs need you", with the same number as the **Needs you** section of
 [Fixes](/admin/fixes) and the sidebar badge: a fix to review, a fix that failed, a
@@ -27915,15 +27948,15 @@ browser, such as "+3 since you last looked" or "12 fewer since you last looked".
 It compares the bugs count with the one this browser saw on your last visit, and
 says nothing the first time. "Needs you" always means this bugs count. Other
 pages use their own names: **Apps with work waiting** on Apps, and **Something to
-look at** on the dot beside a folded sidebar row (Home, Bugs, Fixes, Health or Settings).
+look at** on the dot beside a step or place (Home, Catch, Fix, Check, Ship, Improve or Settings).
 
 The page list counts page views in the last 7 days. The week table's **App
 sessions** row counts the visits your app started, leaving out bots. "This week"
-is today and the 6 days before it, counted from midnight UTC. Overview, Signals
+is today and the 6 days before it, counted from midnight UTC. Overview, Trouble nobody reported
 and Promise health count sessions over the same 7 days, so they show the same
-number. The Journey optimizer counts the same **Visits**, each with the first page
+number. The page "Where people get stuck" counts the same **Visits**, each with the first page
 it opened, over the days you pick.
-For an app with **Count visits** off, Home, Overview and Signals say **switched off** and link to the switch.
+For an app with **Count visits** off, Home, Overview and Trouble nobody reported say **switched off** and link to the switch.
 
 While a setup step is still open, the setup card at the top of Home names the step and
 its fix, and Needs you shows only what else waits.
@@ -27942,7 +27975,7 @@ a fix. Before that it is hidden; the CI light carries **Connect GitHub**.
   deploys. Mark the app as having a live site on Home to bring the deploy step back.
 - **Train and version:** the release train on the tracks (or the last one) and the
   newest version Mushi Mushi saw, from a deploy check or a bug report's release tag
-  ([Releases](/admin/releases)).
+  ([What went live](/admin/releases)).
 - **Open bugs:** one bar split by severity (critical, high, medium, low, not rated
   yet), the same bugs as the **Open** filter on [Bugs](/admin/reports). Each colour
   opens the open bugs of that severity.
@@ -28023,23 +28056,23 @@ project: the "first merged fix" milestone.
 
 ---
 
-## Design system
+## Matching colors and sizes
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/design
 
 ---
-title: Design system
-description: The Design system page lists the files with hard-coded styles, your tokens, contrast pairs and a drift score. Token and rule edits open a draft PR.
+title: Matching colors and sizes
+description: The Matching colors and sizes page lists the files with hard-coded styles, your tokens, contrast pairs and a drift score. Token and rule edits open a draft PR.
 robots:
   index: false
   follow: true
 ---
 
-# Design system
+# Matching colors and sizes
 
-**Route:** `/design` (sidebar: **Health › Scans › Design system**, for Mushi Mushi operators only)
+**Route:** `/design` (sidebar: **Improve › Your screens › Matching colors and sizes**, for Mushi Mushi operators only; formerly Design system)
 
-The Design system page in Mushi Mushi reads the token files `mushi.recipe.json` points at and shows them for the active project, with the places where your code has drifted from them. It is the design plane of the [app recipe](/concepts/app-recipe).
+The Matching colors and sizes page in Mushi Mushi reads the token files `mushi.recipe.json` points at and shows them for the active project, with the places where your code has drifted from them. It is the design plane of the [app recipe](/concepts/app-recipe).
 
 **Tokens** and **Directions** switch the view. Directions is `?view=directions`.
 
@@ -28178,18 +28211,18 @@ you confirm, the bridge posts a short-lived token back, and the popup closes.
 
 ---
 
-## Schema changes
+## Database changes
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/drift
 
 ---
-title: Schema changes
-description: The Schema changes view in Mushi Mushi compares API routes, app map and database tables with the last scan, showing what changed and what may break a caller.
+title: Database changes
+description: The Database changes page in Mushi Mushi compares API routes, app map and database tables with the last scan, showing what changed and what may break a caller.
 ---
 
-# Schema changes
+# Database changes
 
-**Route:** `/health?view=schema` (**Mushi Mushi health → Schema changes**). The old `/drift` link
+**Route:** `/health?view=schema` (sidebar: **Improve › Your code › Database changes**; formerly Schema changes). The old `/drift` link
 redirects there. Until October 2026 this was its own page, called Drift scanner.
 
 **First on the page:** one sentence on what changed since the baseline, with
@@ -28258,7 +28291,7 @@ and when it was **Found**. Today's scan writes four kinds of finding:
 Click a row to open the detail drawer with:
 - The **Expected** and **Actual** values
 - **→ Lesson** (shown on findings marked critical only): turns the finding into a candidate
-  lesson, reviewed under [Lessons](/admin/lessons)
+  lesson, reviewed under [Rules for your agent](/admin/lessons)
 - **Dismiss**: marks a known or intentional change. Mushi Mushi then checks that route less often.
 
 ### What to do with a finding
@@ -28306,10 +28339,10 @@ POST  /v1/admin/drift/<id>/create-lesson
 
 ## Related pages
 
-- [Improvement runs](/admin/iterate) — run a quality scoring loop after clearing findings
-- [User stories](/admin/inventory) — the app map the scan reads
+- [Draft and review rounds](/admin/iterate) — run a quality scoring loop after clearing findings
+- [What people can do](/admin/inventory) — the app map the scan reads
 - [Fixes](/admin/fixes) — act on a regression
-- [Lessons](/admin/lessons) — where a promoted finding goes
+- [Rules for your agent](/admin/lessons) — where a promoted finding goes
 
 ---
 
@@ -28356,7 +28389,7 @@ description: The Code map page in the Mushi Mushi console is a visual, searchabl
 
 # Code map
 
-**Route:** `/explore` (sidebar: **Fixes › Code map**; also called Codebase Atlas. It is optional and shown by default: hide it under **Settings → Display & sidebar → Choose sidebar pages**)
+**Route:** `/explore` (sidebar: **Fix › Code map**; also called Codebase Atlas. It is optional and shown by default: hide it under **Settings → Display & sidebar → Choose sidebar pages**)
 
 The Code map page in Mushi Mushi turns the raw indexed source files into a visual, navigable map of how your project is architecturally structured. It is the fastest way to answer "where does X live?", "what imports what?", and "which layer handles this concern?" — without opening your editor.
 
@@ -28758,7 +28791,7 @@ Personal support tickets (bugs, billing, how-to) stay on
 ## Related pages
 
 - [Help & support](/admin/feedback): your support ticket hub
-- [Releases](/admin/releases): credit reporters when features ship
+- [What went live](/admin/releases): credit reporters when features ship
 
 ---
 
@@ -28878,7 +28911,7 @@ description: "Tick several bugs or security findings and get one pull request th
 
 # Fix selected together
 
-**Where:** Bugs → tick two or more → **Fix selected together**. Security → tick two or more → **Fix N together**, or **Fix all**.
+**Where:** Bugs → tick two or more → **Fix selected together**. Is it safe to ship? → tick two or more → **Fix N together**, or **Fix all**.
 
 Five findings that belong together should ship as one change: one pull request, one review, one merge. Tick them and Mushi Mushi asks one agent to fix all of them in one pull request.
 
@@ -28890,7 +28923,7 @@ Five findings that belong together should ship as one change: one pull request, 
    - **Mushi cloud**: Mushi's cloud fix starts it now. It looks up the code for each finding on its own, by that finding's words and page, so every finding's files are in front of the agent. It reads up to 4 more files for each extra finding, 16 at most.
 3. Press **Start the fix**.
 
-On Security, **Fix N together** and **Fix all** start at once and use your worker when one can take it, else Mushi cloud.
+On **Is it safe to ship?**, **Fix N together** and **Fix all** start at once and use your worker when one can take it, else Mushi cloud.
 
 A worker lane whose machine runs an older Mushi CLI shows "update Mushi on that machine to use it". Update it with `npm i -g @mushi-mushi/cli@latest` and restart `mushi work --daemon`. Until then, pick Mushi cloud.
 
@@ -28961,7 +28994,7 @@ Fixes is one queue for every fix. You read it top to bottom:
 | ------- | ------------- |
 | **Needs you** | A pull request to review, a fix that failed, a bug that needs your decision (a PR the review held is a decision), or a serious bug nobody has decided about |
 | **Working on it** | A coding agent is writing the fix |
-| **Shipped by a Mushi fix, last 30 days** | Bugs whose Mushi fix merged in the last 30 days, counted once per bug. Home's "Fixes merged" and Billing count merged fix PRs instead. Releases and the Timeline count bugs closed as fixed however they were fixed ("Live, last 30 days"). None of these says a fix works: only a bug that reads **Confirmed** on Bugs is proved to work ([Live and Confirmed](/admin/reports#live-and-confirmed)) |
+| **Shipped by a Mushi fix, last 30 days** | Bugs whose Mushi fix merged in the last 30 days, counted once per bug. Home's "Fixes merged" and Billing count merged fix PRs instead. The page "What went live" and the Timeline count bugs closed as fixed however they were fixed ("Live, last 30 days"). None of these says a fix works: only a bug that reads **Confirmed** on Bugs is proved to work ([Live and Confirmed](/admin/reports#live-and-confirmed)) |
 
 Each row is one bug. It shows the bug's status, one plain sentence and one main
 button, and the proposed fix in up to three plain sentences, with **Show more** when
@@ -29006,7 +29039,7 @@ too old to pass your words to its agent, or a safety stop holds fixes, nothing
 closes: the message says what to update, and the pull request stays open.
 
 The **Needs you** count is the same number Home and the sidebar badge show. Machine
-guesses wait on the Signals page (`/signals`), and a bug whose PR was closed without
+guesses wait on **Trouble nobody reported** (`/signals`), and a bug whose PR was closed without
 merging goes back to waiting for a fix; neither is in Needs you, unless the bug is
 serious. **Serious bug** means: critical or high, a person reported it in the last
 30 days, Mushi Mushi knows the likely cause, and nobody has started a fix or closed it.
@@ -29032,12 +29065,12 @@ A strip shows how the app's AI fixes were supervised over the last 30 days:
 **Shipped before anyone read the diff (all fixes)** (shipped with nobody reading the diff first,
 out of all shipped), **Shipped with no decision (all fixes)** (shipped in a batch or merged
 outside, with no merge or fold decision recorded, out of all shipped). Both count every fix, held
-or not; [Sign-offs](/admin/sign-offs) counts held fixes only, and a read after they shipped.
+or not; [Changes to read](/admin/sign-offs) counts held fixes only, and a read after they shipped.
 Then **N decisions, by** (every merge, fold, rejection and close
 in the window, by a person, an agent folding fixes, a Mushi Mushi rule, or outside Mushi Mushi;
 the parts add up to N), **Broke something after merging**
 (shipped fixes the regression watch flagged: CI failed on the merge, an error rose, or the bug
-returned; the Promises page's "came back" counts only the same problem seen again), **Fixed by hand** (fixes a person made in their
+returned; the Experience goals page's "came back" counts only the same problem seen again), **Fixed by hand** (fixes a person made in their
 own pull request) and **The same, by maker** (AI fixes against hand fixes). With fewer than 10
 watched fixes on a side, the cell says "few" next to the count. A number Mushi Mushi could not
 read says **Not checked yet**, never 0.
@@ -29053,7 +29086,7 @@ read says **Not checked yet**, never 0.
 | **Timeline** | Your app release by release | `/timeline` |
 
 To-do (`/inbox`) is retired. Its link opens this queue. **Shipped past a hold** is the
-top-level [Sign-offs](/admin/sign-offs) page now; `?view=holds` links open it.
+top-level [Changes to read](/admin/sign-offs) page now; `?view=holds` links open it.
 
 ---
 
@@ -29628,8 +29661,8 @@ says what to set up and links to it, and the pull request does not wait for it.
 A pull request that changes who may read or write a table (a grant, a revoke,
 a policy or row level security) also has a **Policies** item. It names the
 rules on *other* tables that read what changed, and holds until a person has
-looked. It reads them from your app's last Security scan. With no scan from the
-last 14 days the check says so and links to **Security**, where you start one;
+looked. It reads them from your app's last security scan. With no scan from the
+last 14 days the check says so and links to **Is it safe to ship?**, where you start one;
 the pull request does not wait for it.
 
 If a statement names its table only when it runs, or an SQL file could not be
@@ -29659,23 +29692,23 @@ item says that too: a policy already there under that name stays as it is.
 
 ---
 
-## Full-stack audit
+## Front to back check
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/fullstack-audit
 
 ---
-title: Full-stack audit
-description: The Full-stack audit in Mushi Mushi runs one health check across RLS gaps, recent backend errors and API contract drift, and returns a readable scorecard.
+title: Front to back check
+description: Front to back check in Mushi Mushi runs one check across RLS gaps, recent backend errors and API contract drift, and returns a readable scorecard.
 robots:
   index: false
   follow: true
 ---
 
-# Full-stack audit
+# Front to back check
 
-**Route:** `/fullstack-audit` (sidebar: **Health › Scans › Full-stack audit**, operators only)
+**Route:** `/fullstack-audit` (sidebar: **Check › Front to back check**, operators only; formerly Full-stack audit)
 
-Full-stack audit is one list of every check Mushi Mushi runs on your app, with the
+Front to back check is one list of every check Mushi Mushi runs on your app, with the
 worst first. Pick a check and its open findings stand beside the list. On a phone
 the list has the page, and a check opens in its place.
 
@@ -29810,25 +29843,25 @@ mushi audit --project-id <uuid>
 
 ## Related pages
 
-- [Code size](/admin/code-health) — bundle + god-file trends from CI ingest (Mushi Mushi health → Code size)
-- [Schema changes](/admin/drift) — scheduled schema drift findings (Mushi Mushi health → Schema changes)
+- [App weight](/admin/code-health) — bundle + god-file trends from CI ingest
+- [Database changes](/admin/drift) — scheduled schema drift findings
 - [Mushi Mushi health](/admin/health) — Slack / Sentry / GitHub probe status
-- [User stories](/admin/inventory) — the same findings next to the inventory graph (inventory plans)
+- [What people can do](/admin/inventory) — the same findings next to the inventory graph (inventory plans)
 
 ---
 
-## Similar bugs
+## Same bug, many reports
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/graph
 
 ---
-title: Similar bugs
-description: The Similar bugs page in Mushi Mushi puts reports that read alike together, so you see what is still open, read one bug once and merge groups that are one bug.
+title: Same bug, many reports
+description: Same bug, many reports puts reports that read alike together, so you see what is still open, read one bug once and merge groups that are one bug.
 ---
 
-# Similar bugs
+# Same bug, many reports
 
-**Route:** `/graph` (sidebar: **Bugs › Sort & file › Similar bugs**; formerly Bug clusters)
+**Route:** `/graph` (sidebar: **Catch › Same bug, many reports**; formerly Similar bugs, formerly Bug clusters)
 
 When a new report reads like one you already have, Mushi Mushi puts the two in one group. This page
 lists the groups of two or more reports. A group with something open comes first; the ones where
@@ -29898,7 +29931,7 @@ GET  /v1/admin/graph/blast-radius/:nodeId
 ## See also
 
 - [Bugs](/admin/reports): every report, newest first.
-- [Lessons](/admin/lessons): rules learned from bugs that repeat.
+- [Rules for your agent](/admin/lessons): rules learned from bugs that repeat.
 - [Concepts → Knowledge graph](/concepts/knowledge-graph): the data model behind the graph.
 
 ---
@@ -29924,10 +29957,11 @@ and fixes, Mushi Mushi's background jobs, and live provider connectivity. Use it
 degradation before it surfaces as a user-facing bug. Your own app's uptime and
 errors are on **Home**.
 
-The page has four views, picked at the top: **Mushi Mushi’s AI & jobs** (described below),
-**[Code size](/admin/code-health)**, **[Schema changes](/admin/drift)** and
-**[Unusual spikes](/admin/anomalies)**. Inside **Mushi Mushi’s AI & jobs**, the tabs are
-**Overview**, **AI calls**, **Scheduled jobs** and **Recent traces**.
+The page opens on **Mushi Mushi’s AI & jobs** (described below). The views about your own app are pages of their own, under **Improve › Your code**:
+**[App weight](/admin/code-health)**, **[Database changes](/admin/drift)** and
+**[Sudden jumps](/admin/anomalies)**. Inside **Mushi Mushi’s AI & jobs**, the tabs are
+**Overview**, **AI calls**, **Scheduled jobs** and **Recent traces**. **Safety stops** is the last tab in
+the same row ([how they work](/admin/safety-stops)).
 
 **First on the page:** one line with the worst problem and its button, in this order:
 
@@ -30055,7 +30089,7 @@ secrets are named as set or missing, never shown.
 ## Related pages
 
 - [Settings](/admin/settings) — configure BYOK keys
-- [Improvement runs](/admin/iterate) — the highest per-run LLM cost driver
+- [Draft and review rounds](/admin/iterate) — the highest per-run LLM cost driver
 - [Fixes](/admin/fixes) — fix-worker call detail
 
 ---
@@ -30122,7 +30156,7 @@ The top of the page shows which tools are connected, what is broken, and the nex
 | **Errors you already catch (optional)** | Sentry; Langfuse under **Advanced: trace Mushi Mushi's AI calls in your own Langfuse** |
 
 At the foot of the page are links to [Editor agents](/admin/mcp), [Agent skills](/admin/skill-pipelines),
-and [Reporter updates](/admin/notifications).
+and [Answers to reporters](/admin/notifications).
 
 ---
 
@@ -30362,27 +30396,27 @@ which you can dispatch as a fix or dismiss.
 
 ---
 
-## User stories · Inventory
+## What people can do
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/inventory
 
 ---
-title: 'User stories · Inventory'
-description: The User stories page in the Mushi Mushi console manages inventory.yaml, the pages, actions and stories your app should have, and shows which the gates cover.
+title: What people can do
+description: The page "What people can do" lists the pages, actions and stories your app should have (inventory.yaml), and shows which of them the checks cover.
 ---
 
-# User stories · Inventory
+# What people can do
 
-**Route:** `/inventory` (sidebar: **Health › Tests › User stories**)
+**Route:** `/inventory` (sidebar: **Check › What people can do**; formerly User stories, and Inventory)
 
-The **User stories** page in Mushi Mushi is the v2 positive
+The page "What people can do" in Mushi Mushi is the v2 positive
 side of the loop. Where Reports / Graph / Fixes catch what your users
 *felt* break, the inventory describes what should *exist* — every page,
 every action, every expected outcome — so the gates can fail when the
 two diverge.
 
-  User stories needs a plan that includes it. On such a plan it is listed under
-  **Health › Tests** in the sidebar; otherwise its card on [Health](/admin/checks) shows an
+  This page needs a plan that includes it. On such a plan it is listed under
+  **Check** in the sidebar; otherwise its card on [All checks in one list](/admin/checks) shows an
   Upgrade pill.
 
 ## What you see
@@ -30406,7 +30440,7 @@ Once the map exists:
 An action's state comes from the checks, not from the map file. When the two
 disagree, the action says both.
 
-The tabs are **User stories**, **All actions** (the same, page by page,
+The tabs are **Stories**, **All actions** (the same, page by page,
 `?tab=tree`), **Code checks** (open findings, `?tab=gates`), **Discovery** and
 **Map file** (`?tab=yaml`). Live probes moved into each action, and what the
 crawl finds out of sync is on **Code checks**; links to the old
@@ -30487,7 +30521,7 @@ Each broken page files one report. When 5 or more pages break at once (the site 
 
 **Check now** runs a check straight away, and results show in 1 to 3 minutes. Each app can run 6 checks an hour this way; the daily check always runs.
 
-The watch uses your Firecrawl key, or a key shared with all your apps. It costs 1 credit per page per day, about 750 a month for 25 pages. Firecrawl's own estimate is up to twice that, because it holds back 1 credit per page for checking changed pages. It also uses 1 credit a day to refresh the page list. **Turn off** deletes the monitor in Firecrawl and needs the key to do so; reports already filed stay. Only public pages are checked; flows behind sign-in belong in [QA stories](/admin/qa-coverage).
+The watch uses your Firecrawl key, or a key shared with all your apps. It costs 1 credit per page per day, about 750 a month for 25 pages. Firecrawl's own estimate is up to twice that, because it holds back 1 credit per page for checking changed pages. It also uses 1 credit a day to refresh the page list. **Turn off** deletes the monitor in Firecrawl and needs the key to do so; reports already filed stay. Only public pages are checked; flows behind sign-in belong in [Robot tests](/admin/qa-coverage).
 
 Firecrawl's browser arrives with a `https://www.google.com/` referrer, so without a filter the daily check counts as Google visitors. Every Mushi page load of your app (the watch, the site audit, Production Check, QA stories) adds `mushi_monitor=watch`, `audit` or `qa` to the page URL, plus `utm_source=mushi-monitor`, which Firecrawl strips before loading. It also sends `MushiSiteWatch` in its `User-Agent` header (`MushiSiteWatch/1.0 (+https://kensaur.us/mushi-mushi)`, after a normal Chrome user agent). Exclude page views whose URL contains `mushi_monitor=` from your analytics, and drop Sentry events in `beforeSend` when the URL contains `mushi_monitor=` or the request's user agent contains `MushiSiteWatch`. Every page the watch loads carries the URL marker. The header is on the HTTP request only: the page's `navigator.userAgent` doesn't show it. A watch turned on before 2026-11-13 switches to the marked page list by itself within the hour, with nothing to re-save.
 
@@ -30545,21 +30579,21 @@ per-surface details.
 
 ---
 
-## Improvement runs
+## Draft and review rounds
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/iterate
 
 ---
-title: Improvement runs
-description: The Improvement runs page in Mushi Mushi queues runs where one AI critiques a live URL against your goal and a second scores it, iteration by iteration.
+title: Draft and review rounds
+description: Draft and review rounds queues runs where one AI critiques a live URL against your goal and a second AI scores it, round by round.
 robots:
   index: false
   follow: true
 ---
 
-# Improvement runs
+# Draft and review rounds
 
-**Route:** `/iterate` (sidebar: **Fixes › Improvement runs**, for Mushi Mushi operators. It is optional and hidden by default: while it is hidden the page has no sidebar row. Open it from ⌘K or this URL, or show it under **Settings → Display & sidebar → Choose sidebar pages**; formerly Iterate)
+**Route:** `/iterate` (sidebar: **Fix › Draft and review rounds**, for Mushi Mushi operators. It is optional and hidden by default: while it is hidden the page has no sidebar row. Open it from ⌘K or this URL, or show it under **Settings → Display & sidebar → Choose sidebar pages**; formerly Improvement runs, and before that Iterate)
 
 > **Scenario:** Your app's UX scores have been declining in session recordings. You
 > suspect the onboarding flow has friction but don't know where. Instead of spending
@@ -30567,7 +30601,7 @@ robots:
 > URL, describe the goal, and let the producer and judge models critique and
 > score it. You come back to a scored report for each iteration.
 
-In Mushi Mushi, the Improvement runs page runs **Plan → Do → Check → Act** scoring loops. The agent
+In Mushi Mushi, the Draft and review rounds page runs **Plan → Do → Check → Act** scoring loops. The agent
 crawls a URL, generates a quality critique across multiple dimensions (UX, performance,
 accessibility, etc.), attempts improvements, re-checks the score, and loops until either
 the target score is reached or the iteration limit is hit.
@@ -30576,7 +30610,7 @@ the target score is reached or the iteration limit is hit.
 
 ## Understanding the score
 
-The page's **typical score** is the middle final score of your runs, in whole points out of 10, the same way the Timeline says it (not an average in percent). Screens shows a check as a spread over three bands instead of one score.
+The page's **typical score** is the middle final score of your runs, in whole points out of 10, the same way the Timeline says it (not an average in percent). Screen scores shows a check as a spread over three bands instead of one score.
 
 Each run produces a **final score** from 0 to 1. This is the judge model's assessment
 of the target URL against the goal you described. A score of 0.85 means the judge
@@ -30682,44 +30716,43 @@ POST   /v1/admin/pdca/<id>/trigger (manually trigger queued run)
 
 ## Related pages
 
-- [Schema changes](/admin/drift) — check for regressions before starting an iteration loop
+- [Database changes](/admin/drift) — check for regressions before starting an iteration loop
 - [Mushi Mushi health](/admin/health) — verify LLM keys are working before queuing a run
 - [Fixes](/admin/fixes) — dispatch individual fixes outside the PDCA loop
 
 ---
 
-## Journey optimizer
+## Where people get stuck
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/journeys
 
 ---
-title: Journey optimizer
+title: Where people get stuck
 description: Map how people move through your app, then fix dead ends, pages people leave, duplicate pages and pages nothing links to, with prompts for your coding agent.
 ---
 
-# Journey optimizer
+# Where people get stuck
 
-**Route:** `/journeys` (sidebar: **Health › Scans › Journey optimizer**; also the **Pages** card on Home. It is optional and shown by default: hide it under **Settings → Display & sidebar → Choose sidebar pages**. The site scan needs your own Firecrawl key)
+**Route:** `/journeys` (sidebar: **Improve › Your people › Where people get stuck**; formerly Journey optimizer; also the **Pages** card on Home. It is optional and shown by default: hide it under **Settings → Display & sidebar → Choose sidebar pages**. The site scan needs your own Firecrawl key)
 
 > **Scenario:** Your AI built the app fast. Now you want to know where people get
 > lost: which page they leave from, which two pages say the same thing, and which
 > page nobody can find. Then you want the fix in your editor.
 
-Most people who get stuck in an app don't report it. They leave. The Journey
-optimizer shows you where that happens, in plain English, and gives each
-problem a prompt your AI editor can apply.
+Most people who get stuck in an app don't report it. They leave. This page shows you
+where that happens, in plain English, and gives each problem a prompt your AI editor can apply.
 
 - With the Mushi Mushi SDK in your app, the map fills in from real visits. Nothing else to set up.
 - Press **Scan my site** to add up to 40 public pages and the links between them (needs a Firecrawl key).
 - Each problem has **Copy prompt for your coding agent**. Paste it into Cursor (now Grok Build), Claude Code, Lovable or Bolt.
 
-The Journey optimizer builds one map from two sources. Either one is enough on its own.
+This page builds one map from two sources. Either one is enough on its own.
 
 | Source | What it adds | What you need |
 | --- | --- | --- |
 | **Real visits** | Where people arrive, the paths they take, where they leave, pages they open by mistake (wrong doors), pages they reload | The Mushi Mushi SDK with session tracking on (`trackSessions`, on by default), or `'on-demand'` with a recording window |
 | **Site scan** | Your site map from its own links, pages nothing links to, pages too many clicks deep, duplicate and near-duplicate pages, pages that share a title | A Firecrawl key in **Settings → AI keys** |
-| **Live-site watch** (optional) | Broken pages on the map | The watch turned on under **User stories → Discovery** |
+| **Live-site watch** (optional) | Broken pages on the map | The watch turned on under **What people can do → Discovery** |
 
 ## Record visits only when you need them
 
@@ -30821,8 +30854,8 @@ the most. Use it to see a change land, not as a grade.
 
 ## Related
 
-- [First-time user test](/admin/ux-runs): an AI tries one goal as a new user and shows where it got stuck.
-- [User stories](/admin/inventory): the crawl that drafts what users can do in your app.
+- [First visit test](/admin/ux-runs): an AI tries one goal as a new user and shows where it got stuck.
+- [What people can do](/admin/inventory): the crawl that drafts what users can do in your app.
 - Home → **Pages**: the busiest pages at a glance, with a link here.
 
 ---
@@ -30988,26 +31021,26 @@ The **Week change** figure at the top shows the same comparison.
 
 ---
 
-## Lessons
+## Rules for your agent
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/lessons
 
 ---
-title: Lessons
-description: The Lessons page in the Mushi Mushi console turns a bug that keeps coming back into a coding rule your editor agent can read before its next fix.
+title: Rules for your agent
+description: Rules for your agent turns a bug that keeps coming back into a coding rule your editor agent can read before its next fix.
 ---
 
-# Lessons
+# Rules for your agent
 
-**Route:** `/lessons` (sidebar: **Fixes › Lessons**)
+**Route:** `/lessons` (sidebar: **Fix › Rules for your agent**; formerly Lessons)
 
 > **Scenario:** Three separate users have reported that the "Save" button on the
 > Settings page does nothing on iOS Safari. You've fixed each one individually over
 > the past month — but the same root cause (missing `async/await` on the submit
-> handler) keeps slipping through PR review. Lessons is the page that stops this
+> handler) keeps slipping through PR review. This is the page that stops this
 > cycle permanently.
 
-In Mushi Mushi, a lesson is a structured coding rule extracted from a cluster of similar
+In Mushi Mushi, a rule for your agent is called a lesson: a structured coding rule extracted from a cluster of similar
 bug reports. Once an owner or admin approves it, your editor agent can read it before it
 writes a fix: through the MCP tools `query_lessons` and `list_lessons`, or from
 `.mushi/lessons.json` in your repo. A model writes the lesson, so a person approves it
@@ -31016,8 +31049,8 @@ before any agent sees it.
 **Lessons now need an approval before agents use them.** After the update that added
 approval, every lesson already in use waits for an owner or admin. Until someone approves
 it, no agent, MCP tool or `.mushi/lessons.json` sees it, so agents work without those
-rules. The Lessons page and Home say how many are waiting ("N lessons are waiting for
-your approval before agents can use them"). Open **Rules in use**, read them, tick the ones
+rules. This page and Home say how many are waiting ("N new rules for your agent wait for
+your OK"). Open **Rules in use**, read them, tick the ones
 you still want (or none) and click **Approve N selected** or **Approve all N shown**: one
 request approves them all and says how many were approved, how many already were, and why
 any was not. Members see the same count and who can approve; they cannot approve.
@@ -31190,9 +31223,9 @@ POST  /v1/admin/lessons/query        { "diff": "...", "token_budget": 3000 }
 
 ## Related pages
 
-- [Similar bugs](/admin/graph) — reports that read alike, together
+- [Same bug, many reports](/admin/graph) — reports that read alike, together
 - [Fixes](/admin/fixes) — the fix runs a lesson is meant to inform
-- [Schema changes](/admin/drift) — a serious finding can become a candidate lesson
+- [Database changes](/admin/drift) — a serious finding can become a candidate lesson
 
 ---
 
@@ -31592,28 +31625,28 @@ What the key is:
 To end every key one app got at once, remove the app under **Editor agents → Connected
 apps** ([details](/admin/mcp#connected-apps)).
 
-Sibling flow for the CLI: [CLI device auth](/admin/cli-auth) (`mushi login`).
+Sibling flow for the CLI: [CLI sign-in](/admin/cli-auth) (`mushi login`).
 
 ## Related pages
 
 - [MCP](/admin/mcp): tool catalogue and deeplink install
 - [Connect hub](/admin/connect): one-click MCP lane without OAuth
-- [CLI device auth](/admin/cli-auth): terminal login approval
+- [CLI sign-in](/admin/cli-auth): terminal login approval
 
 ---
 
-## Reporter updates
+## Answers to reporters
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/notifications
 
 ---
-title: Reporter updates
-description: The Reporter updates page in Mushi Mushi lists widget messages your reporters see, so you can check they hear back when a bug is diagnosed, fixed and shipped.
+title: Answers to reporters
+description: Answers to reporters lists the widget messages your reporters see, so you can check they hear back when a bug is diagnosed, fixed and shipped.
 ---
 
-# Reporter updates
+# Answers to reporters
 
-**Route:** `/notifications` (sidebar: **Bugs › Reporters › Reporter updates**; formerly Notifications)
+**Route:** `/notifications` (sidebar: **Catch › People who report › Answers to reporters**; formerly Reporter updates, and before that Notifications)
 
 When someone reports a bug through your app, Mushi Mushi queues messages for them: when
 the report is diagnosed, when it is fixed or the fix failed, when they earn a reward, and
@@ -31687,8 +31720,8 @@ them.
 
 ## Related pages
 
-- [Tester rewards](/admin/rewards) — where `reward` messages come from
-- [Releases](/admin/releases) — publishing a release tells credited reporters their fix shipped
+- [Thank-you points](/admin/rewards) — where `reward` messages come from
+- [What went live](/admin/releases) — publishing a release tells credited reporters their fix shipped
 - [Settings](/admin/settings) — project settings
 
 ---
@@ -31930,20 +31963,20 @@ GET  /v1/admin/setup-gaps?projectId=                → { projects: [{ gaps: [{ 
 
 ---
 
-## Ops
+## Alarms
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/ops
 
 ---
-title: Ops
-description: The Ops page in Mushi Mushi shows every app's payments, releases and alerts in one feed, which app is not reporting, and what is still open.
+title: Alarms
+description: The Alarms page in Mushi Mushi shows every app's payments, releases and alerts in one feed, which app is not reporting, and what is still open.
 ---
 
-# Ops
+# Alarms
 
-Ops covers every app in your team, whichever app is selected, so its title carries an **All apps** label.
+Alarms covers every app in your team, whichever app is selected, so its title carries an **All apps** label.
 
-**Route:** `/ops` (sidebar: **Home › Ops**; it is optional and shown by default: hide it under Settings → Display & sidebar → Choose sidebar pages)
+**Route:** `/ops` (sidebar: **Ship › Alarms**; formerly Ops; it is optional and shown by default: hide it under Settings → Display & sidebar → Choose sidebar pages)
 
 One team's operational events, from every app, worst first:
 
@@ -32055,7 +32088,7 @@ In Mushi Mushi, every bug moves from a report to a fix PR, an Opus review, CI, a
 | Stage | What is in it |
 | --- | --- |
 | **Reported** | Reports not triaged yet (stuck after an hour, or when triage failed), and reports the API refused at intake. |
-| **Diagnosed** | Open bugs past diagnosis with no fix running: "bugs wait for a fix". Stuck after 3 days. Machine guesses stay on the Signals tab. |
+| **Diagnosed** | Open bugs past diagnosis with no fix running: "bugs wait for a fix". Stuck after 3 days. Machine guesses stay on **Trouble nobody reported**. |
 | **Fix being written** | Apps whose auto-fix cannot start, agents writing a fix, agents that failed without a PR, and drafts whose tests never ran. These are fix attempts, not open PRs. |
 | **In review** | PRs waiting for the Opus review, and PRs Opus held or sent back ("fix first"). |
 | **Tests** | PRs whose own CI is red, never ran, is still running, or stopped on the test machine. |
@@ -32132,7 +32165,7 @@ A lane's **mode** says what it does:
 
 **Takes: Queue only (nothing new).** The lane takes only reports someone put in its queue, never a new report on its own, whatever its severity. Mushi Mushi enforces it when the machine asks for work, so every CLI version obeys it. Use it for a lane that should finish a chosen list (critical only still takes a fresh critical report).
 
-**Takes: Captures only (no code).** The lane runs Screens captures and first-time user tests, and never fixes code: it claims no report, and no report can be sent to it. Mushi Mushi enforces it when the machine asks for work and again when a claim is stored, so every CLI version obeys it. Use it for a machine that drives an emulator but runs coding agents without a sandbox: the rest of your machines keep fixing the same app. Reports queued before you switched stay on the card: **Move all** asks first, then sends them to the end of another lane of yours for the same app, where each one says where it came from and why. A revoked machine's lanes offer the same button, since their queues never run. A queued report that already has an open fix PR says so on its row ("waits: PR #N is open"); the lane takes it once that PR is merged or closed.
+**Takes: Captures only (no code).** The lane runs Screen scores captures and first visit tests, and never fixes code: it claims no report, and no report can be sent to it. Mushi Mushi enforces it when the machine asks for work and again when a claim is stored, so every CLI version obeys it. Use it for a machine that drives an emulator but runs coding agents without a sandbox: the rest of your machines keep fixing the same app. Reports queued before you switched stay on the card: **Move all** asks first, then sends them to the end of another lane of yours for the same app, where each one says where it came from and why. A revoked machine's lanes offer the same button, since their queues never run. A queued report that already has an open fix PR says so on its row ("waits: PR #N is open"); the lane takes it once that PR is merged or closed.
 
 A lane change reaches the machine at its next heartbeat, within a minute. The machine opens no port: it asks Mushi Mushi for its settings, and the settings are values (a model id, a number, a date), never a command or a path. Viewers can read this tab but cannot change it.
 
@@ -32572,7 +32605,7 @@ Each project card lists its API keys:
 3. Copy the key immediately. It is only shown once in plaintext.
 
 A key called **Lazycow videos** (`videos:write`) comes from **Connect Lazycow** under
-[Releases → App videos](/admin/release-kits#videos-in-the-console), not from a preset.
+[What went live → App videos](/admin/release-kits#videos-in-the-console), not from a preset.
 
 SDK ingest keys are for use in your frontend/mobile SDK. MCP read + write keys grant
 write access to Mushi Mushi via MCP tools: treat them like a service-role key and store them
@@ -32668,18 +32701,18 @@ POST /v1/admin/projects/:id/test-report
 
 ---
 
-## Promises
+## Experience goals
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/promises
 
 ---
-title: Promises
-description: "Promises in the Mushi Mushi console shows each of the seven promises' numbers for your users and for everyone, against their targets."
+title: Experience goals
+description: "Experience goals in the Mushi Mushi console shows each of the seven promises' numbers for your users and for everyone, against their targets."
 ---
 
-# Promises
+# Experience goals
 
-**Route:** `/promises` (sidebar: **Promises**)
+**Route:** `/promises` (sidebar: **Improve › Your screens › Experience goals**; formerly Promises)
 
 Mushi Mushi promises never to take a user's flow away from what they meant, and to show it when
 that happens ([the experience promise](/concepts/experience-promise)). Each of its seven promises
@@ -32734,14 +32767,14 @@ sends visit numbers after you update `@mushi-mushi/web`; see
 ### When counts fall after a correction
 
 Reports an AI agent filed from audits used to count as your team's. When Mushi Mushi moves them to
-Agents, the counts for your team and for everyone fall. For 30 days after that, Promises and Home
+Agents, the counts for your team and for everyone fall. For 30 days after that, this page and Home
 say when it happened and how many moved, so the drop never reads as an improvement.
 
 ### What waits for you to read
 
 N6 (people keep their judgement) starts with **Waiting for you to read**: the least time it takes
 to read what waits on you, across your apps. It adds up held high-risk fixes nobody read since they
-shipped (the same sum as [Sign-offs](/admin/sign-offs)) and open pull requests the AI review held,
+shipped (the same sum as [Changes to read](/admin/sign-offs)) and open pull requests the AI review held,
 each at the lower bound of its reading time. Home's N6 tile shows the same number.
 
 Under the table, **Set your weekly reading time** asks how many minutes a week you can read fixes
@@ -32773,7 +32806,7 @@ computes it yet) never counts toward its promise's state.
 
 ### Predicted numbers
 
-Under the table, N4 (displays agree with reality) also lists Code size's weekly counts (a view of Mushi Mushi health)
+Under the table, N4 (displays agree with reality) also lists App weight's weekly counts
 of what the code lives with: errors caught and dropped, tests skipped, lint rules switched off by
 hand, type errors silenced, TODO and FIXME notes, and lines that say "known issue". They are
 **Predicted**, in purple: estimated from code, not measured. A prediction never counts toward a
@@ -33018,23 +33051,23 @@ robots:
 
 ---
 
-## Scheduled tests
+## Robot tests
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/qa-coverage
 
 ---
-title: Scheduled tests
-description: Scheduled tests in the Mushi Mushi console turn plain-English user flows into browser tests on a schedule, so you find out when login or checkout breaks.
+title: Robot tests
+description: Robot tests in the Mushi Mushi console turn plain-English user flows into browser tests on a schedule, so you find out when login or checkout breaks.
 ---
 
-# Scheduled tests
+# Robot tests
 
-**Route:** `/qa-coverage` (sidebar: **Health › Tests › Scheduled tests**; formerly QA Coverage)
+**Route:** `/qa-coverage` (sidebar: **Check › Robot tests**; formerly Scheduled tests, and before that QA Coverage)
 
 > **Scenario:** You shipped a login flow last week and want to know automatically
 > if it still works — without writing a full Playwright suite from scratch.
 
-Scheduled tests in Mushi Mushi let you describe user flows in plain English, run them on a schedule, and see which step failed when something breaks.
+Robot tests in Mushi Mushi let you describe user flows in plain English, run them on a schedule, and see which step failed when something breaks.
 
 ## The list and the test beside it
 
@@ -33159,7 +33192,7 @@ and **Turned off**. The 24-hour pass rates come from the
 ## Related pages
 
 - [Mushi Mushi health](/admin/health) — verify Firecrawl / Browserbase keys
-- [Improvement runs](/admin/iterate) — producer and judge iteration loop
+- [Draft and review rounds](/admin/iterate) — producer and judge iteration loop
 - [Fixes](/admin/fixes) — act on test failures
 
 ---
@@ -33219,7 +33252,7 @@ Runs are rate-limited to 60 an hour per user; past the limit the API returns `RA
 | `report_groups` | Groups of similar reports |
 | `classification_evaluations` | Judge scores for classifications |
 | `reporter_reputation` | Reporter reputation scores |
-| `reporter_devices` | Devices tracked by [Spam & abuse](/admin/anti-gaming) |
+| `reporter_devices` | Devices tracked by [Spam](/admin/anti-gaming) |
 | `graph_nodes`, `graph_edges` | The knowledge graph |
 | `bug_ontology` | Bug category tags |
 | `fix_attempts`, `fix_verifications`, `fix_events` | Fix runs, their verification and events |
@@ -33277,7 +33310,7 @@ GET    /v1/admin/query/stats
 
 ## See also
 
-- [Admin → Intelligence reports](/admin/intelligence): automated weekly digest built from the same data.
+- [Weekly insights](/admin/intelligence): automated weekly digest built from the same data.
 - [Concepts → Knowledge graph](/concepts/knowledge-graph): explore relationships visually instead of via SQL.
 
 ---
@@ -33499,31 +33532,31 @@ Each note shows a relative time ("3 minutes ago").
 
 ## See also
 
-- [Admin → Reports](/admin/reports): the report detail page where this happens.
+- [Bugs](/admin/reports): the report detail page where this happens.
 - [Admin → Teams and Members](/admin/teams): manage who has access to your project.
 
 ---
 
-## App blueprint
+## What it is built from
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/recipe
 
 ---
-title: App blueprint
-description: The App blueprint page in the Mushi Mushi console shows what this app is built from, the state of each part, and the draft pull request a change opens.
+title: What it is built from
+description: The page "What it is built from" shows the parts your app is made of, the state of each part, and the draft pull request a change opens.
 ---
 
-# App blueprint
+# What it is built from
 
-**Route:** `/recipe` (sidebar: **Health › Scans › App blueprint**; formerly Recipe)
+**Route:** `/recipe` (sidebar: **Check › What it is built from**; formerly App blueprint, and before that Recipe)
 
 **First on the page:** one sentence on the worst thing, and one button that fixes it. Under it
 is a list: risk checks that are not met, then the parts of your app, each worst first. Pick a
 row and the pane beside it says what is wrong and how to fix it.
 
-> **Scenario:** A fix should follow this app's own tokens and tables, and you are not sure what is connected. Open App blueprint and start with the first row under **Parts of your app to look at**: a red **Not checked** (its check did not finish), then **Needs you**.
+> **Scenario:** A fix should follow this app's own tokens and tables, and you are not sure what is connected. Open this page and start with the first row under **Parts of your app to look at**: a red **Not checked** (its check did not finish), then **Needs you**.
 
-App blueprint is the Mushi Mushi console screen for one project's recipe: what the app is made of, and whether each part works. With no project selected it says **No project selected**. How the recipe is stored is on the [App recipe](/concepts/app-recipe) concept page.
+This is the Mushi Mushi console page for one project's recipe: what the app is made of, and whether each part works. With no project selected it says **No project selected**. How the recipe is stored is on the [App recipe](/concepts/app-recipe) concept page.
 
 ---
 
@@ -33547,7 +33580,7 @@ When the pane already shows that check or part, the button is only there.
 | Group | What is in it |
 |-------|---------------|
 | **Risk checks to look at** | Every check that is not met, that could not finish, or that is only suspected, worst first |
-| **Parts of your app to look at** | The parts that are not OK, worst first; the plan above the list shows all eight, and the fine ones are folded under **Parts that are OK**. The number at the right is every finding on them, the one Checks shows for App blueprint |
+| **Parts of your app to look at** | The parts that are not OK, worst first; the plan above the list shows all eight, and the fine ones are folded under **Parts that are OK**. The number at the right is every finding on them, the one **All checks in one list** shows for this page |
 | **Risk checks not checked yet** | Never a pass. Folded until you open it |
 | **Risk checks passing** | Folded until you open it |
 
@@ -33596,14 +33629,14 @@ Risk checks look for problems that never throw an error: store rules, an expirin
 
 Known holes in dependencies are one table: each package with its installed version, the version that fixes it and how many holes it has. **Fix in a PR** opens the bug report Mushi Mushi filed for that upgrade, where the Fix button opens a pull request; a row with no report yet has **Copy prompt**. **Fix all: copy prompt** makes every upgrade. Development-only packages come last. Past ten rows, **Show N more**.
 
-Mushi Mushi's own setup checks are on [Full-stack audit](/admin/fullstack-audit).
+Mushi Mushi's own setup checks are on [Front to back check](/admin/fullstack-audit).
 
 ---
 
 ## Related
 
 - [App recipe](/concepts/app-recipe) — the concept behind this screen, including `mushi.recipe.json`
-- [Full-stack audit](/admin/fullstack-audit) — Mushi Mushi's own setup checks
+- [Front to back check](/admin/fullstack-audit) — Mushi Mushi's own setup checks
 
 ---
 
@@ -33618,12 +33651,12 @@ description: "A release kit gathers a release's screenshots, flow clips, changel
 
 # Release kits
 
-**Where:** Releases → open a release → **Video** and **Stores**
+**Where:** What went live → open a release → **Video** and **Stores**
 
 > Only want an intro video for an app that is already in a store? You need no release and no
 > kit: paste the App Store or Google Play link in [Lazycow](https://github.com/kensaurus/lazycow-studio),
 > 0.46.0 or later, under Make → App videos. Send it to Mushi and it plays under
-> [Releases → App videos](#videos-in-the-console).
+> [What went live → App videos](#videos-in-the-console).
 
 A release kit holds what a product video and fresh store media need for one release:
 
@@ -33676,7 +33709,7 @@ release or to ask for a store upload. The contract is in
 
 ## Videos in the console
 
-**Where:** Releases → **App videos**
+**Where:** What went live → **App videos**
 
 Every finished video of the app, with no release needed. Pick a video to play it, download
 it or delete it. When a video was made more than once, choose an earlier take: it plays from
@@ -33720,20 +33753,20 @@ still goes through your repo and your CI.
 
 ---
 
-## Releases
+## What went live
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/releases
 
 ---
-title: Releases
-description: The Releases page in the Mushi Mushi console drafts a changelog for each version from the bug reports marked fixed, crediting the users who reported them.
+title: What went live
+description: The page "What went live" in Mushi Mushi drafts a changelog for each version from the bug reports marked fixed, crediting the users who reported them.
 ---
 
-# Releases
+# What went live
 
-**Route:** `/releases` (sidebar: **Fixes › Releases**; optional, shown by default, hide it under Settings → Display & sidebar → Choose sidebar pages)
+**Route:** `/releases` (sidebar: **Ship › What went live**; formerly Releases)
 
-The Releases page in Mushi Mushi drafts changelogs for each version of your app,
+The page "What went live" in Mushi Mushi drafts changelogs for each version of your app,
 crediting the reporters whose bug reports were fixed. Publishing tells each credited
 reporter that their fix shipped.
 
@@ -33803,7 +33836,7 @@ Notes the AI wrote are marked, as the EU AI Act (Art. 50) requires:
 
 1. Open the **Draft** tab.
 2. Enter the **Version** (e.g. `1.2.3`) and, if you like, a **Title (optional)**.
-3. Set the **Report window (days)** (30 by default).
+3. Set the **Days to look back** (30 by default).
 4. Click **Generate draft with AI**.
 5. Open the draft under **Drafts**, edit the **Changelog** and click **Save draft**.
 6. Click **Publish + notify** and confirm.
@@ -33822,7 +33855,7 @@ with `project_id` (or the `X-Mushi-Project-Id` header).
 ## Release automatically when you ship
 
 Off by default. Turn on **Release automatically when you ship** on the
-Releases overview (project admins only, or
+page "What went live" (project admins only, or
 `PATCH /v1/admin/settings { "auto_release_enabled": true }`). From then on,
 any of these ships a release on its own:
 
@@ -33856,7 +33889,7 @@ Only one automatic draft can be open per project, so a GitHub release and the
 deploy it triggers cannot both announce the same fixes. If publishing fails
 before the release goes live, the draft stays under **Drafts**, and
 auto-release pauses until you publish or delete that draft. The
-auto-release card on the Releases overview says so and links to it. If the
+auto-release card on that page says so and links to it. If the
 release went live but messaging reporters failed part-way, the log says the
 release is published and some reporters were not told.
 
@@ -33924,7 +33957,7 @@ through the widget's notifications.
 ## Related pages
 
 - [Fixes](/admin/fixes) — the pull requests behind the fixed reports
-- [Reporter updates](/admin/notifications) — the messages reporters receive
+- [Answers to reporters](/admin/notifications) — the messages reporters receive
 - [Pipeline](/admin/pipeline) — re-run, merge or remove fixes in a release train
 
 ---
@@ -34077,9 +34110,9 @@ GET  /v1/admin/projects/<pid>/repo-cleanup?repo=<owner/name>   (one repo's list)
 
 ## Related pages
 
-- [Fix drafts](/admin/fixes) — full fix-worker run detail and streamed logs
+- [Fixes](/admin/fixes) — full fix-worker run detail and streamed logs
 - [Integrations](/admin/integrations) — configure the GitHub App connection
-- [Reports](/admin/reports) — the source of dispatched fixes
+- [Bugs](/admin/reports) — the source of dispatched fixes
 
 ---
 
@@ -34089,25 +34122,25 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/reports
 
 ---
 title: Bugs
-description: Bugs lists your users' reports and thrown errors. Signals holds Mushi Mushi's own guesses, with no Fix button, until you promote one.
+description: Bugs lists your users' reports and thrown errors. Mushi Mushi's own guesses are listed apart, with no Fix button, until you promote one.
 ---
 
 # Bugs
 
-**Route:** `/reports` (sidebar: **Bugs**; the Signals tab has its own **Signals** row)
+**Route:** `/reports` (sidebar: **Catch › Bugs**; signals have their own page, **Catch › Trouble nobody reported**, `/signals`)
 
 The **Bugs** page is your Mushi Mushi inbox: every report, filterable by status,
 severity, category, component and free text. A recommended-action card at the top tells
 you what needs attention first (for example, critical items waiting for a human look).
 
-## Bugs and Signals
+## Bugs, and trouble nobody reported [#bugs-and-signals]
 
-The page has two tabs.
+Two pages share the list, and the tabs **Bugs** and **Signals** at the top switch between them.
 
 - **Bugs** lists what a person reported, errors your app threw (from Sentry or the SDK),
   and guesses someone promoted. Errors with the same cause are grouped into one row.
   Every count on this page and on Home counts bugs only.
-- **Signals** lists guesses Mushi Mushi made on its own, with how many are open: code-audit
+- **Trouble nobody reported** lists guesses Mushi Mushi made on its own, with how many are open: code-audit
   findings, and rage or dead clicks that Sentry saw. Nobody reported them.
 
 A signal has no Fix button, and a fix cannot be sent for it from the console, the CLI or
@@ -34119,12 +34152,12 @@ plan's diagnoses. Each row has two buttons:
 | **Promote to bug** | Moves it to Bugs and runs the full diagnosis, which counts as one diagnosis. Members only. |
 | **Dismiss** | Closes it. Nobody is told, because nobody reported it. |
 
-A signal leaves the tab 14 days after it arrived. The row is kept, and its page still opens.
-A guess that already had a fix sent before Signals existed stays on Bugs with its pull request.
+A signal leaves the page 14 days after it arrived. The row is kept, and its page still opens.
+A guess that already had a fix sent before that page existed stays on Bugs with its pull request.
 
-### What Signals collects
+### What the page collects [#what-signals-collects]
 
-The top of the tab shows a card for each place a signal can come from, so an empty list says
+The top of the page shows a card for each place a signal can come from, so an empty list says
 why it is empty:
 
 | Source | Collected when |
@@ -34478,23 +34511,23 @@ for the full sequence diagram and prerequisites.
 
 ---
 
-## Research
+## Fresh docs for a fix
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/research
 
 ---
-title: Research
-description: The Research page in the Mushi Mushi console runs a web search through your Firecrawl key and lets you attach useful results to a bug.
+title: Fresh docs for a fix
+description: The Fresh docs for a fix page in Mushi Mushi runs a web search through your Firecrawl key and lets you attach useful results to a bug.
 robots:
   index: false
   follow: true
 ---
 
-# Research
+# Fresh docs for a fix
 
-**Route:** `/research` (sidebar: **Fixes › Research**, operators only; optional and shown by default: hide it under **Settings → Display & sidebar → Choose sidebar pages**)
+**Route:** `/research` (sidebar: **Fix › Fresh docs for a fix**, operators only; formerly Research; optional and shown by default: hide it under **Settings → Display & sidebar → Choose sidebar pages**)
 
-Research in Mushi Mushi is a web search through your own Firecrawl key. Use it while
+This page is a web search through your own Firecrawl key. Use it while
 reviewing a bug to find release notes, Stack Overflow threads or vendor changelogs, and
 attach what helps to the bug. The page has the search box, what it found, and the **Earlier searches**.
 
@@ -34552,7 +34585,7 @@ When a report carries a real error (a Sentry exception or an error-level console
 
 ## Prerequisites
 
-A Firecrawl API key must be configured in **Settings → AI keys** before Research works. A key shared with every app in your organization works too.
+A Firecrawl API key must be configured in **Settings → AI keys** before this page works. A key shared with every app in your organization works too.
 
 ---
 
@@ -34563,20 +34596,20 @@ A Firecrawl API key must be configured in **Settings → AI keys** before Resear
 
 ---
 
-## Tester rewards
+## Thank-you points
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/rewards
 
 ---
-title: Tester rewards
+title: Thank-you points
 description: Set up Mushi Mushi tester rewards from the console, with points for reporter activity, a tier ladder, and the perks your app grants at each tier.
 ---
 
-# Tester rewards
+# Thank-you points
 
-**Route:** `/rewards` (sidebar: **Bugs › Reporters › Tester rewards**)
+**Route:** `/rewards` (sidebar: **Catch › People who report › Thank-you points**; formerly Tester rewards)
 
-Tester rewards in Mushi Mushi give the people who report bugs a reason to come back.
+Thank-you points in Mushi Mushi give the people who report bugs a reason to come back.
 Activity your users send through the SDK earns points when a rule (or a built-in
 default) covers that action. Points advance tiers. Tiers open perks you configure,
 such as a role or a coupon your app grants, and (optionally) monetary payouts via
@@ -35044,7 +35077,7 @@ Everything else works without them. To try them on an app:
 | `low_risk_holds_to_agent` | A coding agent gets up to two tries at what the AI review asked for on a low-risk fix | The held fix waits for you |
 | `held_prs_do_not_count` | Fixes that only wait for you to read them don't count toward the limit on open fixes, so more fixes start | Every open fix counts |
 | `ask_continues_pr` | **Ask for changes** adds to the open pull request | You start the fix over instead |
-| `screens_explore` | Screens signs in with a test account on your computer and opens every page, tab and dialog it can reach. A click can change data, so give it a test account on an app where that does no harm | Screens captures the pages you list or people visited |
+| `screens_explore` | A Screen scores check signs in with a test account on your computer and opens every page, tab and dialog it can reach. A click can change data, so give it a test account on an app where that does no harm | The check captures the pages you list or people visited |
 | `verdict_auto_close` | A bug closes when the coding agent finds nothing to change, and keeps the agent's notes | It waits for you under **Needs you** |
 | `scan_closes_advisory` | A report about a known hole closes when the dependency scan finds every copy upgraded past it | You close it |
 | `outside_fix_pr_adopt` | A pull request that names a report with `Mushi report: <id>` becomes that report's fix | It stays a pull request of its own |
@@ -35072,7 +35105,7 @@ Everything else works without them. To try them on an app:
 ### Load freeze
 
 The Mushi operator can freeze heavy work when the hosted database is under strain.
-While it is on, **Scan now** (Security), the Supabase data check, **Retry indexing
+While it is on, **Scan now** (Is it safe to ship?), the Supabase data check, **Retry indexing
 now** and the bulk diagnosis re-runs say "Paused while Mushi is under a load
 freeze" and start nothing. Through the API they answer `423 LOAD_FROZEN`
 (`_shared/load-freeze-gate.ts`). Single light actions, such as one report's retry,
@@ -35082,7 +35115,7 @@ self-hosted install the operator is you.
 
 ## Resetting a stop
 
-Open **Health → Safety stops**, read why it stopped, fix the cause, then write a
+Open **Mushi Mushi health → Safety stops**, read why it stopped, fix the cause, then write a
 short reason (at least 5 characters) and choose **Reset and resume**. Only an
 owner or admin signed in to the console can reset. An API key cannot.
 
@@ -35122,18 +35155,18 @@ per measure, at most once a week:
 
 ---
 
-## Screens
+## Screen scores
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/screens
 
 ---
-title: Screens
+title: Screen scores
 description: Your app's screens on one map, with Claude's review beside each and the pages each check reached. Check a website or a phone app in one click.
 ---
 
-# Screens
+# Screen scores
 
-**Route:** `/screens` (sidebar: **Screens**, in the band with Health and Promises)
+**Route:** `/screens` (sidebar: **Improve › Your screens › Screen scores**; formerly Screens)
 
 > **Scenario:** You shipped a release. You want to see your app's screens in one
 > place, know which pages each check reached, see what looks wrong or confusing,
@@ -35175,7 +35208,7 @@ description: Your app's screens on one map, with Claude's review beside each and
 | --- | --- | --- |
 | **Check my site** | Confirm your app's address and a screen size, press the button | Lists up to 25 pages of the site (only under the address's own path, so apps that share a host stay apart), takes a picture of each with Firecrawl, keeps a copy, has Claude review them. Signed-out pages only. Needs a Firecrawl key |
 | **Set up automatic captures** (phone app) | Enter your app id, open the pull request, add the `MUSHI_API_KEY` secret and `MUSHI_PROJECT_ID` variable it names, merge it | On **Capture now**, your repo's workflow builds the debug app, opens it on an Android emulator (iPhone only when you ask: it bills about 10 times an Android minute), takes the screens, records the version and build, and sends them here |
-| **Check signed-in pages** | Save your app's address, run a worker (`mushi work --daemon`) on a computer of yours, turn on test accounts (Personas) for a signed-in check, press the button | Your computer opens the address in its own browser, signs in with a test account made for this check, takes up to 25 pages (the address and the pages visitors open most) and sends them here. The password goes to your computer only and is never stored. In Mushi Mushi's own sign-in, the test account can view the app it checks (read only) and is deleted within a day. Without test accounts the pages are taken signed out, and the card says why. In early access it can also explore your app as a persona (below) |
+| **Check signed-in pages** | Save your app's address, run a worker (`mushi work --daemon`) on a computer of yours, turn on test accounts (**Test people**) for a signed-in check, press the button | Your computer opens the address in its own browser, signs in with a test account made for this check, takes up to 25 pages (the address and the pages visitors open most) and sends them here. The password goes to your computer only and is never stored. In Mushi Mushi's own sign-in, the test account can view the app it checks (read only) and is deleted within a day. Without test accounts the pages are taken signed out, and the card says why. In early access it can also explore your app as a persona (below) |
 | **Drop screenshots** | Drop a folder of PNGs, set the app version (filled from the last check or the folder's `build.json`) | Reviews each screen. Up to 200 screens go in one check: the console sends them in parts of 60 |
 
 Without GitHub connected, the page says how to connect it; dropping screenshots always works.
@@ -35192,7 +35225,7 @@ On [the operator's own apps](/admin/safety-stops#features-that-stay-with-the-ope
 
 - **The most visited pages**: the check above, up to 25 pages.
 - **Every page, tab and dialog it can reach**: pick who to explore as under **As** (one of
-  your personas, the visitors of the [First-time user test](/admin/ux-runs#first-time-user-test), or **A plain visitor**). Your computer signs in with
+  your personas, the visitors of the [First visit test](/admin/ux-runs#first-time-user-test), or **A plain visitor**). Your computer signs in with
   that persona's test account, opens every page it can reach, then the tabs, dialogs, menus
   and sections each page opens, and photographs each one. A state is named by its click
   path ("Settings › Billing tab › Change plan dialog").
@@ -35271,7 +35304,7 @@ whether the problems were grouped. **Check again** reviews what it left out.
 Keep the page open while it sends a dropped folder's pictures (the browser asks before you
 leave). Then you can close it: Mushi Mushi reviews every screen, writes the summary and
 closes the check. A screen that fails is tried once more, then listed with the reason. The
-line at the top of Screens says how far the review is, and **Cancel** stops it.
+line at the top of the page says how far the review is, and **Cancel** stops it.
 
 If every picture was sent but the review did not start, press **Start the review**: nothing is
 sent again. Left alone, Mushi Mushi starts it about 15 minutes after the upload began.
@@ -35547,18 +35580,18 @@ SHA from this repository; the action has no release tags of its own.
 
 ---
 
-## Security check
+## Is it safe to ship?
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/security
 
 ---
-title: Security check
+title: Is it safe to ship?
 description: Find what your Supabase data leaves open, prove it with a live test on your own project, fix it with a migration pull request, and prove it closed.
 ---
 
-# Security check
+# Is it safe to ship?
 
-**Route:** `/security` (sidebar: **Health › Scans › Security**)
+**Route:** `/security` (sidebar: **Check › Is it safe to ship?**; formerly Security)
 
 > **Scenario:** You built your app with an AI coding tool on Supabase. You want
 > to know whether anyone with your app's public key can read your users' data,
@@ -35638,14 +35671,14 @@ A view or a table with nothing filtering it that holds no rows right now can't
 prove anything: the read test says it can't say, never that the finding did not
 reproduce.
 
-Turn live tests off under **Security › Live tests**. Findings then come from
+Turn live tests off under **Settings › Security, Live tests**. Findings then come from
 your settings only, can't be proven critical, and can't be closed by a live
 test.
 
 ### Two test logins
 
 To test whether one signed-in user can read another user's rows, add two
-**test** accounts (never real ones) under **Security › Live tests**. Account B
+**test** accounts (never real ones) under **Settings › Security, Live tests**. Account B
 needs at least one row of its own in each table you want tested. Account A
 alone is enough for Mushi to sign in, for example to send endpoint probes to a
 signed-in endpoint; until B is saved, the two-user test shows as not checked.
@@ -35688,7 +35721,7 @@ functions.
     removal, and the line says why. **Meant to be this way?** still works.
   - A report whose objects move this way closes as **moved**, never as fixed. When Mushi Mushi can no
     longer tell which app made them, the report stays open.
-- **A removal saved before this page asked again** waits for you: one line names it, its box is not ticked, and no fix drops it from anywhere (Fix it, the report page, MCP, the API, fix together, a worker lane) until you tick it here and press **Fix it**. A refused start says "Confirm these removals on the Security page first".
+- **A removal saved before this page asked again** waits for you: one line names it, its box is not ticked, and no fix drops it from anywhere (Fix it, the report page, MCP, the API, fix together, a worker lane) until you tick it here and press **Fix it**. A refused start says: *Confirm these removals on the page "Is it safe to ship?" first*.
 - **Remove one that should not exist:** tick it, then **Fix it**. The confirm
   lists what is removed (dropped) and what is kept, and asks why (kept in the
   audit log, one entry per object). Mushi saves the choice, then opens one
@@ -35731,7 +35764,7 @@ reads your catalog only, like the rules above.
 
 **The tenancy model.** Mushi looks for the column that names the tenant
 (`company_id`, `workspace_id`, `organization_id`, `project_id`, …): the one that
-at least three tables point at one table with a foreign key. The Security page
+at least three tables point at one table with a foreign key. This page
 shows it with **Confirm** and **No tenants**. Until you confirm it, tenancy
 findings are only shown, never filed. An app with no such column has no tenancy
 findings: the per-user rules above cover it. On a database other apps share,
@@ -35866,7 +35899,7 @@ Database and Advisors at Read). Mushi reads the publishable key with it. A
 read-only token is often not allowed to read the project's API keys. Then no
 live test runs, and the page says so: the status line says "None was tested
 live", and **Live tests** says "no public key" with Supabase's reason. Save
-your publishable key under **Security › Live tests** and the next scan runs
+your publishable key under **Settings › Security, Live tests** and the next scan runs
 the live tests. Mushi refuses a secret key there. **Live tests** says "public
 key read from Supabase" only when the last run really used a key it read
 there.
@@ -36017,7 +36050,7 @@ kept: not the code, not the session.
 
 The first time, sign in to your app as that address and finish any setup your
 app asks for (a consent, a workspace): in your app, enter the address and ask
-for a code, then press **Show the latest code** on the Security page. Mushi
+for a code, then press **Show the latest code** on this page. Mushi
 checks with your app and shows the code it sent. Only owners and admins see
 codes, and only codes your app sent in the last few minutes.
 
@@ -36120,7 +36153,7 @@ again. **Stop probing this endpoint** removes it; findings stay.
 
 ## Encryption
 
-**Security › Encryption** checks each layer of your app for the move to
+**Is it safe to ship? › Encryption** checks each layer of your app for the move to
 post-quantum encryption and says what to do, one layer per row. Mushi Mushi
 only checks: it never encrypts your traffic, puts anything in front of your
 app, rotates a key or changes a setting. Nothing here is urgent: US agencies
@@ -36175,7 +36208,7 @@ description: "Each release's Security proof: the scans your own CI ran for the c
 
 # Security proof
 
-**Where:** Releases → open a release → **Security**
+**Where:** What went live → open a release → **Security**
 
 A release's Security proof answers one question: did the scans come back clean
 for the commit this release ships? Your own GitHub Actions run the scanners, with
@@ -36259,7 +36292,7 @@ description: The Settings page in Mushi Mushi holds every project option, from b
 > and Slack should ping the channel when a critical bug lands. This page holds every
 > Mushi Mushi project setting: alerts, keys, widget and developer toggles.
 
-The page has six tabs: **General**, **AI keys**, **Web tools**, **Voice reports**,
+The page has six tabs: **General**, **AI keys**, **Web tools**, **Report by voice**,
 **SDK & connection** and **Display & sidebar**. The tab you pick is saved in the URL
 (`?tab=`). Old links still work: `?tab=firecrawl` and `?tab=browserbase` open **Web
 tools**, `?tab=health` and `?tab=dev` open **SDK & connection**, `?tab=keys` opens
@@ -36271,7 +36304,7 @@ tools**, `?tab=health` and `?tab=dev` open **SDK & connection**, `?tab=keys` ope
 
 ### General
 
-**Your app's web address** comes first: the address Screens' **Check my site** checks
+**Your app's web address** comes first: the address **Check my site** on Screen scores checks
 (owners and admins, `https://` only). Bug alerts (the Slack channel), fixes and spend limits come next. **Advanced → Show** holds the rest; it
 opens by itself when a link points into it or the saved fix branch pattern is refused:
 the older Slack webhook, error tracking (Sentry), an optional read-only link to your
@@ -36414,9 +36447,9 @@ providers that don't train.
   browser when a story's provider is `browserbase`. Keys go through
   `GET|PUT /v1/admin/byok/browserbase`.
 
-### Voice reports
+### Report by voice [#voice-reports]
 
-Report bugs by voice from your phone, Telegram or Slack. See [Voice intake](/admin/voice).
+Report bugs by voice from your phone, Telegram or Slack. See [Report by voice](/admin/voice).
 
 ### SDK & connection
 
@@ -36435,10 +36468,10 @@ this browser only; it is never sent to the SDK or end users.
 How the console looks in this browser: theme (system, dark, light), density, table rows
 and focus mode (Ctrl/Cmd + . toggles it, Esc exits). The same controls open from your name
 at the foot of the sidebar. Below them, **Choose sidebar pages** has a switch for each
-optional page: Ops, Similar bugs, Voice reports, Reporter updates, Tester rewards, Spam &
-abuse, Code map, Releases, Research, UX runs, Improvement runs and Journey optimizer. A
+optional page: Alarms; Same bug, many reports; Report by voice; Answers to reporters; Thank-you points; Spam;
+Code map; Fresh docs for a fix; Screen repairs; Draft and review rounds; and Where people get stuck. A
 switch shows or hides the page in its own group in the sidebar (there is no separate Labs
-group any more). All are shown by default except Voice reports and Improvement runs. A
+group any more). All are shown by default except Report by voice and Draft and review rounds. A
 hidden page still opens from ⌘K and by link. The **Account** group in the sidebar links
 here too. `?tab=labs` links still open this tab.
 
@@ -36494,7 +36527,7 @@ read-only access token, as its instructions describe.
 - [Mushi Mushi health](/admin/health): verify keys with live round-trip tests
 - [Storage](/admin/storage): configure your own object storage
 - [SSO](/admin/sso): SAML/OIDC identity provider registration
-- [Organization members](/admin/teams): manage access and roles
+- [Team members](/admin/teams): manage access and roles
 
 ---
 
@@ -36528,35 +36561,35 @@ The **Fix a problem** section in Mushi Mushi checks the active project in four s
    when it is behind.
 4. **Verify both tracks**: separate checks for reports coming in and fixes going out.
 
-Use it after [CLI device auth](/admin/cli-auth) and the Connect install, or when
+Use it after [CLI sign-in](/admin/cli-auth) and the Connect install, or when
 `mushi doctor` reports gaps.
 
 ## Related pages
 
 - [Connect hub](/admin/connect): install SDK / MCP / CLI
-- [CLI device auth](/admin/cli-auth): approve `mushi login`
-- [Onboarding](/admin/onboarding): the rest of the Set up page
+- [CLI sign-in](/admin/cli-auth): approve `mushi login`
+- [Set up](/admin/onboarding): the rest of the Set up page
 
 ---
 
-## Sign-offs
+## Changes to read
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/sign-offs
 
 ---
-title: Sign-offs
-description: "Sign-offs in the Mushi Mushi console lists the fixes the AI review held that shipped with nobody deciding, riskiest first, so a person can read each one."
+title: Changes to read
+description: "Changes to read lists the fixes the AI review held that shipped with nobody deciding, riskiest first, so a person can read each one."
 ---
 
-# Sign-offs
+# Changes to read
 
-**Route:** `/sign-offs` (sidebar: **Sign-offs**, with the number not read yet)
+**Route:** `/sign-offs` (sidebar: **Check › Changes to read**, with the number not read yet; formerly Sign-offs)
 
 > **Scenario:** The AI review held a fix, but it shipped inside a batch before anyone decided.
 > You want to read the risky ones first and say whether each is fine.
 
 When the AI review says **hold** or **fix first**, a person decides whether the fix ships. A note
-in a batch pull request does not decide. Sign-offs lists the held fixes that shipped in the last
+in a batch pull request does not decide. Changes to read lists the held fixes that shipped in the last
 30 days with no person deciding, and the older ones nobody read: a fix never leaves by getting old.
 The order:
 
@@ -36892,7 +36925,7 @@ DELETE /v1/admin/sso/domains/:domain
 ## Related pages
 
 - [Sign-in and roles](/security/identity): two-step sign-in and who can change setup
-- [Organization members](/admin/teams): manage roles
+- [Team members](/admin/teams): manage roles
 - [Settings](/admin/settings): other project configuration
 - [Billing](/admin/billing): upgrade to Enterprise to enable SSO
 
@@ -37129,7 +37162,7 @@ rail, or the arrow keys. Each stop lists:
 - the bugs it fixed (the release's own list, else the bugs fixed since the release before);
   the tile above the rail, **Live, last 30 days**, counts bugs closed as fixed in the last 30 days, however they were fixed;
 - the screens the UX loop improved;
-- the typical score (the middle screen score, out of 10, as Screens shows it) of its newest check;
+- the typical score (the middle screen score, out of 10, as Screen scores shows it) of its newest check;
 - what its runs spent on AI calls.
 
 ## Pin each release's screens
@@ -37148,7 +37181,7 @@ curl -X POST "$MUSHI_API/v1/admin/projects/$PROJECT/timeline/baselines" \
 ```
 
 Pinned shots of the last 24 releases of each screen are kept (change it next to
-**Screens**). Mark a shot **Keep forever** to keep it beyond that. Switch on
+**Screen scores**). Mark a shot **Keep forever** to keep it beyond that. Switch on
 **Pin on publish** to pin the screens automatically each time you publish a
 release (off by default). Viewers see these controls but cannot change them.
 
@@ -37166,24 +37199,25 @@ command to start a run; it never starts a cloud run by itself.
 
 ---
 
-## Routine upkeep
+## Code clean-up
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/upkeep
 
 ---
-title: Routine upkeep
+title: Code clean-up
 description: Let a coding agent tidy your app in small steps. Each step keeps the behaviour, is checked by your own tests, and goes out in one pull request.
 ---
 
-# Routine upkeep
+# Code clean-up
 
-**Route:** `/health?view=upkeep` (**Mushi Mushi health → Upkeep**)
+**Routes:** `/health?view=upkeep` (sidebar: **Improve › Your code › Code clean-up**) and `/health?view=checks`
+(**Improve › Your code › Wasted check time**)
 
 A coding agent does one small job at a time: it removes a function nothing uses, or gives copied code one place.
 Your tests, and your type check if you have one, run before and after each job. The jobs of a run go out in one pull
 request, and you merge it.
 
-Upkeep is off until you turn it on. It works with any coding agent that can use the
+Clean-up is off until you turn it on. The commands and the tools call it upkeep. It works with any coding agent that can use the
 [MCP server](/quickstart/mcp), or by hand with the CLI. Mushi Mushi needs no AI key for it.
 
 ## What you need
@@ -37211,8 +37245,8 @@ Upkeep is off until you turn it on. It works with any coding agent that can use 
 
    Each command is a list of words. npm, pnpm and yarn projects install from their lock file, so they need no `install`.
 
-2. In the console, open **Mushi Mushi health → Upkeep** and press **Set up upkeep**. Pick who does the jobs, which kinds,
-   and how many a day.
+2. In the console, open **Code clean-up** and press **Set it up**. Pick who does the jobs, which kinds,
+   and how many a day. Later you find this under **Clean-up settings**.
 3. In the project, send the list the jobs come from. It holds names, places and sizes, never code:
 
    ```bash
@@ -37226,7 +37260,7 @@ Upkeep is off until you turn it on. It works with any coding agent that can use 
 | `install` | How to install, when npm, pnpm or yarn with a lock file does not fit. |
 | `find` | Your own finder. It prints `{"items": [{"kind": "unused", "names": ["old"], "files": ["src/a.py"], "size": 12}]}`. |
 | `readers` | Extra words for the built-in tools, such as `{"knip": ["--production"]}`. |
-| `neverTouch` | Paths upkeep leaves alone. |
+| `neverTouch` | Paths clean-up leaves alone. |
 | `neverTouchWords` | A file that imports or exports a name with such a word is left to a person. |
 
 ## Who does the jobs
@@ -37236,9 +37270,9 @@ Upkeep is off until you turn it on. It works with any coding agent that can use 
 
 **A worker on your machine, by itself.** A [worker lane](/sdks/cli#mushi-worker) that runs Cursor in the sandbox takes an upkeep job
 when no bug waits for it. Because it works by itself, Mushi Mushi asks you to verify it's you when you choose a worker, turn
-upkeep on with one, or raise its number of jobs.
+clean-up on with one, or raise its number of jobs.
 
-Upkeep does not close the rows of a backlog yet: that needs a list that shows for each row that everything it asks for
+Clean-up does not close the rows of a backlog yet: that needs a list that shows for each row that everything it asks for
 is done.
 
 **You, with the CLI:**
@@ -37293,7 +37327,7 @@ A run closes when it is full, when its first change is a week old, or when you c
 | **I merge the branch myself** | Mushi Mushi opens nothing and names the branch. |
 | **Drop it** | Nothing goes out. |
 
-Only a person sends upkeep on. An AI agent's own console account can close a run, drop it or open its pull request,
+Only a person sends a run on. An AI agent's own console account can close a run, drop it or open its pull request,
 but not queue it or merge it.
 
 Your press counts for the commit you saw: **Take along** names it. If there was another one since you opened the page,
@@ -37302,12 +37336,12 @@ release, the run stays closed with its own pull request until you choose again. 
 merges your base branch in, or if CI fails in a release with this upkeep in it, the row in the merge queue says so
 and waits. Send it on again with **Take along**.
 
-If the pull request cannot open, the page says why. Merged upkeep never counts as a fixed bug.
+If the pull request cannot open, the page says why. A merged run never counts as a fixed bug.
 
-## What slows down your CI
+## Checks that waste time
 
-This part of the page works by itself, and without the rest of upkeep. Press **Look every day**, and once a day
-Mushi Mushi goes through the GitHub Actions jobs of the last two weeks and lists:
+This has a page of its own, **Wasted check time** (`/health?view=checks`), and works while clean-up is off. Press
+**Check now**, and Mushi Mushi goes through the GitHub Actions jobs of the last two weeks and lists:
 
 | It lists | When |
 |---|---|
@@ -37319,7 +37353,14 @@ Mushi Mushi goes through the GitHub Actions jobs of the last two weeks and lists
 The one that uses the most machine hours a week is first. Each line has one number and a small drawing of the last runs,
 at most 60: which ones were red, which ones ran on files that were already green, how long they took beside the time
 limit, or how long a short job waited. Open a line for the facts, the advice, how to read its drawing and the runs that
-show it. While the rest of upkeep is off, what was found stands first.
+show it.
+
+A check usually takes about a minute. The page shows that it runs, and then what it found, or why it could not finish and
+what to do. You can leave the page meanwhile. After a check, the next one can start two minutes later. Press **Look every
+day** if you want the list to stay fresh by itself: the first look starts at once.
+
+With more than one app in your team, **All your apps** has one line for each app and one button for all that are ticked.
+Three run at a time. Keep the page open until all have started. The app with sample data is not ticked.
 
 **Copy the fix prompt** gives you one text for any coding agent. It has the numbers and the runs, what is not proven, what
 has to stay true, how to prove the change, how to undo it, and how to tell two weeks later whether it helped. It asks for
@@ -37341,7 +37382,7 @@ The six routes for keys are in the [REST API reference](/reference/rest-api), fr
 ## Related pages
 
 - [CI runners](/operating/ci-runners): where your jobs run and what they wait for
-- [Code size](/admin/code-health): files that got too large
+- [App weight](/admin/code-health): files that got too large
 - [MCP tools](/sdks/mcp-tools): what your agent can call
 
 ---
@@ -37434,27 +37475,27 @@ super-admin session. Other sessions get `404 NOT_FOUND`.
 
 ## Related pages
 
-- [Organization members](/admin/teams): manage roles within your own org
+- [Team members](/admin/teams): manage roles within your own org
 - [Audit log](/admin/audit): action history per project
 - [Billing](/admin/billing): subscription and plan detail
 
 ---
 
-## UX runs
+## Screen repairs
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/ux-runs
 
 ---
-title: UX runs
-description: The UX runs page in Mushi Mushi shows each screen your agent worked on in a mushi ux run, with its plan, attempts, before/after screenshots, and what was kept.
+title: Screen repairs
+description: Screen repairs shows each screen your agent worked on in a mushi ux run, with its plan, attempts, before/after screenshots, and what was kept.
 robots:
   index: false
   follow: true
 ---
 
-# UX runs
+# Screen repairs
 
-**Route:** `/ux-runs` (sidebar: **Fixes › UX runs**, operators only. It is optional and shown by default: hide it under **Settings → Display & sidebar → Choose sidebar pages**)
+**Route:** `/ux-runs` (sidebar: **Fix › Screen repairs**, operators only; formerly UX runs. It is optional and shown by default: hide it under **Settings → Display & sidebar → Choose sidebar pages**)
 
 > **Scenario:** You let your coding agent work through every page, tab and dialog of
 > your app overnight and want to see, screen by screen, what it changed and whether
@@ -37558,9 +37599,9 @@ model to point out concrete visual defects on whole pages. `--file` files at mos
 reports a run and skips one still open or filed in the last 14 days; `--dry-run` lists
 them instead.
 
-## First-time user test
+## First visit test [#first-time-user-test]
 
-The **First-time user test** page (it was the Fresh eyes tab of this page) tests the path
+The **First visit test** page (sidebar: **Improve › Your people**; formerly First-time user test) tests the path
 a stranger takes: a model that has never seen your app tries one goal from your start
 page, such as "sign up and start using the app", reading only what is on screen. Code
 decides everything else:
@@ -37902,29 +37943,29 @@ mushi fixes verify <fixId> --rerun   # check again now
 ## See also
 
 - [Agent PR review](/concepts/agent-pr-review): the Opus review, the first gate.
-- [Fix orchestrator](/admin/fixes): the fix card, CI feedback and merging from the console.
+- [Fixes](/admin/fixes): the fix card, CI feedback and merging from the console.
 - [CI runners](/operating/ci-runners): where your tests run, and a stopped test machine versus a failed fix.
 
 ---
 
-## Voice reports
+## Report by voice
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/voice
 
 ---
-title: Voice reports
+title: Report by voice
 description: Report a bug by voice from the Mushi Mushi console. Say what is wrong, confirm the transcript, and a draft pull request is started for you.
 ---
 
-# Voice reports
+# Report by voice
 
-**Route:** `/voice` (sidebar: **Bugs › Sort & file › Voice reports**. It is optional and hidden by default: while it is hidden the page has no sidebar row. Open it from ⌘K or this URL, or show it under **Settings → Display & sidebar → Choose sidebar pages**; the feature is also called voice intake)
+**Route:** `/voice` (sidebar: **Catch › Report by voice**; formerly Voice reports. It is optional and hidden by default: while it is hidden the page has no sidebar row. Open it from ⌘K or this URL, or show it under **Settings → Display & sidebar → Choose sidebar pages**; the feature is also called voice intake)
 
 > **Scenario:** You are away from your desk and something is broken. You say what
 > is wrong, read back the transcript the console shows you, tap Confirm, and a
 > draft pull request lands while you are still holding your phone.
 
-Voice reports in Mushi Mushi turn a spoken note into a report, and optionally into a dispatched
+Report by voice turns a spoken note into a report, and optionally into a dispatched
 draft-PR fix. Everything passes through one gate: **you always see the verbatim
 transcript before anything is dispatched.**
 
@@ -37932,7 +37973,7 @@ transcript before anything is dispatched.**
 
 ## Turning it on
 
-Voice reports are off until you enable them. Go to **Settings → Voice reports** and
+Reporting by voice is off until you enable them. Go to **Settings → Report by voice** and
 turn on **Accept voice reports**. In the same tab you set:
 
 | Setting | What it does |
@@ -38011,7 +38052,7 @@ A self-hosted server needs its own keys for push:
 Telegram is the practical Android inbox: a voice memo sent to a bot arrives as a
 file the server can fetch.
 
-1. Create a bot with `@BotFather` and paste its token into **Settings → Voice reports → Telegram bot**.
+1. Create a bot with `@BotFather` and paste its token into **Settings → Report by voice → Telegram bot**.
 2. Press **Connect webhook**.
 3. Press **Make link code** and send `/start <code>` to your bot, from the chat you want
    to use, within ten minutes.

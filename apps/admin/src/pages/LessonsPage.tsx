@@ -43,7 +43,7 @@ import { useProjectScope, useSetProjectScopeMode } from '../lib/projectScope'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { PatternRows, type Cluster } from '../components/lessons/PatternRows'
 import { LessonsReadout } from '../components/lessons/LessonsReadout'
-import { lessonsTabCount } from '../components/lessons/lessonsTabCount'
+import { lessonsNow, lessonsTabCount } from '../components/lessons/lessonsTabCount'
 import {
   rulesInUse,
   EMPTY_LESSONS_STATS,
@@ -373,7 +373,7 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
         // Named like its tab, "Rules in use" (2026-11-19: the tab's empty state said "No lessons yet").
         <PageEmpty
           title="No rules in use yet"
-          sentence="A rule is made when 3 or more reports share one cause and read alike."
+          sentence="Nothing to do yet. Mushi Mushi makes a rule when 3 or more reports share one cause."
         />
       )}
 
@@ -775,12 +775,13 @@ export function LessonsPage() {
 
   usePublishPageContext({
     route: '/lessons',
-    title: projectName ? `Lessons · ${projectName}` : 'Lessons',
-    summary: statsLoading
-      ? 'Loading lessons…'
+    title: projectName ? `Rules for your agent · ${projectName}` : 'Rules for your agent',
+    summary: !statsData
+      // Not read (yet): nothing is known, and "none" would be a claim.
+      ? statsLoading ? 'Loading lessons…' : undefined
       : stats.activeLessons === 0 && stats.candidateClusters === 0
         ? 'No lessons or recurring patterns yet'
-        : `${rulesInUse(stats)} in use · ${stats.candidateClusters} recurring patterns`,
+        : lessonsNow(stats),
     criticalCount: stats.criticalLessons,
     questions: stats.activeLessons > 0
       ? [
@@ -805,9 +806,9 @@ export function LessonsPage() {
         strip={noApps ? null : (
           <SegmentedControl<LessonsTabId> appearance="tabs" size="sm" ariaLabel="Lessons sections" value={activeTab} options={tabOptions} onChange={setActiveTab} />
         )}
-        title={copy?.title ?? 'Lessons'}
+        title={copy?.title ?? 'Rules for your agent'}
         projectScope={stats.projectName ?? projectName ?? undefined}
-        helpTitle={copy?.help?.title ?? 'About Lessons'}
+        helpTitle={copy?.help?.title ?? 'About Rules for your agent'}
         helpWhatIsIt={copy?.help?.whatIsIt ?? 'Rules learned from bugs that keep coming back: once 3 or more reports share one cause, Mushi Mushi suggests a rule, and a promoted rule guides every new diagnosis and fix.'}
         helpUseCases={copy?.help?.useCases ?? [
           'Inject relevant lessons into PR review context via the lessons.query MCP tool',

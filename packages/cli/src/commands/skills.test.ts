@@ -46,7 +46,7 @@ describe('mushi skills sync', () => {
     const run = await runCli(registerSkillsCommands, ['skills', 'sync', '--source-id', SRC], (call) =>
       call.method === 'POST' ? okReply({ synced: 0, skipped: 0, kept_out: 1, errors: 1 }) : errorReply(500, 'DB_ERROR', 'no answer'))
     expect(run.stdout).toContain('1 kept out, 0 errors')
-    expect(run.stdout).toContain('Skill Pipelines page in the console')
+    expect(run.stdout).toContain('Agent skills page in the console')
     expect(run.exitCode).toBe(0)
   })
 

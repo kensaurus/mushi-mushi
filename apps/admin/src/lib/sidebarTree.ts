@@ -4,11 +4,11 @@
  *          "some of the pages and subpages are not showing on the sidebar";
  *          owner, 2026-12-18: "the grouping the ordering is weird").
  *
- *          - The top level (BUILDER_CORE_NAV_PATHS) is always listed, in the order of the job:
- *            Home | Bugs, Signals | Fixes, Sign-offs | Screens, Health, Promises | Settings.
- *          - Every other page sits under one top-level page, in one headed group, folded until you
- *            open it or are in that family. The page's registry `navGroup` decides both (ADR 0148),
- *            so the sidebar, "Choose sidebar pages", ⌘K and the breadcrumb read the same place.
+ *          - The places are Home, the five steps of the work (Catch, Fix, Check, Ship, Improve) and
+ *            Settings (ADR 0166). The strip at the top of the console names them (nav/JourneyStrip).
+ *          - Every page sits in one place, in one group. The page's registry `navGroup` decides both
+ *            (ADR 0148), so the strip, the menu beside the page, the phone's menu, "Choose sidebar
+ *            pages", ⌘K and the breadcrumb read the same place.
  *          - Mushi Mushi's own machinery sits in the Operator section, for operators only. Operator
  *            is not a page, so it is not in NAV_CHILDREN (keyed by top-level path).
  *          - An optional page the person hid (lib/sidebarPages.ts) has no row; it still opens by URL
@@ -23,8 +23,13 @@ import {
   BUILDER_CORE_NAV_PATHS,
   NAV_GROUPS,
   NAV_PARENTS,
+  NAV_PARENT_ORDER,
   NAV_REGISTRY,
   navGroupEntries,
+  navParentOf,
+  pageEntryFor,
+  pathQueryMatches,
+  type NavParentId,
   type NavRegistryEntry,
 } from './navRegistry'
 
@@ -45,17 +50,24 @@ interface ChildGroupDef {
   paths: readonly string[]
 }
 
-/** Each top-level page's groups, in NAV_GROUPS order; Operator is kept apart (OPERATOR_NAV_GROUPS). */
-const NAV_CHILD_GROUPS: Readonly<Record<string, readonly ChildGroupDef[]>> = (() => {
-  const out: Record<string, ChildGroupDef[]> = {}
-  for (const g of NAV_GROUPS) {
-    const parentPath = NAV_PARENTS[g.parent].path
-    if (!parentPath) continue
-    const paths = navGroupEntries(g.id).filter(isSubPage).map((e) => e.path)
-    if (paths.length > 0) (out[parentPath] ??= []).push({ id: g.id, title: g.title, paths })
-  }
-  return out
-})()
+/** Each place's groups with every page in them, its first page included; Operator is kept apart. */
+const PLACE_GROUPS: ReadonlyArray<{ place: NavParentId; groups: readonly ChildGroupDef[] }> = NAV_PARENT_ORDER.filter((id) => id !== 'operator').map((place) => ({
+  place,
+  groups: NAV_GROUPS.filter((g) => g.parent === place).map((g) => ({
+    id: g.id,
+    title: g.title,
+    paths: navGroupEntries(g.id).filter((e) => !FOOTER_NAV_PATHS.includes(e.path)).map((e) => e.path),
+  })),
+}))
+
+/** The same groups by first page, without that page. */
+const NAV_CHILD_GROUPS: Readonly<Record<string, readonly ChildGroupDef[]>> = Object.fromEntries(
+  PLACE_GROUPS.flatMap(({ place, groups }) => {
+    const first = NAV_PARENTS[place].path
+    const rest = groups.map((g) => ({ ...g, paths: g.paths.filter((p) => p !== first) })).filter((g) => g.paths.length > 0)
+    return first && rest.length > 0 ? [[first, rest] as const] : []
+  }),
+)
 
 /** The Operator section's groups (ADR 0148): Mushi Mushi's own machinery. */
 const OPERATOR_NAV_GROUPS: readonly ChildGroupDef[] = NAV_GROUPS.filter((g) => g.parent === 'operator').map((g) => ({
@@ -68,9 +80,8 @@ const OPERATOR_NAV_GROUPS: readonly ChildGroupDef[] = NAV_GROUPS.filter((g) => g
 export const OPERATOR_NAV_PATHS: readonly string[] = OPERATOR_NAV_GROUPS.flatMap((g) => [...g.paths])
 
 /**
- * The sub-pages under each top-level page, every sidebar page that is not top level, not in the
- * footer and not an Operator page exactly once (sidebarTree.test.ts proves it). Bugs, Fixes and
- * Settings keep their own tabs at the top of the page; these rows are other pages, never those tabs.
+ * The other pages of each place, by its first page: every page of the menu that is no first page, not
+ * in the footer and not an Operator page exactly once (sidebarTree.test.ts proves it).
  */
 export const NAV_CHILDREN: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
   Object.entries(NAV_CHILD_GROUPS).map(([parent, groups]) => [parent, groups.flatMap((g) => [...g.paths])]),
@@ -96,26 +107,27 @@ export function isNavPathActive(pathname: string, search: string, navPath: strin
   const onBase = base === '/' ? pathname === '/' : pathname === base || pathname.startsWith(`${base}/`)
   if (!onBase) return false
   if (!query) return true
-  const want = new URLSearchParams(query)
-  const have = new URLSearchParams(search)
-  for (const [key, value] of want) if (have.get(key) !== value) return false
-  return true
+  return pathQueryMatches(navPath, search)
 }
 
 /**
- * The top-level row that is the page you are on, when one is: the most specific match, so the
- * Signals row (/signals) is current on its page and Bugs (/reports) is not.
+ * The first page of a place that is the page you are on, when one is: the most specific match.
  * @internal Exported for tests.
  */
-export function activeTopLevel(pathname: string, search: string): string | null {
+function activeTopLevel(pathname: string, search: string): string | null {
   const hits = BUILDER_CORE_NAV_PATHS.filter((p) => isNavPathActive(pathname, search, p))
   if (hits.length === 0) return null
   return hits.find((p) => p.includes('?')) ?? hits.sort((a, b) => b.length - a.length)[0]!
 }
 
-/** Whether a sidebar row is current: a top-level row only when it is the most specific match. */
+/**
+ * Whether a menu row is the page you are on. A view that is a page of its own (`/health?view=code`)
+ * is that page only: the operators' row for `/health` stays unmarked there.
+ */
 export function isSidebarRowCurrent(pathname: string, search: string, navPath: string): boolean {
   if (!isNavPathActive(pathname, search, navPath)) return false
+  const open = pageEntryFor(pathname, search)
+  if (open?.path.includes('?') && open.path !== navPath) return false
   return !TOP_LEVEL.has(navPath) || activeTopLevel(pathname, search) === navPath
 }
 
@@ -132,6 +144,12 @@ export function activeParent(pathname: string, search: string): string | null {
   }
   const top = activeTopLevel(pathname, search)
   return top && NAV_CHILDREN[top] ? top : null
+}
+
+/** The place the page you are on belongs to: Home, a step, Settings or Operator. Null for an address with no page. */
+export function activePlace(pathname: string, search: string): NavParentId | null {
+  const entry = pageEntryFor(pathname, search)
+  return !entry || entry.superAdmin ? null : navParentOf(entry)
 }
 
 /** A headed run of sub-pages under a top-level page (Health › Tests, …); `title` null = no heading. */
@@ -168,6 +186,18 @@ export function sidebarChildren(viewer: SidebarViewer, choices: SidebarChoices):
     if (shown.length > 0) out[parent] = shown
   }
   return out
+}
+
+/** One place with the pages this viewer may open in it, its first page among them (ADR 0166). */
+export interface SidebarPlace {
+  id: NavParentId
+  groups: SidebarChildGroup[]
+}
+
+/** Every place in order, for the menu beside the page and the phone's menu. */
+export function sidebarPlaces(viewer: SidebarViewer, choices: SidebarChoices): SidebarPlace[] {
+  const hidden = hiddenOptionalPaths(choices)
+  return PLACE_GROUPS.map(({ place, groups }) => ({ id: place, groups: groupsFor(groups, viewer, hidden) }))
 }
 
 /**

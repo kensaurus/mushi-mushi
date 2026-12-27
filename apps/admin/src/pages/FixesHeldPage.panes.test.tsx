@@ -60,7 +60,7 @@ beforeEach(() => {
 })
 afterEach(() => { act(() => root.unmount()); host.remove() })
 
-describe('Sign-offs, two panes', () => {
+describe('Changes to read, two panes', () => {
   it('reads in order under its headings, and opens on the first fix', async () => {
     await draw()
     expect([...host.querySelectorAll('[data-testid="sign-offs-queue"] h3')].map((h) => h.textContent)).toEqual([expect.stringContaining('The bug came back1'), expect.stringContaining('High or unknown risk1'), expect.stringContaining('Low and medium risk2')])
@@ -135,7 +135,7 @@ describe('Sign-offs, two panes', () => {
   })
 })
 
-describe('Sign-offs, one pane', () => {
+describe('Changes to read, one pane', () => {
   it('opens the fix under its row', async () => {
     mocks.wide = false
     await draw()

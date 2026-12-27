@@ -323,7 +323,7 @@ describe('resolveNavBadge', () => {
     expect(resolveNavBadge('/fixes', { ...NAV_COUNTS_ZERO, fixesFailed: 9, prsOpen: 2, fixesInFlight: 5 }, NO_EXTRAS)).toBeNull()
   })
 
-  it('gives Reporter updates no badge: reporters read those in the widget', () => {
+  it('gives Answers to reporters no badge: reporters read those in the widget', () => {
     expect(resolveNavBadge('/notifications', { ...NAV_COUNTS_ZERO, notificationsUnread: 500 }, NO_EXTRAS)).toBeNull()
   })
 

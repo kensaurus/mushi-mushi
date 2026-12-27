@@ -1,15 +1,15 @@
-# Reporter updates
+# Answers to reporters
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/notifications
 
 ---
-title: Reporter updates
-description: The Reporter updates page in Mushi Mushi lists widget messages your reporters see, so you can check they hear back when a bug is diagnosed, fixed and shipped.
+title: Answers to reporters
+description: Answers to reporters lists the widget messages your reporters see, so you can check they hear back when a bug is diagnosed, fixed and shipped.
 ---
 
-# Reporter updates
+# Answers to reporters
 
-**Route:** `/notifications` (sidebar: **Bugs › Reporters › Reporter updates**; formerly Notifications)
+**Route:** `/notifications` (sidebar: **Catch › People who report › Answers to reporters**; formerly Reporter updates, and before that Notifications)
 
 When someone reports a bug through your app, Mushi Mushi queues messages for them: when
 the report is diagnosed, when it is fixed or the fix failed, when they earn a reward, and
@@ -83,6 +83,6 @@ them.
 
 ## Related pages
 
-- [Tester rewards](/admin/rewards) — where `reward` messages come from
-- [Releases](/admin/releases) — publishing a release tells credited reporters their fix shipped
+- [Thank-you points](/admin/rewards) — where `reward` messages come from
+- [What went live](/admin/releases) — publishing a release tells credited reporters their fix shipped
 - [Settings](/admin/settings) — project settings

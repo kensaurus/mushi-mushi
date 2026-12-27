@@ -704,7 +704,7 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
     if (claimErr) return dbError(c, claimErr)
     if (!claimed) {
       return c.json(
-        { ok: false, error: { code: 'ALREADY_PROMOTED', message: 'This cluster is already a lesson. Refresh to see it under Lessons.' } },
+        { ok: false, error: { code: 'ALREADY_PROMOTED', message: 'This cluster is already a lesson. Refresh to see it under Rules for your agent.' } },
         409,
       )
     }

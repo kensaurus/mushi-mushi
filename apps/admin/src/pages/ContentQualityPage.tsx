@@ -77,9 +77,9 @@ function Frame({ tabs, children }: { tabs: ReactNode; children: ReactNode }) {
     <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col" data-testid="mushi-page-content">
       <div className={TOP_LINE_CLASS.panes}>
         <PageHeaderBar
-          title="Content checks"
+          title="Wrong or weak texts"
           strip={tabs}
-          helpTitle="About Content checks"
+          helpTitle="About Wrong or weak texts"
           helpWhatIsIt="Your app tells Mushi Mushi when a piece of its AI-written content scores low, is flagged by users, or gets bad ratings. Each one lands here. The score is whatever your app sends: an AI judge's grade or, for some apps, a share of up and down votes."
           helpUseCases={['Find the texts your users complain about', 'Have your app write a better version, kept only if it scores better', 'Clear noise in bulk']}
           helpHowToUse="Pick one in the list to read why it is here. Regenerate & push asks your app for a new version. Resolve it when it is fixed or fine, dismiss it when it needs nothing. To clear many, tick them or set the filters and press Dismiss all: the dialog says how many first."
@@ -147,7 +147,7 @@ function ContentChecks({ projectId }: { projectId: string }) {
 
   // On a phone the piece has the page, so the browser's Back returns to the list.
   const show = (id: string | null) => setParams((now) => withParam(now, 'issue', id), { replace: wide !== false || id === null || picked !== null, preventScrollReset: true })
-  const inHand = usePaneList<ContentIssue>({ rows, idOf: (r) => r.id, picked, scopeKey: `${query}:${needle}`, onPick: show, wide, noun: 'content check' })
+  const inHand = usePaneList<ContentIssue>({ rows, idOf: (r) => r.id, picked, scopeKey: `${query}:${needle}`, onPick: show, wide, noun: 'text' })
   // A link can name one that another status, filter or page holds: it opens all the same.
   const elsewhere = data !== null && picked !== null && (inHand.missing || inHand.row === null)
   const shownId = elsewhere ? picked : wide === false && picked === null ? null : inHand.rowId
@@ -194,7 +194,7 @@ function ContentChecks({ projectId }: { projectId: string }) {
       appearance="tabs"
       size="sm"
       scrollable
-      ariaLabel="Which content checks"
+      ariaLabel="Which texts"
       value={status}
       options={STATUSES.filter((s) => s.id !== 'in_review' || s.id === status || (stats?.inReviewCount ?? 0) > 0).map((s) => ({ ...s, count: count[s.id] || undefined }))}
       onChange={(next) => change({ status: next === 'open' ? null : next })}
@@ -202,12 +202,12 @@ function ContentChecks({ projectId }: { projectId: string }) {
   ) : null
 
   const instead = !read.current ? (
-    error ? <ErrorAlert message={error} onRetry={reload} /> : <PanelSkeleton rows={4} label="Loading content checks" inCard={false} />
+    error ? <ErrorAlert message={error} onRetry={reload} /> : <PanelSkeleton rows={4} label="Loading texts" inCard={false} />
   ) : nothingOpen && picked === null ? (
     never ? (
       <PageFirstStep
         placement="page"
-        title="No content checks yet"
+        title="No texts yet"
         sentence="Your app tells Mushi Mushi when a piece of AI-written content scores low, gets flagged or gets bad ratings. Copy the request, put your project API key in it, and send it from your app."
         action={{ label: copied ? 'Copied' : 'Copy the request', onClick: () => void copyRequest() }}
         learnMore={{ label: 'What to send', href: docsUrl('/admin/content') }}
@@ -217,7 +217,7 @@ function ContentChecks({ projectId }: { projectId: string }) {
       <div className="flex flex-col items-start gap-1" data-testid="content-quality-all-clear">
         <StatusPill status="passed" label="Nothing open" />
         <EmptyState
-          title="No open content checks"
+          title="No open texts"
           description={history?.items[0] ? `${pluralizeWithCount(history.total, 'piece')} sent so far, the last ${formatRelative(new Date(history.items[0].created_at))}.` : 'Your app sends the pieces that score low or get flagged.'}
           action={<Btn kind="open" size="sm" variant="ghost" onClick={() => change({ status: 'all' })}>Show past checks</Btn>}
         />
@@ -249,7 +249,7 @@ function ContentChecks({ projectId }: { projectId: string }) {
           ) : null}
         </div>
       ) : null}
-      <div role="toolbar" aria-label="Filter content checks" className="flex flex-wrap items-center gap-2 border-b border-rule-subtle px-4 py-2">
+      <div role="toolbar" aria-label="Filter texts" className="flex flex-wrap items-center gap-2 border-b border-rule-subtle px-4 py-2">
         <Input
           type="search"
           placeholder="Search this page"
@@ -281,7 +281,7 @@ function ContentChecks({ projectId }: { projectId: string }) {
           matchingTotal={total}
           filter={filter}
           onDismissed={({ dismissed, remaining }) => {
-            toast.success(`Dismissed ${pluralizeWithCount(dismissed, 'content check')}`, remaining > 0 ? `${remaining.toLocaleString()} still match. Run it again for the rest.` : undefined)
+            toast.success(`Dismissed ${pluralizeWithCount(dismissed, 'text')}`, remaining > 0 ? `${remaining.toLocaleString()} still match. Run it again for the rest.` : undefined)
             if (inHand.rowId) inHand.settled(inHand.rowId)
             change({})
             reload()
@@ -294,10 +294,10 @@ function ContentChecks({ projectId }: { projectId: string }) {
   )
 
   const list = !data ? (
-    error ? null : <div className="px-4 py-3"><PanelSkeleton rows={4} label="Loading content checks" inCard={false} /></div>
+    error ? null : <div className="px-4 py-3"><PanelSkeleton rows={4} label="Loading texts" inCard={false} /></div>
   ) : rows.length === 0 ? (
     <p className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm text-fg-secondary" data-testid="content-quality-no-match">
-      {needle && items.length > 0 ? 'Nothing on this page has that in its name.' : 'No content checks here.'}
+      {needle && items.length > 0 ? 'Nothing on this page has that in its name.' : 'No texts here.'}
       {needle || narrowed > 0 ? (
         <Btn kind="open" size="sm" variant="ghost" onClick={() => {
           setSearch('')
@@ -365,12 +365,12 @@ function ContentChecks({ projectId }: { projectId: string }) {
         wide={wide}
         instead={instead}
         id="content"
-        listName="content check list"
+        listName="text list"
         listRef={inHand.listRef}
         listTestId="content-quality-list"
         head={head}
         list={list}
-        label="The selected content check"
+        label="The selected text"
         itemId={shownId}
         pane={
           issue ? (
@@ -387,10 +387,10 @@ function ContentChecks({ projectId }: { projectId: string }) {
               }}
             />
           ) : elsewhere ? (
-            one.error ? <ErrorAlert title="This content check could not be opened" message={one.error} onRetry={one.reload} /> : <PanelSkeleton rows={3} label="Loading the content check" inCard={false} />
+            one.error ? <ErrorAlert title="This text could not be opened" message={one.error} onRetry={one.reload} /> : <PanelSkeleton rows={3} label="Loading the text" inCard={false} />
           ) : null
         }
-        back={picked ? { label: 'Back to content checks', noun: 'content check', onBack: () => show(null), onPrevious: elsewhere ? undefined : inHand.onPrevious, onNext: elsewhere ? undefined : inHand.onNext } : null}
+        back={picked ? { label: 'Back to texts', noun: 'text', onBack: () => show(null), onPrevious: elsewhere ? undefined : inHand.onPrevious, onNext: elsewhere ? undefined : inHand.onNext } : null}
       />
     </Frame>
   )

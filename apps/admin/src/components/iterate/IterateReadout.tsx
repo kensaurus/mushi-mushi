@@ -67,10 +67,10 @@ export function IterateReadout({ stats, fetchedAt, isValidating }: Props) {
   ]
 
   return (
-    <ReadoutPanel title="Improvement runs readout" freshness={{ at: fetchedAt, isValidating }}>
+    <ReadoutPanel title="Draft and review rounds readout" freshness={{ at: fetchedAt, isValidating }}>
       <div className="grid gap-4 lg:grid-cols-2">
         <ReadoutSection title="Endpoints" icon={<IconGlobe size={14} aria-hidden />}>
-          <EndpointCodeRow label="Improvement runs API" url={statsApi} />
+          <EndpointCodeRow label="Draft and review rounds API" url={statsApi} />
           <div className="mt-2">
             <EndpointCodeRow label="Admin API base" url={RESOLVED_EXTERNAL_API_URL} />
           </div>

@@ -1,11 +1,11 @@
 ---
-title: Health
-description: The Health page in the Mushi Mushi console shows every automatic check on this app with its state, when it last ran and its open count, failing checks first.
+title: All checks in one list
+description: All checks in one list shows every automatic check on this app with its state, when it last ran and its open count, failing checks first.
 ---
 
-# Health
+# All checks in one list
 
-**Route:** `/checks` (sidebar: **Health**; it was called Checks until 2026-12-14, and every check page is listed under it)
+**Route:** `/checks` (sidebar: **Check › All checks in one list**; formerly Health, and Checks before 2026-12-14)
 
 <AdminDocHero page="checks" />
 
@@ -24,7 +24,7 @@ Each row has a mark, when it last ran and a state. A check that failed or found 
 
 Passing and watching checks fold into one line at the bottom.
 
-An Upgrade pill means the check needs a higher plan. AI prompts and CI runners are Operator pages: their rows show only to Mushi Mushi operators. In the sidebar, Health lists every check under **Tests** and **Scans** while you are on one of them.
+An Upgrade pill means the check needs a higher plan. AI prompts and CI runners are Operator pages: their rows show only to Mushi Mushi operators. The pages of these checks stand under the steps **Check** and **Improve** in the sidebar.
 
 ## The checks
 
@@ -34,15 +34,15 @@ Is the app itself sound: scheduled tests, user stories, audits, its blueprint, d
 
 | Check | Route | What it covers |
 | --- | --- | --- |
-| [Scheduled tests](/admin/qa-coverage) | `/qa-coverage` | Browser tests of your user stories that run on a schedule and alert when one breaks. |
-| [Mushi Mushi health](/admin/health) | `/health` | Is Mushi Mushi itself working: its AI calls and background jobs. Also your code size, schema changes and unusual spikes. |
+| [Robot tests](/admin/qa-coverage) | `/qa-coverage` | Browser tests of your user stories that run on a schedule and alert when one breaks. |
+| [Mushi Mushi health](/admin/health) | `/health` | Is Mushi Mushi itself working: its AI calls and background jobs. Also the views App weight, Database changes and Sudden jumps. |
 | [CI runners](/admin/ci) | `/ci` | Where your tests run, how long they wait for a machine, and what slows your fixes down. |
-| [Full-stack audit](/admin/fullstack-audit) | `/fullstack-audit` | An end-to-end audit across the frontend, the API and the database. |
-| [User stories](/admin/inventory) | `/inventory` | The things users can do in your app, found by crawling it, and which ones broke. |
-| App blueprint | `/recipe` | What your app is built from, such as its database and hosting, and what changed. |
-| Design system | `/design` | The colors, type sizes and spacing of your app, and where the code does not follow them. An edit there opens a draft pull request. |
-| [Content checks](/admin/content) | `/content` | AI-generated and user-submitted content flagged as wrong or low quality. |
-| First-time user test | `/first-user-test` | An AI that has never seen your app tries to sign up and use it; where a new user gets stuck and how long it takes. See [UX runs](/admin/ux-runs#first-time-user-test). |
+| [Front to back check](/admin/fullstack-audit) | `/fullstack-audit` | An end-to-end audit across the frontend, the API and the database. |
+| [What people can do](/admin/inventory) | `/inventory` | The things users can do in your app, found by crawling it, and which ones broke. |
+| What it is built from | `/recipe` | What your app is built from, such as its database and hosting, and what changed. |
+| Matching colors and sizes | `/design` | The colors, type sizes and spacing of your app, and where the code does not follow them. An edit there opens a draft pull request. |
+| [Wrong or weak texts](/admin/content) | `/content` | AI-generated and user-submitted content flagged as wrong or low quality. |
+| First visit test | `/first-user-test` | An AI that has never seen your app tries to sign up and use it; where a new user gets stuck and how long it takes. See [Screen repairs](/admin/ux-runs#first-time-user-test). |
 
 ### AI quality
 
@@ -51,5 +51,5 @@ How good the AI's triage is: grading, lessons learned and the prompts behind it.
 | Check | Route | What it covers |
 | --- | --- | --- |
 | [Triage grading](/admin/judge) | `/judge` | A second AI grades how well each bug was triaged and flags where it disagrees with the first. |
-| [Lessons](/admin/lessons) | `/lessons` | Patterns learned from past bugs and fixes. |
+| [Rules for your agent](/admin/lessons) | `/lessons` | Patterns learned from past bugs and fixes. |
 | [AI prompts](/admin/prompt-lab) | `/prompt-lab` | Edit and compare the prompts that turn bug reports into pull requests. |

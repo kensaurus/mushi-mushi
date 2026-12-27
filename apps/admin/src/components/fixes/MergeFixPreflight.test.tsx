@@ -196,6 +196,26 @@ describe('MergeFixPreflight — AI review gate', () => {
     expect(document.body.querySelector('input[type="checkbox"]')).not.toBeNull()
   })
 
+  it('reads a running review again by itself, and says so when no answer comes', async () => {
+    vi.useFakeTimers()
+    try {
+      respond({ ...NOT_REVIEWED, state: 'queued', label: 'AI review: running' })
+      await open()
+      const line = () => document.body.querySelector('[data-testid="review-running"]')?.textContent
+      expect(line()).toContain('Reading the diff')
+      const reads = mocks.apiFetch.mock.calls.length
+      await act(async () => void vi.advanceTimersByTime(20_000))
+      expect(mocks.apiFetch.mock.calls.length).toBeGreaterThan(reads)
+      await act(async () => void vi.advanceTimersByTime(15 * 60_000))
+      expect(line()).toContain('No answer from the reviewer yet.')
+      respond({ ...HOLD, state: 'fix_first', label: 'AI review: fix first', verdict: 'fix_first' })
+      await act(async () => void vi.advanceTimersByTime(60_000))
+      expect(document.body.textContent).toContain('AI review: fix first')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('an unreviewed PR says "Not reviewed" and merges without an override', async () => {
     respond(NOT_REVIEWED)
     await open()

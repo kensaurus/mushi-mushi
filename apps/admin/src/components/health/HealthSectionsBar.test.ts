@@ -13,12 +13,12 @@ import { showDriftTabs } from '../../pages/DriftPage'
 const qs = (s: string) => new URLSearchParams(s)
 
 describe('one bar of health sections', () => {
-  it('lists every section once: the AI & jobs tabs, then the other views', () => {
-    expect(healthSectionOptions().map((o) => o.label)).toEqual(['Overview', 'AI calls', 'Scheduled jobs', 'Recent traces', 'Code size', 'Schema changes', 'Unusual spikes', 'Safety stops', 'Upkeep'])
+  it('lists the AI & jobs tabs and Safety stops; the views about your app are pages of the menu (ADR 0166)', () => {
+    expect(healthSectionOptions().map((o) => o.label)).toEqual(['Overview', 'AI calls', 'Scheduled jobs', 'Recent traces', 'Safety stops'])
     expect(healthSectionOptions(undefined, { cron: 2 }).find((o) => o.id === 'cron')?.count).toBe(2)
   })
 
-  it('opens AI calls from Unusual spikes: picking a tab drops ?view=', () => {
+  it('opens AI calls from Sudden jumps: picking a tab drops ?view=', () => {
     const from = qs('view=spikes&project=p1')
     const next = healthSectionParams(from, 'llm')
     expect(next.get('view')).toBeNull()
@@ -55,7 +55,7 @@ describe('code size and schema empty states', () => {
     expect(dependencyHolesLine({ available: true, groups: [g('open'), g('open'), g('open')], lastRun: null } as never)).toEqual({
       problem: true,
       text: '3 packages in your dependencies have known security holes.',
-      link: 'Fix them on Full-stack audit',
+      link: 'Fix them on Front to back check',
     })
     // Review r8 #7: which of them ship, as App blueprint's tile counts them.
     const d = (dev: boolean) => ({ status: 'open', dev }) as never

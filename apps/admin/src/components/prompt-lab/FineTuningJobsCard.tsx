@@ -359,7 +359,7 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
                           size="sm"
                           variant="ghost"
                           className={ICON_BTN}
-                          disabled={busy === job.id}
+                          loading={busy === job.id}
                           onClick={() => validateJob(job)}
                           title="Validate fine-tuned model accuracy"
                           aria-label="Validate fine-tuned model accuracy"

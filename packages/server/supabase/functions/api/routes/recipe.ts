@@ -371,7 +371,7 @@ export function registerRecipeRoutes(app: Hono<{ Variables: Variables }>, deps: 
     // the project's own auto-fix switch (POST /autofix/toggle, jwtAuth), only a
     // signed-in owner or admin may do it; an API key may still turn it off.
     if (p.autofix === true && c.get('authMethod') === 'apiKey') {
-      return jsonError(c, 'FORBIDDEN', 'Turning on the design auto-fix needs a signed-in owner or admin (console: Design system → When the score is too high). An API key can only turn it off.', 403)
+      return jsonError(c, 'FORBIDDEN', 'Turning on the design auto-fix needs a signed-in owner or admin (console: Matching colors and sizes → When the score is too high). An API key can only turn it off.', 403)
     }
     const patch: Record<string, unknown> = {}
     if (p.threshold !== undefined) patch.design_deviance_threshold = p.threshold

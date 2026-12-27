@@ -101,7 +101,7 @@ describe('gate inputs', () => {
   it('"all" leaves crawl out, and an explicit crawl is refused with the reason', () => {
     expect(parseGatesInput('all')).toEqual({ gates: ALL_GATES })
     expect(ALL_GATES).not.toContain('crawl')
-    expect(parseGatesInput('api_contract,crawl')).toMatchObject({ error: expect.stringContaining('Reconcile') })
+    expect(parseGatesInput('api_contract,crawl')).toMatchObject({ error: expect.stringContaining('Crawl the app') })
   })
 
   it('lint gates without an eslint-report are refused; other gates need none', () => {

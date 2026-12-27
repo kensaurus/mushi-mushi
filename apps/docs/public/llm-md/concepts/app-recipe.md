@@ -34,7 +34,7 @@ Every recipe element is in exactly one state:
 | `not_connected` | Nothing is configured. The reason says what to connect. |
 | `error` | The last check failed. Mushi Mushi says why instead of showing an old result. |
 
-The console's **App blueprint** page (`/recipe`) lists the eight elements (schema, design
+The console page "What it is built from" (`/recipe`) lists the eight elements (schema, design
 system, routes and stories, gates, CI/CD, deploy, env names, integrations), worst first,
 and can draw them as a diagram. MCP clients read the same data with
 `get_app_recipe`.
@@ -97,7 +97,7 @@ The file is capped at 64 KB, scanned for secrets, and treated as untrusted input
 
 ## The design system page
 
-The console's **Design system** page (`/design`) shows:
+The console's **Matching colors and sizes** page (`/design`) shows:
 
 - colour swatches, with the computed contrast ratio for every declared pair;
 - the type scale, with a Thai and a Latin sample;
@@ -169,7 +169,7 @@ inputs always give the same number:
    no declared pairs) is left out instead of counting as clean.
 
 If nothing could be judged, the score is **not scored**, never 0. The
-**Design system** page charts the score for each run, and the
+**Matching colors and sizes** page charts the score for each run, and the
 `design.deviance_score` metric records it.
 
 **Converging on the system.** Tightening a rule (enabling it, raising its
@@ -179,7 +179,7 @@ it reveals brings the score back down, against a stricter system each time.
 ### When the score is too high
 
 Both actions are off until a project owner or admin turns them on, on the
-**Design system** page under **When the score is too high**. Each one fires only
+**Matching colors and sizes** page under **When the score is too high**. Each one fires only
 when the score is above the project's threshold (40 unless you change it):
 
 - **Fail the CI check.** `mushi recipe check --push` exits non-zero when the

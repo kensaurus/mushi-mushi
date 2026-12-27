@@ -32,6 +32,7 @@ import { withPersonProof } from '../../lib/personProof'
 import { inModalDialog, useVerifyItsYou } from '../security/VerifyItsYouDialog'
 import { fetchFixReview, rerunFixReview, reviewBlocksMerge, type FixReview } from '../../lib/fixReview'
 import { usePhone } from '../../lib/phone'
+import { useFollowRun } from '../../lib/useFollowRun'
 import { Modal } from '../Modal'
 import { Btn, Checkbox, Input } from '../ui'
 import { StatusWord } from '../ui/StatusWord'
@@ -48,6 +49,9 @@ import { CLOUD_FIX_AGENTS } from '../../lib/fixVerification'
 import type { CiInfraVerdict } from '../../lib/ciTypes'
 import { HelpNote } from '../ui/HelpNote'
 import { Sign } from '../signal/Sign'
+
+/** The server gives a review up after this long (fix-review.ts REVIEW_RUN_STALE_MS). */
+const REVIEW_LIMIT_MS = 15 * 60_000
 
 interface Props {
   fixId: string
@@ -164,6 +168,20 @@ export function MergeFixPreflight({
     void loadReview()
   }, [open, loadReview])
 
+  // A queued or running review is read again until its verdict is in, however it was started.
+  const readReview = useCallback(async () => {
+    const res = await fetchFixReview(fixId)
+    if (!res.ok) return
+    setReview(res.review)
+    setDiffRead(res.diffRead)
+  }, [fixId])
+  const reviewRunning = review != null && (review.state === 'queued' || review.rerunning === true)
+  const { state: followed, start: followReview, clear: stopFollowing } = useFollowRun({ mark: review ? (reviewRunning ? 'running' : 'ended') : undefined, read: () => void readReview(), limitMs: REVIEW_LIMIT_MS })
+  useEffect(() => {
+    if (open && reviewRunning) followReview('running')
+    else if (!open) stopFollowing()
+  }, [open, reviewRunning, followReview, stopFollowing])
+
   // The diff was open for a minute: ask the server again whether that counts.
   const reloadDiffRead = useCallback(() => {
     void fetchDiffRead(fixId).then((d) => {
@@ -180,6 +198,8 @@ export function MergeFixPreflight({
       setReview(res.review)
       setReusedNote(res.reused)
       setReviewError(null)
+      // Asked again after no answer came: the clock starts again.
+      if (res.review.state === 'queued' || res.review.rerunning) followReview('running')
     } else {
       setReviewError(res.error)
     }
@@ -267,6 +287,7 @@ export function MergeFixPreflight({
           onRerun={() => void handleRerun()}
           reusedNote={reusedNote}
           onRerunAnyway={() => void handleRerun(true)}
+          late={followed === 'late'}
         />
       </div>
 

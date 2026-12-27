@@ -42,7 +42,7 @@ const STANDALONE: Record<string, string> = {}
 const IN_CONTEXT: Record<string, string> = {
   BillingSeatFaqCallout: 'on the Plans tab, under the plans whose seats it explains',
   OrgRoleGuideCard: 'on Team members, under the list whose roles it explains',
-  QaProviderGuideCard: 'under "+ New test" on an empty Scheduled tests page: which runner to pick',
+  QaProviderGuideCard: 'under "+ New test" on an empty Robot tests page: which runner to pick',
   FixesPipelineGuide: "inside the Fixes start card, beside the autofix choice it explains",
 }
 

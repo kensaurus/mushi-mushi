@@ -52,7 +52,7 @@ stories
         if (run.status === 'completed') {
           printLine(`\n✓ Done! ${run.pages_crawled ?? 0} pages crawled.`)
           if (run.proposal_id) printLine(`  Proposal id: ${run.proposal_id}`)
-          printLine(`  Review in the console: Inventory → Discovery → Past proposals`)
+          printLine(`  Review in the console: What people can do → Discovery`)
           break
         }
         if (run.status === 'failed') {

@@ -1,7 +1,8 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/ci-upkeep-look.ts
  * PURPOSE: Upkeep looks at the CI of an app by itself, once a day (ADR 0162). It runs in the CI collector's cron, one
- *          app per tick, and only where a person switched it on. It reads the stored jobs, the workflow files and
+ *          app per tick, and only where a person switched it on. A person can also start one look with "Check now"
+ *          (api/routes/ci-upkeep.ts), with or without the daily one. It reads the stored jobs, the workflow files and
  *          the required checks, and stores what the rules find as a list on the gate `ci_upkeep`.
  *
  * It changes nothing in a repository and tells nobody: the list waits on the Upkeep page.
@@ -42,6 +43,10 @@ export const CI_LOOK = {
   listsKept: 5,
   /** A look that failed, or that never ended. */
   failedKeptMs: 7 * DAY_MS,
+  /** One that runs longer never ended: no edge function call lives past 400 s. */
+  stuckMs: 7 * 60_000,
+  /** Between the end of a look and the next one that a person starts. */
+  restMs: 2 * 60_000,
 } as const
 
 export interface CiLookDeps {
@@ -79,22 +84,38 @@ export interface CiLookResult {
   error: string | null
 }
 
+/** Why a look does not count, as the console says it: the words of the error itself stay in the logs. */
+export type CiLookWhy = 'github' | 'mushi' | 'never_ended'
+
 /** Something that may work an hour later. */
-class LookFailed extends Error {}
+class LookFailed extends Error {
+  constructor(message: string, readonly why: CiLookWhy = 'github') {
+    super(message)
+  }
+}
+
+/** `ask`, whose failure is one of GitHub. */
+async function ofGithub<T>(what: string, ask: () => Promise<T>): Promise<T> {
+  try {
+    return await ask()
+  } catch (err) {
+    throw err instanceof LookFailed ? err : new LookFailed(`${what}: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
 
 function must<T>(r: { data: unknown; error: { message?: string } | null }, what: string): T {
-  if (r.error) throw new LookFailed(`${what}: ${r.error.message ?? 'database error'}`)
+  if (r.error) throw new LookFailed(`${what}: ${r.error.message ?? 'database error'}`, 'mushi')
   return r.data as T
 }
 
-/** The app whose turn it is, or null. Whoever was never looked at, or longest ago, goes first: with more apps than a day
- *  has turns, each still gets one. */
-async function nextApp(db: Db, now: Date): Promise<string | null> {
+/** The apps that wait for their daily look, the next one first. Whoever was never looked at, or longest ago, goes first:
+ *  with more apps than a day has turns, each still gets one. */
+export async function dueApps(db: Db, now: Date): Promise<string[]> {
   const on = await readAllPages<{ project_id: string }>(
     (lo, hi, count) => db.from('project_settings').select('project_id', { count }).eq('ci_upkeep_enabled', true).order('project_id', { ascending: true }).range(lo, hi),
     { what: 'apps with CI upkeep', maxRows: 50_000 },
   )
-  if (on.rows.length === 0) return null
+  if (on.rows.length === 0) return []
   // The newest first: if there were more than this, the apps that are missing are those that waited longest.
   const looks = await readAllPages<{ project_id: string; status: string; started_at: string }>(
     (lo, hi, count) => db.from('gate_runs').select('project_id, status, started_at', { count }).eq('gate', CI_UPKEEP_GATE).order('started_at', { ascending: false }).order('id', { ascending: true }).range(lo, hi),
@@ -110,7 +131,7 @@ async function nextApp(db: Db, now: Date): Promise<string | null> {
   return on.rows
     .map((r) => r.project_id)
     .filter((id) => !done.has(id) && (tried.get(id) ?? 0) <= now.getTime() - CI_LOOK.againMs)
-    .sort((a, b) => (tried.get(a) ?? 0) - (tried.get(b) ?? 0))[0] ?? null
+    .sort((a, b) => (tried.get(a) ?? 0) - (tried.get(b) ?? 0))
 }
 
 const WORKFLOWS_QUERY =
@@ -123,16 +144,11 @@ const MAY_NOT = new Set(['NOT_FOUND', 'FORBIDDEN', 'INSUFFICIENT_SCOPES'])
 async function workflowFiles(deps: CiLookDeps, token: string, repo: string, branch: string): Promise<Array<{ path: string; text: string }> | null> {
   const [owner, name] = repo.split('/')
   const ask = deps.fetchImpl ?? ((url: string, init: RequestInit) => fetchWithTimeout(url, init, 15_000))
-  let res: Response
-  try {
-    res = await ask('https://api.github.com/graphql', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'mushi-mushi-ci' },
-      body: JSON.stringify({ query: WORKFLOWS_QUERY, variables: { owner, name, at: `${branch}:.github/workflows` } }),
-    })
-  } catch (err) {
-    throw new LookFailed(`workflow files: ${err instanceof Error ? err.message : String(err)}`)
-  }
+  const res = await ofGithub('workflow files', () => ask('https://api.github.com/graphql', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'mushi-mushi-ci' },
+    body: JSON.stringify({ query: WORKFLOWS_QUERY, variables: { owner, name, at: `${branch}:.github/workflows` } }),
+  }))
   if (!res.ok) {
     if (await githubIsBusy(res)) throw new LookFailed(`workflow files: GitHub answered ${res.status}`)
     return null
@@ -168,16 +184,16 @@ async function askForRuns(db: Db, deps: CiLookDeps, token: string, projectId: st
   while (wanted.size > 0 && calls.left > 0) {
     calls.left--
     const query = new URLSearchParams({ created: `<=${new Date(until).toISOString().slice(0, 19)}Z`, per_page: '100', exclude_pull_requests: 'true' })
-    const res = await ask(`https://api.github.com/repos/${repo}/actions/runs?${query}`, {
+    const res = await ofGithub('runs', () => ask(`https://api.github.com/repos/${repo}/actions/runs?${query}`, {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'mushi-mushi-ci' },
-    })
+    }))
     if (!res.ok) {
       if (await githubIsBusy(res)) throw new LookFailed(`runs: GitHub answered ${res.status}`)
       return 0
     }
     const left = Number(res.headers.get('x-ratelimit-remaining') ?? Infinity)
     if (left < CI_LOOK.callsKept) calls.left = 0
-    const { workflow_runs: runs = [], total_count: total = 0 } = (await res.json()) as { workflow_runs?: GhRun[]; total_count?: number }
+    const { workflow_runs: runs = [], total_count: total = 0 } = (await ofGithub('runs', () => res.json())) as { workflow_runs?: GhRun[]; total_count?: number }
     const oldest = Math.min(...runs.map((r) => Date.parse(r.created_at ?? '')).filter(Number.isFinite))
     const got = new Map(runs.filter((r) => wanted.delete(r.id)).map((r) => [r.id, r]))
     if (got.size > 0) {
@@ -246,7 +262,7 @@ async function judge(db: Db, deps: CiLookDeps, projectId: string, now: Date): Pr
   for (const b of bound.slice(0, CI_LOOK.repos)) {
     const rows = jobs.rows.filter((j) => same(j.repo, b.repo))
     if (rows.length === 0) continue
-    const token = await deps.resolveToken(db, projectId, b.installationId)
+    const token = await ofGithub('token', () => deps.resolveToken(db, projectId, b.installationId))
     const treeOf = new Map(trees.rows.filter((t) => same(t.repo, b.repo)).map((t) => [t.sha, t.tree]))
     runs.of += new Set(rows.map((r) => r.run_id)).size
     if (token) runs.left += await askForRuns(db, deps, token, projectId, b.repo, rows, treeOf, calls)
@@ -269,7 +285,7 @@ async function judge(db: Db, deps: CiLookDeps, projectId: string, now: Date): Pr
     if (own.length === 0) continue
     const branch = b.defaultBranch || 'main'
     const files = token ? await workflowFiles(deps, token, b.repo, branch) : null
-    const requiredChecks = token ? await deps.requiredChecks(token, b.repo, branch).catch((err) => { throw new LookFailed(`required checks: ${err instanceof Error ? err.message : String(err)}`) }) : null
+    const requiredChecks = token ? await ofGithub('required checks', () => deps.requiredChecks(token, b.repo, branch)) : null
     const got = findCiWork({
       now: now.getTime(),
       defaultBranch: branch,
@@ -313,23 +329,52 @@ async function store(db: Db, projectId: string, runId: string, got: { finds: Sto
   if (old?.length) await db.from('gate_runs').delete().in('id', (old as Array<{ id: string }>).map((r) => r.id))
 }
 
-/** One look at one app, if one is due. Null: nothing to do. */
-export async function runCiLook(db: Db, deps: CiLookDeps, now: Date): Promise<CiLookResult | null> {
-  const projectId = await nextApp(db, now)
-  if (!projectId) return null
+/** A look that has begun: its row is there, so the console can show it. */
+export interface StartedLook {
+  id: string
+  projectId: string
+  startedAt: string
+}
+
+/** Begins a look at one app. Null: another one is running. */
+export async function startLook(db: Db, projectId: string, by: 'cron' | 'person', now: Date): Promise<StartedLook | null> {
+  const looks = () => db.from('gate_runs').select('id').eq('project_id', projectId).eq('gate', CI_UPKEEP_GATE).eq('status', 'running')
+  const stuckBefore = new Date(now.getTime() - CI_LOOK.stuckMs).toISOString()
+  if (must<unknown[]>(await looks().gte('started_at', stuckBefore).limit(1), 'looks').length > 0) return null
   // Best effort, as every clean-up here: a look matters more than what is left of old ones.
   await db.from('gate_runs').delete().eq('project_id', projectId).eq('gate', CI_UPKEEP_GATE).in('status', ['error', 'running']).lt('started_at', new Date(now.getTime() - CI_LOOK.failedKeptMs).toISOString())
+  const startedAt = now.toISOString()
   const run = must<{ id: string }>(
-    await db.from('gate_runs').insert({ project_id: projectId, gate: CI_UPKEEP_GATE, status: 'running', triggered_by: 'cron', started_at: now.toISOString(), findings_count: 0, summary: {} }).select('id').single(),
+    await db.from('gate_runs').insert({ project_id: projectId, gate: CI_UPKEEP_GATE, status: 'running', triggered_by: by, started_at: startedAt, findings_count: 0, summary: {} }).select('id').single(),
     'look',
   )
+  // Two at the same moment: the first one goes on. The other leaves no row, which would count as a try.
+  const [first] = must<Array<{ id: string }>>(await looks().gte('started_at', stuckBefore).order('started_at', { ascending: true }).order('id', { ascending: true }).limit(1), 'looks')
+  if (first && first.id !== run.id) {
+    await db.from('gate_runs').delete().eq('id', run.id)
+    return null
+  }
+  return { id: run.id, projectId, startedAt }
+}
+
+/** Does the look that began. Never throws: what went wrong is in its row, and in the answer. */
+export async function finishLook(db: Db, deps: CiLookDeps, run: StartedLook, now: Date): Promise<CiLookResult> {
+  const { projectId } = run
   try {
     const got = await judge(db, deps, projectId, now)
     await store(db, projectId, run.id, got)
     return { projectId, finds: got.finds.length, error: null }
   } catch (err) {
     const error = (err instanceof Error ? err.message : String(err)).slice(0, 300)
-    await db.from('gate_runs').update({ status: 'error', completed_at: new Date().toISOString(), summary: { error } }).eq('id', run.id).eq('status', 'running')
+    const why: CiLookWhy = err instanceof LookFailed ? err.why : 'mushi'
+    await db.from('gate_runs').update({ status: 'error', completed_at: new Date().toISOString(), summary: { error, why } }).eq('id', run.id).eq('status', 'running')
     return { projectId, finds: 0, error }
   }
+}
+
+/** The daily look at one app, if one is due. Null: nothing to do. */
+export async function runCiLook(db: Db, deps: CiLookDeps, now: Date): Promise<CiLookResult | null> {
+  const [projectId] = await dueApps(db, now)
+  const run = projectId ? await startLook(db, projectId, 'cron', now) : null
+  return run && await finishLook(db, deps, run, now)
 }

@@ -55,7 +55,7 @@ export function AntiGamingStatusBanner({ stats, onTab, onRefresh, refreshing }: 
   if (stats.topPriority === 'cross_account') {
     return (
       <PageStatus
-        ariaLabel="Spam & abuse status"
+        ariaLabel="Spam status"
         tone="danger"
         sentence={`${stats.crossAccountDevices === 1 ? '1 device sends' : `${stats.crossAccountDevices} devices send`} reports under many accounts on ${projectLabel}.`}
         action={
@@ -76,7 +76,7 @@ export function AntiGamingStatusBanner({ stats, onTab, onRefresh, refreshing }: 
   if (stats.topPriority === 'flagged') {
     return (
       <PageStatus
-        ariaLabel="Spam & abuse status"
+        ariaLabel="Spam status"
         tone="warn"
         // The count is in the top line; this says what to do.
         sentence={stats.flaggedDevices === 1 ? 'Check the flagged device before you unflag it.' : 'Check each flagged device before you unflag it.'}
@@ -96,7 +96,7 @@ export function AntiGamingStatusBanner({ stats, onTab, onRefresh, refreshing }: 
   if (stats.topPriority === 'velocity') {
     return (
       <PageStatus
-        ariaLabel="Spam & abuse status"
+        ariaLabel="Spam status"
         tone="warn"
         sentence={`${stats.velocityEvents24h === 1 ? 'One reporter' : `${stats.velocityEvents24h} times a reporter`} sent too many reports in the last 24 hours.`}
         action={
@@ -114,7 +114,7 @@ export function AntiGamingStatusBanner({ stats, onTab, onRefresh, refreshing }: 
 
   return (
     <PageStatus
-      ariaLabel="Spam & abuse status"
+      ariaLabel="Spam status"
       tone="ok"
       sentence={
         <>

@@ -18,7 +18,7 @@ Plan on an hour for steps 1 to 6, and a day of real traffic before step 8.
 
   **Teams need the Studio or Enterprise plan.** Free and Builder are solo
   workspaces. Studio has 5 seats (you and up to 4 teammates), and pending
-  invitations count as seats. See [Teams and members](/admin/teams) and
+  invitations count as seats. See [Team members](/admin/teams) and
   [Pricing](/pricing).
 
 ## 1. Accounts and team
@@ -155,7 +155,7 @@ Who gets what:
 | --- | --- | --- |
 | The team channel | New bugs as cards, with buttons to dispatch a fix, resolve or dismiss (Slack) | **Integrations** |
 | The billing contact | Usage emails at 50%, 80% and 100% of included diagnoses | **Team → Billing** (defaults to the owner) |
-| The person who reported the bug | Messages in your app when it is diagnosed and fixed | **Reporter updates** |
+| The person who reported the bug | Messages in your app when it is diagnosed and fixed | **Answers to reporters** |
 
 **Check it worked:** press **Send test** on the Slack, Discord or Teams card.
 A test message should arrive in the channel. See [Slack app](/plugins/slack) and
@@ -250,17 +250,17 @@ Run one bug through every step before you rely on it.
    report closes as fixed and reads **Merged**, then **Live** once Mushi Mushi
    sees a production deploy with the fix. It reads **Confirmed** when the
    reporter says it works ([Live, then Confirmed](/quickstart/live-to-confirmed)).
-7. **Reporter is told.** Open **Reporter updates → Sent**. You should see a
+7. **Reporter is told.** Open **Answers to reporters → Sent**. You should see a
    `merged` message for that report, then a `fixed` message once the fix is
    in the app.
 8. **Deploy is seen.** To tell reporters "your fix is live", Mushi Mushi needs
    to see your deploys. Turn on **Release automatically when you ship** on
-   **Releases**. It fires on a published GitHub release, a successful
+   the page "What went live". It fires on a published GitHub release, a successful
    production deployment, or a `release.published` event from your CI.
 
 **Check it worked:** **Set up → Setup gaps** shows no red line for deploy
 events. If no deploy has been seen in 14 days, it says so. See
-[Releases](/admin/releases) and [Reporter updates](/admin/notifications).
+[What went live](/admin/releases) and [Answers to reporters](/admin/notifications).
 
 ## 9. Ongoing routine
 

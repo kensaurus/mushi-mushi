@@ -15,7 +15,10 @@ import { apiFetchMutate } from '../../lib/supabase'
 import { automationField } from '../../lib/automatedBrowser'
 import { withPersonProof } from '../../lib/personProof'
 import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
+import { useFollowRun } from '../../lib/useFollowRun'
 import { usePageData } from '../../lib/usePageData'
+import { LINK_ACCENT } from '../../lib/chipTone'
+import { RunLine } from '../signal/RunLine'
 import { useToast } from '../../lib/toast'
 import {
   ACCEPTANCE_STATE_LINE,
@@ -39,6 +42,9 @@ const FAIL_WORDS: Readonly<Record<string, string>> = {
   FORBIDDEN: "Viewers can't make or approve acceptance checks.",
 }
 
+/** Longer than one cloud run can take. */
+const RUN_LIMIT_MS = 10 * 60_000
+
 /** `byPerson` false: a check, Sentry or an alarm filed the report, so there is no reporter to name. */
 export function AcceptanceCheckLine({ projectId, reportId, byPerson = true }: { projectId: string | null; reportId: string; byPerson?: boolean }) {
   const path = projectId ? `/v1/admin/projects/${projectId}/reports/${reportId}/acceptance-check` : null
@@ -46,6 +52,10 @@ export function AcceptanceCheckLine({ projectId, reportId, byPerson = true }: { 
   const toast = useToast()
   const proof = useVerifyItsYou()
   const [busy, setBusy] = useState(false)
+  // A run has ended when the check has another result than before the press.
+  const was = data?.check
+  const resultNow = data ? `${was?.firstResult?.at ?? ''} ${was?.lastAfterLive?.finished_at ?? ''} ${was?.state === 'cannot_run'}` : undefined
+  const checkRun = useFollowRun({ mark: resultNow, read: reload, limitMs: RUN_LIMIT_MS })
   if (!projectId || !data || !data.ready) return null
   const check = data.check
   const offer = offerLine(data, byPerson)
@@ -53,7 +63,7 @@ export function AcceptanceCheckLine({ projectId, reportId, byPerson = true }: { 
 
   type StepResult = { ok: boolean; error?: { code?: string; message?: string } | null }
   // A step answers null when the person cancelled: nothing was sent, nothing to say.
-  const run = async (label: string, steps: Array<() => Promise<StepResult | null>>, done: string) => {
+  const run = async (label: string, steps: Array<() => Promise<StepResult | null>>, done: string, startsRun = true) => {
     setBusy(true)
     for (const step of steps) {
       const res = await step()
@@ -69,6 +79,7 @@ export function AcceptanceCheckLine({ projectId, reportId, byPerson = true }: { 
     }
     setBusy(false)
     toast.success(done)
+    if (startsRun) checkRun.start(resultNow)
     reload()
   }
   const base = `/v1/admin/projects/${projectId}`
@@ -86,7 +97,7 @@ export function AcceptanceCheckLine({ projectId, reportId, byPerson = true }: { 
         body: JSON.stringify({ ...(withProof ? { personProof: true } : {}), ...automationField() }),
       }),
     )],
-      waiting ? 'Approved. Its first run has started.' : 'Approved. It now counts.')
+      waiting ? 'Approved. Its first run has started.' : 'Approved. It now counts.', waiting)
 
   const criteria = check?.criteria.length ? check.criteria : data.criteria
   const line = check ? ACCEPTANCE_STATE_LINE[check.state] : null
@@ -112,16 +123,23 @@ export function AcceptanceCheckLine({ projectId, reportId, byPerson = true }: { 
           </Btn>
         )}
         {check && data.canApprove && (check.state === 'needs_approval' || needsPersonApproval(check)) && (
-          <Btn kind="run" size="sm" variant="ghost" loading={busy} onClick={() => void approve(!check.firstResult, check.name)} data-testid="acceptance-approve">
+          <Btn kind="run" size="sm" variant="ghost" loading={busy} disabled={busy || (!check.firstResult && checkRun.state === 'running')} onClick={() => void approve(!check.firstResult, check.name)} data-testid="acceptance-approve">
             {check.state === 'needs_approval' ? 'Approve and run' : 'Approve'}
           </Btn>
         )}
         {check && canRunNow(check) && data.canApprove && (
-          <Btn kind="run" size="sm" variant="ghost" loading={busy} onClick={() => void runNow(check.id)}>
+          <Btn kind="run" size="sm" variant="ghost" loading={busy} disabled={busy || checkRun.state === 'running'} onClick={() => void runNow(check.id)}>
             Run now
           </Btn>
         )}
       </div>
+      <RunLine
+        testId="acceptance-run"
+        state={checkRun.state}
+        running="This check runs now. What it finds shows here by itself."
+        ended={{ status: 'idle', text: 'The run has ended. The line above says what it showed.' }}
+        late={<>No result after 10 minutes. <Link to={check ? `/qa-coverage?story=${check.id}` : '/qa-coverage'} className={LINK_ACCENT}>See its runs in Robot tests</Link>.</>}
+      />
       {criteria.length > 0 && (
         <details className="text-fg-secondary">
           <summary className="cursor-pointer select-none">

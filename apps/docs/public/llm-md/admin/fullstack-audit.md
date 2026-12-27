@@ -1,20 +1,20 @@
-# Full-stack audit
+# Front to back check
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/fullstack-audit
 
 ---
-title: Full-stack audit
-description: The Full-stack audit in Mushi Mushi runs one health check across RLS gaps, recent backend errors and API contract drift, and returns a readable scorecard.
+title: Front to back check
+description: Front to back check in Mushi Mushi runs one check across RLS gaps, recent backend errors and API contract drift, and returns a readable scorecard.
 robots:
   index: false
   follow: true
 ---
 
-# Full-stack audit
+# Front to back check
 
-**Route:** `/fullstack-audit` (sidebar: **Health › Scans › Full-stack audit**, operators only)
+**Route:** `/fullstack-audit` (sidebar: **Check › Front to back check**, operators only; formerly Full-stack audit)
 
-Full-stack audit is one list of every check Mushi Mushi runs on your app, with the
+Front to back check is one list of every check Mushi Mushi runs on your app, with the
 worst first. Pick a check and its open findings stand beside the list. On a phone
 the list has the page, and a check opens in its place.
 
@@ -149,7 +149,7 @@ mushi audit --project-id <uuid>
 
 ## Related pages
 
-- [Code size](/admin/code-health) — bundle + god-file trends from CI ingest (Mushi Mushi health → Code size)
-- [Schema changes](/admin/drift) — scheduled schema drift findings (Mushi Mushi health → Schema changes)
+- [App weight](/admin/code-health) — bundle + god-file trends from CI ingest
+- [Database changes](/admin/drift) — scheduled schema drift findings
 - [Mushi Mushi health](/admin/health) — Slack / Sentry / GitHub probe status
-- [User stories](/admin/inventory) — the same findings next to the inventory graph (inventory plans)
+- [What people can do](/admin/inventory) — the same findings next to the inventory graph (inventory plans)

@@ -175,7 +175,7 @@ export function registerReporterAdminRoutes(app: Hono<{ Variables: Variables }>)
     const userId = c.get('userId') as string;
     const db = getServiceClient();
     if (!(await canManageProjectSdkConfig(db, projectId, userId))) {
-      return jsonError(c, 'FORBIDDEN', 'Only a project owner or admin can change reporter updates', 403);
+      return jsonError(c, 'FORBIDDEN', 'Only a project owner or admin can change answers to reporters', 403);
     }
     const body = await readJson(c);
     if (!body) return jsonError(c, 'BAD_REQUEST', 'Invalid JSON body', 400);

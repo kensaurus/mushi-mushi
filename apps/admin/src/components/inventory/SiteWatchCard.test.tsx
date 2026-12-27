@@ -188,6 +188,28 @@ describe('SiteWatchCard', () => {
     expect(mocks.apiFetch).toHaveBeenCalledWith('/v1/admin/projects/p1/site-watch', { method: 'DELETE' })
   })
 
+  it('says the check runs until its result is there, and says when none came', async () => {
+    vi.useFakeTimers()
+    try {
+      const line = () => container.querySelector('[data-testid="site-watch-run"]')!.textContent
+      mocks.data = { watch: WATCH, openPages: [], suggestedUrl: null, firecrawlReady: true }
+      await render()
+      await act(async () => button('Check now')!.click())
+      expect(line()).toContain('Checking your live pages now.')
+      expect(button('Check now')!.disabled).toBe(true)
+      await act(async () => void vi.advanceTimersByTime(10_000))
+      expect(mocks.reload).toHaveBeenCalled()
+      await act(async () => void vi.advanceTimersByTime(10 * 60_000))
+      expect(line()).toContain('No result from this check yet.')
+      expect(button('Check now')!.disabled).toBe(false)
+      mocks.data = { ...(mocks.data as object), watch: { ...WATCH, last_checked_at: new Date().toISOString() } }
+      await render()
+      expect(line()).toContain('This check has ended.')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps Turn off reachable without a Firecrawl key, so the monitor can still be stopped', async () => {
     mocks.data = { watch: WATCH, openPages: [], suggestedUrl: null, firecrawlReady: false }
     await render()

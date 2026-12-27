@@ -38,7 +38,7 @@ function render(stats: IterateStats) {
 describe('IterateReadout', () => {
   it('uses the page name and says "No runs yet" instead of a green "None"', () => {
     render({ ...EMPTY_ITERATE_STATS, projectId: 'p1' })
-    expect(host.textContent).toContain('Improvement runs endpoints')
+    expect(host.textContent).toContain('Draft and review rounds endpoints')
     expect(host.textContent).not.toMatch(/Iterate/)
     expect(host.textContent).toContain('No runs yet')
   })

@@ -1,19 +1,19 @@
 ---
-title: App blueprint
-description: The App blueprint page in the Mushi Mushi console shows what this app is built from, the state of each part, and the draft pull request a change opens.
+title: What it is built from
+description: The page "What it is built from" shows the parts your app is made of, the state of each part, and the draft pull request a change opens.
 ---
 
-# App blueprint
+# What it is built from
 
-**Route:** `/recipe` (sidebar: **Health › Scans › App blueprint**; formerly Recipe)
+**Route:** `/recipe` (sidebar: **Check › What it is built from**; formerly App blueprint, and before that Recipe)
 
 **First on the page:** one sentence on the worst thing, and one button that fixes it. Under it
 is a list: risk checks that are not met, then the parts of your app, each worst first. Pick a
 row and the pane beside it says what is wrong and how to fix it.
 
-> **Scenario:** A fix should follow this app's own tokens and tables, and you are not sure what is connected. Open App blueprint and start with the first row under **Parts of your app to look at**: a red **Not checked** (its check did not finish), then **Needs you**.
+> **Scenario:** A fix should follow this app's own tokens and tables, and you are not sure what is connected. Open this page and start with the first row under **Parts of your app to look at**: a red **Not checked** (its check did not finish), then **Needs you**.
 
-App blueprint is the Mushi Mushi console screen for one project's recipe: what the app is made of, and whether each part works. With no project selected it says **No project selected**. How the recipe is stored is on the [App recipe](/concepts/app-recipe) concept page.
+This is the Mushi Mushi console page for one project's recipe: what the app is made of, and whether each part works. With no project selected it says **No project selected**. How the recipe is stored is on the [App recipe](/concepts/app-recipe) concept page.
 
 ---
 
@@ -37,7 +37,7 @@ When the pane already shows that check or part, the button is only there.
 | Group | What is in it |
 |-------|---------------|
 | **Risk checks to look at** | Every check that is not met, that could not finish, or that is only suspected, worst first |
-| **Parts of your app to look at** | The parts that are not OK, worst first; the plan above the list shows all eight, and the fine ones are folded under **Parts that are OK**. The number at the right is every finding on them, the one Checks shows for App blueprint |
+| **Parts of your app to look at** | The parts that are not OK, worst first; the plan above the list shows all eight, and the fine ones are folded under **Parts that are OK**. The number at the right is every finding on them, the one **All checks in one list** shows for this page |
 | **Risk checks not checked yet** | Never a pass. Folded until you open it |
 | **Risk checks passing** | Folded until you open it |
 
@@ -86,11 +86,11 @@ Risk checks look for problems that never throw an error: store rules, an expirin
 
 Known holes in dependencies are one table: each package with its installed version, the version that fixes it and how many holes it has. **Fix in a PR** opens the bug report Mushi Mushi filed for that upgrade, where the Fix button opens a pull request; a row with no report yet has **Copy prompt**. **Fix all: copy prompt** makes every upgrade. Development-only packages come last. Past ten rows, **Show N more**.
 
-Mushi Mushi's own setup checks are on [Full-stack audit](/admin/fullstack-audit).
+Mushi Mushi's own setup checks are on [Front to back check](/admin/fullstack-audit).
 
 ---
 
 ## Related
 
 - [App recipe](/concepts/app-recipe) — the concept behind this screen, including `mushi.recipe.json`
-- [Full-stack audit](/admin/fullstack-audit) — Mushi Mushi's own setup checks
+- [Front to back check](/admin/fullstack-audit) — Mushi Mushi's own setup checks

@@ -58,7 +58,7 @@ describe('AttentionBudgetDrawer', () => {
   it('unset: says what waits and that nothing waits for it, suggests no number, and saves the minutes typed', async () => {
     await act(async () => root.render(createElement(MemoryRouter, null, createElement(AttentionBudgetDrawer, { projectId: P, attention: unset, onSaved: () => {} }))))
     expect(q('attention-budget-line')!.textContent).toBe('◷ Your weekly reading time is not set, so no fix waits for it')
-    expect(q('attention-backlog-line')!.textContent).toBe('Waiting for you to read: at least 8½ hours · Open Sign-offs')
+    expect(q('attention-backlog-line')!.textContent).toBe('Waiting for you to read: at least 8½ hours · Open Changes to read')
     expect(q('attention-backlog-line')!.querySelector('[data-fact]')!.getAttribute('data-fact-value')).toBe('510')
     await act(async () => q('attention-budget-open')!.click())
     const input = q('attention-budget-input') as HTMLInputElement
@@ -85,7 +85,7 @@ describe('AttentionBudgetDrawer', () => {
     await show(set)
     expect(q('attention-budget-line')!.textContent).toBe("This week's new reading: at least 20 minutes of the 30 minutes for new fixes")
     expect(q('attention-backlog-line')!.textContent).toBe(
-      'Waiting for you to read: at least 8½ hours · at 30 minutes a week, at least 17 weeks · 5 unread for over 30 days (at least 3 hours) · Open Sign-offs',
+      'Waiting for you to read: at least 8½ hours · at 30 minutes a week, at least 17 weeks · 5 unread for over 30 days (at least 3 hours) · Open Changes to read',
     )
     const bar = document.body.querySelector('[data-testid="stacked-share-bar"]')!
     expect(bar.getAttribute('aria-label')).toBe('Your 1 hour a week, in minutes: New fixes, last 7 days 20, Left for new ones 10, Kept for what already waits 30')

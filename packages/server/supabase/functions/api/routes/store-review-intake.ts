@@ -129,7 +129,7 @@ export function registerStoreReviewIntakeRoutes(app: Hono<{ Variables: Variables
       const { data: current, error: currentErr } = await db.from('project_settings').select('store_review_intake_enabled').eq('project_id', a.projectId).maybeSingle()
       if (currentErr) return jsonError(c, 'DB_ERROR', 'The store review intake could not be read.', 500)
       if (!(current as { store_review_intake_enabled?: boolean | null } | null)?.store_review_intake_enabled) {
-        return jsonError(c, 'HUMAN_REQUIRED', 'Turning on store reviews as reports needs a signed-in owner or admin (console: Recipe → Store reviews as reports). An API key can only turn it off or change the star threshold.', 403)
+        return jsonError(c, 'HUMAN_REQUIRED', 'Turning on store reviews as reports needs a signed-in owner or admin (console: What went live → Store reviews as reports). An API key can only turn it off or change the star threshold.', 403)
       }
     }
     const patch: Record<string, unknown> = { store_review_intake_enabled: parsed.data.enabled }

@@ -1,5 +1,5 @@
 // mushi-mushi-allowlist: opens with one sentence and its step, no posture stack (award console 2026-12-25)
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { Link, useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
@@ -36,6 +36,8 @@ import { useToast } from '../lib/toast'
 import { useEntitlements } from '../lib/useEntitlements'
 import { agreementSummary, breakdownAgreement, firstSentence, judgeLead, peopleAgreement, type GraderPatch } from '../lib/judgeReview'
 import { JudgeReviewRows } from '../components/judge/JudgeReviewRows'
+import { RunLine } from '../components/signal/RunLine'
+import { useFollowRun } from '../lib/useFollowRun'
 import { describeJudgeRun, type JudgeRunResponse } from '../lib/judgeRun'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -261,6 +263,8 @@ function shortWeek(iso: string): string {
 }
 
 /** Evaluations per page on the Evaluations tab. */
+/** With fewer grades than were sent after this long, the page says how many are in. */
+const GRADING_LIMIT_MS = 10 * 60_000
 const EVAL_PAGE_SIZE = 50
 
 export function JudgePage() {
@@ -409,14 +413,10 @@ export function JudgePage() {
     distQuery.reload()
   }, [reloadStats, weeksQuery, evalsQuery, promptsQuery, distQuery])
 
-  // Post-dispatch refresh timer — cleared on unmount so navigating away
-  // doesn't fire reloads against unmounted queries.
-  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => {
-    return () => {
-      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current)
-    }
-  }, [])
+  // The server says how many bugs it sent to the grader; the run has ended when that many grades are new.
+  const [sent, setSent] = useState({ before: 0, goal: 1 })
+  const newGrades = Math.max(0, stats.totalEvaluations - sent.before)
+  const grading = useFollowRun({ mark: statsData ? (newGrades >= sent.goal ? 'all' : 'some') : undefined, read: loadAll, limitMs: GRADING_LIMIT_MS })
 
   async function runNow() {
     setRunning(true)
@@ -436,8 +436,8 @@ export function JudgePage() {
       }
       toast.success(outcome.title, outcome.description)
       setRunResult({ tone: 'success', message: outcome.receipt, at })
-      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current)
-      refreshTimerRef.current = setTimeout(loadAll, 30_000)
+      setSent({ before: stats.totalEvaluations, goal: Math.max(1, res.data?.eligible ?? 1) })
+      grading.start('some')
     } else {
       const message = res.error?.message ?? 'Judge batch failed'
       toast.error('Failed to run judge batch', message)
@@ -699,6 +699,13 @@ export function JudgePage() {
       <div data-first-section="">
       <PanelGroup>
       <ReadOnlyLine />
+      <RunLine
+        testId="judge-run"
+        state={grading.state}
+        running={`Grading now: ${newGrades} of ${sent.goal} done. The new grades show by themselves.`}
+        ended={{ status: 'passed', text: `${newGrades} new ${newGrades === 1 ? 'grade is' : 'grades are'} in.` }}
+        late={`${newGrades} of ${sent.goal} graded after 10 minutes. What is left waits for the next run.`}
+      />
       {/* Nothing graded yet: one sentence and one step. Once grades exist Overview opens with how they
           stand and "Review N"; the other tabs open with their own list or chart. */}
       {!stats.hasAnyProject ? (
@@ -984,7 +991,7 @@ export function JudgePage() {
           {/* Said once, on Overview: it repeated under every tab (round-2 review, 2026-11-18). */}
           <p className="text-sm text-fg-secondary">
             A bug pattern that keeps coming back across reports becomes a rule under{' '}
-            <Link to="/lessons" className={LINK_ACCENT}>Lessons</Link>.
+            <Link to="/lessons" className={LINK_ACCENT}>Rules for your agent</Link>.
           </p>
         </>
       )}

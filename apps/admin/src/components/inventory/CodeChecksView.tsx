@@ -75,7 +75,7 @@ export function CodeChecksView({ projectId, head, instead, firstStep, findings, 
   const elsewhere = others > 0 ? (
     <p className="px-4 py-3 text-sm text-fg-secondary" data-testid="inventory-other-findings">
       {others} more {others === 1 ? 'finding' : 'findings'} from the risk and setup checks:{' '}
-      <Link to="/fullstack-audit" className={LINK_ACCENT}>Full-stack audit</Link>
+      <Link to="/fullstack-audit" className={LINK_ACCENT}>Front to back check</Link>
     </p>
   ) : null
 

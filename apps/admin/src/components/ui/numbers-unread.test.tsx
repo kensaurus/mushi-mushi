@@ -62,9 +62,9 @@ const show = async (Page: ComponentType, at: string, failed: boolean) => {
 
 describe('a page whose numbers were not read', () => {
   it.each([
-    ['Reporter updates', NotificationsPage, '/notifications', 'the reporter updates', /updates are off/i],
-    ['Reporter updates, Setup', NotificationsPage, '/notifications?tab=setup', 'the reporter updates', /updates are off/i],
-    ['Tester rewards', RewardsPage, '/rewards', 'the reward numbers', /rewards are off|pick a team|no app picked/i],
+    ['Answers to reporters', NotificationsPage, '/notifications', 'the reporter updates', /updates are off/i],
+    ['Answers to reporters, Setup', NotificationsPage, '/notifications?tab=setup', 'the reporter updates', /updates are off/i],
+    ['Thank-you points', RewardsPage, '/rewards', 'the reward numbers', /rewards are off|pick a team|no app picked/i],
   ] as const)('%s says so and never states its empty default', async (_name, Page, at, what, wrong) => {
     const reading = await show(Page as ComponentType, at, false)
     expect(reading?.textContent).toBe(`Reading ${what}…`)

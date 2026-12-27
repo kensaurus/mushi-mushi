@@ -1,16 +1,16 @@
-# Code size
+# App weight
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/code-health
 
 ---
-title: Code size
-description: The Code size view in the Mushi Mushi console charts bundle size and oversized files from your CI over time, so you see an app getting heavier before users do.
+title: App weight
+description: The App weight page in the Mushi Mushi console charts bundle size and oversized files from your CI over time, so you see an app getting heavier before users do.
 ---
 
-# Code size
+# App weight
 
-**Route:** `/health?view=code` (**Mushi Mushi health → Code size**). The old `/code-health` link
-redirects there. Until October 2026 this was its own page, called Code health.
+**Route:** `/health?view=code` (sidebar: **Improve › Your code › App weight**). The old `/code-health` link
+redirects there. Until October 2026 this was called Code health, and until December 2026 Code size.
 
 > **Scenario:** Your mobile CI posts bundle KB and god-file LOC on every push to
 > your main branch. You want one console view that shows whether the app is getting heavier
@@ -34,7 +34,7 @@ Mushi Mushi only **reads** here: the view never triggers a scan. Data arrives vi
 | **What the code lives with** | The newest weekly count of each kind of known shortcut (errors caught and dropped, tests skipped, lint rules and type errors switched off, TODO notes, "known issue" lines), with the change since the week before. CI sends one `code_health.unknown_knowns` point per kind; Mushi Mushi's own repo does it from `scripts/unknown-knowns.mjs --metrics` in its weekly digest |
 
 Known security holes in your dependencies are not repeated here: one line links to
-[Full-stack audit](/admin/fullstack-audit), where they are listed and managed.
+[Front to back check](/admin/fullstack-audit), where they are listed and managed.
 
 ---
 
@@ -86,6 +86,6 @@ own project; an account-level key needs `projectId` (`project_id` on the API).
 
 ## Related pages
 
-- [Full-stack audit](/admin/fullstack-audit) — DB advisors + gate runs (push-button)
-- [Schema changes](/admin/drift) — schema drift vs previous snapshot
+- [Front to back check](/admin/fullstack-audit) — DB advisors + gate runs (push-button)
+- [Database changes](/admin/drift) — schema drift vs previous snapshot
 - [Connect](/admin/connect) — wire GitHub + CI secrets in one place

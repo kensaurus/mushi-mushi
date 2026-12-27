@@ -98,7 +98,7 @@ describe('design', () => {
   it('the drift line says it counts warn and error findings, and names the drift score', () => {
     const r = deriveElementState({ ...base, openFindings: 36, score: 2 }, NOW)
     expect(r.state).toBe('drift')
-    expect(r.reason).toBe('36 hard-coded styles marked warn or error to swap for your design tokens (drift score 2/100). Open the Design system page for each one.')
+    expect(r.reason).toBe('36 hard-coded styles marked warn or error to swap for your design tokens (drift score 2/100). Open the Matching colors and sizes page for each one.')
     expect(deriveElementState(base, NOW).reason).toBe('Code follows your design tokens (drift score 4/100).')
   })
   it('tokens but no scan yet is unknown, never ok', () => {
@@ -126,10 +126,10 @@ describe('routes', () => {
     expect(state({ ...base, openFindings: 1 })).toBe('drift')
     expect(state(base)).toBe('ok')
   })
-  it('points to the User stories page, never the retired Inventory page name', () => {
+  it('points to the What people can do page, never the retired Inventory page name', () => {
     for (const over of [{ validationErrors: 1 }, { lastGateRunAt: null }, { lastGateRunAt: '2026-09-01T00:00:00Z' }, { openFindings: 1 }]) {
       const reason = deriveElementState({ ...base, ...over }, NOW).reason
-      expect(reason).toContain('User stories page')
+      expect(reason).toContain('the page "What people can do"')
       expect(reason).not.toMatch(/Inventory page/)
     }
   })
@@ -164,10 +164,10 @@ describe('gates', () => {
   it('drift names each check with open problems in plain words, never a raw gate id', () => {
     const r = deriveElementState({ key: 'gates', runs: [run({ gate: 'radar', openFindings: 1 }), run({ gate: 'code_health', openFindings: 9 }), run({ gate: 'crawl' })], cadenceDays: 7 }, NOW)
     expect(r.state).toBe('drift')
-    expect(r.reason).toBe('10 problems to fix: Mushi Mushi setup check (1), Code health (9). Mushi Mushi setup checks and their fixes are under Risk checks at the end of the App blueprint page; the rest are in Full-stack audit.')
+    expect(r.reason).toBe('10 problems to fix: Mushi Mushi setup check (1), Code health (9). Mushi Mushi setup checks and their fixes are under Risk checks at the end of the page "What it is built from"; the rest are in Front to back check.')
     // Only Mushi's setup check open (every live app on 2026-10-04): point at where its one-click fix is.
     const setupOnly = deriveElementState({ key: 'gates', runs: [run({ gate: 'radar', openFindings: 1 })], cadenceDays: 7 }, NOW)
-    expect(setupOnly.reason).toBe('1 problem to fix: Mushi Mushi setup check (1). They and their fixes are under Risk checks at the end of the App blueprint page.')
+    expect(setupOnly.reason).toBe('1 problem to fix: Mushi Mushi setup check (1). They and their fixes are on the page "What it is built from", under Risk checks.')
   })
   it('gateLabel reads the gate catalog and falls back to the id', () => {
     expect(gateLabel('radar')).toBe('Mushi Mushi setup check')

@@ -96,6 +96,10 @@ The [Connect page guide](/admin/connect) covers each editor, and
 The console shows where each bug stands, from reported to live, and which fixes
 wait for your decision. [Pipeline](/admin/pipeline) explains each stage and button.
 
+The console's menu follows a bug in five steps: Catch, Fix, Check, Ship and Improve. A note at the
+top of each page says what the page is, when to come and how things stand now.
+[The console overview](/admin) lists every page.
+
 ## Where to go next
 
 - [Lovable or Bolt](/quickstart/lovable-bolt): no terminal, about five minutes.

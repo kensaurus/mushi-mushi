@@ -199,7 +199,7 @@ describe('the stories', () => {
   it('name the sections in plain words', async () => {
     await render()
     const tabs = [...host.querySelectorAll('[aria-label="Inventory sections"] [role="tab"]')].map((t) => t.textContent)
-    expect(tabs).toEqual(['User stories', 'All actions', 'Code checks', 'Discovery', 'Map file'])
+    expect(tabs).toEqual(['Stories', 'All actions', 'Code checks', 'Discovery', 'Map file'])
   })
 
   it('check one story or crawl its pages', async () => {
@@ -212,6 +212,39 @@ describe('the stories', () => {
       ['/v1/admin/inventory/p1/reconcile', '{"story_node_id":"s2"}'],
       ['/v1/admin/inventory/p1/gates/run', '{}'],
     ])
+  })
+
+  it('say at once that the checks run, then how they ended or why they did not', async () => {
+    let end: (answer: { ok: boolean; data: object; error?: { code: string; message: string } }) => void = () => {}
+    mocks.fetch.mockImplementationOnce(() => new Promise((resolve) => { end = resolve }))
+    await render()
+    await press(button('Check every action'))
+    const line = () => one('inventory-check-run')!.textContent
+    expect(line()).toContain('Checking the code now.')
+    expect((button('Check every action') as HTMLButtonElement).disabled).toBe(true)
+    await act(async () => end({ ok: true, data: { overall: 'fail' } }))
+    expect(line()).toContain('The checks found problems.')
+    mocks.fetch.mockResolvedValueOnce({ ok: false, data: {}, error: { code: 'X', message: 'No repo is connected.' } } as never)
+    await press(button('Check every action'))
+    expect(line()).toContain('The checks did not run. No repo is connected.')
+  })
+
+  it('follow a crawl to its end, or say that it has not answered', async () => {
+    vi.useFakeTimers()
+    try {
+      mocks.findings = CHECKS
+      await render()
+      await press(button('Crawl the app'))
+      const line = () => one('inventory-crawl-run')!.textContent
+      expect(line()).toContain('Opening the pages one by one.')
+      await act(async () => void vi.advanceTimersByTime(8 * 60_000))
+      expect(line()).toContain('The crawl has not answered.')
+      mocks.findings = { ...CHECKS, runs: [{ id: 'g9', gate: 'crawl', status: 'pass' }, ...CHECKS.runs] }
+      await render()
+      expect(line()).toContain('every page matches the map')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('have one filled button: the worst story while another is open, then its own check', async () => {

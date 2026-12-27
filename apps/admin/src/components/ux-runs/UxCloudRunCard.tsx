@@ -13,6 +13,7 @@ import { Btn, Callout, Card, CodeValue, Input, SelectField } from '../ui'
 import { IconExternalLink, IconPlay } from '../icons'
 import { apiFetchMutate } from '../../lib/supabase'
 import { HelpNote } from '../ui/HelpNote'
+import { useFollowRun } from '../../lib/useFollowRun'
 import { usePageData } from '../../lib/usePageData'
 
 interface Started {
@@ -35,8 +36,12 @@ interface CatalogSkill {
 }
 
 const OTHER = '__other'
+/** The runner installs the app first, so its first screen can take a while. */
+const FIRST_SCREEN_LIMIT_MS = 20 * 60_000
 
-export function UxCloudRunCard({ projectId, embedded = false }: { projectId: string; embedded?: boolean }) {
+/** `newestRun`: the newest run on the page; another one means the run started here has arrived. */
+export function UxCloudRunCard({ projectId, newestRun = null, onRead, embedded = false }: { projectId: string; newestRun?: string | null; onRead?: () => void; embedded?: boolean }) {
+  const arriving = useFollowRun({ mark: newestRun, read: () => onRead?.(), limitMs: FIRST_SCREEN_LIMIT_MS })
   const models = usePageData<{ models: CursorModel[] }>('/v1/admin/integrations/cursor/models')
   const catalog = usePageData<{ data: CatalogSkill[] }>('/v1/admin/skills?limit=200')
   const [modelId, setModelId] = useState('')
@@ -75,7 +80,10 @@ export function UxCloudRunCard({ projectId, embedded = false }: { projectId: str
       body: JSON.stringify({ max_surfaces: n, ...(spec ? { model: spec } : {}), ...(skill ? { skill } : {}) }),
     })
     setBusy(false)
-    if (res.ok && res.data) setStarted(res.data)
+    if (res.ok && res.data) {
+      setStarted(res.data)
+      arriving.start(newestRun)
+    }
     else setError({ message: res.error?.message ?? 'Could not start the run.', fallback: res.data?.fallback ?? null })
   }
 
@@ -138,8 +146,14 @@ export function UxCloudRunCard({ projectId, embedded = false }: { projectId: str
         </Btn>
       </div>
       {started && (
-        <Callout tone="ok">
-          Started on {started.repo}. It shows up here once the runner reaches the first screen.{' '}
+        <Callout tone={arriving.state === 'late' ? 'warn' : 'ok'}>
+          <span role="status" data-testid="ux-cloud-run" data-state={arriving.state}>
+            {arriving.state === 'late'
+              ? `No screen from ${started.repo} after 20 minutes. GitHub shows where it stopped.`
+              : arriving.state === 'ended'
+                ? 'The run is on this page now.'
+                : `Started on ${started.repo}. It shows up here once the runner reaches the first screen.`}
+          </span>{' '}
           <a href={started.actions_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline">
             Watch it on GitHub <IconExternalLink className="h-3 w-3" />
           </a>

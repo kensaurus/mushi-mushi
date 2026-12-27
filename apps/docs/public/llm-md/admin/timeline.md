@@ -26,7 +26,7 @@ rail, or the arrow keys. Each stop lists:
 - the bugs it fixed (the release's own list, else the bugs fixed since the release before);
   the tile above the rail, **Live, last 30 days**, counts bugs closed as fixed in the last 30 days, however they were fixed;
 - the screens the UX loop improved;
-- the typical score (the middle screen score, out of 10, as Screens shows it) of its newest check;
+- the typical score (the middle screen score, out of 10, as Screen scores shows it) of its newest check;
 - what its runs spent on AI calls.
 
 ## Pin each release's screens
@@ -45,7 +45,7 @@ curl -X POST "$MUSHI_API/v1/admin/projects/$PROJECT/timeline/baselines" \
 ```
 
 Pinned shots of the last 24 releases of each screen are kept (change it next to
-**Screens**). Mark a shot **Keep forever** to keep it beyond that. Switch on
+**Screen scores**). Mark a shot **Keep forever** to keep it beyond that. Switch on
 **Pin on publish** to pin the screens automatically each time you publish a
 release (off by default). Viewers see these controls but cannot change them.
 

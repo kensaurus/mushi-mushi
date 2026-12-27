@@ -32,11 +32,15 @@ interface Props {
   findingsOf: ReadonlyMap<string, readonly MapFinding[]>
   /** Why a check cannot be started here; null when it can. */
   locked: string | null
+  /** The check or crawl being asked for now, of one story or the whole map. */
+  starting: { what: 'gates/run' | 'reconcile'; storyId?: string } | null
+  /** A crawl is running: another one waits for it. */
+  crawling: boolean
   onCheck: (storyId: string) => void
   onCrawl: (storyId: string) => void
 }
 
-export function StoriesView({ projectId, head, instead, stories, findingsOf, locked, onCheck, onCrawl }: Props) {
+export function StoriesView({ projectId, head, instead, stories, findingsOf, locked, starting, crawling, onCheck, onCrawl }: Props) {
   const [params, setParams] = useSearchParams()
   const [bodyRef, wide] = useWideBody<HTMLDivElement>(PANE_FROM_REM)
   const [filter, setFilter] = useState<StoryFilter>('all')
@@ -78,7 +82,7 @@ export function StoriesView({ projectId, head, instead, stories, findingsOf, loc
         </>
       }
       list={rows.length === 0 ? <p className="px-4 py-3 text-sm text-fg-secondary">No story matches this filter.</p> : (
-        <ul aria-label="User stories">
+        <ul aria-label="What people can do">
           {rows.map((s) => {
             const standing = storyStanding(s)
             return (
@@ -108,13 +112,13 @@ export function StoriesView({ projectId, head, instead, stories, findingsOf, loc
       )}
       label="The selected user story"
       itemId={inHand.rowId}
-      pane={inHand.row ? <StoryPane key={inHand.row.id} story={inHand.row} worst={inHand.row === worst} projectId={projectId} findingsOf={findingsOf} locked={locked} onCheck={onCheck} onCrawl={onCrawl} /> : null}
+      pane={inHand.row ? <StoryPane key={inHand.row.id} story={inHand.row} worst={inHand.row === worst} projectId={projectId} findingsOf={findingsOf} locked={locked} starting={starting} crawling={crawling} onCheck={onCheck} onCrawl={onCrawl} /> : null}
       back={picked && !inHand.missing ? { label: 'Back to stories', noun: 'story', onBack: () => show(null), onPrevious: inHand.onPrevious, onNext: inHand.onNext } : null}
     />
   )
 }
 
-function StoryPane({ story, worst, projectId, findingsOf, locked, onCheck, onCrawl }: { story: Story; /** The page's worst: its check is the page's first action. */ worst: boolean } & Pick<Props, 'projectId' | 'findingsOf' | 'locked' | 'onCheck' | 'onCrawl'>) {
+function StoryPane({ story, worst, projectId, findingsOf, locked, starting, crawling, onCheck, onCrawl }: { story: Story; /** The page's worst: its check is the page's first action. */ worst: boolean } & Pick<Props, 'projectId' | 'findingsOf' | 'locked' | 'starting' | 'crawling' | 'onCheck' | 'onCrawl'>) {
   const standing = storyStanding(story)
   const first = story.actions[0]
   // Nobody chose yet: the worst one, when it is broken.
@@ -133,10 +137,10 @@ function StoryPane({ story, worst, projectId, findingsOf, locked, onCheck, onCra
         {story.tags.length > 0 ? <p className="flex flex-wrap gap-1">{story.tags.map((t) => <Badge key={t}>#{t}</Badge>)}</p> : null}
       </header>
       {locked ? null : <div className="flex flex-wrap items-center gap-2">
-        <Btn kind="run" size="sm" variant={worst ? 'primary' : 'ghost'} title="Runs the code checks on this story’s actions only" onClick={() => onCheck(story.id)}>
+        <Btn kind="run" size="sm" variant={worst ? 'primary' : 'ghost'} title="Runs the code checks on this story’s actions only" loading={starting?.what === 'gates/run' && starting.storyId === story.id} disabled={starting !== null} onClick={() => onCheck(story.id)}>
           Check this story
         </Btn>
-        <Btn kind="run" size="sm" variant="ghost" title="Opens only the pages that belong to this story" onClick={() => onCrawl(story.id)}>
+        <Btn kind="run" size="sm" variant="ghost" title="Opens only the pages that belong to this story" loading={starting?.what === 'reconcile' && starting.storyId === story.id} disabled={starting !== null || crawling} onClick={() => onCrawl(story.id)}>
           Crawl its pages
         </Btn>
       </div>}

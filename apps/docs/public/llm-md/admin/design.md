@@ -1,20 +1,20 @@
-# Design system
+# Matching colors and sizes
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/design
 
 ---
-title: Design system
-description: The Design system page lists the files with hard-coded styles, your tokens, contrast pairs and a drift score. Token and rule edits open a draft PR.
+title: Matching colors and sizes
+description: The Matching colors and sizes page lists the files with hard-coded styles, your tokens, contrast pairs and a drift score. Token and rule edits open a draft PR.
 robots:
   index: false
   follow: true
 ---
 
-# Design system
+# Matching colors and sizes
 
-**Route:** `/design` (sidebar: **Health › Scans › Design system**, for Mushi Mushi operators only)
+**Route:** `/design` (sidebar: **Improve › Your screens › Matching colors and sizes**, for Mushi Mushi operators only; formerly Design system)
 
-The Design system page in Mushi Mushi reads the token files `mushi.recipe.json` points at and shows them for the active project, with the places where your code has drifted from them. It is the design plane of the [app recipe](/concepts/app-recipe).
+The Matching colors and sizes page in Mushi Mushi reads the token files `mushi.recipe.json` points at and shows them for the active project, with the places where your code has drifted from them. It is the design plane of the [app recipe](/concepts/app-recipe).
 
 **Tokens** and **Directions** switch the view. Directions is `?view=directions`.
 

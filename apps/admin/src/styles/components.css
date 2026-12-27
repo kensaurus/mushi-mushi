@@ -76,6 +76,23 @@
   background: transparent;
 }
 
+@layer components {
+  /* The strip of steps (ADR 0166): Home, then five equal steps. The line starts where the steps do. */
+  .journey-strip {
+    --journey-home: 6rem;
+    grid-template-columns: var(--journey-home) repeat(5, minmax(0, 1fr));
+  }
+  .journey-line {
+    left: var(--journey-home);
+    width: calc(100% - var(--journey-home));
+  }
+  @media (min-width: 80rem) {
+    .journey-strip {
+      --journey-home: 7.5rem;
+    }
+  }
+}
+
 /* ---------------------------------------------------------------------------
    APP CHROME — shared top-row rhythm (sidebar logo row + desktop sub-header)
    Lives in @layer components so Tailwind utilities (e.g. hidden md:flex) win.
@@ -480,6 +497,18 @@
 }
 /* The tab strip draws its own rule: a section right under it needs no second one. */
 [data-tabbed-sub-nav] + .layout-section {
+  border-top: 0;
+  padding-top: 0;
+}
+/* So does Kenji's note (components/guide/PageNote.tsx): the page's first section, however deep it sits,
+   needs no second rule. "First" = nothing drawn stands before it or before anything it sits in. A side
+   column starts beside the first section, not after it. */
+[data-page-note] + .layout-section,
+[data-page-note]
+  + *
+  .layout-section:not([data-page-note] + * :nth-child(n + 2 of :not(:empty, .sr-only, aside))):not(
+    [data-page-note] + * :nth-child(n + 2 of :not(:empty, .sr-only, aside)) *
+  ) {
   border-top: 0;
   padding-top: 0;
 }

@@ -1,20 +1,20 @@
-# Scheduled tests
+# Robot tests
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/qa-coverage
 
 ---
-title: Scheduled tests
-description: Scheduled tests in the Mushi Mushi console turn plain-English user flows into browser tests on a schedule, so you find out when login or checkout breaks.
+title: Robot tests
+description: Robot tests in the Mushi Mushi console turn plain-English user flows into browser tests on a schedule, so you find out when login or checkout breaks.
 ---
 
-# Scheduled tests
+# Robot tests
 
-**Route:** `/qa-coverage` (sidebar: **Health › Tests › Scheduled tests**; formerly QA Coverage)
+**Route:** `/qa-coverage` (sidebar: **Check › Robot tests**; formerly Scheduled tests, and before that QA Coverage)
 
 > **Scenario:** You shipped a login flow last week and want to know automatically
 > if it still works — without writing a full Playwright suite from scratch.
 
-Scheduled tests in Mushi Mushi let you describe user flows in plain English, run them on a schedule, and see which step failed when something breaks.
+Robot tests in Mushi Mushi let you describe user flows in plain English, run them on a schedule, and see which step failed when something breaks.
 
 ## The list and the test beside it
 
@@ -139,5 +139,5 @@ and **Turned off**. The 24-hour pass rates come from the
 ## Related pages
 
 - [Mushi Mushi health](/admin/health) — verify Firecrawl / Browserbase keys
-- [Improvement runs](/admin/iterate) — producer and judge iteration loop
+- [Draft and review rounds](/admin/iterate) — producer and judge iteration loop
 - [Fixes](/admin/fixes) — act on test failures

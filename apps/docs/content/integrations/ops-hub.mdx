@@ -8,10 +8,10 @@ import { Callout, Steps } from 'nextra/components'
 # Ops hub
 
 Each app sends one event to Mushi Mushi. Mushi Mushi stores it, shows it on the console's
-**Ops** page and posts it to your team's Slack with your team's own bot.
+**Alarms** page and posts it to your team's Slack with your team's own bot.
 
 ```
-your app's server ──POST /v1/ops/events (ops:write key)──▶ Mushi Mushi ──▶ Ops page (the record)
+your app's server ──POST /v1/ops/events (ops:write key)──▶ Mushi Mushi ──▶ Alarms page (the record)
 GitHub production deploys ─┐                                      └──▶ your Slack bot ──▶ #payments
 Sentry production errors ──┼──▶ (Mushi Mushi's own sources) ──────────────────────────▶ #releases
 edge canaries (down / up) ─┘                                                          ▶ #alerts
@@ -23,11 +23,11 @@ The bot can. A failed deploy and the next good one sit in one thread, and the fi
 the original message to ✅ and says what fixed it.
 
 Slack is the alert; Mushi Mushi is the record. Slack's free plan shows 90 days of history,
-and the Ops page keeps everything.
+and the Alarms page keeps everything.
 
 ## What you get
 
-- **Ops page** (`/ops`): today's payments per currency, releases and open alerts; a matrix
+- **Alarms page** (`/ops`): today's payments per currency, releases and open alerts; a matrix
   of when each app last sent each kind of event (a hatched row has never sent one); and the
   feed, with follow-ups nested under the event that opened their thread.
 - **Slack messages**, one format for every kind: a line with the app's icon, name,
@@ -210,7 +210,7 @@ that publishes a live update (OTA):
 - `url` is the GitHub Actions run that published the update. Mushi Mushi reads the commit from
   that run and checks that it contains the fix. The run must be on `main`, `master` or the
   repository's default branch (a `develop` or `staging` branch does not count), in a repository
-  whose jobs show on the [CI page](/admin/ci).
+  whose jobs show on the [CI runners](/admin/ci) page.
 - You publish from another CI, or by hand? Leave out `url`, or link your own release page, and add
   a **Commit** fact with the full SHA of the commit you published:
   `{ "label": "Commit", "value": "<git rev-parse HEAD>" }`. The commit must be on GitHub, in the
@@ -227,7 +227,7 @@ Without this event, the reporter hears 7 days after the merge: "A fix for your r
 
 ### Alert rules
 
-Ops → Team Slack bot → **Alert rules** decides what reaches Slack, and when. With the rules on,
+Alarms → Team Slack bot → **Alert rules** decides what reaches Slack, and when. With the rules on,
 one problem is one Slack message:
 
 | Rule | Default | What it does |

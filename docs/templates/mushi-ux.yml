@@ -1,5 +1,5 @@
 # Mushi UX pass. Save as .github/workflows/mushi-ux.yml on your default branch.
-# The console's "Start a cloud run" (Check → UX runs) fires it; you can also
+# The console's "Start a cloud run" (Fix → Screen repairs) fires it; you can also
 # run it from the Actions tab. It works through your app screen by screen with
 # a Cursor Cloud agent and opens one draft PR with the changes it kept.
 #

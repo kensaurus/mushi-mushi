@@ -122,7 +122,7 @@ function renderJourneys(data: JourneysData, findings: JourneyFinding[], opts: { 
 export function registerJourneysCommands(program: Command): void {
   const journeys = program
     .command('journeys')
-    .description('Where people get stuck in your app, with a fix prompt per finding (Journey optimizer)')
+    .description('Where people get stuck in your app, with a fix prompt per finding (console: Improve → Where people get stuck)')
     .option('--project-id <id>', 'Project ID (defaults to the configured project)')
     .option('--days <n>', 'Window of visits: 7, 30 or 90', '30')
     .option('--kind <kind>', `Only findings of one kind (${JOURNEY_KINDS.join(', ')})`)

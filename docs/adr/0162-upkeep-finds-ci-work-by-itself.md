@@ -136,6 +136,23 @@ job anyway.
   Everything goes with the app. Names in it come from a repository and are shown as
   plain text.
 
+### 7. "Check now" (amendment, 2026-12-26)
+
+The owner, on the drawing of [0166](0166-the-menu-follows-a-bug-and-every-page-says-what-it-is-for.md): "alllw a quick test NOW for example to see immediate feedback to users? honestly
+everything should have immedaite feedback for user so they know if its working or not".
+
+- A person can start one look, for one app or for the apps they tick, also where the daily look is off. It is the same
+  look with the same rules and the same list. It needs no AI key and spends no tokens.
+- Two looks took 42 and 51 seconds, so the request answers at once and the look goes on behind it. Its row in
+  `gate_runs` says "running", and the page reads that row, also after a reload.
+- One look at a time for an app, and two minutes of rest after it: a second look would see the same jobs. A look that
+  runs for seven minutes never ended, and the page says so.
+- Of several apps, three are looked at at once. The page starts the next one, so it has to stay open until all have
+  started. A look that has started ends by itself.
+- Whoever may change the app may start a look. An agent's account may not, as for the answers.
+- It has its own page, "Wasted check time" (`/health?view=checks`), beside "Code clean-up": one looks at the machines of
+  CI, the other at the code.
+
 ## Next step: a find starts a job on the person's own computer
 
 Not built. The table for its pull requests and their numbers comes with it.

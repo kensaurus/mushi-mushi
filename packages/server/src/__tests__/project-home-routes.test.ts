@@ -445,8 +445,8 @@ describe('GET /v1/admin/projects/:id/home', () => {
       id: 'lessons_waiting',
       impact: 60,
       count: 2,
-      text: '2 lessons are waiting for your approval before agents can use them.',
-      action: { label: 'Review lessons', to: `/lessons?tab=lessons&project=${P}` },
+      text: '2 new rules for your agent wait for your OK.',
+      action: { label: 'Read the rules', to: `/lessons?tab=lessons&project=${P}` },
     })
     state.roles[P] = 'member'
     expect(await needsOf()).toBeUndefined()

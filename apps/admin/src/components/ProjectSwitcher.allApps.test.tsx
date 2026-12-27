@@ -189,7 +189,7 @@ describe('ProjectSwitcher — All apps', () => {
     expect(reload).toHaveBeenCalledOnce()
   })
 
-  it('names the app on Scheduled tests while the list is loading under All apps', async () => {
+  it('names the app on Robot tests while the list is loading under All apps', async () => {
     rememberProjectNames([{ id: PROJECT_B, name: 'yen-yen' }])
     setStoredProjectScopeMode('all')
     setup.value = { loading: true, error: null, data: null, reload: vi.fn() }
@@ -199,7 +199,7 @@ describe('ProjectSwitcher — All apps', () => {
     expect(chip().getAttribute('aria-label')).toBe('yen-yen — switch app')
   })
 
-  it('does not claim All apps on Scheduled tests while the list loads and the name is unknown', async () => {
+  it('does not claim All apps on Robot tests while the list loads and the name is unknown', async () => {
     setStoredProjectScopeMode('all')
     setup.value = { loading: true, error: null, data: null, reload: vi.fn() }
     await render(`/qa-coverage?apps=all`)

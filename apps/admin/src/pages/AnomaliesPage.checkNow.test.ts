@@ -13,7 +13,7 @@ import { join } from 'node:path'
 
 const src = readFileSync(join(__dirname, 'AnomaliesPage.tsx'), 'utf8')
 
-describe('Unusual spikes tabs', () => {
+describe('Sudden jumps tabs', () => {
   it('has no Check now tab, and an old ?tab=detect link opens Spikes', () => {
     const tabs = src.slice(src.indexOf('const TABS'), src.indexOf('function resolveAnomaliesTab'))
     expect(tabs).not.toContain("'detect'")

@@ -3,7 +3,7 @@
 # Runs in a HOST repo when Mushi's console fires `repository_dispatch`
 # (event `mushi-ux-run`) or someone runs the workflow by hand. It starts the
 # app's dev server, runs `mushi-ux run` screen by screen with a Cursor Cloud
-# agent, syncs the run to the console (Check → UX runs), and opens ONE draft
+# agent, syncs the run to the console (Fix → Screen repairs), and opens ONE draft
 # PR with the kept changes. It never merges.
 #
 # Use from the host workflow template: docs/templates/mushi-ux.yml
@@ -206,7 +206,7 @@ runs:
           exit 0
         fi
         body=$(printf '%s\n\n%s\n\n%s\n' \
-          "Mushi UX pass: $kept change(s) kept, one commit per screen. Each one was measured before and after (accessibility, overflow, tap targets, console errors, layout shift); see Check → UX runs in the Mushi console for the screenshots." \
+          "Mushi UX pass: $kept change(s) kept, one commit per screen. Each one was measured before and after (accessibility, overflow, tap targets, console errors, layout shift); see Fix → Screen repairs in the Mushi console for the screenshots." \
           "Review it like any other change. Nothing here merges on its own." \
           "Opened with this workflow's GITHUB_TOKEN, so your CI does not run on it until you push or re-run it.")
         err=$(mktemp)

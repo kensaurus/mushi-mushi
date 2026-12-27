@@ -174,14 +174,15 @@ export function IteratePage() {
 
   usePublishPageContext({
     route: '/iterate',
-    title: projectName ? `Improvement runs · ${projectName}` : 'Improvement runs',
-    summary: statsLoading
-      ? 'Loading improvement runs…'
+    title: projectName ? `Draft and review rounds · ${projectName}` : 'Draft and review rounds',
+    summary: !statsData
+      // Not read (yet): nothing is known, and "none" would be a claim.
+      ? statsLoading ? 'Loading improvement runs…' : undefined
       : stats.running + stats.queued > 0
-        ? `${stats.running + stats.queued} active run${stats.running + stats.queued === 1 ? '' : 's'}`
+        ? `${stats.running + stats.queued} round${stats.running + stats.queued === 1 ? '' : 's'} running now`
         : stats.total === 0
-          ? 'No runs yet'
-          : `${stats.succeeded} succeeded${stats.typicalScore != null ? ` · typical score ${stats.typicalScore}/10` : ''}`,
+          ? 'No rounds yet'
+          : `${stats.succeeded} ${stats.succeeded === 1 ? 'round' : 'rounds'} finished${stats.typicalScore != null ? `, typical score ${stats.typicalScore} of 10` : ''}`,
     criticalCount: stats.running + stats.queued,
   })
 
@@ -288,7 +289,7 @@ export function IteratePage() {
         strip={noRunsFirstStep ? null : (
           <SegmentedControl<IterateTabId> appearance="tabs" size="sm" scrollable ariaLabel="Improvement run sections" value={activeTab} options={tabOptions} onChange={setActiveTab} />
         )}
-        title={copy?.title ?? 'Improvement runs'}
+        title={copy?.title ?? 'Draft and review rounds'}
         projectScope={stats.projectName ?? projectName ?? undefined}
         helpTitle={copy?.help?.title ?? 'About improvement runs'}
         helpWhatIsIt={

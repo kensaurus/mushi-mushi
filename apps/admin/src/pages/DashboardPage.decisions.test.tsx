@@ -250,7 +250,7 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
   })
 
   // Owner's review r5 (2026-12-17): 24 held security findings were nowhere on Home.
-  it('open security findings come first, above Sign-offs, and Home never says nothing needs you under them', async () => {
+  it('open security findings come first, above Changes to read, and Home never says nothing needs you under them', async () => {
     security.data = { open: 30, reproduced: 0, verified: 0, suspected: 0, notRated: 30, held: 25, beingFixed: 0, fixWaiting: 3, waitingForRelease: 0, notStarted: 2 }
     heldCounts.data = { counts: { shipped: 5, unreviewed: 3, high: 2, highUnreviewed: 2 } }
     const needs = home.needsYou.data
@@ -339,7 +339,7 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
     expect(container.querySelector('[data-testid="home-app-picture"]')).toBeNull()
   })
 
-  it('no Sign-offs number before the counts arrive, when they failed, or for a viewer', async () => {
+  it('no Changes to read number before the counts arrive, when they failed, or for a viewer', async () => {
     heldCounts.data = null
     await mount(false, '2026-12-23T08:00:00Z')
     expect(container.querySelector('[data-testid="home-sign-off-hero"]')).toBeNull()

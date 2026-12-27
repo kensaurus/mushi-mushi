@@ -171,7 +171,7 @@ export function IssuePane({ issue, gone, locked, onChanged, onSettled }: {
       {confirming ? (
         <ConfirmDialog
           confirmKind="save"
-          title="Dismiss this content check?"
+          title="Dismiss this text?"
           body="It leaves the Open list and no new version is written. You can reopen it later."
           confirmLabel="Dismiss"
           cancelLabel="Keep open"

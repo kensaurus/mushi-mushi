@@ -57,9 +57,62 @@ export interface CiUpkeepView {
   failedAt: string | null
   finds: CiFindEntry[]
   rules: CiRuleStanding[]
+  // From here on: "Check now" (2026-12-26). A server from before it does not send them.
+  failedWhy?: CiLookWhy | null
+  /** False: the app has no repository. */
+  connected?: boolean
+  running?: { startedAt: string } | null
+  /** The last look has only just ended: a new one is possible from then on. */
+  restUntil?: string | null
+  /** The app waits for its daily look: how many come first, one every ten minutes. */
+  queue?: { ahead: number } | null
+}
+
+type CiLookWhy = 'github' | 'mushi' | 'never_ended' | 'unknown'
+
+/** One app in the list of all apps. */
+export interface CiAppLine {
+  projectId: string
+  name: string | null
+  slug: string | null
+  enabled: boolean
+  connected: boolean
+  mayChange: boolean
+  running: { startedAt: string } | null
+  restUntil: string | null
+  failed: { at: string; why: CiLookWhy } | null
+  look: { at: string; jobs: number; tooManyJobs?: boolean } | null
+  finds: number
+  machineHoursWeek: number
 }
 
 export const ciUpkeepPath = (projectId: string) => `/v1/admin/projects/${encodeURIComponent(projectId)}/ci-upkeep`
+
+export const ciAppsPath = (orgId: string) => `/v1/admin/orgs/${encodeURIComponent(orgId)}/ci-upkeep`
+/** The page with the finds of one app. */
+export const ciChecksPage = (projectId: string) => `/health?view=checks&project=${encodeURIComponent(projectId)}`
+export const connectGithubPage = (projectId: string) => `/integrations/config?project=${encodeURIComponent(projectId)}#platform-card-github`
+
+/** Starts a look. It answers at once; the look goes on for about a minute. */
+export const startCiLook = (projectId: string) => apiFetchMutate<{ running: { startedAt: string } }>(`/v1/admin/projects/${encodeURIComponent(projectId)}/ci-upkeep/look`, { method: 'POST', body: '{}' })
+/** The page knows how a look ended that began at `started`. The database spells a time in another way than the answer. */
+export const endedSince = (started: string, ends: ReadonlyArray<string | null | undefined>) => ends.some((at) => at != null && Date.parse(at) >= Date.parse(started))
+/** While a look runs. */
+export const LOOK_POLL_MS = 4_000
+
+/** Why a look does not count, and what to do. */
+export const LOOK_FAILED: Readonly<Record<CiLookWhy, string>> = {
+  github: 'GitHub did not answer, or allows no more requests this hour. Try again in a few minutes.',
+  mushi: 'Mushi Mushi could not read or save everything. Try again.',
+  never_ended: 'It stopped before it was done. Try again.',
+  unknown: 'It could not read everything. Try again.',
+}
+
+/** When the daily look comes by itself: one app every ten minutes. */
+export function lookComesIn(ahead: number): string {
+  const minutes = (ahead + 1) * 10
+  return minutes <= 90 ? `within about ${minutes} minutes` : `in about ${Math.round(minutes / 60)} hours`
+}
 
 export const saveCiUpkeep = (projectId: string, enabled: boolean) => apiFetchMutate<{ enabled: boolean }>(`/v1/admin/projects/${encodeURIComponent(projectId)}/ci-upkeep/settings`, { method: 'PUT', body: JSON.stringify({ enabled }) })
 export const answerCiFind = (projectId: string, findingId: string, answer: CiAnswer) =>
@@ -139,4 +192,19 @@ export function findTitle(f: Pick<CiFindEntry, 'job' | 'title'>, most: number): 
   const head = name.slice(0, start + 1).join('').replace(/(?:\s\S{0,12}|\S)$/u, '')
   const tail = name.slice(start - most).join('').replace(/^(?:\S{0,12}\s|\S)/u, '')
   return f.title.replace(f.job, () => `${head}…${tail}`)
+}
+
+/** The same find in two lists: its id is new with every look. */
+export const findKey = (f: Pick<CiFindEntry, 'rule' | 'repo' | 'workflow' | 'job'>): string => JSON.stringify([f.rule, f.repo, f.workflow, f.job])
+
+/** What a look that has just ended found, against the list from before it. Null: there was none. */
+export function lookResult(before: readonly string[] | null, finds: ReadonlyArray<Pick<CiFindEntry, 'rule' | 'repo' | 'workflow' | 'job'>>): string {
+  const now = new Set(finds.map(findKey))
+  if (now.size === 0) return before?.length ? 'Checked just now. Nothing wastes time any more.' : 'Checked just now. Nothing wastes time here.'
+  if (!before) return `Checked just now. ${pluralizeWithCount(now.size, 'check')} below ${now.size === 1 ? 'wastes' : 'waste'} time.`
+  const old = new Set(before)
+  const fresh = [...now].filter((k) => !old.has(k)).length
+  const gone = [...old].filter((k) => !now.has(k)).length
+  if (!fresh && !gone) return 'Checked just now. Nothing changed since the last look.'
+  return `Checked just now. ${[fresh ? `${fresh} new` : '', gone ? `${gone} solved or no longer seen` : ''].filter(Boolean).join(', ')}.`
 }

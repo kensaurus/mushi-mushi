@@ -204,7 +204,7 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
         {(step === 'ready' || step === 'running') && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {canEditProject ? (
-              <Btn kind="run" size="sm" variant="ghost" onClick={() => run()} disabled={busy === 'run' || step === 'running' || spent || Boolean(data.budget?.nextAt)} aria-busy={busy === 'run' || undefined}>
+              <Btn kind="run" size="sm" variant="ghost" onClick={() => run()} loading={busy === 'run'} disabled={busy === 'run' || step === 'running' || spent || Boolean(data.budget?.nextAt)}>
                 {waiting ? `Run the ${waiting.count} waiting` : 'Run probes'}
               </Btn>
             ) : null}
@@ -399,7 +399,7 @@ function ProveStep({ t, supabaseRef, busy, onVerify }: { t: NonNullable<AiProbes
           </Callout>
         )}
         <div>
-          <Btn kind="run" size="sm" onClick={onVerify} disabled={busy} aria-busy={busy || undefined}>
+          <Btn kind="run" size="sm" onClick={onVerify} loading={busy}>
             Check now
           </Btn>
         </div>
@@ -427,7 +427,7 @@ function ProveStep({ t, supabaseRef, busy, onVerify }: { t: NonNullable<AiProbes
         </Callout>
       )}
       <div>
-        <Btn kind="run" size="sm" onClick={onVerify} disabled={busy} aria-busy={busy || undefined}>
+        <Btn kind="run" size="sm" onClick={onVerify} loading={busy}>
           Check now
         </Btn>
       </div>
@@ -471,7 +471,7 @@ function AgreeStep({ data, busy, onAgree }: { data: AiProbesResponse; busy: bool
         onChange={setOk}
       />
       <div>
-        <Btn kind="run" size="sm" onClick={() => onAgree(company.trim())} disabled={!ok || !named || busy} aria-busy={busy || undefined}>
+        <Btn kind="run" size="sm" onClick={() => onAgree(company.trim())} loading={busy} disabled={!ok || !named || busy}>
           Agree and run probes
         </Btn>
       </div>

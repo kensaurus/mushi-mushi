@@ -323,7 +323,7 @@ describe('personas', () => {
   it('a plain first-time visitor by default, sending no persona', async () => {
     openForm({ ...GLOT, personas: [JA] })
     expect(radio('plain').getAttribute('aria-checked')).toBe('true')
-    expect(document.querySelector('[data-testid="persona-picker"] a[href="/personas"]')!.textContent).toBe('Manage personas')
+    expect(document.querySelector('[data-testid="persona-picker"] a[href="/personas"]')!.textContent).toBe('Manage test people')
     await act(async () => button('Run now')!.click())
     expect(mocks.calls[0]!.body).not.toHaveProperty('personaId')
   })

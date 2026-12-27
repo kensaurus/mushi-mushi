@@ -239,7 +239,7 @@ describe('who gets in', () => {
     const seen = (await call('console', 'GET', '')).data
     expect(seen.settings.enabled).toBe(false)
     // Nothing is promised that a key would then be refused.
-    expect(seen.next).toEqual({ ready: false, why: 'off', text: 'Upkeep is off for this app.' })
+    expect(seen.next).toEqual({ ready: false, why: 'off', text: 'Clean-up is off for this app.' })
   })
 
   it('jobs go to keys only', async () => {
@@ -855,7 +855,7 @@ describe('what a person decides', () => {
     expect((await next()).data).toMatchObject({ job: null, why: 'run_closed', text: 'This run is closed. Its 1 change goes out in one pull request. The next run starts when that is merged or closed.' })
     // skill-runs could not open it and wrote down why: nobody is told that it goes out.
     db.table('skill_runs')[0]!.stop_reason = 'This app has no GitHub connection.'
-    const stuck = { why: 'no_pull_request', text: 'This run is closed, but its pull request is not open. Health, Upkeep says why.' }
+    const stuck = { why: 'no_pull_request', text: 'This run is closed, but its pull request is not open. The page Code clean-up says why.' }
     expect((await next()).data).toMatchObject({ job: null, ...stuck })
     expect((await call('console', 'GET', '')).data).toMatchObject({ next: stuck, run: { note: 'This app has no GitHub connection.' } })
   })

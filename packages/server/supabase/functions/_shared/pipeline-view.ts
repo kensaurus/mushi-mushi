@@ -448,7 +448,7 @@ function forOneApp(to: string, items: readonly Pick<PipelineItem, 'projectId'>[]
 
 /** Where an app's deploys are set up: the page Home's "Deploy events" gap opens too (setup-gaps.ts FIX_HREFS). */
 const deploySetting = (items: readonly PipelineItem[]): GroupSetting => ({
-  label: 'Set up deploys in App blueprint',
+  label: 'Set up deploys under "What it is built from"',
   to: forOneApp('/recipe', items),
   hint: 'Mushi Mushi sees a deploy when a GitHub workflow with "deploy" in its name succeeds on main, master or your repo\'s default branch (develop and staging do not count), or when mushi.recipe.json names your deploy targets.',
 })
@@ -457,7 +457,7 @@ const unconfirmedSetting = (items: readonly PipelineItem[]): GroupSetting => {
   const only = items.length === 1 ? items[0]!.reportId : null
   return only
     ? { label: 'Open the fix', to: forOneApp(`/reports/${only}`, items) }
-    : { label: 'Open Releases', to: forOneApp('/releases', items) }
+    : { label: 'Open "What went live"', to: forOneApp('/releases', items) }
 }
 /** Local workers (ADR 0048): their lanes, queues and runs. */
 export const WORKERS_SETTING = { label: 'Workers on your computer', to: '/pipeline?tab=workers' }
@@ -993,12 +993,12 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
     }
     // No agent may open the repo and there is no AI key: not reviewed, a person checks it.
     if (rv.status === 'skipped' && rv.skip_reason === 'repo_needs_a_person') {
-      groups.add('review_no_agent', { stage: 'review', tone: 'stuck', noun: PR, text: 'not reviewed: no agent may open this repo now (Security, AI and agents)', actions: ['re_review'], settings: CLAUDE_KEY_SETTING }, itemOf(a, rv.completed_at ?? rv.created_at))
+      groups.add('review_no_agent', { stage: 'review', tone: 'stuck', noun: PR, text: 'not reviewed: no agent may open this repo now ("Is it safe to ship?", AI and agents)', actions: ['re_review'], settings: CLAUDE_KEY_SETTING }, itemOf(a, rv.completed_at ?? rv.created_at))
       continue
     }
     // Coding agents are paused or stopped, and there is no AI key.
     if (rv.status === 'skipped' && rv.skip_reason === 'agents_paused') {
-      groups.add('review_paused', { stage: 'review', tone: 'stuck', noun: PR, text: 'not reviewed: coding agents are paused or stopped (Health, Safety stops) and there is no AI key', actions: ['re_review'], settings: CLAUDE_KEY_SETTING }, itemOf(a, rv.completed_at ?? rv.created_at))
+      groups.add('review_paused', { stage: 'review', tone: 'stuck', noun: PR, text: 'not reviewed: coding agents are paused or stopped (Mushi Mushi health, Safety stops) and there is no AI key', actions: ['re_review'], settings: CLAUDE_KEY_SETTING }, itemOf(a, rv.completed_at ?? rv.created_at))
       continue
     }
     // Two automatic reviews is the limit, three on a low-risk fix (ADR 0030 amendment 2026-12-17): a newer commit

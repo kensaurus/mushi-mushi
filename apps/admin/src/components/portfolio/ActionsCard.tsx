@@ -143,7 +143,7 @@ export function ActionsCard({ orgId, connectors }: { orgId: string; connectors: 
                 <p className="text-xs text-fg-faint">Asked by {a.requested_by} · {consoleDate(a.requested_at, { time: true })}{a.expires_at ? ` · approval ends ${consoleDate(a.expires_at, { time: true })}` : ''} · hash {a.payload_sha256.slice(0, 12)}</p>
                 {a.reason && <p className="text-xs text-fg-muted">{a.reason}</p>}
                 {STORE_MEDIA_ACTIONS.has(a.action) && (a.status === 'pending_approval' || a.status === 'approved') && (
-                  <p className="text-xs text-fg-muted">A store upload runs from its release (Releases → the release → Stores): that is the only place Mushi Mushi checks each file again and sends it.</p>
+                  <p className="text-xs text-fg-muted">A store upload runs from its release (What went live → the release → Stores): that is the only place Mushi Mushi checks each file again and sends it.</p>
                 )}
                 <pre className="overflow-x-auto rounded-sm bg-surface-raised p-2 font-mono text-2xs text-fg-secondary">{JSON.stringify(a.payload, null, 2)}</pre>
                 {a.error && <p className="text-xs text-danger">{a.error}</p>}

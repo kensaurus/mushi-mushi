@@ -104,11 +104,11 @@ describe('Choose sidebar pages', () => {
       expect(container.textContent, word).not.toContain(word)
     }
     // The builder's own optional pages are all still there.
-    expect(switches()).toContain('Similar bugs in the sidebar')
-    expect(switches()).toContain('Tester rewards in the sidebar')
+    expect(switches()).toContain('Same bug, many reports in the sidebar')
+    expect(switches()).toContain('Thank-you points in the sidebar')
   })
 
-  it('starts with every page shown except Voice reports and Improvement runs', () => {
+  it('starts with every page shown except Report by voice and Draft and review rounds', () => {
     render()
     for (const p of OPTIONAL_PAGES) {
       const label = entryOf(p.path).label
@@ -122,21 +122,21 @@ describe('Choose sidebar pages', () => {
     expect(open().getAttribute('href')).toBe('/graph')
     expect(container.querySelector('#sidebar-page-bug-clusters')?.textContent).not.toContain('Hidden from the sidebar')
 
-    act(() => switchFor('Similar bugs').click())
+    act(() => switchFor('Same bug, many reports').click())
 
     expect(stored()).toEqual({ 'bug-clusters': false })
-    expect(switchFor('Similar bugs').getAttribute('aria-checked')).toBe('false')
+    expect(switchFor('Same bug, many reports').getAttribute('aria-checked')).toBe('false')
     expect(container.querySelector('#sidebar-page-bug-clusters')?.textContent).toContain('Hidden from the sidebar')
     expect(open().getAttribute('href')).toBe('/graph')
 
-    act(() => switchFor('Similar bugs').click())
+    act(() => switchFor('Same bug, many reports').click())
     expect(stored()).toEqual({})
   })
 
   it('shows a page kept by a previous visit, including an old Labs pin', async () => {
     window.localStorage.setItem('mushi:labs', JSON.stringify(['voice-reports']))
     render()
-    expect(switchFor('Voice reports').getAttribute('aria-checked')).toBe('true')
+    expect(switchFor('Report by voice').getAttribute('aria-checked')).toBe('true')
   })
 
   // Owner 2026-11-18: a compact grid of one-line rows, the groups side by side from a container

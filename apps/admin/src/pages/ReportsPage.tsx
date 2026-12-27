@@ -572,8 +572,8 @@ export function ReportsPage() {
   usePublishPageContext(openId ? null : {
     route: '/reports',
     title: allApps ? `${pageWord} · All apps` : projectName ? `${pageWord} · ${projectName}` : pageWord,
-    summary: loading
-      ? 'Loading reports…'
+    summary: !data
+      ? loading ? 'Loading reports…' : undefined
       : total === 0
         ? hasFilters
           ? 'No reports match the current filters'

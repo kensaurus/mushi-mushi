@@ -217,7 +217,7 @@ async function main(): Promise<void> {
       if (breaking.length > 0 && failOnBreaking) {
         core.setFailed(
           `Mushi Gate 6 (spec_drift): ${breaking.length} breaking change(s) detected. ` +
-          `Review in the admin console → Inventory → Gates.`,
+          `Review in the admin console → What people can do → Code checks.`,
         )
       } else if (warnings.length > 0) {
         core.warning(`Mushi Gate 6 (spec_drift): ${warnings.length} potentially-breaking change(s).`)

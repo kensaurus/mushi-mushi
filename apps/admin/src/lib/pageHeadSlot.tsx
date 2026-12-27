@@ -51,7 +51,7 @@ const GAP = 12
  * Where a page's head stands.
  * `one`: beside the name. `two`: views and tools on the next line. `up`: the tools beside the name, and the
  * whole next line for the views. `stack`: a line for the tools and one for the views, so neither is cut.
- * `tight`: even so the views need their icons' room.
+ * `tight`: the views need their icons' room, to stay on the one line or, even so, on their own.
  */
 export interface HeadLines { mode: 'one' | 'two' | 'up' | 'stack'; tight: boolean }
 
@@ -59,6 +59,8 @@ export interface HeadLines { mode: 'one' | 'two' | 'up' | 'stack'; tight: boolea
 export function headLines(w: { row: number; name: number; views: number; icons: number; tools: number; frame: number }): HeadLines {
   const line = (...parts: number[]) => parts.filter((p) => p > 0).reduce((n, p, i) => n + p + (i ? GAP : 0), 0)
   if (w.row <= 0 || line(w.name, w.views, w.tools, w.frame) <= w.row) return { mode: 'one', tight: false }
+  // Without the views' icons all of it may still stand on one line, and the page under it stays where it is.
+  if (w.icons > 0 && line(w.name, w.views - w.icons, w.tools, w.frame) <= w.row) return { mode: 'one', tight: true }
   if (line(w.views, w.tools) <= w.row) return { mode: 'two', tight: false }
   const up = line(w.name, w.tools, w.frame) <= w.row
   return { mode: up ? 'up' : 'stack', tight: w.views > w.row && w.icons > 0 }

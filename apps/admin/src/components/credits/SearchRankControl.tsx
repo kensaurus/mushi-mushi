@@ -9,6 +9,8 @@
 import { useState } from 'react'
 import { Btn, Textarea } from '../ui'
 import { apiFetch } from '../../lib/supabase'
+import { useFollowRun } from '../../lib/useFollowRun'
+import { RunLine } from '../signal/RunLine'
 
 export interface RankKeyword {
   id: string
@@ -30,6 +32,8 @@ interface Props {
   /** False for a viewer: the ranks only. */
   canEdit?: boolean
   onChanged: (message: { ok: boolean; message: string }) => void
+  /** Reads this app's row again. */
+  refresh: () => void
   /** False when the app's status row above already draws the chips (Firecrawl table). */
   showChips?: boolean
 }
@@ -117,9 +121,16 @@ export function RankChips({ name, keywords, inline = false }: { name: string; ke
   )
 }
 
-export function SearchRankControl({ projectId, name, keywords, target, firecrawlReady, canEdit = true, onChanged, showChips = true }: Props) {
+/** At most 10 keywords, one search each. */
+const CHECK_LIMIT_MS = 5 * 60_000
+
+export function SearchRankControl({ projectId, name, keywords, target, firecrawlReady, canEdit = true, onChanged, refresh, showChips = true }: Props) {
   const [draft, setDraft] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // Every keyword is checked in turn, so the check has ended when the oldest one has a new time.
+  const oldest = keywords.some((k) => !k.last_checked_at) ? null : (keywords.map((k) => k.last_checked_at!).sort()[0] ?? null)
+  const check = useFollowRun({ mark: oldest, read: refresh, limitMs: CHECK_LIMIT_MS })
+  const unchecked = keywords.filter((k) => k.last_error).length
 
   async function save() {
     if (draft == null) return
@@ -134,7 +145,8 @@ export function SearchRankControl({ projectId, name, keywords, target, firecrawl
     setBusy(true)
     const res = await apiFetch(`/v1/admin/projects/${projectId}/search-ranks/run`, { method: 'POST' })
     setBusy(false)
-    onChanged(res.ok ? { ok: true, message: `${name}: checking search ranks now.` } : { ok: false, message: res.error?.message ?? 'Not started.' })
+    if (res.ok) check.start(oldest)
+    else onChanged({ ok: false, message: res.error?.message ?? 'Not started.' })
   }
 
   return (
@@ -150,13 +162,20 @@ export function SearchRankControl({ projectId, name, keywords, target, firecrawl
             </Btn>
           )}
           {canEdit && keywords.length > 0 && draft == null && (
-            <Btn kind="run" size="sm" variant="ghost" type="button" loading={busy} disabled={!firecrawlReady} onClick={() => void checkNow()}>
+            <Btn kind="run" size="sm" variant="ghost" type="button" loading={busy} disabled={!firecrawlReady || check.state === 'running'} onClick={() => void checkNow()}>
               Check now
             </Btn>
           )}
         </div>
       </div>
       {!target && <p className="text-xs text-fg-muted">Watch or audit the live site first, so Mushi Mushi knows which address to look for.</p>}
+      <RunLine
+        testId="search-rank-run"
+        state={check.state}
+        running="Checking the keywords now. The new ranks show by themselves."
+        ended={unchecked > 0 ? { status: 'failed', text: `${unchecked} of ${keywords.length} ${keywords.length === 1 ? 'keyword' : 'keywords'} could not be checked.` } : { status: 'passed', text: 'The new ranks are in.' }}
+        late="No new ranks yet. Mushi Mushi also checks them by itself every week."
+      />
       {showChips && keywords.length > 0 && draft == null && <RankChips name={name} keywords={keywords} />}
       {draft != null && (
         <form

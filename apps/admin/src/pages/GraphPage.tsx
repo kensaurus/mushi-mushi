@@ -51,8 +51,8 @@ export function GraphPage() {
   const open = groups.filter((g) => g.open + g.fixing > 0).length
   usePublishPageContext({
     route: '/graph',
-    title: copy?.title ?? 'Similar bugs',
-    summary: `${groups.length} groups · ${open} with something open`,
+    title: copy?.title ?? 'Same bug, many reports',
+    summary: !groupsQuery.data ? undefined : `${groups.length} ${groups.length === 1 ? 'problem' : 'problems'}, ${open} still open`,
     filters: { view },
     criticalCount: 0,
     actions: [{ id: 'graph-refresh', label: 'Refresh', hint: 'Read the groups again', run: reload }],
@@ -65,8 +65,8 @@ export function GraphPage() {
   const header = (
     <div className={TOP_LINE_CLASS[view === 'map' ? 'page' : 'panes']}>
       <PageHeaderBar
-        title={copy?.title ?? 'Similar bugs'}
-        strip={<SegmentedControl<View> appearance="tabs" size="sm" scrollable ariaLabel="Similar bugs" value={view} options={[{ id: 'groups', label: 'Groups', count: groups.length || undefined }, { id: 'map', label: 'Map' }]} onChange={setView} />}
+        title={copy?.title ?? 'Same bug, many reports'}
+        strip={<SegmentedControl<View> appearance="tabs" size="sm" scrollable ariaLabel="Same bug, many reports" value={view} options={[{ id: 'groups', label: 'Groups', count: groups.length || undefined }, { id: 'map', label: 'Map' }]} onChange={setView} />}
         helpTitle={copy?.help?.title}
         helpWhatIsIt={copy?.help?.whatIsIt}
         helpUseCases={copy?.help?.useCases}

@@ -320,7 +320,7 @@ export function percent(n: number | null): string {
 
 /** Every finding as one paste for a coding agent, worst first. */
 export function allFindingsPrompt(findings: JourneyFinding[], appUrl: string | null): string {
-  const head = `Improve the user journeys of this app${appUrl ? ` (${appUrl})` : ''}. Mushi Mushi's Journey optimizer found ${findings.length} ${findings.length === 1 ? 'problem' : 'problems'}. Fix them in order, one small change each, and keep the existing design.`
+  const head = `Improve the user journeys of this app${appUrl ? ` (${appUrl})` : ''}. Mushi Mushi's journey check found ${findings.length} ${findings.length === 1 ? 'problem' : 'problems'}. Fix them in order, one small change each, and keep the existing design.`
   const items = findings.map((f, i) => `${i + 1}. ${f.title}\n   Pages: ${f.pages.join(', ')}\n   ${f.detail}\n   Change: ${f.suggestion}`)
   return [head, '', ...items, '', 'For each one, find the route or page component in this repo, make the change, and tell me what you changed and how to check it.'].join('\n')
 }

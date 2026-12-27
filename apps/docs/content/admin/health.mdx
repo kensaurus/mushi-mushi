@@ -19,10 +19,11 @@ and fixes, Mushi Mushi's background jobs, and live provider connectivity. Use it
 degradation before it surfaces as a user-facing bug. Your own app's uptime and
 errors are on **Home**.
 
-The page has four views, picked at the top: **Mushi Mushi’s AI & jobs** (described below),
-**[Code size](/admin/code-health)**, **[Schema changes](/admin/drift)** and
-**[Unusual spikes](/admin/anomalies)**. Inside **Mushi Mushi’s AI & jobs**, the tabs are
-**Overview**, **AI calls**, **Scheduled jobs** and **Recent traces**.
+The page opens on **Mushi Mushi’s AI & jobs** (described below). The views about your own app are pages of their own, under **Improve › Your code**:
+**[App weight](/admin/code-health)**, **[Database changes](/admin/drift)** and
+**[Sudden jumps](/admin/anomalies)**. Inside **Mushi Mushi’s AI & jobs**, the tabs are
+**Overview**, **AI calls**, **Scheduled jobs** and **Recent traces**. **Safety stops** is the last tab in
+the same row ([how they work](/admin/safety-stops)).
 
 **First on the page:** one line with the worst problem and its button, in this order:
 
@@ -150,5 +151,5 @@ secrets are named as set or missing, never shown.
 ## Related pages
 
 - [Settings](/admin/settings) — configure BYOK keys
-- [Improvement runs](/admin/iterate) — the highest per-run LLM cost driver
+- [Draft and review rounds](/admin/iterate) — the highest per-run LLM cost driver
 - [Fixes](/admin/fixes) — fix-worker call detail

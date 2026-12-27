@@ -49,6 +49,13 @@ Mushi Mushi is built in the open. [docs/VISION.md](https://github.com/kensaurus/
 | Verified merge | 🔄 In progress | An agent pull request merges on its own only with proof: a test that fails without the fix and passes with it, no weakened tests, a small diff, and two AI reviews that can stop it. Off by default |
 | Run Mushi Mushi on your own machines | ⏭ Planned | A local-only mode with a self-test that proves nothing leaves your network (`mushi local verify`) |
 
+## A console that explains itself (December 2026, shipped)
+
+- **A menu that follows a bug**: five steps in the order of the work: Catch, Fix, Check, Ship and Improve. A page is named after what you get from it, and the search still finds it by its old name. See the [console overview](/admin).
+- **A note on every page**: what the page is, when to come and how things stand now. **Hide** puts it away, and **Explain this page** brings it back.
+- **Buttons that answer**: a button that starts a job says that it runs, then how it ended. If no result comes, it says that no answer came and where to look.
+- **[Wasted check time](/admin/upkeep#checks-that-waste-time)**: lists the CI checks that cost time and bring little, for one app or for all apps of a team with one button. It can look every day, and it uses no AI.
+
 ## Wave D highlights (shipped)
 
 - **One-click SDK install & upgrade** — `npx mushi-mushi` + `npm create mushi-mushi` wizard, SDK upgrade PRs from the Connect hub
@@ -66,7 +73,7 @@ Mushi Mushi is built in the open. [docs/VISION.md](https://github.com/kensaurus/
 - **Data residency** — a region (US / EU / JP) is picked at project creation, but Mushi Mushi Cloud runs one production cluster in Tokyo today; EU and US clusters are reserved, not live ([details](/security/data-residency))
 - **BYO storage** — S3, Cloudflare R2, GCS, MinIO, or Supabase Storage per project
 - **BYOK** — project-scoped Anthropic + OpenAI keys via Supabase Vault
-- **PDCA runner** — closed-loop iteration engine: fix → judge → promote, visible in the Iterate console page
+- **PDCA runner** — closed-loop iteration engine: fix → judge → promote, visible on the Draft and review rounds page of the console
 - **Drift scanner** — `drift-walker` + `contract-graph-builder` detect API contract drift against live routes
 - **QA coverage stories** — define and schedule user-story tests from the admin console
 

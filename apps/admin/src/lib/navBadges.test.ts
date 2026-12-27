@@ -32,9 +32,8 @@ describe('navSlicesForPaths', () => {
   })
 
   it('the core sidebar requests only its own badges', () => {
-    // Home and the top level of the owner's North Star UI spec (2026-12-14, P3). Connect is under
-    // Settings now and had no badge of its own, so its setup slice is no longer read on every page.
-    expect(navSlicesForPaths(BUILDER_CORE_NAV_PATHS)).toEqual(['dashboard', 'fixes', 'settings'])
+    // Home, the first page of each step (ADR 0166) and Settings.
+    expect(navSlicesForPaths(BUILDER_CORE_NAV_PATHS)).toEqual(['dashboard', 'fixes', 'releases', 'settings'])
   })
 
   it('Pipeline as a Lab still carries the local worker flags (ADR 0048 amendment 2026-10-28)', () => {
@@ -42,9 +41,10 @@ describe('navSlicesForPaths', () => {
   })
 
   it('an enabled Lab adds that page\'s badge and nothing else', () => {
-    expect(navSlicesForPaths([...BUILDER_CORE_NAV_PATHS, '/releases'])).toEqual([
+    expect(navSlicesForPaths([...BUILDER_CORE_NAV_PATHS, '/iterate'])).toEqual([
       'dashboard',
       'fixes',
+      'iterate',
       'releases',
       'settings',
     ])
@@ -74,7 +74,7 @@ describe('Settings badge stays put (owner walkthrough, 2026-11-17)', () => {
   })
 })
 
-describe('Sign-offs badge (owner\'s North Star UI spec, 2026-12-14, §3.4)', () => {
+describe('Changes to read badge (owner\'s North Star UI spec, 2026-12-14, §3.4)', () => {
   const base = { ready: true, slices: EMPTY_NAV_STAT_SLICES } as unknown as NavCounts
   it('counts the held fixes nobody read since they shipped, and shows nothing while unknown or zero', () => {
     expect(resolveNavBadge('/sign-offs', base, { openCriticalBugs: 0, signOffsWaiting: 61 })).toEqual({

@@ -1,23 +1,23 @@
 ---
-title: Lessons
-description: The Lessons page in the Mushi Mushi console turns a bug that keeps coming back into a coding rule your editor agent can read before its next fix.
+title: Rules for your agent
+description: Rules for your agent turns a bug that keeps coming back into a coding rule your editor agent can read before its next fix.
 ---
 
 import { Callout, Steps } from 'nextra/components'
 
 <AdminDocHero page="lessons" />
 
-# Lessons
+# Rules for your agent
 
-**Route:** `/lessons` (sidebar: **Fixes › Lessons**)
+**Route:** `/lessons` (sidebar: **Fix › Rules for your agent**; formerly Lessons)
 
 > **Scenario:** Three separate users have reported that the "Save" button on the
 > Settings page does nothing on iOS Safari. You've fixed each one individually over
 > the past month — but the same root cause (missing `async/await` on the submit
-> handler) keeps slipping through PR review. Lessons is the page that stops this
+> handler) keeps slipping through PR review. This is the page that stops this
 > cycle permanently.
 
-In Mushi Mushi, a lesson is a structured coding rule extracted from a cluster of similar
+In Mushi Mushi, a rule for your agent is called a lesson: a structured coding rule extracted from a cluster of similar
 bug reports. Once an owner or admin approves it, your editor agent can read it before it
 writes a fix: through the MCP tools `query_lessons` and `list_lessons`, or from
 `.mushi/lessons.json` in your repo. A model writes the lesson, so a person approves it
@@ -27,8 +27,8 @@ before any agent sees it.
 **Lessons now need an approval before agents use them.** After the update that added
 approval, every lesson already in use waits for an owner or admin. Until someone approves
 it, no agent, MCP tool or `.mushi/lessons.json` sees it, so agents work without those
-rules. The Lessons page and Home say how many are waiting ("N lessons are waiting for
-your approval before agents can use them"). Open **Rules in use**, read them, tick the ones
+rules. This page and Home say how many are waiting ("N new rules for your agent wait for
+your OK"). Open **Rules in use**, read them, tick the ones
 you still want (or none) and click **Approve N selected** or **Approve all N shown**: one
 request approves them all and says how many were approved, how many already were, and why
 any was not. Members see the same count and who can approve; they cannot approve.
@@ -206,6 +206,6 @@ POST  /v1/admin/lessons/query        { "diff": "...", "token_budget": 3000 }
 
 ## Related pages
 
-- [Similar bugs](/admin/graph) — reports that read alike, together
+- [Same bug, many reports](/admin/graph) — reports that read alike, together
 - [Fixes](/admin/fixes) — the fix runs a lesson is meant to inform
-- [Schema changes](/admin/drift) — a serious finding can become a candidate lesson
+- [Database changes](/admin/drift) — a serious finding can become a candidate lesson

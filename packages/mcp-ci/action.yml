@@ -43,7 +43,7 @@ inputs:
     description: 'For command=gates and spec-drift: pull-request number, used to scope findings on the admin UI.'
     required: false
   gates:
-    description: 'For command=gates: comma-separated subset to run. "all" = dead_handler, mock_leak, api_contract, status_claim, orphan_endpoint, unknown_call (crawl runs from Inventory → Reconcile, not here).'
+    description: 'For command=gates: comma-separated subset to run. "all" = dead_handler, mock_leak, api_contract, status_claim, orphan_endpoint, unknown_call (crawl runs in the console from What people can do → Crawl the app, not here).'
     required: false
     default: 'all'
   eslint-report:

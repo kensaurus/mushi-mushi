@@ -184,7 +184,7 @@ export function ScreenHistory({ projectId, surfaceKey, canEdit, isOperator }: { 
               </p>
             </>
           ) : (
-            <p className="text-xs text-fg-muted">Not checked yet. Add its screens on Screens to check it.</p>
+            <p className="text-xs text-fg-muted">Not checked yet. Add its screens under Screen scores to check it.</p>
           )}
         </section>
         <section aria-labelledby={`changes-${surfaceKey}`} className="flex flex-col gap-1.5 border-t border-rule-subtle pt-3">

@@ -1293,10 +1293,10 @@ Deno.serve(
         // Its migration file gets a new timestamp each time: on top of the open PR it would be there twice.
         if (reuse) return await stop(`Pull request #${reuse.prNumber} already holds a draft for this finding. Merge it, or close it and press Fix it again for a new draft.`);
         const { tree } = await fetchRepoTreeWithBranchFallback({ token: ghToken, owner: repo.owner, repo: repo.repo, branch: base.sha });
-        if (tree.truncated) return await stop(`${repo.owner}/${repo.repo} is too large for GitHub to list in one read, so Mushi Mushi could not find its migrations folder. Add the draft from the Security page as a migration by hand.`);
+        if (tree.truncated) return await stop(`${repo.owner}/${repo.repo} is too large for GitHub to list in one read, so Mushi Mushi could not find its migrations folder. Add the draft from the page "Is it safe to ship?" as a migration by hand.`);
         const blobs = (tree.tree ?? []).filter((e) => e.type === 'blob').map((e) => e.path);
         const targets = driftMigrationTargets(blobs, new Date());
-        if (!targets) return await stop(`No migrations folder with versioned SQL files (like 20260101000000_name.sql) in ${repo.owner}/${repo.repo}. Add the draft from the Security page as a migration by hand.`);
+        if (!targets) return await stop(`No migrations folder with versioned SQL files (like 20260101000000_name.sql) in ${repo.owner}/${repo.repo}. Add the draft from the page "Is it safe to ship?" as a migration by hand.`);
         // READMEs that state the migration count (docs-stats style checks): read at the base, bump the ones that match.
         const readmes: Array<{ path: string; text: string }> = [];
         for (const path of readmePaths(blobs)) {

@@ -86,7 +86,7 @@ const RENAMED_PAGES = [
   },
   { was: 'Connect & Update', now: 'Connect', old: /\bConnect (?:&|and) Update\b/g },
   // The page itself says "formerly Bug clusters", for people who look for the old name.
-  { was: 'Bug clusters', now: 'Similar bugs', old: /(?<!\bformerly )\bBug clusters\b/g },
+  { was: 'Bug clusters', now: 'Same bug, many reports', old: /(?<!\bformerly )\bBug clusters\b/g },
 ]
 
 /** Pages only another product's Settings has: GitHub's and Sentry's. */

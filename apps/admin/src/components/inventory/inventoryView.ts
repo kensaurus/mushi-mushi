@@ -120,7 +120,7 @@ export function gateRunState(status: string): { mark: RunStatus; word: string } 
 export type InventoryTab = 'stories' | 'tree' | 'gates' | 'discovery' | 'yaml'
 
 export const INVENTORY_TABS: Array<{ id: InventoryTab; label: string }> = [
-  { id: 'stories', label: 'User stories' },
+  { id: 'stories', label: 'Stories' },
   { id: 'tree', label: 'All actions' },
   { id: 'gates', label: 'Code checks' },
   { id: 'discovery', label: 'Discovery' },

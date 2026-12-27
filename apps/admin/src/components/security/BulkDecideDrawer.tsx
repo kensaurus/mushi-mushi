@@ -44,7 +44,7 @@ export function BulkDecideBar({ count, busy, onClear, onDecide, onFixTogether = 
       <span className="font-medium text-fg">{count} selected</span>
       {/* ADR 0111: the main action for several findings: one pull request that fixes them all. */}
       {onFixTogether && (
-        <Btn kind="fix" size="sm" variant="primary" disabled={busy} aria-busy={busy || undefined} onClick={onFixTogether} data-testid="security-fix-together">
+        <Btn kind="fix" size="sm" variant="primary" loading={busy} onClick={onFixTogether} data-testid="security-fix-together">
           Fix {count} together
         </Btn>
       )}

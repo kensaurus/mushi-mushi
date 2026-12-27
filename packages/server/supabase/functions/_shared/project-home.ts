@@ -611,9 +611,9 @@ export function approvalsWaitingSentence(n: number): string {
   return `${plural(n, 'request')} from an agent or script ${n === 1 ? 'waits' : 'wait'} for your OK.`
 }
 
-/** One sentence for lessons waiting, the same on Home and the Lessons page. */
+/** One sentence for rules (lessons) waiting, the same on Home and their page. */
 export function lessonsWaitingSentence(n: number): string {
-  return `${plural(n, 'lesson')} ${n === 1 ? 'is' : 'are'} waiting for your approval before agents can use ${n === 1 ? 'it' : 'them'}.`
+  return `${plural(n, 'new rule')} for your agent ${n === 1 ? 'waits' : 'wait'} for your OK.`
 }
 
 /**
@@ -789,7 +789,7 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
       impact: 60,
       count: input.lessonsWaiting,
       text: lessonsWaitingSentence(input.lessonsWaiting),
-      action: { label: 'Review lessons', to: `/lessons?tab=lessons&project=${encodeURIComponent(input.projectId)}` },
+      action: { label: 'Read the rules', to: `/lessons?tab=lessons&project=${encodeURIComponent(input.projectId)}` },
     })
   }
   const judge = input.judgeAgreement

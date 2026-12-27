@@ -28,7 +28,7 @@ sleep "$wait"
 xcrun simctl io "$sim" screenshot --type=png "$dir/settled.png" >/dev/null
 
 # Which build the screens show: with BUNDLE_ID set, the installed app's version and build
-# go in <out>/build.json, which the Screens page and `mushi-ux upload` read.
+# go in <out>/build.json, which the Screen scores page and `mushi-ux upload` read.
 if [ -n "${BUNDLE_ID:-}" ]; then
   app="$(xcrun simctl get_app_container "$sim" "$BUNDLE_ID" app 2>/dev/null || true)"
   if [ -n "$app" ] && [ -f "$app/Info.plist" ]; then

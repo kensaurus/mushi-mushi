@@ -569,7 +569,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
           ? {
               stage: 'ops',
               title: `${integrationRed} health probe${integrationRed === 1 ? '' : 's'} failing`,
-              hint: 'Run probes in Health — degraded tools may silently drop context.',
+              hint: 'Run probes in Mushi Mushi health — degraded tools may silently drop context.',
               to: scoped('/health?status=red'),
             }
           : {

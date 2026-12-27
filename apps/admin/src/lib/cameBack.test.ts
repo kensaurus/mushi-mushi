@@ -16,7 +16,7 @@ describe('came back', () => {
     expect(metricLabel('confirmed_after_ship')).toContain(CAME_BACK.scope)
   })
 
-  it('is said on Sign-offs only when the bug was seen again', () => {
+  it('is said on Changes to read only when the bug was seen again', () => {
     expect(heldUndoneWords({ cameBack: true, bugBack: true })).toBe('The bug came back after it shipped')
     expect(heldUndoneWords({ cameBack: true, bugBack: false })).toBe(BROKE_AFTER_MERGE.name)
     // An older server does not say which: never claim the bug returned.

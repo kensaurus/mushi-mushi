@@ -43,7 +43,7 @@ function renderStoreReviews(d: StoreReviewsData): string[] {
     lines.push('Recently seen:')
     for (const r of d.recent) lines.push(`  ${r.store.padEnd(10)} ${String(r.rating ?? '?')}★  ${r.reportId ? `report ${r.reportId}` : 'not filed'}  ${fmtDate(r.seenAt)}`)
   }
-  if (!s.enabled && d.canManage) lines.push('Turn it on in the console (Recipe → Store reviews as reports).')
+  if (!s.enabled && d.canManage) lines.push('Turn it on in the console (What went live → Store reviews as reports).')
   return lines
 }
 
@@ -163,7 +163,7 @@ mushi.recipe.json.`)
     .option('--json', 'Machine-readable JSON output')
     .addHelpText('after', `
 Turning intake on decides that public reviews become reports, so it needs a
-signed-in owner or admin in the console (Recipe → Store reviews as reports).`)
+signed-in owner or admin in the console (What went live → Store reviews as reports).`)
     .action(async (opts: { off?: boolean; maxRating?: string; projectId?: string; json?: boolean }) => {
       let maxRating: number | undefined
       if (opts.maxRating !== undefined) {

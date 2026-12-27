@@ -36,8 +36,8 @@ interface Props {
 const APP_LINKS: ReadonlyArray<{ to: string; label: string }> = [
   { to: '/reports', label: 'Bugs' },
   { to: '/fixes', label: 'Fixes' },
-  { to: '/releases', label: 'Releases' },
-  { to: '/recipe', label: 'Blueprint' },
+  { to: '/releases', label: 'What went live' },
+  { to: '/recipe', label: 'Built from' },
 ]
 
 function StatusChip({ chip, projectId }: { chip: CardStatusChip; projectId: string }) {
@@ -103,7 +103,7 @@ export function PortfolioCardTile({ card, favicon }: Props) {
           <Link
             to={link(next.to)}
             onClick={open}
-            title={next.more > 0 ? `${next.text} (+${next.more} more on the App blueprint page)` : next.text}
+            title={next.more > 0 ? `${next.text} (+${next.more} more under What it is built from)` : next.text}
             className="block min-w-0 truncate text-xs text-fg-secondary hover:text-fg hover:underline"
             data-testid="portfolio-next-step"
           >

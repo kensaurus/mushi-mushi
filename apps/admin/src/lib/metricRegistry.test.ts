@@ -149,8 +149,8 @@ const METRIC_REGISTRY: readonly RegisteredMetric[] = [
       { file: 'lib/signOffs.ts', uses: 'heldReadLeast', from: 'lib/facts' },
     ],
     forbidden: [
-      { file: 'lib/signOffs.ts', pattern: /HIGH_RISK_READ_MINUTES|\* 10\b/, why: 'Home said "≥2.5 h" (10 minutes × the count) beside Sign-offs\' "at least 8½ hours" (review 2026-12-16)' },
-      { file: 'pages/FixesHeldPage.tsx', pattern: /highRiskReadTimeFromRows/, why: 'Sign-offs summed its rows while Home used the count (review 2026-12-16)' },
+      { file: 'lib/signOffs.ts', pattern: /HIGH_RISK_READ_MINUTES|\* 10\b/, why: 'Home said "≥2.5 h" (10 minutes × the count) beside Changes to read\' "at least 8½ hours" (review 2026-12-16)' },
+      { file: 'pages/FixesHeldPage.tsx', pattern: /highRiskReadTimeFromRows/, why: 'Changes to read summed its rows while Home used the count (review 2026-12-16)' },
     ],
     serverChecks: [{ file: '_shared/hold-decisions-db.ts', pattern: /highUnreadLeastMinutes \+= heldReadLeastMinutes\(read\.bucket\)/, why: 'the counts carry the one sum, in the same loop as the rows' }],
   },
@@ -301,13 +301,13 @@ const METRIC_REGISTRY: readonly RegisteredMetric[] = [
   },
   {
     id: 'blueprint_findings',
-    name: 'App blueprint findings (every finding on a part that drifted or errored)',
+    name: 'What it is built from findings (every finding on a part that drifted or errored)',
     server: 'GET /recipe elements: findingsCount of drift and error elements; one sum, lib/checkCardStatus.ts blueprintFindings',
     shows: [
       { file: 'pages/RecipePage.tsx', uses: 'blueprintFindings', from: 'lib/checkCardStatus' },
       { file: 'lib/checkCardStatus.ts', uses: 'blueprintFindings', from: 'lib/checkCardStatus' },
     ],
-    forbidden: [{ file: 'lib/checkCardStatus.ts', pattern: /const n = elements\.reduce\(/, why: 'Checks summed the findings itself (77) while App blueprint led with 4 parts (r8 #7)' }],
+    forbidden: [{ file: 'lib/checkCardStatus.ts', pattern: /const n = elements\.reduce\(/, why: 'Checks summed the findings itself (77) while What it is built from led with 4 parts (r8 #7)' }],
   },
   // ── r9-numbers (review r9 #29, NEW 2, NEW 3, NEW 11) ───────────────────────────────────────
   {

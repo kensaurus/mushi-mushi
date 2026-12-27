@@ -24,7 +24,7 @@ with OpenAI GPT-5.4 as fallback) scores every component independently, then
 combines them into a composite score.
 
 The composite lands on `reports.judge_score` and persists in
-`classification_evaluations` for audit. The [Judge dashboard](/admin/judge)
+`classification_evaluations` for audit. The [Triage grading](/admin/judge) page
 surfaces the trailing 30-day mean, per-component breakdowns, and A/B experiment
 status.
 
@@ -100,6 +100,6 @@ named instead of averaged away. Judge and AI prompts show these weekly grades.
 
 ## See also
 
-- [Admin → Judge dashboard](/admin/judge) — live 30-day mean, per-component scores, active A/B experiments.
+- [Triage grading](/admin/judge) — live 30-day mean, per-component scores, active A/B experiments.
 - [Admin → Fine-tuning](/admin/fine-tuning) — step-by-step pipeline UI.
 - [Concepts → Classification pipeline](/concepts/classification) — how reports are classified before the judge scores them.

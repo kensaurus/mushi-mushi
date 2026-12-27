@@ -146,6 +146,6 @@ GET  /v1/admin/projects/<pid>/repo-cleanup?repo=<owner/name>   (one repo's list)
 
 ## Related pages
 
-- [Fix drafts](/admin/fixes) — full fix-worker run detail and streamed logs
+- [Fixes](/admin/fixes) — full fix-worker run detail and streamed logs
 - [Integrations](/admin/integrations) — configure the GitHub App connection
-- [Reports](/admin/reports) — the source of dispatched fixes
+- [Bugs](/admin/reports) — the source of dispatched fixes

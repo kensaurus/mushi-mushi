@@ -55,11 +55,11 @@ Which jobs wait for which machine and for how long, what every machine is runnin
 
 ### Keep it from coming back
 
-**Lessons: never the same bug a fourth time**  
+**Rules for your agent: never the same bug a fourth time**  
 *Open it when* you have fixed the same kind of bug twice and you're tired of it.  
 Bugs that keep coming back become rules, and your editor reads them over MCP before it writes the next fix.
 
-<img src="./media/tour/lessons.gif" alt="Lessons: rules learned from repeated bugs, each with how often it was seen and where it came from" width="800" />
+<img src="./media/tour/lessons.gif" alt="Rules for your agent: rules learned from repeated bugs, each with how often it was seen and where it came from" width="800" />
 
 **Checks: is my app OK?**  
 *Open it when* you want one answer before you ship.  
@@ -166,8 +166,8 @@ A walk through the rooms inside. Click any panel to land on it in the live demo.
 </tr>
 <tr>
   <td width="50%" valign="top">
-    <a href="https://mushi.kensaur.us/inventory"><img src="./screenshots/inventory-dark.png" alt="User stories · Inventory — the new v2 positive-side surface. Truth-layer hero across the top with three cards (Decide: stories/elements/actions tied to gates, Act: 25 actions still unknown or unwired, Verify: latest ingest snapshot). Below: per-story cards each with verified / regressed counts, action rows, and Run gates / Run crawler buttons." /></a>
-    <p align="center"><b>User stories · Inventory (v2)</b> · <sub>the headline new surface. Every user-facing action grouped under its story, with verified / unwired / regressed counts and one-click <code>Run gates</code> / <code>Run crawler</code> from the row. Ships with a YAML drop-zone, an SDK-driven Discovery feed, and an LLM proposer that writes the first <code>inventory.yaml</code> for you.</sub></p>
+    <a href="https://mushi.kensaur.us/inventory"><img src="./screenshots/inventory-dark.png" alt="What people can do — the new v2 positive-side surface. Truth-layer hero across the top with three cards (Decide: stories/elements/actions tied to gates, Act: 25 actions still unknown or unwired, Verify: latest ingest snapshot). Below: per-story cards each with verified / regressed counts, action rows, and Run gates / Run crawler buttons." /></a>
+    <p align="center"><b>What people can do (v2)</b> · <sub>the headline new surface. Every user-facing action grouped under its story, with verified / unwired / regressed counts and one-click <code>Run gates</code> / <code>Run crawler</code> from the row. Ships with a YAML drop-zone, an SDK-driven Discovery feed, and an LLM proposer that writes the first <code>inventory.yaml</code> for you.</sub></p>
   </td>
   <td width="50%" valign="top">
     <a href="https://mushi.kensaur.us/compliance"><img src="./screenshots/compliance-dark.png" alt="Compliance dashboard — Latest control evidence table with PASS / WARN pills, Data residency table." /></a>
@@ -270,8 +270,8 @@ A walk through the rooms inside. Click any panel to land on it in the live demo.
     <p align="center"><b>Report detail</b> · <sub><code>DiagnosisFixHero</code> at the fold — plain-English root cause, confidence chip, paste-ready Cursor fix prompt, plus 4-stamp PDCA receipt and live Branch &amp; PR timeline.</sub></p>
   </td>
   <td width="50%" valign="top">
-    <a href="https://mushi.kensaur.us/qa-coverage"><img src="./screenshots/qa-coverage-dark.png" alt="QA Coverage — scheduled user-story tests with Firecrawl / Browserbase / local Playwright providers." /></a>
-    <p align="center"><b>QA Coverage Suite</b> · <sub>NL prompts or Playwright scripts on cron — Firecrawl Actions default, Browserbase BYOK, local CLI — pass/fail history and Slack failure threading.</sub></p>
+    <a href="https://mushi.kensaur.us/qa-coverage"><img src="./screenshots/qa-coverage-dark.png" alt="Robot tests — scheduled user-story tests with Firecrawl / Browserbase / local Playwright providers." /></a>
+    <p align="center"><b>Robot tests</b> · <sub>NL prompts or Playwright scripts on cron — Firecrawl Actions default, Browserbase BYOK, local CLI — pass/fail history and Slack failure threading.</sub></p>
   </td>
 </tr>
 <tr>

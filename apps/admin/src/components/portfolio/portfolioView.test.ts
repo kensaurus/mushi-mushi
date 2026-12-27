@@ -299,7 +299,7 @@ describe('appProblemList', () => {
 })
 
 describe('radarBadge (2026-11-18)', () => {
-  it('a serious finding is red Error, like Full-stack audit; the rest amber Warning', async () => {
+  it('a serious finding is red Error, like Front to back check; the rest amber Warning', async () => {
     const { radarBadge } = await import('./portfolioView')
     expect(radarBadge({ state: 'finding', findings: [{ severity: 'error' }] })).toEqual({ label: 'Error', tone: 'danger' })
     expect(radarBadge({ state: 'finding', findings: [{ severity: 'warn' }, { severity: 'info' }] })).toEqual({ label: 'Warning', tone: 'warn' })

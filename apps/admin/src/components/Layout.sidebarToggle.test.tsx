@@ -5,8 +5,8 @@
 /**
  * FILE: apps/admin/src/components/Layout.sidebarToggle.test.tsx
  * PURPOSE: Owner, 2026-11-20: "collapse and expand button is too near logout".
- *          The collapse / expand toggle now sits at the top of the desktop
- *          sidebar, by the brand, and sign-out stays at the bottom (in the
+ *          The collapse / expand toggle now sits at the top, by the brand (over
+ *          the strip of steps while the menu is wide, ADR 0166), and sign-out stays at the bottom (in the
  *          account menu when expanded, a confirmed rail tile when collapsed).
  *          These tests pin that order and that the toggle (and `[`) still
  *          collapses and expands the sidebar.
@@ -112,7 +112,7 @@ function sidebar(): HTMLElement {
 }
 
 function toggle(): HTMLButtonElement {
-  const found = sidebar().querySelectorAll<HTMLButtonElement>('[data-testid="sidebar-toggle"]')
+  const found = container!.querySelectorAll<HTMLButtonElement>('[data-testid="sidebar-toggle"]')
   expect(found).toHaveLength(1)
   return found[0]
 }
@@ -144,7 +144,7 @@ describe('the sidebar collapse toggle sits at the top, away from sign-out', () =
     expect(btn.getAttribute('aria-controls')).toBe('desktop-sidebar')
     expect(btn.getAttribute('aria-keyshortcuts')).toBe('[')
     // In the brand row, beside the home link, and before the nav.
-    const brand = sidebar().querySelector('[data-testid="brand-home-link"]')!
+    const brand = container!.querySelector('[data-testid="brand-home-link"]')!
     expect(btn.closest('.chrome-top-row')).toBe(brand.closest('.chrome-top-row'))
     expect(isBefore(btn, nav())).toBe(true)
     // At least a 28px target (WCAG 2.2 asks for 24).
@@ -210,7 +210,7 @@ describe('the sidebar collapse toggle sits at the top, away from sign-out', () =
     expect(container!.querySelector('button[aria-label="Close navigation menu"]')).not.toBeNull()
     const toggles = container!.querySelectorAll('[data-testid="sidebar-toggle"]')
     expect(toggles).toHaveLength(1)
-    expect(sidebar().contains(toggles[0])).toBe(true)
+    expect(toggles[0]!.closest('aside')?.querySelector('button[aria-label="Close navigation menu"]') ?? null).toBeNull()
   })
 })
 

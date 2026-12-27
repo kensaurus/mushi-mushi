@@ -190,8 +190,8 @@ const ELEMENT_LANE: Record<RecipeElementKey, RecipeLane> = {
 export const ELEMENT_CHECKED_BY: Record<RecipeElementKey, string> = {
   schema: 'The schema scanner reads your Supabase schema daily (03:05 UTC) and compares it with the previous read.',
   design: 'The design scan reads your repo daily (03:35 UTC) and compares its styles with the tokens in mushi.recipe.json.',
-  routes: 'The app map and its route checks, run with "Run audit" on the Full-stack audit page.',
-  gates: 'Every automated check of the full-stack audit, each on its own schedule.',
+  routes: 'The app map and its route checks, run with "Run audit" on the Front to back check page.',
+  gates: 'Every automated check of the front to back check, each on its own schedule.',
   ci: 'Your latest GitHub Actions run on the default branch, read live.',
   deploy: 'Probes of the deploy targets declared in mushi.recipe.json.',
   env: 'The env var names set in your GitHub repo (names only), read live.',
@@ -326,14 +326,14 @@ export function reasonAfterState(reason: string, stateLabel: string): string {
 
 /**
  * The server's reason, with its pointer to Risk checks matching the page: they stand in the same
- * list, so "at the end of the App blueprint page" is "on this page". The server copy should follow
- * (reported).
+ * list, so 'at the end of the page "What it is built from"' is "on this page". An older server still says
+ * "the App blueprint page".
  * @internal Exported for tests.
  */
 export function recipeReasonText(reason: string): string {
   return (
     reason
-      .replace(/ at the end of the App blueprint page/g, ' on this page')
+      .replace(/ (?:at the end of|on) the (?:page "What it is built from"|App blueprint page)/g, ' on this page')
       // The product name in full ("so Mushi can read", "Mushi knows your pages"); the server copy should follow (reported).
       .replace(/(?<![\w-]|Mushi )Mushi(?![\w-]| Mushi)/g, 'Mushi Mushi')
   )

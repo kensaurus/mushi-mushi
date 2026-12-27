@@ -1,13 +1,13 @@
 ---
-title: Journey optimizer
+title: Where people get stuck
 description: Map how people move through your app, then fix dead ends, pages people leave, duplicate pages and pages nothing links to, with prompts for your coding agent.
 ---
 
 import { Callout } from 'nextra/components'
 
-# Journey optimizer
+# Where people get stuck
 
-**Route:** `/journeys` (sidebar: **Health › Scans › Journey optimizer**; also the **Pages** card on Home. It is optional and shown by default: hide it under **Settings → Display & sidebar → Choose sidebar pages**. The site scan needs your own Firecrawl key)
+**Route:** `/journeys` (sidebar: **Improve › Your people › Where people get stuck**; formerly Journey optimizer; also the **Pages** card on Home. It is optional and shown by default: hide it under **Settings → Display & sidebar → Choose sidebar pages**. The site scan needs your own Firecrawl key)
 
 > **Scenario:** Your AI built the app fast. Now you want to know where people get
 > lost: which page they leave from, which two pages say the same thing, and which
@@ -15,9 +15,8 @@ import { Callout } from 'nextra/components'
 
 <AdminDocHero page="journeys" />
 
-Most people who get stuck in an app don't report it. They leave. The Journey
-optimizer shows you where that happens, in plain English, and gives each
-problem a prompt your AI editor can apply.
+Most people who get stuck in an app don't report it. They leave. This page shows you
+where that happens, in plain English, and gives each problem a prompt your AI editor can apply.
 
 <InThirtySeconds>
 - With the Mushi Mushi SDK in your app, the map fills in from real visits. Nothing else to set up.
@@ -25,13 +24,13 @@ problem a prompt your AI editor can apply.
 - Each problem has **Copy prompt for your coding agent**. Paste it into Cursor (now Grok Build), Claude Code, Lovable or Bolt.
 </InThirtySeconds>
 
-The Journey optimizer builds one map from two sources. Either one is enough on its own.
+This page builds one map from two sources. Either one is enough on its own.
 
 | Source | What it adds | What you need |
 | --- | --- | --- |
 | **Real visits** | Where people arrive, the paths they take, where they leave, pages they open by mistake (wrong doors), pages they reload | The Mushi Mushi SDK with session tracking on (`trackSessions`, on by default), or `'on-demand'` with a recording window |
 | **Site scan** | Your site map from its own links, pages nothing links to, pages too many clicks deep, duplicate and near-duplicate pages, pages that share a title | A Firecrawl key in **Settings → AI keys** |
-| **Live-site watch** (optional) | Broken pages on the map | The watch turned on under **User stories → Discovery** |
+| **Live-site watch** (optional) | Broken pages on the map | The watch turned on under **What people can do → Discovery** |
 
 ## Record visits only when you need them
 
@@ -135,6 +134,6 @@ the most. Use it to see a change land, not as a grade.
 
 ## Related
 
-- [First-time user test](/admin/ux-runs): an AI tries one goal as a new user and shows where it got stuck.
-- [User stories](/admin/inventory): the crawl that drafts what users can do in your app.
+- [First visit test](/admin/ux-runs): an AI tries one goal as a new user and shows where it got stuck.
+- [What people can do](/admin/inventory): the crawl that drafts what users can do in your app.
 - Home → **Pages**: the busiest pages at a glance, with a link here.

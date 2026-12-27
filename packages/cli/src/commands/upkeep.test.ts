@@ -142,8 +142,8 @@ describe('a job by its number', () => {
     for (const old of [errorReply(404, 'NOT_FOUND', 'No such route.'), { status: 404, body: '404 Not Found', contentType: 'text/plain' }]) {
       expect((await run(['open', '12'], () => old)).error?.message).toBe('This server has no upkeep yet. Update it.')
     }
-    const off = await run(['open', '12'], () => errorReply(409, 'UPKEEP_OFF', 'Upkeep is off for this app.'))
-    expect([off.exitCode, off.stderr.includes('Upkeep is off')]).toEqual([1, true])
+    const off = await run(['open', '12'], () => errorReply(409, 'UPKEEP_OFF', 'Clean-up is off for this app.'))
+    expect([off.exitCode, off.stderr.includes('Clean-up is off')]).toEqual([1, true])
     expect(Object.values(steps).flatMap((f) => f.mock.calls)).toEqual([])
   })
 })

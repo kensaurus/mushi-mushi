@@ -73,8 +73,8 @@ to the others with the caller's headers:
 | Function | Holds, for example |
 | --- | --- |
 | `api-ext` | CI runner, verified fixes, inventory, per-app Home, release batches, server doctor |
-| `api-loop` | UX runs, Screens captures and coverage, personas and test accounts, the live-site watch, Home's "Where flow breaks", Promise health |
-| `api-more` | The Security page (security check, AI and agents, endpoint probes, Encryption), quality gate and rollback, the Costs page |
+| `api-loop` | Screen repairs, Screen scores captures and coverage, personas and test accounts, the live-site watch, Home's "Where flow breaks", Promise health |
+| `api-more` | The page Is it safe to ship? (security check, AI and agents, endpoint probes, Encryption), quality gate and rollback, the Costs page |
 | `api-repo` | Anything that reads or changes an app's connected repo: the Codebase Atlas, the codebase diagram and digest, SDK upgrade pull requests |
 | `api-work` | Work on your own machine: local workers (`mushi work`) and upkeep |
 

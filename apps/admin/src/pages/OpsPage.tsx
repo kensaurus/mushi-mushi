@@ -159,12 +159,12 @@ export function OpsPage() {
 
   usePublishPageContext({
     route: '/ops',
-    title: 'Ops',
+    title: 'Alarms',
     summary: coverage.data
       ? `Today: payments ${paymentsToday(coverage.data.today.payments)}, ${coverage.data.today.releases} releases, ${look.count} need a look`
       : coverage.error
-        ? "Ops couldn't load"
-        : 'Loading Ops',
+        ? "Alarms couldn't load"
+        : 'Loading alarms…',
     questions: ['Which app has not reported in?', 'What sold today?', 'Which alerts are still open?'],
   })
 
@@ -177,9 +177,9 @@ export function OpsPage() {
       <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
         strip={null}
-        title="Ops"
+        title="Alarms"
         description="Payments, releases and alerts from every app, in one place and in your team's Slack."
-        helpTitle="About Ops"
+        helpTitle="About Alarms"
         helpWhatIsIt="Each app sends its payments, releases and alerts to Mushi Mushi with its own ops key; Mushi Mushi also adds production deploys, Sentry errors and site checks it already sees. Everything is kept here and posted to your team's Slack with your own bot, which replies in threads and answers a slash command."
         helpHowToUse="Start at the top: failures, then warnings, then the apps that never reported (hatched). Acknowledge an event here or in Slack; both show it as seen."
       >
@@ -193,13 +193,13 @@ export function OpsPage() {
       </PageHeaderBar>
       </div>
 
-      {!orgId && <EmptyState title="Pick a team" description="Ops shows one team's apps at a time. Choose a team in the switcher at the top of the sidebar." />}
+      {!orgId && <EmptyState title="Pick a team" description="Alarms shows one team's apps at a time. Choose a team in the switcher at the top of the sidebar." />}
 
       {orgId && <ReadOnlyLine />}
 
-      {pending && <PageEmpty title="Waiting for a database update" sentence="Ops starts working once database update 20261117120000_ops_hub is applied." />}
+      {pending && <PageEmpty title="Waiting for a database update" sentence="Alarms starts working once database update 20261117120000_ops_hub is applied." />}
 
-      {!pending && coverage.error && <PageLoadError error={coverage.error} resource="Ops" endpoint="/v1/admin/ops/coverage" onRetry={coverage.reload} />}
+      {!pending && coverage.error && <PageLoadError error={coverage.error} resource="alarms" endpoint="/v1/admin/ops/coverage" onRetry={coverage.reload} />}
       {orgId && coverage.loading && !coverage.data && <Loading text="Reading your apps…" />}
 
       <div data-first-section="">
@@ -250,7 +250,7 @@ export function OpsPage() {
               <FilterSelect label="severities" options={SEVERITY_OPTIONS} value={params.get('severity') ?? ''} onChange={(e) => setFilter('severity', e.target.value)} />
               <Toggle label="Only not acknowledged" checked={params.get('unacked') === '1'} onChange={(on) => setFilter('unacked', on ? '1' : '')} />
             </div>
-            {feed.error && !pending && <PageLoadError error={feed.error} resource="the Ops feed" endpoint={feedPath ?? undefined} onRetry={feed.reload} />}
+            {feed.error && !pending && <PageLoadError error={feed.error} resource="the alarms feed" endpoint={feedPath ?? undefined} onRetry={feed.reload} />}
             {feed.loading && !feed.data && <Loading text="Reading events…" />}
             {feed.data && events.length === 0 && (
               <EmptyState

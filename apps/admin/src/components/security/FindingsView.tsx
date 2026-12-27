@@ -147,7 +147,7 @@ export function FindingsView(p: Props) {
                 Review and fix
               </Btn>
             ) : (
-              <Btn kind="fix" size="sm" variant={p.fixIsNext ? 'primary' : 'ghost'} onClick={p.onFixAll} disabled={p.busy} aria-busy={p.fixingAll || undefined} data-testid="security-fix-all">
+              <Btn kind="fix" size="sm" variant={p.fixIsNext ? 'primary' : 'ghost'} onClick={p.onFixAll} loading={p.fixingAll} disabled={p.busy} data-testid="security-fix-all">
                 Fix all ({p.fixable.length})
               </Btn>
             )}

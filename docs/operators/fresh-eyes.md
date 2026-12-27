@@ -1,4 +1,4 @@
-# First-time user tests (fresh-eyes runs, operators)
+# First visit tests (fresh-eyes runs, operators)
 
 A first-time user test (ADR [0053](../adr/0053-fresh-eyes-runs-may-sign-up.md) and its
 2026-10-28 amendment) tries one goal as a first-time visitor and times the path. This page
@@ -83,7 +83,7 @@ select user_id, email, expires_at from public.synthetic_accounts order by expire
 
 ## Starting runs from the console
 
-Console → **First-time user test** → **Run now** queues the test (`ux_runs.status =
+Console → **First visit test** → **Run now** queues the test (`ux_runs.status =
 'queued'`). A local worker (`mushi work --daemon`, ADR 0048) for that app takes it before
 its lane's own work and runs `mushi-ux fresh-eyes --request-stdin --sync` on its machine;
 the page follows the run row live. Any lane that claims will do (not a follow-ups lane,
@@ -100,7 +100,7 @@ not paused or draining); the worker's CLI must be new enough to say it runs thes
 A waiting test can be cancelled. One nobody took within a day stops with that reason.
 
 **Test accounts from the console (ADR 0073).** Test accounts are off until an app opts
-in, on Personas → Test accounts (`project_settings.fresh_eyes_accounts`):
+in, on Test people → Test accounts (`project_settings.fresh_eyes_accounts`):
 
 - **The app's own hook** (`hook`, any app): an https endpoint on the app's backend.
   Mushi POSTs `mushi.test_account.create` with `X-Mushi-Signature:
@@ -125,7 +125,7 @@ accounts on; otherwise the test runs without an account and the run says why. Th
 passwords go once, in the claim answer, to that worker and from it to `mushi-ux` on
 stdin; they are never stored, logged or shown.
 
-**Personas (ADR 0073).** Run now can play one of the app's personas (Personas page):
+**Personas (ADR 0073).** Run now can play one of the app's personas (Test people page):
 the visitor's device, language, accessibility needs and patience change the browser
 (viewport, touch, locale, 150% zoom, reduced motion) and the step cap, and the visitor
 model reads a short brief. A worker forwards the persona only when it is new enough

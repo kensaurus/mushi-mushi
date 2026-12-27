@@ -375,7 +375,7 @@ export function ExplorePage() {
   usePublishPageContext({
     route: '/explore',
     title: 'Code map',
-    summary: `${activeTabMeta.label} · ${codeFilesCount(stats).value} files · ${stats.withEmbeddings} embedded`,
+    summary: statsData ? `${codeFilesCount(stats).value} files of your code read` : undefined,
     filters: { tab: activeTab, density },
     criticalCount: stats.topPriority === 'error' ? 1 : 0,
     questions: [

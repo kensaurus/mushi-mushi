@@ -25,7 +25,7 @@ import {
 } from '../components/ui'
 import { NoAppState } from '../components/NoAppState'
 import { AiCallFigures, aiCallsTitle } from '../components/health/AiCallFigures'
-import { healthProblems, healthVerdict } from '../components/health/healthProblems'
+import { healthProblems, healthVerdict, jobName } from '../components/health/healthProblems'
 import { HealthNeedsYou } from '../components/health/HealthNeedsYou'
 import { JobBars } from '../components/health/JobBars'
 import { StuckReportsRow } from '../components/health/StuckReportsRow'
@@ -49,7 +49,7 @@ import { PhoneLead } from '../components/phone/PhoneBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PageColumns } from '../components/ui/page-layout'
 import { CheckVerificationHub } from '../components/check/CheckVerificationHub'
-import { HealthSectionsBar, resolveHealthView, type HealthSection } from '../components/health/HealthSectionsBar'
+import { HealthSectionsBar, isAppView, resolveHealthView, type HealthSection } from '../components/health/HealthSectionsBar'
 import { PageHeaderTabsProvider } from '../components/PageHeaderTabs'
 import { useReadTimedOut } from '../lib/ciReadTimeout'
 import { CiNotChecked } from '../components/ci/CiNotChecked'
@@ -71,6 +71,7 @@ const CodeHealthPage = lazy(() => import('./CodeHealthPage').then((m) => ({ defa
 const DriftPage = lazy(() => import('./DriftPage').then((m) => ({ default: m.DriftPage })))
 const AnomaliesPage = lazy(() => import('./AnomaliesPage').then((m) => ({ default: m.AnomaliesPage })))
 const SafetyStopsPage = lazy(() => import('./SafetyStopsPage').then((m) => ({ default: m.SafetyStopsPage })))
+const CheckTimePage = lazy(() => import('./CheckTimePage').then((m) => ({ default: m.CheckTimePage })))
 const UpkeepPage = lazy(() => import('./UpkeepPage').then((m) => ({ default: m.UpkeepPage })))
 
 interface CronHealth {
@@ -115,10 +116,10 @@ export function HealthPage() {
   if (view === 'integrations') return <HealthPageContent />
   return (
     <div className="flex w-full min-w-0 flex-col gap-3">
-      {/* The one bar sits under the view's page title (ADR 0066). */}
-      <PageHeaderTabsProvider tabs={<HealthSectionsBar tabLabels={HEALTH_TAB_LABELS} />}>
+      {/* The one bar sits under the view's page title (ADR 0066); a page about the reader's app has none (ADR 0166). */}
+      <PageHeaderTabsProvider tabs={isAppView(view) ? null : <HealthSectionsBar tabLabels={HEALTH_TAB_LABELS} />}>
         <Suspense fallback={<Loading text="Loading…" />}>
-          {view === 'code' ? <CodeHealthPage /> : view === 'schema' ? <DriftPage /> : view === 'safety' ? <SafetyStopsPage /> : view === 'upkeep' ? <UpkeepPage /> : <AnomaliesPage />}
+          {view === 'code' ? <CodeHealthPage /> : view === 'schema' ? <DriftPage /> : view === 'safety' ? <SafetyStopsPage /> : view === 'upkeep' ? <UpkeepPage /> : view === 'checks' ? <CheckTimePage /> : <AnomaliesPage />}
         </Suspense>
       </PageHeaderTabsProvider>
     </div>
@@ -234,16 +235,17 @@ function HealthPageContent() {
   async function triggerJob(job: RunnableJob) {
     setTriggering(job)
     try {
-      const res = await apiFetch(`/v1/admin/health/cron/${job}/trigger`, { method: 'POST' })
+      const res = await apiFetch<{ message?: string }>(`/v1/admin/health/cron/${job}/trigger`, { method: 'POST' })
       if (!res.ok) {
-        const t = describeApiFailure(res.error, `Could not run ${job}`)
+        const t = describeApiFailure(res.error, `Could not run ${jobName(job)}`)
         toast.error(t.title, t.description)
         return
       }
-      toast.success(`Ran ${job}`, 'Its result shows in the job card below.')
+      // The job's own words when it has some ("3 reports sent on again").
+      toast.success(`Ran ${jobName(job)}`, typeof res.data?.message === 'string' ? res.data.message : 'Its time and result are in the list of jobs.')
       reloadAll()
     } catch {
-      toast.error(`Could not run ${job}`, 'Could not reach Mushi Mushi. Check your connection and retry.')
+      toast.error(`Could not run ${jobName(job)}`, 'Could not reach Mushi Mushi. Check your connection and retry.')
     } finally {
       setTriggering(null)
     }
@@ -279,9 +281,10 @@ function HealthPageContent() {
 
   usePublishPageContext({
     route: '/health',
-    title: projectName ? `Health · ${projectName}` : 'Health',
-    summary: statsLoading
-      ? 'Loading health metrics…'
+    title: projectName ? `Mushi Mushi health · ${projectName}` : 'Mushi Mushi health',
+    summary: !statsData
+      // Not read (yet): nothing is known, and "none" would be a claim.
+      ? statsLoading ? 'Loading health metrics…' : undefined
       : healthRed > 0
         ? `${healthRed} red · ${stats.totalCalls} calls · ${stats.errorRatePct}% errors`
         : healthAmber > 0

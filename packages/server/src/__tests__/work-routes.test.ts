@@ -466,7 +466,7 @@ describe('POST /v1/worker/claim while a person must clean the repo by hand (NO_A
       const res = await claim(s, s.laneA)
       expect(res.status).toBe(200)
       expect(res.body.data.claim).toBeNull()
-      expect(res.body.data.reason).toMatch(/^A hidden script in this repo .*no agent may open the repo.*Security, AI and agents/)
+      expect(res.body.data.reason).toMatch(/^A hidden script in this repo .*no agent may open the repo.*"Is it safe to ship\?", AI and agents/)
     }
     // No run, so no failed try, no cooldown and no lane backoff; the queue row is the same row.
     expect(s.db.table('work_claims')).toEqual([])
@@ -932,7 +932,7 @@ describe('console routes', () => {
     expect(put.body.error.code).toBe('DRIFT_CONFIRM_FIRST')
     // enqueueReports (report file, requeue, fix together on a lane) refuses it too.
     const q = await enqueueReports(s.db as never, { id: s.laneA, projectId: P1, hostId: 'h' }, [R(1)], { source: 'report_file' })
-    expect(q).toEqual({ error: 'Confirm these removals on the Security page first: tick the objects to remove there and press Fix it. Waiting: public.f.' })
+    expect(q).toEqual({ error: 'Confirm these removals on the page "Is it safe to ship?" first: tick the objects to remove there and press Fix it. Waiting: public.f.' })
     expect(s.db.table('work_queue')).toHaveLength(0)
     // Queued before this guard: the claim passes over it and takes the next report.
     s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneA, project_id: P1, report_id: R(1), position: 0, source: 'console', created_at: '2026-10-27T00:00:00Z' })

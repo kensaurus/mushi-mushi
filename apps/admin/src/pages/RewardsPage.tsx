@@ -72,7 +72,7 @@ export function RewardsPage() {
 
   usePublishPageContext({
     route: '/rewards',
-    title: tabbedPageTitle('Tester rewards', activeMeta.label, activeMeta.id === REWARDS_TABS[0].id),
+    title: tabbedPageTitle('Thank-you points', activeMeta.label, activeMeta.id === REWARDS_TABS[0].id),
     filters: { tab: active },
   })
 
@@ -99,7 +99,7 @@ export function RewardsPage() {
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-rewards">
       <div className={TOP_LINE_CLASS.page}>
         <PageHeaderBar
-          title="Tester rewards"
+          title="Thank-you points"
           strip={<RewardsTabNav active={active} onChange={setActive} maySimulate={canEditProject} />}
           description="Reward people for reporting bugs, exploring and giving feedback: points, tiers and perks."
           helpExtra={<RewardsEconomyGuide stats={rewardsStats} />}

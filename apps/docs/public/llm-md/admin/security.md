@@ -1,15 +1,15 @@
-# Security check
+# Is it safe to ship?
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/security
 
 ---
-title: Security check
+title: Is it safe to ship?
 description: Find what your Supabase data leaves open, prove it with a live test on your own project, fix it with a migration pull request, and prove it closed.
 ---
 
-# Security check
+# Is it safe to ship?
 
-**Route:** `/security` (sidebar: **Health › Scans › Security**)
+**Route:** `/security` (sidebar: **Check › Is it safe to ship?**; formerly Security)
 
 > **Scenario:** You built your app with an AI coding tool on Supabase. You want
 > to know whether anyone with your app's public key can read your users' data,
@@ -89,14 +89,14 @@ A view or a table with nothing filtering it that holds no rows right now can't
 prove anything: the read test says it can't say, never that the finding did not
 reproduce.
 
-Turn live tests off under **Security › Live tests**. Findings then come from
+Turn live tests off under **Settings › Security, Live tests**. Findings then come from
 your settings only, can't be proven critical, and can't be closed by a live
 test.
 
 ### Two test logins
 
 To test whether one signed-in user can read another user's rows, add two
-**test** accounts (never real ones) under **Security › Live tests**. Account B
+**test** accounts (never real ones) under **Settings › Security, Live tests**. Account B
 needs at least one row of its own in each table you want tested. Account A
 alone is enough for Mushi to sign in, for example to send endpoint probes to a
 signed-in endpoint; until B is saved, the two-user test shows as not checked.
@@ -139,7 +139,7 @@ functions.
     removal, and the line says why. **Meant to be this way?** still works.
   - A report whose objects move this way closes as **moved**, never as fixed. When Mushi Mushi can no
     longer tell which app made them, the report stays open.
-- **A removal saved before this page asked again** waits for you: one line names it, its box is not ticked, and no fix drops it from anywhere (Fix it, the report page, MCP, the API, fix together, a worker lane) until you tick it here and press **Fix it**. A refused start says "Confirm these removals on the Security page first".
+- **A removal saved before this page asked again** waits for you: one line names it, its box is not ticked, and no fix drops it from anywhere (Fix it, the report page, MCP, the API, fix together, a worker lane) until you tick it here and press **Fix it**. A refused start says: *Confirm these removals on the page "Is it safe to ship?" first*.
 - **Remove one that should not exist:** tick it, then **Fix it**. The confirm
   lists what is removed (dropped) and what is kept, and asks why (kept in the
   audit log, one entry per object). Mushi saves the choice, then opens one
@@ -182,7 +182,7 @@ reads your catalog only, like the rules above.
 
 **The tenancy model.** Mushi looks for the column that names the tenant
 (`company_id`, `workspace_id`, `organization_id`, `project_id`, …): the one that
-at least three tables point at one table with a foreign key. The Security page
+at least three tables point at one table with a foreign key. This page
 shows it with **Confirm** and **No tenants**. Until you confirm it, tenancy
 findings are only shown, never filed. An app with no such column has no tenancy
 findings: the per-user rules above cover it. On a database other apps share,
@@ -317,7 +317,7 @@ Database and Advisors at Read). Mushi reads the publishable key with it. A
 read-only token is often not allowed to read the project's API keys. Then no
 live test runs, and the page says so: the status line says "None was tested
 live", and **Live tests** says "no public key" with Supabase's reason. Save
-your publishable key under **Security › Live tests** and the next scan runs
+your publishable key under **Settings › Security, Live tests** and the next scan runs
 the live tests. Mushi refuses a secret key there. **Live tests** says "public
 key read from Supabase" only when the last run really used a key it read
 there.
@@ -468,7 +468,7 @@ kept: not the code, not the session.
 
 The first time, sign in to your app as that address and finish any setup your
 app asks for (a consent, a workspace): in your app, enter the address and ask
-for a code, then press **Show the latest code** on the Security page. Mushi
+for a code, then press **Show the latest code** on this page. Mushi
 checks with your app and shows the code it sent. Only owners and admins see
 codes, and only codes your app sent in the last few minutes.
 
@@ -571,7 +571,7 @@ again. **Stop probing this endpoint** removes it; findings stay.
 
 ## Encryption
 
-**Security › Encryption** checks each layer of your app for the move to
+**Is it safe to ship? › Encryption** checks each layer of your app for the move to
 post-quantum encryption and says what to do, one layer per row. Mushi Mushi
 only checks: it never encrypts your traffic, puts anything in front of your
 app, rotates a key or changes a setting. Nothing here is urgent: US agencies

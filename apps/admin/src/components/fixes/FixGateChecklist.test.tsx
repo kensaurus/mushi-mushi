@@ -144,6 +144,7 @@ describe('FixGateChecklist', () => {
           ok: true,
           data: {
             ...VERIFICATION,
+            evaluatedAt: '2026-12-26T01:00:00Z',
             gates: VERIFICATION.gates.map((g) => ({ ...g, status: 'pass' })),
             passed: true,
             autoMerge: { state: 'merged', detail: null },
@@ -163,6 +164,30 @@ describe('FixGateChecklist', () => {
     expect(q('fix-gate-auto-merge')!.textContent).toContain('Merged by Mushi')
     expect(q('fix-gate-regressions')).toBeNull()
     expect(q('fix-gate-notice')!.textContent).toContain('Checked again just now.')
+  })
+
+  it('keeps saying it checks until a newer result is there, and says so when none comes', async () => {
+    vi.useFakeTimers()
+    try {
+      let at = '2026-12-26T00:00:00Z'
+      mocks.apiFetch.mockImplementation(async (_path: string, opts?: { method?: string }) =>
+        opts?.method === 'POST' ? { ok: true, data: { queued: true } } : { ok: true, data: { events: [], verification: { ...VERIFICATION, evaluatedAt: at } } },
+      )
+      const notice = () => q('fix-gate-notice')!.textContent
+      await render()
+      await act(async () => recheckButton().click())
+      expect(notice()).toContain('Checking the latest commit now.')
+      await act(async () => void vi.advanceTimersByTime(20_000))
+      expect(notice()).toContain('Checking the latest commit now.')
+      at = '2026-12-26T00:05:00Z'
+      await act(async () => void vi.advanceTimersByTime(10_000))
+      expect(notice()).toContain('Checked again just now.')
+      await act(async () => recheckButton().click())
+      await act(async () => void vi.advanceTimersByTime(5 * 60_000))
+      expect(notice()).toContain('No new result yet.')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('explains the hourly limit politely on 429 and keeps the last result', async () => {

@@ -14,6 +14,7 @@
 
 import { WAY_WEIGHT, wayPath, type WayBox } from '../../lib/bugWay'
 import type { MascotPose } from '../../lib/fieldGuide'
+import { useMarkPageEmpty } from '../../lib/pageHelpContext'
 import { Mascot } from '../mascot/Mascot'
 
 export type EmptyKind = 'new' | 'clear' | 'none' | 'off'
@@ -43,6 +44,8 @@ const SCENE: Record<EmptyKind, Scene> = {
 }
 
 export function EmptyWay({ kind }: { kind: EmptyKind }) {
+  // He stands here, so the note at the top of the page comes without him.
+  useMarkPageEmpty()
   const { pose, stands, ink, ahead } = SCENE[kind]
   const height = HEIGHT[kind === 'new' || kind === 'none' ? 'dip' : 'flat']
   return (

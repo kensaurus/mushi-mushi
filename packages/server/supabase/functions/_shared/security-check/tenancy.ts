@@ -441,7 +441,7 @@ export function detectTenancyModel(cat: TenancyCatalog, choice: TenancyChoice | 
   const best = candidates[0]
   if (!best || best.tables < MIN_TENANT_TABLES) return { model: null, reason: 'No column names a tenant on enough tables: this reads as an app where each row belongs to one user.', candidates }
   const tie = candidates.find((c) => c !== best && c.tables === best.tables)
-  if (tie) return { model: null, reason: `Two columns could name the tenant (${best.column} and ${tie.column}). Confirm which one on the Security page.`, candidates }
+  if (tie) return { model: null, reason: `Two columns could name the tenant (${best.column} and ${tie.column}). Confirm which one on the page "Is it safe to ship?".`, candidates }
   return { model: build(best.column, best.root, 'detected'), reason: null, candidates }
 }
 

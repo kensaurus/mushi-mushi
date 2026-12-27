@@ -6,6 +6,7 @@
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({ error: null as string | null, reload: vi.fn() }))
@@ -40,7 +41,7 @@ afterEach(() => {
   host.remove()
 })
 const render = (data: CiUpkeepView | null, mayChange = true, filled = true) => {
-  act(() => root.render(createElement(CiUpkeepSection, { projectId: 'p1', mayChange, filled, ci: { data, ...state } })))
+  act(() => root.render(createElement(MemoryRouter, null, createElement(CiUpkeepSection, { projectId: 'p1', mayChange, filled, ci: { data, ...state } }))))
 }
 const text = () => host.textContent ?? ''
 const button = (name: string) => [...host.querySelectorAll('button')].find((b) => (b.textContent ?? '').trim() === name || b.getAttribute('aria-label') === name)
@@ -62,11 +63,16 @@ describe('the switch', () => {
   })
   it('on, before the first look', () => {
     render(view({ look: null, finds: [] }))
-    expect(text()).toContain('The first look usually comes within the hour.')
+    expect(text()).toContain('The first daily look comes within the hour.')
+    render(view({ look: null, finds: [], queue: { ahead: 2 } }))
+    expect(text()).toContain('The first daily look comes within about 30 minutes.')
+    render(view({ look: null, finds: [], queue: { ahead: 40 } }))
+    expect(text()).toContain('comes in about 7 hours')
   })
   it('without a single job it says where jobs come from', () => {
     render(view({ look: { at: '2027-02-14T08:00:00Z', days: 0, jobs: 0, reposLeftOut: 0, unjudged: [] }, finds: [] }))
     expect(text()).toContain('through the GitHub connection')
+    expect(host.querySelector('a')!.getAttribute('href')).toBe('/integrations/config?project=p1#platform-card-github')
     expect(text()).not.toContain('Nothing found')
   })
   it('jobs that did not count: it says how many and why, and not that there were none', () => {
@@ -101,9 +107,9 @@ describe('the switch', () => {
     expect(button('Look every day')).toBeTruthy()
   })
   it('a viewer sees the list and no buttons that change something', async () => {
-    render(view(), false)
+    render(view({ connected: true }), false)
     await press('More on Job 1 is often red')
-    for (const b of ['Stop looking', 'Useful', 'Not useful']) expect(button(b), b).toBeUndefined()
+    for (const b of ['Check now', 'Stop looking every day', 'Useful', 'Not useful']) expect(button(b), b).toBeUndefined()
   })
   it('a server without it shows nothing, another error says so', () => {
     state.error = 'No such route. (NOT_FOUND)'
@@ -112,6 +118,89 @@ describe('the switch', () => {
     state.error = 'The database did not answer. (DB_ERROR)'
     render(null)
     expect(text()).toContain('could not be loaded')
+  })
+})
+
+describe('Check now', () => {
+  const LOOK = '/v1/admin/projects/p1/ci-upkeep/look'
+  const STARTED = '2027-02-15T09:00:00.000Z'
+  const ready = (over: Partial<CiUpkeepView> = {}) => view({ connected: true, running: null, restUntil: null, queue: null, ...over })
+  const state_ = () => host.querySelector('[data-testid="ci-look-state"]')!.textContent
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2027-02-15T09:00:23Z') })
+    mocks.send.mockResolvedValue({ ok: true, data: { running: { startedAt: STARTED } } })
+  })
+  afterEach(() => void vi.useRealTimers())
+
+  it('starts one look, shows at once that it runs, and asks again until it has ended', async () => {
+    render(ready({ enabled: false, look: null, finds: [] }))
+    expect(button('Check now')!.dataset.buttonStrength).toBe('main')
+    await press('Check now')
+    expect(sent()).toEqual([['POST', LOOK, {}]])
+    // Before any new reading of the page.
+    expect(state_()).toContain('Looking at your checks now 0:23.')
+    expect(button('Checking')!.disabled).toBe(true)
+    state.reload.mockClear()
+    await act(async () => void vi.advanceTimersByTime(9_000))
+    expect(state_()).toContain('0:32')
+    expect(state.reload).toHaveBeenCalledTimes(2)
+    // The database spells the same moment in another way.
+    render(ready({ enabled: false, look: { at: '2027-02-15T09:00:30+00:00', days: 14, jobs: 900, reposLeftOut: 0, unjudged: [] }, finds: [] }))
+    expect(state_()).not.toContain('Looking')
+    // The press has an answer of its own, not only a newer list.
+    expect(host.querySelector('[data-testid="ci-look-result"]')!.textContent).toContain('Checked just now. Nothing wastes time here.')
+    expect(text()).toContain('Nothing found in 900 jobs')
+    state.reload.mockClear()
+    await act(async () => void vi.advanceTimersByTime(20_000))
+    expect(state.reload).not.toHaveBeenCalled()
+  })
+  it('one that runs is still shown after a reload, over the older list', () => {
+    render(ready({ running: { startedAt: STARTED } }))
+    expect(state_()).toContain('Looking at your checks now 0:23.')
+    expect(text()).toContain('Job 1 is often red')
+    expect(host.querySelector('[data-testid="ci-look-result"]')).toBeNull()
+    expect(button('Check now')).toBeUndefined()
+  })
+  it.each([['github', 'GitHub did not answer'], ['never_ended', 'It stopped before it was done.'], ['mushi', 'could not read or save everything']] as const)('failed (%s): the reason, and it can be started again', async (failedWhy, words) => {
+    render(ready({ enabled: false, look: null, finds: [], failedAt: '2027-02-15T09:00:00+00:00', failedWhy }))
+    expect(state_()).toContain(words)
+    expect(state_()).not.toContain('within the hour')
+    await press('Check now')
+    expect(sent()).toHaveLength(1)
+    // The same failure as before must not read as the end of the new look.
+    mocks.send.mockResolvedValue({ ok: true, data: { running: { startedAt: STARTED } } })
+  })
+  it('just checked: says from when it can be pressed again', async () => {
+    render(ready({ restUntil: '2027-02-15T09:01:00Z' }))
+    expect(button('Check now')!.disabled).toBe(true)
+    expect(state_()).toMatch(/You can check again from \d\d:\d\d\./)
+    await act(async () => void vi.advanceTimersByTime(38_000))
+    expect(button('Check now')!.disabled).toBe(false)
+  })
+  it('what the server refuses stands in its words, and a look of somebody else is no error', async () => {
+    mocks.send.mockResolvedValue({ ok: false, error: { code: 'RATE_LIMITED', message: 'This app was checked just now.' } })
+    render(ready())
+    await press('Check now')
+    expect(state_()).toContain('Not started. This app was checked just now.')
+    mocks.send.mockResolvedValue({ ok: false, error: { code: 'TASK_ALREADY_RUNNING', message: 'x' } })
+    await press('Check now')
+    expect(state_()).not.toContain('Not started')
+    expect(state.reload).toHaveBeenCalled()
+  })
+  it('no repository: where to connect one, and no button that can only be refused', () => {
+    render(ready({ connected: false, look: null, finds: [] }))
+    expect(host.querySelector('a')!.getAttribute('href')).toBe('/integrations/config?project=p1#platform-card-github')
+    expect(button('Check now')).toBeUndefined()
+  })
+  it('switching the daily look on also starts one, unless one runs or has just ended', async () => {
+    render(ready({ enabled: false, look: null, finds: [] }))
+    await press('Look every day')
+    expect(sent()).toEqual([['PUT', '/v1/admin/projects/p1/ci-upkeep/settings', { enabled: true }], ['POST', LOOK, {}]])
+    expect(mocks.error).not.toHaveBeenCalled()
+    mocks.send.mockClear()
+    render(ready({ enabled: false, restUntil: '2027-02-15T09:02:00Z', look: { at: STARTED, days: 14, jobs: 900, reposLeftOut: 0, unjudged: [] } }))
+    await press('Look every day')
+    expect(sent()).toHaveLength(1)
   })
 })
 
@@ -202,7 +291,7 @@ describe('what is missing', () => {
   })
   it('a look that failed leaves the list and says when it is tried again', () => {
     render(view({ failedAt: '2027-02-15T08:00:00Z' }))
-    expect(text()).toContain('tried again within the hour')
+    expect(text()).toContain('It is also tried again within the hour')
     expect(text()).toContain('Job 1 is often red')
   })
 })

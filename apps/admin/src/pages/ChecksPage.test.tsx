@@ -118,7 +118,7 @@ function cardOrder(): string[] {
 describe('ChecksPage', () => {
   it('renders one card per core check with the registry label and description, linking to its path', () => {
     render()
-    expect(container.querySelector('h1')?.textContent).toBe('Health')
+    expect(container.querySelector('h1')?.textContent).toBe('All checks in one list')
     for (const path of CORE_PATHS) {
       const entry = NAV_REGISTRY.find((e) => e.path === path)!
       const li = container.querySelector(`[data-testid="checks-card-${path.slice(1)}"]`)
@@ -170,10 +170,10 @@ describe('ChecksPage', () => {
   it('has one mark per check that opens it, and one filled button for the check that needs you most', () => {
     render()
     expect(marks()).toHaveLength(container.querySelectorAll('li[data-testid^="checks-"]').length)
-    expect(marks()[0]).toBe('Scheduled tests: with findings')
-    expect(marks()).toContain('Full-stack audit: passing')
+    expect(marks()[0]).toBe('Robot tests: with findings')
+    expect(marks()).toContain('Front to back check: passing')
     expect(counts()).toContain('1 with findings')
-    expect([...container.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent)).toEqual(['Open Scheduled tests'])
+    expect([...container.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent)).toEqual(['Open Robot tests'])
   })
 
   it('counts every state once, and the counts agree with the rows', () => {
@@ -270,7 +270,7 @@ describe('ChecksPage signals (2026-11-18)', () => {
     render()
     const alert = q('checks-alert-qa-coverage')!
     expect(alert).toBe(lead())
-    expect(alert.textContent).toContain('Scheduled tests: 1 finding')
+    expect(alert.textContent).toContain('Robot tests: 1 finding')
     // The count is said once (2026-11-18 round 2: "2 to fix" beside "2 findings").
     expect(alert.textContent!.match(/finding/g)).toHaveLength(1)
     expect(alert.textContent).toContain('1 of 4 tests failed too often in the last 24 hours. Last run 1 hour ago.')
@@ -284,7 +284,7 @@ describe('ChecksPage signals (2026-11-18)', () => {
     state.slices = slices({ fullstackAudit: { errorCount: 3, warnCount: 1, failedGateCount: 2, lastRunAt: RECENT, topPriority: 'failures' } as never })
     render()
     expect(lead()!.getAttribute('data-tone')).toBe('danger')
-    expect(lead()!.textContent).toContain('Full-stack audit: failed')
+    expect(lead()!.textContent).toContain('Front to back check: failed')
     expect(lead()!.textContent).toContain('2 parts of the audit failed, with 3 errors and 1 warning.')
     const next = q('checks-alert-qa-coverage')!
     // The whole row opens the check: one link, laid over the row.

@@ -305,7 +305,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
             title="To fix"
             action={
               canEditProject && fixable.length > 1 ? (
-                <Btn kind="fix" size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => fixAll(fixable)} disabled={busy === 'fix-all'} aria-busy={busy === 'fix-all' || undefined}>
+                <Btn kind="fix" size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => fixAll(fixable)} loading={busy === 'fix-all'}>
                   Fix all {fixable.length}
                 </Btn>
               ) : undefined
@@ -424,6 +424,11 @@ function AiFindingRow({ f, mayChange, covers, quiet, partialModelCalls, busy, on
       {again && <p className="mt-1 text-sm font-medium text-fg" data-testid="ai-scan-open-again">{again}</p>}
       {f.why && <p className="mt-1 text-sm text-fg-secondary">{f.why}</p>}
       {f.fix && <p className="mt-1 text-sm text-fg-secondary">Fix: {f.fix}</p>}
+      {f.state === 'fixing' && (
+        <p className="mt-1 text-sm text-fg-secondary" data-testid="ai-scan-fixing">
+          Each step of the fix, and its pull request, is on <Link to="/fixes" className={LINK_ACCENT}>Fixes</Link>. This line changes by itself.
+        </p>
+      )}
       {f.state === 'merged_rescan_pending' && <p className="mt-1 text-sm text-fg-secondary">The fix merged. Mushi Mushi re-scans your repo now; it closes when the re-scan no longer finds it.</p>}
       {f.state === 'merged_still_open' && <p className="mt-1 text-sm text-fg-secondary">The fix merged, but the last full scan still finds it. Re-scan after it reaches your default branch.</p>}
       {(f.state === 'merged_rescan_pending' || f.state === 'merged_still_open') && f.scanner === 'llm_calls' && partialModelCalls && (
@@ -438,12 +443,12 @@ function AiFindingRow({ f, mayChange, covers, quiet, partialModelCalls, busy, on
           </p>
         )}
         {mayChange && (f.state === 'open' || f.state === 'reopened') && !fixedByHand(f) && (
-          <Btn kind="fix" size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={onFix} disabled={busy} aria-busy={busy || undefined}>
+          <Btn kind="fix" size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={onFix} loading={busy}>
             Fix it
           </Btn>
         )}
         {mayChange && (f.state === 'merged_still_open' || f.state === 'merged_rescan_pending') && canRetest && (
-          <Btn kind="run" size="sm" variant="ghost" onClick={onRetest} disabled={busy} aria-busy={busy || undefined}>
+          <Btn kind="run" size="sm" variant="ghost" onClick={onRetest} loading={busy}>
             Re-scan
           </Btn>
         )}
@@ -462,7 +467,7 @@ function WorthRow({ f, mayChange, busy, onFix, onAccept }: { f: AiRunFinding; ma
       <span className="font-medium text-fg">{f.title}.</span> <span className="text-fg-secondary">{f.message}</span>
       {mayChange && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <Btn kind="fix" size="sm" variant="ghost" onClick={onFix} disabled={busy} aria-busy={busy || undefined}>
+          <Btn kind="fix" size="sm" variant="ghost" onClick={onFix} loading={busy}>
             Fix it
           </Btn>
           <AcceptReasonButton busy={busy} placeholder="Read-only and scoped to one project" onAccept={onAccept} data-testid="ai-scan-worth-accept" />

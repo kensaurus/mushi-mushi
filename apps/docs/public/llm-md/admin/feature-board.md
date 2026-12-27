@@ -31,4 +31,4 @@ Personal support tickets (bugs, billing, how-to) stay on
 ## Related pages
 
 - [Help & support](/admin/feedback): your support ticket hub
-- [Releases](/admin/releases): credit reporters when features ship
+- [What went live](/admin/releases): credit reporters when features ship

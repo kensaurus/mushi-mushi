@@ -33,11 +33,15 @@ import { OrgSwitcher } from './OrgSwitcher'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { stageForPath, type PdcaStageId } from '../lib/pdca'
 import { NAV_ITEM_BY_PATH, buildOperatorNav, type BuiltNavItem, type BuiltNavSection } from '../lib/buildNav'
-import { BUILDER_CORE_NAV_PATHS, NAV_BAND_STARTS, routeChromeLabel } from '../lib/navRegistry'
+import { BUILDER_CORE_NAV_PATHS, JOURNEY_STEPS, NAV_BAND_STARTS, NAV_PARENTS, routeChromeLabel, type JourneyStepId } from '../lib/navRegistry'
+import { journeyNow, lineWithPages } from '../lib/journeyNow'
+import { JourneyStrip, type StepNow } from './nav/JourneyStrip'
+import { AllPlaces, PlacePages, type MenuPlace } from './nav/PlaceMenu'
+import { PageNote, PageNoteBack } from './guide/PageNote'
 import { usePhone } from '../lib/phone'
 import { PhoneBar, PhoneBarProvider } from './phone/PhoneBar'
 import { useSidebarPages } from '../lib/sidebarPages'
-import { NAV_CHILDREN, activeParent, isSidebarRowCurrent, sidebarChildren, sidebarOperatorGroups } from '../lib/sidebarTree'
+import { activePlace, isSidebarRowCurrent, sidebarOperatorGroups, sidebarPlaces } from '../lib/sidebarTree'
 import { Tooltip, Btn, Badge, CountBadge } from './ui'
 import { RouteProgress } from './RouteProgress'
 import { PAGE_FOOT_SLOT_ID } from './readout/ReadoutPanel'
@@ -76,14 +80,11 @@ import brandMark from '../assets/brand/mushi-mark.webp'
 import { isMushiSelfEnabled, reportMushiBug } from '../lib/mushi-self'
 
 type NavItem = BuiltNavItem
-/** A headed run of sub-pages under a page (Checks › Your app); `title` null = no heading. */
-type ChildGroup = { id: string; title: string | null; items: NavItem[] }
 
 /**
- * One sidebar for every account (console audit 2026-10-20): Home and the top level in a flat list,
- * in bands split by a thin rule, every other page folded under its top-level page (Home, Bugs,
- * Fixes, Health, Settings; ADR 0148, lib/sidebarTree.ts), then, for operators only, the Operator
- * section. No "More pages", no modes, no numbering.
+ * One menu for every account (ADR 0166): the strip names Home and the five steps, the menu beside the
+ * page lists the pages of the place you are in, and, for operators only, the Operator section stands
+ * under it. The icon rail has one icon for each place. The phone's menu lists every place.
  */
 interface NavSection extends Omit<BuiltNavSection, 'id'> {
   id: BuiltNavSection['id'] | 'core' | 'operator'
@@ -171,8 +172,6 @@ export function Layout({ children }: { children: ReactNode }) {
   const [menuTeamSlot, setMenuTeamSlot] = useState<HTMLElement | null>(null)
   const [railSignOutOpen, setRailSignOutOpen] = useState(false)
   const sidebarPages = useSidebarPages()
-  // Top-level pages whose sub-pages the user opened by hand (Health › …).
-  const [openMoreParents, setOpenMoreParents] = useState<ReadonlySet<string>>(() => new Set())
   const palette = useCommandPalette()
   const askPanel = useAskMushiPanel()
   const [hotkeysOpen, setHotkeysOpen] = useState(false)
@@ -418,21 +417,11 @@ export function Layout({ children }: { children: ReactNode }) {
   const navCounts = appNotOpen ? { ...counts, ready: false } : counts
 
 
-  // Sub-pages of the top-level page you are in (Health › Scheduled tests, …).
-  const openParent = activeParent(pathname, search)
-  const childItems = useMemo((): NavItem[] => {
-    if (!openParent) return []
-    return (NAV_CHILDREN[openParent] ?? [])
-      .map((path) => NAV_ITEM_BY_PATH.get(path))
-      .filter((i): i is NavItem => i != null)
-      .filter(visibleByRole)
-      .filter(visibleByFeature)
-  }, [openParent, isSuperAdmin, isOperator, has])
-  // Every page that is not top level, under its top-level page, for this viewer (lib/sidebarTree.ts).
-  const childGroupsByParent = useMemo((): Record<string, ChildGroup[]> => {
-    const out: Record<string, ChildGroup[]> = {}
-    for (const [parent, groups] of Object.entries(sidebarChildren({ isOperator, isSuperAdmin, isSelfHosted }, sidebarPages.choices))) {
-      const shown = groups
+  // Every place with the pages this viewer may open in it (lib/sidebarTree.ts).
+  const places = useMemo((): MenuPlace[] =>
+    sidebarPlaces({ isOperator, isSuperAdmin, isSelfHosted }, sidebarPages.choices).map((place) => ({
+      id: place.id,
+      groups: place.groups
         .map((g) => ({
           id: g.id,
           title: g.title,
@@ -441,51 +430,40 @@ export function Layout({ children }: { children: ReactNode }) {
             .filter((i): i is NavItem => i != null)
             .filter(visibleByFeature),
         }))
-        .filter((g) => g.items.length > 0)
-      if (shown.length > 0) out[parent] = shown
-    }
-    return out
-  }, [isOperator, isSuperAdmin, has, sidebarPages.choices])
-  // The top-level row is current only when it is the most specific match (Signals over Bugs on ?view=signals).
+        .filter((g) => g.items.length > 0),
+    })),
+  [isOperator, isSuperAdmin, has, sidebarPages.choices])
+  const here = activePlace(pathname, search)
+  // Home's pages stand in for an address with no place of its own, and for a builder on an operator's link.
+  const placeHere = places.find((p) => p.id === here) ?? places[0]!
   const isCurrent = (path: string) => isSidebarRowCurrent(pathname, search, path)
-  // A sub-page has its own row under its page. The parent marks where you are only when the
-  // sub-page you are on has no row of its own (one this viewer cannot see, or one they hid).
-  const operatorRows = visibleNav.filter((sec) => sec.id === 'operator').flatMap((sec) => sec.items)
-  const onOperatorPage = operatorRows.some((i) => isCurrent(i.path))
-  const currentChildHasRow =
-    (openParent ? childGroupsByParent[openParent] ?? [] : []).some((g) => g.items.some((c) => isCurrent(c.path))) ||
-    onOperatorPage
+  const onOperatorPage = here === 'operator' && isOperator
   // The Operator section is folded until you open it or are on one of its pages.
   const [operatorOpenByHand, setOperatorOpenByHand] = useState(false)
   const operatorOpen = operatorOpenByHand || onOperatorPage
-  // A parent is the current page only when none of its sub-pages is.
-  const isCurrentNav = (path: string) =>
-    (isCurrent(path) && !(path === openParent && currentChildHasRow)) ||
-    (path === openParent && !currentChildHasRow)
-  /**
-   * What a folded parent hides that needs you: one dot in the worst tone, the pages named in its
-   * label (owner rule: group repeats, a status is a mark, not a sentence). It used to sit on "More pages".
-   */
-  const foldedAttention = (parentLabel: string, kids: ChildGroup[]) => {
-    const hits = kids
+  /** What a place holds that needs you: its worst mark, one count when one page has it, else a dot with the pages named. */
+  const placeHits = (place: MenuPlace) =>
+    place.groups
       .flatMap((g) => g.items)
       .map((item) => ({ item, status: navBadgeStatus(resolveNavBadge(item.path, navCounts, navExtras)) }))
       .filter((h) => h.status && (h.status.tone === 'danger' || h.status.tone === 'warn'))
-    if (hits.length === 0) return null
-    return {
-      tone: hits.some((h) => h.status!.tone === 'danger') ? ('danger' as const) : ('warn' as const),
-      label: `Something to look at under ${parentLabel}: ${hits.map((h) => h.item.label).join(', ')}`,
-    }
+  const placeAttention = (place: MenuPlace) => {
+    const hits = placeHits(place)
+    if (!navCounts.ready || hits.length === 0) return null
+    if (hits.length === 1 && hits[0]!.status!.count != null) return renderNavBadge(hits[0]!.item.path, navCounts, navExtras)
+    const danger = hits.some((h) => h.status!.tone === 'danger')
+    const label = `Something to look at under ${NAV_PARENTS[place.id].title}: ${hits.map((h) => h.item.label).join(', ')}`
+    return (
+      <span role="img" aria-label={label} title={label} className="inline-flex items-center" data-testid="nav-folded-attention">
+        <span className={`inline-block size-2 rounded-full ${danger ? 'bg-danger' : 'bg-warn'}`} />
+      </span>
+    )
   }
-  /** Sub-pages under a top-level page are open while you are in that family, or when opened by hand. */
-  const moreParentOpen = (path: string) => path === openParent || openMoreParents.has(path)
-  function toggleMoreParent(path: string) {
-    setOpenMoreParents((prev) => {
-      const next = new Set(prev)
-      if (next.has(path)) next.delete(path)
-      else next.add(path)
-      return next
-    })
+  const lines = journeyNow(navCounts, navExtras)
+  const stepsNow: Partial<Record<JourneyStepId, StepNow>> = {}
+  for (const place of places) {
+    const step = JOURNEY_STEPS.find((id) => id === place.id)
+    if (step) stepsNow[step] = { line: navCounts.ready ? lineWithPages(lines[step], placeHits(place).map((h) => ({ label: h.item.label, count: h.status!.count ?? null }))) : null, mark: placeAttention(place) }
   }
   // The page you are on scrolls into view: a sub-page low under Health sat below the
   // fold, so the highlight was there but you could not see it.
@@ -514,7 +492,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
   function renderFullNavLink(item: NavItem) {
     const { label, path, icon: Icon, requiresFeature } = item
-    const active = isCurrentNav(path)
+    const active = isCurrent(path)
     const gated = !!requiresFeature && !has(requiresFeature) && !isSuperAdmin
     return (
       <Link
@@ -533,27 +511,29 @@ export function Layout({ children }: { children: ReactNode }) {
   }
 
   function renderRailLink(item: NavItem) {
-    const { label, path, icon, description, requiresFeature } = item
+    const place = places.find((p) => NAV_PARENTS[p.id].path === item.path)
+    const { path, icon, description, requiresFeature } = item
+    // The rail has one icon for each place, so it carries the place's name, not its first page's.
+    const { title, about } = place ? NAV_PARENTS[place.id] : { title: item.label, about: description }
     const row = {
       to: path,
-      label,
-      description,
+      label: title,
+      description: about ?? description,
       icon,
-      active: isCurrentNav(path),
+      active: place ? here === place.id : isCurrent(path),
       gated: !!requiresFeature && !has(requiresFeature) && !isSuperAdmin,
       badge: resolveNavBadge(path, navCounts, navExtras),
       onNavigate: () => setMobileOpen(false),
     }
-    const kids = sidebarChildGroups(path)
-    if (kids.length === 0) return <NavRailLink key={path} {...row} />
+    if (!place) return <NavRailLink key={path} {...row} />
     return (
       <NavRailFamily
         key={path}
         {...row}
-        groups={kids.map((g) => ({
+        groups={place.groups.map((g) => ({
           id: g.id,
           title: g.title,
-          pages: g.items.map((child) => ({ path: child.path, label: child.label, icon: child.icon, current: isCurrent(child.path), badge: renderNavBadge(child.path, navCounts, navExtras) })),
+          pages: g.items.map((page) => ({ path: page.path, label: page.label, icon: page.icon, current: isCurrent(page.path), badge: renderNavBadge(page.path, navCounts, navExtras) })),
         }))}
       />
     )
@@ -563,70 +543,30 @@ export function Layout({ children }: { children: ReactNode }) {
     return compact ? renderRailLink(item) : renderFullNavLink(item)
   }
 
-  /** The sub-pages a top-level row lists for this viewer (none for a Lab row or a page with none). */
-  function sidebarChildGroups(parent: string): ChildGroup[] {
-    return childGroupsByParent[parent] ?? []
+  const placeRows = {
+    isCurrent,
+    onNavigate: () => setMobileOpen(false),
+    after: (item: NavItem) => {
+      const gated = !!item.requiresFeature && !has(item.requiresFeature) && !isSuperAdmin
+      return (
+        <>
+          {renderNavBadge(item.path, navCounts, navExtras)}
+          {gated && item.requiresFeature ? <UpgradePill flag={item.requiresFeature} /> : null}
+        </>
+      )
+    },
   }
-
-  /**
-   * A page row with a "›" toggle and its sub-pages under it, folded unless you are in that family.
-   * The number of sub-pages is in the toggle's name and tooltip only: a bare "1" beside "Apps"
-   * read as "1 app" to a new account that had none (live walk 2026-12-05), like a badge count.
-   */
-  function renderParentWithChildren(item: NavItem, kids: ChildGroup[]) {
-    const open = moreParentOpen(item.path)
-    const kidCount = kids.reduce((n, cg) => n + cg.items.length, 0)
-    const listId = `nav-children${item.path.replace(/\W+/g, '-')}`
-    const toggleLabel = `${open ? 'Hide' : 'Show'} ${kidCount === 1 ? 'the page' : `the ${kidCount} pages`} under ${item.label}`
-    const attention = open ? null : foldedAttention(item.label, kids)
-    return (
-      <Fragment key={item.path}>
-        <div className="flex items-center">
-          <div className="min-w-0 flex-1">{renderNavLink(item, false)}</div>
-          <button
-            type="button"
-            onClick={() => toggleMoreParent(item.path)}
-            aria-expanded={open}
-            aria-controls={listId}
-            aria-label={toggleLabel}
-            title={toggleLabel}
-            data-testid="nav-children-toggle"
-            className="inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md px-1.5 text-fg-muted max-sm:min-h-10 max-sm:min-w-10 hover:bg-surface-overlay/40 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-          >
-            <IconChevronRight className={`h-3 w-3 motion-safe:transition-transform ${open ? 'rotate-90' : ''}`} />
-            {attention ? (
-              <span role="img" aria-label={attention.label} title={attention.label} className="ml-0.5 inline-flex items-center" data-testid="nav-folded-attention">
-                <span className={`inline-block h-1.5 w-1.5 rounded-full ${attention.tone === 'danger' ? 'bg-danger' : 'bg-warn'}`} />
-              </span>
-            ) : null}
-          </button>
-        </div>
-        {open ? (
-          <div id={listId} className="ml-3 space-y-0.5 border-l border-edge/40 pl-2" data-testid="nav-children">
-            {kids.map((cg) => (
-              <div key={cg.id} className="space-y-0.5" data-testid={cg.title ? `nav-child-group-${cg.id}` : undefined}>
-                {cg.title ? (
-                  <p className="px-2 pt-1 text-3xs font-semibold uppercase tracking-wider text-fg-muted">{cg.title}</p>
-                ) : null}
-                {cg.items.map((child) => renderNavLink(child, false))}
-              </div>
-            ))}
-            {/* Where to hide or show the optional pages (ADR 0148). Plain words, never cut off. */}
-            {item.path === '/settings' ? (
-              <Link
-                to="/settings?tab=display#sidebar-pages"
-                onClick={() => setMobileOpen(false)}
-                className="nav-link w-full justify-start text-2xs text-fg-muted hover:text-fg-secondary"
-                data-testid="nav-choose-sidebar-pages"
-              >
-                Choose sidebar pages
-              </Link>
-            ) : null}
-          </div>
-        ) : null}
-      </Fragment>
-    )
-  }
+  // Where to hide or show the optional pages (ADR 0148). Plain words, never cut off.
+  const choosePages = (
+    <Link
+      to="/settings?tab=display#sidebar-pages"
+      onClick={() => setMobileOpen(false)}
+      className="nav-link w-full justify-start text-sm text-fg-secondary"
+      data-testid="nav-choose-sidebar-pages"
+    >
+      Choose sidebar pages
+    </Link>
+  )
 
   // Desktop collapse / expand toggle. It lives at the TOP of the sidebar, by
   // the brand, as in Linear, Notion and GitHub (owner, 2026-11-20: "collapse
@@ -671,6 +611,60 @@ export function Layout({ children }: { children: ReactNode }) {
     </Tooltip>
   )
 
+  const renderBrand = (compact: boolean, desktop: boolean) => (
+    // The mark and the wordmark lead to the landing page (owner, 2026-11-14): a different site, not a console
+    // route, so a plain link. The compact rail keeps only the mark.
+    <div className={`overflow-visible shrink-0 ${desktop ? '' : 'border-b border-edge/60'}`}>
+      <div className={`chrome-top-row ${compact ? 'px-2 justify-center' : 'px-4'}`}>
+        {compact ? (
+          <h1 className="leading-none">
+            <a
+              href={MUSHI_CANONICAL_URLS.home}
+              aria-label="Mushi Mushi home"
+              title="Mushi Mushi home"
+              data-testid="brand-home-link"
+              className="flex rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              <img src={brandMark} alt="" aria-hidden="true" width={28} height={28} className="size-7" draggable={false} />
+            </a>
+          </h1>
+        ) : (
+          <div className="flex w-full items-center gap-2">
+            <h1 className="text-sm font-bold tracking-tight leading-none">
+              <a
+                href={MUSHI_CANONICAL_URLS.home}
+                aria-label="Mushi Mushi home"
+                data-testid="brand-home-link"
+                className="flex items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                <img src={brandMark} alt="" aria-hidden="true" width={24} height={24} className="size-6 shrink-0" draggable={false} />
+                {/* Two words to a screen reader and axe, one wordmark on screen: flex items drop
+                    the space between them. As "mushimushi" the text was not in the link's
+                    name, "Mushi Mushi home" (Screens axe label-content-name-mismatch, walk r9). */}
+                <span className="inline-flex">
+                  <span className="text-brand-mark">mushi</span>{' '}
+                  <span className="text-fg-secondary">mushi</span>
+                </span>
+              </a>
+            </h1>
+            {/* Mushi Mushi is in beta (owner, 2026-11-07). The chip says so and
+                asks for feedback in the same click: Help & support sends a bug
+                to the dogfood widget and an idea to the team. */}
+            <Link
+              to="/feedback"
+              title="Mushi Mushi is in beta. Tell us what broke or what's missing."
+              aria-label="Beta: send feedback"
+              className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              <Badge tone="brand" className="hover:brightness-110">Beta</Badge>
+            </Link>
+            {desktop && renderSidebarToggle(false)}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+
   // `compact` collapses the sidebar to an icon rail (72px wide) — same
   // content tree, but section headers, item labels, mode toggle, and most
   // footer chrome are hidden in favour of `title` tooltips. Mobile always
@@ -679,73 +673,26 @@ export function Layout({ children }: { children: ReactNode }) {
   // the collapse toggle.
   const renderSidebarContent = (compact: boolean, desktop = false) => (
     <>
-      {/* Brand — the mark (a magnifier over a ladybug on the vermillion tile,
-          a small Mushi-chan face peeking in; it stays readable at 24 px, where
-          the old full-face mark smeared, 2026-11-17) and the wordmark, linking back to the landing
-          page (owner, 2026-11-14). The compact rail keeps only the mark.
-          A plain <a>: the landing is a
-          different site, not a console route. */}
-      <div className="border-b border-edge/60 overflow-visible shrink-0">
-        <div className={`chrome-top-row ${compact ? 'px-2 justify-center' : 'px-4'}`}>
-          {compact ? (
-            <h1 className="leading-none">
-              <a
-                href={MUSHI_CANONICAL_URLS.home}
-                aria-label="Mushi Mushi home"
-                title="Mushi Mushi home"
-                data-testid="brand-home-link"
-                className="flex rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-              >
-                <img src={brandMark} alt="" aria-hidden="true" width={28} height={28} className="size-7" draggable={false} />
-              </a>
-            </h1>
-          ) : (
-            <div className="flex w-full items-center gap-2">
-              <h1 className="text-sm font-bold tracking-tight leading-none">
-                <a
-                  href={MUSHI_CANONICAL_URLS.home}
-                  aria-label="Mushi Mushi home"
-                  data-testid="brand-home-link"
-                  className="flex items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                >
-                  <img src={brandMark} alt="" aria-hidden="true" width={24} height={24} className="size-6 shrink-0" draggable={false} />
-                  {/* Two words to a screen reader and axe, one wordmark on screen: flex items drop
-                      the space between them. As "mushimushi" the text was not in the link's
-                      name, "Mushi Mushi home" (Screens axe label-content-name-mismatch, walk r9). */}
-                  <span className="inline-flex">
-                    <span className="text-brand-mark">mushi</span>{' '}
-                    <span className="text-fg-secondary">mushi</span>
-                  </span>
-                </a>
-              </h1>
-              {/* Mushi Mushi is in beta (owner, 2026-11-07). The chip says so and
-                  asks for feedback in the same click: Help & support sends a bug
-                  to the dogfood widget and an idea to the team. */}
-              <Link
-                to="/feedback"
-                title="Mushi Mushi is in beta. Tell us what broke or what's missing."
-                aria-label="Beta: send feedback"
-                className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-              >
-                <Badge tone="brand" className="hover:brightness-110">Beta</Badge>
-              </Link>
-              {desktop && renderSidebarToggle(false)}
-            </div>
-          )}
-        </div>
-        {/* The rail has no room beside the mark, so Expand is the first tile
-            under it: top of the rail, far from sign-out at the bottom. */}
-        {desktop && compact && (
-          <div className="px-1 pb-1">{renderSidebarToggle(true)}</div>
-        )}
-      </div>
-
+      {desktop ? null : renderBrand(false, false)}
+      {/* The rail has no room beside the mark, so Expand is its first tile. */}
+      {desktop && compact ? <div className="shrink-0 px-1 pt-1">{renderSidebarToggle(true)}</div> : null}
       {/* The phone's header line shows no team, so the menu says which one this is. */}
       {phone && !desktop ? <div ref={setMenuTeamSlot} className="shrink-0 border-b border-edge/60 px-2 py-1" data-testid="menu-team" /> : null}
       {/* Navigation — ghost scrollbar at rest; thin bar on hover/focus only. */}
       <div className="sidebar-rail-nav-wrap relative flex min-h-0 flex-1 flex-col">
       <nav aria-label="Main navigation" className={`min-h-0 flex-1 overflow-y-auto ${compact ? 'px-1 py-2' : 'py-2 px-2'}`}>
-        {visibleNav.map((section, sectionIdx) => {
+        {/* The wide menu and the phone's: the places; the icon rail keeps one icon for each. */}
+        {compact ? null : desktop ? (
+          onOperatorPage ? null : (
+            <>
+              <PlacePages place={placeHere} {...placeRows} />
+              {placeHere.id === 'settings' ? choosePages : null}
+            </>
+          )
+        ) : (
+          <AllPlaces places={places} here={here} marks={placeAttention} foot={(place) => (place.id === 'settings' ? choosePages : null)} {...placeRows} />
+        )}
+        {visibleNav.filter((section) => compact || section.id !== 'core').map((section) => {
           const stageId = SECTION_TO_STAGE[section.id]
           const isActiveStage = stageId !== undefined && stageId === activeStage
           const isOperatorSection = section.id === 'operator'
@@ -761,7 +708,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <div
               key={section.id}
               id={`nav-section-${section.id}`}
-              className={compact ? 'nav-rail-group' : sectionIdx > 0 ? 'border-t border-edge/20 pt-1.5 mt-0.5' : ''}
+              className={compact ? 'nav-rail-group' : onOperatorPage && desktop ? '' : 'mt-3 border-t border-rule-subtle pt-2'}
             >
               {section.id === 'core' ? null : compact ? (
                 <SectionRailHeader
@@ -809,14 +756,7 @@ export function Layout({ children }: { children: ReactNode }) {
                       {section.id === 'core' && NAV_BAND_STARTS.includes(item.path) ? (
                         <div aria-hidden="true" className={`border-t border-rule-subtle ${compact ? 'mx-1.5 my-0.5' : 'mx-2 my-1'}`} data-testid="nav-band-rule" />
                       ) : null}
-                      {!compact && sidebarChildGroups(item.path).length > 0
-                        ? renderParentWithChildren(item, sidebarChildGroups(item.path))
-                        : renderNavLink(item, compact)}
-                      {/* The icon rail has no room for the list: it shows
-                          only the sub-page you are on, under its page; the rest open beside it. */}
-                      {compact && item.path === openParent
-                        ? childItems.filter((child) => isCurrent(child.path)).map((child) => renderNavLink(child, true))
-                        : null}
+                      {renderNavLink(item, compact)}
                     </Fragment>
                   ))}
                 </NavSectionStagger>
@@ -985,7 +925,8 @@ export function Layout({ children }: { children: ReactNode }) {
   )
 
   return (
-    <div className="flex h-full min-h-0 overflow-hidden">
+    <PhoneBarProvider>
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <RouteProgress />
       {/* Skip nav — a11y */}
       <a
@@ -994,6 +935,61 @@ export function Layout({ children }: { children: ReactNode }) {
       >
         Skip to main content
       </a>
+
+      {/* The wide frame: the mark and the page's bar, then the five steps, then the menu beside the page. */}
+      {!focusMode && !phone && (
+        <>
+          <div className="relative z-40 hidden shrink-0 md:flex">
+            <div className={`shrink-0 border-r border-b border-edge/60 bg-surface-root motion-safe:transition-[width] motion-safe:duration-base ${sidebarCollapsed ? 'w-18' : 'w-60'}`}>{renderBrand(sidebarCollapsed, true)}</div>
+            <header className={`hidden md:flex chrome-top-row items-center min-w-0 flex-1 gap-x-2 gap-y-0 px-4 xl:gap-x-3 xl:px-5 border-b border-edge/40 [&>*]:min-h-10 ${headLines.mode === 'up' ? '[&>*:last-child]:order-2 [&>*:last-child]:ml-0' : ''} ${appChromeHeaderClass}`}>
+          <ChromeBreadcrumb />
+          {appNotOpen ? null : <PageNoteBack />}
+          {/* The page's views and actions stand here (lib/pageHeadSlot.tsx): one bar over every page. */}
+          <div ref={setPageHeadEl} className={HEAD_PLACE[headLines.mode]} data-page-head-slot="" data-tight={headLines.tight ? '' : undefined} />
+          <div className="ml-auto flex min-w-0 max-w-full shrink items-center justify-end gap-1 xl:gap-1.5 flex-wrap lg:pl-3">
+            <SearchButton />
+            {/* Header utilities (owner 2026-12-06: "rounded container outline at the header bar ... looks so
+                clunky ... AI slop"): borderless icon buttons, no box around them, no words. Each keeps its
+                name and shortcut in the tooltip and shows its open state while its panel is open. Shortcuts
+                stays on "?", the command palette and Help; it is not a header item. */}
+            <Tooltip content={activityUnread > 0 ? `Live activity, ${activityUnread} new` : 'Live activity'} side="bottom">
+              <Btn
+                type="button"
+                variant="invisible"
+                size="sm"
+                onClick={() => setActivityOpen(true)}
+                aria-label={activityUnread > 0 ? `Activity, ${activityUnread} unread` : 'Activity'}
+                aria-expanded={activityOpen}
+                className="relative h-8 w-8 shrink-0 p-0"
+                data-testid="header-activity"
+              >
+                <IconBell className="h-3.5 w-3.5 shrink-0" />
+                {activityUnread > 0 && (
+                  <span aria-hidden className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-brand motion-safe:animate-pulse" />
+                )}
+              </Btn>
+            </Tooltip>
+            {appNotOpen ? null : (
+              <AskMushiLauncherButton
+                panelOpen={askPanel.isOpen}
+                onClick={() => askPanel.open()}
+              />
+            )}
+            <div className="flex min-w-0 items-center gap-1">
+              {isDesktopHeader && (
+                <>
+                  <OrgSwitcher />
+                  <ProjectSwitcher />
+                </>
+              )}
+            </div>
+          </div>
+        </header>
+          </div>
+          <JourneyStrip place={here} now={stepsNow} full={pathname === '/dashboard' && !appNotOpen} />
+        </>
+      )}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
 
       {/* Desktop sidebar — `sidebarCollapsed` toggles between a 240px nav
           (w-60) and a 64px icon rail (w-16). The toggle sits at the top, in
@@ -1077,14 +1073,13 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <PhoneBarProvider>
-      <div className="flex-1 flex min-h-0 flex-col overflow-hidden">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {/* Mobile header */}
         {/* Below 640 px the phone's one header line (ADR 0158), with the logo and the team in the menu.
             From there to 768 px, one row: menu, mark, team, project, search. This one paints over the
             drawer's brand row, so the mark (the home link) sits here, beside the menu button. */}
         {phone ? (
-          <PhoneBar onMenu={() => setMobileOpen(true)} fallbackTitle={routeChromeLabel(pathname) ?? ''} menuTeamSlot={menuTeamSlot} />
+          <PhoneBar onMenu={() => setMobileOpen(true)} fallbackTitle={routeChromeLabel(pathname, search) ?? ''} menuTeamSlot={menuTeamSlot} />
         ) : (
         <header className={`md:hidden flex items-center gap-1.5 px-3 py-1.5 border-b border-edge/60 ${appChromeHeaderClass}`}>
           <Btn
@@ -1122,50 +1117,6 @@ export function Layout({ children }: { children: ReactNode }) {
         </header>
         )}
 
-        {/* Desktop sub-header — search left; controls + switchers right */}
-        {!focusMode && !phone && <header className={`hidden md:flex chrome-top-row items-center gap-x-2 gap-y-0 px-4 xl:gap-x-3 xl:px-5 border-b border-edge/40 [&>*]:min-h-10 ${headLines.mode === 'up' ? '[&>*:last-child]:order-2 [&>*:last-child]:ml-0' : ''} ${appChromeHeaderClass}`}>
-          <ChromeBreadcrumb />
-          {/* The page's views and actions stand here (lib/pageHeadSlot.tsx): one bar over every page. */}
-          <div ref={setPageHeadEl} className={HEAD_PLACE[headLines.mode]} data-page-head-slot="" data-tight={headLines.tight ? '' : undefined} />
-          <div className="ml-auto flex min-w-0 max-w-full shrink items-center justify-end gap-1 xl:gap-1.5 flex-wrap lg:pl-3">
-            <SearchButton />
-            {/* Header utilities (owner 2026-12-06: "rounded container outline at the header bar ... looks so
-                clunky ... AI slop"): borderless icon buttons, no box around them, no words. Each keeps its
-                name and shortcut in the tooltip and shows its open state while its panel is open. Shortcuts
-                stays on "?", the command palette and Help; it is not a header item. */}
-            <Tooltip content={activityUnread > 0 ? `Live activity, ${activityUnread} new` : 'Live activity'} side="bottom">
-              <Btn
-                type="button"
-                variant="invisible"
-                size="sm"
-                onClick={() => setActivityOpen(true)}
-                aria-label={activityUnread > 0 ? `Activity, ${activityUnread} unread` : 'Activity'}
-                aria-expanded={activityOpen}
-                className="relative h-8 w-8 shrink-0 p-0"
-                data-testid="header-activity"
-              >
-                <IconBell className="h-3.5 w-3.5 shrink-0" />
-                {activityUnread > 0 && (
-                  <span aria-hidden className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-brand motion-safe:animate-pulse" />
-                )}
-              </Btn>
-            </Tooltip>
-            {appNotOpen ? null : (
-              <AskMushiLauncherButton
-                panelOpen={askPanel.isOpen}
-                onClick={() => askPanel.open()}
-              />
-            )}
-            <div className="flex min-w-0 items-center gap-1">
-              {isDesktopHeader && (
-                <>
-                  <OrgSwitcher />
-                  <ProjectSwitcher />
-                </>
-              )}
-            </div>
-          </div>
-        </header>}
 
         <PageHelpProvider>
           <PageHeadSlotProvider el={isDesktopHeader ? pageHeadEl : null}>
@@ -1185,6 +1136,7 @@ export function Layout({ children }: { children: ReactNode }) {
               data-page-width={pageShellWidth}
             >
               <ScrollToHashAnchor />
+              {appNotOpen ? null : <PageNote panes={pageFrame === 'panes'} />}
               {appNotOpen ? <AppNotOpen /> : children}
               {!focusMode && !appNotOpen && pageFrame === 'page' && <DemoProjectHint />}
               {/* No page help under the content (owner 2026-12-06): it lives in the header's
@@ -1196,7 +1148,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </PageHeadSlotProvider>
         </PageHelpProvider>
       </div>
-      </PhoneBarProvider>
+      </div>
       {/* Retired where the starting point applies (ADR 0128 decision 7): its steps guide instead. */}
       {!(startingPointOnHere || setupStatus.data?.starting_point_everyone) && <FirstRunTour />}
       <CommandPalette />
@@ -1219,6 +1171,7 @@ export function Layout({ children }: { children: ReactNode }) {
         seedThreadId={askPanel.threadId}
       />
     </div>
+    </PhoneBarProvider>
   )
 }
 
@@ -1330,7 +1283,7 @@ function computeStaleness(
         return {
           count: 0,
           tone: 'warn',
-          label: 'Judge batch overdue — open Health to refresh',
+          label: 'Judge batch overdue — open Mushi Mushi health to refresh',
         }
       }
       return null

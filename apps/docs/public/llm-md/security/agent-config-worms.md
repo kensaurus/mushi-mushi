@@ -59,7 +59,7 @@ nothing unless you add `--push`. This rule needs the CLI release after 0.52.1.
 
 ## What Mushi Mushi does
 
-- **It reports a planted script as a high finding** in **Security › AI and
+- **It reports a planted script as a high finding** in **Is it safe to ship? › AI and
   agents**. A script counts as planted when a hook or a folder-open task starts
   a file straight inside `.github/`, or when three or more tools start the same
   script and one of them does it as the folder opens.

@@ -25,6 +25,7 @@ interface MapRun {
   base_url: string
   pages_crawled: number | null
   proposal_id: string | null
+  started_at?: string | null
   error_message: string | null
   crawl_summary?: { refinement_skipped?: unknown } | null
 }
@@ -42,6 +43,9 @@ const RUN_STATE: Record<MapRun['status'], { status: RunStatus; word: string }> =
   completed: { status: 'passed', word: 'Done' },
   failed: { status: 'failed', word: 'Failed' },
 }
+
+/** A crawl of the most pages is done long before this; after it the card says that no answer came. */
+const CRAWL_LATE_MS = 20 * 60_000
 
 export function MapLiveCard({ projectId, locked, first, className, onDraft }: {
   projectId: string
@@ -64,6 +68,7 @@ export function MapLiveCard({ projectId, locked, first, className, onDraft }: {
   const runs = data?.runs ?? []
   const latest = runs[0]
   const active = latest && (latest.status === 'pending' || latest.status === 'running') ? latest : null
+  const late = Boolean(active?.started_at) && Date.now() - Date.parse(active!.started_at!) > CRAWL_LATE_MS
   const quota = data?.quota
   const spent = quota ? quota.runsToday >= quota.maxRuns || quota.pagesToday >= quota.maxPages : false
 
@@ -120,6 +125,7 @@ export function MapLiveCard({ projectId, locked, first, className, onDraft }: {
             <p role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <StatusPill status="running" label={active.status === 'running' && active.pages_crawled != null ? `${active.pages_crawled} pages read` : 'Starting the crawl'} />
               <span className="min-w-0 text-fg-secondary wrap-anywhere">{active.base_url}</span>
+              {late ? <span className="w-full max-w-reading text-fg" data-testid="map-live-late">No answer for over 20 minutes. It may still come. If not, check that your site is up.</span> : null}
             </p>
           ) : (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">

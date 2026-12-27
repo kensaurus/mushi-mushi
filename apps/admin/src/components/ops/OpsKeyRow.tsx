@@ -56,7 +56,7 @@ export function OpsKeyRow({ projectId, projectName }: { projectId: string; proje
       <div className="mt-2 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 text-xs text-fg-secondary">
-          Lets {projectName}'s server send payments, releases and alerts to Ops and your team's Slack. Server only: a web page cannot use it.{' '}
+          Lets {projectName}'s server send payments, releases and alerts to Alarms and your team's Slack. Server only: a web page cannot use it.{' '}
           <a href={docsUrl('/integrations/ops-hub#connect-an-app')} target="_blank" rel="noopener noreferrer" className={`font-medium ${LINK_ACCENT}`}>
             How ↗
           </a>

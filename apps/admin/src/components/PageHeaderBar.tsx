@@ -15,6 +15,7 @@ import { useLocation } from 'react-router-dom'
 import { CopyViewLinkButton } from './CopyViewLinkButton'
 import { isDevFacingHint } from '../lib/devHintCopy'
 import { useLocationChrome } from '../lib/locationChrome'
+import { notedPage } from '../lib/pageNotes'
 import { usePageHelpRegister } from '../lib/pageHelpContext'
 import type { PageFlowLink } from '../lib/pageLinks'
 import { PageHelpPopover } from './ui/help-popover'
@@ -145,7 +146,9 @@ export function PageHeaderBar({
   ])
 
   // The page's one-line purpose, always shown when it is given (ADR 0078).
-  const subtitle = purpose?.trim()
+  // Kenji's note under the bar says what the page is (ADR 0166): the page's own line would say it twice.
+  const note = notedPage(pathname, search)
+  const subtitle = note ? null : purpose?.trim()
     ? purpose
     : description && !hasHelp && !isDevFacingHint(description)
       ? description
@@ -165,7 +168,11 @@ export function PageHeaderBar({
         {inPhoneBar(
           title,
           <>
-            {subtitle ? <p className="border-b border-rule-subtle pb-2 text-sm text-fg-secondary" data-testid="page-header-description">{subtitle}</p> : null}
+            {note || subtitle ? (
+              <p className="border-b border-rule-subtle pb-2 text-sm text-fg-secondary" data-testid="page-header-description">
+                {note ? <><span className="text-fg">{note.paletteDescription}</span> Come here when: {note.when!.charAt(0).toLowerCase() + note.when!.slice(1)}</> : subtitle}
+              </p>
+            ) : null}
             {children}
             {showCopyLink && <CopyViewLinkButton worded />}
             {hasHelp && helpTitle && helpWhatIsIt ? (

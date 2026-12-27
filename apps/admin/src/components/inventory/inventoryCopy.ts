@@ -16,5 +16,5 @@ export const INVENTORY_HELP = {
     'The states come from the checks, never from the map file. Red: it stopped working, or no code runs yet. Green: a test proves it.',
   ],
   howToUse:
-    'Empty? Press Map my live site. Once the map exists, User stories shows each story with its broken actions first, All actions the same page by page, and Code checks every open finding. Map file holds the file itself, the crawler and the live probes.',
+    'Empty? Press Map my live site. Once the map exists, Stories shows each story with its broken actions first, All actions the same page by page, and Code checks every open finding. Map file holds the file itself, the crawler and the live probes.',
 }

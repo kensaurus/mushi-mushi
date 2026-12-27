@@ -576,7 +576,7 @@ describe('keep or remove, per object', () => {
     rep.custom_metadata = { security_check: { person_only: true, remove: { objects: ['public.execute_sql'], reason: 'old plan', at: '2026-12-04', by: 'user-1' } } }
     rep.environment = { securityCheck: { ...(rep.environment as { securityCheck: Record<string, unknown> }).securityCheck, migration: setDriftChoices((rep.environment as { securityCheck: { migration: string } }).securityCheck.migration, new Set(['public.execute_sql'])) } }
     expect(driftRemovalAwaitingConfirm(rep)).toEqual(['public.execute_sql'])
-    expect((await driftConfirmBlocks(db as never, [rep.id as string])).get(rep.id as string)).toBe('Confirm these removals on the Security page first: tick the objects to remove there and press Fix it. Waiting: public.execute_sql.')
+    expect((await driftConfirmBlocks(db as never, [rep.id as string])).get(rep.id as string)).toBe('Confirm these removals on the page "Is it safe to ship?" first: tick the objects to remove there and press Fix it. Waiting: public.execute_sql.')
     // The next scan redraws the draft without the unconfirmed drop; the plan stays, still waiting.
     await run.runSecurityCheck(db as never, P, deps(LIVE_TWO, REPO_WITH_READ_ONLY), 'cron')
     const after = db.table('reports')[0]!

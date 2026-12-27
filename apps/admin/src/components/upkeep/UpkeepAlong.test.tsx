@@ -54,7 +54,7 @@ describe('UpkeepAlong', () => {
     expect(host.textContent).toContain('12 upkeep changes, 480 lines, up to abc1234')
     await press()
     expect(mocks.close).toHaveBeenCalledWith('/v1/admin/projects/p1/upkeep/close', { method: 'POST', body: JSON.stringify({ how: 'release', commit: COMMIT }) })
-    expect(mocks.success).toHaveBeenCalledWith('Upkeep goes along', 'Its pull request opens within 10 minutes, then it waits in this queue. If it does not, Upkeep says why.')
+    expect(mocks.success).toHaveBeenCalledWith('The clean-up goes along', 'Its pull request opens within 10 minutes, then it waits in this queue. If it does not, Code clean-up says why.')
     expect(done).toHaveBeenCalled()
   })
 
@@ -80,7 +80,7 @@ describe('UpkeepAlong', () => {
     mocks.apiFetch.mockResolvedValue({ ok: true, data: { queued: 0, skipped: [{ fixId: 'r1', reason: 'It is a draft.' }] } })
     render([offer({ press: 'queue', pullRequest: 7 })])
     await press()
-    expect(mocks.error).toHaveBeenCalledWith('Upkeep was not taken along', 'It is a draft.')
+    expect(mocks.error).toHaveBeenCalledWith('The clean-up was not taken along', 'It is a draft.')
     expect(mocks.success).not.toHaveBeenCalled()
   })
 
@@ -88,7 +88,7 @@ describe('UpkeepAlong', () => {
     mocks.close.mockResolvedValue({ ok: false, error: { code: 'JOB_OPEN', message: 'A job is open. Stop it first.' } })
     render([offer()])
     await press()
-    expect(mocks.error).toHaveBeenCalledWith('Upkeep was not taken along', 'A job is open. Stop it first.')
+    expect(mocks.error).toHaveBeenCalledWith('The clean-up was not taken along', 'A job is open. Stop it first.')
   })
 
   it('waits while somebody works on a job, and links to the page', () => {
