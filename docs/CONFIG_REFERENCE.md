@@ -3,7 +3,7 @@
 > Auto-generated from [`apps/admin/src/lib/configDocs.ts`](../apps/admin/src/lib/configDocs.ts).
 > Do not edit by hand — run `pnpm gen:config-docs` instead.
 
-_129 configuration knobs across 19 sections · last regenerated 2026-12-26._
+_129 configuration knobs across 19 sections · last regenerated 2026-12-27._
 
 Every knob in the admin console has an in-app `i` icon next to it that opens a longer-form explanation. The same content is mirrored here so you can search, link, and review configuration choices outside the app.
 
@@ -621,7 +621,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **When to change** — Turn on when you have not set up a Sentry alert-rule webhook, or want new issues in Mushi Mushi without one. Leave off if every Sentry issue should not cost a triage.
 
-### File slow-page web vitals (Poor INP, LCP, CLS) as signals
+### Keep slow pages (Poor INP, LCP, CLS) out of Bugs
 
 <a id="integrations-sentry-web-vitals-signals"></a>
 
@@ -629,7 +629,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — Sentry issues titled “Poor INP”, “Poor LCP”, “Poor CLS”, “Poor FCP”, “Poor TTFB” or “Poor FID” go to Trouble nobody reported, not Bugs.
 
-**How it works** — A signal is listed under Trouble nobody reported for 14 days. It gets the quick first check but no full diagnosis and does not count against your plan, unless you promote it to a bug. Rage and dead clicks are always signals. Applies to webhook alerts and the auto-import, not to issues you import by hand. Each one is counted on the Sentry card.
+**How it works** — Each one is listed under Trouble nobody reported for 14 days. It gets the quick first check but no full diagnosis and does not count against your plan, unless you promote it to a bug. Rage and dead clicks always go there. Applies to webhook alerts and the auto-import, not to issues you import by hand. Each one is counted on the Sentry card.
 
 **Default** — `on`
 
@@ -637,7 +637,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **When to change** — Turn off when slow pages are bugs you want diagnosed one by one.
 
-### Also file as signals: titles containing
+### Also keep out of Bugs: titles containing
 
 <a id="integrations-sentry-signal-title-patterns"></a>
 

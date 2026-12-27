@@ -29,6 +29,8 @@ import {
 import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone'
 import { plainTitleOr } from '../../lib/plainTitle'
 import { Badge, Card, ErrorAlert, HelpPopover, Loading, PageFirstStep, PageStatus, RelativeTime } from '../ui'
+import { HOLD_LABEL, HOLD_MEANS } from '../../lib/holdWords'
+import { HelpNote } from '../ui/HelpNote'
 import { Sign } from '../signal/Sign'
 
 function ExternalLink({ href, children }: { href: string; children: string }) {
@@ -277,6 +279,7 @@ export function ReleaseBatchTab({ projectId }: { projectId: string | null }) {
           Mushi Mushi could not read {partial.map((p) => PARTIAL_WORDS[p] ?? p).join(', ')}; what depends on it may be incomplete.
         </p>
       ) : null}
+      {repos.some((b) => b.members.some((m) => m.verdict === 'hold')) ? <HelpNote label={HOLD_LABEL} data-testid="hold-note">{HOLD_MEANS}</HelpNote> : null}
       {repos.map((b) => (
         <RepoCard key={`${b.projectId}|${b.repo}`} b={b} showApp={showApp} />
       ))}

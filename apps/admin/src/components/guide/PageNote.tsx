@@ -5,7 +5,8 @@
  *          sentences (lib/navRegistry) and the state the page already publishes (lib/pageContext), so no
  *          page writes a second explanation and nothing is read for it.
  *
- *          - "Right now" waits for the page: while it loads, or when it could not load, it is left out.
+ *          - "Right now" waits for the page: while it loads, or when it could not load, it is left out. On
+ *            the pages that say it, its line keeps its place: the page under the note does not drop.
  *          - Hide puts this page's note away in this browser. "Explain this page" beside the page's name
  *            (PageNoteBack) brings it back, so a put-away note takes no room at all.
  *          - One Kenji per screen (docs/mascot/README.md): on a page that is empty he already stands in
@@ -35,6 +36,12 @@ const POSE: Record<NavParentId, MascotPose> = {
 
 /** A page's published line that is not a state yet: it still loads, or it could not. */
 const NO_STATE = /^loading|…$|\.\.\.$|couldn[’']t|could not|unavailable|not loaded/i
+
+/** @internal Exported for tests. The pages that say how things stand once they have loaded. Every other page's
+ *  note ends after "Come here when:": a line kept for words that never come is a gap over the page. */
+export const SAYS_NOW: ReadonlySet<string> = new Set([
+  '/checks', '/credits', '/dashboard', '/explore', '/fixes', '/graph', '/health', '/iterate', '/lessons', '/ops', '/releases', '/reports', '/research', '/signals',
+])
 
 /** @internal Exported for tests. */
 export function stateLine(summary: string | null | undefined): string | null {
@@ -66,10 +73,14 @@ export function PageNote({ panes = false }: { panes?: boolean }) {
         <p className="mt-0.5 text-sm leading-snug text-pretty text-fg-secondary">
           <span className="font-medium">Come here when:</span> {entry.when!.charAt(0).toLowerCase() + entry.when!.slice(1)}
         </p>
-        {now ? (
-          <p className="mt-0.5 text-sm leading-snug text-pretty text-fg" data-testid="page-note-now">
-            <span className="font-medium">Right now:</span> {now}
-          </p>
+        {now || SAYS_NOW.has(pathname) ? (
+          <div className="mt-0.5 min-h-5 text-sm leading-snug" data-testid="page-note-now-line">
+            {now ? (
+              <p className="text-pretty text-fg motion-safe:animate-mushi-fade-in" data-testid="page-note-now">
+                <span className="font-medium">Right now:</span> {now}
+              </p>
+            ) : null}
+          </div>
         ) : null}
       </div>
       <Btn kind="quiet" type="button" variant="ghost" size="sm" className="mb-2 shrink-0 self-end" onClick={() => setHidden(true)} aria-label="Hide this note">

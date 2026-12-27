@@ -24,7 +24,7 @@ export function AdminDocHero({
 
   const demoHref = `${ADMIN_DEMO_BASE}${entry.route}`
 
-  const video = preferVideo ? adminDemoVideo(page, entry) : null
+  const video = preferVideo ? adminDemoVideo(entry) : null
   if (video) {
     return (
       <>

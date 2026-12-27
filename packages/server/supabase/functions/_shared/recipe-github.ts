@@ -208,8 +208,12 @@ export async function readBlobText(repo: RecipeRepo, blobSha: string, size: numb
  */
 export async function listActionsNames(repo: RecipeRepo): Promise<string[]> {
   const names: string[] = []
-  for (const kind of ['secrets', 'variables'] as const) {
-    const res = await ghGet(repo.token, api(repo.ref, `/actions/${kind}?per_page=100`))
+  const kinds = ['secrets', 'variables'] as const
+  const reads = await Promise.allSettled(kinds.map((kind) => ghGet(repo.token, api(repo.ref, `/actions/${kind}?per_page=100`))))
+  for (const [i, kind] of kinds.entries()) {
+    const read = reads[i]!
+    if (read.status === 'rejected') throw read.reason
+    const res = read.value
     if (res.status === 401 || res.status === 403 || res.status === 404) {
       throw new RecipeGithubError(`the token cannot list Actions ${kind} (${res.status})`, res.status)
     }

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { apiErrorMessage } from '../../lib/humanizeApiError'
 import { Btn, Card } from '../ui'
-import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
+import { useFollowRun } from '../../lib/useFollowRun'
+import { RunLine } from '../signal/RunLine'
 import { Readout } from '../settings/SettingsRow'
 
 interface ScopeSettings {
@@ -14,7 +15,8 @@ interface ScopeSettings {
 interface AnalyzeJob {
   id: string
   status: string
-  plan?: { node_count?: number; edge_count?: number }
+  /** `unchanged` when the stored code is the same as when the map was made. */
+  plan?: { node_count?: number; edge_count?: number; unchanged?: boolean } | null
   error?: string | null
 }
 
@@ -24,28 +26,49 @@ interface Props {
   mayChange: boolean
   /** The saved scope after each load and save, so the readout above agrees. */
   onScopeChange?: (scopePaths: string[]) => void
+  /** The map was built again: the page reads it anew. */
+  onRebuilt?: () => void
 }
 
-/** 30 polls x 2 s: after this the job is still running, not "done". */
-// The same wait before giving up as 30 polls at 2 s were (MB-089: 10 s while watched).
-const ANALYZE_POLLS = 6
+/** Most maps are built within a minute; one that waits behind another takes longer. */
+const REBUILD_LIMIT_MS = 5 * 60_000
 
-export function ExploreIndexScopePanel({ projectId, mayChange, onScopeChange }: Props) {
+/** Why a map was not built, without the server's own table names. */
+function whyNotBuilt(error: string | null | undefined): string {
+  if (/timeout|timed out/i.test(error ?? '')) return 'It took too long.'
+  if (/write failed/i.test(error ?? '')) return 'The new map could not be saved.'
+  if (/read failed/i.test(error ?? '')) return 'The stored code could not be read.'
+  return 'Mushi Mushi could not say why.'
+}
+
+const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
+
+/** @internal Exported for tests. How a finished job ended, from what the server stored on it. */
+export function rebuildEnd(job: AnalyzeJob): { status: 'passed' | 'failed' | 'idle'; text: string } {
+  if (job.status === 'failed') return { status: 'failed', text: `The code map was not rebuilt, so the old one stays. ${whyNotBuilt(job.error)} Try again in a few minutes.` }
+  if (job.plan?.unchanged) return { status: 'idle', text: 'The stored code has not changed since this map was made, so the map stays as it is.' }
+  const { node_count: parts, edge_count: links } = job.plan ?? {}
+  return { status: 'passed', text: parts == null ? 'The code map was rebuilt.' : `The code map was rebuilt: ${count(parts, 'part', 'parts')} of your code${links == null ? '' : ` and ${count(links, 'link', 'links')} between them`}.` }
+}
+
+export function ExploreIndexScopePanel({ projectId, mayChange, onScopeChange, onRebuilt }: Props) {
   const [scopePaths, setScopePaths] = useState('')
   const [excludeGlobs, setExcludeGlobs] = useState('')
   const [outputLanguage, setOutputLanguage] = useState('en')
   const [saving, setSaving] = useState(false)
-  const [analyzing, setAnalyzing] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const [refused, setRefused] = useState<string | null>(null)
+  const [jobId, setJobId] = useState<string | null>(null)
   const [job, setJob] = useState<AnalyzeJob | null>(null)
   const [saved, setSaved] = useState(false)
   const [loaded, setLoaded] = useState(false)
-  const [notice, setNotice] = useState<{ tone: 'danger' | 'muted'; text: string } | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
 
   const loadSettings = useCallback(async () => {
     if (!projectId) return
     const res = await apiFetch<ScopeSettings>(`/v1/admin/projects/${projectId}/codebase/settings`)
     if (!res.ok || !res.data) {
-      setNotice({ tone: 'danger', text: apiErrorMessage(res.error, 'Could not load the index scope. Reload the page.') })
+      setNotice(apiErrorMessage(res.error, 'Could not load the index scope. Reload the page.'))
       return
     }
     onScopeChange?.(res.data.scope_paths ?? [])
@@ -85,53 +108,56 @@ export function ExploreIndexScopePanel({ projectId, mayChange, onScopeChange }: 
       setSaved(true)
       onScopeChange?.(res.data?.scope_paths ?? scopeArr)
     } else {
-      setNotice({ tone: 'danger', text: apiErrorMessage(res.error, 'Could not save the scope. Try again.') })
+      setNotice(apiErrorMessage(res.error, 'Could not save the scope. Try again.'))
     }
   }, [projectId, scopePaths, excludeGlobs, outputLanguage, onScopeChange])
 
+  const readJob = useCallback(async () => {
+    if (!projectId || !jobId) return
+    const res = await apiFetch<AnalyzeJob>(`/v1/admin/projects/${projectId}/codebase/analyze/${jobId}`)
+    if (res.ok && res.data) setJob(res.data)
+  }, [projectId, jobId])
+  const finished = job && job.id === jobId && (job.status === 'completed' || job.status === 'failed') ? job : null
+  const { state: rebuild, start: followRebuild, clear: forgetRebuild } = useFollowRun({ mark: finished?.id ?? null, read: () => void readJob(), limitMs: REBUILD_LIMIT_MS })
+
+  // Another app: its map was not started here.
+  useEffect(() => {
+    setRefused(null)
+    setJobId(null)
+    setJob(null)
+    forgetRebuild()
+  }, [projectId, forgetRebuild])
+
+  const rebuilt = finished?.status === 'completed' && !finished.plan?.unchanged ? finished.id : null
+  const onRebuiltRef = useRef(onRebuilt)
+  onRebuiltRef.current = onRebuilt
+  useEffect(() => {
+    if (rebuilt) onRebuiltRef.current?.()
+  }, [rebuilt])
+
   const reanalyze = useCallback(async () => {
     if (!projectId) return
-    setAnalyzing(true)
-    setJob(null)
-    setNotice(null)
+    setStarting(true)
+    setRefused(null)
     const res = await apiFetch<{ job_id: string; status: string }>(
       `/v1/admin/projects/${projectId}/codebase/analyze`,
       { method: 'POST', body: JSON.stringify({}) },
     )
+    setStarting(false)
     if (!res.ok || !res.data?.job_id) {
-      setAnalyzing(false)
-      setNotice({ tone: 'danger', text: apiErrorMessage(res.error, 'Could not start the analysis. Try again.') })
+      setRefused(apiErrorMessage(res.error, 'Try again in a moment.'))
       return
     }
-    const jobId = res.data.job_id
-    let finished = false
-    for (let i = 0; i < ANALYZE_POLLS; i++) {
-      await new Promise((r) => setTimeout(r, LIVE_RUN_POLL_MS))
-      const poll = await apiFetch<AnalyzeJob>(
-        `/v1/admin/projects/${projectId}/codebase/analyze/${jobId}`,
-      )
-      if (poll.ok && poll.data) {
-        setJob(poll.data)
-        if (poll.data.status === 'completed' || poll.data.status === 'failed') {
-          finished = true
-          break
-        }
-      }
-    }
-    setAnalyzing(false)
-    if (!finished) {
-      setNotice({
-        tone: 'muted',
-        text: 'Still running after a minute. It keeps going in the background; check back with Re-fetch stats.',
-      })
-    }
-  }, [projectId])
+    setJob(null)
+    setJobId(res.data.job_id)
+    followRebuild(null)
+  }, [projectId, followRebuild])
 
   if (!mayChange) {
     return (
       <Card className="p-4 space-y-3">
         <p className="text-sm font-medium text-fg">Index scope</p>
-        {notice && <p className="text-xs text-danger" role="status">{notice.text}</p>}
+        {notice && <p className="text-xs text-danger" role="status">{notice}</p>}
         {loaded && (
           <Readout
             items={[
@@ -184,23 +210,24 @@ export function ExploreIndexScopePanel({ projectId, mayChange, onScopeChange }: 
         <Btn kind="save" size="sm" variant="primary" loading={saving} onClick={() => void saveSettings()}>
           Save scope
         </Btn>
-        <Btn kind="run" size="sm" variant="ghost" loading={analyzing} onClick={() => void reanalyze()}>
+        <Btn kind="run" size="sm" variant="ghost" loading={starting || rebuild === 'running'} onClick={() => void reanalyze()}>
           Re-analyze graph
         </Btn>
         {saved && <span className="text-xs text-ok self-center">Saved</span>}
       </div>
       {notice && (
-        <p className={`text-xs ${notice.tone === 'danger' ? 'text-danger' : 'text-fg-muted'}`} role="status">
-          {notice.text}
+        <p className="text-xs text-danger" role="status">
+          {notice}
         </p>
       )}
-      {job && (
-        <p className="text-xs text-fg-muted">
-          Job {job.status}
-          {job.plan?.node_count != null ? ` · ${job.plan.node_count} nodes` : ''}
-          {job.error ? ` · ${job.error}` : ''}
-        </p>
-      )}
+      <RunLine
+        testId="map-rebuild-run"
+        state={refused ? 'ended' : rebuild}
+        runningMark={job?.status === 'running' ? 'running' : 'waiting'}
+        running={job?.status === 'running' ? 'The code map is being rebuilt from the stored code.' : 'The rebuild is asked for and waits for its turn.'}
+        ended={refused ? { status: 'failed', text: `The rebuild did not start. ${refused}` } : finished ? rebuildEnd(finished) : null}
+        late="No answer yet after 5 minutes. It may still come: this line changes when it does."
+      />
     </Card>
   )
 }

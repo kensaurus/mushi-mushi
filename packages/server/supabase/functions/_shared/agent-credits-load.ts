@@ -69,15 +69,16 @@ async function recentAttempts(db: SupabaseClient, projectIds: readonly string[],
 /** Cursor keys the caller sees: their apps', their apps' organizations', or their own universal keys. */
 async function visibleCursorKeys(db: SupabaseClient, userId: string | null, projectIds: readonly string[]): Promise<CreditKeyRow[]> {
   if (projectIds.length === 0) return []
-  const { data: projects } = await db.from('projects').select('id, organization_id').in('id', [...projectIds].slice(0, 500))
+  const [{ data: projects }, { data, error }] = await Promise.all([
+    db.from('projects').select('id, organization_id').in('id', [...projectIds].slice(0, 500)),
+    ownerUserColumnReady(db).then((ready) => db
+      .from('byok_keys')
+      .select(withOwnerUserColumn('label, status, exhausted_until, credits_expire_at, created_at, project_id, organization_id', ready))
+      .eq('provider_slug', 'cursor')
+      .limit(100)),
+  ])
   const orgs = new Set(((projects ?? []) as Array<{ organization_id: string | null }>).map((p) => p.organization_id).filter((x): x is string => !!x))
   const apps = new Set(projectIds)
-  const ready = await ownerUserColumnReady(db)
-  const { data, error } = await db
-    .from('byok_keys')
-    .select(withOwnerUserColumn('label, status, exhausted_until, credits_expire_at, created_at, project_id, organization_id', ready))
-    .eq('provider_slug', 'cursor')
-    .limit(100)
   if (error) return []
   return ((data ?? []) as unknown as KeyRowDb[])
     .filter((k) => (k.project_id && apps.has(k.project_id)) || (k.organization_id && orgs.has(k.organization_id)) || (!!userId && k.owner_user_id === userId))

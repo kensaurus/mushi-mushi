@@ -314,6 +314,8 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
         </div>
 
         <ReadOnlyLine />
+        {/* The row's place while the groups are read: the views under it stay where they are. */}
+        {groups.loading && !groups.data ? <div aria-hidden="true" className="h-7" /> : null}
         {groups.data && !(knownEmpty && groupList.length === 0) && (
           <ProjectGroupsBar
             orgId={orgId}

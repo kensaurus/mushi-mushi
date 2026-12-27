@@ -89,8 +89,8 @@ const SENTRY_KIND_WORD: Readonly<Record<string, [string, string]>> = {
 export function kindLabel(kind: string): string {
   if (kind === 'code_audit') return 'Code audit'
   if (kind === 'behaviour') return 'Rage or dead clicks (Sentry)'
-  if (kind === 'web_vital') return 'Slow-page web vital (Sentry)'
-  if (kind === 'title_pattern') return 'Matched your noise titles (Sentry)'
+  if (kind === 'web_vital') return 'Slow page (Sentry)'
+  if (kind === 'title_pattern') return 'A title you called noise (Sentry)'
   if (kind === 'below_threshold') return 'Under your event or user minimum (Sentry)'
   return 'Guess'
 }
@@ -131,6 +131,8 @@ interface SourceCard {
   note: string
   /** "Count visits" is off for every app in view: the card links to the switch. */
   visitsOff: boolean
+  /** Where a person starts this source, when that is a page here. */
+  link?: { to: string; label: string }
 }
 
 const GLYPH: Readonly<Record<SourceTone, string>> = { off: '○', on: '◐', found: '●', unknown: '◌', error: '!' }
@@ -167,7 +169,7 @@ function sourceNote(s: CollectionSource, now: number): { note: string; tone: Sou
     return { note: s.appsOff ? `${note} Count visits is switched off in ${plural(s.appsOff, 'app')}.` : note, tone }
   }
   if (s.id === 'code_audit') {
-    if (s.state === 'not_collected') return { note: 'Run it to start counting.', tone: 'off' }
+    if (s.state === 'not_collected') return { note: 'Nothing found yet. A worker set to “Audit the code, screen by screen” does this check.', tone: 'off' }
     if (s.state === 'unknown') {
       const last = s.lastAt ? ` The last finding came ${daysAgo(s.lastAt, now)}.` : ''
       return { note: `None in ${days}.${last} A run that finds nothing leaves no trace, so this cannot tell whether it ran.`, tone: 'unknown' }
@@ -198,7 +200,7 @@ export function sourceCards(sources: readonly CollectionSource[] | null | undefi
   return (sources ?? []).map((s) => {
     const { note, tone } = sourceNote(s, now)
     const visitsOff = s.reason === 'visits_off'
-    return { id: s.id, label: SOURCE_LABEL[s.id] ?? s.id, tone, glyph: GLYPH[tone], ...CARD_STATE[tone], ...(visitsOff ? { state: 'Switched off' } : {}), note, visitsOff }
+    return { id: s.id, label: SOURCE_LABEL[s.id] ?? s.id, tone, glyph: GLYPH[tone], ...CARD_STATE[tone], ...(visitsOff ? { state: 'Switched off' } : {}), note, visitsOff, ...(s.id === 'code_audit' && s.state === 'not_collected' ? { link: { to: '/pipeline?tab=workers', label: 'See your workers' } } : {}) }
   })
 }
 
@@ -226,7 +228,7 @@ export function emptyCopy(
   }
   const looking = sources.filter((s) => s.state === 'collecting' || s.state === 'found' || s.state === 'unknown').length
   if (looking === 0) {
-    return { title: 'Nothing is collected yet', sentence: 'No source of signals is on for this view. “Where signals come from” says what each one needs.', kind: 'off' }
+    return { title: 'Nothing is collected yet', sentence: 'Nothing looks for trouble in this view yet. “Where signals come from” says what each one needs.', kind: 'off' }
   }
   return {
     title: 'No signals in the last 14 days',

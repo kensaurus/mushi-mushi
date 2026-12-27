@@ -14,18 +14,51 @@ const APP = '67a6453c-375d-41d7-833a-b33471159442' // the mushi-mushi app
 const REAL_BUG = 'ee6547f5-3e21-49d8-ab65-1424a52eacd0' // fixed in kensaurus/mushi-mushi#689
 const SITE = 'https://kensaur.us/mushi-mushi' // the public home page
 
-/** Text swapped out of every page before it is filmed. */
+/** Text swapped out of every page before it is filmed. In order: the address goes before the names it may hold. */
 export const PRIVACY = [
-  ['solo-boss-cloud', 'my-other-app'],
   ...(process.env.TEST_USER_EMAIL ? [[process.env.TEST_USER_EMAIL, 'you@example.com']] : []),
+  ['solo-boss-cloud', 'my-other-app'],
+  ['kenji', 'my-team'], // the team in the top bar; the guide on each page is "Kenji"
+  ['overseas-ci', 'my-computer'],
 ]
 
 /**
- * Names of the owner's other apps. The recorder fails a run if any of them is
- * visible in a frame, so a private app never reaches a public video. Matched
- * case-insensitively against the text on screen.
+ * Answers the public site's "Can we count which pages people visit?" with No, so the prompt stays out of the
+ * video and the recording is not counted.
  */
-export const DENYLIST = ['glot', 'tsumagoi', 'yen-yen', 'yenyen', 'solo-boss', 'solo:', 'help her', 'help-her', 'wanting-mind', 'wanting mind', 'lets-talk', 'sbc', 'mushimushi.dev', '@kensaur.us']
+const NO_COUNTING = "try { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('mushi_events_consent_') ? 'denied' : get.call(this, k) } } catch {}"
+
+/**
+ * Runs in every console page before it is filmed: what a word swap cannot do. It hides people's photos and
+ * the Supervision line under the Fixes list, and writes "ME" for the initials in the account corner.
+ */
+const CONSOLE_INIT = `${NO_COUNTING}
+;(() => {
+  const css = 'img[src*="googleusercontent.com"], img[src*="gravatar.com"], img[src*="avatars.githubusercontent.com"] { visibility: hidden !important } [data-testid="fixes-supervision-line"] { display: none !important }'
+  const tidy = () => {
+    if (!document.getElementById('wt-privacy')) {
+      const style = document.createElement('style')
+      style.id = 'wt-privacy'
+      style.textContent = css
+      document.documentElement.appendChild(style)
+    }
+    for (const el of document.querySelectorAll('[data-initials]:not([data-initials="ME"])')) el.setAttribute('data-initials', 'ME')
+  }
+  const start = () => {
+    tidy()
+    new MutationObserver(tidy).observe(document.body, { subtree: true, childList: true, characterData: true })
+  }
+  if (document.body) start()
+  else document.addEventListener('DOMContentLoaded', start)
+})()`
+
+/**
+ * Names of the owner's other apps, and the words that go with an open security
+ * problem. The recorder fails a run if any of them is visible in a frame, so
+ * neither reaches a public video. Matched case-insensitively against the text
+ * on screen.
+ */
+export const DENYLIST = ['glot', 'tsumagoi', 'yen-yen', 'yenyen', 'solo-boss', 'solo:', 'help her', 'help-her', 'wanting-mind', 'wanting mind', 'lets-talk', 'sbc', 'mushimushi.dev', '@kensaur.us', 'security finding', 'supabase advisor', 'security definer', 'security hole']
 
 const widget = (p) => p.locator('#mushi-mushi-widget')
 
@@ -105,15 +138,18 @@ export const JOURNEYS = [
   },
   {
     // The home page's video. It opens the bug itself, not the Bugs list: the
-    // list shows whatever is broken in Mushi Mushi's own app that day.
+    // list shows whatever is broken in Mushi Mushi's own app that day. Beside a
+    // list the bug needs a wide window; at this width it has the page to itself.
     id: 'bug-to-fix',
     title: 'From a bug report to a merged fix',
     summary: 'A real bug from Mushi Mushi’s own console: the plain-English diagnosis, the pull request that fixed it, and the fix prompt for your editor.',
     requiresSignIn: true,
     signInCheckUrl: `${ADMIN}/reports/${REAL_BUG}?project=${APP}`,
+    init: CONSOLE_INIT,
+    view: { width: 1160, height: 725 },
     colorScheme: 'light',
     posterAt: 13,
-    gif: { width: 900, fps: 10, colors: 128, speed: 1.5, from: 4 },
+    gif: { width: 900, fps: 8, colors: 64, speed: 1.5, from: 4 },
     steps: [
       { do: 'goto', url: `${ADMIN}/reports/${REAL_BUG}?project=${APP}`, ready: (p) => p.getByText('Why it broke', { exact: true }), settle: 2500 },
       { do: 'start' },
@@ -121,10 +157,11 @@ export const JOURNEYS = [
       { do: 'chapter', title: 'Read the bug in plain English', detail: 'One line says what is wrong: the switcher says “All apps”, the page shows only one.' },
       { do: 'point', target: (p) => p.getByRole('heading', { name: /App switcher says "All apps"/ }), hold: 2200 },
       { do: 'chapter', title: 'See why it broke', detail: 'The diagnosis names the cause. It read 5 files of the repo to get there.' },
-      { do: 'scroll', target: (p) => p.getByText('Diagnosis', { exact: true }), block: 'start', hold: 900 },
       { do: 'point', target: (p) => p.getByText(/^ProjectSwitcher derives its label/), hold: 3400 },
       { do: 'chapter', title: 'See how to fix it, and how to check', detail: 'A suggested fix, then the steps that show the bug.' },
+      { do: 'scroll', target: (p) => p.getByText(/^Introduce a shared 'effective scope'/), block: 'center', hold: 900 },
       { do: 'point', target: (p) => p.getByText(/^Introduce a shared 'effective scope'/), hold: 2600 },
+      { do: 'scroll', target: (p) => p.getByText('How to reproduce', { exact: true }), block: 'center', hold: 900 },
       { do: 'point', target: (p) => p.getByText(/^Navigate to \/dashboard/), hold: 1800 },
       { do: 'chapter', title: 'Let an agent open the pull request', detail: 'A fix agent wrote this one: 4 files, 53 lines, merged. The pull request is public.' },
       { do: 'scroll', target: (p) => p.getByText('Proposed fix', { exact: true }), block: 'center', hold: 1000 },
@@ -140,170 +177,82 @@ export const JOURNEYS = [
   {
     id: 'connect-editor',
     title: 'Connect your AI editor',
-    summary: 'Pick your editor, add Mushi Mushi in one click or one command, then ask it to fix the latest bug.',
+    summary: 'Pick your editor, add Mushi Mushi, then ask it to fix the latest bug.',
     requiresSignIn: true,
     signInCheckUrl: `${ADMIN}/connect?project=${APP}`,
+    init: CONSOLE_INIT,
     posterAt: 6,
     steps: [
-      // #connect-studio opens the editor step (ADR 0069: Connect is one step at a time).
-      { do: 'goto', url: `${ADMIN}/connect?project=${APP}#connect-studio`, ready: (p) => p.getByRole('radio', { name: 'Cursor', exact: true }), settle: 2000 },
-      // The page remembers the last editor picked; start from Cursor, off camera.
-      { do: 'click', target: (p) => p.getByRole('radio', { name: 'Cursor', exact: true }), ms: 1, hold: 800 },
-      { do: 'wait', target: (p) => p.getByRole('button', { name: 'Add to Cursor' }), ms: 300 },
+      // #connect-studio opens the editor step. This app has an editor already, so the list is behind "Add another editor".
+      { do: 'goto', url: `${ADMIN}/connect?project=${APP}#connect-studio`, ready: (p) => p.getByRole('button', { name: 'Add another editor' }), settle: 2000 },
+      { do: 'click', target: (p) => p.getByRole('button', { name: 'Add another editor' }), ms: 1, hold: 800 },
+      // The page remembers the last editor picked; start from Claude Code, off camera.
+      { do: 'click', target: (p) => p.getByRole('radio', { name: 'Claude Code', exact: true }), ms: 1, hold: 800 },
+      { do: 'wait', target: (p) => p.getByRole('button', { name: 'Show Claude Code command' }), ms: 300 },
       { do: 'start' },
-      { do: 'card', title: 'Connect your AI editor', subtitle: 'Open Connect in the console. One click for Cursor and VS Code, one command for Claude Code.' },
-      { do: 'chapter', title: 'Pick the editor you use', detail: 'Cursor, Claude Code and VS Code first; Other editors has Windsurf, Cline, Zed and any MCP client.' },
-      { do: 'point', target: (p) => p.getByText('Your editor', { exact: false }).locator('xpath=..'), hold: 1800 },
-      { do: 'click', target: (p) => p.getByRole('radio', { name: 'Claude Code', exact: true }), hold: 1600 },
-      { do: 'chapter', title: 'Add Mushi Mushi in one step', detail: 'Claude Code gets one command to paste. Cursor and VS Code get a button that opens the install dialog.' },
-      { do: 'point', target: (p) => p.getByRole('button', { name: 'Show Claude Code command' }), hold: 2200 },
-      { do: 'click', target: (p) => p.getByRole('radio', { name: 'Cursor', exact: true }), hold: 900 },
-      { do: 'point', target: (p) => p.getByRole('button', { name: 'Add to Cursor' }), hold: 2000 },
+      { do: 'card', title: 'Connect your AI editor', subtitle: 'Open Settings, then Connect. Step 2 is your editor.' },
+      { do: 'chapter', title: 'Pick the editor you use', detail: 'Cursor, VS Code and Claude Code are first. Eight more are under Other editors.' },
+      { do: 'point', target: (p) => p.getByRole('radio', { name: 'Claude Code', exact: true }), hold: 1600 },
+      { do: 'point', target: (p) => p.getByRole('button', { name: /^Other editors/ }), hold: 1600 },
+      { do: 'chapter', title: 'Add Mushi Mushi to it', detail: 'For Claude Code it is one terminal command. Then you sign in from Claude Code. There is no key to copy.' },
+      { do: 'point', target: (p) => p.getByRole('button', { name: 'Show Claude Code command' }), hold: 2600 },
       { do: 'chapter', title: 'Then ask your editor for the fix', detail: '“Get the latest Mushi Mushi bug and fix it.” Your editor reads the diagnosis and the fix prompt for you.' },
       { do: 'ring', target: null },
       { do: 'wait', ms: 2800 },
-      { do: 'chapter', title: 'Prefer the terminal? Use the CLI', detail: 'mushi reports, mushi fix, and the same data as the console.' },
+      { do: 'chapter', title: 'Prefer the terminal? Use the CLI', detail: 'Three commands to copy: install it, log in, and connect your editor.' },
       { do: 'click', target: (p) => p.getByRole('button', { name: 'Use the CLI or skills instead' }), hold: 600 },
-      { do: 'click', target: (p) => p.getByRole('radio', { name: 'CLI', exact: true }), ring: true, hold: 2400 },
-      { do: 'end' },
-    ],
-  },
-  {
-    id: 'ship-fixes',
-    title: 'Watch every fix ship',
-    summary: 'The Pipeline page follows every bug from the report to the deploy, and shows the ones that need you.',
-    requiresSignIn: true,
-    signInCheckUrl: `${ADMIN}/pipeline?project=${APP}`,
-    posterAt: 7,
-    steps: [
-      { do: 'goto', url: `${ADMIN}/pipeline?project=${APP}`, ready: (p) => p.getByText('RELEASE TR', { exact: false }), settle: 2000 },
-      { do: 'scroll', target: (p) => p.getByText(/items stuck/), block: 'start', hold: 300 },
-      { do: 'start' },
-      { do: 'card', title: 'Watch every fix ship', subtitle: 'Open Pipeline: every bug, from the report to the deploy, on one page.' },
-      { do: 'chapter', title: 'Follow each bug through eight stages', detail: 'Reported, triaged, fix PR, reviewed, CI, release train, merged, deployed.' },
-      { do: 'zoom', target: (p) => p.getByText('5 CI', { exact: true }), scale: 1.25, hold: 600 },
-      { do: 'point', target: (p) => p.getByText('1 REPORTED', { exact: false }).locator('xpath=..'), hold: 1200 },
-      { do: 'point', target: (p) => p.getByText('3 FIX PR', { exact: false }).locator('xpath=..'), hold: 1200 },
-      { do: 'point', target: (p) => p.getByText('6 RELEASE TR', { exact: false }).locator('xpath=..'), hold: 1400 },
-      { do: 'point', target: (p) => p.getByText('7 MERGED', { exact: false }).locator('xpath=..'), hold: 1400 },
-      { do: 'unzoom' },
-      { do: 'chapter', title: 'Approved fixes ship together in a release train', detail: 'One branch, one CI run, one merge and one deploy, instead of one per fix.' },
-      { do: 'point', target: (p) => p.getByText('6 RELEASE TR', { exact: false }).locator('xpath=..'), hold: 2000 },
-      { do: 'chapter', title: 'Anything stuck says why, with the button to move it', detail: 'Close it, send it back to an agent, or re-run CI, right from the list.' },
-      { do: 'scroll', target: (p) => p.getByText(/^Stuck: \d+/), block: 'start', hold: 1000 },
-      { do: 'point', target: (p) => p.getByRole('button', { name: /It is fixed: close/ }).first(), hold: 2200 },
-      { do: 'end' },
-    ],
-  },
-  {
-    id: 'home-today',
-    title: 'Your app on one page',
-    summary: 'Home shows what needs you, what is shipping, which pages have bugs and who can reach the app.',
-    requiresSignIn: true,
-    signInCheckUrl: `${ADMIN}/dashboard?project=${APP}`,
-    posterAt: 5,
-    steps: [
-      { do: 'goto', url: `${ADMIN}/dashboard?project=${APP}`, ready: (p) => p.getByRole('heading', { name: 'Needs you', exact: true }), settle: 2500 },
-      { do: 'scroll', target: (p) => p.getByRole('heading', { name: 'Needs you', exact: true }), block: 'start', hold: 600 },
-      { do: 'start' },
-      { do: 'card', title: 'Your app on one page', subtitle: 'Open Home in the Mushi Mushi console: what needs you, what is shipping and where the bugs are.' },
-      { do: 'chapter', title: 'Needs you lists what is waiting on you', detail: 'Each line says how many and why, and its button opens that list.' },
-      { do: 'point', target: (p) => p.getByRole('heading', { name: 'Needs you', exact: true }).locator('xpath=ancestor::*[contains(@class,"rounded")][1]'), hold: 1800 },
-      { do: 'point', target: (p) => p.getByRole('link', { name: 'Decide', exact: true }).first(), hold: 1600 },
-      { do: 'chapter', title: 'Release shows what is shipping', detail: 'Fix ready, CI, the release train, merged and deployed, and the last train that went out.' },
-      { do: 'point', target: (p) => p.getByRole('heading', { name: 'Release', exact: true }).locator('xpath=ancestor::*[contains(@class,"rounded")][1]'), hold: 2200 },
-      { do: 'chapter', title: 'Pages shows where the bugs are', detail: 'Each page of your app with its visits and bug reports, so the busiest broken page comes first.' },
-      { do: 'scroll', target: (p) => p.getByRole('heading', { name: 'Pages', exact: true }), block: 'start', hold: 1000 },
-      { do: 'point', target: (p) => p.getByRole('heading', { name: 'Pages', exact: true }).locator('xpath=ancestor::*[contains(@class,"rounded")][1]'), hold: 2000 },
-      { do: 'chapter', title: 'Check who and what can reach the app', detail: 'The repo, the people on the app, the SDK version, and every key with when it was last used.' },
-      { do: 'point', target: (p) => p.getByRole('heading', { name: 'Access and details', exact: true }).locator('xpath=ancestor::*[contains(@class,"rounded")][1]'), hold: 2200 },
-      { do: 'chapter', title: 'Compare this week with last week', detail: 'Bug reports, critical bugs, fixes merged and visits, side by side.' },
-      { do: 'scroll', target: (p) => p.getByRole('heading', { name: 'This week vs last week', exact: true }), block: 'start', hold: 1000 },
-      { do: 'point', target: (p) => p.getByRole('heading', { name: 'This week vs last week', exact: true }).locator('xpath=ancestor::*[contains(@class,"rounded")][1]'), hold: 2200 },
+      { do: 'scroll', target: (p) => p.getByRole('button', { name: 'Hide the CLI and skills' }), block: 'start', hold: 900 },
+      { do: 'point', target: (p) => p.getByRole('radio', { name: 'CLI', exact: true }), hold: 2600 },
       { do: 'end' },
     ],
   },
   {
     id: 'fixes-queue',
-    // Re-record after ADR 0075 batch 2: Fixes opens on the Queue now (Needs you, Working on it, Done).
-    title: 'Every fix, from the first try to the merge',
-    summary: 'The Fixes page shows what is ready to merge, why fixes stopped, and what waits in the merge queue.',
+    // Stays on the Queue tab.
+    title: 'Every repair in one list',
+    summary: 'The Fixes page shows what needs you, what is live, and the pull request behind each fix.',
     requiresSignIn: true,
     signInCheckUrl: `${ADMIN}/fixes?project=${APP}`,
-    posterAt: 6,
+    init: CONSOLE_INIT,
+    posterAt: 14,
     steps: [
-      { do: 'goto', url: `${ADMIN}/fixes?project=${APP}`, ready: (p) => p.getByRole('heading', { name: 'Ready to merge', exact: true }), settle: 2500 },
+      { do: 'goto', url: `${ADMIN}/fixes?project=${APP}`, ready: (p) => p.getByTestId('fixes-queue-row').first(), settle: 2500 },
       { do: 'start' },
-      { do: 'card', title: 'Every fix, from the first try to the merge', subtitle: 'Open Fixes: the pull requests Mushi Mushi’s agents opened, and the ones that stopped.' },
-      { do: 'chapter', title: 'The top line says where things stand', detail: 'Ready to merge, stopped, and fixed in the last 30 days. Each number opens its list.' },
-      { do: 'point', target: (p) => p.getByText(/^Auto-fix stopped on|^\d+ ready to merge|fixes? (are )?ready/).first().locator('xpath=ancestor::*[contains(@class,"rounded")][1]'), hold: 2200 },
-      { do: 'chapter', title: 'See why fixes stopped', detail: 'Stopped reports are grouped by reason. Retry the ones a retry can fix; the others say why not.' },
-      { do: 'scroll', target: (p) => p.getByRole('heading', { name: /^Stopped: \d+ reports?$/ }), block: 'start', hold: 1000 },
-      { do: 'point', target: (p) => p.getByRole('button', { name: /^Retry \d+$/ }).first(), hold: 1800 },
-      { do: 'point', target: (p) => p.getByRole('button', { name: 'Agent found nothing to change', exact: true }), hold: 1800 },
-      { do: 'chapter', title: 'Approved fixes wait in the merge queue', detail: 'A second AI reviews every pull request. Approved ones ride the next release train; held ones say what they need.' },
-      { do: 'scroll', target: (p) => p.getByRole('heading', { name: /^merge queue$/i }), block: 'start', hold: 1000 },
-      { do: 'point', target: (p) => p.getByText(/next train leaves/).first(), hold: 1800 },
-      { do: 'point', target: (p) => p.getByText('Held', { exact: true }).first().locator('xpath=..'), hold: 2200 },
-      { do: 'chapter', title: 'Filter the list and open any fix', detail: 'Each row has the pull request, its CI and what the AI review said.' },
-      { do: 'scroll', target: (p) => p.getByRole('radio', { name: /^Opus: merge/ }), block: 'center', hold: 900 },
-      { do: 'click', target: (p) => p.getByRole('radio', { name: /^Opus: merge/ }), ring: true, hold: 1800 },
-      { do: 'point', target: (p) => p.getByRole('link', { name: /^PR #\d+$/ }).first(), hold: 2000 },
+      { do: 'card', title: 'Every repair in one list', subtitle: 'Open Fixes: what waits for you, what is being written, and what is done.' },
+      { do: 'chapter', title: 'The note says where things stand', detail: 'Read one line, and you know if anything needs you.' },
+      { do: 'point', target: (p) => p.getByText(/^Right now:/).locator('xpath=ancestor-or-self::p[1]'), hold: 2200 },
+      { do: 'chapter', title: 'What needs you is on top', detail: 'A fix that waits for your decision shows here. Today there is none.' },
+      { do: 'point', target: (p) => p.getByText('Nothing needs you right now.', { exact: true }), hold: 2200 },
+      { do: 'chapter', title: 'Below it, the bugs a fix shipped for', detail: 'Each row says what was wrong and how long ago the fix went live.' },
+      { do: 'point', target: (p) => p.getByTestId('fixes-queue-row').first(), hold: 2400 },
+      { do: 'chapter', title: 'The pull request is beside the list', detail: 'The line shows how far the bug got. Below it are the pull request and the day it merged.' },
+      { do: 'point', target: (p) => p.getByRole('link', { name: /#\d+/ }).last(), hold: 2000 },
+      { do: 'point', target: (p) => p.getByRole('link', { name: /^Open the bug/ }), hold: 1800 },
       { do: 'end' },
     ],
   },
   {
     id: 'connect-tools',
     title: 'Connect the tools you already use',
-    summary: 'GitHub for fix pull requests, Slack or Discord for alerts, Sentry for errors: one Integrations page.',
+    summary: 'GitHub for fix pull requests, Slack, Discord or Teams for alerts, Sentry for errors: one Integrations page.',
     requiresSignIn: true,
     signInCheckUrl: `${ADMIN}/integrations/config?project=${APP}`,
+    init: CONSOLE_INIT,
     posterAt: 5,
     steps: [
-      { do: 'goto', url: `${ADMIN}/integrations/config?project=${APP}`, ready: (p) => p.locator('button', { hasText: 'Langfuse' }).filter({ hasText: /Working|Not connected|Needs you/ }), settle: 2500 },
+      { do: 'goto', url: `${ADMIN}/integrations/config?project=${APP}`, ready: (p) => p.getByRole('listitem').filter({ hasText: /^GitHub\s*Working/ }), settle: 2500 },
       { do: 'start' },
-      { do: 'card', title: 'Connect the tools you already use', subtitle: 'GitHub for fixes, Slack for alerts, Sentry for errors. Nothing to rip out.' },
-      { do: 'chapter', title: 'See every connection at a glance', detail: 'Green is working, orange needs you, grey is not set up yet.' },
-      { do: 'point', target: (p) => p.locator('button', { hasText: 'Langfuse' }).filter({ hasText: /Working|Not connected|Needs you/ }).locator('xpath=..'), hold: 2400 },
-      { do: 'chapter', title: 'GitHub is the one Mushi Mushi needs', detail: 'Fixes arrive as draft pull requests on the repository you pick.' },
-      { do: 'point', target: (p) => p.getByText(/^Connected: /).first(), hold: 2200 },
-      { do: 'chapter', title: 'Get bug alerts in Slack', detail: 'Add Mushi Mushi to Slack, then pick which events post: new bugs, fixes opened, fixes merged.' },
-      { do: 'scroll', target: (p) => p.getByRole('heading', { name: 'Slack', exact: true }), block: 'start', hold: 1000 },
-      { do: 'point', target: (p) => p.getByRole('button', { name: 'Add to Slack', exact: true }), hold: 1800 },
-      { do: 'scroll', target: (p) => p.getByRole('switch', { name: 'Fix merged', exact: true }), block: 'center', hold: 900 },
-      { do: 'point', target: (p) => p.getByRole('switch', { name: 'Fix merged', exact: true }), hold: 1800 },
-      { do: 'chapter', title: 'Bring Sentry errors into the same list', detail: 'New Sentry issues are imported on their own, and closed in Sentry when the fix ships.' },
-      { do: 'scroll', target: (p) => p.getByRole('heading', { name: 'Sentry', exact: true }), block: 'start', hold: 1000 },
-      { do: 'point', target: (p) => p.getByRole('button', { name: 'Copy webhook URL', exact: true }), hold: 1800 },
-      { do: 'point', target: (p) => p.getByRole('button', { name: /^Import newest/ }), hold: 2000 },
-      { do: 'end' },
-    ],
-  },
-  {
-    id: 'settings-limits',
-    title: 'Set it up once in Settings',
-    summary: 'Where bug alerts go, how bugs are sorted, and how much Mushi Mushi may spend.',
-    requiresSignIn: true,
-    signInCheckUrl: `${ADMIN}/settings?project=${APP}`,
-    posterAt: 5,
-    steps: [
-      { do: 'goto', url: `${ADMIN}/settings?project=${APP}`, ready: (p) => p.getByRole('radio', { name: 'General', exact: true }), settle: 2000 },
-      // The page remembers the last tab; start on General, off camera.
-      { do: 'click', target: (p) => p.getByRole('radio', { name: 'General', exact: true }), ms: 1, hold: 1500 },
-      { do: 'wait', target: (p) => p.getByRole('heading', { name: 'Bug alerts', exact: true }), ms: 300 },
-      { do: 'start' },
-      { do: 'card', title: 'Set it up once in Settings', subtitle: 'Where alerts go, how bugs are sorted, and how much Mushi Mushi may spend.' },
-      { do: 'chapter', title: 'Send a test bug any time', detail: 'It checks the whole path, from the widget to the diagnosis.' },
-      { do: 'point', target: (p) => p.getByRole('button', { name: 'Send a test bug', exact: true }), hold: 1800 },
-      { do: 'chapter', title: 'Choose where bug alerts go', detail: 'A Slack channel with Triage and Fix buttons, or a simple webhook.' },
-      { do: 'point', target: (p) => p.getByRole('heading', { name: 'Bug alerts', exact: true }).locator('xpath=ancestor::*[contains(@class,"rounded")][1]'), hold: 2200 },
-      { do: 'chapter', title: 'Tune how bugs are sorted', detail: 'Which AI models run, and how alike two reports must be to become one row.' },
-      { do: 'scroll', target: (p) => p.getByRole('heading', { name: 'Bug sorting', exact: true }), block: 'start', hold: 1000 },
-      { do: 'point', target: (p) => p.getByRole('heading', { name: 'Grouping similar bugs', exact: true }).locator('xpath=..'), hold: 2200 },
-      { do: 'chapter', title: 'Cap what Mushi Mushi can spend', detail: 'A monthly AI budget, an auto-fix limit, fixes per day, and a price above which it asks you first.' },
-      { do: 'scroll', target: (p) => p.getByRole('heading', { name: 'Spend limits', exact: true }), block: 'start', hold: 1000 },
-      { do: 'point', target: (p) => p.getByRole('heading', { name: 'Monthly AI budget ($)', exact: true }).locator('xpath=..'), hold: 1800 },
-      { do: 'point', target: (p) => p.getByRole('heading', { name: /^Ask me before fixes/ }).locator('xpath=..'), hold: 2000 },
+      { do: 'card', title: 'Connect the tools you already use', subtitle: 'Open Settings, then Integrations. Mushi Mushi needs GitHub; the rest are optional.' },
+      { do: 'chapter', title: 'GitHub is the one Mushi Mushi needs', detail: 'Fixes arrive as pull requests on your repo. The row says if the link works and when it was checked.' },
+      { do: 'point', target: (p) => p.getByRole('listitem').filter({ hasText: /^GitHub\s*Working/ }), hold: 2400 },
+      { do: 'chapter', title: 'Get alerts where you already are', detail: 'Slack, Discord or Teams. One channel is enough.' },
+      { do: 'point', target: (p) => p.getByRole('listitem').filter({ hasText: /^Slack/ }), hold: 1800 },
+      { do: 'chapter', title: 'Bring in the errors you already catch', detail: 'Errors from Sentry arrive in the same list as your bugs.' },
+      { do: 'point', target: (p) => p.getByRole('listitem').filter({ hasText: /^Sentry/ }), hold: 2400 },
+      { do: 'chapter', title: 'Choose which events send an alert', detail: 'A new bug, a fix that opened, a fix that merged. Each event that is on goes to every connected channel.' },
+      { do: 'scroll', target: (p) => p.getByText('Alert events', { exact: true }), block: 'start', hold: 1000 },
+      { do: 'point', target: (p) => p.getByText('New bug sorted', { exact: true }), hold: 1600 },
+      { do: 'point', target: (p) => p.getByText('Fix merged', { exact: true }), hold: 1800 },
       { do: 'end' },
     ],
   },
@@ -321,9 +270,7 @@ export const JOURNEYS = [
     posterAt: 12,
     allowNames: ['glot'],
     allowWrites: [/\/v1\/public\/production-check$/],
-    // Answer the site's "Can we count which pages people visit?" with No, so
-    // the prompt stays out of the video and the recording is not counted.
-    init: "try { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('mushi_events_consent_') ? 'denied' : get.call(this, k) } } catch {}",
+    init: NO_COUNTING,
     gif: { width: 800, fps: 6, colors: 64 },
     steps: [
       { do: 'goto', url: `${SITE}/`, ready: '#landing-check-url', settle: 1800 },

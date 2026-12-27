@@ -34,12 +34,12 @@ describe('docs demo clips', () => {
     .map((block) => /src="([^"]+)"/.exec(block)?.[1])
 
   const clips = new Set([
-    ...Object.entries(ADMIN_SCREENSHOTS).flatMap(([page, entry]) => adminDemoVideo(page, entry) ?? []),
+    ...Object.values(ADMIN_SCREENSHOTS).flatMap((entry) => adminDemoVideo(entry) ?? []),
     ...showcaseClips,
   ])
 
   it('finds the landing showcase clips', () => {
-    expect(showcaseClips).toEqual(['tour-pdca-loop', 'glotit-report-flow'])
+    expect(showcaseClips).toEqual(['glotit-report-flow'])
   })
 
   it.each([...clips])('%s has webm, mp4 and poster', (stem) => {

@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-27-pages-hold-still",
+      "date": "2026-12-27",
+      "title": "Pages hold still while they load, and jobs say how they ended",
+      "summary": "The console starts with about a third less code. Pages move much less while they load. After your first visit to a page, its top bar has the right height from the start. The five steps on Home are drawn once, in the order a bug goes through them. Rebuilding the code map, reading the code again and sending on parked reports now say that they run, how they ended and why one failed. Kenji's note now also stands on Settings, Team and the other set-up pages.",
+      "upgrade": {
+        "change": "Only the console changed: how it loads, how it moves and some words. What Mushi Mushi does to your apps and repos is the same.",
+        "default": "unchanged",
+        "turnOff": "There is nothing to turn off. If your system asks for reduced motion, the console does not animate."
+      }
+    },
+    {
       "id": "2026-12-27-a-menu-that-follows-a-bug",
       "date": "2026-12-27",
       "title": "The menu follows a bug, and every page says what it is for",

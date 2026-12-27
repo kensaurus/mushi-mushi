@@ -221,8 +221,8 @@ describe('signal helpers', () => {
 
   // ADR 0076: Sentry intake files these here by the project's Sentry settings.
   it("names a Sentry signal by the setting that filed it, with the Sentry card's words", () => {
-    expect(signalOrigin({ source: 'sentry', description: 'Poor INP: 624.0 on /x', signal_kind: 'web_vital' })).toBe('Slow-page web vital (Sentry)')
-    expect(signalOrigin({ source: 'sentry', description: 'Gateway Timeout', signal_kind: 'title_pattern' })).toBe('Matched your noise titles (Sentry)')
+    expect(signalOrigin({ source: 'sentry', description: 'Poor INP: 624.0 on /x', signal_kind: 'web_vital' })).toBe('Slow page (Sentry)')
+    expect(signalOrigin({ source: 'sentry', description: 'Gateway Timeout', signal_kind: 'title_pattern' })).toBe('A title you called noise (Sentry)')
     expect(signalOrigin({ source: 'sentry', description: 'TypeError: a', signal_kind: 'below_threshold' })).toBe('Under your event or user minimum (Sentry)')
     // A behaviour kind reads its title, as before.
     expect(signalOrigin({ source: 'sentry', description: 'Rage click: 3x on a', signal_kind: 'behaviour' })).toBe('Rage clicks (Sentry)')
@@ -258,7 +258,9 @@ describe('what is collected and what keeps coming back', () => {
     expect(cards.map((l) => l.querySelector('[data-testid="mushi-signal-source-state"]')!.textContent)).toEqual(['○ Not run yet', '◐ Collecting', '! Could not read', '○ Not run yet'])
     expect(cards[0]!.textContent).toContain('Needs Mushi Mushi web SDK 1.47 or later. 0 of 929 sessions seen this week.')
     expect(cards[1]!.textContent).toContain('None in the last 30 days.')
-    expect(cards[3]!.textContent).toContain('Run it to start counting.')
+    expect(cards[3]!.textContent).toContain('A worker set to “Audit the code, screen by screen” does this check.')
+    // It names the place, and leads there.
+    expect(cards[3]!.querySelector('a')!.getAttribute('href')).toBe('/pipeline?tab=workers')
     expect(container.querySelector('[data-testid="mushi-signals-sources"]')!.textContent).not.toMatch(/fail/i)
     expect(container.textContent).toContain('No signals listed')
     expect(container.textContent).not.toContain('No signals.')

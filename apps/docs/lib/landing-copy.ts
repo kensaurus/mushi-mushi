@@ -322,7 +322,7 @@ export const LANDING_FAQ: readonly LandingFaqItem[] = [
 ] as const
 
 export const LANDING_MEDIA_INTRO =
-  'The Mushi Mushi dashboard, the report button on a real app (glot.it), and light and dark screenshots. Click a picture to open the live page.'
+  'The report button on a real app (glot.it), and the Fixes page of the Mushi Mushi console. Click a picture to open the live page.'
 
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 
@@ -859,25 +859,15 @@ export const LANDING_OPERATOR = {
 } as const
 
 export const LANDING_MEDIA_CAPTIONS = {
-  adminTour: {
-    alt: 'Animated guided tour through the Mushi Mushi admin console — reports, fixes, and integrations',
-    captionStrong: 'Bug list',
-    captionRest: '· the web dashboard, for when you want the whole list of bugs in front of you',
-  },
   glotit: {
     alt: 'glot.it dogfood — user taps the Mushi Mushi feedback widget, submits a bug report',
     captionStrong: 'Real users',
     captionRest: '· a shake or tap sends a report on glot.it, a Thai-learning app we run',
   },
-  dashboard: {
-    alt: 'Mushi Mushi admin dashboard — an overview of reports and fixes',
-    captionStrong: 'Dashboard',
-    captionRest: '· the same overview in light and dark mode',
-  },
-  reportDetail: {
-    alt: 'Report detail — screenshot, classification, and fix timeline',
-    captionStrong: 'One report',
-    captionRest: '· the screenshot, the plain-English read and the fix history',
+  fixes: {
+    alt: 'The Fixes page: what needs you, the bugs a Mushi Mushi fix shipped for, and one fix with its pull request',
+    captionStrong: 'Fixes',
+    captionRest: '· every repair in one list, with its pull request',
   },
 } as const
 

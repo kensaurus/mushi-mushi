@@ -147,10 +147,10 @@ export const FEATURES: Feature[] = [
   },
   {
     id: 'ci-cost',
-    name: 'Your CI bill, explained',
-    pain: 'Your GitHub Actions bill went up and you don’t know which workflow did it.',
-    does: 'Reads your real GitHub bill, shows which repos and workflows cost the most, and spots waste, such as tests that run when only docs changed or a scheduled job that runs every hour. One click opens a draft pull request with the fix, and after it merges the minutes saved are measured.',
-    needs: 'Your GitHub repo connected. Reading the bill needs a GitHub token that can see billing.',
+    name: 'Checks that waste time',
+    pain: 'Every change waits a long time for its checks, and you don’t know which ones are worth it.',
+    does: 'Reads the last two weeks of your GitHub Actions runs and lists the checks that cost time and bring little: checks that run twice, are often red, stop at their time limit, or are very short. Each one comes with the runs that show it and a fix prompt for your coding agent. It changes nothing itself.',
+    needs: 'Your GitHub repo connected.',
     kind: 'connect',
     icon: (
       <Icon>
@@ -158,14 +158,14 @@ export const FEATURES: Feature[] = [
         <path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .9-3 2s1.3 1.7 3 2 3 .9 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2" />
       </Icon>
     ),
-    start: { label: 'Open CI runners', href: `${CONSOLE}/ci` },
-    more: { label: 'How the bill is read', href: '/admin/ci' },
+    start: { label: 'Open Wasted check time', href: `${CONSOLE}/health?view=checks` },
+    more: { label: 'What it looks for', href: '/admin/upkeep#checks-that-waste-time' },
   },
   {
     id: 'ci-runners',
     name: 'Is it my code or the CI machine?',
     pain: 'CI failed again, and you can’t tell if it’s your code or GitHub having a bad day.',
-    does: 'Watches every CI job: how long it waited for a machine, how long it ran, and whether it failed on your code or on the machine. A machine problem is never blamed on a fix.',
+    does: 'Beside each fix that waits to go live, it says whether the checks failed on your code, on the branch the fix goes into, or because the test machine stopped. A machine problem is never blamed on a fix.',
     needs: 'Your GitHub repo connected.',
     kind: 'connect',
     icon: (
@@ -174,7 +174,7 @@ export const FEATURES: Feature[] = [
         <path d="M8 20h8M12 16v4M7 9l2 2-2 2M11 13h4" />
       </Icon>
     ),
-    start: { label: 'Open CI runners', href: `${CONSOLE}/ci` },
+    start: { label: 'Open What went live', href: `${CONSOLE}/releases?tab=batch` },
   },
   {
     id: 'skill-runs',

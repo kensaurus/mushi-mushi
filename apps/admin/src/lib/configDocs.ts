@@ -781,11 +781,11 @@ const INTEGRATIONS: ConfigDoc[] = [
   },
   {
     id: 'integrations.sentry.web_vitals_signals',
-    label: 'File slow-page web vitals (Poor INP, LCP, CLS) as signals',
+    label: 'Keep slow pages (Poor INP, LCP, CLS) out of Bugs',
     summary:
       'Sentry issues titled “Poor INP”, “Poor LCP”, “Poor CLS”, “Poor FCP”, “Poor TTFB” or “Poor FID” go to Trouble nobody reported, not Bugs.',
     howItWorks:
-      'A signal is listed under Trouble nobody reported for 14 days. It gets the quick first check but no full diagnosis and does not count against your plan, unless you promote it to a bug. Rage and dead clicks are always signals. Applies to webhook alerts and the auto-import, not to issues you import by hand. Each one is counted on the Sentry card.',
+      'Each one is listed under Trouble nobody reported for 14 days. It gets the quick first check but no full diagnosis and does not count against your plan, unless you promote it to a bug. Rage and dead clicks always go there. Applies to webhook alerts and the auto-import, not to issues you import by hand. Each one is counted on the Sentry card.',
     default: { value: 'on' },
     backend: {
       table: 'project_settings',
@@ -797,7 +797,7 @@ const INTEGRATIONS: ConfigDoc[] = [
   },
   {
     id: 'integrations.sentry.signal_title_patterns',
-    label: 'Also file as signals: titles containing',
+    label: 'Also keep out of Bugs: titles containing',
     summary: 'Sentry issues whose title contains any of these words go to Trouble nobody reported, not Bugs.',
     howItWorks:
       'Case-insensitive text, not a regular expression; up to 20, separated by commas. Useful for errors that are not bugs in your code, such as an update download that failed on a bad connection (“Failed to download from”) or a gateway timeout.',

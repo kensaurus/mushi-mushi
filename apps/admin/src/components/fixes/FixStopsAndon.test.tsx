@@ -98,6 +98,20 @@ describe('FixStopsAndon', () => {
     expect(comprehensionProblems(container)).toEqual([])
   })
 
+  it('keeps the place of the controls, unseen, until the switches are read, and takes it back from a viewer', async () => {
+    let answer!: (r: unknown) => void
+    state.apiFetch.mockReturnValue(new Promise((done) => (answer = done)))
+    await render({ stops: STOPS, projectId: PID })
+    const all = q('fix-stops-andon-stop-all')!
+    expect(all.closest('[class*="invisible"]')).not.toBeNull()
+    expect(container.querySelector('ul')!.className).toContain('[&_button]:invisible')
+    // The way to Safety stops is there from the start.
+    expect(q('fix-stops-andon-link')!.className).not.toContain('invisible')
+    await act(async () => answer({ ok: true, data: { ...SAFETY, canManage: false } }))
+    expect(q('fix-stops-andon-stop-all')).toBeNull()
+    expect(container.querySelector('[class*="invisible"]')).toBeNull()
+  })
+
   it('groups held fixes by the check that failed, with a held mark and the oldest one to open', async () => {
     await render({ held: HELD, projectId: PID })
     const row = q('fix-stops-andon-held-row')!

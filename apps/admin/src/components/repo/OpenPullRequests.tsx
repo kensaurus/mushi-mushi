@@ -31,6 +31,7 @@
  * "Details" link (#mushi-check-<id>) opens its row.
  */
 
+import { HOLD_MEANS } from '../../lib/holdWords'
 import { useEntitlements } from '../../lib/useEntitlements'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -205,7 +206,7 @@ const GROUPS: Array<{ id: OpenPrGroup; title: string; hint: string }> = [
   // "Any PR": Fixes' Queue counts only Mushi Mushi fixes ready to merge (re-check 2026-12-01 night: 2 there, 4 here).
   { id: 'mergeable', title: 'Ready to merge (any PR)', hint: 'Every open PR whose checks are green and that nothing holds, yours included; a Mushi Mushi fix also needs an AI review "merge" on its latest commit.' },
   { id: 'needs_fix', title: 'Needs a fix', hint: 'A check fails, or the AI review said fix first. Open the fix to send it back.' },
-  { id: 'hold', title: 'Hold', hint: 'The AI review or Mushi check said hold: a person decides. Each row says why.' },
+  { id: 'hold', title: 'Hold', hint: HOLD_MEANS },
   { id: 'waiting', title: 'Waiting', hint: 'CI or a review is still running, or the PR is a draft.' },
 ]
 

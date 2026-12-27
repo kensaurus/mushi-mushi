@@ -66,9 +66,8 @@ don't merge what they write without checking it.
   against the original report before anything merges. When you choose "Merge when
   ready", approved fixes land one at a time, each branch updated and its tests
   passed first.
-- [Your CI bill and runners](/what-it-does#ci-cost), explained: which workflows
-  cost the most, what is wasted, and whether a failure was your code or the
-  machine.
+- [Checks that waste time](/what-it-does#ci-cost): which GitHub checks take long
+  and bring little, and whether a failure was your code or the machine.
 - It works where you work: an [MCP server](/sdks/mcp) for your editor, a
   [CLI](/sdks/cli), and SDKs for web, React Native, Capacitor and Node.
 - It is open source (SDKs MIT, server AGPL), and you can

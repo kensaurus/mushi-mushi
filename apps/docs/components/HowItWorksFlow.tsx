@@ -36,7 +36,7 @@ const STATIONS: Station[] = [
     title: 'You choose who fixes it',
     detail:
       'Paste the fix prompt into Cursor, Claude Code or Lovable, let your editor fetch the bug over MCP, or send it to a fix agent that opens a pull request.',
-    see: { href: '#connect-editor', label: 'Watch the editor setup' },
+    see: { href: '#connect-your-ai-editor', label: 'Connect your editor' },
   },
   {
     actor: 'CI and a second AI',
@@ -48,7 +48,7 @@ const STATIONS: Station[] = [
     title: 'Approved fixes ship together',
     detail:
       'With “Merge when ready” on, approved fixes leave together: one branch, one CI run, one merge and one deploy. Anything stuck says why.',
-    see: { href: '#ship-fixes', label: 'Watch the pipeline' },
+    see: { href: '#watch-every-fix-ship', label: 'See where each bug stands' },
   },
   {
     actor: 'Mushi Mushi',

@@ -35,6 +35,9 @@ export interface GateRunRow {
   commit_sha: string | null
 }
 
+/** The columns of a GateRunRow, one definition for every reader. */
+export const GATE_RUN_COLUMNS = 'id, gate, status, started_at, completed_at, summary, findings_count, commit_sha'
+
 /**
  * In-flight `gate_runs` lookups. Each gate is its own query (a shared page
  * hid older gates), and callers pass every live gate. An unbounded
@@ -49,7 +52,7 @@ export const GATE_RUN_READ_CONCURRENCY = 4
  * The newest finished run of each of `gates`, one query per gate.
  * A shared "newest N runs" page would let busy gates (daily radar runs,
  * per-push CI runs) push an older failing gate out, and that gate would read
- * as never run. Same filters as latestPerGate + isScanRun, in the query:
+ * as never run. The filters are in the query:
  * running / queued runs are skipped, and only a deviance scan counts for
  * design_drift (the same read as loadLatestDesignScans). A failed read
  * throws (P-1). At most GATE_RUN_READ_CONCURRENCY queries are in flight.
@@ -58,7 +61,7 @@ export async function loadLatestGateRuns(db: Db, projectId: string, gates: reado
   const reads = await mapWithConcurrency(gates, GATE_RUN_READ_CONCURRENCY, async (gate) => {
     let q = db
       .from('gate_runs')
-      .select('id, gate, status, started_at, completed_at, summary, findings_count, commit_sha')
+      .select(GATE_RUN_COLUMNS)
       .eq('project_id', projectId)
       .eq('gate', gate)
       .not('status', 'in', '(running,queued)')

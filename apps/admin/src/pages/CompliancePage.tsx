@@ -660,7 +660,7 @@ export function CompliancePage() {
   usePublishPageContext({
     route: '/compliance',
     title: `${activeTabMeta.label} · Compliance`,
-    summary: activeTabMeta.description,
+    about: activeTabMeta.description,
     filters: {
       tab: activeTab,
       status: filter !== 'all' ? filter : undefined,

@@ -257,7 +257,8 @@ describe('RepoCleanup', () => {
 
   it('a missing database update is said plainly', () => {
     render(view({ migrationPending: true }))
-    expect(host.textContent).toContain('20261027183000_repo_housekeeping_items')
+    expect(host.textContent).toContain('This server cannot keep a record of clean-ups yet.')
+    expect(host.textContent).not.toContain('20261027183000')
   })
 })
 

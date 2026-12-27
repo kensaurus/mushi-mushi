@@ -79,10 +79,14 @@ describe('FixReviewSummary', () => {
   })
 
   it('draws the verdict as a status pill', () => {
+    const note = () => host.querySelector('[data-testid="hold-note"]')
     render(base)
     expect(pillStatus()).toBe('passed')
+    expect(note()).toBeNull()
     render({ ...base, state: 'hold', label: 'Hold', verdict: 'hold' })
     expect(pillStatus()).toBe('failed')
+    // The word is explained where it stands, and only there.
+    expect(note()).not.toBeNull()
     render({ ...base, state: 'fix_first', label: 'Fix first', verdict: 'fix_first' })
     expect(pillStatus()).toBe('slow')
     render({ ...base, state: 'queued', label: 'Reviewing', verdict: null })

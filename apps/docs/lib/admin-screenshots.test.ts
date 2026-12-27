@@ -4,7 +4,7 @@
  * that moved into a hub (Team, Health, Fixes, All apps) is linked as a view of
  * that hub, not through the redirect from its old address.
  */
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -48,13 +48,20 @@ describe('admin docs clips', () => {
     }
   })
 
+  it.each(Object.entries(ADMIN_SCREENSHOTS))('%s has its picture', (_page, entry) => {
+    for (const file of [entry.image, entry.light ?? entry.image]) {
+      expect(existsSync(join(DOCS, '..', '..', 'docs', 'screenshots', file)), file).toBe(true)
+    }
+  })
+
   it('pages without a clip of their own ask for none', () => {
     const asked = readdirSync(join(DOCS, 'content', 'admin'))
       .filter((file) => file.endsWith('.mdx'))
       .flatMap((file) => [
         ...readFileSync(join(DOCS, 'content', 'admin', file), 'utf8').matchAll(/<AdminDocHero page="([^"]+)"/g),
       ].map((m) => m[1]))
-    expect(asked.length).toBeGreaterThan(20)
+    // Each picture has its page and each page its picture: a tag without an entry shows nothing.
+    expect(asked.sort()).toEqual(Object.keys(ADMIN_SCREENSHOTS).sort())
     for (const page of ['realtime', 'sdk-health', 'users', 'docs-bridge', 'experiments']) {
       expect(asked, page).not.toContain(page)
     }

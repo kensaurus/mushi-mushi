@@ -97,8 +97,8 @@ interface SignalTrailData {
  * the Sentry card names them (lib/sentryPolicy.ts).
  */
 const SIGNAL_KIND_ORIGIN: Readonly<Record<string, string>> = {
-  web_vital: 'Slow-page web vital (Sentry)',
-  title_pattern: 'Matched your noise titles (Sentry)',
+  web_vital: 'Slow page (Sentry)',
+  title_pattern: 'A title you called noise (Sentry)',
   below_threshold: 'Under your event or user minimum (Sentry)',
 }
 
@@ -354,6 +354,7 @@ export function SignalsList({ scope, enabled, onChanged, onListed }: Props) {
                 <span className="text-fg-secondary">
                   {card.note}
                   {card.visitsOff && activeProjectId ? <> <CountVisitsLink projectId={activeProjectId} /></> : null}
+                  {card.link ? <> <Link to={card.link.to} className="text-link hover:underline">{card.link.label}</Link></> : null}
                 </span>
               </li>
             ))}
@@ -425,7 +426,7 @@ export function SignalsList({ scope, enabled, onChanged, onListed }: Props) {
         after={
           <>
             {groups.length < rows.length ? <span className="text-sm font-normal text-fg-secondary" data-testid="mushi-signals-guesses">from {rows.length} guesses<span className="phone:hidden">, one row per cause</span></span> : null}
-            <InfoHint content="Nobody reported these. They are code-audit findings, rage clicks, and the Sentry issues your Sentry settings keep out of Bugs (web vitals, noise titles, issues under your minimum). A new one is not diagnosed or counted until you promote it. Each leaves after 14 days." />
+            <InfoHint content="Nobody reported these. They are problems found in the code, rage clicks (the same spot clicked again and again), and the Sentry issues your Sentry settings keep out of Bugs (slow pages, titles you called noise, issues under your minimum). A new one is not diagnosed or counted until you promote it. Each leaves after 14 days." />
           </>
         }
       >

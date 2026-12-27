@@ -118,9 +118,9 @@ promote one.
 
 | Kind | Default | Setting |
 | --- | --- | --- |
-| Rage and dead clicks or taps | always a signal | none |
-| Web vitals: "Poor INP", "Poor LCP", "Poor CLS", "Poor FCP", "Poor TTFB", "Poor FID" | signal | **File slow-page web vitals as signals** |
-| Titles containing text you name (for example `Failed to download from`, `Gateway Timeout`) | none | **Also file as signals: titles containing** (up to 20, not regular expressions) |
+| Rage and dead clicks or taps | always kept out of Bugs | none |
+| Web vitals: "Poor INP", "Poor LCP", "Poor CLS", "Poor FCP", "Poor TTFB", "Poor FID" | kept out of Bugs | **Keep slow pages out of Bugs** |
+| Titles containing text you name (for example `Failed to download from`, `Gateway Timeout`) | none | **Also keep out of Bugs: titles containing** (up to 20, not regular expressions) |
 | Seen fewer times, or by fewer users, than your minimum | no minimum | **Events / Users before it is a bug**. It becomes a bug, and is diagnosed, when the 15-minute automatic import shows it reached the minimum |
 
 Only the automatic import checks the minimum again. Sentry's alerts carry no

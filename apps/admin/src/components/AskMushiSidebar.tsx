@@ -81,7 +81,7 @@ function buildContextPayload(activeCtx: PageContext | null) {
   if (!activeCtx) return null
   return {
     title: activeCtx.title,
-    summary: activeCtx.summary,
+    summary: activeCtx.summary ?? activeCtx.about,
     filters: activeCtx.filters,
     selection: activeCtx.selection ?? null,
   }
@@ -634,7 +634,7 @@ interface EmptyPromptProps {
 function EmptyPrompt({ route, ctx, onSend }: EmptyPromptProps) {
   const suggestions = (ctx?.questions && ctx.questions.length > 0 ? ctx.questions : suggestionsFor(route)).slice(0, 3)
   const sent = [
-    ctx?.summary,
+    ctx?.summary ?? ctx?.about,
     ...contextFilterChips(ctx?.filters).map((c) => `${c.key}: ${c.value}`),
     ctx?.selection ? `${ctx.selection.kind} ${ctx.selection.label}` : null,
   ].filter(Boolean)

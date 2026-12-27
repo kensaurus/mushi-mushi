@@ -58,6 +58,8 @@ import { PaneBody, PaneFoot } from '../components/split/PaneBody'
 import { PaneGroup } from '../components/split/PaneList'
 import { StateMarks } from '../components/signal/StateMarks'
 import { SignOffDetail, SignOffPaneRow, SignOffQueueRow } from '../components/signoffs/SignOffInbox'
+import { HOLD_LABEL, HOLD_MEANS } from '../lib/holdWords'
+import { HelpNote } from '../components/ui/HelpNote'
 import { usePageCopy } from '../lib/copy'
 import { signOffGroups, signOffOrder, signOffProgress } from '../lib/signOffs'
 import { factAttrs, heldReadLeast } from '../lib/facts'
@@ -211,6 +213,7 @@ export function FixesHeldPage() {
   const summary = (
     <div className="flex flex-col gap-1 border-b border-rule-subtle px-4 py-2.5">
       {counts ? <SignOffProgressLine counts={counts} /> : null}
+      {queueRows.some((r) => r.verdict === 'hold') ? <HelpNote label={HOLD_LABEL} data-testid="hold-note">{HOLD_MEANS}</HelpNote> : null}
       <p className="text-xs tabular-nums text-fg-secondary">
         <span data-testid="fixes-held-counts">
           Last {data?.days ?? 30} days{counts?.agedOutUnread ? ', and older ones nobody read' : ''}:{' '}

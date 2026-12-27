@@ -201,7 +201,7 @@ export function BillingPage() {
   usePublishPageContext({
     route: '/billing',
     title: `${activeTabMeta.label} · Billing`,
-    summary: activeTabMeta.description,
+    about: activeTabMeta.description,
     filters: { tab: activeTab, project_id: activeProjectId ?? undefined },
     criticalCount,
   })

@@ -134,6 +134,10 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
   /** select(cols, { count: 'exact', head }) — return the match count, and no rows when head. */
   private counting: { head: boolean } | null = null
 
+  /** `name:table(cols)` lists named in the select, and the ones a filter, order or limit addressed. */
+  private readonly embedNames = new Map<string, string>()
+  private readonly embeds = new Map<string, FakeQuery>()
+
   constructor(
     private readonly db: FakeDb,
     private readonly table: string,
@@ -141,8 +145,43 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     private payload: Row | Row[] | null = null,
   ) {}
 
+  /**
+   * The list `g0` of `select('id, g0:gate_runs(...)')`, for `eq('g0.gate', …)` and
+   * `limit(1, { referencedTable: 'g0' })`: PostgREST applies those inside the list, per parent row.
+   * A list nothing addresses stays as before (rows as stored).
+   */
+  private embed(name: string | undefined): FakeQuery | null {
+    const table = name === undefined ? undefined : this.embedNames.get(name)
+    if (table === undefined) return null
+    const seen = this.embeds.get(name!)
+    if (seen) return seen
+    const made = new FakeQuery(this.db, table, 'select')
+    this.embeds.set(name!, made)
+    return made
+  }
+
+  /** A filter on `name.column` goes to that list; true when it did. */
+  private toEmbed(key: string, apply: (q: FakeQuery, column: string) => void): boolean {
+    const dot = key.indexOf('.')
+    const list = dot > 0 ? this.embed(key.slice(0, dot)) : null
+    if (list) apply(list, key.slice(dot + 1))
+    return list !== null
+  }
+
+  /** The rows of this list that belong to one parent row (`projects` → `project_id`). */
+  private rowsOf(parentTable: string, parent: Row): { data: unknown; error: { code?: string; message: string } | null } {
+    const failure = this.db.options.failRead?.(this.table) ?? null
+    if (failure) return { data: null, error: typeof failure === 'string' ? { code: 'XX000', message: failure } : failure }
+    const key = `${parentTable.replace(/s$/, '')}_id`
+    return this.finish(this.matches().filter((r) => r[key] === parent.id))
+  }
+
   select(cols?: string, opts?: { count?: string; head?: boolean }): this {
     if (cols && this.db.options.selectedOnly && /^[\w\s,!()]+$/.test(cols)) this._cols = cols
+    for (const c of cols ? splitTopLevel(cols) : []) {
+      const named = /^\s*(\w+):(\w+)(?:!\w+)*\s*\(/.exec(c)
+      if (named) this.embedNames.set(named[1]!, named[2]!)
+    }
     if (this.op !== 'select') this.returning = true
     if (opts?.count) this._count = true
     if (opts?.head) this._head = true
@@ -175,6 +214,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     return this
   }
   eq(key: string, value: unknown): this {
+    if (this.toEmbed(key, (q, k) => q.eq(k, value))) return this
     this.filters.push((r) => readPath(r, key) === value)
     return this
   }
@@ -219,6 +259,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     return this.eq(key, value)
   }
   not(key: string, op: string, value: string | null): this {
+    if (this.toEmbed(key, (q, k) => q.not(k, op, value))) return this
     if (op === 'is' && value === null) {
       // `.not(col, 'is', null)`: the column is set.
       this.filters.push((r) => {
@@ -331,6 +372,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     return this
   }
   gte(key: string, value: unknown): this {
+    if (this.toEmbed(key, (q, k) => q.gte(k, value))) return this
     this.filters.push((r) => String(readPath(r, key)) >= String(value))
     return this
   }
@@ -339,11 +381,21 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     return this
   }
   /** `nullsFirst` is applied only when the query says it; without it a null sorts as an empty string. */
-  order(key: string, opts?: { ascending?: boolean; nullsFirst?: boolean }): this {
+  order(key: string, opts?: { ascending?: boolean; nullsFirst?: boolean; referencedTable?: string }): this {
+    const list = this.embed(opts?.referencedTable)
+    if (list) {
+      list.order(key, { ascending: opts?.ascending, nullsFirst: opts?.nullsFirst })
+      return this
+    }
     this._order.push({ key, ascending: opts?.ascending !== false, nullsFirst: opts?.nullsFirst })
     return this
   }
-  limit(n: number): this {
+  limit(n: number, opts?: { referencedTable?: string }): this {
+    const list = this.embed(opts?.referencedTable)
+    if (list) {
+      list.limit(n)
+      return this
+    }
     this._limit = n
     return this
   }
@@ -390,6 +442,19 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     if (this._head) return { data: null, error: null, ...count }
     if (this._single && this.db.options.strictSingle && out.length > 1) {
       return { data: null, error: { code: 'PGRST116', message: 'JSON object requested, multiple (or no) rows returned' } }
+    }
+    if (this.embeds.size > 0) {
+      const withLists: Row[] = []
+      for (const r of out) {
+        const lists: Row = {}
+        for (const [name, list] of this.embeds) {
+          const read = list.rowsOf(this.table, r)
+          if (read.error) return { data: null, error: read.error }
+          lists[name] = read.data
+        }
+        withLists.push({ ...r, ...lists })
+      }
+      out = withLists
     }
     const cols = this._cols
     if (cols) out = out.map((r) => pickColumns(r, cols))

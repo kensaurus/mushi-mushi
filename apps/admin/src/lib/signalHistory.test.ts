@@ -63,7 +63,8 @@ describe('sourceCards', () => {
       ],
       NOW,
     )
-    expect(never).toMatchObject({ state: 'Not run yet', note: 'Run it to start counting.' })
+    expect(never).toMatchObject({ state: 'Not run yet', note: 'Nothing found yet. A worker set to “Audit the code, screen by screen” does this check.', link: { to: '/pipeline?tab=workers', label: 'See your workers' } })
+    expect(unknown!.link).toBeUndefined()
     expect(unknown!.tone).toBe('unknown')
     expect(unknown!.outcome).toBe('unknown')
     expect(unknown!.note).toBe('None in the last 30 days. The last finding came 38 days ago. A run that finds nothing leaves no trace, so this cannot tell whether it ran.')
@@ -150,7 +151,7 @@ describe('words', () => {
     expect(daysAgo(at(0), NOW)).toBe('today')
     expect(daysAgo(at(1), NOW)).toBe('yesterday')
     expect(daysAgo(at(9), NOW)).toBe('9 days ago')
-    expect(kindLabel('web_vital')).toBe('Slow-page web vital (Sentry)')
+    expect(kindLabel('web_vital')).toBe('Slow page (Sentry)')
     expect(kindLabel('behaviour')).toBe('Rage or dead clicks (Sentry)')
   })
 })

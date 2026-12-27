@@ -109,7 +109,7 @@ export function CreditsPage() {
   usePublishPageContext({
     route: '/credits',
     title: 'Spend credits',
-    summary: !spendDown.data ? undefined : `${cursorKeys.filter((k) => k.enabled).length} of ${cursorKeys.length} Cursor keys spending down${balance?.remaining != null ? ` · ${balance.remaining.toLocaleString()} Firecrawl credits left` : ''}`,
+    summary: !spendDown.data ? undefined : `${cursorKeys.filter((k) => k.enabled).length} of ${cursorKeys.length} Cursor keys switched on for fixes${balance?.remaining != null ? ` · ${balance.remaining.toLocaleString()} Firecrawl credits left` : ''}`,
     questions: ['Are my expiring credits being used?', 'What will go unused?', 'How do I turn on more ways to spend them?'],
   })
 

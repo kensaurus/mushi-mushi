@@ -30,7 +30,7 @@ vi.mock('../../supabase/functions/_shared/recipe-github.ts', () => ({
   },
 }))
 
-import { detectRepoStack } from '../../supabase/functions/_shared/repo-stack.ts'
+import { detectRepoStack, getDefaultHeadOnce } from '../../supabase/functions/_shared/repo-stack.ts'
 
 const REPO = { ref: { owner: 'o', repo: 'r' }, token: 't', repoUrl: 'https://github.com/o/r', defaultBranchHint: 'main' } as never
 
@@ -58,6 +58,27 @@ describe('detectRepoStack', () => {
       gh.files.set(p, new Error('403'))
     }
     await expect(detectRepoStack(REPO)).rejects.toThrow(/No package.json could be read/)
+  })
+})
+
+describe('getDefaultHeadOnce', () => {
+  it('asks GitHub once per repo object, for the CI card and the stack', async () => {
+    gh.files.clear()
+    const repo = { ...(REPO as object) } as never
+    gh.head.mockClear()
+    await Promise.all([getDefaultHeadOnce(repo), detectRepoStack(repo).catch(() => null)])
+    await getDefaultHeadOnce(repo)
+    expect(gh.head).toHaveBeenCalledTimes(1)
+    // The next request resolves the repo again, so it gets a new object and a new read.
+    await getDefaultHeadOnce({ ...(REPO as object) } as never)
+    expect(gh.head).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks again after a failed read', async () => {
+    const repo = { ...(REPO as object) } as never
+    gh.head.mockRejectedValueOnce(new Error('GitHub 502'))
+    await expect(getDefaultHeadOnce(repo)).rejects.toThrow('GitHub 502')
+    await expect(getDefaultHeadOnce(repo)).resolves.toEqual({ branch: 'main', sha: 'abc' })
   })
 })
 

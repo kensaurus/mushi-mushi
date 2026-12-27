@@ -57,8 +57,8 @@ it('someone who may not change the Sentry settings reads what is saved', async (
   expect(controls()).toBe(0)
   expect(rows()).toEqual({
     'Import new Sentry issues automatically': 'On',
-    'File slow-page web vitals (Poor INP, LCP, CLS) as signals': 'On',
-    'Also file as signals: titles containing': 'Gateway Timeout',
+    'Keep slow pages (Poor INP, LCP, CLS) out of Bugs': 'On',
+    'Also keep out of Bugs: titles containing': 'Gateway Timeout',
     'Lowest level to file': 'error',
     'Events before it is a bug': '5',
     'Users before it is a bug': 'No minimum',
