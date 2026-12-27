@@ -1576,7 +1576,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
 
     if (!hasRepo) {
       topPriority = 'no_repo'
-      topPriorityLabel = 'No GitHub repository configured — connect one to start dispatching PRs.'
+      topPriorityLabel = 'Fixes arrive as pull requests in your GitHub repo. Connect it once.'
       topPriorityTo = '/integrations/config'
     } else if (!hasGithubApp) {
       topPriority = 'no_github_app'

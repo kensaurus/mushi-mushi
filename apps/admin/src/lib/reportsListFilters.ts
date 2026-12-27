@@ -124,8 +124,10 @@ export function hiddenTestNote(facets: ReportListFacets | null | undefined, sour
  */
 const SAMPLE_LIST_NOTE = 'This is a sample bug, so you can see what a diagnosis looks like.'
 
-export function sampleListNote(testFallback: boolean | null | undefined): string | null {
-  return testFallback ? SAMPLE_LIST_NOTE : null
+export function sampleListNote(testFallback: boolean | null | undefined, rows = 1): string | null {
+  if (!testFallback) return null
+  // "This is a sample bug" stood over seven rows, beside tabs that said 0 (walk of 2026-12-27).
+  return rows === 1 ? SAMPLE_LIST_NOTE : 'These are test and sample bugs. The numbers above count only real ones.'
 }
 
 /**

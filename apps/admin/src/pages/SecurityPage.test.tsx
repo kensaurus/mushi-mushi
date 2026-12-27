@@ -259,6 +259,18 @@ describe('SecurityPage', () => {
     state.data = response()
     render()
     expect(host.querySelector('[data-testid="security-no-open"]')!.textContent).toContain('No open Supabase findings in the checks that ran.')
+    expect(host.querySelector('[data-testid="security-open-elsewhere"]')).toBeNull()
+  })
+
+  it('an empty Supabase list says how many security findings are open elsewhere, and opens them', () => {
+    // Walk of 2026-12-27: Home said "3 high security findings", this page "No open findings".
+    state.data = response()
+    state.extra = { '/security-line': { open: 3 } }
+    render()
+    expect(host.querySelector('[data-testid="security-no-open"]')!.textContent).toContain('Nothing open in Supabase')
+    const link = host.querySelector('[data-testid="security-open-elsewhere"]')!
+    expect(link.textContent).toBe('3 other security findings are open: read them in Bugs')
+    expect(link.getAttribute('href')).toContain('risk_kind=security')
   })
 
   it('with nothing found it lists what was not checked and never says "secure"', () => {

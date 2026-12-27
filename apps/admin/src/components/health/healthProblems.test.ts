@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { healthProblems, healthVerdict, type HealthInput } from './healthProblems'
+import { healthHeading, healthProblems, healthVerdict, type HealthInput } from './healthProblems'
 import { pickJobBars } from './JobBars'
 import type { ScheduledJobRow } from './scheduledJobs'
 
@@ -73,6 +73,16 @@ describe('what needs you, worst first, each with its button', () => {
   // Report 89d48185, Screens check r8 (run b8b5a817): with no calls the page said "0% failed" and called them fine.
   it('no AI calls is nothing to judge, and no fault', () => {
     expect(problems({ stats: { totalCalls: 0 } })).toMatchObject([{ id: 'idle', tone: 'info', title: 'No AI calls in the last 24h', action: { kind: 'setup' } }])
+  })
+
+  // Walk of 2026-12-27: "Needs you" stood over 8.5 % backup answers, whose limit is 10 %.
+  it('says "Needs you" only over something past its limit', () => {
+    expect(healthHeading(problems({ stats: { fallbackRatePct: 3 } }))).toBe('Nothing needs you now')
+    expect(healthHeading(problems({ stats: { errorRatePct: 1.4 } }))).toBe('Nothing needs you now')
+    expect(healthHeading(problems({ stats: { totalCalls: 0 } }))).toBe('Nothing needs you now')
+    expect(healthHeading(problems({ stats: { fallbackRatePct: 30 } }))).toBe('Needs you')
+    expect(healthHeading(problems({ stats: { totalCalls: 0 }, overdue: ['a'] }))).toBe('Needs you')
+    expect(healthHeading(problems({}))).toBe('All clear')
   })
 
   it('all is well: no row', () => {

@@ -568,7 +568,7 @@ export function ReportsPage() {
   // The default Open list is not a filter the user applied ('' = every status).
   const hasFilters = Boolean((status !== DEFAULT_REPORT_STATUS && status) || category || userCategory || severity || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || breakdown || reporterKind || breakdownBy || riskKind || auditFiled || fixState || days || verdict || q)
   // An app with no real report lists its test rows instead (ADR 0075 §10): nothing is hidden then.
-  const sampleNote = sampleListNote(data?.testFallback)
+  const sampleNote = sampleListNote(data?.testFallback, reports.length)
   // The server's word (its flag, or a breakdown stored before). Until it has answered the title has the room.
   const showBroke = data ? data.breakdownsShown !== false : false
   const hiddenTest = sampleNote ? null : hiddenTestNote(data?.facets, source)
@@ -593,6 +593,8 @@ export function ReportsPage() {
         ? hasFilters
           ? 'No reports match the current filters'
           : 'No reports yet'
+        : sampleNote
+          ? `no real bugs yet, ${pluralizeWithCount(total, 'test or sample bug')} to look at`
         : `${pluralizeWithCount(total, 'report')}${criticalOnPage > 0 ? ` · ${criticalOnPage} critical` : ''}${selected.size > 0 ? ` · ${selected.size} selected` : ''}`,
     criticalCount: criticalOnPage,
     filters: {

@@ -123,6 +123,13 @@ describe('HomeGround', () => {
     expect(host.textContent).not.toContain('pause')
   })
 
+  // Walk of 2026-12-27: "1 live" stood over a list of 10. A goal leaves the 9 found in code out; Home may not.
+  it('counts the live fixes a goal leaves out, as the list behind the number does', () => {
+    home(release(), promises({ confirmed: 0, not_seen: 0, no_chance: 1, came_back: 0, from_code_live: 9, from_code_confirmed: 2 }))
+    expect(text('ground-live')).toContain('10 live in 30 days')
+    expect(text('ground-confirmed')).toContain('2 confirmed')
+  })
+
   it('opens the fixes that came back', () => {
     home(release(), promises({ confirmed: 9, not_seen: 5, no_chance: 6, came_back: 2 }))
     expect(text('ground-confirmed')).toContain('2 came back after a fix')

@@ -36,6 +36,8 @@ import {
 describe('an app with no real report lists its sample (ADR 0075 §10)', () => {
   it('says what the sample is when the server listed test rows, and nothing otherwise', () => {
     expect(sampleListNote(true)).toBe('This is a sample bug, so you can see what a diagnosis looks like.')
+    expect(sampleListNote(true, 7)).toBe('These are test and sample bugs. The numbers above count only real ones.')
+    expect(sampleListNote(false, 7)).toBeNull()
     expect(sampleListNote(false)).toBeNull()
     expect(sampleListNote(undefined)).toBeNull()
   })

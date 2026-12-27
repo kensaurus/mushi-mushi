@@ -104,8 +104,9 @@ const PLAIN_CONNECT: Record<string, string> = {
  * twice (fresh-eyes sweep 2026-11-18); a good or unconnected light keeps the
  * mark and the number, with the sentence as a tooltip.
  */
-export function showHealthDetail(s: Pick<HealthSignal, 'light' | 'detail'>): boolean {
-  return !!s.detail && (s.light === 'bad' || s.light === 'warn')
+export function showHealthDetail(s: Pick<HealthSignal, 'light' | 'detail'> & { headline?: string | null }): boolean {
+  // "Last check did not run" is grey, and its reason stood only in the tooltip (walk of 2026-12-27).
+  return !!s.detail && (s.light === 'bad' || s.light === 'warn' || /did not run/i.test(s.headline ?? ''))
 }
 
 function HealthTile({

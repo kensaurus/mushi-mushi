@@ -102,4 +102,26 @@ describe('promise health: repairs of findings worked out from code (ADR 0143)', 
     const inputs = await healthDb.loadPromiseHealthInputs(d as never, P)
     expect(inputs.repair?.map((r) => r.report_id)).toEqual(['r1'])
   })
+
+  // Walk of 2026-12-27: Home said "1 live" over a list of 10, because 9 were found by reading the code.
+  it('are counted beside the goal for Home, by where each one stands now', async () => {
+    const d = db()
+    const repair = (report_id: string, shipped_at = at(1)) => ({ project_id: P, report_id, initiator: 'agent', path: 'agent_fix', visibility: null, repaired_at: at(1), shipped_at, live_at: at(1), told_fixed_at: null })
+    const read = (id: string, status: string) => ({ id, project_id: P, known_by: 'inferred', reporter_kind: 'agent', status })
+    d.table('report_repair').push(repair('r1'), repair('c-live'), repair('c-live-2'), repair('c-confirmed'), repair('c-reopened'), repair('c-old', at(40)))
+    d.table('reports').push(read('c-live', 'fixed'), read('c-live-2', 'fixed'), read('c-confirmed', 'verified'), read('c-reopened', 'reopened'), read('c-old', 'fixed'))
+    const inputs = await healthDb.loadPromiseHealthInputs(d as never, P)
+    expect(inputs.shippedFromCode).toEqual({ live: 2, confirmed: 1 })
+    const m = health.buildPromiseHealth(inputs, new Date()).promises.flatMap((p) => p.metrics).find((x) => x.id === 'confirmed_after_ship')!
+    expect(m.detail).toMatchObject({ shipped: 1, from_code_live: 2, from_code_confirmed: 1 })
+  })
+
+  it('still reach Home when no other fix shipped: a count, not a blank', async () => {
+    const d = db()
+    d.table('report_repair').push({ project_id: P, report_id: 'c-live', initiator: 'agent', path: 'agent_fix', visibility: null, repaired_at: at(1), shipped_at: at(1), live_at: at(1), told_fixed_at: null })
+    d.table('reports').push({ id: 'c-live', project_id: P, known_by: 'inferred', reporter_kind: 'agent', status: 'fixed' })
+    const inputs = await healthDb.loadPromiseHealthInputs(d as never, P)
+    const m = health.buildPromiseHealth(inputs, new Date()).promises.flatMap((p) => p.metrics).find((x) => x.id === 'confirmed_after_ship')!
+    expect(m.detail).toMatchObject({ shipped: 0, confirmed: 0, not_seen: 0, no_chance: 0, from_code_live: 1, from_code_confirmed: 0 })
+  })
 })

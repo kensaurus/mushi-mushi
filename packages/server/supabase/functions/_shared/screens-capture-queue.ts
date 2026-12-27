@@ -482,11 +482,11 @@ export function captureRunnerLine(r: Runner, version: string | null): string {
     case 'busy':
       return `Captures run on your computer${on}. It is busy now, so a capture waits its turn.`
     case 'none':
-      return 'No worker for this app. Set one up on Pipeline, Workers, on a computer with Android Studio.'
+      return 'No worker for this app. Set one up on Fixes → Progress → Workers, on a computer with Android Studio.'
     case 'offline':
       return `Your computer${on} is not online. Turn it on, or start the worker on it (mushi work --daemon).`
     case 'paused':
-      return `Every lane for this app on${on || ' your computer'} is paused. Turn one back on on Pipeline, Workers.`
+      return `Every lane for this app on${on || ' your computer'} is paused. Turn one back on: Fixes → Progress → Workers.`
     case 'outdated':
       return cliCanCapture(version)
         ? `Your worker${on} needs Android Studio's emulator. Install it, then restart the worker.`
@@ -507,11 +507,11 @@ export function webCaptureRunnerLine(r: Runner): string {
     case 'busy':
       return `Your computer${on} opens the pages in its own browser. It is busy now, so the check waits its turn.`
     case 'none':
-      return 'No worker for this app. Set one up on Pipeline, Workers: the check runs on a computer of yours.'
+      return 'No worker for this app. Set one up on Fixes → Progress → Workers: the check runs on a computer of yours.'
     case 'offline':
       return `Your computer${on} is not online. Turn it on, or start the worker on it (mushi work --daemon).`
     case 'paused':
-      return `Every lane for this app on${on || ' your computer'} is paused. Turn one back on on Pipeline, Workers.`
+      return `Every lane for this app on${on || ' your computer'} is paused. Turn one back on: Fixes → Progress → Workers.`
     case 'outdated':
       return `The Mushi Mushi CLI on${on || ' your computer'} is too old to open the pages. Update it there.`
   }

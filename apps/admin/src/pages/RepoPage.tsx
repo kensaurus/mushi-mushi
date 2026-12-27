@@ -530,7 +530,7 @@ export function RepoPage() {
       description={
         hasRepo
           ? "Start a fix on a classified report and its branch will land here the moment the agent pushes."
-          : "Install the Mushi Mushi GitHub App on the repo you want auto-fix PRs opened against."
+          : "Fixes arrive as pull requests in your GitHub repo. Connect it once, then read and merge them here."
       }
       action={hasRepo || canEditProject ? (
         <Btn kind="open" to={hasRepo ? '/reports' : '/integrations/config'} variant="primary" size="sm">
@@ -578,7 +578,10 @@ export function RepoPage() {
             // The status line says what the CI banner said; the banner stays for missing setup.
             show:
               (statsData != null || !activeProjectId) &&
-              (repoStats.topPriority === 'no_project' || repoStats.topPriority === 'no_repo' || repoStats.topPriority === 'no_github_app'),
+              (repoStats.topPriority === 'no_project' ||
+                // Its empty state below asks for the same thing (walk of 2026-12-27: "Connect" twice).
+                (repoStats.topPriority === 'no_repo' && !(activeTab === 'branches' && branches.length === 0 && !hasRepo)) ||
+                repoStats.topPriority === 'no_github_app'),
             children: (
               <RepoStatusBanner
                 stats={repoStats}

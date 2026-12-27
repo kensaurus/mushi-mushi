@@ -38,6 +38,8 @@ export interface HealthProblem {
   title: string
   detail: string
   action: HealthAction
+  /** Under its limit, or nothing to judge: worth reading, but nobody has to act. */
+  noAct?: true
 }
 
 export interface HealthInput {
@@ -98,14 +100,21 @@ export function healthProblems({ stats, stuck, failing, overdue, neverRun = [], 
   }
   // Under its limit a share needs nobody: it stands beside the calls, and is a row only when there is no other,
   // so the page never says that all is well over it.
-  if (out.length === 0 && stats.errorRatePct > 0) out.push({ id: 'calls', tone: 'warn', title: failed, detail: `Under the limit of ${ERROR_LIMIT_PCT}%.`, action: seeFailed })
+  if (out.length === 0 && stats.errorRatePct > 0) out.push({ id: 'calls', tone: 'warn', title: failed, detail: `Under the limit of ${ERROR_LIMIT_PCT}%.`, action: seeFailed, noAct: true })
   if (stats.fallbackRatePct > (out.length === 0 ? 0 : BACKUP_LIMIT_PCT)) {
-    out.push({ id: 'backup', tone: 'warn', title: `The backup model answered ${stats.fallbackRatePct}% of AI calls`, detail: `In the last ${window}.`, action: { kind: 'tab', tab: 'llm', label: 'See AI calls' } })
+    const under = stats.fallbackRatePct <= BACKUP_LIMIT_PCT
+    out.push({ id: 'backup', tone: 'warn', title: `The backup model answered ${stats.fallbackRatePct}% of AI calls`, detail: under ? `In the last ${window}, under the limit of ${BACKUP_LIMIT_PCT}%.` : `In the last ${window}.`, action: { kind: 'tab', tab: 'llm', label: 'See AI calls' }, ...(under ? { noAct: true as const } : {}) })
   }
   if (stats.totalCalls === 0) {
-    out.push({ id: 'idle', tone: 'info', title: `No AI calls in the last ${window}`, detail: 'There is nothing to judge yet. A test report shows the whole way, from a report to its diagnosis.', action: { kind: 'setup', label: 'Open setup wizard' } })
+    out.push({ id: 'idle', tone: 'info', title: `No AI calls in the last ${window}`, detail: 'There is nothing to judge yet. A test report shows the whole way, from a report to its diagnosis.', action: { kind: 'setup', label: 'Open setup wizard' }, noAct: true })
   }
   return out
+}
+
+/** "Needs you" stood over a share that its own row called under the limit (walk of 2026-12-27). */
+export function healthHeading(problems: readonly Pick<HealthProblem, 'noAct'>[]): string {
+  if (problems.length === 0) return 'All clear'
+  return problems.every((p) => p.noAct) ? 'Nothing needs you now' : 'Needs you'
 }
 
 /** The page in a word (the tab's title): never "All systems nominal" while a row names a problem (review §4.11). */

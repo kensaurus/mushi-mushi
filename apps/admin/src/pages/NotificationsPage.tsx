@@ -252,6 +252,20 @@ export function NotificationsPage() {
   const unread = activeProjectId && !statsData ? <NumbersUnread what="the reporter updates" failed={statsError != null} onRetry={reloadStats} /> : null
   const strip = unread ?? <NotificationsSnapshotStrip stats={stats} fetchedAt={fetchedAt} isValidating={validating} statLabels={copy?.statLabels} onTab={setTab} activeTab={activeTab} mayChange={maySettle} />
 
+  const nothingSent = (
+    <NextStep
+      variant="inline"
+      requires={['first_report_received']}
+      emptyTitle={projectName ? `No notifications for ${projectName} yet` : 'No notifications yet'}
+      emptyDescription="Messages fire when a report is classified, fixed, or rewarded. If reports exist but nothing shows here, check that reporter updates are on in Setup."
+      emptyAction={
+        <Btn kind="open" variant="ghost" size="sm" onClick={() => setTab('setup')}>
+          Open Setup tab
+        </Btn>
+      }
+    />
+  )
+
   if (activeTab === 'inbox') {
     return (
       <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col" data-testid="mushi-page-notifications">
@@ -310,21 +324,7 @@ export function NotificationsPage() {
                 }
               />
             ) : (
-              <NextStep
-                variant="inline"
-                requires={['first_report_received']}
-                emptyTitle={
-                  projectName
-                    ? `No notifications for ${projectName} yet`
-                    : 'No notifications yet'
-                }
-                emptyDescription="Messages fire when a report is classified, fixed, or rewarded. If reports exist but nothing shows here, check that reporter updates are on in Setup."
-                emptyAction={
-                  <Btn kind="open" variant="ghost" size="sm" onClick={() => setTab('setup')}>
-                    Open Setup tab
-                  </Btn>
-                }
-              />
+              nothingSent
             )
           }
         />
@@ -357,6 +357,9 @@ export function NotificationsPage() {
           },
         ]}
       />
+
+      {/* Nothing sent yet: the status row above draws nothing, and the page was blank (walk of 2026-12-27). */}
+      {activeTab === 'overview' && activeProjectId && statsData && stats.notificationsEnabled && !stats.lastNotificationAt && !(stats.last24h > 0 || stats.unread > 0) ? nothingSent : null}
 
       <PanelGroup>
       {stats.notificationsEnabled && stats.funnel && stats.funnel.told > 0 && activeTab === 'overview' ? (

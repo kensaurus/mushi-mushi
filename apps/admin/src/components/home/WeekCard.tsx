@@ -80,7 +80,7 @@ function LeadTrend({ row }: { row: WeekRow }) {
         <Link to={row.href} className="inline-flex min-h-6 items-center font-semibold tabular-nums text-fg hover:underline max-sm:min-h-10">
           {row.thisWeek.toLocaleString('en-US')}
         </Link>
-        {row.label.toLowerCase()} this week, {row.lastWeek.toLocaleString('en-US')} last week
+        {row.thisWeek === 1 ? row.label.toLowerCase().replace(/^fixes\b/, 'fix').replace(/s$/, '') : row.label.toLowerCase()} this week, {row.lastWeek.toLocaleString('en-US')} last week
         <Badge tone={DELTA_TONE[d.tone]}>{d.text}</Badge>
       </p>
       <DayColumns values={row.daily ?? []} label={row.label} parts={row.dailyParts ? originParts(row.dailyParts) : undefined} />

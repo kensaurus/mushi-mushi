@@ -446,7 +446,7 @@ export function buildJourneyMap(input: JourneyInput): JourneyMap {
     const page = scanned.get(path)
     const ownLinks = page ? page.links.filter((l) => l !== path && !navLinks.has(l)).length : null
     // Visits, not people: one person can come five times (2026-12-25).
-    const title = `${Math.round(rate * 100)}% of the visits to ${path} end there`
+    const title = `${Math.round(rate * 100)}% of the visits to ${path === '/' ? 'your start page' : path} end there`
     const ended = `${s.exits} of the ${s.sessions} visits that reached ${path} ended there`
     if (ownLinks === 0) {
       add({

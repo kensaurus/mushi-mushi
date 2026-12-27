@@ -49,7 +49,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { ReadOnlyLine } from '../components/ReadOnlyLine'
-import { Btn, Callout, Loading, SegmentedControl } from '../components/ui'
+import { Btn, Callout, Loading, PageEmpty, SegmentedControl } from '../components/ui'
 import { PaneBody, PaneFoot } from '../components/split/PaneBody'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -91,7 +91,6 @@ import {
   newerPartialCheck,
   type UxScorecardCause,
 } from '../lib/uxScorecard'
-import { HelpNote } from '../components/ui/HelpNote'
 
 type View = 'overview' | 'checks' | 'add'
 const VIEWS: Array<{ id: View; label: string }> = [
@@ -145,8 +144,6 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const [openPicker, setOpenPicker] = useState(false)
   const [captureRetry, setCaptureRetry] = useState<(CaptureRetry & { forRun: string }) | null>(null)
   const [filesReady, setFilesReady] = useState(false)
-  // Closing "Set up checks" on a first visit stays closed until they open it again.
-  const [setupDismissed, setSetupDismissed] = useState(false)
 
   const { canEditProject } = useEntitlements()
   useHashPictures({ projectId, runId: q.data?.run?.local_run_id, left: q.data?.picturesLeft ?? 0, canEditProject, reload: q.reload })
@@ -254,7 +251,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const setup = (open: boolean) => (
     <ScreensSetupDrawer
       open={open}
-      onClose={() => { setSetupDismissed(true); set({ view: null, site: null, retry: null }) }}
+      onClose={() => set({ view: null, site: null, retry: null })}
       projectId={projectId}
       appName={appName}
       lead={!!failedLine}
@@ -295,16 +292,16 @@ function ProjectScreens({ projectId }: { projectId: string }) {
     })
   }
   if (noScreens || (view === 'add' && canEditProject)) {
-    const setupOpen = view === 'add' || !setupDismissed
-    return frame(setupOpen ? null : <Btn kind="open" size="sm" onClick={() => { setSetupDismissed(false); set({ view: 'add' }) }}>Set up checks</Btn>, {
+    // It opens when asked: opening by itself, the drawer covered the page on a first visit (walk of 2026-12-27).
+    const setupOpen = view === 'add'
+    const setUp = setupOpen ? null : <Btn kind="open" size="sm" variant="primary" onClick={() => set({ view: 'add' })}>Set up checks</Btn>
+    const firstVisit = !run || run.saved === 0
+    return frame(firstVisit ? null : setUp, {
       instead: (
       <>
         {failedLine}
-        {!run || run.saved === 0 ? (
-          <div>
-            <h2 className="text-lg font-semibold text-fg">See your app's screens, and what to fix</h2>
-            <HelpNote className="mt-1">Add your app's screenshots. Claude reviews each one, and you get a map of every screen with its problems and fixes beside it.</HelpNote>
-          </div>
+        {firstVisit ? (
+          <PageEmpty title="See your app's screens, and what to fix" sentence="Claude looks at each screen and says what to fix first." action={setUp} />
         ) : (
           <p className="max-w-reading text-sm text-fg-secondary">Set up checks opens the ways to add screens.</p>
         )}
@@ -416,7 +413,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   // One dark button: the status line's action leads, then the verdict on the problem beside the list.
   const noticeLeads = noticeQuiet || (!!noticeLead && noticeLead !== 'launch')
   const checkNew = (quiet: boolean) => !canEditProject ? null : (
-    <Btn kind="open" size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={() => { setSetupDismissed(false); set({ view: 'add' }) }}>Check new screens</Btn>
+    <Btn kind="open" size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={() => set({ view: 'add' })}>Check new screens</Btn>
   )
   if (view === 'checks') {
     return frame(checkNew(noticeLeads), {

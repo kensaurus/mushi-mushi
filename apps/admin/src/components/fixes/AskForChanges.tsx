@@ -221,7 +221,7 @@ function ContinueDialog({ fix, projectId, text, setText, onClose, onSent, option
         {oldLanes.length ? (
           <p className="text-xs text-fg-muted" data-testid="fix-ask-old-lanes">
             {oldLanes.map((l) => l.name).join(', ')} {oldLanes.length === 1 ? 'needs' : 'need'} a newer Mushi CLI to continue a pull request.{' '}
-            <Link to="/pipeline" className="underline hover:text-fg">Update on Pipeline</Link>
+            <Link to="/pipeline" className="underline hover:text-fg">Update it on Fixes → Progress → Workers</Link>
           </p>
         ) : null}
         <WhoPaysField who={pays} />

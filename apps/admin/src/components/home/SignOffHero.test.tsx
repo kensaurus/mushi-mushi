@@ -64,6 +64,11 @@ describe('Home sign-off tile', () => {
     expect(time.className).toContain('whitespace-nowrap')
   })
 
+  it('does not call a fix high-risk when nobody knows its risk', async () => {
+    await render({ ...COUNTS, riskUnknown: 4, riskUnknownUnreviewed: 4, highUnreviewed: 4, leadUnreviewed: 4 })
+    expect(container.querySelector('.text-3xl')!.nextElementSibling!.textContent).toBe('to read first')
+  })
+
   it('an older server sends no tiers: every high-risk one leads', async () => {
     const { leadUnreviewed: _drop, ...old } = COUNTS
     await render(old)

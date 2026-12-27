@@ -33,13 +33,16 @@ export function SignOffHero({ state, projectId }: { state: SignOffCountsState; p
   const lead = leadCount(counts)
   const later = Math.max(0, counts.unreviewed - lead)
   const { time } = signOffProgress(counts)
+  // A fix with no file list leads too, and its risk is not known: "4 high-risk" stood beside "0 of them
+  // high risk" on Fixes (walk of 2026-12-27).
+  const unit = (counts.riskUnknownUnreviewed ?? 0) > 0 ? 'to read first' : 'high-risk'
   return (
     <KpiTile
       mark={<StatusGlyph tone={lead > 0 ? 'warn' : later > 0 ? 'info' : 'ok'} />}
       label={LABEL}
       help={lead > 0 ? [signOffHeadline(counts), signOffDetail(counts)].filter(Boolean).join('. ') : undefined}
       value={lead.toLocaleString('en-US')}
-      unit="high-risk"
+      unit={unit}
       to={`${SIGN_OFFS_PATH}?project=${encodeURIComponent(projectId)}`}
       linkLabel="Read"
       data-testid="home-sign-off-hero"

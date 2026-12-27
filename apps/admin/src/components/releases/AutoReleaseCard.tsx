@@ -98,8 +98,8 @@ export function AutoReleaseCard({ projectId, canManage = true }: { projectId: st
             <summary className="cursor-pointer hover:text-fg-secondary">What counts as shipping</summary>
             <p className="mt-1">
               A GitHub release is published, a production deploy succeeds, or your CI sends
-              <code className="mx-1 font-mono">release.published</code>to
-              <code className="mx-1 font-mono">/v1/ingest/recipe/events</code>. GitHub events need the Mushi Mushi GitHub
+              <code className="mx-1 break-all font-mono">release.published</code>to
+              <code className="mx-1 break-all font-mono">/v1/ingest/recipe/events</code>. GitHub events need the Mushi Mushi GitHub
               App on the repo with the Releases and Deployments events. A CI event needs an agent key with{' '}
               <code className="font-mono">mcp:write</code> kept in CI secrets; the public SDK key records the event but
               never releases.

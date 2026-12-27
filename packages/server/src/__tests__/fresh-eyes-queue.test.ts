@@ -148,7 +148,7 @@ describe('freshEyesRunner', () => {
   it('refuses Run now in plain words with the one thing to do', () => {
     expect(runnerRefusal({ state: 'ready', hostname: 'a', lastSeenAt: null })).toBeNull()
     expect(runnerRefusal({ state: 'busy', hostname: 'a', lastSeenAt: null })).toBeNull()
-    expect(runnerRefusal({ state: 'none', hostname: null, lastSeenAt: null })).toContain('Pipeline → Workers')
+    expect(runnerRefusal({ state: 'none', hostname: null, lastSeenAt: null })).toContain('Fixes → Progress → Workers')
     expect(runnerRefusal({ state: 'offline', hostname: 'alienware', lastSeenAt: null })).toContain('alienware is not online')
     expect(runnerRefusal({ state: 'outdated', hostname: 'alienware', lastSeenAt: null })).toContain('npm i -g @mushi-mushi/cli@latest')
     // A text-only answer (CLI, MCP): the command for the machine's platform on its own line, then the docs.

@@ -106,16 +106,18 @@ describe('Past checks', () => {
 describe('First visit', () => {
   const NONE = { ...check(), run: null, runs: [], rows: [] }
 
-  it('opens the ways to add screens; closed, they stay one press away', async () => {
+  // It opened by itself, over a page nobody had read yet (walk of 2026-12-27).
+  it('says what the page is for, and opens the ways to add screens when asked', async () => {
     h.data = NONE
     await mount()
     expect(host.textContent).toContain("See your app's screens, and what to fix")
-    expect(button('Set up checks')).toBeUndefined()
-    // The drawer fades out; the button that opens it again is there at once.
-    await click(document.querySelector('[role="dialog"] button[aria-label^="Close"]'))
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
     await click(button('Set up checks'))
     expect(where).toBe('?view=add')
     expect(button('Set up checks')).toBeUndefined()
+    // The drawer fades out; the button that opens it again is there at once.
+    await click(document.querySelector('[role="dialog"] button[aria-label^="Close"]'))
+    expect(button('Set up checks')).toBeDefined()
   })
 
   it('a viewer is told there is nothing yet, and is offered nothing the server refuses', async () => {

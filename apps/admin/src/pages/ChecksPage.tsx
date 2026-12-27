@@ -163,9 +163,10 @@ export function ChecksPage() {
       const item = NAV_BY_PATH.get(path)
       if (!item) return []
       // CI runners and AI prompts were Labs, off by default, so a builder never had their cards; they are
-      // Operator pages now (ADR 0148), always in an operator's sidebar and out of a builder's.
+      // Operator pages now (ADR 0148), always in an operator's sidebar and out of a builder's. Triage grading
+      // is one too (App.tsx): its row led a builder to "This page is for the Mushi Mushi team" (2026-12-27).
       if (path === '/providers' && !readsOps) return []
-      if ((path === '/ci' || path === '/prompt-lab') && !isOperator) return []
+      if ((path === '/ci' || path === '/prompt-lab' || path === '/judge') && !isOperator) return []
       return [{ path, item, view: views[path] ?? null }]
     }),
   )

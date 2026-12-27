@@ -329,6 +329,11 @@ export interface PromiseHealthInputs {
    * (looked-again.ts), and what it saw. Null when unread; absent from an older caller.
    */
   lookedAgain?: Map<string, LookedAgain> | null
+  /**
+   * Shipped fixes of findings worked out from code. No goal counts them (ADR 0143), but Home's Live and Confirmed
+   * open lists that hold them (ADR 0168). Absent from an older caller.
+   */
+  shippedFromCode?: { live: number; confirmed: number } | null
   supervision: HealthSupervision | null
   /**
    * High-risk fixes shipped in the supervision window, and how many nobody read first; and how
@@ -816,7 +821,10 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
       return at !== undefined && (at === '' || Date.parse(at) >= Date.parse(r.shipped_at!))
     })
     confirmedAfterShip = metric('confirmed_after_ship', 'share', share(confirmed.length, shipped.length), shipped.length, pd,
-      maxIso(shipped.map((r) => r.shipped_at)), now, null, { detail: { confirmed: confirmed.length, shipped: shipped.length, ...unconfirmedSplit(shipped.filter((r) => !confirmed.includes(r)), input.lookedAgain) } })
+      maxIso(shipped.map((r) => r.shipped_at)), now, null, { detail: { confirmed: confirmed.length, shipped: shipped.length, ...unconfirmedSplit(shipped.filter((r) => !confirmed.includes(r)), input.lookedAgain),
+        ...(input.shippedFromCode && input.shippedFromCode.live + input.shippedFromCode.confirmed > 0
+          ? { from_code_live: input.shippedFromCode.live, from_code_confirmed: input.shippedFromCode.confirmed }
+          : {}) } })
   }
 
   // N3: an end user's report closed without a fix, and nobody told the reporter. Bar: none.

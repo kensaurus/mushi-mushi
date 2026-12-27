@@ -72,6 +72,12 @@ describe('buildJourneyMap from visits', () => {
     expect(map.flows[0]).toEqual({ pages: ['/', '/pricing', '/signup'], sessions: 3 })
   })
 
+  it('names the start page in words: "the visits to / end there" read like a missing word', () => {
+    const views = Array.from({ length: 12 }, (_, i) => session(`s${i}`, '/')).flat()
+    const map = buildJourneyMap({ views, viewsSampled: false, scan: null, brokenUrls: [], now: NOW })
+    expect(map.findings.map((f) => f.title)).toContain('100% of the visits to your start page end there')
+  })
+
   it('drops rows stamped in the future instead of trusting a client clock', () => {
     const views: PageViewRow[] = [
       { session_id: 's', route: '/', ts: new Date(NOW.getTime() - 60_000).toISOString() },
