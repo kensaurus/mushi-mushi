@@ -19,6 +19,7 @@ import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { apiErrorText } from '../lib/apiErrorText'
 import { useEntitlements } from '../lib/useEntitlements'
 import { usePageData } from '../lib/usePageData'
+import { listRows } from '../lib/listRows'
 import { useToast } from '../lib/toast'
 import { usePublishPageContext } from '../lib/pageContext'
 import { useSetupStatus } from '../lib/useSetupStatus'
@@ -98,11 +99,6 @@ interface QueryResult {
 }
 
 /** List routes return `{ ok, data: T[], meta }`; usePageData exposes `data` as `T[]`. */
-function listRows<T>(payload: T[] | { data: T[] } | null | undefined): T[] {
-  if (!payload) return []
-  return Array.isArray(payload) ? payload : (payload.data ?? [])
-}
-
 // ─── Severity pill ─────────────────────────────────────────────
 
 function SeverityBadge({ severity }: { severity: string }) {

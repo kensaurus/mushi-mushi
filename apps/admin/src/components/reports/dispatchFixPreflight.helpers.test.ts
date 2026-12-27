@@ -17,7 +17,7 @@ function preflightBlocked(preflight: PreflightState | undefined): boolean {
 }
 
 function queueButtonLabel(blocked: boolean): string {
-  return blocked ? 'Resolve prerequisites first' : 'Queue fix worker →'
+  return blocked ? 'Set up the missing parts first' : 'Start the fix'
 }
 
 function makeCheck(key: string, ready: boolean): PreflightCheck {
@@ -77,12 +77,12 @@ describe('preflightBlocked', () => {
 })
 
 describe('queueButtonLabel', () => {
-  it('returns the Queue label when not blocked', () => {
-    expect(queueButtonLabel(false)).toBe('Queue fix worker →')
+  it('returns the Start label when not blocked', () => {
+    expect(queueButtonLabel(false)).toBe('Start the fix')
   })
 
-  it('returns the Resolve label when blocked', () => {
-    expect(queueButtonLabel(true)).toBe('Resolve prerequisites first')
+  it('returns the set-up label when blocked', () => {
+    expect(queueButtonLabel(true)).toBe('Set up the missing parts first')
   })
 })
 

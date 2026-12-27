@@ -247,7 +247,7 @@ export function registerIntelligenceSyntheticRoutes(app: Hono<{ Variables: Varia
       topPriorityTo = '/intelligence?tab=overview';
     } else if (pendingFindings > 0) {
       topPriority = 'pending_findings';
-      topPriorityLabel = `${pendingFindings} library modernization finding${pendingFindings === 1 ? '' : 's'} pending triage${securityFindings > 0 ? ` · ${securityFindings} security` : ''}.`;
+      topPriorityLabel = `${pendingFindings} library ${pendingFindings === 1 ? 'update waits' : 'updates wait'} for you${securityFindings > 0 ? `, ${securityFindings} for security` : ''}.`;
       topPriorityTo = '/intelligence?tab=pipeline';
     } else {
       topPriority = 'healthy';

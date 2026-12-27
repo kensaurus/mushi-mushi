@@ -155,7 +155,7 @@ export function OverviewPage() {
             show: Boolean(portfolioTotals),
             children: portfolioTotals ? (
               <StatGrid>
-                <StatCard label="Projects" value={fmt(portfolioTotals.projectCount)} />
+                <StatCard label="Apps" value={fmt(portfolioTotals.projectCount)} />
                 <StatCard label="Sessions (7d)" value={portfolioTotals.nobodyCounted ? '—' : fmt(portfolioTotals.totalSessions)} detail={portfolioTotals.offNote} />
                 {/* Distinct device keys, as User activity's "Unique devices": not people (review r8 #13). */}
                 <StatCard label="Devices (7d)" value={portfolioTotals.nobodyCounted ? '—' : fmt(portfolioTotals.totalUsers)} detail={portfolioTotals.offNote} />
@@ -174,13 +174,13 @@ export function OverviewPage() {
       />
 
       {loading && !data && (
-        <div className="flex items-center justify-center py-16 text-fg-secondary text-sm">Loading portfolio…</div>
+        <div className="flex items-center justify-center py-16 text-fg-secondary text-sm">Loading your apps…</div>
       )}
       {error && (
         <PageLoadError
           error={error}
           code={errorCode}
-          resource="portfolio"
+          resource="your apps"
           endpoint={errorEndpoint}
           requestId={requestId}
           onRetry={reload}
@@ -310,8 +310,8 @@ function AppRow({ card, recipeWorst, switchedOff }: { card: ProjectCard; recipeW
       {switchedOff && <CountVisitsLink projectId={card.project_id} onNavigate={pick} />}
       <span className="flex items-center gap-x-4 @2xl:ml-auto">
         {recipeWorst && (
-          <Link to="/recipe" onClick={pick} className="inline-flex min-h-6 items-center gap-1 text-xs hover:text-fg" aria-label="Open this project's recipe">
-            <span>Recipe</span>
+          <Link to="/recipe" onClick={pick} className="inline-flex min-h-6 items-center gap-1 text-xs hover:text-fg" aria-label="Open what this app is built from">
+            <span>What it is built from</span>
             <RecipeStateChip state={recipeWorst} />
           </Link>
         )}

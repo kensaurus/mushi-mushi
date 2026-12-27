@@ -388,15 +388,17 @@ function leadAction({ next, holes, radar, inHand, locked, running, onRun, onShow
   onShow: (id: string) => void
 }): ReactNode {
   if (!next) return null
+  // The part in the pane has the page's filled button; the line over the list then stands beside it, outlined.
+  const second = inHand !== null
   if (next.kind === 'fix-holes' && holes && holes.length > 0) {
-    return inHand === DEPENDENCY_RULE ? null : <CopyPromptButton variant="primary" text={fixAllHolesPrompt(holes)} label="Fix all holes: copy prompt" title="One prompt for your editor that makes every upgrade" testId="recipe-lead-fix-holes" />
+    return inHand === DEPENDENCY_RULE ? null : <CopyPromptButton variant={second ? 'tonal' : 'primary'} text={fixAllHolesPrompt(holes)} label="Fix all holes: copy prompt" title="One prompt for your editor that makes every upgrade" testId="recipe-lead-fix-holes" />
   }
   if (next.kind === 'fix-check') {
     const d = radar?.detectors.find((x) => x.ruleId === next.ruleId)
-    if (d && d.findings.length > 0) return inHand === d.ruleId ? null : <CopyPromptButton variant="primary" text={checkFixPrompt(d)} label="Copy fix prompt" testId="recipe-lead-fix-check" />
+    if (d && d.findings.length > 0) return inHand === d.ruleId ? null : <CopyPromptButton variant={second ? 'tonal' : 'primary'} text={checkFixPrompt(d)} label="Copy fix prompt" testId="recipe-lead-fix-check" />
   }
   if (next.kind === 'element') {
-    return inHand === next.key ? null : <Btn kind="open" glyph="none" size="sm" variant="primary" onClick={() => onShow(next.key)}>Show how to fix {next.label}</Btn>
+    return inHand === next.key ? null : <Btn kind="open" glyph="none" size="sm" variant={second ? 'ghost' : 'primary'} onClick={() => onShow(next.key)}>Show how to fix {next.label}</Btn>
   }
   return locked ? null : <Btn kind="run" size="sm" variant="primary" onClick={onRun} loading={running} disabled={running}>Run checks</Btn>
 }

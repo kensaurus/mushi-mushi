@@ -98,7 +98,7 @@ function Rows({ groups, isCurrent, after, onNavigate, inStep }: RowProps & { gro
           onClick={onNavigate}
           aria-current={isCurrent(item.path) ? 'page' : undefined}
           title={item.description}
-          className={`nav-link ${inStep ? 'text-sm' : 'text-base! font-semibold'}`}
+          className={`nav-link scroll-my-6 ${inStep ? 'text-sm' : 'text-base! font-semibold'}`}
         >
           <item.icon className="nav-link-icon" />
           <span className="min-w-0 flex-1 leading-snug text-fg">{item.label}</span>

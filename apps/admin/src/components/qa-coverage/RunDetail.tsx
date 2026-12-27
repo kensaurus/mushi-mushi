@@ -34,7 +34,8 @@ export function RunDetail({ run, projectId, storyId, isDirectFetch }: {
   return (
     <div className="flex min-w-0 flex-col gap-3 pb-4 text-sm" data-testid="qa-run-detail">
       {run.summary && <p className="max-w-reading text-fg wrap-break-word">{run.summary}</p>}
-      {run.error_message && <ErrorAlert title="Run failed" message={run.error_message} />}
+      {/* A run that never started did not fail: its summary says why, and the code after it is for machines. */}
+      {run.error_message && !(run.status === 'skipped' && run.summary) && <ErrorAlert title="Run failed" message={run.error_message} />}
 
       {pictures.map((ev) => (
         <figure key={ev.id} className="min-w-0">

@@ -24,6 +24,7 @@ import { bugStateLabel, bugStepStatus, reportIsClosed } from '../../lib/bugState
 import { BugStateBadge } from '../fixes/BugStateBadge'
 import { fixedNotConfirmed, TriedIt } from '../fixes/TriedIt'
 import { reportHeadline } from '../../lib/format'
+import { CodeBlock } from '../ui/CodeBlock'
 import { inlineMarkdown } from '../../lib/inlineMarkdown'
 import { isLocalDevUrl, LOCAL_DEV_TOOLTIP } from '../../lib/reportOrigin'
 import { howSure, knownByWords } from '../../lib/reportProvenance'
@@ -31,7 +32,7 @@ import { reportDetailPath } from '../../lib/reportUrl'
 import { CATEGORY_LABELS } from '../../lib/tokens'
 import type { PreflightState } from '../../lib/useDispatchPreflight'
 import { BugFactsBeside, Fact } from './BugFacts'
-import { bugStory } from './bugStory'
+import { bugStory, storyParts } from './bugStory'
 import { LookFirstChip, RowSeverity } from './ReportMetricCells'
 import { BreakdownLink, FiledBy, reportWhere } from './ReportRowSummaryMeta'
 import { FIX_VIEWER_LINE, type FixGate } from '../../lib/fixGate'
@@ -81,6 +82,7 @@ const SAID_BY_STEPS: ReadonlySet<string> = new Set(['new', 'diagnosed', 'draftin
 export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, group, hrefOf, ...actions }: Props) {
   const detailPath = hrefOf?.(bug) ?? reportDetailPath(bug.id, activeProjectId)
   const story = bugStory(bug, rowTitle(bug))
+  const parts = story ? storyParts(story) : []
   const state = bug.bug_state
   const people = (bug.unique_users ?? 0) > 0 ? bug.unique_users! : (bug.dedup_count ?? 1)
   const loaded = preview?.report ?? null
@@ -136,9 +138,11 @@ export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, g
       {story ? (
         <section className="border-t border-rule-subtle pt-3 @xl:border-t-0 @xl:pt-0">
           <h4 className="text-sm font-semibold text-fg">What is going on</h4>
-          <p className="mt-1 line-clamp-6 text-sm text-fg-secondary text-pretty wrap-break-word @xl:line-clamp-none @xl:text-base @xl:text-fg" title={story} data-testid="bug-story">
-            {inlineMarkdown(story)}
-          </p>
+          <div className="mt-1 space-y-2 text-sm text-fg-secondary text-pretty wrap-break-word @xl:text-base @xl:text-fg" data-testid="bug-story">
+            {parts.map((part, i) => part.code != null
+              ? <CodeBlock key={i} title="View the code" code={part.code} language={part.language} />
+              : <p key={i} className={parts.length === 1 ? 'line-clamp-6 @xl:line-clamp-none' : undefined} title={parts.length === 1 ? story : undefined}>{inlineMarkdown(part.text)}</p>)}
+          </div>
         </section>
       ) : null}
 

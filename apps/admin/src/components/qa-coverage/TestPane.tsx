@@ -20,7 +20,7 @@ import { withPersonProof } from '../../lib/personProof'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { LIVE_RUN_POLL_MS, tabVisible } from '../../lib/useFocusRefresh'
 import { matchesQaCoverageFilter } from '../../lib/qaCoverageFilter'
-import { cliRunCommand, cloudCanRunScript, providerWords, scheduleWords, skipReason, storyRunStatus } from '../../lib/qaSkipReason'
+import { addKeyHref, cliRunCommand, cloudCanRunScript, providerWords, scheduleWords, skipReason, storyRunStatus } from '../../lib/qaSkipReason'
 import { RunDetail } from './RunDetail'
 import { RunLine } from '../signal/RunLine'
 import { RunStrip } from './RunStrip'
@@ -80,6 +80,7 @@ export function TestStanding({ test, queued, starting = false, late = false, clo
                 Run in the cloud
               </Btn>
             ) : null}
+            {why.addKey && onRunNow ? <Btn kind="open" size="sm" variant="ghost" to={addKeyHref(why.addKey)}>Add a {why.addKey} key</Btn> : null}
             {why.kind === 'local' || why.kind === 'browserbase' ? <CodeValue inline value={cliRunCommand(test.story_id)} /> : null}
           </div>
         </div>

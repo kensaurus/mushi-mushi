@@ -159,7 +159,8 @@ export const PAGE_SIZE = 50
  * Anything still `new` needs human triage first; anything `fixed`/`dismissed`
  * is already terminal so dispatching another attempt would just be noise.
  */
-const DISPATCH_ELIGIBLE_STATUSES = new Set(['classified', 'fixing'])
+// A bug that came back needs its fix most: its report page always offered one.
+const DISPATCH_ELIGIBLE_STATUSES = new Set(['classified', 'fixing', 'reopened'])
 
 /**
  * The row's action is Fix (the dispatch popover) rather than Triage →. A bug

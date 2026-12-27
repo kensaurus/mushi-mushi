@@ -121,6 +121,14 @@ describe('what stands in a row', () => {
     expect(cells()).toHaveLength(8)
     expect(cells()[4]!.textContent).toBe('Live')
   })
+
+  it('says Reopened once, in the column or beside the title', async () => {
+    const said = () => cells().filter((c) => c.textContent?.includes('Reopened')).length
+    await render({ showStatus: true, row: { ...ROW, status: 'reopened' } })
+    expect(said()).toBe(1)
+    await render({ showStatus: false, row: { ...ROW, status: 'reopened' } })
+    expect(said()).toBe(1)
+  })
 })
 
 describe('a click', () => {

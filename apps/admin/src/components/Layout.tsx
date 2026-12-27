@@ -431,7 +431,8 @@ export function Layout({ children }: { children: ReactNode }) {
   /** What the menu knows about a page, for the names under a closed step. */
   const pageStatus = (item: NavItem) => (navCounts.ready ? navBadgeStatus(resolveNavBadge(item.path, navCounts, navExtras)) : null)
   // The page you are on scrolls into view: a sub-page low under Health sat below the
-  // fold, so the highlight was there but you could not see it.
+  // fold, so the highlight was there but you could not see it. Again once the counts are in: they make the
+  // names under the closed steps longer and pushed the row down behind the foot (walk of 2026-12-27).
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       document
@@ -439,7 +440,7 @@ export function Layout({ children }: { children: ReactNode }) {
         .forEach((el) => el.scrollIntoView?.({ block: 'nearest' }))
     })
     return () => cancelAnimationFrame(frame)
-  }, [pathname, search])
+  }, [pathname, search, navCounts.ready])
 
   function selectSection(id: string, options?: { expandSidebar?: boolean }) {
     if (options?.expandSidebar) {

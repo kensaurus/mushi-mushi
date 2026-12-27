@@ -32,7 +32,21 @@ export function bugStory(row: Pick<ReportRow, 'title' | 'summary' | 'description
     const fresh = [...words].filter((w) => !said.has(w))
     if (out.length === MAX_PARTS || words.size === 0 || fresh.length / words.size < NEW_ENOUGH) continue
     for (const w of fresh) said.add(w)
-    out.push(/[.!?…。]$/.test(part) ? part : /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/u.test(part) ? `${part}。` : `${part}.`)
+    out.push(/(?:[.!?…。]|```)$/.test(part) ? part : /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/u.test(part) ? `${part}。` : `${part}.`)
   }
   return sentenceStart(out.join(' ')) || null
+}
+
+export type StoryPart = { text: string; code?: undefined; language?: undefined } | { code: string; language: string; text?: undefined }
+
+/** The story as it was written: its paragraphs, and the code between them. */
+export function storyParts(story: string): StoryPart[] {
+  return story.split('```').flatMap((piece, i, all): StoryPart[] => {
+    // Every second piece is code; one that was never closed stays text.
+    if (i % 2 === 1 && i < all.length - 1) {
+      const cut = piece.indexOf('\n')
+      return [{ code: piece.slice(cut + 1).trimEnd(), language: (cut > 0 && piece.slice(0, cut).trim()) || 'text' }]
+    }
+    return piece.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((text) => ({ text }))
+  })
 }

@@ -112,9 +112,9 @@ export function securityNeeds(d: SecurityLineData | null | undefined, projectId:
   if (d.fixWaiting > 0) {
     out.push({ id: 'security_fixes_waiting', impact: 100, count: d.fixWaiting, unit: fixes(d.fixWaiting), text: d.fixWaiting === 1 ? 'Merge the security fix that is ready' : 'Merge the security fixes that are ready', say: { headline: `Merge the ${some(d.fixWaiting)}security ${fixes(d.fixWaiting)} that ${d.fixWaiting === 1 ? 'is' : 'are'} ready.` }, action: open(fixes(d.fixWaiting), securityStatePath(projectId, 'fix_waiting')) })
   }
-  // The rest of the new ones only when nothing above asks first: Needs you stays short.
+  // The rest, new or come back, only when nothing above asks first: Needs you stays short.
   if (out.length === 0 && d.notStarted > 0) {
-    out.push({ id: 'security_not_started', impact: 100, count: d.notStarted, unit: findings(d.notStarted), text: `Start or dismiss the new security ${findings(d.notStarted)}`, say: { headline: `Start or dismiss the ${some(d.notStarted)}new security ${findings(d.notStarted)}.` }, action: open(findings(d.notStarted), securityStatePath(projectId, 'not_started')) })
+    out.push({ id: 'security_not_started', impact: 100, count: d.notStarted, unit: findings(d.notStarted), text: `Fix or dismiss the security ${findings(d.notStarted)} nobody has started`, say: { headline: `Fix or dismiss the ${some(d.notStarted)}security ${findings(d.notStarted)} nobody has started.` }, action: open(findings(d.notStarted), securityStatePath(projectId, 'not_started')) })
   }
   return out
 }

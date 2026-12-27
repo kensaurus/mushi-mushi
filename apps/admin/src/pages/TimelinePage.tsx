@@ -238,7 +238,8 @@ function MonthChanges({ data }: { data: TimelineData }) {
   if (!m.top_reports.length && !movers.length) return null
   const more = m.reports_closed != null ? m.reports_closed - m.top_reports.length : 0
   return (
-    <div className="grid gap-x-8 md:grid-cols-2">
+    // One column of 0 to 1fr on a phone too: without it a long title widened the page by 949 px (walk of 2026-12-27).
+    <div className="grid grid-cols-1 gap-x-8 md:grid-cols-2">
       {m.top_reports.length > 0 && (
         <Section title="Bugs with a fix this month">
           <ReportLinks reports={m.top_reports} more={more} />
@@ -347,7 +348,7 @@ function PointDetail({
         {releaseId && releaseId !== newestReleaseId(points) ? <Btn kind="open" size="sm" variant="ghost" to={`/releases?release=${releaseId}`}>Open {point.label}</Btn> : null}
       </div>
 
-      <div className="grid gap-x-8 gap-y-3 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-x-8 gap-y-3 md:grid-cols-3">
         <div className="min-w-0 md:col-span-2">
           <h3 className="text-sm font-medium text-fg-secondary">{isRelease ? 'Bugs with a fix in this release' : 'Bugs with a fix since the last check'}</h3>
           {point.reports.length ? (

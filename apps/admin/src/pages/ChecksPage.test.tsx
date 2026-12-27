@@ -207,6 +207,15 @@ describe('ChecksPage', () => {
     for (const li of top) expect(['not_checked', 'not_set_up']).not.toContain(li.getAttribute('data-state'))
   })
 
+  it('does not say "Not run yet" over a check that has a last run', () => {
+    // Walk of 2026-12-27: the heading said "Not run yet", the row under it "9d ago".
+    state.slices = slices({ fullstackAudit: { errorCount: 0, warnCount: 0, failedGateCount: 0, lastRunAt: RECENT, topPriority: 'incomplete' as never } })
+    render()
+    const row = container.querySelector('li[data-testid="checks-card-fullstack-audit"]')!
+    expect(row.closest('section')!.querySelector('h2')!.textContent).toBe('Checked in part, or long ago')
+    expect(counts()).toContain('1 checked in part, or long ago')
+  })
+
   it('has no heading for an idle state that no check is in', () => {
     render()
     expect(container.querySelector('li[data-state="not_set_up"]')).toBeNull()

@@ -44,11 +44,11 @@ export function ModernizationFindings({
   if (findings.length === 0) {
     return (
       <EmptyState
-        title="No pending dependency upgrades"
+        title="No library updates wait"
         description={
           projectName
-            ? `${projectName} has no open modernization findings. The weekly library-modernizer cron scans manifests and opens findings here.`
-            : 'The weekly library-modernizer cron scans dependency manifests and surfaces upgrade recommendations here.'
+            ? `No library of ${projectName} needs an update. Mushi Mushi looks once a week and lists what it finds here.`
+            : 'Mushi Mushi looks at your libraries once a week and lists the updates here.'
         }
         hints={[
           '"Start a fix" files a report for the upgrade, then sends it to a fix agent',

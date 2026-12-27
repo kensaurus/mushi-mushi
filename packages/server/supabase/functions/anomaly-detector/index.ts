@@ -19,6 +19,7 @@ import { getServiceClient } from '../_shared/db.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { PROMISE_SERIES_PREFIX } from '../_shared/promise-series.ts'
+import { hasNewSince, splitSeries, type SeriesRow } from '../_shared/anomaly-series.ts'
 
 // ─── Statistical helpers ──────────────────────────────────────────────────────
 
@@ -67,7 +68,7 @@ async function analyzeProject(
   // Load recent metric series
   let q = db
     .from('metric_series')
-    .select('metric_name, ts, value, release_id')
+    .select('metric_name, dimension, ts, value, release_id, created_at')
     .eq('project_id', projectId)
     .gte('ts', cutoff)
     .order('ts', { ascending: true })
@@ -78,17 +79,22 @@ async function analyzeProject(
 
   if (!rows?.length) return []
 
-  // Group by metric_name
-  const byMetric = new Map<string, Array<{ ts: string; value: number; release_id: string | null }>>()
-  for (const r of rows) {
-    const key = r.metric_name as string
-    if (!byMetric.has(key)) byMetric.set(key, [])
-    byMetric.get(key)!.push({ ts: r.ts, value: r.value, release_id: r.release_id })
+  // Read once, before anything is added: two parts of one metric can both jump in one scan.
+  const { data: found, error: foundError } = await db
+    .from('anomaly_detections')
+    .select('metric_name, status, created_at')
+    .eq('project_id', projectId)
+    .gte('created_at', cutoff)
+    .order('created_at', { ascending: false })
+  // Without the earlier finds the same jump would be raised again: leave it to the next scan.
+  if (foundError) {
+    console.error('[anomaly-detector] earlier finds could not be read', { projectId, error: foundError.message })
+    return []
   }
 
   const anomaliesInserted: string[] = []
 
-  for (const [metricName, points] of byMetric) {
+  for (const { metricName, points } of splitSeries(rows as SeriesRow[])) {
     const values = points.map(p => p.value)
     if (values.length < 5) continue
 
@@ -132,15 +138,11 @@ async function analyzeProject(
     const score = phFired ? phScore : zFired ? lastZ : 0
     const threshold = phFired ? 50 : zFired ? 3 : 0.5
 
-    // Dedup: skip if we already have an open anomaly for this metric in the last 4h
-    const { count: existingCount } = await db
-      .from('anomaly_detections')
-      .select('id', { count: 'exact', head: true })
-      .eq('project_id', projectId)
-      .eq('metric_name', metricName)
-      .eq('status', 'open')
-      .gte('created_at', new Date(Date.now() - 4 * 3_600_000).toISOString())
-    if (existingCount && existingCount > 0) continue
+    // Dedup: skip a metric with an open anomaly from the last 4h, and one where
+    // no number arrived since the last find, whatever was decided about it.
+    const mine = (found ?? []).filter((f) => f.metric_name === metricName)
+    if (mine.some((f) => f.status === 'open' && Date.parse(f.created_at) >= Date.now() - 4 * 3_600_000)) continue
+    if (!hasNewSince(points, mine[0]?.created_at ?? null)) continue
 
     const { data: detection } = await db.from('anomaly_detections').insert({
       project_id: projectId,

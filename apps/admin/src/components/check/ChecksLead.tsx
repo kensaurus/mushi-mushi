@@ -41,6 +41,8 @@ export function ChecksLead({ cards, alerts, tone, sentence }: { cards: readonly 
     const base = { id: c.path, label: c.item.label, onOpen: () => void navigate(c.path) }
     if (alertOf.get(c.path)?.stale) return { ...base, tone: 'warn', word: 'run too long ago' }
     if (!c.view) return { ...base, status: 'idle', word: 'still being read' }
+    // The list under it has its own heading for these (ChecksPage, IDLE_GROUPS).
+    if (c.view.state === 'not_checked' && c.view.lastRunAt) return { ...base, status: 'idle', word: 'checked in part, or long ago' }
     return { ...base, ...STATE_MARK[c.view.state] }
   })
   return (

@@ -184,7 +184,7 @@ describe('one filled button, in ink', () => {
     expect(fixIt()!.className).not.toContain('bg-danger')
     await act(async () => fixIt()!.click())
     expect(props.onDispatchFix).not.toHaveBeenCalled()
-    const start = [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent?.includes('Queue fix worker'))!
+    const start = [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent?.includes('Start the fix'))!
     expect(start.className).toContain('bg-brand')
     expect(start.className).not.toContain('bg-danger')
     expect(start.querySelector('svg')).not.toBeNull()
@@ -269,5 +269,10 @@ describe('the facts that were chips on the row', () => {
     expect($('bug-story')!.textContent).toContain('gift card')
     await show({ title: null, summary: 'Pay button dead', description: 'Pay button dead' })
     expect($('bug-story')).toBeNull()
+  })
+
+  it('keeps the paragraphs of a long story apart', async () => {
+    await show({ title: 'Function open to everyone', summary: null, description: 'Anyone signed in can call it.\n\nHow to fix: take the right away in a migration.' })
+    expect([...$('bug-story')!.querySelectorAll('p')].map((p) => p.textContent)).toEqual(['Anyone signed in can call it.', 'How to fix: take the right away in a migration.'])
   })
 })

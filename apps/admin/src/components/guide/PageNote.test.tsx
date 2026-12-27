@@ -54,6 +54,16 @@ describe('PageNote', () => {
     }
   })
 
+  it('says what a tab is for, not what the page around it is for (walk of 2026-12-27)', () => {
+    // Every tab of All apps said "All your apps side by side", also the two that are about one app.
+    at('/portfolio?view=users')
+    expect(note()?.textContent).toContain('How many people use this app')
+    at('/fixes?view=prs&project=p1')
+    expect(note()?.textContent).toContain('pull request in your GitHub repo')
+    at('/team?view=storage')
+    expect(note()?.textContent).toContain('Screenshots fill your storage'.toLowerCase().slice(1))
+  })
+
   it('stands on the set-up pages too, except where Kenji already guides the page itself', () => {
     const settings = NAV_REGISTRY.filter((x) => navParentOf(x) === 'settings' && x.inSidebar !== false && !x.superAdmin && !x.path.includes('?'))
     expect(settings.filter((x) => !x.when).map((x) => x.path).sort()).toEqual(['/connect', '/onboarding'])

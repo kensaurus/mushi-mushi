@@ -33,10 +33,18 @@ export const FIRECRAWL_NO_CREDITS = 'firecrawl_no_credits'
 export const FIRECRAWL_AUTH_REJECTED = 'firecrawl_auth_rejected'
 
 /**
+ * `qa_story_runs.error_message` of a run skipped because the app has no key for the test's browser.
+ * Nothing was opened, so nothing about the app was learned: it did not run (walk of 2026-12-27: six
+ * tests read "Errored, 0 of 24 runs passed" on an app whose Firecrawl key was gone).
+ */
+export const FIRECRAWL_KEY_MISSING = 'firecrawl_key_missing'
+export const BROWSERBASE_KEY_MISSING = 'browserbase_key_missing'
+
+/**
  * QA skip reasons that mean the outside service, not the app, stopped the run (qa-story-runner
  * leaves the story's state as it was; the QA page says Did not run, with the reason).
  */
-export const DID_NOT_RUN_ERRORS: ReadonlySet<string> = new Set([FIRECRAWL_NO_CREDITS, FIRECRAWL_AUTH_REJECTED])
+export const DID_NOT_RUN_ERRORS: ReadonlySet<string> = new Set([FIRECRAWL_NO_CREDITS, FIRECRAWL_AUTH_REJECTED, FIRECRAWL_KEY_MISSING, BROWSERBASE_KEY_MISSING])
 
 /** The sentences site-watch-poll stores in `site_watches.last_error`. */
 export const SITE_WATCH_SENTENCE = {

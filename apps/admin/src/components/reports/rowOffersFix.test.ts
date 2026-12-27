@@ -28,8 +28,11 @@ describe('rowOffersFix', () => {
     expect(rowOffersFix({ status: 'classified', source: 'sentry', confidence: 0.5 })).toBe(false)
   })
 
-  it('only classified or fixing rows get the control', () => {
+  it('a new bug waits for triage; a fix under way keeps the control', () => {
     expect(rowOffersFix({ status: 'new', source: 'widget', confidence: 1, bug_state: state(true) })).toBe(false)
+    // A bug that came back: the server's rule decides, as on its own page (walk, 2026-12-27).
+    expect(rowOffersFix({ status: 'reopened', source: 'widget', confidence: 1, bug_state: state(true) })).toBe(true)
+    expect(rowOffersFix({ status: 'reopened', source: 'widget', confidence: 1, bug_state: state(false) })).toBe(false)
     expect(rowOffersFix({ status: 'fixing', source: 'sentry', confidence: 0.1, bug_state: state(false) })).toBe(true)
   })
 })

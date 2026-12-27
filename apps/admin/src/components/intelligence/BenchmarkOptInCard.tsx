@@ -22,17 +22,17 @@ export function BenchmarkOptInCard({ benchmark, onToggle, mayChange }: Props) {
         <div className="min-w-0">
           <div className="mb-1 flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold text-fg-secondary">
-              Cross-customer benchmarking
+              Compare with other apps
             </span>
             {/* The toggle says on/off once; an "Opted out" chip beside "Sharing off"
                 said it twice (round-2 sweep 2026-11-18). */}
           </div>
           <HelpNote>
-            Compare your weekly numbers with other apps. Only totals from 5+ apps per bucket are shared: never names, IDs or report text.
+            See your weekly numbers beside those of other apps. Only totals from groups of 5 or more apps are shared: never names, IDs or bug texts.
           </HelpNote>
           {benchmark.optInAt && benchmark.optIn && (
             <p className="mt-1 text-xs text-fg-faint">
-              Opted in {consoleDate(benchmark.optInAt, { time: true })}.
+              Sharing since {consoleDate(benchmark.optInAt, { time: true })}.
             </p>
           )}
         </div>

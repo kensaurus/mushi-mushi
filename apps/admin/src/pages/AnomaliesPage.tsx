@@ -12,6 +12,7 @@ import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { usePageData } from '../lib/usePageData'
+import { listRows } from '../lib/listRows'
 import { usePublishPageContext } from '../lib/pageContext'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -85,11 +86,6 @@ function plainNumber(v: number): string {
 
 function methodBadge(m: string) {
   return <Badge tone={chipToneKeyOf(METHOD_CLS[m])}>{spikeKind(m)}</Badge>
-}
-
-function listRows<T>(payload: T[] | { data: T[] } | null | undefined): T[] {
-  if (!payload) return []
-  return Array.isArray(payload) ? payload : (payload.data ?? [])
 }
 
 const TABS: Array<{ id: AnomaliesTabId; label: string; description: string }> = [

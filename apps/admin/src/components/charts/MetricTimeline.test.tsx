@@ -110,6 +110,23 @@ describe('buildMetricViews', () => {
     expect(views.map((v) => v.name)).toEqual(['error_rate', 'latency'])
     expect(views[0]!.open.map((s) => s.id)).toEqual(['a'])
   })
+
+  it('draws the parts of one metric as separate lines, each with its own spikes', () => {
+    const at = '2026-12-12T08:23:00Z'
+    const views = buildMetricViews(
+      [
+        { ts: at, value: 56, metric_name: 'code', dimension: 'todo' },
+        { ts: at, value: 387, metric_name: 'code', dimension: 'emptyCatch' },
+      ],
+      [{ id: 'a', metric_name: 'code', detected_at: at, value: 387, status: 'open', method: 'page-hinkley' }],
+    )
+    expect(views.map((v) => [v.name, v.points.length, v.open.length])).toEqual([['code · emptyCatch', 1, 1], ['code · todo', 1, 0]])
+  })
+
+  it('keeps one line when every point has its own run name', () => {
+    const run = (day: number) => ({ ts: `2026-10-0${day}T00:00:00Z`, value: day, metric_name: 'steps', dimension: `run-${day}` })
+    expect(buildMetricViews([run(1), run(2), run(3)], []).map((v) => [v.name, v.points.length])).toEqual([['steps', 3]])
+  })
 })
 
 describe('changesPerDay', () => {

@@ -176,15 +176,16 @@ function ContentChecks({ projectId }: { projectId: string }) {
     ...(source ? { source: source === NO_SOURCE ? null : source } : {}),
     ...(score ? { score_band: score } : {}),
   }
-  const [copied, setCopied] = useState(false)
+  const [said, setSaid] = useState<'Copied' | 'Could not copy' | null>(null)
   const copyRequest = async () => {
     try {
       await navigator.clipboard.writeText(contentIngestRequest(RESOLVED_EXTERNAL_API_URL))
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
+      setSaid('Copied')
     } catch {
-      // Clipboard writes fail on http:// or when permission is denied; the label stays put.
+      // Clipboard writes fail on http:// or when permission is denied.
+      setSaid('Could not copy')
     }
+    setTimeout(() => setSaid(null), 1500)
   }
 
   const count: Partial<Record<Status, number>> = { open: stats?.openCount, in_review: stats?.inReviewCount, regenerating: stats?.regeneratingCount }
@@ -209,7 +210,7 @@ function ContentChecks({ projectId }: { projectId: string }) {
         placement="page"
         title="No texts yet"
         sentence="Your app tells Mushi Mushi when a piece of AI-written content scores low, gets flagged or gets bad ratings. Copy the request, put your project API key in it, and send it from your app."
-        action={{ label: copied ? 'Copied' : 'Copy the request', onClick: () => void copyRequest() }}
+        action={{ label: said ?? 'Copy the request', onClick: () => void copyRequest() }}
         learnMore={{ label: 'What to send', href: docsUrl('/admin/content') }}
         data-testid="content-quality-first-step"
       />

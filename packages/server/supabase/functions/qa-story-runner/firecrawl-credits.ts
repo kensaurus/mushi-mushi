@@ -15,7 +15,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { FIRECRAWL_NO_CREDITS } from '../_shared/check-outcome.ts'
 
 // The skip reasons live in _shared/check-outcome.ts, which the QA coverage route reads too.
-export { DID_NOT_RUN_ERRORS, FIRECRAWL_AUTH_REJECTED, FIRECRAWL_NO_CREDITS } from '../_shared/check-outcome.ts'
+export { BROWSERBASE_KEY_MISSING, DID_NOT_RUN_ERRORS, FIRECRAWL_AUTH_REJECTED, FIRECRAWL_KEY_MISSING, FIRECRAWL_NO_CREDITS } from '../_shared/check-outcome.ts'
 
 /** After a no-credits answer, a story waits this long before it calls Firecrawl again. */
 export const NO_CREDITS_PAUSE_MS = 6 * 60 * 60 * 1000

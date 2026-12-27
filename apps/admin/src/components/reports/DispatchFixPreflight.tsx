@@ -28,7 +28,6 @@ import { Link } from 'react-router-dom'
 import type { PreflightCheck, PreflightState } from '../../lib/useDispatchPreflight'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { Badge, Btn, btnClassName } from '../ui'
-import { HelpNote } from '../ui/HelpNote'
 import { Sign } from '../signal/Sign'
 import { IconGit } from '../icons'
 
@@ -199,47 +198,11 @@ export function DispatchFixPreflight({
               )
             })()}
           </div>
-          {/* What the dispatch does, inside its confirm: one visible line (text walls round 3, regression fix). */}
-          <p className="text-2xs text-fg-secondary">Opens a draft PR on a new branch; you review and merge it.</p>
-          <HelpNote>
-            We&apos;ll queue a Mushi Mushi fix-worker that reads your repo, picks the
-            file it thinks owns this bug, and drafts a pull request on a new
-            feature branch.{' '}
-            <span className="text-fg-faint">
-              You stay in control: a fix opens a draft PR; you review and merge in the console or on GitHub.
-            </span>
-          </HelpNote>
-
-          <ul className="mt-2 space-y-1 text-2xs text-fg-secondary">
-            <li className="flex items-start gap-1">
-              <span aria-hidden="true" className="text-fg-faint mt-0.5">→</span>
-              <span>
-                {/* The list queues and reloads; the report page and the Fixes page stream progress. */}
-                <span className="font-medium">Progress shows on the Fixes page.</span>{' '}
-                <span className="text-fg-muted">
-                  Queued → running → PR ready (typically 2–6 minutes).
-                </span>
-              </span>
-            </li>
-            <li className="flex items-start gap-1">
-              <span aria-hidden="true" className="text-fg-faint mt-0.5">→</span>
-              <span>
-                <span className="font-medium">PR lands on a branch</span>{' '}
-                <span className="text-fg-muted">
-                  named <code className="font-mono">mushi/fix-&lt;report-id&gt;</code>.
-                </span>
-              </span>
-            </li>
-            <li className="flex items-start gap-1">
-              <span aria-hidden="true" className="text-fg-faint mt-0.5">→</span>
-              <span>
-                <span className="font-medium">No CI side effects.</span>{' '}
-                <span className="text-fg-muted">
-                  Draft PR — your branch protection rules still gate the merge.
-                </span>
-              </span>
-            </li>
-          </ul>
+          {/* What the press starts, and what it does not touch. Checks do run on a draft pull request, so nothing here says otherwise. */}
+          <p className="text-sm text-pretty text-fg-secondary">
+            A coding agent writes the fix as a draft pull request. Nothing changes until you merge it.
+          </p>
+          <p className="text-sm text-fg-secondary">It can take several minutes. Follow it on Fixes.</p>
 
           {blockReason ? (
             <p className="mt-2 text-2xs text-fg-secondary" data-testid="dispatch-block-reason">
@@ -250,7 +213,6 @@ export function DispatchFixPreflight({
           {preflight && (
             <PreflightChecklist
               loading={preflight.loading}
-              checks={preflight.checks}
               failing={failingChecks}
               onClose={() => setOpen(false)}
             />
@@ -262,19 +224,19 @@ export function DispatchFixPreflight({
               <ul className="space-y-0.5">
                 {highBlast && (
                   <li>
-                    This bug was felt by {blastRadius} distinct users — a single fix
-                    attempt closes the whole group.
+                    {blastRadius} people hit this bug. One fix
+                    can close it for all of them.
                   </li>
                 )}
                 {lowConfidence && (
                   <li>
-                    The diagnosis was unsure of the cause. The worker may pick the wrong
+                    The diagnosis was unsure of the cause. The agent may pick the wrong
                     file, so review the diff carefully.
                   </li>
                 )}
                 {sevHigh && (
                   <li>
-                    Severity is {severity}. Consider reading the breadcrumbs first.
+                    Severity is {severity}. Read the whole bug before you start.
                   </li>
                 )}
               </ul>
@@ -324,11 +286,11 @@ export function DispatchFixPreflight({
                   blockReason
                     ? blockReason
                     : preflightBlocked
-                      ? `Fix the ${failingChecks.length} prerequisite${failingChecks.length === 1 ? '' : 's'} above first`
+                      ? 'Set up the missing parts above first'
                       : undefined
                 }
               >
-                {blockReason ? 'Cannot start a fix yet' : preflightBlocked ? 'Resolve prerequisites first' : 'Queue fix worker →'}
+                {blockReason ? 'Cannot start a fix yet' : preflightBlocked ? 'Set up the missing parts first' : 'Start the fix'}
               </Btn>
             </div>
           </div>
@@ -342,19 +304,17 @@ export function DispatchFixPreflight({
 /** Live preflight checklist rendered inside the dispatch popover. */
 function PreflightChecklist({
   loading,
-  checks,
   failing,
   onClose,
 }: {
   loading: boolean
-  checks: PreflightCheck[]
   failing: PreflightCheck[]
   onClose: () => void
 }) {
   if (loading) {
     return (
       <div className="mt-2 rounded-sm border border-edge bg-surface-overlay/40 p-2 text-2xs text-fg-muted">
-        Checking prerequisites…
+        Checking what it needs…
       </div>
     )
   }
@@ -363,7 +323,7 @@ function PreflightChecklist({
       <div className={`mt-2 rounded-sm ${CHIP_TONE.ok} p-2 text-2xs`}>
         <div className="flex items-center gap-1.5">
           <CheckIcon />
-          <span className="font-medium">All {checks.length} prerequisites met</span>
+          <span className="font-medium">Everything it needs is set up</span>
         </div>
       </div>
     )
@@ -371,7 +331,7 @@ function PreflightChecklist({
   return (
     <div className="mt-2 rounded-sm border border-danger/30 bg-danger-muted/15 p-2 text-2xs">
       <div className="font-medium text-danger mb-1">
-        Can&apos;t dispatch yet — {failing.length} prerequisite{failing.length === 1 ? '' : 's'} missing:
+        Not yet: {failing.length} {failing.length === 1 ? 'part is' : 'parts are'} missing
       </div>
       <ul className="space-y-1.5">
         {failing.map((c) => (

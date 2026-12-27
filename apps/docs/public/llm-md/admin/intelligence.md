@@ -60,7 +60,7 @@ key is configured.
 
 ## Cross-customer benchmarks
 
-Benchmarks are opt-in, from the card on the **Summary** tab. When you opt in, the digest
+Benchmarks are opt-in, from the **Compare with other apps** card on the **Summary** tab. When you opt in, the digest
 can compare your app with anonymised aggregates from other Mushi Mushi projects. A
 comparison is only shown when at least 5 projects contribute to it (k-anonymity).
 
@@ -68,7 +68,7 @@ comparison is only shown when at least 5 projects contribute to it (k-anonymity)
 
 ## Jobs tab
 
-Besides generation jobs, the **Jobs** tab lists pending library modernization findings,
+Besides generation jobs, the **Jobs** tab lists library updates that wait for you,
 which you can dispatch as a fix or dismiss.
 
 ---
