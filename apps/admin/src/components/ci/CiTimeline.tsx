@@ -273,9 +273,9 @@ function MachineLane({ machine, lanes, timeline, onInspect }: { machine: Timelin
   )
 }
 
-export function CiTimeline({ jobs, machines, title, startAt = '2h' }: { jobs: CiJob[]; machines?: readonly TimelineMachine[]; title?: ReactNode; /** The window it opens on. */ startAt?: WindowId }) {
+export function CiTimeline({ jobs, machines, title, wholeDay = false }: { jobs: CiJob[]; machines?: readonly TimelineMachine[]; title?: ReactNode; /** Open on the longest window, not on the last 2 hours. */ wholeDay?: boolean }) {
   const stacked = !!machines && machines.length > 0
-  const [win, setWin] = useState<WindowId>(startAt)
+  const [win, setWin] = useState<WindowId>(WINDOW_OPTIONS[wholeDay ? WINDOW_OPTIONS.length - 1 : 0].id)
   const [inspect, setInspect] = useState<CiTimelineBar | null>(null)
   const [showQuiet, setShowQuiet] = useState(false)
   const [showGithub, setShowGithub] = useState(false)

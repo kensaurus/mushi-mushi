@@ -769,7 +769,7 @@ export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts =
           <div id="ci-timeline" data-testid="ci-machines-now">
             <CiTimeline
               key={brokeToday ? 'today' : 'now'}
-              startAt={brokeToday ? '24h' : undefined}
+              wholeDay={brokeToday}
               jobs={overview.jobs}
               title={machines.length > 0 ? <h3 id="ci-machines-now" className="sr-only">Machines</h3> : null}
               machines={machines.map((m) => ({ id: m.id, runners: m.runnerNames ?? [], label: <MachineLabel m={m} sharedMissing={sharedMissing} /> }))}
