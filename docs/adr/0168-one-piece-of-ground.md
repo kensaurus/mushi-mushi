@@ -56,7 +56,8 @@ A new newcomer agent did the same 12 tasks on pictures of the built pages: 10 ri
 (before: 9, 6 sure). It missed "I tried it and it works" and "change what you pay", and it asked why an app with fewer
 bugs is called the worst. After that the live number got "Tried one? Say if it works", the plan in the menu got the
 word "plan", and All apps says what "worst" counts. Those three were not tested again with a new newcomer. An agent
-stands in for a person here; it is not user research.
+stands in for a person here, and it had this project's instructions loaded, so it was not fully new to the product. It
+is not user research.
 
 ## What gets worse
 
