@@ -55,6 +55,16 @@ const GAP = 12
  */
 export interface HeadLines { mode: 'one' | 'two' | 'up' | 'stack'; tight: boolean }
 
+/** Where the page's head stands in the top bar (components/Layout.tsx). `up` takes it apart: the tools go beside
+ *  the name, the views have the next line alone. `stack` gives each a line. The measuring decides, never a width.
+ *  Empty, `up` and `stack` keep the room of those lines: the head comes later, and the page must not drop for it. */
+export const HEAD_PLACE: Record<HeadLines['mode'], string> = {
+  one: '@container min-w-0 flex-1 max-lg:order-last max-lg:basis-full',
+  two: '@container order-last min-w-0 basis-full',
+  stack: '@container order-last min-w-0 basis-full empty:min-h-20! [&>[data-page-header]]:flex-wrap [&_[data-head-tools]]:max-w-full [&_[data-head-tools]]:shrink [&_[data-head-tools]]:flex-wrap [&_[data-head-tools]]:justify-end [&_[data-head-views]]:order-last [&_[data-head-views]]:basis-full',
+  up: 'contents empty:block empty:order-last empty:basis-full [&>[data-page-header]]:contents [&_[data-head-tools]]:order-1 [&_[data-head-tools]]:ml-auto [&_[data-head-views]]:order-last [&_[data-head-views]]:basis-full [&_[data-head-views]]:pt-1',
+}
+
 /** @internal Exported for tests. All in px; `icons` is what the views would save without their icons. */
 export function headLines(w: { row: number; name: number; views: number; icons: number; tools: number; frame: number }): HeadLines {
   const line = (...parts: number[]) => parts.filter((p) => p > 0).reduce((n, p, i) => n + p + (i ? GAP : 0), 0)
@@ -93,15 +103,63 @@ function headParts(slot: HTMLElement) {
   }
 }
 
-/** `slot` stands between the page's name and the frame's own tools. */
-export function useHeadLines(slot: HTMLElement | null): HeadLines {
-  const [lines, setLines] = useState<HeadLines>({ mode: 'one', tight: false })
+const ONE: HeadLines = { mode: 'one', tight: false }
+/** A page whose head has not come by then has none this time (it failed, or the app is not open): its room is given back. */
+const HEAD_WAIT_MS = 8_000
+/** How the bar stood on each page when its head was last drawn, in this browser. */
+const SEEN_KEY = 'mushi:head-lines'
+const SEEN_MAX = 80
+type Seen = Record<string, HeadLines & { row: number }>
+
+/** One name for every bug's page, and the same bar for "/reports" and "/reports/". */
+const seenName = (pathname: string) => pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, ':id').replace(/(.)\/$/, '$1')
+
+function readSeen(): Seen {
+  try {
+    const seen: unknown = JSON.parse(window.localStorage.getItem(SEEN_KEY) ?? '{}')
+    return seen && typeof seen === 'object' ? (seen as Seen) : {}
+  } catch {
+    return {}
+  }
+}
+
+/** The bar this page had in a window this wide, or one line when that is not known. */
+function linesSeen(pathname: string, row: number): HeadLines {
+  const was = readSeen()[seenName(pathname)]
+  const known = was && was.row === row && ['one', 'two', 'up', 'stack'].includes(was.mode)
+  return known ? { mode: was.mode, tight: was.tight === true } : ONE
+}
+
+function keepSeen(pathname: string, row: number, lines: HeadLines): void {
+  const seen = readSeen()
+  const name = seenName(pathname)
+  const was = seen[name]
+  if (was && was.row === row && was.mode === lines.mode && was.tight === lines.tight) return
+  delete seen[name]
+  seen[name] = { ...lines, row }
+  try {
+    window.localStorage.setItem(SEEN_KEY, JSON.stringify(Object.fromEntries(Object.entries(seen).slice(-SEEN_MAX))))
+  } catch {
+    // No storage: the bar starts at one line, as on a first visit.
+  }
+}
+
+/**
+ * `slot` stands between the page's name and the frame's own tools. A page's head arrives with the page's
+ * code, after the frame: until then the bar stands as it last stood on this page, so the page under it does
+ * not drop when a second line comes.
+ */
+export function useHeadLines(slot: HTMLElement | null, pathname = ''): HeadLines {
+  const [lines, setLines] = useState<HeadLines>(ONE)
   const icons = useRef(0)
   const widest = useRef<{ head: Element | null; row: number; tools: number }>({ head: null, row: 0, tools: 0 })
   useLayoutEffect(() => {
     const row = slot?.parentElement
     if (!slot || !row || typeof ResizeObserver === 'undefined') return
+    const take = (next: HeadLines) => setLines((cur) => (cur.mode === next.mode && cur.tight === next.tight ? cur : next))
+    let waited = false
     const read = () => {
+      if (!slot.firstElementChild) return take(waited ? ONE : linesSeen(pathname, row.clientWidth))
       const pad = getComputedStyle(row)
       const now = headParts(slot)
       const hidden = slot.dataset.tight !== undefined && now.icons === 0
@@ -120,9 +178,14 @@ export function useHeadLines(slot: HTMLElement | null): HeadLines {
         tools: widest.current.tools,
         frame: slot.nextElementSibling?.scrollWidth ?? 0,
       })
-      setLines((cur) => (cur.mode === next.mode && cur.tight === next.tight ? cur : next))
+      keepSeen(pathname, row.clientWidth, next)
+      take(next)
     }
     read()
+    const patience = window.setTimeout(() => {
+      waited = true
+      if (!slot.firstElementChild) take(ONE)
+    }, HEAD_WAIT_MS)
     const sized = new ResizeObserver(read)
     for (const el of [row, slot, slot.previousElementSibling, slot.nextElementSibling]) if (el) sized.observe(el)
     // The next page draws another head into the same place. Its lines are set before the browser paints: one
@@ -130,9 +193,10 @@ export function useHeadLines(slot: HTMLElement | null): HeadLines {
     const changed = new MutationObserver(() => flushSync(read))
     changed.observe(slot, { childList: true, subtree: true, characterData: true })
     return () => {
+      window.clearTimeout(patience)
       sized.disconnect()
       changed.disconnect()
     }
-  }, [slot])
+  }, [slot, pathname])
   return lines
 }

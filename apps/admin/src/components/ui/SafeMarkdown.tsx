@@ -1,30 +1,23 @@
 /**
  * FILE: apps/admin/src/components/ui/SafeMarkdown.tsx
  * PURPOSE: The one way the console renders Markdown it did not write itself:
- *          AI answers, report text, digests, release notes.
+ *          AI answers, report text, digests, release notes. What it lets through
+ *          is decided in SafeMarkdownBody.tsx.
  *
- * - No picture is ever loaded. A line that says a picture was left out stands
- *   in its place. Pictures the console shows on purpose have their own
- *   components; text never needs one.
- * - Links are limited to web and mail addresses (streamdownSafety.ts).
- * - streamdown is imported here only; SafeMarkdown.test.tsx checks that.
+ *          The engine is a third of the code of the whole start, and most pages
+ *          show no Markdown, so it is fetched with the first text that needs it
+ *          (lib/lateModule.ts). Until then the words stand there as plain text.
  */
-import { Streamdown, type StreamdownProps } from 'streamdown'
-import { STREAMDOWN_LINK_SAFETY, streamdownUrlTransform } from '../../lib/streamdownSafety'
+import { lateModule } from '../../lib/lateModule'
+import type { SafeMarkdownProps } from './SafeMarkdownBody'
 
-function PictureLeftOut({ alt }: { alt?: string }) {
-  const words = alt?.trim()
-  return <span className="text-fg-muted">{words ? `[Picture not shown: ${words}]` : '[Picture not shown]'}</span>
-}
+const engine = lateModule(() => import('./SafeMarkdownBody'))
 
-const COMPONENTS: NonNullable<StreamdownProps['components']> = {
-  img: ({ alt }) => <PictureLeftOut alt={typeof alt === 'string' ? alt : undefined} />,
-  picture: ({ children }) => <>{children}</>,
-  source: () => null,
-}
-
-type SafeMarkdownProps = Pick<StreamdownProps, 'children' | 'className' | 'parseIncompleteMarkdown' | 'shikiTheme'>
+/** Fetch the engine before the first text arrives, for a place that is about to show one. @internal exported for the tests */
+export const loadSafeMarkdown = engine.load
 
 export function SafeMarkdown(props: SafeMarkdownProps) {
-  return <Streamdown {...props} components={COMPONENTS} linkSafety={STREAMDOWN_LINK_SAFETY} urlTransform={streamdownUrlTransform} />
+  const Body = engine.use()?.SafeMarkdownBody
+  if (Body) return <Body {...props} />
+  return <div className={`whitespace-pre-wrap ${props.className ?? ''}`}>{props.children}</div>
 }

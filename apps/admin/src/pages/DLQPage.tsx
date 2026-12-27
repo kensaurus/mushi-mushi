@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { apiFetch } from '../lib/supabase'
 import { apiErrorText } from '../lib/apiErrorText'
@@ -29,6 +29,8 @@ import { useToast } from '../lib/toast'
 import { sayOutcome } from '../lib/sayOutcome'
 import { useFollowRun } from '../lib/useFollowRun'
 import { RunLine } from '../components/signal/RunLine'
+import { LINK_ACCENT } from '../lib/chipTone'
+import { scopedHref } from '../lib/humanPageHints'
 import { NumbersUnread } from '../components/ui/numbers-unread'
 import { usePageData } from '../lib/usePageData'
 import { statsWithProjectPresence } from '../lib/projectPresence'
@@ -139,9 +141,22 @@ export function DLQPage() {
 
   // Jobs started again here are followed until none waits or runs.
   const left = summary ? (summary.byStatus.pending ?? 0) + (summary.byStatus.running ?? 0) : undefined
-  const stopped = summary ? (summary.byStatus.failed ?? 0) + (summary.byStatus.dead_letter ?? 0) : 0
-  const { state: again, start: followQueue } = useFollowRun({ mark: left === undefined ? undefined : left === 0 ? 'none' : 'some', read: () => void loadAll(), limitMs: QUEUE_LIMIT_MS })
-  const leftWords = `${left ?? 0} ${left === 1 ? 'job' : 'jobs'}`
+  const stoppedNow = { failed: summary?.byStatus.failed ?? 0, gaveUp: summary?.byStatus.dead_letter ?? 0 }
+  const stopped = stoppedNow.failed + stoppedNow.gaveUp
+  // Parked reports sent on: how many, and what had stopped before, so the end says what this press left behind.
+  // `before` is null when nothing was counted yet: then no stopped job is called new.
+  const [sentOn, setSentOn] = useState<{ count: number; before: typeof stoppedNow | null } | null>(null)
+  const [parkedSaid, setParkedSaid] = useState<{ status: 'idle' | 'failed'; text: string } | null>(null)
+  const { state: again, start: startFollowing } = useFollowRun({ mark: left === undefined ? undefined : left === 0 ? 'none' : 'some', read: () => void loadAll(), limitMs: QUEUE_LIMIT_MS })
+  const followQueue = (parked: typeof sentOn = null) => {
+    setSentOn(parked)
+    setParkedSaid(null)
+    startFollowing('some')
+  }
+  const leftWords = left === undefined ? 'Some jobs' : `${left} ${left === 1 ? 'job' : 'jobs'}`
+  const sentWords = sentOn ? `${sentOn.count} parked ${sentOn.count === 1 ? 'report was' : 'reports were'} sent on. ` : ''
+  const stoppedBefore = sentOn?.before ?? null
+  const newlyStopped = stoppedBefore ? Math.max(0, stopped - stoppedBefore.failed - stoppedBefore.gaveUp) : 0
 
   // Reset to page 1 whenever the filter or stage changes so the user
   // doesn't see "page 4 of nothing" after switching status.
@@ -179,7 +194,7 @@ export function DLQPage() {
     if (res.ok) {
       toast.push({ tone: 'success', message: 'Retry scheduled' })
       await loadAll()
-      followQueue('some')
+      followQueue()
     } else {
       toast.push({ tone: 'error', message: apiErrorText(res.error, 'The job was not retried. Try again in a moment.') })
     }
@@ -187,23 +202,20 @@ export function DLQPage() {
 
   async function flushCircuitBreakerQueue() {
     setFlushingQueued(true)
+    setParkedSaid(null)
+    const before = summary ? stoppedNow : null
     const res = await apiFetch<{ flushed: number; scanned: number }>(
       '/v1/admin/queue/flush-queued',
       { method: 'POST' },
     )
     setFlushingQueued(false)
-    if (res.ok && res.data) {
-      toast.push({
-        tone: res.data.flushed > 0 ? 'success' : 'info',
-        message:
-          res.data.flushed > 0
-            ? `${res.data.flushed} parked report${res.data.flushed === 1 ? ' is' : 's are'} being read now`
-            : 'No report was parked.',
-      })
-      await loadAll()
-    } else {
-      toast.push({ tone: 'error', message: apiErrorText(res.error, 'The parked reports were not sent on. Try again in a moment.') })
+    if (!res.ok || !res.data) {
+      setParkedSaid({ status: 'failed', text: `The parked reports were not sent on. ${apiErrorText(res.error, 'Try again in a moment.')}` })
+      return
     }
+    await loadAll()
+    if (res.data.flushed > 0) followQueue({ count: res.data.flushed, before })
+    else setParkedSaid({ status: 'idle', text: 'No report was parked.' })
   }
 
   async function recoverStranded() {
@@ -223,7 +235,7 @@ export function DLQPage() {
             : 'Nothing had stopped.',
       })
       await loadAll()
-      if (total > 0) followQueue('some')
+      if (total > 0) followQueue()
     } else {
       toast.push({ tone: 'error', message: apiErrorText(res.error, 'They were not started again. Try again in a moment.') })
     }
@@ -247,7 +259,7 @@ export function DLQPage() {
       retry: () => void retryAll(left),
     })
     await loadAll()
-    if (ok > 0) followQueue('some')
+    if (ok > 0) followQueue()
   }
 
   const canRetryPage = !loading && !error && retryableItems.length > 0 && canEditProject
@@ -298,10 +310,22 @@ export function DLQPage() {
 
       <RunLine
         testId="queue-run"
-        state={again}
-        running={`${leftWords} waiting or running. This number goes down by itself.`}
-        ended={{ status: 'idle', text: stopped > 0 ? `No job waits or runs now. ${stopped} stopped and can be tried again.` : 'No job waits or runs now, and none stopped.' }}
-        late={`${leftWords} still waiting or running after 10 minutes. Pick a status below to see which.`}
+        state={parkedSaid ? 'ended' : again}
+        running={`${sentWords}${leftWords} waiting or running. This number goes down by itself.`}
+        ended={
+          parkedSaid ?? (newlyStopped > 0
+            ? {
+                status: 'failed',
+                text: (
+                  <>
+                    {sentWords}No job waits or runs now. {newlyStopped} more stopped.{' '}
+                    <Link to={scopedHref(`/queue?status=${stoppedNow.gaveUp > (stoppedBefore?.gaveUp ?? 0) ? 'dead_letter' : 'failed'}`, stats.projectId)} className={LINK_ACCENT}>Read why</Link>
+                  </>
+                ),
+              }
+            : { status: 'idle', text: `${sentWords}${stopped > 0 ? `No job waits or runs now. ${stopped} stopped${stoppedBefore ? ' before that' : ''} and can be tried again.` : 'No job waits or runs now, and none stopped.'}` })
+        }
+        late={`${sentWords}${sentOn ? 'No end yet after 10 minutes. It may still come. ' : ''}${leftWords} still waiting or running${sentOn ? '' : ' after 10 minutes'}. Pick a status below to see which.`}
       />
 
       {summary && summary.stages.length > 0 ? (

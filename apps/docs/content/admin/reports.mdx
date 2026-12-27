@@ -46,7 +46,7 @@ why it is empty:
 | Rage clicks (web SDK) | Your web app runs Mushi Mushi web SDK 1.47 or later. These are counted per session, not listed. The line says how many of this week's sessions counted them. |
 | Rage and dead clicks (Sentry) | Sentry is connected and bringing issues in. |
 | Slow pages, noise titles, issues under your minimum (Sentry) | The same, with the Sentry settings that file these here. |
-| Code audit | The code audit has run on the app. A run that finds nothing leaves no trace, so after 30 days with no finding the line says it cannot tell whether it ran. |
+| Code audit | A worker set to “Audit the code, screen by screen” (**Fixes › Workers**) has found something in the app. A run that finds nothing leaves no trace, so after 30 days with no finding the line says it cannot tell whether it ran. |
 
 Each card says **Collecting** or **Not run yet** (and what it needs), never "Failed": nothing
 here records a failed run. **Could not read** means Mushi Mushi could not read the source just

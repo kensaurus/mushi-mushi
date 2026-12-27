@@ -67,12 +67,12 @@ export function SignalsPage() {
         projectScope={allApps ? 'All apps' : projectName}
         purpose={copy?.description ?? 'Guesses Mushi Mushi made on its own. Keep the real bugs; the rest leave after 14 days.'}
         helpTitle="About signals"
-        helpWhatIsIt="A signal is a guess nobody reported: a code-audit finding, or rage or dead clicks seen by Sentry. It has no Fix button and is not diagnosed or counted against your plan."
+        helpWhatIsIt="A signal is a guess: Mushi Mushi thinks that something is wrong here, but nobody reported it. It may have seen a person click the same spot again and again (rage clicks), a click that did nothing (dead clicks), a slow page, or a problem in the code. A signal has no Fix button. It is not diagnosed and does not count against your plan."
         helpUseCases={['Promote a real one: it moves to Bugs and is diagnosed.', 'Dismiss a wrong one.', 'Ignore the rest: each leaves after 14 days.']}
         helpHowToUse="Work down the list; j and k move. The signal you pick opens beside it: promote or dismiss it there. The line at the foot of the list shows what is collected and what keeps coming back."
       />
       </div>
-      {noApps ? <div className={PANE_PAD}><NoAppState purpose="collect its signals" /></div> : <SignalsList scope={fetchScope} enabled onChanged={stats.reload} onListed={setListed} />}
+      {noApps ? <div className={PANE_PAD}><NoAppState purpose="see the trouble nobody reported" /></div> : <SignalsList scope={fetchScope} enabled onChanged={stats.reload} onListed={setListed} />}
     </div>
   )
 }

@@ -75,6 +75,17 @@ async function render(projectId: string | null = P) {
 const q = (id: string) => host.querySelector(`[data-testid="${id}"]`) as HTMLElement | null
 
 describe('ReleaseBatchTab', () => {
+  it('explains a hold once, and only when a change has one', async () => {
+    const notes = () => host.querySelectorAll('[data-testid="hold-note"]').length
+    await render()
+    expect(notes()).toBe(0)
+    const repo = repoFixture()
+    const holds = { ...repo, members: repo.members.map((m) => ({ ...m, verdict: 'hold' as const })) }
+    state.data = response([holds, { ...holds, repo: 'kensaurus/yen-yen' }])
+    await render()
+    expect(notes()).toBe(1)
+  })
+
   it('reads the active app, or every app when none is picked', async () => {
     await render()
     expect(state.paths[0]).toEqual({ path: `/v1/admin/release-batch?projectId=${P}`, scope: 'project' })

@@ -19,7 +19,6 @@ import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
-import { CI_UPKEEP_GATE, UPKEEP_GATE } from '../../_shared/gate-ids.ts'
 import {
   cardProblems,
   groupRepeatedFindings,
@@ -52,13 +51,13 @@ import { runInBackground } from '../../_shared/background.ts'
 import { publicFetch } from '../../_shared/safe-fetch.ts'
 import { filterToGroup } from '../../_shared/project-groups.ts'
 import { RECIPE_ELEMENT_KEYS, type ElementState, type RecipeElementKey } from '../../_shared/recipe-types.ts'
-import { DESIGN_GATE } from '../../_shared/design-plane.ts'
-import { RADAR_CI_GATE, RADAR_GATE, RADAR_PQ_GATE, RADAR_VULN_GATE } from '../../_shared/radar/gates.ts'
+import { RADAR_CI_GATE, RADAR_GATE, RADAR_VULN_GATE } from '../../_shared/radar/gates.ts'
 import { jsonError } from '../shared.ts'
 import { portfolioAccess } from './portfolio-access.ts'
 export { portfolioAccess } from './portfolio-access.ts'
 import type { Variables } from '../types.ts'
-import { composeRecipe, latestPerGate, loadLatestDesignScans, type ComposeDeps } from './recipe-compose.ts'
+import { composeRecipe, type ComposeDeps } from './recipe-compose.ts'
+import { loadLatestRunsByApp, newestPerApp, startRecipePageReads, type AppGateRun } from './recipe-page-reads.ts'
 import { defaultRecipeDeps } from './recipe.ts'
 import { openBugsQuery } from '../../_shared/open-bugs.ts'
 import { isLiveObservation } from '../../_shared/live-observation.ts'
@@ -135,17 +134,6 @@ interface RunRow {
   completed_at: string | null
 }
 
-/** Latest completed run per (project, gate), for every gate but design_drift (read separately, scans only). */
-function latestRunsByProject(runs: readonly RunRow[]): RunRow[] {
-  const byProject = new Map<string, RunRow[]>()
-  for (const r of runs) {
-    const list = byProject.get(r.project_id) ?? []
-    list.push(r)
-    byProject.set(r.project_id, list)
-  }
-  return [...byProject.values()].flatMap((rows) => latestPerGate(rows))
-}
-
 // ── reads ────────────────────────────────────────────────────────────────────
 // Fail-open rule (Plan 020 P-1): a read that fails or is cut short is recorded
 // in `errs` and its column reads "could not read", never $0 / "no cap" /
@@ -162,7 +150,6 @@ function freshCheck(catalog: ReturnType<typeof latestStableSdk>): (pkg: string, 
 }
 
 /** Row ceilings per read; past them the read is reported as truncated. */
-const MAX_RUN_ROWS = 20_000
 const MAX_FINDING_ROWS = 20_000
 const MAX_REPORT_ROWS = 50_000
 const MAX_RELEASE_ROWS = 5_000
@@ -185,37 +172,20 @@ function noteTruncated(errs: ReadErrors, part: PortfolioReadPart, message: strin
   errs.push({ part, kind: 'truncated', message })
 }
 
-async function loadLatestRuns(db: Db, projectIds: string[], errs: ReadErrors): Promise<RunRow[]> {
-  if (projectIds.length === 0) return []
-  // design_drift is read per project, latest scan only: refresh errors and PR
-  // pushes (many per day) must never stand in for, or bury, a project's scan.
-  const [read, designScans] = await Promise.all([
-    readAllPages<RunRow>(
-      (from, to, count) => db
-        .from('gate_runs')
-        .select('id, project_id, gate, status, summary, started_at, completed_at', { count })
-        .in('project_id', projectIds)
-        .neq('gate', DESIGN_GATE)
-        // ADR 0136: post-quantum readiness has its own view (Security › Encryption), not a portfolio column.
-        .neq('gate', RADAR_PQ_GATE)
-        .neq('gate', UPKEEP_GATE)
-        .neq('gate', CI_UPKEEP_GATE)
-        .order('started_at', { ascending: false })
-        .order('id', { ascending: true })
-        .range(from, to),
-      { what: 'gate_runs', maxRows: MAX_RUN_ROWS },
-    ),
-    loadLatestDesignScans(db, projectIds),
-  ])
-  if (read.truncated) {
-    noteTruncated(errs, 'gate_runs', `Only the newest ${MAX_RUN_ROWS.toLocaleString('en-US')} check runs were read; a check that last ran before them is missing from the cards.`)
-  }
-  return [...latestRunsByProject(read.rows), ...designScans]
+/** The newest finished run per app and gate (design_drift: the newest scan). Throws when it cannot be read. */
+async function loadLatestRuns(db: Db, projectIds: string[]): Promise<Map<string, AppGateRun[]>> {
+  return projectIds.length === 0 ? new Map() : await loadLatestRunsByApp(db, projectIds)
 }
 
-async function loadOpenFindings(db: Db, runs: readonly RunRow[], errs: ReadErrors): Promise<OpenFindingRow[]> {
+interface OpenFindings {
+  rows: OpenFindingRow[]
+  /** Open error and warn findings per run (openFindingCounts' rule); null when the read was cut short. */
+  countByRun: Map<string, number> | null
+}
+
+async function loadOpenFindings(db: Db, runs: readonly RunRow[], errs: ReadErrors): Promise<OpenFindings> {
   const runIds = runs.map((r) => r.id)
-  if (runIds.length === 0) return []
+  if (runIds.length === 0) return { rows: [], countByRun: new Map() }
   const gateOf = new Map(runs.map((r) => [r.id, r.gate]))
   type Row = { gate_run_id: string; project_id: string; rule_id: string; severity: string; message: string | null; tier?: string | null }
   const read = await readAllPages<Row>(
@@ -231,7 +201,11 @@ async function loadOpenFindings(db: Db, runs: readonly RunRow[], errs: ReadError
   if (read.truncated) {
     noteTruncated(errs, 'findings', `More than ${MAX_FINDING_ROWS.toLocaleString('en-US')} open findings: the counts below are a lower bound.`)
   }
-  return read.rows.map((f) => ({
+  const countByRun = new Map<string, number>()
+  for (const f of read.rows) {
+    if (f.severity === 'error' || f.severity === 'warn') countByRun.set(f.gate_run_id, (countByRun.get(f.gate_run_id) ?? 0) + 1)
+  }
+  const rows = read.rows.map((f) => ({
     project_id: f.project_id,
     gate: gateOf.get(f.gate_run_id) ?? 'unknown',
     rule_id: f.rule_id,
@@ -239,6 +213,7 @@ async function loadOpenFindings(db: Db, runs: readonly RunRow[], errs: ReadError
     message: f.message,
     tier: f.tier ?? null,
   }))
+  return { rows, countByRun: read.truncated ? null : countByRun }
 }
 
 /** null when the SDK observations or the version catalog could not be read. */
@@ -503,16 +478,22 @@ async function loadLatestReleases(db: Db, projectIds: string[], errs: ReadErrors
   }
 }
 
-/** Each app's newest production deploy, one read per app (one busy app must not crowd out the rest). An app whose read failed has no entry: unknown, never none. */
+/** Each app's newest production deploy, from its own newest five (one busy app must not crowd out the rest). A failed read throws: unknown, never none. */
 async function loadLastDeploys(db: Db, ids: string[]): Promise<Map<string, PortfolioCard['lastDeploy']>> {
-  const out = new Map<string, PortfolioCard['lastDeploy']>()
-  await Promise.all(ids.map(async (id) => {
-    const { data, error } = await db.from('deploy_observations').select('observed_at, observed_commit, observed_version, source, environment, ok').eq('project_id', id).eq('ok', true).not('observed_commit', 'is', null).order('observed_at', { ascending: false }).limit(5)
+  const read = await newestPerApp(db, ids, {
+    deploys: {
+      table: 'deploy_observations',
+      columns: 'observed_at, observed_commit, observed_version, source, environment, ok',
+      newestBy: 'observed_at',
+      limit: 5,
+      where: (q, at) => q.eq(`${at}.ok`, true).not(`${at}.observed_commit`, 'is', null),
+    },
+  })
+  return new Map([...read].map(([id, app]) => {
     // deno-lint-ignore no-explicit-any
-    const o = (data as any[] | null)?.find(isLiveObservation)
-    if (!error) out.set(id, o ? { at: o.observed_at, label: o.observed_version ?? o.observed_commit.slice(0, 7) } : null)
+    const o = (app.deploys as any[]).find(isLiveObservation)
+    return [id, o ? { at: o.observed_at, label: o.observed_version ?? o.observed_commit.slice(0, 7) } : null]
   }))
-  return out
 }
 
 /** The card columns a page-level read problem makes unknown for this card. */
@@ -569,17 +550,27 @@ export async function buildPortfolio(
   const due = iconsDue(pageProjects, now, { force: opts.forceIcons })
   const iconTask = due.length > 0 && deps.refreshIcons ? deps.refreshIcons(db, due, now) : undefined
 
+  const errs: ReadErrors = []
+  // The runs and their open findings serve the cards' recipes too, so they are read once.
+  const runsRead = timed('runs', loadLatestRuns(db, sorted))
+  const findingsRead = runsRead.then((r) => timed('findings', loadOpenFindings(db, [...r.values()].flat(), errs)))
+  // Awaited below; a card may see the failure first.
+  findingsRead.catch(() => {})
+  const pageReads = startRecipePageReads(db, pageIds, now, { runs: runsRead, openCounts: findingsRead.then((f) => f.countByRun) })
+  // The slowest card's time per part of its recipe (Server-Timing compose_*).
+  const slowest = new Map<string, number>()
+  const onPart = (part: string, ms: number) => slowest.set(part, Math.max(slowest.get(part) ?? 0, ms))
+
   // Each card's recipe needs only the app's id, so it composes beside the batch reads
   // below instead of after them. Settled per card here: one app failing never fails the page.
-  const composing = timed('compose', mapBounded(pageProjects, COMPOSE_CONCURRENCY, (p) => deps.composeRecipe(db, deps.compose, p.id).then(
+  const composing = timed('compose', mapBounded(pageProjects, COMPOSE_CONCURRENCY, (p) => deps.composeRecipe(db, deps.compose, p.id, { page: pageReads, onPart }).then(
     (r) => ({ ok: true as const, response: r.response }),
     (err: unknown) => ({ ok: false as const, error: (err as Error)?.message ?? String(err) }),
   )))
 
-  const errs: ReadErrors = []
   const since = new Date(now.getTime() - 30 * 86400_000).toISOString()
-  const [runs, sdk, openReports, spend, presence, declaredKind, releases, ciFails, deploys] = await Promise.all([
-    timed('runs', loadLatestRuns(db, sorted, errs)),
+  const [runsByApp, sdk, openReports, spend, presence, declaredKind, releases, ciFails, deploys] = await Promise.all([
+    runsRead,
     timed('sdk', loadSdk(db, pageIds, errs)),
     timed('reports', loadOpenReports(db, pageIds, errs)),
     timed('spend', loadSpend(db, pageIds, since, errs)),
@@ -589,18 +580,19 @@ export async function buildPortfolio(
     timed('ci', loadCiFailsToday(db, pageIds, now, errs)),
     timed('deploys', loadLastDeploys(db, pageIds).catch(() => null)),
   ])
-  const findings = await timed('findings', loadOpenFindings(db, runs, errs))
+  const { rows: findings } = await findingsRead
   const skew = sdk ? sdkSkew(pageIds, sdk.observations, sdk.latest, freshCheck(sdk.catalog)) : []
   const freshIcons = opts.forceIcons && iconTask ? await settleWithin(iconTask, ICON_FORCE_WAIT_MS) : null
 
   const composed = await composing
+  for (const [part, ms] of slowest) opts.timing?.push(`compose_${part};dur=${Math.round(ms)}`)
   const cards = pageProjects.map((p, i): PortfolioCard => {
     const sdkEntries: SdkSkewEntry[] = skew.filter((s) => s.projectId === p.id)
     // Without the declared kind or the SDK list the kind is unknown, not guessed from half the inputs.
     const kind = declaredKind && sdk
       ? inferKind(declaredKind.get(p.id), sdk.observations.filter((o) => o.project_id === p.id).map((o) => o.sdk_package))
       : { kind: null, source: 'unknown' as const }
-    const radarRuns = runs.filter((r) => r.project_id === p.id && RADAR_COLUMN_GATES.includes(r.gate))
+    const radarRuns = (runsByApp.get(p.id) ?? []).filter((r) => RADAR_COLUMN_GATES.includes(r.gate))
     // A forced refresh that finished in time wins over the row read before it.
     const iconUrl = freshIcons?.has(p.id) ? (freshIcons.get(p.id) ?? null) : p.icon_url
     const base = {
@@ -653,8 +645,8 @@ const CROSS_LIMIT = 500
 export async function buildPortfolioFindings(db: Db, deps: PortfolioRouteDeps, orgId: string, projectIds: string[]): Promise<PortfolioFindingsResponse> {
   const ids = [...projectIds].sort()
   const errs: ReadErrors = []
-  const [runs, sdk, presence] = await Promise.all([loadLatestRuns(db, ids, errs), loadSdk(db, ids, errs), loadPresence(db, ids, errs)])
-  const findings = await loadOpenFindings(db, runs, errs)
+  const [runs, sdk, presence] = await Promise.all([loadLatestRuns(db, ids), loadSdk(db, ids, errs), loadPresence(db, ids, errs)])
+  const { rows: findings } = await loadOpenFindings(db, [...runs.values()].flat(), errs)
   const { data: cross, error: crossErr } = await db
     .from('portfolio_findings')
     .select('id, rule_id, severity, project_ids, resource_key, message, suggested_fix')

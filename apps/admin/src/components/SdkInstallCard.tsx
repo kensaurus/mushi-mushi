@@ -31,7 +31,7 @@
  */
 
 import { mushiEnvVarsForBundler } from '../lib/projectMushiEnv'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BackendDiagnostics } from './BackendDiagnostics'
 import { Card, CodeValue, SegmentedControl } from './ui'
 import { apiFetch, invalidateApiCache } from '../lib/supabase'
@@ -54,13 +54,15 @@ import { usePageData } from '../lib/usePageData'
 import { fromRemoteConfig, toRemoteConfig } from './sdk-install/sdk-install-config-mappers'
 import { SdkInstallConfigurator, SdkSavedSettings } from './sdk-install/SdkInstallConfigurator'
 import { SdkInstallKeyPanel } from './sdk-install/SdkInstallKeyPanel'
-import { SdkInstallPreview } from './sdk-install/SdkInstallPreview'
 import { SdkInstallSnippetColumn } from './sdk-install/SdkInstallSnippetColumn'
 import { HostingGuide } from './sdk-install/HostingGuide'
 import type { AssistantPreviewState, RemoteSdkConfig, SdkInstallCardProps } from './sdk-install/sdk-install-types'
 import { HelpNote } from './ui/HelpNote'
 import { useActiveGoal } from '../lib/startingPoint'
 import { cliCommand } from '../lib/cliSetupCommands'
+
+/** Draws the widget with the report widget's own code (74 KB): fetched with the first card on screen, not with every page that may show one. */
+const SdkInstallPreview = lazy(() => import('./sdk-install/SdkInstallPreview').then((m) => ({ default: m.SdkInstallPreview })))
 
 export function SdkInstallCard({
   projectId,
@@ -356,7 +358,9 @@ export function SdkInstallCard({
                 </button>
               )}
             </div>
-            <SdkInstallPreview config={config} assistant={assistantPreview} />
+            <Suspense fallback={<div aria-hidden="true" className="min-h-96" />}>
+              <SdkInstallPreview config={config} assistant={assistantPreview} />
+            </Suspense>
           </div>
 
           {mayManage ? (

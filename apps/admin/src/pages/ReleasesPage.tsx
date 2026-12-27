@@ -89,7 +89,7 @@ const TABS: Array<{ id: ReleasesTabId; label: string; description: string }> = [
   { id: 'drafts', label: 'Drafts', description: 'Edit changelog Markdown, link feedback tickets, then publish to notify credited reporters.' },
   { id: 'published', label: 'Published', description: 'Shipped changelogs with fix counts, contributor credits, and notification stamps.' },
   { id: 'draft', label: 'Draft', description: 'Generate a new AI changelog from fixed reports in a time window.' },
-  { id: 'batch', label: 'Batch', description: 'The merge batch running now or leaving next: its fixes, their review and CI, database migrations, and the deploy after it.' },
+  { id: 'batch', label: 'Batch', description: 'The approved fixes that merge together now or next: their review and tests, database changes, and the deploy after them.' },
   { id: 'store', label: 'App stores', description: 'Store listing checks, the pre-submission checklist, and store reviews filed as reports.' },
 ]
 
@@ -106,7 +106,7 @@ function explicitReleasesTab(value: string | null): ReleasesTabId | null {
   return null
 }
 
-function DraftForm({ onCreated, projectName }: { onCreated: () => void; projectName: string | null }) {
+function DraftForm({ onCreated, projectName }: { onCreated: (releaseId: string | null) => void; projectName: string | null }) {
   const [version, setVersion] = useState('')
   const [title, setTitle] = useState('')
   const [windowDays, setWindowDays] = useState(30)
@@ -121,7 +121,7 @@ function DraftForm({ onCreated, projectName }: { onCreated: () => void; projectN
     try {
       const windowEnd = new Date()
       const windowStart = new Date(windowEnd.getTime() - windowDays * 24 * 60 * 60 * 1000)
-      const res = await apiFetch('/v1/admin/releases/draft', {
+      const res = await apiFetch<{ release?: { id?: string } }>('/v1/admin/releases/draft', {
         method: 'POST',
         body: JSON.stringify({
           project_id: projectId,
@@ -135,10 +135,11 @@ function DraftForm({ onCreated, projectName }: { onCreated: () => void; projectN
         toast.error('Could not draft the release', apiErrorText(res.error, 'Try again in a minute.'))
         return
       }
-      toast.success('Release draft created', 'Read it under Drafts, then publish it.')
+      const madeId = releaseIdParam(res.data?.release?.id ?? null)
+      toast.success('Release draft created', madeId ? 'It is open here. Read it, then publish it.' : 'Read it under Drafts, then publish it.')
       setVersion('')
       setTitle('')
-      onCreated()
+      onCreated(madeId)
     } catch {
       toast.error('Could not draft the release', 'Check your connection and try again.')
     } finally {
@@ -339,7 +340,7 @@ function AppVideosView({ projectId }: { projectId: string | null }) {
   usePublishPageContext({
     route: '/releases',
     title: projectName ? `App videos · ${projectName}` : 'App videos',
-    summary: 'Finished videos of the app, newest first',
+    about: 'Finished videos of the app, newest first',
   })
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-app-videos">
@@ -459,6 +460,19 @@ function ReleaseNotesView() {
     reloadList()
     reloadDeploys()
   }, [reloadStats, reloadList, reloadDeploys])
+
+  // The new draft opens where it lives: under Drafts, with its drawer open.
+  const showNewDraft = useCallback((releaseId: string | null) => {
+    reloadAll()
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.set('tab', 'drafts')
+      // Without an id, no older release opens in its place.
+      if (releaseId) next.set('release', releaseId)
+      else next.delete('release')
+      return next
+    })
+  }, [reloadAll, setSearchParams])
 
   const tabOptions = useMemo(
     () =>
@@ -597,7 +611,7 @@ function ReleaseNotesView() {
       !activeProjectId ? (
         <NoAppState purpose="draft its next release" />
       ) : (
-        <DraftForm onCreated={reloadAll} projectName={projectName} />
+        <DraftForm onCreated={showNewDraft} projectName={projectName} />
       )
     )}
 

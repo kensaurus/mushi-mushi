@@ -1253,7 +1253,7 @@ html.dark .docs-screenshot__img--light {
   outline-offset: 3px;
 }
 
-/* Landing media strip — animated tour + dogfood + theme-aware stills */
+/* Media strip of the console docs */
 .docs-media-showcase {
   display: grid;
   gap: 1.25rem;
@@ -1263,20 +1263,6 @@ html.dark .docs-screenshot__img--light {
 @media (min-width: 768px) {
   .docs-media-showcase {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .docs-media-showcase__static {
-    display: grid;
-    gap: 1.25rem;
-    grid-column: 1 / -1;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 767px) {
-  .docs-media-showcase__static {
-    display: grid;
-    gap: 1.25rem;
   }
 }
 

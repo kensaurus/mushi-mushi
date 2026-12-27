@@ -9,7 +9,9 @@
  * latest completed run per (project, gate).
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { countReads } from './__stubs__/counting-db.ts'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+import { refuseCombinedRuns } from './__stubs__/refuse-combined-runs.ts'
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({
   getServiceClient: () => {
@@ -286,6 +288,26 @@ describe('GET /v1/admin/orgs/:orgId/portfolio', () => {
     expect(res.headers['Server-Timing']).toMatch(/spend;dur=\d+/)
   })
 
+  it('times the slowest card per part of its recipe, and names no app', async () => {
+    const { app } = harness(seed())
+    const timing = (await app.call(`/v1/admin/orgs/${ORG_A}/portfolio`)).headers['Server-Timing']!
+    for (const part of ['base', 'runs', 'reads']) expect(timing).toMatch(new RegExp(`compose_${part};dur=\\d+`))
+    // One entry per part, not one per app; no app has a repo here, so nothing was read from GitHub.
+    expect(timing.match(/compose_/g)).toHaveLength(3)
+    expect(timing).toMatch(/^[a-z_]+;dur=\d+(, [a-z_]+;dur=\d+)*$/)
+    for (const name of NAMES) expect(timing).not.toContain(name)
+  })
+
+  it('reads the runs once for all apps and gates, and stays far under a request per gate per app', async () => {
+    const { db, counter } = countReads(seed())
+    const from = vi.spyOn(db, 'from')
+    const res = await harness(db).app.call(`/v1/admin/orgs/${ORG_A}/portfolio`)
+    expect(res.status).toBe(200)
+    expect(from.mock.calls.filter(([table]) => table === 'gate_runs')).toHaveLength(0)
+    // 7 apps cost more than 230 requests when every card read its own.
+    expect(counter.raw()).toBeLessThanOrEqual(60)
+  })
+
   it('composes each card beside the batch reads, not after them, and times it', async () => {
     // The cards composed only after every batch read and the findings (about 0.9 s live, 2026-12-03).
     const log: string[] = []
@@ -524,6 +546,25 @@ describe('portfolio access', () => {
 
   it('a malformed organization id is 404', async () => {
     expect((await harness(seed()).app.call('/v1/admin/orgs/nope/portfolio')).status).toBe(404)
+  })
+})
+
+describe('the combined check-run read is refused', () => {
+  // Two apps with the same finding: the findings list names what repeats across apps.
+  const runs = () => ({
+    gate_runs: [1, 2].flatMap((n) => ['schema_drift', 'portfolio_radar'].map((gate) => ({ id: `run-${n}-${gate}`, project_id: pid(n), gate, status: 'fail', started_at: NOW.toISOString(), completed_at: NOW.toISOString(), summary: {}, findings_count: 1, commit_sha: 'c1' }))),
+    gate_findings: [1, 2].map((n) => ({ id: `f${n}`, gate_run_id: `run-${n}-schema_drift`, project_id: pid(n), severity: 'error', allowlisted: false, rule_id: 'missing_table', message: 'm' })),
+  })
+
+  it.each(['portfolio', 'portfolio/findings'])('GET %s answers as before', async (path) => {
+    const url = `/v1/admin/orgs/${ORG_A}/${path}`
+    const usual = await harness(seed(runs())).app.call(url)
+    const { db, refused } = refuseCombinedRuns(seed(runs()), { status: 414 })
+    const res = await harness(db).app.call(url)
+    expect(refused()).toBe(1)
+    expect(res.status).toBe(200)
+    expect(JSON.stringify(usual.body)).toContain(path === 'portfolio' ? '"schema"' : 'missing_table')
+    expect(res.body).toEqual(usual.body)
   })
 })
 

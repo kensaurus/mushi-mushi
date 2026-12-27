@@ -31,8 +31,8 @@ export async function loadAskStatuses(db: SupabaseClient, attemptIds: readonly s
   // Read only when an ask failed, which is rare.
   const failed = [...newest].filter(([, a]) => a.status === 'needs_person').map(([id]) => id)
   const reviews = new Map<string, Array<{ head_sha: string | null; created_at: string }>>()
-  if (failed.length) {
-    const { data } = await Promise.resolve(db.from('fix_reviews').select('fix_attempt_id, head_sha, created_at').in('fix_attempt_id', failed.slice(0, 100))).catch(() => ({ data: null }))
+  for (let i = 0; i < failed.length; i += 100) {
+    const { data } = await Promise.resolve(db.from('fix_reviews').select('fix_attempt_id, head_sha, created_at').in('fix_attempt_id', failed.slice(i, i + 100))).catch(() => ({ data: null }))
     for (const r of (data ?? []) as Array<{ fix_attempt_id: string; head_sha: string | null; created_at: string }>) reviews.set(r.fix_attempt_id, [...(reviews.get(r.fix_attempt_id) ?? []), r])
   }
   return new Map([...newest].map(([id, a]) => [id, askStatus(a, now, pushedAfterAsk(a, reviews.get(id) ?? []))]))

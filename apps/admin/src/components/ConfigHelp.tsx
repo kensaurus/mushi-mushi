@@ -48,7 +48,8 @@
 
 import { DetailRows, type DetailRowItem } from './ui'
 import { AnchoredPopoverPanel, useAnchoredPopover } from './ui/anchored-popover'
-import { getConfigDoc } from '../lib/configDocs'
+import type { ConfigDoc } from '../lib/configDocs'
+import { lateModule } from '../lib/lateModule'
 import { CONFIG_HELP_POPOVER_SHELL } from '../lib/pageHelpSurfaces'
 
 interface ConfigHelpProps {
@@ -63,17 +64,25 @@ interface ConfigHelpProps {
   ariaLabel?: string
 }
 
+/** 126 KB of help texts: fetched with the first "i" on screen, not with the console. */
+const texts = lateModule(() => import('../lib/configDocs'))
+/** @internal Exported for tests. */
+export const loadConfigDocs = texts.load
+
 /** Radius / spacing tokens are kept local rather than reaching for shared
  *  classes — the popover has its own visual contract (slightly wider radius,
  *  shadow-overlay, etc.) and we want one place to tune it. */
 const POPOVER_WIDTH = 320
 
 export function ConfigHelp({ helpId, ariaLabel }: ConfigHelpProps) {
-  const doc = getConfigDoc(helpId)
+  const known = texts.use()
+  const doc = known?.getConfigDoc(helpId)
   // Placement, Escape / click-away and focus handling: ui/anchored-popover.
   const popover = useAnchoredPopover({ width: POPOVER_WIDTH })
   const { open, setOpen, close, triggerRef, popoverId, titleId } = popover
 
+  // The "i" keeps its place while the texts are on their way, so the label never moves.
+  if (!known) return <span aria-hidden="true" className="inline-flex h-3 w-3 shrink-0" />
   if (!doc) {
     // Dev-mode warning so a broken helpId surfaces while you're working on
     // it; in prod we render nothing rather than break the page. The
@@ -273,7 +282,7 @@ function DefaultChip({ value, range }: { value: string; range?: string }) {
  * by) in a definition-list layout instead of run-on prose so non-technical
  * readers can pick out exactly where their change lands.
  */
-function BackendLineage({ backend }: { backend: NonNullable<ReturnType<typeof getConfigDoc>>['backend'] }) {
+function BackendLineage({ backend }: { backend: ConfigDoc['backend'] }) {
   if (!backend) return null
   const writes = [backend.table, backend.column].filter(Boolean).join('.')
   const rows: DetailRowItem[] = []

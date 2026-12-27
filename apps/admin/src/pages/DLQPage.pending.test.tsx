@@ -40,6 +40,8 @@ const mocks = vi.hoisted(() => {
     items: [job],
     refuse: '',
     waiting: 1,
+    failed: 0,
+    flush: { ok: true, data: { flushed: 0, scanned: 0 } } as object,
     retried: [] as string[],
   }
 })
@@ -51,12 +53,13 @@ vi.mock('../lib/supabase', () => ({
       mocks.retried.push(id)
       return Promise.resolve(id === mocks.refuse ? { ok: false, error: { code: 'FULL', message: 'The queue is full.' } } : { ok: true })
     }
+    if (path.endsWith('/queue/flush-queued')) return Promise.resolve(mocks.flush)
     const payload = {
       ok: true,
       data: {
         items: mocks.items,
         total: mocks.items.length,
-        byStatus: { pending: mocks.waiting, dead_letter: 0, failed: 0, running: 0, completed: 0 },
+        byStatus: { pending: mocks.waiting, dead_letter: 0, failed: mocks.failed, running: 0, completed: 0 },
         byStage: {},
         stages: [] as string[],
         days: [] as unknown[],
@@ -112,6 +115,7 @@ beforeEach(() => {
   mocks.items = [mocks.job]
   mocks.retried = []
   mocks.waiting = 1
+  mocks.failed = 0
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -191,5 +195,65 @@ describe('trying this page of stopped jobs again', () => {
     await act(async () => toastButton().click())
     expect(mocks.retried).toEqual(['job-2'])
     expect(document.body.textContent).toContain('The job was not started again')
+  })
+})
+
+describe('sending parked reports on', () => {
+  const line = () => host.querySelector('[data-testid="queue-run"]')!.textContent!
+  const flush = async (answer: object) => {
+    mocks.flush = answer
+    mocks.stats = { ...EMPTY_QUEUE_STATS, hasAnyProject: true, projectId: 'p1', projectName: 'glot.it', projectCount: 1, reportsQueued: 2 }
+    mocks.open = true
+    await act(async () => {
+      root.render(createElement(MemoryRouter, null, createElement(ToastProvider, null, createElement(DLQPage))))
+    })
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Read them now'))!.click())
+  }
+  afterEach(() => vi.useRealTimers())
+
+  it('says that it runs, then how it ended, with the jobs that newly stopped', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    await flush({ ok: true, data: { flushed: 2, scanned: 2 } })
+    expect(line()).toContain('2 parked reports were sent on. 1 job waiting or running.')
+    mocks.waiting = 0
+    mocks.failed = 1
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(11_000)
+    })
+    expect(line()).toContain('1 more stopped.')
+    expect([...host.querySelectorAll('a')].find((a) => a.textContent === 'Read why')!.getAttribute('href')).toContain('status=failed')
+  })
+
+  it('pressed before the jobs were counted, old stopped jobs are not called new', async () => {
+    mocks.flush = { ok: true, data: { flushed: 2, scanned: 2 } }
+    mocks.stats = { ...EMPTY_QUEUE_STATS, hasAnyProject: true, projectId: 'p1', projectName: 'glot.it', projectCount: 1, reportsQueued: 2 }
+    mocks.waiting = 0
+    mocks.failed = 3
+    await act(async () => {
+      root.render(createElement(MemoryRouter, null, createElement(ToastProvider, null, createElement(DLQPage))))
+    })
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Read them now'))!.click())
+    await act(async () => releaseQueue())
+    expect(line()).toContain('2 parked reports were sent on. No job waits or runs now. 3 stopped and can be tried again.')
+    expect(line()).not.toContain('more stopped')
+  })
+
+  it('no end in ten minutes is "no answer yet", never a failure', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    await flush({ ok: true, data: { flushed: 2, scanned: 2 } })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(11 * 60_000)
+    })
+    expect(line()).toContain('No end yet after 10 minutes. It may still come.')
+    expect(line()).not.toMatch(/fail/i)
+  })
+
+  it('a refusal says why, and nothing parked says so', async () => {
+    await flush({ ok: false, error: { code: 'FORBIDDEN', message: 'Only an owner can do this.' } })
+    expect(line()).toContain('The parked reports were not sent on.')
+    await act(async () => root.unmount())
+    root = createRoot(host)
+    await flush({ ok: true, data: { flushed: 0, scanned: 0 } })
+    expect(line()).toContain('No report was parked.')
   })
 })

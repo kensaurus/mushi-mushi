@@ -186,7 +186,7 @@ export function CostPage() {
   usePublishPageContext({
     route: '/cost',
     title: `${activeMeta.label} · LLM Cost`,
-    summary: activeMeta.description,
+    about: activeMeta.description,
     filters: { tab: active, project_id: activeProjectId ?? undefined },
     criticalCount,
   })

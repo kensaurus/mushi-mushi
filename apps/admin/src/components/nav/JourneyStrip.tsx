@@ -9,10 +9,15 @@
  *          - A number is only ever a count the menu already knows (lib/navBadges). Not known: nothing.
  *          - It is a menu, not a progress bar: every step opens at any time.
  *          - A phone has no room for it; its menu lists the same steps (nav/PlaceMenu).
+ *          - The line is drawn once in a tab, the first time Home opens, and the bar under the open step
+ *            goes to the next one you open. Both say where things are; nothing here moves on its own after that.
  */
 
-import type { ReactNode } from 'react'
+import { motion } from 'framer-motion'
+import { useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { stepBarTransition } from '../../lib/motion-tokens'
+import { useMotionTransition } from '../../lib/useMotionTransition'
 import { JOURNEY_STEPS, NAV_PARENTS, type JourneyStepId, type NavParentId } from '../../lib/navRegistry'
 
 export interface StepNow {
@@ -72,14 +77,45 @@ const PICTURE: Record<JourneyStepId, { top: number; art: ReactNode }> = {
 }
 
 const CELL =
-  'group relative min-w-0 no-underline focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus hover:bg-surface-hover aria-[current]:bg-surface-raised aria-[current]:shadow-[inset_0_-3px_0_var(--color-fg)]'
+  'group relative min-w-0 no-underline focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus hover:bg-surface-hover aria-[current]:bg-surface-raised'
+
+/** The bar under the open step. Home's strip is taller, so its bar is its own and none flies across the page. */
+function StepBar({ full }: { full: boolean }) {
+  const transition = useMotionTransition(stepBarTransition)
+  return <motion.span aria-hidden="true" layoutId={full ? 'journey-bar-home' : 'journey-bar'} transition={transition} className="absolute inset-x-0 bottom-0 z-1 h-0.75 bg-fg" />
+}
+
+const DRAWN_KEY = 'mushi:way-drawn'
+
+/** True while the line is being drawn: once in a tab, the first time Home opens. */
+function useDrawOnce(full: boolean): boolean {
+  const [draw, setDraw] = useState(false)
+  useLayoutEffect(() => {
+    if (!full) return
+    try {
+      if (window.sessionStorage.getItem(DRAWN_KEY)) return
+      window.sessionStorage.setItem(DRAWN_KEY, '1')
+    } catch {
+      return
+    }
+    setDraw(true)
+    const done = setTimeout(() => setDraw(false), 2000)
+    return () => {
+      clearTimeout(done)
+      setDraw(false)
+    }
+  }, [full])
+  return draw
+}
 
 export function JourneyStrip({ place, now, full }: Props) {
+  const draw = useDrawOnce(full)
   return (
     <nav
       aria-label="The five steps"
       data-testid="journey-strip"
       data-full={full ? '' : undefined}
+      data-draw={draw ? '' : undefined}
       className={`journey-strip relative hidden shrink-0 border-b border-edge bg-surface-root md:grid ${full ? 'h-36' : 'h-13'}`}
     >
       <Link to="/dashboard" aria-current={place === 'home' ? 'step' : undefined} className={`${CELL} flex flex-col justify-center pl-4 xl:pl-5 ${full ? 'justify-end pb-3' : ''}`}>
@@ -90,6 +126,7 @@ export function JourneyStrip({ place, now, full }: Props) {
         ) : null}
         <span className="text-base font-semibold text-fg">Home</span>
         {full ? <span className="text-sm text-fg-secondary">Start here</span> : null}
+        {place === 'home' ? <StepBar full={full} /> : null}
       </Link>
       {JOURNEY_STEPS.map((id, i) => {
         const step = NAV_PARENTS[id]
@@ -105,13 +142,14 @@ export function JourneyStrip({ place, now, full }: Props) {
           >
             <span
               aria-hidden="true"
-              style={full ? { top: AT[id] + LINE_TOP } : undefined}
+              data-way-mark=""
+              style={{ '--mark': i, ...(full ? { top: AT[id] + LINE_TOP } : {}) } as CSSProperties}
               className={`grid size-6 shrink-0 place-items-center rounded-full border-2 border-fg text-sm font-bold leading-none tabular-nums ${full ? 'absolute z-2 -translate-y-1/2' : ''} ${current ? 'bg-fg text-surface-raised' : 'bg-surface-raised text-fg'}`}
             >
               {i + 1}
             </span>
             {full ? (
-              <svg viewBox="0 0 34 34" style={{ top: PICTURE[id].top, left: '58%' }} className="absolute z-2 size-8 text-fg" {...INK} aria-hidden="true">
+              <svg viewBox="0 0 34 34" data-way-mark="" data-way-art={id} style={{ '--mark': i + 0.6, top: PICTURE[id].top, left: '58%' } as CSSProperties} className="absolute z-2 size-8 text-fg" {...INK} aria-hidden="true">
                 {PICTURE[id].art}
               </svg>
             ) : null}
@@ -122,21 +160,21 @@ export function JourneyStrip({ place, now, full }: Props) {
               </span>
               <span className={`truncate text-sm leading-snug text-fg-secondary ${full ? 'block' : 'hidden lg:block'}`}>{step.say}</span>
               {/* The line keeps its place while the counts load, so the numbers never push the page. */}
-              {full ? <span className="block min-h-5 truncate text-sm leading-snug font-medium text-fg">{what?.line}</span> : null}
+              {full ? <span className="block min-h-5 truncate text-sm leading-snug font-medium text-fg">{what?.line ? <span className="motion-safe:animate-mushi-fade-in">{what.line}</span> : null}</span> : null}
             </span>
+            {current ? <StepBar full={full} /> : null}
           </Link>
         )
       })}
       {full ? (
-        <svg
-          viewBox="0 0 500 80"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-          className="journey-line pointer-events-none absolute top-3 right-0 z-1 h-20 text-fg"
-        >
-          <path d={DIP} className="fill-danger/10" />
-          <path d={LINE} fill="none" stroke="currentColor" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
-        </svg>
+        <span aria-hidden="true" className="journey-line pointer-events-none absolute top-3 right-0 z-1 h-20 overflow-hidden text-fg">
+          <span className="journey-line-window block h-full overflow-hidden">
+            <svg viewBox="0 0 500 80" preserveAspectRatio="none" className="block h-full w-full">
+              <path d={DIP} className="fill-danger/10" />
+              <path d={LINE} fill="none" stroke="currentColor" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+            </svg>
+          </span>
+        </span>
       ) : null}
     </nav>
   )

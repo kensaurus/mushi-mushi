@@ -60,9 +60,6 @@ import { ExploreStatusBanner, partialCoverageLine } from '../components/explore/
 import { codeFilesCount } from '../lib/exploreCounts'
 import { ExploreAtlasGuide } from '../components/explore/ExploreAtlasGuide'
 import { PageLoadError } from '../components/PageLoadError'
-import { apiFetch } from '../lib/supabase'
-import { useToast } from '../lib/toast'
-import { describeApiFailure } from '../lib/humanizeApiError'
 import { ActionPill, ActionPillRow, ContainedBlock } from '../components/report-detail/ReportSurface'
 import { EmptySectionMessage } from '../components/report-detail/ReportClassification'
 import { EMPTY_EXPLORE_STATS, type ExploreStats, type ExploreTabId } from '../components/explore/ExploreStatsTypes'
@@ -75,6 +72,7 @@ import { useExploreGraph, type DensityMode } from '../components/explore/useExpl
 import { ExploreMapControls } from '../components/explore/ExploreMapControls'
 import { ExploreGlance } from '../components/explore/ExploreGlance'
 import { ExploreIndexTab } from '../components/explore/ExploreIndexTab'
+import { useRetryIndexing } from '../components/explore/useRetryIndexing'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 
 const EXPLORE_TAB_META: Record<ExploreTabId, { label: string; description: string }> = {
@@ -161,22 +159,8 @@ export function ExplorePage() {
     void exploreQuery.reload()
   }, [reloadStats, exploreQuery])
 
-  // A failed sweep otherwise waits for the daily retry.
-  const toast = useToast()
-  const [retryingIndex, setRetryingIndex] = useState(false)
-  const retryIndexing = useCallback(async () => {
-    if (!projectId) return
-    setRetryingIndex(true)
-    const res = await apiFetch(`/v1/admin/projects/${projectId}/codebase/sweep`, { method: 'POST' })
-    setRetryingIndex(false)
-    if (!res.ok) {
-      const t = describeApiFailure(res.error, 'Could not start indexing')
-      toast.error(t.title, t.description)
-      return
-    }
-    toast.success('Indexing started', 'Files and errors update here as the sweep runs.')
-    void reloadStats()
-  }, [projectId, toast, reloadStats])
+  // A failed read of the repo otherwise waits for the daily one. Kept here, so its answer survives a tab change.
+  const reading = useRetryIndexing({ projectId, stats, reload: reloadStats })
 
   useRealtimeReload(
     ['project_codebase_files', 'project_repos', 'project_settings'],
@@ -767,8 +751,9 @@ export function ExplorePage() {
           mayChange={mayChange}
           scope={indexScope}
           onScopeChange={setIndexScope}
-          onRetry={() => void retryIndexing()}
-          retrying={retryingIndex}
+          onRetry={reading.retry}
+          retrying={reading.busy}
+          retryLine={reading.line}
           onRefresh={reloadAll}
           refreshing={statsValidating}
           onOpenGraph={() => setActiveTab('graph')}

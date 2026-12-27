@@ -13,6 +13,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Btn } from '../ui'
+import { HOLD_LABEL, HOLD_MEANS } from '../../lib/holdWords'
+import { HelpNote } from '../ui/HelpNote'
 import { IconChevronDown, IconChevronRight, IconExternalLink } from '../icons'
 import { ACTION_KIND, ACTION_META, actionableIds, ageLabel, sharedBlockReason, type ActionOutcome, type PipelineAction, type PipelineGroup, type PipelineItem } from '../../lib/pipeline'
 import { AGE_BUCKET_LABELS, CLOSING_ACTIONS, groupPrimary, offeredActions, primaryAction } from '../../lib/pipelineSignals'
@@ -420,6 +422,8 @@ function GroupItems({ group, props }: { group: PipelineGroup; props: PipelineGro
   const shownIds = new Set((byApp ? byApp.flatMap((a) => a.items) : group.items).slice(0, shown).map((i) => i.id))
   return (
     <ul className="divide-y divide-edge-subtle">
+      {/* Said once above the rows, not on each one. */}
+      {group.items.some((i) => shownIds.has(i.id) && i.review?.verdict === 'hold') ? <li className="py-1.5"><HelpNote label={HOLD_LABEL} data-testid="hold-note">{HOLD_MEANS}</HelpNote></li> : null}
       {byApp
         ? // All apps: one block per app (worst first), its count in the header and "Open →"
           // to that app's own pipeline at this group. The row's app badge would repeat the header.

@@ -380,12 +380,16 @@ export async function loadReportFixTruths(
 /**
  * The fix truth for every report with an attempt in the shared window, in
  * the given projects. Use this for any fix count shown to a user.
+ *
+ * `also`: more reports of the same projects to load with them (the Fixes
+ * queue's older undecided ones), so they cost no second round of reads.
+ * `onReports`: told which reports are about to load, so a caller can read more about them beside it.
  */
 export async function loadRecentFixTruths(
   db: TruthDb,
   projectIds: string[],
   now: Date = new Date(),
-  opts: { reviews?: boolean; asks?: boolean; titles?: boolean } = {},
+  { also, onReports, ...opts }: { reviews?: boolean; asks?: boolean; titles?: boolean; also?: Promise<string[]>; onReports?: (ids: string[]) => void } = {},
 ): Promise<LoadedFixTruths> {
   if (projectIds.length === 0) {
     return { truths: new Map(), reports: new Map(), attemptsByReport: new Map() }
@@ -396,14 +400,19 @@ export async function loadRecentFixTruths(
   const keyHealth: PrefetchedKeyHealth = { projectIds, load: loadKeyHealth(db, projectIds) }
   // Read only if the window has reports; never an unhandled rejection when it has none.
   keyHealth.load.catch(() => {})
-  const { data } = await db
-    .from('fix_attempts')
-    .select('report_id, agent')
-    .in('project_id', projectIds)
-    .gte('created_at', fixTruthWindowStart(now))
-    .order('created_at', { ascending: false })
-    .limit(2000)
-  const ids = ((data ?? []) as Array<{ report_id: string; agent?: string | null }>).filter(isBugFix).map((r) => r.report_id)
+  const [{ data }, more] = await Promise.all([
+    db
+      .from('fix_attempts')
+      .select('report_id, agent')
+      .in('project_id', projectIds)
+      .gte('created_at', fixTruthWindowStart(now))
+      .order('created_at', { ascending: false })
+      .limit(2000),
+    also ?? [],
+  ])
+  const recent = ((data ?? []) as Array<{ report_id: string; agent?: string | null }>).filter(isBugFix).map((r) => r.report_id)
+  const ids = [...new Set([...recent, ...more])]
+  onReports?.(ids)
   return loadReportFixTruths(db, ids, { ...opts, keyHealth })
 }
 

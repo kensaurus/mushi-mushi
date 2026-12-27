@@ -40,34 +40,34 @@
     "id": "bug-to-fix",
     "title": "From a bug report to a merged fix",
     "summary": "A real bug from Mushi Mushi’s own console: the plain-English diagnosis, the pull request that fixed it, and the fix prompt for your editor.",
-    "video": "/walkthroughs/bug-to-fix.mp4?v=7a46de0357",
-    "poster": "/walkthroughs/bug-to-fix.jpg?v=a383f34bcd",
+    "video": "/walkthroughs/bug-to-fix.mp4?v=e3e10d05d6",
+    "poster": "/walkthroughs/bug-to-fix.jpg?v=b06b485786",
     "width": 1600,
     "height": 1000,
-    "duration": 41.32,
+    "duration": 42.52,
     "chapters": [
       {
-        "t": 3.09,
+        "t": 3.06,
         "title": "Read the bug in plain English",
         "detail": "One line says what is wrong: the switcher says “All apps”, the page shows only one."
       },
       {
-        "t": 7.86,
+        "t": 7.79,
         "title": "See why it broke",
         "detail": "The diagnosis names the cause. It read 5 files of the repo to get there."
       },
       {
-        "t": 14.79,
+        "t": 13.7,
         "title": "See how to fix it, and how to check",
         "detail": "A suggested fix, then the steps that show the bug."
       },
       {
-        "t": 23.37,
+        "t": 24.58,
         "title": "Let an agent open the pull request",
         "detail": "A fix agent wrote this one: 4 files, 53 lines, merged. The pull request is public."
       },
       {
-        "t": 30.57,
+        "t": 31.89,
         "title": "Or hand the fix to your own AI editor",
         "detail": "Every open bug has a fix prompt to copy. This is the public sample: try it without an account."
       }
@@ -76,192 +76,96 @@
   "connect-editor": {
     "id": "connect-editor",
     "title": "Connect your AI editor",
-    "summary": "Pick your editor, add Mushi Mushi in one click or one command, then ask it to fix the latest bug.",
-    "video": "/walkthroughs/connect-editor.mp4?v=70c1291d1d",
-    "poster": "/walkthroughs/connect-editor.jpg?v=9a09dfc357",
+    "summary": "Pick your editor, add Mushi Mushi, then ask it to fix the latest bug.",
+    "video": "/walkthroughs/connect-editor.mp4?v=8c5ef12624",
+    "poster": "/walkthroughs/connect-editor.jpg?v=da4061c59b",
     "width": 1600,
     "height": 1000,
-    "duration": 32.68,
+    "duration": 30.07,
     "chapters": [
       {
-        "t": 3.12,
+        "t": 3.07,
         "title": "Pick the editor you use",
-        "detail": "Cursor, VS Code, Windsurf, Cline, Claude Code, Claude Desktop, Zed, or any MCP client."
+        "detail": "Cursor, VS Code and Claude Code are first. Eight more are under Other editors."
       },
       {
-        "t": 10.67,
-        "title": "Add Mushi Mushi in one step",
-        "detail": "Claude Code gets one command to paste. Cursor and VS Code get a button that opens the install dialog."
+        "t": 10.35,
+        "title": "Add Mushi Mushi to it",
+        "detail": "For Claude Code it is one terminal command. Then you sign in from Claude Code. There is no key to copy."
       },
       {
-        "t": 21.54,
+        "t": 15.45,
         "title": "Then ask your editor for the fix",
         "detail": "“Get the latest Mushi Mushi bug and fix it.” Your editor reads the diagnosis and the fix prompt for you."
       },
       {
-        "t": 25.61,
+        "t": 19.48,
         "title": "Prefer the terminal? Use the CLI",
-        "detail": "mushi reports, mushi fix, and the same data as the console."
-      }
-    ]
-  },
-  "ship-fixes": {
-    "id": "ship-fixes",
-    "title": "Watch every fix ship",
-    "summary": "The Pipeline page follows every bug from the report to the deploy, and shows the ones that need you.",
-    "video": "/walkthroughs/ship-fixes.mp4?v=0c88e5c242",
-    "poster": "/walkthroughs/ship-fixes.jpg?v=8f2510d457",
-    "width": 1600,
-    "height": 1000,
-    "duration": 29.84,
-    "chapters": [
-      {
-        "t": 3.11,
-        "title": "Follow each bug through eight stages",
-        "detail": "Reported, triaged, fix PR, reviewed, CI, release train, merged, deployed."
-      },
-      {
-        "t": 17.31,
-        "title": "Approved fixes ship together in a release train",
-        "detail": "One branch, one CI run, one merge and one deploy, instead of one per fix."
-      },
-      {
-        "t": 21.87,
-        "title": "Anything stuck says why, with the button to move it",
-        "detail": "Close it, send it back to an agent, or re-run CI, right from the list."
-      }
-    ]
-  },
-  "home-today": {
-    "id": "home-today",
-    "title": "Your app on one page",
-    "summary": "Home shows what needs you, what is shipping, which pages have bugs and who can reach the app.",
-    "video": "/walkthroughs/home-today.mp4?v=3c75b0ed4b",
-    "poster": "/walkthroughs/home-today.jpg?v=1b532cac8a",
-    "width": 1600,
-    "height": 1000,
-    "duration": 33.95,
-    "chapters": [
-      {
-        "t": 3.13,
-        "title": "Needs you lists what is waiting on you",
-        "detail": "Each line says how many and why, and its button opens that list."
-      },
-      {
-        "t": 10.78,
-        "title": "Release shows what is shipping",
-        "detail": "Fix ready, CI, the release train, merged and deployed, and the last train that went out."
-      },
-      {
-        "t": 15.55,
-        "title": "Pages shows where the bugs are",
-        "detail": "Each page of your app with its visits and bug reports, so the busiest broken page comes first."
-      },
-      {
-        "t": 21.22,
-        "title": "Check who and what can reach the app",
-        "detail": "The repo, the people on the app, the SDK version, and every key with when it was last used."
-      },
-      {
-        "t": 26,
-        "title": "Compare this week with last week",
-        "detail": "Bug reports, critical bugs, fixes merged and visits, side by side."
+        "detail": "Three commands to copy: install it, log in, and connect your editor."
       }
     ]
   },
   "fixes-queue": {
     "id": "fixes-queue",
-    "title": "Every fix, from the first try to the merge",
-    "summary": "The Fixes page shows what is ready to merge, why fixes stopped, and what waits in the merge queue.",
-    "video": "/walkthroughs/fixes-queue.mp4?v=3f6ecaa23b",
-    "poster": "/walkthroughs/fixes-queue.jpg?v=c595a96240",
+    "title": "Every repair in one list",
+    "summary": "The Fixes page shows what needs you, what is live, and the pull request behind each fix.",
+    "video": "/walkthroughs/fixes-queue.mp4?v=019f134a0e",
+    "poster": "/walkthroughs/fixes-queue.jpg?v=e53952a710",
     "width": 1600,
     "height": 1000,
-    "duration": 37.79,
+    "duration": 27.38,
     "chapters": [
       {
-        "t": 3.14,
-        "title": "The top line says where things stand",
-        "detail": "Ready to merge, stopped, and fixed in the last 30 days. Each number opens its list."
+        "t": 3.07,
+        "title": "The note says where things stand",
+        "detail": "Read one line, and you know if anything needs you."
       },
       {
-        "t": 8.04,
-        "title": "See why fixes stopped",
-        "detail": "Stopped reports are grouped by reason. Retry the ones a retry can fix; the others say why not."
+        "t": 7.78,
+        "title": "What needs you is on top",
+        "detail": "A fix that waits for your decision shows here. Today there is none."
       },
       {
-        "t": 17.03,
-        "title": "Approved fixes wait in the merge queue",
-        "detail": "A second AI reviews every pull request. Approved ones ride the next release train; held ones say what they need."
+        "t": 12.48,
+        "title": "Below it, the bugs a fix shipped for",
+        "detail": "Each row says what was wrong and how long ago the fix went live."
       },
       {
-        "t": 26.56,
-        "title": "Filter the list and open any fix",
-        "detail": "Each row has the pull request, its CI and what the AI review said."
+        "t": 17.37,
+        "title": "The pull request is beside the list",
+        "detail": "The line shows how far the bug got. Below it are the pull request and the day it merged."
       }
     ]
   },
   "connect-tools": {
     "id": "connect-tools",
     "title": "Connect the tools you already use",
-    "summary": "GitHub for fix pull requests, Slack or Discord for alerts, Sentry for errors: one Integrations page.",
-    "video": "/walkthroughs/connect-tools.mp4?v=e3cfc8e964",
-    "poster": "/walkthroughs/connect-tools.jpg?v=a20cacb514",
+    "summary": "GitHub for fix pull requests, Slack, Discord or Teams for alerts, Sentry for errors: one Integrations page.",
+    "video": "/walkthroughs/connect-tools.mp4?v=e87f378502",
+    "poster": "/walkthroughs/connect-tools.jpg?v=5d9576c8e8",
     "width": 1600,
     "height": 1000,
-    "duration": 33.93,
+    "duration": 28.21,
     "chapters": [
       {
-        "t": 3.12,
-        "title": "See every connection at a glance",
-        "detail": "Green is working, orange needs you, grey is not set up yet."
-      },
-      {
-        "t": 8.08,
+        "t": 3.07,
         "title": "GitHub is the one Mushi Mushi needs",
-        "detail": "Fixes arrive as draft pull requests on the repository you pick."
+        "detail": "Fixes arrive as pull requests on your repo. The row says if the link works and when it was checked."
       },
       {
-        "t": 12.86,
-        "title": "Get bug alerts in Slack",
-        "detail": "Add Mushi Mushi to Slack, then pick which events post: new bugs, fixes opened, fixes merged."
+        "t": 7.97,
+        "title": "Get alerts where you already are",
+        "detail": "Slack, Discord or Teams. One channel is enough."
       },
       {
-        "t": 22.69,
-        "title": "Bring Sentry errors into the same list",
-        "detail": "New Sentry issues are imported on their own, and closed in Sentry when the fix ships."
-      }
-    ]
-  },
-  "settings-limits": {
-    "id": "settings-limits",
-    "title": "Set it up once in Settings",
-    "summary": "Where bug alerts go, how bugs are sorted, and how much Mushi Mushi may spend.",
-    "video": "/walkthroughs/settings-limits.mp4?v=d5b781555e",
-    "poster": "/walkthroughs/settings-limits.jpg?v=3b14ce838e",
-    "width": 1600,
-    "height": 1000,
-    "duration": 29.31,
-    "chapters": [
-      {
-        "t": 3.12,
-        "title": "Send a test bug any time",
-        "detail": "It checks the whole path, from the widget to the diagnosis."
+        "t": 12.28,
+        "title": "Bring in the errors you already catch",
+        "detail": "Errors from Sentry arrive in the same list as your bugs."
       },
       {
-        "t": 7.48,
-        "title": "Choose where bug alerts go",
-        "detail": "A Slack channel with Triage and Fix buttons, or a simple webhook."
-      },
-      {
-        "t": 12.27,
-        "title": "Tune how bugs are sorted",
-        "detail": "Which AI models run, and how alike two reports must be to become one row."
-      },
-      {
-        "t": 18.11,
-        "title": "Cap what Mushi Mushi can spend",
-        "detail": "A monthly AI budget, an auto-fix limit, fixes per day, and a price above which it asks you first."
+        "t": 17.18,
+        "title": "Choose which events send an alert",
+        "detail": "A new bug, a fix that opened, a fix that merged. Each event that is on goes to every connected channel."
       }
     ]
   },

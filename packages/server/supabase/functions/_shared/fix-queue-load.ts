@@ -13,7 +13,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { BUG_STATE_LIST_COLUMNS, bugStateReportInput, deriveBugState } from './bug-state.ts'
 import { isAttemptMerged } from './fix-report-truth.ts'
-import { fixTruthWindowStart, loadRecentFixTruths, loadReportFixTruths, reportTitle } from './fix-report-truth-load.ts'
+import { fixTruthWindowStart, loadRecentFixTruths, reportTitle } from './fix-report-truth-load.ts'
 import { buildFixQueue, SERIOUS_SEVERITIES, answeredWithoutPr, withSentryQuiet, type FixQueue, type FixQueueAttempt, type FixQueueRow, type SentryLinkState } from './fix-queue.ts'
 import { reportedByPerson } from './reporter-kind.ts'
 import { loadFixOutcomeStrata } from './fix-outcome-strata-db.ts'
@@ -61,9 +61,22 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
   const now = opts.now ?? new Date()
   const since = fixTruthWindowStart(now)
   const n = Math.max(1, projectIds.length)
-  const [loaded, diagRes, olderRes] = await Promise.all([
-    // Review verdicts only for the rows: held and ready PRs are both in Needs you, so counts never need them.
-    loadRecentFixTruths(db as never, [...projectIds], now, { reviews: !opts.countsOnly, asks: true, titles: !opts.countsOnly }),
+  // An undecided fix never ages out of the queue (lead, 2026-12-05): an unmerged attempt from before
+  // the window whose bug is still open is read too. Only decided fixes keep the 30-day window
+  // (buildFixQueue's doneSince). About 3 ms on the largest project (447 index rows, 2026-12-05).
+  // Read beside the window and loaded with it: a load of its own repeated the whole chain (3 round
+  // trips and the key reads), and Home waited 1.5 s for the queue (2026-12-26).
+  const olderIds = Promise.resolve(
+    db
+      .from('fix_attempts')
+      .select('report_id, reports!inner(status)')
+      .in('project_id', projectIds as string[])
+      .lt('created_at', since)
+      .is('merged_at', null)
+      .not('reports.status', 'in', `(${DECIDED_REPORT_STATUSES.join(',')})`)
+      .limit(Math.min(500 * n, 3000)),
+  ).then(({ data }) => ((data ?? []) as Array<{ report_id: string }>).map((r) => r.report_id))
+  const diagnosed = Promise.resolve(
     // Two kinds need you with no fix attempt: a diagnosis that stopped (Diagnose again), and a serious bug
     // from a person that nobody has decided about. One read; the rows below decide (deriveBugState,
     // isSeriousUndecided).
@@ -76,17 +89,33 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
       .gte('created_at', since)
       .order('created_at', { ascending: false })
       .limit(Math.min(400 * n, 2000)),
-    // An undecided fix never ages out of the queue (lead, 2026-12-05): an unmerged attempt from before
-    // the window whose bug is still open is read too. Only decided fixes keep the 30-day window
-    // (buildFixQueue's doneSince). About 3 ms on the largest project (447 index rows, 2026-12-05).
-    db
-      .from('fix_attempts')
-      .select('report_id, reports!inner(status)')
-      .in('project_id', projectIds as string[])
-      .lt('created_at', since)
-      .is('merged_at', null)
-      .not('reports.status', 'in', `(${DECIDED_REPORT_STATUSES.join(',')})`)
-      .limit(Math.min(500 * n, 3000)),
+  ).then(({ data }) => ((data ?? []) as Array<{ id: string }>).map((r) => r.id))
+  const reportCols = (
+    opts.countsOnly
+      ? ['id', 'project_id', 'severity', 'report_group_id', 'created_at', ...BUG_STATE_LIST_COLUMNS, ...REPORTER_COLUMNS]
+      : ['id', 'project_id', 'summary', 'description', 'severity', 'report_group_id', 'created_at', ...BUG_STATE_LIST_COLUMNS, ...REPORTER_COLUMNS]
+  ).join(', ')
+  /** The queue's report rows, read beside the truths of the same reports. */
+  const readReports = async (withFix: string[]): Promise<Record<string, unknown>[]> => {
+    const parts = chunk([...new Set([...withFix, ...(await diagnosed)])], ID_CHUNK)
+    const reads = await Promise.all(parts.map((part) => db.from('reports').select(reportCols).in('id', part)))
+    return reads.flatMap(({ data }) => (data ?? []) as unknown as Record<string, unknown>[])
+  }
+  let reportsRead: Promise<Record<string, unknown>[]> = Promise.resolve([])
+  const [loaded, diagnosedIds] = await Promise.all([
+    // Review verdicts only for the rows: held and ready PRs are both in Needs you, so counts never need them.
+    loadRecentFixTruths(db as never, [...projectIds], now, {
+      reviews: !opts.countsOnly,
+      asks: true,
+      titles: !opts.countsOnly,
+      also: olderIds,
+      onReports: (ids) => {
+        reportsRead = readReports(ids)
+        // Awaited below; never an unhandled rejection when the truths fail first.
+        reportsRead.catch(() => {})
+      },
+    }),
+    diagnosed,
   ])
   const out = new Map<string, FixQueue>()
   const empty = () => {
@@ -94,24 +123,8 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
     return out
   }
 
-  // Their full truths (all their attempts), merged into the window's: deriveBugState decides each one.
-  const older = [...new Set(((olderRes.data ?? []) as Array<{ report_id: string }>).map((r) => r.report_id))].filter((id) => !loaded.attemptsByReport.has(id))
-  if (older.length > 0) {
-    const more = await loadReportFixTruths(db as never, older, { reviews: !opts.countsOnly, asks: true, titles: !opts.countsOnly })
-    for (const [k, v] of more.truths) loaded.truths.set(k, v)
-    for (const [k, v] of more.reports) loaded.reports.set(k, v)
-    for (const [k, v] of more.attemptsByReport) loaded.attemptsByReport.set(k, v)
-    if (more.reviewVerdicts) {
-      loaded.reviewVerdicts ??= new Map()
-      for (const [k, v] of more.reviewVerdicts) loaded.reviewVerdicts.set(k, v)
-    }
-    if (more.scopeNotes) loaded.scopeNotes = new Map([...(loaded.scopeNotes ?? []), ...more.scopeNotes])
-    loaded.asks = new Map([...(loaded.asks ?? []), ...(more.asks ?? [])])
-    if (more.repoChecks) loaded.repoChecks = new Map([...(loaded.repoChecks ?? []), ...more.repoChecks])
-  }
-
-  const ids = [...new Set([...loaded.truths.keys(), ...((diagRes.data ?? []) as Array<{ id: string }>).map((r) => r.id)])]
-  if (ids.length === 0) return empty()
+  const ids = new Set([...loaded.truths.keys(), ...diagnosedIds])
+  if (ids.size === 0) return empty()
 
   // The latest attempt per report (the merged one when a PR merged), read
   // again with the columns "Proposed fix" needs.
@@ -122,18 +135,9 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
     if (chosen?.id) pick.set(rid, chosen.id)
   }
 
-  const reportRows: Record<string, unknown>[] = []
   const attemptRows = new Map<string, FixQueueAttempt>()
-  const reportCols = (
-    opts.countsOnly
-      ? ['id', 'project_id', 'severity', 'report_group_id', 'created_at', ...BUG_STATE_LIST_COLUMNS, ...REPORTER_COLUMNS]
-      : ['id', 'project_id', 'summary', 'description', 'severity', 'report_group_id', 'created_at', ...BUG_STATE_LIST_COLUMNS, ...REPORTER_COLUMNS]
-  ).join(', ')
-  await Promise.all([
-    ...chunk(ids, ID_CHUNK).map(async (part) => {
-      const { data } = await db.from('reports').select(reportCols).in('id', part)
-      for (const r of (data ?? []) as unknown as Record<string, unknown>[]) reportRows.push(r)
-    }),
+  const [reportRows] = await Promise.all([
+    reportsRead.then((rows) => rows.filter((r) => ids.has(r.id as string))),
     ...chunk(opts.countsOnly ? [] : [...pick.values()], ID_CHUNK).map(async (part) => {
       const { data } = await db.from('fix_attempts').select(PROPOSED_FIX_COLUMNS).in('id', part)
       for (const a of (data ?? []) as unknown as FixQueueAttempt[]) attemptRows.set(a.id, a)

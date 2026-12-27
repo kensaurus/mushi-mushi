@@ -6,6 +6,8 @@
  */
 
 import { Btn } from '../ui'
+import { HOLD_LABEL, HOLD_MEANS } from '../../lib/holdWords'
+import { HelpNote } from '../ui/HelpNote'
 import { canRerunReview, type FixReview } from '../../lib/fixReview'
 import { StatusGlyph, TONE_INK, type SignalTone } from '../signal/StatusGlyph'
 import { StatusPill, type RunStatus } from '../signal/StatusMark'
@@ -67,6 +69,7 @@ export function FixReviewSummary({ review, loading, error, rerunning, onRerun, r
       </div>
 
       {review.heading && !review.stale && <p className="text-xs font-medium text-fg">{review.heading}</p>}
+      {review.verdict === 'hold' && !review.stale && <HelpNote label={HOLD_LABEL} data-testid="hold-note">{HOLD_MEANS}</HelpNote>}
       {review.verdictReason && <p className="text-xs text-fg-muted">{review.verdictReason}</p>}
       {review.state === 'not_reviewed' && (
         <p className="text-xs text-fg-muted">

@@ -54,6 +54,16 @@ The web widget reads them from `@mushi-mushi/core` inside Shadow DOM CSS.
 - **Core** — `packages/core/src/design-tokens.ts`
 - **Web widget** — `packages/web/src/styles.ts` (Shadow DOM)
 - **Admin** — `theme-tokens.css`, `components.css`, `lib/motion-tokens.ts`
+  What moves in the console's frame, and why:
+  - **The way on Home is drawn once per tab** (`JourneyStrip`, `data-draw`): the line uncovers from Catch to
+    Improve, and each step's number and picture appear as it passes. It shows the order of the work. It does not
+    repeat when you come back to Home.
+  - **One bar goes from step to step** (`StepBar`, `stepBarTransition`): it shows where you were and where you are.
+  - **A step's picture makes one small move on hover or keyboard focus**, then rests.
+  - **Nothing in the frame loops.** An unread dot stands still: a pulse asks for attention all day.
+  - **A place is kept before its content comes.** The top bar stands as it last stood on that page
+    (`useHeadLines`), a note's "Right now" line and the strip's counts have their room from the start, and what
+    arrives fades in there. Measure it: layout shift on a second visit stays under 0.03.
 - **Docs landing** — native scroll + Motion `whileInView` / CSS only
   (`apps/docs/components/landing/*`, wired from `apps/docs/content/index.mdx`).
   The bug-loop row (`<LoopPipeline />` in `packages/marketing-ui`) is CSS
@@ -73,3 +83,5 @@ The web widget reads them from `@mushi-mushi/core` inside Shadow DOM CSS.
 - [ ] Modals and drawers open/close without trapping scroll incorrectly
 - [ ] Nested scroll (tables, code blocks, widget body) still scrolls
 - [ ] OS `prefers-reduced-motion: reduce` disables enter animations
+- [ ] Nothing in the console's frame runs after its entrance: no endless pulse, sway or shimmer once the page is ready
+- [ ] Open the page twice: nothing under the top bar drops when the page's own head arrives

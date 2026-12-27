@@ -197,7 +197,7 @@ export function OpsPage() {
 
       {orgId && <ReadOnlyLine />}
 
-      {pending && <PageEmpty title="Waiting for a database update" sentence="Alarms starts working once database update 20261117120000_ops_hub is applied." />}
+      {pending && <PageEmpty title="Alarms is not ready on this server yet" sentence="The server needs its newest update first. Ask whoever runs it to update it, then reload this page." />}
 
       {!pending && coverage.error && <PageLoadError error={coverage.error} resource="alarms" endpoint="/v1/admin/ops/coverage" onRetry={coverage.reload} />}
       {orgId && coverage.loading && !coverage.data && <Loading text="Reading your apps…" />}

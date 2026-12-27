@@ -154,6 +154,8 @@ export function FixStopsAndon({
   const heldRows = held ?? []
   const any = stopRows.length + heldRows.length > 0
   const [safety, setSafety] = useState<SafetyRead | null>(null)
+  /** The first read of the switches has not ended: who may change them is not known yet. */
+  const [reading, setReading] = useState(true)
   const [pending, setPending] = useState<Pending | null>(null)
   const [busy, setBusy] = useState(false)
   const [version, setVersion] = useState(0)
@@ -163,7 +165,9 @@ export function FixStopsAndon({
     if (!any || !projectId) return
     let live = true
     void apiFetch<SafetyRead>(`/v1/admin/projects/${projectId}/safety`).then((res) => {
-      if (live) setSafety(res.ok && res.data ? res.data : null)
+      if (!live) return
+      setSafety(res.ok && res.data ? res.data : null)
+      setReading(false)
     })
     return () => {
       live = false
@@ -173,7 +177,10 @@ export function FixStopsAndon({
   if (!any) return null
 
   const base = projectId ? `/v1/admin/projects/${projectId}/safety` : null
-  const manage = Boolean(base && safety?.canManage)
+  // Until the read ends the controls are drawn unseen (visibility: hidden, so out of reach for every
+  // reader and key), and the queue under the strip stays where it is when they show.
+  const unseen = Boolean(base) && reading
+  const manage = unseen || Boolean(base && safety?.canManage)
   const current = safety?.switches.project
   const paused = (ks: readonly SwitchKey[]) => !!current && ks.every((k) => current[k])
   const allPaused = paused(ALL_FIX_SWITCHES)
@@ -252,7 +259,7 @@ export function FixStopsAndon({
       <h2 className="mb-1 flex flex-wrap items-center gap-2 text-sm font-semibold text-fg">
         <StatusWord state={stopRows.length > 0 ? 'blocks' : 'needs_you'} />
         {title}
-        <span className="ml-auto flex flex-wrap items-center gap-3">
+        <span className={`ml-auto flex flex-wrap items-center gap-3 ${unseen ? '[&>button]:invisible' : ''}`}>
           {stopRows.length > 0 && (
             <Link to="/health?view=safety" className="text-xs font-medium text-link underline-offset-2 hover:underline max-sm:min-h-10" data-testid="fix-stops-andon-link">
               Review and reset in Safety stops
@@ -287,7 +294,7 @@ export function FixStopsAndon({
             ))}
         </span>
       </h2>
-      <ul className="divide-y divide-rule-subtle text-xs">
+      <ul className={`divide-y divide-rule-subtle text-xs ${unseen ? '[&_button]:invisible' : ''}`}>
         {stopRows.map((s) => {
           const label = stopCauseLabel(s.cause)
           const ids = (safety?.stops ?? []).filter((x) => !x.reset_at && x.cause === s.cause).map((x) => x.id)

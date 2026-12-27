@@ -5,7 +5,8 @@
  *          sentences (lib/navRegistry) and the state the page already publishes (lib/pageContext), so no
  *          page writes a second explanation and nothing is read for it.
  *
- *          - "Right now" waits for the page: while it loads, or when it could not load, it is left out.
+ *          - "Right now" waits for the page: while it loads, or when it could not load, it is left out. Its
+ *            line keeps its place, so the page under the note never drops when the words arrive.
  *          - Hide puts this page's note away in this browser. "Explain this page" beside the page's name
  *            (PageNoteBack) brings it back, so a put-away note takes no room at all.
  *          - One Kenji per screen (docs/mascot/README.md): on a page that is empty he already stands in
@@ -66,11 +67,13 @@ export function PageNote({ panes = false }: { panes?: boolean }) {
         <p className="mt-0.5 text-sm leading-snug text-pretty text-fg-secondary">
           <span className="font-medium">Come here when:</span> {entry.when!.charAt(0).toLowerCase() + entry.when!.slice(1)}
         </p>
-        {now ? (
-          <p className="mt-0.5 text-sm leading-snug text-pretty text-fg" data-testid="page-note-now">
-            <span className="font-medium">Right now:</span> {now}
-          </p>
-        ) : null}
+        <div className="mt-0.5 min-h-5 text-sm leading-snug">
+          {now ? (
+            <p className="text-pretty text-fg motion-safe:animate-mushi-fade-in" data-testid="page-note-now">
+              <span className="font-medium">Right now:</span> {now}
+            </p>
+          ) : null}
+        </div>
       </div>
       <Btn kind="quiet" type="button" variant="ghost" size="sm" className="mb-2 shrink-0 self-end" onClick={() => setHidden(true)} aria-label="Hide this note">
         Hide

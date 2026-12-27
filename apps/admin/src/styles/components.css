@@ -93,6 +93,32 @@
   }
 }
 
+/* The strip's motion (nav/JourneyStrip.tsx), transform and opacity only. The line is drawn by a window that
+   slides in from the left while the line inside it stays where it is. Each number and picture comes as the
+   line reaches it. Point at a step and its picture makes one small move. */
+@keyframes journey-window {
+  from { transform: translateX(-100%); }
+}
+@keyframes journey-still {
+  from { transform: translateX(100%); }
+}
+@keyframes journey-mark {
+  from { opacity: 0; transform: scale(0.7); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-draw] .journey-line-window { animation: journey-window 900ms linear both; }
+  [data-draw] .journey-line-window > svg { animation: journey-still 900ms linear both; }
+  [data-draw] [data-way-mark] {
+    animation: journey-mark var(--duration-base) var(--ease-stamp) calc(var(--mark) * 180ms) both;
+  }
+  [data-way-art] { transition: transform var(--duration-base) var(--ease-stamp); }
+  .group:is(:hover, :focus-visible) > [data-way-art='catch'] { transform: translateX(7px) rotate(8deg); }
+  .group:is(:hover, :focus-visible) > [data-way-art='fix'] { transform: scale(1.12); }
+  .group:is(:hover, :focus-visible) > [data-way-art='check'] { transform: rotate(-12deg); }
+  .group:is(:hover, :focus-visible) > [data-way-art='ship'] { transform: rotate(-9deg); transform-origin: 24% 90%; }
+  .group:is(:hover, :focus-visible) > [data-way-art='improve'] { transform: translate(4px, -4px); }
+}
+
 /* ---------------------------------------------------------------------------
    APP CHROME — shared top-row rhythm (sidebar logo row + desktop sub-header)
    Lives in @layer components so Tailwind utilities (e.g. hidden md:flex) win.
@@ -232,26 +258,6 @@
   padding-top: calc(0.625rem * var(--ui-pad, 1));
 }
 
-/* Active PDCA stage — the section header where the current route lives
-   breathes with a soft brand-tinted glow instead of a text "← here"
-   annotation. The animation is subtle enough to stay calm but distinct
-   enough to answer "where am I in the loop?" at a glance. */
-@keyframes nav-stage-breathe {
-  0%, 100% {
-    background-color: transparent;
-    color: var(--color-nav-section-label);
-  }
-  50% {
-    background-color: color-mix(in oklch, var(--color-brand) 8%, transparent);
-    color: color-mix(in oklch, var(--color-brand) 65%, var(--color-nav-section-label));
-  }
-}
-
-.nav-section-active {
-  animation: nav-stage-breathe 3s ease-in-out infinite;
-  border-radius: 0.25rem;
-}
-
 /* Expanded category — solid highlight (no infinite pulse). */
 .nav-section-expanded {
   border-radius: 0.25rem;
@@ -259,7 +265,6 @@
 
 /* Route-active PDCA stage hint when section is collapsed. */
 .nav-section-stage-hint {
-  animation: nav-stage-breathe 3s ease-in-out infinite;
   border-radius: 0.25rem;
   color: var(--color-fg-secondary);
 }

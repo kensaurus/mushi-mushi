@@ -12,7 +12,7 @@ The console shows what your users reported, what broke and what is fixed.
 
 ## See it
 
-The Mushi Mushi dashboard, the report button on a real app (glot.it), and light and dark screenshots. Click a picture to open the live page.
+The report button on a real app (glot.it), and the Fixes page of the Mushi Mushi console. Click a picture to open the live page.
 
 ## Day-to-day
 

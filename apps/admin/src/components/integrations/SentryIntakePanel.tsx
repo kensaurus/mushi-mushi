@@ -114,7 +114,7 @@ export function SentryIntakePanel({ canManage = true, autoImportOn = false }: Pr
                 </li>
               ))}
             </ul>
-            <p className="mt-0.5 text-fg-faint">Signals are listed under Trouble nobody reported for 14 days.</p>
+            <p className="mt-0.5 text-fg-faint">They are listed under Trouble nobody reported for 14 days.</p>
           </div>
         )}
       </div>
@@ -123,14 +123,14 @@ export function SentryIntakePanel({ canManage = true, autoImportOn = false }: Pr
         <>
           <div className="space-y-2">
             <Toggle
-              label="File slow-page web vitals (Poor INP, LCP, CLS) as signals"
+              label="Keep slow pages (Poor INP, LCP, CLS) out of Bugs"
               checked={form.webVitalsAsSignals}
               onChange={(v) => set('webVitalsAsSignals', v)}
               disabled={disabled}
               helpId="integrations.sentry.web_vitals_signals"
             />
             <Input
-              label="Also file as signals: titles containing"
+              label="Also keep out of Bugs: titles containing"
               placeholder="Failed to download from, Gateway Timeout"
               value={form.titlePatterns}
               onChange={(e) => set('titlePatterns', e.target.value)}
@@ -212,8 +212,8 @@ export function SentryIntakePanel({ canManage = true, autoImportOn = false }: Pr
         <div className="space-y-2" data-testid="sentry-intake-saved">
           <Readout
             items={[
-              ['File slow-page web vitals (Poor INP, LCP, CLS) as signals', onOff(form.webVitalsAsSignals)],
-              ['Also file as signals: titles containing', form.titlePatterns.trim() || 'None'],
+              ['Keep slow pages (Poor INP, LCP, CLS) out of Bugs', onOff(form.webVitalsAsSignals)],
+              ['Also keep out of Bugs: titles containing', form.titlePatterns.trim() || 'None'],
               ['Lowest level to file', form.minLevel || 'Every level'],
               ['Events before it is a bug', form.minEvents.trim() || 'No minimum'],
               ['Users before it is a bug', form.minUsers.trim() || 'No minimum'],

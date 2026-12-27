@@ -1,5 +1,6 @@
 /** Code map, Index: what the indexer read, its last error, and the folders it is limited to. */
 
+import type { ReactNode } from 'react'
 import { Btn, Card, DetailRows, type DetailRowItem } from '../ui'
 import { ExploreIndexScopePanel } from './ExploreIndexScopePanel'
 import { ExploreWorkspaceReadout } from './ExploreWorkspaceReadout'
@@ -87,6 +88,7 @@ export function ExploreIndexTab({
   onScopeChange,
   onRetry,
   retrying,
+  retryLine,
   onRefresh,
   refreshing,
   onOpenGraph,
@@ -99,6 +101,8 @@ export function ExploreIndexTab({
   onScopeChange: (scope: string[] | null) => void
   onRetry: () => void
   retrying: boolean
+  /** How the read started here is going, or ended. */
+  retryLine: ReactNode
   onRefresh: () => void
   refreshing: boolean
   onOpenGraph: () => void
@@ -106,7 +110,7 @@ export function ExploreIndexTab({
   return (
     <div className="space-y-4">
       <ExploreWorkspaceReadout projectId={projectId} scopePaths={scope} />
-      <ExploreIndexScopePanel projectId={projectId} mayChange={mayChange} onScopeChange={onScopeChange} />
+      <ExploreIndexScopePanel projectId={projectId} mayChange={mayChange} onScopeChange={onScopeChange} onRebuilt={onRefresh} />
       <Card className="p-4 space-y-3">
         <p className="text-sm font-medium text-fg">Indexer debug</p>
         <ContainedBlock tone="muted">
@@ -136,6 +140,8 @@ export function ExploreIndexTab({
           </Btn>
         )}
       </div>
+      {/* Outside the button's condition: the button goes once the error is gone, the answer stays. */}
+      {retryLine}
     </div>
   )
 }

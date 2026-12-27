@@ -349,6 +349,9 @@ describe('OpsPage', () => {
     state.coverage = null
     state.feed = null
     render()
-    expect(host.textContent).toContain('20261117120000_ops_hub')
+    // In words, never a database file's name.
+    expect(host.textContent).toContain('Alarms is not ready on this server yet')
+    expect(host.textContent).toContain('The server needs its newest update first.')
+    expect(host.textContent).not.toContain('20261117120000')
   })
 })

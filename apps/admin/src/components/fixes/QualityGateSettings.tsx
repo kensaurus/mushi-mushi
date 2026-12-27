@@ -15,6 +15,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Btn, SegmentedControl, Toggle } from '../ui'
+import { HOLD_LABEL, HOLD_MEANS } from '../../lib/holdWords'
+import { HelpNote } from '../ui/HelpNote'
 import { StatusGlyph } from '../signal/StatusGlyph'
 import {
   liftReleaseFreeze,
@@ -262,6 +264,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             </span>
           )
         })()}
+        {policy.mode === 'off' ? null : <HelpNote label={HOLD_LABEL} data-testid="hold-note">{HOLD_MEANS}</HelpNote>}
         {manage && !open && (
           <Btn kind="open" size="sm" variant="ghost" onClick={startEdit} data-testid="quality-gate-change">
             Change

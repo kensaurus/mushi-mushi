@@ -13,11 +13,11 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ ctx: null as { route: string; summary?: string } | null, empty: false }))
+const state = vi.hoisted(() => ({ ctx: null as { route: string; summary?: string; about?: string } | null, empty: false }))
 vi.mock('../../lib/pageContext', async (importOriginal) => ({ ...(await importOriginal<object>()), usePageContext: () => state.ctx }))
 vi.mock('../../lib/pageHelpContext', async (importOriginal) => ({ ...(await importOriginal<object>()), usePageIsEmpty: () => state.empty }))
 
-import { NAV_REGISTRY } from '../../lib/navRegistry'
+import { NAV_REGISTRY, navParentOf } from '../../lib/navRegistry'
 import { resetPageNotes } from '../../lib/pageNotes'
 import { PageNote, PageNoteBack, stateLine } from './PageNote'
 
@@ -54,6 +54,11 @@ describe('PageNote', () => {
     }
   })
 
+  it('stands on the set-up pages too, except where Kenji already guides the page itself', () => {
+    const settings = NAV_REGISTRY.filter((x) => navParentOf(x) === 'settings' && x.inSidebar !== false && !x.superAdmin && !x.path.includes('?'))
+    expect(settings.filter((x) => !x.when).map((x) => x.path).sort()).toEqual(['/connect', '/onboarding'])
+  })
+
   it('says how things stand only from the line this page published', () => {
     state.ctx = { route: '/reports', summary: '12 bugs, 3 need you' }
     at('/reports')
@@ -66,6 +71,20 @@ describe('PageNote', () => {
   it('leaves the state out while a page loads or could not load', () => {
     for (const s of ['Loading bugs…', 'Bugs could not be read', "Couldn't load", '', '  ', null, undefined]) expect(stateLine(s), String(s)).toBeNull()
     expect(stateLine(' 3 open ')).toBe('3 open')
+  })
+
+  it('does not call a list of topics the state', () => {
+    // Settings said "Right now: Bug alerts, error tracking, your database link …" (2026-12-27).
+    state.ctx = { route: '/settings', about: 'Bug alerts, error tracking and limits' }
+    at('/settings')
+    expect(note()).not.toBeNull()
+    expect(container.querySelector('[data-testid="page-note-now"]')).toBeNull()
+  })
+
+  it('no page publishes its description as its state', () => {
+    const pages = import.meta.glob('../../pages/*.tsx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+    const wrong = Object.entries(pages).filter(([f, src]) => !f.includes('.test.') && /^\s+summary: (\w+Meta\.description|\w*DESCRIPTIONS\b)/m.test(src)).map(([f]) => f)
+    expect(wrong).toEqual([])
   })
 
   it('goes away for this page only, stays away, and comes back from beside the name', () => {

@@ -15,7 +15,7 @@ import { judgingSet, toSetSummary, type StoredTokens } from '../../_shared/desig
 import { effectiveDesignRules, isWritablePath, RECIPE_MANIFEST_PATH, type RecipeManifest } from '../../_shared/recipe-schema.ts'
 import { evaluateContrast } from '../../_shared/design-deviance.ts'
 import { STUCK_SCAN_MS, type SnapshotRow } from '../../_shared/design-plane.ts'
-import { DESIGN_GATE, DESIGN_PHASE_PATH, DESIGN_SCAN_PHASE, loadLatestGateRuns, type GateRunRow } from '../../_shared/latest-gate-runs.ts'
+import { DESIGN_GATE, DESIGN_PHASE_PATH, DESIGN_SCAN_PHASE, GATE_RUN_COLUMNS, loadLatestGateRuns, type GateRunRow } from '../../_shared/latest-gate-runs.ts'
 import type { RecipeRepoResolution, RecipeRepo } from '../../_shared/recipe-github.ts'
 import type { WorkflowRunSnapshot } from '../../_shared/github.ts'
 import type { SdkStack } from '../../_shared/sdk-diagnostics.ts'
@@ -43,6 +43,7 @@ import type {
 import { RECIPE_ELEMENT_KEYS } from '../../_shared/recipe-types.ts'
 import { readAllPages } from '../../_shared/paged-read.ts'
 import { GATE_IDS } from '../../_shared/gate-ids.ts'
+import { RECIPE_PROJECT_COLUMNS, RECIPE_SETTINGS_COLUMNS, reportEnvsSince, type RecipePageReads, type RecipeRecent } from './recipe-page-reads.ts'
 
 export { GATE_RUN_READ_CONCURRENCY, loadLatestGateRuns } from '../../_shared/latest-gate-runs.ts'
 
@@ -163,16 +164,6 @@ async function readGithub(deps: ComposeDeps, projectId: string, repo: RecipeRepo
   return { stack: s, ci: c, names: n }
 }
 
-/** Latest completed run per gate among the given rows (rows newest first). */
-export function latestPerGate<T extends Pick<GateRunRow, 'gate' | 'status'>>(rows: T[]): T[] {
-  const seen = new Map<string, T>()
-  for (const r of rows) {
-    if (r.status === 'running' || r.status === 'queued') continue
-    if (!seen.has(r.gate)) seen.set(r.gate, r)
-  }
-  return [...seen.values()]
-}
-
 /** Rows read before switching to one exact count per run. */
 const MAX_OPEN_FINDING_ROWS = 5_000
 
@@ -255,13 +246,11 @@ export function toDevianceRun(r: GateRunRow, now: Date = new Date()): DevianceRu
   }
 }
 
-const RUN_COLUMNS = 'id, gate, status, started_at, completed_at, summary, findings_count, commit_sha'
-
 /** The newest design_drift deviance scans (running ones included), newest first; filtered to scans in SQL. */
 export async function loadDesignScans(db: Db, projectId: string, limit = 30): Promise<GateRunRow[]> {
   const { data, error } = await db
     .from('gate_runs')
-    .select(RUN_COLUMNS)
+    .select(GATE_RUN_COLUMNS)
     .eq('project_id', projectId)
     .eq('gate', DESIGN_GATE)
     .eq(DESIGN_PHASE_PATH, DESIGN_SCAN_PHASE)
@@ -275,7 +264,7 @@ export async function loadDesignScans(db: Db, projectId: string, limit = 30): Pr
 async function loadLatestDesignError(db: Db, projectId: string): Promise<GateRunRow | null> {
   const { data, error } = await db
     .from('gate_runs')
-    .select(RUN_COLUMNS)
+    .select(GATE_RUN_COLUMNS)
     .eq('project_id', projectId)
     .eq('gate', DESIGN_GATE)
     .eq('status', 'error')
@@ -294,7 +283,7 @@ export async function loadLatestDesignScans(db: Db, projectIds: readonly string[
   const rows = await Promise.all(projectIds.map(async (projectId) => {
     const { data, error } = await db
       .from('gate_runs')
-      .select(`${RUN_COLUMNS}, project_id`)
+      .select(`${GATE_RUN_COLUMNS}, project_id`)
       .eq('project_id', projectId)
       .eq('gate', DESIGN_GATE)
       .eq(DESIGN_PHASE_PATH, DESIGN_SCAN_PHASE)
@@ -334,9 +323,11 @@ export async function loadRunFindings(db: Db, runId: string, limit: number): Pro
     .sort((a, b) => order[a.severity] - order[b.severity] || (a.file_path ?? '').localeCompare(b.file_path ?? '') || (a.line ?? 0) - (b.line ?? 0))
 }
 
-/** The design inputs shared by the recipe card and the design page. */
-export async function loadDesignState(db: Db, projectId: string, snapshot: SnapshotRow | null, repo: RecipeRepoResolution | null, now: Date) {
-  const [scans, latestError] = await Promise.all([loadDesignScans(db, projectId), loadLatestDesignError(db, projectId)])
+/** The design inputs shared by the recipe card and the design page. `read`: the runs, when the caller has them. */
+export async function loadDesignState(db: Db, projectId: string, snapshot: SnapshotRow | null, repo: RecipeRepoResolution | null, now: Date, read?: { scans: GateRunRow[]; latestError: GateRunRow | null } | null) {
+  const [scans, latestError] = read
+    ? [read.scans, read.latestError]
+    : await Promise.all([loadDesignScans(db, projectId), loadLatestDesignError(db, projectId)])
   const latestScan = scans[0] ?? null
   const latestCompleted = scans.find((r) => toDevianceRun(r, now).status !== 'running') ?? null
   const lastError = latestError
@@ -366,6 +357,9 @@ export async function loadDesignState(db: Db, projectId: string, snapshot: Snaps
 }
 
 // ── The recipe ───────────────────────────────────────────────────────────────
+
+/** The parts of composing one recipe that are timed. */
+type ComposePart = 'base' | 'runs' | 'reads' | 'github'
 
 export interface ComposedRecipe {
   response: RecipeResponse
@@ -397,18 +391,34 @@ export function integrationsCheckedAt(list: ReadonlyArray<{ checkedAt: string | 
  * `detailFor`: also build that element's typed view (schemaView, ciView,
  * deployView, envView). Only GET /recipe/elements/:element asks; GET /recipe
  * and the portfolio rollup never pay for these reads.
+ * `page`: the reads the Apps page made for all its apps (recipe-page-reads.ts);
+ * what it could not read is read here, so the answer is the same either way.
+ * `onPart`: how long a part took, in ms (the Apps page's Server-Timing).
  */
-export async function composeRecipe(db: Db, deps: ComposeDeps, projectId: string, opts: { detailFor?: RecipeElementKey } = {}): Promise<ComposedRecipe> {
+export async function composeRecipe(db: Db, deps: ComposeDeps, projectId: string, opts: { detailFor?: RecipeElementKey; page?: RecipePageReads; onPart?: (part: ComposePart, ms: number) => void } = {}): Promise<ComposedRecipe> {
   const now = deps.now()
-  const [projectRes, settingsRes, snapshot, repo] = await Promise.all([
-    db.from('projects').select('id, slug, organization_id').eq('id', projectId).maybeSingle(),
-    db.from('project_settings').select('supabase_project_ref, sentry_dsn, sentry_org_slug, sentry_project_slug, slack_channel_id, slack_bot_token_ref, linear_api_key_ref, linear_access_token_ref').eq('project_id', projectId).maybeSingle(),
-    db.from('app_recipe_snapshots').select('*').eq('project_id', projectId).eq('is_current', true).maybeSingle().then((r) => {
-      if (r.error) throw new Error(`app_recipe_snapshots: ${r.error.message}`)
-      return (r.data as SnapshotRow | null) ?? null
-    }),
+  const page = opts.page
+  const timed = <T,>(part: ComposePart, p: Promise<T>): Promise<T> => {
+    if (!opts.onPart) return p
+    const t0 = performance.now()
+    return p.finally(() => opts.onPart?.(part, performance.now() - t0))
+  }
+  const readBase = async () => {
+    const shared = await page?.base(projectId)
+    if (shared) return [{ data: shared.project }, { data: shared.settings, error: null }, shared.snapshot] as const
+    return await Promise.all([
+      db.from('projects').select(RECIPE_PROJECT_COLUMNS).eq('id', projectId).maybeSingle(),
+      db.from('project_settings').select(RECIPE_SETTINGS_COLUMNS).eq('project_id', projectId).maybeSingle(),
+      db.from('app_recipe_snapshots').select('*').eq('project_id', projectId).eq('is_current', true).maybeSingle().then((r) => {
+        if (r.error) throw new Error(`app_recipe_snapshots: ${r.error.message}`)
+        return (r.data as SnapshotRow | null) ?? null
+      }),
+    ])
+  }
+  const [[projectRes, settingsRes, snapshot], repo] = await timed('base', Promise.all([
+    readBase(),
     deps.resolveRepo(db, projectId).catch((err): RecipeRepoResolution => ({ ok: false, repoConnected: true, tokenAvailable: true, reason: errMessage(err) })),
-  ])
+  ]))
   // Fail-open rule (Plan 020 P-1): unread settings would make every element
   // read "not connected", and unread gate runs "never checked". Both throw, so
   // the recipe route answers RECIPE_FAILED and the portfolio card reads error.
@@ -417,7 +427,7 @@ export async function composeRecipe(db: Db, deps: ComposeDeps, projectId: string
   const settings = (settingsRes.data ?? {}) as Record<string, string | null>
   const manifest = (snapshot?.manifest ?? null) as RecipeManifest | null
   // GitHub (live, cached 5 min) starts now and runs while the database reads below do.
-  const github = repo.ok ? readGithub(deps, projectId, repo.repo, now.getTime()) : null
+  const github = repo.ok ? timed('github', readGithub(deps, projectId, repo.repo, now.getTime())) : null
   // Every read below that needs only the project starts now, side by side: one after another they were
   // about ten round trips per app, and Apps (/portfolio) spent 4.3-4.7 s composing (Screens check 2026-12-05).
   // Each is awaited where it was read before; a started read that fails is never left unhandled.
@@ -426,26 +436,37 @@ export async function composeRecipe(db: Db, deps: ComposeDeps, projectId: string
     q.catch(() => {})
     return q
   }
-  const since = new Date(now.getTime() - 30 * 86400_000).toISOString()
-  const schemaSnapP = early(db.from('backend_schema_snapshots').select('captured_at, schema_hash').eq('project_id', projectId).order('captured_at', { ascending: false }).limit(1).maybeSingle())
-  const supaSnapP = early(db.from('connector_snapshots').select('observed_at, ok').eq('project_id', projectId).eq('kind', 'supabase').eq('is_current', true).eq('ok', true).maybeSingle())
-  const designP = early(loadDesignState(db, projectId, snapshot, repo, now))
-  const invP = early(db.from('inventories').select('commit_sha, validation_errors, ingested_at').eq('project_id', projectId).eq('is_current', true).maybeSingle())
+  const recentP = page?.recent(projectId)
+  /** Rows of one kind: the page's when it has them, else this app's own read. */
+  const recent = <T,>(own: () => PromiseLike<T>, from: (r: RecipeRecent) => T): Promise<T> =>
+    early(recentP ? recentP.then((r) => (r ? from(r) : own())) : own())
+  type Read = { data: unknown }
+  const schemaSnapP = recent<Read>(() => db.from('backend_schema_snapshots').select('captured_at, schema_hash').eq('project_id', projectId).order('captured_at', { ascending: false }).limit(1).maybeSingle(), (r) => ({ data: r.schema[0] ?? null }))
+  const supaSnapP = recent<Read>(() => db.from('connector_snapshots').select('observed_at, ok').eq('project_id', projectId).eq('kind', 'supabase').eq('is_current', true).eq('ok', true).maybeSingle(), (r) => ({ data: r.supabase.length === 1 ? r.supabase[0] : null }))
+  const designP = early((async () => {
+    const r = await recentP
+    return loadDesignState(db, projectId, snapshot, repo, now, r ? { scans: r.designScans as unknown as GateRunRow[], latestError: (r.designErrors[0] as unknown as GateRunRow | undefined) ?? null } : null)
+  })())
+  const invP = recent<Read>(() => db.from('inventories').select('commit_sha, validation_errors, ingested_at').eq('project_id', projectId).eq('is_current', true).maybeSingle(), (r) => ({ data: r.inventory[0] ?? null }))
   const nodesP = early(db.from('graph_nodes').select('id', { count: 'exact', head: true }).eq('project_id', projectId))
-  const metricP = early(db.from('metric_series').select('metric_name, dimension, value, ts').eq('project_id', projectId).order('ts', { ascending: false }).limit(200))
-  const releasesP = early(db.from('releases').select('version, status, published_at, created_at').eq('project_id', projectId).order('created_at', { ascending: false }).limit(10))
-  const reportEnvsP = early(db.from('reports').select('environment, created_at').eq('project_id', projectId).gte('created_at', since).order('created_at', { ascending: false }).limit(500))
-  const healthP = early(db.from('integration_health_history').select('kind, status, checked_at').eq('project_id', projectId).order('checked_at', { ascending: false }).limit(100))
+  const metricP = recent<Read>(() => db.from('metric_series').select('metric_name, dimension, value, ts').eq('project_id', projectId).order('ts', { ascending: false }).limit(200), (r) => ({ data: r.metrics }))
+  const releasesP = recent<Read>(() => db.from('releases').select('version, status, published_at, created_at').eq('project_id', projectId).order('created_at', { ascending: false }).limit(10), (r) => ({ data: r.releases }))
+  const reportEnvsP = recent<Read>(() => db.from('reports').select('environment, created_at').eq('project_id', projectId).gte('created_at', reportEnvsSince(now)).order('created_at', { ascending: false }).limit(500), (r) => ({ data: r.reportEnvs }))
+  const healthP = recent<Read>(() => db.from('integration_health_history').select('kind, status, checked_at').eq('project_id', projectId).order('checked_at', { ascending: false }).limit(100), (r) => ({ data: r.health }))
+  void timed('reads', Promise.allSettled([schemaSnapP, supaSnapP, designP, invP, nodesP, metricP, releasesP, reportEnvsP, healthP]))
 
   // Newest finished run per gate, read per gate (P-1). design_drift is read on
   // its own, latest SCAN only, so refreshes, CI pushes of other branches and
   // pushes from older CLIs never bury the shown score.
-  const [gateRuns, designScans] = await Promise.all([
-    loadLatestGateRuns(db, projectId, RECIPE_GATES.filter((g) => g !== DESIGN_GATE)),
-    loadLatestDesignScans(db, [projectId]),
-  ])
-  const latest: GateRunRow[] = [...gateRuns, ...designScans]
-  const findingCounts = await openFindingCounts(db, latest.map((r) => r.id))
+  const { latest, findingCounts } = await timed('runs', (async () => {
+    const runs: GateRunRow[] = page
+      ? (await page.latestRuns(projectId)).filter((r) => RECIPE_GATES.includes(r.gate))
+      : (await Promise.all([
+        loadLatestGateRuns(db, projectId, RECIPE_GATES.filter((g) => g !== DESIGN_GATE)),
+        loadLatestDesignScans(db, [projectId]),
+      ])).flat()
+    return { latest: runs, findingCounts: (await page?.openCounts()) ?? await openFindingCounts(db, runs.map((r) => r.id)) }
+  })())
   /** Open findings of an element's own drift gate (Phase 2); undefined when that gate never ran. */
   const driftOf = (gate: string): number | undefined => {
     const r = latest.find((x) => x.gate === gate)

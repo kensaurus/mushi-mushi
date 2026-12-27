@@ -73,6 +73,7 @@ import {
   debtNumber,
 } from '../lib/promiseTiles'
 import { HelpNote } from '../components/ui/HelpNote'
+import { goalStateHelp } from '../lib/goalStateHelp'
 import { InfoHint } from '../components/ui/fields'
 import { IconChevronRight } from '../components/icons'
 import { factAttrs } from '../lib/facts'
@@ -321,6 +322,8 @@ function PromiseGroup({ row, data, now, everyoneById, asked }: { asked: object |
   const rest = numbers.filter((n) => n !== lead)
   const alsoNeedYou = rest.filter((n) => n.users.state === 'needs_you').length
   const why = tile.reason ?? lead?.users.reason ?? null
+  // Beside "Can't tell yet" and "Measured, no target": what is missing, and what to do. Nothing for the rest.
+  const leadHelp = lead && lead.users.state === tile.state ? goalStateHelp(lead.users) : null
   return (
     <tbody className="scroll-mt-4 border-b border-rule-subtle max-sm:block" id={`promise-${row.promise}`} data-testid="promises-group" data-promise={row.promise} data-state={tile.state}>
       <tr className="align-top max-sm:block max-sm:py-2" data-testid="promises-row" data-metric={lead?.id} data-number-state={lead?.users.state}>
@@ -336,6 +339,7 @@ function PromiseGroup({ row, data, now, everyoneById, asked }: { asked: object |
         <td className={`${CELL} font-medium ${tone.ink}`} data-label="State: ">
           <StateSign state={tile.state} />
           {why ? <span className={`block font-normal text-fg-secondary ${tile.state === 'not_measured' ? 'truncate text-2xs' : 'text-xs'}`} title={why}><Why reason={why} /></span> : null}
+          {leadHelp ? <HelpNote label="What is missing" className="font-normal" data-testid="goal-state-help">{leadHelp.missing} {leadHelp.next}</HelpNote> : null}
         </td>
         <td className={`${CELL} text-right sm:pr-4`}>
           {rest.length > 0 ? (
@@ -355,7 +359,7 @@ function PromiseGroup({ row, data, now, everyoneById, asked }: { asked: object |
         </td>
       </tr>
       {open
-        ? rest.map((n) => (
+        ? rest.map((n) => ({ n, help: goalStateHelp(n.users) })).map(({ n, help }) => (
             <tr key={n.id} className="align-top hover:bg-surface-hover max-sm:block max-sm:py-1.5" data-testid="promises-row" data-metric={n.id} data-number-state={n.users.state}>
               <td className={`${CELL} text-fg sm:pl-11`}><NumberName n={n} className="text-sm text-fg" /></td>
               <NumberCells n={n} trend={trendOf(n)} />
@@ -365,6 +369,7 @@ function PromiseGroup({ row, data, now, everyoneById, asked }: { asked: object |
                   // Why it needs you, or why it cannot be judged, in full; why nothing was measured, on one line.
                   <span className={`block font-normal text-fg-secondary ${n.users.state === 'not_measured' ? 'truncate text-2xs' : 'text-xs'}`} title={n.users.reason}><Why reason={n.users.reason} /></span>
                 ) : null}
+                {help ? <HelpNote label="What is missing" className="font-normal" data-testid="goal-state-help">{help.missing} {help.next}</HelpNote> : null}
               </td>
             </tr>
           ))

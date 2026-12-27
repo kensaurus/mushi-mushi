@@ -161,6 +161,27 @@ describe('loadFixQueue: undecided fixes never age out', () => {
   })
 })
 
+// Home waited for the older undecided fixes to load on their own after the window's (2026-12-26).
+describe('loadFixQueue: older undecided fixes load with the window', () => {
+  const reads = async (withOlder: boolean) => {
+    const t = tables()
+    const recent = { ...t.fix_attempts[0]!, id: '30000000-0000-4000-8000-000000000009', report_id: '20000000-0000-4000-8000-000000000009', created_at: '2026-12-01T10:00:00.000Z', started_at: '2026-12-01T10:00:00.000Z' }
+    t.reports = [...t.reports, { ...t.reports[0]!, id: recent.report_id, created_at: recent.created_at }]
+    t.fix_attempts = withOlder ? [...t.fix_attempts, recent] : [recent]
+    const db = fakeDb(t) as { from: (table: string) => unknown }
+    const asked: string[] = []
+    const q = await loadFixQueue({ from: (table: string) => (asked.push(table), db.from(table)) } as never, P, { now: NOW })
+    return { asked: asked.sort(), needsYou: q.needs_you.map((r) => r.report_id).sort() }
+  }
+
+  it('costs no more requests than the window alone, and lists both', async () => {
+    const [both, windowOnly] = [await reads(true), await reads(false)]
+    expect(windowOnly.needsYou).toEqual(['20000000-0000-4000-8000-000000000009'])
+    expect(both.needsYou).toEqual([OLD_OPEN, '20000000-0000-4000-8000-000000000009'])
+    expect(both.asked).toEqual(windowOnly.asked)
+  })
+})
+
 // Review r7 (lead, on the owner's delegation): "from a person" reads the stored reporter_kind; the
 // source rules decide only when nothing is stored (rows from before 20261207140000).
 describe('loadFixQueue: from_person reads who wrote the report', () => {

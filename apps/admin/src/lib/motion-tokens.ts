@@ -44,6 +44,13 @@ export const overlayTween: Transition = {
   ease: [0.22, 1, 0.36, 1],
 }
 
+/** The bar under the open step (nav/JourneyStrip) on its way to the next one: MUSHI_DURATION.panel + stamp ease. */
+export const stepBarTransition: Transition = {
+  type: 'tween',
+  duration: 0.3,
+  ease: [0.22, 1, 0.36, 1],
+}
+
 /** Per-item delay inside expanded nav sections (cap at 12 in consumers). */
 export const navItemStaggerStep = 0.03
 

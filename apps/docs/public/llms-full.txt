@@ -17479,9 +17479,9 @@ promote one.
 
 | Kind | Default | Setting |
 | --- | --- | --- |
-| Rage and dead clicks or taps | always a signal | none |
-| Web vitals: "Poor INP", "Poor LCP", "Poor CLS", "Poor FCP", "Poor TTFB", "Poor FID" | signal | **File slow-page web vitals as signals** |
-| Titles containing text you name (for example `Failed to download from`, `Gateway Timeout`) | none | **Also file as signals: titles containing** (up to 20, not regular expressions) |
+| Rage and dead clicks or taps | always kept out of Bugs | none |
+| Web vitals: "Poor INP", "Poor LCP", "Poor CLS", "Poor FCP", "Poor TTFB", "Poor FID" | kept out of Bugs | **Keep slow pages out of Bugs** |
+| Titles containing text you name (for example `Failed to download from`, `Gateway Timeout`) | none | **Also keep out of Bugs: titles containing** (up to 20, not regular expressions) |
 | Seen fewer times, or by fewer users, than your minimum | no minimum | **Events / Users before it is a bug**. It becomes a bug, and is diagnosed, when the 15-minute automatic import shows it reached the minimum |
 
 Only the automatic import checks the minimum again. Sentry's alerts carry no
@@ -24669,7 +24669,7 @@ AI で作ったアプリに、バグ報告ボタンを。</>}
 - **スクリプトタグ**・**SDK**：アプリに追加する小さなコードです。報告ボタンを表示し、報告を Mushi Mushi に送ります。
 - **Sentry**：コードがクラッシュしたときのエラーを記録する定番サービスです。なくても使えます。
 - **プルリクエスト（PR）**：コードへの変更の提案です。取り込む前に中身を読めます。
-- **MCP**：Cursor（現 Grok Build） や Claude Code などの AI エディタが、外部のツールとつながるための標準です。エディタが Mushi Mushi の報告を読むときに使います。
+- **MCP**：Cursor（現 Grok Build）や Claude Code などの AI エディタが、外部のツールとつながるための標準です。エディタが Mushi Mushi の報告を読むときに使います。
 - **`npx mushi-mushi`**：Mushi Mushi をアプリに追加するコマンドです。アプリのフォルダで実行するか、AI エディタに実行を頼みます。
 - **ジャーニーマップ**：ユーザーがアプリの中をどう進み、どこで止まったり離れたりしているかを示す図です。
 
@@ -24719,7 +24719,7 @@ Lovable・Bolt の場合（約 5 分）
 
 ターミナルは使いません。管理画面が英語なので、ボタンの名前も英語のまま書いています。
 
-1. **無料登録して、スクリプトタグをコピーする。** [無料登録](https://mushi.kensaur.us/signup?src=ja-page)してプロジェクトを作ります。サイドバーの **Set up** を開き、**Install widget** タブの **Script tag** を選びます。プロジェクト ID は最初から入っています。キーが `YOUR_SDK_KEY` のままなら、**Generate API key** を押すと本物のキーが入ります。
+1. **無料登録して、スクリプトタグをコピーする。** [無料登録](https://mushi.kensaur.us/signup?src=ja-page)して、アプリに名前を付けます。次の **Make an app key** で **Make the key and show the code** を押すと、プロジェクト ID とキーが入ったスクリプトタグが出ます。**Copy snippet** でコピーします。この画面は、あとからでもサイドバーの **Set up** で開けます。タグに `YOUR_SDK_KEY` と出ているときは、まだキーが入っていません。**Make a key and show the code** を押してください。
 2. **Lovable または Bolt のチャットに送る。** 次の文に続けて、コピーした自分のタグをそのまま貼ってください。
 
    ```text
@@ -24727,7 +24727,7 @@ Lovable・Bolt の場合（約 5 分）
    ```
 
 3. **公開して、最初の報告を送る。** 公開したサイトを開き、報告ボタンを押して、本当に困っていることを 1 文で送ります。10 秒ほどで、管理画面に深刻度とありそうな原因が出ます。
-4. **届いた報告を直す。** 管理画面で報告を開き、**Copy fix prompt** を押して、Lovable または Bolt のチャットに貼ります。
+4. **届いた報告を直す。** 管理画面のメニューは、**Catch**（見つける）、**Fix**（直す）、**Check**（確かめる）、**Ship**（公開する）、**Improve**（よくする）の 5 つのステップに分かれています。報告は **Catch** の **Bugs** にあります。報告を開き、**Copy fix prompt** を押して、Lovable または Bolt のチャットに貼ります。
 
 画面つきの手順は [Lovable・Bolt 向けクイックスタート（英語）](/quickstart/lovable-bolt)にあります。
 
@@ -25899,9 +25899,8 @@ don't merge what they write without checking it.
   against the original report before anything merges. When you choose "Merge when
   ready", approved fixes land one at a time, each branch updated and its tests
   passed first.
-- [Your CI bill and runners](/what-it-does#ci-cost), explained: which workflows
-  cost the most, what is wasted, and whether a failure was your code or the
-  machine.
+- [Checks that waste time](/what-it-does#ci-cost): which GitHub checks take long
+  and bring little, and whether a failure was your code or the machine.
 - It works where you work: an [MCP server](/sdks/mcp) for your editor, a
   [CLI](/sdks/cli), and SDKs for web, React Native, Capacitor and Node.
 - It is open source (SDKs MIT, server AGPL), and you can
@@ -25959,7 +25958,7 @@ The console shows what your users reported, what broke and what is fixed.
 
 ## See it
 
-The Mushi Mushi dashboard, the report button on a real app (glot.it), and light and dark screenshots. Click a picture to open the live page.
+The report button on a real app (glot.it), and the Fixes page of the Mushi Mushi console. Click a picture to open the live page.
 
 ## Day-to-day
 
@@ -34165,7 +34164,7 @@ why it is empty:
 | Rage clicks (web SDK) | Your web app runs Mushi Mushi web SDK 1.47 or later. These are counted per session, not listed. The line says how many of this week's sessions counted them. |
 | Rage and dead clicks (Sentry) | Sentry is connected and bringing issues in. |
 | Slow pages, noise titles, issues under your minimum (Sentry) | The same, with the Sentry settings that file these here. |
-| Code audit | The code audit has run on the app. A run that finds nothing leaves no trace, so after 30 days with no finding the line says it cannot tell whether it ran. |
+| Code audit | A worker set to “Audit the code, screen by screen” (**Fixes › Workers**) has found something in the app. A run that finds nothing leaves no trace, so after 30 days with no finding the line says it cannot tell whether it ran. |
 
 Each card says **Collecting** or **Not run yet** (and what it needs), never "Failed": nothing
 here records a failed run. **Could not read** means Mushi Mushi could not read the source just

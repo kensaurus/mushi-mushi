@@ -46,7 +46,7 @@ import { Tooltip, Btn, Badge, CountBadge } from './ui'
 import { RouteProgress } from './RouteProgress'
 import { PAGE_FOOT_SLOT_ID } from './readout/ReadoutPanel'
 import { ChromeBreadcrumb } from './ChromeBreadcrumb'
-import { PageHeadSlotProvider, useHeadLines, type HeadLines } from '../lib/pageHeadSlot'
+import { HEAD_PLACE, PageHeadSlotProvider, useHeadLines } from '../lib/pageHeadSlot'
 import { FirstRunTour } from './FirstRunTour'
 import { CommandPalette } from './CommandPalette'
 import { SearchButton } from './SearchButton'
@@ -148,15 +148,6 @@ function ScrollToHashAnchor() {
   return null
 }
 
-/** Where the page's head stands in the top bar (lib/pageHeadSlot.tsx). `up` takes it apart: the tools go beside
- *  the name, the views have the next line alone. `stack` gives each a line. The measuring decides, never a width. */
-const HEAD_PLACE: Record<HeadLines['mode'], string> = {
-  one: '@container min-w-0 flex-1 max-lg:order-last max-lg:basis-full',
-  two: '@container order-last min-w-0 basis-full',
-  stack: '@container order-last min-w-0 basis-full [&>[data-page-header]]:flex-wrap [&_[data-head-tools]]:max-w-full [&_[data-head-tools]]:shrink [&_[data-head-tools]]:flex-wrap [&_[data-head-tools]]:justify-end [&_[data-head-views]]:order-last [&_[data-head-views]]:basis-full',
-  up: 'contents [&>[data-page-header]]:contents [&_[data-head-tools]]:order-1 [&_[data-head-tools]]:ml-auto [&_[data-head-views]]:order-last [&_[data-head-views]]:basis-full [&_[data-head-views]]:pt-1',
-}
-
 export function Layout({ children }: { children: ReactNode }) {
   const { user, signOut } = useAuth()
   const { pathname, search } = useLocation()
@@ -167,7 +158,7 @@ export function Layout({ children }: { children: ReactNode }) {
   // both, each ran its hooks and data reads twice on every page.
   const isDesktopHeader = useMediaQuery('(min-width: 48rem)', true)
   const [pageHeadEl, setPageHeadEl] = useState<HTMLElement | null>(null)
-  const headLines = useHeadLines(pageHeadEl)
+  const headLines = useHeadLines(pageHeadEl, pathname)
   const phone = usePhone()
   const [menuTeamSlot, setMenuTeamSlot] = useState<HTMLElement | null>(null)
   const [railSignOutOpen, setRailSignOutOpen] = useState(false)
@@ -965,7 +956,7 @@ export function Layout({ children }: { children: ReactNode }) {
               >
                 <IconBell className="h-3.5 w-3.5 shrink-0" />
                 {activityUnread > 0 && (
-                  <span aria-hidden className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-brand motion-safe:animate-pulse" />
+                  <span aria-hidden className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-brand" />
                 )}
               </Btn>
             </Tooltip>
@@ -1053,7 +1044,7 @@ export function Layout({ children }: { children: ReactNode }) {
       {/* An approval page is always alone, so there is nothing to leave there. */}
       {focusChosen && (
         <div className="fixed top-3 right-3 z-50 flex items-center gap-2 rounded-sm border border-edge bg-surface-raised px-2 py-1.5 shadow-raised">
-          <span aria-hidden className="inline-block h-1.5 w-1.5 rounded-full bg-brand motion-safe:animate-pulse" />
+          <span aria-hidden className="inline-block h-1.5 w-1.5 rounded-full bg-brand" />
           <span className="text-2xs text-fg-secondary font-medium">Focus mode</span>
           <Btn kind="quiet"
             type="button"

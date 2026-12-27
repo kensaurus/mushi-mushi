@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-26 · **1164** routes, 30 middleware, 541 forwarders.
+> Generated: 2026-12-27 · **1164** routes, 30 middleware, 541 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -451,9 +451,9 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/orgs/:orgId/funnel` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess, projectsWithoutEvents | internal | api-ext | `packages/server/supabase/functions/api/routes/portfolio-funnel.ts` |
 | PUT | `/v1/admin/orgs/:orgId/funnel` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/portfolio-funnel.ts` |
 | GET | `/v1/admin/orgs/:orgId/monetization` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/connectors.ts` |
-| GET | `/v1/admin/orgs/:orgId/portfolio` | `adminOrApiKey` | adminOrApiKey | checked | buildPortfolio, filterToGroup, groupRepeatedFindings, llmCostByProjectSince, loadDeclaredKinds, loadLatestDesignScans, loadLatestReleases, loadLatestRuns, loadOpenReports, loadPresence, loadSdk, loadSpend, openBugsQuery, portfolioAccess, projectIds, refreshAppIcons, refreshIcons, scopeToGroup, sdkSkew | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
+| GET | `/v1/admin/orgs/:orgId/portfolio` | `adminOrApiKey` | adminOrApiKey | checked | buildPortfolio, filterToGroup, groupRepeatedFindings, llmCostByProjectSince, loadDeclaredKinds, loadLatestReleases, loadLatestRuns, loadLatestRunsByApp, loadOpenReports, loadPresence, loadSdk, loadSpend, newestPerApp, openBugsQuery, portfolioAccess, projectIds, refreshAppIcons, refreshIcons, scopeToGroup, sdkSkew, startRecipePageReads | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
 | POST | `/v1/admin/orgs/:orgId/portfolio/changes` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/recipe-changes.ts` |
-| GET | `/v1/admin/orgs/:orgId/portfolio/findings` | `adminOrApiKey` | adminOrApiKey | checked | buildPortfolioFindings, filterToGroup, groupRepeatedFindings, loadLatestDesignScans, loadLatestRuns, loadPresence, loadSdk, portfolioAccess, projectIds, scopeToGroup, sdkSkew | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
+| GET | `/v1/admin/orgs/:orgId/portfolio/findings` | `adminOrApiKey` | adminOrApiKey | checked | buildPortfolioFindings, filterToGroup, groupRepeatedFindings, loadLatestRuns, loadLatestRunsByApp, loadPresence, loadSdk, portfolioAccess, projectIds, scopeToGroup, sdkSkew | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
 | GET | `/v1/admin/orgs/:orgId/portfolio/resources` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-more | `packages/server/supabase/functions/api/routes/recipe-ingest.ts` |
 | GET | `/v1/admin/orgs/:orgId/project-groups` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-more | `packages/server/supabase/functions/api/routes/project-groups.ts` |
 | POST | `/v1/admin/orgs/:orgId/project-groups` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-more | `packages/server/supabase/functions/api/routes/project-groups.ts` |

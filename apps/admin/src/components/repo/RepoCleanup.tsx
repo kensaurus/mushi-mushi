@@ -295,7 +295,7 @@ export function RepoCleanup({ projectId }: { projectId: string }) {
       </div>
       {data.migrationPending && (
         <Callout tone="warn">
-          <span className="text-xs">The clean-up log is not in this database yet (update 20261027183000_repo_housekeeping_items). You can read the list; running a clean-up waits for it.</span>
+          <span className="text-xs">This server cannot keep a record of clean-ups yet. You can read the list. Running a clean-up works once whoever runs the server installs the newest update.</span>
         </Callout>
       )}
       {notice && (

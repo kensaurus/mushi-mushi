@@ -235,7 +235,7 @@ function SettingsPageBody({
   usePublishPageContext({
     route: '/settings',
     title: `${SETTINGS_TAB_LABELS[active]} · Settings`,
-    summary: SETTINGS_TAB_DESCRIPTIONS[active],
+    about: SETTINGS_TAB_DESCRIPTIONS[active],
     filters: { tab: active, project_id: activeProjectId ?? undefined },
     criticalCount,
   });

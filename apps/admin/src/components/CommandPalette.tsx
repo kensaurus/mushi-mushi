@@ -134,7 +134,7 @@ function buildContextPayload(pageCtx: ReturnType<typeof usePageContext>) {
   if (!pageCtx) return null
   return {
     title: pageCtx.title,
-    summary: pageCtx.summary,
+    summary: pageCtx.summary ?? pageCtx.about,
     filters: pageCtx.filters,
     selection: pageCtx.selection ?? null,
   }

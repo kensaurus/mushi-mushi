@@ -77,7 +77,7 @@ describe('PageHeaderBar purpose line', () => {
   })
   const render = (props: Record<string, unknown>) =>
     act(() => {
-      root.render(createElement(MemoryRouter, { initialEntries: ['/settings'] }, createElement(PageHeaderBar, { title: 'Screens', showCopyLink: false, ...props } as never)))
+      root.render(createElement(MemoryRouter, { initialEntries: ['/a-page-without-a-note'] }, createElement(PageHeaderBar, { title: 'Screens', showCopyLink: false, ...props } as never)))
     })
 
   it('shows the purpose under the title even when the page has help', () => {

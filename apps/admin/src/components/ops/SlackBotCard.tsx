@@ -61,7 +61,7 @@ export function SlackBotCard({ id }: { id?: string }) {
     return (
       <Card id={id} className="scroll-mt-6 p-4" data-testid="ops-slack-bot">
         <h2 className="text-sm font-semibold text-fg">Slack bot</h2>
-        <p className="text-xs text-fg-muted">Available once database update 20261117120000_ops_hub is applied.</p>
+        <p className="text-xs text-fg-muted">Not ready on this server yet. Ask whoever runs it to install the newest update.</p>
       </Card>
     )
   }

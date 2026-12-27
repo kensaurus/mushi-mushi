@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-26T15:37:25.085Z",
+  "generatedAt": "2026-12-27T02:19:38.145Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -96,10 +96,10 @@
       "doc_path": "pages/integrations/config.md",
       "section": "main",
       "title": "Integrations",
-      "body": "# Integrations\n\nLink the services you use, such as GitHub, Slack and Sentry, and see if each link works.\n\nRoute: /integrations/config\nSection: settings\n\nKeywords: slack, discord, github, sentry, linear, stripe, webhook, connect, plug, integrations, services\n\nUse this page when the user asks about: slack, discord, github, sentry, linear, stripe",
+      "body": "# Integrations\n\nLink the services you use, such as GitHub, Slack and Sentry, and see if each link works. Only GitHub is needed.\n\nRoute: /integrations/config\nSection: settings\n\nKeywords: slack, discord, github, sentry, linear, stripe, webhook, connect, plug, integrations, services\n\nUse this page when the user asks about: slack, discord, github, sentry, linear, stripe",
       "route_path": "/integrations/config",
       "kind": "page",
-      "content_hash": "cb290f4369e215ce8be4f7ab9d4b353b130cf12662bee97db8bd90f3276d2769"
+      "content_hash": "914635ccc40871286bacd0e70323f002bb4800626dbaed3abf1cad2a26695b35"
     },
     {
       "doc_path": "pages/mcp.md",

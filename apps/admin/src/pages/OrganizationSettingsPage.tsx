@@ -307,7 +307,7 @@ export function OrganizationSettingsPage() {
   usePublishPageContext({
     route: '/organization/members',
     title: 'Team members',
-    summary: 'Who is on the team and what they can do, the invites, the team rules and its shared AI keys.',
+    about: 'Who is on the team and what they can do, the invites, the team rules and its shared AI keys.',
     filters: { org_id: activeOrgId ?? undefined },
     criticalCount:
       (teamsEnabled ? 0 : 1) +

@@ -17,6 +17,13 @@ import { invalidateWebWorkspaceDep } from './vite-plugin-invalidate-web-dep.ts'
 // trailing slash Vite requires is stripped, because React Router renders
 // nothing at the slashless URL when the basename keeps it. Auth redirects
 // (`lib/auth.tsx`) still read `BASE_URL`.
+/** The npm package a module belongs to: '@radix-ui/react-dialog', 'zod'. */
+const packageOf = (id: string) => /node_modules[\\/](?!.*node_modules[\\/])((?:@[^\\/]+[\\/])?[^\\/]+)/.exec(id)?.[1]?.replace('\\', '/') ?? ''
+/** React itself by its own name: '@xyflow/react' is not React. */
+const REACT_PACKAGES = /^(react|react-dom|react-router|react-router-dom|scheduler|use-sync-external-store)$/
+/** Dialogs, the command palette and the checks of the server's answers: on every page. */
+const START_PACKAGES = /^(zod|cmdk|@radix-ui\/.*|react-remove-scroll(-bar)?|react-style-singleton|use-callback-ref|use-sidecar|aria-hidden|get-nonce|tslib|web-vitals)$/
+
 const basePath = process.env.VITE_BASE_PATH ?? '/'
 
 // Version + build provenance baked into the bundle so the in-app
@@ -197,18 +204,13 @@ export default defineConfig({
         // libs load on demand when the user opens those pages.
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined
+          const pkg = packageOf(id)
           // Core framework — needed by every page; keep tiny.
-          if (id.includes('react/') || id.includes('react-dom/') || id.includes('react-router')) {
-            return 'vendor-react'
-          }
+          if (REACT_PACKAGES.test(pkg)) return 'vendor-react'
           // Error instrumentation — on every page, but independently updated.
           if (id.includes('@sentry/') || id.includes('@sentry-internal/')) return 'vendor-sentry'
           // Supabase + api surface — on every page that hits the API.
-          if (id.includes('@supabase/')) return 'vendor-supabase'
-          // Charts: Recharts + d3 — loaded only by Health, Billing, Dashboard.
-          if (id.includes('recharts') || id.includes('d3-') || id.includes('victory')) {
-            return 'vendor-charts'
-          }
+          if (id.includes('@supabase/') || pkg === 'iceberg-js') return 'vendor-supabase'
           // Maps — only by the handful of pages that render geography.
           if (id.includes('mapbox-gl') || id.includes('maplibre-gl') || id.includes('@mapbox/')) {
             return 'vendor-maps'
@@ -217,12 +219,7 @@ export default defineConfig({
           if (id.includes('framer-motion') || id.includes('motion-dom') || id.includes('motion-utils')) {
             return 'vendor-motion'
           }
-          // Markdown + syntax highlighting — only by Report detail + Prompt lab.
-          if (id.includes('react-markdown') || id.includes('remark-') || id.includes('rehype-') || id.includes('shiki') || id.includes('highlight.js')) {
-            return 'vendor-markdown'
-          }
           // Graph layout (dagre) — only by the /ci runner map, which is lazy.
-          // Kept out of vendor-misc, which index.html preloads on every page.
           if (id.includes('@dagrejs/')) return 'vendor-graph-layout'
           // Data table runtime — only by list pages. v9 splits the
           // implementation across table-core and TanStack Store; those
@@ -236,8 +233,12 @@ export default defineConfig({
           ) {
             return 'vendor-table'
           }
-          // Everything else — small misc vendor code.
-          return 'vendor-misc'
+          // What every page starts with, named one by one.
+          if (START_PACKAGES.test(pkg)) return 'vendor-misc'
+          // The rest goes where it is used. A catch-all here put the Markdown engine and the map library
+          // into the start of every page (2026-12-27). A named chunk for the map library did the same: it
+          // took React in with it.
+          return undefined
         },
       },
     },
