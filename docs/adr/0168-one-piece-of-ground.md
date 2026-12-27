@@ -32,11 +32,14 @@ words and in what a person could do, so this record changes those too.
 4. **The first task and the page's one filled button stand on the ground**, from the same function as before
    (`homeLead`, `queueLead`, `appsLead`). These three pages have no note. The other pages keep theirs.
 5. **Below the ground the work is on white and the context in a sage column beside it.**
-6. **A live fix asks "does it work now?"** with two answers of the same weight, "It works now" and "It came back".
+6. **A live fix asks "does it work now?"** with two answers of the same weight, "It works now" and "It came back". The bug's own
+   page asks too: before, it had "Reopen" and no way to say that it works.
 7. **Fixes says whether fixes are paused, and has the switch.** Before, it showed only while something was stopped.
 8. **Words**: "shipped past a hold" is "went live without an OK", "CI" is "code checks", and a button on All apps says
    what it opens.
-9. **The picture enters once per page and tab.** New numbers after that change in place. It stands still under
+9. **This app comes before other apps.** On a phone, Home also lists what waits in other apps. Those rows never take the
+   headline while this app needs something.
+10. **The picture enters once per page and tab.** New numbers after that change in place. It stands still under
    reduced motion.
 
 ## Differences from the drawing
@@ -46,6 +49,14 @@ words and in what a person could do, so this record changes those too.
 - Bugs on All apps are grey: the answer for all apps has no severities.
 - After "It works now" there is no undo button. Setting the old status back would change the fix date and notify the
   reporter again, so it says "Open the bug to change it".
+
+## Tested
+
+A new newcomer agent did the same 12 tasks on pictures of the built pages: 10 right first choices of 12, 7 of them sure
+(before: 9, 6 sure). It missed "I tried it and it works" and "change what you pay", and it asked why an app with fewer
+bugs is called the worst. After that the live number got "Tried one? Say if it works", the plan in the menu got the
+word "plan", and All apps says what "worst" counts. Those three were not tested again with a new newcomer. An agent
+stands in for a person here; it is not user research.
 
 ## What gets worse
 
