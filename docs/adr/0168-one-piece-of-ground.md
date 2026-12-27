@@ -26,7 +26,8 @@ words and in what a person could do, so this record changes those too.
    stands beside the name of the page it counts. The open step shows its pages.
 2. **Home, Fixes and All apps begin with a picture of the ground.** Open bugs lie in a hole, bugs being fixed climb
    out, a live fix is a flag, a confirmed one is a tree. Each number stands under its place and opens those bugs.
-   Live and Confirmed count 30 days, and open every live or confirmed bug. On Fixes the picture shows the one bug that is open. On All apps each app has its own hole.
+   Live and Confirmed count 30 days, and open every live or confirmed bug. On Fixes the picture shows the one bug that
+   is open. On All apps each app has its own hole.
 3. **Only what was counted is drawn.** A failed read says so in words and draws nothing. A tree stands only for a fix
    somebody saw work. When one drawn thing stands for several, the picture says for how many.
 4. **The first task and the page's one filled button stand on the ground**, from the same function as before
@@ -53,12 +54,20 @@ words and in what a person could do, so this record changes those too.
 
 ## Tested
 
-A new newcomer agent did the same 12 tasks on pictures of the built pages: 10 right first choices of 12, 7 of them sure
-(before: 9, 6 sure). It missed "I tried it and it works" and "change what you pay", and it asked why an app with fewer
-bugs is called the worst. After that the live number got "Tried one? Say if it works", the plan in the menu got the
-word "plan", and All apps says what "worst" counts. Those three were not tested again with a new newcomer. An agent
-stands in for a person here, and it had this project's instructions loaded, so it was not fully new to the product. It
-is not user research.
+Three newcomer agents, a new one each time, did the same 12 tasks on pictures: where would you press first?
+
+| Pages | Right first choice | Right and sure |
+| --- | --- | --- |
+| Before | 9 of 12 | 6 |
+| Built, first version | 10 of 12 | 7 |
+| Built, final | 11 of 12 | 10 |
+
+The first version missed "I tried it and it works" and "change what you pay". Both are right in the final one, after the
+live number got "Tried one? Say if it works" and the plan in the menu got the word "plan". The final one missed "stop the
+robot for today": the newcomer looked in Settings, and nothing on Home says that Fixes has the switch. That is open.
+
+An agent stands in for a person here, and it had this project's instructions loaded, so it was not fully new to the
+product. One run each. It is not user research.
 
 ## What gets worse
 
