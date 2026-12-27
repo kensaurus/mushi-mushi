@@ -17,14 +17,14 @@ import { invalidateWebWorkspaceDep } from './vite-plugin-invalidate-web-dep.ts'
 // trailing slash Vite requires is stripped, because React Router renders
 // nothing at the slashless URL when the basename keeps it. Auth redirects
 // (`lib/auth.tsx`) still read `BASE_URL`.
+const basePath = process.env.VITE_BASE_PATH ?? '/'
+
 /** The npm package a module belongs to: '@radix-ui/react-dialog', 'zod'. */
-const packageOf = (id: string) => /node_modules[\\/](?!.*node_modules[\\/])((?:@[^\\/]+[\\/])?[^\\/]+)/.exec(id)?.[1]?.replace('\\', '/') ?? ''
+const packageOf = (id: string) => /node_modules[\\/](?!.*node_modules[\\/])((?:@[^\\/]+[\\/])?[^\\/]+)/.exec(id)?.[1]?.replaceAll('\\', '/') ?? ''
 /** React itself by its own name: '@xyflow/react' is not React. */
 const REACT_PACKAGES = /^(react|react-dom|react-router|react-router-dom|scheduler|use-sync-external-store)$/
 /** Dialogs, the command palette and the checks of the server's answers: on every page. */
 const START_PACKAGES = /^(zod|cmdk|@radix-ui\/.*|react-remove-scroll(-bar)?|react-style-singleton|use-callback-ref|use-sidecar|aria-hidden|get-nonce|tslib|web-vitals)$/
-
-const basePath = process.env.VITE_BASE_PATH ?? '/'
 
 // Version + build provenance baked into the bundle so the in-app
 // sidebar can show the running admin version, the git SHA and the build

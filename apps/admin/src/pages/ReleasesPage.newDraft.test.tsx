@@ -31,6 +31,7 @@ vi.mock('../lib/supabase', async (orig) => {
   }
   return { ...(await orig<Record<string, unknown>>()), apiFetch: answer, apiFetchMutate: answer }
 })
+vi.mock('../lib/realtime', () => ({ useRealtimeReload: () => ({ channelState: 'idle' }) }))
 vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => {} }))
 vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: ({ title, strip, children }: { title: string; strip?: never; children?: never }) => createElement('div', null, title, strip, children) }))
 
