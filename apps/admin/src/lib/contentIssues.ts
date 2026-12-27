@@ -67,6 +67,7 @@ const LANG_NAMES: Record<string, string> = {
   ru: 'Russian', ar: 'Arabic', hi: 'Hindi',
   pt: 'Portuguese', it: 'Italian', nl: 'Dutch',
   tr: 'Turkish', pl: 'Polish', sv: 'Swedish',
+  ms: 'Malay', id: 'Indonesian',
 }
 
 const percent = (score: number) => `${Math.round(score * 100)}%`
@@ -86,7 +87,8 @@ export function contentTypeWords(type: string): string {
 export function contentTitle(issue: Pick<ContentIssue, 'content_key' | 'content_type' | 'source_description'>): string {
   const key = issue.content_key.replace(/:[a-z]{2}$/, '')
   if (key && !/^[0-9a-f]{32,}$/.test(key)) return key
-  const line = issue.source_description?.split('\n').map((l) => l.replace(/\*\*/g, '').trim()).find(Boolean)
+  // A whole row id hid what was different between 25 rows of the same sentence (walk of 2026-12-27): its start tells them apart.
+  const line = issue.source_description?.split('\n').map((l) => l.replace(/\*\*/g, '').replace(/\b([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '$1').trim()).find(Boolean)
   if (line) return line.length > 120 ? `${line.slice(0, 119)}…` : line
   const language = contentLanguage(issue.content_key)
   return `${contentTypeWords(issue.content_type)}${language ? ` in ${language}` : ''}`

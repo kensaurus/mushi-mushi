@@ -456,7 +456,7 @@ export const ACTION_META: Record<PipelineAction, ActionMeta> = {
     variant: 'ghost',
   },
   expire: {
-    label: 'Expire them',
+    label: 'Set them aside',
     confirm: 'Sets each report aside as stale: it leaves the stuck count and nothing runs on it. Its reporter is not told. Undo puts it back.',
     needsConfirm: true,
     needsReason: false,

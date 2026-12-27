@@ -11,7 +11,7 @@
  * 100 a group) and says so when that is fewer than the group's count.
  *
  * Kinds of action:
- *   pipeline  a /pipeline action (Expire them, It is fixed: close, Not a code bug, …)
+ *   pipeline  a /pipeline action (Set them aside, It is fixed: close, Not a code bug, …)
  *   worker    "Send to my worker": the top of your own worker's queue for each app
  *   open      a decision per item: the button opens the group's list
  *   link      nothing to do on this page: the button goes where the cause is fixed (refused
@@ -40,7 +40,7 @@ export interface StuckCause {
   /** Apps with listed items, most first. */
   apps: Array<{ id: string; name: string; count: number }>
   action: CauseAction
-  /** "Expire them (100 of 180, oldest first)". */
+  /** "Set them aside (100 of 180, oldest first)". */
   label: string
   /** What the confirmation says will happen, with the number. */
   confirm: string
@@ -92,7 +92,7 @@ const COPY: Readonly<Record<string, CauseCopy>> = {
   parked_after_tries: {
     title: 'Mushi Mushi tried 3 fixes on each, closed them and stopped',
     prefer: 'expire',
-    hint: () => 'Mushi Mushi will not try these again on its own. Expire them to clear the list, or open one to fix it yourself.',
+    hint: () => 'Mushi Mushi will not try these again on its own. Set them aside to clear the list, or open one to fix it yourself.',
   },
   pr_closed_no_retry: {
     title: 'Their fix was closed and no new fix started',
@@ -143,7 +143,7 @@ const COPY: Readonly<Record<string, CauseCopy>> = {
   expired: {
     title: 'Set aside after 30 days with no progress',
     prefer: 'unexpire',
-    hint: () => 'Mushi Mushi set these aside on its own, or someone expired them. No reporter was told. Put them back to list them as stuck again.',
+    hint: () => 'Mushi Mushi set these aside on its own, or someone here did. No reporter was told. Put them back to list them as stuck again.',
   },
   idea_undecided: {
     title: 'Ideas waiting for your yes or no',
@@ -260,7 +260,8 @@ function causeOf(g: PipelineGroup, projectNames: ReadonlyMap<string, string>, wo
       }
     }
     // No worker for these apps: set them aside instead, when the group allows it.
-    return run('expire') ?? open()
+    // Bugs nobody tried to fix are decided one by one: setting them all aside was the page's first button.
+    return (g.id === 'no_fix_old' ? null : run('expire')) ?? open()
   }
   if (prefer === 'open') return open()
   if (prefer) return run(prefer) ?? open()

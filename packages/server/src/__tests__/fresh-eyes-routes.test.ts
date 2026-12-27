@@ -426,7 +426,7 @@ describe('Run now', () => {
     const r = await app.call('POST', LIST, { pid: P }, body, { authMethod: 'jwt' })
     expect(r.status).toBe(409)
     expect(r.body.error?.code).toBe('NO_WORKER')
-    expect(r.body.error?.message).toContain('Pipeline → Workers')
+    expect(r.body.error?.message).toContain('Fixes → Progress → Workers')
     expect(db.tables.ux_runs).toHaveLength(0)
     withWorker(db, P, { takes: [] })
     const old = await app.call('POST', LIST, { pid: P }, body, { authMethod: 'jwt' })

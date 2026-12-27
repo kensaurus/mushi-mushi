@@ -9,7 +9,7 @@ import { Link } from 'react-router-dom'
 import { ProblemRows } from '../problems/ProblemRows'
 import { StatusGlyph } from '../signal/StatusGlyph'
 import { Btn, Section } from '../ui'
-import { jobName, type HealthProblem } from './healthProblems'
+import { healthHeading, jobName, type HealthProblem } from './healthProblems'
 import type { HealthTabId } from './HealthStatsTypes'
 import type { RunnableJob } from './scheduledJobs'
 import { RecoverAnswer, RecoverButton } from './StuckReportsRow'
@@ -51,7 +51,7 @@ export function HealthNeedsYou({ problems, hasJobs, stuck, canRunJobs, canSetUp,
     }
   }
   return (
-    <Section title={problems.length > 0 ? 'Needs you' : 'All clear'} freshness={freshness}>
+    <Section title={healthHeading(problems)} freshness={freshness}>
       {problems.length > 0 ? (
         <ProblemRows testId="health-problems" problems={problems.map((p) => ({ ...p, action: (variant) => button(p.action, variant) }))} />
       ) : (

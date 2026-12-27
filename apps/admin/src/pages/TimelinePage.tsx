@@ -19,7 +19,7 @@ import { NoAppState } from '../components/NoAppState'
 import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Btn, EmptyState, Input, KpiRow, KpiTile, PanelGroup, ScoreBadge, Section, Skeleton, Toggle } from '../components/ui'
+import { Btn, EmptyState, Input, KpiRow, KpiTile, PageEmpty, PanelGroup, ScoreBadge, Section, Skeleton, Toggle } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -96,15 +96,17 @@ function ProjectTimeline({ projectId }: { projectId: string }) {
       {q.loading && !d && <TimelineSkeleton />}
 
       {d && points.length === 0 && surfaces.length === 0 && (
-        <EmptyState
+        <PageEmpty
           title={appName ? `Nothing on ${appName}'s timeline yet` : 'Nothing on the timeline yet'}
-          description={`${allApps ? 'The timeline shows one app at a time. ' : ''}Score your app's pages on your computer with mushi-ux scorecard --url <your app> --profile-dir <signed-in browser profile> --sync, or run a UX run. Each run lands here; pin its screenshots to a release to start the before and after.`}
+          sentence={`${allApps ? 'The timeline shows one app at a time. ' : ''}Each screen check stands here. Pin one to a release to compare before and after.`}
           action={
             allApps ? (
               <Btn kind="open" size="sm" variant="ghost" onClick={requestOpenProjectSwitcher} data-testid="timeline-switch-app">
                 Show another app's timeline
               </Btn>
-            ) : undefined
+            ) : (
+              <Btn kind="open" size="sm" variant="primary" to="/screens">Open Screens</Btn>
+            )
           }
         />
       )}

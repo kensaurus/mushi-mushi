@@ -120,6 +120,8 @@ describe('HealthStrip', () => {
   it('keeps the detail sentence only for a light that shows a problem, with a shape for every light', async () => {
     expect(showHealthDetail({ light: 'good', detail: '4 checks green on the latest commit.' })).toBe(false)
     expect(showHealthDetail({ light: 'off', detail: 'Mushi is not checking your live site yet.' })).toBe(false)
+    // Grey, and its reason stood only in the tooltip (walk of 2026-12-27).
+    expect(showHealthDetail({ light: 'off', headline: 'Last check did not run', detail: 'The Firecrawl key was refused.' })).toBe(true)
     expect(showHealthDetail({ light: 'bad', detail: '2 pages return 500.' })).toBe(true)
     await render(createElement(HealthStrip, { section: ok([signal({ id: 'ci', light: 'good', headline: 'Passing', detail: '4 checks green on the latest commit.' }), signal({ id: 'site', light: 'bad', headline: '2 pages broken', detail: '2 pages return 500.' })]) }))
     expect(byTestId('home-health-ci')!.textContent).not.toContain('4 checks green')

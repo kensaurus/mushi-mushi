@@ -445,6 +445,7 @@ type CopyButtonProps = {
 export function CopyButton(props: CopyButtonProps) {
   const { className = '', label = 'Copy to clipboard', copiedLabel = 'Copied', size = 'sm', onCode = false } = props
   const [internalCopied, setInternalCopied] = useState(false)
+  const [failed, setFailed] = useState(false)
   // Branch on the discriminator: in `value` mode we own the timer; in
   // `onCopy` mode we trust the parent's `copied` boolean and just render.
   const copied = 'value' in props && props.value !== undefined ? internalCopied : props.copied!
@@ -452,13 +453,14 @@ export function CopyButton(props: CopyButtonProps) {
     if ('value' in props && props.value !== undefined) {
       try {
         await navigator.clipboard.writeText(props.value)
+        setFailed(false)
         setInternalCopied(true)
         setTimeout(() => setInternalCopied(false), 1500)
       } catch {
-        // Clipboard write can fail in insecure contexts (http://) or when
-        // the user denies permission — silently no-op rather than throw,
-        // matching CommandPalette pattern. The user will see the unchanged
-        // icon and try again.
+        // The browser can refuse: an http:// page, no permission, a window without focus. An unchanged
+        // icon read as a dead button (walk of 2026-12-27), so the button says it.
+        setFailed(true)
+        setTimeout(() => setFailed(false), 4000)
       }
     } else {
       props.onCopy()
@@ -471,12 +473,13 @@ export function CopyButton(props: CopyButtonProps) {
     size === 'md'
       ? { box: 'h-7 w-7 pointer-coarse:h-8 pointer-coarse:w-8', glyph: 14 }
       : { box: 'h-6 w-6 pointer-coarse:h-8 pointer-coarse:w-8', glyph: 13 }
+  const says = copied ? copiedLabel : failed ? 'Your browser blocked the copy. Try again.' : label
   return (
-    <Tooltip content={copied ? copiedLabel : label}>
+    <Tooltip content={says}>
       <button
         type="button"
         onClick={handle}
-        aria-label={copied ? copiedLabel : label}
+        aria-label={says}
         data-testid={props['data-testid']}
         // The post-copy state nudges the colour to `text-ok` so the
         // confirmation reads as success without forcing the user to
@@ -487,7 +490,9 @@ export function CopyButton(props: CopyButtonProps) {
             ? 'text-code-surface-fg hover:bg-white/10'
             : copied
               ? 'text-ok hover:text-ok'
-              : 'text-fg-secondary hover:bg-surface-overlay hover:text-fg'
+              : failed
+                ? 'text-danger hover:text-danger'
+                : 'text-fg-secondary hover:bg-surface-overlay hover:text-fg'
         } focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40 motion-safe:transition-opacity ${className}`}
       >
         <svg
@@ -501,6 +506,8 @@ export function CopyButton(props: CopyButtonProps) {
         >
           {copied ? (
             <polyline points="3,8.5 6.5,12 13,4.5" strokeLinecap="round" strokeLinejoin="round" />
+          ) : failed ? (
+            <path d="M4 4l8 8M12 4l-8 8" strokeLinecap="round" />
           ) : (
             <>
               <rect x="5" y="5" width="8.5" height="8.5" rx="1" strokeLinecap="round" strokeLinejoin="round" />

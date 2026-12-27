@@ -135,7 +135,8 @@ export function IntelligenceStatusBanner({
         title={
           `${stats.pendingFindings} upgrade suggestion${stats.pendingFindings === 1 ? '' : 's'} to review`
         }
-        subtitle={stats.topPriorityLabel}
+        // The server's sentence said the same number again.
+        subtitle={stats.securityFindings > 0 ? `${stats.securityFindings} for security.` : null}
         action={
           stats.topPriorityTo ? (
             <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.triage ?? 'Triage findings'}</Btn>

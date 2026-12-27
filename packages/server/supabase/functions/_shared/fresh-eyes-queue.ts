@@ -252,14 +252,14 @@ export function runnerRefusal(r: Runner): string | null {
     case 'busy':
       return null
     case 'none':
-      return 'No computer of yours runs Mushi Mushi for this app yet. The test runs on your computer, where its browser and AI run. Set one up once on Pipeline → Workers.'
+      return 'No computer of yours runs Mushi Mushi for this app yet. The test runs on your computer, where its browser and AI run. Set one up once on Fixes → Progress → Workers.'
     case 'offline':
       return `Your computer${r.hostname ? ` ${r.hostname}` : ''} is not online, so nothing can run the test. Turn it on, or start the worker on it (mushi work --daemon), then press Run now again.`
     case 'outdated':
       return `The Mushi Mushi on ${r.hostname ?? 'your computer'} is too old to run this test. Update it there.
 ${workerUpdateText(r.platform)}`
     case 'paused':
-      return `Every lane for this app on ${r.hostname ?? 'your computer'} is paused, draining or only fixes review findings. Turn one back on on Pipeline → Workers.`
+      return `Every lane for this app on ${r.hostname ?? 'your computer'} is paused, draining or only fixes review findings. Turn one back on: Fixes → Progress → Workers.`
   }
 }
 

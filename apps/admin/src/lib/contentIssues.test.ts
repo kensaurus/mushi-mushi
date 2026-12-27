@@ -10,6 +10,8 @@ describe('a content check in words', () => {
     expect(contentTitle({ ...t, content_key: 'reduplication-patterns' })).toBe('reduplication-patterns')
     expect(contentTitle({ ...t, content_key: 'lesson-42:en' })).toBe('lesson-42')
     expect(contentTitle({ ...t, content_key: `${HASH}:vi`, source_description: '\n**Word:** xin chào\nmore' })).toBe('Word: xin chào')
+    // 25 rows said one sentence and a row id: the start of the id tells them apart.
+    expect(contentTitle({ ...t, content_key: `${HASH}:vi`, source_description: 'Review queue item a1b2c3d4-0000-4000-8000-000000000001' })).toBe('Review queue item a1b2c3d4')
     // A hash is nobody's name.
     expect(contentTitle({ ...t, content_key: `${HASH}:vi` })).toBe('Word thumbnail in Vietnamese')
     expect(contentTitle({ ...t, content_key: '' })).toBe('Word thumbnail')

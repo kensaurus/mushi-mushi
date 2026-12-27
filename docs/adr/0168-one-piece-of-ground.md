@@ -73,6 +73,12 @@ The runs are not exactly alike. Before the last run, "Tried one? Say if it works
 because it was new, and one of the four pictures became the Live tab of Bugs. An agent stands in for a person here, and it
 had this project's instructions loaded, so it was not fully new to the product. One run each. It is not user research.
 
+## Added 2026-12-27, after a walk through nine apps
+
+Live and Confirmed on Home also count the fixes of findings worked out from code. A goal leaves those out (ADR
+[0143](0143-how-a-finding-is-known-is-apart-from-who-filed-it.md)) and still does. The lists these numbers open hold them, and one app said "1 live" over a list of 10. The
+answer carries them as their own two counts, `from_code_live` and `from_code_confirmed`.
+
 ## What gets worse
 
 - The sentence that said what each page is for left the menu. On these three pages it shows only while nothing has the

@@ -482,12 +482,13 @@ function ChecklistRow({
   const fix = useSdkFix(step, projectId)
   const { canEditProject } = useEntitlements()
   return (
+    // On a phone the button goes under the words: beside them, the current step was a 130 px column (walk of 2026-12-27).
     <li className={`flex items-start gap-2.5 rounded-sm px-1.5 py-1 motion-safe:transition-opacity ${
-      current ? 'bg-brand/5 ring-1 ring-brand/30' : 'hover:bg-surface-overlay/40'
+      current ? 'bg-brand/5 ring-1 ring-brand/30 max-sm:flex-wrap' : 'hover:bg-surface-overlay/40'
     }`}>
       <StepIcon complete={step.complete} required={step.required} current={current} />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
+      <div className={`min-w-0 flex-1 ${current ? 'max-sm:basis-[calc(100%-3rem)]' : ''}`}>
+        <div className="flex flex-wrap items-center gap-x-2">
           <span className={`text-xs ${step.complete ? 'text-fg-secondary line-through' : 'text-fg'}`}>
             {stepLabel(step)}
           </span>
@@ -500,11 +501,11 @@ function ChecklistRow({
             </span>
           )}
         </div>
-        <p className="text-xs text-fg-muted truncate">{step.description}</p>
+        <p className={`text-xs text-fg-muted ${current ? 'sm:truncate' : 'truncate'}`}>{step.description}</p>
         {diag && <SdkDiagnostic tone={diag.tone} lines={diag.lines} />}
         {fix.panel}
       </div>
-      {fix.button}
+      {fix.button ? <span className="shrink-0 max-sm:pl-7">{fix.button}</span> : null}
       {/* One action per row: the fix button when there is one, else the step's link. */}
       {canEditProject && !step.complete && step.cta_label && !fix.button && (
         <Link

@@ -64,9 +64,9 @@ import { ChecksPage } from './ChecksPage'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const CORE_PATHS = ['/qa-coverage', '/health', '/fullstack-audit', '/inventory', '/recipe', '/design', '/content', '/first-user-test', '/judge', '/lessons']
+const CORE_PATHS = ['/qa-coverage', '/health', '/fullstack-audit', '/inventory', '/recipe', '/design', '/content', '/first-user-test', '/lessons']
 // CI runners and AI prompts: Operator pages (ADR 0148), Labs before it; a builder never had their cards.
-const OPERATOR_CARD_PATHS = ['/ci', '/prompt-lab']
+const OPERATOR_CARD_PATHS = ['/judge', '/ci', '/prompt-lab']
 const RECENT = new Date(Date.now() - 3_600_000).toISOString()
 
 function slices(over: Partial<NavStatSlices> = {}): NavStatSlices {
@@ -250,7 +250,7 @@ describe('ChecksPage', () => {
     expect(container.querySelector('[data-testid="upgrade-inventory_v2"]')).toBeNull()
   })
 
-  it('lists CI runners and AI prompts for an operator only', () => {
+  it('lists CI runners, AI prompts and Triage grading for an operator only', () => {
     render()
     for (const path of OPERATOR_CARD_PATHS) expect(container.querySelector(`a[href="${path}"]`), path).toBeNull()
     state.operator = true

@@ -67,6 +67,7 @@ import { ShipLine } from '../components/security/ReadyToShipCard'
 import { TenancyMark, TenancySection } from '../components/security/TenancySection'
 import { activeAiFindings, aiStatusLine, scanPlan, type AiScanResponse } from '../lib/aiScanView'
 import type { AiProbesResponse } from '../lib/aiProbesView'
+import { securityLinePath, securityListPath, type SecurityLineData } from '../lib/securityLine'
 import { readyToShip, type QualityFixRow, type ShipRowId } from '../lib/readyToShip'
 import type { SecurityProofData } from '../lib/releaseShipView'
 import {
@@ -125,6 +126,9 @@ export function SecurityPage() {
   const proof = usePageData<SecurityProofData>(projectId ? `/v1/admin/projects/${projectId}/security-proof` : null)
   const qFixes = usePageData<{ rows: QualityFixRow[] }>(projectId ? `/v1/admin/quality/fixes?projectId=${projectId}` : null)
   const qPolicy = usePageData<{ installed: boolean; freezes: Array<{ message?: string | null }> }>(projectId ? `/v1/admin/projects/${projectId}/quality-policy` : null)
+  // Home counts every open security finding (audits, reports); this page's list is Supabase's. When that list is
+  // empty the page says how many are open elsewhere (walk of 2026-12-27: Home said 3, this page said none).
+  const elsewhere = usePageData<SecurityLineData>(projectId && data && activeFindings(data.findings ?? []).length === 0 ? securityLinePath(projectId) : null).data?.open ?? 0
   const toast = useToast()
   const { canEditProject } = useEntitlements()
   const [busy, setBusy] = useState<string | null>(null)
@@ -477,7 +481,14 @@ export function SecurityPage() {
               <PageEmpty
                 title={empty.title}
                 sentence={empty.sentence}
-                action={data?.lastRun ? <Link to={securityViewHref('history', location.search)} className={`text-sm font-medium ${LINK_ACCENT}`}>Open History</Link> : undefined}
+                action={
+                  projectId && elsewhere > 0 ? (
+                    <Link to={securityListPath(projectId)} className={`text-sm font-medium ${LINK_ACCENT}`} data-testid="security-open-elsewhere">
+                      {elsewhere === 1 ? '1 other security finding is open: read it in Bugs' : `${elsewhere.toLocaleString('en-US')} other security findings are open: read them in Bugs`}
+                    </Link>
+                  ) : undefined
+                }
+                secondary={data?.lastRun ? <Link to={securityViewHref('history', location.search)} className={`text-sm font-medium ${LINK_ACCENT}`}>Open History</Link> : undefined}
                 data-testid={empty.ran ? 'security-no-open' : 'security-not-checked-yet'}
               />
             ) : null)

@@ -91,7 +91,7 @@ async function readReports(db: SupabaseClient, projectId: string, since: string)
   return rows
 }
 
-async function readRepair(db: SupabaseClient, projectId: string, since: string): Promise<HealthRepairRow[] | null> {
+async function readRepair(db: SupabaseClient, projectId: string, since: string): Promise<{ rows: HealthRepairRow[]; shippedFromCode: { live: number; confirmed: number } } | null> {
   const { data, error } = await db
     .from('report_repair')
     .select('report_id, initiator, path, visibility, repaired_at, shipped_at, live_at, told_fixed_at')
@@ -103,13 +103,23 @@ async function readRepair(db: SupabaseClient, projectId: string, since: string):
   // A finding worked out from code is in no promise's count (ADR 0143): nobody ran into it, so fixing it
   // repairs nobody's experience. The same goes for upkeep. Unreadable: nothing is counted rather than counting it.
   const inferred = new Set<string>()
+  const fromCode = new Map<string, string>()
   const ids = [...new Set(rows.map((r) => r.report_id).filter((v): v is string => !!v))]
   for (const part of chunk(ids, ID_CHUNK)) {
-    const { data: found, error: readError } = await db.from('reports').select('id').in('id', part).or(`known_by.eq.inferred,custom_metadata->>source.eq.${UPKEEP_REPORT_SOURCE}`)
+    const { data: found, error: readError } = await db.from('reports').select('id, status, known_by').in('id', part).or(`known_by.eq.inferred,custom_metadata->>source.eq.${UPKEEP_REPORT_SOURCE}`)
     if (readError) return null
-    for (const r of (found ?? []) as Array<{ id: string }>) inferred.add(r.id)
+    for (const r of (found ?? []) as Array<{ id: string; status?: string; known_by?: string | null }>) {
+      inferred.add(r.id)
+      if (r.known_by === 'inferred' && r.status) fromCode.set(r.id, r.status)
+    }
   }
-  return rows.filter((r) => !r.report_id || !inferred.has(r.report_id))
+  // Their shipped fixes, for Home only: a finding that was reopened or closed otherwise is in neither number.
+  const shipped = new Set(rows.filter((r) => r.report_id && r.shipped_at && Date.parse(r.shipped_at) >= Date.parse(since) && (r.path === 'agent_fix' || r.path === 'owner_fix')).map((r) => r.report_id!))
+  const withStatus = (...of: string[]) => [...shipped].filter((id) => of.includes(fromCode.get(id) ?? '')).length
+  return {
+    rows: rows.filter((r) => !r.report_id || !inferred.has(r.report_id)),
+    shippedFromCode: { live: withStatus('fixed', 'resolved'), confirmed: withStatus('verified') },
+  }
 }
 
 /**
@@ -488,7 +498,7 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
   const t = now.getTime()
   const iso = (days: number) => new Date(t - days * DAY_MS).toISOString()
   const safe = <T>(p: Promise<T>, fallback: T) => p.catch(() => fallback)
-  const [reports, repair, supervision, high, grades, judgeGrades, userCloses, heldShips, strata, ambiguousRefusal, rageSessions, visitVitals, ownDisplays, highRiskFines, ownerTargets, heldAgedOut, withoutVisits] = await Promise.all([
+  const [reports, repairRead, supervision, high, grades, judgeGrades, userCloses, heldShips, strata, ambiguousRefusal, rageSessions, visitVitals, ownDisplays, highRiskFines, ownerTargets, heldAgedOut, withoutVisits] = await Promise.all([
     safe(readReports(db, projectId, reportWindowStartIso(REPORT_DAYS, now)), null),
     safe(readRepair(db, projectId, iso(REPAIR_DAYS)), null),
     safe(loadFixSupervision(db, projectId, now), null),
@@ -508,6 +518,7 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
     safe(readHeldAgedOut(db, projectId, iso(SUPERVISION_DAYS)), null),
     projectsWithoutVisits(db, [projectId]),
   ])
+  const repair = repairRead?.rows ?? null
   const verifiedAt = repair ? await safe(readVerifiedAt(db, repair), null) : null
   return {
     reports,
@@ -516,6 +527,7 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
     repairWindowDays: REPAIR_DAYS,
     verifiedAt,
     lookedAgain: repair && verifiedAt ? await safe(readUnconfirmed(db, projectId, repair, verifiedAt), null) : null,
+    shippedFromCode: repairRead?.shippedFromCode ?? null,
     supervision,
     highRisk: high.high,
     decisionsLastAt: high.lastAt,

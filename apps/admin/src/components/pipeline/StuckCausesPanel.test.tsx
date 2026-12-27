@@ -61,7 +61,7 @@ const expireCause: StuckCause = {
   oldestAt: '2026-10-20T12:00:00Z',
   apps: [{ id: 'p1', name: 'glot.it', count: 2 }],
   action: { kind: 'pipeline', action: 'expire', ids: ['r1', 'r2'], reportIds: ['r1', 'r2'] },
-  label: 'Expire them (2 of 3, oldest first)',
+  label: 'Set them aside (2 of 3, oldest first)',
   confirm: 'Set 2 reports aside as stale.',
   hint: null,
   undoable: true,

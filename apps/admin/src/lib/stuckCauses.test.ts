@@ -60,7 +60,7 @@ describe('stuckCauses', () => {
     expect(causes.map((c) => c.groupId)).toEqual(['parked_after_tries', 'agent_said_fixed'])
     const [p, f] = causes
     expect(p!.title).toBe('Mushi Mushi tried 3 fixes on each, closed them and stopped')
-    expect(p!.label).toBe('Expire them (100 of 180, oldest first)')
+    expect(p!.label).toBe('Set them aside (100 of 180, oldest first)')
     expect(p!.confirm).toContain('Set 100 reports aside as stale')
     expect(p!.confirm).toContain('Undo puts them back')
     expect(p!.confirm).toContain('The other 80 stay listed')
@@ -185,6 +185,12 @@ describe('Start here (lead, on the owner\'s delegation, 2026-12-10)', () => {
     expect(c.action).toEqual({ kind: 'link', to: '/connect#connect-sdk-health' })
     expect(c.label).toBe('Check SDK health')
     expect(c.actionable).toBe(false)
+  })
+
+  it('bugs nobody tried to fix are decided one by one, not all set aside with the first button', () => {
+    // Walk of 2026-12-27: with no worker, "Start here" offered to put 23 untouched bugs away.
+    const c = stuckCauses([stage('triaged', [backlog])], names, new Set()).find((x) => x.groupId === 'no_fix_old')!
+    expect([c.action.kind, c.label]).toEqual(['open', 'Decide each one'])
   })
 
   it('never lands on a group with no action, even the bigger one; failed work before the backlog', () => {

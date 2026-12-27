@@ -38,13 +38,16 @@ function homeCounts(release: HomeSection<HomeRelease> | undefined, promises: Pro
   const got = (key: string): number | null => metric?.detail?.[key] ?? null
   const notSeen = got('not_seen')
   const noChance = got('no_chance')
+  // A goal leaves out the findings worked out from code (ADR 0143). The bugs lists these numbers open hold them, so
+  // they count here: an app whose list had 10 live bugs said "1 live" (walk of 2026-12-27).
+  const confirmed = got('confirmed')
   return {
     open: r?.waiting ?? null,
     // An older server does not count the bugs being fixed.
     fixing: r?.fixing ?? null,
     stuck: r ? releaseProgress(r.stations).stuck : 0,
-    live: notSeen === null || noChance === null ? null : notSeen + noChance,
-    confirmed: got('confirmed'),
+    live: notSeen === null || noChance === null ? null : notSeen + noChance + (got('from_code_live') ?? 0),
+    confirmed: confirmed === null ? null : confirmed + (got('from_code_confirmed') ?? 0),
     back: got('came_back') ?? 0,
     days: metric?.windowDays ?? null,
   }

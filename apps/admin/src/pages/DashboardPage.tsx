@@ -56,6 +56,7 @@ import { useSignOffCounts } from '../lib/useSignOffCounts'
 import { SignOffHero } from '../components/home/SignOffHero'
 import { SecurityLine, useSecurityLine } from '../components/home/SecurityLine'
 import { securityNeeds } from '../lib/securityLine'
+import { plainSetupSteps } from '../lib/setupStepWords'
 import { VoiceBar } from '../components/home/VoiceBar'
 import { OnTheWay } from '../components/home/OnTheWay'
 import { HomeGround } from '../components/ground/HomeGround'
@@ -268,7 +269,7 @@ function HomeToday() {
   const purpose = usePagePurpose() ?? 'The one thing to do first, and where everything stands.'
   const lead: PageLead | null = said?.lead ??
     (allClear ? { headline: 'Nothing needs you right now.', facts: 'It shows here the moment something does.' }
-    : openStep && settled ? { headline: `Next: ${openStep.label}.`, facts: 'How to do it is right below.' }
+    : openStep && settled ? { headline: `Next: ${plainSetupSteps([openStep])[0]!.label}.`, facts: 'How to do it is right below.' }
     : showFirstReportHero && settled ? { headline: 'Send your first bug report.', facts: 'The button for it is right below.' }
     : settled && needsYou.status !== 'ok' ? { headline: 'What needs you could not be read just now.', facts: 'Refresh Home to try again.' }
     : clearInPart ? { headline: 'Nothing needs you so far.', facts: 'Some checks did not answer. Refresh Home to ask them again.' }
