@@ -284,7 +284,7 @@ export function PipelinePage() {
         : noApps
           ? 'No apps yet, so no fixes are tracked'
           : data
-          ? `${needYou} items are stuck; ${waitingForFix} bugs wait for a fix`
+          ? `${needYou} ${needYou === 1 ? 'item is' : 'items are'} stuck; ${waitingForFix} ${waitingForFix === 1 ? 'bug waits' : 'bugs wait'} for a fix`
           : page.error
             ? "Fix progress couldn't load"
             : 'Loading fix progress',

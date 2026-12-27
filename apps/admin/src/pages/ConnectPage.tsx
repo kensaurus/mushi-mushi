@@ -462,7 +462,7 @@ export function ConnectPage() {
       ) : null}
 
       {project && sdkCheckedIn ? (
-        <SdkUpkeep project={project} preflight={preflight} />
+        <SdkUpkeep project={project} preflight={preflight} leads={expanded == null} />
       ) : null}
 
       <NativeCiSection project={project} goal={goal} />
@@ -478,9 +478,12 @@ export function ConnectPage() {
 function SdkUpkeep({
   project,
   preflight,
+  leads,
 }: {
   project: ProjectRow
   preflight: ReturnType<typeof useDispatchPreflight>
+  /** No connect step is open above, so the update has the page's filled button. */
+  leads: boolean
 }) {
   const [details, setDetails] = useState(false)
   const health = usePageData<SdkHealthPayload>(`/v1/admin/projects/${project.id}/sdk-health`)
@@ -522,7 +525,7 @@ function SdkUpkeep({
   return (
     <PanelGroup>
       <Section title="Update center" id="connect-update" className="scroll-mt-chrome">
-        <UpdateCenter project={project} preflight={preflight} />
+        <UpdateCenter project={project} preflight={preflight} leads={leads} />
       </Section>
       <Section title="SDK health" id={SDK_HEALTH_ANCHOR} className="scroll-mt-chrome">
         <SdkHealthPanel projectId={project.id} nativeApp={isNativeProject(project)} bare />

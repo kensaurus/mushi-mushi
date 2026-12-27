@@ -30,9 +30,18 @@ afterEach(() => {
   act(() => root.unmount())
   host.remove()
 })
-const show = () => act(async () => root.render(createElement(RunDetail, { run: run as never, projectId: 'p1', storyId: 's1' })))
+const show = (over: object = {}) => act(async () => root.render(createElement(RunDetail, { run: { ...run, ...over } as never, projectId: 'p1', storyId: 's1' })))
 
 describe('RunDetail evidence', () => {
+  it('calls a run that never started not run, and one that broke failed', async () => {
+    const over = { summary: 'Not run: this app has no Firecrawl key.', error_message: 'firecrawl_key_missing' }
+    await show({ ...over, status: 'skipped' })
+    expect(document.body.textContent).toContain('no Firecrawl key')
+    expect(document.body.textContent).not.toMatch(/Run failed|firecrawl_key_missing/)
+    await show({ ...over, status: 'error' })
+    expect(document.body.textContent).toContain('Run failed')
+  })
+
   it('prints no stored path and says nothing was captured when no row has a file', async () => {
     data.evidence = [row({ id: 'a' }), row({ id: 'b', kind: 'dom', storage_path: 'qa-evidence/s1/r1/dom.md', mime: 'text/markdown' })]
     await show()

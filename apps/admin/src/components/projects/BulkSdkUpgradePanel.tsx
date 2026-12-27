@@ -673,7 +673,8 @@ export function BulkUpgradeToolbar({ bulk }: { bulk: BulkSdkUpgrade }) {
       >
         <Btn kind="send"
           size="sm"
-          variant="primary"
+          // The page's one filled button is "See what is stuck" (ProjectsPage); both stood filled (walk of 2026-12-27).
+          variant="ghost"
           loading={anyInFlight}
           disabled={anyInFlight}
           onClick={() => setConfirmBulk('open')}

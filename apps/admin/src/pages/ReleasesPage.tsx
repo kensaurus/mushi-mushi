@@ -26,6 +26,7 @@ import { apiErrorText } from '../lib/apiErrorText'
 import { useEntitlements } from '../lib/useEntitlements'
 import { mayManageActiveOrg } from '../lib/orgPermissions'
 import { usePageData } from '../lib/usePageData'
+import { listRows } from '../lib/listRows'
 import { statsWithProjectPresence } from '../lib/projectPresence'
 import { useRealtimeReload } from '../lib/realtime'
 import { useToast } from '../lib/toast'
@@ -78,11 +79,6 @@ import { StorePanel } from '../components/portfolio/StorePanel'
 import { StoreReviewsPanel } from '../components/portfolio/StoreReviewsPanel'
 import { PageLoadError } from '../components/PageLoadError'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
-
-function listRows<T>(payload: T[] | { data: T[] } | null | undefined): T[] {
-  if (!payload) return []
-  return Array.isArray(payload) ? payload : (payload.data ?? [])
-}
 
 // No Overview tab: the banner states the posture and the readout sits at the page foot.
 const TABS: Array<{ id: ReleasesTabId; label: string; description: string }> = [

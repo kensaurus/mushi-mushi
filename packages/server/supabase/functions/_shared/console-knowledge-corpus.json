@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-27T05:11:36.363Z",
+  "generatedAt": "2026-12-27T12:47:23.205Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -213,19 +213,19 @@
       "doc_path": "pages/fixes--view-pipeline.md",
       "section": "main",
       "title": "Fix progress",
-      "body": "# Fix progress\n\nEvery bug from report to deploy as one picture: what is stuck where, why, and one-click fixes.\n\nRoute: /fixes?view=pipeline\nSection: fix\n\nKeywords: pipeline, progress, stuck, funnel, release train, merge queue, ci red, conflict, triage, retry, blocked, workers, local worker, lanes, mushi work\n\nUse this page when the user asks about: pipeline, progress, stuck, funnel, release train, merge queue",
+      "body": "# Fix progress\n\nEvery bug from report to live in one picture: what is stuck, where and why.\n\nRoute: /fixes?view=pipeline\nSection: fix\n\nKeywords: pipeline, progress, stuck, funnel, release train, merge queue, ci red, conflict, triage, retry, blocked, workers, local worker, lanes, mushi work\n\nUse this page when the user asks about: pipeline, progress, stuck, funnel, release train, merge queue",
       "route_path": "/fixes",
       "kind": "page",
-      "content_hash": "9eb7664fde9f57f8bc0d3e1b4dbde7f35817da1da8c67de5507a42ed94f90855"
+      "content_hash": "2611c01cfabb4058a4e22a27e9154dc56507e4f28efaee82b2ecebbda731016c"
     },
     {
       "doc_path": "pages/fixes--view-prs.md",
       "section": "main",
       "title": "Pull requests",
-      "body": "# Pull requests\n\nEvery fix branch and pull request in your connected GitHub repo, with CI status.\n\nRoute: /fixes?view=prs\nSection: fix\n\nKeywords: repo, repository, branch, branches, git, github, pr, prs, pull request, pull requests, mergeable, ci, checks, merge, activity\n\nUse this page when the user asks about: repo, repository, branch, branches, git, github",
+      "body": "# Pull requests\n\nEvery fix branch and pull request in your GitHub repo, and whether its code checks passed.\n\nRoute: /fixes?view=prs\nSection: fix\n\nKeywords: repo, repository, branch, branches, git, github, pr, prs, pull request, pull requests, mergeable, ci, checks, merge, activity\n\nUse this page when the user asks about: repo, repository, branch, branches, git, github",
       "route_path": "/fixes",
       "kind": "page",
-      "content_hash": "18adae41bd2fe30b0f466989f66251047c6c837152e2140b4940318e473a7814"
+      "content_hash": "7ea2d1ec8b2463251788ffd84e5828e41c27000e0f13f36c3def21513705a075"
     },
     {
       "doc_path": "pages/explore.md",
@@ -492,10 +492,10 @@
       "doc_path": "pages/settings.md",
       "section": "main",
       "title": "Settings",
-      "body": "# Settings\n\nHow this app works with Mushi Mushi: AI keys, alerts and limits.\n\nRoute: /settings\nSection: settings\n\nKeywords: settings, config, api key, api keys, ai keys, your ai keys, byok, bring your own key, anthropic, openai, keys, preferences, firecrawl, web tools, web research, browserbase, cloud browser, voice, voice reports, sdk, sdk & connection, install widget, test bug, debug logging, health check, theme, branding\n\nUse this page when the user asks about: settings, config, api key, api keys, ai keys, your ai keys",
+      "body": "# Settings\n\nHow this app works with Mushi Mushi: AI keys, alerts and limits.\n\nRoute: /settings\nSection: settings\n\nKeywords: settings, config, api key, api keys, ai keys, your ai keys, byok, bring your own key, anthropic, openai, keys, preferences, firecrawl, web tools, web research, browserbase, cloud browser, voice, voice reports, sdk, sdk & connection, install widget, test bug, debug logging, health check, theme, dark mode, light mode, branding, pause fixes, stop fixes, turn off fixes, automatic fixes, autofix, passkey, two step sign in\n\nUse this page when the user asks about: settings, config, api key, api keys, ai keys, your ai keys",
       "route_path": "/settings",
       "kind": "page",
-      "content_hash": "75ec5e797f987a1351068a7b03c3c0b154ff3cc46ae3cc6f7363b80ece4caed1"
+      "content_hash": "298a81713a51137f8177148ebf907fcd1d87a3f204b44f01ccbd3273bb41c6d8"
     },
     {
       "doc_path": "pages/team.md",
@@ -564,10 +564,10 @@
       "doc_path": "pages/portfolio--view-apps.md",
       "section": "main",
       "title": "Overview",
-      "body": "# Overview\n\nLast 7 days for every app in this team: sessions, users and open bugs, with links into each app.\n\nRoute: /portfolio?view=apps\nSection: home\n\nKeywords: overview, app activity, portfolio view, all projects, activity, sessions, consolidated\n\nUse this page when the user asks about: overview, app activity, portfolio view, all projects, activity, sessions",
+      "body": "# Overview\n\nThe last 7 days of every app: visits, devices and open bugs.\n\nRoute: /portfolio?view=apps\nSection: home\n\nKeywords: overview, app activity, portfolio view, all projects, activity, sessions, consolidated\n\nUse this page when the user asks about: overview, app activity, portfolio view, all projects, activity, sessions",
       "route_path": "/portfolio",
       "kind": "page",
-      "content_hash": "58ea2bbdc56dc71f026120761f50ed5867774b93c454d4917115457a71a50f09"
+      "content_hash": "cb020b861bd45ee505ed6d3ef4c3db7a42b27f753eb9cff9fa326f7d73ea5476"
     },
     {
       "doc_path": "pages/portfolio--view-connections.md",
@@ -627,10 +627,10 @@
       "doc_path": "pages/portfolio--view-users.md",
       "section": "main",
       "title": "User activity",
-      "body": "# User activity\n\nHow many people use each app, and which pages they open.\n\nRoute: /portfolio?view=users\nSection: home\n\nKeywords: activity, sessions, users, page views, analytics, dau, engagement\n\nUse this page when the user asks about: activity, sessions, users, page views, analytics, dau",
+      "body": "# User activity\n\nHow many people use this app, and which pages they open.\n\nRoute: /portfolio?view=users\nSection: home\n\nKeywords: activity, sessions, users, page views, analytics, dau, engagement\n\nUse this page when the user asks about: activity, sessions, users, page views, analytics, dau",
       "route_path": "/portfolio",
       "kind": "page",
-      "content_hash": "3ad7bed9e259b949aaaa2e37f5cd72fcca26df4f7fa3084ab05a4d22a4296f6f"
+      "content_hash": "31fddadc36897823b8cf8355b0115aae08e675a65032cf0a81bf7477e44f21ec"
     },
     {
       "doc_path": "pages/portfolio--view-funnels.md",
@@ -645,10 +645,10 @@
       "doc_path": "pages/portfolio--view-insights.md",
       "section": "main",
       "title": "Weekly insights",
-      "body": "# Weekly insights\n\nA weekly plain-English report across your apps: what breaks most and who it hits.\n\nRoute: /portfolio?view=insights\nSection: home\n\nKeywords: intelligence, insights, analytics, trends, heatmap, cohort, weekly report\n\nUse this page when the user asks about: intelligence, insights, analytics, trends, heatmap, cohort",
+      "body": "# Weekly insights\n\nA short report each week: what broke most, and who it hit.\n\nRoute: /portfolio?view=insights\nSection: home\n\nKeywords: intelligence, insights, analytics, trends, heatmap, cohort, weekly report\n\nUse this page when the user asks about: intelligence, insights, analytics, trends, heatmap, cohort",
       "route_path": "/portfolio",
       "kind": "page",
-      "content_hash": "78dd859ac093108474c61f97710359fc6561e51db46123e8819b9d0c28e11ca8"
+      "content_hash": "ad812cfe878f8c1e23cb86a547b909fd3550a5069cb60aaf2c5ac7a5d6fef189"
     },
     {
       "doc_path": "pages/portfolio--view-growth.md",
@@ -672,19 +672,19 @@
       "doc_path": "pages/team--view-billing.md",
       "section": "main",
       "title": "Billing",
-      "body": "# Billing\n\nYour plan, your invoices and what you pay for use.\n\nRoute: /team?view=billing\nSection: settings\n\nKeywords: billing, stripe, plan, invoice, seats, usage, subscription, upgrade\n\nUse this page when the user asks about: billing, stripe, plan, invoice, seats, usage",
+      "body": "# Billing\n\nYour plan, your invoices and what you pay for use.\n\nRoute: /team?view=billing\nSection: settings\n\nKeywords: billing, stripe, plan, price, pricing, invoice, receipt, payment, card, seats, usage, subscription, upgrade, change plan, cancel plan, cancel subscription, spend limit, spend cap\n\nUse this page when the user asks about: billing, stripe, plan, price, pricing, invoice",
       "route_path": "/team",
       "kind": "page",
-      "content_hash": "49ed8fd682626248f25bbdb3c30a93c85522d36812356938100252af8462182f"
+      "content_hash": "a81a6b82a3a2dd9d0bd19a4205eb200beb49e96e239ecfebd02ec52eb2e1d385"
     },
     {
       "doc_path": "pages/team--view-spend.md",
       "section": "main",
       "title": "AI spend",
-      "body": "# AI spend\n\nWhat the AI behind diagnoses and fixes costs, by step and day.\n\nRoute: /team?view=spend\nSection: settings\n\nKeywords: llm cost, cost, llm, tokens, spend, usage\n\nUse this page when the user asks about: llm cost, cost, llm, tokens, spend, usage",
+      "body": "# AI spend\n\nWhat the AI behind diagnoses and fixes costs, by step and day.\n\nRoute: /team?view=spend\nSection: settings\n\nKeywords: llm cost, ai cost, cost, llm, tokens, spend, usage\n\nUse this page when the user asks about: llm cost, ai cost, cost, llm, tokens, spend",
       "route_path": "/team",
       "kind": "page",
-      "content_hash": "97ced91500b5b0bf25dfb6f897358cd8c8d035fef690b73bf11e29306498b3d3"
+      "content_hash": "a8be8d3faa6b4c5b4060fafef537cce6e49d2296d2aac73c382a195d2e9da634"
     },
     {
       "doc_path": "pages/team--view-sso.md",

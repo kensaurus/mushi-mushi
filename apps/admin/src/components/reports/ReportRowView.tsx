@@ -64,9 +64,9 @@ interface Props extends ReportRowProps {
 }
 
 /** The row's one mark beside the severity: what changed since you last looked. */
-export function RowNote({ row, isVariant = false }: { row: ReportRow; isVariant?: boolean }) {
+export function RowNote({ row, isVariant = false, statusShown = false }: { row: ReportRow; isVariant?: boolean; /** The row has a status column, which already says Reopened. */ statusShown?: boolean }) {
   if (hasUnseenReporterReply(row)) return <Badge tone="accent" dot className="shrink-0" title="The reporter replied. Open the report to read it.">New reply</Badge>
-  if (row.status === 'reopened') return <StatusPill status="failed" label="Reopened" />
+  if (row.status === 'reopened' && !statusShown) return <StatusPill status="failed" label="Reopened" />
   if (isVariant) return <span className="shrink-0 whitespace-nowrap text-xs text-fg-muted">same bug</span>
   return null
 }
@@ -157,7 +157,7 @@ function ReportRowViewInner({ row, index, isSelected, isCurrent, isCursor, showS
               <VitalText text={rowTitle(row)} />
             </Link>
           </BreadcrumbPeek>
-          <RowNote row={row} isVariant={isVariant} />
+          <RowNote row={row} isVariant={isVariant} statusShown={showStatus} />
         </div>
       </td>
       {showBroke ? (

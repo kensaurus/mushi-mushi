@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bugStory } from './bugStory'
+import { bugStory, storyParts } from './bugStory'
 
 const story = (title: string, summary: string | null, description = '') => bugStory({ title, summary, description }, title)
 
@@ -29,5 +29,23 @@ describe('what is going on, said once', () => {
   it('starts with a capital when the title was cut off its front, and leaves a name as written', () => {
     expect(story('Checkout charges twice', 'Checkout charges twice — the second press sends another request')).toBe('The second press sends another request.')
     expect(story('Pay button dead', 'Pay button dead — useEffect runs again after every keystroke')).toBe('useEffect runs again after every keystroke.')
+  })
+
+  it('leaves the end of a code block closed', () => {
+    const text = 'Take the right away in a migration:\n```sql\nrevoke execute on function f from anon;\n```'
+    expect(story('Function open to everyone', null, text)).toBe(text)
+  })
+})
+
+describe('storyParts', () => {
+  it('keeps paragraphs apart and takes the code out of the text', () => {
+    expect(storyParts('Anyone can call it.\n\nHow to fix:\n```sql\nrevoke execute;\n```\nThen deploy.')).toEqual([
+      { text: 'Anyone can call it.' }, { text: 'How to fix:' }, { code: 'revoke execute;', language: 'sql' }, { text: 'Then deploy.' },
+    ])
+  })
+
+  it('leaves one paragraph, and code that was never closed, as text', () => {
+    expect(storyParts('The pay button is dead.')).toEqual([{ text: 'The pay button is dead.' }])
+    expect(storyParts('See ```sql\nselect 1')).toEqual([{ text: 'See' }, { text: 'sql\nselect 1' }])
   })
 })

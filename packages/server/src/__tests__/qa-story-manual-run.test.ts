@@ -136,7 +136,7 @@ describe('qa-story-runner manual run', () => {
     expect(state?.values).toMatchObject({ last_run_status: 'passed', consecutive_failures: 0, slack_failure_ts: null })
   })
 
-  it('uses the same missing-key wording as a scheduled run', async () => {
+  it('says a test without a key did not run, and leaves its failure count alone', async () => {
     const byok = await import('../../supabase/functions/_shared/byok.ts')
     vi.mocked(byok.resolveLlmKey).mockResolvedValueOnce(null as never)
     const { db, writes } = fakeDb({ qa_stories: STORY, projects: null })
@@ -144,7 +144,8 @@ describe('qa-story-runner manual run', () => {
     await executeManualRun(db, 'story-1', 'run-4')
 
     const runRow = writes.filter((w) => w.table === 'qa_story_runs' && w.op === 'update').at(-1)
-    expect(String(runRow?.values.error_message)).toMatch(/^firecrawl_key_missing: /)
-    expect(String(runRow?.values.error_message)).toContain('Mushi Mushi console')
+    expect(runRow?.values).toMatchObject({ status: 'skipped', error_message: 'firecrawl_key_missing' })
+    expect(String(runRow?.values.summary)).toContain('Settings, AI keys')
+    expect(writes.filter((w) => w.table === 'qa_stories')).toEqual([])
   })
 })

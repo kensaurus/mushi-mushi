@@ -86,19 +86,20 @@ export function CopyPromptButton({
   title?: string
   testId?: string
 }) {
-  const [copied, setCopied] = useState(false)
+  const [said, setSaid] = useState<'Copied' | 'Could not copy' | null>(null)
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
+      setSaid('Copied')
     } catch {
-      // Clipboard writes fail on http:// or when permission is denied; the label stays put.
+      // Clipboard writes fail on http:// or when permission is denied. A label that stayed put read as a dead button.
+      setSaid('Could not copy')
     }
+    setTimeout(() => setSaid(null), 1500)
   }
   return (
     <Btn kind="bring" glyph="copy" size="sm" variant={variant} onClick={() => void copy()} title={title} data-testid={testId}>
-      {copied ? 'Copied' : label}
+      {said ?? label}
     </Btn>
   )
 }

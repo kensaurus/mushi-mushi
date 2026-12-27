@@ -43,6 +43,8 @@ interface UpdateCenterProject {
 interface UpdateCenterProps {
   project: UpdateCenterProject
   preflight: PreflightState
+  /** False while an open connect step above has the page's one filled button (walk of 2026-12-27: both were filled). */
+  leads?: boolean
 }
 
 
@@ -111,7 +113,7 @@ const CI_CHIP: Record<UpdateCenterView['ci'], { label: string; status: RunStatus
   not_checked: { label: 'CI not checked yet', status: 'idle' },
 }
 
-export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
+export function UpdateCenter({ project, preflight, leads = true }: UpdateCenterProps) {
   const { canEditProject } = useEntitlements()
   const { state, createUpgradePr, refreshUpgradePr, syncStatus } = useSdkUpgrade(project.id)
   const view = deriveUpdateCenterView(project, state)
@@ -231,7 +233,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
             {(view.mode === 'pr_open' || view.mode === 'pr_merged') && state.prUrl && !oldPrIsHistory ? (
               <Btn kind="open" glyph="none"
                 size="sm"
-                variant={view.mode === 'pr_open' ? 'primary' : 'ghost'}
+                variant={view.mode === 'pr_open' && leads ? 'primary' : 'ghost'}
                 className="gap-2"
                 href={state.prUrl}
               >
@@ -268,7 +270,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
             {canEditProject && view.upgradeLabel ? (
               <Btn kind="send"
                 size="sm"
-                variant="primary"
+                variant={leads ? 'primary' : 'ghost'}
                 loading={isInFlight}
                 disabled={isInFlight}
                 onClick={() => void createUpgradePr()}
@@ -280,7 +282,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
             {canEditProject && view.mode === 'failed' ? (
               <Btn kind="send" glyph="refresh"
                 size="sm"
-                variant={view.upgradeLabel ? 'ghost' : 'primary'}
+                variant={view.upgradeLabel || !leads ? 'ghost' : 'primary'}
                 onClick={() => void refreshUpgradePr()}
                 className="gap-2"
               >

@@ -217,11 +217,11 @@ export function ConnectionsView() {
       ) : null}
       <div className="border-t border-rule-subtle pt-2.5">
       <p className="text-sm text-fg-muted">
-        Workers on your own machines are on{' '}
+        A worker on your own computer can write fixes too. See yours on{' '}
         <Link to="/fixes?view=pipeline&tab=workers" className="underline">
           Fixes, Progress, Workers
         </Link>
-        , with "Use Cursor credits on this worker".
+        .
       </p>
       </div>
       {d?.truncated ? <p className="text-sm text-fg-muted">Showing your first 50 apps.</p> : null}

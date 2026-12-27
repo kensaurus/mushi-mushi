@@ -554,10 +554,13 @@ export function IntegrationsPage() {
     />
   )
 
+  /** Said inside the drawer too: Linear and Jira only said "Not connected" to a member (walk of 2026-12-27). */
+  const adminOnly = canManage ? null : <p className="text-xs text-fg-muted">{ADMIN_ONLY_HINT}</p>
+
   /** Alert channels are owner/admin only on the server; a disabled fieldset locks the card. */
   const channelCard = (card: ReactNode) => (
     <>
-      {!canManage && <p className="text-xs text-fg-muted">{ADMIN_ONLY_HINT}</p>}
+      {adminOnly}
       <fieldset disabled={!canManage} className="contents">
         {card}
       </fieldset>
@@ -662,21 +665,24 @@ export function IntegrationsPage() {
         )
       case 'linear':
         return (
-          <LinearIntegrationCard
-            projectId={activeProjectId ?? null}
-            linearConnected={linearConnected}
-            workspaceName={(platform?.linear as Record<string, string | null | undefined> | undefined)?.linear_workspace_name ?? null}
-            teamId={(platform?.linear as Record<string, string | null | undefined> | undefined)?.linear_team_id ?? null}
-            hearsFromLinear={Boolean((platform?.linear as Record<string, string | null | undefined> | undefined)?.linear_webhook_secret_ref)}
-            paused={isPaused({ routing }, 'linear')}
-            onTogglePause={() => void toggleLinear(!isPaused({ routing }, 'linear'))}
-            latestProbe={latestByKind['linear']}
-            sparkline={sparklineByKind['linear'] ?? []}
-            onReload={reloadAll}
-            onTest={canEditProject ? () => void testKind('linear') : undefined}
-            testing={testing === 'linear'}
-            canManage={canManage}
-          />
+          <>
+            {adminOnly}
+            <LinearIntegrationCard
+              projectId={activeProjectId ?? null}
+              linearConnected={linearConnected}
+              workspaceName={(platform?.linear as Record<string, string | null | undefined> | undefined)?.linear_workspace_name ?? null}
+              teamId={(platform?.linear as Record<string, string | null | undefined> | undefined)?.linear_team_id ?? null}
+              hearsFromLinear={Boolean((platform?.linear as Record<string, string | null | undefined> | undefined)?.linear_webhook_secret_ref)}
+              paused={isPaused({ routing }, 'linear')}
+              onTogglePause={() => void toggleLinear(!isPaused({ routing }, 'linear'))}
+              latestProbe={latestByKind['linear']}
+              sparkline={sparklineByKind['linear'] ?? []}
+              onReload={reloadAll}
+              onTest={canEditProject ? () => void testKind('linear') : undefined}
+              testing={testing === 'linear'}
+              canManage={canManage}
+            />
+          </>
         )
       case 'jira':
       case 'github_issues':
@@ -685,6 +691,7 @@ export function IntegrationsPage() {
           const existing = routing.find((r) => r.integration_type === provider.type)
           return (
             <div key={provider.type} id={`integrations-${provider.healthKind}`} className="scroll-mt-chrome" data-dav-anchor="integrations:act">
+              {adminOnly}
               <RoutingProviderCard
                 provider={provider}
                 existing={existing}

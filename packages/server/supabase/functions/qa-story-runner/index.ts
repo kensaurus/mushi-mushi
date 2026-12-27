@@ -63,7 +63,7 @@ import { monitorScrapeBody } from '../_shared/monitor-url.ts'
 import { qaContentFailures } from '../_shared/qa-story-assertions.ts'
 import { sweepAbandonedManualRuns } from './abandoned-runs.ts'
 import { edgeCannotRun, skippedAlreadyToday } from './skip-once-a-day.ts'
-import { AUTH_REJECTED_SUMMARY, DID_NOT_RUN_ERRORS, FIRECRAWL_AUTH_REJECTED, FIRECRAWL_NO_CREDITS, isAuthRejectedResponse, isNoCreditsResponse, NO_CREDITS_SUMMARY, pausedForNoCredits } from './firecrawl-credits.ts'
+import { AUTH_REJECTED_SUMMARY, BROWSERBASE_KEY_MISSING, DID_NOT_RUN_ERRORS, FIRECRAWL_AUTH_REJECTED, FIRECRAWL_KEY_MISSING, FIRECRAWL_NO_CREDITS, isAuthRejectedResponse, isNoCreditsResponse, NO_CREDITS_SUMMARY, pausedForNoCredits } from './firecrawl-credits.ts'
 import { cronTickTime, isApprovedForSchedule } from './cron-tick.ts'
 import { READER_UNAVAILABLE, readerMayRun, runPageReader } from './page-reader.ts'
 import { providerCannotMessage } from '../_shared/web-fetch-provider.ts'
@@ -571,7 +571,7 @@ async function dispatchStory(db: SupabaseClient, story: QaStory): Promise<RunRes
     return {
       status: 'error',
       latency_ms: 0,
-      summary: 'No target URL — set a Target URL on this story or configure crawler_base_url in project settings.',
+      summary: 'Not run: this test has no page to open. Add its page address on Robot tests.',
       assertion_failures: [],
       provider_session_url: null,
       error_message: 'no_target_url',
@@ -588,12 +588,12 @@ async function dispatchStory(db: SupabaseClient, story: QaStory): Promise<RunRes
     const key = resolvedApiKey ?? Deno.env.get('FIRECRAWL_API_KEY') ?? ''
     if (!key) {
       return {
-        status: 'error',
+        status: 'skipped',
         latency_ms: 0,
-        summary: 'Firecrawl API key not configured. Add one via Settings → AI keys → Firecrawl, or run `mushi keys add --provider firecrawl` in the CLI.',
+        summary: 'Not run: this app has no Firecrawl key. Add one in Settings, AI keys, or run `mushi keys add --provider firecrawl`.',
         assertion_failures: [],
         provider_session_url: null,
-        error_message: 'firecrawl_key_missing: Add a Firecrawl API key via Settings → AI keys in the Mushi Mushi console, or run: mushi keys add --provider firecrawl',
+        error_message: FIRECRAWL_KEY_MISSING,
         evidence: [],
       }
     }
@@ -603,12 +603,12 @@ async function dispatchStory(db: SupabaseClient, story: QaStory): Promise<RunRes
     const key = resolvedApiKey ?? Deno.env.get('BROWSERBASE_API_KEY') ?? ''
     if (!key) {
       return {
-        status: 'error',
+        status: 'skipped',
         latency_ms: 0,
-        summary: 'Browserbase API key not configured. Add one via Settings → AI keys → Browserbase.',
+        summary: 'Not run: this app has no Browserbase key. Add one in Settings, AI keys.',
         assertion_failures: [],
         provider_session_url: null,
-        error_message: 'browserbase_key_missing: Add a Browserbase API key via Settings → AI keys in the Mushi Mushi console.',
+        error_message: BROWSERBASE_KEY_MISSING,
         evidence: [],
       }
     }
@@ -618,7 +618,7 @@ async function dispatchStory(db: SupabaseClient, story: QaStory): Promise<RunRes
   return {
     status: 'skipped',
     latency_ms: 0,
-    summary: 'Local provider stories run via the mushi CLI. Set browser_provider to firecrawl_actions or browserbase for edge execution.',
+    summary: 'Not run here: this test runs on your own computer, with `mushi qa run`. To run it on a schedule, press Run in the cloud on Robot tests.',
     assertion_failures: [],
     provider_session_url: null,
     error_message: null,
@@ -646,7 +646,7 @@ async function persistRun(db: SupabaseClient, runId: string, result: RunResult, 
 }
 
 /**
- * A run Firecrawl or the page reader stopped (no credits, a refused key, the reader's rate limit)
+ * A run Firecrawl or the page reader stopped (no credits, no key or a refused one, the reader's rate limit)
  * did not run and says nothing about the app: the run row records it, and the story's status,
  * failure count, Slack thread and notifications stay as they were (no "failed", and no "recovered"
  * either). DID_NOT_RUN_ERRORS (_shared/check-outcome.ts) is also what the console reads.
@@ -853,7 +853,7 @@ Deno.serve(
             project_id: pid,
             status: 'skipped',
             latency_ms: 0,
-            summary: `Rate limited: max ${MAX_CONCURRENT_PER_PROJECT} concurrent stories per project.`,
+            summary: `Not run: ${MAX_CONCURRENT_PER_PROJECT} tests of this app were already running. It tries again at its next time.`,
             error_message: 'rate_limited',
           })
           continue

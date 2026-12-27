@@ -40,6 +40,13 @@ export function checkOutcomeLine(run: CheckRun, what = 'Last check'): string | n
 const QA_DID_NOT_RUN_REASON: Readonly<Record<string, string>> = {
   firecrawl_no_credits: 'The Firecrawl account is out of credits.',
   firecrawl_auth_rejected: 'Firecrawl rejected the key. Check it in Settings, AI keys.',
+  firecrawl_key_missing: 'This app has no Firecrawl key.',
+  browserbase_key_missing: 'This app has no Browserbase key.',
+}
+
+/** The browser service a QA run had no key for: adding the key in Settings is the whole fix. */
+export function qaMissingKey(errorMessage: string | null | undefined): 'Firecrawl' | 'Browserbase' | null {
+  return errorMessage === 'firecrawl_key_missing' ? 'Firecrawl' : errorMessage === 'browserbase_key_missing' ? 'Browserbase' : null
 }
 
 /** Why a skipped QA run did not run, when the outside service stopped it; null otherwise. */

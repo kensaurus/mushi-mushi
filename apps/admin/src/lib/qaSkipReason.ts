@@ -19,7 +19,7 @@
  */
 
 import type { RunStatus } from '../components/signal/StatusMark'
-import { CHECK_STATE_WORDS, qaDidNotRunReason } from './checkOutcome'
+import { CHECK_STATE_WORDS, qaDidNotRunReason, qaMissingKey } from './checkOutcome'
 
 export interface QaCoverageRow {
   story_id: string
@@ -34,7 +34,7 @@ export interface QaCoverageRow {
   pass_rate_pct: number | null
   /**
    * The newest run, when the outside service stopped it (`firecrawl_no_credits`,
-   * `firecrawl_auth_rejected`): it did not run. Such a skip leaves last_run_status as it was, so
+   * `firecrawl_auth_rejected`, `firecrawl_key_missing`): it did not run. Such a skip leaves last_run_status as it was, so
    * only this says it (review 2026-12-14 M3). Absent from an older server.
    */
   last_did_not_run?: { reason: string; at: string } | null
@@ -48,6 +48,13 @@ export interface SkipReason {
   text: string
   /** Switching the story to the cloud runner (Firecrawl) makes the schedule run it. */
   cloudFixes: boolean
+  /** The app has no key for the test's browser: adding this service's key makes it run. */
+  addKey?: 'Firecrawl' | 'Browserbase'
+}
+
+/** Where the key a test waits for is added. */
+export function addKeyHref(service: 'Firecrawl' | 'Browserbase'): string {
+  return `/settings?tab=byok#key-${service.toLowerCase()}`
 }
 
 /** Plain words for the runner a story uses. */
@@ -120,7 +127,7 @@ export function skipReason(r: QaCoverageRow): SkipReason | null {
   if (!r.enabled) return null
   // Firecrawl out of credits or the key refused: the account, not the app or the schedule (G5).
   const service = qaDidNotRunReason(r.last_did_not_run?.reason)
-  if (service) return { kind: 'service', text: `${CHECK_STATE_WORDS.did_not_run}: ${service}`, cloudFixes: false }
+  if (service) return { kind: 'service', text: `${CHECK_STATE_WORDS.did_not_run}: ${service}`, cloudFixes: false, addKey: qaMissingKey(r.last_did_not_run?.reason) ?? undefined }
   const skipped = r.last_run_status === 'skipped'
   if (r.browser_provider === 'local') {
     if (!skipped && !(r.last_run_status == null && r.runs_24h === 0)) return null
@@ -182,6 +189,7 @@ type QaLeadAction =
   | { kind: 'open_failing'; storyId: string; name: string }
   | { kind: 'run_in_cloud'; storyIds: string[] }
   | { kind: 'copy_cli'; storyId: string }
+  | { kind: 'add_key'; service: 'Firecrawl' | 'Browserbase' }
   | { kind: 'none' }
 
 export interface QaPageLead {
@@ -227,15 +235,21 @@ export function qaPageStatus(rows: readonly QaCoverageRow[], opts: { pendingRuns
   }
   if (skipped.length > 0) {
     const fixable = skipped.filter((x) => x.why!.cloudFixes)
+    const service = skipped[0]!.why!.addKey
+    const noKey = service && skipped.every((x) => x.why!.addKey === service) ? service : null
     const allLocal = skipped.every((x) => x.why!.kind === 'local')
     const why = allLocal
       ? `${skipped.length === 1 ? 'it is' : 'they are'} set to run on your computer only`
       : skipped.every((x) => x.why!.kind === 'busy')
         ? 'too many tests ran at once'
+        : noKey
+          ? `this app has no ${noKey} key`
         : skipped.every((x) => x.why!.kind === 'service')
           ? `Firecrawl stopped ${skipped.length === 1 ? 'it' : 'them'} (out of credits, or the key was refused)`
           : 'their runner cannot run them on the schedule'
-    const action: QaLeadAction = fixable.length > 0 && opts.canEdit
+    const action: QaLeadAction = noKey && opts.canEdit
+      ? { kind: 'add_key', service: noKey }
+      : fixable.length > 0 && opts.canEdit
       ? { kind: 'run_in_cloud', storyIds: fixable.map((x) => x.r.story_id) }
       : fixable.length > 0
         ? { kind: 'copy_cli', storyId: fixable[0]!.r.story_id }

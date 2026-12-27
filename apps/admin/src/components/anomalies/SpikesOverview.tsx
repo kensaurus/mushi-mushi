@@ -15,6 +15,7 @@ import type { ReactNode } from 'react'
 import { Btn, Card, Loading } from '../ui'
 import { PageLoadError } from '../PageLoadError'
 import { MetricTimeline } from '../charts/MetricTimeline'
+import { listRows } from '../../lib/listRows'
 import { usePageData } from '../../lib/usePageData'
 import { pluralizeWithCount, consoleDate } from '../../lib/format'
 
@@ -22,6 +23,8 @@ interface MetricPoint {
   ts: string
   value: number
   metric_name: string
+  /** Which of the metric's series this point belongs to. */
+  dimension?: string | null
 }
 
 interface Spike {
@@ -43,6 +46,7 @@ interface ReleaseRow {
 }
 
 interface MetricView {
+  metric: string
   name: string
   points: Array<{ ts: string; value: number }>
   spikes: Spike[]
@@ -51,20 +55,29 @@ interface MetricView {
 
 const MAX_CHARTS = 3
 
-/** @internal Exported for tests only. Metrics with open spikes first, then the busiest. */
+/** @internal Exported for tests only. One view per series; those with open spikes first, then the busiest. */
 export function buildMetricViews(points: readonly MetricPoint[], spikes: readonly Spike[]): MetricView[] {
-  const names = new Set([...points.map((p) => p.metric_name), ...spikes.map((s) => s.metric_name)])
-  const views = [...names].map((name) => {
-    const mine = spikes.filter((s) => s.metric_name === name)
-    return {
-      name,
-      points: points.filter((p) => p.metric_name === name).map((p) => ({ ts: p.ts, value: p.value })),
-      spikes: mine,
-      open: mine.filter((s) => s.status === 'open'),
+  const views = [...new Set(points.map((p) => p.metric_name))].flatMap((metric) => {
+    const all = points.filter((p) => p.metric_name === metric)
+    const named = [...new Set(all.map((p) => p.dimension ?? null))]
+    // Parts measured side by side come back, or share a moment. One new name per point is a run's id: one line.
+    const sideBySide = named.length < all.length || new Set(all.map((p) => p.ts)).size < all.length
+    const parts = sideBySide ? named : [null]
+    const series = parts.map((part) => ({
+      metric,
+      name: parts.length > 1 && part ? `${metric} · ${part}` : metric,
+      points: all.filter((p) => !sideBySide || (p.dimension ?? null) === part).map((p) => ({ ts: p.ts, value: p.value })),
+      spikes: [] as Spike[],
+    }))
+    // A spike names its metric, not its series: it goes where its value was measured.
+    for (const s of spikes) {
+      if (s.metric_name !== metric) continue
+      const home = series.find((v) => v.points.some((p) => p.value === s.value)) ?? series[0]
+      home?.spikes.push(s)
     }
+    return series.map((v) => ({ ...v, open: v.spikes.filter((s) => s.status === 'open') }))
   })
   return views
-    .filter((v) => v.points.length > 0)
     .sort((a, b) => b.open.length - a.open.length || b.points.length - a.points.length || a.name.localeCompare(b.name))
 }
 
@@ -88,7 +101,7 @@ export function SpikesOverview({
   /** Shown when no metric has points to draw. */
   otherwise?: ReactNode
 }) {
-  const series = usePageData<{ data: MetricPoint[] }>(`/v1/admin/metric-series?project_id=${projectId}`, { deps: [projectId] })
+  const series = usePageData<MetricPoint[]>(`/v1/admin/metric-series?project_id=${projectId}`, { deps: [projectId] })
   const anomalies = usePageData<{ data: Spike[] }>(`/v1/admin/anomalies?project_id=${projectId}&limit=200&status=`, { deps: [projectId] })
   const decide = async (run: (id: string) => Promise<void>, id: string) => {
     await run(id)
@@ -99,12 +112,14 @@ export function SpikesOverview({
   if (series.error) return <PageLoadError error={series.error} resource="your metrics" onRetry={series.reload} />
   if (series.loading && !series.data) return <Loading text="Drawing your metrics…" />
 
-  const views = buildMetricViews(series.data?.data ?? [], anomalies.data?.data ?? [])
+  const views = buildMetricViews(listRows(series.data), listRows(anomalies.data))
   if (views.length === 0) return <>{otherwise}</>
-  const markers = (releases.data?.data ?? [])
+  const markers = listRows(releases.data)
     .filter((r) => r.project_id === projectId && r.published_at)
     .map((r) => ({ ts: r.published_at as string, label: r.version ?? r.title ?? 'Release' }))
   const shown = views.slice(0, MAX_CHARTS)
+  const drawn = new Set(shown.map((v) => v.metric))
+  const moreMetrics = new Set(views.map((v) => v.metric).filter((m) => !drawn.has(m))).size
 
   return (
     <section aria-labelledby="spikes-overview" className="space-y-3" data-testid="spikes-overview">
@@ -152,8 +167,8 @@ export function SpikesOverview({
           )}
         </Card>
       ))}
-      {views.length > shown.length ? (
-        <p className="text-xs text-fg-muted">{pluralizeWithCount(views.length - shown.length, 'more metric')} on the Metrics tab.</p>
+      {moreMetrics > 0 ? (
+        <p className="text-xs text-fg-muted">{pluralizeWithCount(moreMetrics, 'more metric')} on the Metrics tab.</p>
       ) : null}
     </section>
   )

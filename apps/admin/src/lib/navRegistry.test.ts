@@ -77,6 +77,12 @@ describe('palette ranking', () => {
     for (const was of ['bug clusters', 'clusters', 'knowledge graph']) expect(top(was), was).toBe('/graph')
   })
 
+  it('finds a page by the everyday word for the job (walk of 2026-12-27: "pause" found nothing, "price" found bugs)', () => {
+    for (const q of ['pause', 'stop fixes', 'autofix', 'dark mode']) expect(top(q), q).toBe('/settings')
+    for (const q of ['price', 'cancel plan', 'spend limit', 'receipt']) expect(top(q), q).toBe('/team?view=billing')
+    expect(top('ai cost')).toBe('/team?view=spend')
+  })
+
   it('ranks an exact label above partial matches', () => {
     expect(top('bugs')).toBe('/reports')
     expect(top('billing')).toBe('/team?view=billing')

@@ -6,7 +6,7 @@
 
 import { useCallback, useSyncExternalStore } from 'react'
 import { useLocation } from 'react-router-dom'
-import { pageEntryFor, type NavRegistryEntry } from './navRegistry'
+import { NAV_REGISTRY, pageEntryFor, pathQueryMatches, type NavRegistryEntry } from './navRegistry'
 
 const KEY = 'mushi:page-notes-hidden'
 const EVENT = 'mushi:page-notes-change'
@@ -66,7 +66,10 @@ export function resetPageNotes(): void {
 
 /** The page this address opens, when it has a note: a page of the menu, itself and not one thing in it. */
 export function notedPage(pathname: string, search: string): NavRegistryEntry | null {
-  const entry = pageEntryFor(pathname, search)
+  // A tab of a page (Timeline under Fixes, Storage under Team) has its own sentence. Without it every tab of All
+  // apps said "All your apps side by side", also on the two that are about one app (walk of 2026-12-27).
+  const tab = NAV_REGISTRY.find((e) => e.when && e.path.includes('?') && e.path.split('?')[0] === pathname && pathQueryMatches(e.path, search))
+  const entry = tab ?? pageEntryFor(pathname, search)
   // A super-admin page answers everyone else with a look-alike 404, so no note names it.
   if (!entry?.when || entry.superAdmin) return null
   return entry.path.split('?')[0] === pathname ? entry : null

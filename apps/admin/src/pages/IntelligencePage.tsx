@@ -70,7 +70,7 @@ const TABS: Array<{ id: IntelligenceTabId; label: string; description: string }>
   {
     id: 'pipeline',
     label: 'Pipeline',
-    description: 'Generation job history and pending library modernization findings.',
+    description: 'Past runs of this report, and library updates that wait for you.',
   },
 ]
 
@@ -277,11 +277,11 @@ export function IntelligencePage() {
     })
     if (!res.ok) {
       setBenchmark(prev)
-      toast.push({ tone: 'error', message: 'Failed to update benchmarking opt-in' })
+      toast.push({ tone: 'error', message: 'Could not change the sharing. Nothing was saved.' })
     } else {
       toast.push({
         tone: 'success',
-        message: next ? 'Benchmarking opted in' : 'Benchmarking opted out',
+        message: next ? 'Your totals are now compared with other apps' : 'Your totals are no longer shared',
       })
       reloadStats()
     }
@@ -503,7 +503,7 @@ export function IntelligencePage() {
           {activeTab === 'pipeline' && (
             <div className="space-y-4">
               {findingsError && (
-                <PageLoadError error={findingsError} code={findingsErrorCode} resource="modernization findings" onRetry={reloadFindings} />
+                <PageLoadError error={findingsError} code={findingsErrorCode} resource="library updates" onRetry={reloadFindings} />
               )}
               <ModernizationFindings
                 findings={findings}

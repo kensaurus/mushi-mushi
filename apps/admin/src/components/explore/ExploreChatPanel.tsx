@@ -527,7 +527,7 @@ function ChatTurnCard({
   turn: ChatTurn
   onCitationClick?: (citation: CodebaseCitation) => void
 }) {
-  const [copied, setCopied] = useState(false)
+  const [said, setSaid] = useState<'Copied' | 'Could not copy' | null>(null)
   const { resolved: theme } = useTheme()
   const isUser = turn.role === 'user'
 
@@ -536,23 +536,23 @@ function ChatTurnCard({
     if (!text) return
     try {
       await navigator.clipboard.writeText(text)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1500)
+      setSaid('Copied')
     } catch {
-      /* clipboard denied */
+      setSaid('Could not copy')
     }
+    window.setTimeout(() => setSaid(null), 1500)
   }, [turn.content])
 
   const copyAction =
     !turn.streaming && turn.content.trim() ? (
-      <Tooltip content={copied ? 'Copied' : 'Copy message'}>
+      <Tooltip content={said ?? 'Copy message'}>
         <button
           type="button"
-          aria-label={copied ? 'Copied' : 'Copy message'}
+          aria-label={said ?? 'Copy message'}
           onClick={() => void copyContent()}
           className="inline-flex h-7 w-7 items-center justify-center rounded-sm text-fg-muted hover:text-fg hover:bg-surface-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
         >
-          {copied ? <IconCheck size={14} className="text-ok" /> : <IconCopy size={14} />}
+          {said === 'Copied' ? <IconCheck size={14} className="text-ok" /> : <IconCopy size={14} />}
         </button>
       </Tooltip>
     ) : null

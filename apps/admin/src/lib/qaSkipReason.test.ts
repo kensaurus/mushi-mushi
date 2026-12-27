@@ -61,6 +61,16 @@ describe('a run the outside service stopped', () => {
     expect(storyRunStatus(r)).toEqual({ status: 'cancelled', label: 'Did not run' })
   })
 
+  it('names the missing key, and adding it is the one step', () => {
+    const r = row({ story_id: 's1', last_run_status: 'error', pass_rate_pct: null, runs_24h: 4, passed_24h: 0, failed_24h: 0, error_24h: 0, last_did_not_run: { reason: 'firecrawl_key_missing', at: 'x' } })
+    expect(skipReason(r)).toEqual({ kind: 'service', text: 'Did not run: This app has no Firecrawl key.', cloudFixes: false, addKey: 'Firecrawl' })
+    expect(storyRunStatus(r)).toEqual({ status: 'cancelled', label: 'Did not run' })
+    const lead = qaPageStatus([r, { ...r, story_id: 's2' }], { canEdit: true })
+    expect(lead.sentence).toBe('2 tests never ran: this app has no Firecrawl key.')
+    expect(lead.action).toEqual({ kind: 'add_key', service: 'Firecrawl' })
+    expect(qaPageStatus([r]).action).toEqual({ kind: 'none' })
+  })
+
   it('keeps the story\'s own status for any other skip, and leads the page with the reason', () => {
     expect(storyRunStatus(row({ last_run_status: 'passed', last_did_not_run: { reason: 'rate_limited', at: 'x' } })).label).toBe('Passed')
     const lead = qaPageStatus([row({ story_id: 's1', last_run_status: 'passed', runs_24h: 3, passed_24h: 0, failed_24h: 0, error_24h: 0, pass_rate_pct: null, last_did_not_run: { reason: 'firecrawl_no_credits', at: 'x' } })])

@@ -37,7 +37,7 @@ import { PANE_FROM_REM, PANE_PAD, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { withPersonProof } from '../lib/personProof'
 import { readRememberedProjectName } from '../lib/projectPresence'
 import { QA_COVERAGE_FILTERS, matchesQaCoverageFilter, resolveQaCoverageFilter, type QaCoverageFilter } from '../lib/qaCoverageFilter'
-import { byUrgency, cliRunCommand, cloudCanRunScript, qaPageStatus, storyRunStatus } from '../lib/qaSkipReason'
+import { addKeyHref, byUrgency, cliRunCommand, cloudCanRunScript, qaPageStatus, storyRunStatus } from '../lib/qaSkipReason'
 import { sayOutcome } from '../lib/sayOutcome'
 import { useToast } from '../lib/toast'
 import { ReadOnlyLine } from '../components/ReadOnlyLine'
@@ -294,7 +294,7 @@ function ScheduledTests({ projectId }: { projectId: string }) {
   const inPane = wide === true || picked !== null ? inHand.row : null
   const paneLeads = canEditProject && inPane != null && (inPane.review != null || !inPane.test.enabled || matchesQaCoverageFilter(inPane.test, 'failing'))
   const openWorst = act.kind === 'open_failing' && inPane?.id !== act.storyId ? act : null
-  const headLeads = !paneLeads && (openWorst != null || act.kind === 'run_in_cloud')
+  const headLeads = !paneLeads && (openWorst != null || act.kind === 'run_in_cloud' || act.kind === 'add_key')
   const newTest = canEditProject ? (
     <Btn kind="save" glyph="plus" size="sm" variant={paneLeads || headLeads ? 'ghost' : 'primary'} className="whitespace-nowrap" onClick={() => setShowCreate(true)}>
       New test
@@ -347,6 +347,10 @@ function ScheduledTests({ projectId }: { projectId: string }) {
           ) : openWorst ? (
             <Btn kind="open" size="sm" variant={headLeads ? 'primary' : 'ghost'} onClick={() => (rows.some((r) => r.id === openWorst.storyId) ? inHand.pick(openWorst.storyId) : setParams((now) => withParam(withParam(withParam(now, 'tab', null), 'run', null), 'story', openWorst.storyId), { preventScrollReset: true }))} title={openWorst.name} data-testid="qa-open-worst">
               Open the failed test
+            </Btn>
+          ) : act.kind === 'add_key' ? (
+            <Btn kind="open" size="sm" variant={headLeads ? 'primary' : 'ghost'} to={addKeyHref(act.service)}>
+              Add a {act.service} key
             </Btn>
           ) : act.kind === 'copy_cli' ? (
             <CodeValue inline value={cliRunCommand(act.storyId)} />

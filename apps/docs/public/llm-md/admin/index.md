@@ -28,11 +28,10 @@ live. **Improve** is for making the app better when nothing is on fire.
 
 ## The menu
 
-A strip across the top of every page lists Home and the five steps, each with what it gets you. On
-Home the strip is drawn in full, with a line that joins the steps and what waits in each one. A step
-shows a count only when it was counted. The menu beside the page lists only the pages of the place you
-are in, each with a short sentence. On a phone there is no strip: the menu lists the same places. Focus
-mode hides the strip.
+The menu beside the page lists Home, All apps, the five steps and Settings. The step you are in is open
+and lists its pages. A closed step names its pages in small print, those that need you first, with a
+count only when it was counted. On a phone the same menu opens from the button at the top. Focus mode
+hides it.
 
 | Place | What it holds |
 |---|---|

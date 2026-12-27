@@ -69,9 +69,11 @@ const NAV_BY_PATH: ReadonlyMap<string, BuiltNavItem> = new Map(
 const FOLDED: ReadonlySet<CheckCardState> = new Set(['pass', 'watching'])
 /** Checks that are not running yet: a list per state, named once in its heading and not on every row. */
 const IDLE_GROUPS = [
-  { state: 'not_set_up', word: 'Not set up' },
-  { state: 'not_checked', word: 'Not run yet' },
-] as const satisfies ReadonlyArray<{ state: CheckCardState; word: string }>
+  { state: 'not_set_up', word: 'Not set up', ran: null },
+  { state: 'not_checked', word: 'Not run yet', ran: false },
+  // Its row says when it last ran, so "Not run yet" over it was untrue (walk of 2026-12-27: "9d ago").
+  { state: 'not_checked', word: 'Checked in part, or long ago', ran: true },
+] as const satisfies ReadonlyArray<{ state: CheckCardState; word: string; ran: boolean | null }>
 
 function observed(el: RecipeElementSummary | undefined, fallback: string): ObservedElement | null {
   if (!el) return null
@@ -194,7 +196,7 @@ export function ChecksPage() {
     ...alerts.slice(1).map((alert) => ({ ...rowProps(byPath.get(alert.path)!), alert })),
     ...cards.filter((c) => (!c.view || c.view.state === 'unavailable') && !alerted.has(c.path)).map(rowProps),
   ]
-  const idle = IDLE_GROUPS.map((g) => ({ ...g, cards: cards.filter((c) => c.view?.state === g.state) })).filter((g) => g.cards.length > 0)
+  const idle = IDLE_GROUPS.map((g) => ({ ...g, cards: cards.filter((c) => c.view?.state === g.state && (g.ran === null || Boolean(c.view.lastRunAt) === g.ran)) })).filter((g) => g.cards.length > 0)
   // An old pass is above, so it is not counted as passing as well.
   const folded = cards.filter((c) => c.view && FOLDED.has(c.view.state) && !alerted.has(c.path))
   const apps = useAppPresence()
@@ -237,8 +239,8 @@ export function ChecksPage() {
         )}
 
         {idle.map((g) => (
-          <section key={g.state} className="layout-section" aria-labelledby={`checks-idle-${g.state}`} data-testid="checks-idle">
-            <h2 id={`checks-idle-${g.state}`} className="text-sm font-semibold text-fg">
+          <section key={g.word} className="layout-section" aria-labelledby={`checks-idle-${g.state}${g.ran ? '-ran' : ''}`} data-testid="checks-idle">
+            <h2 id={`checks-idle-${g.state}${g.ran ? '-ran' : ''}`} className="text-sm font-semibold text-fg">
               {g.word}
             </h2>
             <CheckRows label={g.word} rows={g.cards.map((card) => ({ ...rowProps(card), headed: true }))} />

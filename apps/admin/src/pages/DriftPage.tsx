@@ -12,6 +12,7 @@ import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { usePageData } from '../lib/usePageData'
+import { listRows } from '../lib/listRows'
 import { usePublishPageContext } from '../lib/pageContext'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -89,11 +90,6 @@ const SURFACE_LABEL: Record<string, string> = { db: 'Database', openapi: 'API', 
 
 function severityBadge(s: DriftFinding['severity']) {
   return <Badge className={SEVERITY_CLS[s]}>{SEVERITY_LABEL[s]}</Badge>
-}
-
-function listRows<T>(payload: T[] | { data: T[] } | null | undefined): T[] {
-  if (!payload) return []
-  return Array.isArray(payload) ? payload : (payload.data ?? [])
 }
 
 const TABS: Array<{ id: DriftTabId; label: string; description: string }> = [
