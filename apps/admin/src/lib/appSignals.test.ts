@@ -174,6 +174,8 @@ describe('what Kenji says first on All apps (ADR 0167)', () => {
     expect(said.headline).toBe('Start with ci-red: 4 CI jobs failed today.')
     expect(said.facts).toContain('2 of 3 apps need you. The worst one is first.')
     expect(said.action).toMatchObject({ label: 'Fix ci-red', projectId: 'ci-red' })
+    // The CI page shows 2 hours by itself: failures from this morning were not there (2026-12-27).
+    expect(said.action!.to).toBe('/ci?broke=today&project=ci-red#ci-broke')
   })
 
   it('has no button when no app needs you, and says nothing with no apps', () => {

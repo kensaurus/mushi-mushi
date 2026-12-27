@@ -121,6 +121,7 @@ const SECTION_VIEW: Record<string, CiView> = {
   'ci-attention': 'now',
   'ci-job-times': 'now',
   'ci-timeline': 'now',
+  'ci-broke': 'now',
   'ci-map': 'machines',
   'ci-infra': 'machines',
   'ci-advice': 'cost',
@@ -479,7 +480,7 @@ export function CiPage() {
         <div className="@container">
         <div className={`grid items-start gap-4 ${NOW_GRID}`} data-testid="ci-now-grid">
           <Section title={ciNowTitle(data.refreshedAt ?? data.generatedAt ?? null, now)} id="ci-attention" icon={<IconNetwork />} className={`ci-rise ${NOW_MAIN}`}>
-            <CiStatusBoard overview={data} fixLinks={fixLinks} groupByApp={byApp} alerts={alerts} onOpenApp={pickApp} />
+            <CiStatusBoard overview={data} fixLinks={fixLinks} groupByApp={byApp} alerts={alerts} onOpenApp={pickApp} brokeToday={searchParams.get('broke') === 'today'} />
           </Section>
 
           <Section title="Last 7 days" id="ci-week" icon={<IconGauge />} className={`ci-rise ${NOW_SIDE}`}>

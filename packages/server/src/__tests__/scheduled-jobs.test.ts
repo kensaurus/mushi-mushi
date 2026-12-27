@@ -142,6 +142,15 @@ describe('one status per job', () => {
     expect(view(job('mushi-odd', '@reboot'), [])).toMatchObject({ everyMin: null, lateAfterMin: null })
   })
 
+  it('a job that runs in some hours only is not late in its own pause, and late when it misses a night', () => {
+    const night = (min: number, schedule = '41 19-22 * * *') => view(job('mushi-cron-history-prune', schedule, { last_cron_at: ago(min), last_cron_status: 'succeeded' }), [])
+    expect(night(7 * 60 + 19)).toMatchObject({ word: 'OK', late: false, lateAfterMin: 22 * 60 })
+    expect(night(21 * 60)).toMatchObject({ word: 'OK', late: false })
+    expect(night(22 * 60 + 1)).toMatchObject({ word: 'Needs you', late: true })
+    // Every 6 hours from 8 to 20: its last run is at 20:00, so the pause is 12 hours.
+    expect(night(12 * 60, '0 8-23/6 * * *')).toMatchObject({ late: false })
+  })
+
   it('Not checked when nothing ran yet', () => {
     expect(view(job('mushi-new-job', '0 * * * *'), [])).toMatchObject({ word: 'Not checked', reason: 'No run on record yet' })
   })

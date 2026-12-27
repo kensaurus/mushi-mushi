@@ -32,6 +32,9 @@ import { deployAge } from './deployAge'
 import { appLink } from './openApp'
 import type { PageLead } from './pageContext'
 
+/** The CI page with every failure of today, not of the last 2 hours: "3 CI jobs failed today" must lead to those 3. */
+const CI_BROKE_TODAY_PATH = '/ci?broke=today#ci-broke'
+
 const DAY_MS = 86_400_000
 
 type AppReasonId = 'broken' | 'ci' | 'risks' | 'bugs' | 'silent' | 'fix' | 'watch' | 'quiet' | 'sdk'
@@ -135,7 +138,7 @@ export function appSignals(card: PortfolioCard, checkIns: ReadonlyMap<string, st
   const ciFailsToday = card.ciFailsToday == null ? null : { value: card.ciFailsToday, atLeast: ciUnread }
   if (ciFailsToday && ciFailsToday.value > 0) {
     const n = ciFailsToday.value
-    reasons.push({ id: 'ci', title: 'CI failing today', short: `${n}${ciFailsToday.atLeast ? '+' : ''} CI ${n === 1 ? 'job' : 'jobs'} failed today`, to: '/ci', weight: 15 * Math.min(n, 4) })
+    reasons.push({ id: 'ci', title: 'CI failing today', short: `${n}${ciFailsToday.atLeast ? '+' : ''} CI ${n === 1 ? 'job' : 'jobs'} failed today`, to: CI_BROKE_TODAY_PATH, weight: 15 * Math.min(n, 4) })
   }
 
   const radarUnread = card.unreadable.includes('gate_runs') || card.unreadable.includes('findings')

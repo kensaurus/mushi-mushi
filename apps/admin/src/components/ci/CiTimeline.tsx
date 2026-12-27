@@ -273,9 +273,9 @@ function MachineLane({ machine, lanes, timeline, onInspect }: { machine: Timelin
   )
 }
 
-export function CiTimeline({ jobs, machines, title }: { jobs: CiJob[]; machines?: readonly TimelineMachine[]; title?: ReactNode }) {
+export function CiTimeline({ jobs, machines, title, startAt = '2h' }: { jobs: CiJob[]; machines?: readonly TimelineMachine[]; title?: ReactNode; /** The window it opens on. */ startAt?: WindowId }) {
   const stacked = !!machines && machines.length > 0
-  const [win, setWin] = useState<WindowId>('2h')
+  const [win, setWin] = useState<WindowId>(startAt)
   const [inspect, setInspect] = useState<CiTimelineBar | null>(null)
   const [showQuiet, setShowQuiet] = useState(false)
   const [showGithub, setShowGithub] = useState(false)
