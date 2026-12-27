@@ -89,7 +89,7 @@ const TABS: Array<{ id: ReleasesTabId; label: string; description: string }> = [
   { id: 'drafts', label: 'Drafts', description: 'Edit changelog Markdown, link feedback tickets, then publish to notify credited reporters.' },
   { id: 'published', label: 'Published', description: 'Shipped changelogs with fix counts, contributor credits, and notification stamps.' },
   { id: 'draft', label: 'Draft', description: 'Generate a new AI changelog from fixed reports in a time window.' },
-  { id: 'batch', label: 'Batch', description: 'The approved fixes that merge together now or next: their review and tests, database changes, and the deploy after them.' },
+  { id: 'batch', label: 'Next to ship', description: 'The approved fixes that merge together now or next: their review and tests, database changes, and the deploy after them.' },
   { id: 'store', label: 'App stores', description: 'Store listing checks, the pre-submission checklist, and store reviews filed as reports.' },
 ]
 
@@ -523,7 +523,7 @@ function ReleaseNotesView() {
     )
   }
 
-  // The release notes and the AI draft: beside what is live on a desktop (PageColumns below); the Batch
+  // The release notes and the AI draft: beside what is live on a desktop (PageColumns below); the Next to ship
   // and App stores views are wide work of their own and take the full width under it.
   const notesBeside = activeTab === 'drafts' || activeTab === 'published' || activeTab === 'draft'
   const releaseNotes = (
@@ -557,7 +557,7 @@ function ReleaseNotesView() {
         {
           priority: POSTURE_PRIORITY.heroOrSnapshot,
           // With no releases the snapshot is the drafts/published lists' one first step; it is
-          // not drawn above the Batch, App stores or draft-form tabs, which have their own content.
+          // not drawn above the Next to ship, App stores or draft-form tabs, which have their own content.
           // The empty first step renders under the tab bar (below), so Drafts and Published start with the
           // tabs like every other tab (round 3: the layout jumped between tabs).
           show: !emptyFirstStep,
@@ -682,7 +682,7 @@ function ReleaseNotesView() {
       </div>
 
       {/* Desktop (2026-12-10, the lead on the owner's delegation): what is live and its deploys in the
-          main column; the release notes and the AI draft beside them. The Batch and App stores views are
+          main column; the release notes and the AI draft beside them. The Next to ship and App stores views are
           wide work of their own, so they take the page's full width under what is live. */}
       <ReadOnlyLine />
       <PageColumns asideLabel="Release notes" asideWidth="panel" aside={notesBeside ? <PanelGroup>{releaseNotes}</PanelGroup> : null}>

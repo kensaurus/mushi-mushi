@@ -31,6 +31,8 @@ import { PANE_FROM_REM, PANE_PAD, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { usePageData } from '../lib/usePageData'
 import { useRealtimeReload } from '../lib/realtime'
 import { usePublishPageContext } from '../lib/pageContext'
+import { useKenjiSpeaks } from '../lib/pageNotes'
+import { queueLead } from '../lib/queueLead'
 import { usePaneList, withParam } from '../lib/usePaneList'
 import { useWideBody } from '../lib/useWideBody'
 import { startRun } from '../lib/needsYouRun'
@@ -97,10 +99,16 @@ function OneAppQueue() {
   if (data && firstNeedsYou?.projectId !== projectId) setFirstNeedsYou({ projectId, n: data.counts.needs_you })
   const [doneOpen, setDoneOpen] = useState(false)
   const needsYouSince = sinceOpenedLine(firstNeedsYou?.projectId === projectId ? firstNeedsYou.n : null, data?.counts.needs_you ?? null)
+  // Kenji says the first bug that waits, with its button (ADR 0167); the bug's own pane then has no second one.
+  // Not from a kept answer: after a failed read, or while another app's queue is still on its way, he says nothing.
+  const lead = data && !error && (!data.projectId || data.projectId === projectId) ? queueLead(data, (r) => reportDetailPath(r.report_id, projectId, { from: 'fixes' })) : null
+  const kenjiSpeaks = useKenjiSpeaks() && lead !== null
+  const leadBug = kenjiSpeaks && lead?.action ? (data?.needs_you[0]?.report_id ?? null) : null
   usePublishPageContext({
     route: '/fixes',
     title: projectName ? `Fixes · ${projectName}` : 'Fixes',
     summary: headline ?? 'Loading fixes…',
+    lead,
     questions: ['Which fix should I review first?', 'Why did the last fix fail?'],
   })
 
@@ -185,7 +193,7 @@ function OneAppQueue() {
             {/* What "done" counts, read to screen readers; on screen it is the (i) beside the heading (owner, 2026-12-15). */}
             {s.id === 'done' && <p className="sr-only" data-testid="fixes-queue-done-scope">{MUSHI_FIX_SCOPE}</p>}
             {count === 0 ? (
-              <div className="layout-nested px-4 py-3"><EmptySectionMessage text={s.empty ?? ''} /></div>
+              <div className="layout-nested px-4 py-3"><EmptySectionMessage text={kenjiSpeaks ? 'No bug waits here.' : (s.empty ?? '')} /></div>
             ) : wide ? (
               <ul aria-label={s.title}>
                 {rows.map((row) => (
@@ -221,7 +229,7 @@ function OneAppQueue() {
               <div className="border-b border-rule-subtle px-4">
                 <ListRows aria-label={s.title}>
                   {rows.map((row, i) => (
-                    <QueueRow key={row.report_id} row={row} projectId={projectId} onChanged={reload} primary={s.id === 'needs_you' && i === 0} defaultOpen={row.report_id === picked} />
+                    <QueueRow key={row.report_id} row={row} projectId={projectId} onChanged={reload} primary={s.id === 'needs_you' && i === 0 && !leadBug} defaultOpen={row.report_id === picked} />
                   ))}
                 </ListRows>
               </div>
@@ -302,7 +310,7 @@ function OneAppQueue() {
         itemId={supervisionShown ? 'supervision' : inHand.rowId}
         paneTestId="fixes-side-pane"
         pane={supervisionShown || !inHand.row ? supervision : (
-          <FixPane row={inHand.row} bugPath={reportDetailPath(inHand.row.report_id, projectId, { from: 'fixes' })} projectId={projectId} gone={inHand.gone} onChanged={() => { inHand.settled(handId); reload() }} />
+          <FixPane row={inHand.row} bugPath={reportDetailPath(inHand.row.report_id, projectId, { from: 'fixes' })} projectId={projectId} gone={inHand.gone} buttonAbove={!leadBug ? null : leadBug === inHand.row.report_id ? 'this' : 'other'} onChanged={() => { inHand.settled(handId); reload() }} />
         )}
       />
     </div>

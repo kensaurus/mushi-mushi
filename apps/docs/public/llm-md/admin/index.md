@@ -45,6 +45,7 @@ mode hides the strip.
 | Settings | **Set up & connect**: Set up, Connect, Integrations, Editor agents. **Account**: Settings, Team, Manage apps, Spend credits |
 
 A note at the top of each page says what the page is, when to come and how things stand now.
+On Home, Fixes and All apps it starts with the first thing to do, and has the button for it.
 **Hide** puts it away for that page, and **Explain this page** brings it back.
 
 Some pages are optional: Alarms; Same bug, many reports; Report by voice; Answers to reporters; Thank-you

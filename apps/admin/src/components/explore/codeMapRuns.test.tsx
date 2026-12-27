@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  *
  * FILE: apps/admin/src/components/explore/codeMapRuns.test.tsx
- * PURPOSE: "Re-analyze graph" and "Retry indexing now" say how they ended, from what the server
+ * PURPOSE: "Rebuild the code map" and "Retry indexing now" say how they ended, from what the server
  *          stored. An error that was there before, or no answer, is never read as an end.
  */
 
@@ -49,12 +49,12 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
-describe('Re-analyze graph', () => {
+describe('Rebuild the code map', () => {
   const onRebuilt = vi.fn()
   const open = async () => {
     onRebuilt.mockClear()
     await act(async () => root.render(createElement(ExploreIndexScopePanel, { projectId: 'p1', mayChange: true, onRebuilt })))
-    await press('Re-analyze graph')
+    await press('Rebuild the code map')
   }
 
   it('waits, runs, then says what the new map holds and reads the page again', async () => {

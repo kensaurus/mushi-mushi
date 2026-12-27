@@ -2,7 +2,7 @@
  * FILE: apps/admin/src/lib/releaseBatch.ts
  * PURPOSE: The shape of GET /v1/admin/release-batch (server:
  *          _shared/release-batch.ts) and the plain words the /releases
- *          "Batch" tab uses for it: CI, Opus's verdict, the deploy after the
+ *          "Next to ship" tab uses for it: CI, Opus's verdict, the deploy after the
  *          last merged train, and the tab's one-sentence status.
  */
 

@@ -60,7 +60,7 @@ function MainAction({ state, bugPath, primary, promptOf }: { state: BugState; bu
     case 'fix':
       // In the pane, on a wide screen, its next step is the prompt, as in the Bugs panel (ADR 0163); the link
       // under the facts opens the bug, where "Fix it" stands behind its question.
-      return promptOf ? <CopyPromptButton reportId={promptOf} lead /> : (
+      return promptOf ? <CopyPromptButton reportId={promptOf} lead={primary} /> : (
         <Btn kind="open" {...common} variant="ghost" to={bugPath}>
           Open the bug
         </Btn>

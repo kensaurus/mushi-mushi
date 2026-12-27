@@ -100,20 +100,21 @@ export function securityNeeds(d: SecurityLineData | null | undefined, projectId:
   const high = d.notStartedHigh ?? 0
   const findings = (n: number) => (n === 1 ? 'finding' : 'findings')
   const fixes = (n: number) => (n === 1 ? 'fix' : 'fixes')
+  const some = (n: number) => (n === 1 ? '' : `${n.toLocaleString('en-US')} `)
   // The button says what opens, in the number the row counts.
   const open = (what: string, to: string) => ({ label: `Open the ${what}`, to })
   if (critical > 0) {
-    out.push({ id: 'security_critical_not_started', impact: 100, count: critical, unit: findings(critical), text: `Start the critical security ${findings(critical)} nobody has started`, action: open(findings(critical), securityStatePath(projectId, 'not_started', 'critical')) })
+    out.push({ id: 'security_critical_not_started', impact: 100, count: critical, unit: findings(critical), text: `Start the critical security ${findings(critical)} nobody has started`, say: { headline: `Start with the ${some(critical)}critical security ${findings(critical)} nobody has started.` }, action: open(findings(critical), securityStatePath(projectId, 'not_started', 'critical')) })
   }
   if (high > 0) {
-    out.push({ id: 'security_high_not_started', impact: 100, count: high, unit: findings(high), text: `Start the high-severity security ${findings(high)} nobody has started`, action: open(findings(high), securityStatePath(projectId, 'not_started', 'high')) })
+    out.push({ id: 'security_high_not_started', impact: 100, count: high, unit: findings(high), text: `Start the high-severity security ${findings(high)} nobody has started`, say: { headline: `Start with the ${some(high)}high-severity security ${findings(high)} nobody has started.` }, action: open(findings(high), securityStatePath(projectId, 'not_started', 'high')) })
   }
   if (d.fixWaiting > 0) {
-    out.push({ id: 'security_fixes_waiting', impact: 100, count: d.fixWaiting, unit: fixes(d.fixWaiting), text: d.fixWaiting === 1 ? 'Merge the security fix that is ready' : 'Merge the security fixes that are ready', action: open(fixes(d.fixWaiting), securityStatePath(projectId, 'fix_waiting')) })
+    out.push({ id: 'security_fixes_waiting', impact: 100, count: d.fixWaiting, unit: fixes(d.fixWaiting), text: d.fixWaiting === 1 ? 'Merge the security fix that is ready' : 'Merge the security fixes that are ready', say: { headline: `Merge the ${some(d.fixWaiting)}security ${fixes(d.fixWaiting)} that ${d.fixWaiting === 1 ? 'is' : 'are'} ready.` }, action: open(fixes(d.fixWaiting), securityStatePath(projectId, 'fix_waiting')) })
   }
   // The rest of the new ones only when nothing above asks first: Needs you stays short.
   if (out.length === 0 && d.notStarted > 0) {
-    out.push({ id: 'security_not_started', impact: 100, count: d.notStarted, unit: findings(d.notStarted), text: `Start or dismiss the new security ${findings(d.notStarted)}`, action: open(findings(d.notStarted), securityStatePath(projectId, 'not_started')) })
+    out.push({ id: 'security_not_started', impact: 100, count: d.notStarted, unit: findings(d.notStarted), text: `Start or dismiss the new security ${findings(d.notStarted)}`, say: { headline: `Start or dismiss the ${some(d.notStarted)}new security ${findings(d.notStarted)}.` }, action: open(findings(d.notStarted), securityStatePath(projectId, 'not_started')) })
   }
   return out
 }

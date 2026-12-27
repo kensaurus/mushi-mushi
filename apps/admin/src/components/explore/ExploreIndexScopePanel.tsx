@@ -211,7 +211,7 @@ export function ExploreIndexScopePanel({ projectId, mayChange, onScopeChange, on
           Save scope
         </Btn>
         <Btn kind="run" size="sm" variant="ghost" loading={starting || rebuild === 'running'} onClick={() => void reanalyze()}>
-          Re-analyze graph
+          Rebuild the code map
         </Btn>
         {saved && <span className="text-xs text-ok self-center">Saved</span>}
       </div>

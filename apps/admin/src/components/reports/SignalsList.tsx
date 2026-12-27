@@ -229,7 +229,7 @@ export function SignalsList({ scope, enabled, onChanged, onListed }: Props) {
     deps: [scope],
     scope,
   })
-  // Where the guesses went (R8): "143 signals left on 1 Dec: 1 promoted to a bug, …". Nothing from an older API.
+  // Where the guesses went (R8): "143 guesses left on 1 Dec: 1 promoted to a bug, …". Nothing from an older API.
   // The same read says what is collected and what keeps coming back (review r7 S3).
   const trail = usePageData<SignalTrailData>(enabled ? '/v1/admin/bug-trail/signals' : null, { deps: [scope], scope })
   const trailLines = signalTrailLines(trail.data?.hours)
@@ -254,7 +254,7 @@ export function SignalsList({ scope, enabled, onChanged, onListed }: Props) {
     scopeKey: `${scope}:${activeProjectId ?? ''}`,
     onPick: (id) => setParams((now) => withParam(withParam(now, 'show', null), 'signal', id), { replace: true }),
     wide,
-    noun: 'signal',
+    noun: 'guess',
   })
   // An answer can come after the person moved on: it looks at the row in hand then, not at the click.
   const inHandNow = useRef(inHand)
@@ -342,8 +342,8 @@ export function SignalsList({ scope, enabled, onChanged, onListed }: Props) {
     <div className="flex min-w-0 flex-col gap-[var(--page-gap,1.5rem)]" data-testid="mushi-signals-collected">
       {cards.length > 0 && (
         // Every source in one row: Collecting, or Not run yet, never "Failed" (North Star spec 2026-12-14, §3.5).
-        <section aria-label="Where signals come from">
-          <h2 className="mb-2 text-sm font-semibold text-fg">Where signals come from</h2>
+        <section aria-label="Where guesses come from">
+          <h2 className="mb-2 text-sm font-semibold text-fg">Where guesses come from</h2>
           <ul className="grid gap-x-4 gap-y-3 @md:grid-cols-2 @4xl:grid-cols-4" aria-label="What is collected" data-testid="mushi-signals-sources">
             {cards.map((card) => (
               <li key={card.id} className="flex min-w-0 flex-col gap-0.5 text-sm" data-testid="mushi-signal-source" data-state={card.tone} data-outcome={card.outcome}>
@@ -365,7 +365,7 @@ export function SignalsList({ scope, enabled, onChanged, onListed }: Props) {
       {back.rows.length > 0 ? (
         <section aria-label="Keeps coming back" className="layout-section" data-testid="mushi-signals-coming-back">
           <h2 className="mb-2 text-sm font-semibold text-fg">
-            Keeps coming back: the last 30 days, signals that left the list included
+            Keeps coming back: the last 30 days, guesses that left the list included
           </h2>
           <ul className="panel-bleed divide-y divide-rule-subtle border-t border-rule-subtle">
             {back.rows.map((r) => (
@@ -394,19 +394,19 @@ export function SignalsList({ scope, enabled, onChanged, onListed }: Props) {
         </section>
       ) : persistenceUnread ? (
         <p className="layout-section text-sm text-fg-secondary" data-testid="mushi-signals-coming-back-unread">
-          Could not add up the signals of the last 30 days. Try again in a moment.
+          Could not add up the guesses of the last 30 days. Try again in a moment.
         </p>
       ) : null}
       {trail.data?.trailError || trailLines.length > 0 ? (
-        <section aria-label="Signals that left" className="layout-section">
-          <h2 className="mb-2 text-sm font-semibold text-fg">Signals that left</h2>
+        <section aria-label="Guesses that left the list" className="layout-section">
+          <h2 className="mb-2 text-sm font-semibold text-fg">Guesses that left the list</h2>
           {trail.data?.trailError && (
             <p className="text-sm text-fg-secondary" data-testid="mushi-signals-trail-unread">
-              Could not read which signals left the list and how. Try again in a moment.
+              Could not read which guesses left the list and how. Try again in a moment.
             </p>
           )}
           {trailLines.length > 0 && (
-            <ul className="space-y-1 text-sm text-fg-secondary" aria-label="Signals that left" data-testid="mushi-signals-trail">
+            <ul className="space-y-1 text-sm text-fg-secondary" aria-label="Guesses that left the list" data-testid="mushi-signals-trail">
               {trailLines.map((line) => (
                 <li key={line}>{line}</li>
               ))}
@@ -434,7 +434,7 @@ export function SignalsList({ scope, enabled, onChanged, onListed }: Props) {
           <div className="layout-nested px-4 py-3">
             <PageEmpty
               {...(trail.loading
-                ? { title: 'No signals.', sentence: 'Checking what is collected.' }
+                ? { title: 'No guesses.', sentence: 'Checking what is collected.' }
                 : emptyCopy(trail.error ? null : sources, { comingBack: back.rows.length > 0 }))}
             />
           </div>
@@ -514,19 +514,19 @@ export function SignalsList({ scope, enabled, onChanged, onListed }: Props) {
   )
 
   return (
-    <section aria-label="Signals" className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="mushi-signals">
+    <section aria-label="Trouble nobody reported" className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="mushi-signals">
       <PaneBody
         bodyRef={bodyRef}
         wide={wide}
         instead={
           loading && !data ? (
-            <TableSkeleton rows={5} columns={3} showFilters={false} label="Loading signals" />
+            <TableSkeleton rows={5} columns={3} showFilters={false} label="Loading the guesses" />
           ) : error ? (
-            <PageLoadError error={error} resource="signals" onRetry={reload} />
+            <PageLoadError error={error} resource="the guesses" onRetry={reload} />
           ) : null
         }
         id="signals"
-        listName="signal list"
+        listName="list of guesses"
         listRef={inHand.listRef}
         list={list}
         foot={
@@ -540,7 +540,7 @@ export function SignalsList({ scope, enabled, onChanged, onListed }: Props) {
             />
           ) : null
         }
-        label={collectedShown ? 'Signals: what is collected' : 'The selected signal'}
+        label={collectedShown ? 'Trouble nobody reported: what is collected' : 'The selected guess'}
         itemId={collectedShown ? 'collected' : inHand.rowId}
         paneTestId="signals-side-pane"
         pane={

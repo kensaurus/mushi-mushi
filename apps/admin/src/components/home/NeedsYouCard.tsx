@@ -14,6 +14,9 @@
  *          their authenticator app, fixes shipped past a hold that nobody read,
  *          and Mushi Mushi's own decisions waiting for an answer. They never
  *          count against the five rows, so a bug is never pushed out by them.
+ *
+ *          Where Kenji's note stands over Home (ADR 0167) he says the first task, with its button. The
+ *          list then starts with the second one and has no filled button of its own.
  */
 
 import { useEffect, useState } from 'react'
@@ -26,6 +29,7 @@ import { HOME_ALL_CLEAR } from '../../lib/fieldGuide'
 import { useMarkPageEmpty } from '../../lib/pageHelpContext'
 import { useActiveProjectId } from '../ProjectSwitcher'
 import { consoleDate } from '../../lib/format'
+import { NEEDS_YOU_LIMIT, homeFirst, waitingLine } from '../../lib/homeFirst'
 import { getStoredProjectScopeMode, openAppOnly } from '../../lib/projectScope'
 import { needsYouChangeLine, readNeedsYouSeen, writeNeedsYouSeen } from '../../lib/needsYouSeen'
 
@@ -42,8 +46,6 @@ function useStayOnThisApp(): () => void {
     if (projectId && getStoredProjectScopeMode() === 'all') openAppOnly(projectId)
   }
 }
-
-const NEEDS_YOU_LIMIT = 5
 
 /**
  * "+3 since you last looked": the Fixes queue's count against the one this
@@ -74,7 +76,7 @@ function fixesCountOf(section: HomeSection<NeedsYouItem[]>, partial: readonly st
 }
 
 /** "Ends 3 Jan 2027 18:38, your time." */
-function keyEndLine(iso: string): string {
+export function keyEndLine(iso: string): string {
   return `${Date.parse(iso) <= Date.now() ? 'Ended' : 'Ends'} ${consoleDate(iso, { time: true })}, your time.`
 }
 
@@ -114,15 +116,12 @@ interface Props {
    * (owner's walkthrough, 2026-11-17).
    */
   primaryElsewhere?: boolean
+  /** The task Kenji's note over the page says already (lib/homeFirst): left out here. */
+  saidAbove?: string | null
+  /** Kenji's note stands over the page, so "nothing needs you" is his to say too. */
+  kenjiSpeaks?: boolean
   /** The signed-in person: "since you last looked" is kept per person and app. */
   userId?: string | null
-}
-
-/** What waits: the bugs no agent can start on, or the written fixes (server: ROOT_CAUSE_OF_GROUP). */
-function waitingLine({ id, affects: n }: Pick<FixFirstItem, 'id' | 'affects'>): string | null {
-  if (n === null || n <= 0) return null
-  const what = id === 'autofix_agent_key' ? 'bug' : 'fix'
-  return n === 1 ? `1 ${what} waits for this.` : `${n.toLocaleString('en-US')} ${what === 'fix' ? 'fixes' : 'bugs'} wait for this.`
 }
 
 const CAUSE_TONE: Record<FixFirstItem['severity'], SignalTone> = { critical: 'danger', warn: 'warn', info: 'info' }
@@ -180,25 +179,11 @@ function FixFirstRow({ item, quiet }: { item: FixFirstItem; quiet: boolean }) {
   )
 }
 
-/**
- * Where the card's one primary button goes: the first row on the card, whichever list it is in.
- * Each "Fix these first" one-click fix and the first Needs you row were all primary, so the card
- * showed up to four (ADR 0099: one primary per section). A first cause with only a guided fix has
- * no button to make primary, so the first Needs you row keeps it.
- */
-function primaryRow(fixFirst: readonly Pick<FixFirstItem, 'fix'>[], primaryElsewhere: boolean, gates = 0): 'gates' | 'fix_first' | 'needs_you' | null {
-  if (primaryElsewhere) return null
-  if (gates > 0) return 'gates'
-  const first = fixFirst[0]
-  if (!first) return 'needs_you'
-  return first.fix?.kind === 'one_click' ? 'fix_first' : 'needs_you'
-}
-
-function FixFirst({ items, primary }: { items: readonly FixFirstItem[]; primary: boolean }) {
+function FixFirst({ items, primary, titled }: { items: readonly FixFirstItem[]; primary: boolean; titled: boolean }) {
   if (items.length === 0) return null
   return (
     <div className="border-b border-rule-subtle pt-2" data-testid="home-fix-first">
-      <p className="text-2xs font-semibold text-fg-secondary">Fix these first</p>
+      {titled ? <p className="text-2xs font-semibold text-fg-secondary">Fix these first</p> : null}
       <ol className={`divide-y divide-rule-subtle ${ROWS}`}>
         {items.map((item, i) => (
           <FixFirstRow key={item.key} item={item} quiet={!(primary && i === 0)} />
@@ -289,18 +274,22 @@ function OwnerGates({ items, primary }: { items: readonly NeedsYouItem[]; primar
   )
 }
 
-export function NeedsYouCard({ section, fixFirst, leading = [], gates = [], partial = [], pending = false, hasReports = false, primaryElsewhere = false, userId = null }: Props) {
+export function NeedsYouCard({ section, fixFirst, leading = [], gates: allGates = [], partial = [], pending = false, hasReports = false, primaryElsewhere = false, saidAbove = null, kenjiSpeaks = false, userId = null }: Props) {
   const since = useSinceLastLooked(fixesCountOf(section, partial), userId)
-  const causes = fixFirst?.status === 'ok' ? (fixFirst.data ?? []).slice(0, 3) : []
-  const hasRootCauses = causes.length > 0
-  const primary = primaryRow(causes, primaryElsewhere, gates.length)
+  const allCauses = fixFirst?.status === 'ok' ? (fixFirst.data ?? []).slice(0, 3) : []
+  const gates = allGates.filter((g) => g.id !== saidAbove)
+  const causes = allCauses.filter((c) => c.key !== saidAbove)
+  // One filled button on the page (ADR 0099): the first task's, wherever it stands. The rest are quiet.
+  const primary = primaryElsewhere || saidAbove ? null : (homeFirst({ gates, causes, items: [...leading, ...(section.data ?? [])] })?.from ?? 'needs_you')
   // Every read answered, nothing waits, and the app has real reports.
-  const trulyClear = !hasRootCauses && partial.length === 0 && !pending && hasReports
+  const trulyClear = allCauses.length === 0 && partial.length === 0 && !pending && hasReports
   // Nothing needs you: one calm line, not a card (ADR 0069). The health
   // lights under it are the app's live status.
-  const nothingWaits = section.status === 'ok' && !hasRootCauses && gates.length + leading.length + (section.data ?? []).length === 0
+  const nothingWaits = section.status === 'ok' && allCauses.length === 0 && allGates.length + leading.length + (section.data ?? []).length === 0
+  const kenjiSaysClear = nothingWaits && trulyClear && kenjiSpeaks
   // Kenji says it here, so the note at the top of the page comes without him.
-  useMarkPageEmpty(nothingWaits && trulyClear)
+  useMarkPageEmpty(nothingWaits && trulyClear && !kenjiSpeaks)
+  if (kenjiSaysClear) return since ? <div id="home-needs-you" data-testid="home-needs-you-clear"><SinceLine line={since} /></div> : null
   if (nothingWaits) {
     return (
       <div id="home-needs-you" aria-label="Needs you" role="status" data-testid="home-needs-you-clear" className="flex min-w-0 items-center gap-2">
@@ -314,8 +303,12 @@ export function NeedsYouCard({ section, fixFirst, leading = [], gates = [], part
       </div>
     )
   }
+  // He said the only thing that waits: no heading over an empty list.
+  if (saidAbove && section.status === 'ok' && partial.length === 0 && gates.length + causes.length === 0 && [...leading, ...(section.data ?? [])].every((i) => i.id === saidAbove)) {
+    return <p id="home-needs-you" className="text-sm text-fg-secondary" data-testid="home-needs-you-only-one">Nothing else needs you right now.</p>
+  }
   return (
-    <Section title="Needs you" id="home-needs-you">
+    <Section title={saidAbove ? 'Then these' : 'Needs you'} id="home-needs-you">
       <SinceLine line={since} />
       {primaryElsewhere && (
         <p className="mb-2 text-2xs text-fg-muted" data-testid="home-needs-you-after-setup">
@@ -323,14 +316,14 @@ export function NeedsYouCard({ section, fixFirst, leading = [], gates = [], part
         </p>
       )}
       <OwnerGates items={gates} primary={primary === 'gates'} />
-      <FixFirst items={causes} primary={primary === 'fix_first'} />
+      <FixFirst items={causes} primary={primary === 'fix_first'} titled={!saidAbove} />
       <HomeSectionBody section={section} what="what needs you" notConnectedText="Nothing to check yet.">
         {(items) => {
-          const all = [...leading, ...items].slice(0, NEEDS_YOU_LIMIT)
+          const all = [...leading, ...items].slice(0, NEEDS_YOU_LIMIT).filter((i) => i.id !== saidAbove)
           return (
             <>
               {/* Only root causes or gates wait (an empty list without them is the one line above). */}
-              {all.length === 0 ? (
+              {all.length === 0 && saidAbove && partial.length > 0 ? null : all.length === 0 ? (
                 <p className="text-sm text-fg-secondary" data-testid="home-needs-you-clear">
                   Nothing else needs you right now.
                 </p>

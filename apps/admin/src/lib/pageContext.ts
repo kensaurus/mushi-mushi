@@ -59,6 +59,25 @@ interface PageSelection {
   label: string
 }
 
+/** What Kenji says first on this page (ADR 0167): what to do now, the facts behind it and the one button that
+ *  does it. Plain data only: a function here would go stale, because only `actions` keep their latest closures. */
+export interface PageLead {
+  /** One sentence. */
+  headline: string
+  facts?: string
+  /** No action: nothing to do, or it is done with a form that stays in the page. */
+  action?: {
+    label: string
+    /** A console address, or a full one with `external`. */
+    to: string
+    external?: boolean
+    /** The app this opens: the link leaves "All apps" for it, as the page's own rows do. */
+    projectId?: string
+  }
+  /** The registered fact the headline says (lib/facts.ts factAttrs), for the parity test. */
+  fact?: Record<string, string | number | undefined>
+}
+
 export interface PageContext {
   /** The route path for this context — set explicitly by the page to
    *  guard against stale context leaking across navigations. */
@@ -73,6 +92,8 @@ export interface PageContext {
   /** What the open section holds, for a page with no state to report. Never in `summary`: Kenji's note
    *  shows that one after "Right now:", and a list of topics is not how things stand. */
   about?: string
+  /** What Kenji says first, once everything it rests on has been read; null until then, and when it failed. */
+  lead?: PageLead | null
   /** Optional count of critical-severity items on this page. When > 0,
    *  `useFaviconBadge` draws a red dot on the favicon so the operator
    *  sees something needs attention even from another browser tab.

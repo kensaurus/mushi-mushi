@@ -51,8 +51,8 @@ export function heatCellState(measured: boolean, signals: number): HeatCellState
 export const HEAT_CELL_WORDS: Record<HeatCellState, string> = {
   not_measured: 'Not measured',
   zero: 'Measured, none',
-  low: '1–2 signals',
-  high: '3 or more signals',
+  low: '1–2 guesses',
+  high: '3 or more guesses',
 }
 
 interface HeatCell {
@@ -129,7 +129,7 @@ function heatStripRow(r: HeatRowData, opts: { now: number; days: number; timeZon
   const label = rowLabel(r)
   // r4 P2-11: the denominator is the days anything watched (a measured visit, or a signal's own day).
   const watchedDays = cells.filter((c) => measured.has(c.day) || c.signals > 0).length
-  const sum = r.kind === 'screen' ? `${daysSeen} of ${watchedDays} watched ${dayWord(watchedDays)}` : `${daysSeen} ${dayWord(daysSeen)} with a signal`
+  const sum = r.kind === 'screen' ? `${daysSeen} of ${watchedDays} watched ${dayWord(watchedDays)}` : `${daysSeen} ${dayWord(daysSeen)} with a guess`
   const watched = r.kind === 'screen' ? `, watched on ${daysMeasured} ${dayWord(daysMeasured)}` : ', never measured'
   return {
     key: `${r.kind}:${r.route ?? ''}`,
@@ -139,7 +139,7 @@ function heatStripRow(r: HeatRowData, opts: { now: number; days: number; timeZon
     daysSeen,
     daysMeasured,
     sum,
-    summary: `${label}: signals on ${daysSeen} of the last ${opts.days} days${watched}.`,
+    summary: `${label}: guesses on ${daysSeen} of the last ${opts.days} days${watched}.`,
   }
 }
 

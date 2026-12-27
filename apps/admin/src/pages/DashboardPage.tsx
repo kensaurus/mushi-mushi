@@ -40,7 +40,9 @@ import { FirstReportHero } from '../components/dashboard/FirstReportHero'
 import { AllAppsHome } from '../components/home/AllAppsHome'
 import { AppCard, AppCardSkeleton } from '../components/home/AppCard'
 import { HealthStrip } from '../components/home/HealthStrip'
-import { NeedsYouCard, NeedsYouSkeleton } from '../components/home/NeedsYouCard'
+import { homeLead } from '../lib/homeFirst'
+import { useKenjiSpeaks } from '../lib/pageNotes'
+import { NeedsYouCard, NeedsYouSkeleton, keyEndLine } from '../components/home/NeedsYouCard'
 import { AllowanceRow } from '../components/home/AllowanceRow'
 import { NoticeOffer } from '../components/home/NoticeOffer'
 import { RunDone } from '../components/home/RunDone'
@@ -186,32 +188,6 @@ function HomeToday() {
   const otherApps = useOtherAppsRow(phone, activeProjectId, setup.data?.projects ?? [])
   const partial = useMemo(() => [...(data?.partial ?? []), ...(heldFailed ? ['holds'] : []), ...(security.error && !security.data ? ['security'] : [])], [data?.partial, heldFailed, security.error, security.data])
   const needs = [...gates, ...(data?.needsYou.data ?? [])]
-  const summary = useMemo(() => {
-    if (!data) return loading ? 'Loading Home…' : undefined
-    const bad = (data.health.data ?? []).filter((h) => h.light === 'bad').map((h) => h.label)
-    // No count of rows here: "3 need you" beside the row "4 bugs need you" was two numbers
-    // for one thing (ADR 0075 batch 2). The rows carry the counts; Kenji's note reads this line (ADR 0166).
-    return [needs.length || securityOpen > 0 ? 'Something needs you. Start with the first one below.' : 'Nothing needs you.', bad.length ? `Problem: ${bad.join(', ')}.` : null].filter(Boolean).join(' ')
-  }, [data, loading, needs.length, securityOpen])
-  usePublishPageContext({
-    route: '/dashboard',
-    title: projectName ? `Home · ${projectName}` : 'Home',
-    summary,
-    criticalCount: needs.length,
-    questions: [
-      needs[0] ? `Help me with: ${needs[0].text}` : 'Is my app healthy this week?',
-      'What changed in the last 24 hours I should know about?',
-      'Which page of my app has the most bugs?',
-    ],
-    actions: [{ id: 'reload-home', label: 'Refresh Home', hint: 'Re-read every Home section', run: () => void reload() }],
-  })
-
-  // A resolved "no projects" answer goes to the wizard; a failed setup read keeps the page.
-  if (setup.resolved && !setup.hasAnyProject) return <Navigate to="/onboarding" replace />
-  if (!setup.resolved && setup.error && !setup.loading) {
-    return <PageState><PageLoadError error={setup.error} onRetry={setup.reload} resource="your setup status" endpoint="/v1/admin/setup" /></PageState>
-  }
-
   const project = setup.activeProject
   const sdkInstalled = project ? !setup.isStepIncomplete('sdk_installed') : false
   const showFirstReportHero = ent.canEditProject && !sdkFree && !!project && sdkInstalled && project.report_count === 0
@@ -231,9 +207,6 @@ function HomeToday() {
   const needsYouRows = data?.needsYou
   const needsYou = needsYouRows && sdkStepOpen ? needsYouWithoutSetupStep(needsYouRows) : needsYouRows
   const hasRootCauses = data?.fixFirst?.status === 'ok' && (data.fixFirst.data ?? []).length > 0
-  // While a setup step or a security finding is open it is what needs you: an empty Needs you says
-  // nothing more, and never "Nothing needs you right now" under open security findings.
-  const needsRowEmpty = (!!openStep || securityOpen > 0) && !hasRootCauses && gates.length === 0 && needsYou?.status === 'ok' && (needsYou.data ?? []).length === 0
   // A light's connect button that Needs you (or another light) already carries is dropped.
   const health = data && needsYou ? healthWithoutRepeatedConnects(data.health, needsYou.status === 'ok' ? (needsYou.data ?? []) : []) : null
   const cards = data ? homeCardsWithContent(shown ?? data) : null
@@ -261,7 +234,51 @@ function HomeToday() {
     ? { id: 'gate_connections', impact: 90, text: attention, action: { label: 'Open Connections', to: CONNECTIONS_VIEW_HREF } }
     : null
   const shownGates = [...securityRows, ...(attentionRow ? [attentionRow] : []), ...gates, ...(otherApps ? [otherApps] : [])]
+  // While a setup step or a security finding is open it is what needs you: an empty Needs you says
+  // nothing more, and never "Nothing needs you right now" under open security findings.
+  const needsRowEmpty = (!!openStep || securityOpen > 0) && !hasRootCauses && shownGates.length === 0 && needsYou?.status === 'ok' && (needsYou.data ?? []).length === 0
   const needsYouHasItems = shownGates.length > 0 || (needsYou?.status === 'ok' && (needsYou.data ?? []).length > 0)
+
+  // What Kenji says first (ADR 0167), once every read it rests on has answered: a security finding that arrives
+  // late must not push another task out of his mouth. While a setup step or the first report leads the page, or
+  // the first-steps card holds the filled button, he keeps to what the page is for.
+  const kenjiSpeaks = useKenjiSpeaks()
+  const roleKnown = !(ent.loading && ent.projectRole == null)
+  const settled = !!data && !!needsYou && !heldPending && roleKnown && (!!setup.data || !!setup.error) && (!activeProjectId || !!security.data || !!security.error)
+  const setupUnread = !setup.resolved && !!setup.error && !setup.loading
+  const pageLeads = setupUnread || !!openStep || showFirstReportHero || !needsYou || needsYou.status !== 'ok'
+  const said = kenjiSpeaks && settled && !pageLeads && activeProjectId
+    ? homeLead({ gates: shownGates, causes: data.fixFirst?.status === 'ok' ? (data.fixFirst.data ?? []).slice(0, 3) : [], items: needsYou.data ?? [] }, activeProjectId, keyEndLine)
+    : null
+  // Counted, all of it: only then "nothing needs you", here or in the note's "Right now".
+  const nothingWaits = settled && !ent.error && !needsYouHasItems && !hasRootCauses && securityOpen === 0 && partial.length === 0
+  const allClear = kenjiSpeaks && nothingWaits && !pageLeads && !firstSteps && !!project && project.report_count > 0
+  const summary = useMemo(() => {
+    if (!data) return loading ? 'Loading Home…' : undefined
+    const bad = (data.health.data ?? []).filter((h) => h.light === 'bad').map((h) => h.label)
+    // No count of rows here: "3 need you" beside the row "4 bugs need you" was two numbers
+    // for one thing (ADR 0075 batch 2). The rows carry the counts; Kenji's note reads this line (ADR 0166).
+    return [needsYouHasItems || hasRootCauses || securityOpen > 0 ? 'Something needs you. Start with the first one below.' : nothingWaits ? 'Nothing needs you.' : null, bad.length ? `Problem: ${bad.join(', ')}.` : null].filter(Boolean).join(' ')
+  }, [data, loading, needsYouHasItems, hasRootCauses, nothingWaits, securityOpen])
+  usePublishPageContext({
+    route: '/dashboard',
+    title: projectName ? `Home · ${projectName}` : 'Home',
+    summary,
+    lead: said?.lead ?? (allClear ? { headline: 'Nothing needs you right now.', facts: 'I list it here the moment something does.' } : null),
+    criticalCount: needs.length,
+    questions: [
+      needs[0] ? `Help me with: ${needs[0].text}` : 'Is my app healthy this week?',
+      'What changed in the last 24 hours I should know about?',
+      'Which page of my app has the most bugs?',
+    ],
+    actions: [{ id: 'reload-home', label: 'Refresh Home', hint: 'Re-read every Home section', run: () => void reload() }],
+  })
+
+  // A resolved "no projects" answer goes to the wizard; a failed setup read keeps the page.
+  if (setup.resolved && !setup.hasAnyProject) return <Navigate to="/onboarding" replace />
+  if (setupUnread) {
+    return <PageState><PageLoadError error={setup.error} onRetry={setup.reload} resource="your setup status" endpoint="/v1/admin/setup" /></PageState>
+  }
 
   // Needs you beside where the bugs stand and the week. The health lights close the short column, so "is it up"
   // is on the first screen; without the second column they go across the page.
@@ -367,7 +384,7 @@ function HomeToday() {
           {/* Needs you (ADR 0069), one button per item. */}
           {needsYou && (!needsRowEmpty || attentionRow || otherApps) && (
             <div data-first-section="" data-testid="home-needs-row">
-              <NeedsYouCard
+              {kenjiSpeaks && !settled && !pageLeads ? <NeedsYouSkeleton /> : <NeedsYouCard
                 section={needsYou}
                 fixFirst={data.fixFirst}
                 gates={shownGates}
@@ -376,8 +393,10 @@ function HomeToday() {
                 hasReports={!!project && project.report_count > 0}
                 // One "do this next" on the page: the setup step wins while it is open.
                 primaryElsewhere={Boolean(openStep && project)}
+                saidAbove={said?.id ?? null}
+                kenjiSpeaks={allClear}
                 userId={user?.id ?? null}
-              />
+              />}
             </div>
           )}
           {leadColumns ? healthStrip : null}

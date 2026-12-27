@@ -21,6 +21,7 @@ import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PortfolioCard, PortfolioResponse } from '../lib/portfolioTypes'
 import type { PortfolioPage as PortfolioPageType } from './PortfolioPage'
+import { PageNoteFrame } from '../lib/pageNotes'
 
 const NOW = Date.now()
 const hoursAgo = (h: number) => new Date(NOW - h * 3600_000).toISOString()
@@ -155,9 +156,9 @@ function LocationProbe() {
   return createElement('output', { 'data-testid': 'location' }, `${location.pathname}${location.search}`)
 }
 
-async function render(entry = '/portfolio') {
+async function render(entry = '/portfolio', underKenji = false) {
   await act(async () => {
-    root.render(createElement(MemoryRouter, { initialEntries: [entry] }, createElement(PortfolioPage), createElement(LocationProbe)))
+    root.render(createElement(MemoryRouter, { initialEntries: [entry] }, createElement(PageNoteFrame, { value: underKenji }, createElement(PortfolioPage)), createElement(LocationProbe)))
   })
 }
 
@@ -190,6 +191,23 @@ describe('Apps Refresh', () => {
 })
 
 const text = (sel: string) => container.querySelector(sel)?.textContent ?? ''
+
+describe('Kenji says the worst app (ADR 0167)', () => {
+  const strengths = () => [...container.querySelectorAll('[data-testid^="worst-app-"] a')].map((b) => b.getAttribute('data-button-strength'))
+
+  it('the list under him says its order, and holds no filled button', async () => {
+    await render('/portfolio', true)
+    expect(text('[data-testid="worst-apps"]')).toContain('Worst first')
+    expect(text('[data-testid="worst-apps"]')).not.toContain('apps need you')
+    expect(strengths()).not.toContain('main')
+  })
+
+  it('without him the list counts, and its first button is filled', async () => {
+    await render('/portfolio')
+    expect(text('[data-testid="worst-apps"]')).toContain('apps need you')
+    expect(strengths().filter((s) => s === 'main')).toHaveLength(1)
+  })
+})
 
 describe('Apps signals', () => {
   it('ranks the apps in a heat grid, worst first, with every signal as text', async () => {

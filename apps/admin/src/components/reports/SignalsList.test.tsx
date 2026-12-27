@@ -262,7 +262,7 @@ describe('what is collected and what keeps coming back', () => {
     // It names the place, and leads there.
     expect(cards[3]!.querySelector('a')!.getAttribute('href')).toBe('/pipeline?tab=workers')
     expect(container.querySelector('[data-testid="mushi-signals-sources"]')!.textContent).not.toMatch(/fail/i)
-    expect(container.textContent).toContain('No signals listed')
+    expect(container.textContent).toContain('No guesses listed')
     expect(container.textContent).not.toContain('No signals.')
   })
 
@@ -312,7 +312,7 @@ describe('what is collected and what keeps coming back', () => {
     expect(rows[0]!.textContent).toContain('Rage or dead clicks (Sentry) · glot.it')
     expect(container.textContent).toContain('1 came on one day only.')
     // Something arrived in 30 days, so the empty list says where it went.
-    expect(container.textContent).toContain('No signals on the list now')
+    expect(container.textContent).toContain('No guesses on the list now')
     // Counts and words only (ADR 0133): no probability.
     expect(container.textContent).not.toMatch(/%|likely|probab/i)
   })
@@ -321,7 +321,7 @@ describe('what is collected and what keeps coming back', () => {
     pageData.reports = []
     pageData.trail = { hours: [], trailError: true, collection: [], persistence: null }
     await render()
-    expect(container.querySelector('[data-testid="mushi-signals-trail-unread"]')!.textContent).toContain('Could not read which signals left the list')
+    expect(container.querySelector('[data-testid="mushi-signals-trail-unread"]')!.textContent).toContain('Could not read which guesses left the list')
     expect(container.querySelector('[data-testid="mushi-signals-trail"]')).toBeNull()
   })
 })

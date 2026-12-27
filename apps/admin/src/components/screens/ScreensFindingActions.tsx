@@ -36,7 +36,7 @@ import { NOT_A_PROBLEM_REASONS, screensDate, type NotAProblemReason, type UxScor
  */
 export function markLine(mark: NonNullable<UxScorecardCause['mark']>, checkedAt?: string | null, short = false): string {
   const on = screensDate(mark.at)
-  if (mark.verdict === 'confirmed') return `Confirmed${on ? ` on ${on}` : ''}`
+  if (mark.verdict === 'confirmed') return `Marked a real problem${on ? ` on ${on}` : ''}`
   if (mark.verdict === 'bug' && mark.fixed) {
     const pr = mark.fixed.pr ? `Fixed in PR #${mark.fixed.pr}` : 'Marked fixed'
     const when = mark.fixed.at ? screensDate(mark.fixed.at) : ''
@@ -197,7 +197,7 @@ export function ScreensFindingActions({
             // 2026-12-02): three outlined buttons per row read louder than the problem itself.
             <div role="group" aria-label="Your verdict" className="inline-flex divide-x divide-edge-subtle overflow-hidden rounded-md border border-edge-subtle">
               <button type="button" className={SEGMENT} onClick={() => void save('confirmed')} disabled={busy != null} aria-busy={busy === 'confirmed'} data-testid="finding-confirm" title="Yes, this is a real problem">
-                {busy === 'confirmed' ? 'Confirming…' : 'Confirm'}
+                {busy === 'confirmed' ? 'Saving…' : 'Real problem'}
               </button>
               <button type="button" className={SEGMENT} onClick={() => setAsking((v) => !v)} disabled={busy != null} aria-expanded={asking} aria-controls={`${id}-why`} data-testid="finding-not-a-problem">
                 Not a problem
@@ -209,7 +209,7 @@ export function ScreensFindingActions({
           ) : (
             <>
               <Btn kind="triage" glyph="check" size="sm" variant={lead ? 'primary' : 'ghost'} onClick={() => void save('confirmed')} loading={busy === 'confirmed'} disabled={busy != null} data-testid="finding-confirm" title="Yes, this is a real problem">
-                Confirm
+                Real problem
               </Btn>
               <Btn kind="triage" glyph="cross" size="sm" variant="link" className="text-fg!" onClick={() => setAsking((v) => !v)} disabled={busy != null} aria-expanded={asking} aria-controls={`${id}-why`} data-testid="finding-not-a-problem">
                 Not a problem

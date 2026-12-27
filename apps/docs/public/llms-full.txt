@@ -17470,7 +17470,7 @@ resolves, archives, reopens or comments on an issue from another app's
 Sentry project. The Seer webhook and the automatic import follow the same
 rule.
 
-### Noise: signals, filters and minimums
+### Noise: guesses, filters and minimums [#noise-signals-filters-and-minimums]
 
 Some Sentry issues are not bugs you fix from a stack. These go to
 **Trouble nobody reported** instead of Bugs: listed for 14 days, given the
@@ -25991,6 +25991,7 @@ mode hides the strip.
 | Settings | **Set up & connect**: Set up, Connect, Integrations, Editor agents. **Account**: Settings, Team, Manage apps, Spend credits |
 
 A note at the top of each page says what the page is, when to come and how things stand now.
+On Home, Fixes and All apps it starts with the first thing to do, and has the button for it.
 **Hide** puts it away for that page, and **Explain this page** brings it back.
 
 Some pages are optional: Alarms; Same bug, many reports; Report by voice; Answers to reporters; Thank-you
@@ -27853,8 +27854,10 @@ is grey and its button says how to connect it; a part whose read failed says
 
 All of it comes from one call, `GET /v1/admin/projects/:id/home`.
 
-Home has no tabs. **Needs you** comes first, one button per item; when nothing
-needs you it is one line, and the health lights below it are the app's live status.
+Home has no tabs. Kenji's note says the first thing to do, with its button, and **Then these**
+lists the rest, one button per item. With the note hidden, on a phone or while you set up, the
+list is called **Needs you** and starts with that first thing. When nothing needs you it is one
+line, and the health lights below it are the app's live status.
 A card with nothing to show yet (no release, no page visits, a quiet week) stays
 hidden until it has something.
 
@@ -32268,7 +32271,8 @@ The page has six tabs. Each has its own address (`/portfolio?tab=spend`), so you
 The page covers every app, whichever one is selected.
 Its **Apps with work waiting** tile counts apps, not bugs: "Needs you" on Home counts bugs.
 
-On the first tab, **Apps that need you** comes first: one short note per problem, worst first, each
+On the first tab, Kenji's note names the app to start with and what is wrong with it, with a button
+that opens it. Below it, the apps that need you come one line each, worst first, each
 with one number and one action. Point at one to light the same app everywhere on the
 page. Click to pin it; Escape clears it.
 
@@ -33797,7 +33801,7 @@ Below the deploys are your release notes. Their status line counts drafts and pu
 **Bugs closed, all time** counts the same bugs as the Live chip on Bugs: closed as fixed, not
 necessarily confirmed.
 
-The tabs are **Drafts**, **Published**, **Draft** (generate a new one), **Batch** and
+The tabs are **Drafts**, **Published**, **Draft** (generate a new one), **Next to ship** and
 **App stores**.
 
 ---
@@ -33910,9 +33914,9 @@ answer gives that version in `autoReleaseVersion` and lists any others in
 
 ---
 
-## Batch tab: what ships next
+## Next to ship: the fixes that merge next [#batch-tab-what-ships-next]
 
-The **Batch** tab shows, for each repo, the release train that is running now or
+The **Next to ship** tab shows, for each repo, the release train that is running now or
 leaves next. A release train collects your approved fix pull requests and merges
 them together, so they ship as one deploy. The tab only reads: re-run, merge and
 remove fixes from [Pipeline](/admin/pipeline).
@@ -34126,7 +34130,7 @@ description: Bugs lists your users' reports and thrown errors. Mushi Mushi's own
 
 # Bugs
 
-**Route:** `/reports` (sidebar: **Catch › Bugs**; signals have their own page, **Catch › Trouble nobody reported**, `/signals`)
+**Route:** `/reports` (sidebar: **Catch › Bugs**; guesses nobody reported have their own page, **Catch › Trouble nobody reported**, `/signals`)
 
 The **Bugs** page is your Mushi Mushi inbox: every report, filterable by status,
 severity, category, component and free text. A recommended-action card at the top tells
@@ -34134,7 +34138,7 @@ you what needs attention first (for example, critical items waiting for a human 
 
 ## Bugs, and trouble nobody reported [#bugs-and-signals]
 
-Two pages share the list, and the tabs **Bugs** and **Signals** at the top switch between them.
+Two pages share the list, and the tabs **Bugs** and **Guesses** at the top switch between them.
 
 - **Bugs** lists what a person reported, errors your app threw (from Sentry or the SDK),
   and guesses someone promoted. Errors with the same cause are grouped into one row.
@@ -34142,7 +34146,7 @@ Two pages share the list, and the tabs **Bugs** and **Signals** at the top switc
 - **Trouble nobody reported** lists guesses Mushi Mushi made on its own, with how many are open: code-audit
   findings, and rage or dead clicks that Sentry saw. Nobody reported them.
 
-A signal has no Fix button, and a fix cannot be sent for it from the console, the CLI or
+A guess has no Fix button, and a fix cannot be sent for it from the console, the CLI or
 MCP. It gets a quick check, but not the full diagnosis, so it does not count against your
 plan's diagnoses. Each row has two buttons:
 
@@ -34151,12 +34155,12 @@ plan's diagnoses. Each row has two buttons:
 | **Promote to bug** | Moves it to Bugs and runs the full diagnosis, which counts as one diagnosis. Members only. |
 | **Dismiss** | Closes it. Nobody is told, because nobody reported it. |
 
-A signal leaves the page 14 days after it arrived. The row is kept, and its page still opens.
+A guess leaves the page 14 days after it arrived. The row is kept, and its page still opens.
 A guess that already had a fix sent before that page existed stays on Bugs with its pull request.
 
 ### What the page collects [#what-signals-collects]
 
-The top of the page shows a card for each place a signal can come from, so an empty list says
+The top of the page shows a card for each place a guess can come from, so an empty list says
 why it is empty:
 
 | Source | Collected when |
@@ -34174,27 +34178,27 @@ saw, so they give their own counts.
 
 ### The last 30 days, per screen
 
-Below the list, one row per screen and one cell per day shows when signals arrived:
+Below the list, one row per screen and one cell per day shows when guesses arrived:
 
 | Cell | Means |
 | --- | --- |
 | Dashed outline | Not measured: no visit to the screen that day ran web SDK 1.47 or later |
-| Grey | Measured, none: watched, and no signal arrived |
-| Light amber | 1 or 2 signals |
+| Grey | Measured, none: watched, and no guess arrived |
+| Light amber | 1 or 2 guesses |
 | Dark amber | 3 or more |
 
-A rage click the web SDK counted is a signal on its visit's first screen. A Sentry signal marks
+A rage click the web SDK counted is a guess on its visit's first screen. A guess from Sentry marks
 its day too, but a quiet Sentry day is never counted as measured, because Sentry does not say
 which screens it watched. The right edge counts days, "13 of 30 days", never a percentage. A
-signal that left the list after 14 days keeps its day in the strip. Code-audit findings name
+guess that left the list after 14 days keeps its day in the strip. Code-audit findings name
 files, not screens, so they have a row of their own. The busiest screens come first; the line
 under the strip says how many more there are. Days are your own days.
 
-### Signals that keep coming back
+### Guesses that keep coming back [#signals-that-keep-coming-back]
 
-Below the list, **Keeps coming back** adds up the last 30 days, signals that already left
+Below the list, **Keeps coming back** adds up the last 30 days, guesses that already left
 the list included: "Arrived on 9 of the last 30 days, first 28 days ago, most recently
-2 days ago". Signals of one cause count together (the same group, or the same headline in
+2 days ago". Guesses of one cause count together (the same group, or the same headline in
 the same app). Days are your own days. A Sentry issue arrives once, however often it happens
 after. The list shows counts only, no likelihoods.
 

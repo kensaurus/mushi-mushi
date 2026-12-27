@@ -570,7 +570,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/releases",
     markdown: "admin/releases.md",
     keywords: ["admin", "releases", "went", "live"],
-    headings: ["What is live", "Release notes", "What it generates", "The AI mark on drafted notes", "Creating a release", "Release automatically when you ship", "Batch tab: what ships next", "Release fields"],
+    headings: ["What is live", "Release notes", "What it generates", "The AI mark on drafted notes", "Creating a release", "Release automatically when you ship", "Next to ship: the fixes that merge next [#batch-tab-what-ships-next]", "Release fields"],
     excerpt: "The page \"What went live\" in Mushi Mushi drafts a changelog for each version from the bug reports marked fixed, crediting the users who reported them.",
   },
   {
@@ -588,7 +588,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/reports",
     markdown: "admin/reports.md",
     keywords: ["admin", "reports", "bugs"],
-    headings: ["Bugs, and trouble nobody reported [#bugs-and-signals]", "What the page collects [#what-signals-collects]", "The last 30 days, per screen", "Signals that keep coming back", "The counts on this page", "Live and Confirmed", "Fix first", "Fixing several bugs in one pull request"],
+    headings: ["Bugs, and trouble nobody reported [#bugs-and-signals]", "What the page collects [#what-signals-collects]", "The last 30 days, per screen", "Guesses that keep coming back [#signals-that-keep-coming-back]", "The counts on this page", "Live and Confirmed", "Fix first", "Fixing several bugs in one pull request"],
     excerpt: "Bugs lists your users' reports and thrown errors. Mushi Mushi's own guesses are listed apart, with no Fix button, until you promote one.",
   },
   {
@@ -1623,7 +1623,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/plugins/sentry",
     markdown: "plugins/sentry.md",
     keywords: ["plugins", "sentry"],
-    headings: ["Route Sentry errors into Mushi Mushi (inbound)", "Only your app's issues", "Noise: signals, filters and minimums", "When a fix agent opens no pull request", "Copy Mushi Mushi reports into Sentry (outbound plugin)", "Package", "Events"],
+    headings: ["Route Sentry errors into Mushi Mushi (inbound)", "Only your app's issues", "Noise: guesses, filters and minimums [#noise-signals-filters-and-minim…", "When a fix agent opens no pull request", "Copy Mushi Mushi reports into Sentry (outbound plugin)", "Package", "Events"],
     excerpt: "Two-way Sentry integration. Sentry errors land in the Mushi Mushi queue, merging a fix resolves the issue, and an optional plugin copies triaged reports back.",
   },
   {

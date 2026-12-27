@@ -125,7 +125,7 @@ describe('a finding’s verdict', () => {
 
 describe('the words and the address', () => {
   it('says each verdict plainly', () => {
-    expect(markLine({ verdict: 'confirmed', reason: null, note: null, at: '2026-12-01T10:00:00Z', reportId: null })).toBe('Confirmed on 1 Dec')
+    expect(markLine({ verdict: 'confirmed', reason: null, note: null, at: '2026-12-01T10:00:00Z', reportId: null })).toBe('Marked a real problem on 1 Dec')
     expect(markLine({ verdict: 'bug', reason: null, note: null, at: '2026-12-01T10:00:00Z', reportId: 'r' })).toBe('Made a bug on 1 Dec')
     expect(markLine({ verdict: 'not_a_problem', reason: 'by_design', note: null, at: '2026-12-01T10:00:00Z', reportId: null })).toBe('Marked not a problem on 1 Dec (it is meant to be like this)')
   })

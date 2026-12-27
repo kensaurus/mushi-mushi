@@ -3,7 +3,7 @@
  *
  * FILE: apps/admin/src/pages/ReleasesPage.newDraft.test.tsx
  * PURPOSE: A draft that was just made opens where it lives, under Drafts, and a `?tab=batch`
- *          link opens the "Batch" tab.
+ *          link opens the "Next to ship" tab.
  */
 
 import { act, createElement } from 'react'
@@ -91,5 +91,5 @@ it('an answer without an id opens the list, never an older release', async () =>
 it('a link to the Batch tab opens it', async () => {
   await open('/releases?tab=batch')
   const tab = [...host.querySelectorAll('[aria-selected="true"], [aria-current], [aria-pressed="true"]')].map((t) => t.textContent).join(' ')
-  expect(tab).toContain('Batch')
+  expect(tab).toContain('Next to ship')
 })

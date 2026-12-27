@@ -33,7 +33,7 @@
 import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { useOrgCanManage } from '../lib/useOrgCanManage'
 import { useLocation, useSearchParams } from 'react-router-dom'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
 import { PanelErrorBoundary } from '../components/PanelErrorBoundary'
@@ -69,7 +69,11 @@ import { PROJECT_DIRECTORY_PATH, type ProjectDirectory } from '../lib/crossTeamP
 import { HighlightProvider } from '../components/signal/linkedHighlight'
 import { WorstApps } from '../components/portfolio/WorstApps'
 import { AppSignalGrid } from '../components/portfolio/AppSignalGrid'
-import { lastCheckIns, rankApps } from '../lib/appSignals'
+import { appsLead, appsNeedingYou, lastCheckIns, rankApps } from '../lib/appSignals'
+import { usePublishPageContext } from '../lib/pageContext'
+import { useKenjiSpeaks } from '../lib/pageNotes'
+import { usePhone } from '../lib/phone'
+import { useMediaQuery } from '../lib/useMediaQuery'
 import { withoutApps } from '../lib/groupAppFindings'
 import { isPublicDemo } from '../lib/publicDemo'
 
@@ -99,6 +103,8 @@ const PORTFOLIO_TABS = [
   { id: 'break-even', label: 'Break-even' },
   { id: 'digest', label: 'Digest' },
 ] as const
+/** More groups than this keep a row of their own. */
+const CHIPS_BESIDE_TABS = 3
 type PortfolioTab = (typeof PORTFOLIO_TABS)[number]['id']
 
 function resolvePortfolioTab(param: string | null): PortfolioTab {
@@ -131,6 +137,7 @@ export function PortfolioPage() {
 function OrgPortfolio({ orgId }: { orgId: string }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const location = useLocation()
+  const phone = usePhone()
   const tab = resolvePortfolioTab(searchParams.get('tab'))
   // Links, not replace: each tab is a history entry, so back and forward move between them.
   const tabHref = (id: PortfolioTab) => {
@@ -219,6 +226,10 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
   const now = portfolio ? Date.parse(portfolio.generatedAt) || 0 : 0
   // The ranking behind the headline, the alert cards and the heat grid (lib/appSignals).
   const ranked = useMemo(() => rankApps(cards, checkIns, now), [cards, checkIns, now])
+  // Kenji names the app to start with (ADR 0167), once the check-ins that rank it are in too.
+  const lead = useMemo(() => (tab === 'apps' && portfolio && (setup.data || setup.error) ? appsLead(ranked, { complete: !setup.error && portfolio.readErrors.length === 0, inGroup: group !== null }) : null), [tab, portfolio, setup.data, setup.error, ranked, group])
+  const saidAbove = useKenjiSpeaks() && lead !== null
+  usePublishPageContext({ route: '/portfolio', title: 'All apps', lead, questions: ['Which app should I fix first?', 'What is open in more than one app?'] })
   const [view, setViewState] = useState<PortfolioView>(readView)
   const setView = (next: PortfolioView) => {
     setViewState(next)
@@ -293,6 +304,43 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
     </div>
   )
 
+  const worstHidden = saidAbove && appsNeedingYou(ranked).length === 0
+  const tabs = (chips: ReactNode) => (
+    <TabbedSubNav
+      flush
+      ariaLabel="Apps sections"
+      tabs={PORTFOLIO_TABS.map((t) => ({ to: tabHref(t.id), label: t.label, match: () => tab === t.id }))}
+      trailing={chips}
+    />
+  )
+  // Beside the tabs while they fit there: a row for two small controls pushed every app down (ADR 0167). One bar in
+  // one place, whichever way it is drawn: a panel that is open stays open when a group is added.
+  const roomBesideTabs = useMediaQuery(`(min-width: ${groupList.length > 0 ? 1440 : 1200}px)`, true)
+  const chipsBesideTabs = !phone && roomBesideTabs && !knownEmpty && groupList.length <= CHIPS_BESIDE_TABS
+  const groupsBar = (
+    <ProjectGroupsBar
+      orgId={orgId}
+      groups={groupList}
+      apps={teamApps}
+      active={group}
+      onSelect={selectGroup}
+      onChanged={() => {
+        groups.reload()
+        page.reload()
+        findings.reload()
+      }}
+      ready={groups.data != null}
+      row={(chips, panel) => chipsBesideTabs ? <>{tabs(chips)}{panel}</> : (
+        <>
+          {/* The row's place while the groups are read: the views under it stay where they are. */}
+          {chips ?? (groups.loading ? <div aria-hidden="true" className="h-7" /> : null)}
+          {panel}
+          {knownEmpty ? null : tabs(null)}
+        </>
+      )}
+    />
+  )
+
   return (
     <HighlightProvider>
       <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-portfolio">
@@ -314,27 +362,11 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
         </div>
 
         <ReadOnlyLine />
-        {/* The row's place while the groups are read: the views under it stay where they are. */}
-        {groups.loading && !groups.data ? <div aria-hidden="true" className="h-7" /> : null}
-        {groups.data && !(knownEmpty && groupList.length === 0) && (
-          <ProjectGroupsBar
-            orgId={orgId}
-            groups={groupList}
-            apps={teamApps}
-            active={group}
-            onSelect={selectGroup}
-            onChanged={() => {
-              groups.reload()
-              page.reload()
-              findings.reload()
-            }}
-          />
-        )}
-
         {page.error && (
           <PageLoadError error={page.error} code={page.errorCode} resource="portfolio" endpoint={page.errorEndpoint} requestId={page.requestId} onRetry={page.reload} />
         )}
         {portfolio && portfolio.readErrors.length > 0 && <ReadErrorsCallout errors={portfolio.readErrors} />}
+        {knownEmpty && groupList.length === 0 ? null : groupsBar}
         {knownEmpty && (
           <PageEmpty
             title={group ? 'No apps in this group yet' : 'No apps in this team yet'}
@@ -345,11 +377,6 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
         {knownEmpty && demo.length > 0 && <PublicDemoLine demo={demo} />}
         {!knownEmpty && (
           <>
-            <TabbedSubNav
-              flush
-              ariaLabel="Apps sections"
-              tabs={PORTFOLIO_TABS.map((t) => ({ to: tabHref(t.id), label: t.label, match: () => tab === t.id }))}
-            />
             {tab === 'apps' && !portfolio && page.loading && appsWait.timedOut && (
               <CiNotChecked
                 what="Apps"
@@ -390,9 +417,11 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
             {tab === 'apps' && portfolio && (
               <section id="portfolio-apps" aria-label="Apps" className="min-w-0" data-testid="portfolio-tab-apps">
                 <PanelGroup>
-                <Card>
-                  <WorstApps ranked={ranked} iconFor={iconFor} />
-                </Card>
+                {worstHidden ? null : (
+                  <Card>
+                    <WorstApps ranked={ranked} iconFor={iconFor} saidAbove={saidAbove} />
+                  </Card>
+                )}
                 <PanelErrorBoundary label="Portfolio cards">
                   {view === 'table' ? (
                     // The table and the two controls that shape it are one panel (ADR 0147).

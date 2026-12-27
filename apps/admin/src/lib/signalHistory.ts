@@ -192,7 +192,7 @@ function sourceNote(s: CollectionSource, now: number): { note: string; tone: Sou
       const word = SENTRY_KIND_WORD[kind]
       return word ? `${n} ${n === 1 ? word[0] : word[1]}` : `${n} other`
     })
-  return { note: `${plural(s.found ?? 0, 'signal')} in ${days}${parts.length > 1 ? ` (${parts.join(', ')})` : ''}.`, tone: 'found' }
+  return { note: `${plural(s.found ?? 0, 'guess', 'guesses')} in ${days}${parts.length > 1 ? ` (${parts.join(', ')})` : ''}.`, tone: 'found' }
 }
 
 /** One status card per source the tab can have (spec §3.5). */
@@ -214,25 +214,25 @@ export function emptyCopy(
   opts: { comingBack?: boolean } = {},
 ): { title: string; sentence: string; kind: EmptyKind } {
   if (!sources || sources.length === 0) {
-    return { title: 'No signals listed', sentence: 'Could not check what is collected, so this does not mean none were found.', kind: 'new' }
+    return { title: 'No guesses listed', sentence: 'Could not check what is collected, so this does not mean none were found.', kind: 'new' }
   }
   if (sources.some((s) => s.state === 'found' && s.id !== 'sdk_rage')) {
     return {
-      title: 'No signals on the list now',
+      title: 'No guesses on the list now',
       sentence: `Some arrived in the last 30 days and were promoted, dismissed or left after 14 days.${opts.comingBack ? ' Those that keep coming back are listed under “Keeps coming back”.' : ''}`,
       kind: 'clear',
     }
   }
   if (sources.some((s) => s.state === 'error')) {
-    return { title: 'No signals listed', sentence: 'Some sources could not be read (“Where signals come from” says which), so this may not mean none were found.', kind: 'new' }
+    return { title: 'No guesses listed', sentence: 'Some sources could not be read (“Where guesses come from” says which), so this may not mean none were found.', kind: 'new' }
   }
   const looking = sources.filter((s) => s.state === 'collecting' || s.state === 'found' || s.state === 'unknown').length
   if (looking === 0) {
-    return { title: 'Nothing is collected yet', sentence: 'Nothing looks for trouble in this view yet. “Where signals come from” says what each one needs.', kind: 'off' }
+    return { title: 'Nothing is collected yet', sentence: 'Nothing looks for trouble in this view yet. “Where guesses come from” says what each one needs.', kind: 'off' }
   }
   return {
-    title: 'No signals in the last 14 days',
-    sentence: `Looking in ${plural(looking, 'place')}, none found. A signal shows here for 14 days.`,
+    title: 'No guesses in the last 14 days',
+    sentence: `Looking in ${plural(looking, 'place')}, none found. A guess shows here for 14 days.`,
     kind: 'clear',
   }
 }

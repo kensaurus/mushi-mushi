@@ -68,12 +68,12 @@ export function SignalHeatStripView({ heat, now, timeZone, visitsOff = false }: 
   const rows = [...loud, ...(showQuiet ? quiet : quiet.slice(0, QUIET_ROWS))]
   const hidden = all.length - rows.length
   return (
-    <section aria-label="Days with a signal, per screen" className="layout-section" data-testid="mushi-signal-heat">
+    <section aria-label="Days with a guess, per screen" className="layout-section" data-testid="mushi-signal-heat">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="flex items-center gap-1 text-sm font-semibold text-fg">
           Last 30 days, per screen
           {/* How a day counts, in its tooltip: a 51-word line sat under the strip (owner, 2026-12-15: text walls). */}
-          <InfoHint content="A screen is measured on a day a visit started there in Mushi Mushi web SDK 1.47 or later, which counts rage clicks. A Sentry signal marks its day, but a quiet Sentry day is not counted as measured. A signal leaves the list after 14 days; its day stays here." />
+          <InfoHint content="A screen is measured on a day a visit started there in Mushi Mushi web SDK 1.47 or later, which counts rage clicks. A guess from Sentry marks its day, but a quiet Sentry day is not counted as measured. A guess leaves the list after 14 days; its day stays here." />
         </h2>
         {firstDay ? <span className="text-2xs text-fg-faint" data-testid="mushi-signal-heat-from">{`Nothing was watched before ${dayWords(firstDay)}`}</span> : null}
       </div>
@@ -106,7 +106,7 @@ export function SignalHeatStripView({ heat, now, timeZone, visitsOff = false }: 
                 </span>
                 <div role="img" aria-label={r.summary} className="col-span-2 grid h-5 items-center gap-0.5 @md:col-span-1" style={{ gridTemplateColumns: `repeat(${days}, minmax(0, 2rem))` }}>
                   {r.cells.slice(from).map((c) => (
-                    <Cell key={c.day} state={c.state} title={`${dayWords(c.day)}: ${c.signals > 0 ? `${c.signals} signal${c.signals === 1 ? '' : 's'}` : HEAT_CELL_WORDS[c.state]}`} />
+                    <Cell key={c.day} state={c.state} title={`${dayWords(c.day)}: ${c.signals > 0 ? `${c.signals} ${c.signals === 1 ? 'guess' : 'guesses'}` : HEAT_CELL_WORDS[c.state]}`} />
                   ))}
                 </div>
               </li>
@@ -120,7 +120,7 @@ export function SignalHeatStripView({ heat, now, timeZone, visitsOff = false }: 
               className="mt-2 inline-flex min-h-6 items-center text-xs font-medium text-link underline-offset-2 hover:underline max-sm:min-h-10"
               data-testid="mushi-signal-heat-quiet"
             >
-              {showQuiet ? 'Show fewer screens' : `${hidden} more ${hidden === 1 ? 'screen' : 'screens'} watched, no signal`}
+              {showQuiet ? 'Show fewer screens' : `${hidden} more ${hidden === 1 ? 'screen' : 'screens'} watched, no guess`}
             </button>
           ) : null}
           <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-2xs text-fg-faint" aria-label="What the cells mean">

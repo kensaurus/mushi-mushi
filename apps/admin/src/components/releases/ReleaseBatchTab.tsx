@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/releases/ReleaseBatchTab.tsx
- * PURPOSE: The /releases "Batch" tab (console ops plan 2026-10-27, P1): for
+ * PURPOSE: The /releases "Next to ship" tab (`?tab=batch`; console ops plan 2026-10-27, P1): for
  *          each repo, the release train running now or leaving next
  *          (ADR 0044). Each member shows Opus's verdict and CI at its current
  *          commit and why it rides or waits; then the rules every member

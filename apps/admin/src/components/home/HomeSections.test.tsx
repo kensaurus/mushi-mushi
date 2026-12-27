@@ -230,6 +230,16 @@ describe('NeedsYouCard', () => {
     window.localStorage.removeItem('mushi:active_project_id')
   })
 
+  it('leaves the task Kenji says over the page to him, with no second filled button (ADR 0167)', async () => {
+    await render(createElement(NeedsYouCard, { section: ok([need('a', 90), need('b', 80)]), saidAbove: 'a' }))
+    expect(byTestId('home-needs-you-a')).toBeNull()
+    expect(byTestId('home-needs-you-b')).toBeTruthy()
+    expect(text()).toContain('Then these')
+    expect(byTestId('home-needs-you')!.querySelector('[data-button-strength="main"]')).toBeNull()
+    await render(createElement(NeedsYouCard, { section: ok([need('a', 90)]), saidAbove: 'a' }))
+    expect(text()).toBe('Nothing else needs you right now.')
+  })
+
   it('puts leading items first and stops at five, one button each', async () => {
     await render(createElement(NeedsYouCard, { section: ok(['a', 'b', 'c', 'd', 'e'].map((id, i) => need(id, 90 - i))), leading: [need('setup', 200)] }))
     const rows = byTestId('home-needs-you')!.querySelectorAll('li')

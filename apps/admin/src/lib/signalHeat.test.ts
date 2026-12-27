@@ -73,7 +73,7 @@ describe('heatStripRows', () => {
     expect(row!.daysMeasured).toBe(3)
     // r4 P2-11: the 27 days nobody watched are not in the count.
     expect(row!.sum).toBe('0 of 3 watched days')
-    expect(row!.summary).toBe('/fixes: signals on 0 of the last 30 days, watched on 3 days.')
+    expect(row!.summary).toBe('/fixes: guesses on 0 of the last 30 days, watched on 3 days.')
   })
 
   it('counts days in the viewer time zone, as "Keeps coming back" does', () => {

@@ -9,7 +9,7 @@ description: Bugs lists your users' reports and thrown errors. Mushi Mushi's own
 
 # Bugs
 
-**Route:** `/reports` (sidebar: **Catch › Bugs**; signals have their own page, **Catch › Trouble nobody reported**, `/signals`)
+**Route:** `/reports` (sidebar: **Catch › Bugs**; guesses nobody reported have their own page, **Catch › Trouble nobody reported**, `/signals`)
 
 The **Bugs** page is your Mushi Mushi inbox: every report, filterable by status,
 severity, category, component and free text. A recommended-action card at the top tells
@@ -17,7 +17,7 @@ you what needs attention first (for example, critical items waiting for a human 
 
 ## Bugs, and trouble nobody reported [#bugs-and-signals]
 
-Two pages share the list, and the tabs **Bugs** and **Signals** at the top switch between them.
+Two pages share the list, and the tabs **Bugs** and **Guesses** at the top switch between them.
 
 - **Bugs** lists what a person reported, errors your app threw (from Sentry or the SDK),
   and guesses someone promoted. Errors with the same cause are grouped into one row.
@@ -25,7 +25,7 @@ Two pages share the list, and the tabs **Bugs** and **Signals** at the top switc
 - **Trouble nobody reported** lists guesses Mushi Mushi made on its own, with how many are open: code-audit
   findings, and rage or dead clicks that Sentry saw. Nobody reported them.
 
-A signal has no Fix button, and a fix cannot be sent for it from the console, the CLI or
+A guess has no Fix button, and a fix cannot be sent for it from the console, the CLI or
 MCP. It gets a quick check, but not the full diagnosis, so it does not count against your
 plan's diagnoses. Each row has two buttons:
 
@@ -34,12 +34,12 @@ plan's diagnoses. Each row has two buttons:
 | **Promote to bug** | Moves it to Bugs and runs the full diagnosis, which counts as one diagnosis. Members only. |
 | **Dismiss** | Closes it. Nobody is told, because nobody reported it. |
 
-A signal leaves the page 14 days after it arrived. The row is kept, and its page still opens.
+A guess leaves the page 14 days after it arrived. The row is kept, and its page still opens.
 A guess that already had a fix sent before that page existed stays on Bugs with its pull request.
 
 ### What the page collects [#what-signals-collects]
 
-The top of the page shows a card for each place a signal can come from, so an empty list says
+The top of the page shows a card for each place a guess can come from, so an empty list says
 why it is empty:
 
 | Source | Collected when |
@@ -57,27 +57,27 @@ saw, so they give their own counts.
 
 ### The last 30 days, per screen
 
-Below the list, one row per screen and one cell per day shows when signals arrived:
+Below the list, one row per screen and one cell per day shows when guesses arrived:
 
 | Cell | Means |
 | --- | --- |
 | Dashed outline | Not measured: no visit to the screen that day ran web SDK 1.47 or later |
-| Grey | Measured, none: watched, and no signal arrived |
-| Light amber | 1 or 2 signals |
+| Grey | Measured, none: watched, and no guess arrived |
+| Light amber | 1 or 2 guesses |
 | Dark amber | 3 or more |
 
-A rage click the web SDK counted is a signal on its visit's first screen. A Sentry signal marks
+A rage click the web SDK counted is a guess on its visit's first screen. A guess from Sentry marks
 its day too, but a quiet Sentry day is never counted as measured, because Sentry does not say
 which screens it watched. The right edge counts days, "13 of 30 days", never a percentage. A
-signal that left the list after 14 days keeps its day in the strip. Code-audit findings name
+guess that left the list after 14 days keeps its day in the strip. Code-audit findings name
 files, not screens, so they have a row of their own. The busiest screens come first; the line
 under the strip says how many more there are. Days are your own days.
 
-### Signals that keep coming back
+### Guesses that keep coming back [#signals-that-keep-coming-back]
 
-Below the list, **Keeps coming back** adds up the last 30 days, signals that already left
+Below the list, **Keeps coming back** adds up the last 30 days, guesses that already left
 the list included: "Arrived on 9 of the last 30 days, first 28 days ago, most recently
-2 days ago". Signals of one cause count together (the same group, or the same headline in
+2 days ago". Guesses of one cause count together (the same group, or the same headline in
 the same app). Days are your own days. A Sentry issue arrives once, however often it happens
 after. The list shows counts only, no likelihoods.
 
