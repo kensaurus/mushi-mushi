@@ -1,5 +1,11 @@
 # @mushi-mushi/ux
 
+## 0.8.2
+
+### Patch Changes
+
+- 246a30e: Messages and help that send you to a console page now use the name that page has today, such as "Rules for your agent" for Lessons and "Is it safe to ship?" for Security.
+
 ## 0.8.1
 
 ### Patch Changes
