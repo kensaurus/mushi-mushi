@@ -1,8 +1,8 @@
 /**
  * FILE: apps/admin/src/components/ground/AppsGround.tsx
  * PURPOSE: The picture over All apps (ADR 0168): the app to start with, and one hole per app, worst first, as deep
- *          as its open bugs. The app's sign stands beside its hole; its number and name are on the soil under it
- *          and open that app's bugs. When something other than bugs is what is wrong with the app, that stands
+ *          as its open bugs. The app's sign stands beside its hole; its number, on the soil under it, opens that
+ *          app's bugs. When something other than bugs is what is wrong with the app, that stands
  *          under its name, so the order (lib/appSignals) never looks wrong beside the holes.
  *          As many apps as fit; the list under the picture has all of them, and the picture says how many it left out.
  *          The apps' answer has no severities, so the bugs here have one colour, grey: not rated here.
@@ -95,7 +95,8 @@ export function AppsGround({ lead, reading, purpose, ranked, iconFor, className 
                 <GroundNumber
                   key={projectId}
                   n={a.openBugs.atLeast && a.openBugs.value === 0 ? null : a.openBugs.value}
-                  label={a.openBugs.value === 1 ? 'open bug' : 'open bugs'}
+                  atLeast={a.openBugs.atLeast}
+                  label={a.openBugs.value === 1 && !a.openBugs.atLeast ? 'open bug' : 'open bugs'}
                   unread="not read"
                   to={appLink('/reports?status=open', projectId)}
                   onClick={() => openApp(projectId)}

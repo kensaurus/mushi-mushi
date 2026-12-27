@@ -97,6 +97,8 @@ const PAUSE_WHAT: Readonly<Record<SwitchKey, string>> = {
 
 /** A held check: queue no more fixes. */
 const HELD_SWITCH: SwitchKey = 'dispatch'
+/** Every switch that can hold a fix up, for saying what is paused. */
+const ANY_SWITCH: readonly SwitchKey[] = ['dispatch', 'fix', 'merge', 'llm']
 /** "Pause all fixes": every switch a fix goes through. */
 const ALL_FIX_SWITCHES: readonly SwitchKey[] = ['dispatch', 'fix', 'merge']
 
@@ -115,10 +117,14 @@ export function switchForStopCause(cause: string): SwitchKey {
   return STOP_CAUSE_SWITCH[cause] ?? 'dispatch'
 }
 
-/** "Pause merges", "Pause AI calls" (an acronym keeps its capitals). */
-function pauseLabel(k: SwitchKey): string {
+/** "merges", "AI calls" (an acronym keeps its capitals). */
+function inSentence(k: SwitchKey): string {
   const l = SWITCH_LABELS[k].label
-  return `Pause ${/^[A-Z]{2}/.test(l) ? l : l.charAt(0).toLowerCase() + l.slice(1)}`
+  return /^[A-Z]{2}/.test(l) ? l : l.charAt(0).toLowerCase() + l.slice(1)
+}
+
+function pauseLabel(k: SwitchKey): string {
+  return `Pause ${inSentence(k)}`
 }
 
 /** @internal Exported for tests. The PUT body: the current flags, with `on` turned on. Never turns one off. */
@@ -130,7 +136,7 @@ export function switchesWith(current: SwitchState, on: readonly SwitchKey[], rea
 
 interface SafetyRead {
   canManage: boolean
-  switches: { project: SwitchState }
+  switches: { project: SwitchState; /** Paused for every app, by Mushi Mushi's operator: it wins over the app's own. */ platform?: SwitchState | null }
   stops: SafetyStop[]
 }
 
@@ -314,17 +320,25 @@ export function FixStopsAndon({
   )
 
   if (!any) {
-    const off = current ? ALL_FIX_SWITCHES.filter((k) => current[k]) : []
+    const on = (s: SwitchState | null | undefined) => (s ? ANY_SWITCH.filter((k) => s[k]) : [])
+    const off = on(current)
+    const everyApp = on(safety?.switches?.platform)
+    // The queue's own list of stops can fail to load while this read answers.
+    const stopped = (safety?.stops ?? []).some((s) => !s.reset_at)
+    const list = (ks: readonly SwitchKey[]) => ks.map(inSentence).join(', ')
+    const said = everyApp.length
+      ? `Paused by Mushi Mushi for every app: ${list(everyApp)}`
+      : stopped ? 'A safety stop has paused automatic fixes' : allPaused ? 'All fixes are paused' : off.length ? `Paused: ${list(off)}` : 'Fixes are not paused'
     if (!reading && !current) return null
     return (
       <section aria-label="Pause fixes" className={`flex min-h-8 flex-wrap items-center gap-x-3 text-sm ${reading ? 'invisible' : ''}`} data-testid="fix-pause-line">
         <span className="inline-flex items-center gap-1.5 font-medium text-fg">
-          <StatusMark status={off.length ? 'cancelled' : 'passed'} />
-          {off.length === 0 ? 'Fixes are not paused' : allPaused ? 'All fixes are paused' : `Paused: ${off.map((k) => SWITCH_LABELS[k].label.toLowerCase()).join(', ')}`}
+          <StatusMark status={everyApp.length || stopped || off.length ? 'cancelled' : 'passed'} />
+          {said}
         </span>
         {manage ? (
           <span className="ml-auto flex flex-wrap items-center gap-3">
-            {off.length > 0 ? <Link to="/health?view=safety" className="font-medium text-link underline-offset-2 hover:underline max-sm:min-h-10">Turn back on</Link> : null}
+            {stopped || off.length > 0 ? <Link to="/health?view=safety" className="font-medium text-link underline-offset-2 hover:underline max-sm:min-h-10">{stopped ? 'See why' : 'Turn back on'}</Link> : null}
             {allPaused ? null : pauseAll}
           </span>
         ) : null}

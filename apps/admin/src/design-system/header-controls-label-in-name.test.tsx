@@ -149,25 +149,22 @@ describe('header controls on every page', () => {
     }
   })
 
-  it('the plan badge: a complimentary team, in the sidebar and the header', () => {
+  it('the plan badge: a complimentary team', () => {
     state.plan = plan({ isComplimentary: true, isPaid: false, monthlyPriceUsd: 0 })
-    for (const density of ['sidebar', 'header'] as const) {
-      render(createElement(PlanBadge, { density }))
-      const link = container.querySelector('a')!
-      expect(link.getAttribute('aria-label')).toMatch(/^Studio · no charge\. Admin account with Studio entitlements\. 4% of 3,000 diagnoses used\. Open billing\.$/)
-      expect(labelInNameProblems(container)).toEqual([])
-    }
+    render(createElement(PlanBadge))
+    expect(container.querySelector('a')!.getAttribute('aria-label')).toMatch(/^Studio plan, no charge\. Admin account with Studio entitlements\. 4% of 3,000 diagnoses used\. Open billing\.$/)
+    expect(labelInNameProblems(container)).toEqual([])
   })
 
   it('the plan badge: a paid plan, with the warning it shows read first', () => {
     for (const over of [{}, { usagePct: 85, diagnosesUsagePct: 85 }, { overQuota: true }]) {
       state.plan = plan(over)
-      render(createElement(PlanBadge, { density: 'header' }))
+      render(createElement(PlanBadge))
       expect(labelInNameProblems(container)).toEqual([])
     }
     state.plan = plan({ usagePct: 85, diagnosesUsagePct: 85 })
-    render(createElement(PlanBadge, { density: 'header' }))
-    expect(container.querySelector('a')!.getAttribute('aria-label')).toMatch(/^Studio, 85% used\. Current plan\. /)
+    render(createElement(PlanBadge))
+    expect(container.querySelector('a')!.getAttribute('aria-label')).toMatch(/^Studio plan, 85% used\. /)
   })
 
   it('the app switcher: its favicon is decorative, so the chip shows only the app name', () => {

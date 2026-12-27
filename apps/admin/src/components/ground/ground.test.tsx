@@ -57,6 +57,19 @@ afterEach(() => {
 })
 
 describe('HomeGround', () => {
+  // REGRESSION (review, 2026-12-27): a read that failed was drawn as "0 live" and "0 confirmed, None yet".
+  it('says a count that could not be read, and never calls it 0', () => {
+    const failed = { promises: [{ metrics: [{ id: 'confirmed_after_ship', windowDays: 30, value: null, state: 'not_checked', notMeasuredReason: 'read_failed' }] }] } as unknown as PromiseHealthData
+    home(release(), failed)
+    expect(text('ground-live')).toBe('live in 30 days: could not be counted')
+    expect(text('ground-confirmed')).toBe('confirmed: could not be counted')
+    expect(standing()).toBe(0)
+    // Only the second look failed: how many are live is not known, how many are confirmed is.
+    home(release(), promises({ confirmed: 3, shipped: 12 }))
+    expect(text('ground-live')).toBe('live in 30 days: could not be counted')
+    expect(text('ground-confirmed')).toBe('3 confirmedSomeone saw it work')
+  })
+
   it('counts bugs like the tabs of the Bugs page, one drawn thing for each', () => {
     home(release())
     const to = (id: string) => host.querySelector(`[data-testid="${id}"] a`)?.getAttribute('href')
@@ -66,7 +79,9 @@ describe('HomeGround', () => {
     expect(text('ground-fixing')).toBe('5 being fixed1 fix is stuck')
     expect(to('ground-fixing')).toBe('/reports?status=fixing')
     expect(text('ground-live')).toBe('11 live in 30 daysTried one? Say if it works')
+    expect(to('ground-live')).toBe('/reports?status=fixed')
     expect(text('ground-confirmed')).toBe('9 confirmedSomeone saw it work')
+    expect(to('ground-confirmed')).toBe('/reports?status=verified')
     const unit = Number(/up to (\d+) bugs/.exec(text('home-ground-rule'))?.[1] ?? 1)
     const drawn = (n: number) => Math.ceil(n / unit)
     expect(bugs()).toBe([8, 16, 22, 11, 5].reduce((n, c) => n + drawn(c), 0))

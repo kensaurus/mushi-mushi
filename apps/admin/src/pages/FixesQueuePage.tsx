@@ -157,6 +157,8 @@ function OneAppQueue() {
         </p>
       ) : null}
       <FixStopsAndon
+        // What was read about one app is never said about another.
+        key={projectId}
         stops={(data as { stops?: OpenStopGroup[] | null } | null | undefined)?.stops}
         held={(data as { held?: HeldGroup[] | null } | null | undefined)?.held}
         projectId={projectId}

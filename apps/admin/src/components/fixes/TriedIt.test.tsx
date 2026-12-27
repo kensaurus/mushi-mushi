@@ -3,6 +3,7 @@
  * FILE: apps/admin/src/components/fixes/TriedIt.test.tsx
  * PURPOSE: The answer to "does it work now?" is saved before it is said, and a refusal shows its reason.
  */
+import type React from 'react'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,8 +11,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const apiFetch = vi.fn()
 let canEditProject = true
 vi.mock('../../lib/supabase', () => ({ apiFetch: (...a: unknown[]) => apiFetch(...a) }))
+const success = vi.fn()
+vi.mock('../../lib/toast', () => ({ useToast: () => ({ success }) }))
 vi.mock('../../lib/useEntitlements', () => ({ useEntitlements: () => ({ canEditProject }) }))
 const { TriedIt, canSayIfItWorks } = await import('./TriedIt')
+const { MemoryRouter, useLocation } = await import('react-router-dom')
+const Where = () => <p data-testid="where">{useLocation().pathname}</p>
+const show = (el: React.ReactNode) => act(() => root.render(<MemoryRouter><Where />{el}</MemoryRouter>))
 
 let root: Root
 let host: HTMLDivElement
@@ -23,9 +29,10 @@ beforeEach(() => {
   canEditProject = true
   apiFetch.mockReset()
   onChanged.mockReset()
+  success.mockReset()
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
-  act(() => root.render(<TriedIt reportId="r1" onChanged={onChanged} />))
+  show(<TriedIt reportId="r1" bugPath="/reports/r1" onChanged={onChanged} />)
 })
 afterEach(() => {
   act(() => root.unmount())
@@ -37,8 +44,15 @@ describe('TriedIt', () => {
     apiFetch.mockResolvedValue({ ok: true, data: null })
     await press(id)
     expect(apiFetch).toHaveBeenCalledWith('/v1/admin/reports/r1', { method: 'PATCH', body: JSON.stringify({ status }) })
-    expect(host.querySelector('[role=status]')?.textContent).toContain(words)
+    expect(success.mock.calls[0]![0]).toContain(words)
     expect(onChanged).toHaveBeenCalledOnce()
+    // One answer: the buttons wait for the list that no longer asks.
+    await press(id)
+    expect(apiFetch).toHaveBeenCalledOnce()
+    // The question leaves the page with the next read; the way back stays in the message.
+    show(null)
+    act(() => success.mock.calls[0]![2].onClick())
+    expect(host.querySelector('[data-testid="where"]')!.textContent).toBe('/reports/r1')
   })
 
   it('shows why the server refused, and leaves both answers open', async () => {
@@ -50,14 +64,14 @@ describe('TriedIt', () => {
   })
 
   it('on the bug itself asks for the one answer its page has no button for', () => {
-    act(() => root.render(<TriedIt key="bug" reportId="r1" onChanged={onChanged} onBug />))
+    show(<TriedIt key="bug" reportId="r1" onChanged={onChanged} />)
     expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['It works now'])
   })
 
   it('offers nothing to someone who may only look', () => {
     canEditProject = false
-    act(() => root.render(<TriedIt key="viewer" reportId="r1" onChanged={onChanged} />))
-    expect(host.textContent).toBe('')
+    show(<TriedIt key="viewer" reportId="r1" onChanged={onChanged} />)
+    expect(host.querySelector('[data-testid="tried-it"]')).toBeNull()
   })
 
   it('asks only about a live fix that nobody confirmed', () => {

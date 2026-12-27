@@ -7,7 +7,7 @@
  *
  *          - The band stands from the first frame, at one height: words and marks arrive inside it, and the
  *            page under it does not move. Long words make it taller; nothing is cut.
- *          - It enters once per page and tab, when what it shows has been read. A later reload draws the new
+ *          - It enters once per page until the tab is reloaded, when what it shows has been read. A later reload draws the new
  *            count without a second entrance. Under reduced motion it is a still picture.
  *          - The drawing is hidden from assistive tech: every number in it is a word under it.
  */
@@ -184,10 +184,11 @@ export function GroundSay({ lead, purpose, reading = false, beside = false, test
   )
 }
 
-/** One number on the soil: how many, of what, and the list that holds them. A count nobody has is words, never 0. */
-/** A number opens the list it counts. Zero, and a count nobody has, open nothing. */
-export function GroundNumber({ n, label, unread, to, onClick, title, children, testId }: {
+/** One number on the soil: how many, of what, and the list that holds them. A count nobody has is words, never 0, and opens nothing; so does 0. */
+export function GroundNumber({ n, atLeast = false, label, unread, to, onClick, title, children, testId }: {
   n: number | null
+  /** The read was cut short: there are more. */
+  atLeast?: boolean
   label: string
   /** Said in place of the number when it is not known. */
   unread?: string
@@ -197,7 +198,7 @@ export function GroundNumber({ n, label, unread, to, onClick, title, children, t
   children?: ReactNode
   testId?: string
 }) {
-  const words = n === null ? <><span className="inline-block first-letter:uppercase">{label}</span>: <span className="font-normal">{unread ?? 'not counted'}</span></> : <><span className="tabular-nums">{n.toLocaleString('en-US')}</span> {label}</>
+  const words = n === null ? <><span className="inline-block first-letter:uppercase">{label}</span>: <span className="font-normal">{unread ?? 'not counted'}</span></> : <><span className="tabular-nums">{n.toLocaleString('en-US')}{atLeast ? '+' : ''}</span> {label}</>
   return (
     <li className="min-w-0" data-testid={testId}>
       {to && n ? <Link to={to} onClick={onClick} title={title} className="ground-count ground-count-link">{words}</Link> : <span className="ground-count" title={title}>{words}</span>}

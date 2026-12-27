@@ -25,8 +25,8 @@ words and in what a person could do, so this record changes those too.
    (Catch, Fix, Check, Ship, Improve) and Settings. Under a closed step stand the names of its pages, and a number
    stands beside the name of the page it counts. The open step shows its pages.
 2. **Home, Fixes and All apps begin with a picture of the ground.** Open bugs lie in a hole, bugs being fixed climb
-   out, a live fix is a flag, a confirmed one is a tree. Each number stands under its place and opens the list it
-   counts. On Fixes the picture shows the one bug that is open. On All apps each app has its own hole.
+   out, a live fix is a flag, a confirmed one is a tree. Each number stands under its place and opens those bugs.
+   Live and Confirmed count 30 days, and open every live or confirmed bug. On Fixes the picture shows the one bug that is open. On All apps each app has its own hole.
 3. **Only what was counted is drawn.** A failed read says so in words and draws nothing. A tree stands only for a fix
    somebody saw work. When one drawn thing stands for several, the picture says for how many.
 4. **The first task and the page's one filled button stand on the ground**, from the same function as before
@@ -39,7 +39,7 @@ words and in what a person could do, so this record changes those too.
    what it opens.
 9. **This app comes before other apps.** On a phone, Home also lists what waits in other apps. Those rows never take the
    headline while this app needs something.
-10. **The picture enters once per page and tab.** New numbers after that change in place. It stands still under
+10. **The picture enters once per page, until the tab is reloaded.** New numbers after that change in place. It stands still under
    reduced motion.
 
 ## Differences from the drawing
@@ -48,7 +48,7 @@ words and in what a person could do, so this record changes those too.
   twice.
 - Bugs on All apps are grey: the answer for all apps has no severities.
 - After "It works now" there is no undo button. Setting the old status back would change the fix date and notify the
-  reporter again, so it says "Open the bug to change it".
+  reporter again, so a message says "Open the bug to change it", with a button to it.
 
 ## Tested
 
@@ -61,7 +61,8 @@ is not user research.
 
 ## What gets worse
 
-- The sentence that said what each page is for left the menu. It is on the page.
+- The sentence that said what each page is for left the menu. On these three pages it shows only while nothing has the
+  headline; otherwise it is in the page's help (the question mark).
 - An open step pushes the later steps down.
 - The picture takes about a third of a laptop's first screen, and cannot be hidden.
 - Security, sign-offs and the release moved to the side column. On a phone they come after the list.

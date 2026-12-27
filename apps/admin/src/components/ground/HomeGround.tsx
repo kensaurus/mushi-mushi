@@ -2,7 +2,7 @@
  * FILE: apps/admin/src/components/ground/HomeGround.tsx
  * PURPOSE: Home's picture (ADR 0168): the first thing to do, and this app's bugs where they stand. Open ones lie
  *          in the hole, worst first; the ones being fixed climb out; each live fix is a flag, each confirmed one
- *          a tree. The number under each place opens the list it counts.
+ *          a tree. The number under each place opens those bugs; Live and Confirmed count 30 days and open all of them.
  *
  *          Every number counts bugs, and each bug stands in one place: Open and Being fixed are the same counts
  *          as the Bugs page's tabs, Live and Confirmed are the ones shipped in the promise's window (30 days).
@@ -33,15 +33,18 @@ const ROWS = 3
 export function homeCounts(release: HomeSection<HomeRelease> | undefined, promises: PromiseHealthData | null) {
   const r = release?.status === 'ok' ? release.data : null
   const metric = promises?.promises.flatMap((p) => p.metrics).find((m) => m.id === 'confirmed_after_ship')
-  const got = (key: string) => metric?.detail?.[key] ?? 0
+  // A read that failed still sends the metric, with no detail; a second look that failed leaves its keys out.
+  const got = (key: string): number | null => metric?.detail?.[key] ?? null
+  const notSeen = got('not_seen')
+  const noChance = got('no_chance')
   return {
     open: r?.waiting ?? null,
     // An older server does not count the bugs being fixed.
     fixing: r?.fixing ?? null,
     stuck: r ? releaseProgress(r.stations).stuck : 0,
-    live: metric ? got('not_seen') + got('no_chance') : null,
-    confirmed: metric ? got('confirmed') : null,
-    back: got('came_back'),
+    live: notSeen === null || noChance === null ? null : notSeen + noChance,
+    confirmed: got('confirmed'),
+    back: got('came_back') ?? 0,
     days: metric?.windowDays ?? null,
   }
 }
@@ -127,13 +130,11 @@ export function HomeGround({ lead, reading, purpose, release, promises, promises
               <Link to={stuckViewHref(projectId)} className="inline-flex min-h-6 items-center underline underline-offset-2">{c.stuck} {c.stuck === 1 ? 'fix is' : 'fixes are'} stuck</Link>
             ) : null}
           </GroundNumber>
-          <GroundNumber n={c.live} label={c.days ? `live in ${c.days} days` : 'live'} unread={promisesRead ? 'could not be counted' : 'counting…'} to="/promises" title={DONE_STATUS_HINT.fixed} testId="ground-live">
+          <GroundNumber n={c.live} label={c.days ? `live in ${c.days} days` : 'live'} unread={promisesRead ? 'could not be counted' : 'counting…'} to="/reports?status=fixed" title={`${DONE_STATUS_HINT.fixed} Opens every live bug, older ones too.`} testId="ground-live">
             {c.live ? <Link to="/reports?status=fixed" className="inline-flex min-h-6 items-center underline underline-offset-2">Tried one? Say if it works</Link> : null}
           </GroundNumber>
-          <GroundNumber n={c.confirmed} label="confirmed" unread={promisesRead ? 'could not be counted' : 'counting…'} to="/promises" title={DONE_STATUS_HINT.verified} testId="ground-confirmed">
-            {c.back > 0 ? (
-              <Link to="/promises" className="inline-flex min-h-6 items-center underline underline-offset-2">{c.back} came back after a fix</Link>
-            ) : c.confirmed ? 'Someone saw it work' : c.confirmed === 0 ? 'None yet' : null}
+          <GroundNumber n={c.confirmed} label="confirmed" unread={promisesRead ? 'could not be counted' : 'counting…'} to="/reports?status=verified" title={`${DONE_STATUS_HINT.verified} Opens every confirmed bug, older ones too.`} testId="ground-confirmed">
+            {c.back > 0 ? `${c.back} came back after a fix` : c.confirmed ? 'Someone saw it work' : c.confirmed === 0 ? 'None yet' : null}
           </GroundNumber>
         </ul>
         {ready && w > 0 && markRule(unitFor(w)) ? <div className="ground-notes" data-testid="home-ground-rule">{markRule(unitFor(w))!.replace('One mark', 'One drawn bug, flag or tree')}</div> : null}

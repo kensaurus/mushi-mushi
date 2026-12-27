@@ -968,7 +968,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload, 
           )
         }
       />
-      {bugState && canSayIfItWorks({ bug_state: bugState }) ? <TriedIt reportId={report.id} onChanged={onReload} onBug /> : null}
+      {bugState && canSayIfItWorks({ bug_state: bugState }) ? <TriedIt key={report.id} reportId={report.id} onChanged={onReload} /> : null}
       {report.restricted_at && (
         <Callout tone="warn" label="Restricted while an erasure waits" data-testid="report-restricted">
           Erasure waits on a legal hold: no AI, fixes or notifications for this report. You can still read and export it.
