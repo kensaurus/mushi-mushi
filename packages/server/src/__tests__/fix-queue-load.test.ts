@@ -111,8 +111,13 @@ function fakeDb(t: Record<string, Row[]>) {
       neq: (col: string, v: unknown) => ((rows = rows.filter((r) => r[col] !== v)), b),
       gte: (col: string, v: string) => ((rows = rows.filter((r) => String(r[col]) >= v)), b),
       lt: (col: string, v: string) => ((rows = rows.filter((r) => String(r[col]) < v)), b),
-      // Only the loader's own filter: a diagnosis that stopped, or a serious report from a person (or from nobody stored).
+      // Only the loaders' own filters: an attempt started or shipped in the window; or a diagnosis that stopped, or a serious report from a person (or from nobody stored).
       or: (f: string) => {
+        const [, since] = /^created_at\.gte\.([^,]+),shipped_at\.gte\.\1$/.exec(f) ?? []
+        if (since) {
+          rows = rows.filter((r) => String(r.created_at) >= since || (r.shipped_at != null && String(r.shipped_at) >= since))
+          return b
+        }
         const list = (col: string) => new RegExp(`${col}\\.in\\.\\(([^)]*)\\)`).exec(f)![1]!.split(',')
         const [severities, kinds] = [list('severity'), list('reporter_kind')]
         rows = rows.filter((r) => r.processing_error != null || (severities.includes(String(r.severity)) && (r.reporter_kind == null || kinds.includes(String(r.reporter_kind)))))
@@ -153,6 +158,15 @@ describe('loadFixQueue: undecided fixes never age out', () => {
     const all = [...q.needs_you, ...q.working, ...q.done].map((r) => r.report_id)
     expect(all).not.toContain(OLD_MERGED)
     expect(all).not.toContain(OLD_DISMISSED)
+  })
+
+  // Fixes said 43 fixed bugs where 52 had shipped (2026-12-28): the others were started before the window.
+  it('a fix started 60 days ago that shipped in a batch last week is Done, in the list and in the count', async () => {
+    const t = tables()
+    t.fix_attempts = t.fix_attempts.map((a) => (a.report_id === OLD_MERGED ? { ...a, pr_state: 'closed', merged_at: null, shipped_at: '2026-11-28T10:00:00.000Z', merged_via_pr_number: 90 } : a))
+    const q = await loadFixQueue(fakeDb(t), P, { now: NOW })
+    expect(q.done.map((r) => r.report_id)).toEqual([OLD_MERGED])
+    expect((await loadFixQueue(fakeDb(t), P, { now: NOW, countsOnly: true })).counts.done).toBe(1)
   })
 
   it('the sidebar badge and Home count it too (counts only)', async () => {

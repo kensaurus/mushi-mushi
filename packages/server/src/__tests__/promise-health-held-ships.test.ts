@@ -116,6 +116,17 @@ describe('promise health: repairs of findings worked out from code (ADR 0143)', 
     expect(m.detail).toMatchObject({ shipped: 1, from_code_live: 2, from_code_confirmed: 1 })
   })
 
+  // Home said 82 where Fixes said 80 (2026-12-28): two were reopened after their fix, then closed again.
+  it('are not live once they came back after the fix, by the rule every other fix has', async () => {
+    const d = db()
+    const repair = (report_id: string) => ({ project_id: P, report_id, initiator: 'agent', path: 'agent_fix', visibility: null, repaired_at: at(3), shipped_at: at(3), live_at: at(3), told_fixed_at: null })
+    const read = (id: string, reopened_at: string | null) => ({ id, project_id: P, known_by: 'inferred', reporter_kind: 'agent', status: 'fixed', reopened_at })
+    d.table('report_repair').push(repair('c-live'), repair('c-back'), repair('c-before'))
+    d.table('reports').push(read('c-live', null), read('c-back', at(1)), read('c-before', at(9)))
+    const inputs = await healthDb.loadPromiseHealthInputs(d as never, P)
+    expect(inputs.shippedFromCode).toEqual({ live: 2, confirmed: 0 })
+  })
+
   it('still reach Home when no other fix shipped: a count, not a blank', async () => {
     const d = db()
     d.table('report_repair').push({ project_id: P, report_id: 'c-live', initiator: 'agent', path: 'agent_fix', visibility: null, repaired_at: at(1), shipped_at: at(1), live_at: at(1), told_fixed_at: null })
