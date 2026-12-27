@@ -54,7 +54,7 @@ interface TruthDb {
     select: (cols: string) => {
       in: (col: string, values: string[]) => QueryResult & {
         limit: (n: number) => QueryResult
-        gte: (col: string, value: string) => {
+        or: (filters: string) => {
           order: (col: string, opts: { ascending: boolean }) => { limit: (n: number) => QueryResult }
         }
       }
@@ -381,6 +381,10 @@ export async function loadReportFixTruths(
  * The fix truth for every report with an attempt in the shared window, in
  * the given projects. Use this for any fix count shown to a user.
  *
+ * In the window: started in it, or shipped in it (`shipped_at` is set by a fix's own merge too). A fix can
+ * wait for weeks and then ship inside a batch: read by its start only, Fixes said 43 where 52 had shipped
+ * (2026-12-28).
+ *
  * `also`: more reports of the same projects to load with them (the Fixes
  * queue's older undecided ones), so they cost no second round of reads.
  * `onReports`: told which reports are about to load, so a caller can read more about them beside it.
@@ -398,6 +402,7 @@ export async function loadRecentFixTruths(
   // they run beside the window read and the report reads instead of after them: 3 round trips
   // where there were 5 or 6 (Server-Timing `fixes` was 427-1116 ms of /admin/projects).
   const keyHealth: PrefetchedKeyHealth = { projectIds, load: loadKeyHealth(db, projectIds) }
+  const since = fixTruthWindowStart(now)
   // Read only if the window has reports; never an unhandled rejection when it has none.
   keyHealth.load.catch(() => {})
   const [{ data }, more] = await Promise.all([
@@ -405,7 +410,7 @@ export async function loadRecentFixTruths(
       .from('fix_attempts')
       .select('report_id, agent')
       .in('project_id', projectIds)
-      .gte('created_at', fixTruthWindowStart(now))
+      .or(`created_at.gte.${since},shipped_at.gte.${since}`)
       .order('created_at', { ascending: false })
       .limit(2000),
     also ?? [],

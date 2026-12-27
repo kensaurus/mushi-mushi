@@ -91,7 +91,7 @@ async function readReports(db: SupabaseClient, projectId: string, since: string)
   return rows
 }
 
-async function readRepair(db: SupabaseClient, projectId: string, since: string): Promise<{ rows: HealthRepairRow[]; shippedFromCode: { live: number; confirmed: number } } | null> {
+async function readRepair(db: SupabaseClient, projectId: string, since: string): Promise<{ rows: HealthRepairRow[]; fromCode: { live: HealthRepairRow[]; confirmed: number } } | null> {
   const { data, error } = await db
     .from('report_repair')
     .select('report_id, initiator, path, visibility, repaired_at, shipped_at, live_at, told_fixed_at')
@@ -114,11 +114,11 @@ async function readRepair(db: SupabaseClient, projectId: string, since: string):
     }
   }
   // Their shipped fixes, for Home only: a finding that was reopened or closed otherwise is in neither number.
-  const shipped = new Set(rows.filter((r) => r.report_id && r.shipped_at && Date.parse(r.shipped_at) >= Date.parse(since) && (r.path === 'agent_fix' || r.path === 'owner_fix')).map((r) => r.report_id!))
-  const withStatus = (...of: string[]) => [...shipped].filter((id) => of.includes(fromCode.get(id) ?? '')).length
+  const shipped = rows.filter((r) => r.report_id && r.shipped_at && Date.parse(r.shipped_at) >= Date.parse(since) && (r.path === 'agent_fix' || r.path === 'owner_fix'))
+  const withStatus = (...of: string[]) => shipped.filter((r) => of.includes(fromCode.get(r.report_id!) ?? ''))
   return {
     rows: rows.filter((r) => !r.report_id || !inferred.has(r.report_id)),
-    shippedFromCode: { live: withStatus('fixed', 'resolved'), confirmed: withStatus('verified') },
+    fromCode: { live: withStatus('fixed', 'resolved'), confirmed: withStatus('verified').length },
   }
 }
 
@@ -520,14 +520,21 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
   ])
   const repair = repairRead?.rows ?? null
   const verifiedAt = repair ? await safe(readVerifiedAt(db, repair), null) : null
+  const codeLive = repairRead?.fromCode.live ?? []
+  // One rule for "came back": a finding from code that was seen again after its fix is not live either.
+  // If one of the two reads fails, both are left out: Home then says it could not count, never a part.
+  const [again, codeAgain] = await Promise.all([
+    repair && verifiedAt ? safe(readUnconfirmed(db, projectId, repair, verifiedAt), null) : null,
+    safe(readUnconfirmed(db, projectId, codeLive, new Map()), null),
+  ])
   return {
     reports,
     reportsWindowDays: REPORT_DAYS,
     repair,
     repairWindowDays: REPAIR_DAYS,
     verifiedAt,
-    lookedAgain: repair && verifiedAt ? await safe(readUnconfirmed(db, projectId, repair, verifiedAt), null) : null,
-    shippedFromCode: repairRead?.shippedFromCode ?? null,
+    lookedAgain: codeAgain ? again : null,
+    shippedFromCode: repairRead && codeAgain ? { live: codeLive.filter((r) => codeAgain.get(r.report_id!) !== 'came_back').length, confirmed: repairRead.fromCode.confirmed } : null,
     supervision,
     highRisk: high.high,
     decisionsLastAt: high.lastAt,

@@ -95,6 +95,7 @@ function roundDb(tables: Record<string, Row[]>) {
         return b
       },
       gte: () => b,
+      or: () => b,
       order: () => b,
       limit: () => b,
       then: (ok: (v: unknown) => unknown, fail?: (e: unknown) => unknown) =>
