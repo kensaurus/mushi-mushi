@@ -19,7 +19,7 @@ vi.mock('../../lib/pageHelpContext', async (importOriginal) => ({ ...(await impo
 
 import { NAV_REGISTRY, navParentOf } from '../../lib/navRegistry'
 import { resetPageNotes } from '../../lib/pageNotes'
-import { PageNote, PageNoteBack, stateLine } from './PageNote'
+import { PageNote, PageNoteBack, SAYS_NOW, stateLine } from './PageNote'
 
 let root: Root
 let container: HTMLDivElement
@@ -66,6 +66,35 @@ describe('PageNote', () => {
     // The last page's line is not this page's.
     at('/lessons')
     expect(container.querySelector('[data-testid="page-note-now"]')).toBeNull()
+  })
+
+  it('keeps the line of a page that will say how things stand, and no empty line anywhere else', () => {
+    // Screens had an empty line over the page, and used less than half of its width by the layout check (2026-12-27).
+    const line = () => container.querySelector('[data-testid="page-note-now-line"]')
+    at('/reports')
+    expect(line()).not.toBeNull()
+    for (const p of ['/screens', '/integrations/config', '/projects']) {
+      at(p)
+      expect(note(), p).not.toBeNull()
+      expect(line(), p).toBeNull()
+    }
+  })
+
+  it('knows every page that says how things stand', () => {
+    const files = import.meta.glob('../../{pages,components}/**/*.tsx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+    const noted = new Set(NAV_REGISTRY.filter((e) => e.when).map((e) => e.path.split('?')[0]))
+    const says = new Set<string>()
+    for (const [file, src] of Object.entries(files)) {
+      if (file.includes('.test.')) continue
+      for (const call of src.split('usePublishPageContext(').slice(1)) {
+        const body = call.split('\n').slice(0, 22).join('\n')
+        const route = /route: '([^']+)'/.exec(body)?.[1]
+        if (route && noted.has(route) && /^\s+summary\b/m.test(body)) says.add(route)
+      }
+    }
+    // Voice has a line only while a bug waits for a yes: its note stays short.
+    says.delete('/voice')
+    expect([...SAYS_NOW].sort()).toEqual([...says].sort())
   })
 
   it('leaves the state out while a page loads or could not load', () => {
