@@ -185,6 +185,7 @@ export function GroundSay({ lead, purpose, reading = false, beside = false, test
 }
 
 /** One number on the soil: how many, of what, and the list that holds them. A count nobody has is words, never 0. */
+/** A number opens the list it counts. Zero, and a count nobody has, open nothing. */
 export function GroundNumber({ n, label, unread, to, onClick, title, children, testId }: {
   n: number | null
   label: string
@@ -199,7 +200,7 @@ export function GroundNumber({ n, label, unread, to, onClick, title, children, t
   const words = n === null ? <><span className="inline-block first-letter:uppercase">{label}</span>: <span className="font-normal">{unread ?? 'not counted'}</span></> : <><span className="tabular-nums">{n.toLocaleString('en-US')}</span> {label}</>
   return (
     <li className="min-w-0" data-testid={testId}>
-      {to ? <Link to={to} onClick={onClick} title={title} className="ground-count hover:underline">{words}</Link> : <span className="ground-count" title={title}>{words}</span>}
+      {to && n ? <Link to={to} onClick={onClick} title={title} className="ground-count ground-count-link">{words}</Link> : <span className="ground-count" title={title}>{words}</span>}
       {children ? <div className="ground-under">{children}</div> : null}
     </li>
   )

@@ -286,7 +286,7 @@ export function NeedsYouCard({ section, fixFirst, leading = [], gates: allGates 
   // Nothing needs you: one calm line, not a card (ADR 0069). The health
   // lights under it are the app's live status.
   const nothingWaits = section.status === 'ok' && allCauses.length === 0 && allGates.length + leading.length + (section.data ?? []).length === 0
-  const saidClear = nothingWaits && trulyClear && clearAbove
+  const saidClear = nothingWaits && !pending && clearAbove
   // The field guide says it here.
   useMarkPageEmpty(nothingWaits && trulyClear && !clearAbove)
   if (saidClear) return since ? <div id="home-needs-you" data-testid="home-needs-you-clear"><SinceLine line={since} /></div> : null

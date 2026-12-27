@@ -282,11 +282,13 @@ export function appsLead(ranked: readonly AppSignals[], { complete = true, inGro
   const { projectId, name } = worst.card
   const here = inGroup ? ' in this group' : ''
   const [top, ...more] = worst.reasons
+  // REGRESSION (newcomer test, 2026-12-27): "the worst one is first" over a picture whose deepest hole was another app's.
+  const moreBugsElsewhere = ranked.some((r) => r.openBugs.value > worst.openBugs.value)
   return {
     headline: `Start with ${name}: ${top!.short}.`,
     facts: [
       more.length ? `Also ${more.slice(0, 2).map((r) => r.short).join(' and ')}.` : null,
-      ranked.length === 1 || (!allRead && needing.length < ranked.length) ? null : needing.length === 1 ? `No other app${here} needs you.` : `${needing.length === ranked.length ? `All ${ranked.length}` : `${needing.length} of ${ranked.length}`} apps${here} need you. The worst one is first.`,
+      ranked.length === 1 || (!allRead && needing.length < ranked.length) ? null : needing.length === 1 ? `No other app${here} needs you.` : `${needing.length === ranked.length ? `All ${ranked.length}` : `${needing.length} of ${ranked.length}`} apps${here} need you.${moreBugsElsewhere ? ' Worst first counts failed checks, risks and open bugs together.' : ' The worst one is first.'}`,
     ].filter(Boolean).join(' ') || undefined,
     action: { label: ACTION_LABEL[top!.id], to: appLink(top!.to, projectId), projectId },
   }

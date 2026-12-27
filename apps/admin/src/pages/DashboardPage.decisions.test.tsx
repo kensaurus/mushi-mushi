@@ -16,7 +16,6 @@ import { act, createElement, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PageLead } from '../lib/pageContext'
 
 const PROJECT = '22222222-2222-4222-8222-222222222222'
 
@@ -115,8 +114,7 @@ vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => setup }))
 vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ canEditProject: ent.projectRole !== 'viewer', projectRole: ent.projectRole, has: () => false, isOperator: ent.isOperator }) }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => PROJECT }))
 vi.mock('../lib/realtime', () => ({ useRealtimeReload: () => ({ channelState: 'idle' }) }))
-const published = vi.hoisted(() => ({ ctx: null as { lead?: PageLead | null } | null }))
-vi.mock('../lib/pageContext', () => ({ usePublishPageContext: (ctx: typeof published.ctx) => { published.ctx = ctx } }))
+vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => {} }))
 vi.mock('../lib/copy', () => ({ usePageCopy: () => null }))
 vi.mock('../lib/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }))
 vi.mock('../lib/useMilestoneCelebration', () => ({ useMilestoneCelebration: () => ({ triggerKey: 0 }) }))

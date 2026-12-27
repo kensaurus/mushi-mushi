@@ -290,6 +290,15 @@
     color: var(--color-on-deep);
     text-underline-offset: 3px;
   }
+  /* A number that opens its list says so before the pointer is on it. */
+  .ground-count-link {
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+    text-decoration-thickness: 1px;
+  }
+  .ground-count-link:hover {
+    text-decoration-color: currentColor;
+  }
   .ground-under {
     font-size: var(--text-sm);
     line-height: 1.375rem;
@@ -422,6 +431,10 @@
     }
     .ground-title {
       font-size: 1.375rem;
+    }
+    /* No button under the words: room for the flags and trees, so none stands behind a word. */
+    .ground-view:not(:has(.ground-say a, .ground-say button)) {
+      padding-bottom: 8.25rem;
     }
     /* The signs stand higher than a hole's edge. */
     .ground.ground-apps .ground-view {

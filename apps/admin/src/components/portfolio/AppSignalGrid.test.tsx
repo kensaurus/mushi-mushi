@@ -83,7 +83,7 @@ describe('AppSignalGrid', () => {
     // Says where release data comes from (Screens check 2026-12-05).
     expect(note.querySelector('a')!.getAttribute('href')).toBe('/releases')
     // Still drawn: a column every app has.
-    expect(wide.querySelector('thead')!.textContent).toContain('CI fails today')
+    expect(wide.querySelector('thead')!.textContent).toContain('Code checks failed today')
   })
 
   // r8 follow-up 6: a failed deploy read is "not read" for release age, never the old release row alone.
@@ -115,7 +115,7 @@ describe('AppSignalGrid', () => {
     expect(stack.parentElement!.className).toContain('@2xl:hidden')
     expect(host.querySelector('[data-testid="portfolio-signal-grid"]')!.parentElement!.className.split(' ')).toEqual(expect.arrayContaining(['hidden', '@2xl:block']))
     const a = stack.querySelector('[data-testid="signal-stack-a"]')!
-    expect([...a.querySelectorAll('dt')].map((d) => d.textContent)).toEqual(['Open bugs', 'Risks', 'SDK', 'Release age', 'CI fails today', 'Last check-in'])
+    expect([...a.querySelectorAll('dt')].map((d) => d.textContent)).toEqual(['Open bugs', 'Risks', 'SDK version', 'Release age', 'Code checks failed today', 'Last check-in'])
     expect(a.querySelector('[data-col="ci"]')!.textContent).toBe('1')
   })
 })

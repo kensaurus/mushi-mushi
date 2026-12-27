@@ -49,6 +49,11 @@ describe('TriedIt', () => {
     expect(onChanged).not.toHaveBeenCalled()
   })
 
+  it('on the bug itself asks for the one answer its page has no button for', () => {
+    act(() => root.render(<TriedIt key="bug" reportId="r1" onChanged={onChanged} onBug />))
+    expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['It works now'])
+  })
+
   it('offers nothing to someone who may only look', () => {
     canEditProject = false
     act(() => root.render(<TriedIt key="viewer" reportId="r1" onChanged={onChanged} />))

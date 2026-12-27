@@ -93,6 +93,7 @@ import {
 import { ReportDetailHeader } from '../components/report-detail/ReportDetailHeader'
 import { BugStateBar } from '../components/report-detail/BugStateBar'
 import { bugStateForPage, reportIsClosed } from '../lib/bugState'
+import { TriedIt, canSayIfItWorks } from '../components/fixes/TriedIt'
 import { reportHeading } from '../lib/clipText'
 import { CauseAndFix } from '../components/report-detail/CauseAndFix'
 import { bugCause, stepTimes } from '../components/report-detail/bugCause'
@@ -967,6 +968,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload, 
           )
         }
       />
+      {bugState && canSayIfItWorks({ bug_state: bugState }) ? <TriedIt reportId={report.id} onChanged={onReload} onBug /> : null}
       {report.restricted_at && (
         <Callout tone="warn" label="Restricted while an erasure waits" data-testid="report-restricted">
           Erasure waits on a legal hold: no AI, fixes or notifications for this report. You can still read and export it.

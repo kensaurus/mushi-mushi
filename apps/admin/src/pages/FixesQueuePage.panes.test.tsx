@@ -9,7 +9,6 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FixQueueRow } from '../lib/fixQueue'
-import type { PageLead } from '../lib/pageContext'
 
 const mocks = vi.hoisted(() => ({ error: null as string | null, data: null as unknown, wide: true, reload: vi.fn(), project: 'p1' }))
 
@@ -18,8 +17,7 @@ vi.mock('../lib/usePageData', () => ({
 }))
 vi.mock('../lib/useWideBody', () => ({ useWideBody: () => [{ current: null }, mocks.wide] }))
 vi.mock('../lib/realtime', () => ({ useRealtimeReload: () => ({ channelState: 'idle' }) }))
-const published = vi.hoisted(() => ({ ctx: null as { lead?: PageLead | null } | null }))
-vi.mock('../lib/pageContext', () => ({ usePublishPageContext: (ctx: typeof published.ctx) => { published.ctx = ctx } }))
+vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => {} }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => mocks.project }))
 vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => ({ activeProject: { project_name: 'yen-yen' } }) }))
 vi.mock('../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, data: {} })) }))

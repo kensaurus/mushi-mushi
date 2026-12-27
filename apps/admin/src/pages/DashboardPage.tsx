@@ -256,6 +256,8 @@ function HomeToday() {
   // Counted, all of it: only then "nothing needs you".
   const nothingWaits = settled && !ent.error && !needsYouHasItems && !hasRootCauses && securityOpen === 0 && partial.length === 0
   const allClear = nothingWaits && !pageLeads && !firstSteps && !!project && project.report_count > 0
+  /** Nothing waits in what answered, but not everything did: said, and never as a clear state (N4). */
+  const clearInPart = settled && !pageLeads && !firstSteps && !needsYouHasItems && !hasRootCauses && securityOpen === 0 && !allClear && partial.length > 0
   const summary = useMemo(() => {
     if (!data) return loading ? 'Loading Home…' : undefined
     const bad = (data.health.data ?? []).filter((h) => h.light === 'bad').map((h) => h.label)
@@ -269,14 +271,12 @@ function HomeToday() {
     : openStep && settled ? { headline: `Next: ${openStep.label}.`, facts: 'How to do it is right below.' }
     : showFirstReportHero && settled ? { headline: 'Send your first bug report.', facts: 'The button for it is right below.' }
     : settled && needsYou.status !== 'ok' ? { headline: 'What needs you could not be read just now.', facts: 'Refresh Home to try again.' }
-    // Nothing waits in what answered: say so, and never as a clear state (N4).
-    : settled && !pageLeads && !firstSteps && !needsYouHasItems && !hasRootCauses && securityOpen === 0 && !allClear && partial.length > 0 ? { headline: 'Nothing needs you, in what could be read.', facts: 'Some checks did not answer. Refresh Home to ask them again.' }
+    : clearInPart ? { headline: 'Nothing needs you so far.', facts: 'Some checks did not answer. Refresh Home to ask them again.' }
     : null)
   usePublishPageContext({
     route: '/dashboard',
     title: projectName ? `Home · ${projectName}` : 'Home',
     summary,
-    lead,
     criticalCount: needs.length,
     questions: [
       needs[0] ? `Help me with: ${needs[0].text}` : 'Is my app healthy this week?',
@@ -407,7 +407,7 @@ function HomeToday() {
                     // One "do this next" on the page: the setup step wins while it is open.
                     primaryElsewhere={Boolean(openStep && project)}
                     saidAbove={said?.id ?? null}
-                    clearAbove={allClear}
+                    clearAbove={allClear || clearInPart}
                     userId={user?.id ?? null}
                   />}
                 </div>

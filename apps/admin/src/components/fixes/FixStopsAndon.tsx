@@ -187,7 +187,7 @@ export function FixStopsAndon({
   // reader and key), and the queue under the strip stays where it is when they show.
   const unseen = Boolean(base) && reading
   const manage = unseen || Boolean(base && safety?.canManage)
-  const current = safety?.switches.project
+  const current = safety?.switches?.project
   const paused = (ks: readonly SwitchKey[]) => !!current && ks.every((k) => current[k])
   const allPaused = paused(ALL_FIX_SWITCHES)
 

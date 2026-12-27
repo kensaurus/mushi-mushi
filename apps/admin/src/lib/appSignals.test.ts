@@ -172,7 +172,9 @@ describe('what is said first on All apps (ADR 0167, 0168)', () => {
   it('names the worst app, what is wrong with it, and how many need you; the button opens that app', () => {
     const said = lead([card({ name: 'calm' }), card({ name: 'ci-red', ciFailsToday: 4, openReports: 1 }), card({ name: 'buggy', openReports: 2 })])!
     expect(said.headline).toBe('Start with ci-red: 4 code checks failed today.')
-    expect(said.facts).toContain('2 of 3 apps need you. The worst one is first.')
+    expect(said.facts).toContain('2 of 3 apps need you. Worst first counts failed checks, risks and open bugs together.')
+    const plain = lead([card({ name: 'a', openReports: 5 }), card({ name: 'b', openReports: 2 })])!
+    expect(plain.facts).toContain('The worst one is first.')
     expect(said.action).toMatchObject({ label: 'See what failed', projectId: 'ci-red' })
     // The CI page shows 2 hours by itself: failures from this morning were not there (2026-12-27).
     expect(said.action!.to).toBe('/ci?broke=today&project=ci-red#ci-broke')

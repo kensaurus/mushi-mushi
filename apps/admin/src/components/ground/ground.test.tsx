@@ -65,7 +65,7 @@ describe('HomeGround', () => {
     // Before 2026-12-25 this read "13 being fixed": the fixes, beside "Fixing 5" on Bugs.
     expect(text('ground-fixing')).toBe('5 being fixed1 fix is stuck')
     expect(to('ground-fixing')).toBe('/reports?status=fixing')
-    expect(text('ground-live')).toBe('11 live in 30 daysNot confirmed yet')
+    expect(text('ground-live')).toBe('11 live in 30 daysTried one? Say if it works')
     expect(text('ground-confirmed')).toBe('9 confirmedSomeone saw it work')
     const unit = Number(/up to (\d+) bugs/.exec(text('home-ground-rule'))?.[1] ?? 1)
     const drawn = (n: number) => Math.ceil(n / unit)
@@ -85,6 +85,8 @@ describe('HomeGround', () => {
   it('plants no tree while nothing is confirmed', () => {
     home(release({ fixing: 0, waiting: { counts: { critical: 0, high: 0, medium: 0, low: 0, unrated: 0 }, total: 0 }, stations: [] }), promises({ confirmed: 0, not_seen: 0, no_chance: 0, came_back: 0 }))
     expect(text('ground-confirmed')).toBe('0 confirmedNone yet')
+    // Nothing to open under a zero.
+    expect(host.querySelector('[data-testid="home-way-numbers"] a')).toBeNull()
     expect(text('ground-open')).toBe('0 open bugsNone is waiting for a fix')
     expect(bugs() + standing()).toBe(0)
   })

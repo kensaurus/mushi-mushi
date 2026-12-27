@@ -128,7 +128,7 @@ export function HomeGround({ lead, reading, purpose, release, promises, promises
             ) : null}
           </GroundNumber>
           <GroundNumber n={c.live} label={c.days ? `live in ${c.days} days` : 'live'} unread={promisesRead ? 'could not be counted' : 'counting…'} to="/promises" title={DONE_STATUS_HINT.fixed} testId="ground-live">
-            {c.live ? 'Not confirmed yet' : null}
+            {c.live ? <Link to="/reports?status=fixed" className="inline-flex min-h-6 items-center underline underline-offset-2">Tried one? Say if it works</Link> : null}
           </GroundNumber>
           <GroundNumber n={c.confirmed} label="confirmed" unread={promisesRead ? 'could not be counted' : 'counting…'} to="/promises" title={DONE_STATUS_HINT.verified} testId="ground-confirmed">
             {c.back > 0 ? (

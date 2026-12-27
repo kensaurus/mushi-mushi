@@ -355,7 +355,9 @@ describe('Home control budget (ADR 0069)', () => {
     expect(m.controls).toBeLessThanOrEqual(40)
     const needs = byTestId('home-needs-row')!
     expect(needs.compareDocumentPosition(byTestId('home-health')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(needs.textContent).toContain('1 critical bug is waiting for a fix.')
+    // The first task stands on the ground, over the list of the others (ADR 0168).
+    expect(byTestId('home-say')!.textContent).toContain('1 critical bug is waiting for a fix.')
+    expect(byTestId('home-ground')!.compareDocumentPosition(needs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     // "User visits" still opens User activity, now under Apps.
     expect(container.querySelector('a[href="/portfolio?view=users"]')).toBeTruthy()
     // Related pages moved into the header's help panel (owner 2026-12-06): none under the page.
@@ -365,10 +367,11 @@ describe('Home control budget (ADR 0069)', () => {
 
   it('says nothing needs you in one line above the live status', async () => {
     await mountHome({ ...ESTABLISHED_HOME, needsYou: section([]) }, setupFor(true, 40))
-    const clear = byTestId('home-needs-you-clear')!
-    expect(clear.closest('section')).toBeNull()
-    expect(clear.compareDocumentPosition(byTestId('home-health')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(container.querySelector('#home-needs-you')!.tagName).toBe('DIV')
+    const said = byTestId('home-say')!
+    expect(said.querySelector('h2')!.textContent).toMatch(/^Nothing needs you/)
+    expect(said.compareDocumentPosition(byTestId('home-health')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // Said once.
+    expect(container.textContent!.split('Nothing needs you')).toHaveLength(2)
   })
 
   // P1.9 (2026-12-06): loading drew eight card skeletons, though ADR 0069 hides a card with no data.
@@ -391,7 +394,7 @@ describe('Home control budget (ADR 0069)', () => {
       },
       setupFor(true, 40),
     )
-    const needs = container.querySelector('#home-needs-you')!
+    const needs = byTestId('home-say')!
     expect(needs.textContent).toContain('1 request from an agent or script waits for your OK.')
     expect([...needs.querySelectorAll('a')].some((a) => a.getAttribute('href')?.startsWith('/approvals'))).toBe(true)
   })
