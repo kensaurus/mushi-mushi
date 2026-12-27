@@ -21,6 +21,11 @@ const LONG_RUN_GRACE_S = 60
 /** "Failed recently" window. */
 const RECENT_FAILED_WINDOW_MS = 2 * 60 * 60 * 1000
 
+/** Since the start of the UTC day, which is the day the server counts "failed today" in (api/routes/portfolio.ts). */
+export function todayWindowMs(now: number): number {
+  return now - new Date(now).setUTCHours(0, 0, 0, 0)
+}
+
 function jobTypeKey(j: { repo: string; workflowName?: string | null; workflow?: string; jobName?: string; job?: string }): string {
   return `${j.repo}|${j.workflowName ?? j.workflow ?? '(unnamed)'}|${j.jobName ?? j.job ?? ''}`
 }

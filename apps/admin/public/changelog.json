@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-27-failed-today-opens-today",
+      "date": "2026-12-27",
+      "title": "CI jobs that failed today open today's list",
+      "summary": "On All apps, the button beside CI jobs failed today now opens the CI page with every failure of the day. Before, that page showed only the last 2 hours, so older failures were missing. On the health page, a job that runs only at night is no longer called late during the day.",
+      "upgrade": {
+        "change": "Two displays only. Your data and the API are the same.",
+        "default": "unchanged",
+        "turnOff": "Open the CI page from the menu to see the last 2 hours."
+      }
+    },
+    {
       "id": "2026-12-27-kenji-says-the-first-thing-to-do",
       "date": "2026-12-27",
       "title": "Kenji says the first thing to do",

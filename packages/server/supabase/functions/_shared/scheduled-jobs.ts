@@ -53,7 +53,7 @@ export interface ScheduledJobView {
   lastRunAt: string | null
   /** Needs you because the last run failed or stopped. */
   failed: boolean
-  /** Needs you because it has not run for 3 times its interval, or is not scheduled at all. */
+  /** Needs you because it has not run for 3 times its interval (or its nightly pause and one interval), or is not scheduled at all. */
   late: boolean
   /** Minutes between its runs, and after how many without one it is late; null for a schedule nobody can read. */
   everyMin?: number | null
@@ -132,8 +132,17 @@ export function cronCadenceMinutes(schedule: string): number | null {
   return Math.round(cadence)
 }
 
-function lateAfterMinutes(cadence: number): number {
-  return Math.max(cadence * 3, cadence + 10)
+/** Minutes from the last run of one day to the first of the next, for a job that runs in some hours only ('41 19-22 * * *'); else 0. */
+function quietMinutes(schedule: string): number {
+  const m = /^(\d+)-(\d+)(?:\/(\d+))?$/.exec(schedule.trim().split(/\s+/)[1] ?? '')
+  if (!m) return 0
+  const [from, to, step] = [Number(m[1]), Number(m[2]), Number(m[3] ?? 1)]
+  return (24 - Math.floor((to - from) / step) * step) * 60
+}
+
+/** Late after 3 intervals, or one interval past the longest pause its schedule has by itself. */
+function lateAfterMinutes(cadence: number, schedule: string): number {
+  return Math.max(cadence * 3, cadence + 10, quietMinutes(schedule) && quietMinutes(schedule) + cadence)
 }
 
 function minutesSince(iso: string, now: number): number {
@@ -172,7 +181,7 @@ function resultRow(job: CatalogJob, key: string, latest: ReadonlyMap<string, Lat
 
 function view(job: CatalogJob, key: string, latest: ReadonlyMap<string, LatestRun>, now: number): ScheduledJobView {
   const cadence = cronCadenceMinutes(job.schedule)
-  const base = { key, jobname: job.jobname, schedule: job.schedule, everyMin: cadence, lateAfterMin: cadence == null ? null : lateAfterMinutes(cadence) }
+  const base = { key, jobname: job.jobname, schedule: job.schedule, everyMin: cadence, lateAfterMin: cadence == null ? null : lateAfterMinutes(cadence, job.schedule) }
   const found = resultRow(job, key, latest)
   // A failure from an older tick that a newer, settled tick has replaced is history: the
   // watchdog records every failed call within 30 minutes, so none since means none.
@@ -224,7 +233,7 @@ function view(job: CatalogJob, key: string, latest: ReadonlyMap<string, LatestRu
   }
 
   const since = minutesSince(lastRunAt, now)
-  if (cadence != null && since > lateAfterMinutes(cadence)) {
+  if (cadence != null && since > lateAfterMinutes(cadence, job.schedule)) {
     return needs('warn', `Last ran ${ageText(since)} ago; it runs every ${ageText(cadence)}`, false, true)
   }
 

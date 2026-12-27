@@ -17,7 +17,7 @@
 
 import type { CiJob, CiOverview } from './ciTypes'
 import { hostOfRunner, jobElapsedSeconds, jobOutcome, repoShortName, runnerKey } from './ciView'
-import { jobTypeIndex, recentFailed, runningLong, usualTime, waitingByRepo, type RecentFailure } from './ciAttention'
+import { jobTypeIndex, recentFailed, runningLong, todayWindowMs, usualTime, waitingByRepo, type RecentFailure } from './ciAttention'
 
 /** A wait past this for a machine is worth a sentence. */
 const LONG_WAIT_S = 5 * 60
@@ -473,8 +473,8 @@ const DRAFT_STEP = /\bdraft\b/i
  * A job is a summary check when its failing step only reports the others, or when it
  * has a summary name and another job of the same run failed too.
  */
-export function groupFailures(overview: Pick<CiOverview, 'jobs' | 'repos'>, now: number): FailureGroup[] {
-  const failures = recentFailed(overview.jobs, now)
+export function groupFailures(overview: Pick<CiOverview, 'jobs' | 'repos'>, now: number, windowMs?: number): FailureGroup[] {
+  const failures = recentFailed(overview.jobs, now, windowMs)
   const failedRuns = new Map<string, number>()
   for (const f of failures) failedRuns.set(`${f.job.repo}|${f.job.runId}`, (failedRuns.get(`${f.job.repo}|${f.job.runId}`) ?? 0) + 1)
   const groups = new Map<string, FailureGroup & { drafts: RecentFailure[] }>()
@@ -551,6 +551,16 @@ export function brokeLabel(groups: readonly FailureGroup[]): string | null {
   const jobs = live.reduce((n, g) => n + g.broke.length, 0)
   const prs = `${live.length} ${live.length === 1 ? 'PR' : 'PRs'}`
   return jobs > live.length ? `${prs} · ${jobs} jobs` : prs
+}
+
+/**
+ * Today's failed jobs, as "3 CI jobs failed today" counts them, and how many of them have no row of
+ * their own: a summary check that is red because another one is, or the same job in a re-run.
+ */
+export function failedToday(jobs: CiJob[], groups: readonly FailureGroup[], now: number): { jobs: number; unlisted: number } {
+  const failed = recentFailed(jobs, now, todayWindowMs(now)).filter((f) => f.kind === 'code').length
+  const listed = groups.reduce((n, g) => n + g.broke.filter((b) => b.failure.kind === 'code').length, 0)
+  return { jobs: failed, unlisted: Math.max(0, failed - listed) }
 }
 
 export function groupFailureCauses(groups: readonly FailureGroup[]): { causes: FailureCause[]; singles: Array<{ group: FailureGroup; failure: RecentFailure; step: string | null }> } {

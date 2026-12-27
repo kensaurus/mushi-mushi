@@ -33,6 +33,7 @@ import {
   buildCiStatus,
   durationWords,
   brokeLabel,
+  failedToday,
   groupFailureCauses,
   groupFailures,
   jobsAskFor,
@@ -47,7 +48,7 @@ import {
   machinePresence,
   machinePresenceWord,
 } from '../../lib/ciStatus'
-import type { RecentFailure } from '../../lib/ciAttention'
+import { todayWindowMs, type RecentFailure } from '../../lib/ciAttention'
 import type { CiAlert } from '../../lib/ciAlerts'
 import { buildCiAppGroups, type CiAppGroup } from '../../lib/ciDebug'
 import { AppGroupSection } from '../ui/app-group'
@@ -713,16 +714,21 @@ interface CiStatusBoardProps {
   alerts?: readonly CiAlert[]
   /** "Open →" on an app's group: switch the page to that app. */
   onOpenApp?: (id: string) => void
+  /** Show every failure of today, not of the last 2 hours: someone came from "3 CI jobs failed today". */
+  brokeToday?: boolean
 }
 
-export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts = [], onOpenApp }: CiStatusBoardProps) {
+export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts = [], onOpenApp, brokeToday = false }: CiStatusBoardProps) {
   const now = useNow(30_000)
   const status = useMemo(() => buildCiStatus(overview, now), [overview, now])
-  const grouped = useMemo(() => groupFailures(overview, now), [overview, now])
+  const grouped = useMemo(() => groupFailures(overview, now, brokeToday ? todayWindowMs(now) : undefined), [overview, now, brokeToday])
   // Draft PRs skip CI on purpose: one line under the list, never a failure each.
   const drafts = grouped.filter((g) => g.draftOnly)
   const { causes, singles } = useMemo(() => groupFailureCauses(grouped), [grouped])
-  const broke = brokeLabel(grouped)
+  const today = brokeToday ? failedToday(overview.jobs, grouped, now) : null
+  const broke = today ? (today.jobs > 0 ? `${today.jobs} ${today.jobs === 1 ? 'job' : 'jobs'} failed` : null) : brokeLabel(grouped)
+  // The queue below holds 2 hours only, so today's list is never cut short.
+  const shownSingles = brokeToday ? singles.length : 8
   const maxWait = Math.max(1, ...status.apps.map((a) => a.waitP95S ?? 0))
   const maxRun = Math.max(1, ...status.apps.map((a) => a.runP50S ?? 0))
   const machines = status.allMachines
@@ -762,6 +768,8 @@ export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts =
           )}
           <div id="ci-timeline" data-testid="ci-machines-now">
             <CiTimeline
+              key={brokeToday ? 'today' : 'now'}
+              wholeDay={brokeToday}
               jobs={overview.jobs}
               title={machines.length > 0 ? <h3 id="ci-machines-now" className="sr-only">Machines</h3> : null}
               machines={machines.map((m) => ({ id: m.id, runners: m.runnerNames ?? [], label: <MachineLabel m={m} sharedMissing={sharedMissing} /> }))}
@@ -807,8 +815,8 @@ export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts =
         {/* 3. What broke, and where? */}
         {!groupByApp && (
         <section aria-labelledby="ci-broke" className="min-w-0">
-          <h3 id="ci-broke" className={H3}>
-            What broke in the last 2 hours
+          <h3 id="ci-broke" className={`${H3} scroll-mt-4`}>
+            {brokeToday ? 'What broke today' : 'What broke in the last 2 hours'}
             {broke ? <StatusPill status="failed" label={broke} /> : <StatusPill status="passed" label="none" />}
           </h3>
           {(causes.length > 0 || singles.length > 0) && (
@@ -822,13 +830,18 @@ export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts =
               )}
               {singles.length > 0 && (
                 <ul className="divide-y divide-edge-subtle border-y border-edge-subtle">
-                  {singles.slice(0, 8).map((s) => (
+                  {singles.slice(0, shownSingles).map((s) => (
                     <SingleRow key={`${s.group.key}|${s.failure.job.id}`} {...s} />
                   ))}
-                  {singles.length > 8 && <li className="px-2.5 py-1 text-xs text-fg-secondary">+{singles.length - 8} more in the queue below</li>}
+                  {singles.length > shownSingles && <li className="px-2.5 py-1 text-xs text-fg-secondary">+{singles.length - shownSingles} more in the queue below</li>}
                 </ul>
               )}
             </div>
+          )}
+          {today && today.unlisted > 0 && (
+            <p className="mt-1.5 text-xs text-fg-secondary" data-testid="ci-broke-unlisted">
+              {today.unlisted} more: {today.unlisted === 1 ? 'a check that sums up the others, or the same job run again.' : 'checks that sum up the others, or the same job run again.'}
+            </p>
           )}
           {drafts.length > 0 && (
             <p className="mt-1.5 flex flex-wrap items-center gap-1 text-xs text-fg-secondary" data-testid="ci-broke-drafts">

@@ -1,13 +1,5 @@
 [
   {
-    "majorMinor": "next",
-    "headline": "Unreleased",
-    "pending": true,
-    "versions": [],
-    "highlights": [],
-    "packages": []
-  },
-  {
     "majorMinor": "1.50",
     "headline": null,
     "pending": false,
@@ -1761,13 +1753,14 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "0.55.1",
       "0.55.0"
     ],
     "highlights": [],
     "packages": [
       {
         "name": "@mushi-mushi/cli",
-        "version": "0.55.0"
+        "version": "0.55.1"
       }
     ]
   },
@@ -1987,6 +1980,7 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "0.41.1",
       "0.41.0"
     ],
     "highlights": [
@@ -2018,7 +2012,7 @@
       },
       {
         "name": "@mushi-mushi/mcp",
-        "version": "0.41.0"
+        "version": "0.41.1"
       }
     ]
   },
@@ -3547,7 +3541,7 @@
       },
       {
         "name": "@mushi-mushi/mcp-ci",
-        "version": "0.8.0"
+        "version": "0.8.1"
       },
       {
         "name": "@mushi-mushi/plugin-sdk",
@@ -3567,7 +3561,7 @@
       },
       {
         "name": "@mushi-mushi/ux",
-        "version": "0.8.1"
+        "version": "0.8.2"
       },
       {
         "name": "@mushi-mushi/vue",

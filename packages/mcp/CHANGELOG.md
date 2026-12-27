@@ -1,5 +1,12 @@
 # @mushi-mushi/mcp
 
+## 0.41.1
+
+### Patch Changes
+
+- 246a30e: Messages and help that send you to a console page now use the name that page has today, such as "Rules for your agent" for Lessons and "Is it safe to ship?" for Security.
+- dd1322b: The docs index knows the console's new names: Guesses, Next to ship, and Rebuild the code map.
+
 ## 0.41.0
 
 ### Minor Changes

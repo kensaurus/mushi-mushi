@@ -383,6 +383,28 @@ describe('CiPage', () => {
     expect(document.querySelector('[data-testid="ci-debug-annotations"]')!.textContent).toBe('·Node 20 is deprecated')
   })
 
+  it('lists every failure of the day when it was opened from "CI jobs failed today", and only then', async () => {
+    const base = ciOverviewFixture()
+    const failed = base.jobs.find((j) => j.ciKind === 'code_failure')!
+    const at = (id: string, jobName: string, completedAt: string) => ({ ...failed, id, jobId: Number(id.slice(1)), runId: Number(id.slice(1)), headBranch: jobName, jobName, createdAt: completedAt, startedAt: completedAt, completedAt })
+    const morning = Array.from({ length: 10 }, (_, i) => at(`j${200 + i}`, `morning-${i}`, '2026-10-21T00:30:00Z'))
+    state.overview = { ...base, jobs: [...base.jobs, ...morning, at('j300', 'yesterday-job', '2026-10-20T23:59:00Z'), { ...at('j301', 'Quality Gate', '2026-10-21T00:31:00Z'), headBranch: 'morning-0', runId: 200, failedStep: 'Fail if any gate did not succeed' }] }
+    await render()
+    expect(q('ci-broke')!.textContent).not.toContain('morning-0')
+    act(() => root.unmount())
+    root = createRoot(host)
+    await render('/ci?broke=today#ci-broke')
+    expect(hasHeading('What broke today')).toBe(true)
+    // All ten and the one of the last 2 hours: the queue below holds 2 hours, so none may be cut off here.
+    for (let i = 0; i < 10; i++) expect(q('ci-broke')!.textContent).toContain(`morning-${i}`)
+    expect(q('ci-broke')!.textContent).not.toContain('yesterday-job')
+    expect(q('ci-broke')!.textContent).not.toContain('more in the queue below')
+    // The count is the one the link promised; the gate that is red because of another job is told, not listed.
+    expect(headings().find((h) => h.startsWith('What broke today'))).toContain('12 jobs failed')
+    expect(q('ci-broke')!.textContent).not.toContain('Quality Gate')
+    expect(q('ci-broke-unlisted')!.textContent).toBe('1 more: a check that sums up the others, or the same job run again.')
+  })
+
   it('groups the Now view by app with All apps and two apps: worst app first, healthy ones collapsed', async () => {
     const base = ciOverviewFixture()
     const P2 = 'p2'
