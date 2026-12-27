@@ -38,7 +38,7 @@ const bugs = () => host.querySelectorAll('.ground-land .ground-bug').length
 const standing = () => host.querySelectorAll('.ground-land .ground-up').length
 
 function home(r: HomeRelease, p: PromiseHealthData | null = SHIPPED, over: Partial<Parameters<typeof HomeGround>[0]> = {}) {
-  draw(<HomeGround lead={null} reading={false} purpose="What this page is for." release={{ status: 'ok', data: r, connect: null, error: null }} promises={p} promisesRead watched projectId="p1" ready {...over} />)
+  draw(<HomeGround lead={null} reading={false} purpose="What this page is for." release={{ status: 'ok', data: r, connect: null, error: null }} promises={p} promisesRead watched canEdit canPause projectId="p1" ready {...over} />)
 }
 
 beforeEach(() => {
@@ -104,6 +104,29 @@ describe('HomeGround', () => {
     expect(host.querySelector('[data-testid="home-way-numbers"] a')).toBeNull()
     expect(text('ground-open')).toBe('0 open bugsNone is waiting for a fix')
     expect(bugs() + standing()).toBe(0)
+  })
+
+  // REGRESSION (review, 2026-12-27): an app with no repo has counts that were read, and they were called uncounted.
+  it('says the counts of an app with nothing connected yet', () => {
+    const none = release({ fixing: 0, stations: [], waiting: { counts: { critical: 0, high: 0, medium: 0, low: 0, unrated: 0 }, total: 0 } })
+    home(none, SHIPPED, { release: { status: 'not_connected', data: none, connect: { label: 'Connect GitHub', to: '/connect' }, error: null } })
+    expect(text('ground-open')).toBe('0 open bugsNone is waiting for a fix')
+    expect(text('ground-fixing')).toContain('0 being fixed')
+    home(none, SHIPPED, { release: { status: 'error', data: null, connect: null, error: 'no' } })
+    expect(text('ground-open')).toBe('open bugs: could not be counted')
+  })
+
+  it('asks a person only for what they may do', () => {
+    home(release(), SHIPPED, { canEdit: false, canPause: false })
+    expect(text('ground-live')).toBe('11 live in 30 days')
+    expect(text('ground-fixing')).toContain('Watch them on Fixes')
+    expect(host.textContent).not.toContain('pause')
+  })
+
+  it('opens the fixes that came back', () => {
+    home(release(), promises({ confirmed: 9, not_seen: 5, no_chance: 6, came_back: 2 }))
+    expect(text('ground-confirmed')).toContain('2 came back after a fix')
+    expect(host.querySelector('[data-testid="ground-confirmed"] a[href="/promises"]')).not.toBeNull()
   })
 
   it('does not call an app that never sent a report free of bugs', () => {

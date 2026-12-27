@@ -46,12 +46,11 @@ export function KpiTile({ mark, label, value, unit, unread, to, linkLabel = 'Ope
     <Card className="flex min-w-0 flex-col gap-1.5" data-testid={testId}>
       <div className="flex min-w-0 items-center gap-1.5">
         {mark}
-        <h2 className="min-w-0 truncate text-nowrap text-sm font-medium text-fg-secondary group-data-pairs/kpis:max-sm:whitespace-normal group-data-pairs/kpis:max-sm:leading-tight">{label}</h2>
-        {help ? <span className="relative z-10 inline-flex shrink-0 group-data-pairs/kpis:max-sm:hidden"><InfoHint content={help} /></span> : null}
+        <h2 className="min-w-0 truncate text-nowrap text-sm font-medium text-fg-secondary">{label}</h2>
+        {help ? <span className="relative z-10 inline-flex shrink-0"><InfoHint content={help} /></span> : null}
         {to ? (
-          // Two tiles side by side on a phone: the whole tile opens its list, so its words need no room.
-          <Link to={to} className="ml-auto inline-flex min-h-6 shrink-0 items-center text-sm font-medium text-link hover:underline max-sm:min-h-10 group-data-pairs/kpis:max-sm:min-h-0 group-data-pairs/kpis:max-sm:after:absolute group-data-pairs/kpis:max-sm:after:inset-0 group-data-pairs/kpis:max-sm:after:content-['']">
-            <span className="group-data-pairs/kpis:max-sm:sr-only">{linkLabel}</span>
+          <Link to={to} className="ml-auto inline-flex min-h-6 shrink-0 items-center text-sm font-medium text-link hover:underline max-sm:min-h-10">
+            {linkLabel}
             <span className="sr-only">: {label}</span>
             <span aria-hidden="true" className="ml-0.5">›</span>
           </Link>
@@ -63,7 +62,7 @@ export function KpiTile({ mark, label, value, unit, unread, to, linkLabel = 'Ope
         </span>
         <span className="min-w-0">{value == null ? unread : unit}</span>
       </p>
-      {children ? <div className="flex min-w-0 flex-col gap-1.5 group-data-pairs/kpis:max-sm:hidden">{children}</div> : null}
+      {children ? <div className="flex min-w-0 flex-col gap-1.5">{children}</div> : null}
     </Card>
   )
 }
@@ -86,15 +85,12 @@ export function KpiTilePlaceholder({ label }: { label: string }) {
  * between the cells: a tile inside it is nested, so it draws no box of its own (ADR 0147, one level of
  * panel). Each cell draws its left and top line and is pulled 1 px over the panel's edge, so no line
  * shows at the start of a row whatever the column count.
- *
- * `pairs`: two across on a phone too, each only its sign, name and number; the parts are one tap away,
- * in the list the tile opens. For a page whose work starts under the numbers (Home).
  */
-export function KpiRow({ children, label, pairs = false, three = false }: { children: ReactNode; label: string; pairs?: boolean; /** Three tiles: three across from 1280 px, not three and a hole. */ three?: boolean }) {
+export function KpiRow({ children, label, three = false }: { children: ReactNode; label: string; /** Three tiles: three across from 1280 px, not three and a hole. */ three?: boolean }) {
   return (
-    <section aria-label={label} data-testid="kpi-row" data-pairs={pairs || undefined} data-three={three || undefined} className="group/kpis">
+    <section aria-label={label} data-testid="kpi-row" data-three={three || undefined} className="group/kpis">
       <Card className="overflow-hidden p-0">
-        <div className="panel-bleed grid grid-cols-1 group-data-pairs/kpis:max-sm:grid-cols-2 sm:grid-cols-2 xl:grid-cols-4 group-data-three/kpis:xl:grid-cols-3 max-xl:[&>*:last-child:nth-child(odd)]:col-span-full [&>*]:-ml-px [&>*]:-mt-px [&>*]:min-w-0 [&>*]:border-l [&>*]:border-t [&>*]:border-rule-subtle [&>*]:px-4 [&>*]:py-3 xl:[&>*:first-child]:pl-0 xl:[&>*:last-child]:pr-0 group-data-pairs/kpis:max-sm:[&>*]:relative group-data-pairs/kpis:max-sm:[&>*]:px-3 group-data-pairs/kpis:max-sm:[&>*:nth-child(odd)]:pl-4 group-data-pairs/kpis:max-sm:[&>*]:py-2.5">
+        <div className="panel-bleed grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 group-data-three/kpis:xl:grid-cols-3 max-xl:[&>*:last-child:nth-child(odd)]:col-span-full [&>*]:-ml-px [&>*]:-mt-px [&>*]:min-w-0 [&>*]:border-l [&>*]:border-t [&>*]:border-rule-subtle [&>*]:px-4 [&>*]:py-3 xl:[&>*:first-child]:pl-0 xl:[&>*:last-child]:pr-0">
           {children}
         </div>
       </Card>

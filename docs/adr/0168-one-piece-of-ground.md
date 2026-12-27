@@ -38,7 +38,7 @@ words and in what a person could do, so this record changes those too.
    Say if it works" leads. Before, they had "Reopen" or nothing. If the fix was not
    seen live, it says "Once the fix is live, try it in your app."
 7. **Fixes says whether fixes are paused, and has the switch.** Before, it showed only while something was stopped.
-8. **Words**: "shipped past a hold" is "went live without an OK", "CI" is "code checks", and a button on All apps says
+8. **Words**: "shipped past a hold" is "went live without an OK" where nobody has read the fix, and plain "went live" for the total, "CI" is "code checks", and a button on All apps says
    what it opens.
 9. **This app comes before other apps.** On a phone, Home also lists what waits in other apps. Those rows never take the
    headline while this app needs something.

@@ -415,7 +415,7 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
     await mount(false, '2027-06-01T00:00:00Z')
     expect(row()).toBeNull()
     expect(container.textContent).not.toContain('made on your behalf')
-    expect(first().querySelector('h2')).not.toBeNull()
+    expect(first().querySelector('h2')!.textContent).toBe('1 critical bug is open.')
   })
 
   it("shows the operator nothing on another app's Home (Mushi Mushi's own decisions stay on its own app)", async () => {

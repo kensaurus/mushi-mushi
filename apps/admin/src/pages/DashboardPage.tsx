@@ -245,7 +245,7 @@ function HomeToday() {
 
   // What the picture says first (ADR 0168; the order is ADR 0167's), once every read it rests on has answered: a
   // security finding that arrives late must not push another task out of its place. While a setup step or the first
-  // report leads the page, or the first-steps card holds the filled button, it names that step and has no button.
+  // report leads the page, or the first-steps card holds the filled button, it says what this page is for and has no button.
   const roleKnown = !(ent.loading && ent.projectRole == null)
   const settled = !!data && !!needsYou && !heldPending && roleKnown && (!!setup.data || !!setup.error) && (!activeProjectId || !!security.data || !!security.error)
   const setupUnread = !setup.resolved && !!setup.error && !setup.loading
@@ -340,7 +340,10 @@ function HomeToday() {
           release={data?.release}
           promises={promiseReads.health.data ?? null}
           promisesRead={!!promiseReads.health.data || !!promiseReads.health.error}
-          watched={!!project && project.report_count > 0}
+          // An app that could not be read is not called new.
+          watched={!project || project.report_count > 0}
+          canEdit={ent.canEditProject}
+          canPause={ent.projectRole === 'owner' || ent.projectRole === 'admin'}
           projectId={activeProjectId}
           ready={!!data && (!!promiseReads.health.data || !!promiseReads.health.error)}
         />

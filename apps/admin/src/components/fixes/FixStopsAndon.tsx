@@ -42,6 +42,7 @@ import { apiFetch, apiFetchMutate } from '../../lib/supabase'
 import { reportDetailPath } from '../../lib/reportUrl'
 import { SWITCH_LABELS, type SafetyStop, type SwitchState } from '../../lib/safetyStops'
 import { useToast } from '../../lib/toast'
+import { useFocusRefresh } from '../../lib/useFocusRefresh'
 
 export interface OpenStopGroup {
   cause: string
@@ -185,6 +186,8 @@ export function FixStopsAndon({
       live = false
     }
   }, [any, quiet, projectId, version])
+  // Someone else can pause while this page is open: read again when the person comes back to it.
+  useFocusRefresh(() => setVersion((v) => v + 1), { enabled: (any || quiet) && Boolean(projectId) })
 
   if (!any && !quiet) return null
 
@@ -204,9 +207,17 @@ export function FixStopsAndon({
     let message: string | undefined
     let reset = 0
     if (p.kind === 'pause') {
-      const res = await apiFetchMutate(`${base}/switches`, { method: 'PUT', body: JSON.stringify(switchesWith(current, p.on, reason)) })
-      ok = res.ok
-      message = res.error?.message
+      // All four switches are sent, so start from what they are now: an old read would undo another person's pause.
+      const read = await apiFetch<SafetyRead>(base)
+      const newest = read.ok ? read.data?.switches?.project : null
+      if (newest) {
+        const res = await apiFetchMutate(`${base}/switches`, { method: 'PUT', body: JSON.stringify(switchesWith(newest, p.on, reason)) })
+        ok = res.ok
+        message = res.error?.message
+      } else {
+        ok = false
+        message = 'What is paused now could not be read, so nothing was changed. Try again in a minute.'
+      }
     } else {
       for (const id of p.ids) {
         const res = await apiFetchMutate(`${base}/stops/${id}/reset`, { method: 'POST', body: JSON.stringify({ reason }) })

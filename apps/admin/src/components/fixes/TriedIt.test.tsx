@@ -9,11 +9,11 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const apiFetch = vi.fn()
-let canEditProject = true
+let gate = 'can'
 vi.mock('../../lib/supabase', () => ({ apiFetch: (...a: unknown[]) => apiFetch(...a) }))
 const success = vi.fn()
 vi.mock('../../lib/toast', () => ({ useToast: () => ({ success }) }))
-vi.mock('../../lib/useEntitlements', () => ({ useEntitlements: () => ({ canEditProject }) }))
+vi.mock('../../lib/fixGate', () => ({ useFixGate: () => gate }))
 const { TriedIt, canSayIfItWorks } = await import('./TriedIt')
 const { MemoryRouter, useLocation } = await import('react-router-dom')
 const Where = () => <p data-testid="where">{useLocation().pathname}</p>
@@ -24,30 +24,31 @@ let host: HTMLDivElement
 const onChanged = vi.fn()
 const press = async (id: string) => { await act(async () => { host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click() }) }
 
-// A clock that stands still, so the time between two presses is the test's own.
-let clock = Date.now()
+const settle = () => act(() => vi.advanceTimersByTime(1000))
+
 beforeEach(() => {
-  vi.spyOn(Date, 'now').mockReturnValue((clock += 60_000))
+  vi.useFakeTimers()
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  canEditProject = true
+  gate = 'can'
   apiFetch.mockReset()
   onChanged.mockReset()
   success.mockReset()
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
-  show(<TriedIt reportId="r1" bugPath="/reports/r1" onChanged={onChanged} />)
-  vi.mocked(Date.now).mockReturnValue((clock += 60_000))
+  show(<TriedIt reportId="r1" projectId="p1" bugPath="/reports/r1" onChanged={onChanged} />)
+  settle()
 })
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  vi.useRealTimers()
 })
 
 describe('TriedIt', () => {
   it.each([['tried-it-works', 'verified', 'Confirmed: it works.'], ['tried-it-back', 'reopened', 'It is open again']])('%s saves %s, then says so', async (id, status, words) => {
     apiFetch.mockResolvedValue({ ok: true, data: null })
     await press(id)
-    expect(apiFetch).toHaveBeenCalledWith('/v1/admin/reports/r1', { method: 'PATCH', body: JSON.stringify({ status }) })
+    expect(apiFetch).toHaveBeenCalledWith('/v1/admin/reports/r1?project_id=p1', { method: 'PATCH', body: JSON.stringify({ status }) })
     expect(success.mock.calls[0]![0]).toContain(words)
     expect(onChanged).toHaveBeenCalledOnce()
     // One answer: the buttons wait for the list that no longer asks.
@@ -62,14 +63,15 @@ describe('TriedIt', () => {
   it('does not take a second press for the next bug, which stands where this one was', async () => {
     apiFetch.mockResolvedValue({ ok: true, data: null })
     await press('tried-it-works')
-    // The list took its time: what counts is when the next buttons appeared.
-    vi.mocked(Date.now).mockReturnValue((clock += 5000))
-    show(<TriedIt key="r2" reportId="r2" bugPath="/reports/r2" onChanged={onChanged} />)
+    // The list took its time: what counts is when the next buttons appeared, and they show that they wait.
+    settle()
+    show(<TriedIt key="r2" reportId="r2" projectId="p2" bugPath="/reports/r2" onChanged={onChanged} />)
+    expect(host.querySelectorAll('button:not(:disabled)')).toHaveLength(0)
     await press('tried-it-works')
     expect(apiFetch).toHaveBeenCalledOnce()
-    vi.mocked(Date.now).mockReturnValue(clock + 1500)
+    settle()
     await press('tried-it-works')
-    expect(apiFetch).toHaveBeenLastCalledWith('/v1/admin/reports/r2', expect.anything())
+    expect(apiFetch).toHaveBeenLastCalledWith('/v1/admin/reports/r2?project_id=p2', expect.anything())
   })
 
   it('shows why the server refused, and leaves both answers open', async () => {
@@ -81,13 +83,13 @@ describe('TriedIt', () => {
   })
 
   it('on the bug itself asks for the one answer its page has no button for', () => {
-    show(<TriedIt key="bug" reportId="r1" onChanged={onChanged} />)
+    show(<TriedIt key="bug" reportId="r1" projectId="p1" onChanged={onChanged} />)
     expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['It works now'])
   })
 
   it('offers nothing to someone who may only look', () => {
-    canEditProject = false
-    show(<TriedIt key="viewer" reportId="r1" onChanged={onChanged} />)
+    gate = 'viewer'
+    show(<TriedIt key="viewer" reportId="r1" projectId="p1" bugPath="/reports/r1" onChanged={onChanged} />)
     expect(host.querySelector('[data-testid="tried-it"]')).toBeNull()
   })
 

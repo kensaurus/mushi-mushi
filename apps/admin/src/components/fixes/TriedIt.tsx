@@ -9,22 +9,21 @@
  *          bug: the list is read again at once, and this question leaves the page with it. Nobody who may only look sees the buttons.
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { BugState } from '../../lib/bugState'
 import { CONFIRMED_WORD } from '../../lib/doneWords'
+import { useFixGate } from '../../lib/fixGate'
 import type { FixQueueRow } from '../../lib/fixQueue'
 import { apiFetch } from '../../lib/supabase'
-import { useEntitlements } from '../../lib/useEntitlements'
 import { useToast } from '../../lib/toast'
 import { Btn } from '../ui'
 
 type Answer = 'verified' | 'reopened'
 
-/** After an answer the list moves on, and the next bug's buttons stand where these were. A second press so soon after
- *  they appear would answer for a bug nobody tried, and tell its reporter. */
-const SECOND_PRESS_MS = 1000
-let answered = ''
+/** The buttons wait this long after they appear. A list that moves on puts the next bug's buttons where these were, and
+ *  a press meant for this bug would answer for one nobody tried, and tell its reporter. */
+const SETTLE_MS = 700
 
 const SAID: Record<Answer, string> = {
   verified: 'Confirmed: it works.',
@@ -46,52 +45,58 @@ export function fixedNotConfirmed(bug: { status: string; bug_state?: Pick<BugSta
 
 /** The question itself. On the bug's page it stands in the state bar, over the two buttons. */
 export function tryItLine(live: boolean): string {
-  return `${live ? 'Try it in your app.' : 'Once the fix is live, try it in your app.'} Does it work now? If a person reported it, we tell them your answer.`
+  return `${live ? 'Try it in your app.' : 'Once the fix is live, try it in your app.'} Does it work now? Your answer can reach the person who reported it.`
 }
 
-export function TriedIt({ reportId, onChanged, bugPath, live = true }: {
+export function TriedIt({ reportId, projectId, onChanged, bugPath, live = true }: {
   reportId: string
+  /** The bug's own app: under All apps the server looks only in the app you are in unless it is named. */
+  projectId: string | null | undefined
   /** Mushi Mushi has seen the fix in production. */
   live?: boolean
   onChanged: () => void
   /** The bug's page. Left out on that page itself: there it is only the button, beside "Reopen" in the state bar. */
   bugPath?: string
 }) {
-  const { canEditProject } = useEntitlements()
+  const gate = useFixGate(projectId)
   const [busy, setBusy] = useState<Answer | null>(null)
   const [saved, setSaved] = useState(false)
-  const [shownAt] = useState(Date.now)
+  const [settled, setSettled] = useState(false)
   const [refused, setRefused] = useState<string | null>(null)
   const toast = useToast()
   const navigate = useNavigate()
-  if (!canEditProject) return null
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(true), SETTLE_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  if (gate !== 'can') return null
+  const shut = !settled || busy !== null || saved
 
   async function answer(status: Answer) {
-    if (busy || saved || (answered && answered !== reportId && Date.now() - shownAt < SECOND_PRESS_MS)) return
+    if (shut) return
     setBusy(status)
     setRefused(null)
-    const res = await apiFetch(`/v1/admin/reports/${encodeURIComponent(reportId)}`, { method: 'PATCH', body: JSON.stringify({ status }) })
+    const res = await apiFetch(`/v1/admin/reports/${encodeURIComponent(reportId)}${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''}`, { method: 'PATCH', body: JSON.stringify({ status }) })
     setBusy(null)
     if (!res.ok) {
       setRefused(res.error?.message ?? 'No answer came back, so it may not be saved. Open the bug to check.')
       return
     }
     setSaved(true)
-    answered = reportId
     if (bugPath) toast.success(SAID[status], 'Pressed the wrong one? Open the bug to change it.', { label: 'Open the bug', onClick: () => navigate(bugPath) })
     else toast.success(SAID[status])
     onChanged()
   }
 
   const refusal = refused ? <p role="alert" className="mt-2 basis-full text-sm font-medium text-danger-foreground">{refused}</p> : null
-  const works = <Btn kind="save" size="sm" variant="ghost" className="phone:min-h-11" loading={busy === 'verified'} disabled={busy !== null || saved} onClick={() => void answer('verified')} data-testid="tried-it-works">It works now</Btn>
+  const works = <Btn kind="save" size="sm" variant="ghost" className="phone:min-h-11" loading={busy === 'verified'} disabled={shut} onClick={() => void answer('verified')} data-testid="tried-it-works">It works now</Btn>
   if (!bugPath) return <>{works}{refusal}</>
   return (
     <div data-testid="tried-it">
       <p className="mb-2 text-base leading-snug text-fg">{tryItLine(live)}</p>
       <div className="flex flex-wrap items-center gap-2">
         {works}
-        <Btn kind="send" glyph="undo" size="sm" variant="ghost" className="phone:min-h-11" loading={busy === 'reopened'} disabled={busy !== null || saved} onClick={() => void answer('reopened')} data-testid="tried-it-back">It came back</Btn>
+        <Btn kind="send" glyph="undo" size="sm" variant="ghost" className="phone:min-h-11" loading={busy === 'reopened'} disabled={shut} onClick={() => void answer('reopened')} data-testid="tried-it-back">It came back</Btn>
       </div>
       {refusal}
     </div>

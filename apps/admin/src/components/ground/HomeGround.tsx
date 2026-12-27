@@ -29,9 +29,10 @@ const TREE = 26
 /** Rows of bugs the hole holds before one drawn bug stands for several. */
 const ROWS = 3
 
-/** @internal Exported for tests: where this app's bugs stand; null is a count nobody has. */
-export function homeCounts(release: HomeSection<HomeRelease> | undefined, promises: PromiseHealthData | null) {
-  const r = release?.status === 'ok' ? release.data : null
+/** Where this app's bugs stand; null is a count nobody has. */
+function homeCounts(release: HomeSection<HomeRelease> | undefined, promises: PromiseHealthData | null) {
+  // "Not connected" (no repo, no deploy yet) still carries counts that were read; only an error has none.
+  const r = release && release.status !== 'error' ? release.data : null
   const metric = promises?.promises.flatMap((p) => p.metrics).find((m) => m.id === 'confirmed_after_ship')
   // A read that failed still sends the metric, with no detail; a second look that failed leaves its keys out.
   const got = (key: string): number | null => metric?.detail?.[key] ?? null
@@ -49,7 +50,7 @@ export function homeCounts(release: HomeSection<HomeRelease> | undefined, promis
   }
 }
 
-export function HomeGround({ lead, reading, purpose, release, promises, promisesRead, watched, projectId, ready, className }: {
+export function HomeGround({ lead, reading, purpose, release, promises, promisesRead, watched, canEdit, canPause, projectId, ready, className }: {
   lead: PageLead | null
   reading: boolean
   purpose: string
@@ -59,6 +60,10 @@ export function HomeGround({ lead, reading, purpose, release, promises, promises
   promisesRead: boolean
   /** The app has sent a report before: only then can "0 open" mean that nothing is broken. */
   watched: boolean
+  /** May say if a fix works. */
+  canEdit: boolean
+  /** May pause fixes: an owner or an admin. */
+  canPause: boolean
   projectId: string
   ready: boolean
   className?: string
@@ -130,13 +135,13 @@ export function HomeGround({ lead, reading, purpose, release, promises, promises
               <Link to={stuckViewHref(projectId)} className="inline-flex min-h-6 items-center underline underline-offset-2">{c.stuck} {c.stuck === 1 ? 'fix is' : 'fixes are'} stuck</Link>
             ) : null}
             {/* Newcomers looked for "stop the robot" in Settings: the switch stands on Fixes (2026-12-27). */}
-            {!c.fixing ? null : <Link to="/fixes" className="flex min-h-6 items-center underline underline-offset-2">Watch or pause fixes</Link>}
+            {!c.fixing ? null : <Link to="/fixes" className="flex min-h-6 items-center underline underline-offset-2">{canPause ? 'Watch or pause fixes' : 'Watch them on Fixes'}</Link>}
           </GroundNumber>
           <GroundNumber n={c.live} label={c.days ? `live in ${c.days} days` : 'live'} unread={promisesRead ? 'could not be counted' : 'counting…'} to="/reports?status=fixed" title={`${DONE_STATUS_HINT.fixed} Opens every live bug, older ones too.`} testId="ground-live">
-            {c.live ? <Link to="/reports?status=fixed" className="inline-flex min-h-6 items-center underline underline-offset-2">Tried one? Say if it works</Link> : null}
+            {c.live && canEdit ? <Link to="/reports?status=fixed" className="inline-flex min-h-6 items-center underline underline-offset-2">Tried one? Say if it works</Link> : null}
           </GroundNumber>
           <GroundNumber n={c.confirmed} label="confirmed" unread={promisesRead ? 'could not be counted' : 'counting…'} to="/reports?status=verified" title={`${DONE_STATUS_HINT.verified} Opens every confirmed bug, older ones too.`} testId="ground-confirmed">
-            {c.back > 0 ? `${c.back} came back after a fix` : c.confirmed ? 'Someone saw it work' : c.confirmed === 0 ? 'None yet' : null}
+            {c.back > 0 ? <Link to="/promises" className="inline-flex min-h-6 items-center gap-1 font-medium underline underline-offset-2"><span aria-hidden="true">↩</span>{c.back} came back after a fix</Link> : c.confirmed ? 'Someone saw it work' : c.confirmed === 0 ? 'None yet' : null}
           </GroundNumber>
         </ul>
         {ready && w > 0 && markRule(unitFor(w)) ? <div className="ground-notes" data-testid="home-ground-rule">{markRule(unitFor(w))!.replace('One mark', 'One drawn bug, flag or tree')}</div> : null}

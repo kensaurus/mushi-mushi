@@ -273,6 +273,36 @@ describe('the line when nothing is stopped or held', () => {
     expect(line()).not.toContain('not paused')
   })
 
+  const pauseAllNow = async () => {
+    act(() => q('fix-stops-andon-stop-all')!.click())
+    await submitDialog('Stop for today')
+  }
+
+  // REGRESSION (review, 2026-12-27): the four switches were sent from the page's first read, which undid a colleague's pause.
+  it('keeps a pause someone else made while this page was open', async () => {
+    await show({})
+    state.apiFetch.mockResolvedValue(read({ switches: { project: { ...OFF, llm: true }, platform: OFF } }))
+    await pauseAllNow()
+    const [path, init] = state.apiFetchMutate.mock.calls[0]!
+    expect(path).toContain('/switches')
+    expect(JSON.parse(init.body)).toMatchObject({ dispatch: true, fix: true, merge: true, llm: true })
+  })
+
+  it('changes nothing when what is paused now cannot be read', async () => {
+    await show({})
+    state.apiFetch.mockResolvedValue({ ok: false, error: { message: 'no' } })
+    await pauseAllNow()
+    expect(state.apiFetchMutate).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('nothing was changed')
+  })
+
+  it('reads again when the person comes back to the page', async () => {
+    await show({})
+    state.apiFetch.mockResolvedValue(read({ switches: { project: { ...OFF, dispatch: true, fix: true, merge: true }, platform: OFF } }))
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    expect(line()).toContain('All fixes are paused')
+  })
+
   it('says nothing when the switches could not be read', async () => {
     await render({ stops: null, quiet: true, projectId: PID })
     expect(q('fix-pause-line')).toBeNull()

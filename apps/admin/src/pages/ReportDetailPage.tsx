@@ -957,7 +957,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload, 
                 decide={{ reportId: report.id, projectId: report.project_id ?? null, onDone: onReload, source: report.source ?? null, hasReporter: reportHasReporter(report) }}
                 onDecided={onDecided}
                 mergeAtFoot={mergeAtFoot ? <>{mergeButton}{askForChanges(true)}</> : null}
-                tried={fixedNotConfirmed(report) ? { line: tryItLine(bugState.state === 'live'), button: <TriedIt key={report.id} reportId={report.id} onChanged={onReload} /> } : null}
+                tried={fixedNotConfirmed(report) ? { line: tryItLine(bugState.state === 'live'), button: <TriedIt key={report.id} reportId={report.id} projectId={report.project_id} onChanged={onReload} /> } : null}
                 onReopen={closed ? (reason) => void onTriage({ status: 'reopened', ...(reason ? { note: reason } : {}) }) : undefined}
                 prClause={prClause}
                 notInMerge={notInMergeReason(latestFix, report.status)}

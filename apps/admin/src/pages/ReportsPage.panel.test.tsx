@@ -19,11 +19,12 @@ const bug = (id: string, title: string, over: Record<string, unknown> = {}) => (
 // b repeats a, so it folds behind it: the second drawn row is c.
 const ROWS = [bug('a', 'Alpha', { report_group_id: 'g' }), bug('b', 'Beta', { report_group_id: 'g' }), bug('c', 'Gamma')]
 
-const server = vi.hoisted(() => ({ calls: [] as string[], role: 'owner', stats: {} as Record<string, unknown>, list: null as unknown }))
+const server = vi.hoisted(() => ({ calls: [] as string[], role: 'owner', stats: {} as Record<string, unknown>, list: null as unknown, patch: null as Promise<void> | null }))
 vi.mock('../lib/supabase', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  apiFetch: async (path: string) => {
+  apiFetch: async (path: string, init?: { method?: string }) => {
     server.calls.push(path)
+    if (init?.method === 'PATCH') await server.patch
     // Fix first reads the newest 200 open bugs; the list reads its own page.
     if (path.startsWith('/v1/admin/reports?') && path.endsWith('limit=200')) return { ok: true, data: { reports: [], total: 0 } }
     if (path.startsWith('/v1/admin/reports?')) return server.list ?? { ok: true, data: { reports: ROWS, total: 3, facets: { total: 3, openCount: 3 } } }
@@ -57,7 +58,7 @@ const Where = () => {
 }
 
 beforeEach(() => {
-  Object.assign(server, { calls: [], role: 'owner', stats: {}, list: null })
+  Object.assign(server, { calls: [], role: 'owner', stats: {}, list: null, patch: null })
   window.localStorage.clear()
   window.matchMedia = ((q: string) => ({ matches: true, media: q, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia
   Element.prototype.scrollIntoView = () => {}
@@ -124,17 +125,56 @@ describe('the panel beside the list', () => {
     expect(at).not.toContain('preview')
   })
 
-  it('moves on after "It works now" on a clicked bug, which the list no longer holds', async () => {
+  describe('a live bug waits for an answer', () => {
     const live = (r: (typeof ROWS)[number]) => ({ ...r, report_group_id: null, status: 'fixed', bug_state: { state: 'live', label: 'Live', line: 'Live.', action: { kind: 'none', label: '' }, fix_offered: false } })
-    server.list = { ok: true, data: { reports: [live(ROWS[0]!), live(ROWS[2]!)], total: 2, facets: { total: 2, openCount: 0 } } }
-    await open(WIDE, `/reports?project=${APP}&status=fixed&preview=c`)
-    expect(inPanel()).toBe('Gamma')
-    server.list = { ok: true, data: { reports: [live(ROWS[0]!)], total: 1, facets: { total: 1, openCount: 0 } } }
-    await act(async () => panel()!.querySelector<HTMLElement>('[data-testid="tried-it-works"]')!.click())
-    await settle()
-    expect(at).not.toContain('preview')
-    expect(inPanel()).toBe('Alpha')
-    expect(panel()!.querySelector<HTMLButtonElement>('[data-testid="tried-it-works"]')!.disabled).toBe(false)
+    const listOf = (...rows: Array<(typeof ROWS)[number]>) => { server.list = { ok: true, data: { reports: rows.map(live), total: rows.length, facets: { total: rows.length, openCount: 0 } } } }
+    const works = () => panel()!.querySelector<HTMLButtonElement>('[data-testid="tried-it-works"]')!
+    /** The buttons open a moment after they appear. */
+    const buttonsOpen = async () => {
+      await act(async () => { await new Promise((r) => setTimeout(r, 800)) })
+      expect(works().disabled).toBe(false)
+    }
+    const answer = async () => {
+      await buttonsOpen()
+      await act(async () => works().click())
+      await settle()
+    }
+
+    it('moves on after "It works now" on a clicked bug, which the list no longer holds', async () => {
+      listOf(ROWS[0]!, ROWS[2]!)
+      await open(WIDE, `/reports?project=${APP}&status=fixed&preview=c`)
+      expect(inPanel()).toBe('Gamma')
+      listOf(ROWS[0]!)
+      await answer()
+      expect(at).not.toContain('preview')
+      expect(inPanel()).toBe('Alpha')
+      await buttonsOpen()
+    })
+
+    it('a late answer leaves the bug the person has opened since where it is', async () => {
+      listOf(ROWS[0]!, ROWS[2]!)
+      await open(WIDE, `/reports?project=${APP}&status=fixed&preview=c`)
+      let reply = () => {}
+      server.patch = new Promise<void>((r) => { reply = r })
+      await answer()
+      await act(async () => host.querySelectorAll<HTMLElement>('tbody td:nth-child(4)')[0]!.click())
+      await settle()
+      expect(at).toContain('preview=a')
+      await act(async () => reply())
+      await settle()
+      expect(at).toContain('preview=a')
+      expect(inPanel()).toBe('Alpha')
+    })
+
+    it('keeps the bug beside the list when the list comes back in another order', async () => {
+      listOf(ROWS[0]!, ROWS[2]!)
+      await open(WIDE, `/reports?project=${APP}&status=fixed`)
+      expect(inPanel()).toBe('Alpha')
+      listOf(ROWS[2]!, ROWS[0]!)
+      await answer()
+      expect(host.querySelector('tbody')!.textContent).toMatch(/Gamma.*Alpha/s)
+      expect([inPanel(), current()]).toEqual(['Alpha', 'Alpha'])
+    })
   })
 
   // It never shows the answer, so looking at it is not reading it (2026-12-25).

@@ -439,8 +439,8 @@ describe('a closed step says what waits in it', () => {
   it('puts the count beside the page it counts, first in its step, and leaves an unread one out', () => {
     state.counts = { ...ZERO_COUNTS, fixesNeedsYou: 9, flaggedDevices: 3 }
     renderAt('/dashboard')
-    expect(names('fix')!.textContent).toMatch(/^Fixes 9 · /)
-    expect(names('catch')!.textContent).toMatch(/^Spam 3 · /)
+    expect(names('fix')!.textContent).toMatch(/^Fixes 9 \(9 bugs need you\) · /)
+    expect(names('catch')!.textContent).toMatch(/^Spam 3 \(3 flagged devices[^)]*\) · /)
     // Nobody read the count of Changes to read yet.
     expect(names('check')!.textContent).not.toMatch(/\d/)
   })
@@ -448,7 +448,7 @@ describe('a closed step says what waits in it', () => {
   it('marks a page with a long list, without a number nobody would act on', () => {
     state.counts = { ...ZERO_COUNTS, untriagedBacklog: 200, flaggedDevices: 3 }
     renderAt('/credits')
-    expect(names('catch')!.textContent).toMatch(/^! Bugs · /)
+    expect(names('catch')!.textContent).toMatch(/^! Bugs \(200 untriaged reports\) · /)
     expect(names('catch')!.textContent).toContain('Spam 3')
   })
 })

@@ -47,7 +47,7 @@ export interface BugActionsProps {
   onDispatchFix: (row: ReportRow) => void
   onOpen: (row: ReportRow) => void
   /** Its status changed here: read the list again. */
-  onChanged?: () => void
+  onChanged?: (id: string) => void
   /** The full report's address, with the list's filters in it. */
   hrefOf?: (row: ReportRow) => string
   dispatchBusy?: boolean
@@ -183,7 +183,7 @@ function BugActions({ bug, preview, detailPath, people, onDismiss, onDispatchFix
   // The Live tab holds these; Home sends people here to say if a fix works (newcomer test, 2026-12-27).
   if (fixedNotConfirmed(bug) && !readOnly && fixGate === 'can') {
     const state = preview?.report?.bug_state ?? bug.bug_state
-    return <TriedIt reportId={bug.id} bugPath={detailPath} live={state?.state === 'live'} onChanged={() => onChanged?.()} />
+    return <TriedIt reportId={bug.id} projectId={bug.project_id} bugPath={detailPath} live={state?.state === 'live'} onChanged={() => onChanged?.(bug.id)} />
   }
   if (reportIsClosed(bug.status)) return null
   if (readOnly || fixGate === 'viewer') {

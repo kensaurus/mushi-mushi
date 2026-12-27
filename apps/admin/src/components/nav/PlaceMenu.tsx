@@ -58,8 +58,9 @@ export function namedPages(place: MenuPlace, status: StatusOf): Array<{ item: Bu
   const longest = Math.max(0, ...place.groups.map((g) => g.items.length))
   return Array.from({ length: longest }, (_, i) => place.groups.flatMap((g) => g.items.slice(i, i + 1)))
     .flat()
-    .filter((item) => item.label !== NAV_PARENTS[place.id].title)
     .map((item) => ({ item, status: status(item) }))
+    // A page named like its step says nothing new, unless it needs you.
+    .filter(({ item, status: s }) => item.label !== NAV_PARENTS[place.id].title || weight(s) < 2)
     .sort((a, b) => weight(a.status) - weight(b.status))
 }
 
@@ -78,6 +79,7 @@ function PageNames({ place, status }: { place: MenuPlace; status: StatusOf }) {
             {s && s.count == null && TONE[s.tone] ? '! ' : ''}
             {item.label}
             {s?.count != null ? ` ${s.count > 99 ? '99+' : s.count}` : ''}
+            {s ? <span className="sr-only"> ({s.label})</span> : null}
           </span>
         </span>
       ))}

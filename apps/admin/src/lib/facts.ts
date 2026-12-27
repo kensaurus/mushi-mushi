@@ -114,14 +114,14 @@ export const FACTS: Readonly<Record<FactId, FactDef>> = {
   },
   'held.shipped_past_hold_30d': {
     id: 'held.shipped_past_hold_30d',
-    name: 'Held fixes that went live without an OK',
+    name: 'Held fixes that went live',
     scope: 'Fixes the AI review held that shipped inside a batch in the last 30 days, and older ones nobody read.',
-    words: (v) => `${v.value} held ${v.value === 1 ? 'fix' : 'fixes'} went live without an OK`,
+    words: (v) => `${v.value} held ${v.value === 1 ? 'fix' : 'fixes'} went live`,
   },
   'held.not_read_since_ship_30d': {
     id: 'held.not_read_since_ship_30d',
     name: 'Held fixes not read since shipping',
-    scope: 'Of the held fixes that went live without an OK, however long ago, the ones no person has read since they shipped.',
+    scope: 'Of the held fixes that went live, however long ago, the ones no person has read since they shipped.',
     words: (v) => `${v.value} not read since shipping`,
   },
   'held.shipped_unsigned_30d': {

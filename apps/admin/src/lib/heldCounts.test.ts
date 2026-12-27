@@ -9,12 +9,12 @@ import { HELD_SCOPE, heldCountsLine } from './heldCounts'
 describe('heldCountsLine', () => {
   it("says the read it counts came after shipping, with the walk's numbers", () => {
     const line = heldCountsLine({ shipped: 62, unreviewed: 62, high: 21, highUnreviewed: 18, riskUnknown: 0, riskUnknownUnreviewed: 0 }).text
-    expect(line).toBe('62 held fixes went live without an OK, 62 not read since shipping, 18 of them high risk')
+    expect(line).toBe('62 held fixes went live, 62 not read since shipping, 18 of them high risk')
     expect(line).not.toMatch(/not read yet/)
   })
 
   it('says one fix in the singular', () => {
-    expect(heldCountsLine({ shipped: 1, unreviewed: 1, high: 0, highUnreviewed: 0 }).text).toBe('1 held fix went live without an OK, 1 not read since shipping, 0 of them high risk')
+    expect(heldCountsLine({ shipped: 1, unreviewed: 1, high: 0, highUnreviewed: 0 }).text).toBe('1 held fix went live, 1 not read since shipping, 0 of them high risk')
   })
 
   it('tags each fact it says (lib/facts.ts)', () => {
@@ -28,7 +28,7 @@ describe('heldCountsLine', () => {
   it('marks the first number as a repeat only when none was read, so the page draws one number once', () => {
     const drawn = (unreviewed: number) => heldCountsLine({ shipped: 62, unreviewed, high: 21, highUnreviewed: 18 }).parts.filter((p) => !p.repeats).map((p) => p.text).join('')
     expect(drawn(62)).toBe('62 not read since shipping, 18 of them high risk')
-    expect(drawn(40)).toBe('62 held fixes went live without an OK, 40 not read since shipping, 18 of them high risk')
+    expect(drawn(40)).toBe('62 held fixes went live, 40 not read since shipping, 18 of them high risk')
   })
 
   it('places the held fixes inside every shipped fix and names the other count', () => {

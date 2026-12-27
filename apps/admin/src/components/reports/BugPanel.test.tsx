@@ -140,9 +140,10 @@ describe('the next step', () => {
     expect($('tried-it')!.textContent).toContain('Once the fix is live, try it in your app. Does it work now?')
     expect(asked()).toBe(2)
     apiFetch.mockResolvedValue({ ok: true, data: null })
+    await vi.waitFor(() => expect($('tried-it-works')!.hasAttribute('disabled')).toBe(false), 3000)
     await act(async () => $('tried-it-works')!.click())
-    expect(apiFetch).toHaveBeenCalledWith(`/v1/admin/reports/${BUG.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'verified' }) })
-    expect(onChanged).toHaveBeenCalledOnce()
+    expect(apiFetch).toHaveBeenCalledWith(`/v1/admin/reports/${BUG.id}?project_id=${BUG.project_id}`, { method: 'PATCH', body: JSON.stringify({ status: 'verified' }) })
+    expect(onChanged).toHaveBeenCalledExactlyOnceWith(BUG.id)
     for (const over of [{ readOnly: true }, { fixGate: 'viewer' as const }]) {
       await show({ status: 'fixed' }, over)
       expect($('tried-it')).toBeNull()

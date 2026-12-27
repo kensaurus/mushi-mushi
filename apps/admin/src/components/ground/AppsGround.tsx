@@ -21,20 +21,21 @@ import { Bug } from './marks'
 
 const BUG = 18
 /** The band's own side padding (.ground --ground-side). */
-const SIDE = 24
+const sideOf = (width: number) => (width < 640 ? 16 : 24)
 const ROW = BUG * 0.62
 /** Rows the deepest hole holds before one drawn bug stands for several. */
 const ROWS = 5
 
-/** @internal Exported for tests: the apps that fit, their places, and how many bugs one drawn bug is. */
-export function layOut(ranked: readonly AppSignals[], width: number): { apps: readonly AppSignals[]; places: AppPlace[]; unit: number } {
-  const room = Math.max(0, width - 2 * SIDE)
+/** The apps that fit, their places, and how many bugs one drawn bug is. */
+function layOut(ranked: readonly AppSignals[], width: number): { apps: readonly AppSignals[]; places: AppPlace[]; unit: number } {
+  const side = sideOf(width)
+  const room = Math.max(0, width - 2 * side)
   const apps = ranked.slice(0, appsThatFit(room, ranked.length))
   const flat = appPlaces(room, apps.map(() => 1), ROW)
   const cols = flat[0] ? columnsIn(flat[0].hole[0], flat[0].hole[1], BUG) : 1
   const unit = bugsPerMark(apps.map((a) => ({ groups: [a.openBugs.value], room: cols * ROWS })))
   const rows = apps.map((a) => Math.ceil(Math.ceil(a.openBugs.value / unit) / cols))
-  const places = appPlaces(room, rows, ROW).map((p) => ({ ...p, x: p.x + SIDE, hole: [p.hole[0] + SIDE, p.hole[1] + SIDE] as const }))
+  const places = appPlaces(room, rows, ROW).map((p) => ({ ...p, x: p.x + side, hole: [p.hole[0] + side, p.hole[1] + side] as const }))
   return { apps, places, unit }
 }
 

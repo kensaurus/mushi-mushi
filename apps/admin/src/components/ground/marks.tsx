@@ -8,8 +8,7 @@
 import type { CSSProperties } from 'react'
 import { SEVERITIES, type SeverityKey } from '../../lib/projectHome'
 
-/** @internal Exported for tests. */
-export const BUG_FILL: Record<SeverityKey, string> = {
+const BUG_FILL: Record<SeverityKey, string> = {
   critical: 'fill-ground-bug-critical',
   high: 'fill-ground-bug-high',
   medium: 'fill-ground-bug-medium',
