@@ -63,6 +63,26 @@ describe('the state tabs and severity numbers', () => {
     expect(means()).toBeNull()
   })
 
+  // The list said "Couldn't load your bugs" under four coloured parts that still read "…" (2026-12-28).
+  it('says that the numbers are not known when the list could not be read, and reads it again', () => {
+    const onRetry = vi.fn()
+    show({ facets: undefined, onRetry })
+    expect(host.textContent).not.toMatch(/…|\d/)
+    expect(numbers()).toHaveLength(0)
+    const unknown = host.querySelector('[data-testid="reports-counts-unknown"]')!
+    expect(unknown.textContent).toContain('How many bugs: not known')
+    act(() => unknown.querySelector('button')!.click())
+    expect(onRetry).toHaveBeenCalledTimes(1)
+    // The tabs still open each list.
+    expect(tabs().map((t) => t.textContent)).toEqual(['Open', 'Reopened', 'Fixing', 'All'])
+    // While it loads, and once it is read, nothing says so.
+    show({ facets: undefined })
+    expect(host.querySelector('[data-testid="reports-counts-unknown"]')).toBeNull()
+    expect(tab('Open').textContent).toBe('Open…')
+    show({ onRetry })
+    expect(numbers().length).toBeGreaterThan(0)
+  })
+
   it('counts the rows each tab lists, and hides a state with none (ADR 0139: Live, never Fixed)', () => {
     show()
     expect(tabs().map((t) => t.textContent)).toEqual(['Open63', 'Fixing12', 'Live299', 'All469'])

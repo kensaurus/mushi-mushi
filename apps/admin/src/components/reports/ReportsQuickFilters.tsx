@@ -9,9 +9,10 @@
  *          tab, next to Open, whenever a bug came back.
  */
 
-import { SegmentedControl } from '../ui'
+import { Btn, SegmentedControl } from '../ui'
 import { pausedWords } from '../ui/layout'
 import { usePageData } from '../../lib/usePageData'
+import { asUserRetry } from '../../lib/userRetry'
 import { OPEN_PARTS, SEVERITY_CHIPS, STATUS_CHIPS, chipStats, openChipNote, severityChipScope, statusChipCount, statusChipShown, type ReportListFacets, type ReportStatusStats } from '../../lib/reportsListFilters'
 import { StateMark } from '../bug/StateMark'
 import { SeverityMark } from '../signal/SeverityMark'
@@ -27,6 +28,8 @@ interface Props {
   onSetFilter: (key: string, value: string) => void
   /** Counts from the list: undefined while it loads, null when an older API sent none. */
   facets?: ReportListFacets | null
+  /** The list could not be read, so nobody knows the numbers. Reads it again. */
+  onRetry?: (() => void) | null
   /** Live updates stopped, and when the list was last read. A narrow strip says it here: the freshness words have no room, and a phone has no hover. */
   paused?: { at: string | null } | null
   /** `views`: only the tabs. `counts`: only the numbers. Without it, both on one line. */
@@ -44,11 +47,13 @@ const LOADING_TABS = ['open', 'reopened', 'fixing', '']
 /** Open, then what came back, then the way to done; All closes the row. */
 const tabRank = (value: string) => (value === 'open' ? 0 : value === 'reopened' ? 1 : value === '' ? 3 : 2)
 
-export function ReportsQuickFilters({ status, severity, scope = 'project', onSetFilter, facets, paused = null, part }: Props) {
+export function ReportsQuickFilters({ status, severity, scope = 'project', onSetFilter, facets, onRetry = null, paused = null, part }: Props) {
   // Only an API that sends no facets is asked for the app's totals.
-  const { data: fallback } = usePageData<ReportStatusStats>(facets === null ? '/v1/admin/stats' : null, { scope, deps: [scope] })
+  const { data: fallback, error: fallbackError, reload: readFallback } = usePageData<ReportStatusStats>(facets === null ? '/v1/admin/stats' : null, { scope, deps: [scope] })
   const stats = chipStats(facets, fallback)
   const loading = facets === undefined
+  // A number that could not be read is not "still loading", and never 0 (ADR 0163 §9).
+  const retry = stats ? null : onRetry ?? (fallbackError ? readFallback : null)
   const tab = OPEN_PARTS.includes(status) ? 'open' : status || ALL
   const inOrder = [...STATUS_CHIPS].sort((a, b) => tabRank(a.value) - tabRank(b.value))
   const sev = severityChipScope(status, stats)
@@ -58,7 +63,7 @@ export function ReportsQuickFilters({ status, severity, scope = 'project', onSet
     id: b.value || ALL,
     label: b.label,
     icon: Object.hasOwn(TAB_PLACE, b.value) ? <StateMark place={TAB_PLACE[b.value]!} severity={worst} className="h-5 w-11.5" /> : undefined,
-    count: stats ? statusChipCount(b.value, stats).toLocaleString('en-US') : '…',
+    count: stats ? statusChipCount(b.value, stats).toLocaleString('en-US') : retry ? undefined : '…',
     hint: b.value === 'open' ? (openChipNote(facets) ?? 'Bugs waiting for a decision') : b.hint,
   }))
 
@@ -67,7 +72,12 @@ export function ReportsQuickFilters({ status, severity, scope = 'project', onSet
       {part === 'counts' ? null : <SegmentedControl value={tab} options={tabs} onChange={(id) => onSetFilter('status', id === ALL ? '' : id)} ariaLabel="Bugs by state" appearance="tabs" className="ground-tabs min-w-0 max-sm:basis-full" />}
       {/* Many of its rows say Closed or Merged, and a phone shows no hint (ADR 0139 §3, 0169). */}
       {part === 'counts' || tab !== 'fixed' ? null : <p className="min-w-0 grow basis-60 self-center px-3 text-xs leading-4 text-fg max-sm:basis-full max-sm:px-0 max-sm:pb-1.5 max-sm:text-sm" data-testid="reports-live-means">{DONE_STATUS_HINT.fixed}</p>}
-      {part === 'views' ? null : <div className="sev-strip" role="group" aria-label={sev.label === 'Open:' ? 'Open bugs by severity' : 'Bugs of any status, by severity'} data-picked={severity || undefined} data-testid="reports-severity-counts">
+      {part === 'views' ? null : retry ? (
+        <p className="flex min-h-9 min-w-0 flex-1 items-center gap-2 bg-surface-overlay px-3 text-sm text-fg" data-testid="reports-counts-unknown">
+          How many bugs: not known
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => asUserRetry(retry)}>Retry</Btn>
+        </p>
+      ) : <div className="sev-strip" role="group" aria-label={sev.label === 'Open:' ? 'Open bugs by severity' : 'Bugs of any status, by severity'} data-picked={severity || undefined} data-testid="reports-severity-counts">
         {/* On a tab other than Open these count closed bugs too; without the words "200 high" stands beside "Fixing 12". */}
         {!stats || sev.label === 'Open:' ? null : <span className="sev-strip-label">{sev.label}</span>}
         {SEVERITY_CHIPS.map(({ value, label }) => {

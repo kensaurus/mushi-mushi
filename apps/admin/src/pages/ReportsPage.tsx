@@ -984,7 +984,7 @@ export function ReportsPage() {
   // One element at one place in the tree, so a search that empties the list never remounts it (the
   // field would lose focus while you type).
   const quickFilters = (part: 'views' | 'counts') => (
-    <ReportsQuickFilters part={part} status={status} severity={severity} scope={fetchScope} onSetFilter={setFilter} facets={data ? (data.facets ?? null) : undefined} paused={channelState === 'dropped' ? { at: lastFetchedAt } : null} />
+    <ReportsQuickFilters part={part} status={status} severity={severity} scope={fetchScope} onSetFilter={setFilter} facets={data ? (data.facets ?? null) : undefined} onRetry={error && !data ? reload : null} paused={channelState === 'dropped' ? { at: lastFetchedAt } : null} />
   )
   const filterBar = (
     <ReportsFilterBar
