@@ -9,7 +9,7 @@ import type { BugState } from './bugState'
 const NO_CODE_LINE = "Nothing here names a file to change, so a coding agent usually can't fix this one. If it is a setting or an outage, close it."
 
 /** "PR #9 was closed without merging." from the server's line. */
-export function firstSentence(line: string): string {
+function firstSentence(line: string): string {
   const m = /^.*?[.!?](?=\s|$)/.exec(line.trim())
   return m ? m[0] : line.trim()
 }

@@ -11,7 +11,7 @@ import { severityLook } from '../../lib/severityTraffic'
 import { SeverityMark } from '../signal/SeverityMark'
 import { Tooltip } from '../ui'
 
-export const NOT_SURE = 'Not sure yet: Mushi Mushi read this in the code, and nobody has checked it.'
+const NOT_SURE = 'Not sure yet: Mushi Mushi read this in the code, and nobody has checked it.'
 /** The page help's line for the same mark. */
 export const UNSURE_HELP = 'Stripes and a "?" beside the severity: Mushi Mushi read this in the code, and nobody has checked it yet. It may not be a real bug.'
 
