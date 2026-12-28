@@ -1,26 +1,19 @@
 /**
- * Severity colours follow red → amber → yellow → green, one colour each
- * (2026-10-04 audit: medium used `brand`, the same red as critical).
+ * One palette, one colour for each severity, and the same words everywhere (ADR 0169). What the colours
+ * measure is in packages/server/src/__tests__/severity-contrast.test.ts.
  */
 import { describe, expect, it } from 'vitest'
-import { SEVERITY_TRAFFIC } from './severityTraffic'
-import { severityChipTone } from './chipTone'
+import { SEVERITY_LOOK, severityLook } from './severityTraffic'
 
-describe('SEVERITY_TRAFFIC', () => {
-  it('gives every severity its own fill', () => {
-    const fills = Object.values(SEVERITY_TRAFFIC).map((v) => v.bg)
-    expect(new Set(fills).size).toBe(fills.length)
+describe('the severity palette', () => {
+  it('gives every severity its own fill, the same in a cell and in a drawing', () => {
+    const looks = Object.values(SEVERITY_LOOK)
+    expect(new Set(looks.map((s) => s.bg)).size).toBe(looks.length)
+    for (const s of looks) expect(s.fill).toBe(s.bg.replace('bg-', 'fill-'))
   })
 
-  it('maps critical → red, high → amber, medium → yellow, low → green', () => {
-    expect(SEVERITY_TRAFFIC.critical.bg).toBe('bg-danger')
-    expect(SEVERITY_TRAFFIC.high.bg).toBe('bg-warn')
-    expect(SEVERITY_TRAFFIC.medium.bg).toBe('bg-sev-medium')
-    expect(SEVERITY_TRAFFIC.low.bg).toBe('bg-ok')
-  })
-
-  it('never paints medium in the brand red', () => {
-    expect(SEVERITY_TRAFFIC.medium.bg).not.toContain('brand')
-    expect(severityChipTone('medium')).not.toContain('brand')
+  it('reads anything else as not scored', () => {
+    for (const other of [null, undefined, '', 'unscored', 'constructor', 'CRITICAL']) expect(severityLook(other).key).toBe('unrated')
+    expect(severityLook('critical').label).toBe('Critical')
   })
 })

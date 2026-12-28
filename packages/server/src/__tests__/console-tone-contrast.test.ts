@@ -90,9 +90,9 @@ describe('console tone scale (CHIP_TONE)', () => {
   })
 
   it('reads every recipe as fill + ink + inset edge', () => {
-    // ok, warn, danger, info, accent, brand, medium, neutral
+    // ok, warn, danger, info, accent, brand, neutral
     expect(recipes.map((r) => r.name).sort()).toEqual(
-      ['accent', 'brand', 'danger', 'info', 'medium', 'neutral', 'ok', 'warn'].sort(),
+      ['accent', 'brand', 'danger', 'info', 'neutral', 'ok', 'warn'].sort(),
     )
     for (const r of recipes) expect(r.edge).toMatch(r.name === 'neutral' ? /^edge-subtle$/ : /-edge$/)
   })
@@ -195,7 +195,7 @@ describe('labels (ADR 0077): dot + word, outlined tag, count pill', () => {
 
   for (const [themeName, theme] of Object.entries(THEMES)) {
     it(`${themeName}: every dot ≥ 3:1 on surface, raised and overlay`, () => {
-      expect([...dots.keys()].sort()).toEqual(['accent', 'brand', 'danger', 'info', 'medium', 'neutral', 'ok', 'warn'])
+      expect([...dots.keys()].sort()).toEqual(['accent', 'brand', 'danger', 'info', 'neutral', 'ok', 'warn'])
       for (const [tone, cls] of dots) {
         const dot = /^bg-([\w-]+)$/.exec(cls)![1]
         for (const s of SURFACES) {

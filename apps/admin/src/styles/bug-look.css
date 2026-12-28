@@ -1,0 +1,57 @@
+/**
+ * FILE: bug-look.css
+ * PURPOSE: The parts of a bug that carry colour (ADR 0169): the severity block with its stripes and the age bar.
+ *          The colours are tokens (theme-tokens.css "Severity"); a component never picks one.
+ */
+
+@layer components {
+  .sev-block {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    white-space: nowrap;
+    font-size: var(--text-sm);
+    font-weight: 650;
+  }
+  /* Nobody has checked it. The stripes go the way that keeps the word readable: darker under white, lighter under ink. */
+  .sev-block[data-unsure] {
+    --stripe: color-mix(in oklab, white 42%, transparent);
+    background-image: repeating-linear-gradient(135deg, var(--stripe) 0 2.5px, transparent 2.5px 7px);
+  }
+  .sev-block[data-unsure][data-severity='critical'] {
+    --stripe: color-mix(in oklab, black 26%, transparent);
+  }
+  .sev-block[data-unsure]:is([data-severity='low'], [data-severity='unrated']) {
+    --stripe: color-mix(in oklab, var(--color-on-sev) 15%, transparent);
+  }
+  :is([data-theme='dark'], [data-theme='high-contrast']) .sev-block[data-unsure][data-severity='critical'] {
+    --stripe: color-mix(in oklab, white 42%, transparent);
+  }
+
+  .age-bar {
+    display: flex;
+    gap: 2px;
+  }
+  .age-bar > span {
+    width: 0.625rem;
+    height: 0.25rem;
+    background: var(--color-rule-subtle);
+  }
+  .age-bar > [data-on] {
+    background: var(--color-age);
+  }
+  .age-bar[data-age-step='3'] > [data-on] {
+    background: color-mix(in oklab, var(--color-age), var(--color-fg) 28%);
+  }
+  .age-bar[data-age-step='4'] > [data-on] {
+    background: color-mix(in oklab, var(--color-age), var(--color-fg) 55%);
+  }
+  @media (forced-colors: active) {
+    .sev-block {
+      border: 1px solid CanvasText;
+    }
+    .age-bar > [data-on] {
+      background: CanvasText;
+    }
+  }
+}

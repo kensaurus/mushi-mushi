@@ -8,11 +8,9 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { groupName, groupPlaces, groupSeverity, isStillOpen, mainOpenReport, reportName, whyTogether, type BugGroup } from '../../lib/bugGroups'
 import { consoleDate } from '../../lib/format'
-import { severityLabel } from '../../lib/tokens'
-import { severityChipTone } from '../../lib/chipTone'
 import { agoWords, shortAge } from '../reports/types'
 import { StatusGlyph, TONE_INK } from '../signal/StatusGlyph'
-import { Badge, Btn } from '../ui'
+import { Btn, SeverityPill } from '../ui'
 import { GroupPlaces } from './GroupPlaces'
 import { CameBack, ReportSign, StateWords } from './GroupState'
 
@@ -29,7 +27,7 @@ export function BugGroupPane({ group: g, gone, onMerge }: { group: BugGroup; gon
           <span className={`inline-flex items-center gap-1.5 text-sm font-medium ${TONE_INK[open ? 'warn' : 'ok']}`}>
             <StatusGlyph tone={open ? 'warn' : 'ok'} /> {open ? `${g.open + g.fixing} still open` : 'All closed'}
           </span>
-          {severity ? <Badge className={severityChipTone(severity)}>{severityLabel(severity)}</Badge> : null}
+          {severity ? <SeverityPill severity={severity} /> : null}
         </p>
         <h3 className="text-xl leading-7 font-semibold tracking-tight text-fg text-pretty wrap-break-word">{name}</h3>
         {raw ? <p className="text-xs text-fg-secondary wrap-anywhere"><code>{raw}</code></p> : null}

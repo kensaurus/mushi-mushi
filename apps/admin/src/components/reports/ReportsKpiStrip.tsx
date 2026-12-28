@@ -15,7 +15,7 @@
 import { useMemo } from 'react'
 import { usePageData } from '../../lib/usePageData'
 import { PageLoadError } from '../PageLoadError'
-import { SEVERITY_TRAFFIC } from '../../lib/severityTraffic'
+import { SeverityMark } from '../signal/SeverityMark'
 import { InfoHint, StatLine, type StatLineItem } from '../ui'
 import { DayBars } from '../charts/DayBars'
 
@@ -61,18 +61,6 @@ interface Props {
    *  and status (`days`, `status=active`) so the list matches the count. */
   onFilter: (severity: 'critical' | 'high' | 'medium' | 'low' | '', windowDays: number) => void
   windowDays?: number
-}
-
-/**
- * One severity palette for the whole console (lib/severityTraffic.ts, what
- * Home and the Bugs rows use): the tiles drew Medium blue and Low grey while
- * the rows beside them drew Medium yellow and Low green (R2 sweep
- * 2026-11-18). Each count's trend line takes its severity's hue; only the two
- * problem severities colour the number itself (critical red, high amber).
- * @internal Exported for tests.
- */
-export function severityTileSparkAccent(key: SeverityKey): string {
-  return SEVERITY_TRAFFIC[key].bg.replace(/^bg-/, 'text-')
 }
 
 const TILES: Array<{
@@ -127,7 +115,6 @@ export function ReportsKpiStrip({ scope = 'project', activeSeverity, onFilter, w
   const scoped = data?.openBySeverity != null
   // Only the two problem severities colour their number, and only when it is not zero.
   const VALUE_INK = { danger: 'text-danger-foreground', warn: 'text-warn-foreground' } as const
-  const DOT = { critical: 'danger', high: 'warn', medium: 'medium', low: 'ok' } as const
   const items: StatLineItem[] = TILES.map((tile) => {
     const isActive = activeSeverity === tile.key
     const total = data?.total ?? 0
@@ -149,7 +136,7 @@ export function ReportsKpiStrip({ scope = 'project', activeSeverity, onFilter, w
       key: tile.key,
       label: tile.label,
       value: loading ? '…' : value,
-      dot: DOT[tile.key],
+      mark: <SeverityMark severity={tile.key} />,
       valueClassName: tile.accent && typeof value === 'number' && value > 0 ? VALUE_INK[tile.accent] : undefined,
       detail: [filed, change, tile.meaning, isActive ? 'Filtering the list: click again to clear' : null].filter(Boolean).join('. '),
       active: isActive,
@@ -157,7 +144,7 @@ export function ReportsKpiStrip({ scope = 'project', activeSeverity, onFilter, w
       trailing: series.some((n) => n > 0) ? (
         // ADR 0099: a per-day column chart with its busiest-day tick and a baseline, not a bare squiggle.
         // Decoration for screen readers: the counts and the hover text say it in words.
-        <span aria-hidden="true" className={`hidden sm:inline-flex ${severityTileSparkAccent(tile.key)}`}>
+        <span aria-hidden="true" className="hidden text-fg-muted sm:inline-flex">
           <DayBars values={series} label={`${tile.label} bugs per day`} barWidth={2} height={14} />
         </span>
       ) : null,

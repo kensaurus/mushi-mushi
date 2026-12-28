@@ -7,19 +7,11 @@
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { severityTone } from '../../lib/chipTone'
-import { severityMix, worstFirst, type FixedReport, type SeverityKey } from '../../lib/releaseDrawerView'
+import { severityLook } from '../../lib/severityTraffic'
+import { severityMix, worstFirst, type FixedReport } from '../../lib/releaseDrawerView'
 import { IconDiff, IconEye, IconMembers, IconPencil } from '../icons'
 import { Btn, ProseBlock, SegmentedControl, SeverityPill, Skeleton } from '../ui'
 import { BrandName, modelBrand } from '../ui/titleIcons'
-
-const SEVERITY_FILL: Record<SeverityKey, string> = {
-  critical: 'bg-danger',
-  high: 'bg-warn',
-  medium: 'bg-sev-medium',
-  low: 'bg-ok',
-  unscored: 'bg-surface-overlay',
-}
 
 const FIRST_FIXES = 5
 
@@ -125,9 +117,9 @@ function SeverityBar({ fixes }: { fixes: readonly FixedReport[] }) {
   if (mix.length === 0) return null
   return (
     <div className="min-w-48 flex-1 space-y-1" data-testid="release-severity-bar">
-      <div className="flex h-2 gap-px overflow-hidden rounded-sm" aria-hidden>
+      <div className="flex h-3 overflow-hidden border border-sev-line" aria-hidden>
         {mix.map((m, i) => (
-          <span key={m.severity} className={`ci-grow-x ${SEVERITY_FILL[m.severity]}`} style={{ flexGrow: m.count, animationDelay: `${i * 60}ms` }} />
+          <span key={m.severity} className={`ci-grow-x ${severityLook(m.severity).bg} border-r border-sev-line last:border-r-0`} style={{ flexGrow: m.count, animationDelay: `${i * 60}ms` }} />
         ))}
       </div>
       <ul role="list" className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-fg-secondary">
@@ -135,7 +127,7 @@ function SeverityBar({ fixes }: { fixes: readonly FixedReport[] }) {
           <li key={m.severity} className="inline-flex items-center gap-1">
             <span className="font-semibold text-fg tabular-nums">{m.count}</span>
             <SeverityPill severity={m.severity === 'unscored' ? null : m.severity} />
-            {m.severity === 'unscored' && <span className="sr-only">{severityTone(null).label}</span>}
+            {m.severity === 'unscored' && <span className="sr-only">{severityLook(null).label}</span>}
           </li>
         ))}
       </ul>

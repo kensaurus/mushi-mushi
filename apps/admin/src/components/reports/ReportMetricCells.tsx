@@ -4,14 +4,15 @@
  */
 
 import { SeverityPill, Tooltip } from '../ui'
-import { BADGE_DOT_LABEL, severityTone } from '../../lib/chipTone'
+import { BADGE_DOT_LABEL } from '../../lib/chipTone'
+import { severityLook } from '../../lib/severityTraffic'
 import { mayBeRed } from '../../lib/reportProvenance'
 import { reportSourceKind, showsSeverity } from '../../lib/reportSourceKind'
 import { ReportSourceTag } from './ReportSourceTag'
 import { gradedHappenedEvidence } from '../../lib/assessment'
 import type { ReportRow } from './types'
 import type { BugState } from '../../lib/bugState'
-import { Sign } from '../signal/Sign'
+import { SeverityMark } from '../signal/SeverityMark'
 
 interface LookFirstChipProps {
   /** The row's one status (server bug-state.ts): the chip shows when it leads with "look first". */
@@ -62,11 +63,10 @@ export function RowSeverity({ row, explain = false }: { row: ReportRow; explain?
   if (!showsSeverity(reportSourceKind(row))) return <ReportSourceTag report={row} className="border-0! px-0!" />
   if (!row.severity) return <span className="text-sm text-fg-muted" title="Not scored yet">—</span>
   if (mayBeRed(row)) return <SeverityPill severity={row.severity} />
-  const s = severityTone(row.severity)
   const word = (
     <>
-      <Sign char={s.glyph} />
-      <span data-word="">{s.label}</span>
+      <SeverityMark severity={row.severity} flat />
+      <span data-word="">{severityLook(row.severity).label}</span>
       <span data-word="" aria-hidden="true" className="-ml-1.5">?</span>
       {/* A row has no stop of its own for the sentence, so it is read with the row. */}
       <span className="sr-only">{explain ? ', not sure yet' : `. ${NOT_SURE}`}</span>

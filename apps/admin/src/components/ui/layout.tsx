@@ -12,7 +12,6 @@ import {
   GLYPH_TONE,
   badgeVariantTone,
   isDotTone,
-  severityTone,
   stripRecipeColours,
   toneFromClassName,
   type BadgeVariant,
@@ -27,7 +26,8 @@ import { panelIcon } from './titleIcons';
 import { RelativeTime, formatRelative } from './metrics';
 import { noteUserInput, useIdleState } from '../../lib/userIdle';
 import { consoleClock, consoleDate } from '../../lib/format';
-import { Sign } from '../signal/Sign'
+import { severityLook } from '../../lib/severityTraffic'
+import { SeverityMark } from '../signal/SeverityMark'
 
 
 /* ── LabelHelp ──────────────────────────────────────────────────────────────
@@ -178,9 +178,8 @@ export function CountBadge({
   )
 }
 
-/** A bug severity: its glyph in the severity colour and the word (never colour
- *  alone, WCAG 1.4.1), with no box (ADR 0077). Crit = the Fix red, High = the
- *  Triage amber. */
+/** A bug severity: its shape in the severity's colour and the word (never colour
+ *  alone, WCAG 1.4.1), with no box (ADR 0077). */
 export function SeverityPill({
   severity,
   short = false,
@@ -191,7 +190,7 @@ export function SeverityPill({
   short?: boolean
   className?: string
 }) {
-  const s = severityTone(severity)
+  const s = severityLook(severity)
   return (
     <span
       title={`Severity: ${s.label}`}
@@ -202,7 +201,7 @@ export function SeverityPill({
       data-testid="severity-pill"
       className={`${BADGE_DOT_LABEL} shrink-0 whitespace-nowrap ${className}`.trim()}
     >
-      <Sign char={s.glyph} className={GLYPH_TONE[s.tone]} />
+      <SeverityMark severity={severity} />
       <span data-word="">{short ? s.short : s.label}</span>
     </span>
   )

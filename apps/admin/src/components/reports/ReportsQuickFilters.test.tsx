@@ -66,7 +66,7 @@ describe('the state tabs and severity numbers', () => {
     expect(set).toHaveBeenLastCalledWith('status', 'fixing')
     act(() => tab('All').click())
     expect(set).toHaveBeenLastCalledWith('status', '')
-    expect(numbers().map((b) => b.textContent)).toEqual(['◆28high', '●29medium', '○6low'])
+    expect(numbers().map((b) => b.textContent)).toEqual(['28high', '29medium', '6low'])
     act(() => numbers()[0]!.click())
     expect(set).toHaveBeenLastCalledWith('severity', 'high')
     const again = show({ severity: 'high' })

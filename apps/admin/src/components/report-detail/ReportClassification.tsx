@@ -7,11 +7,11 @@ import {
   Tooltip,
   Badge,
   ProseBlock,
+  SeverityPill,
 } from '../ui'
 import { roundLongDecimals } from '../../lib/format'
 import {
   CATEGORY_LABELS,
-  severityLabel,
 } from '../../lib/tokens'
 import { reportEvidence } from '../../lib/assessment'
 import { EvidenceLadder } from '../evidence/EvidenceLadder'
@@ -20,13 +20,11 @@ import { useFreshScreenshot } from '../../lib/useFreshScreenshot'
 import { summaryPlace } from './summaryPlace'
 import type { ReportDetail } from './types'
 import { isSampleModel, SAMPLE_EXPLANATION_LABEL } from '../../lib/reportInternals'
-import { severityTone } from '../../lib/chipTone'
 import { hasBreakdown } from '../../lib/experienceView'
 
 export function ClassificationFields({ report, showInternals = false, summaryAbove = false }: { report: ReportDetail; showInternals?: boolean; /** The title card says the summary. */ summaryAbove?: boolean }) {
   const reproductionHint = (report.stage1_classification as { reproductionHint?: string } | null)?.reproductionHint
   const categoryLabel = CATEGORY_LABELS[report.category] ?? report.category
-  const severityText = report.severity ? severityLabel(report.severity) : 'Unset'
   // ADR 0133: how much evidence there is, in words. The model's own confidence is never shown.
   const evidence = reportEvidence(report)
 
@@ -52,7 +50,7 @@ export function ClassificationFields({ report, showInternals = false, summaryAbo
         )}
         <ClassRow label="Severity" hint="Estimated user impact, used to drive routing and SLA.">
           {report.severity ? (
-            <Badge tone={severityTone(report.severity).tone} icon={severityTone(report.severity).glyph}>{severityText}</Badge>
+            <SeverityPill severity={report.severity} />
           ) : (
             <span className="text-fg-muted">Unset</span>
           )}

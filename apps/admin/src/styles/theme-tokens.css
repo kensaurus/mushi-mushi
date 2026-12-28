@@ -92,16 +92,28 @@
   --color-ground-ink: #07110d;
   --color-ground-leaf: #3f9a63;
   --color-ground-wood: #a8794a;
+  --color-ground-paper: #e8efeb;
   --color-ground-sage: #182822;
   --color-ground-sage-rule: #33493f;
-  --color-ground-bug-critical: #ff6b55;
-  --color-ground-bug-high: #ff9f45;
-  --color-ground-bug-medium: #ffd75e;
-  --color-ground-bug-low: #fff4dc;
-  --color-ground-bug-unrated: #a9b6af;
   --color-ground-flag: #35b56f;
   --color-on-deep: #ffffff;
   --color-on-deep-soft: #f0dfcf;
+
+  /* ── Severity ────────────────────────────────────────────────────────
+     One palette for the whole console (lib/severityTraffic.ts, ADR 0169): the fill of a row's edge, a count, a
+     bar and a drawn bug. `on-sev` is the word on a fill; critical has its own. `sev-line` draws a fill's edge on
+     the page, since yellow and cream alone are too light to see there. Text at least 6:1
+     (packages/server/src/__tests__/severity-contrast.test.ts). */
+  --color-sev-critical: #ff6b55;
+  --color-sev-high: #ff9f45;
+  --color-sev-medium: oklch(0.891 0.144 90.8);
+  --color-sev-low: #fff4dc;
+  --color-sev-unrated: #a9b6af;
+  --color-on-sev: #07110d;
+  --color-on-sev-critical: #07110d;
+  --color-sev-line: #e8efeb;
+  /* How old a bug is, in filled steps (components/bug/AgeBar). */
+  --color-age: #d9a066;
 
   /* ── Accent (violet) ───────────────────────────────────────────────── */
   --color-accent: oklch(0.58 0.22 280);
@@ -127,8 +139,6 @@
      chip and a brand chip were ΔE 0.01 apart in dark mode, below what the
      eye separates. Hue 55 sits between danger (25) and medium yellow (100). */
   --color-warn: oklch(0.78 0.16 55);
-  /* Medium severity: yellow, between high's orange (warn) and low's green. */
-  --color-sev-medium: oklch(0.88 0.17 100);
   --color-warn-fg: oklch(0.18 0.04 55);
   --color-warn-muted: oklch(0.27 0.04 55);
   /* 2026-10-24: dark danger was oklch(0.65 0.22 25) — under 4.5:1 on
@@ -163,11 +173,6 @@
   --color-neutral-edge: oklch(0.54 0.006 285);
   --color-warn-fill: oklch(0.78 0.16 55);
   --color-warn-fill-fg: oklch(0.18 0.04 55);
-  --color-sev-medium-muted: oklch(0.30 0.06 100);
-  --color-sev-medium-foreground: oklch(0.86 0.13 100);
-  --color-sev-medium-edge: oklch(0.56 0.11 100);
-  /* Medium severity's dot beside its word (Badge / SeverityPill, ADR 0077). */
-  --color-sev-medium-dot: oklch(0.88 0.17 100);
   /* SegmentedControl: the selected segment is a raised tile on a sunken
      track (surface + edge + accent ring), never a tinted word. */
   --color-segment-track: oklch(0.155 0.005 285);

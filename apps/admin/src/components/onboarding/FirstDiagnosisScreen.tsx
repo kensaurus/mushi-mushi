@@ -27,8 +27,6 @@ import { trackAdHoc, trackSelf } from '../../lib/track'
 import { useOnlineStatus } from '../../lib/onlineStatus'
 import { useTimeToFirstDiagnosis } from '../../lib/useTimeToFirstDiagnosis'
 import { RESOLVED_EXTERNAL_API_URL, RESOLVED_MCP_HTTP_URL } from '../../lib/env'
-import { severityTrafficLabel } from '../../lib/severityTraffic'
-import { severityChipTone } from '../../lib/chipTone'
 import { CATEGORY_LABELS } from '../../lib/tokens'
 import { reportDetailPath } from '../../lib/reportUrl'
 import { LINK_ACCENT } from '../../lib/chipTone'
@@ -44,7 +42,7 @@ import {
   type FirstDiagnosisState,
   type PolledReport,
 } from '../../lib/firstDiagnosis'
-import { Badge, Btn, Card, CodeValue, PageEmpty, ResultChip } from '../ui'
+import { Badge, Btn, Card, CodeValue, PageEmpty, ResultChip, SeverityPill } from '../ui'
 import { ContainedBlock, SignalChip } from '../report-detail/ReportSurface'
 import { SdkInstallCard } from '../SdkInstallCard'
 import { GitHubConnectCard } from '../GitHubConnectCard'
@@ -166,9 +164,6 @@ function DiagnosisCard({
   /** Absent where the starting point retired the tour (ADR 0128 decision 7). */
   onTour?: () => void
 }) {
-  const severityLabel = severityTrafficLabel(diagnosis.severity)
-  const severityClass =
-    severityChipTone(diagnosis.severity)
   const categoryLabel = diagnosis.category
     ? (CATEGORY_LABELS[diagnosis.category] ?? diagnosis.category)
     : null
@@ -184,7 +179,7 @@ function DiagnosisCard({
           <h3 className="mt-1.5 text-sm font-semibold text-fg text-pretty">{diagnosis.title}</h3>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-1">
-          {severityLabel && <Badge className={severityClass}>{severityLabel}</Badge>}
+          {diagnosis.severity && <SeverityPill severity={diagnosis.severity} />}
           {categoryLabel && <Badge tone="neutral">{categoryLabel}</Badge>}
         </div>
       </div>

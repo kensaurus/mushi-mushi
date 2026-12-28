@@ -262,7 +262,6 @@
     font-size: 1.625rem;
     font-weight: 700;
     line-height: 1.16;
-    word-spacing: 0.06em;
     text-wrap: balance;
     overflow-wrap: break-word;
   }
@@ -320,7 +319,6 @@
     font-family: var(--font-ground);
     font-size: 1.0625rem;
     font-weight: 700;
-    word-spacing: 0.05em;
   }
   /* The five steps of one bug, each under its place. */
   .ground-way {

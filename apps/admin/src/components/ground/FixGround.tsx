@@ -20,7 +20,8 @@ import { WAY_WORDS, wayHeldInWords, wayInWords } from '../signal/BugWay'
 import { TitleWithId } from '../TitleWithId'
 import { RelativeTime, SeverityPill } from '../ui'
 import { GroundBand, GroundSay, type GroundScene } from './GroundBand'
-import { Bug, Flag, severityKey, Tree } from './marks'
+import { severityLook } from '../../lib/severityTraffic'
+import { Bug, Flag, Tree } from './marks'
 
 type Way = NonNullable<ReturnType<typeof wayOfFix>>
 
@@ -35,7 +36,7 @@ function fixScene(row: FixQueueRow | null, way: Way | null) {
     return {
       points,
       kenji: { at: (way?.step === 'confirmed' ? 0.74 : 0.92) * w, pose: way?.hold ? 'magnify' : 'laptop' },
-      marks: !row || !way ? null : way.step === 'live' ? <Flag x={at} y={y(at)} /> : way.step === 'confirmed' ? <Tree x={at} y={y(at)} /> : <Bug x={at} y={y(at) - 1} size={BUG} severity={severityKey(row.severity)} tilt={tilt} />,
+      marks: !row || !way ? null : way.step === 'live' ? <Flag x={at} y={y(at)} /> : way.step === 'confirmed' ? <Tree x={at} y={y(at)} /> : <Bug x={at} y={y(at) - 1} size={BUG} severity={severityLook(row.severity).key} tilt={tilt} />,
     }
   }
 }

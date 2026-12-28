@@ -15,22 +15,14 @@ import { Link } from 'react-router-dom'
 import { RelativeTime, Section } from '../ui'
 import { ReleaseStations, ReleaseTrainLine } from '../release/ReleaseStations'
 import { SEVERITIES, SEVERITY_LABEL, appVersionLabel, liveDeployLabel, type HomeRelease, type HomeSection, type LiveDeploy, type SeenInApp, type SeverityKey } from '../../lib/projectHome'
-import { severityTrafficBg } from '../../lib/severityTraffic'
-import { DOT_SHAPE } from '../../lib/chipTone'
+import { severityLook } from '../../lib/severityTraffic'
+import { SeverityMark } from '../signal/SeverityMark'
 import { HomeSectionBody } from './HomeSectionBody'
 import { stuckViewHref } from '../../lib/stuckView'
 import { releaseProgress } from '../../lib/releaseStations'
 import { StatusGlyph } from '../signal/StatusGlyph'
 import { deployAge } from '../../lib/deployAge'
 import { DeployAgeText } from '../release/DeployAgeText'
-
-/** The traffic-light fill for a severity ("not rated yet" is the palette's unscored grey). */
-function severityBar(s: SeverityKey): string {
-  return severityTrafficBg(s === 'unrated' ? 'unscored' : s) ?? 'bg-fg-faint'
-}
-
-/** The key's marks tell the severity by shape too, as every other severity mark does (lib/chipTone.ts). */
-const SEVERITY_SHAPE: Partial<Record<SeverityKey, string>> = { critical: DOT_SHAPE.danger, high: DOT_SHAPE.warn }
 
 function severityHref(s: SeverityKey): string {
   return s === 'unrated' ? '/reports?status=open' : `/reports?status=open&severity=${s}`
@@ -159,9 +151,9 @@ function WaitingBar({ waiting, error }: { waiting: HomeRelease['waiting']; error
           {waiting.total} open {waiting.total === 1 ? 'bug' : 'bugs'}
         </Link>
       </div>
-      <div className="flex h-2.5 w-full overflow-hidden rounded-xs bg-surface-overlay" role="img" aria-label={parts.map((s) => `${SEVERITY_LABEL[s]} ${waiting.counts[s]}`).join(', ') || 'None waiting'}>
+      <div className="flex h-3 w-full overflow-hidden border border-sev-line" role="img" aria-label={parts.map((s) => `${SEVERITY_LABEL[s]} ${waiting.counts[s]}`).join(', ') || 'None waiting'}>
         {parts.map((s) => (
-          <span key={s} className={severityBar(s)} style={{ width: `${(waiting.counts[s] / waiting.total) * 100}%` }} />
+          <span key={s} className={`${severityLook(s).bg} border-r border-sev-line last:border-r-0`} style={{ width: `${(waiting.counts[s] / waiting.total) * 100}%` }} />
         ))}
       </div>
       {/* Only severities with bugs: "Critical 0" and "Not rated yet 0" were chips for nothing (round-2 sweep 2026-11-18). */}
@@ -169,7 +161,7 @@ function WaitingBar({ waiting, error }: { waiting: HomeRelease['waiting']; error
         {parts.map((s) => (
           <li key={s}>
             <Link to={severityHref(s)} className="inline-flex items-center gap-1.5 text-2xs text-fg-secondary hover:text-fg max-sm:min-h-10">
-              <span aria-hidden className={`size-2 rounded-full ${severityBar(s)} ${SEVERITY_SHAPE[s] ?? ''}`} />
+              <SeverityMark severity={s} />
               {SEVERITY_LABEL[s]} <span className="tabular-nums font-medium text-fg">{waiting.counts[s]}</span>
             </Link>
           </li>

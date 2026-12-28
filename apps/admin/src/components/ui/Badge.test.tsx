@@ -154,12 +154,12 @@ describe('CountBadge', () => {
 })
 
 describe('SeverityPill', () => {
-  it('is the glyph in the severity colour and the word, with no box', () => {
+  it('is its shape in its colour and the word, with no box', () => {
     const el = render(createElement(SeverityPill, { severity: 'critical' }))
-    expect(el.textContent).toBe('▲Critical')
+    expect(el.textContent).toBe('Critical')
     expect(el.className).not.toMatch(TINT)
     expect(el.className).not.toMatch(/\brounded/)
-    expect(el.querySelector('[aria-hidden="true"]')!.getAttribute('class')).toContain('text-danger')
+    expect(el.querySelector('[data-severity-mark="critical"]')!.getAttribute('class')).toContain('fill-sev-critical')
     expect(el.getAttribute('aria-label')).toBe('Severity Critical')
   })
 

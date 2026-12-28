@@ -12,9 +12,8 @@
 import { SegmentedControl } from '../ui'
 import { pausedWords } from '../ui/layout'
 import { usePageData } from '../../lib/usePageData'
-import { GLYPH_TONE, severityTone } from '../../lib/chipTone'
 import { OPEN_PARTS, SEVERITY_CHIPS, STATUS_CHIPS, chipStats, openChipNote, severityChipScope, statusChipCount, statusChipShown, type ReportListFacets, type ReportStatusStats } from '../../lib/reportsListFilters'
-import { Sign } from '../signal/Sign'
+import { SeverityMark } from '../signal/SeverityMark'
 
 interface Props {
   status: string
@@ -63,7 +62,6 @@ export function ReportsQuickFilters({ status, severity, scope = 'project', onSet
           const active = severity === value
           // A severity nobody has is not worth a number, unless the list is filtered to it.
           if (stats && n === 0 && !active) return null
-          const s = severityTone(value)
           return (
             <button
               key={value}
@@ -73,7 +71,7 @@ export function ReportsQuickFilters({ status, severity, scope = 'project', onSet
               onClick={() => onSetFilter('severity', active ? '' : value)}
               className={`inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap text-fg-secondary hover:bg-surface-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:min-h-10 ${active ? 'bg-accent-muted text-fg' : ''}`}
             >
-              <Sign char={s.glyph} className={GLYPH_TONE[s.tone]} />
+              <SeverityMark severity={value} />
               <span className="font-semibold tabular-nums text-fg">{stats ? n.toLocaleString('en-US') : '…'}</span>
               {/* The word gives way first on a narrow strip; the mark, the number and the hover stay. */}
               <span className={part === 'counts' ? 'sr-only' : '@max-[44rem]:sr-only'}>{label.toLowerCase()}</span>
