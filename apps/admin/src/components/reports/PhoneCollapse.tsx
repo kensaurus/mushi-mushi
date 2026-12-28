@@ -45,7 +45,7 @@ export function PhoneCollapse({
         {hint ? <span className="font-normal text-fg-muted">· {hint}</span> : null}
       </button>
       </div>
-      <div id={id} className={open ? 'phone:mt-2' : 'hidden sm:block phone:hidden'}>
+      <div id={id} className={open ? 'phone:mt-2 phone:px-4 phone:pb-2' : 'hidden sm:block phone:hidden'}>
         {children}
       </div>
     </div>

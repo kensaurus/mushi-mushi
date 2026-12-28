@@ -19,13 +19,15 @@ interface Props extends BugActionsProps {
   inHand: DisplayRow | null
   activeProjectId: string | null
   showApp: boolean
+  /** How many changes this page has made: the open bug is read again after each. */
+  changed: number
 }
 
-export function BugSidePanel({ loading, previewId, inHand, activeProjectId, showApp, ...actions }: Props) {
+export function BugSidePanel({ loading, previewId, inHand, activeProjectId, showApp, changed, ...actions }: Props) {
   const rowId = inHand?.row.id ?? null
   const stayed = useStayedOn(previewId ? null : rowId)
   const readId = previewId ?? stayed
-  const read = useReportPreview(readId)
+  const read = useReportPreview(readId, { inList: loading ? null : inHand !== null, changed })
   // Until the read starts it is on its way all the same: nothing in the pane may flip when it does.
   const preview = readId ? read : { ...read, loading: true }
   const bug = inHand?.row ?? (preview.report as ReportRow | null)

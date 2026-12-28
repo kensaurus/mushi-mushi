@@ -22,6 +22,7 @@ import { GroundBand } from './GroundBand'
 
 type Way = NonNullable<ReturnType<typeof wayOfBug>>
 
+/** `fixing` has none: the server says it also of a bug marked by hand, where no fix is being written. */
 const HELD: Partial<Record<BugPlace, string>> = {
   no_cause: 'Cause not found yet',
   weak: 'Only a weak clue so far',
@@ -29,7 +30,6 @@ const HELD: Partial<Record<BugPlace, string>> = {
   check: 'Found by a check',
   failed: 'The fix failed',
   review: 'Written, waits for your review',
-  fixing: 'A fix is being written',
   merged: 'Merged',
   live: 'Not confirmed yet',
 }

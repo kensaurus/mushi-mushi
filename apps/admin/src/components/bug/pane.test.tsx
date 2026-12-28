@@ -63,6 +63,16 @@ describe('the head of a bug', () => {
     expect($('bug-way')!.textContent).not.toMatch(/fixed/i)
   })
 
+  // The server says "drafting" also of a bug somebody marked by hand (bug-state.ts): no fix is being written there.
+  it('claims no fix is being written: the step alone says Fixing', () => {
+    const line = 'Someone marked this as being fixed. No fix is running in Mushi Mushi.'
+    head({ status: 'fixing', bug_state: { state: 'drafting', label: 'Drafting', line, action: { kind: 'none', label: '' }, fix_offered: true } })
+    expect($('bug-way')!.dataset.step).toBe('fixing')
+    expect($('bug-way-held')).toBeNull()
+    expect($('bug-way')!.querySelector('.sr-only')!.textContent).toBe('Status: Fixing, step 3 of 5')
+    expect(host.textContent).not.toMatch(/written/i)
+  })
+
   it('says Live only when the server does: closed without a shipped fix is on level ground', () => {
     const state = (name: string, label: string) => ({ bug_state: { state: name, label, line: '', action: { kind: 'none', label: '' }, fix_offered: false } })
     const land = () => host.querySelector('svg.ground-land')!.innerHTML

@@ -287,6 +287,8 @@ export function ReportsPage() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  /** Changes made here that the open bug's own answer does not know yet. */
+  const [changed, setChanged] = useState(0)
   const [cursor, setCursor] = useState(0)
 
   // Queue-engagement tracking. The HotkeysModal documents `[`/`]` as
@@ -974,6 +976,7 @@ export function ReportsPage() {
         label: 'Watch on Fixes',
         onClick: () => navigate('/fixes?tab=attempts'),
       })
+      setChanged((n) => n + 1)
       reload()
     },
     [toast, reload, navigate, allApps, activeProjectId],
@@ -1154,7 +1157,7 @@ export function ReportsPage() {
       // promotes any click inside this container to "queue is engaged"
       // so subsequent `[` / `]` paginate; a click anywhere else
       // disengages so the global sidebar-collapse hotkey wins again.
-      <div data-mushi-reports-queue>
+      <div data-mushi-reports-queue data-picking={selected.size > 0 || undefined}>
         {sampleNote && (
           <p className="px-4 py-2 text-sm text-fg-muted" role="note" data-testid="reports-sample-note">{sampleNote}</p>
         )}
@@ -1434,6 +1437,7 @@ export function ReportsPage() {
               inHand={inHand}
               activeProjectId={activeProjectId}
               showApp={allApps}
+              changed={changed}
               {...bugActions(inHand?.row ?? null)}
             />
           ) : null
@@ -1445,6 +1449,8 @@ export function ReportsPage() {
         row={inHand?.row ?? null}
         activeProjectId={activeProjectId}
         showApp={allApps}
+        loading={listLoading}
+        changed={changed}
         onClose={() => setPreview(null)}
         {...bugActions(inHand?.row ?? null)}
       />

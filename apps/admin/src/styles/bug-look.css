@@ -46,6 +46,10 @@
   .sev-tick > * {
     grid-area: 1 / 1;
   }
+  /* Unseen, the shape still lies over the box: a press there opened the bug and ticked nothing. */
+  .sev-tick > svg {
+    pointer-events: none;
+  }
   .sev-tick > label {
     display: inline-flex;
     margin: -0.375rem;
@@ -59,11 +63,13 @@
     accent-color: var(--color-fg);
     cursor: pointer;
   }
-  :is(.bug-row:hover, .bug-row:focus-within, .bug-row:has(input:checked), [data-picking] .bug-row) .sev-tick[data-tick] > svg {
-    opacity: 0;
-  }
-  :is(.bug-row:hover, .bug-row:focus-within, .bug-row:has(input:checked), [data-picking] .bug-row) .sev-tick > label {
-    opacity: 1;
+  @media (hover: hover) and (pointer: fine) {
+    :is(.bug-row:hover, .bug-row:focus-within, .bug-row:has(input:checked), [data-picking] .bug-row) .sev-tick[data-tick] > svg {
+      opacity: 0;
+    }
+    :is(.bug-row:hover, .bug-row:focus-within, .bug-row:has(input:checked), [data-picking] .bug-row) .sev-tick > label {
+      opacity: 1;
+    }
   }
   @media (hover: none), (pointer: coarse) {
     .sev-tick[data-tick] {
@@ -73,7 +79,7 @@
     .sev-tick > * {
       grid-area: auto;
     }
-    .bug-row .sev-tick[data-tick] > :is(svg, label) {
+    .sev-tick > label {
       opacity: 1;
     }
     /* A finger may take the whole coloured cell for the box. */

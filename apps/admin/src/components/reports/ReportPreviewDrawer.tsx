@@ -17,11 +17,15 @@ interface Props extends BugActionsProps {
   row?: ReportRow | null
   activeProjectId: string | null
   showApp?: boolean
+  /** The list is on its way: a missing row says nothing yet. */
+  loading?: boolean
+  /** How many changes this page has made: the open bug is read again after each. */
+  changed?: number
   onClose: () => void
 }
 
-export function ReportPreviewDrawer({ previewId, row = null, activeProjectId, showApp, onClose, ...actions }: Props) {
-  const preview = useReportPreview(previewId)
+export function ReportPreviewDrawer({ previewId, row = null, activeProjectId, showApp, loading = false, changed, onClose, ...actions }: Props) {
+  const preview = useReportPreview(previewId, { inList: loading ? null : row !== null, changed })
   const bug = row ?? (preview.report as ReportRow | null)
   return (
     <Drawer open={Boolean(previewId)} onClose={onClose} dimmed={false} width="lg" title="Preview">

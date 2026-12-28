@@ -223,6 +223,18 @@ describe('the whole report', () => {
     expect(main()).toEqual(['Copy the fix prompt'])
   })
 
+  // Review 2026-12-28: the older whole read won, so the foot still said to copy the prompt while the picture showed the fix.
+  it('once a fix has started, the foot follows the row, not the report read before it', async () => {
+    const before = state({ line: 'Mushi Mushi found the likely cause. Copy the fix prompt into your editor.' })
+    await show({ bug_state: before }, { preview: preview({ ...READ, bug_state: before }) })
+    expect(main()).toEqual(['Copy the fix prompt'])
+    await show({ status: 'fixing', bug_state: state({ state: 'drafting', label: 'Drafting', line: 'A coding agent is writing a fix.', action: { kind: 'none', label: '' } }) }, { preview: preview({ ...READ, bug_state: before }) })
+    expect($('what-now-line')!.textContent).toBe('A coding agent is writing a fix.')
+    expect($('bug-copy-prompt')).toBeNull()
+    expect(fixIt()).toBeNull()
+    expect(main()).toEqual([])
+  })
+
   it('says what is known about the cause, and that nobody has looked', async () => {
     const why = () => $('bug-why-word')!.parentElement!.textContent
     await show({}, { preview: preview(READ) })

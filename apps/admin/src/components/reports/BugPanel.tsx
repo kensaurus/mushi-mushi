@@ -80,6 +80,8 @@ export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, g
   const read = readBug(bug, title, preview)
   const { report, reading, tale, story, cause } = read
   const evidenceRef = useRef<HTMLDetailsElement>(null)
+  // The list no longer holds it and its answer is from before the change: its old next step must not be offered.
+  const old = Boolean(preview?.stale) && (bug as unknown) === preview?.report
   const broke = bug.eb_primary && bug.eb_primary !== 'none'
 
   return (
@@ -110,6 +112,7 @@ export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, g
         people={people}
         report={report}
         reading={reading}
+        old={old}
         unsure={cause?.unsure ?? false}
         onEvidence={() => {
           const el = evidenceRef.current
@@ -153,6 +156,8 @@ interface NextProps extends Omit<BugActionsProps, 'hrefOf'> {
   report: ReportDetail | null
   /** The whole report is on its way. */
   reading: boolean
+  /** All that is known of it is from before a change; it is being read again. */
+  old: boolean
   detailPath: string
   people: number
   unsure: boolean
@@ -160,13 +165,15 @@ interface NextProps extends Omit<BugActionsProps, 'hrefOf'> {
 }
 
 /** What to do now: the server's sentence and the buttons. */
-function BugNext({ unsure, ...props }: NextProps) {
+function BugNext({ unsure, old, ...props }: NextProps) {
   const { bug, report, reading } = props
-  const state = report?.bug_state ?? bug.bug_state
+  // The row first: the list is read again after every step, the whole report only now and then.
+  const state = bug.bug_state ?? report?.bug_state
   // Only the whole report says whether an agent has anything to change. Until it is read there is no main button, so it never turns into another.
   const noCode = Boolean(report) && (state ? state.action.kind === 'fix' : rowOffersFix(bug)) && !reportHasCodeLocation(report!)
   const waits = reading && (state ? state.action.kind === 'fix' : rowOffersFix(bug))
   const actions = <BugActions {...props} noCode={noCode} waits={waits} />
+  if (old) return <WhatNow line="Reading the report again…"><Skeleton className="h-9 max-w-80 phone:h-11" /></WhatNow>
   if (reportIsClosed(bug.status) && !state?.line) return null
   const line = !state?.line || waits ? null : nextStepLine(state, { unsure, noCode })
   const why = !state?.fix_offered && state?.fix_offer_reason && !line?.includes(state.fix_offer_reason) ? state.fix_offer_reason : null
@@ -179,11 +186,11 @@ function BugNext({ unsure, ...props }: NextProps) {
  * One black button, the bug's next step, then the quiet ones. As on the bug's own page (ADR 0163): on a wide
  * screen the prompt leads, because the coding agent is open beside it; on a phone nobody pastes, so the fix leads.
  */
-function BugActions({ bug, report, detailPath, people, noCode, waits, onEvidence, onDismiss, onDispatchFix, onOpen, onChanged, dispatchBusy = false, preflight, dispatchScopeNote = null, readOnly = false, fixGate = 'can' }: Omit<NextProps, 'unsure' | 'reading'> & { noCode: boolean; waits: boolean }) {
+function BugActions({ bug, report, detailPath, people, noCode, waits, onEvidence, onDismiss, onDispatchFix, onOpen, onChanged, dispatchBusy = false, preflight, dispatchScopeNote = null, readOnly = false, fixGate = 'can' }: Omit<NextProps, 'unsure' | 'reading' | 'old'> & { noCode: boolean; waits: boolean }) {
   const phone = usePhone()
   // The Live tab holds these; Home sends people here to say if a fix works (newcomer test, 2026-12-27).
   if (fixedNotConfirmed(bug) && !readOnly && fixGate === 'can') {
-    const state = report?.bug_state ?? bug.bug_state
+    const state = bug.bug_state ?? report?.bug_state
     return <TriedIt reportId={bug.id} projectId={bug.project_id} bugPath={detailPath} stands={state?.state} onChanged={() => onChanged?.(bug.id)} />
   }
   if (reportIsClosed(bug.status)) return null
@@ -199,7 +206,9 @@ function BugActions({ bug, report, detailPath, people, noCode, waits, onEvidence
   const action = bug.bug_state?.action
   const review = action?.kind === 'review_pr' && action.url ? { label: action.label, url: action.url } : null
   const primary = btnClassName({ variant: 'primary', size: 'md', className: LEAD_WIDTH })
-  const mayFix = !review && !noCode && !waits && rowOffersFix(bug)
+  // As on the bug's own page: while it is being fixed there is nothing to start here.
+  const underway = bug.bug_state?.state === 'drafting'
+  const mayFix = !review && !noCode && !waits && !underway && rowOffersFix(bug)
   // A diagnosed bug has its prompt even where no fix of ours may start; an older API says no action.
   const prompt = !review && !noCode && !waits && (action ? action.kind === 'fix' : mayFix)
   return (
@@ -227,7 +236,7 @@ function BugActions({ bug, report, detailPath, people, noCode, waits, onEvidence
           preflight={dispatchScopeNote ? undefined : preflight}
           repoUrl={dispatchScopeNote ? null : (preflight?.repoUrl ?? null)}
         />
-      ) : prompt ? null : (
+      ) : prompt || underway ? null : (
         <Link to={detailPath} className={primary} title={bug.bug_state?.fix_offer_reason} data-button-strength="main" data-testid="bug-triage">
           {action?.kind === 'triage' && action.label ? action.label : 'Triage'}
         </Link>

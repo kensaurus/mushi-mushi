@@ -192,7 +192,7 @@ export function ReportsFilterBar({ searchInput, onSearchInputChange, searchInput
           </div>
         ) : null}
       </PhoneCollapse>
-      <ActiveFiltersRail filters={on} onClearAll={onClearAll} ariaLabel="Active report filters" />
+      <ActiveFiltersRail filters={on} onClearAll={onClearAll} ariaLabel="Active report filters" className="phone:px-4 phone:pb-2" />
     </div>
   )
 }
