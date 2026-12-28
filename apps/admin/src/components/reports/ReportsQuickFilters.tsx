@@ -15,6 +15,7 @@ import { usePageData } from '../../lib/usePageData'
 import { OPEN_PARTS, SEVERITY_CHIPS, STATUS_CHIPS, chipStats, openChipNote, severityChipScope, statusChipCount, statusChipShown, type ReportListFacets, type ReportStatusStats } from '../../lib/reportsListFilters'
 import { StateMark } from '../bug/StateMark'
 import { SeverityMark } from '../signal/SeverityMark'
+import { DONE_STATUS_HINT } from '../../lib/doneWords'
 import { severityLook } from '../../lib/severityTraffic'
 import type { BugPlace } from '../../lib/bugLook'
 
@@ -62,8 +63,10 @@ export function ReportsQuickFilters({ status, severity, scope = 'project', onSet
   }))
 
   return (
-    <div className="flex min-w-0 flex-wrap items-stretch gap-y-1 sm:flex-nowrap">
-      {part === 'counts' ? null : <SegmentedControl value={tab} options={tabs} onChange={(id) => onSetFilter('status', id === ALL ? '' : id)} ariaLabel="Bugs by state" appearance="tabs" className="ground-tabs min-w-0 flex-1 max-sm:basis-full" />}
+    <div className={`flex min-w-0 flex-wrap items-stretch gap-y-1 ${part === 'views' ? 'grow' : 'sm:flex-nowrap'}`}>
+      {part === 'counts' ? null : <SegmentedControl value={tab} options={tabs} onChange={(id) => onSetFilter('status', id === ALL ? '' : id)} ariaLabel="Bugs by state" appearance="tabs" className="ground-tabs min-w-0 max-sm:basis-full" />}
+      {/* Many of its rows say Closed or Merged, and a phone shows no hint (ADR 0139 §3, 0169). */}
+      {part === 'counts' || tab !== 'fixed' ? null : <p className="min-w-0 grow basis-60 self-center px-3 text-xs leading-4 text-fg max-sm:basis-full max-sm:px-0 max-sm:pb-1.5 max-sm:text-sm" data-testid="reports-live-means">{DONE_STATUS_HINT.fixed}</p>}
       {part === 'views' ? null : <div className="sev-strip" role="group" aria-label={sev.label === 'Open:' ? 'Open bugs by severity' : 'Bugs of any status, by severity'} data-picked={severity || undefined} data-testid="reports-severity-counts">
         {/* On a tab other than Open these count closed bugs too; without the words "200 high" stands beside "Fixing 12". */}
         {!stats || sev.label === 'Open:' ? null : <span className="sev-strip-label">{sev.label}</span>}
@@ -86,7 +89,8 @@ export function ReportsQuickFilters({ status, severity, scope = 'project', onSet
             >
               <SeverityMark severity={value} flat className="size-3.25" />
               <span className="ground-figure">{stats ? n.toLocaleString('en-US') : '…'}</span>
-              <span>{label.toLowerCase()}</span>
+              {/* The totals of every status have no room for their words on a phone; the shape says it. */}
+              <span className={sev.label === 'Open:' ? '' : 'max-sm:sr-only'}>{label.toLowerCase()}</span>
             </button>
           )
         })}

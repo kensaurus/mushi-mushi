@@ -140,5 +140,8 @@ describe("an audit's finding", () => {
     expect(host.querySelector('[data-testid="bug-why-word"]')!.textContent).toBe('The audit says where')
     expect(host.querySelector('[data-testid="bug-sure-why"] code')!.textContent).toBe('app/pay/button.tsx:42')
     expect(host.textContent).not.toMatch(/Nobody has looked|no single root cause|Low confidence/)
+    expect(host.querySelector('[data-testid="bug-how-sure"]')!.textContent).toBe('Read in the code')
+    expect(host.querySelector('[data-testid="bug-sure-steps"]')!.getAttribute('data-steps')).toBe('1 of 3')
+    expect(host.querySelector('[data-testid="bug-signs"]')!.textContent).toBe('An audit found it by reading the code. Nobody has seen it happen.')
   })
 })

@@ -52,6 +52,17 @@ describe('the state tabs and severity numbers', () => {
   const tab = (label: string) => tabs().find((t) => t.textContent!.startsWith(label))!
   const numbers = () => [...host.querySelectorAll<HTMLElement>('[data-testid="reports-severity-counts"] button')]
 
+  it('says in sight what the Live tab holds while it is open, for its rows also say Closed and Merged', () => {
+    const means = () => host.querySelector('[data-testid="reports-live-means"]')?.textContent ?? null
+    show()
+    expect(means()).toBeNull()
+    show({ status: 'fixed', part: 'views' })
+    expect(means()).toBe('Closed as fixed, not confirmed. Some are not live.')
+    expect(tab('Live').title).toBe(means())
+    show({ status: 'fixed', part: 'counts' })
+    expect(means()).toBeNull()
+  })
+
   it('counts the rows each tab lists, and hides a state with none (ADR 0139: Live, never Fixed)', () => {
     show()
     expect(tabs().map((t) => t.textContent)).toEqual(['Open63', 'Fixing12', 'Live299', 'All469'])

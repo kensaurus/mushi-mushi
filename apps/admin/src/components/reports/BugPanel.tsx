@@ -223,7 +223,7 @@ function BugActions({ bug, report, detailPath, people, noCode, waits, onEvidence
   // The Live tab holds these; Home sends people here to say if a fix works (newcomer test, 2026-12-27).
   if (fixedNotConfirmed(bug) && !readOnly && fixGate === 'can') {
     const state = report?.bug_state ?? bug.bug_state
-    return <TriedIt reportId={bug.id} projectId={bug.project_id} bugPath={detailPath} live={state?.state === 'live'} onChanged={() => onChanged?.(bug.id)} />
+    return <TriedIt reportId={bug.id} projectId={bug.project_id} bugPath={detailPath} stands={state?.state} onChanged={() => onChanged?.(bug.id)} />
   }
   if (reportIsClosed(bug.status)) return null
   if (readOnly || fixGate === 'viewer') {

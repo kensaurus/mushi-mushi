@@ -10,6 +10,8 @@
  *          An older server sends none of this: nothing changes then.
  */
 
+import { isCodeAudit, type ReportSourceInput } from './reportSourceKind'
+
 export interface ProvenanceFields {
   known_by?: string | null
   evidence_level?: string | null
@@ -63,9 +65,14 @@ const SURE: Readonly<Record<string, { step: number; words: string }>> = {
   reproduced: { step: 3, words: 'Reproduced' },
 }
 
-/** How sure a finding read in code is, as a step out of three; null for anything else (its signs say). */
-export function howSure(r: ProvenanceFields): { step: number; words: string; hint: string } | null {
-  if (!isReadInCode(r)) return null
+/**
+ * How sure a finding read in code is, as a step out of three; null for anything else (its signs say). An audit's
+ * report from before `known_by` was stored is known by who filed it.
+ */
+export function howSure(r: ProvenanceFields & ReportSourceInput): { step: number; words: string; hint: string } | null {
+  const audit = !r.known_by && isCodeAudit(r)
+  if (!isReadInCode(r) && !audit) return null
   const level = r.evidence_level ?? ''
+  if (audit && !SURE[level]) return { step: 1, words: 'Read in the code', hint: 'An audit found it by reading the code. Nobody has seen it happen.' }
   return { ...(SURE[level] ?? { step: 0, words: 'Not rated yet' }), hint: LEVEL_HINT[level] ?? 'Mushi Mushi has not rated how sure it is yet.' }
 }

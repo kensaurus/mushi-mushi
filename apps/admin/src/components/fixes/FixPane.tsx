@@ -36,7 +36,7 @@ export function FixPane({ row, bugPath, projectId, gone, onChanged }: {
             This fix is no longer in the list. Open the bug to see where it stands now.
           </p>
         ) : canSayIfItWorks(row) ? (
-          <TriedIt key={row.report_id} reportId={row.report_id} projectId={projectId} bugPath={bugPath} onChanged={onChanged} />
+          <TriedIt key={row.report_id} reportId={row.report_id} projectId={projectId} bugPath={bugPath} stands={state.state} onChanged={onChanged} />
         ) : (
           <div className="flex flex-wrap items-center gap-2 empty:hidden">
             <FixRowAction row={row} bugPath={bugPath} projectId={projectId} onChanged={onChanged} primary inPane />

@@ -35,7 +35,7 @@ beforeEach(() => {
   success.mockReset()
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
-  show(<TriedIt reportId="r1" projectId="p1" bugPath="/reports/r1" onChanged={onChanged} />)
+  show(<TriedIt stands="live" reportId="r1" projectId="p1" bugPath="/reports/r1" onChanged={onChanged} />)
   settle()
 })
 afterEach(() => {
@@ -65,7 +65,7 @@ describe('TriedIt', () => {
     await press('tried-it-works')
     // The list took its time: what counts is when the next buttons appeared, and they show that they wait.
     settle()
-    show(<TriedIt key="r2" reportId="r2" projectId="p2" bugPath="/reports/r2" onChanged={onChanged} />)
+    show(<TriedIt stands="live" key="r2" reportId="r2" projectId="p2" bugPath="/reports/r2" onChanged={onChanged} />)
     expect(host.querySelectorAll('button:not(:disabled)')).toHaveLength(0)
     await press('tried-it-works')
     expect(apiFetch).toHaveBeenCalledOnce()
@@ -83,13 +83,13 @@ describe('TriedIt', () => {
   })
 
   it('on the bug itself asks for the one answer its page has no button for', () => {
-    show(<TriedIt key="bug" reportId="r1" projectId="p1" onChanged={onChanged} />)
+    show(<TriedIt stands="live" key="bug" reportId="r1" projectId="p1" onChanged={onChanged} />)
     expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['It works now'])
   })
 
   it('offers nothing to someone who may only look', () => {
     gate = 'viewer'
-    show(<TriedIt key="viewer" reportId="r1" projectId="p1" bugPath="/reports/r1" onChanged={onChanged} />)
+    show(<TriedIt stands="live" key="viewer" reportId="r1" projectId="p1" bugPath="/reports/r1" onChanged={onChanged} />)
     expect(host.querySelector('[data-testid="tried-it"]')).toBeNull()
   })
 

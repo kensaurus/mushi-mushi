@@ -44,7 +44,7 @@ export function SureAndWhy({ sure, signs, cause, why, place = null, failed = fal
           How sure it happens{' '}
           <a href={docsUrl(EVIDENCE_DOCS_PATH)} target="_blank" rel="noopener noreferrer" className="bug-sure-help tap" aria-label="How Mushi Mushi counts evidence (opens the docs)" title="How this is counted">?</a>
         </Heading>
-        <p className="bug-answer" title={sure?.hint ?? undefined} data-testid="bug-how-sure">{sure?.word ?? 'Not rated yet'}</p>
+        <p className="bug-answer" data-testid="bug-how-sure">{sure?.word ?? 'Not rated yet'}</p>
         {sure ? (
           <p className="bug-steps" data-steps={`${sure.step} of ${sure.of}`} data-testid="bug-sure-steps">
             <span className="sr-only">Step {sure.step} of {sure.of}.</span>
@@ -53,7 +53,8 @@ export function SureAndWhy({ sure, signs, cause, why, place = null, failed = fal
         ) : null}
         {signs ? (
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-secondary" data-testid="bug-signs">
-            {signs.length === 0 ? 'No words, picture or trace came with it.' : signs.map((s) => {
+            {/* A finding read in the code has words and no sign: what it rests on is said instead. */}
+            {sure?.of === 3 && sure.hint ? sure.hint : signs.length === 0 ? 'No words, picture or trace came with it.' : signs.map((s) => {
               const Icon = SIGN_ICON[s]
               return <span key={s} className="inline-flex items-center gap-1.5" title={SIGN_HINT[s]}><Icon size={14} />{SIGN_LABEL[s]}</span>
             })}

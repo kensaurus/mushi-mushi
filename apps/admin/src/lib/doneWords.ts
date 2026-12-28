@@ -25,9 +25,9 @@ export const DONE_STATUS_WORDS: Readonly<Record<'fixed' | 'resolved' | 'complete
   verified: CONFIRMED_WORD,
 }
 
-/** What the status tabs say when hovered: the tab word cannot carry the whole rule. */
+/** What the status tabs say when hovered: the tab word cannot carry the whole rule. The open Live tab says it in sight, on one line of a phone. */
 export const DONE_STATUS_HINT: Readonly<Record<'fixed' | 'verified', string>> = {
-  fixed: 'Closed as fixed. Nobody has confirmed the fix works yet; some may be merged but not in production.',
+  fixed: 'Closed as fixed, not confirmed. Some are not live.',
   verified: 'Confirmed working: the reporter or a person said so, or a re-check or acceptance check passed in production.',
 }
 

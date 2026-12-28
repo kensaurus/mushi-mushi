@@ -143,6 +143,10 @@ describe('the next step', () => {
     await show({ status: 'fixed', bug_state: state({ state: 'merged', label: 'Merged' }) }, { onChanged })
     expect($('tried-it')!.textContent).toContain('Once the fix is live, try it in your app. Does it work now?')
     expect(asked()).toBe(2)
+    // Closed, and nothing shows a shipped fix: no word of one.
+    await show({ status: 'fixed', bug_state: state({ state: 'closed', label: 'Closed' }) }, { onChanged })
+    expect($('tried-it')!.textContent).toBe('Does this still happen in your app? Your answer can reach the person who reported it.It works nowIt still happens')
+    await show({ status: 'fixed', bug_state: state({ state: 'merged', label: 'Merged' }) }, { onChanged })
     apiFetch.mockResolvedValue({ ok: true, data: null })
     await vi.waitFor(() => expect($('tried-it-works')!.hasAttribute('disabled')).toBe(false), 3000)
     await act(async () => $('tried-it-works')!.click())
