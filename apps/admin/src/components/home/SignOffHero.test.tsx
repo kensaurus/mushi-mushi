@@ -47,7 +47,7 @@ describe('Home sign-off tile', () => {
     expect(help.match(/1 more that only changes a check's own baseline/g)).toHaveLength(1)
     expect(help).not.toMatch(/\b18\b/)
     // The baseline-only one can wait with the rest.
-    expect(tile.querySelector('[data-testid="stacked-share-bar"]')!.getAttribute('aria-label')).toBe('Fixes that went live without an OK and nobody read: read first 17, can wait 44')
+    expect(tile.querySelector('[data-testid="stacked-share-bar"]')!.getAttribute('aria-label')).toBe('Fixes that went live without an OK and nobody read: high risk 17, can wait 44')
   })
 
   // Console review 2026-12-18 (G6): "at least 35½ hours" broke across two lines inside the unit.
@@ -67,6 +67,10 @@ describe('Home sign-off tile', () => {
   it('does not call a fix high-risk when nobody knows its risk', async () => {
     await render({ ...COUNTS, riskUnknown: 4, riskUnknownUnreviewed: 4, highUnreviewed: 4, leadUnreviewed: 4 })
     expect(container.querySelector('.text-3xl')!.nextElementSibling!.textContent).toBe('to read first')
+    // The parts add up to the number, as the row of the list says them.
+    await render({ ...COUNTS, riskUnknown: 1, riskUnknownUnreviewed: 1, highUnreviewed: 5, leadUnreviewed: 5, unreviewed: 31 })
+    expect(container.querySelector('.text-3xl')!.textContent).toBe('5')
+    expect(container.querySelector('[data-testid="stacked-share-bar"]')!.getAttribute('aria-label')).toContain('high risk 4, risk unknown 1, can wait 26')
   })
 
   it('an older server sends no tiers: every high-risk one leads', async () => {

@@ -48,6 +48,7 @@ function homeCounts(release: HomeSection<HomeRelease> | undefined, promises: Pro
     // An older server does not count the bugs being fixed.
     fixing: r?.fixing ?? null,
     stuck: r ? releaseProgress(r.stations).stuck : 0,
+    stuckNoFix: r?.stations.find((s) => s.id === 'waiting')?.stuck ?? 0,
     live: notSeen === null || noChance === null ? null : notSeen + noChance + (got('from_code_live') ?? 0),
     confirmed: confirmed === null ? null : confirmed + (got('from_code_confirmed') ?? 0),
     back: got('came_back') ?? 0,
@@ -138,12 +139,18 @@ export function HomeGround({ lead, reading, purpose, release, promises, promises
           </GroundNumber>
           <GroundNumber n={c.fixing} label="being fixed" unread={ready ? 'not counted' : 'counting…'} to="/reports?status=fixing" testId="ground-fixing">
             {c.stuck > 0 ? (
-              <Link to={stuckViewHref(projectId)} className="inline-flex min-h-6 items-center underline underline-offset-2">{c.stuck} {c.stuck === 1 ? 'fix is' : 'fixes are'} stuck</Link>
+              <>
+                <Link to={stuckViewHref(projectId)} className="inline-flex min-h-6 items-center underline underline-offset-2">{c.stuck} {c.stuck === 1 ? 'is' : 'are'} stuck</Link>
+                {/* "5 fixes are stuck" stood beside "3 need you" on Fixes, and 3 of the 5 had no fix (2026-12-28). */}
+                <span className="block">{[[c.stuckNoFix, 'without a fix'], [c.stuck - c.stuckNoFix, 'with a fix that waits']].filter(([n]) => Number(n) > 0).map((p) => p.join(' ')).join(', ')}</span>
+              </>
             ) : null}
             {/* Newcomers looked for "stop the robot" in Settings: the switch stands on Fixes (2026-12-27). */}
             {!c.fixing ? null : <Link to="/fixes" className="flex min-h-6 items-center underline underline-offset-2">{canPause ? 'Watch or pause fixes' : 'Watch them on Fixes'}</Link>}
           </GroundNumber>
           <GroundNumber n={c.live} label={c.days ? `live in ${c.days} days` : 'live'} unread={promisesRead ? 'could not be counted' : 'counting…'} to="/reports?status=fixed" title={`${DONE_STATUS_HINT.fixed} Opens every live bug, older ones too.`} testId="ground-live">
+            {/* Fixes counts the shipped ones with the confirmed ones: 34 here, 39 there. */}
+            {c.live ? <span className="block">Not confirmed yet</span> : null}
             {c.live && canEdit ? <Link to="/reports?status=fixed" className="inline-flex min-h-6 items-center underline underline-offset-2">Tried one? Say if it works</Link> : null}
           </GroundNumber>
           <GroundNumber n={c.confirmed} label="confirmed" unread={promisesRead ? 'could not be counted' : 'counting…'} to="/reports?status=verified" title={`${DONE_STATUS_HINT.verified} Opens every confirmed bug, older ones too.`} testId="ground-confirmed">

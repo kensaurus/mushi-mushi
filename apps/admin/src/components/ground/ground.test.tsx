@@ -76,9 +76,9 @@ describe('HomeGround', () => {
     expect(text('ground-open')).toContain('57 open bugs')
     expect(to('ground-open')).toBe('/reports?status=open')
     // Before 2026-12-25 this read "13 being fixed": the fixes, beside "Fixing 5" on Bugs.
-    expect(text('ground-fixing')).toBe('5 being fixed1 fix is stuckWatch or pause fixes')
+    expect(text('ground-fixing')).toBe('5 being fixed1 is stuck1 with a fix that waitsWatch or pause fixes')
     expect(to('ground-fixing')).toBe('/reports?status=fixing')
-    expect(text('ground-live')).toBe('11 live in 30 daysTried one? Say if it works')
+    expect(text('ground-live')).toBe('11 live in 30 daysNot confirmed yetTried one? Say if it works')
     expect(to('ground-live')).toBe('/reports?status=fixed')
     expect(text('ground-confirmed')).toBe('9 confirmedSomeone saw it work')
     expect(to('ground-confirmed')).toBe('/reports?status=verified')
@@ -116,9 +116,17 @@ describe('HomeGround', () => {
     expect(text('ground-open')).toBe('open bugs: could not be counted')
   })
 
+  // "5 fixes are stuck" stood beside "3 need you" on Fixes, and 3 of the 5 had no fix at all (2026-12-28).
+  it('says how many of the stuck bugs have a fix, and calls none of them a fix', () => {
+    home(release({ stations: [station('waiting', 18, 3), station('fix', 4, 2)] }))
+    expect(text('ground-fixing')).toContain('5 are stuck3 without a fix, 2 with a fix that waits')
+    home(release({ stations: [station('waiting', 1, 1)] }))
+    expect(text('ground-fixing')).toContain('1 is stuck1 without a fix')
+  })
+
   it('asks a person only for what they may do', () => {
     home(release(), SHIPPED, { canEdit: false, canPause: false })
-    expect(text('ground-live')).toBe('11 live in 30 days')
+    expect(text('ground-live')).toBe('11 live in 30 daysNot confirmed yet')
     expect(text('ground-fixing')).toContain('Watch them on Fixes')
     expect(host.textContent).not.toContain('pause')
   })

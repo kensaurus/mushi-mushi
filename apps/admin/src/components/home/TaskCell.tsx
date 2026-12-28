@@ -19,6 +19,9 @@ export function needTone(item: Pick<NeedsYouItem, 'id' | 'impact'>): SignalTone 
 
 export const CAUSE_TONE: Record<FixFirstItem['severity'], SignalTone> = { critical: 'danger', warn: 'warn', info: 'info' }
 
+/** What a count means, where the server sends the count alone: "need you" is not "stuck", which the picture counts. */
+export const NEED_DETAIL: Readonly<Record<string, string>> = { fixes_need_you: 'A fix to review, or a decision only you can make.' }
+
 const number = (n: number) => n.toLocaleString('en-US')
 
 /**

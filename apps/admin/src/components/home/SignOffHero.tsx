@@ -32,10 +32,11 @@ export function SignOffHero({ state, projectId }: { state: SignOffCountsState; p
   // (i) says it once, beside the reading time that covers it (signOffDetail).
   const lead = leadCount(counts)
   const later = Math.max(0, counts.unreviewed - lead)
+  const unknown = Math.min(lead, counts.riskUnknownUnreviewed ?? 0)
   const { time } = signOffProgress(counts)
   // A fix with no file list leads too, and its risk is not known: "4 high-risk" stood beside "0 of them
   // high risk" on Fixes (walk of 2026-12-27).
-  const unit = (counts.riskUnknownUnreviewed ?? 0) > 0 ? 'to read first' : 'high-risk'
+  const unit = unknown > 0 ? 'to read first' : 'high-risk'
   return (
     <KpiTile
       mark={<StatusGlyph tone={lead > 0 ? 'warn' : later > 0 ? 'info' : 'ok'} />}
@@ -58,7 +59,9 @@ export function SignOffHero({ state, projectId }: { state: SignOffCountsState; p
         <StackedShareBar
           ariaLabel="Fixes that went live without an OK and nobody read"
           segments={[
-            { key: 'lead', label: 'read first', value: lead, barClass: 'bg-sev-high', textClass: 'text-part-amber-1', glyph: '◆' },
+            // The two parts of the number above, as the row of the list names them: 5 is 4 and 1.
+            { key: 'high', label: 'high risk', value: lead - unknown, barClass: 'bg-sev-high', textClass: 'text-part-amber-1', glyph: '◆' },
+            ...(unknown > 0 ? [{ key: 'unknown', label: 'risk unknown', value: unknown, barClass: 'bg-sev-high', textClass: 'text-part-amber-1', glyph: '◇', unsure: true }] : []),
             { key: 'later', label: 'can wait', value: later, barClass: 'bg-surface-raised', textClass: 'text-fg', glyph: '○' },
           ]}
         />

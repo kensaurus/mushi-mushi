@@ -23,7 +23,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Btn, Section, Skeleton } from '../ui'
 import type { FixFirstItem, HomeSection, NeedsYouItem } from '../../lib/projectHome'
 import { HomeSectionBody } from './HomeSectionBody'
-import { CAUSE_TONE, needCount, needTone, TaskCell } from './TaskCell'
+import { CAUSE_TONE, needCount, NEED_DETAIL, needTone, TaskCell } from './TaskCell'
 import { Mascot } from '../mascot/Mascot'
 import { HOME_ALL_CLEAR } from '../../lib/fieldGuide'
 import { useMarkPageEmpty } from '../../lib/pageHelpContext'
@@ -229,12 +229,13 @@ function NeedsYouRows({ items, primaryFirst, testId }: { items: readonly NeedsYo
 
 function NeedRow({ item, children }: { item: NeedsYouItem; children: ReactNode }) {
   const { shown, text, heard } = needCount(item)
+  const detail = item.detail ?? NEED_DETAIL[item.id]
   return (
     <li className={ROW} data-testid={`home-needs-you-${item.id}`} {...item.fact}>
       <TaskCell tone={needTone(item)} shown={shown} id={item.id} />
       <div className={ROW_WORDS}>
         <p className="text-base leading-snug font-semibold text-pretty text-fg">{heard ? <span className="sr-only">{heard}</span> : null}<span className="inline-block first-letter:uppercase">{text}</span></p>
-        {item.detail ? <p className="text-sm text-fg-secondary">{item.detail}</p> : null}
+        {detail ? <p className="text-sm text-fg-secondary">{detail}</p> : null}
         {item.endsAt ? <p className="text-sm text-fg-secondary">{keyEndLine(item.endsAt)}</p> : null}
         <RepairSteps item={item} />
       </div>

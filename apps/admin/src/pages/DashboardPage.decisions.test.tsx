@@ -322,7 +322,7 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
     await mount(true, '2026-12-23T08:00:00Z')
     const hero = container.querySelector('[data-testid="home-sign-off-hero"]')!
     expect(hero.textContent).toContain('17high-risk')
-    expect(hero.querySelector('[data-testid="stacked-share-bar"]')!.getAttribute('aria-label')).toBe('Fixes that went live without an OK and nobody read: read first 17, can wait 44')
+    expect(hero.querySelector('[data-testid="stacked-share-bar"]')!.getAttribute('aria-label')).toBe('Fixes that went live without an OK and nobody read: high risk 17, can wait 44')
     expect(hero.querySelector('a')!.getAttribute('href')).toBe(`/sign-offs?project=${PROJECT}`)
     expect(firstOpens()).toContain('/settings?tab=security')
     expect(gateIds()).toEqual(['home-needs-you-gate_held_ships', 'home-needs-you-delegated_decisions'])

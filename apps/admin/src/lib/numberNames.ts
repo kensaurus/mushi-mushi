@@ -35,7 +35,7 @@ export const FIXED_NAMES = {
   // ADR 0139: a shipped fix is not a confirmed one, so this never says "Fixed".
   mushiFix30d: 'Shipped by a Mushi Mushi fix, last 30 days',
   /** The same number, said after it on Fixes; whose fix it was stands behind its (i). */
-  mushiFix30dWords: 'shipped in the last 30 days',
+  mushiFix30dWords: 'shipped in 30 days, confirmed or not',
   // ADR 0139: not "Fixed" (nothing confirmed it) and not "Live" (a fix marked by hand may not be deployed).
   withFix30d: 'Bugs with a fix, last 30 days',
   markedAllTime: 'Live, all time',
@@ -48,7 +48,7 @@ export const FIXED_NAMES = {
  * now (74; the 4 others were reopened or re-diagnosed since, 1 counts by its deploy day), so it is
  * a part of the 136, never the whole. The line under the Queue's heading says so.
  */
-export const MUSHI_FIX_SCOPE = "Bugs whose Mushi Mushi fix shipped and still holds. Timeline and Judge's \"Bugs with a fix\" also count bugs your team marked fixed."
+export const MUSHI_FIX_SCOPE = "Bugs whose Mushi Mushi fix shipped and still holds. Timeline and Judge's \"Bugs with a fix\" also count bugs your team marked fixed. Home counts the confirmed ones, and the ones that came back, apart from the live ones."
 
 export const VISIT_NAMES = {
   pageViews7d: 'page views in the last 7 days',

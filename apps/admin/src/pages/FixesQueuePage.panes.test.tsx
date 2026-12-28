@@ -91,10 +91,10 @@ describe('the fix queue in two panes', () => {
   it('heads each part with its number, and says so when nothing needs you', () => {
     const heads = () => [...host.querySelectorAll('h3.fix-group')].map((x) => x.textContent!.trim())
     update(queue([review('a')], [row('c', 'drafting')], [row('l', 'live')]))
-    expect(heads()).toEqual(['1 needs you', '1 being fixed', '1 shipped in the last 30 days'])
+    expect(heads()).toEqual(['1 needs you', '1 being fixed', '1 shipped in 30 days, confirmed or not'])
     expect(host.querySelector('section[aria-label="Needs you"]')).not.toBeNull()
     update(queue([], [], [row('l', 'live')]))
-    expect(heads()).toEqual([expect.stringMatching(/^Nothing needs you right now/), '1 shipped in the last 30 days'])
+    expect(heads()).toEqual([expect.stringMatching(/^Nothing needs you right now/), '1 shipped in 30 days, confirmed or not'])
   })
 
   it('reads the bug itself once somebody stays on it, not while they move along the list', async () => {
