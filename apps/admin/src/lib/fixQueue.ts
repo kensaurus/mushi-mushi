@@ -126,6 +126,8 @@ export function agentSaysFixed(state: Pick<BugState, 'agent_verdict' | 'close_of
  * A Needs-you row says what kind of decision it is, not "Needs you" again under the "Needs you"
  * heading (lead review 2026-12-06): the agent asked a question, stopped without one, thinks it is already fixed, or
  * found no code bug. Other rows keep the server's state label.
+ *
+ * @internal `queueLook` is what the screens use; exported for its test.
  */
 export function queueRowLabel(state: Pick<BugState, 'state' | 'label' | 'line' | 'agent_verdict' | 'agent_reason' | 'agent_repeated' | 'close_offered' | 'sentry_quiet'>): string {
   // The server puts a Diagnosed bug here only when it is critical or high and nobody has decided.
