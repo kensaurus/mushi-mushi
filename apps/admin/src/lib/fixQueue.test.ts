@@ -56,8 +56,8 @@ describe('queueRowLabel', () => {
   // Report 818d37be: a row said "Question" above findings that asked for nothing.
   it('an agent that asked for nothing leaves no question', () => {
     const notes = { line: 'The coding agent asked you for nothing. Read its notes, then try again or close the bug.', agent_reason: 'The list stays empty.' }
-    expect(queueRowLabel({ ...needs('needs_human'), ...notes })).toBe('No question')
-    expect(queueRowLabel({ ...needs('not_actionable'), ...notes })).toBe('No question')
+    expect(queueRowLabel({ ...needs('needs_human'), ...notes })).toBe('Agent stopped')
+    expect(queueRowLabel({ ...needs('not_actionable'), ...notes })).toBe('Agent stopped')
   })
   it('a bug that is here only because it is serious says so', () => {
     expect(queueRowLabel({ state: 'diagnosed', label: 'Diagnosed', line: '' })).toBe('Serious bug')
@@ -75,7 +75,7 @@ describe('a bug the agent says is already fixed (F10/F17, owner walk 2026-12-09)
     expect(queueRowLabel(needs('already_fixed'))).toBe('Maybe fixed')
     expect(queueRowLabel(needs('needs_human', true))).toBe('Maybe fixed')
     expect(queueRowLabel(needs('not_actionable', true))).toBe('Maybe fixed')
-    expect(queueRowLabel(needs('needs_human'))).toBe('No question')
+    expect(queueRowLabel(needs('needs_human'))).toBe('Agent stopped')
   })
 
   it('leads its row with the close', () => {

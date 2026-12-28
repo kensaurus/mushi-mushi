@@ -135,6 +135,6 @@ export function queueRowLabel(state: Pick<BugState, 'state' | 'label' | 'line' |
   if (state.sentry_quiet) return state.sentry_quiet.state === 'resolved' ? 'Resolved in Sentry' : 'Archived in Sentry'
   // The agent's notes say the default branch already has it (bug-state close_offered): a close to confirm, not a question (F10).
   if (agentSaysFixed(state)) return 'Maybe fixed'
-  if (state.agent_verdict === 'needs_human' || state.agent_verdict === 'not_actionable') return agentQuestion(state) ? 'Question' : 'No question'
+  if (state.agent_verdict === 'needs_human' || state.agent_verdict === 'not_actionable') return agentQuestion(state) ? 'Question' : 'Agent stopped'
   return 'No code bug'
 }

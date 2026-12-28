@@ -29010,8 +29010,8 @@ your answer to the agent with its question, as your decision for this fix. It
 never widens what the agent may touch. Only a console session can answer: a key
 can ask for a fix, but cannot answer for a person.
 
-When the agent stopped without a question, the row reads **No question** and says
-so. It then offers **Retry**, and what you add is optional.
+When the agent stopped without a question, the row reads **Agent stopped**. It
+then offers **Retry**, and what you add is optional.
 
 When a fix opened a pull request that is close but not right, press **Details** on its
 row, then **Ask for changes** next to the PR link and write what to change (at most
