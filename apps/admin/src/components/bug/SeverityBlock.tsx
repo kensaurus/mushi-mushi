@@ -12,6 +12,8 @@ import { SeverityMark } from '../signal/SeverityMark'
 import { Tooltip } from '../ui'
 
 export const NOT_SURE = 'Not sure yet: Mushi Mushi read this in the code, and nobody has checked it.'
+/** The page help's line for the same mark. */
+export const UNSURE_HELP = 'Stripes and a "?" beside the severity: Mushi Mushi read this in the code, and nobody has checked it yet. It may not be a real bug.'
 
 export function SeverityBlock({ row, mark, explain = false, className = '' }: {
   row: ProvenanceFields & { severity: string | null | undefined }
@@ -27,13 +29,14 @@ export function SeverityBlock({ row, mark, explain = false, className = '' }: {
     <span className={`sev-block ${s.bg} ${s.on} ${className}`} data-severity={s.key} data-unsure={unsure || undefined} data-testid="severity-block" title={unsure ? NOT_SURE : row.severity ? undefined : 'Not scored yet'}>
       {mark ?? <SeverityMark severity={row.severity} flat className="size-3.25" />}
       <span data-word="">{s.label}{unsure ? <span aria-hidden="true">?</span> : null}</span>
+      {/* Heard with the word, so the stripes and the mark need no pointer. */}
       {unsure ? <span className="sr-only">. {NOT_SURE}</span> : null}
     </span>
   )
   if (!unsure || !explain) return block
   return (
     <Tooltip portal content={NOT_SURE} tapToOpen>
-      <button type="button" aria-description={NOT_SURE} className="tap cursor-help focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg" data-testid="severity-unchecked">{block}</button>
+      <button type="button" className="tap cursor-help focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg" data-testid="severity-unchecked">{block}</button>
     </Tooltip>
   )
 }

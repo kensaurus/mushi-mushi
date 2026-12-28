@@ -107,7 +107,8 @@
   --color-sev-critical: #ff6b55;
   --color-sev-high: #ff9f45;
   --color-sev-medium: oklch(0.891 0.144 90.8);
-  --color-sev-low: #fff4dc;
+  /* Duller than the others: on a dark page cream would be the loudest cell, for the least serious bugs. */
+  --color-sev-low: #a8946a;
   --color-sev-unrated: #a9b6af;
   --color-on-sev: #07110d;
   --color-on-sev-critical: #07110d;

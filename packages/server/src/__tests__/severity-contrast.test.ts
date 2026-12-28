@@ -25,6 +25,12 @@ const THEMES = {
 }
 const SEVERITIES = ['critical', 'high', 'medium', 'low', 'unrated']
 
+// The cream of the light theme was the brightest thing on a dark page, for the least serious bugs (2026-12-28).
+it('dark: Low is duller than every other severity', () => {
+  const onPage = (s: string) => contrastRatio(parseCssColor(dark.get(`--color-sev-${s}`)!)!, parseCssColor(dark.get('--color-surface')!)!)
+  for (const other of SEVERITIES.filter((s) => s !== 'low')) expect(onPage('low')).toBeLessThan(onPage(other))
+})
+
 describe.each(Object.entries(THEMES))('severity colours, %s', (_name, theme) => {
   const colour = (name: string): Rgba => {
     const c = parseCssColor(theme.get(`--color-${name}`) ?? '')

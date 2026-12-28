@@ -58,6 +58,7 @@ import {
 } from '../components/reports/ReportsStatsTypes'
 import { isReportsBannerVisible, TRIAGE_SEVERITY_DEFINITIONS } from '../lib/reportsExplainer'
 import { ReportsTable, ReportsTableSkeleton } from '../components/reports/ReportsTable'
+import { UNSURE_HELP } from '../components/bug/SeverityBlock'
 import { buildListBlocks, toggleExpandParam } from '../components/reports/reportDisplayRows'
 import { useWideBody } from '../lib/useWideBody'
 import { usePhone } from '../lib/phone'
@@ -1333,6 +1334,7 @@ export function ReportsPage() {
             ]),
             // The severity guide used to be its own panel under the banner.
             ...TRIAGE_SEVERITY_DEFINITIONS.map((sev) => `${sev.label}: ${sev.plain} ${sev.triageHint}`),
+            UNSURE_HELP,
           ]}
           helpHowToUse={copy?.help?.howToUse ?? 'Click a bug to see it beside the list, or its full report on a small screen. j/k move, Enter opens, Space previews, x selects, / searches, ? lists every key.'}
         >

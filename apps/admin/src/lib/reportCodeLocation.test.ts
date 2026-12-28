@@ -241,10 +241,29 @@ describe('reportHasCodeLocation: a page and a fix in the report', () => {
 
 // Owner's live walk 2026-12-09 (F16, F16b, F6): "no stack trace or file to change" showed on a
 // person's console bug with a screenshot, on a dependency advisory and on a report with an agent PR.
+describe('reportHasCodeLocation: a check that brings its own change', () => {
+  const env = (environment: object) => ({ environment: environment as ReportDetail['environment'] })
+  it('names the file, or has the migration drafted', () => {
+    expect(reportHasCodeLocation(report({ source: 'native_config', ...env({ configPath: 'capacitor.config.json' }) }))).toBe(true)
+    expect(reportHasCodeLocation(report({ source: 'ai_scan', ...env({ aiScan: { file: '.claude/settings.json' } }) }))).toBe(true)
+    expect(reportHasCodeLocation(report({ source: 'security_check', ...env({ securityCheck: { migration: 'alter table a enable row level security;' } }) }))).toBe(true)
+  })
+
+  it('has nothing for an agent without one, and a setup task never has', () => {
+    expect(reportHasCodeLocation(report({ source: 'native_config', ...env({}) }))).toBe(false)
+    expect(reportHasCodeLocation(report({ source: 'security_check', component: 'database', ...env({ securityCheck: { migration: null } }) }))).toBe(false)
+    expect(reportHasCodeLocation(report({ source: 'sdk_health', environment: null as unknown as ReportDetail['environment'] }))).toBe(false)
+    // The same key on another source is somebody's own data.
+    expect(reportHasCodeLocation(report({ source: 'sentry', ...env({ configPath: 'x' }) }))).toBe(false)
+  })
+})
+
 describe('reportHasCodeLocation: advisories, agent PRs and what a person showed', () => {
   it('a dependency advisory or a dependency scan finding counts (the change is the manifest and lockfile)', () => {
     expect(reportHasCodeLocation(report({ source: 'security_advisory' }))).toBe(true)
     expect(reportHasCodeLocation(report({ source: 'security_scan' }))).toBe(true)
+    // "Update @capacitor/camera (major)" said there was no file to change (Bugs list review, 2026-12-28).
+    expect(reportHasCodeLocation(report({ source: 'library_modernizer', component: '@capacitor/camera' }))).toBe(true)
   })
 
   it('a fix attempt that opened a PR counts, even before its files are read', () => {
