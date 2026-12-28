@@ -168,8 +168,8 @@ two sections below where they disagree.
   there. The rest are `ghost` or `link`. A dialog is a view of its own.
 - **Amber says "look here"** (`warn`), and more of something is amber only when it is bad. For the word
   mark there is `brand-mark`.
-- **A bug's way** is `BugWay` (large) or `BugWayMark` (in a row), only for a bug with a known state.
-  Steps of anything else are `StepLine`.
+- **A bug's way** is the picture over the open bug (`BugGround`), and `StateMark` in a row (ADR 0169). Steps of
+  anything else are `StepLine`.
 - **A page's picture** comes from data the page already loads, stands once, costs no row at 1440 x 900,
   and draws nothing it has not counted.
 - **The chosen row** has a pale tint and a thin line at its left edge, in every list and table, and that
@@ -178,6 +178,18 @@ two sections below where they disagree.
 - **Coloured words lead to another page** (`text-link`; `LINK_ACCENT` has the underline too, and
   `Btn kind="open" variant="link" to` takes it by itself). A small action that acts here ("Refresh",
   "Copy link") is ink, with the hue in its icon only.
+
+### A bug looks the same everywhere (ADR 0169)
+
+- **Severity** has one palette, `lib/severityTraffic.ts`. `SeverityBlock` is the fill with its shape and word; a drawn
+  bug, a count and a bar take the same tokens. Never a severity's colour without its shape or its word.
+- **Where a bug is** comes from `bugLook` (`lib/bugLook.ts`): one word and one `StateMark`. Write no second word for it.
+- **Age** is the short number and `AgeBar`.
+- **Fixes' three parts** are `FixGroup`: ink for your move, blue for being fixed, green for shipped.
+- **Piazzolla** (`--font-ground`) is for titles (`.ground-title`), lead numbers (`.ground-figure`) and answers
+  (`.ground-word`) on Home, Bugs, a bug and Fixes. Everything else is Inter. It holds Latin letters only; other scripts
+  fall to the console's sans fonts.
+- The CSS is in `styles/bug-look.css` and `styles/home-look.css`.
 
 ### One level of panel, and place follows priority (ADR 0147)
 
