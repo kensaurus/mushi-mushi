@@ -11,39 +11,27 @@
 
 import { useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, Btn, btnClassName, CopyButton, ProseBlock, Skeleton, Tooltip } from '../ui'
-import { SIGN_KINDS, signsOf, type AssessableReport } from '../../lib/assessment'
-import { auditPlace, causeOf } from '../../lib/bugLook'
+import { Badge, Btn, btnClassName, CopyButton, Skeleton, Tooltip } from '../ui'
 import { reportIsClosed } from '../../lib/bugState'
-import { sureOf } from '../../lib/bugSure'
-import { bugTale } from '../../lib/bugTale'
 import { FIX_VIEWER_LINE, type FixGate } from '../../lib/fixGate'
 import { reportHeadline } from '../../lib/format'
-import { inlineMarkdown } from '../../lib/inlineMarkdown'
 import { nextStepLine } from '../../lib/nextStepLine'
 import { usePhone } from '../../lib/phone'
-import { posthogReplayLink } from '../../lib/posthogReplayLink'
 import { reportHasCodeLocation } from '../../lib/reportCodeLocation'
-import { reportDiagnosisView } from '../../lib/reportDiagnosis'
 import { isLocalDevUrl, LOCAL_DEV_TOOLTIP } from '../../lib/reportOrigin'
 import { knownByWords } from '../../lib/reportProvenance'
 import { reportDetailPath } from '../../lib/reportUrl'
 import { CATEGORY_LABELS } from '../../lib/tokens'
 import type { PreflightState } from '../../lib/useDispatchPreflight'
+import { BugAnswers, readBug } from '../bug/BugAnswers'
 import { BugFold, BugLine } from '../bug/BugFold'
-import { BugTale } from '../bug/BugTale'
 import { Story } from '../bug/Story'
-import { SureAndWhy } from '../bug/SureAndWhy'
 import { WhatNow } from '../bug/WhatNow'
 import { fixedNotConfirmed, TriedIt } from '../fixes/TriedIt'
 import { BugGround } from '../ground/BugGround'
 import { IconChevronRight, IconEye } from '../icons'
-import { bugCause } from '../report-detail/bugCause'
-import { PosthogReplayLink } from '../report-detail/PosthogReplayLink'
-import { SentryContextPanel } from '../report-detail/SentryContextPanel'
 import type { ReportDetail } from '../report-detail/types'
 import { Fact } from './BugFacts'
-import { bugStory } from './bugStory'
 import { CopyPromptButton, LEAD_WIDTH } from './CopyPromptButton'
 import { DispatchFixPreflight } from './DispatchFixPreflight'
 import { BreakdownLink, FiledBy, reportWhere } from './ReportRowSummaryMeta'
@@ -88,14 +76,9 @@ export function rowTitle(row: Pick<ReportRow, 'title' | 'summary' | 'description
 export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, group, hrefOf, ...actions }: Props) {
   const detailPath = hrefOf?.(bug) ?? reportDetailPath(bug.id, activeProjectId)
   const title = rowTitle(bug)
-  const story = bugStory(bug, title)
   const people = (bug.unique_users ?? 0) > 0 ? bug.unique_users! : (bug.dedup_count ?? 1)
-  // The preview reads the same address as the bug's page, so it is the whole report.
-  const report = (preview?.report ?? null) as unknown as ReportDetail | null
-  const reading = Boolean(preview?.loading)
-  const tale = report ? bugTale(report) : null
-  const cause = report ? bugCause(report, title) : null
-  const signs = report ? signsOf(report as AssessableReport) : null
+  const read = readBug(bug, title, preview)
+  const { report, reading, tale, story, cause } = read
   const evidenceRef = useRef<HTMLDetailsElement>(null)
   const broke = bug.eb_primary && bug.eb_primary !== 'none'
 
@@ -109,29 +92,7 @@ export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, g
         badges={hasUnseenReporterReply(bug) ? <Badge tone="accent" dot title="The reporter replied. Open the report to read it.">New reply</Badge> : null}
       />
 
-      {reading ? (
-        <div className="space-y-2 border-b border-rule-subtle px-4 py-3 xl:px-6" data-testid="bug-reading">
-          <p className="sr-only" role="status">Reading the whole report…</p>
-          <Skeleton className="h-11 w-full" /><Skeleton className="h-11 w-full" /><Skeleton className="h-11 w-full" />
-        </div>
-      ) : tale ? <BugTale tale={tale} /> : story ? <Story story={story} /> : null}
-
-      <SureAndWhy
-        sure={sureOf(report ? { ...report, known_by: bug.known_by, evidence_level: bug.evidence_level } as Parameters<typeof sureOf>[0] : bug, Boolean(report))}
-        signs={signs}
-        cause={causeOf(report ?? bug)}
-        place={auditPlace(report ?? bug)}
-        why={cause?.cause ?? null}
-        failed={report ? reportDiagnosisView(report).kind === 'failed' : false}
-      />
-
-      {preview?.error ? <p role="alert" className="border-b border-rule-subtle px-4 py-2 text-sm text-fg xl:px-6">The whole report could not be read. {preview.error}</p> : null}
-      {cause?.fix ? <BugFold title="What fixes it" testId="bug-fold-fix"><p className="whitespace-pre-line">{inlineMarkdown(cause.fix)}</p></BugFold> : null}
-      {report && preview ? (
-        <BugFold ref={evidenceRef} title="Evidence" hint={`${signs!.length} of ${SIGN_KINDS.length} kinds`} testId="bug-evidence">
-          <Evidence report={preview.report!} shot={preview.shot} />
-        </BugFold>
-      ) : null}
+      <BugAnswers read={read} evidenceRef={evidenceRef} />
       {broke ? <BugLine title="How it broke" testId="bug-line-broke"><BreakdownLink row={bug} /></BugLine> : null}
       <BugFold title="Every detail" hint={people > 1 ? ((bug.unique_users ?? 0) > 1 ? `${people} people` : `${people} reports`) : null} testId="bug-fold-details">
         {tale && story ? <Story story={story} /> : null}
@@ -274,34 +235,6 @@ function BugActions({ bug, report, detailPath, people, noCode, waits, onEvidence
       <Btn kind="quiet" variant="ghost" size="md" onClick={() => onDismiss(bug)} data-testid="bug-dismiss">
         Dismiss
       </Btn>
-    </div>
-  )
-}
-
-/** What came with the report: its words, the picture, the trace. */
-function Evidence({ report, shot }: { report: NonNullable<ReportPreviewState['report']>; shot: ReportPreviewState['shot'] }) {
-  const posthogReplay = posthogReplayLink(report.custom_metadata)
-  return (
-    <div className="flex min-w-0 flex-col gap-3">
-      {report.description ? <ProseBlock value={report.description} mode="auto" maxWidth="max-w-none" /> : null}
-      {shot.src ? (
-        <img src={shot.src} onError={shot.onError} alt="Report screenshot" className="max-h-80 w-auto max-w-full self-start rounded-sm border border-edge/60" />
-      ) : (
-        <p className="text-sm text-fg-muted">No screenshot came with this report.</p>
-      )}
-      {posthogReplay ? <PosthogReplayLink href={posthogReplay} /> : null}
-      <SentryContextPanel
-        mushiBreadcrumbs={report.breadcrumbs}
-        sentryContext={report.custom_metadata?.sentry}
-        sentryEventId={report.sentry_event_id}
-        sentryReplayId={report.sentry_replay_id}
-        sentryTraceId={report.sentry_trace_id}
-        sentryRelease={report.sentry_release}
-        sentryEnvironment={report.sentry_environment}
-        sentryIssueUrl={report.sentry_issue_url}
-        sentryLinks={report.sentry_links}
-        tags={report.tags}
-      />
     </div>
   )
 }

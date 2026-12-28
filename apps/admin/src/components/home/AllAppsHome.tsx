@@ -13,7 +13,8 @@ import { usePublishPageContext } from '../../lib/pageContext'
 import { PAGE_CONTENT_STACK } from '../../lib/pageLayout'
 import { useActiveOrgRole } from '../../lib/useActiveOrgRole'
 import { CONNECTIONS_VIEW_HREF, useConnectionsAttention } from '../connections/ConnectionsView'
-import { AllAppsIncomplete, AllAppsRows, LOOK_ONLY, nothingWaits } from '../fixes/AllAppsRows'
+import { AllAppsIncomplete, AllAppsRows, LOOK_ONLY, LOOK_ONLY_WORDS, nothingWaits } from '../fixes/AllAppsRows'
+import { needYou } from '../fixes/FixGroup'
 import { IconChevronRight } from '../icons'
 import { PageHeaderBar } from '../PageHeaderBar'
 import { PageLoadError } from '../PageLoadError'
@@ -59,22 +60,22 @@ export function AllAppsHome() {
         <>
           <AllAppsIncomplete data={data} onRetry={reload} />
           <div className="layout-section"><div className="panel-bleed -my-3">
-            <AllAppsRows title="Needs you" rows={data.needs_you} count={data.counts.needs_you} first={FIRST} moreAt="/fixes" inRun empty={nothingWaits(data)} testId="home-all-needs-you" />
+            <AllAppsRows tone="you" title="Needs you" words={needYou(data.counts.needs_you)} rows={data.needs_you} count={data.counts.needs_you} first={FIRST} moreAt="/fixes" inRun empty={nothingWaits(data)} testId="home-all-needs-you" />
           </div></div>
           {user?.id && role && !isReadOnlyRole(role) ? <NoticeOffer userId={user.id} newDevice={data.counts.done > 0} /> : null}
           {data.counts.look_only > 0 ? (
             <div className="layout-section"><div className="panel-bleed -my-3">
-              <AllAppsRows title={LOOK_ONLY} rows={data.look_only} count={data.counts.look_only} first={FIRST} moreAt="/fixes" testId="home-all-look-only" />
+              <AllAppsRows title={LOOK_ONLY} words={LOOK_ONLY_WORDS} rows={data.look_only} count={data.counts.look_only} first={FIRST} moreAt="/fixes" testId="home-all-look-only" />
             </div></div>
           ) : null}
           {data.counts.working > 0 ? (
             <div className="layout-section"><div className="panel-bleed -my-3">
-              <AllAppsRows title="Working on it" rows={data.working} count={data.counts.working} first={FIRST} moreAt="/fixes" testId="home-all-working" />
+              <AllAppsRows tone="fixing" title="Working on it" words="being fixed" rows={data.working} count={data.counts.working} first={FIRST} moreAt="/fixes" testId="home-all-working" />
             </div></div>
           ) : null}
           {today && today.rows.length > 0 ? (
             <div className="layout-section"><div className="panel-bleed -my-3">
-              <AllAppsRows title="Shipped today" rows={today.rows} count={today.rows.length} orMore={today.more} testId="home-all-shipped" />
+              <AllAppsRows tone="shipped" title="Shipped today" words="shipped today" rows={today.rows} count={today.rows.length} orMore={today.more} testId="home-all-shipped" />
             </div></div>
           ) : null}
         </>

@@ -36,11 +36,13 @@ interface Props {
   itemId: string | null
   pane: ReactNode
   paneTestId?: string
+  /** The pane's content goes to its edges and pads itself. */
+  bare?: boolean
   /** Where only one fits, the row that was opened: the pane takes the list's place until this is pressed. */
   back?: { label: string; onBack: () => void; noun: string; onPrevious?: () => void; onNext?: () => void } | null
 }
 
-export function PaneBody({ bodyRef, wide, instead, id, listName, listRef, head, list, listTestId, foot, label, itemId, pane, paneTestId, back }: Props) {
+export function PaneBody({ bodyRef, wide, instead, id, listName, listRef, head, list, listTestId, foot, label, itemId, pane, paneTestId, bare, back }: Props) {
   const alone = wide === false && back ? back : null
   const inPhoneBar = usePhoneOwnLine(alone !== null)
   const backRef = useFocusAcross(alone !== null, itemId, listRef)
@@ -80,7 +82,7 @@ export function PaneBody({ bodyRef, wide, instead, id, listName, listRef, head, 
               {!line ? null : inPhoneBar ? inPhoneBar(line) : (
                 <div className="no-print flex h-11 shrink-0 items-center border-b border-rule-subtle bg-surface-raised px-3">{line}</div>
               )}
-              <div className="min-h-0 flex-1"><SidePane label={label} itemId={itemId} data-testid={paneTestId}>{pane}</SidePane></div>
+              <div className="min-h-0 flex-1"><SidePane label={label} itemId={itemId} bare={bare} data-testid={paneTestId}>{pane}</SidePane></div>
             </div>
           ) : null}
         />
@@ -128,11 +130,11 @@ export function PaneFoot({ title, words, shown, onShow, 'data-testid': testId }:
       type="button"
       onClick={onShow}
       aria-current={shown || undefined}
-      className={`no-print flex min-h-10 phone:min-h-11 w-full shrink-0 items-center gap-3 border-t border-edge px-4 phone:py-2 text-left text-sm ${shown ? 'bg-accent-muted' : 'bg-surface-raised hover:bg-surface-overlay/60'}`}
+      className={`no-print flex min-h-10 phone:min-h-11 w-full shrink-0 items-center gap-3 border-t-2 border-fg px-4 phone:py-2 text-left text-sm ${shown ? 'bg-ground-sky' : 'bg-ground-sage hover:bg-ground-sky'}`}
       data-pane-foot=""
       data-testid={testId}
     >
-      <span className="shrink-0 font-semibold text-fg">{title}</span>
+      <span className="ground-word shrink-0 text-fg">{title}</span>
       <span className="min-w-0 truncate text-fg-secondary phone:whitespace-normal phone:leading-snug">{words}</span>
       <span aria-hidden="true" className="ml-auto text-fg-muted">›</span>
     </button>

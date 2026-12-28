@@ -5,13 +5,12 @@
  *          stays on it, because its story and its evidence are not in the list. The read says `seen=0`.
  */
 
-import { useEffect, useState } from 'react'
 import { Skeleton } from '../ui'
 import { SidePane } from '../split/SidePane'
 import { BugPanelBody, type BugActionsProps } from './BugPanel'
 import type { DisplayRow } from './reportDisplayRows'
 import type { ReportRow } from './types'
-import { useReportPreview } from './useReportPreview'
+import { useReportPreview, useStayedOn } from './useReportPreview'
 
 interface Props extends BugActionsProps {
   loading: boolean
@@ -43,20 +42,6 @@ export function BugSidePanel({ loading, previewId, inHand, activeProjectId, show
         )}
     </SidePane>
   )
-}
-
-/** Long enough to run past a bug with `j` held down, short enough not to be waited for. */
-const STAY_MS = 350
-
-/** The bug somebody has stayed on; null while they move. */
-function useStayedOn(id: string | null): string | null {
-  const [stayed, setStayed] = useState<string | null>(null)
-  useEffect(() => {
-    if (!id) return
-    const timer = setTimeout(() => setStayed(id), STAY_MS)
-    return () => clearTimeout(timer)
-  }, [id])
-  return stayed === id ? stayed : null
 }
 
 /** The panel's shape while the list loads: the picture, the story, the two questions. */

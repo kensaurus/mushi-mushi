@@ -4,12 +4,12 @@
  * PURPOSE: The Fixes queue, the first view of /fixes (ADR 0075, batch 2):
  *          one page a solo builder reads top to bottom.
  *
- *            Needs you      a PR to review, a failed fix, a decision
- *            Working on it  a coding agent is drafting
- *            Done           merged in the last 30 days
+ *            N need you     a PR to review, a failed fix, a decision
+ *            N being fixed  a coding agent is drafting
+ *            N shipped      merged in the last 30 days
  *
  *          Every row is one bug with its server status (bug_state): the
- *          state, the title on one line. Where two panes fit, the row picked
+ *          picture and word the Bugs list has too (ADR 0169), the title on one line. Where two panes fit, the row picked
  *          (`?bug=`) opens beside the list (FixPane) with its one button, and
  *          Supervision is a line at the foot of the list. Where one fits, the
  *          button is on the row and the row opens in place. On a phone the row is
@@ -31,9 +31,6 @@ import { PANE_FROM_REM, PANE_PAD, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { usePageData } from '../lib/usePageData'
 import { useRealtimeReload } from '../lib/realtime'
 import { usePublishPageContext } from '../lib/pageContext'
-import { usePagePurpose } from '../lib/pageNotes'
-import { QueueGround } from '../components/ground/FixGround'
-import { queueLead } from '../lib/queueLead'
 import { usePaneList, withParam } from '../lib/usePaneList'
 import { useWideBody } from '../lib/useWideBody'
 import { startRun } from '../lib/needsYouRun'
@@ -43,13 +40,13 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Btn, EmptySectionMessage, FreshnessPill, ListRow, ListRows, PageEmpty } from '../components/ui'
+import { Btn, FreshnessPill, ListRow, ListRows, PageEmpty } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { PaneBody, PaneFoot } from '../components/split/PaneBody'
-import { PaneGroup, PaneRow } from '../components/split/PaneList'
+import { PaneRow } from '../components/split/PaneList'
 import { AllAppsFixes } from '../components/fixes/AllAppsFixes'
-import { FixWayMark } from '../components/fixes/FixWay'
+import { FixGroup, needYou } from '../components/fixes/FixGroup'
 import { FixPane } from '../components/fixes/FixPane'
 import { PhoneFixRow } from '../components/fixes/PhoneFixRow'
 import { FixRowLine } from '../components/fixes/FixRowLine'
@@ -58,21 +55,21 @@ import { ProposedFix, proposedFixContent } from '../components/fixes/ProposedFix
 import { TitleWithId } from '../components/TitleWithId'
 import { bugTitle } from '../lib/plainTitle'
 import { reportDetailPath } from '../lib/reportUrl'
-import { fixQueueHeadline, queueRowLabel, queueRowsShown, showAllLabel, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
+import { fixQueueHeadline, queueRowsShown, showAllLabel, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
 import { factWords, shippedBeforeRead } from '../lib/facts'
 import { FIXED_NAMES, MUSHI_FIX_SCOPE } from '../lib/numberNames'
 import { InfoHint } from '../components/ui/fields'
 import { sinceOpenedLine } from '../lib/needsYouSeen'
-import { BugStateBadge } from '../components/fixes/BugStateBadge'
+import { QueueState } from '../components/fixes/QueueState'
 import { FixSupervisionStrip, type FixSupervision } from '../components/fixes/FixSupervisionStrip'
 import { FixStopsAndon, type HeldGroup, type OpenStopGroup } from '../components/fixes/FixStopsAndon'
 import { RepoCheckBlockNote } from '../components/fixes/RepoCheckBlockNote'
 import { repoCheckGroups } from '../lib/repoCheckGroups'
 
 const SECTIONS = [
-  { id: 'needs_you', title: 'Needs you', empty: 'Nothing needs you right now.' },
-  { id: 'working', title: 'Working on it', empty: null },
-  { id: 'done', title: FIXED_NAMES.mushiFix30d, empty: null },
+  { id: 'needs_you', tone: 'you', title: 'Needs you', words: needYou },
+  { id: 'working', tone: 'fixing', title: 'Working on it', words: () => 'being fixed' },
+  { id: 'done', tone: 'shipped', title: FIXED_NAMES.mushiFix30d, words: () => FIXED_NAMES.mushiFix30dWords },
 ] as const
 
 export function FixesQueuePage() {
@@ -100,11 +97,6 @@ function OneAppQueue() {
   if (data && firstNeedsYou?.projectId !== projectId) setFirstNeedsYou({ projectId, n: data.counts.needs_you })
   const [doneOpen, setDoneOpen] = useState(false)
   const needsYouSince = sinceOpenedLine(firstNeedsYou?.projectId === projectId ? firstNeedsYou.n : null, data?.counts.needs_you ?? null)
-  // Where the list has the page to itself, the picture over it says the first bug that waits, with its button
-  // (ADR 0168). Not from a kept answer: after a failed read, or while another app's queue is still on its way, it
-  // says only what the page is for.
-  const lead = data && !error && (!data.projectId || data.projectId === projectId) ? queueLead(data, (r) => reportDetailPath(r.report_id, projectId, { from: 'fixes' })) : null
-  const purpose = usePagePurpose() ?? 'Every repair in one list: waiting for you, being written, done.'
   usePublishPageContext({
     route: '/fixes',
     title: projectName ? `Fixes · ${projectName}` : 'Fixes',
@@ -118,9 +110,9 @@ function OneAppQueue() {
   const wide = phone ? false : roomForTwo
   const [params, setParams] = useSearchParams()
   const picked = params.get('bug')
-  const buttonAbove = wide === false && Boolean(lead?.action)
   const supervisionShown = params.get('show') === 'supervision'
-  const rowsOf = (id: SectionId) => (data ? queueRowsShown(id, data[id], doneOpen || (id === 'done' && data.done.some((r) => r.report_id === picked))) : [])
+  // Beside the pane the list scrolls on its own, so every shipped one stands there.
+  const rowsOf = (id: SectionId) => (data ? queueRowsShown(id, data[id], doneOpen || wide === true || (id === 'done' && data.done.some((r) => r.report_id === picked))) : [])
   const drawn = SECTIONS.flatMap((s) => rowsOf(s.id))
   const inHand = usePaneList({
     rows: drawn,
@@ -172,35 +164,35 @@ function OneAppQueue() {
 
   const list = data ? (
     <>
-      {wide === false ? <QueueGround row={data.needs_you[0] ?? data.working[0] ?? null} lead={lead} reading={false} purpose={purpose} /> : null}
       {/* What the page has to say before the list. */}
-      <div className="layout-nested flex flex-col gap-3 px-4 py-3 empty:hidden">{notices(true)}</div>
+      <div className="layout-nested flex flex-col gap-3 px-4 py-2 empty:hidden">{notices(true)}</div>
       {/* The section headings carry the same counts; the sentence is for screen readers (ADR 0081). */}
       <p className="sr-only" data-testid="fixes-queue-headline">{headline}</p>
       {SECTIONS.map((s) => {
         const rows = rowsOf(s.id)
         const count = data.counts[s.id]
-        if (count === 0 && !s.empty) return null
+        const nothing = count === 0
+        if (nothing && s.id !== 'needs_you') return null
         return (
-          <PaneGroup
+          <FixGroup
             key={s.id}
+            tone={s.tone}
             title={s.title}
-            count={count}
+            count={nothing ? null : count}
+            words={nothing ? 'Nothing needs you right now' : s.words(count)}
             data-testid={`fixes-queue-${s.id}`}
             after={
               <>
                 {s.id === 'done' ? <InfoHint content={MUSHI_FIX_SCOPE} /> : null}
                 {s.id === 'needs_you' && needsYouSince && (
-                  <span className="text-2xs font-normal text-fg-muted" data-testid="fixes-needs-you-since">{needsYouSince}</span>
+                  <span className="ml-auto text-xs font-normal" data-testid="fixes-needs-you-since">{needsYouSince}</span>
                 )}
               </>
             }
           >
             {/* What "done" counts, read to screen readers; on screen it is the (i) beside the heading (owner, 2026-12-15). */}
             {s.id === 'done' && <p className="sr-only" data-testid="fixes-queue-done-scope">{MUSHI_FIX_SCOPE}</p>}
-            {count === 0 ? (
-              <div className="layout-nested px-4 py-3"><EmptySectionMessage text={wide === false && lead ? 'No bug waits here.' : (s.empty ?? '')} /></div>
-            ) : wide ? (
+            {nothing ? null : wide ? (
               <ul aria-label={s.title}>
                 {rows.map((row) => (
                   <PaneRow
@@ -209,11 +201,11 @@ function OneAppQueue() {
                     data-testid="fixes-queue-row"
                     dataState={row.bug_state.state}
                     current={!supervisionShown && inHand.row?.report_id === row.report_id}
-                    mark={<RowMark row={row} />}
+                    mark={<QueueState row={row} />}
                     title={<RowTitle row={row} />}
                     fullTitle={row.title ?? undefined}
                     to={{ search: withParam(withParam(params, 'show', null), 'bug', row.report_id).toString() }}
-                    way={<FixWayMark row={row} />}
+                    bug={{ severity: row.severity ?? null }}
                     at={row.at}
                     onPick={() => inHand.pick(row.report_id)}
                   />
@@ -235,7 +227,7 @@ function OneAppQueue() {
               <div className="border-b border-rule-subtle px-4">
                 <ListRows aria-label={s.title}>
                   {rows.map((row, i) => (
-                    <QueueRow key={row.report_id} row={row} projectId={projectId} onChanged={reload} primary={s.id === 'needs_you' && i === 0 && !buttonAbove} defaultOpen={row.report_id === picked} />
+                    <QueueRow key={row.report_id} row={row} projectId={projectId} onChanged={reload} primary={s.id === 'needs_you' && i === 0} defaultOpen={row.report_id === picked} />
                   ))}
                 </ListRows>
               </div>
@@ -257,7 +249,7 @@ function OneAppQueue() {
                 </Link>
               </p>
             ) : null}
-          </PaneGroup>
+          </FixGroup>
         )
       })}
       {wide ? null : (
@@ -315,7 +307,8 @@ function OneAppQueue() {
         label={supervisionShown ? 'Fixes: supervision' : 'The selected fix'}
         itemId={supervisionShown ? 'supervision' : inHand.rowId}
         paneTestId="fixes-side-pane"
-        pane={supervisionShown || !inHand.row ? supervision : (
+        bare
+        pane={supervisionShown || !inHand.row ? <div className={`${PANE_PAD} [&>.layout-section]:border-t-0 [&>.layout-section]:pt-0`}>{supervision}</div> : (
           <FixPane row={inHand.row} bugPath={reportDetailPath(inHand.row.report_id, projectId, { from: 'fixes' })} projectId={projectId} gone={inHand.gone} onChanged={() => { inHand.settled(handId); reload() }} />
         )}
       />
@@ -337,7 +330,7 @@ function QueueRow({ row, projectId, onChanged, primary, defaultOpen }: { row: Fi
       dataState={row.bug_state.state}
       defaultOpen={defaultOpen}
       toggleLabel={`${fix === 'fix' ? 'Proposed fix' : fix ? 'Agent log' : 'More'}: ${row.title ?? 'this bug'}`}
-      mark={<RowMark row={row} />}
+      mark={<QueueState row={row} className="sm:w-44" />}
       title={
         // The whole title on hover; one plain line (lib/plainTitle), the bug's own long description stays in the bug.
         <Link to={bugPath} title={row.title ?? undefined} className="text-sm font-medium text-fg hover:underline">
@@ -348,13 +341,6 @@ function QueueRow({ row, projectId, onChanged, primary, defaultOpen }: { row: Fi
       actions={<FixRowAction row={row} bugPath={bugPath} projectId={projectId} onChanged={onChanged} primary={primary} />}
       detail={fix && row.attempt ? <ProposedFix attempt={row.attempt} bare /> : null}
     />
-  )
-}
-
-function RowMark({ row }: { row: FixQueueRow }) {
-  const state = row.bug_state
-  return (
-    <BugStateBadge state={state.state} label={queueRowLabel(state)} className="shrink-0 whitespace-nowrap font-semibold" />
   )
 }
 

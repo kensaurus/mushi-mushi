@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/ground/GroundBand.tsx
- * PURPOSE: The picture over Home, Fixes and All apps (ADR 0168). One band says three things, always in the same
+ * PURPOSE: The picture over Home and All apps (ADR 0168) and over one bug (BugGround). One band says three things, always in the same
  *          places: what to do now, with the page's one filled button (`GroundSay`); where the bugs are (the
  *          drawn ground); and how many (`GroundNumbers`, on the soil under each place). The words are the
  *          page's first task (lib/homeFirst, lib/appSignals, lib/fixQueue); the band decides nothing itself.
@@ -37,7 +37,7 @@ interface Props {
   label: string
   /** Everything the picture counts has been read. */
   ready: boolean
-  size?: 'page' | 'pane' | 'bug'
+  size?: 'page' | 'bug'
   say: ReactNode
   scene: (box: { w: number; h: number; ground: (points: readonly Point[]) => (x: number) => number }) => GroundScene
   /** What stands on the soil under the picture; the function gets the picture's width. */

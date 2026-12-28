@@ -225,9 +225,6 @@
     min-height: 15rem;
     padding: 1.125rem var(--ground-side) 5.75rem;
   }
-  .ground[data-ground='pane'] .ground-view {
-    min-height: 14rem;
-  }
   /* One bug: a small figure stands under the title, so the words keep the whole width. */
   .ground[data-ground='bug'] {
     --ground-side: var(--pane-side);
@@ -295,9 +292,6 @@
     line-height: 1.16;
     text-wrap: balance;
     overflow-wrap: break-word;
-  }
-  .ground[data-ground='pane'] .ground-title {
-    font-size: 1.375rem;
   }
   .ground-kenji {
     position: absolute;
@@ -499,8 +493,7 @@
     .ground {
       --ground-side: 1rem;
     }
-    .ground-view,
-    .ground[data-ground='pane'] .ground-view {
+    .ground-view {
       min-height: 0;
       padding-block: 0.75rem 5.5rem;
     }

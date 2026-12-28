@@ -53,3 +53,17 @@ export function useReportPreview(previewId: string | null): ReportPreviewState {
 
   return { report: current?.report ?? null, loading: Boolean(previewId) && !current, error: current?.error ?? null, shot }
 }
+
+/** Long enough to run past a bug with `j` held down, short enough not to be waited for. */
+const STAY_MS = 350
+
+/** The bug somebody has stayed on; null while they move. */
+export function useStayedOn(id: string | null): string | null {
+  const [stayed, setStayed] = useState<string | null>(null)
+  useEffect(() => {
+    if (!id) return
+    const timer = setTimeout(() => setStayed(id), STAY_MS)
+    return () => clearTimeout(timer)
+  }, [id])
+  return stayed === id ? stayed : null
+}

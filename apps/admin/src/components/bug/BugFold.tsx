@@ -7,9 +7,9 @@
 import type { ReactNode, Ref } from 'react'
 import { IconChevronRight } from '../icons'
 
-export function BugFold({ title, hint, testId, ref, children }: { title: string; hint?: ReactNode; testId?: string; ref?: Ref<HTMLDetailsElement>; children: ReactNode }) {
+export function BugFold({ title, hint, open, testId, ref, children }: { title: string; hint?: ReactNode; /** Open at first. */ open?: boolean; testId?: string; ref?: Ref<HTMLDetailsElement>; children: ReactNode }) {
   return (
-    <details ref={ref} className="bug-fold" data-testid={testId}>
+    <details ref={ref} open={open} className="bug-fold" data-testid={testId}>
       <summary>
         <IconChevronRight size={14} />
         <span className="bug-fold-title">{title}</span>

@@ -6,7 +6,7 @@
  */
 
 import type { ReactNode } from 'react'
-import { bugLook, type BugLookInput, type BugPlace } from '../../lib/bugLook'
+import { bugLook, type BugLook, type BugLookInput, type BugPlace } from '../../lib/bugLook'
 import { wayOfBug, type BugState } from '../../lib/bugState'
 import { WAY_STEPS, type WayStep } from '../../lib/bugWay'
 import { FIX_PLACES } from '../../lib/groundShape'
@@ -14,7 +14,7 @@ import type { ProvenanceFields } from '../../lib/reportProvenance'
 import { reportSourceKind, showsSeverity, type ReportSourceInput } from '../../lib/reportSourceKind'
 import { SeverityBlock } from '../bug/SeverityBlock'
 import { SourceName } from '../bug/SourceName'
-import { WAY_WORDS, wayHeldInWords, wayInWords } from '../signal/BugWay'
+import { WAY_WORDS, wayHeldInWords, wayInWords } from '../../lib/wayWords'
 import { VitalText } from '../signal/VitalText'
 import { RelativeTime } from '../ui'
 import { bugScene } from './bugScene'
@@ -42,10 +42,14 @@ function heldWords(place: BugPlace, way: Way): string | null {
 
 export type GroundBug = BugLookInput & ProvenanceFields & Omit<ReportSourceInput, 'source'> & { severity: string | null; bug_state?: BugState | null }
 
-export function BugGround({ id, bug, title, heading, when, badges, corner, className, children }: {
+export function BugGround({ id, bug, look, sourceRead = true, title, heading, when, badges, corner, className, children }: {
   /** The page it stands on: the entrance is remembered under it. */
   id: string
   bug: GroundBug
+  /** The words of the list it stands beside, where they say more (the fix queue: "Question"). */
+  look?: BugLook
+  /** False until it is known who sent it. */
+  sourceRead?: boolean
   title: string
   /** The bug's own page draws the title itself (its rank, its tracker id). */
   heading?: ReactNode
@@ -58,7 +62,7 @@ export function BugGround({ id, bug, title, heading, when, badges, corner, class
   className?: string
   children?: ReactNode
 }) {
-  const { place, word } = bugLook(bug)
+  const { place, word } = look ?? bugLook(bug)
   const way = wayOfBug(bug.bug_state, bug.status)
   const at = way ? WAY_STEPS.indexOf(way.step) : -1
   const held = way ? heldWords(place, way) : null
@@ -75,7 +79,7 @@ export function BugGround({ id, bug, title, heading, when, badges, corner, class
         <div className="ground-words">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
             {showsSeverity(reportSourceKind(bug)) ? <SeverityBlock row={bug} explain className="sev-framed" /> : null}
-            <SourceName report={bug} />
+            {sourceRead ? <SourceName report={bug} /> : null}
             {badges}
           </div>
           {heading ?? <h3 className="ground-title"><VitalText text={title} /></h3>}

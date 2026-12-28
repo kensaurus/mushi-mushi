@@ -12,16 +12,7 @@
 export const WAY_STEPS = ['received', 'classified', 'fixing', 'live', 'confirmed'] as const
 export type WayStep = (typeof WAY_STEPS)[number]
 
-/** Where each step stands: `x` as a share of the width, `down` as a share of the depth (0 level, 1 lowest). */
-const WAY_AT: Record<WayStep, { x: number; down: number }> = {
-  received: { x: 0.11, down: 1 },
-  classified: { x: 0.33, down: 1 },
-  fixing: { x: 0.52, down: 0.5 },
-  live: { x: 0.71, down: 0 },
-  confirmed: { x: 0.9, down: 0 },
-}
-
-/** One weight for the whole line, at every size but the size of a word. */
+/** One weight for the whole line, at every size. */
 export const WAY_WEIGHT = 2.5
 
 export interface WayBox {
@@ -35,19 +26,18 @@ export interface WayBox {
 
 type Point = readonly [number, number]
 
-const xOf = (box: WayBox, step: WayStep) => WAY_AT[step].x * box.width
-const yOf = (box: WayBox, step: WayStep) => box.top + WAY_AT[step].down * (box.floor - box.top)
-
+/** Where the line falls, as a share of the width. */
+const FALL_AT = 0.11
 /** The fall is steep and the climb is not: things break at once and are repaired step by step. */
 const fallWidth = (box: WayBox) => Math.min((box.floor - box.top) * 0.35, box.width * 0.05)
-/** The climb starts and ends a little way off its steps, so their marks stand on level ground. */
+/** The climb starts and ends a little way off its steps, so what stands there stands on level ground. */
 const CLIMB = { from: 0.4, to: 0.64 }
 
 function corners(box: WayBox): Point[] {
   return [
     [0, box.top],
-    [xOf(box, 'received') - fallWidth(box) * 1.6, box.top],
-    [xOf(box, 'received') - fallWidth(box) * 0.6, box.floor],
+    [FALL_AT * box.width - fallWidth(box) * 1.6, box.top],
+    [FALL_AT * box.width - fallWidth(box) * 0.6, box.floor],
     [CLIMB.from * box.width, box.floor],
     [CLIMB.to * box.width, box.top],
     [box.width, box.top],
@@ -77,26 +67,4 @@ function smooth(points: readonly Point[], round: number): string {
 /** The whole way. */
 export function wayPath(box: WayBox): string {
   return smooth(corners(box), box.round)
-}
-
-/** The way as far as `step`. Confirmed is the whole of it. */
-export function wayPathTo(box: WayBox, step: WayStep): string {
-  if (step === 'confirmed') return wayPath(box)
-  const at: Point = [xOf(box, step), yOf(box, step)]
-  return smooth([...corners(box).filter(([x]) => x < at[0]), at], box.round)
-}
-
-/** The climb a failed fix run tried: from Classified up to Fixing. */
-export function wayTryPath(box: WayBox): string {
-  return smooth([[xOf(box, 'classified'), box.floor], [CLIMB.from * box.width, box.floor], [xOf(box, 'fixing'), yOf(box, 'fixing')]], box.round)
-}
-
-/** A bug that came back falls from Live to the floor again, and starts over at Classified. */
-export function wayBackPath(box: WayBox): string {
-  const x = xOf(box, 'live')
-  return smooth([[x, box.top], [x + fallWidth(box) * 0.6, box.floor], [xOf(box, 'classified'), box.floor]], box.round)
-}
-
-export function wayPoint(box: WayBox, step: WayStep): { x: number; y: number } {
-  return { x: r(xOf(box, step)), y: r(yOf(box, step)) }
 }

@@ -34,6 +34,8 @@
 export const FIXED_NAMES = {
   // ADR 0139: a shipped fix is not a confirmed one, so this never says "Fixed".
   mushiFix30d: 'Shipped by a Mushi Mushi fix, last 30 days',
+  /** The same number, said after it on Fixes; whose fix it was stands behind its (i). */
+  mushiFix30dWords: 'shipped in the last 30 days',
   // ADR 0139: not "Fixed" (nothing confirmed it) and not "Live" (a fix marked by hand may not be deployed).
   withFix30d: 'Bugs with a fix, last 30 days',
   markedAllTime: 'Live, all time',

@@ -6,7 +6,7 @@
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { agentSaysFixed, fixQueueHeadline, queueRowsShown, queueRowLabel, sentryQuietClose, showAllLabel, type FixQueueData } from './fixQueue'
+import { agentSaysFixed, fixQueueHeadline, queueLook, queueRowsShown, queueRowLabel, sentryQuietClose, showAllLabel, type FixQueueData } from './fixQueue'
 
 describe('fixQueueHeadline', () => {
   it('names each count once, in the order the page reads', () => {
@@ -18,6 +18,18 @@ describe('fixQueueHeadline', () => {
   it('says nothing needs you, and leaves out empty parts', () => {
     expect(fixQueueHeadline({ needs_you: 0, working: 0, done: 1 })).toBe('Nothing needs you. 1 bug with a Mushi Mushi fix shipped in the last 30 days.')
     expect(fixQueueHeadline({ needs_you: 1, working: 0, done: 0 })).toBe('1 bug needs you.')
+  })
+})
+
+describe('queueLook', () => {
+  const at = (state: string, over: object = {}) => queueLook({ bug_state: { state, label: state, line: '', action: { kind: 'none' }, fix_offered: false, ...over } as unknown as FixQueueData['needs_you'][number]['bug_state'] })
+  it('a serious bug waits for a person here; it is not "nobody knows why"', () => {
+    expect(at('diagnosed')).toMatchObject({ place: 'you', mine: true })
+    expect(at('diagnosed').word).toBe(queueRowLabel({ state: 'diagnosed', label: 'diagnosed' } as Parameters<typeof queueRowLabel>[0]))
+  })
+  it('ink is for your move only', () => {
+    expect(['ready_to_review', 'fix_failed', 'needs_you'].map((s) => at(s).mine)).toEqual([true, true, true])
+    expect(['drafting', 'merged', 'live'].map((s) => at(s).mine)).toEqual([false, false, false])
   })
 })
 

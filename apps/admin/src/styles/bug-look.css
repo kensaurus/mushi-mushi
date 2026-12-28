@@ -120,6 +120,44 @@
     line-height: 1;
   }
 
+  /* A part of the fix queue (components/fixes/FixGroup). It stays while its rows scroll under it. */
+  .fix-group {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    min-height: 2.5rem;
+    align-items: center;
+    gap: 0.5rem;
+    border-bottom: 2px solid var(--color-fg);
+    background: var(--color-surface-overlay);
+    padding: 0.25rem 1rem;
+    color: var(--color-fg);
+  }
+  .fix-group > .ground-word {
+    line-height: 1.2;
+  }
+  .fix-group[data-tone='you'] {
+    background: var(--color-fg);
+    color: var(--color-surface-raised);
+  }
+  .fix-group[data-tone='fixing'] {
+    background: var(--color-info-muted);
+  }
+  .fix-group[data-tone='shipped'] {
+    background: var(--color-ok-muted);
+  }
+  .fix-group-person {
+    display: inline-grid;
+    width: 1.5rem;
+    height: 1.5rem;
+    flex: none;
+    place-items: center;
+    border-radius: 999px;
+    background: var(--color-surface-raised);
+    color: var(--color-fg);
+  }
+
   /* How many bugs of each severity, over the list: each part is as wide as its share, and filters to it. */
   .sev-strip {
     display: flex;

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * FILE: apps/admin/src/components/ground/ground.test.tsx
- * PURPOSE: The pictures over Home, Fixes and All apps draw only what was counted, and the numbers under them
+ * PURPOSE: The pictures over Home, All apps and one bug draw only what was counted, and the numbers under them
  *          count what the pages they open count (ADR 0168; the counting rules are from 2026-12-25).
  */
 import { act, type ReactNode } from 'react'
@@ -9,11 +9,11 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppSignals } from '../../lib/appSignals'
-import type { FixQueueRow } from '../../lib/fixQueue'
+import { queueLook, queueStatus, type FixQueueRow } from '../../lib/fixQueue'
 import type { HomeRelease } from '../../lib/projectHome'
 import type { PromiseHealthData } from '../../lib/promiseHealth'
 import { AppsGround } from './AppsGround'
-import { FixGround } from './FixGround'
+import { BugGround } from './BugGround'
 import { resetGroundEntrance } from './GroundBand'
 import { HomeGround } from './HomeGround'
 
@@ -169,11 +169,14 @@ describe('HomeGround', () => {
   })
 })
 
-describe('FixGround', () => {
-  const row = (state: string, over: Partial<FixQueueRow> = {}) => ({
-    report_id: 'r1', title: 'The page is empty', severity: 'high', at: '2026-12-20T00:00:00Z', attempt: { id: 'a1' },
-    bug_state: { state, label: state, line: 'A line.', action: { kind: 'none' }, fix_offered: false }, ...over,
-  }) as unknown as FixQueueRow
+describe('BugGround beside the fix queue', () => {
+  const fix = (state: string) => {
+    const row = {
+      attempt: { id: 'a1' } as FixQueueRow['attempt'],
+      bug_state: { state, label: state, line: 'A line.', action: { kind: 'none' }, fix_offered: false } as unknown as FixQueueRow['bug_state'],
+    }
+    draw(<BugGround id="fixes" bug={{ status: queueStatus(row), bug_state: row.bug_state, severity: 'high' }} look={queueLook(row)} title="The page is empty" />)
+  }
   const current = () => host.querySelector('[data-testid="bug-way"] [data-current]')?.textContent ?? ''
 
   it.each([
@@ -182,14 +185,14 @@ describe('FixGround', () => {
     ['needs_you', 'FixingStopped, waits for you'],
     ['live', 'LiveNot confirmed yet'],
   ])('says at its step what holds a bug that is %s', (state, words) => {
-    draw(<FixGround row={row(state)} />)
+    fix(state)
     expect(current().startsWith(words)).toBe(true)
   })
 
   it('draws a bug until the fix is live, then a flag, and never a tree for a fix nobody confirmed', () => {
-    draw(<FixGround row={row('drafting')} />)
+    fix('drafting')
     expect([bugs(), standing()]).toEqual([1, 0])
-    draw(<FixGround row={row('live')} />)
+    fix('live')
     expect([bugs(), standing()]).toEqual([0, 1])
     expect(host.querySelector('.fill-ground-leaf')).toBeNull()
   })
