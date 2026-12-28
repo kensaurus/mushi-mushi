@@ -133,3 +133,12 @@ describe('a summary the server cut', () => {
     expect(host.querySelector('[data-testid="bug-story"]')!.textContent).toBe('The reset wipes the whole conversation when one message fails.')
   })
 })
+
+describe("an audit's finding", () => {
+  it('names the place, and the page never says that nobody looked into the cause', () => {
+    page(r({ source: 'code_audit', confidence: 0.4, stage2_analysis: null, summary: null, description: `${TITLE}\nWhere: app/pay/button.tsx:42\nFix: Lock it.` } as never))
+    expect(host.querySelector('[data-testid="bug-why-word"]')!.textContent).toBe('The audit says where')
+    expect(host.querySelector('[data-testid="bug-sure-why"] code')!.textContent).toBe('app/pay/button.tsx:42')
+    expect(host.textContent).not.toMatch(/Nobody has looked|no single root cause|Low confidence/)
+  })
+})

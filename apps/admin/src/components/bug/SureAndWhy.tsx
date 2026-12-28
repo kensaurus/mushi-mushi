@@ -22,19 +22,21 @@ const WHY: Record<BugCauseWord, { word: string; line: string | null }> = {
   check: { word: 'The check says why', line: 'A check of Mushi Mushi found this, and it names the cause itself.' },
 }
 
-export function SureAndWhy({ sure, signs, cause, why, failed = false, as: Heading = 'h4' }: {
+export function SureAndWhy({ sure, signs, cause, why, place = null, failed = false, as: Heading = 'h4' }: {
   sure: BugSure | null
   /** The kinds of evidence with the report; null while it is not read. */
   signs: readonly SignKind[] | null
   cause: BugCauseWord
   /** The cause itself, when there is one to read. */
   why: string | null
+  /** The file an audit names (lib/bugLook auditPlace). */
+  place?: string | null
   /** Mushi Mushi tried to find the cause and could not finish. */
   failed?: boolean
   /** Under the page's title, or under the panel's. */
   as?: 'h3' | 'h4'
 }) {
-  const known = WHY[cause]
+  const known = cause === 'check' && place ? { word: 'The audit says where', line: 'An audit read the code and names the place:' } : WHY[cause]
   return (
     <div className="bug-sure-why" data-testid="bug-sure-why">
       <section>
@@ -63,7 +65,7 @@ export function SureAndWhy({ sure, signs, cause, why, failed = false, as: Headin
         <Heading>Why it breaks</Heading>
         <p className="bug-answer" data-testid="bug-why-word">{known.word}</p>
         {why ? <ClampedText text={why} className="text-sm text-fg" /> : (
-          <p className="text-sm text-fg">{failed ? 'Mushi Mushi tried to find the cause and could not finish.' : known.line}</p>
+          <p className="text-sm text-fg">{failed ? 'Mushi Mushi tried to find the cause and could not finish.' : known.line}{!failed && place && cause === 'check' ? <> <code className="wrap-anywhere">{place}</code></> : null}</p>
         )}
       </section>
     </div>

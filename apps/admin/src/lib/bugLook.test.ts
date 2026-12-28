@@ -2,7 +2,7 @@
  * One function says where a bug is, for the list and for the bug itself (ADR 0169).
  */
 import { describe, expect, it } from 'vitest'
-import { ageStep, bugLook, causeOf, type BugLookInput } from './bugLook'
+import { ageStep, auditPlace, bugLook, causeOf, type BugLookInput } from './bugLook'
 import type { BugState } from './bugState'
 
 const state = (name: BugState['state'], label = ''): Pick<BugState, 'state' | 'label'> => ({ state: name, label })
@@ -25,8 +25,26 @@ describe('causeOf', () => {
 
   it('knows the checks that name their own cause, until a model has read the bug', () => {
     for (const source of ['library_modernizer', 'security_check', 'security_advisory']) expect(causeOf({ source })).toBe('check')
-    for (const source of ['ux_scorecard', 'code_audit', 'site_watch', 'sentry', 'widget', null]) expect(causeOf({ source })).toBe('none')
+    for (const source of ['ux_scorecard', 'site_watch', 'sentry', 'widget', null]) expect(causeOf({ source })).toBe('none')
     expect(causeOf({ source: 'security_check', stage2_analysis: {}, confidence: 0.9 })).toBe('likely')
+  })
+})
+
+describe('an audit finding', () => {
+  const said = 'Reset deletes the chat\nWhere: app/chat/_components/chat-content.tsx:575\nThe code there: x\nFix: Remount it.'
+  it('names its cause, however it was filed', () => {
+    expect(causeOf({ source: 'code_audit' })).toBe('check')
+    // The older loop filed through the widget: the list row says so in its metadata source, the bug in custom_metadata.
+    expect(causeOf({ source: 'widget', metadata_source: 'audit-loop-2026-10-26' })).toBe('check')
+    expect(causeOf({ source: 'widget', custom_metadata: { source: 'audit-loop-2026-10-26' } })).toBe('check')
+    expect(causeOf({ source: 'code_audit', stage2_analysis: {}, confidence: 0.4 })).toBe('weak')
+  })
+
+  it('gives the file and line it names, else the stored file, and nothing for a person who writes "Where:"', () => {
+    expect(auditPlace({ source: 'code_audit', description: said, custom_metadata: { file: 'app/chat/_components/chat-content.tsx' } })).toBe('app/chat/_components/chat-content.tsx:575')
+    expect(auditPlace({ source: 'code_audit', description: 'No place', custom_metadata: { file: 'app/a.tsx' } })).toBe('app/a.tsx')
+    expect(auditPlace({ source: 'code_audit', description: null })).toBeNull()
+    expect(auditPlace({ source: 'widget', description: said })).toBeNull()
   })
 })
 

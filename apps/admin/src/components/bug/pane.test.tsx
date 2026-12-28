@@ -63,6 +63,25 @@ describe('the head of a bug', () => {
     expect($('bug-way')!.textContent).not.toMatch(/fixed/i)
   })
 
+  it('says Live only when the server does: closed without a shipped fix is on level ground', () => {
+    const state = (name: string, label: string) => ({ bug_state: { state: name, label, line: '', action: { kind: 'none', label: '' }, fix_offered: false } })
+    const land = () => host.querySelector('svg.ground-land')!.innerHTML
+    head({ status: 'fixed', ...state('closed', 'Closed') })
+    expect($('bug-way')).toBeNull()
+    expect($('bug-way-shut')!.textContent).toBe('Closed')
+    const level = land()
+    head({ status: 'dismissed', ...state('closed', 'Closed') })
+    expect($('bug-way-shut')!.textContent).toBe('Dismissed')
+    expect(land()).toBe(level)
+    for (const [name, label, step] of [['live', 'Live', 'live'], ['closed', 'Confirmed', 'confirmed'], ['live', 'Confirmed', 'confirmed'], ['merged', 'Merged', 'fixing']] as const) {
+      head({ status: 'fixed', ...state(name, label) })
+      expect($('bug-way')!.dataset.step, `${name} ${label}`).toBe(step)
+    }
+    // An older server sends no state: the stored status is all there is.
+    head({ status: 'fixed' })
+    expect($('bug-way')!.dataset.step).toBe('live')
+  })
+
   it('a dismissed bug is on no step, and a setup task has no severity', () => {
     head({ status: 'dismissed' })
     expect($('bug-way')).toBeNull()

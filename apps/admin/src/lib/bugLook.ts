@@ -12,6 +12,7 @@
 import type { BugState } from './bugState'
 import { CONFIRMED_WORD, LIVE_WORD } from './doneWords'
 import { LOW_CONFIDENCE } from './reportDiagnosisModel'
+import { isCodeAudit, type ReportSourceInput } from './reportSourceKind'
 
 export type BugPlace = 'new' | 'no_cause' | 'weak' | 'likely' | 'check' | 'you' | 'fixing' | 'failed' | 'review' | 'merged' | 'live' | 'confirmed' | 'closed'
 
@@ -22,10 +23,9 @@ export interface BugLook {
   mine: boolean
 }
 
-export interface BugLookInput {
+export interface BugLookInput extends ReportSourceInput {
   status: string
   bug_state?: Pick<BugState, 'state' | 'label'> | null
-  source?: string | null
   /** The list's flat fields of the second read. */
   stage2_model?: string | null
   stage2_category?: string | null
@@ -44,11 +44,20 @@ export type BugCauseWord = 'none' | 'weak' | 'likely' | 'check'
  * How well the cause is known. The second read always names one, so its presence is the test, never the
  * confidence alone: a first read is often sure of the severity and knows no cause.
  */
-export function causeOf(row: Pick<BugLookInput, 'source' | 'stage2_model' | 'stage2_category' | 'stage2_confidence' | 'stage2_analysis' | 'confidence'>): BugCauseWord {
+export function causeOf(row: Omit<BugLookInput, 'status' | 'bug_state'>): BugCauseWord {
   if (row.stage2_analysis || row.stage2_model || row.stage2_category || row.stage2_confidence != null) {
     return row.confidence != null && row.confidence < LOW_CONFIDENCE ? 'weak' : 'likely'
   }
-  return row.source && NAMES_ITS_CAUSE.has(row.source) ? 'check' : 'none'
+  // An audit read the code: its report names the file, the line and the change.
+  return (row.source && NAMES_ITS_CAUSE.has(row.source)) || isCodeAudit(row) ? 'check' : 'none'
+}
+
+/** The place an audit's finding names ("app/chat.tsx:575"), or null. */
+export function auditPlace(report: ReportSourceInput & { description?: string | null }): string | null {
+  if (!isCodeAudit(report)) return null
+  const said = /(?:^|\s)Where:\s*([^\s:]+\.\w+(?::\d+)?)/i.exec(report.description ?? '')?.[1]
+  const file = (report.custom_metadata as { file?: unknown } | null | undefined)?.file
+  return said ?? (typeof file === 'string' && file ? file : null)
 }
 
 const CAUSE_LOOK: Readonly<Record<BugCauseWord, BugLook>> = {

@@ -15,7 +15,7 @@ import { Story } from '../bug/Story'
 import { SureAndWhy } from '../bug/SureAndWhy'
 import { bugTale } from '../../lib/bugTale'
 import { sureOf } from '../../lib/bugSure'
-import { causeOf } from '../../lib/bugLook'
+import { auditPlace, causeOf } from '../../lib/bugLook'
 import { signsOf } from '../../lib/assessment'
 import { reportDiagnosisView } from '../../lib/reportDiagnosis'
 import type { BugState } from '../../lib/bugState'
@@ -139,7 +139,7 @@ export function ReportDetailHeader({
       />
 
       {tale ? <BugTale tale={tale} /> : story ? <Story story={story} as="h3" /> : null}
-      <SureAndWhy as="h3" sure={sureOf(report, true)} signs={signsOf(report)} cause={causeOf(report)} why={cause} failed={reportDiagnosisView(report).kind === 'failed'} />
+      <SureAndWhy as="h3" sure={sureOf(report, true)} signs={signsOf(report)} cause={causeOf(report)} place={auditPlace(report)} why={cause} failed={reportDiagnosisView(report).kind === 'failed'} />
 
       {state}
 

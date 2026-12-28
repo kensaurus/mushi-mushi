@@ -13,7 +13,7 @@ import { useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Btn, btnClassName, CopyButton, ProseBlock, Skeleton, Tooltip } from '../ui'
 import { SIGN_KINDS, signsOf, type AssessableReport } from '../../lib/assessment'
-import { causeOf } from '../../lib/bugLook'
+import { auditPlace, causeOf } from '../../lib/bugLook'
 import { reportIsClosed } from '../../lib/bugState'
 import { sureOf } from '../../lib/bugSure'
 import { bugTale } from '../../lib/bugTale'
@@ -120,6 +120,7 @@ export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, g
         sure={sureOf(report ? { ...report, known_by: bug.known_by, evidence_level: bug.evidence_level } as Parameters<typeof sureOf>[0] : bug, Boolean(report))}
         signs={signs}
         cause={causeOf(report ?? bug)}
+        place={auditPlace(report ?? bug)}
         why={cause?.cause ?? null}
         failed={report ? reportDiagnosisView(report).kind === 'failed' : false}
       />

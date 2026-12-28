@@ -8,7 +8,7 @@
 import type { ReactNode } from 'react'
 import type { BugPlace } from '../../lib/bugLook'
 import type { WayStep } from '../../lib/bugWay'
-import { FIX_PLACES, fixGround, groundPath, type Point } from '../../lib/groundShape'
+import { FIX_PLACES, fixGround, groundPath, levelGround, type Point } from '../../lib/groundShape'
 import { severityLook } from '../../lib/severityTraffic'
 import type { GroundScene } from './GroundBand'
 import { Bug, Flag, Tree } from './marks'
@@ -43,7 +43,7 @@ const Person = ({ x, y }: { x: number; y: number }) => (
 
 export function bugScene({ severity, place, step }: { severity: string | null; place: BugPlace; /** Null for a bug closed without a fix. */ step: WayStep | null }) {
   return ({ w, h, ground }: { w: number; h: number; ground: (points: readonly Point[]) => (x: number) => number }): GroundScene => {
-    const points = fixGround(w, h)
+    const points = step ? fixGround(w, h) : levelGround(w, h)
     const y = ground(points)
     const at = step ? FIX_PLACES[step] * w + BUG / 2 : 0
     const key = severityLook(severity).key
