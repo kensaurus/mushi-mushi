@@ -118,7 +118,7 @@ describe('BugStateBar', () => {
   it('with no stack trace or file, Diagnosed points at the evidence instead of the prompt', () => {
     render(DIAGNOSED, { hasCodeLocation: false })
     expect(q('bug-state-action')?.textContent).toBe('Check the evidence')
-    expect(q('bug-state-line')?.textContent).toMatch(/no stack trace or file/)
+    expect(q('bug-state-line')?.textContent).toMatch(/No stack trace or file/)
     act(() => (q('bug-state-action') as HTMLButtonElement).click())
     expect(onCopyPrompt).not.toHaveBeenCalled()
   })
@@ -130,7 +130,7 @@ describe('BugStateBar', () => {
     )
     const line = q('bug-state-line')?.textContent ?? ''
     expect(line).toMatch(/^PR #1613 was closed without merging\. /)
-    expect(line).toMatch(/no stack trace or file/)
+    expect(line).toMatch(/No stack trace or file/)
     expect(line).not.toMatch(/Copy the fix prompt/)
   })
 
@@ -266,7 +266,7 @@ describe('BugStateBar', () => {
     // With no code location, the chip carries the PR fact and the line gives the reason.
     render(diagnosed, { prClause: 'fix PR #1442 closed, not merged', hasCodeLocation: false })
     expect(q('bug-state-line')?.textContent).not.toContain('#1442')
-    expect(q('bug-state-line')?.textContent).toContain('Not a code bug')
+    expect(q('bug-state-line')?.textContent).toContain('No stack trace or file')
   })
 
   // Text walls round 3 (live walk 2026-12-15): "Live since 5 Dec · fix PR #28 closed, folded into #30

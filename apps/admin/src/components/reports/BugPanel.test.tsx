@@ -1,8 +1,8 @@
 /**
  * @vitest-environment jsdom
  *
- * The bug beside the list (ADR 0147): its next step, who may take it, and the facts that used to be chips
- * on every row. Built from the list's row alone.
+ * The bug beside the list (ADR 0147, 0169): its head from the list's row alone, what the whole report adds,
+ * its next step and who may take it, and the facts that used to be chips on every row.
  */
 
 import { act, createElement } from 'react'
@@ -115,7 +115,6 @@ describe('the next step', () => {
     await show({ source: 'sentry', bug_state: state({ fix_offered: false, fix_offer_reason: 'No person reported this.', action: { kind: 'triage', label: 'Check the evidence' } }) })
     expect(main()).toEqual(['Check the evidence'])
     expect($('bug-triage')!.title).toBe('No person reported this.')
-    expect($('look-first-chip')).toBeNull()
     await show({ source: 'sentry', confidence: 0.3, bug_state: state({}) })
     expect(main()).toEqual(['Copy the fix prompt'])
     expect(fixIt()).not.toBeNull()
@@ -123,12 +122,17 @@ describe('the next step', () => {
     await show({ source: 'sentry', bug_state: state({ fix_offered: false }) })
     expect(main()).toEqual(['Copy the fix prompt'])
     expect(fixIt()).toBeNull()
+    // Why there is no "Fix it" is said, once.
+    await show({ source: 'sentry', bug_state: state({ fix_offered: false, fix_offer_reason: 'No person reported this.' }) })
+    expect($('what-now-note')!.textContent).toBe('No person reported this.')
+    await show({ source: 'sentry', bug_state: state({ line: 'No person reported this. Read it first.', fix_offered: false, fix_offer_reason: 'No person reported this.' }) })
+    expect($('what-now-note')).toBeNull()
   })
 
   it('a fix waiting for review opens its pull request', async () => {
     await show({ status: 'fixing', bug_state: state({ state: 'ready_to_review', label: 'Ready to review', action: { kind: 'review_pr', label: 'Review PR #12', url: 'https://github.com/a/b/pull/12' } }) })
     expect(main()).toEqual(['Review PR #12'])
-    expect(host.textContent).toContain('Ready to review')
+    expect($('bug-way-held')!.textContent).toBe('Written, waits for your review')
   })
 
   // A red "Triage →" on finished work read as an alarm (2026-10-04).
@@ -177,6 +181,67 @@ describe('the next step', () => {
   })
 })
 
+// Everything the list does not send: the story, the evidence, and whether an agent has anything to change.
+describe('the whole report', () => {
+  const READ = { stage1_classification: { action: 'They pressed Pay.', expected: 'The order is sent.', actual: 'Nothing happens.' }, console_logs: [{ level: 'error', message: 'x', stack: 'x\n    at pay (src/pay.ts:10:5)', timestamp: '' }] }
+  const preview = (over: Record<string, unknown> | null, more: Record<string, unknown> = {}) => ({ report: over && { ...BUG, ...over }, loading: false, error: null, shot: { src: null, onError: () => {} }, ...more }) as unknown as Props['preview']
+  const parts = () => [...host.querySelectorAll('[data-testid="bug-tale"] > div')].map((d) => [d.getAttribute('data-part'), d.querySelector('dd')!.textContent])
+
+  it('tells what was tried, what should happen and what happened, from the first read', async () => {
+    await show({}, { preview: preview(READ) })
+    expect(parts()).toEqual([['tried', 'They pressed Pay.'], ['should', 'The order is sent.'], ['got', 'Nothing happens.']])
+    await show({}, { preview: preview({ stage1_classification: { actual: 'Nothing happens.' } }) })
+    expect(parts()).toEqual([['got', 'Nothing happens.']])
+    // No first read (a check's finding): its own words stand there.
+    await show({}, { preview: preview({ stage1_classification: null }) })
+    expect($('bug-tale')).toBeNull()
+    expect($('bug-story')!.textContent).toContain('gift card')
+  })
+
+  it('has no main button while it is read, so none turns into another; what does not depend on it is there at once', async () => {
+    await show({ bug_state: state({}) }, { preview: preview(null, { loading: true }) })
+    expect(main()).toEqual([])
+    expect($('bug-reading')).not.toBeNull()
+    expect($('bug-dismiss')).not.toBeNull()
+    await show({ bug_state: state({ state: 'ready_to_review', action: { kind: 'review_pr', label: 'Review PR #12', url: 'https://github.com/a/b/pull/12' } }) }, { preview: preview(null, { loading: true }) })
+    expect(main()).toEqual(['Review PR #12'])
+  })
+
+  it('with nothing for an agent to change, the evidence is the next step, and the line says why', async () => {
+    await show({ source: 'sentry', bug_state: state({ line: 'Mushi Mushi sorted this report but has not diagnosed its cause. Copy the prompt.' }) }, { preview: preview({ source: 'sentry' }) })
+    expect(main()).toEqual(['Check the evidence'])
+    expect(fixIt()).toBeNull()
+    expect($('what-now-line')!.textContent).toBe("No stack trace or file to change, so a coding agent usually can't fix this one. If it is a setting or an outage, close it.")
+    Element.prototype.scrollIntoView = () => {}
+    await act(async () => $('bug-check-evidence')!.click())
+    expect(($('bug-evidence') as unknown as HTMLDetailsElement).open).toBe(true)
+    await show({ bug_state: state({}) }, { preview: preview(READ) })
+    expect(main()).toEqual(['Copy the fix prompt'])
+  })
+
+  it('says what is known about the cause, and that nobody has looked', async () => {
+    const why = () => $('bug-why-word')!.parentElement!.textContent
+    await show({}, { preview: preview(READ) })
+    expect(why()).toContain('Not known yet')
+    await show({}, { preview: preview({ ...READ, stage2_analysis: { rootCause: 'The cart rejects gift cards.', suggestedFix: 'Accept them.' } }) })
+    expect(why()).toContain('Likely, not confirmed')
+    expect(why()).toContain('The cart rejects gift cards.')
+    expect($('bug-fold-fix')!.textContent).toContain('Accept them.')
+    await show({}, { preview: preview({ ...READ, confidence: 0.4, stage2_analysis: { rootCause: 'Perhaps the cart.' } }) })
+    expect(why()).toContain('Only a weak clue')
+    await show({ source: 'library_modernizer' }, { preview: preview({ source: 'library_modernizer', stage1_classification: null }) })
+    expect(why()).toContain('The check says why')
+    await show({}, { preview: preview({ ...READ, processing_error: 'timeout' }) })
+    expect(why()).toContain('could not finish')
+  })
+
+  it('a read that failed says so, and the bug keeps its next step', async () => {
+    await show({ bug_state: state({}) }, { preview: preview(null, { error: 'Timed out.' }) })
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe('The whole report could not be read. Timed out.')
+    expect(main()).toEqual(['Copy the fix prompt'])
+  })
+})
+
 // Every filled button is ink: the icon and the words say that this one starts the agent.
 describe('one filled button, in ink', () => {
   it("Fix it only opens the checklist; the button there that starts the agent is ink, with its own icon", async () => {
@@ -215,9 +280,11 @@ describe('the Fix it checklist', () => {
 describe('the facts that were chips on the row', () => {
   it('says how it broke, how it is known, how sure, and who filed it', async () => {
     await show({ eb_primary: 'mis', experience: { source: 'stage2' }, known_by: 'inferred', evidence_level: 'suspected', source: 'code_audit' })
-    expect(fact('How it broke')!.textContent).toContain("Would show as: Numbers don't agree")
+    expect($('bug-line-broke')!.textContent).toContain("Would show as: Numbers don't agree")
     expect(fact('Known by')!.textContent).toBe('Read in the code')
-    expect(fact('How sure')!.textContent).toBe('Suspected, not proven yet')
+    expect($('bug-how-sure')!.textContent).toBe('Suspected, not proven yet')
+    // A finding read in the code has three steps of its own.
+    expect($('bug-sure-steps')!.dataset.steps).toBe('1 of 3')
     expect(fact('Filed by')!.textContent).toContain('Code audit')
   })
 

@@ -11,7 +11,7 @@
  */
 
 export const SIGN_KINDS = ['symbol', 'icon', 'index'] as const
-type SignKind = (typeof SIGN_KINDS)[number]
+export type SignKind = (typeof SIGN_KINDS)[number]
 
 /** Also read by the server parity test. */
 export const EVIDENCE_LEVELS = ['E0', 'E1', 'E2', 'E3', 'E4'] as const

@@ -1,0 +1,97 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The parts of an open bug (ADR 0169): its head on the picture, long and missing values, what a screen reader gets.
+ */
+
+import { act, type ReactNode } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BugGround, type GroundBug } from '../ground/BugGround'
+import { BugTale } from './BugTale'
+import { SureAndWhy } from './SureAndWhy'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+let host: HTMLDivElement
+let root: Root
+beforeEach(() => {
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(544)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  vi.restoreAllMocks()
+})
+const draw = (node: ReactNode) => act(() => root.render(<MemoryRouter>{node}</MemoryRouter>))
+const $ = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+
+describe('the head of a bug', () => {
+  const bug = (over: Record<string, unknown> = {}) => ({ status: 'classified', severity: 'high', source: 'sentry', bug_state: null, ...over }) as GroundBug
+  const head = (over: Record<string, unknown> = {}, title = 'Pay button dead') => draw(<BugGround id="t" bug={bug(over)} title={title} when={{ received: '2026-10-02T10:00:00Z' }} />)
+
+  it('says how bad it is, who sent it, and in words what the picture shows', () => {
+    head()
+    expect($('severity-block')!.textContent).toBe('High')
+    expect($('bug-source')!.textContent).toBe('Sentry')
+    expect($('bug-way')!.dataset.step).toBe('classified')
+    expect($('bug-way')!.querySelector('.sr-only')!.textContent).toBe('Status: Sorted, step 2 of 5. Cause not found yet')
+    expect($('bug-way-held')!.textContent).toBe('Cause not found yet')
+    expect(host.querySelector('svg.ground-land')!.getAttribute('aria-hidden')).toBe('true')
+    head({ status: 'reopened', stage2_analysis: { rootCause: 'x' } })
+    expect($('bug-way-held')!.textContent).toBe('It came back. Likely cause found')
+  })
+
+  it('a dismissed bug is on no step, and a setup task has no severity', () => {
+    head({ status: 'dismissed' })
+    expect($('bug-way')).toBeNull()
+    expect($('bug-way-shut')!.textContent).toBe('Dismissed')
+    head({ source: 'sdk_health' })
+    expect($('severity-block')).toBeNull()
+    expect($('bug-source')!.textContent).toBe('Setup task')
+  })
+
+  it('keeps a title of any length and script whole', () => {
+    for (const title of ['x'.repeat(200), 'ปุ่มจ่ายเงินไม่ทำงาน', '支払いボタンが動かない']) {
+      head({}, title)
+      expect(host.querySelector('h3')!.textContent).toBe(title)
+    }
+  })
+})
+
+describe('Tried, Should, Got', () => {
+  it('cuts what does not fit and opens it on request', () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(300)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(80)
+    draw(<BugTale tale={{ tried: null, should: null, got: 'a '.repeat(359).trim() }} />)
+    expect(host.querySelectorAll('dt')).toHaveLength(1)
+    const all = $('show-all')!
+    expect([all.textContent, host.querySelector('dd p')!.className.includes('line-clamp-4')]).toEqual(['Show all', true])
+    act(() => all.click())
+    expect([$('show-all')!.textContent, host.querySelector('dd p')!.className.includes('line-clamp-4')]).toEqual(['Show less', false])
+  })
+
+  it('offers nothing where nothing is cut', () => {
+    draw(<BugTale tale={{ tried: 'Short.', should: null, got: null }} />)
+    expect($('show-all')).toBeNull()
+  })
+})
+
+describe('how sure, and why', () => {
+  it('draws the steps with their words, and none where nobody rated it', () => {
+    draw(<SureAndWhy sure={{ step: 2, of: 4, word: 'One sign', hint: null, contradiction: null }} signs={['index']} cause="none" why={null} />)
+    expect(host.querySelectorAll('[data-testid="bug-sure-steps"] [data-on]')).toHaveLength(2)
+    expect($('bug-sure-steps')!.textContent).toBe('Step 2 of 4.')
+    expect($('bug-signs')!.textContent).toBe('Trace')
+    draw(<SureAndWhy sure={null} signs={[]} cause="none" why={null} />)
+    expect($('bug-sure-steps')).toBeNull()
+    expect($('bug-how-sure')!.textContent).toBe('Not rated yet')
+    expect($('bug-signs')!.textContent).toBe('No words, picture or trace came with it.')
+    draw(<SureAndWhy sure={null} signs={null} cause="none" why={null} />)
+    expect($('bug-signs')).toBeNull()
+  })
+})

@@ -1,11 +1,21 @@
 /**
  * FILE: bug-look.css
- * PURPOSE: The parts of a bug that carry colour (ADR 0169): the severity block with its stripes and the age bar.
+ * PURPOSE: The look of a bug (ADR 0169): its row, the severity block with its stripes, the age bar, and the parts
+ *          of the open bug.
  *          The colours are tokens (theme-tokens.css "Severity"); a component never picks one.
  */
 
 @layer components {
+  :root {
+    --pane-side: 1rem;
+  }
+  @media (min-width: 80rem) {
+    :root {
+      --pane-side: 1.5rem;
+    }
+  }
   .sev-block {
+    position: relative;
     display: inline-flex;
     align-items: center;
     gap: 0.375rem;
@@ -26,6 +36,334 @@
   }
   :is([data-theme='dark'], [data-theme='high-contrast']) .sev-block[data-unsure][data-severity='critical'] {
     --stripe: color-mix(in oklab, white 42%, transparent);
+  }
+
+  /* The shape, and the box to tick in its place. Where there is no hover both stand side by side. */
+  .sev-tick {
+    display: inline-grid;
+    place-items: center;
+  }
+  .sev-tick > * {
+    grid-area: 1 / 1;
+  }
+  .sev-tick > label {
+    display: inline-flex;
+    margin: -0.375rem;
+    padding: 0.375rem;
+    cursor: pointer;
+    opacity: 0;
+  }
+  .sev-tick input {
+    width: 0.9375rem;
+    height: 0.9375rem;
+    accent-color: var(--color-fg);
+    cursor: pointer;
+  }
+  :is(.bug-row:hover, .bug-row:focus-within, .bug-row:has(input:checked), [data-picking] .bug-row) .sev-tick[data-tick] > svg {
+    opacity: 0;
+  }
+  :is(.bug-row:hover, .bug-row:focus-within, .bug-row:has(input:checked), [data-picking] .bug-row) .sev-tick > label {
+    opacity: 1;
+  }
+  @media (hover: none), (pointer: coarse) {
+    .sev-tick[data-tick] {
+      grid-auto-flow: column;
+      gap: 0.5rem;
+    }
+    .sev-tick > * {
+      grid-area: auto;
+    }
+    .bug-row .sev-tick[data-tick] > :is(svg, label) {
+      opacity: 1;
+    }
+    /* A finger may take the whole coloured cell for the box. */
+    .sev-tick > label::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+    }
+    .sev-stack .sev-tick[data-tick] {
+      grid-auto-flow: row;
+    }
+  }
+
+  /* One bug's row: how loud its title is follows how bad it is. */
+  .bug-row:hover {
+    background: var(--color-ground-sage);
+  }
+  .bug-row[aria-current='true'] {
+    background: var(--color-ground-sky);
+    outline: 2px solid var(--color-fg);
+    outline-offset: -2px;
+  }
+  .bug-row[data-cursor] {
+    outline: 2px solid var(--color-edge);
+    outline-offset: -2px;
+  }
+  .bug-row-title {
+    font-weight: 550;
+  }
+  .bug-row:is([data-severity='critical'], [data-severity='high']) .bug-row-title {
+    font-weight: 650;
+  }
+  .bug-row[data-severity='low'] .bug-row-title {
+    color: var(--color-fg-secondary);
+    font-weight: 450;
+  }
+
+  /* A number that carries the page: the heading face, on the line of the words beside it. */
+  .ground-figure {
+    font-family: var(--font-ground);
+    font-size: 1.375rem;
+    font-weight: 750;
+    font-variant-numeric: lining-nums tabular-nums;
+    line-height: 1;
+  }
+
+  /* How many bugs of each severity, over the list: each part is as wide as its share, and filters to it. */
+  .sev-strip {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 0%;
+  }
+  .sev-strip-label {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    padding-inline: 0.75rem;
+    font-size: var(--text-sm);
+    white-space: nowrap;
+    color: var(--color-fg-secondary);
+  }
+  .sev-strip > button {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 0.4375rem;
+    min-width: 5.5rem;
+    height: 2.25rem;
+    padding: 0 0.75rem 0 0.625rem;
+    font-size: var(--text-sm);
+    font-weight: 650;
+    white-space: nowrap;
+  }
+  /* On a phone the way to the filters stands at the end of the same line. */
+  @media (max-width: 639.98px) {
+    .sev-strip > button {
+      min-width: 0;
+      padding-inline: 0.5rem;
+    }
+  }
+  .sev-strip > button:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+  .sev-strip > button:focus-visible {
+    outline: 3px solid var(--color-fg);
+    outline-offset: -4px;
+  }
+  /* One is picked: a line in ink under it, and the word is underlined. */
+  .sev-strip > button[aria-pressed='true'] {
+    box-shadow: inset 0 -4px 0 var(--color-fg);
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+
+  /* The open bug (components/bug). Its parts go from edge to edge; the pane's width decides how they stand. */
+  .sev-framed {
+    height: 1.75rem;
+    border: 2px solid var(--color-fg);
+    padding: 0 0.625rem;
+    font-size: var(--text-base);
+  }
+  .ground-word {
+    font-family: var(--font-ground);
+    font-size: 1.0625rem;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+  .bug-tale {
+    display: flex;
+    flex-direction: column;
+    border-bottom: 2px solid var(--color-fg);
+    font-size: var(--text-sm);
+  }
+  .bug-tale > div {
+    display: grid;
+    grid-template-columns: 5.25rem minmax(0, 1fr);
+    gap: 0 0.75rem;
+    align-items: baseline;
+    padding: 0.5rem var(--pane-side);
+    color: var(--color-fg);
+  }
+  .bug-tale > div + div {
+    border-top: 1px solid var(--color-rule-subtle);
+  }
+  .bug-tale dt {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-family: var(--font-ground);
+    font-size: 1.0625rem;
+    font-weight: 700;
+    line-height: 1.375rem;
+  }
+  .bug-tale [data-part='should'] dt {
+    color: var(--color-ok-foreground);
+  }
+  .bug-tale [data-part='got'] {
+    background: var(--color-danger-muted);
+    color: var(--color-danger-foreground);
+    font-weight: 600;
+  }
+  .bug-sure-why {
+    display: grid;
+    border-bottom: 1px solid var(--color-rule-subtle);
+  }
+  .bug-sure-why > section {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+    padding: 0.625rem var(--pane-side) 0.75rem;
+  }
+  .bug-sure-why > section + section {
+    border-top: 1px solid var(--color-rule-subtle);
+  }
+  .bug-sure-why h4 {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-fg);
+  }
+  .bug-sure-help {
+    display: inline-grid;
+    width: 1.125rem;
+    height: 1.125rem;
+    place-items: center;
+    border: 1px solid var(--color-edge);
+    border-radius: 999px;
+    font-size: var(--text-2xs);
+    font-weight: 500;
+    color: var(--color-fg-secondary);
+  }
+  .bug-answer {
+    font-family: var(--font-ground);
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--color-info-foreground);
+  }
+  .bug-steps {
+    display: flex;
+    width: 100%;
+    max-width: 16rem;
+    gap: 0.25rem;
+    margin-block: 0.125rem;
+  }
+  .bug-steps > span:not(.sr-only) {
+    height: 0.75rem;
+    flex: 1;
+    border: 1px solid var(--color-info-foreground);
+    background: var(--color-info-muted);
+  }
+  .bug-steps > span[data-on]:not(.sr-only) {
+    background: var(--color-info-foreground);
+  }
+  .bug-fold {
+    border-bottom: 1px solid var(--color-rule-subtle);
+    font-size: var(--text-sm);
+    color: var(--color-fg);
+  }
+  .bug-fold > summary,
+  .bug-line {
+    display: flex;
+    min-height: 2.5rem;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.25rem var(--pane-side);
+  }
+  .bug-fold > summary {
+    cursor: pointer;
+    list-style: none;
+  }
+  .bug-fold > summary::-webkit-details-marker {
+    display: none;
+  }
+  .bug-fold > summary:hover {
+    background: var(--color-ground-sage);
+  }
+  .bug-fold > summary:focus-visible,
+  a.bug-line:focus-visible {
+    outline: 2px solid var(--color-fg);
+    outline-offset: -2px;
+  }
+  .bug-fold[open] > summary > svg {
+    transform: rotate(90deg);
+  }
+  .bug-fold-title {
+    font-weight: 600;
+  }
+  .bug-fold-hint {
+    margin-left: auto;
+    min-width: 0;
+    text-align: right;
+    color: var(--color-fg-secondary);
+  }
+  .bug-fold-body {
+    padding: 0.25rem var(--pane-side) 0.875rem;
+  }
+  .bug-facts {
+    display: grid;
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    gap: 0.5rem 0.75rem;
+    align-items: baseline;
+    margin-top: 0.5rem;
+  }
+  .what-now {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    margin-top: auto;
+    border-top: 2px solid var(--color-fg);
+    background: var(--color-ground-sage);
+    padding: 0.625rem var(--pane-side) max(0.75rem, var(--safe-2-bottom, 0.75rem));
+  }
+  /* A button on the sage has its own ground. */
+  .what-now :is(button, a)[data-button-strength='second'] {
+    background: var(--color-surface-raised);
+  }
+  @container (min-width: 30rem) {
+    .bug-sure-why {
+      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    }
+    .bug-sure-why > section + section {
+      border-top: 0;
+      border-left: 1px solid var(--color-rule-subtle);
+    }
+  }
+  /* Three of them side by side, once each has the room of a line. */
+  @container (min-width: 48rem) {
+    .bug-tale {
+      flex-direction: row;
+    }
+    .bug-tale > div {
+      display: block;
+      flex: 1;
+      padding-block: 0.75rem;
+    }
+    .bug-tale > div + div {
+      border-top: 0;
+      border-left: 1px solid var(--color-rule-subtle);
+    }
+    .bug-tale dt {
+      margin-bottom: 0.25rem;
+    }
   }
 
   .age-bar {
@@ -53,5 +391,56 @@
     .age-bar > [data-on] {
       background: CanvasText;
     }
+  }
+}
+
+/* Unlayered: the tabs are the console's one tab strip, and its utilities would win. */
+/* The page's views on the sky: the picture, the number, the word. The open one is cut out in the page's colour. */
+.ground-tabs [role='tablist'] {
+  gap: 0;
+  align-items: stretch;
+  border-bottom: 0;
+}
+.ground-tabs [role='tab'] {
+  margin: 0;
+  border: 0;
+  border-right: 1px solid color-mix(in oklab, var(--color-ground-sky), var(--color-fg) 25%);
+  border-radius: 0;
+  padding: 0 0.875rem 0 0.75rem;
+  min-height: 2.5rem;
+  color: var(--color-fg);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  box-shadow: none;
+}
+.ground-tabs [role='tab'][aria-selected='true'] {
+  background: var(--color-surface-raised);
+  box-shadow: inset 0 3px 0 var(--color-fg);
+}
+.ground-tabs [role='tab'] > svg {
+  order: -2;
+}
+.ground-tabs [role='tab'] > .tabular-nums {
+  order: -1;
+  color: inherit;
+  font-family: var(--font-ground);
+  font-size: 1.25rem;
+  font-weight: 750;
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1;
+}
+/* The bar over such a page is the sky they stand on. */
+:is(header, .ground-line):has(.ground-tabs) {
+  --color-fg-muted: var(--color-fg-secondary);
+  border-bottom: 2px solid var(--color-fg);
+  background: var(--color-ground-sky);
+}
+/* As wide as its words, so the pane's corner stays free for the report launcher. */
+@media (min-width: 640px) {
+  .what-now :is([data-button-strength='main'], .flex-1:has(> [data-button-strength='main'])) {
+    flex: 0 1 auto;
+  }
+  .what-now [data-button-strength='main'] {
+    padding-inline: 1rem;
   }
 }

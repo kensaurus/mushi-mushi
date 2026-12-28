@@ -32,7 +32,8 @@ interface Props {
   currentId: string | null
   allSelected: boolean
   someSelected: boolean
-  showStatus: boolean
+  /** This list mixes states, so sorting by them says something. */
+  mixedStates: boolean
   /** The "How it broke" column; off where this list has none to show, and the title takes its room. */
   showBroke: boolean
   onToggleGroup: (groupId: string) => void
@@ -62,7 +63,7 @@ function sortWords(sort: SortField, dir: SortDir): string {
   return `by ${sort}`
 }
 
-export function ReportsTable({ blocks, total, page, totalPages, sort, dir, selected, cursor, currentId, allSelected, someSelected, showStatus, showBroke, onToggleGroup, onToggleSelectAll, onToggleSelect, onSetSort, onSetCursor, onSetPage, onOpen, onSelect, onPreview, onCopyLink, hrefOf, onDismiss, footNote }: Props) {
+export function ReportsTable({ blocks, total, page, totalPages, sort, dir, selected, cursor, currentId, allSelected, someSelected, mixedStates, showBroke, onToggleGroup, onToggleSelectAll, onToggleSelect, onSetSort, onSetCursor, onSetPage, onOpen, onSelect, onPreview, onCopyLink, hrefOf, onDismiss, footNote }: Props) {
   const [tbodyParent] = useAutoAnimate({ duration: 220, easing: 'ease-out' })
 
   const shared = (d: DisplayRow): ReportRowProps => {
@@ -70,7 +71,6 @@ export function ReportsTable({ blocks, total, page, totalPages, sort, dir, selec
     return {
       row: d.row,
       isSelected: selected.has(d.row.id),
-      showStatus,
       showBroke,
       isVariant: Boolean(d.isVariantOf),
       similar: more > 0 ? { label: `${d.expanded ? 'Hide' : 'Show'} ${more} similar`, onToggle: () => onToggleGroup(d.groupKey!) } : undefined,
@@ -89,7 +89,7 @@ export function ReportsTable({ blocks, total, page, totalPages, sort, dir, selec
     <div className="@container hidden sm:block">
       <ResponsiveTable ariaLabel={label}>
         <table className="w-full min-w-120 table-fixed border-separate border-spacing-0 text-sm" aria-label={label}>
-          <ReportsTableHead srOnly={srOnlyHead} showStatus={showStatus} showBroke={showBroke} sort={sort} dir={dir} onSetSort={onSetSort} select={onToggleSelectAll ? { allSelected, someSelected, onToggle: onToggleSelectAll } : undefined} />
+          <ReportsTableHead srOnly={srOnlyHead} mixedStates={mixedStates} showBroke={showBroke} sort={sort} dir={dir} onSetSort={onSetSort} select={onToggleSelectAll ? { allSelected, someSelected, onToggle: onToggleSelectAll } : undefined} />
           <tbody ref={animated ? tbodyParent : undefined}>
             {rows.map((d, j) => (
               <ReportRowView
@@ -166,7 +166,7 @@ export function ReportsTable({ blocks, total, page, totalPages, sort, dir, selec
 
 interface HeadProps {
   srOnly?: boolean
-  showStatus: boolean
+  mixedStates: boolean
   showBroke: boolean
   sort: SortField
   dir: SortDir
@@ -176,51 +176,45 @@ interface HeadProps {
 }
 
 /** The column names. A later app's block keeps them for screen readers only. */
-function ReportsTableHead({ srOnly = false, showStatus, showBroke, sort, dir, onSetSort, select }: HeadProps) {
-  const broke = showStatus ? REPORTS_TABLE_COL.brokeBesideStatus : REPORTS_TABLE_COL.broke
-  const name = 'pl-2 text-left text-2xs font-semibold text-fg-secondary'
-  const column = (label: string, field: SortField, align: 'left' | 'right' = 'left') =>
+function ReportsTableHead({ srOnly = false, mixedStates, showBroke, sort, dir, onSetSort, select }: HeadProps) {
+  const name = 'h-7 py-0! pl-2 text-left text-2xs font-semibold text-fg-secondary'
+  const pick = srOnly || !select ? null : (
+    <label className="-my-1.5 inline-flex cursor-pointer py-1.5 pr-1.5 align-middle">
+      <input
+        type="checkbox"
+        aria-label={select.allSelected ? 'Deselect all on page' : 'Select all on page'}
+        checked={select.allSelected}
+        ref={(el) => {
+          if (el) el.indeterminate = select.someSelected
+        }}
+        onChange={select.onToggle}
+        className="size-3.5 accent-fg"
+      />
+    </label>
+  )
+  const column = (label: string, field: SortField, { align = 'left', pad = 'pl-2', before }: { align?: 'left' | 'right'; pad?: string; before?: ReactNode } = {}) =>
     onSetSort ? (
-      <SortHeader label={label} field={field} align={align} current={sort} dir={dir} onSort={onSetSort} cellPx="pl-2 text-2xs" className={field === 'severity' ? WORDS_WHEN_WIDE : ''} />
+      <SortHeader label={label} field={field} align={align} current={sort} dir={dir} onSort={onSetSort} before={before} cellPx={`${pad} text-2xs`} className={field === 'severity' ? WORDS_WHEN_WIDE : ''} />
     ) : (
-      <th scope="col" className={`${name} py-2 ${align === 'right' ? 'text-right' : ''}`}>{label}</th>
+      <th scope="col" className={`${name} ${pad} ${align === 'right' ? 'text-right' : ''}`}>{label}</th>
     )
   return (
     <>
       <colgroup>
-        <col className={REPORTS_TABLE_COL.checkbox} />
         <col className={REPORTS_TABLE_COL.severity} />
         <col className={REPORTS_TABLE_COL.title} />
-        {showBroke ? <col className={broke} /> : null}
-        {showStatus ? <col className={REPORTS_TABLE_COL.status} /> : null}
-        <col className={REPORTS_TABLE_COL.way} />
+        {showBroke ? <col className={REPORTS_TABLE_COL.broke} /> : null}
+        <col className={REPORTS_TABLE_COL.state} />
         <col className={REPORTS_TABLE_COL.age} />
         <col className={REPORTS_TABLE_COL.more} />
       </colgroup>
       <thead className={srOnly ? 'sr-only' : 'bg-surface-overlay/40'}>
         <tr>
-          <th scope="col" className={`${name} pl-3`}>
-            {srOnly || !select ? null : (
-              <label className="-m-1.5 inline-flex cursor-pointer p-1.5 align-middle">
-                <input
-                  type="checkbox"
-                  aria-label={select.allSelected ? 'Deselect all on page' : 'Select all on page'}
-                  checked={select.allSelected}
-                  ref={(el) => {
-                    if (el) el.indeterminate = select.someSelected
-                  }}
-                  onChange={select.onToggle}
-                  className="h-3.5 w-3.5 accent-brand"
-                />
-              </label>
-            )}
-          </th>
-          {column('Severity', 'severity')}
-          <th scope="col" className={name}>Bug</th>
-          {showBroke ? <th scope="col" className={`${name} pl-3 ${broke}`}>How it broke</th> : null}
-          {showStatus ? column('Status', 'status') : null}
-          <th scope="col" className={`${name} pl-3`} title="How far each bug is on its way to fixed">Progress</th>
-          {column('Age', 'created_at', 'right')}
+          {column('Severity', 'severity', { pad: 'pl-2.5', before: pick })}
+          <th scope="col" className={`${name} pl-3`}>Bug</th>
+          {showBroke ? <th scope="col" className={`${name} pl-3 ${REPORTS_TABLE_COL.broke}`}>How it broke</th> : null}
+          {mixedStates ? column('Progress', 'status', { pad: 'pl-3' }) : <th scope="col" className={`${name} pl-3`} title="Where each bug is on its way to fixed">Progress</th>}
+          {column('Age', 'created_at', { align: 'right' })}
           <th scope="col" className={name}><span className="sr-only">More</span></th>
         </tr>
       </thead>
@@ -229,20 +223,18 @@ function ReportsTableHead({ srOnly = false, showStatus, showBroke, sort, dir, on
 }
 
 /** The list while it loads: the same header, and enough rows to fill the screen, so nothing moves when it lands. */
-export function ReportsTableSkeleton({ showStatus, showBroke, sort, dir }: { showStatus: boolean; showBroke: boolean; sort: SortField; dir: SortDir }) {
+export function ReportsTableSkeleton({ mixedStates, showBroke, sort, dir }: { mixedStates: boolean; showBroke: boolean; sort: SortField; dir: SortDir }) {
   return (
     <div role="status" aria-busy="true" aria-label="Loading reports" className="@container overflow-hidden">
       <table className="w-full table-fixed border-separate border-spacing-0 text-sm" aria-hidden="true">
-        <ReportsTableHead showStatus={showStatus} showBroke={showBroke} sort={sort} dir={dir} />
+        <ReportsTableHead mixedStates={mixedStates} showBroke={showBroke} sort={sort} dir={dir} />
         <tbody>
           {Array.from({ length: 18 }, (_, i) => (
             <tr key={i} className="h-9.75">
-              <td className={REPORTS_CELL} />
-              <td className={REPORTS_CELL}><Skeleton className="h-3 w-16" /></td>
-              <td className={REPORTS_CELL}><Skeleton className={`h-3 ${['w-11/12', 'w-3/4', 'w-5/6', 'w-2/3'][i % 4]}`} /></td>
-              {showBroke ? <td className={`${REPORTS_CELL} ${showStatus ? REPORTS_TABLE_COL.brokeBesideStatus : REPORTS_TABLE_COL.broke}`}><Skeleton className="h-3 w-28" /></td> : null}
-              {showStatus ? <td className={REPORTS_CELL}><Skeleton className="h-3 w-16" /></td> : null}
-              <td className={REPORTS_CELL}><Skeleton className="h-3 w-12" /></td>
+              <td className={`${REPORTS_CELL} p-0!`}><Skeleton className="h-9.5 w-full rounded-none" /></td>
+              <td className={`${REPORTS_CELL} pl-3!`}><Skeleton className={`h-3 ${['w-11/12', 'w-3/4', 'w-5/6', 'w-2/3'][i % 4]}`} /></td>
+              {showBroke ? <td className={`${REPORTS_CELL} ${REPORTS_TABLE_COL.broke}`}><Skeleton className="h-3 w-28" /></td> : null}
+              <td className={`${REPORTS_CELL} pl-3!`}><Skeleton className="h-5 w-14" /></td>
               <td className={REPORTS_CELL}><Skeleton className="ml-auto h-3 w-6" /></td>
               <td className={REPORTS_CELL} />
             </tr>

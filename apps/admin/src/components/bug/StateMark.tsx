@@ -22,9 +22,9 @@ const LAND: Record<BugPlace, string> = {
 
 function Beetle({ x, y, size = 15, turn = 0, fill }: { x: number; y: number; size?: number; turn?: number; fill: string }) {
   return (
-    <g transform={`translate(${x} ${y}) rotate(${turn}) scale(${size / 24})`} className="stroke-sev-line">
+    <g transform={`translate(${x} ${y}) rotate(${turn}) scale(${size / 24})`}>
       <circle cx="10" cy="-6" r="5" className="fill-sev-line" stroke="none" />
-      <path d="M-12 0a11.5 13 0 0 1 23 0z" className={fill} strokeWidth="2.6" />
+      <path d="M-12 0a11.5 13 0 0 1 23 0z" className={`${fill} stroke-ground-ink`} strokeWidth="2.6" />
     </g>
   )
 }
@@ -37,7 +37,7 @@ function Ladder({ dashed = false }: { dashed?: boolean }) {
 const Dark = ({ faint = false }: { faint?: boolean }) => <path d="M11 8C15 8 13 21 19 21H39C45 21 44 8 48 8Z" className={`fill-ground-deep ${faint ? 'opacity-40' : ''}`} />
 
 const Sheet = ({ x, y }: { x: number; y: number }) => (
-  <g transform={`translate(${x} ${y})`} className="stroke-sev-line">
+  <g transform={`translate(${x} ${y})`} className="stroke-ground-ink">
     <path d="M0 0V-12H8L11-9V0Z" className="fill-ground-paper" strokeWidth="1.5" />
     <path d="M3-7.5H8M3-4H8" strokeWidth="1.3" />
   </g>

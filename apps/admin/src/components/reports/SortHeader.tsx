@@ -4,6 +4,7 @@
  *          field, exposing aria-sort for assistive tech.
  */
 
+import type { ReactNode } from 'react'
 import type { SortDir, SortField } from './types'
 
 interface Props {
@@ -19,6 +20,8 @@ interface Props {
   align?: 'left' | 'right' | 'center'
   /** Horizontal padding class forwarded to `<th>` (defaults to px-2). */
   cellPx?: string
+  /** Stands before the sort button in the same cell: the list's "select all". */
+  before?: ReactNode
 }
 
 export function SortHeader({
@@ -31,6 +34,7 @@ export function SortHeader({
   className = '',
   align = 'left',
   cellPx = 'px-2',
+  before,
 }: Props) {
   const active = current === field
   const arrow = !active ? '' : dir === 'asc' ? '↑' : '↓'
@@ -52,13 +56,14 @@ export function SortHeader({
   return (
     <th
       scope="col"
-      className={`${cellPx} py-2 font-medium ${alignCls} ${className}`}
+      className={`${cellPx} ${before ? 'whitespace-nowrap' : ''} h-7 py-0! font-semibold ${alignCls} ${className}`}
       aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
     >
+      {before}
       <button
         type="button"
         onClick={() => onSort(field)}
-        className={`inline-flex items-center gap-1 hover:text-fg ${active ? 'text-fg' : 'text-fg-faint'} ${btnCls}`}
+        className={`inline-flex items-center gap-1 hover:text-fg ${active ? 'text-fg' : 'text-fg-secondary'} ${before ? 'align-middle' : btnCls}`}
         // The shown words first, then the long form (WCAG 2.5.3): "Sort by Action, and how long ago…"
         // did not hold the shown "Action · age" (axe, live check of 0.1.835). The arrow is decoration:
         // aria-sort on the th already says the direction.

@@ -44,7 +44,7 @@ import { CloseAsFixedButton } from './CloseAsFixedButton'
 import { ReopenButton } from './ReopenButton'
 import { agentSaysFixed, sentryQuietClose } from '../../lib/fixQueue'
 import { agentQuestion, bugStateLabel, bugStepStatus, bugActionWords, connectKeyHref, stepsSayIt, reopenedHistoryLine, type BugState } from '../../lib/bugState'
-import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
+import { nextStepLine } from '../../lib/nextStepLine'
 import { consoleDate } from '../../lib/format'
 import { statusSentence } from '../../lib/statusSentence'
 import { StatusStepper } from '../reports/StatusStepper'
@@ -123,37 +123,6 @@ const EVIDENCE_ID = 'report-why-fold'
 /** The closed "Details" under the fix (RecommendationDetails): the failed run's whole output. */
 const DETAILS_ID = 'report-next-step'
 
-const NO_CODE_LINE = `${NO_CODE_LOCATION_REASON} If it is config, an outage or expected behaviour, close it with Not a code bug below.`
-
-/** "PR #9 was closed without merging." from the server's line. */
-function firstSentence(line: string): string {
-  const m = /^.*?[.!?](?=\s|$)/.exec(line.trim())
-  return m ? m[0] : line.trim()
-}
-
-/**
- * The server's line without its first sentence when that sentence names the PR the status sentence
- * already names ("PR #1442 was closed without merging." beside "Diagnosed · fix PR #1442 closed, not
- * merged"): the fact stays on the bar once. A line that is only that sentence is kept.
- */
-function withoutPrSentence(line: string, sentence: string, clause: string | null): string {
-  // Every PR the clause names counts: "fix PR #28 closed, folded into #30 (merged)" beside "The fix
-  // shipped in PR #30 and is running in production." said #30 twice (text walls round 3).
-  const prs = clause ? [...clause.matchAll(/#(\d+)/g)].map((m) => m[1]!) : []
-  if (!prs.some((pr) => new RegExp(`#${pr}(?!\\d)`).test(sentence))) return line
-  const rest = line.trim().slice(firstSentence(line).length).trim()
-  return rest || line
-}
-
-const FOUND = 'Mushi Mushi found the likely cause.'
-/** "Why it broke · low confidence" and a line that says how to start the fix contradict each other. */
-function likelyCauseLine(line: string, unsure: boolean): string {
-  if (!unsure || !line.startsWith(FOUND)) return line
-  // What follows the two sentences (why no fix was drafted) stays.
-  const rest = line.slice(FOUND.length).trim()
-  return ['This is the likely cause. Check it before you start a fix.', rest.slice(firstSentence(rest).length).trim()].filter(Boolean).join(' ')
-}
-
 /** Scroll to a section of the page (a closed <details> opens first); the evidence when it is missing. */
 function jumpTo(id: string) {
   if (typeof document === 'undefined') return
@@ -172,17 +141,9 @@ export function BugStateBar(props: Props) {
   const label = live ? 'Drafting' : statusSentence(baseLabel, props.prClause ?? null, { drafting: bugState.state === 'drafting', reopenedPr: bugState.reopened?.pr_number })
   // The clause the chip shows, if any: the line then drops its own sentence about the same PR.
   const shownClause = !live && label !== baseLabel ? props.prClause ?? null : null
-  // The server's line always leads (2026-12-01): swapping the whole line for
-  // the no-code reason hid "PR #1613 was closed without merging" behind "a
-  // fix agent can't act on it", under a card that called the same PR ready.
-  // With nothing to change, its first sentence stays and the reason follows
-  // instead of the server's "Copy the fix prompt" advice.
-  const serverLine = likelyCauseLine(withoutPrSentence(bugState.line, firstSentence(bugState.line), shownClause), Boolean(props.unsure))
   const line = live
     ? 'A coding agent is writing a fix. This usually takes a few minutes.'
-    : noCode
-      ? serverLine === bugState.line ? `${firstSentence(bugState.line)} ${NO_CODE_LINE}` : NO_CODE_LINE
-      : serverLine
+    : nextStepLine(bugState, { unsure: props.unsure, noCode, clause: shownClause })
   const verdict = !live && bugState.agent_verdict && props.decide ? props.decide : null
   const reason = verdict && bugState.agent_reason && !line.includes(bugState.agent_reason) ? bugState.agent_reason : null
 

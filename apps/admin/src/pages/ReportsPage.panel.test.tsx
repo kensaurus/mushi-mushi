@@ -94,14 +94,20 @@ const WIDE = 1140
 const NARROW = 900
 
 describe('the panel beside the list', () => {
-  it('shows the first bug from the list itself: no read for it, and no focus taken', async () => {
+  it('shows the first bug from the list itself, reads it whole once somebody stays on it, and takes no focus', async () => {
     await open(WIDE)
     expect([inPanel(), current()]).toEqual(['Alpha', 'Alpha'])
     expect(wholeReads()).toEqual([])
+    // Whether an agent has anything to change is only in the whole report: no button turns into another.
+    expect(panel()!.querySelector('[data-button-strength="main"]')).toBeNull()
+    await act(async () => { await new Promise((r) => setTimeout(r, 400)) })
+    await settle()
+    expect(wholeReads()).toEqual(['/v1/admin/reports/a?seen=0'])
+    expect(panel()!.querySelectorAll('[data-button-strength="main"]')).toHaveLength(1)
     expect(document.activeElement).toBe(document.body)
   })
 
-  it('j and k move it over the rows as drawn, still with no read, and Enter opens that bug', async () => {
+  it('j and k move it over the rows as drawn, with no read on the way, and Enter opens that bug', async () => {
     await open(WIDE)
     await key('j')
     // The folded twin is not a row: the keys used to land on it and act on a bug nobody saw.
@@ -118,7 +124,7 @@ describe('the panel beside the list', () => {
     expect(at).toContain('preview=c')
     expect(inPanel()).toBe('Gamma')
     expect(wholeReads()).toEqual(['/v1/admin/reports/c?seen=0'])
-    expect(panel()!.textContent).toContain('Copy the fix prompt')
+    expect(panel()!.textContent).toContain('What now')
     expect(document.querySelector('[role="dialog"]')).toBeNull()
     await key('k')
     expect(inPanel()).toBe('Alpha')
@@ -206,7 +212,7 @@ describe('the panel beside the list', () => {
 // Found 2026-12-18: the outline was the nth drawn row, the keys acted on the nth report. Below a folded
 // repeat they were two different bugs. The same at any width, with or without the panel.
 describe('folded repeats', () => {
-  const outlined = () => [...host.querySelectorAll('tbody tr')].find((tr) => /\boutline-1\b/.test(tr.className))
+  const outlined = () => [...host.querySelectorAll('tbody tr')].find((tr) => tr.hasAttribute('data-cursor'))
   const ticked = () => [...host.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked)
 
   it('x ticks and Enter opens the outlined bug', async () => {
@@ -221,13 +227,12 @@ describe('folded repeats', () => {
 })
 
 describe('a 1280 px laptop with the sidebar open', () => {
-  it('has the panel, except on a list with a status column, whose titles need the room', async () => {
+  it('has the panel in every tab', async () => {
     await open(982)
     expect(inPanel()).toBe('Alpha')
     await act(async () => [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent!.startsWith('All'))!.click())
     await settle()
-    expect(panel()).toBeNull()
-    expect(host.querySelector('thead')!.textContent).toContain('Status')
+    expect(inPanel()).toBe('Alpha')
   })
 })
 

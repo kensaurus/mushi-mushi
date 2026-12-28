@@ -1,7 +1,7 @@
 /**
  * FILE: apps/admin/src/components/reports/ReportRowView.tsx
- * PURPOSE: One bug on one line (ADR 0147): how bad, what, how it broke, how old. Nothing stands in front
- *          of the title but the checkbox and the severity, so every title starts at the same place.
+ * PURPOSE: One bug on one line (ADR 0147, 0169): how bad, what, how it broke, where it is, how old. Nothing
+ *          stands in front of the title but the severity, so every title starts at the same place.
  *          What used to be chips here (source, evidence, page, reach) and the next step are in the bug
  *          panel beside the list; the row keeps one quiet menu.
  *
@@ -17,24 +17,20 @@ import { VitalText } from '../signal/VitalText'
 import { useRowFlash } from '../../lib/useRowFlash'
 import { reportDetailPath, reportPermalink } from '../../lib/reportUrl'
 import { trackerIdLast, consoleDate } from '../../lib/format'
-import { statusLabel } from '../../lib/tokens'
 import { useActiveProjectId } from '../ProjectSwitcher'
 import { BreadcrumbPeek } from './BreadcrumbPeek'
 import { rowTitle } from './BugPanel'
 import { BreakdownWords } from './ReportRowSummaryMeta'
-import { RowSeverity } from './ReportMetricCells'
-import { BugWayMark, wayHeldInWords, wayInWords } from '../signal/BugWay'
-import { wayOfBug } from '../../lib/bugState'
+import { AgeBar } from '../bug/AgeBar'
+import { BugStateWord } from '../bug/BugState'
+import { SeverityCell } from '../bug/SeverityCell'
 import { ReportRowMoreMenu } from './ReportRowMoreMenu'
-import { reportRunStatus } from './reportRunStatus'
 import { REPORTS_CELL, REPORTS_TABLE_COL, WORDS_WHEN_WIDE } from './reportsTableLayout'
 import { agoWords, briefAge, hasUnseenReporterReply, shortAge, type ReportRow } from './types'
 
 export interface ReportRowProps {
   row: ReportRow
   isSelected: boolean
-  /** The status column, where the active tab does not already say it. */
-  showStatus: boolean
   /** The "How it broke" cell, as the table's column. */
   showBroke: boolean
   /** A sibling drawn under its opened group. */
@@ -64,9 +60,9 @@ interface Props extends ReportRowProps {
 }
 
 /** The row's one mark beside the severity: what changed since you last looked. */
-export function RowNote({ row, isVariant = false, statusShown = false }: { row: ReportRow; isVariant?: boolean; /** The row has a status column, which already says Reopened. */ statusShown?: boolean }) {
+export function RowNote({ row, isVariant = false }: { row: ReportRow; isVariant?: boolean }) {
   if (hasUnseenReporterReply(row)) return <Badge tone="accent" dot className="shrink-0" title="The reporter replied. Open the report to read it.">New reply</Badge>
-  if (row.status === 'reopened' && !statusShown) return <StatusPill status="failed" label="Reopened" />
+  if (row.status === 'reopened') return <StatusPill status="failed" label="Reopened" />
   if (isVariant) return <span className="shrink-0 whitespace-nowrap text-xs text-fg-muted">same bug</span>
   return null
 }
@@ -94,7 +90,7 @@ const flashTone = (s: ReportRow['status']) => {
   }
 }
 
-function ReportRowViewInner({ row, index, isSelected, isCurrent, isCursor, showStatus, showBroke, isVariant = false, similar, onToggleSelect, onSelect, onFocus, onOpen, onCopyLink, href, onDismiss, onPreview }: Props) {
+function ReportRowViewInner({ row, index, isSelected, isCurrent, isCursor, showBroke, isVariant = false, similar, onToggleSelect, onSelect, onFocus, onOpen, onCopyLink, href, onDismiss, onPreview }: Props) {
   const activeProjectId = useActiveProjectId()
   // A row whose status changes under you washes once in the new status' tone.
   const flash = useRowFlash({ rowKey: row.id, value: row.status, toneFor: useCallback(flashTone, []) })
@@ -111,10 +107,6 @@ function ReportRowViewInner({ row, index, isSelected, isCurrent, isCursor, showS
     e.preventDefault()
     onOpen()
   }
-  const way = wayOfBug(row.bug_state, row.status)
-  const edge = isCurrent ? 'border-l-2 border-l-accent' : 'border-l-2 border-l-transparent forced-colors:border-l-[Canvas]'
-  const ground = isCurrent ? 'bg-accent-muted' : 'hover:bg-surface-overlay/60'
-
   return (
     <tr
       data-row-index={index}
@@ -128,20 +120,14 @@ function ReportRowViewInner({ row, index, isSelected, isCurrent, isCursor, showS
       // Beside the panel only a click moves the selection; a passing mouse must not change it.
       onMouseEnter={onSelect ? undefined : onFocus}
       onAnimationEnd={flash.onAnimationEnd}
-      className={`group relative cursor-pointer ${ground} ${isCursor ? 'outline outline-1 -outline-offset-1 outline-accent/50' : ''} ${flash.className}`}
+      data-severity={row.severity ?? undefined}
+      data-cursor={isCursor || undefined}
+      className={`bug-row group relative cursor-pointer ${flash.className}`}
     >
-      <td className={`${REPORTS_CELL} ${edge} pl-2.5`}>
-        {/* A 26 px target around the 14 px box, the row's height unchanged (2.5.8). */}
-        {onToggleSelect ? (
-          <label className="-m-1.5 inline-flex cursor-pointer p-1.5 align-middle">
-            <input type="checkbox" checked={isSelected} onChange={onToggleSelect} aria-label={isSelected ? 'Deselect report' : 'Select report'} className="h-3.5 w-3.5 accent-brand" />
-          </label>
-        ) : null}
+      <td className={`${REPORTS_CELL} ${WORDS_WHEN_WIDE} p-0!`}>
+        <SeverityCell row={row} checked={isSelected} onToggle={onToggleSelect} className="flex! h-9.5 w-full overflow-hidden pl-2.5 @max-xl:pl-2" />
       </td>
-      <td className={`${REPORTS_CELL} ${WORDS_WHEN_WIDE} overflow-hidden`}>
-        <RowSeverity row={row} />
-      </td>
-      <td className={REPORTS_CELL}>
+      <td className={`${REPORTS_CELL} pl-3!`}>
         <div className="flex min-w-0 items-center gap-3">
           <BreadcrumbPeek breadcrumbs={row.breadcrumbs} tags={row.tags} sentryRelease={row.sentry_release} sentryEnvironment={row.sentry_environment}>
             <Link
@@ -151,32 +137,28 @@ function ReportRowViewInner({ row, index, isSelected, isCurrent, isCursor, showS
               onKeyDown={onTitleKey}
               onFocus={onFocus}
               title={titleHover(row)}
-              className="min-w-0 truncate rounded-xs text-sm leading-5.5 font-medium text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+              className="bug-row-title min-w-0 truncate rounded-xs text-sm leading-5.5 text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
               data-testid="report-row-title"
             >
               <VitalText text={rowTitle(row)} />
             </Link>
           </BreadcrumbPeek>
-          <RowNote row={row} isVariant={isVariant} statusShown={showStatus} />
+          <RowNote row={row} isVariant={isVariant} />
         </div>
       </td>
       {showBroke ? (
-        <td className={`${REPORTS_CELL} pl-3 ${showStatus ? REPORTS_TABLE_COL.brokeBesideStatus : REPORTS_TABLE_COL.broke}`}>
+        <td className={`${REPORTS_CELL} pl-3 ${REPORTS_TABLE_COL.broke}`}>
           <BreakdownWords row={row} />
         </td>
       ) : null}
-      {showStatus ? (
-        <td className={`${REPORTS_CELL} overflow-hidden`}>
-          <StatusPill status={reportRunStatus(row.status)} label={statusLabel(row.status)} strike={false} className="text-sm! font-medium!" />
-        </td>
-      ) : null}
-      <td className={`${REPORTS_CELL} pl-3`}>
-        {way ? <BugWayMark {...way} label={[wayInWords(way.step), wayHeldInWords(way)].filter(Boolean).join('. ')} className="align-middle" /> : null}
+      <td className={`${REPORTS_CELL} ${WORDS_WHEN_WIDE} pl-3!`}>
+        <BugStateWord row={row} />
       </td>
       <td className={`${REPORTS_CELL} text-right`}>
-        <time dateTime={row.created_at} title={consoleDate(row.created_at, { time: true })} aria-label={agoWords(row.created_at)} className="text-sm whitespace-nowrap tabular-nums text-fg-muted">
+        <time dateTime={row.created_at} title={consoleDate(row.created_at, { time: true })} aria-label={agoWords(row.created_at)} className="flex flex-col items-end gap-1 text-sm leading-4 font-semibold whitespace-nowrap tabular-nums text-fg">
           <span className="@max-2xl:hidden">{shortAge(row.created_at)}</span>
           <span className="hidden @max-2xl:inline">{briefAge(row.created_at)}</span>
+          <AgeBar at={row.created_at} />
         </time>
       </td>
       <td className={`${REPORTS_CELL} pl-0! pr-1 text-right`}>

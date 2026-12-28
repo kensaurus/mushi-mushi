@@ -75,7 +75,7 @@ describe('ReportPreviewDrawer', () => {
     await renderDrawer()
     expect(document.body.textContent).toContain('Checkout button does nothing')
     // Where it stands: a new report is on the first of five steps.
-    expect(document.body.querySelector('[role="img"][aria-label^="Status"]')?.getAttribute('aria-label')).toBe('Status: Received, step 1 of 5')
+    expect(document.body.querySelector('[data-testid="bug-way"] .sr-only')?.textContent).toContain('Status: Received, step 1 of 5')
     expect(apiFetch).toHaveBeenCalledWith(`/v1/admin/reports/${REPORT_ID}?seen=0`, expect.objectContaining({ cache: 'no-store' }))
   })
 
@@ -89,9 +89,8 @@ describe('ReportPreviewDrawer', () => {
       },
     })
     await renderDrawer()
-    const ladder = document.body.querySelector('[data-testid="preview-evidence"]')!
-    expect(ladder.getAttribute('data-level')).toBe('E2')
-    expect(ladder.textContent).toContain('Two kinds of evidence agree')
+    expect(document.body.querySelector<HTMLElement>('[data-testid="bug-sure-steps"]')!.dataset.steps).toBe('3 of 4')
+    expect(document.body.querySelector('[data-testid="bug-how-sure"]')!.textContent).toBe('Two kinds of evidence agree')
     expect(document.body.innerHTML).not.toContain('97%')
     expect(document.body.innerHTML).not.toContain('aria-valuenow="97"')
   })

@@ -25,15 +25,15 @@ export function ReportPreviewDrawer({ previewId, row = null, activeProjectId, sh
   const bug = row ?? (preview.report as ReportRow | null)
   return (
     <Drawer open={Boolean(previewId)} onClose={onClose} dimmed={false} width="lg" title="Preview">
-      <div className="px-4 py-3">
-        {bug ? (
+      {bug ? (
+        <div className="@container flex min-h-full flex-col">
           <BugPanelBody bug={bug} activeProjectId={activeProjectId} showApp={showApp} preview={preview} {...actions} />
-        ) : preview.error ? (
-          <EmptySectionMessage text="Could not load preview." hint={preview.error} />
-        ) : (
-          <Loading text="Loading report…" />
-        )}
-      </div>
+        </div>
+      ) : (
+        <div className="px-4 py-3">
+          {preview.error ? <EmptySectionMessage text="Could not load preview." hint={preview.error} /> : <Loading text="Loading report…" />}
+        </div>
+      )}
     </Drawer>
   )
 }

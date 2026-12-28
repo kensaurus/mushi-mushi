@@ -84,6 +84,8 @@ describe('the state tabs and severity numbers', () => {
   })
 
   it('says when the numbers count closed bugs too, and keeps Open chosen on a part of it', () => {
+    show()
+    expect(host.textContent).not.toContain('Any status:')
     show({ status: 'fixing' })
     expect(host.textContent).toContain('Any status:')
     show({ status: 'classified' })

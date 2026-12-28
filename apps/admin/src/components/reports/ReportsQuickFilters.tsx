@@ -1,7 +1,7 @@
 /**
  * FILE: apps/admin/src/components/reports/ReportsQuickFilters.tsx
- * PURPOSE: Where the bugs stand (one tab per state, the page's views in the top bar) and how bad they are
- *          (one number per severity, in the list's filter row). Every number is a filter and counts the rows its click lists: they come
+ * PURPOSE: Where the bugs stand (one tab per state, each with its picture, in the top bar) and how bad they
+ *          are (one filled part per severity, over the list; ADR 0169). Every number is a filter and counts the rows its click lists: they come
  *          from the list's own answer (`facets=1`), so they follow every other filter too.
  *
  *          New and Classified are parts of Open, so they are not tabs beside it: they sit under More,
@@ -13,7 +13,10 @@ import { SegmentedControl } from '../ui'
 import { pausedWords } from '../ui/layout'
 import { usePageData } from '../../lib/usePageData'
 import { OPEN_PARTS, SEVERITY_CHIPS, STATUS_CHIPS, chipStats, openChipNote, severityChipScope, statusChipCount, statusChipShown, type ReportListFacets, type ReportStatusStats } from '../../lib/reportsListFilters'
+import { StateMark } from '../bug/StateMark'
 import { SeverityMark } from '../signal/SeverityMark'
+import { severityLook } from '../../lib/severityTraffic'
+import type { BugPlace } from '../../lib/bugLook'
 
 interface Props {
   status: string
@@ -32,6 +35,9 @@ interface Props {
 /** "All" needs an id of its own: an empty one is the tab strip's "none". */
 const ALL = 'all'
 
+/** The picture of each tab; All has none. */
+const TAB_PLACE: Readonly<Record<string, BugPlace>> = { open: 'no_cause', reopened: 'new', fixing: 'fixing', fixed: 'live', verified: 'confirmed', dismissed: 'closed' }
+
 /** The tabs shown until the counts come: the ones most lists have, so they do not jump. */
 const LOADING_TABS = ['open', 'reopened', 'fixing', '']
 /** Open, then what came back, then the way to done; All closes the row. */
@@ -44,24 +50,29 @@ export function ReportsQuickFilters({ status, severity, scope = 'project', onSet
   const loading = facets === undefined
   const tab = OPEN_PARTS.includes(status) ? 'open' : status || ALL
   const inOrder = [...STATUS_CHIPS].sort((a, b) => tabRank(a.value) - tabRank(b.value))
+  const sev = severityChipScope(status, stats)
+  // The bugs in the pictures wear the worst colour that is open.
+  const worst = SEVERITY_CHIPS.find(({ value }) => (sev.counts[value] ?? 0) > 0)?.value
   const tabs = inOrder.filter((b) => !OPEN_PARTS.includes(b.value) && (loading ? LOADING_TABS.includes(b.value) || status === b.value : statusChipShown(b.value, status === b.value, stats))).map((b) => ({
     id: b.value || ALL,
     label: b.label,
+    icon: Object.hasOwn(TAB_PLACE, b.value) ? <StateMark place={TAB_PLACE[b.value]!} severity={worst} className="h-5 w-11.5" /> : undefined,
     count: stats ? statusChipCount(b.value, stats).toLocaleString('en-US') : '…',
     hint: b.value === 'open' ? (openChipNote(facets) ?? 'Bugs waiting for a decision') : b.hint,
   }))
-  const sev = severityChipScope(status, stats)
 
   return (
     <div className="flex min-w-0 flex-wrap items-stretch gap-y-1 sm:flex-nowrap">
-      {part === 'counts' ? null : <SegmentedControl value={tab} options={tabs} onChange={(id) => onSetFilter('status', id === ALL ? '' : id)} ariaLabel="Bugs by state" appearance="tabs" className="min-w-0 flex-1 max-sm:basis-full [&_[role=tablist]]:border-b-0! [&_[role=tab]]:mb-0!" />}
-      {part === 'views' ? null : <div className="flex shrink-0 items-center gap-x-1 max-sm:-ml-1.5" role="group" aria-label={sev.label === 'Open:' ? 'Open bugs by severity' : 'Bugs of any status, by severity'} data-testid="reports-severity-counts">
-        {loading || sev.label === 'Open:' ? null : <span className="px-1 text-2xs text-fg-muted @max-[44rem]:sr-only">{sev.label}</span>}
+      {part === 'counts' ? null : <SegmentedControl value={tab} options={tabs} onChange={(id) => onSetFilter('status', id === ALL ? '' : id)} ariaLabel="Bugs by state" appearance="tabs" className="ground-tabs min-w-0 flex-1 max-sm:basis-full" />}
+      {part === 'views' ? null : <div className="sev-strip" role="group" aria-label={sev.label === 'Open:' ? 'Open bugs by severity' : 'Bugs of any status, by severity'} data-picked={severity || undefined} data-testid="reports-severity-counts">
+        {/* On a tab other than Open these count closed bugs too; without the words "200 high" stands beside "Fixing 12". */}
+        {!stats || sev.label === 'Open:' ? null : <span className="sev-strip-label">{sev.label}</span>}
         {SEVERITY_CHIPS.map(({ value, label }) => {
           const n = sev.counts[value] ?? 0
           const active = severity === value
           // A severity nobody has is not worth a number, unless the list is filtered to it.
           if (stats && n === 0 && !active) return null
+          const look = severityLook(value)
           return (
             <button
               key={value}
@@ -69,12 +80,13 @@ export function ReportsQuickFilters({ status, severity, scope = 'project', onSet
               aria-pressed={active}
               title={active ? 'Show every severity' : `Show only ${label.toLowerCase()}`}
               onClick={() => onSetFilter('severity', active ? '' : value)}
-              className={`inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap text-fg-secondary hover:bg-surface-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:min-h-10 ${active ? 'bg-accent-muted text-fg' : ''}`}
+              // As wide as its share, and never narrower than its words.
+              style={{ flexGrow: stats ? n : 1 }}
+              className={`${look.bg} ${look.on}`}
             >
-              <SeverityMark severity={value} />
-              <span className="font-semibold tabular-nums text-fg">{stats ? n.toLocaleString('en-US') : '…'}</span>
-              {/* The word gives way first on a narrow strip; the mark, the number and the hover stay. */}
-              <span className={part === 'counts' ? 'sr-only' : '@max-[44rem]:sr-only'}>{label.toLowerCase()}</span>
+              <SeverityMark severity={value} flat className="size-3.25" />
+              <span className="ground-figure">{stats ? n.toLocaleString('en-US') : '…'}</span>
+              <span>{label.toLowerCase()}</span>
             </button>
           )
         })}
@@ -82,7 +94,7 @@ export function ReportsQuickFilters({ status, severity, scope = 'project', onSet
       {/* Seen only: the freshness mark in the header tells a screen reader the same. On a phone that mark is behind
           "…", which gets its dot once the numbers are old; here the note would push Filters to a line of its own. */}
       {paused && part !== 'views' ? (
-        <span aria-hidden="true" data-testid="reports-not-live" className="ml-auto inline-flex shrink-0 items-center gap-1.5 pl-2 text-xs whitespace-nowrap text-fg-secondary max-lg:hidden @6xl:hidden">
+        <span aria-hidden="true" data-testid="reports-not-live" className="ml-auto inline-flex shrink-0 items-center gap-1.5 bg-surface-raised px-3 text-xs whitespace-nowrap text-fg-secondary max-lg:hidden @6xl:hidden">
           <span className="h-1.5 w-1.5 rounded-full bg-fg-faint" />
           {pausedWords(paused.at)}
         </span>

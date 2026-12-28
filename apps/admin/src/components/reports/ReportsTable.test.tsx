@@ -62,7 +62,7 @@ const table = (reports: ReportRow[], over: Partial<Parameters<typeof ReportsTabl
   return createElement(ReportsTable, {
     blocks: buildListBlocks(reports, { byApp: false, groupCollapse, expandedGroups: new Set(expanded) }),
     total: 2138, page: 0, totalPages: 43, sort: 'severity', dir: 'desc',
-    selected: new Set<string>(), cursor: 0, currentId: null, allSelected: false, someSelected: false, showStatus: false, showBroke: true,
+    selected: new Set<string>(), cursor: 0, currentId: null, allSelected: false, someSelected: false, mixedStates: false, showBroke: true,
     onToggleGroup: noop, onToggleSelectAll: noop, onToggleSelect: noop, onSetSort: noop, onSetCursor: noop, onSetPage: noop,
     onOpen: noop, onCopyLink: noop, onDismiss: noop, ...over,
   })
@@ -71,14 +71,14 @@ const render = (...args: Parameters<typeof table>) => act(async () => root.rende
 const $ = (sel: string) => container.querySelector<HTMLElement>(sel)
 
 describe('Bugs list on a phone', () => {
-  it('stacks each bug: its title, then severity, how it broke and age; hidden from sm up', async () => {
-    await render([row('a', { eb_primary: 'wait', experience: { source: 'stage2' } }), row('b', { status: 'dismissed', severity: 'low' })], { showStatus: true })
+  it('stacks each bug: its severity at the edge, the title, then where it is and its age; hidden from sm up', async () => {
+    await render([row('a', { eb_primary: 'wait', experience: { source: 'stage2' } }), row('b', { status: 'dismissed', severity: 'low' })], { mixedStates: true })
     const list = $('[data-testid="reports-card-list"]')!
     expect(list.className).toContain('sm:hidden')
     const a = list.querySelector('[data-testid="report-card-a"]')!
     expect(a.querySelector('a')!.textContent).toBe('Summary a')
-    expect(a.querySelector('[aria-label="Severity Medium"]')).toBeTruthy()
-    expect(a.textContent).toContain('Kept waiting')
+    expect(a.querySelector('[data-testid="severity-block"]')!.textContent).toBe('Medium')
+    expect(a.querySelector('[data-testid="bug-state-word"]')!.textContent).toBe('New')
     // A dismissed row says so in words, not a bare ⊘.
     expect(list.querySelector('[data-testid="report-card-b"]')!.textContent).toContain('Dismissed')
     expect($('table')!.closest('.hidden.sm\\:block')).toBeTruthy()
@@ -88,33 +88,37 @@ describe('Bugs list on a phone', () => {
   it('gives the checkbox and the menu 44px tap targets', async () => {
     await render([row('a')])
     const a = $('[data-testid="report-card-a"]')!
-    expect(a.querySelector('label')!.className).toContain('h-11 w-11')
+    // The whole coloured cell is the box's (bug-look.css: label::after covers it).
+    expect(a.querySelector('label')!.closest('[data-testid="severity-block"]')!.className).toContain('w-11')
     expect(a.querySelector('[data-testid="report-row-more"]')!.parentElement!.className).toContain('size-11')
     expect(a.querySelector('[data-testid="report-row-more"]')!.className).toContain('pointer-coarse:h-11')
   })
 })
 
 describe('Bugs list as a table', () => {
-  it('names its columns, and the status only where the tab does not say it', async () => {
+  it('names its columns, the same in every tab; Progress sorts where bugs in several states are mixed', async () => {
     const head = () => [...container.querySelectorAll('thead th')].map((th) => th.textContent?.replace(/[↑↓]/, ''))
     await render([row('a')])
-    expect(head()).toEqual(['', 'Severity', 'Bug', 'How it broke', 'Progress', 'Age', 'More'])
-    expect(container.querySelectorAll('colgroup col')).toHaveLength(7)
-    await render([row('a')], { showStatus: true })
-    expect(head()).toEqual(['', 'Severity', 'Bug', 'How it broke', 'Status', 'Progress', 'Age', 'More'])
+    const sorts = () => [...container.querySelectorAll('th button')].map((b) => b.textContent?.replace(/[↑↓]/, ''))
+    expect(head()).toEqual(['Severity', 'Bug', 'How it broke', 'Progress', 'Age', 'More'])
+    expect(container.querySelectorAll('colgroup col')).toHaveLength(6)
+    expect(sorts()).toEqual(['Severity', 'Age'])
+    await render([row('a')], { mixedStates: true })
+    expect(head()).toEqual(['Severity', 'Bug', 'How it broke', 'Progress', 'Age', 'More'])
+    expect(sorts()).toEqual(['Severity', 'Progress', 'Age'])
     expect(container.querySelector('tbody')!.textContent).toContain('New')
   })
 
   // An app without breakdowns: the title takes the column's room, in the header, the widths and every row.
   it('leaves "How it broke" out where the list has none to show, also while it loads', async () => {
     const head = () => [...container.querySelectorAll('thead th')].map((th) => th.textContent?.replace(/[↑↓]/, ''))
-    await render([row('a')], { showBroke: false, showStatus: true })
-    expect(head()).toEqual(['', 'Severity', 'Bug', 'Status', 'Progress', 'Age', 'More'])
-    expect(container.querySelectorAll('colgroup col')).toHaveLength(7)
-    expect(container.querySelectorAll('tbody tr:first-child td')).toHaveLength(7)
-    await act(async () => root.render(createElement(ReportsTableSkeleton, { showStatus: false, showBroke: false, sort: 'severity', dir: 'desc' })))
-    expect(head()).toEqual(['', 'Severity', 'Bug', 'Progress', 'Age', 'More'])
-    expect(container.querySelectorAll('tbody tr:first-child td')).toHaveLength(6)
+    await render([row('a')], { showBroke: false })
+    expect(head()).toEqual(['Severity', 'Bug', 'Progress', 'Age', 'More'])
+    expect(container.querySelectorAll('colgroup col')).toHaveLength(5)
+    expect(container.querySelectorAll('tbody tr:first-child td')).toHaveLength(5)
+    await act(async () => root.render(createElement(ReportsTableSkeleton, { mixedStates: false, showBroke: false, sort: 'severity', dir: 'desc' })))
+    expect(head()).toEqual(['Severity', 'Bug', 'Progress', 'Age', 'More'])
+    expect(container.querySelectorAll('tbody tr:first-child td')).toHaveLength(5)
   })
 
   // ADR 0133, 0134: a model's own number is never shown, in a row or a column.
@@ -152,9 +156,9 @@ describe('Bugs list as a table', () => {
     const rows = () => [...container.querySelectorAll('tbody tr')]
     await render([row('a'), row('b')], { currentId: 'b', onSelect: vi.fn() })
     expect(rows().map((tr) => tr.getAttribute('aria-current'))).toEqual([null, 'true'])
-    expect(rows()[0]!.className).not.toContain('outline-1')
+    expect(rows()[0]!.hasAttribute('data-cursor')).toBe(false)
     await render([row('a'), row('b')], { cursor: 1 })
-    expect(rows().map((tr) => tr.className.includes('outline-1'))).toEqual([false, true])
+    expect(rows().map((tr) => tr.hasAttribute('data-cursor'))).toEqual([false, true])
   })
 
   it("lets the keyboard and touch reach the row's More menu", async () => {

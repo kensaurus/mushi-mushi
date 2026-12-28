@@ -25,7 +25,8 @@ export interface GroundScene {
   points: Point[]
   marks?: ReactNode
   /** Where Kenji stands, in px from the left. He is left out when the words need the room. */
-  kenji?: { at: number; pose: MascotPose } | null
+  /** `small`: a third of the height, under the words and not beside them. */
+  kenji?: { at: number; pose: MascotPose; small?: boolean } | null
   /** Signs and other things that are links or pictures: placed by the page, over the drawing. */
   over?: ReactNode
 }
@@ -36,7 +37,7 @@ interface Props {
   label: string
   /** Everything the picture counts has been read. */
   ready: boolean
-  size?: 'page' | 'pane'
+  size?: 'page' | 'pane' | 'bug'
   say: ReactNode
   scene: (box: { w: number; h: number; ground: (points: readonly Point[]) => (x: number) => number }) => GroundScene
   /** What stands on the soil under the picture; the function gets the picture's width. */
@@ -53,6 +54,7 @@ const entered = new Set<string>()
 const ENTRANCE_MS = 2200
 /** The figure and its room. */
 const KENJI = 132
+const KENJI_SMALL = 76
 
 const heightOn = (points: readonly Point[]) => (x: number) => groundY(points, x)
 
@@ -90,7 +92,8 @@ export function GroundBand({ id, label, ready, size = 'page', say, scene, number
   }, [entering, id])
 
   const drawing = box ? scene({ w: box.w, h: box.h, ground: heightOn }) : null
-  const kenji = drawing?.kenji && box && drawing.kenji.at - KENJI / 2 > box.sayRight + 8 ? drawing.kenji : null
+  const kenji = drawing?.kenji && box && (drawing.kenji.small || drawing.kenji.at - KENJI / 2 > box.sayRight + 8) ? drawing.kenji : null
+  const tall = kenji?.small ? KENJI_SMALL : KENJI
   return (
     <section aria-label={label} className={`ground ${className}`} data-ground={size} data-page-note="" data-entering={entering || undefined} data-testid={testId}>
       <div ref={ref} className="ground-view">
@@ -98,8 +101,8 @@ export function GroundBand({ id, label, ready, size = 'page', say, scene, number
           <>
             <Land w={box.w} h={box.h} points={drawing.points}>{ready ? drawing.marks : null}</Land>
             {kenji ? (
-              <div className="ground-kenji" style={{ left: kenji.at - KENJI / 2, top: groundY(drawing.points, kenji.at) - KENJI + 5 }} aria-hidden="true">
-                <Mascot pose={kenji.pose} size="ground" surface="line" />
+              <div className="ground-kenji" style={{ left: kenji.at - tall / 2, top: groundY(drawing.points, kenji.at) - tall + 5, width: tall, height: tall }} aria-hidden="true">
+                <Mascot pose={kenji.pose} size={kenji.small ? 'bug' : 'ground'} surface="line" />
               </div>
             ) : null}
             {ready ? drawing.over : null}
