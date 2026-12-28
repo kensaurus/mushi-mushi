@@ -175,7 +175,7 @@ function BugNext({ unsure, old, ...props }: NextProps) {
   const actions = <BugActions {...props} noCode={noCode} waits={waits} />
   if (old) return <WhatNow line="Reading the report again…"><Skeleton className="h-9 max-w-80 phone:h-11" /></WhatNow>
   if (reportIsClosed(bug.status) && !state?.line) return null
-  const line = !state?.line || waits ? null : nextStepLine(state, { unsure, noCode })
+  const line = !state?.line || waits ? null : nextStepLine(state, { unsure, noCode, mayDismiss: !props.readOnly && (props.fixGate ?? 'can') === 'can' })
   const why = !state?.fix_offered && state?.fix_offer_reason && !line?.includes(state.fix_offer_reason) ? state.fix_offer_reason : null
   return (
     <WhatNow line={line ?? (waits ? 'Reading the report…' : null)} note={noCode || waits ? null : why}>{actions}</WhatNow>

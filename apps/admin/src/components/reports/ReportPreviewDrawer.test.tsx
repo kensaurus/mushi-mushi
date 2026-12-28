@@ -89,7 +89,7 @@ describe('ReportPreviewDrawer', () => {
       },
     })
     await renderDrawer()
-    expect(document.body.querySelector<HTMLElement>('[data-testid="bug-sure-steps"]')!.dataset.steps).toBe('3 of 4')
+    expect(document.body.querySelector<HTMLElement>('[data-testid="bug-sure-steps"]')!.dataset.steps).toBe('2 of 4')
     expect(document.body.querySelector('[data-testid="bug-how-sure"]')!.textContent).toBe('Two kinds of evidence agree')
     expect(document.body.innerHTML).not.toContain('97%')
     expect(document.body.innerHTML).not.toContain('aria-valuenow="97"')

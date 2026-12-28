@@ -352,7 +352,7 @@ export function FixStopsAndon({
             {stopped || off.length > 0 ? <Link to="/health?view=safety" className="font-medium text-link underline-offset-2 hover:underline max-sm:min-h-10">{stopped ? 'See why' : 'Turn back on'}</Link> : null}
             {allPaused ? null : pauseAll}
           </span>
-        ) : null}
+        ) : everyApp.length ? null : <span className="text-fg-secondary" data-testid="fix-pause-who">An owner or admin can {stopped ? 'reset it' : off.length ? 'turn them back on' : 'pause them'}.</span>}
         {dialogs}
       </section>
     )

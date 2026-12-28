@@ -1,8 +1,8 @@
 /**
  * FILE: apps/admin/src/lib/bugSure.ts
  * PURPOSE: How sure it is that a bug happens, as steps to draw and a word to read (ADR 0133, 0143, 0169). A bug
- *          that happened has four (guess, one sign, two kinds agree, reproduced), counted from its signs. A
- *          finding read in the code has its own three. The list's row does not carry the signs, so there only a stored
+ *          that happened has four, counted from its signs: one sign, two kinds agree, reproduced, confirmed
+ *          live; a guess has reached none of them. A finding read in the code has its own three. The list's row does not carry the signs, so there only a stored
  *          grade counts, and null means nothing is drawn: an empty ladder would read as "surely not". With the whole
  *          report the signs are counted, graded or not.
  */
@@ -11,6 +11,7 @@ import { EVIDENCE_LEVELS, evidenceSentence, gradedHappenedEvidence, reportEviden
 import { howSure, type ProvenanceFields } from './reportProvenance'
 
 export interface BugSure {
+  /** How many steps are filled; 0 for a guess and for a finding nobody rated. */
   step: number
   of: 3 | 4
   word: string
@@ -27,5 +28,5 @@ export function sureOf(bug: Parameters<typeof reportEvidence>[0] & ProvenanceFie
     ? reportEvidence(bug)
     : gradedHappenedEvidence(bug.custom_metadata || !bug.metadata_source ? bug : { ...bug, custom_metadata: { source: bug.metadata_source } })
   if (!graded) return null
-  return { step: Math.min(EVIDENCE_LEVELS.indexOf(graded.level) + 1, 4), of: 4, word: evidenceSentence(graded), hint: null, contradiction: graded.contradiction }
+  return { step: EVIDENCE_LEVELS.indexOf(graded.level), of: 4, word: evidenceSentence(graded), hint: null, contradiction: graded.contradiction }
 }

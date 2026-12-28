@@ -6,7 +6,9 @@
 
 import type { BugState } from './bugState'
 
-const NO_CODE_LINE = "Nothing here names a file to change, so a coding agent usually can't fix this one. If it is a setting or an outage, close it."
+const NO_CODE_LINE = "Nothing here names a file to change, so a coding agent usually can't fix this one."
+/** Only where "Dismiss" stands beside the line: "close it" sent newcomers to the panel's Close (2026-12-28). */
+const DISMISS_LINE = 'If it is a setting or an outage, dismiss it.'
 
 /** "PR #9 was closed without merging." from the server's line. */
 function firstSentence(line: string): string {
@@ -42,10 +44,10 @@ function likelyCauseLine(line: string, unsure: boolean): string {
  * was closed without merging". With nothing to change its first sentence stays, and the reason follows instead
  * of the server's "Copy the fix prompt" advice. "Mushi Mushi sorted this" is not said again: the picture shows it.
  */
-export function nextStepLine(state: Pick<BugState, 'line'>, { unsure = false, noCode = false, clause = null }: { unsure?: boolean; noCode?: boolean; /** What the page already says about its pull request. */ clause?: string | null } = {}): string {
+export function nextStepLine(state: Pick<BugState, 'line'>, { unsure = false, noCode = false, mayDismiss = false, clause = null }: { unsure?: boolean; noCode?: boolean; /** The person has the Dismiss button here. */ mayDismiss?: boolean; /** What the page already says about its pull request. */ clause?: string | null } = {}): string {
   // The agent's button stands beside the sentence, not below it.
   const said = state.line.replace('to a coding agent below', 'to a coding agent')
   const line = likelyCauseLine(withoutPrSentence(said, firstSentence(said), clause), unsure)
   if (!noCode) return line
-  return line === said && !line.startsWith('Mushi Mushi ') ? `${firstSentence(line)} ${NO_CODE_LINE}` : NO_CODE_LINE
+  return [line === said && !line.startsWith('Mushi Mushi ') ? firstSentence(line) : null, NO_CODE_LINE, mayDismiss ? DISMISS_LINE : null].filter(Boolean).join(' ')
 }

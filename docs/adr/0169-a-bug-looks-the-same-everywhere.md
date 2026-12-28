@@ -31,7 +31,8 @@ whose cause nobody had read.
    bug nobody has looked into. "Live" needs a fix that shipped; without one the bug says "Closed".
 4. **Age is a number and four steps** that fill and darken: today, this week, this month, longer.
 5. **The open bug answers in one order**: Tried, Should, Got; how sure it happens; why it breaks; what now. "How sure" is a
-   row of steps, four for a report and three for a finding read in the code. "What now" has the one filled button.
+   row of steps, four for a report and three for a finding read in the code. As many are filled as the word has reached:
+   none for "Guess", one for "One sign", all four for "Confirmed live". "What now" has the one filled button.
 6. **Ink is your move, blue is being fixed, green has shipped.** On Fixes these are the grounds of the three headings, and
    each has a picture, a number and words.
 7. **Home**: a filled cell before each task holds what was counted, or a sign when nothing was. Each health light is a
@@ -49,8 +50,9 @@ whose cause nobody had read.
 - **0163 §5, a bug's way as a line.** The large drawing stays on the open bug, on the ground of 0168. In a row the small
   picture of its place takes over from the line.
 - **0163 §7, copying the prompt and "Fix it" both visible.** They stay where both can be done. Where a fix cannot start
-  because the bug names no code, "Check the evidence" is the filled button instead, and "Dismiss" stands beside it. No
-  main button shows before the bug is read.
+  because the bug names no code, "Check the evidence" is the filled button instead, and "Dismiss" stands beside it, in the
+  side panel and on the bug's page. The line says "dismiss it" only to a person who has that button. No main button shows
+  before the bug is read.
 - **0168 §2 and §4, the picture on Fixes.** It stands over the open bug beside the list. The picture above the list, where
   the list has the page to itself, is gone: a phone starts with the bugs that need you.
 - **0168 §5, white for the work, sage beside it.** This now holds on the open bug too, where "What now" is sage.
@@ -74,8 +76,10 @@ Home said "34 live" and Fixes "39 shipped", both for 30 days; Home said "5 fixes
 pair counts different things, so the words now say so in place:
 
 - Of 43 bugs with a fix shipped in 30 days, 34 were live and not confirmed, 4 confirmed, and 5 had come back. Fixes counts
-  the confirmed ones and one whose newer fix holds. It says "shipped in 30 days, confirmed or not", Home "Not confirmed
-  yet".
+  the confirmed ones and one whose newer fix holds. It says "merged or live in 30 days", because "shipped" was read as
+  "users have it" beside a row that said "Merged". Home says "live in 30 days, not confirmed yet" and "confirmed, in
+  the last 30 days". Bugs counts the confirmed ones of all time.
+- Home's "live" follows the Live tab, so a merged fix whose deploy nobody saw is in it too. On 2026-12-28 glot.it had none.
 - Of the 5 that were stuck, 3 had no fix. Home says "5 are stuck: 3 without a fix, 2 with a fix that waits".
 
 ## Differences from the drawing
@@ -83,7 +87,11 @@ pair counts different things, so the words now say so in place:
 - Critical has dark stripes in light, so the white word stays readable. Low is duller in dark.
 - "From a check" has a picture of its own, and an audit finding says "The audit says where".
 - Tried, Should and Got stand under each other in the side panel: three columns would hold 22 letters a line.
-- The two heading lines of the list, the "…" menu's narrow column and the line "Fixes are not paused" stay.
+- The two heading lines of the list, the "…" menu's narrow column and the line "Fixes are not paused" stay. That line says
+  who can pause them to a person who may not.
+- "Start a fix" in the triage row of the bug's page is gone while "Fix it" stands in "What now". Both open the same
+  question: the repo and the branch, who pays, a note for the agent. The choice of repo stays in the triage row, and so
+  does "Start a fix anyway" where Mushi Mushi does not offer a fix.
 - "How it broke" is a plain line in the panel and is not on the phone's cards.
 - "Every detail" and "Open the full report" are still there: the drawing had no way to the rest.
 - The button says "Dismiss", as elsewhere, not "Not a bug".
@@ -101,7 +109,18 @@ pair counts different things, so the words now say so in place:
 - **A second palette for the new look.** Two yellows for "medium" is how a colour stops meaning anything.
 - **Stripes on every finding from code.** Only a bug the server calls unchecked has them.
 
+## Newcomer test, 2026-12-28
+
+Four fresh AI agents stood in for newcomers, two on the live pages and two on these, with the same 12 tasks. This is not
+user research. All 12 were right in every run; the two runs on the live pages were sure of 8 and 8, the two on these of 8
+and 9. "Which bugs wait for a person" went from a guess to sure. Five faults they found are fixed in the text above.
+
+Misreads we know of and left:
+
+- The "?" beside "How sure it happens" and the stripes on a severity are guessed right, but nothing on the page explains them.
+- Supervision on Fixes counts every fix that shipped in 30 days (45), its heading the bugs whose fix still holds (40).
+
 ## Not measured
 
-No newcomer test was run on the built pages. The pictures were looked at on live data in light and dark, on a computer and
-at 390 px, and Home in high contrast.
+No person who is new to the console has used these pages. The pictures were looked at on live data in light and dark, on a
+computer and at 390 px, and Home in high contrast.

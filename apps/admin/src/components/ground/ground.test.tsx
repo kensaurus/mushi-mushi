@@ -67,7 +67,7 @@ describe('HomeGround', () => {
     // Only the second look failed: how many are live is not known, how many are confirmed is.
     home(release(), promises({ confirmed: 3, shipped: 12 }))
     expect(text('ground-live')).toBe('live in 30 days: could not be counted')
-    expect(text('ground-confirmed')).toBe('3 confirmedSomeone saw it work')
+    expect(text('ground-confirmed')).toBe('3 confirmedIn the last 30 daysSomeone saw it work')
   })
 
   it('counts bugs like the tabs of the Bugs page, one drawn thing for each', () => {
@@ -80,7 +80,7 @@ describe('HomeGround', () => {
     expect(to('ground-fixing')).toBe('/reports?status=fixing')
     expect(text('ground-live')).toBe('11 live in 30 daysNot confirmed yetTried one? Say if it works')
     expect(to('ground-live')).toBe('/reports?status=fixed')
-    expect(text('ground-confirmed')).toBe('9 confirmedSomeone saw it work')
+    expect(text('ground-confirmed')).toBe('9 confirmedIn the last 30 daysSomeone saw it work')
     expect(to('ground-confirmed')).toBe('/reports?status=verified')
     const unit = Number(/up to (\d+) bugs/.exec(text('home-ground-rule'))?.[1] ?? 1)
     const drawn = (n: number) => Math.ceil(n / unit)
@@ -99,7 +99,7 @@ describe('HomeGround', () => {
 
   it('plants no tree while nothing is confirmed', () => {
     home(release({ fixing: 0, waiting: { counts: { critical: 0, high: 0, medium: 0, low: 0, unrated: 0 }, total: 0 }, stations: [] }), promises({ confirmed: 0, not_seen: 0, no_chance: 0, came_back: 0 }))
-    expect(text('ground-confirmed')).toBe('0 confirmedNone yet')
+    expect(text('ground-confirmed')).toBe('0 confirmedNone in the last 30 days')
     // Nothing to open under a zero.
     expect(host.querySelector('[data-testid="home-way-numbers"] a')).toBeNull()
     expect(text('ground-open')).toBe('0 open bugsNone is waiting for a fix')
@@ -135,7 +135,7 @@ describe('HomeGround', () => {
   it('counts the live fixes a goal leaves out, as the list behind the number does', () => {
     home(release(), promises({ confirmed: 0, not_seen: 0, no_chance: 1, came_back: 0, from_code_live: 9, from_code_confirmed: 2 }))
     expect(text('ground-live')).toContain('10 live in 30 days')
-    expect(text('ground-confirmed')).toContain('2 confirmed')
+    expect(text('ground-confirmed')).toContain('2 confirmedIn the last 30 days')
   })
 
   it('opens the fixes that came back', () => {

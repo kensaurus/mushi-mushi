@@ -53,7 +53,7 @@ function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
-/** "2 bugs need you. 1 fix is being written. 6 bugs with a Mushi Mushi fix shipped in the last 30 days." Zero parts are left out. */
+/** "2 bugs need you. 1 fix is being written. 6 bugs with a Mushi Mushi fix merged or live in the last 30 days." Zero parts are left out. */
 export function fixQueueHeadline(counts: FixQueueCounts): string {
   const parts: string[] = []
   parts.push(counts.needs_you > 0 ? `${plural(counts.needs_you, 'bug needs', 'bugs need')} you.` : 'Nothing needs you.')

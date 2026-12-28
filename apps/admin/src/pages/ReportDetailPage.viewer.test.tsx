@@ -170,9 +170,24 @@ describe('an open bug as a viewer', () => {
       me.role = role
       await render()
       const all = pressable()
-      for (const kept of ['Not a code bug', 'Copy the fix prompt', 'Correct severity', 'Not how it broke?', 'Start a fix', 'Post', 'Run pipeline']) expect(all, role).toContain(kept)
+      for (const kept of ['Not a code bug', 'Copy the fix prompt', 'Correct severity', 'Not how it broke?', 'Fix it', 'Post', 'Run pipeline']) expect(all, role).toContain(kept)
       expect(container.querySelector('[data-testid="bug-state-viewer"]')).toBeNull()
     }
+  })
+
+  // "Start a fix" stood in the triage row; "Fix it" in What now took its place and asks the same way (ADR 0169).
+  it('Fix it says what it will do before it starts, and starts nothing by itself', async () => {
+    me.role = 'owner'
+    await render()
+    const follows = (a: string, b: string) => Boolean(container.querySelector(`[data-testid="${a}"]`)!.compareDocumentPosition(container.querySelector(`[data-testid="${b}"]`)!) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(follows('bug-way', 'bug-state-bar')).toBe(true)
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="bug-state-fix-it"]')!.click())
+    const asked = document.querySelector('[role="dialog"]')!
+    expect(asked.textContent).toContain('Start a fix for this report?')
+    expect(asked.textContent).toContain('opens a draft PR on')
+    expect(asked.textContent).toContain('Nothing merges until you review it')
+    expect(asked.querySelector('[data-testid="dispatch-instructions"]')).not.toBeNull()
+    expect([...asked.querySelectorAll('button')].map(words)).toContain('Start a fix')
   })
 
   it('while the role is still being read, neither the buttons nor the line show', async () => {

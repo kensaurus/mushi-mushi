@@ -129,10 +129,13 @@ describe('Tried, Should, Got', () => {
 
 describe('how sure, and why', () => {
   it('draws the steps with their words, and none where nobody rated it', () => {
-    draw(<SureAndWhy sure={{ step: 2, of: 4, word: 'One sign', hint: null, contradiction: null }} signs={['index']} cause="none" why={null} />)
-    expect(host.querySelectorAll('[data-testid="bug-sure-steps"] [data-on]')).toHaveLength(2)
-    expect($('bug-sure-steps')!.textContent).toBe('Step 2 of 4.')
+    draw(<SureAndWhy sure={{ step: 1, of: 4, word: 'One sign', hint: null, contradiction: null }} signs={['index']} cause="none" why={null} />)
+    expect(host.querySelectorAll('[data-testid="bug-sure-steps"] [data-on]')).toHaveLength(1)
+    expect($('bug-sure-steps')!.textContent).toBe('Step 1 of 4.')
     expect($('bug-signs')!.textContent).toBe('Trace')
+    draw(<SureAndWhy sure={{ step: 0, of: 4, word: 'Guess', hint: null, contradiction: null }} signs={[]} cause="none" why={null} />)
+    expect(host.querySelectorAll('[data-testid="bug-sure-steps"] [data-on]')).toHaveLength(0)
+    expect($('bug-sure-steps')!.textContent).toBe('None of 4 steps yet.')
     draw(<SureAndWhy sure={null} signs={[]} cause="none" why={null} />)
     expect($('bug-sure-steps')).toBeNull()
     expect($('bug-how-sure')!.textContent).toBe('Not rated yet')

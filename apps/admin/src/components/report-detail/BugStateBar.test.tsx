@@ -135,6 +135,35 @@ describe('BugStateBar', () => {
     expect(onCopyPrompt).not.toHaveBeenCalled()
   })
 
+  // Newcomer test, 2026-12-28: the text said "close it" and the only Close shut the panel.
+  it('names Dismiss in the line where the button stands beside it, and promises nothing where it does not', async () => {
+    const onDone = vi.fn()
+    const onDecided = vi.fn(() => false)
+    const decide = { reportId: 'r1', projectId: 'p1', onDone, source: 'sentry' }
+    render(DIAGNOSED, { hasCodeLocation: false, decide, onDecided })
+    expect(q('bug-state-line')?.textContent).toMatch(/If it is a setting or an outage, dismiss it\.$/)
+    expect(q('bug-state-dismiss')!.textContent).toBe('Dismiss')
+    expect([...container.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent)).toEqual(['Check the evidence'])
+    act(() => (q('bug-state-dismiss') as HTMLButtonElement).click())
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Dismiss this report?')
+    act(() => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent === 'Cancel')!.click())
+    for (const no of [{ fixGate: 'viewer' as const }, { fixGate: 'loading' as const }, { decide: undefined }]) {
+      render(DIAGNOSED, { hasCodeLocation: false, decide, ...no })
+      expect(q('bug-state-dismiss'), JSON.stringify(no)).toBeNull()
+      expect(q('bug-state-line')?.textContent).toMatch(/Nothing here names a file/)
+      expect(q('bug-state-line')?.textContent).not.toMatch(/dismiss|close/i)
+    }
+    // Where an agent has something to change, closing stays in the triage row.
+    render(DIAGNOSED, { decide })
+    expect(q('bug-state-dismiss')).toBeNull()
+  })
+
+  it('has one way to close a bug with nothing to change, also when its pull request closed', () => {
+    render({ ...DIAGNOSED, line: 'PR #9 was closed without merging. Copy the prompt, or close the bug.', close_offered: true }, { hasCodeLocation: false, decide: { reportId: 'r1', projectId: 'p1', onDone: vi.fn() } })
+    expect(q('bug-state-dismiss')).not.toBeNull()
+    expect(q('bug-state-close-without-proof')).toBeNull()
+  })
+
   it('with no stack trace, a closed PR still says so: the server line is never replaced (live bug page 2026-12-01)', () => {
     render(
       { state: 'diagnosed', label: 'Diagnosed', line: 'PR #1613 was closed without merging. Copy the fix prompt to try again, or close the bug.', action: { kind: 'fix', label: 'Copy the fix prompt' }, fix_offered: true },

@@ -3,13 +3,14 @@
  */
 
 /**
- * The status bar's rows, the panel's order (ADR 0153 §6): the steps, the mark (only when the steps do not
- * say it) with the line, then the one main button on a row of its own. At 390 px the line was once squeezed
+ * "What now" under the bug's picture (ADR 0169): the picture has the steps; the bar has the mark (only when
+ * the steps do not say it) with the line, then the one main button on a row of its own. The two are drawn
+ * together here, from one bug, as the page does: what one says the other may not say again. At 390 px the line was once squeezed
  * into a five-line column between the mark and Try again (live walk 2026-12-08 finding 8): the button now
  * never shares its row. jsdom has no layout, so this checks the rows and the classes that make them.
  */
 
-import { act, createElement } from 'react'
+import { act, createElement, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -21,6 +22,7 @@ vi.mock('../pipeline/SendToWorkerButton', () => ({
 vi.mock('../../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, data: {} })) }))
 vi.mock('../../lib/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }))
 
+import { BugGround } from '../ground/BugGround'
 import { BugStateBar } from './BugStateBar'
 import type { BugState } from '../../lib/bugState'
 
@@ -52,6 +54,7 @@ function render(bugState: BugState, extra: Partial<Parameters<typeof BugStateBar
       createElement(
         MemoryRouter,
         null,
+        createElement(BugGround, { id: 'b', title: 'Pay button dead', bug: { status: extra.status ?? 'classified', severity: 'high', source: 'sentry', bug_state: bugState } as unknown as ComponentProps<typeof BugGround>['bug'] }),
         createElement(BugStateBar, { bugState, onDispatch: vi.fn(), onCopyPrompt: vi.fn(), dispatchBusy: false, githubConnected: true, ...extra }),
       ),
     )
@@ -63,31 +66,36 @@ const classes = (el: Element | null) => (el?.getAttribute('class') ?? '').split(
 
 const follows = (a: Element | null, b: Element | null) => Boolean(a!.compareDocumentPosition(b!) & Node.DOCUMENT_POSITION_FOLLOWING)
 const mark = () => byTestId('bug-state-chip')?.textContent ?? null
-const steps = () => container.querySelector('[role="img"][aria-label^="Status:"]')?.getAttribute('aria-label') ?? null
+/** The picture's words for a screen reader, without what holds the bug. */
+const steps = () => byTestId('bug-way')?.querySelector('.sr-only')?.textContent?.split('. ')[0] ?? null
+const main = () => [...container.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent)
 
 describe('the rows of the status bar', () => {
-  it('steps, then the mark with the line, then the main button on its own row, a full thumb high on a phone', () => {
+  it('the picture with the steps, then the mark with the line, then the one main button on its own row, a full thumb high on a phone', () => {
     render(FAILED, { status: 'fixing' })
     const line = byTestId('bug-state-line')
     const button = byTestId('bug-state-action')
-    expect(follows(container.querySelector('[role="img"]'), line)).toBe(true)
+    expect(steps()).toBe('Status: Fixing, step 3 of 5')
+    expect(follows(byTestId('bug-way'), line)).toBe(true)
+    expect(main()).toEqual(['Retry'])
     expect(follows(line, button)).toBe(true)
     expect(byTestId('bug-state-chip')!.parentElement).toBe(line!.parentElement)
     expect(button!.parentElement).not.toBe(line!.parentElement)
     expect(classes(button)).toEqual(expect.arrayContaining(['flex-1', 'phone:min-h-11']))
   })
 
-  it('has "Fix it" beside "Copy the fix prompt" on a phone where a fix may start, and asks the same way', () => {
+  it('has "Fix it" beside "Copy the fix prompt" where a fix may start: first on a phone, second on a wide page', () => {
     const ready: BugState = { state: 'diagnosed', label: 'Diagnosed', line: 'A fix can start.', action: { kind: 'fix', label: 'Copy the fix prompt' }, fix_offered: true }
     const onDispatch = vi.fn()
     const width = window.matchMedia
     const at = (phone: boolean) => { window.matchMedia = ((q: string) => ({ matches: phone && q.includes('639.98'), media: q, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia }
     at(true)
     render(ready, { fixOffered: true, onDispatch })
-    expect(byTestId('bug-state-fix-it')?.textContent).toBe('Fix it')
+    expect(main()).toEqual(['Fix it'])
+    expect(byTestId('bug-state-action')?.textContent).toBe('Copy the fix prompt')
     act(() => byTestId('bug-state-fix-it')!.click())
     expect(onDispatch).toHaveBeenCalledTimes(1)
-    // Not where nothing may start, and not on a wide page, whose own "Fix it" stands below.
+    // Not where nothing may start.
     for (const extra of [{ fixOffered: false }, { fixOffered: true, githubConnected: false }, { fixOffered: true, dispatchBlockedReason: 'Fixes are paused.' }]) {
       render(ready, extra)
       expect(byTestId('bug-state-fix-it')).toBeNull()
@@ -95,8 +103,10 @@ describe('the rows of the status bar', () => {
     act(() => root.unmount())
     root = createRoot(container)
     at(false)
-    render(ready, { fixOffered: true })
-    expect(byTestId('bug-state-fix-it')).toBeNull()
+    render(ready, { fixOffered: true, onDispatch })
+    expect(main()).toEqual(['Copy the fix prompt'])
+    act(() => byTestId('bug-state-fix-it')!.click())
+    expect(onDispatch).toHaveBeenCalledTimes(2)
     window.matchMedia = width
   })
 

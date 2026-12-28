@@ -20,8 +20,8 @@ import { closeLabel, closeResultLine, runningFixLine, type CloseAnswer } from '.
 interface Props {
   report: { id: string; source?: string | null }
   onClose: () => void
-  /** Called after the server accepted the dismiss, to reload the list. */
-  onDismissed: () => void
+  /** Called after the server accepted the dismiss, to read again. True: whoever asked says `line` itself, so no toast here. */
+  onDismissed: (line: string) => boolean | void
 }
 
 export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
@@ -64,8 +64,9 @@ export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
     onClose()
     if (res.ok) {
       // The server says what closing stopped, e.g. a fix running on a worker (ADR 0104).
-      toast.success('Report dismissed', closeResultLine('To undo it, open the report and change its status.', res.data))
-      onDismissed()
+      if (onDismissed(closeResultLine('Dismissed.', res.data)) !== true) {
+        toast.success('Report dismissed', closeResultLine('To undo it, open the report and change its status.', res.data))
+      }
     } else {
       toast.error('Could not dismiss the report', 'Nothing was changed. Try again in a moment.')
     }

@@ -47,7 +47,7 @@ export function SureAndWhy({ sure, signs, cause, why, place = null, failed = fal
         <p className="bug-answer" data-testid="bug-how-sure">{sure?.word ?? 'Not rated yet'}</p>
         {sure ? (
           <p className="bug-steps" data-steps={`${sure.step} of ${sure.of}`} data-testid="bug-sure-steps">
-            <span className="sr-only">Step {sure.step} of {sure.of}.</span>
+            <span className="sr-only">{sure.step ? `Step ${sure.step} of ${sure.of}.` : `None of ${sure.of} steps yet.`}</span>
             {Array.from({ length: sure.of }, (_, i) => <span key={i} aria-hidden="true" data-on={i < sure.step || undefined} />)}
           </p>
         ) : null}

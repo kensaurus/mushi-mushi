@@ -149,12 +149,14 @@ export function HomeGround({ lead, reading, purpose, release, promises, promises
             {!c.fixing ? null : <Link to="/fixes" className="flex min-h-6 items-center underline underline-offset-2">{canPause ? 'Watch or pause fixes' : 'Watch them on Fixes'}</Link>}
           </GroundNumber>
           <GroundNumber n={c.live} label={c.days ? `live in ${c.days} days` : 'live'} unread={promisesRead ? 'could not be counted' : 'counting…'} to="/reports?status=fixed" title={`${DONE_STATUS_HINT.fixed} Opens every live bug, older ones too.`} testId="ground-live">
-            {/* Fixes counts the shipped ones with the confirmed ones: 34 here, 39 there. */}
+            {/* Fixes counts the merged ones and the confirmed ones with these: 34 here, 39 there. */}
             {c.live ? <span className="block">Not confirmed yet</span> : null}
             {c.live && canEdit ? <Link to="/reports?status=fixed" className="inline-flex min-h-6 items-center underline underline-offset-2">Tried one? Say if it works</Link> : null}
           </GroundNumber>
           <GroundNumber n={c.confirmed} label="confirmed" unread={promisesRead ? 'could not be counted' : 'counting…'} to="/reports?status=verified" title={`${DONE_STATUS_HINT.verified} Opens every confirmed bug, older ones too.`} testId="ground-confirmed">
-            {c.back > 0 ? <Link to="/promises" className="inline-flex min-h-6 items-center gap-1 font-medium underline underline-offset-2"><span aria-hidden="true">↩</span>{c.back} came back after a fix</Link> : c.confirmed ? 'Someone saw it work' : c.confirmed === 0 ? 'None yet' : null}
+            {/* Under the number, where its neighbour's words have room: "4 confirmed" stood beside 9 on Bugs (2026-12-28). */}
+            {c.confirmed && c.days ? <span className="block">In the last {c.days} days</span> : null}
+            {c.back > 0 ? <Link to="/promises" className="inline-flex min-h-6 items-center gap-1 font-medium underline underline-offset-2"><span aria-hidden="true">↩</span>{c.back} came back after a fix</Link> : c.confirmed ? 'Someone saw it work' : c.confirmed === 0 ? (c.days ? `None in the last ${c.days} days` : 'None yet') : null}
           </GroundNumber>
         </ul>
         {ready && w > 0 && markRule(unitFor(w)) ? <div className="ground-notes" data-testid="home-ground-rule">{markRule(unitFor(w))!.replace('One mark', 'One drawn bug, flag or tree')}</div> : null}

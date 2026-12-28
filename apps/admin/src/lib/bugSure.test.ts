@@ -19,14 +19,15 @@ describe('sureOf', () => {
   it('counts the signs of a whole report nobody graded, as the bug page does', () => {
     const whole = row({ console_logs: [{ level: 'error', message: 'TypeError' }] })
     expect(sureOf(whole)).toBeNull()
-    expect(sureOf(whole, true)).toMatchObject({ step: 3, of: 4, word: 'Two kinds of evidence agree' })
+    expect(sureOf(whole, true)).toMatchObject({ step: 2, of: 4, word: 'Two kinds of evidence agree' })
   })
 
-  it('has four steps for a bug that happened', () => {
-    expect(steps({ ...graded('E0'), description: '' })).toEqual([1, 4, 'Guess'])
-    expect(steps(graded('E1', ['symbol']))).toEqual([2, 4, 'One sign'])
-    expect(steps({ ...graded('E1', ['symbol']), screenshot_path: 'shots/1.png' })).toEqual([3, 4, 'Two kinds of evidence agree'])
-    expect(steps(graded('E3', ['symbol']))).toEqual([4, 4, 'Reproduced'])
+  // Newcomer test, 2026-12-28: "One sign" filled two of four.
+  it('fills one step for one sign and none for a guess', () => {
+    expect(steps({ ...graded('E0'), description: '' })).toEqual([0, 4, 'Guess'])
+    expect(steps(graded('E1', ['symbol']))).toEqual([1, 4, 'One sign'])
+    expect(steps({ ...graded('E1', ['symbol']), screenshot_path: 'shots/1.png' })).toEqual([2, 4, 'Two kinds of evidence agree'])
+    expect(steps(graded('E3', ['symbol']))).toEqual([3, 4, 'Reproduced'])
   })
 
   it('has three of its own for a finding read in the code, and none filled where nobody rated it', () => {
@@ -36,11 +37,11 @@ describe('sureOf', () => {
   })
 
   it("reads a test report's words as a person's, from the row's metadata_source", () => {
-    expect(steps({ source: 'site_watch', metadata_source: 'admin_test_report', ...graded('E1') })).toEqual([2, 4, 'One sign'])
+    expect(steps({ source: 'site_watch', metadata_source: 'admin_test_report', ...graded('E1') })).toEqual([1, 4, 'One sign'])
   })
 
   it('says when two kinds disagree, and is less sure then', () => {
     const s = sureOf(row({ screenshot_path: 'a.png', experience: { grade: { level: 'E2', signs: ['symbol', 'icon'], contradiction: 'The picture shows it working.' } } }))
-    expect([s?.step, s?.contradiction]).toEqual([2, 'The picture shows it working.'])
+    expect([s?.step, s?.contradiction]).toEqual([1, 'The picture shows it working.'])
   })
 })
