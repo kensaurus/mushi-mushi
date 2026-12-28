@@ -81,6 +81,6 @@ const LABEL = 'Security findings'
 const EVIDENCE_PARTS = [
   { key: 'reproduced', label: 'reproduced', barClass: 'bg-part-red-1', textClass: 'text-part-red-1', glyph: '▲' },
   { key: 'verified', label: stateWord('verified'), barClass: 'bg-part-red-2', textClass: 'text-part-red-2', glyph: '◆' },
-  { key: 'suspected', label: 'suspected', barClass: 'bg-part-red-3', textClass: 'text-part-red-3', glyph: '●' },
-  { key: 'notRated', label: 'not rated', barClass: 'bg-part-grey-3', textClass: 'text-part-grey-3', glyph: '○' },
+  { key: 'suspected', label: 'suspected', barClass: 'bg-part-red-3', textClass: 'text-part-red-3', glyph: '●', unsure: true },
+  { key: 'notRated', label: 'not rated', barClass: 'bg-part-grey-3', textClass: 'text-part-grey-3', glyph: '○', unsure: true },
 ] as const

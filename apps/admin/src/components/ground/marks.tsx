@@ -35,20 +35,6 @@ export function Bug({ x, y, size, severity, i = 0, tilt = 0, plain = false }: { 
   )
 }
 
-/** The same bug beside a number, so the picture has its key where its numbers are. */
-export function BugMark({ severity }: { severity: SeverityKey }) {
-  return (
-    <svg viewBox="-14 -18 36 23" width={22} height={14} aria-hidden="true" className="shrink-0">
-      {/* The ink is for the picture; on the dark soil the bug has a light edge. */}
-      <path d="M-12-1a11.5 12.5 0 0 1 23 0z" className={`${severityLook(severity).fill} stroke-on-deep`} strokeWidth={2.2} />
-      <circle cx={11} cy={-6} r={4.4} className="fill-on-deep" />
-      <path d="M-1-12V-1" className="stroke-ground-deep" strokeWidth={1.6} />
-      <circle cx={-6} cy={-6} r={2} className="fill-ground-deep" />
-      <circle cx={4.5} cy={-6} r={2} className="fill-ground-deep" />
-    </svg>
-  )
-}
-
 export function Flag({ x, y, i = 0 }: { x: number; y: number; i?: number }) {
   return (
     <g transform={`translate(${x} ${y})`}>

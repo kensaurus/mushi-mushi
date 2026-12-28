@@ -19,14 +19,16 @@ import type { PageLead } from '../../lib/pageContext'
 import { SEVERITIES, SEVERITY_LABEL, type HomeRelease, type HomeSection } from '../../lib/projectHome'
 import type { PromiseHealthData } from '../../lib/promiseHealth'
 import { releaseProgress } from '../../lib/releaseStations'
+import { severityLook } from '../../lib/severityTraffic'
 import { stuckViewHref } from '../../lib/stuckView'
 import { GroundBand, GroundNumber, GroundSay } from './GroundBand'
-import { Bug, BugMark, Flag, Tree } from './marks'
+import { SeverityMark } from '../signal/SeverityMark'
+import { Bug, Flag, Tree } from './marks'
 
 const BUG = 25
 const FLAG = 17
 const TREE = 26
-/** Rows of bugs the hole holds before one drawn bug stands for several. */
+/** Rows of bugs in the hole, and of flags on the level, before one mark stands for several. */
 const ROWS = 3
 
 /** Where this app's bugs stand; null is a count nobody has. */
@@ -92,7 +94,8 @@ export function HomeGround({ lead, reading, purpose, release, promises, promises
         <>
           {lying.map(([x, by], i) => <Bug key={i} x={x} y={by} size={BUG} severity={worstFirst[i]!} i={i} />)}
           {climbing.map(([x, by], i) => <Bug key={i} x={x} y={by} size={BUG} severity="unrated" i={i} tilt={tilt(x)} />)}
-          {flags.map(([x, by], i) => <Flag key={i} x={x} y={by} i={i} />)}
+          {/* The far rows first, so the near ones stand before them. */}
+          {flags.map(([x, by], i) => <Flag key={i} x={x} y={by} i={i} />).reverse()}
           {trees.map(([x, by], i) => <Tree key={i} x={x} y={by} i={i} />)}
         </>
       ),
@@ -103,7 +106,7 @@ export function HomeGround({ lead, reading, purpose, release, promises, promises
     return bugsPerMark([
       { groups, room: room('open', BUG, ROWS) },
       { groups: [c.fixing ?? 0], room: room('fixing', BUG, 1) },
-      { groups: [c.live ?? 0], room: room('live', FLAG, 1) },
+      { groups: [c.live ?? 0], room: room('live', FLAG, ROWS) },
       { groups: [c.confirmed ?? 0], room: room('confirmed', TREE, 1) },
     ])
   }
@@ -112,7 +115,7 @@ export function HomeGround({ lead, reading, purpose, release, promises, promises
       id="home"
       label="What to do now, and where your bugs are"
       ready={ready}
-      className={className}
+      className={`ground-home ${className ?? ''}`}
       data-testid="home-ground"
       say={<GroundSay lead={lead} purpose={purpose} reading={reading} testId="home-say" />}
       scene={({ w, h, ground }) => scene(w, h, ground)}
@@ -124,8 +127,8 @@ export function HomeGround({ lead, reading, purpose, release, promises, promises
               <ul className="flex flex-wrap gap-x-3">
                 {SEVERITIES.filter((s) => c.open!.counts[s] > 0).map((s) => (
                   <li key={s}>
-                    <Link to={s === 'unrated' ? '/reports?status=open' : `/reports?status=open&severity=${s}`} className="inline-flex min-h-6 items-center gap-1 tabular-nums hover:underline">
-                      <BugMark severity={s} />
+                    <Link to={s === 'unrated' ? '/reports?status=open' : `/reports?status=open&severity=${s}`} className="inline-flex min-h-6 items-center gap-1.5 tabular-nums hover:underline">
+                      <span className={`sev-key ${severityLook(s).bg} ${severityLook(s).on}`}><SeverityMark severity={s} flat className="size-2.5" /></span>
                       {c.open!.counts[s]} {SEVERITY_LABEL[s].toLowerCase()}
                     </Link>
                   </li>

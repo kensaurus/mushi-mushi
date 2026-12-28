@@ -58,8 +58,8 @@ export function SignOffHero({ state, projectId }: { state: SignOffCountsState; p
         <StackedShareBar
           ariaLabel="Fixes that went live without an OK and nobody read"
           segments={[
-            { key: 'lead', label: 'read first', value: lead, barClass: 'bg-part-amber-1', textClass: 'text-part-amber-1', glyph: '◆' },
-            { key: 'later', label: 'can wait', value: later, barClass: 'bg-part-amber-2', textClass: 'text-part-amber-2', glyph: '●' },
+            { key: 'lead', label: 'read first', value: lead, barClass: 'bg-sev-high', textClass: 'text-part-amber-1', glyph: '◆' },
+            { key: 'later', label: 'can wait', value: later, barClass: 'bg-surface-raised', textClass: 'text-fg', glyph: '○' },
           ]}
         />
       ) : (

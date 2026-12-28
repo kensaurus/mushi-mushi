@@ -147,8 +147,9 @@ describe('HealthStrip layout and times', () => {
     const table = container.querySelector('[data-testid="home-health"] ul')!
     const items = Array.from(table.children)
     expect(items).toHaveLength(5)
-    expect(table.className).toContain('auto-fit')
-    for (const id of ids) expect(byTestId(`home-health-${id}`)!.querySelector('a[data-tone]')).toBeTruthy()
+    expect(table.className).toContain('health-cells')
+    // The cell's fill, its link and its mark say the same tone.
+    for (const id of ids) expect(byTestId(`home-health-${id}`)!.getAttribute('data-tone')).toBe(byTestId(`home-health-${id}`)!.querySelector('a[data-tone]')!.getAttribute('data-tone'))
   })
 
   it('says what the time is: the site light reads "Checked <when>", not a bare time', async () => {
@@ -597,12 +598,11 @@ describe('WeekCard', () => {
         ]),
       }),
     )
-    const rows = byTestId('home-week')!.querySelectorAll('tbody tr')
-    // The change is a dot + word label (ADR 0077): its tone is the dot's colour.
-    expect(rows[0].textContent).toContain('+3')
-    expect(rows[0].querySelector('[data-badge]')!.getAttribute('data-tone')).toBe('neutral')
-    expect(rows[1].textContent).toContain('−2')
-    expect(rows[1].querySelector('[data-badge]')!.getAttribute('data-tone')).toBe('neutral')
+    const rows = byTestId('home-week')!.children
+    // One sentence for a screen reader; the bars are hidden from it.
+    expect(rows[0].textContent).toBe('Bug reports8this week, was 5last week')
+    expect(rows[1].textContent).toBe('Fixes merged1this week, was 3last week')
+    expect(rows[0].querySelector('[data-badge]')).toBeNull()
     expect(rows[2].querySelector('[data-badge]')!.getAttribute('data-tone')).toBe('warn')
     expect(rows[2].querySelector('[data-testid="badge-dot"]')!.className).toContain('bg-warn')
     // A row that was 0 both weeks folds to one line (round-2 sweep 2026-11-18).
@@ -613,47 +613,24 @@ describe('WeekCard', () => {
   })
 })
 
-describe('WeekCard lead trend', () => {
-  it('draws bug reports at the width of the panel, with every day in its label and the busiest day named', async () => {
-    const daily = [0, 1, 0, 2, 0, 0, 1, 3, 0, 1, 0, 2, 60, 1]
-    await render(createElement(WeekCard, { section: ok<WeekRow[]>([{ id: 'reports', label: 'Bug reports', thisWeek: 67, lastWeek: 4, moreIsBetter: false, href: '/reports?days=7', daily }]) }))
-    const chart = byTestId('day-columns')!
-    expect(chart.getAttribute('aria-label')).toMatch(/^Bug reports per day, oldest first: \w+ \d+ 0, /)
-    expect(chart.getAttribute('aria-label')).toContain('Today 1')
-    expect(chart.querySelectorAll('[data-day]')).toHaveLength(14)
-    expect(chart.querySelector('[data-day="12"]')!.textContent).toBe('60')
-    // From zero: the busiest day fills the axis it set (60 of 60).
-    expect(chart.querySelector<HTMLElement>('[data-day="12"] > span')!.style.height).toContain('100%')
-    expect(byTestId('home-week-lead')!.textContent).toContain('67bug reports this week, 4 last week')
-    // Its only row is the trend, so there is no table to repeat it.
-    expect(byTestId('home-week')).toBeNull()
-  })
-})
+describe('WeekCard bars', () => {
+  const week = (over: Partial<WeekRow>): WeekRow => ({ id: 'reports', label: 'Bug reports', thisWeek: 32, lastWeek: 55, moreIsBetter: false, href: '/reports?days=7', ...over })
+  const bar = (id: string, which: 'this' | 'last') => byTestId(`home-week-${id}`)!.querySelector<HTMLElement>(`[data-week="${which}"]`)!.style.width
 
-describe('WeekCard sparkline', () => {
-  it("draws each other row's 14 days, last week grey and this week dark, with the days in its label", async () => {
-    const daily = [0, 1, 0, 2, 0, 0, 1, 3, 0, 1, 0, 2, 4, 1]
-    await render(
-      createElement(WeekCard, {
-        section: ok<WeekRow[]>([
-          { id: 'critical', label: 'Critical bugs', thisWeek: 11, lastWeek: 4, moreIsBetter: false, href: '/reports?days=7&severity=critical', daily },
-          { id: 'merged', label: 'Fixes merged', thisWeek: 1, lastWeek: 3, moreIsBetter: true, href: '/fixes' },
-        ]),
-      }),
-    )
-    const spark = byTestId('home-week-spark-Critical bugs')!
-    expect(spark.getAttribute('role')).toBe('img')
-    expect(spark.getAttribute('aria-label')).toBe('Critical bugs per day, last week: 0, 1, 0, 2, 0, 0, 1; this week: 3, 0, 1, 0, 2, 4, 1')
-    const bars = spark.querySelectorAll('rect')
-    expect(bars).toHaveLength(14)
-    expect([...bars].filter((b) => b.getAttribute('data-week') === 'this')).toHaveLength(7)
-    // The tallest day fills the height; an empty day is a 1 px tick, not a gap.
-    expect(bars[12]!.getAttribute('height')).toBe(spark.getAttribute('height'))
-    // The y-axis tick names the busiest day.
-    expect(spark.querySelector('text')?.textContent).toBe('4')
-    expect(bars[0]!.getAttribute('height')).toBe('1')
-    // A row without a series (an older server) draws nothing.
-    expect(byTestId('home-week-spark-Fixes merged')).toBeNull()
+  it('draws both weeks on one scale, the larger one full', async () => {
+    await render(createElement(WeekCard, { section: ok([week({}), week({ id: 'merged', label: 'Fixes merged', thisWeek: 4, lastWeek: 0 })]) }))
+    expect(bar('reports', 'last')).toBe('100%')
+    expect(parseFloat(bar('reports', 'this'))).toBeCloseTo(58.2, 1)
+    expect([bar('merged', 'this'), bar('merged', 'last')]).toEqual(['100%', '0%'])
+    expect(container.querySelector('.week-bars')!.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  it('says who filed this week, and nothing when the server did not say', async () => {
+    const days = (last7: number) => [9, 0, 0, 0, 0, 0, 0, last7, 0, 0, 0, 0, 0, 0]
+    await render(createElement(WeekCard, { section: ok([week({ dailyParts: { people: days(4), team: days(0), audits: days(28) } })]) }))
+    expect(byTestId('home-week-by')!.textContent).toBe('4 from people, 28 from audits and agents')
+    await render(createElement(WeekCard, { section: ok([week({})]) }))
+    expect(byTestId('home-week-by')).toBeNull()
   })
 })
 

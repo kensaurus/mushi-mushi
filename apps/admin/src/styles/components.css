@@ -338,13 +338,6 @@
     outline: 2px solid var(--color-on-deep);
     outline-offset: 2px;
   }
-  /* Titles of the sections under the picture share its lettering. */
-  .on-ground :is(h2, h3).panel-title,
-  .on-ground .layout-section > div:first-child :is(h2, h3) {
-    font-family: var(--font-ground);
-    font-size: 1.0625rem;
-    font-weight: 700;
-  }
   /* The five steps of one bug, each under its place. */
   .ground-way {
     position: relative;

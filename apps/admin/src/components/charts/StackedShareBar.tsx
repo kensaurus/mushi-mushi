@@ -20,6 +20,8 @@ export interface ShareSegment {
   textClass: string
   /** A glyph for the legend (● ■ ▲ …), so the split never depends on colour. */
   glyph: string
+  /** Nobody has checked these: stripes, as beside a bug (ADR 0169). */
+  unsure?: boolean
   /** The list this part counts: its key becomes a link. */
   to?: string
 }
@@ -32,7 +34,7 @@ export function StackedShareBar({ segments, ariaLabel, className = '' }: { segme
       <div
         role="img"
         aria-label={`${ariaLabel}: ${summary}`}
-        className={`flex h-2 w-full min-w-0 gap-0.5 ${total > 0 ? '' : 'rounded-xs bg-surface-overlay'}`}
+        className={`share-bar flex h-2 w-full min-w-0 gap-0.5 ${total > 0 ? '' : 'rounded-xs bg-surface-overlay'}`}
         data-testid="stacked-share-bar"
       >
         {total > 0 &&
@@ -45,6 +47,7 @@ export function StackedShareBar({ segments, ariaLabel, className = '' }: { segme
                 title={`${s.label} ${s.value.toLocaleString('en-US')}`}
                 style={{ width: `${(s.value / total) * 100}%` }}
                 data-segment={s.key}
+                data-unsure={s.unsure || undefined}
               />
             ))}
       </div>
