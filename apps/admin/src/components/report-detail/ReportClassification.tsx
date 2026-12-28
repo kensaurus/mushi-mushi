@@ -22,7 +22,7 @@ import type { ReportDetail } from './types'
 import { isSampleModel, SAMPLE_EXPLANATION_LABEL } from '../../lib/reportInternals'
 import { hasBreakdown } from '../../lib/experienceView'
 
-export function ClassificationFields({ report, showInternals = false, summaryAbove = false }: { report: ReportDetail; showInternals?: boolean; /** The title card says the summary. */ summaryAbove?: boolean }) {
+export function ClassificationFields({ report, showInternals = false, summary }: { report: ReportDetail; showInternals?: boolean; /** Whether the page's head says the summary, or leaves it to this fold because Tried, Should and Got stand there. */ summary?: 'above' | 'here' }) {
   const reproductionHint = (report.stage1_classification as { reproductionHint?: string } | null)?.reproductionHint
   const categoryLabel = CATEGORY_LABELS[report.category] ?? report.category
   // ADR 0133: how much evidence there is, in words. The model's own confidence is never shown.
@@ -31,7 +31,7 @@ export function ClassificationFields({ report, showInternals = false, summaryAbo
   // One level of card (sweep 2026-11-18): the section is the card, so its
   // facts are plain rows, not boxes inside it. The summary shows here only
   // when no other place on the page shows it (summaryPlace).
-  const showSummary = Boolean(report.summary) && !summaryAbove && summaryPlace(report) === 'classification'
+  const showSummary = Boolean(report.summary) && (summary === 'here' || (summary !== 'above' && summaryPlace(report) === 'classification'))
   // Review r3 P1-4: when the report shows how it broke (the strip above), the category says the
   // same thing more coarsely, so it drops to a small last row; without a breakdown it leads.
   const categoryAside = hasBreakdown(report)

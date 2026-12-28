@@ -23,11 +23,17 @@ export function sentenceStart(text: string): string {
   return /^\p{Ll}+[\s,]/u.test(text) ? text.charAt(0).toUpperCase() + text.slice(1) : text
 }
 
+/** A finding often opens with a line that is its title. */
+function withoutTitleLine(text: string, title: string): string {
+  const [first, ...rest] = text.split('\n')
+  return rest.length > 0 && first!.trim().toLowerCase() === title.trim().toLowerCase() ? rest.join('\n').trim() : text
+}
+
 /** Null when the title already says it all. */
 export function bugStory(row: Pick<ReportRow, 'title' | 'summary' | 'description'>, shownTitle: string): string | null {
   const said = keyWords(shownTitle)
   const out: string[] = []
-  for (const part of [row.summary, row.description].flatMap((t) => trackerIdLast(t?.trim() ?? '').split(/\s+—\s+/))) {
+  for (const part of [row.summary, row.description].flatMap((t) => trackerIdLast(withoutTitleLine(t?.trim() ?? '', shownTitle)).split(/\s+—\s+/))) {
     const words = keyWords(part)
     const fresh = [...words].filter((w) => !said.has(w))
     if (out.length === MAX_PARTS || words.size === 0 || fresh.length / words.size < NEW_ENOUGH) continue

@@ -6,7 +6,7 @@
 
 import type { BugState } from './bugState'
 
-const NO_CODE_LINE = "No stack trace or file to change, so a coding agent usually can't fix this one. If it is a setting or an outage, close it."
+const NO_CODE_LINE = "Nothing here names a file to change, so a coding agent usually can't fix this one. If it is a setting or an outage, close it."
 
 /** "PR #9 was closed without merging." from the server's line. */
 export function firstSentence(line: string): string {
@@ -43,7 +43,9 @@ function likelyCauseLine(line: string, unsure: boolean): string {
  * of the server's "Copy the fix prompt" advice. "Mushi Mushi sorted this" is not said again: the picture shows it.
  */
 export function nextStepLine(state: Pick<BugState, 'line'>, { unsure = false, noCode = false, clause = null }: { unsure?: boolean; noCode?: boolean; /** What the page already says about its pull request. */ clause?: string | null } = {}): string {
-  const line = likelyCauseLine(withoutPrSentence(state.line, firstSentence(state.line), clause), unsure)
+  // The agent's button stands beside the sentence, not below it.
+  const said = state.line.replace('to a coding agent below', 'to a coding agent')
+  const line = likelyCauseLine(withoutPrSentence(said, firstSentence(said), clause), unsure)
   if (!noCode) return line
-  return line === state.line && !line.startsWith('Mushi Mushi ') ? `${firstSentence(line)} ${NO_CODE_LINE}` : NO_CODE_LINE
+  return line === said && !line.startsWith('Mushi Mushi ') ? `${firstSentence(line)} ${NO_CODE_LINE}` : NO_CODE_LINE
 }

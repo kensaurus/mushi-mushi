@@ -97,6 +97,18 @@ describe('BugStateBar', () => {
     fix_offered: true,
   }
 
+  it('stands Fix it beside the prompt on a wide screen, and leaves it out where no fix can start', () => {
+    const onDispatch = render(DIAGNOSED, { fixOffered: true })
+    expect(q('bug-state-action')!.getAttribute('data-button-strength')).toBe('main')
+    expect(q('bug-state-fix-it')!.getAttribute('data-button-strength')).not.toBe('main')
+    act(() => (q('bug-state-fix-it') as HTMLButtonElement).click())
+    expect(onDispatch).toHaveBeenCalledTimes(1)
+    for (const no of [{ fixOffered: false }, { githubConnected: false }, { dispatchBlockedReason: 'A fix is running.' }, { hasCodeLocation: false }, { fixGate: 'viewer' as const }]) {
+      render(DIAGNOSED, { fixOffered: true, ...no })
+      expect(q('bug-state-fix-it'), JSON.stringify(no)).toBeNull()
+    }
+  })
+
   it('Diagnosed copies the fix prompt; dispatch is never the main button (ADR 0069, 0075 §5)', () => {
     const onDispatch = render(DIAGNOSED)
     const btn = q('bug-state-action') as HTMLButtonElement
@@ -118,7 +130,7 @@ describe('BugStateBar', () => {
   it('with no stack trace or file, Diagnosed points at the evidence instead of the prompt', () => {
     render(DIAGNOSED, { hasCodeLocation: false })
     expect(q('bug-state-action')?.textContent).toBe('Check the evidence')
-    expect(q('bug-state-line')?.textContent).toMatch(/No stack trace or file/)
+    expect(q('bug-state-line')?.textContent).toMatch(/Nothing here names a file/)
     act(() => (q('bug-state-action') as HTMLButtonElement).click())
     expect(onCopyPrompt).not.toHaveBeenCalled()
   })
@@ -130,7 +142,7 @@ describe('BugStateBar', () => {
     )
     const line = q('bug-state-line')?.textContent ?? ''
     expect(line).toMatch(/^PR #1613 was closed without merging\. /)
-    expect(line).toMatch(/No stack trace or file/)
+    expect(line).toMatch(/Nothing here names a file/)
     expect(line).not.toMatch(/Copy the fix prompt/)
   })
 
@@ -266,7 +278,7 @@ describe('BugStateBar', () => {
     // With no code location, the chip carries the PR fact and the line gives the reason.
     render(diagnosed, { prClause: 'fix PR #1442 closed, not merged', hasCodeLocation: false })
     expect(q('bug-state-line')?.textContent).not.toContain('#1442')
-    expect(q('bug-state-line')?.textContent).toContain('No stack trace or file')
+    expect(q('bug-state-line')?.textContent).toContain('Nothing here names a file')
   })
 
   // Text walls round 3 (live walk 2026-12-15): "Live since 5 Dec · fix PR #28 closed, folded into #30

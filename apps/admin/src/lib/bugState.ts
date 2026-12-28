@@ -162,7 +162,7 @@ export function agentQuestion(state: Pick<BugState, 'line' | 'agent_verdict' | '
 }
 
 /**
- * The step to draw for this bug, as a stored status StatusStepper knows; null for a closed bug, which is
+ * The step to draw for this bug, as a stored status STATUS_TO_STEP knows; null for a closed bug, which is
  * on no step. The server's state decides, so the steps never say Live for a fix that only merged, or
  * Classified while one is being written. Where the state does not say (a decision is waiting), the
  * stored status does.
@@ -219,6 +219,11 @@ export function wayOfBug(state: BugState | null | undefined, status: string): Bu
     hold: state?.state === 'fix_failed' ? 'failed' : state?.state === 'needs_you' || state?.state === 'ready_to_review' ? 'person' : null,
     back: status === 'reopened' || Boolean(state?.reopened),
   }
+}
+
+/** Whether "Fix it" stands beside the prompt in the bug page's What now (ADR 0163 §7: second on a wide screen, first on a phone). The triage row then leaves its own out. */
+export function fixInHeader({ bugState, hasCodeLocation = true, fixOffered, githubConnected, blocked }: { bugState: BugState; hasCodeLocation?: boolean; fixOffered?: boolean; githubConnected: boolean; blocked: boolean }): boolean {
+  return bugState.action.kind === 'fix' && hasCodeLocation && Boolean(fixOffered) && githubConnected && !blocked
 }
 
 /** The steps already say it: a chip with the same word beside them would be a second status. */

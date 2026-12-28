@@ -22,7 +22,7 @@ const WHY: Record<BugCauseWord, { word: string; line: string | null }> = {
   check: { word: 'The check says why', line: 'A check of Mushi Mushi found this, and it names the cause itself.' },
 }
 
-export function SureAndWhy({ sure, signs, cause, why, failed = false }: {
+export function SureAndWhy({ sure, signs, cause, why, failed = false, as: Heading = 'h4' }: {
   sure: BugSure | null
   /** The kinds of evidence with the report; null while it is not read. */
   signs: readonly SignKind[] | null
@@ -31,15 +31,17 @@ export function SureAndWhy({ sure, signs, cause, why, failed = false }: {
   why: string | null
   /** Mushi Mushi tried to find the cause and could not finish. */
   failed?: boolean
+  /** Under the page's title, or under the panel's. */
+  as?: 'h3' | 'h4'
 }) {
   const known = WHY[cause]
   return (
     <div className="bug-sure-why" data-testid="bug-sure-why">
       <section>
-        <h4>
+        <Heading>
           How sure it happens{' '}
           <a href={docsUrl(EVIDENCE_DOCS_PATH)} target="_blank" rel="noopener noreferrer" className="bug-sure-help tap" aria-label="How Mushi Mushi counts evidence (opens the docs)" title="How this is counted">?</a>
-        </h4>
+        </Heading>
         <p className="bug-answer" title={sure?.hint ?? undefined} data-testid="bug-how-sure">{sure?.word ?? 'Not rated yet'}</p>
         {sure ? (
           <p className="bug-steps" data-steps={`${sure.step} of ${sure.of}`} data-testid="bug-sure-steps">
@@ -58,7 +60,7 @@ export function SureAndWhy({ sure, signs, cause, why, failed = false }: {
         {sure?.contradiction ? <p className="text-sm text-fg" data-testid="bug-signs-disagree">The signs disagree: {sure.contradiction}</p> : null}
       </section>
       <section>
-        <h4>Why it breaks</h4>
+        <Heading>Why it breaks</Heading>
         <p className="bug-answer" data-testid="bug-why-word">{known.word}</p>
         {why ? <ClampedText text={why} className="text-sm text-fg" /> : (
           <p className="text-sm text-fg">{failed ? 'Mushi Mushi tried to find the cause and could not finish.' : known.line}</p>

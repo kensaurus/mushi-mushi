@@ -233,7 +233,7 @@
   .bug-sure-why > section + section {
     border-top: 1px solid var(--color-rule-subtle);
   }
-  .bug-sure-why h4 {
+  .bug-sure-why :is(h3, h4) {
     font-size: var(--text-sm);
     font-weight: 600;
     color: var(--color-fg);
@@ -333,6 +333,37 @@
     border-top: 2px solid var(--color-fg);
     background: var(--color-ground-sage);
     padding: 0.625rem var(--pane-side) max(0.75rem, var(--safe-2-bottom, 0.75rem));
+  }
+  /* On the bug's own page it stands in its place: the page goes on for many screens under it. */
+  .bug-page-head .what-now {
+    position: static;
+    margin-top: 0;
+    border-bottom: 1px solid var(--color-ground-sage-rule);
+    padding-bottom: 0.75rem;
+  }
+  /* The bug's own page: the head goes to the pane's edges (PAGE_PAD in lib/pageLayout). */
+  .bug-page-head {
+    margin-inline: calc(var(--pane-side) * -1);
+  }
+  .bug-page-head:first-child,
+  .sr-only:first-child + .bug-page-head {
+    margin-top: -1rem;
+  }
+  @media (max-width: 639.98px) {
+    .bug-page-head:first-child {
+      margin-top: -0.5rem;
+    }
+  }
+  @media (min-width: 640px) and (max-width: 1279.98px) {
+    .bug-page-head {
+      --pane-side: 1.25rem;
+    }
+  }
+  .bug-page-rest {
+    padding: 0 var(--pane-side);
+  }
+  .bug-page-rest > :first-child {
+    border-top: 0 !important;
   }
   /* A button on the sage has its own ground. */
   .what-now :is(button, a)[data-button-strength='second'] {

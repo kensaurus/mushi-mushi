@@ -13,7 +13,7 @@ export const WAY_STEPS = ['received', 'classified', 'fixing', 'live', 'confirmed
 export type WayStep = (typeof WAY_STEPS)[number]
 
 /** Where each step stands: `x` as a share of the width, `down` as a share of the depth (0 level, 1 lowest). */
-export const WAY_AT: Record<WayStep, { x: number; down: number }> = {
+const WAY_AT: Record<WayStep, { x: number; down: number }> = {
   received: { x: 0.11, down: 1 },
   classified: { x: 0.33, down: 1 },
   fixing: { x: 0.52, down: 0.5 },
@@ -95,12 +95,6 @@ export function wayTryPath(box: WayBox): string {
 export function wayBackPath(box: WayBox): string {
   const x = xOf(box, 'live')
   return smooth([[x, box.top], [x + fallWidth(box) * 0.6, box.floor], [xOf(box, 'classified'), box.floor]], box.round)
-}
-
-/** What is broken: the area between the level line and the way. */
-export function wayGapPath(box: WayBox): string {
-  const c = corners(box)
-  return `${smooth(c.slice(1, 5), box.round)}Z`
 }
 
 export function wayPoint(box: WayBox, step: WayStep): { x: number; y: number } {

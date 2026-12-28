@@ -211,7 +211,7 @@ describe('the whole report', () => {
     await show({ source: 'sentry', bug_state: state({ line: 'Mushi Mushi sorted this report but has not diagnosed its cause. Copy the prompt.' }) }, { preview: preview({ source: 'sentry' }) })
     expect(main()).toEqual(['Check the evidence'])
     expect(fixIt()).toBeNull()
-    expect($('what-now-line')!.textContent).toBe("No stack trace or file to change, so a coding agent usually can't fix this one. If it is a setting or an outage, close it.")
+    expect($('what-now-line')!.textContent).toBe("Nothing here names a file to change, so a coding agent usually can't fix this one. If it is a setting or an outage, close it.")
     Element.prototype.scrollIntoView = () => {}
     await act(async () => $('bug-check-evidence')!.click())
     expect(($('bug-evidence') as unknown as HTMLDetailsElement).open).toBe(true)

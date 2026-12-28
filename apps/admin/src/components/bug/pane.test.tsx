@@ -46,6 +46,23 @@ describe('the head of a bug', () => {
     expect($('bug-way-held')!.textContent).toBe('It came back. Likely cause found')
   })
 
+  it.each([
+    ['new', 'Received', 1],
+    ['classified', 'Sorted', 2],
+    ['reopened', 'Sorted', 2],
+    ['fixing', 'Fixing', 3],
+    // ADR 0139: Live, never "Fixed", and then Confirmed once it is shown to work.
+    ['fixed', 'Live', 4],
+    ['verified', 'Confirmed', 5],
+  ])('%s: names the step for a screen reader and marks it among the visible names', (status, label, step) => {
+    head({ status })
+    expect($('bug-way')!.querySelector('.sr-only')!.textContent).toContain(`Status: ${label}, step ${step} of 5`)
+    const current = host.querySelector('[data-current="true"] .ground-step')!
+    expect(current.textContent).toBe(label)
+    expect(current.closest('[aria-hidden="true"]')).not.toBeNull()
+    expect($('bug-way')!.textContent).not.toMatch(/fixed/i)
+  })
+
   it('a dismissed bug is on no step, and a setup task has no severity', () => {
     head({ status: 'dismissed' })
     expect($('bug-way')).toBeNull()
@@ -70,9 +87,9 @@ describe('Tried, Should, Got', () => {
     draw(<BugTale tale={{ tried: null, should: null, got: 'a '.repeat(359).trim() }} />)
     expect(host.querySelectorAll('dt')).toHaveLength(1)
     const all = $('show-all')!
-    expect([all.textContent, host.querySelector('dd p')!.className.includes('line-clamp-4')]).toEqual(['Show all', true])
+    expect([all.textContent, host.querySelector('dd > div')!.className.includes('line-clamp-4')]).toEqual(['Show all', true])
     act(() => all.click())
-    expect([$('show-all')!.textContent, host.querySelector('dd p')!.className.includes('line-clamp-4')]).toEqual(['Show less', false])
+    expect([$('show-all')!.textContent, host.querySelector('dd > div')!.className.includes('line-clamp-4')]).toEqual(['Show less', false])
   })
 
   it('offers nothing where nothing is cut', () => {

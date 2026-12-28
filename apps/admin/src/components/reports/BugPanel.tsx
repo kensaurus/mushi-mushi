@@ -32,6 +32,7 @@ import { CATEGORY_LABELS } from '../../lib/tokens'
 import type { PreflightState } from '../../lib/useDispatchPreflight'
 import { BugFold, BugLine } from '../bug/BugFold'
 import { BugTale } from '../bug/BugTale'
+import { Story } from '../bug/Story'
 import { SureAndWhy } from '../bug/SureAndWhy'
 import { WhatNow } from '../bug/WhatNow'
 import { fixedNotConfirmed, TriedIt } from '../fixes/TriedIt'
@@ -41,9 +42,8 @@ import { bugCause } from '../report-detail/bugCause'
 import { PosthogReplayLink } from '../report-detail/PosthogReplayLink'
 import { SentryContextPanel } from '../report-detail/SentryContextPanel'
 import type { ReportDetail } from '../report-detail/types'
-import { CodeBlock } from '../ui/CodeBlock'
 import { Fact } from './BugFacts'
-import { bugStory, storyParts } from './bugStory'
+import { bugStory } from './bugStory'
 import { CopyPromptButton, LEAD_WIDTH } from './CopyPromptButton'
 import { DispatchFixPreflight } from './DispatchFixPreflight'
 import { BreakdownLink, FiledBy, reportWhere } from './ReportRowSummaryMeta'
@@ -114,12 +114,7 @@ export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, g
           <p className="sr-only" role="status">Reading the whole report…</p>
           <Skeleton className="h-11 w-full" /><Skeleton className="h-11 w-full" /><Skeleton className="h-11 w-full" />
         </div>
-      ) : tale ? <BugTale tale={tale} /> : story ? (
-        <section className="border-b border-rule-subtle px-4 py-3 xl:px-6">
-          <h4 className="ground-word">What is going on</h4>
-          <Story story={story} />
-        </section>
-      ) : null}
+      ) : tale ? <BugTale tale={tale} /> : story ? <Story story={story} /> : null}
 
       <SureAndWhy
         sure={sureOf(report ? { ...report, known_by: bug.known_by, evidence_level: bug.evidence_level } as Parameters<typeof sureOf>[0] : bug, Boolean(report))}
@@ -162,17 +157,6 @@ export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, g
         }}
         {...actions}
       />
-    </div>
-  )
-}
-
-/** The report's own words that the title leaves out, with their paragraphs and code. */
-function Story({ story }: { story: string }) {
-  return (
-    <div className="mt-1 space-y-2 text-base text-fg text-pretty wrap-break-word" data-testid="bug-story">
-      {storyParts(story).map((part, i) => part.code != null
-        ? <CodeBlock key={i} title="View the code" code={part.code} language={part.language} />
-        : <p key={i}>{inlineMarkdown(part.text)}</p>)}
     </div>
   )
 }

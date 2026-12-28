@@ -1,8 +1,8 @@
 /**
  * FILE: apps/admin/src/components/report-detail/BugStateBar.tsx
- * PURPOSE: Under the bug's title: how far it is (the steps of the panel beside the list), one plain
- *          sentence, and ONE main button (ADR 0075 §4). State, sentence and button come from the server
- *          (`bug_state`, `_shared/bug-state.ts`). The state is a chip only when the steps do not say it.
+ * PURPOSE: "What now" on the bug's page: one plain sentence and ONE main button (ADR 0075 §4). State,
+ *          sentence and button come from the server (`bug_state`, `_shared/bug-state.ts`). How far the bug is
+ *          stands in the picture above (ground/BugGround); the state is a chip only when its steps do not say it.
  *
  * REGRESSION (2026-11-30, live bug page): one report read "Failed at Fix",
  * "Not started" and "CI NOT STARTED" at once. The chips that could disagree
@@ -31,7 +31,7 @@
  *     Retry stays beside it as the second control.
  */
 
-import { useLayoutEffect, useState, type ReactNode, type ComponentProps } from 'react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { Btn, btnClassName } from '../ui'
@@ -43,11 +43,10 @@ import { BugStateBadge } from '../fixes/BugStateBadge'
 import { CloseAsFixedButton } from './CloseAsFixedButton'
 import { ReopenButton } from './ReopenButton'
 import { agentSaysFixed, sentryQuietClose } from '../../lib/fixQueue'
-import { agentQuestion, bugStateLabel, bugStepStatus, bugActionWords, connectKeyHref, stepsSayIt, reopenedHistoryLine, type BugState } from '../../lib/bugState'
+import { agentQuestion, bugStateLabel, bugStepStatus, bugActionWords, connectKeyHref, fixInHeader, stepsSayIt, reopenedHistoryLine, type BugState } from '../../lib/bugState'
 import { nextStepLine } from '../../lib/nextStepLine'
 import { consoleDate } from '../../lib/format'
 import { statusSentence } from '../../lib/statusSentence'
-import { StatusStepper } from '../reports/StatusStepper'
 import { StopFixButton, type StopTarget } from './StopFixButton'
 import { AgentQuestion, agentQuestionParts, RepeatedAnswer, repeatedAnswerText } from '../fixes/AgentQuestion'
 import { BUG_VIEWER_LINE, type FixGate } from '../../lib/fixGate'
@@ -56,7 +55,7 @@ interface Props {
   bugState: BugState
   /** The page's gated dispatch (useConfirmedDispatch.request). */
   onDispatch: () => void
-  /** The report's stored status: draws the steps, with the state's own (bugStepStatus). */
+  /** The report's stored status: whether the picture's steps already say the state (bugStepStatus). */
   status?: string
   /** This report's app role (lib/fixGate): a viewer is told who can change the bug, in the place of every button that does; 'loading' shows neither. */
   fixGate?: FixGate
@@ -101,10 +100,6 @@ interface Props {
   tried?: { line: string; button: ReactNode } | null
   /** The run a coding agent has on this bug now (StopFixButton stopTargetOf); null when none. */
   stop?: { target: StopTarget; onDone: () => void } | null
-  /** Why it broke and what fixes it, between the bug's way and its next step. */
-  heart?: ReactNode
-  /** When each step of its way was reached. */
-  when?: ComponentProps<typeof StatusStepper>['when']
   /** What happened to the bug's fix PR ("fix PR #1442 closed, not merged", fixPrClause); null without one. */
   prClause?: string | null
   /** A pull request merged and did not close this bug: why (notInMergeReason). The bar then offers to close it as fixed. */
@@ -153,7 +148,8 @@ export function BugStateBar(props: Props) {
   const phone = usePhone()
   // On a phone the fix leads, because nobody pastes a prompt there; the prompt keeps a full row of its own under
   // it (ADR 0069). Where no fix can start, the prompt leads as everywhere else. "Fix it" asks before it starts.
-  const fixLeads = phone && may && decides && !noCode && bugState.action.kind === 'fix' && Boolean(props.fixOffered) && props.githubConnected && !props.dispatchBlockedReason
+  const fixes = may && decides && fixInHeader({ bugState, hasCodeLocation, fixOffered: props.fixOffered, githubConnected: props.githubConnected, blocked: Boolean(props.dispatchBlockedReason) })
+  const fixLeads = phone && fixes
   const closed = (line: string) => {
     if (props.onDecided?.({ kind: 'closed', line })) return true
     props.decide?.onDone()
@@ -167,13 +163,12 @@ export function BugStateBar(props: Props) {
   ) : null
   return (
     <section
-      className="flex min-w-0 flex-col gap-2.5"
-      aria-label="Bug status"
+      className="what-now min-w-0"
+      aria-label="What now"
       data-testid="bug-state-bar"
       data-state={live ? 'drafting' : bugState.state}
     >
-      {step == null ? null : <StatusStepper status={step} state={live ? null : bugState} when={props.when} />}
-      {props.heart}
+      <h3 className="ground-word">What now</h3>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
         {chip ? (
           <BugStateBadge state={live ? 'drafting' : bugState.state} label={label} className="shrink-0 font-semibold" data-testid="bug-state-chip" />
@@ -199,6 +194,7 @@ export function BugStateBar(props: Props) {
         ) : may || noCode || !CHANGES.has(bugState.action.kind) ? (
           <MainAction {...props} noCode={noCode} fixLeads={fixLeads} />
         ) : null}
+        {fixes && !phone ? <Btn kind="fix" size="md" variant="ghost" onClick={props.onDispatch} data-testid="bug-state-fix-it">Fix it</Btn> : null}
         {decides && may && bugState.state === 'fix_failed' && bugState.repo_check ? <RetrySecond {...props} /> : null}
         {notABug ? <CloseAsFixedButton reportId={props.decide!.reportId} kind="not_a_bug" hasReporter={props.decide!.hasReporter} onDone={closed} className="phone:min-h-11" /> : null}
         {props.stop && may ? <StopFixButton {...props.stop} /> : null}

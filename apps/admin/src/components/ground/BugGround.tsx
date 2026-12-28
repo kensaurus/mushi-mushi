@@ -42,15 +42,19 @@ function heldWords(place: BugPlace, way: Way): string | null {
 
 export type GroundBug = BugLookInput & ProvenanceFields & Omit<ReportSourceInput, 'source'> & { severity: string | null; bug_state?: BugState | null }
 
-export function BugGround({ id, bug, title, when, badges, className, children }: {
+export function BugGround({ id, bug, title, heading, when, badges, corner, className, children }: {
   /** The page it stands on: the entrance is remembered under it. */
   id: string
   bug: GroundBug
   title: string
+  /** The bug's own page draws the title itself (its rank, its tracker id). */
+  heading?: ReactNode
   /** When it reached each step (ISO); a step without a time shows none. */
   when?: Partial<Record<WayStep, string | null | undefined>>
   /** Beside the source: "New reply". */
   badges?: ReactNode
+  /** At the far end of the first line, away from the next step: the bug's menu. */
+  corner?: ReactNode
   className?: string
   children?: ReactNode
 }) {
@@ -74,8 +78,9 @@ export function BugGround({ id, bug, title, when, badges, className, children }:
             <SourceName report={bug} />
             {badges}
           </div>
-          <h3 className="ground-title"><VitalText text={title} /></h3>
+          {heading ?? <h3 className="ground-title"><VitalText text={title} /></h3>}
           {children}
+          {corner ? <div className="ground-corner">{corner}</div> : null}
         </div>
       }
       numbers={

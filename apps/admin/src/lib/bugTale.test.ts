@@ -11,6 +11,13 @@ describe('bugTale', () => {
     for (const stage1_classification of [undefined, null, 'broken', {}, { action: ' ' }]) expect(bugTale({ stage1_classification })).toBeNull()
   })
 
+  it('does not tell what the server filled in when no model read the bug', () => {
+    const filled = { action: 'Using the app', expected: 'The action should complete without an error', actual: 'The report, cut' }
+    expect(bugTale({ stage1_classification: filled })).toBeNull()
+    // The reporter said what they tried: that part is theirs.
+    expect(bugTale({ stage1_classification: { ...filled, action: 'Save my list' } })).toEqual({ tried: 'Save my list', should: null, got: 'The report, cut' })
+  })
+
   it('keeps a very long part whole: the place it stands in cuts it', () => {
     expect(bugTale({ stage1_classification: { actual: 'a'.repeat(718) } })!.got).toHaveLength(718)
   })

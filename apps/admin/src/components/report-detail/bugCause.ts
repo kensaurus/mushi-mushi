@@ -7,6 +7,7 @@
 import { LOW_CONFIDENCE } from '../../lib/reportDiagnosisModel'
 import { roundLongDecimals } from '../../lib/format'
 import { reportDiagnosisView } from '../../lib/reportDiagnosis'
+import { bugTale } from '../../lib/bugTale'
 import { bugStory, sentenceStart } from '../reports/bugStory'
 import { pickPrimaryFixAttempt } from '../../lib/mergeFix'
 import type { ReportDetail } from './types'
@@ -31,7 +32,7 @@ function afterTitle(summary: string, title: string): string {
 }
 
 /** "One sentence. — Another one." is two sentences: the dash between them says nothing. */
-const withoutJoins = (text: string) => text.replace(/([.!?…。])\s+[—–]\s+/g, '$1 ')
+export const withoutJoins = (text: string) => text.replace(/([.!?…。])\s+[—–]\s+/g, '$1 ')
 
 /** `shownTitle` is the heading as drawn. */
 export function bugCause(report: ReportDetail, shownTitle: string): BugCause {
@@ -40,9 +41,12 @@ export function bugCause(report: ReportDetail, shownTitle: string): BugCause {
   const fix = view.kind === 'full' || view.kind === 'streaming' ? view.diagnosis.suggestedFix?.trim() || null : null
   const summary = report.summary?.trim() || null
   // With no title the heading is the summary itself, whole on hover.
-  const news = summary && report.title?.trim() ? bugStory({ title: report.title, summary, description: '' }, shownTitle) : null
+  // A summary the server cut in the middle of a sentence gives way to the words it was cut from.
+  const news = summary && !summary.endsWith('…') && report.title?.trim() ? bugStory({ title: report.title, summary, description: '' }, shownTitle) : null
+  // Nobody told it as Tried, Should and Got, and the summary adds nothing: the report's own words, as in the panel.
+  const own = !news && !bugTale(report) ? bugStory(summary?.endsWith('…') && report.description?.trim() ? { ...report, summary: null } : report, shownTitle) : null
   return {
-    story: news ? roundLongDecimals(withoutJoins(afterTitle(summary!, shownTitle))) : null,
+    story: news ? roundLongDecimals(withoutJoins(afterTitle(summary!, shownTitle))) : own,
     cause: cause ? roundLongDecimals(cause) : null,
     fix: fix ? roundLongDecimals(fix) : null,
     unsure: report.confidence != null && report.confidence < LOW_CONFIDENCE,

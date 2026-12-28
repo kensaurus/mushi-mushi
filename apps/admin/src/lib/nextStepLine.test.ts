@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { nextStepLine } from './nextStepLine'
 
-const NO_CODE = "No stack trace or file to change, so a coding agent usually can't fix this one. If it is a setting or an outage, close it."
+const NO_CODE = "Nothing here names a file to change, so a coding agent usually can't fix this one. If it is a setting or an outage, close it."
 const line = (text: string, more?: Parameters<typeof nextStepLine>[1]) => nextStepLine({ line: text }, more)
 
 describe('nextStepLine', () => {

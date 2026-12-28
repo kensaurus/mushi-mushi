@@ -37,6 +37,13 @@ describe('what is going on, said once', () => {
   })
 })
 
+describe('a finding that opens with its title', () => {
+  it('starts after it, and keeps a title that runs on in the same line', () => {
+    expect(story('Reset deletes the chat', null, 'Reset deletes the chat\n\nThe crash screen calls the delete handler.')).toBe('The crash screen calls the delete handler.')
+    expect(story('Reset deletes the chat', null, 'Reset deletes the chat when one message fails on a slow phone.')).toContain('when one message fails')
+  })
+})
+
 describe('storyParts', () => {
   it('keeps paragraphs apart and takes the code out of the text', () => {
     expect(storyParts('Anyone can call it.\n\nHow to fix:\n```sql\nrevoke execute;\n```\nThen deploy.')).toEqual([
