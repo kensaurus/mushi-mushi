@@ -579,6 +579,23 @@ function withoutLater(meta: Record<string, unknown> | null): Record<string, unkn
 }
 
 /**
+ * "Accept the risk" on the bug page saves no targets in the app's overrides. It covers the ones its
+ * report named when the person accepted it (a dismissed report's facts no longer change), until its
+ * look-again day. A target the report did not name is not covered.
+ */
+function riskAcceptedFor(prev: ExistingRow, f: SecFinding, today: string): boolean {
+  if (prev.closed_reason !== 'accepted_risk') return false
+  const until = ((prev.custom_metadata ?? {}) as { accepted_risk?: { until?: unknown } }).accepted_risk?.until
+  if (typeof until !== 'string' || until < today) return false
+  const seen = ((prev.environment ?? {}) as { securityCheck?: { facts?: { targets?: unknown } } }).securityCheck?.facts?.targets
+  const now = f.facts.targets
+  if (!Array.isArray(seen) || !Array.isArray(now)) return false
+  // More targets than the finding lists: some are unnamed, so nobody can have accepted them.
+  if (typeof f.facts.targetCount === 'number' && f.facts.targetCount > now.length) return false
+  return now.every((t) => seen.includes(t))
+}
+
+/**
  * A report whose finding this run still finds: fresh evidence on it. An open report gets the new
  * severity and text; ADR 0129 §4: a fix merged or shipped while the report stayed open (it never
  * says "fixed" over this scan), so the live project still showing it reads "merged, still open", as a
@@ -1093,7 +1110,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     // it was dismissed by an acceptance that no longer covers it): staying dismissed would hide it for good.
     // A report a person dismissed on its own page (no acceptance marker) stays as they left it.
     const acceptanceGone = prev?.status === 'dismissed' && prev.closed_reason === 'working_as_intended' && Boolean(((prev.custom_metadata ?? {}) as { security_check?: { accepted?: unknown } }).security_check?.accepted)
-    if (prev && prev.status === 'dismissed' && (f.facts.acceptanceLapsed === true || acceptanceGone)) {
+    if (prev && prev.status === 'dismissed' && (f.facts.acceptanceLapsed === true || acceptanceGone) && !riskAcceptedFor(prev, f, nowIso.slice(0, 10))) {
       const { data: moved } = await db
         .from('reports')
         .update({ status: 'reopened', closed_reason: null, reopened_at: nowIso, severity: r.severity, description: r.description, environment: r.environment, updated_at: nowIso, custom_metadata: { ...withoutLater(prev.custom_metadata), regressed: { at: nowIso, from_status: 'dismissed', runId, ...(f.facts.acceptanceLapsed === true ? { newSinceAccepted: newSince.slice(0, 20) } : { acceptanceRemoved: true }) } } })

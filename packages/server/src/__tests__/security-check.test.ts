@@ -1392,6 +1392,36 @@ describe('accepted findings leave no report open, and reopen when new targets ap
     expect(String(r.description)).toContain('new since then: c')
   })
 
+  // The bug page's "Accept the risk" names no targets of its own: it covers the ones its report lists.
+  const riskAccepted = (until: string) => openReport('dismissed', {
+    closed_reason: 'accepted_risk',
+    environment: { securityCheck: { ruleId: 'supabase_advisor', target: { kind: 'advisor', name: lint }, probe: null, facts: { targets: ['a', 'b', 'c'], targetCount: 3 } } },
+    custom_metadata: { accepted_risk: { until, at: '2026-12-01T00:00:00Z', by: 'u1' } },
+  })
+  const scanRiskAccepted = async (names: string[], until: string) => {
+    const db = seed({ security_check_settings: [{ project_id: P, live_tests: true, overrides: accepted }], reports: [riskAccepted(until)] })
+    const { d } = deps({ relations: [], policies: [], anonRows: {} }, advisorTools(names))
+    const s = await run.runSecurityCheck(db as never, P, d, 'manual')
+    return { s, r: (db.tables.reports as Array<Record<string, unknown>>)[0]! }
+  }
+
+  it('a risk accepted on the bug page stays accepted for the targets its report named', async () => {
+    const { s, r } = await scanRiskAccepted(['a', 'b', 'c'], '2099-01-01')
+    expect(s.reopened).toBe(0)
+    expect(r).toMatchObject({ status: 'dismissed', closed_reason: 'accepted_risk' })
+  })
+
+  it('a risk accepted on the bug page reopens for a target its report did not name', async () => {
+    const { s, r } = await scanRiskAccepted(['a', 'b', 'c', 'd'], '2099-01-01')
+    expect(s.reopened).toBe(1)
+    expect(r.status).toBe('reopened')
+  })
+
+  it('a risk accepted on the bug page covers nothing after its look-again day', async () => {
+    const { r } = await scanRiskAccepted(['a', 'b', 'c'], '2020-01-01')
+    expect(r.status).toBe('reopened')
+  })
+
   it('a person’s plain dismissal stays dismissed', async () => {
     const db = seed({ reports: [openReport('dismissed', { closed_reason: 'false_alarm' })] })
     const { d } = deps({ relations: [], policies: [], anonRows: {} }, advisorTools(['a', 'b', 'c']))
