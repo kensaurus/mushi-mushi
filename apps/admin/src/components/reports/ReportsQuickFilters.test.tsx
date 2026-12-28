@@ -52,6 +52,37 @@ describe('the state tabs and severity numbers', () => {
   const tab = (label: string) => tabs().find((t) => t.textContent!.startsWith(label))!
   const numbers = () => [...host.querySelectorAll<HTMLElement>('[data-testid="reports-severity-counts"] button')]
 
+  it('says in sight what the Live tab holds while it is open, for its rows also say Closed and Merged', () => {
+    const means = () => host.querySelector('[data-testid="reports-live-means"]')?.textContent ?? null
+    show()
+    expect(means()).toBeNull()
+    show({ status: 'fixed', part: 'views' })
+    expect(means()).toBe('Closed as fixed, not confirmed. Some are not live.')
+    expect(tab('Live').title).toBe(means())
+    show({ status: 'fixed', part: 'counts' })
+    expect(means()).toBeNull()
+  })
+
+  // The list said "Couldn't load your bugs" under four coloured parts that still read "…" (2026-12-28).
+  it('says that the numbers are not known when the list could not be read, and reads it again', () => {
+    const onRetry = vi.fn()
+    show({ facets: undefined, onRetry })
+    expect(host.textContent).not.toMatch(/…|\d/)
+    expect(numbers()).toHaveLength(0)
+    const unknown = host.querySelector('[data-testid="reports-counts-unknown"]')!
+    expect(unknown.textContent).toContain('How many bugs: not known')
+    act(() => unknown.querySelector('button')!.click())
+    expect(onRetry).toHaveBeenCalledTimes(1)
+    // The tabs still open each list.
+    expect(tabs().map((t) => t.textContent)).toEqual(['Open', 'Reopened', 'Fixing', 'All'])
+    // While it loads, and once it is read, nothing says so.
+    show({ facets: undefined })
+    expect(host.querySelector('[data-testid="reports-counts-unknown"]')).toBeNull()
+    expect(tab('Open').textContent).toBe('Open…')
+    show({ onRetry })
+    expect(numbers().length).toBeGreaterThan(0)
+  })
+
   it('counts the rows each tab lists, and hides a state with none (ADR 0139: Live, never Fixed)', () => {
     show()
     expect(tabs().map((t) => t.textContent)).toEqual(['Open63', 'Fixing12', 'Live299', 'All469'])
@@ -66,7 +97,7 @@ describe('the state tabs and severity numbers', () => {
     expect(set).toHaveBeenLastCalledWith('status', 'fixing')
     act(() => tab('All').click())
     expect(set).toHaveBeenLastCalledWith('status', '')
-    expect(numbers().map((b) => b.textContent)).toEqual(['◆28high', '●29medium', '○6low'])
+    expect(numbers().map((b) => b.textContent)).toEqual(['28high', '29medium', '6low'])
     act(() => numbers()[0]!.click())
     expect(set).toHaveBeenLastCalledWith('severity', 'high')
     const again = show({ severity: 'high' })
@@ -84,6 +115,8 @@ describe('the state tabs and severity numbers', () => {
   })
 
   it('says when the numbers count closed bugs too, and keeps Open chosen on a part of it', () => {
+    show()
+    expect(host.textContent).not.toContain('Any status:')
     show({ status: 'fixing' })
     expect(host.textContent).toContain('Any status:')
     show({ status: 'classified' })

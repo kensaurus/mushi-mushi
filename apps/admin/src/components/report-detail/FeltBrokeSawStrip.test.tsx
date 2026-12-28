@@ -75,6 +75,15 @@ describe('FeltBrokeSawStrip', () => {
     expect(byTestId('fbs-felt')!.textContent).not.toContain('Trying to')
   })
 
+  it('leaves out a sentence the head of the page says as Tried, and keeps the reporter\'s own', () => {
+    const read = { action: 'The page set a preference.', expected: 'It saves.', actual: 'Denied.' }
+    render({ ...REPORT, stage1_classification: read, experience: { ...REPORT.experience!, intent: 'The page set a preference. (expected: It saves.)' } })
+    expect(byTestId('fbs-intent')).toBeNull()
+    expect(byTestId('fbs-felt-heading')).not.toBeNull()
+    render({ ...REPORT, stage1_classification: read, experience: { ...REPORT.experience!, intent: 'I want my words big' } })
+    expect(byTestId('fbs-intent')!.textContent).toContain('I want my words big')
+  })
+
   it('joins what the person felt with the trace and the evidence', () => {
     render(REPORT)
     const felt = byTestId('fbs-felt')!.textContent!

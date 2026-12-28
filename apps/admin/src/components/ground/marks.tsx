@@ -6,20 +6,8 @@
  */
 
 import type { CSSProperties } from 'react'
-import { SEVERITIES, type SeverityKey } from '../../lib/projectHome'
-
-const BUG_FILL: Record<SeverityKey, string> = {
-  critical: 'fill-ground-bug-critical',
-  high: 'fill-ground-bug-high',
-  medium: 'fill-ground-bug-medium',
-  low: 'fill-ground-bug-low',
-  unrated: 'fill-ground-bug-unrated',
-}
-
-/** Any other word a server sends has no colour of its own. */
-export function severityKey(severity: string | null | undefined): SeverityKey {
-  return SEVERITIES.find((s) => s === severity) ?? 'unrated'
-}
+import type { SeverityKey } from '../../lib/projectHome'
+import { severityLook } from '../../lib/severityTraffic'
 
 const turn = (i: number) => ({ '--i': i }) as CSSProperties
 
@@ -30,7 +18,7 @@ function BugShape({ severity, plain }: { severity: SeverityKey; plain: boolean }
       {plain ? null : <path d="M-8-1l-3 4M-2-1l-1 4M5-1l2 4" className="fill-none stroke-ground-ink" strokeWidth={1.8} strokeLinecap="round" />}
       <circle cx={10} cy={-6} r={4.6} className="fill-ground-ink" />
       {plain ? null : <path d="M12-10q2-5 5-5M14-8q4-3 6-1" className="fill-none stroke-ground-ink" strokeWidth={1.4} strokeLinecap="round" />}
-      <path d="M-12-1a11.5 12.5 0 0 1 23 0z" className={`${BUG_FILL[severity]} stroke-ground-ink`} strokeWidth={1.8} />
+      <path d="M-12-1a11.5 12.5 0 0 1 23 0z" className={`${severityLook(severity).fill} stroke-ground-ink`} strokeWidth={1.8} />
       <path d="M-1-13V-1" className="stroke-ground-ink" strokeWidth={1.3} />
       <circle cx={-6.5} cy={-6} r={1.9} className="fill-ground-ink" />
       <circle cx={4.5} cy={-7} r={1.9} className="fill-ground-ink" />
@@ -44,20 +32,6 @@ export function Bug({ x, y, size, severity, i = 0, tilt = 0, plain = false }: { 
     <g transform={`translate(${x} ${y}) rotate(${tilt}) scale(${size / 26})`}>
       <g className="ground-bug" style={turn(i)}><BugShape severity={severity} plain={plain} /></g>
     </g>
-  )
-}
-
-/** The same bug beside a number, so the picture has its key where its numbers are. */
-export function BugMark({ severity }: { severity: SeverityKey }) {
-  return (
-    <svg viewBox="-14 -18 36 23" width={22} height={14} aria-hidden="true" className="shrink-0">
-      {/* The ink is for the picture; on the dark soil the bug has a light edge. */}
-      <path d="M-12-1a11.5 12.5 0 0 1 23 0z" className={`${BUG_FILL[severity]} stroke-on-deep`} strokeWidth={2.2} />
-      <circle cx={11} cy={-6} r={4.4} className="fill-on-deep" />
-      <path d="M-1-12V-1" className="stroke-ground-deep" strokeWidth={1.6} />
-      <circle cx={-6} cy={-6} r={2} className="fill-ground-deep" />
-      <circle cx={4.5} cy={-6} r={2} className="fill-ground-deep" />
-    </svg>
   )
 }
 

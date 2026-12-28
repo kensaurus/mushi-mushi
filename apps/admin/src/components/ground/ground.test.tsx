@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * FILE: apps/admin/src/components/ground/ground.test.tsx
- * PURPOSE: The pictures over Home, Fixes and All apps draw only what was counted, and the numbers under them
+ * PURPOSE: The pictures over Home, All apps and one bug draw only what was counted, and the numbers under them
  *          count what the pages they open count (ADR 0168; the counting rules are from 2026-12-25).
  */
 import { act, type ReactNode } from 'react'
@@ -9,11 +9,11 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppSignals } from '../../lib/appSignals'
-import type { FixQueueRow } from '../../lib/fixQueue'
+import { queueLook, queueStatus, type FixQueueRow } from '../../lib/fixQueue'
 import type { HomeRelease } from '../../lib/projectHome'
 import type { PromiseHealthData } from '../../lib/promiseHealth'
 import { AppsGround } from './AppsGround'
-import { FixGround } from './FixGround'
+import { BugGround } from './BugGround'
 import { resetGroundEntrance } from './GroundBand'
 import { HomeGround } from './HomeGround'
 
@@ -67,7 +67,7 @@ describe('HomeGround', () => {
     // Only the second look failed: how many are live is not known, how many are confirmed is.
     home(release(), promises({ confirmed: 3, shipped: 12 }))
     expect(text('ground-live')).toBe('live in 30 days: could not be counted')
-    expect(text('ground-confirmed')).toBe('3 confirmedSomeone saw it work')
+    expect(text('ground-confirmed')).toBe('3 confirmedIn the last 30 daysSomeone saw it work')
   })
 
   it('counts bugs like the tabs of the Bugs page, one drawn thing for each', () => {
@@ -76,11 +76,11 @@ describe('HomeGround', () => {
     expect(text('ground-open')).toContain('57 open bugs')
     expect(to('ground-open')).toBe('/reports?status=open')
     // Before 2026-12-25 this read "13 being fixed": the fixes, beside "Fixing 5" on Bugs.
-    expect(text('ground-fixing')).toBe('5 being fixed1 fix is stuckWatch or pause fixes')
+    expect(text('ground-fixing')).toBe('5 being fixed1 is stuck1 with a fix that waitsWatch or pause fixes')
     expect(to('ground-fixing')).toBe('/reports?status=fixing')
-    expect(text('ground-live')).toBe('11 live in 30 daysTried one? Say if it works')
+    expect(text('ground-live')).toBe('11 live in 30 daysNot confirmed yetTried one? Say if it works')
     expect(to('ground-live')).toBe('/reports?status=fixed')
-    expect(text('ground-confirmed')).toBe('9 confirmedSomeone saw it work')
+    expect(text('ground-confirmed')).toBe('9 confirmedIn the last 30 daysSomeone saw it work')
     expect(to('ground-confirmed')).toBe('/reports?status=verified')
     const unit = Number(/up to (\d+) bugs/.exec(text('home-ground-rule'))?.[1] ?? 1)
     const drawn = (n: number) => Math.ceil(n / unit)
@@ -99,7 +99,7 @@ describe('HomeGround', () => {
 
   it('plants no tree while nothing is confirmed', () => {
     home(release({ fixing: 0, waiting: { counts: { critical: 0, high: 0, medium: 0, low: 0, unrated: 0 }, total: 0 }, stations: [] }), promises({ confirmed: 0, not_seen: 0, no_chance: 0, came_back: 0 }))
-    expect(text('ground-confirmed')).toBe('0 confirmedNone yet')
+    expect(text('ground-confirmed')).toBe('0 confirmedNone in the last 30 days')
     // Nothing to open under a zero.
     expect(host.querySelector('[data-testid="home-way-numbers"] a')).toBeNull()
     expect(text('ground-open')).toBe('0 open bugsNone is waiting for a fix')
@@ -116,9 +116,17 @@ describe('HomeGround', () => {
     expect(text('ground-open')).toBe('open bugs: could not be counted')
   })
 
+  // "5 fixes are stuck" stood beside "3 need you" on Fixes, and 3 of the 5 had no fix at all (2026-12-28).
+  it('says how many of the stuck bugs have a fix, and calls none of them a fix', () => {
+    home(release({ stations: [station('waiting', 18, 3), station('fix', 4, 2)] }))
+    expect(text('ground-fixing')).toContain('5 are stuck3 without a fix, 2 with a fix that waits')
+    home(release({ stations: [station('waiting', 1, 1)] }))
+    expect(text('ground-fixing')).toContain('1 is stuck1 without a fix')
+  })
+
   it('asks a person only for what they may do', () => {
     home(release(), SHIPPED, { canEdit: false, canPause: false })
-    expect(text('ground-live')).toBe('11 live in 30 days')
+    expect(text('ground-live')).toBe('11 live in 30 daysNot confirmed yet')
     expect(text('ground-fixing')).toContain('Watch them on Fixes')
     expect(host.textContent).not.toContain('pause')
   })
@@ -127,7 +135,7 @@ describe('HomeGround', () => {
   it('counts the live fixes a goal leaves out, as the list behind the number does', () => {
     home(release(), promises({ confirmed: 0, not_seen: 0, no_chance: 1, came_back: 0, from_code_live: 9, from_code_confirmed: 2 }))
     expect(text('ground-live')).toContain('10 live in 30 days')
-    expect(text('ground-confirmed')).toContain('2 confirmed')
+    expect(text('ground-confirmed')).toContain('2 confirmedIn the last 30 days')
   })
 
   it('opens the fixes that came back', () => {
@@ -169,11 +177,14 @@ describe('HomeGround', () => {
   })
 })
 
-describe('FixGround', () => {
-  const row = (state: string, over: Partial<FixQueueRow> = {}) => ({
-    report_id: 'r1', title: 'The page is empty', severity: 'high', at: '2026-12-20T00:00:00Z', attempt: { id: 'a1' },
-    bug_state: { state, label: state, line: 'A line.', action: { kind: 'none' }, fix_offered: false }, ...over,
-  }) as unknown as FixQueueRow
+describe('BugGround beside the fix queue', () => {
+  const fix = (state: string) => {
+    const row = {
+      attempt: { id: 'a1' } as FixQueueRow['attempt'],
+      bug_state: { state, label: state, line: 'A line.', action: { kind: 'none' }, fix_offered: false } as unknown as FixQueueRow['bug_state'],
+    }
+    draw(<BugGround id="fixes" bug={{ status: queueStatus(row), bug_state: row.bug_state, severity: 'high' }} look={queueLook(row)} title="The page is empty" />)
+  }
   const current = () => host.querySelector('[data-testid="bug-way"] [data-current]')?.textContent ?? ''
 
   it.each([
@@ -182,14 +193,14 @@ describe('FixGround', () => {
     ['needs_you', 'FixingStopped, waits for you'],
     ['live', 'LiveNot confirmed yet'],
   ])('says at its step what holds a bug that is %s', (state, words) => {
-    draw(<FixGround row={row(state)} />)
+    fix(state)
     expect(current().startsWith(words)).toBe(true)
   })
 
   it('draws a bug until the fix is live, then a flag, and never a tree for a fix nobody confirmed', () => {
-    draw(<FixGround row={row('drafting')} />)
+    fix('drafting')
     expect([bugs(), standing()]).toEqual([1, 0])
-    draw(<FixGround row={row('live')} />)
+    fix('live')
     expect([bugs(), standing()]).toEqual([0, 1])
     expect(host.querySelector('.fill-ground-leaf')).toBeNull()
   })

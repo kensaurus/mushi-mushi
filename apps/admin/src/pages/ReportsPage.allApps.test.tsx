@@ -74,6 +74,9 @@ vi.mock('../lib/supabase', async (importOriginal) => {
       }
       if (path.startsWith('/v1/admin/setup')) return { ok: true, data: { has_any_project: true, projects: [] } }
       if (path.startsWith('/v1/admin/stats')) return { ok: true, data: { byStatus: {}, bySeverity: {}, total: 2, openCount: 2 } }
+      const whole = ROWS.find((r) => path === `/v1/admin/reports/${r.id}?seen=0`)
+      // An error with a file in it: something an agent can change.
+      if (whole) return { ok: true, data: { ...whole, console_logs: [{ level: 'error', message: 'x', stack: 'x\n    at pay (src/pay.ts:10:5)', timestamp: '' }] } }
       return { ok: true, data: {} }
     },
   }

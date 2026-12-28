@@ -7,6 +7,7 @@
  *          only types the field and picks a chip colour for each state.
  */
 
+import { CONFIRMED_WORD } from './doneWords'
 import type { WayStep } from './bugWay'
 import { CHIP_TONE } from './chipTone'
 
@@ -162,7 +163,7 @@ export function agentQuestion(state: Pick<BugState, 'line' | 'agent_verdict' | '
 }
 
 /**
- * The step to draw for this bug, as a stored status StatusStepper knows; null for a closed bug, which is
+ * The step to draw for this bug, as a stored status STATUS_TO_STEP knows; null for a closed bug, which is
  * on no step. The server's state decides, so the steps never say Live for a fix that only merged, or
  * Classified while one is being written. Where the state does not say (a decision is waiting), the
  * stored status does.
@@ -170,7 +171,7 @@ export function agentQuestion(state: Pick<BugState, 'line' | 'agent_verdict' | '
 export function bugStepStatus(state: BugState | null | undefined, status: string): string | null {
   switch (state?.state) {
     case 'closed':
-      return null
+      return state.label === CONFIRMED_WORD ? 'verified' : null
     case 'new':
       return 'new'
     case 'diagnosed':
@@ -181,7 +182,7 @@ export function bugStepStatus(state: BugState | null | undefined, status: string
     case 'merged':
       return 'fixing'
     case 'live':
-      return status === 'verified' ? 'verified' : 'fixed'
+      return status === 'verified' || state.label === CONFIRMED_WORD ? 'verified' : 'fixed'
     default:
       return status
   }
@@ -210,15 +211,23 @@ export interface BugOnItsWay {
   back: boolean
 }
 
-/** Where the bug stands on its way (lib/bugWay.ts); null for one that was closed without a fix. */
+/**
+ * Where the bug stands on its way (lib/bugWay.ts); null for one that was closed and nothing shows that a fix
+ * shipped. The stored status "fixed" is not that proof: it read "Live" beside "fix PR closed, not merged".
+ */
 export function wayOfBug(state: BugState | null | undefined, status: string): BugOnItsWay | null {
-  const at = bugStepStatus(state, status) ?? status
-  if (at === 'dismissed') return null
+  const at = bugStepStatus(state, status)
+  if (at === null || at === 'dismissed') return null
   return {
     step: STATUS_TO_STEP[at] ?? 'received',
     hold: state?.state === 'fix_failed' ? 'failed' : state?.state === 'needs_you' || state?.state === 'ready_to_review' ? 'person' : null,
     back: status === 'reopened' || Boolean(state?.reopened),
   }
+}
+
+/** Whether "Fix it" stands beside the prompt in the bug page's What now (ADR 0163 §7: second on a wide screen, first on a phone). The triage row then leaves its own out. */
+export function fixInHeader({ bugState, hasCodeLocation = true, fixOffered, githubConnected, blocked }: { bugState: BugState; hasCodeLocation?: boolean; fixOffered?: boolean; githubConnected: boolean; blocked: boolean }): boolean {
+  return bugState.action.kind === 'fix' && hasCodeLocation && Boolean(fixOffered) && githubConnected && !blocked
 }
 
 /** The steps already say it: a chip with the same word beside them would be a second status. */

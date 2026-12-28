@@ -42,6 +42,10 @@
  *   - any fix attempt opened a pull request (an agent acted on it);
  *   - a person reported it with a screenshot or the steps to reproduce it:
  *     an agent finds the page from what they saw, as from a scorecard route.
+ * Bugs list review 2026-12-28: it showed on library updates, whose change is the version in
+ * package.json. So also when a check's finding brings its own change: a library update, a config
+ * check or an AI scan that names its file, a security check with a drafted migration. A security
+ * check without a draft still has nothing for an agent: a person must decide what to write.
  */
 
 import type { ReportDetail } from '../components/report-detail/types'
@@ -112,7 +116,22 @@ type CodeLocationSource = Pick<
   Partial<Pick<ReportDetail, 'description' | 'environment' | 'fix_attempts' | 'source' | 'screenshot_url' | 'reproduction_steps'>>
 
 /** Dependency findings: the fix is the upgrade the report names, in the manifest and its lockfile. */
-const DEPENDENCY_SOURCES: ReadonlySet<string> = new Set(['security_advisory', 'security_scan'])
+const DEPENDENCY_SOURCES: ReadonlySet<string> = new Set(['security_advisory', 'security_scan', 'library_modernizer'])
+
+/** The file or the drafted migration a check stored with its finding (the server's nativeConfigPath, scanFlaggedPath, reportForSecFinding). */
+function checkBroughtChange(report: CodeLocationSource): boolean {
+  const env = report.environment as { configPath?: unknown; aiScan?: { file?: unknown } | null; securityCheck?: { migration?: unknown } | null } | null | undefined
+  switch (report.source) {
+    case 'native_config':
+      return str(env?.configPath) !== null
+    case 'ai_scan':
+      return str(env?.aiScan?.file) !== null
+    case 'security_check':
+      return str(env?.securityCheck?.migration) !== null
+    default:
+      return false
+  }
+}
 
 function nonEmptyList(v: unknown): boolean {
   return Array.isArray(v) && v.some((x) => typeof x === 'string' ? x.trim().length > 0 : x != null)
@@ -138,6 +157,7 @@ function str(v: unknown): string | null {
 
 export function reportHasCodeLocation(report: CodeLocationSource): boolean {
   if (report.source && DEPENDENCY_SOURCES.has(report.source)) return true
+  if (checkBroughtChange(report)) return true
   // An agent already opened a PR for it: it found something to change.
   if ((report.fix_attempts ?? []).some((a) => Boolean(a.pr_url))) return true
   const stackHasFrame = (report.console_logs ?? []).some(

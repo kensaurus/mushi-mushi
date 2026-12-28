@@ -9,8 +9,6 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { groupName, groupSeverity, groupsHeadline, isStillOpen, ONLY_A_PART, readGroups, type BugGroup, type GroupsAnswer } from '../../lib/bugGroups'
 import { consoleDate } from '../../lib/format'
 import { PANE_FROM_REM } from '../../lib/pageLayout'
-import { severityLabel } from '../../lib/tokens'
-import { severityChipTone } from '../../lib/chipTone'
 import { usePaneList, withParam } from '../../lib/usePaneList'
 import type { usePageData } from '../../lib/usePageData'
 import { useWideBody } from '../../lib/useWideBody'
@@ -22,7 +20,7 @@ import { StatusGlyph } from '../signal/StatusGlyph'
 import { TableSkeleton } from '../skeletons/TableSkeleton'
 import { PaneBody } from '../split/PaneBody'
 import { PaneGroup } from '../split/PaneList'
-import { Badge, Input } from '../ui'
+import { Input, SeverityPill } from '../ui'
 import { BugGroupPane } from './BugGroupPane'
 import { StateBar, StateWords } from './GroupState'
 import { MergeGroupDialog } from './MergeGroupDialog'
@@ -99,7 +97,7 @@ export function BugGroupsView({ query, nothingYet }: Props) {
         </Link>
         <time dateTime={g.newest_at} title={`Newest report ${consoleDate(g.newest_at, { time: true })}`} aria-label={`Newest report ${agoWords(g.newest_at)}`} className="text-sm leading-6 whitespace-nowrap tabular-nums text-fg-muted">{shortAge(g.newest_at)}</time>
         <span className="col-span-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
-          {severity ? <Badge className={severityChipTone(severity)}>{severityLabel(severity)}</Badge> : null}
+          {severity ? <SeverityPill severity={severity} /> : null}
           <StateBar group={g} className="w-20 shrink-0" />
           <StateWords group={g} />
         </span>

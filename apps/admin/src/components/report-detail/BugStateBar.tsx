@@ -1,8 +1,8 @@
 /**
  * FILE: apps/admin/src/components/report-detail/BugStateBar.tsx
- * PURPOSE: Under the bug's title: how far it is (the steps of the panel beside the list), one plain
- *          sentence, and ONE main button (ADR 0075 §4). State, sentence and button come from the server
- *          (`bug_state`, `_shared/bug-state.ts`). The state is a chip only when the steps do not say it.
+ * PURPOSE: "What now" on the bug's page: one plain sentence and ONE main button (ADR 0075 §4). State,
+ *          sentence and button come from the server (`bug_state`, `_shared/bug-state.ts`). How far the bug is
+ *          stands in the picture above (ground/BugGround); the state is a chip only when its steps do not say it.
  *
  * REGRESSION (2026-11-30, live bug page): one report read "Failed at Fix",
  * "Not started" and "CI NOT STARTED" at once. The chips that could disagree
@@ -31,7 +31,7 @@
  *     Retry stays beside it as the second control.
  */
 
-import { useLayoutEffect, useState, type ReactNode, type ComponentProps } from 'react'
+import { useLayoutEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { Btn, btnClassName } from '../ui'
@@ -40,14 +40,14 @@ import { OPEN_BUG_FOOT_ID, type BugDecision } from '../../lib/bugPane'
 import { usePhone } from '../../lib/phone'
 import { AgentVerdictChoices } from '../fixes/AgentVerdictChoices'
 import { BugStateBadge } from '../fixes/BugStateBadge'
+import { DismissReportDialog } from '../reports/DismissReportDialog'
 import { CloseAsFixedButton } from './CloseAsFixedButton'
 import { ReopenButton } from './ReopenButton'
 import { agentSaysFixed, sentryQuietClose } from '../../lib/fixQueue'
-import { agentQuestion, bugStateLabel, bugStepStatus, bugActionWords, connectKeyHref, stepsSayIt, reopenedHistoryLine, type BugState } from '../../lib/bugState'
-import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
+import { agentQuestion, bugStateLabel, bugStepStatus, bugActionWords, connectKeyHref, fixInHeader, stepsSayIt, reopenedHistoryLine, type BugState } from '../../lib/bugState'
+import { nextStepLine } from '../../lib/nextStepLine'
 import { consoleDate } from '../../lib/format'
 import { statusSentence } from '../../lib/statusSentence'
-import { StatusStepper } from '../reports/StatusStepper'
 import { StopFixButton, type StopTarget } from './StopFixButton'
 import { AgentQuestion, agentQuestionParts, RepeatedAnswer, repeatedAnswerText } from '../fixes/AgentQuestion'
 import { BUG_VIEWER_LINE, type FixGate } from '../../lib/fixGate'
@@ -56,7 +56,7 @@ interface Props {
   bugState: BugState
   /** The page's gated dispatch (useConfirmedDispatch.request). */
   onDispatch: () => void
-  /** The report's stored status: draws the steps, with the state's own (bugStepStatus). */
+  /** The report's stored status: whether the picture's steps already say the state (bugStepStatus). */
   status?: string
   /** This report's app role (lib/fixGate): a viewer is told who can change the bug, in the place of every button that does; 'loading' shows neither. */
   fixGate?: FixGate
@@ -101,10 +101,6 @@ interface Props {
   tried?: { line: string; button: ReactNode } | null
   /** The run a coding agent has on this bug now (StopFixButton stopTargetOf); null when none. */
   stop?: { target: StopTarget; onDone: () => void } | null
-  /** Why it broke and what fixes it, between the bug's way and its next step. */
-  heart?: ReactNode
-  /** When each step of its way was reached. */
-  when?: ComponentProps<typeof StatusStepper>['when']
   /** What happened to the bug's fix PR ("fix PR #1442 closed, not merged", fixPrClause); null without one. */
   prClause?: string | null
   /** A pull request merged and did not close this bug: why (notInMergeReason). The bar then offers to close it as fixed. */
@@ -123,37 +119,6 @@ const EVIDENCE_ID = 'report-why-fold'
 /** The closed "Details" under the fix (RecommendationDetails): the failed run's whole output. */
 const DETAILS_ID = 'report-next-step'
 
-const NO_CODE_LINE = `${NO_CODE_LOCATION_REASON} If it is config, an outage or expected behaviour, close it with Not a code bug below.`
-
-/** "PR #9 was closed without merging." from the server's line. */
-function firstSentence(line: string): string {
-  const m = /^.*?[.!?](?=\s|$)/.exec(line.trim())
-  return m ? m[0] : line.trim()
-}
-
-/**
- * The server's line without its first sentence when that sentence names the PR the status sentence
- * already names ("PR #1442 was closed without merging." beside "Diagnosed · fix PR #1442 closed, not
- * merged"): the fact stays on the bar once. A line that is only that sentence is kept.
- */
-function withoutPrSentence(line: string, sentence: string, clause: string | null): string {
-  // Every PR the clause names counts: "fix PR #28 closed, folded into #30 (merged)" beside "The fix
-  // shipped in PR #30 and is running in production." said #30 twice (text walls round 3).
-  const prs = clause ? [...clause.matchAll(/#(\d+)/g)].map((m) => m[1]!) : []
-  if (!prs.some((pr) => new RegExp(`#${pr}(?!\\d)`).test(sentence))) return line
-  const rest = line.trim().slice(firstSentence(line).length).trim()
-  return rest || line
-}
-
-const FOUND = 'Mushi Mushi found the likely cause.'
-/** "Why it broke · low confidence" and a line that says how to start the fix contradict each other. */
-function likelyCauseLine(line: string, unsure: boolean): string {
-  if (!unsure || !line.startsWith(FOUND)) return line
-  // What follows the two sentences (why no fix was drafted) stays.
-  const rest = line.slice(FOUND.length).trim()
-  return ['This is the likely cause. Check it before you start a fix.', rest.slice(firstSentence(rest).length).trim()].filter(Boolean).join(' ')
-}
-
 /** Scroll to a section of the page (a closed <details> opens first); the evidence when it is missing. */
 function jumpTo(id: string) {
   if (typeof document === 'undefined') return
@@ -168,51 +133,45 @@ export function BugStateBar(props: Props) {
   const may = fixGate === 'can'
   const live = dispatchBusy && bugState.state !== 'ready_to_review'
   const noCode = !live && bugState.action.kind === 'fix' && !hasCodeLocation
+  const verdict = !live && bugState.agent_verdict && props.decide ? props.decide : null
+  const decides = !live && !verdict
+  // With nothing for an agent to change, "Dismiss" stands beside the evidence, as in the panel (ADR 0163 §7).
+  const dismiss = noCode && may && decides && !props.onReopen ? props.decide ?? null : null
   const baseLabel = bugStateLabel(bugState)
   const label = live ? 'Drafting' : statusSentence(baseLabel, props.prClause ?? null, { drafting: bugState.state === 'drafting', reopenedPr: bugState.reopened?.pr_number })
   // The clause the chip shows, if any: the line then drops its own sentence about the same PR.
   const shownClause = !live && label !== baseLabel ? props.prClause ?? null : null
-  // The server's line always leads (2026-12-01): swapping the whole line for
-  // the no-code reason hid "PR #1613 was closed without merging" behind "a
-  // fix agent can't act on it", under a card that called the same PR ready.
-  // With nothing to change, its first sentence stays and the reason follows
-  // instead of the server's "Copy the fix prompt" advice.
-  const serverLine = likelyCauseLine(withoutPrSentence(bugState.line, firstSentence(bugState.line), shownClause), Boolean(props.unsure))
   const line = live
     ? 'A coding agent is writing a fix. This usually takes a few minutes.'
-    : noCode
-      ? serverLine === bugState.line ? `${firstSentence(bugState.line)} ${NO_CODE_LINE}` : NO_CODE_LINE
-      : serverLine
-  const verdict = !live && bugState.agent_verdict && props.decide ? props.decide : null
+    : nextStepLine(bugState, { unsure: props.unsure, noCode, mayDismiss: Boolean(dismiss), clause: shownClause })
   const reason = verdict && bugState.agent_reason && !line.includes(bugState.agent_reason) ? bugState.agent_reason : null
 
   const step = props.status == null ? null : bugStepStatus(live ? { ...bugState, state: 'drafting' } : bugState, props.status)
   const chip = step == null || !stepsSayIt(live ? { ...bugState, state: 'drafting', label } : bugState, label)
-  const decides = !live && !verdict
   const phone = usePhone()
   // On a phone the fix leads, because nobody pastes a prompt there; the prompt keeps a full row of its own under
   // it (ADR 0069). Where no fix can start, the prompt leads as everywhere else. "Fix it" asks before it starts.
-  const fixLeads = phone && may && decides && !noCode && bugState.action.kind === 'fix' && Boolean(props.fixOffered) && props.githubConnected && !props.dispatchBlockedReason
+  const fixes = may && decides && fixInHeader({ bugState, hasCodeLocation, fixOffered: props.fixOffered, githubConnected: props.githubConnected, blocked: Boolean(props.dispatchBlockedReason) })
+  const fixLeads = phone && fixes
   const closed = (line: string) => {
     if (props.onDecided?.({ kind: 'closed', line })) return true
     props.decide?.onDone()
   }
   // On a phone "Not a code bug" stands beside the first step while the bug waits for a decision; on a wide
   // screen it is in the triage row and in the bug's menu.
-  const notABug = phone && may && decides && props.decide && !props.onReopen && !bugState.close_offered && OPEN_STATES.has(bugState.state) && !CLOSES_ITSELF.has(bugState.action.kind)
+  const notABug = phone && !dismiss && may && decides && props.decide && !props.onReopen && !bugState.close_offered && OPEN_STATES.has(bugState.state) && !CLOSES_ITSELF.has(bugState.action.kind)
   // The first choice is the one the Fixes list has for this bug.
   const choices = (wide: boolean) => verdict ? (
     <AgentVerdictChoices reportId={verdict.reportId} projectId={verdict.projectId} verdict={bugState.agent_verdict!} onDone={verdict.onDone} onDecided={props.onDecided} wide={wide} saysFixed={agentSaysFixed(bugState)} quietClose={sentryQuietClose(bugState)} checkCommit question={agentQuestion(bugState)} source={verdict.source ?? null} />
   ) : null
   return (
     <section
-      className="flex min-w-0 flex-col gap-2.5"
-      aria-label="Bug status"
+      className="what-now min-w-0"
+      aria-label="What now"
       data-testid="bug-state-bar"
       data-state={live ? 'drafting' : bugState.state}
     >
-      {step == null ? null : <StatusStepper status={step} state={live ? null : bugState} when={props.when} />}
-      {props.heart}
+      <h3 className="ground-word">What now</h3>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
         {chip ? (
           <BugStateBadge state={live ? 'drafting' : bugState.state} label={label} className="shrink-0 font-semibold" data-testid="bug-state-chip" />
@@ -238,11 +197,13 @@ export function BugStateBar(props: Props) {
         ) : may || noCode || !CHANGES.has(bugState.action.kind) ? (
           <MainAction {...props} noCode={noCode} fixLeads={fixLeads} />
         ) : null}
+        {dismiss ? <DismissButton report={{ id: dismiss.reportId, source: dismiss.source }} onDismissed={closed} /> : null}
+        {fixes && !phone ? <Btn kind="fix" size="md" variant="ghost" onClick={props.onDispatch} data-testid="bug-state-fix-it">Fix it</Btn> : null}
         {decides && may && bugState.state === 'fix_failed' && bugState.repo_check ? <RetrySecond {...props} /> : null}
         {notABug ? <CloseAsFixedButton reportId={props.decide!.reportId} kind="not_a_bug" hasReporter={props.decide!.hasReporter} onDone={closed} className="phone:min-h-11" /> : null}
         {props.stop && may ? <StopFixButton {...props.stop} /> : null}
         {/* The line says "or close the bug" (its PR closed unmerged): that close sits beside the main button (P-SBC2). */}
-        {may && decides && bugState.close_offered && props.decide ? <CloseAsFixedButton reportId={props.decide.reportId} onDone={closed} className="phone:min-h-11" /> : null}
+        {may && decides && !dismiss && bugState.close_offered && props.decide ? <CloseAsFixedButton reportId={props.decide.reportId} onDone={closed} className="phone:min-h-11" /> : null}
         {/* A batch merged without this fix's lines: a reworked fix may be in it all the same, so a person can say so. */}
         {may && decides && !props.notInMerge && bugState.action.kind === 'link_shipped' && props.decide ? <CloseAsFixedButton reportId={props.decide.reportId} kind="fixed" onDone={closed} className="phone:min-h-11" /> : null}
         {fixLeads ? (
@@ -285,6 +246,16 @@ export function BugStateBar(props: Props) {
         </div>
       ) : null}
     </section>
+  )
+}
+
+function DismissButton({ report, onDismissed }: Pick<ComponentProps<typeof DismissReportDialog>, 'report' | 'onDismissed'>) {
+  const [asking, setAsking] = useState(false)
+  return (
+    <>
+      <Btn kind="quiet" variant="ghost" size="md" className="shrink-0 phone:min-h-11" onClick={() => setAsking(true)} data-testid="bug-state-dismiss">Dismiss</Btn>
+      {asking ? <DismissReportDialog report={report} onClose={() => setAsking(false)} onDismissed={onDismissed} /> : null}
+    </>
   )
 }
 

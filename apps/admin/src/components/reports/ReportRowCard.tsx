@@ -1,51 +1,46 @@
 /**
  * FILE: apps/admin/src/components/reports/ReportRowCard.tsx
- * PURPOSE: One bug on a phone: the title, then one line with its severity, how it broke and its age. A
- *          tap opens the report; the menu holds the rest. The checkbox and the menu are 44 px targets.
+ * PURPOSE: One bug on a phone: its severity as a colour with a shape down the left edge, the title, then one
+ *          line with where it is and its age. A tap opens the report; the menu holds the rest. The checkbox and
+ *          the menu are 44 px targets.
  */
 
 import { memo } from 'react'
 import { Link } from 'react-router-dom'
 import { VitalText } from '../signal/VitalText'
-import { StatusPill } from '../signal/StatusMark'
 import { reportDetailPath, reportPermalink } from '../../lib/reportUrl'
-import { statusLabel } from '../../lib/tokens'
 import { useActiveProjectId } from '../ProjectSwitcher'
 import { rowTitle } from './BugPanel'
-import { BreakdownWords } from './ReportRowSummaryMeta'
-import { RowSeverity } from './ReportMetricCells'
+import { AgeBar } from '../bug/AgeBar'
+import { BugStateWord } from '../bug/BugState'
+import { SeverityCell } from '../bug/SeverityCell'
 import { ReportRowMoreMenu } from './ReportRowMoreMenu'
 import { RowNote, titleHover, type ReportRowProps } from './ReportRowView'
-import { reportRunStatus } from './reportRunStatus'
-import { agoWords, shortAge } from './types'
+import { agoWords, briefAge } from './types'
 
-function ReportRowCardInner({ row, isSelected, showStatus, isVariant = false, similar, onToggleSelect, onOpen, onCopyLink, href, onDismiss, onPreview }: ReportRowProps) {
+function ReportRowCardInner({ row, isSelected, isVariant = false, similar, onToggleSelect, onOpen, onCopyLink, href, onDismiss, onPreview }: ReportRowProps) {
   const activeProjectId = useActiveProjectId()
   return (
     <li
-      className="flex min-w-0 cursor-pointer items-start hover:bg-surface-overlay/60"
+      className="bug-row flex min-h-20 min-w-0 cursor-pointer items-stretch"
+      data-severity={row.severity ?? undefined}
       data-testid={`report-card-${row.id}`}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest('button, input, a, label')) return
         onOpen()
       }}
     >
-      {onToggleSelect ? (
-        <label className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
-          <input type="checkbox" checked={isSelected} onChange={onToggleSelect} aria-label={isSelected ? 'Deselect report' : 'Select report'} className="h-4 w-4 accent-brand" />
-        </label>
-      ) : <span className="w-4 shrink-0" />}
-      <div className="min-w-0 flex-1 py-2.5">
-        <Link to={href ?? reportDetailPath(row.id, activeProjectId)} data-report-link={row.id} className="line-clamp-2 text-sm font-medium text-fg" title={titleHover(row)}>
+      <SeverityCell row={row} checked={isSelected} onToggle={onToggleSelect} className="sev-stack w-11 shrink-0 justify-center [&>[data-word]]:sr-only" />
+      <div className="min-w-0 flex-1 py-2 pl-3">
+        <Link to={href ?? reportDetailPath(row.id, activeProjectId)} data-report-link={row.id} className="bug-row-title line-clamp-2 text-sm leading-5 text-fg" title={titleHover(row)}>
           <VitalText text={rowTitle(row)} />
         </Link>
-        <div className="mt-0.5 flex min-w-0 items-center gap-x-3">
-          <span className="shrink-0"><RowSeverity row={row} /></span>
-          <span className="min-w-0 truncate"><BreakdownWords row={row} /></span>
-          {showStatus ? <StatusPill status={reportRunStatus(row.status)} label={statusLabel(row.status)} strike={false} /> : null}
+        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <BugStateWord row={row} />
           <RowNote row={row} isVariant={isVariant} />
-          <time dateTime={row.created_at} aria-label={agoWords(row.created_at)} className="ml-auto shrink-0 text-sm whitespace-nowrap tabular-nums text-fg-muted">
-            {shortAge(row.created_at)}
+          <time dateTime={row.created_at} aria-label={agoWords(row.created_at)} className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold whitespace-nowrap tabular-nums text-fg">
+            {briefAge(row.created_at)}
+            <AgeBar at={row.created_at} />
           </time>
         </div>
       </div>

@@ -19,14 +19,16 @@ import type { PageLead } from '../../lib/pageContext'
 import { SEVERITIES, SEVERITY_LABEL, type HomeRelease, type HomeSection } from '../../lib/projectHome'
 import type { PromiseHealthData } from '../../lib/promiseHealth'
 import { releaseProgress } from '../../lib/releaseStations'
+import { severityLook } from '../../lib/severityTraffic'
 import { stuckViewHref } from '../../lib/stuckView'
 import { GroundBand, GroundNumber, GroundSay } from './GroundBand'
-import { Bug, BugMark, Flag, Tree } from './marks'
+import { SeverityMark } from '../signal/SeverityMark'
+import { Bug, Flag, Tree } from './marks'
 
 const BUG = 25
 const FLAG = 17
 const TREE = 26
-/** Rows of bugs the hole holds before one drawn bug stands for several. */
+/** Rows of bugs in the hole, and of flags on the level, before one mark stands for several. */
 const ROWS = 3
 
 /** Where this app's bugs stand; null is a count nobody has. */
@@ -46,6 +48,7 @@ function homeCounts(release: HomeSection<HomeRelease> | undefined, promises: Pro
     // An older server does not count the bugs being fixed.
     fixing: r?.fixing ?? null,
     stuck: r ? releaseProgress(r.stations).stuck : 0,
+    stuckNoFix: r?.stations.find((s) => s.id === 'waiting')?.stuck ?? 0,
     live: notSeen === null || noChance === null ? null : notSeen + noChance + (got('from_code_live') ?? 0),
     confirmed: confirmed === null ? null : confirmed + (got('from_code_confirmed') ?? 0),
     back: got('came_back') ?? 0,
@@ -92,7 +95,8 @@ export function HomeGround({ lead, reading, purpose, release, promises, promises
         <>
           {lying.map(([x, by], i) => <Bug key={i} x={x} y={by} size={BUG} severity={worstFirst[i]!} i={i} />)}
           {climbing.map(([x, by], i) => <Bug key={i} x={x} y={by} size={BUG} severity="unrated" i={i} tilt={tilt(x)} />)}
-          {flags.map(([x, by], i) => <Flag key={i} x={x} y={by} i={i} />)}
+          {/* The far rows first, so the near ones stand before them. */}
+          {flags.map(([x, by], i) => <Flag key={i} x={x} y={by} i={i} />).reverse()}
           {trees.map(([x, by], i) => <Tree key={i} x={x} y={by} i={i} />)}
         </>
       ),
@@ -103,7 +107,7 @@ export function HomeGround({ lead, reading, purpose, release, promises, promises
     return bugsPerMark([
       { groups, room: room('open', BUG, ROWS) },
       { groups: [c.fixing ?? 0], room: room('fixing', BUG, 1) },
-      { groups: [c.live ?? 0], room: room('live', FLAG, 1) },
+      { groups: [c.live ?? 0], room: room('live', FLAG, ROWS) },
       { groups: [c.confirmed ?? 0], room: room('confirmed', TREE, 1) },
     ])
   }
@@ -112,7 +116,7 @@ export function HomeGround({ lead, reading, purpose, release, promises, promises
       id="home"
       label="What to do now, and where your bugs are"
       ready={ready}
-      className={className}
+      className={`ground-home ${className ?? ''}`}
       data-testid="home-ground"
       say={<GroundSay lead={lead} purpose={purpose} reading={reading} testId="home-say" />}
       scene={({ w, h, ground }) => scene(w, h, ground)}
@@ -124,8 +128,8 @@ export function HomeGround({ lead, reading, purpose, release, promises, promises
               <ul className="flex flex-wrap gap-x-3">
                 {SEVERITIES.filter((s) => c.open!.counts[s] > 0).map((s) => (
                   <li key={s}>
-                    <Link to={s === 'unrated' ? '/reports?status=open' : `/reports?status=open&severity=${s}`} className="inline-flex min-h-6 items-center gap-1 tabular-nums hover:underline">
-                      <BugMark severity={s} />
+                    <Link to={s === 'unrated' ? '/reports?status=open' : `/reports?status=open&severity=${s}`} className="inline-flex min-h-6 items-center gap-1.5 tabular-nums hover:underline">
+                      <span className={`sev-key ${severityLook(s).bg} ${severityLook(s).on}`}><SeverityMark severity={s} flat className="size-2.5" /></span>
                       {c.open!.counts[s]} {SEVERITY_LABEL[s].toLowerCase()}
                     </Link>
                   </li>
@@ -135,16 +139,24 @@ export function HomeGround({ lead, reading, purpose, release, promises, promises
           </GroundNumber>
           <GroundNumber n={c.fixing} label="being fixed" unread={ready ? 'not counted' : 'counting…'} to="/reports?status=fixing" testId="ground-fixing">
             {c.stuck > 0 ? (
-              <Link to={stuckViewHref(projectId)} className="inline-flex min-h-6 items-center underline underline-offset-2">{c.stuck} {c.stuck === 1 ? 'fix is' : 'fixes are'} stuck</Link>
+              <>
+                <Link to={stuckViewHref(projectId)} className="inline-flex min-h-6 items-center underline underline-offset-2">{c.stuck} {c.stuck === 1 ? 'is' : 'are'} stuck</Link>
+                {/* "5 fixes are stuck" stood beside "3 need you" on Fixes, and 3 of the 5 had no fix (2026-12-28). */}
+                <span className="block">{[[c.stuckNoFix, 'without a fix'], [c.stuck - c.stuckNoFix, 'with a fix that waits']].filter(([n]) => Number(n) > 0).map((p) => p.join(' ')).join(', ')}</span>
+              </>
             ) : null}
             {/* Newcomers looked for "stop the robot" in Settings: the switch stands on Fixes (2026-12-27). */}
             {!c.fixing ? null : <Link to="/fixes" className="flex min-h-6 items-center underline underline-offset-2">{canPause ? 'Watch or pause fixes' : 'Watch them on Fixes'}</Link>}
           </GroundNumber>
           <GroundNumber n={c.live} label={c.days ? `live in ${c.days} days` : 'live'} unread={promisesRead ? 'could not be counted' : 'counting…'} to="/reports?status=fixed" title={`${DONE_STATUS_HINT.fixed} Opens every live bug, older ones too.`} testId="ground-live">
+            {/* Fixes counts the merged ones and the confirmed ones with these: 34 here, 39 there. */}
+            {c.live ? <span className="block">Not confirmed yet</span> : null}
             {c.live && canEdit ? <Link to="/reports?status=fixed" className="inline-flex min-h-6 items-center underline underline-offset-2">Tried one? Say if it works</Link> : null}
           </GroundNumber>
           <GroundNumber n={c.confirmed} label="confirmed" unread={promisesRead ? 'could not be counted' : 'counting…'} to="/reports?status=verified" title={`${DONE_STATUS_HINT.verified} Opens every confirmed bug, older ones too.`} testId="ground-confirmed">
-            {c.back > 0 ? <Link to="/promises" className="inline-flex min-h-6 items-center gap-1 font-medium underline underline-offset-2"><span aria-hidden="true">↩</span>{c.back} came back after a fix</Link> : c.confirmed ? 'Someone saw it work' : c.confirmed === 0 ? 'None yet' : null}
+            {/* Under the number, where its neighbour's words have room: "4 confirmed" stood beside 9 on Bugs (2026-12-28). */}
+            {c.confirmed && c.days ? <span className="block">In the last {c.days} days</span> : null}
+            {c.back > 0 ? <Link to="/promises" className="inline-flex min-h-6 items-center gap-1 font-medium underline underline-offset-2"><span aria-hidden="true">↩</span>{c.back} came back after a fix</Link> : c.confirmed ? 'Someone saw it work' : c.confirmed === 0 ? (c.days ? `None in the last ${c.days} days` : 'None yet') : null}
           </GroundNumber>
         </ul>
         {ready && w > 0 && markRule(unitFor(w)) ? <div className="ground-notes" data-testid="home-ground-rule">{markRule(unitFor(w))!.replace('One mark', 'One drawn bug, flag or tree')}</div> : null}

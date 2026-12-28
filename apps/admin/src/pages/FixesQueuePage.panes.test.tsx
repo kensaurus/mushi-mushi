@@ -27,6 +27,7 @@ vi.mock('../components/fixes/AgentVerdictChoices', async () => {
 })
 
 import { FixesQueuePage } from './FixesQueuePage'
+import { apiFetch } from '../lib/supabase'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 Element.prototype.scrollIntoView ??= () => {}
@@ -76,14 +77,40 @@ describe('the fix queue in two panes', () => {
     expect([...host.querySelectorAll('[data-testid="fixes-queue-action"]')].map((b) => b.textContent)).toEqual(['Review a ↗'])
   })
 
-  it('draws how far each fix is, and never the seal: the queue cannot tell that somebody saw it work', () => {
+  it('shows where each fix is as the Bugs list does, and never as confirmed: the queue cannot tell that somebody saw it work', () => {
     const failed = row('b', 'fix_failed', { action: { kind: 'retry', label: 'Try again' } })
-    update(queue([review('a'), failed, asks('c'), row('d', 'diagnosed')], [], [row('e', 'merged'), row('f', 'live')]))
-    expect([...host.querySelectorAll('[data-pane-row] [data-testid="bug-way-mark"]')].map((m) => m.getAttribute('data-step'))).toEqual(['fixing', 'fixing', 'fixing', 'classified', 'fixing', 'live'])
+    update(queue([review('a'), failed, asks('c'), row('d', 'diagnosed')], [row('g', 'drafting')], [row('e', 'merged'), row('f', 'live')]))
+    const places = [...host.querySelectorAll<HTMLElement>('[data-pane-row] [data-testid="queue-state"]')].map((m) => m.dataset.place)
+    expect(places).toEqual(['review', 'failed', 'you', 'you', 'fixing', 'merged', 'live'])
     const way = () => host.querySelector<HTMLElement>('[data-testid="fix-pane"] [data-testid="bug-way"]')!
-    expect([way().dataset.step, way().dataset.hold]).toEqual(['fixing', 'person'])
+    expect(way().textContent).toContain('waits for your review')
     click(host.querySelector('[data-pane-row="b"] a'))
-    expect(way().dataset.hold).toBe('failed')
+    expect(way().textContent).toContain('The fix failed')
+  })
+
+  it('heads each part with its number, and says so when nothing needs you', () => {
+    const heads = () => [...host.querySelectorAll('h3.fix-group')].map((x) => x.textContent!.trim())
+    update(queue([review('a')], [row('c', 'drafting')], [row('l', 'live')]))
+    expect(heads()).toEqual(['1 needs you', '1 being fixed', '1 merged or live in 30 days'])
+    expect(host.querySelector('section[aria-label="Needs you"]')).not.toBeNull()
+    update(queue([], [], [row('l', 'live')]))
+    expect(heads()).toEqual([expect.stringMatching(/^Nothing needs you right now/), '1 merged or live in 30 days'])
+  })
+
+  it('reads the bug itself once somebody stays on it, not while they move along the list', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.mocked(apiFetch).mockClear()
+      const reads = () => vi.mocked(apiFetch).mock.calls.map(([url]) => url).filter((url) => url.includes('/reports/'))
+      update(queue([review('a'), review('b')]))
+      press('j')
+      await act(() => vi.advanceTimersByTimeAsync(340))
+      expect(reads()).toEqual([])
+      await act(() => vi.advanceTimersByTimeAsync(20))
+      expect(reads()).toEqual(['/v1/admin/reports/b?seen=0'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('a serious bug nobody decided on leads with its prompt, as in the Bugs panel', () => {
@@ -120,13 +147,6 @@ describe('the fix queue in two panes', () => {
     expect(host.querySelector('[data-testid="fixes-queue-not-here"] a')?.getAttribute('href')).toContain('/reports/gone')
     click(host.querySelector('[data-pane-row="b"] a'))
     expect(host.querySelector('[data-testid="fixes-queue-not-here"]')).toBeNull()
-  })
-
-  it('tells ready, live and merged apart by their sign, and drafting moves', () => {
-    update(queue([review('a')], [row('c', 'drafting')], [row('l', 'live'), row('m', 'merged')]))
-    const sign = (id: string) => host.querySelector(`[data-pane-row="${id}"] [data-badge] [data-sign]`)?.getAttribute('data-sign')
-    expect([sign('a'), sign('l'), sign('m')]).toEqual(['◉', '✓', '⑂'])
-    expect(host.querySelector('[data-pane-row="c"] [data-badge] .st-ring')).not.toBeNull()
   })
 
   it('a new fix on top does not change the one being read', () => {
@@ -205,12 +225,12 @@ describe('the fix queue in two panes', () => {
   })
 })
 
-describe('the picked bug stands on the ground with the one filled button (ADR 0168)', () => {
+describe('the picked bug stands on the ground with the one filled button (ADR 0169)', () => {
   const actions = () => [...host.querySelectorAll('[data-testid="fixes-queue-action"]')].map((b) => [b.textContent, b.getAttribute('data-button-strength')])
 
   it('for the first bug, and for every other one picked', () => {
     update(queue([review('a'), review('b')]))
-    expect(host.querySelector('[data-testid="fix-pane"] [data-testid="fix-ground"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="fix-pane"] [data-testid="bug-ground"]')).not.toBeNull()
     expect(actions()).toEqual([['Review a ↗', 'main']])
     click(host.querySelector('[data-pane-row="b"] a'))
     expect(actions()).toEqual([['Review b ↗', 'main']])
@@ -218,30 +238,19 @@ describe('the picked bug stands on the ground with the one filled button (ADR 01
 
   it('a decision with a form keeps its buttons with the bug', () => {
     update(queue([asks('a')]))
-    expect(host.querySelector('[data-testid="fix-ground-say"] a')).toBeNull()
     expect(host.querySelector('[data-testid="settle"]')).not.toBeNull()
   })
 })
 
 describe('the fix queue in one pane', () => {
-  it('says the first task over the list, with the filled button; that bug\'s row has none', () => {
+  it('fills only the button of the first bug that needs you', () => {
     mocks.wide = false
     update(queue([review('a'), review('b')]))
-    const say = host.querySelector('[data-testid="queue-say"]')!
-    expect(say.querySelector('h2')!.textContent).toBe('2 bugs need you. Start with the first one.')
-    expect(say.querySelector('a')!.getAttribute('data-button-strength')).toBe('main')
     expect(host.querySelectorAll('[data-button-strength="main"]')).toHaveLength(1)
+    expect(host.querySelector('[data-button-strength="main"]')!.textContent).toBe('Review a ↗')
   })
 
-  it('names no task from a kept answer: a failed read', () => {
-    mocks.wide = false
-    mocks.error = 'timeout'
-    update(queue([review('a')]))
-    mocks.error = null
-    expect(host.querySelector('[data-testid="queue-say"] a')).toBeNull()
-  })
-
-  it('keeps the button on every other row and Supervision under the list', () => {
+  it('keeps the button on every row and Supervision under the list', () => {
     mocks.wide = false
     update(queue([review('a'), review('b')]))
     expect(host.querySelector('[data-testid="fix-pane"]')).toBeNull()

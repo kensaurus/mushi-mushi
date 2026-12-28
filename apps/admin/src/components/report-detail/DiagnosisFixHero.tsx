@@ -25,6 +25,7 @@
  *          section further down.
  */
 
+import { causeOf } from '../../lib/bugLook'
 import { reportHasCodeLocation } from '../../lib/reportCodeLocation'
 import { roundLongDecimals } from '../../lib/format'
 import { inlineMarkdown } from '../../lib/inlineMarkdown'
@@ -74,7 +75,8 @@ export function DiagnosisFixHero({
   const stage2 = view.kind === 'full' || view.kind === 'streaming' ? view.diagnosis : null
 
   // Confident enough to lead with an answer?
-  const isConfident = Boolean(summary) && (conf == null || conf >= LOW_CONFIDENCE)
+  // A check's finding names its own cause: "no single root cause" would be untrue under it.
+  const isConfident = (!stage2 && causeOf(report) === 'check') || (Boolean(summary) && (conf == null || conf >= LOW_CONFIDENCE))
   // The page heading is the summary when there is no title: say it once (sweep 2026-11-18).
   const summaryInHeading = summaryPlace(report) === 'hero' || Boolean(above?.story)
 
@@ -116,7 +118,7 @@ export function DiagnosisFixHero({
         {stage2 ? (
           <Stage2DiagnosisBody diagnosis={stage2} summary={summary ?? null} streaming={view.kind === 'streaming'} showInternals={showInternals} evidence={evidence} causeAbove={Boolean(above && (stage2.rootCause ? above.cause : above.story))} fixAbove={Boolean(above?.fix)} />
         ) : isConfident ? (
-          summaryInHeading ? null : <p className="text-sm leading-relaxed text-fg-secondary"><VitalText text={summary ?? ''} /></p>
+          summaryInHeading || !summary ? null : <p className="text-sm leading-relaxed text-fg-secondary"><VitalText text={summary} /></p>
         ) : (
           <div className="text-sm leading-relaxed text-fg-secondary">
             {/* The instruction before the list stays visible (text walls round 3, regression fix). */}

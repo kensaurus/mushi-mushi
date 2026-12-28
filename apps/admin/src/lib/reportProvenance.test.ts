@@ -35,6 +35,12 @@ describe('report provenance', () => {
     expect(howSure({ known_by: 'inferred', evidence_level: 'reproduced' })).toMatchObject({ step: 3, words: 'Reproduced' })
     expect(howSure({ known_by: 'inferred' })).toMatchObject({ step: 0, words: 'Not rated yet' })
     expect(howSure({ known_by: 'lived', evidence_level: 'verified' })).toBeNull()
+    // Audits from before known_by was stored: known by who filed them, and a stored level still wins.
+    for (const old of [{ source: 'code_audit' }, { source: 'widget', metadata_source: 'audit-loop-2026-10-26' }, { source: 'widget', custom_metadata: { source: 'audit-loop-2026-10-26' } }]) {
+      expect(howSure(old)).toEqual({ step: 1, words: 'Read in the code', hint: 'An audit found it by reading the code. Nobody has seen it happen.' })
+      expect(howSure({ ...old, evidence_level: 'verified' })).toMatchObject({ step: 2, words: 'Checked by a second model' })
+    }
+    expect(howSure({ source: 'widget' })).toBeNull()
   })
 
   it('"Felt" only for what someone lived', () => {

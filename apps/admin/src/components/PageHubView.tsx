@@ -13,7 +13,7 @@ import { LockedHubView } from './LockedHubView'
 import { PageHeaderTabsProvider } from './PageHeaderTabs'
 import { pageFrameForPath, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { useEntitlements } from '../lib/useEntitlements'
-import { hubRedirectTarget, lockedHubView, resolveHubView, visibleViews, type PageHub } from '../lib/pageHubs'
+import { FIXES_HUB, hubRedirectTarget, lockedHubView, resolveHubView, visibleViews, type PageHub } from '../lib/pageHubs'
 
 export function PageHubView({ hub, render }: { hub: PageHub; render: Record<string, () => ReactNode> }) {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -41,6 +41,8 @@ export function PageHubView({ hub, render }: { hub: PageHub; render: Record<stri
     options.length < 2 ? null : (
       <SegmentedControl<string>
         appearance="tabs"
+        // Fixes stands on the ground, as Bugs does (ADR 0169).
+        className={hub === FIXES_HUB ? 'ground-tabs' : undefined}
         value={view}
         options={options.map((v) => ({ id: v.id, label: v.label }))}
         onChange={select}

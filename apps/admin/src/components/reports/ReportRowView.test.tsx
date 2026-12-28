@@ -57,7 +57,7 @@ const Where = () => {
 
 async function render(over: Partial<RowProps> = {}) {
   const props: RowProps = {
-    row: ROW, index: 0, isSelected: false, isCurrent: false, isCursor: false, showStatus: false, showBroke: true,
+    row: ROW, index: 0, isSelected: false, isCurrent: false, isCursor: false, showBroke: true,
     onToggleSelect: vi.fn(), onFocus: vi.fn(), onOpen: vi.fn(), onCopyLink: vi.fn(), onDismiss: vi.fn(), ...over,
   }
   await act(async () => {
@@ -75,29 +75,40 @@ async function menu(): Promise<HTMLElement[]> {
 }
 
 describe('what stands in a row', () => {
-  it('is the checkbox, the severity once, the title, how it broke, its way, the age and one menu', async () => {
-    await render({ row: { ...ROW, eb_primary: 'wait', experience: { source: 'stage2' } } })
-    expect(cells()).toHaveLength(7)
-    expect(container.querySelectorAll('[data-testid="severity-pill"]')).toHaveLength(1)
-    expect(cells()[1]!.textContent).toBe('◆High')
+  it('is the severity once with the box to tick, the title, how it broke, where it is, the age and one menu', async () => {
+    const props = await render({ row: { ...ROW, eb_primary: 'wait', experience: { source: 'stage2' } } })
+    expect(cells()).toHaveLength(6)
+    expect(container.querySelectorAll('[data-testid="severity-block"]')).toHaveLength(1)
+    expect(cells()[0]!.textContent).toBe('High')
+    await act(async () => cells()[0]!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click())
+    expect(props.onToggleSelect).toHaveBeenCalledTimes(1)
     // Nothing in front of the title: every title starts at the same place.
-    expect(cells()[2]!.textContent).toBe('Pay button dead')
-    expect(cells()[3]!.textContent).toBe('Kept waiting')
-    expect(cells()[4]!.querySelector('svg')).not.toBeNull()
+    expect(cells()[1]!.textContent).toBe('Pay button dead')
+    expect(cells()[2]!.textContent).toBe('Kept waiting')
+    expect(cells()[3]!.textContent).toBe('New')
+    expect(cells()[3]!.querySelector('svg')!.getAttribute('data-place')).toBe('new')
     // No "Fix →" or "Triage →" per row.
     expect([...container.querySelectorAll('button')].map((b) => b.getAttribute('aria-haspopup'))).toEqual(['menu'])
   })
 
-  it('a finding nobody checked keeps its shape and word, without the colour (ADR 0143)', async () => {
+  it('a finding nobody checked stands under stripes, with a question mark (ADR 0143, 0169)', async () => {
     await render({ row: { ...ROW, known_by: 'inferred', evidence_level: 'suspected' } })
-    const sev = container.querySelector('[data-testid="severity-unchecked"]')!
-    // The question mark is its own sign, beside the shape: no need to hover (live look, 2026-12-23).
-    expect(sev.textContent).toBe('◆High?. Not sure yet: Mushi Mushi read this in the code, and nobody has checked it.')
-    expect(sev.innerHTML).not.toMatch(/text-(warn|danger)/)
+    const sev = container.querySelector<HTMLElement>('[data-testid="severity-block"]')!
+    expect(sev.textContent).toBe('High?. Not sure yet: Mushi Mushi read this in the code, and nobody has checked it.')
+    expect(sev.dataset.unsure).toBe('true')
+    // The row has one stop for it, not two: the sentence is read with the row.
+    expect(sev.querySelector('button')).toBeNull()
+    await render()
+    expect(container.querySelector<HTMLElement>('[data-testid="severity-block"]')!.dataset.unsure).toBeUndefined()
+  })
+
+  it('a viewer has no box to tick', async () => {
+    await render({ onToggleSelect: undefined })
+    expect(container.querySelector('input')).toBeNull()
   })
 
   it('a test or a setup task is not a bug: it says what it is in place of a severity', async () => {
-    const tag = () => cells()[1]!.querySelector<HTMLElement>('[data-testid="report-source-tag"]')
+    const tag = () => cells()[0]!.querySelector<HTMLElement>('[data-testid="report-source-tag"]')
     await render({ row: { ...ROW, metadata_source: 'admin_test_report' } })
     expect(tag()?.dataset.sourceKind).toBe('test')
     await render({ row: { ...ROW, source: 'sdk_health' } })
@@ -107,7 +118,7 @@ describe('what stands in a row', () => {
   })
 
   it('has at most one mark after the title: a reply before a return before a repeat', async () => {
-    const note = () => cells()[2]!.textContent!.replace('Pay button dead', '')
+    const note = () => cells()[1]!.textContent!.replace('Pay button dead', '')
     await render({ row: { ...ROW, status: 'reopened', last_reporter_reply_at: '2026-10-03T10:00:00Z' }, isVariant: true })
     expect(note()).toBe('New reply')
     await render({ row: { ...ROW, status: 'reopened' }, isVariant: true })
@@ -116,18 +127,23 @@ describe('what stands in a row', () => {
     expect(note()).toBe('same bug')
   })
 
-  it('says the status only where the tab does not', async () => {
-    await render({ showStatus: true, row: { ...ROW, status: 'fixed' } })
-    expect(cells()).toHaveLength(8)
-    expect(cells()[4]!.textContent).toBe('Live')
+  it('says in bold where the next move is yours, and how well the cause is known where it is not', async () => {
+    const at = () => cells()[3]!.querySelector<HTMLElement>('[data-testid="bug-state-word"]')!
+    const state = (s: string) => ({ state: s, label: '', line: '', action: { kind: 'none', label: '' }, fix_offered: false }) as unknown as ReportRow['bug_state']
+    await render({ row: { ...ROW, bug_state: state('needs_you') } })
+    expect([at().textContent, at().dataset.mine]).toEqual(['Your call', 'true'])
+    await render({ row: { ...ROW, bug_state: state('diagnosed') } })
+    expect([at().textContent, at().dataset.mine]).toEqual(['No cause yet', undefined])
+    await render({ row: { ...ROW, bug_state: state('diagnosed'), stage2_model: 'm' } as ReportRow })
+    expect(at().textContent).toBe('Likely cause')
   })
 
-  it('says Reopened once, in the column or beside the title', async () => {
-    const said = () => cells().filter((c) => c.textContent?.includes('Reopened')).length
-    await render({ showStatus: true, row: { ...ROW, status: 'reopened' } })
-    expect(said()).toBe(1)
-    await render({ showStatus: false, row: { ...ROW, status: 'reopened' } })
-    expect(said()).toBe(1)
+  it('draws the age in four steps beside its number', async () => {
+    const steps = () => cells()[4]!.querySelectorAll('.age-bar [data-on]').length
+    await render({ row: { ...ROW, created_at: new Date(Date.now() - 3 * 86_400_000).toISOString() } })
+    expect([steps(), cells()[4]!.textContent]).toEqual([2, '3 days3 d'])
+    await render({ row: { ...ROW, created_at: 'soon' } })
+    expect(steps()).toBe(0)
   })
 })
 

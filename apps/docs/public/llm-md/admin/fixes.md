@@ -17,7 +17,7 @@ Fixes is one queue for every fix. You read it top to bottom:
 | ------- | ------------- |
 | **Needs you** | A pull request to review, a fix that failed, a bug that needs your decision (a PR the review held is a decision), or a serious bug nobody has decided about |
 | **Working on it** | A coding agent is writing the fix |
-| **Shipped by a Mushi fix, last 30 days** | Bugs whose Mushi fix merged in the last 30 days, counted once per bug. Home's "Fixes merged" and Billing count merged fix PRs instead. The page "What went live" and the Timeline count bugs closed as fixed however they were fixed ("Live, last 30 days"). None of these says a fix works: only a bug that reads **Confirmed** on Bugs is proved to work ([Live and Confirmed](/admin/reports#live-and-confirmed)) |
+| **Merged or live in 30 days** | Bugs whose Mushi fix merged or went live in the last 30 days, counted once per bug. A row that says **Merged** may not have reached your users yet. Home's "Fixes merged" and Billing count merged fix PRs instead. The page "What went live" and the Timeline count bugs closed as fixed however they were fixed ("Live, last 30 days"). None of these says a fix works: only a bug that reads **Confirmed** on Bugs is proved to work ([Live and Confirmed](/admin/reports#live-and-confirmed)) |
 
 Each row is one bug. It shows the bug's status, one plain sentence and one main
 button, and the proposed fix in up to three plain sentences, with **Show more** when
@@ -32,8 +32,8 @@ your answer to the agent with its question, as your decision for this fix. It
 never widens what the agent may touch. Only a console session can answer: a key
 can ask for a fix, but cannot answer for a person.
 
-When the agent stopped without a question, the row reads **No question** and says
-so. It then offers **Retry**, and what you add is optional.
+When the agent stopped without a question, the row reads **Agent stopped**. It
+then offers **Retry**, and what you add is optional.
 
 When a fix opened a pull request that is close but not right, press **Details** on its
 row, then **Ask for changes** next to the PR link and write what to change (at most
@@ -82,7 +82,7 @@ quality gate"), how many, since when, and one decision. A safety stop offers **R
 your reason; a fix held by the quality gate offers **Open the oldest**. Beside them,
 **Pause …** turns on the one switch that stops that cause, and **Pause all fixes** stops new
 fixes, coding agents and merges (AI calls and triage keep running). Owners and admins can
-change them; everyone else sees the links. See [Automatic safety stops](/admin/safety-stops).
+change them; everyone else sees the links and who can. See [Automatic safety stops](/admin/safety-stops).
 
 A strip shows how the app's AI fixes were supervised over the last 30 days:
 **Shipped before anyone read the diff (all fixes)** (shipped with nobody reading the diff first,

@@ -71,6 +71,11 @@ export function fixGround(w: number, h: number): Point[] {
   return ([[0, 70], [0.08, 70], [0.15, 18], [0.34, 18], [0.56, 72], [0.77, 72], [0.84, 92], [1, 94]] as const).map(([x, up]) => [x * w, h - up])
 }
 
+/** A bug that was closed without a fix is on no way: the ground is level. */
+export function levelGround(w: number, h: number): Point[] {
+  return ([[0, 70], [0.34, 72], [0.77, 70], [1, 72]] as const).map(([x, up]) => [x * w, h - up])
+}
+
 /** What one pile on the ground looks like: marks in rows from the ground up, the row under it full. */
 export function pileUp(n: number, [from, to]: readonly [number, number], ground: (x: number) => number, size: number): Point[] {
   const cols = columnsIn(from, to, size)

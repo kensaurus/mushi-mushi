@@ -89,9 +89,9 @@ export function FixFirstQueue({ scope, narrative, hrefOf }: { scope: 'project' |
       document.removeEventListener('pointerdown', onPress, true)
     }
   }, [nextOpen])
-  const line = '@container relative shrink-0 border-t border-edge bg-surface-raised pb-[var(--safe-bottom)]'
+  const line = '@container relative shrink-0 border-t-2 border-fg bg-ground-sage pb-[var(--safe-bottom)]'
   // Its place while it loads, so the list above it does not move.
-  if (loading) return <div className={line}><div className="flex h-10 items-center px-4"><Skeleton className="h-3 w-2/3" /></div></div>
+  if (loading) return <div className={line}><div className="flex h-8 items-center px-3"><Skeleton className="h-3 w-2/3" /></div></div>
   const reports = data?.reports ?? []
   const top = fixFirstGroups(reports)
   // Nothing open to fix first: the area line still says where bugs come from.
@@ -117,8 +117,8 @@ export function FixFirstQueue({ scope, narrative, hrefOf }: { scope: 'project' |
           {nextOpen ? narrative : null}
         </div>
       ) : null}
-      <div className="flex min-h-10 min-w-0 items-center gap-x-3 px-4 phone:min-h-11">
-        <h3 className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-fg">
+      <div className="flex min-h-8 min-w-0 items-center gap-x-3 px-3 phone:min-h-11">
+        <h3 className="inline-flex shrink-0 items-center gap-1.5 font-ground text-base font-bold text-fg">
           Fix first
           <InfoHint content={WHY} />
         </h3>

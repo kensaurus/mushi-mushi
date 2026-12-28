@@ -47,6 +47,7 @@ import {
   traceAbsence,
   type ExperienceView,
 } from '../../lib/experienceView'
+import { bugTale } from '../../lib/bugTale'
 import { feltHeading } from '../../lib/reporterLabel'
 import { inlineMarkdown } from '../../lib/inlineMarkdown'
 import { ProvenanceTag } from '../reports/ProvenanceTag'
@@ -65,6 +66,7 @@ export interface FeltBrokeSawReport extends ClaimsReport {
   experience?: ExperienceView | null
   reporter_feeling?: string | null
   user_intent?: string | null
+  stage1_classification?: unknown
   sentry_event_id?: string | null
   sentry_issue_url?: string | null
   sentry_trace_id?: string | null
@@ -134,7 +136,10 @@ export function FeltBrokeSawStrip({
   const family = isEbCode(report.eb_primary) ? EB_FAMILY_LABEL[EB_FAMILY[report.eb_primary]] : null
   const changed = firstReadChange(report)
   const trace = report.experience?.layer_trace ?? []
-  const intent = feltIntentLine(report.experience?.intent?.trim() || report.user_intent?.trim() || null)
+  const line = feltIntentLine(report.experience?.intent?.trim() || report.user_intent?.trim() || null)
+  // The page's head says what was tried; the breakdown often copies that sentence.
+  const tried = bugTale(report)?.tried
+  const intent = line && tried && line.text.replace(/\s+/g, ' ').includes(tried) ? null : line
   const feeling = report.reporter_feeling ? (REPORTER_FEELING_LABEL[report.reporter_feeling] ?? null) : null
   const links = evidenceLinks(report)
   const evidence = reportEvidence(report)

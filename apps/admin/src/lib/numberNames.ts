@@ -7,7 +7,7 @@
  *
  *   Bugs fixed (row 8 of the walk: 7 · 214 · 271 · 298 · 303 on one app; console walk r8,
  *   2026-12-11, #1: 74 · 139 · 149 · 139 deploys):
- *     mushiFix30d   bugs whose Mushi Mushi fix PR shipped in the last 30 days
+ *     mushiFix30d   bugs whose Mushi Mushi fix PR merged or went live in the last 30 days
  *                   (server fix-queue.ts `done`; Fixes queue): a part of withFix30d
  *     withFix30d    bugs with a fix in the last 30 days: a fix that reached the
  *                   default branch, or marked fixed by the team (server
@@ -32,8 +32,11 @@
  */
 
 export const FIXED_NAMES = {
-  // ADR 0139: a shipped fix is not a confirmed one, so this never says "Fixed".
-  mushiFix30d: 'Shipped by a Mushi Mushi fix, last 30 days',
+  // ADR 0139: a shipped fix is not a confirmed one, so this never says "Fixed". Newcomers read "shipped" as "users have
+  // it", beside a row that said "Merged" (2026-12-28).
+  mushiFix30d: 'Merged or live by a Mushi Mushi fix, last 30 days',
+  /** The same number, said after it on Fixes; whose fix it was stands behind its (i). */
+  mushiFix30dWords: 'merged or live in 30 days',
   // ADR 0139: not "Fixed" (nothing confirmed it) and not "Live" (a fix marked by hand may not be deployed).
   withFix30d: 'Bugs with a fix, last 30 days',
   markedAllTime: 'Live, all time',
@@ -46,7 +49,7 @@ export const FIXED_NAMES = {
  * now (74; the 4 others were reopened or re-diagnosed since, 1 counts by its deploy day), so it is
  * a part of the 136, never the whole. The line under the Queue's heading says so.
  */
-export const MUSHI_FIX_SCOPE = "Bugs whose Mushi Mushi fix shipped and still holds. Timeline and Judge's \"Bugs with a fix\" also count bugs your team marked fixed."
+export const MUSHI_FIX_SCOPE = "Bugs whose Mushi Mushi fix merged or went live and still holds, confirmed or not. A merged one may not have reached your users yet. Timeline and Judge's \"Bugs with a fix\" also count bugs your team marked fixed. Home counts the confirmed ones, and the ones that came back, apart from the live ones."
 
 export const VISIT_NAMES = {
   pageViews7d: 'page views in the last 7 days',
@@ -71,7 +74,7 @@ function plural(n: number, one: string, many: string): string {
 
 /** "7 bugs fixed by a Mushi Mushi fix in the last 30 days." — the Fixes queue's Done count in words. */
 export function mushiFixedLine(n: number): string {
-  return `${plural(n, 'bug', 'bugs')} with a Mushi Mushi fix shipped in the last 30 days.`
+  return `${plural(n, 'bug', 'bugs')} with a Mushi Mushi fix merged or live in the last 30 days.`
 }
 
 /**

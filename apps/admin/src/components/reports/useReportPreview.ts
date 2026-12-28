@@ -28,10 +28,19 @@ export interface ReportPreviewState {
   loading: boolean
   error: string | null
   shot: ReturnType<typeof useFreshScreenshot>
+  /** It was read before something happened to the bug; the new read is on its way. */
+  stale?: boolean
 }
 
-export function useReportPreview(previewId: string | null): ReportPreviewState {
-  const [loaded, setLoaded] = useState<{ id: string; report: ReportPreview | null; error: string | null } | null>(null)
+/**
+ * It is read again after a change made here (`changed` counts them), and when the bug leaves the list it was in
+ * (`inList` goes false; null while the list loads): the old answer still offered the step just taken.
+ */
+export function useReportPreview(previewId: string | null, { inList = null, changed = 0 }: { inList?: boolean | null; changed?: number } = {}): ReportPreviewState {
+  const [listed, setListed] = useState<string | null>(null)
+  if (inList && previewId && listed !== previewId) setListed(previewId)
+  const turn = `${changed}${inList === false && listed === previewId ? ' left' : ''}`
+  const [loaded, setLoaded] = useState<{ id: string; turn: string; report: ReportPreview | null; error: string | null } | null>(null)
   // An answer for another bug is not this one's: nothing of the last bug shows under the next title.
   const current = loaded?.id === previewId ? loaded : null
   // The link lasts an hour: a failed load asks for a fresh one, once.
@@ -45,11 +54,25 @@ export function useReportPreview(previewId: string | null): ReportPreviewState {
       // surfaced here as "Could not load preview".
       const res = await apiFetch<ReportPreview>(`/v1/admin/reports/${previewId}?seen=0`, { signal: controller.signal, cache: 'no-store' })
       if (controller.signal.aborted) return
-      if (res.ok && res.data) setLoaded({ id: previewId, report: res.data, error: null })
-      else setLoaded({ id: previewId, report: null, error: res.error?.message ?? 'Failed to load preview' })
+      if (res.ok && res.data) setLoaded({ id: previewId, turn, report: res.data, error: null })
+      else setLoaded({ id: previewId, turn, report: null, error: res.error?.message ?? 'Failed to load preview' })
     })()
     return () => controller.abort()
-  }, [previewId])
+  }, [previewId, turn])
 
-  return { report: current?.report ?? null, loading: Boolean(previewId) && !current, error: current?.error ?? null, shot }
+  return { report: current?.report ?? null, loading: Boolean(previewId) && !current, error: current?.error ?? null, shot, stale: current !== null && current.turn !== turn }
+}
+
+/** Long enough to run past a bug with `j` held down, short enough not to be waited for. */
+const STAY_MS = 350
+
+/** The bug somebody has stayed on; null while they move. */
+export function useStayedOn(id: string | null): string | null {
+  const [stayed, setStayed] = useState<string | null>(null)
+  useEffect(() => {
+    if (!id) return
+    const timer = setTimeout(() => setStayed(id), STAY_MS)
+    return () => clearTimeout(timer)
+  }, [id])
+  return stayed === id ? stayed : null
 }

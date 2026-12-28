@@ -54,7 +54,7 @@ const POSE_ART: Record<MascotPose, { full: string; small: string }> = {
   laptop: { full: laptop, small: laptopSm },
 }
 
-type MascotSize = 'sm' | 'md' | 'lg' | 'ground'
+type MascotSize = 'sm' | 'md' | 'lg' | 'ground' | 'bug'
 
 const SIZE: Record<MascotSize, { box: string; px: number }> = {
   sm: { box: 'size-16', px: 64 },
@@ -62,6 +62,8 @@ const SIZE: Record<MascotSize, { box: string; px: number }> = {
   lg: { box: 'size-36', px: 144 },
   /** On the drawn ground (components/ground). */
   ground: { box: 'size-33', px: 132 },
+  /** Under one bug's title. */
+  bug: { box: 'size-19', px: 76 },
 }
 
 interface MascotProps {

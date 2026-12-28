@@ -8,8 +8,9 @@
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import { Link, type To } from 'react-router-dom'
 import { consoleDate } from '../../lib/format'
+import { AgeBar } from '../bug/AgeBar'
 import { IconChevronDown } from '../icons'
-import { agoWords, shortAge } from '../reports/types'
+import { agoWords, briefAge, shortAge } from '../reports/types'
 
 export function PaneGroup({ title, count, after, open = true, onToggle, children, 'data-testid': testId }: {
   title: string
@@ -44,7 +45,7 @@ export function PaneGroup({ title, count, after, open = true, onToggle, children
   )
 }
 
-export function PaneRow({ id, current, lead, mark, title, fullTitle, note, way, to, at, end, onPick, 'data-testid': testId, dataState }: {
+export function PaneRow({ id, current, lead, mark, title, fullTitle, note, bug, to, at, end, onPick, 'data-testid': testId, dataState }: {
   id: string
   current: boolean
   /** Before the state: a box to tick. Every row of the list passes it, empty or not, so titles line up. */
@@ -55,8 +56,8 @@ export function PaneRow({ id, current, lead, mark, title, fullTitle, note, way, 
   fullTitle?: string
   /** A few words that stay beside a cut title: a second state, a count. */
   note?: ReactNode
-  /** How far it is on its way, drawn small before the age (signal/BugWay BugWayMark). Every row of the list passes it. */
-  way?: ReactNode
+  /** The row is a bug: it looks as in the Bugs list (styles/bug-look.css), its age with the bar. */
+  bug?: { severity: string | null }
   /** Where the row itself lives: this list with the row in the pane. */
   to: To
   /** Its age, at the right edge; `end` puts something else there. */
@@ -75,7 +76,8 @@ export function PaneRow({ id, current, lead, mark, title, fullTitle, note, way, 
         onPick()
       }}
       // mushi-mushi-allowlist: the state column fits "Resolved in Sentry", so every title starts at the same x
-      className={`grid min-h-10 cursor-pointer items-center gap-x-3 border-b border-l-2 border-b-rule-subtle pr-4 pl-3.5 ${way !== undefined ? 'grid-cols-[9.5rem_minmax(0,1fr)_3rem_4rem]' : lead === undefined ? 'grid-cols-[9.5rem_minmax(0,1fr)_auto]' : 'grid-cols-[1rem_9.5rem_minmax(0,1fr)_auto]'} ${current ? 'border-l-accent bg-accent-muted' : 'border-l-transparent forced-colors:border-l-[Canvas] hover:bg-surface-overlay/60'}`}
+      className={`grid cursor-pointer items-center gap-x-3 border-b border-b-rule-subtle pr-4 ${bug ? 'bug-row min-h-9.75 pl-4' : 'min-h-10 border-l-2 pl-3.5'} ${bug ? 'grid-cols-[12rem_minmax(0,1fr)_3.5rem]' : lead === undefined ? 'grid-cols-[9.5rem_minmax(0,1fr)_auto]' : 'grid-cols-[1rem_9.5rem_minmax(0,1fr)_auto]'} ${bug ? '' : current ? 'border-l-accent bg-accent-muted' : 'border-l-transparent forced-colors:border-l-[Canvas] hover:bg-surface-overlay/60'}`}
+      data-severity={bug?.severity ?? undefined}
       data-pane-row={id}
       data-testid={testId}
       data-state={dataState}
@@ -92,16 +94,16 @@ export function PaneRow({ id, current, lead, mark, title, fullTitle, note, way, 
             e.preventDefault()
             onPick()
           }}
-          className="min-w-0 truncate rounded-xs text-sm font-medium text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+          className={`min-w-0 truncate rounded-xs text-sm text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 ${bug ? 'bug-row-title' : 'font-medium'}`}
         >
           {title}
         </Link>
         {note ? <span className="shrink-0 text-sm text-fg-secondary">{note}</span> : null}
       </span>
-      {way === undefined ? null : <span className="flex items-center">{way}</span>}
       {end !== undefined ? <span className="text-sm whitespace-nowrap tabular-nums text-fg-muted">{end}</span> : at ? (
-        <time dateTime={at} title={consoleDate(at, { time: true })} aria-label={agoWords(at)} className={`text-sm whitespace-nowrap tabular-nums text-fg-muted ${way === undefined ? '' : 'text-right'}`}>
-          {shortAge(at)}
+        <time dateTime={at} title={consoleDate(at, { time: true })} aria-label={agoWords(at)} className={`text-sm whitespace-nowrap tabular-nums ${bug ? 'flex flex-col items-end gap-1 leading-4 font-semibold text-fg' : 'text-fg-muted'}`}>
+          {bug ? briefAge(at) : shortAge(at)}
+          {bug ? <AgeBar at={at} /> : null}
         </time>
       ) : <span />}
     </li>

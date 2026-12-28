@@ -974,7 +974,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
         'More holds the other filters, the last 14 days by severity, and your saved views',
       ],
       howToUse:
-        'j and k move, Enter opens the full report, Space adds its screenshot and logs, x ticks a row, / searches, ? lists every key.',
+        'j and k move, Enter opens the full report, Space reads the bug without opening it, x ticks a row, / searches, ? lists every key.',
     },
   },
   '/graph': {

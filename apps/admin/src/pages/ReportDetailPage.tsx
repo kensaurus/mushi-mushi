@@ -92,11 +92,11 @@ import {
 } from '../components/icons'
 import { ReportDetailHeader } from '../components/report-detail/ReportDetailHeader'
 import { BugStateBar } from '../components/report-detail/BugStateBar'
-import { bugStateForPage, reportIsClosed } from '../lib/bugState'
+import { bugStateForPage, fixInHeader, reportIsClosed } from '../lib/bugState'
 import { TriedIt, fixedNotConfirmed, tryItLine } from '../components/fixes/TriedIt'
 import { reportHeading } from '../lib/clipText'
-import { CauseAndFix } from '../components/report-detail/CauseAndFix'
-import { bugCause, stepTimes } from '../components/report-detail/bugCause'
+import { bugTale } from '../lib/bugTale'
+import { bugCause } from '../components/report-detail/bugCause'
 import { useCopyFixPrompt } from '../components/report-detail/useCopyFixPrompt'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -732,6 +732,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload, 
   // Autofix opens a PR, so its Dispatch shows once GitHub is connected (ADR 0069). Hidden only
   // when the preflight says so: a slow or failed preflight never hides it for good.
   const githubConnected = preflight.checks.find((c) => c.key === 'github')?.ready !== false
+  const headerFixes = bugState != null && fixInHeader({ bugState, hasCodeLocation, fixOffered: offerFix, githubConnected, blocked: dispatchBlockState.blocked })
 
   const recommendation = useMemo(() => {
     const rec = deriveRecommendation(report, dispatchState, commentCount, requestDispatch, nowMs, dispatchBlockState, hasCodeLocation, (patch) => void onTriage(patch), offerFix)
@@ -939,8 +940,6 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload, 
               <BugStateBar
                 bugState={bugState}
                 status={report.status}
-                heart={<CauseAndFix {...above} />}
-                when={stepTimes(report)}
                 onDispatch={requestDispatch}
                 fixGate={fixGate}
                 onCopyPrompt={() => void promptCopy.copy('fix')}
@@ -957,17 +956,15 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload, 
                 decide={{ reportId: report.id, projectId: report.project_id ?? null, onDone: onReload, source: report.source ?? null, hasReporter: reportHasReporter(report) }}
                 onDecided={onDecided}
                 mergeAtFoot={mergeAtFoot ? <>{mergeButton}{askForChanges(true)}</> : null}
-                tried={fixedNotConfirmed(report) ? { line: tryItLine(bugState.state === 'live'), button: <TriedIt key={report.id} reportId={report.id} projectId={report.project_id} onChanged={onReload} /> } : null}
+                tried={fixedNotConfirmed(report) ? { line: tryItLine(bugState.state), button: <TriedIt key={report.id} reportId={report.id} projectId={report.project_id} stands={bugState.state} onChanged={onReload} /> } : null}
                 onReopen={closed ? (reason) => void onTriage({ status: 'reopened', ...(reason ? { note: reason } : {}) }) : undefined}
                 prClause={prClause}
                 notInMerge={notInMergeReason(latestFix, report.status)}
                 stop={stopTarget ? { target: stopTarget, onDone: onReload } : null}
               />
-          ) : (
-            // An API without bug_state draws no bar: the cause and the fix still stand here.
-            <CauseAndFix {...above} />
-          )
+          ) : null
         }
+        shownState={bugState && isDispatchBusy && bugState.state !== 'ready_to_review' ? { ...bugState, state: 'drafting' } : bugState}
       />
       {report.restricted_at && (
         <Callout tone="warn" label="Restricted while an erasure waits" data-testid="report-restricted">
@@ -1145,7 +1142,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload, 
         repoChoice={repoChoice}
         hasCodeLocation={hasCodeLocation}
         offerFix={offerFix}
-        showDispatch={githubConnected && !headerRetries && !closed}
+        showDispatch={githubConnected && !headerRetries && !headerFixes && !closed}
         fixGate={fixGate}
         reasonInHeader={Boolean(bugState)}
       />
@@ -1279,7 +1276,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload, 
               classified, not "pending". */}
           {classified ? (
             <>
-              <ClassificationFields report={report} showInternals={showInternals} summaryAbove={Boolean(above.story)} />
+              <ClassificationFields report={report} showInternals={showInternals} summary={above.story ? (bugTale(report) ? 'here' : 'above') : undefined} />
               {/* Why there is no full diagnosis, and the setting that changes it (ADR 0069: moved
                   here from the diagnosis card, which keeps a one-line version). */}
               <Stage2AbsentNote report={report} />

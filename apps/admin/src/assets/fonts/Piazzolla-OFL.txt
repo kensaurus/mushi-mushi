@@ -1,4 +1,5 @@
 Copyright 2018 The Piazzolla Project Authors (https://github.com/huertatipografica/piazzolla)
+Changed by Mushi Mushi (piazzolla-latin.woff2): latin letters only, optical size fixed at 30, weights 600-800, and the space widened from 130 to 260 units.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

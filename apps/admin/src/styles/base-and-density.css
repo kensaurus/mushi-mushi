@@ -278,13 +278,19 @@ html[data-theme="light"] {
   --color-ground-ink: #13201b;
   --color-ground-leaf: #2f7d55;
   --color-ground-wood: #4a281b;
+  --color-ground-paper: #ffffff;
   --color-ground-sage: #e6f0ea;
   --color-ground-sage-rule: #c3d0c9;
-  --color-ground-bug-critical: #c8321f;
-  --color-ground-bug-high: #ee7f1f;
-  --color-ground-bug-medium: #f7cf4d;
-  --color-ground-bug-low: #fff8e6;
-  --color-ground-bug-unrated: #b9c4be;
+  /* Severity, see theme-tokens.css. */
+  --color-sev-critical: #b02a18;
+  --color-sev-high: #ee7f1f;
+  --color-sev-medium: oklch(0.866 0.150 91.6);
+  --color-sev-low: #fdf1d3;
+  --color-sev-unrated: #b9c4be;
+  --color-on-sev: #13201b;
+  --color-on-sev-critical: #ffffff;
+  --color-sev-line: #13201b;
+  --color-age: #a9682f;
   --color-ground-flag: #0f7a45;
 
   --color-accent:        oklch(0.48 0.22 280);
@@ -310,7 +316,6 @@ html[data-theme="light"] {
      on surface, 4.80:1 on surface-overlay, 5.87:1 for warn-fg on the
      fill. Dark warn stays hue 55. */
   --color-warn:          oklch(0.50 0.18 80);
-  --color-sev-medium:    oklch(0.80 0.17 100);
   --color-warn-fg:       oklch(0.99 0.02 80);
   --color-warn-muted:    oklch(0.965 0.035 80);
   /* 2026-10-24: light danger was oklch(0.58 0.24 25) — under 4.5:1 on
@@ -337,11 +342,6 @@ html[data-theme="light"] {
   --color-neutral-edge:  oklch(0.58 0.014 255);
   --color-warn-fill:     oklch(0.80 0.15 75);
   --color-warn-fill-fg:  oklch(0.22 0.05 60);
-  --color-sev-medium-muted:      oklch(0.965 0.045 100);
-  --color-sev-medium-foreground: oklch(0.38 0.09 95);
-  --color-sev-medium-edge:       oklch(0.58 0.13 100);
-  /* The light yellow is 1.6:1 on white: the dot takes the olive step (≥ 3:1). */
-  --color-sev-medium-dot:        oklch(0.58 0.13 100);
   /* Button kinds (ADR 0130). Cyan is a bright fill with dark ink: what comes to you. */
   --color-act-run: oklch(0.48 0.20 328);
   --color-act-run-fg: oklch(0.985 0.008 328);
@@ -499,13 +499,18 @@ html[data-theme="high-contrast"] {
   --color-ground-ink: #ffffff;
   --color-ground-leaf: #5cff9d;
   --color-ground-wood: #ffffff;
+  --color-ground-paper: #000000;
   --color-ground-sage: #0d0d0d;
   --color-ground-sage-rule: #b3b3b3;
-  --color-ground-bug-critical: #ff6b55;
-  --color-ground-bug-high: #ff9f45;
-  --color-ground-bug-medium: #ffe14d;
-  --color-ground-bug-low: #ffffff;
-  --color-ground-bug-unrated: #b3b3b3;
+  --color-sev-critical: #ff6b55;
+  --color-sev-high: #ff9f45;
+  --color-sev-medium: oklch(0.909 0.163 97.5);
+  --color-sev-low: #ffffff;
+  --color-sev-unrated: #b3b3b3;
+  --color-on-sev: #000000;
+  --color-on-sev-critical: #000000;
+  --color-sev-line: #ffffff;
+  --color-age: #ffffff;
   --color-ground-flag: #5cff9d;
   --color-on-deep-soft: #ffffff;
   --color-chrome: oklch(0.12 0 0);

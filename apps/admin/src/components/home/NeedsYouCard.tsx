@@ -19,11 +19,11 @@
  *          the second one and has no filled button of its own.
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Btn, Section, Skeleton } from '../ui'
 import type { FixFirstItem, HomeSection, NeedsYouItem } from '../../lib/projectHome'
 import { HomeSectionBody } from './HomeSectionBody'
-import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
+import { CAUSE_TONE, needCount, NEED_DETAIL, needTone, TaskCell } from './TaskCell'
 import { Mascot } from '../mascot/Mascot'
 import { HOME_ALL_CLEAR } from '../../lib/fieldGuide'
 import { useMarkPageEmpty } from '../../lib/pageHelpContext'
@@ -124,20 +124,14 @@ interface Props {
   userId?: string | null
 }
 
-const CAUSE_TONE: Record<FixFirstItem['severity'], SignalTone> = { critical: 'danger', warn: 'warn', info: 'info' }
-/**
- * From 640 px the rows of a list share its columns: every button is as wide as the list's longest one
- * and the counts line up before them. A fixed width made short lists wrap a title they had room for.
- */
-const ROWS = 'sm:grid sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:[column-gap:0]'
-const ROW = 'relative sm:col-span-full sm:grid sm:grid-cols-subgrid'
-/** On a phone the count stands under the words, so it takes no room beside them. */
-const PHONE_ROW = 'max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto]'
-const ROW_WORDS = 'min-w-0 flex-1 sm:pl-3'
-/** A row with no count gives that room to its words. */
-const ROW_WORDS_WIDE = `${ROW_WORDS} sm:col-span-2`
+/** From 640 px the rows of a list share its columns: every button is as wide as the list's longest one. */
+// mushi-mushi-allowlist: the cell holds a number of four digits
+const ROWS = 'task-list sm:grid sm:grid-cols-[4.875rem_minmax(0,1fr)_auto] -mx-4 sm:-mx-5 xl:-mx-6'
+// mushi-mushi-allowlist: the same cell on a phone, for three digits
+const ROW = 'relative grid min-h-13 grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-3.5 pr-4 sm:col-span-full sm:grid-cols-subgrid sm:pr-5 xl:pr-6'
+const ROW_WORDS = 'min-w-0 py-2'
 /** Each row has one way on: on a phone the whole row is it (.row-open). */
-const ROW_BTN = 'row-open shrink-0 sm:col-start-4 sm:ml-3 sm:justify-between'
+const ROW_BTN = 'row-open shrink-0 sm:justify-between'
 
 /** One root cause: what is wrong, how much waits on it, and its one fix. */
 function FixFirstRow({ item, quiet }: { item: FixFirstItem; quiet: boolean }) {
@@ -146,15 +140,22 @@ function FixFirstRow({ item, quiet }: { item: FixFirstItem; quiet: boolean }) {
   const waiting = waitingLine(item)
   return (
     // The same row as the list below it: mark, words, button (a root cause used to start 24 px to the left, with a bare link).
-    <li className={`min-h-11 py-1.5 ${ROW}`} data-testid={`home-fix-first-${item.id}`}>
-      <div className={`flex items-center gap-y-1 max-sm:gap-x-3 ${ROW}`}>
-        <StatusGlyph tone={CAUSE_TONE[item.severity]} />
-        <div className={ROW_WORDS_WIDE}>
-          <p className="text-sm font-medium text-pretty text-fg">{item.title}</p>
+    <li className={ROW} data-testid={`home-fix-first-${item.id}`}>
+        <TaskCell tone={CAUSE_TONE[item.severity]} />
+        <div className={ROW_WORDS}>
+          <p className="text-base leading-snug font-semibold text-pretty text-fg">{item.title}</p>
           <p className="text-sm text-fg-faint">
             {item.detail}
             {waiting && <span className="font-medium text-fg"> {waiting}</span>}
           </p>
+          {fix?.kind === 'guided' && fix.steps.length > 0 && (
+            <ol className="mt-1 list-decimal pl-4 text-sm text-fg-secondary">
+              {fix.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          )}
+          {fix?.kind === 'auto' && <p className="mt-1 text-sm text-fg-secondary">Mushi Mushi fixes this on its own.</p>}
         </div>
         {fix?.kind === 'one_click' && (
           <Btn kind="open" size="sm" className={ROW_BTN} variant={quiet ? 'ghost' : 'primary'} to={fix.to} onClick={stayOnThisApp}>
@@ -166,15 +167,6 @@ function FixFirstRow({ item, quiet }: { item: FixFirstItem; quiet: boolean }) {
             {fix.label}
           </Btn>
         )}
-      </div>
-      {fix?.kind === 'guided' && fix.steps.length > 0 && (
-        <ol className="mt-1 list-decimal pl-11 text-sm text-fg-secondary sm:col-span-full">
-          {fix.steps.map((step) => (
-            <li key={step}>{step}</li>
-          ))}
-        </ol>
-      )}
-      {fix?.kind === 'auto' && <p className="mt-1 pl-6 text-sm text-fg-secondary sm:col-span-full">Mushi Mushi fixes this on its own.</p>}
     </li>
   )
 }
@@ -182,9 +174,9 @@ function FixFirstRow({ item, quiet }: { item: FixFirstItem; quiet: boolean }) {
 function FixFirst({ items, primary, titled }: { items: readonly FixFirstItem[]; primary: boolean; titled: boolean }) {
   if (items.length === 0) return null
   return (
-    <div className="border-b border-rule-subtle pt-2" data-testid="home-fix-first">
-      {titled ? <p className="text-2xs font-semibold text-fg-secondary">Fix these first</p> : null}
-      <ol className={`divide-y divide-rule-subtle ${ROWS}`}>
+    <div className="task-group" data-testid="home-fix-first">
+      {titled ? <p className="pb-1 text-sm font-semibold text-fg-secondary">Fix these first</p> : null}
+      <ol className={ROWS}>
         {items.map((item, i) => (
           <FixFirstRow key={item.key} item={item} quiet={!(primary && i === 0)} />
         ))}
@@ -193,23 +185,17 @@ function FixFirst({ items, primary, titled }: { items: readonly FixFirstItem[]; 
   )
 }
 
-/** How much it costs to leave it: the server's own impact order, as the shared mark. */
-function needTone(item: Pick<NeedsYouItem, 'id' | 'impact'>): SignalTone {
-  if (item.impact >= 90) return 'danger'
-  return item.impact >= 60 || item.id.startsWith('gate_') ? 'warn' : 'info'
-}
-
 /** The rows of a Needs you list: one sentence and one button each (ADR 0099: one primary per section). */
 function NeedsYouRows({ items, primaryFirst, testId }: { items: readonly NeedsYouItem[]; primaryFirst: boolean; testId: string }) {
   const stayOnThisApp = useStayOnThisApp()
   return (
-    <ol className={`divide-y divide-rule-subtle ${ROWS}`} data-testid={testId}>
+    <ol className={ROWS} data-testid={testId}>
       {items.map((item, i) => i === 0 && primaryFirst ? (
         // The page's one focal point: what to do first, large, with the only filled button.
-        <li key={item.id} className="flex min-w-0 items-start gap-3 pb-5 sm:col-span-full" data-testid={`home-needs-you-${item.id}`} {...item.fact}>
-          <StatusGlyph tone={needTone(item)} className="mt-1.5 size-5!" />
-          <div className="min-w-0 flex-1">
-            <p className="text-2xl leading-8 font-semibold tracking-tight text-balance text-fg phone:text-lg phone:leading-6">{item.text}</p>
+        <li key={item.id} className={ROW} data-testid={`home-needs-you-${item.id}`} {...item.fact}>
+          <TaskCell tone={needTone(item)} id={item.id} />
+          <div className="col-span-2 min-w-0 py-3">
+            <p className="ground-title">{item.text}</p>
             {item.detail ? <p className="mt-0.5 text-base text-fg-secondary">{item.detail}</p> : null}
             {item.endsAt ? <p className="text-sm text-fg-secondary">{keyEndLine(item.endsAt)}</p> : null}
             <RepairSteps item={item} />
@@ -224,32 +210,37 @@ function NeedsYouRows({ items, primaryFirst, testId }: { items: readonly NeedsYo
           </div>
         </li>
       ) : (
-        <li key={item.id} className={`flex min-h-11 items-center gap-y-1 py-1.5 max-sm:gap-x-3 ${PHONE_ROW} ${ROW}`} data-testid={`home-needs-you-${item.id}`} {...item.fact}>
-          <StatusGlyph tone={needTone(item)} />
-          <div className={item.unit && item.count != null ? ROW_WORDS : ROW_WORDS_WIDE}>
-            <p className="text-sm font-medium text-pretty text-fg">{item.text}</p>
-            {item.detail ? <p className="text-sm text-fg-faint">{item.detail}</p> : null}
-            {item.endsAt ? <p className="text-sm text-fg-faint">{keyEndLine(item.endsAt)}</p> : null}
-            <RepairSteps item={item} />
-          </div>
-          {item.unit && item.count != null ? (
-            <span className="shrink-0 text-2xs text-fg-faint max-sm:col-start-2 max-sm:row-start-2 sm:col-start-3 sm:ml-3 sm:text-right">
-              <span className="text-sm font-semibold tabular-nums text-fg">{item.count.toLocaleString('en-US')}</span> {item.unit}
-            </span>
-          ) : null}
+        <NeedRow key={item.id} item={item}>
           {/* An outside address (GitHub) opens in a new tab; it never changes the app in view. */}
           <Btn
             kind="open"
             size="sm"
             variant="ghost"
-            className={`${ROW_BTN} max-sm:col-start-3 max-sm:row-start-1`}
+            className={ROW_BTN}
             {...(item.action.external ? { href: item.action.to } : { to: item.action.to, onClick: stayOnThisApp })}
           >
             {item.action.label}
           </Btn>
-        </li>
+        </NeedRow>
       ))}
     </ol>
+  )
+}
+
+function NeedRow({ item, children }: { item: NeedsYouItem; children: ReactNode }) {
+  const { shown, text, heard } = needCount(item)
+  const detail = item.detail ?? NEED_DETAIL[item.id]
+  return (
+    <li className={ROW} data-testid={`home-needs-you-${item.id}`} {...item.fact}>
+      <TaskCell tone={needTone(item)} shown={shown} id={item.id} />
+      <div className={ROW_WORDS}>
+        <p className="text-base leading-snug font-semibold text-pretty text-fg">{heard ? <span className="sr-only">{heard}</span> : null}<span className="inline-block first-letter:uppercase">{text}</span></p>
+        {detail ? <p className="text-sm text-fg-secondary">{detail}</p> : null}
+        {item.endsAt ? <p className="text-sm text-fg-secondary">{keyEndLine(item.endsAt)}</p> : null}
+        <RepairSteps item={item} />
+      </div>
+      {children}
+    </li>
   )
 }
 
@@ -268,7 +259,7 @@ function RepairSteps({ item }: { item: NeedsYouItem }) {
 function OwnerGates({ items, primary }: { items: readonly NeedsYouItem[]; primary: boolean }) {
   if (items.length === 0) return null
   return (
-    <div className="border-b border-rule-subtle" data-testid="home-owner-gates">
+    <div className="task-group" data-testid="home-owner-gates">
       <NeedsYouRows items={items} primaryFirst={primary} testId="home-owner-gates-list" />
     </div>
   )

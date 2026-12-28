@@ -131,6 +131,16 @@ describe('at the foot of a bug that needs a decision', () => {
     expect(steps()).toEqual(['Copy the fix prompt', 'Not a code bug'])
   })
 
+  // A sentry bug with no stack: the line says "dismiss it", so the button here is named that.
+  it('with nothing for an agent to change, the evidence leads and Dismiss is the one way to close it', async () => {
+    await open({ console_logs: [], source: 'sentry', stage2_analysis: {}, reporter_kind: undefined })
+    expect(steps()).toEqual(['Check the evidence', 'Dismiss'])
+    await press(foot(), 'Dismiss')
+    await press(dialog(), 'Dismiss')
+    expect(pane.onDecided).toHaveBeenCalledWith({ reportId: ID, app: 'Tally', kind: 'closed', line: expect.stringMatching(/^Dismissed\./) })
+    expect(m.toasts).toEqual([])
+  })
+
   it('a viewer sees no step at all', async () => {
     m.role = 'viewer'
     await open()

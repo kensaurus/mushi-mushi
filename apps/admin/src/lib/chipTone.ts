@@ -29,8 +29,6 @@ export const CHIP_TONE = {
   info: 'bg-info-muted text-info-foreground inset-ring inset-ring-info-edge',
   accent: 'bg-accent-muted text-accent-foreground inset-ring inset-ring-accent-edge',
   brand: 'bg-brand-subtle text-brand-foreground inset-ring inset-ring-brand-edge',
-  /** Medium severity (yellow), between High's warn and Low's ok. */
-  medium: 'bg-sev-medium-muted text-sev-medium-foreground inset-ring inset-ring-sev-medium-edge',
   /** An outlined tag on the panel colour, not a grey wash (ADR 0077). */
   neutral: 'bg-surface-raised text-fg-secondary inset-ring inset-ring-edge-subtle',
 } as const
@@ -74,14 +72,13 @@ export const DOT_TONE = {
   danger: 'bg-danger',
   info: 'bg-info',
   accent: 'bg-accent',
-  medium: 'bg-sev-medium-dot',
   brand: 'bg-fg-faint',
   neutral: 'bg-fg-faint',
 } as const satisfies Record<ChipToneKey, string>
 
 /**
  * Its shape, so a state is never told by colour alone: ▲ for what failed, ◆ for what needs you, ● for the
- * rest, the same three severity uses. Cut out of the filled dot, so every label keeps its size.
+ * rest. Cut out of the filled dot, so every label keeps its size.
  */
 export const DOT_SHAPE: Partial<Record<ChipToneKey, string>> = {
   danger: 'rounded-none! size-2.5! -mx-px [clip-path:polygon(50%_6%,100%_94%,0_94%)]',
@@ -95,7 +92,6 @@ export const GLYPH_TONE = {
   danger: 'text-danger',
   info: 'text-info',
   accent: 'text-accent',
-  medium: 'text-sev-medium-dot',
   brand: 'text-fg-faint',
   neutral: 'text-fg-faint',
 } as const satisfies Record<ChipToneKey, string>
@@ -112,7 +108,6 @@ export const COUNT_TONE = {
   info: 'bg-info text-info-fg',
   accent: 'bg-info text-info-fg',
   warn: 'bg-warn-fill text-warn-fill-fg',
-  medium: 'bg-warn-fill text-warn-fill-fg',
   danger: 'bg-danger text-danger-fg',
 } as const satisfies Record<ChipToneKey, string>
 
@@ -143,7 +138,6 @@ export function toneFromClassName(cls: string): ChipToneKey | null {
   const at = ` ${cls} `
   const sem = /\sbg-(ok|warn|danger|info|accent)(?:-muted|-subtle)?(?:\/[\d.]+)?\s/.exec(at)
   if (sem) return sem[1] as ChipToneKey
-  if (/\sbg-sev-medium-muted(?:\/[\d.]+)?\s/.test(at)) return 'medium'
   const soft = /\sbg-st-([a-z]+)-soft(?:\/[\d.]+)?\s/.exec(at)
   if (soft) return SOFT_RUN_TONE[soft[1]!] ?? 'neutral'
   if (/\sbg-brand(?:-subtle)?(?:\/[\d.]+)?\s/.test(at)) return 'brand'
@@ -266,28 +260,4 @@ export function runStatusTone(status: string | null | undefined): StatusSeverity
 export function runStatusChipTone(status: string | null | undefined): string {
   if (!status) return CHIP_TONE.neutral
   return statusChipTone(RUN_STATUS_SEVERITY[status] ?? 'neutral')
-}
-
-/**
- * Bug severity as a chip tone and a shape (WCAG 1.4.1: never colour alone).
- * The same hues as the intent-coloured actions: Crit = Fix red, High =
- * Triage amber (lib/actionIntent.ts). Rendered by `SeverityPill`.
- */
-const SEVERITY_TONE = {
-  critical: { tone: 'danger', glyph: '▲', label: 'Critical', short: 'Crit' },
-  high: { tone: 'warn', glyph: '◆', label: 'High', short: 'High' },
-  medium: { tone: 'medium', glyph: '●', label: 'Medium', short: 'Med' },
-  low: { tone: 'ok', glyph: '○', label: 'Low', short: 'Low' },
-  unscored: { tone: 'neutral', glyph: '·', label: 'Not scored', short: '—' },
-} as const satisfies Record<string, { tone: ChipToneKey; glyph: string; label: string; short: string }>
-
-type SeverityToneKey = keyof typeof SEVERITY_TONE
-
-export function severityTone(severity: string | null | undefined): (typeof SEVERITY_TONE)[SeverityToneKey] {
-  return SEVERITY_TONE[(severity ?? 'unscored') as SeverityToneKey] ?? SEVERITY_TONE.unscored
-}
-
-/** Chip classes for a bug severity (critical / high / medium / low). */
-export function severityChipTone(severity: string | null | undefined): string {
-  return CHIP_TONE[severityTone(severity).tone]
 }

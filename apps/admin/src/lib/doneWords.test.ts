@@ -47,7 +47,7 @@ describe('the words for a done bug (ADR 0139)', () => {
     const verified = STATUS_CHIPS.find((c) => c.value === 'verified')!
     expect([fixed.label, verified.label]).toEqual([LIVE_WORD, CONFIRMED_WORD])
     expect(fixed.hint).toBe(DONE_STATUS_HINT.fixed)
-    expect(fixed.hint).toMatch(/nobody has confirmed/i)
+    expect(fixed.hint).toMatch(/not confirmed/i)
     for (const c of STATUS_CHIPS) expect(c.label).not.toMatch(FIXED_CLAIM)
   })
 

@@ -1,6 +1,7 @@
 /**
  * FILE: apps/admin/src/components/fixes/TriedIt.tsx
- * PURPOSE: The question after a fix is live: does it work now? Two answers, "It works now" (the bug is
+ * PURPOSE: The question after a fix: does it work now? Where nothing shows that one shipped, it asks only whether the
+ *          bug still happens. Two answers, "It works now" (the bug is
  *          confirmed) and "It came back" (the bug is open again). Newcomers looked for this and found no button
  *          (test of 2026-12-27, task "I tried it and it works").
  *
@@ -43,17 +44,20 @@ export function fixedNotConfirmed(bug: { status: string; bug_state?: Pick<BugSta
   return bug.status === 'fixed' && bug.bug_state?.label !== CONFIRMED_WORD
 }
 
-/** The question itself. On the bug's page it stands in the state bar, over the two buttons. */
-export function tryItLine(live: boolean): string {
-  return `${live ? 'Try it in your app.' : 'Once the fix is live, try it in your app.'} Does it work now? Your answer can reach the person who reported it.`
+/** Where the bug stands (server bug-state.ts); undefined from an older server. */
+type Stands = BugState['state'] | undefined
+
+/** The question itself. On the bug's page it stands in the state bar, over the two buttons. It speaks of a fix only where the server saw one ship. */
+export function tryItLine(stands: Stands): string {
+  const ask = stands === 'live' ? 'Try it in your app. Does it work now?' : stands === 'merged' ? 'Once the fix is live, try it in your app. Does it work now?' : 'Does this still happen in your app?'
+  return `${ask} Your answer can reach the person who reported it.`
 }
 
-export function TriedIt({ reportId, projectId, onChanged, bugPath, live = true }: {
+export function TriedIt({ reportId, projectId, onChanged, bugPath, stands }: {
   reportId: string
   /** The bug's own app: under All apps the server looks only in the app you are in unless it is named. */
   projectId: string | null | undefined
-  /** Mushi Mushi has seen the fix in production. */
-  live?: boolean
+  stands: Stands
   onChanged: () => void
   /** The bug's page. Left out on that page itself: there it is only the button, beside "Reopen" in the state bar. */
   bugPath?: string
@@ -93,10 +97,10 @@ export function TriedIt({ reportId, projectId, onChanged, bugPath, live = true }
   if (!bugPath) return <>{works}{refusal}</>
   return (
     <div data-testid="tried-it">
-      <p className="mb-2 text-base leading-snug text-fg">{tryItLine(live)}</p>
+      <p className="mb-2 text-base leading-snug text-fg">{tryItLine(stands)}</p>
       <div className="flex flex-wrap items-center gap-2">
         {works}
-        <Btn kind="send" glyph="undo" size="sm" variant="ghost" className="phone:min-h-11" loading={busy === 'reopened'} disabled={shut} onClick={() => void answer('reopened')} data-testid="tried-it-back">It came back</Btn>
+        <Btn kind="send" glyph="undo" size="sm" variant="ghost" className="phone:min-h-11" loading={busy === 'reopened'} disabled={shut} onClick={() => void answer('reopened')} data-testid="tried-it-back">{stands === 'live' || stands === 'merged' ? 'It came back' : 'It still happens'}</Btn>
       </div>
       {refusal}
     </div>

@@ -181,11 +181,11 @@ Your repo and default branch, the people on the app, the SDK version you run aga
 the latest one, your keys (label and last use only, never the key itself), and links
 to Fix history, User activity and the [Activity log](/admin/audit).
 
-## This week vs last week
+## This week
 
-Bug reports, critical bugs, fixes merged and (with session tracking) user visits, this
-week against last week. The change is green when it moved the right way for that row
-(fewer bugs, more fixes). Hidden while every row is 0 both weeks.
+Bug reports, critical bugs, fixes merged and (with session tracking) app sessions. Each has
+this week's number, what it was last week, and a bar for each week on one scale. A change that
+went the wrong way has a mark. What was 0 both weeks is one line under them.
 
 ## Recent activity
 

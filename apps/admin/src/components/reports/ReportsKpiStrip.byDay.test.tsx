@@ -69,7 +69,7 @@ describe('ReportsKpiStrip capped trend', () => {
     expect(host.textContent).toContain('5')
     expect(host.querySelector('[data-testid="reports-kpi-trend-cap"]')?.textContent).toMatch(/hidden/)
     // No sparkline; the (i) of an explanation (HelpNote) is not a chart.
-    expect([...host.querySelectorAll('svg')].filter((s) => !s.closest('[data-help-note]'))).toHaveLength(0)
+    expect([...host.querySelectorAll('svg:not([data-severity-mark])')].filter((s) => !s.closest('[data-help-note]'))).toHaveLength(0)
     expect(state.deps.some((deps) => deps.includes('enumeration'))).toBe(true)
   })
 
@@ -87,6 +87,6 @@ describe('ReportsKpiStrip capped trend', () => {
     state.byDayCapped = false
     await render('project')
     expect(host.querySelector('[data-testid="reports-kpi-trend-cap"]')).toBeNull()
-    expect(host.querySelector('svg')).not.toBeNull()
+    expect(host.querySelector('svg:not([data-severity-mark])')).not.toBeNull()
   })
 })

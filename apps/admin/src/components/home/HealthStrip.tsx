@@ -11,7 +11,7 @@ import { isSdkSetupHref } from '../../lib/homeSetupFocus'
 import { Link } from 'react-router-dom'
 import { Btn, RelativeTime } from '../ui'
 import type { HealthSignal, HomeSection } from '../../lib/projectHome'
-import { StatusGlyph, TONE_INK } from '../signal/StatusGlyph'
+import { StatusGlyph } from '../signal/StatusGlyph'
 import { healthDisplayTone, healthLightWord } from '../../lib/homeView'
 import { HomeSectionBody } from './HomeSectionBody'
 import { homeConnectHref } from '../../lib/homeConnectHref'
@@ -33,14 +33,12 @@ export function HealthStrip({
   hideSetupConnect?: boolean
 }) {
   return (
-    // ADR 0147: the lights are cells of one line across the page (label, mark and value, when), so "is it
-    // up" is read at a glance and costs one row.
+    // ADR 0147, 0169: the lights are filled cells of one line across the page (label, mark and value, when).
     <section aria-label="App health" data-testid="home-health" className="layout-section min-w-0">
       <h2 className="sr-only">Health</h2>
       <HomeSectionBody section={section} what="the app's health" notConnectedText="No health signals yet.">
         {(signals) => signals.length === 0 ? <p className="text-sm text-fg-secondary">No health signals yet.</p> : (
-          // mushi-mushi-allowlist: as many equal cells as lights; they wrap when a cell would be under 6.75rem
-          <ul className="-my-1 grid grid-cols-[repeat(auto-fit,minmax(6.75rem,1fr))] gap-x-4 gap-y-2">
+          <ul className="health-cells -mx-4 sm:-mx-5 xl:-mx-6">
             {signals.map((s) => (
               <li key={s.id} className="min-w-0">
                 <HealthTile
@@ -127,26 +125,27 @@ function HealthTile({
   const { canEditProject } = useEntitlements()
   return (
     <div
-      className="min-w-0"
+      className="health-cell min-w-0"
+      data-tone={tone}
       data-testid={`home-health-${s.id}`}
     >
-      <span className="block truncate text-2xs text-fg-faint" data-meta>{s.label}</span>
+      <span className="block truncate text-sm">{s.label}</span>
       <div className="min-w-0">
         {/* One link per light, on its value (ADR 0069). The state is the mark and its colour; the word stays for screen readers. */}
         <Link
           to={s.href}
-          className={`inline-flex min-h-6 max-w-full min-w-0 items-center gap-1.5 text-sm font-medium leading-tight max-sm:min-h-10 hover:underline ${TONE_INK[tone]}`}
+          className="health-value inline-flex min-h-6 max-w-full min-w-0 items-center gap-1.5 max-sm:min-h-10 hover:underline"
           title={s.detail ?? undefined}
           data-tone={tone}
         >
           <StatusGlyph tone={tone} label={healthLightWord(s)} />
           <span className="min-w-0">{s.headline}</span>
         </Link>
-        {showHealthDetail(s) && <p className="line-clamp-1 text-sm leading-snug text-fg-muted">{s.detail}</p>}
+        {showHealthDetail(s) && <p className="line-clamp-1 text-sm leading-snug text-fg-secondary">{s.detail}</p>}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-x-2">
         {s.at && (
-          <span className="text-2xs tabular-nums text-fg-faint" data-meta>
+          <span className="text-xs tabular-nums text-fg-secondary">
             {healthAtLabel(s.id, s.headline)} <RelativeTime value={s.at} />
           </span>
         )}

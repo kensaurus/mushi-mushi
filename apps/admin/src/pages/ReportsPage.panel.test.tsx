@@ -19,7 +19,7 @@ const bug = (id: string, title: string, over: Record<string, unknown> = {}) => (
 // b repeats a, so it folds behind it: the second drawn row is c.
 const ROWS = [bug('a', 'Alpha', { report_group_id: 'g' }), bug('b', 'Beta', { report_group_id: 'g' }), bug('c', 'Gamma')]
 
-const server = vi.hoisted(() => ({ calls: [] as string[], role: 'owner', stats: {} as Record<string, unknown>, list: null as unknown, patch: null as Promise<void> | null }))
+const server = vi.hoisted(() => ({ calls: [] as string[], role: 'owner', stats: {} as Record<string, unknown>, list: null as unknown, patch: null as Promise<void> | null, whole: {} as Record<string, unknown> }))
 vi.mock('../lib/supabase', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   apiFetch: async (path: string, init?: { method?: string }) => {
@@ -29,7 +29,7 @@ vi.mock('../lib/supabase', async (importOriginal) => ({
     if (path.startsWith('/v1/admin/reports?') && path.endsWith('limit=200')) return { ok: true, data: { reports: [], total: 0 } }
     if (path.startsWith('/v1/admin/reports?')) return server.list ?? { ok: true, data: { reports: ROWS, total: 3, facets: { total: 3, openCount: 3 } } }
     if (path.startsWith('/v1/admin/reports/stats')) return { ok: true, data: { ...EMPTY_REPORTS_STATS, hasAnyProject: true, hasIngest: true, topPriority: 'clear', totalAllTime: 3, ...server.stats } }
-    if (/^\/v1\/admin\/reports\/[abc]\?seen=0$/.test(path)) return { ok: true, data: { ...ROWS.find((r) => path.endsWith(`/${r.id}?seen=0`)), fix_packet: 'Fix this' } }
+    if (/^\/v1\/admin\/reports\/[abc]\?seen=0$/.test(path)) return { ok: true, data: { ...ROWS.find((r) => path.endsWith(`/${r.id}?seen=0`)), fix_packet: 'Fix this', ...server.whole } }
     if (path.startsWith('/v1/org')) return { ok: true, data: { organizations: [{ id: 'o1', role: server.role }] } }
     if (path.startsWith('/v1/admin/setup')) return { ok: true, data: { has_any_project: true, projects: [] } }
     return { ok: true, data: {} }
@@ -58,7 +58,7 @@ const Where = () => {
 }
 
 beforeEach(() => {
-  Object.assign(server, { calls: [], role: 'owner', stats: {}, list: null, patch: null })
+  Object.assign(server, { calls: [], role: 'owner', stats: {}, list: null, patch: null, whole: {} })
   window.localStorage.clear()
   window.matchMedia = ((q: string) => ({ matches: true, media: q, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia
   Element.prototype.scrollIntoView = () => {}
@@ -94,14 +94,20 @@ const WIDE = 1140
 const NARROW = 900
 
 describe('the panel beside the list', () => {
-  it('shows the first bug from the list itself: no read for it, and no focus taken', async () => {
+  it('shows the first bug from the list itself, reads it whole once somebody stays on it, and takes no focus', async () => {
     await open(WIDE)
     expect([inPanel(), current()]).toEqual(['Alpha', 'Alpha'])
     expect(wholeReads()).toEqual([])
+    // Whether an agent has anything to change is only in the whole report: no button turns into another.
+    expect(panel()!.querySelector('[data-button-strength="main"]')).toBeNull()
+    await act(async () => { await new Promise((r) => setTimeout(r, 400)) })
+    await settle()
+    expect(wholeReads()).toEqual(['/v1/admin/reports/a?seen=0'])
+    expect(panel()!.querySelectorAll('[data-button-strength="main"]')).toHaveLength(1)
     expect(document.activeElement).toBe(document.body)
   })
 
-  it('j and k move it over the rows as drawn, still with no read, and Enter opens that bug', async () => {
+  it('j and k move it over the rows as drawn, with no read on the way, and Enter opens that bug', async () => {
     await open(WIDE)
     await key('j')
     // The folded twin is not a row: the keys used to land on it and act on a bug nobody saw.
@@ -118,11 +124,42 @@ describe('the panel beside the list', () => {
     expect(at).toContain('preview=c')
     expect(inPanel()).toBe('Gamma')
     expect(wholeReads()).toEqual(['/v1/admin/reports/c?seen=0'])
-    expect(panel()!.textContent).toContain('Copy the fix prompt')
+    expect(panel()!.textContent).toContain('What now')
     expect(document.querySelector('[role="dialog"]')).toBeNull()
     await key('k')
     expect(inPanel()).toBe('Alpha')
     expect(at).not.toContain('preview')
+  })
+
+  // Review 2026-12-28: "Fix it" moved the bug out of the tab, and the report read before it still offered "Fix it".
+  it('reads the open bug again after "Fix it", when the list no longer holds it', async () => {
+    const standing = (name: string, line: string, kind: string) => ({ bug_state: { state: name, label: name, line, action: { kind, label: '' }, fix_offered: true } })
+    const waiting = { ...standing('diagnosed', 'Copy the fix prompt.', 'fix'), component: 'src/Pay.tsx' }
+    const gamma = { ...ROWS[2]!, ...waiting }
+    server.whole = waiting
+    server.list = { ok: true, data: { reports: [ROWS[0], gamma], total: 2, facets: { total: 2, openCount: 2 } } }
+    await open(WIDE, `/reports?project=${APP}&preview=c`)
+    const foot = () => panel()!.querySelector('[data-testid="what-now"]')!
+    expect(foot().textContent).toContain('Copy the fix prompt.')
+    server.whole = { ...standing('drafting', 'A coding agent is writing a fix.', 'none'), status: 'fixing' }
+    server.list = { ok: true, data: { reports: [ROWS[0]], total: 1, facets: { total: 1, openCount: 1 } } }
+    await act(async () => foot().querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!.click())
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent?.includes('Start the fix'))!.click())
+    await settle()
+    expect(inPanel()).toBe('Gamma')
+    expect(host.querySelector('tbody')!.textContent).not.toContain('Gamma')
+    expect(foot().textContent).toContain('A coding agent is writing a fix.')
+    expect(foot().querySelector('[data-button-strength="main"], button[aria-haspopup="dialog"]')).toBeNull()
+  })
+
+  it('every row shows its box while something is ticked', async () => {
+    await open(WIDE)
+    const picking = () => host.querySelector('[data-picking] tbody')
+    expect(picking()).toBeNull()
+    await key('x')
+    expect(picking()).not.toBeNull()
+    await key('x')
+    expect(picking()).toBeNull()
   })
 
   describe('a live bug waits for an answer', () => {
@@ -206,7 +243,7 @@ describe('the panel beside the list', () => {
 // Found 2026-12-18: the outline was the nth drawn row, the keys acted on the nth report. Below a folded
 // repeat they were two different bugs. The same at any width, with or without the panel.
 describe('folded repeats', () => {
-  const outlined = () => [...host.querySelectorAll('tbody tr')].find((tr) => /\boutline-1\b/.test(tr.className))
+  const outlined = () => [...host.querySelectorAll('tbody tr')].find((tr) => tr.hasAttribute('data-cursor'))
   const ticked = () => [...host.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked)
 
   it('x ticks and Enter opens the outlined bug', async () => {
@@ -221,13 +258,12 @@ describe('folded repeats', () => {
 })
 
 describe('a 1280 px laptop with the sidebar open', () => {
-  it('has the panel, except on a list with a status column, whose titles need the room', async () => {
+  it('has the panel in every tab', async () => {
     await open(982)
     expect(inPanel()).toBe('Alpha')
     await act(async () => [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent!.startsWith('All'))!.click())
     await settle()
-    expect(panel()).toBeNull()
-    expect(host.querySelector('thead')!.textContent).toContain('Status')
+    expect(inPanel()).toBe('Alpha')
   })
 })
 

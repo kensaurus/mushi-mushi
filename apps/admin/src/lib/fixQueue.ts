@@ -14,7 +14,8 @@
  *                 fixed however they were fixed (lib/numberNames.ts).
  */
 
-import { agentQuestion, wayOfBug, type BugOnItsWay, type BugState } from './bugState'
+import { bugLook, type BugLook } from './bugLook'
+import { agentQuestion, type BugState } from './bugState'
 import type { ProposedFixSource } from './proposedFix'
 import { consoleDate } from './format'
 import { mushiFixedLine } from './numberNames'
@@ -52,7 +53,7 @@ function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
-/** "2 bugs need you. 1 fix is being written. 6 bugs with a Mushi Mushi fix shipped in the last 30 days." Zero parts are left out. */
+/** "2 bugs need you. 1 fix is being written. 6 bugs with a Mushi Mushi fix merged or live in the last 30 days." Zero parts are left out. */
 export function fixQueueHeadline(counts: FixQueueCounts): string {
   const parts: string[] = []
   parts.push(counts.needs_you > 0 ? `${plural(counts.needs_you, 'bug needs', 'bugs need')} you.` : 'Nothing needs you.')
@@ -62,16 +63,22 @@ export function fixQueueHeadline(counts: FixQueueCounts): string {
 }
 
 /**
- * Where the row's bug stands on its way (lib/bugWay.ts). The queue sends no stored status, so a decision
- * stands where the agent left the bug: at Fixing when it tried, else at Sorted. A live fix ends at Live: the
- * queue cannot tell whether anybody has seen it work, so it never draws the seal (ADR 0139).
+ * The status the row's bug is drawn with (lib/bugState wayOfBug). The queue sends no stored one, so a decision
+ * stands where the agent left the bug: at Fixing when it tried, else at Sorted.
  */
-export function wayOfFix(row: Pick<FixQueueRow, 'bug_state'> & Partial<Pick<FixQueueRow, 'attempt'>>): BugOnItsWay | null {
+export function queueStatus(row: Pick<FixQueueRow, 'bug_state'> & Partial<Pick<FixQueueRow, 'attempt'>>): string {
   const state = row.bug_state
-  return wayOfBug(state, state.state !== 'needs_you' ? '' : row.attempt || state.agent_verdict ? 'fixing' : 'classified')
+  return state.state !== 'needs_you' ? '' : row.attempt || state.agent_verdict ? 'fixing' : 'classified'
 }
 
-/** Fixed rows shown before "Show all": done work is proof, not a to-do list. */
+/** The picture and the word of a row: the Bugs list's (lib/bugLook), and the queue's own where it says more. A serious bug is here because nobody has decided: that is what its picture says. */
+export function queueLook(row: Pick<FixQueueRow, 'bug_state'>): BugLook {
+  const { place, mine, word } = bugLook({ status: '', bug_state: row.bug_state.state === 'diagnosed' ? { ...row.bug_state, state: 'needs_you' } : row.bug_state })
+  const own = queueRowLabel(row.bug_state)
+  return { place, mine, word: own === row.bug_state.label ? word : own }
+}
+
+/** Shipped rows shown before "Show all", where nothing scrolls beside them: done work is proof, not a to-do list. */
 const DONE_PREVIEW = 3
 
 /**
@@ -119,6 +126,8 @@ export function agentSaysFixed(state: Pick<BugState, 'agent_verdict' | 'close_of
  * A Needs-you row says what kind of decision it is, not "Needs you" again under the "Needs you"
  * heading (lead review 2026-12-06): the agent asked a question, stopped without one, thinks it is already fixed, or
  * found no code bug. Other rows keep the server's state label.
+ *
+ * @internal `queueLook` is what the screens use; exported for its test.
  */
 export function queueRowLabel(state: Pick<BugState, 'state' | 'label' | 'line' | 'agent_verdict' | 'agent_reason' | 'agent_repeated' | 'close_offered' | 'sentry_quiet'>): string {
   // The server puts a Diagnosed bug here only when it is critical or high and nobody has decided.
@@ -128,6 +137,6 @@ export function queueRowLabel(state: Pick<BugState, 'state' | 'label' | 'line' |
   if (state.sentry_quiet) return state.sentry_quiet.state === 'resolved' ? 'Resolved in Sentry' : 'Archived in Sentry'
   // The agent's notes say the default branch already has it (bug-state close_offered): a close to confirm, not a question (F10).
   if (agentSaysFixed(state)) return 'Maybe fixed'
-  if (state.agent_verdict === 'needs_human' || state.agent_verdict === 'not_actionable') return agentQuestion(state) ? 'Question' : 'No question'
+  if (state.agent_verdict === 'needs_human' || state.agent_verdict === 'not_actionable') return agentQuestion(state) ? 'Question' : 'Agent stopped'
   return 'No code bug'
 }

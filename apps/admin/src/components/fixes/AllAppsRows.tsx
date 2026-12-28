@@ -11,14 +11,17 @@ import { runOf, type AllAppsNeedYou, type AllAppsRow } from '../../lib/allAppsNe
 import { showAllLabel } from '../../lib/fixQueue'
 import { startRun } from '../../lib/needsYouRun'
 import { reportDetailPath } from '../../lib/reportUrl'
-import { PaneGroup } from '../split/PaneList'
 import { Btn } from '../ui'
+import { FixGroup, type FixGroupTone } from './FixGroup'
 import { PhoneFixRow } from './PhoneFixRow'
 
 const MORE = 'inline-flex min-h-11 w-full items-center px-4 text-sm font-medium text-link underline underline-offset-2'
 
-export function AllAppsRows({ title, rows, count, orMore = false, first, moreAt, inRun = false, empty, testId }: {
+export function AllAppsRows({ tone = 'plain', title, words, rows, count, orMore = false, first, moreAt, inRun = false, empty, testId }: {
+  tone?: FixGroupTone
   title: string
+  /** After the number, in the heading. */
+  words: string
   rows: readonly AllAppsRow[]
   count: number
   /** There are more than `count`, and nobody counted them. */
@@ -38,8 +41,7 @@ export function AllAppsRows({ title, rows, count, orMore = false, first, moreAt,
   const rest = inRun && rows.length < count ? `Show the first ${rows.length} of ${count}` : showAllLabel(rows.length, count)
   const shown = first !== undefined && !open ? rows.slice(0, first) : rows
   return (
-    <PaneGroup title={title} count={orMore ? `${count}+` : count} data-testid={testId}>
-      {count === 0 ? <p className="px-4 py-3 text-sm text-fg-secondary">{empty}</p> : null}
+    <FixGroup tone={tone} title={title} count={count === 0 ? null : orMore ? `${count}+` : count} words={count === 0 ? empty! : words} data-testid={testId}>
       <ul aria-label={title}>
         {shown.map((row) => (
           <PhoneFixRow
@@ -58,12 +60,13 @@ export function AllAppsRows({ title, rows, count, orMore = false, first, moreAt,
       ) : rows.length < count ? (
         <p className="px-4 py-3 text-sm text-fg-secondary">Showing {rows.length} of {count}.{inRun ? ' The rest comes up as you decide.' : ''}</p>
       ) : null}
-    </PaneGroup>
+    </FixGroup>
   )
 }
 
 /** The bugs of apps where this person may only look. */
 export const LOOK_ONLY = 'For an owner or member to decide'
+export const LOOK_ONLY_WORDS = 'for an owner or member to decide'
 
 /** Never a plain "nothing" over a list that could not be read whole. */
 export const nothingWaits = (data: AllAppsNeedYou) => (data.incomplete ? 'No bug in the part that could be read.' : 'No bug needs you right now.')

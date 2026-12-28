@@ -96,7 +96,7 @@ describe('Fixes, all apps', () => {
   it('bugs of an app where the person may only look stand apart, and are not in the run', () => {
     mocks.data = answer({ needs_you: [row('a1', A)], look_only: [row('b1', B)], counts: { needs_you: 1, look_only: 1, working: 1, done: 2 } })
     show(<FixesQueuePage />)
-    expect(host.querySelector('[data-testid="fixes-queue-look-only"]')!.textContent).toContain('For an owner or member to decide1Night Bus')
+    expect(host.querySelector('[data-testid="fixes-queue-look-only"]')!.textContent).toContain('1 for an owner or member to decide')
     tap('a1')
     expect(readRun()?.entries).toEqual([{ reportId: 'a1', projectId: A }])
     tap('b1')
@@ -179,6 +179,6 @@ describe('Home, all apps', () => {
   it('says "+" beside a number that was cut', () => {
     mocks.data = answer({ done: [row('d', B, 'live', new Date().toISOString())], counts: { needs_you: 3, look_only: 0, working: 1, done: 24 } })
     show(<AllAppsHome />, '/dashboard')
-    expect(host.querySelector('[data-testid="home-all-shipped"] h3')!.textContent).toBe('Shipped today1+')
+    expect(host.querySelector('[data-testid="home-all-shipped"] h3')!.textContent).toBe('1+ shipped today')
   })
 })

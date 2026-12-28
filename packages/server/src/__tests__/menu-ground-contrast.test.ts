@@ -65,7 +65,7 @@ describe.each(Object.entries(THEMES))('the menu and the ground, %s', (_name, the
   })
 
   it.each(['critical', 'high', 'medium', 'low', 'unrated'])('a %s bug stands out from the hill behind it or from its own outline', (severity) => {
-    const bug = token(theme, `ground-bug-${severity}`)
+    const bug = token(theme, `sev-${severity}`)
     expect(Math.max(contrastRatio(bug, token(theme, 'ground-near')), contrastRatio(bug, token(theme, 'ground-ink')))).toBeGreaterThanOrEqual(3)
   })
 })

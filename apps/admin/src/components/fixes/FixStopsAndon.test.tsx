@@ -273,6 +273,23 @@ describe('the line when nothing is stopped or held', () => {
     expect(line()).not.toContain('not paused')
   })
 
+  // Newcomer test, 2026-12-28: a member read "Fixes are not paused" and looked for the switch.
+  it.each([
+    ['nothing is paused', {}, 'Fixes are not paused' + 'An owner or admin can pause them.'],
+    ['one switch is on', { switches: { project: { ...OFF, llm: true }, platform: OFF } }, 'Paused: AI calls' + 'An owner or admin can turn them back on.'],
+    ['a safety stop is open', { stops: SAFETY.stops }, 'A safety stop has paused automatic fixes' + 'An owner or admin can reset it.'],
+    ['Mushi Mushi paused every app', { switches: { project: OFF, platform: { ...OFF, fix: true } } }, 'Paused by Mushi Mushi for every app: coding agents'],
+  ])('says who can to a person who may not: %s', async (_name, over, words) => {
+    await show({ canManage: false, ...over })
+    expect(q('fix-pause-line')!.textContent).toBe(words)
+    expect(q('fix-pause-line')!.querySelector('button, a')).toBeNull()
+  })
+
+  it('says it to nobody who has the button', async () => {
+    await show({})
+    expect(q('fix-pause-who')).toBeNull()
+  })
+
   const pauseAllNow = async () => {
     act(() => q('fix-stops-andon-stop-all')!.click())
     await submitDialog('Stop for today')

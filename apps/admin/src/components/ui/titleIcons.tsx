@@ -76,7 +76,7 @@ const PANELS: Record<string, Icon> = {
   'fixes and ci': IconGit,
   'developer details': IconTerminal,
   // Home
-  'needs you': IconFlag, 'where your bugs stand': IconAnomalies, 'this week vs last week': IconAnomalies, 'experience goals': IconShieldCheck,
+  'needs you': IconFlag, 'where your bugs stand': IconAnomalies, 'this week': IconAnomalies, 'experience goals': IconShieldCheck,
   'where flow breaks': IconDrift, 'bugs with a fix this month': IconReports, 'screens that moved after a new version': IconCamera,
   'where visits start': IconReports, release: IconReleases, releases: IconReleases, pages: IconReports, screens: IconCamera,
   'access and details': IconKey, 'recent activity': IconClock,

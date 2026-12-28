@@ -58,6 +58,7 @@ import {
 } from '../components/reports/ReportsStatsTypes'
 import { isReportsBannerVisible, TRIAGE_SEVERITY_DEFINITIONS } from '../lib/reportsExplainer'
 import { ReportsTable, ReportsTableSkeleton } from '../components/reports/ReportsTable'
+import { UNSURE_HELP } from '../components/bug/SeverityBlock'
 import { buildListBlocks, toggleExpandParam } from '../components/reports/reportDisplayRows'
 import { useWideBody } from '../lib/useWideBody'
 import { usePhone } from '../lib/phone'
@@ -83,12 +84,10 @@ import { StartingPointHint } from '../components/onboarding/StartingPointHint'
 
 /**
  * From this body width a bug sits beside the list; under it the list, or the open bug, has the page. The
- * bug keeps 28rem. A 1280 px laptop with the sidebar open has 65rem, which leaves the list 37rem and its
- * titles 360 px; 1024 px with the narrow sidebar has 59rem, too little for both. A list with a status
- * column waits for 70rem.
+ * bug keeps 28rem. A 1280 px laptop with the sidebar open has 65rem, which leaves the list 37rem; 1024 px
+ * with the narrow sidebar has 59rem, too little for both.
  */
 const PANEL_FROM_REM = 61
-const PANEL_FROM_REM_WITH_STATUS = 70
 
 /**
  * `/reports` is the list; `/reports/:id` is the same list with that bug open beside it (alone on a narrow
@@ -123,10 +122,9 @@ export function ReportsPage() {
   // Opens on Open (waiting on a decision); `?status=all` lists every bug.
   // '' means every status below (lib/reportsListFilters resolveStatusParam).
   const status = resolveStatusParam(searchParams.get('status'))
-  // A tab that is one state already says it on every row; Open, All and a link's wider filter do not.
-  // In Open, a bug that came back is marked on its row.
-  const showStatus = status !== 'open' && !STATUS_CHIPS.some((b) => b.value !== '' && b.value === status)
-  const [bodyRef, wide] = useWideBody<HTMLDivElement>(showStatus ? PANEL_FROM_REM_WITH_STATUS : PANEL_FROM_REM)
+  // All and a link's wider filter mix bugs in every state, so their Progress column sorts too.
+  const mixedStates = status !== 'open' && !STATUS_CHIPS.some((b) => b.value !== '' && b.value === status)
+  const [bodyRef, wide] = useWideBody<HTMLDivElement>(PANEL_FROM_REM)
   // Where only one fits, an open bug has the screen and the list waits behind it. A link straight to a
   // bug on a phone never reads the list until the person goes back to it.
   const bugAlone = Boolean(openId) && wide !== true
@@ -289,6 +287,8 @@ export function ReportsPage() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  /** Changes made here that the open bug's own answer does not know yet. */
+  const [changed, setChanged] = useState(0)
   const [cursor, setCursor] = useState(0)
 
   // Queue-engagement tracking. The HotkeysModal documents `[`/`]` as
@@ -976,6 +976,7 @@ export function ReportsPage() {
         label: 'Watch on Fixes',
         onClick: () => navigate('/fixes?tab=attempts'),
       })
+      setChanged((n) => n + 1)
       reload()
     },
     [toast, reload, navigate, allApps, activeProjectId],
@@ -986,7 +987,7 @@ export function ReportsPage() {
   // One element at one place in the tree, so a search that empties the list never remounts it (the
   // field would lose focus while you type).
   const quickFilters = (part: 'views' | 'counts') => (
-    <ReportsQuickFilters part={part} status={status} severity={severity} scope={fetchScope} onSetFilter={setFilter} facets={data ? (data.facets ?? null) : undefined} paused={channelState === 'dropped' ? { at: lastFetchedAt } : null} />
+    <ReportsQuickFilters part={part} status={status} severity={severity} scope={fetchScope} onSetFilter={setFilter} facets={data ? (data.facets ?? null) : undefined} onRetry={error && !data ? reload : null} paused={channelState === 'dropped' ? { at: lastFetchedAt } : null} />
   )
   const filterBar = (
     <ReportsFilterBar
@@ -1054,7 +1055,7 @@ export function ReportsPage() {
   const otherTabs = otherTabsMatch(status, severity, data?.facets ?? null)
   const listBody = (
     listLoading ? (
-      <ReportsTableSkeleton showStatus={showStatus} showBroke={showBroke} sort={sort} dir={dir} />
+      <ReportsTableSkeleton mixedStates={mixedStates} showBroke={showBroke} sort={sort} dir={dir} />
     ) : error ? (
       <PageLoadError error={error} resource="your bugs" onRetry={reload} />
     ) : noOpenButSomeClosed ? (
@@ -1156,7 +1157,7 @@ export function ReportsPage() {
       // promotes any click inside this container to "queue is engaged"
       // so subsequent `[` / `]` paginate; a click anywhere else
       // disengages so the global sidebar-collapse hotkey wins again.
-      <div data-mushi-reports-queue>
+      <div data-mushi-reports-queue data-picking={selected.size > 0 || undefined}>
         {sampleNote && (
           <p className="px-4 py-2 text-sm text-fg-muted" role="note" data-testid="reports-sample-note">{sampleNote}</p>
         )}
@@ -1172,7 +1173,7 @@ export function ReportsPage() {
           currentId={openId ?? (panelShown ? (inHand?.row.id ?? null) : null)}
           allSelected={allSelected}
           someSelected={someSelected}
-          showStatus={showStatus}
+          mixedStates={mixedStates}
           showBroke={showBroke}
           onToggleGroup={toggleGroup}
           onToggleSelectAll={readOnly ? undefined : toggleSelectAll}
@@ -1215,9 +1216,11 @@ export function ReportsPage() {
   const list = (
     <section ref={listRef} tabIndex={-1} aria-label="Bug list" className={`flex min-h-0 min-w-0 flex-1 flex-col bg-surface-raised ${PANE_FOCUS}`} data-testid="bug-list-pane">
       {emptyProject ? null : (
-        <div className={`shrink-0 border-b border-rule-subtle px-4 ${phone ? 'py-1.5 [&:not(:has(>*))]:hidden' : '[&>:nth-child(2)]:mb-1.5'}`} data-mushi-reports-queue>
+        <div className="shrink-0" data-mushi-reports-queue>
+        {phone ? null : quickFilters('counts')}
+        <div className={`border-b border-rule-subtle px-4 ${phone ? 'py-1.5 [&:not(:has(>*))]:hidden' : '[&>:nth-child(2)]:mb-1.5'}`}>
           {/* Only the filters scroll: the selection bar opens a menu over the list, which a scroll box would cut off. */}
-          {phone ? null : <div className="-mx-4 max-h-96 overflow-y-auto px-4 py-1.5 [&>*]:my-0">{filterBar}</div>}
+          {phone ? null : <div className="-mx-4 max-h-96 overflow-y-auto px-4 py-1 [&>*]:my-0">{filterBar}</div>}
           <BulkBar
             count={selected.size}
             busy={bulkBusy}
@@ -1252,6 +1255,7 @@ export function ReportsPage() {
             }
           />
         </div>
+        </div>
       )}
       <div
         ref={listScrollRef}
@@ -1261,7 +1265,7 @@ export function ReportsPage() {
         className="print-flow relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain [scrollbar-width:thin]"
       >
         {/* On a phone the counts and the filters go up with the list; the views above stay. */}
-        {phone && !emptyProject ? <div className="@container border-b border-rule-subtle px-4 py-0.5" data-mushi-reports-queue>{filterBar}</div> : null}
+        {phone && !emptyProject ? <div className="@container border-b border-rule-subtle" data-mushi-reports-queue>{filterBar}</div> : null}
         {/* What the page has to say before the list: nothing, most days. */}
         <div className="layout-nested flex flex-col gap-3 px-4 pt-3 empty:hidden [&:not(:has(>*))]:hidden">
           {sharedPicture ? (
@@ -1312,7 +1316,7 @@ export function ReportsPage() {
 
   return (
     <div ref={bodyRef} className="flex h-full min-h-0 w-full min-w-0 flex-col" data-testid="mushi-page-reports">
-      <div className={TOP_LINE_CLASS.panes} hidden={bugAlone}>
+      <div className={`${TOP_LINE_CLASS.panes} ground-line`} hidden={bugAlone}>
         <PageHeaderBar
           title={copy?.title ?? 'Bugs'}
           strip={
@@ -1333,12 +1337,11 @@ export function ReportsPage() {
             ]),
             // The severity guide used to be its own panel under the banner.
             ...TRIAGE_SEVERITY_DEFINITIONS.map((sev) => `${sev.label}: ${sev.plain} ${sev.triageHint}`),
+            UNSURE_HELP,
           ]}
           helpHowToUse={copy?.help?.howToUse ?? 'Click a bug to see it beside the list, or its full report on a small screen. j/k move, Enter opens, Space previews, x selects, / searches, ? lists every key.'}
         >
-          {/* The severities filter the list: they stand beside its states, so the filters keep one line. */}
-          {phone || emptyProject ? null : quickFilters('counts')}
-          {/* On a narrow strip the dot stays and its words are the hover. Stopped updates are said beside the severities there. */}
+          {/* On a narrow strip the dot stays and its words are the hover. Stopped updates are said over the list there. */}
           <FreshnessPill saidOnPage at={lastFetchedAt} isValidating={isValidating} channel={channelState} className={channelState === 'dropped' ? '@max-6xl:sr-only' : '@max-6xl:[&>span:last-child]:sr-only'} />
           {!readOnly && (allApps || activeProjectId) && (
             <Btn kind="open" glyph="down"
@@ -1417,7 +1420,7 @@ export function ReportsPage() {
       <ListDetailSplit
         onPaper={openId ? 'detail' : 'list'}
         // An open bug is what the person reads; the list beside it is the way to the next one.
-        usualWidth={openId ? 'clamp(35rem, 40%, 46rem)' : undefined}
+        usualWidth={openId ? 'clamp(35rem, 53%, 46rem)' : undefined}
         id="bugs"
         listName="bug list"
         only={bugAlone ? 'detail' : wide === true ? null : 'list'}
@@ -1434,6 +1437,7 @@ export function ReportsPage() {
               inHand={inHand}
               activeProjectId={activeProjectId}
               showApp={allApps}
+              changed={changed}
               {...bugActions(inHand?.row ?? null)}
             />
           ) : null
@@ -1445,6 +1449,8 @@ export function ReportsPage() {
         row={inHand?.row ?? null}
         activeProjectId={activeProjectId}
         showApp={allApps}
+        loading={listLoading}
+        changed={changed}
         onClose={() => setPreview(null)}
         {...bugActions(inHand?.row ?? null)}
       />

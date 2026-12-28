@@ -14,7 +14,8 @@ import { PageLoadError } from '../PageLoadError'
 import { TableSkeleton } from '../skeletons/TableSkeleton'
 import { PaneBody } from '../split/PaneBody'
 import { FreshnessPill } from '../ui'
-import { AllAppsIncomplete, AllAppsRows, LOOK_ONLY, nothingWaits } from './AllAppsRows'
+import { AllAppsIncomplete, AllAppsRows, LOOK_ONLY, LOOK_ONLY_WORDS, nothingWaits } from './AllAppsRows'
+import { needYou } from './FixGroup'
 
 export function AllAppsFixes() {
   const { data, loading, error, reload, lastFetchedAt, isValidating } = useAllAppsNeedYou()
@@ -49,10 +50,10 @@ export function AllAppsFixes() {
         list={data ? (
           <>
             <div className="px-4"><AllAppsIncomplete data={data} onRetry={reload} /></div>
-            <AllAppsRows title="Needs you" rows={data.needs_you} count={data.counts.needs_you} inRun empty={nothingWaits(data)} testId="fixes-queue-needs_you" />
-            <AllAppsRows title={LOOK_ONLY} rows={data.look_only} count={data.counts.look_only} testId="fixes-queue-look-only" />
-            <AllAppsRows title="Working on it" rows={data.working} count={data.counts.working} testId="fixes-queue-working" />
-            <AllAppsRows title={FIXED_NAMES.mushiFix30d} rows={data.done} count={data.counts.done} first={3} testId="fixes-queue-done" />
+            <AllAppsRows tone="you" title="Needs you" words={needYou(data.counts.needs_you)} rows={data.needs_you} count={data.counts.needs_you} inRun empty={nothingWaits(data)} testId="fixes-queue-needs_you" />
+            <AllAppsRows title={LOOK_ONLY} words={LOOK_ONLY_WORDS} rows={data.look_only} count={data.counts.look_only} testId="fixes-queue-look-only" />
+            <AllAppsRows tone="fixing" title="Working on it" words="being fixed" rows={data.working} count={data.counts.working} testId="fixes-queue-working" />
+            <AllAppsRows tone="shipped" title={FIXED_NAMES.mushiFix30d} words={FIXED_NAMES.mushiFix30dWords} rows={data.done} count={data.counts.done} first={3} testId="fixes-queue-done" />
           </>
         ) : null}
         label="The selected fix"

@@ -6,18 +6,30 @@
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { agentSaysFixed, fixQueueHeadline, queueRowsShown, queueRowLabel, sentryQuietClose, showAllLabel, type FixQueueData } from './fixQueue'
+import { agentSaysFixed, fixQueueHeadline, queueLook, queueRowsShown, queueRowLabel, sentryQuietClose, showAllLabel, type FixQueueData } from './fixQueue'
 
 describe('fixQueueHeadline', () => {
   it('names each count once, in the order the page reads', () => {
     expect(fixQueueHeadline({ needs_you: 2, working: 1, done: 6 })).toBe(
-      '2 bugs need you. 1 fix is being written. 6 bugs with a Mushi Mushi fix shipped in the last 30 days.',
+      '2 bugs need you. 1 fix is being written. 6 bugs with a Mushi Mushi fix merged or live in the last 30 days.',
     )
   })
 
   it('says nothing needs you, and leaves out empty parts', () => {
-    expect(fixQueueHeadline({ needs_you: 0, working: 0, done: 1 })).toBe('Nothing needs you. 1 bug with a Mushi Mushi fix shipped in the last 30 days.')
+    expect(fixQueueHeadline({ needs_you: 0, working: 0, done: 1 })).toBe('Nothing needs you. 1 bug with a Mushi Mushi fix merged or live in the last 30 days.')
     expect(fixQueueHeadline({ needs_you: 1, working: 0, done: 0 })).toBe('1 bug needs you.')
+  })
+})
+
+describe('queueLook', () => {
+  const at = (state: string, over: object = {}) => queueLook({ bug_state: { state, label: state, line: '', action: { kind: 'none' }, fix_offered: false, ...over } as unknown as FixQueueData['needs_you'][number]['bug_state'] })
+  it('a serious bug waits for a person here; it is not "nobody knows why"', () => {
+    expect(at('diagnosed')).toMatchObject({ place: 'you', mine: true })
+    expect(at('diagnosed').word).toBe(queueRowLabel({ state: 'diagnosed', label: 'diagnosed' } as Parameters<typeof queueRowLabel>[0]))
+  })
+  it('ink is for your move only', () => {
+    expect(['ready_to_review', 'fix_failed', 'needs_you'].map((s) => at(s).mine)).toEqual([true, true, true])
+    expect(['drafting', 'merged', 'live'].map((s) => at(s).mine)).toEqual([false, false, false])
   })
 })
 
@@ -44,8 +56,8 @@ describe('queueRowLabel', () => {
   // Report 818d37be: a row said "Question" above findings that asked for nothing.
   it('an agent that asked for nothing leaves no question', () => {
     const notes = { line: 'The coding agent asked you for nothing. Read its notes, then try again or close the bug.', agent_reason: 'The list stays empty.' }
-    expect(queueRowLabel({ ...needs('needs_human'), ...notes })).toBe('No question')
-    expect(queueRowLabel({ ...needs('not_actionable'), ...notes })).toBe('No question')
+    expect(queueRowLabel({ ...needs('needs_human'), ...notes })).toBe('Agent stopped')
+    expect(queueRowLabel({ ...needs('not_actionable'), ...notes })).toBe('Agent stopped')
   })
   it('a bug that is here only because it is serious says so', () => {
     expect(queueRowLabel({ state: 'diagnosed', label: 'Diagnosed', line: '' })).toBe('Serious bug')
@@ -63,7 +75,7 @@ describe('a bug the agent says is already fixed (F10/F17, owner walk 2026-12-09)
     expect(queueRowLabel(needs('already_fixed'))).toBe('Maybe fixed')
     expect(queueRowLabel(needs('needs_human', true))).toBe('Maybe fixed')
     expect(queueRowLabel(needs('not_actionable', true))).toBe('Maybe fixed')
-    expect(queueRowLabel(needs('needs_human'))).toBe('No question')
+    expect(queueRowLabel(needs('needs_human'))).toBe('Agent stopped')
   })
 
   it('leads its row with the close', () => {
