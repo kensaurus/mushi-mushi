@@ -322,6 +322,37 @@
     "held": null
    }
   },
+  "GET /v1/admin/reports/:project?seen=0": {
+   "ok": true,
+   "data": {
+    "id": "00000000-0000-4000-8000-000000005001",
+    "project_id": "00000000-0000-4000-8000-000000000011",
+    "title": "Lorem ipsum dolor sit amet consectetur",
+    "description": "Lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt.",
+    "summary": "Lorem ipsum dolor sit amet consectetur",
+    "severity": "high",
+    "category": "bug",
+    "status": "fixing",
+    "created_at": "2026-12-04T09:12:00.000Z",
+    "reproduction_steps": [
+     "Lorem ipsum dolor sit amet"
+    ],
+    "expected_behavior": "Lorem ipsum dolor sit amet consectetur.",
+    "actual_behavior": "Lorem ipsum dolor sit amet consectetur adipiscing elit.",
+    "root_cause": "Lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor.",
+    "bug_state": {
+     "state": "ready_to_review",
+     "label": "Ready to review",
+     "line": "A fix is ready in PR #41. Review it, and merge it if it looks right.",
+     "action": {
+      "kind": "review_pr",
+      "label": "Review PR #41",
+      "url": "https://example.test/page-41"
+     },
+     "fix_offered": true
+    }
+   }
+  },
   "GET /v1/admin/work/lanes?projectId=:project": {
    "ok": true,
    "data": {
