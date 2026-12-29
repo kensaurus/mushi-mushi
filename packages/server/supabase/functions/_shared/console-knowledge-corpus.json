@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-27T12:47:23.205Z",
+  "generatedAt": "2026-12-29T01:56:10.056Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -204,10 +204,10 @@
       "doc_path": "pages/approvals.md",
       "section": "main",
       "title": "Waiting for your OK",
-      "body": "# Waiting for your OK\n\nMerges and fixes a coding agent or the CLI asked for. Nothing runs until you approve it.\n\nRoute: /approvals\nSection: fix\n\nKeywords: approvals, approve, decline, waiting, ok, confirm, agent asked, mcp, merge request, human in the loop\n\nUse this page when the user asks about: approvals, approve, decline, waiting, ok, confirm",
+      "body": "# Waiting for your OK\n\nMerges, fixes and settings a coding agent or the CLI asked for. Nothing runs until you approve it.\n\nRoute: /approvals\nSection: fix\n\nKeywords: approvals, approve, decline, waiting, ok, confirm, agent asked, set up, settings, mcp, merge request, human in the loop\n\nUse this page when the user asks about: approvals, approve, decline, waiting, ok, confirm",
       "route_path": "/approvals",
       "kind": "page",
-      "content_hash": "1de9b8acfd484b1c68d882ef15aeb1317ccb3890117ab1ea80d05a003e7bbc8d"
+      "content_hash": "1a151b066dcf51cf93f7299be3f5787f1c18d29a5619c4a49baa1d5bc27825e3"
     },
     {
       "doc_path": "pages/fixes--view-pipeline.md",

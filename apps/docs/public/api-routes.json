@@ -2748,6 +2748,30 @@
     },
     {
       "method": "GET",
+      "path": "/v1/admin/projects/{id}/setup",
+      "auth": "adminOrApiKey",
+      "status": "worker",
+      "why": "The hosted and local MCP tools call it, and they are released together with it.",
+      "operationId": null,
+      "servedBy": [
+        "api"
+      ],
+      "source": "packages/server/supabase/functions/api/routes/setup.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/admin/projects/{id}/setup",
+      "auth": "adminOrApiKey",
+      "status": "worker",
+      "why": "The hosted and local MCP tools call it, and they are released together with it.",
+      "operationId": null,
+      "servedBy": [
+        "api"
+      ],
+      "source": "packages/server/supabase/functions/api/routes/setup.ts"
+    },
+    {
+      "method": "GET",
       "path": "/v1/admin/projects/{id}/store",
       "auth": "adminOrApiKey",
       "status": "contract-debt",

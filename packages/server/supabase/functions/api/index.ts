@@ -25,6 +25,7 @@ import {
 } from './routes/discovery.ts';
 import { registerEnterpriseIntegrationsRoutes } from './routes/enterprise-integrations.ts';
 import { registerFixDispatchRoutes } from './routes/fix-dispatch.ts';
+import { registerSetupRoutes } from './routes/setup.ts';
 import { registerApprovalsRoutes } from './routes/approvals.ts';
 import { registerOrganizationRoutes } from './routes/organizations.ts';
 import { registerPublicRoutes } from './routes/public.ts';
@@ -687,6 +688,8 @@ registerQueryFixesRepoRoutes(app);
 
 // "Waiting for your OK": merges and fix dispatches a key asked for (ADR 0088).
 registerApprovalsRoutes(app);
+// One prompt setup: an agent proposes settings as one such request (ADR 0170).
+registerSetupRoutes(app);
 
 registerOrganizationRoutes(app);
 // identity.ts (ADR 0093): team sign-in rules and SSO domain proof; api-loop (api size budget).

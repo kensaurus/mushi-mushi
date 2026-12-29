@@ -192,3 +192,73 @@ describe('ApprovalsPage', () => {
     expect(button('Show answered requests')).toBeUndefined()
   })
 })
+
+// ADR 0170: settings an agent suggests are one plan with a tick box per row, one press and one undo.
+describe('a setup plan', () => {
+  const ROWS = [
+    { set: 'button.colour', what: 'Feedback button colour', was: 'auto', to: '#3b5bdb', why: 'Your brand blue' }, // mushi-mushi-allowlist: a person's own colour
+    { set: 'button.corner', what: 'Feedback button corner', was: 'bottom-right', to: 'bottom-left', why: 'The chat sits on the right' },
+    { set: 'alerts.fixReady', what: 'Alert: fix ready to look at', was: true, to: false, why: '' },
+  ]
+  const plan = (over: Partial<Approval> = {}) =>
+    approval({ kind: 'settings_setup', summary: 'Change 3 settings: x', target: { wish: 'Our blue, bottom left', rows: ROWS, already: [], notes: ['The code of your app wins.'] }, ...over })
+  const pressed = (states: string[], extra = {}) => plan({ status: 'approved', decidedAt: new Date().toISOString(), result: { rows: ROWS.map((r, i) => ({ ...r, state: states[i] })), ...extra } })
+  const row = () => container.querySelector('[data-testid="approval-a1"]')!
+
+  it('shows the wish, and every value before and after in words', async () => {
+    state.approvals = [plan()]
+    await render()
+    expect(row().textContent).toContain('Our blue, bottom left')
+    expect(row().querySelector('[data-testid="setup-row-button.colour"]')!.textContent).toMatch(/Now: Automatic→New: #3b5bdb/) // mushi-mushi-allowlist: a person's own colour
+    expect(row().querySelector('[data-testid="setup-row-button.corner"]')!.textContent).toMatch(/Bottom right.*Bottom left.*The chat sits on the right/)
+    expect(row().querySelector('[data-testid="setup-row-alerts.fixReady"]')!.textContent).toMatch(/On.*Off/)
+    expect(row().textContent).toContain('The code of your app wins.')
+  })
+
+  it('sends only the rows left ticked, then offers the undo', async () => {
+    state.approvals = [plan()]
+    await render()
+    await act(async () => (row().querySelector('[data-testid="setup-row-button.corner"] input') as HTMLInputElement).click())
+    mocks.apiFetchMutate.mockResolvedValueOnce({ ok: true, data: { approval: pressed(['set', 'out', 'set']) } })
+    await act(async () => button('Change 2 settings', row())!.click())
+    expect(mocks.apiFetchMutate).toHaveBeenCalledWith('/v1/admin/approvals/a1/approve', { method: 'POST', body: JSON.stringify({ only: ['button.colour', 'alerts.fixReady'] }) })
+    // The page stays on this plan: it asks for every request, so the row does not vanish with its undo.
+    expect(state.paths.at(-1)).toBe('/v1/admin/approvals?status=all')
+    expect(row().querySelector('[data-testid="approval-outcome"]')!.textContent).toBe('2 settings changed.')
+    mocks.apiFetchMutate.mockResolvedValueOnce({ ok: true, data: { approval: pressed(['back', 'out', 'back'], { undoneAt: 'x' }) } })
+    state.approvals = [pressed(['set', 'out', 'set'])]
+    await act(async () => button('Undo', row())!.click())
+    expect(mocks.apiFetchMutate).toHaveBeenLastCalledWith('/v1/admin/approvals/a1/undo', { method: 'POST' })
+    expect(row().querySelector('[data-testid="approval-outcome"]')!.textContent).toBe('Undone. Everything is back to before.')
+    expect(button('Undo', row())).toBeUndefined()
+  })
+
+  it('with nothing ticked there is nothing to press', async () => {
+    state.approvals = [plan()]
+    await render()
+    for (const box of row().querySelectorAll('input')) await act(async () => box.click())
+    expect(button('Tick at least one', row())!.disabled).toBe(true)
+  })
+
+  it('says what was left alone, and when a newer plan took its place', async () => {
+    state.approvals = [pressed(['set', 'changed', 'set'])]
+    await render('/approvals?status=all')
+    expect(row().querySelector('[data-testid="approval-outcome"]')!.textContent).toBe('2 settings changed. 1 left alone because you changed it since.')
+    state.approvals = [plan({ status: 'approved', result: null })]
+    await render('/approvals?status=all')
+    expect(row().querySelector('[data-testid="approval-outcome"]')!.textContent).toContain('Look at the settings')
+    state.approvals = [plan({ status: 'expired', result: { replaced: true } })]
+    await render('/approvals?status=all')
+    expect(row().querySelector('[data-testid="approval-outcome"]')!.textContent).toContain('newer plan')
+    expect(row().querySelector('input')).toBeNull()
+  })
+
+  it('a press that failed keeps the plan and says why', async () => {
+    state.approvals = [plan()]
+    await render()
+    mocks.apiFetchMutate.mockResolvedValueOnce({ ok: false, error: { code: 'FORBIDDEN', message: 'Only owners and admins of this app can press this.' } })
+    await act(async () => button('Change 3 settings', row())!.click())
+    expect(row().textContent).toContain('Only owners and admins of this app can press this.')
+    expect(button('Change 3 settings', row())).toBeDefined()
+  })
+})

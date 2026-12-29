@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-29-one-prompt-setup",
+      "date": "2026-12-29",
+      "title": "Set up in one prompt",
+      "summary": "Tell your AI agent how you want Mushi Mushi set up, in your own words. It can suggest the feedback button's look, the notice under a screenshot, the assistant's texts and your alerts. The suggestion waits on \"Waiting for your OK\": you see each setting before and after, untick what you don't want, and press once. One undo puts it back. Copy the request on that page and paste it to an agent that is connected over MCP.",
+      "upgrade": {
+        "change": "Two new agent tools, setup_options and propose_setup. Neither changes a setting: only an owner or admin who is signed in to the console can.",
+        "default": "opt-in",
+        "turnOff": "Press \"Change nothing\" on a plan, or connect agents with a read-only key: they can then look but not suggest."
+      }
+    },
+    {
       "id": "2026-12-27-failed-today-opens-today",
       "date": "2026-12-27",
       "title": "CI jobs that failed today open today's list",

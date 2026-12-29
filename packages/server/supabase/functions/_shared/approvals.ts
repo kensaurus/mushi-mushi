@@ -30,8 +30,9 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import type { SetupPlan, SetupRow } from './setup-core.ts'
 
-export type ApprovalKind = 'fix_merge' | 'fix_dispatch'
+export type ApprovalKind = 'fix_merge' | 'fix_dispatch' | 'settings_setup'
 export type ApprovalStatus = 'pending' | 'approved' | 'declined' | 'expired' | 'failed'
 
 export interface FixMergeTarget {
@@ -52,6 +53,17 @@ export interface FixDispatchTarget {
   cursorAutoCreatePR?: boolean | null
   inventoryActionNodeId?: string | null
 }
+
+/** A one prompt setup (ADR 0170): the rows the person sees. They never change; a new plan is a new request. */
+export type SettingsSetupTarget = SetupPlan & { notes: string[] }
+
+/** What a pressed setup did, row by row; `undoneAt` once it was put back. */
+export interface SettingsSetupResult {
+  rows: SetupRow[]
+  undoneAt?: string
+}
+
+type ApprovalTarget = FixMergeTarget | FixDispatchTarget | SettingsSetupTarget
 
 export interface ApprovalRow {
   id: string
@@ -92,7 +104,9 @@ export class ApprovalsUnavailable extends Error {
 }
 
 /** The dedupe key: one pending approval per action. A merge is per head commit. */
-export function approvalTargetKey(kind: ApprovalKind, target: FixMergeTarget | FixDispatchTarget): string {
+export function approvalTargetKey(kind: ApprovalKind, target: ApprovalTarget): string {
+  // One waiting plan per app: a newer one replaces it (replaceWaitingSetup).
+  if (kind === 'settings_setup') return 'settings_setup'
   if (kind === 'fix_merge') {
     const t = target as FixMergeTarget
     return `fix_merge:${t.fixAttemptId}:${t.headSha ?? 'nohead'}`
@@ -117,7 +131,7 @@ export function approvalView(row: ApprovalRow, now: Date = new Date()): Approval
 export interface RequestApprovalInput {
   projectId: string
   kind: ApprovalKind
-  target: FixMergeTarget | FixDispatchTarget
+  target: ApprovalTarget
   summary: string
   keyId: string | null
   keyPrefix: string | null
@@ -189,6 +203,37 @@ async function pendingFor(db: SupabaseClient, projectId: string, targetKey: stri
 
 async function markExpired(db: SupabaseClient, id: string): Promise<void> {
   await db.from('approvals').update({ status: 'expired' }).eq('id', id).eq('status', 'pending')
+}
+
+/** The app's waiting setup plan gives way to a newer one: it can no longer be pressed. */
+export async function replaceWaitingSetup(db: SupabaseClient, projectId: string): Promise<void> {
+  const { error } = await db
+    .from('approvals')
+    .update({ status: 'expired', result: { replaced: true } })
+    .eq('project_id', projectId)
+    .eq('kind', 'settings_setup')
+    .eq('status', 'pending')
+  if (error) throw new ApprovalsUnavailable(error.message)
+}
+
+/** Mark a pressed setup as undone, once. False when somebody else did it first. */
+export async function claimSetupUndo(db: SupabaseClient, row: ApprovalRow, now: Date = new Date()): Promise<boolean> {
+  const { data, error } = await db
+    .from('approvals')
+    .update({ result: { ...(row.result ?? {}), undoneAt: now.toISOString() } })
+    .eq('id', row.id)
+    .eq('kind', 'settings_setup')
+    .eq('status', 'approved')
+    .is('result->>undoneAt', null)
+    .select('id')
+  if (error) throw new ApprovalsUnavailable(error.message)
+  return Array.isArray(data) && data.length > 0
+}
+
+/** Store what a setup's press or undo did to each row. */
+export async function saveSetupResult(db: SupabaseClient, id: string, result: SettingsSetupResult): Promise<void> {
+  const { error } = await db.from('approvals').update({ result }).eq('id', id).eq('kind', 'settings_setup')
+  if (error) throw new ApprovalsUnavailable(error.message)
 }
 
 export async function loadApproval(db: SupabaseClient, id: string): Promise<ApprovalRow | null> {

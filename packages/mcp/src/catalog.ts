@@ -905,11 +905,31 @@ export const TOOL_CATALOG: ToolSpec[] = [
     name: 'set_widget_settings',
     title: 'Change the bug widget look',
     description:
-      'Change how the in-app bug widget looks for one project; installed SDKs pick it up at their next start, with no redeploy. Send any of accent (a hex colour like #3b5bdb, or "auto" to match the site; Mushi Mushi picks black or white text with at least 3:1 contrast), position (top-left | top-right | bottom-left | bottom-right), theme (auto | light | dark | inherit), triggerText (up to 24 characters; "" restores the default icon) and launcher (auto | banner | edge-tab | attach | manual | hidden). A value the app\'s own code sets wins over the console, so if nothing changes in the app, check Mushi.init. Project owners and admins only (403 otherwise); 60 changes an hour per app. Optional projectId. Returns { before, after, changed }. Write.',
+      'Change how the in-app bug widget looks for one project; installed SDKs pick it up at their next start, with no redeploy. Send any of accent (a hex colour like #3b5bdb, or "auto" to match the site; Mushi Mushi picks black or white text with at least 3:1 contrast), position (top-left | top-right | bottom-left | bottom-right), theme (auto | light | dark | inherit), triggerText (up to 24 characters; "" restores the default icon) and launcher (auto | banner | edge-tab | attach | manual | hidden). A value the app\'s own code sets wins over the console, so if nothing changes in the app, check Mushi.init. To set up several things at once and let the person look first, use setup_options and propose_setup. Project owners and admins only (403 otherwise); 60 changes an hour per app. Optional projectId. Returns { before, after, changed }. Write.',
     scope: 'mcp:write',
     hints: { readOnly: false, destructive: false, idempotent: true, openWorld: true },
     returnsUntrusted: true,
     useCase: 'Make the bug button our brand blue and move it to the bottom left.',
+  },
+  {
+    name: 'setup_options',
+    title: 'What can be set up in one go',
+    description:
+      'List everything one plan may change in a project: { settings: [{ id, group (button | screenshot | assistant | alerts), what, does, type (switch | choice | text | list), choices, max, items, now }], staysWithThePerson }. Read it before propose_setup: a setting that is not listed cannot be proposed, and what stays with the person (keys, spending, connecting channels, members) is theirs to do in the console. Optional projectId. Read-only.',
+    scope: 'mcp:read',
+    hints: { readOnly: true, idempotent: true, openWorld: true },
+    returnsUntrusted: true,
+    useCase: 'Set up Mushi Mushi for my shop: what can you change for me?',
+  },
+  {
+    name: 'propose_setup',
+    title: 'Propose a setup for one press',
+    description:
+      'Turn what the person asked for into ONE plan of settings, which they apply with one press and can undo once. Nothing changes until then, and no tool presses for them. Send wish (their own words) and changes: [{ set (an id from setup_options), to (the new value), why (a short reason they will read) }]. Ask at most three short questions first, and only where a wrong guess would cost them something. One bad value refuses the whole plan and names the setting. Returns { url, expiresAt, plan: { id, rows: [{ set, what, was, to, why }], already, notes } }: give the person the url. A new plan replaces the one still waiting. Waits 24 hours; get_approval shows what they pressed. Optional projectId. Write.',
+    scope: 'mcp:write',
+    hints: { readOnly: false, destructive: false, idempotent: false, openWorld: true },
+    returnsUntrusted: true,
+    useCase: 'Match the bug button to our brand and only alert us about serious bugs.',
   },
   {
     name: 'search_mushi_docs',
@@ -1993,6 +2013,8 @@ export const USE_MUSHI_INTENTS: Record<string, UseMushiIntent> = {
       'remove_byok_key',
       'get_widget_settings',
       'set_widget_settings',
+      'setup_options',
+      'propose_setup',
     ],
     hint: 'Call diagnose_setup first — it diagnoses setup gaps and returns the next action to take.',
   },

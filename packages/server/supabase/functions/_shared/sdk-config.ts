@@ -22,8 +22,8 @@
  * DEPENDENCIES: none (intentionally pure).
  */
 
-const SDK_WIDGET_POSITIONS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const;
-const SDK_WIDGET_THEMES = ['auto', 'light', 'dark', 'inherit'] as const;
+export const SDK_WIDGET_POSITIONS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const;
+export const SDK_WIDGET_THEMES = ['auto', 'light', 'dark', 'inherit'] as const;
 const SDK_SCREENSHOT_MODES = ['on-report', 'auto', 'off'] as const;
 const SDK_NATIVE_TRIGGER_MODES = ['shake', 'button', 'both', 'none'] as const;
 const SDK_WIDGET_LAUNCHERS = ['auto', 'banner', 'edge-tab', 'attach', 'manual', 'hidden'] as const;

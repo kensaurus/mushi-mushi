@@ -207,7 +207,9 @@ minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   - '@mushi-mushi/*'
   - 'mushi-mushi'
-  # Nothing else (2026-12-22). A security fix younger than 7 days may be added as
+  # GHSA-9qhm-wq3j-j774 and GHSA-q5xr-2c22-5qfr (high), released 2026-12-27. Drop on 2027-01-03.
+  - 'node-forge@1.5.0'
+  # Nothing else without a date (2026-12-22). A security fix younger than 7 days may be added as
   # an exact version ('name@1.2.3', never a bare name, which would let a hijacked
   # next release in as well), with the advisory id and the date to drop it: 7 days
   # after its release. The bare names that stood here (postcss, next, undici and

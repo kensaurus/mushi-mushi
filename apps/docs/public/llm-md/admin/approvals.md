@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/approvals
 
 ---
 title: Waiting for your OK
-description: When a coding agent or the CLI asks to merge a fix or start a fix agent, a person on the project approves it first. Every merge passes the same checks.
+description: A coding agent or the CLI asks to merge a fix, start a fix agent or change settings; a person approves it first. Every merge passes the same checks.
 ---
 
 # Waiting for your OK
@@ -27,6 +27,30 @@ waits 24 hours, then expires and nothing runs.
 
 Project owners, admins and members can approve. Viewers cannot. Every answer
 goes to the audit log.
+
+## Set up in one prompt
+
+Tell your AI agent how you want Mushi Mushi to look and when it should alert you, in
+your own words: "Our blue, bottom left, and only alert us about serious bugs."
+The agent sends one plan, and it waits here.
+
+1. Press **Copy the request** on this page, or under **Connect → Customize the report
+   button**. Paste it to an agent that is [connected over MCP](/sdks/mcp) and add your wish.
+2. Open the link it gives you. Each row shows a setting before and after, and why.
+3. Untick what you don't want, then press **Change settings**. Nothing changes before that.
+4. **Undo** puts it back. A setting you changed yourself since then is kept.
+
+| An agent can suggest | Stays with you |
+| --- | --- |
+| The feedback button's colour, corner, theme and text | API keys, sign-in and members |
+| The text of the notice under a screenshot | Plan and spending, and so the assistant's switch |
+| The in-app assistant's name, greeting and first questions | Connecting Slack, Discord or Teams |
+| Which alerts are sent, and from which severity | Hiding the feedback button or the screenshot notice |
+
+Only owners and admins of the app can press or undo, signed in to the console. An
+API key, a Slack button and an AI agent's own account cannot. A plan waits 24 hours,
+and a newer plan replaces it. If your app's own code sets one of these values, your
+code wins ([runtime config](/concepts/runtime-config)).
 
 ## The checks every merge passes
 
