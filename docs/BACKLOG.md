@@ -114,14 +114,14 @@ parked work is visible in one place.
 - **Added 2026-10-23 (site audit, ADR 0040):** BL-116, a parked part of the site audit. Closed BL-117 on 2026-10-23.
 - **Added 2026-10-24 (local fix worker, `mushi work`):** BL-118..BL-119, parked parts of the local worker.
 - **Delta 2026-10-17:** 7 new (BL-080, BL-081, BL-082, BL-083; BL-084..BL-086 from the dead-code pass) · 3 closed (BL-018 by owner decision, BL-075, BL-078) · 0 newly stale · 1 row moved to verify-done (BL-003) · 6 rows re-scoped with new evidence (BL-004, BL-006, BL-009, BL-067, BL-068, BL-074)
-- **Open items:** 170 · **Not planned:** 36 · **Recently closed:** 150
+- **Open items:** 169 · **Not planned:** 36 · **Recently closed:** 151
 
 | Class | Open |
 |---|---|
 | deferred-plan-phase | 19 |
 | test-gap | 10 |
 | tech-debt | 55 |
-| known-bug | 21 |
+| known-bug | 20 |
 | decision-needed | 15 |
 | unfinished-feature | 22 |
 | product | 15 |
@@ -133,7 +133,7 @@ parked work is visible in one place.
 
 | Status | Open |
 |---|---|
-| relevant | 166 |
+| relevant | 165 |
 | verify-done | 4 |
 | stale (propose removal) | 0 |
 
@@ -262,7 +262,6 @@ parked work is visible in one place.
 | BL-213 | test-gap | Re-measure the release-train merge rate after the 2026-11-02 amendment: baseline 63 merged of 131 trains since 2026-10-27 (tsumagoi 3/17, solo-boss-cloud-documentation 5/26). If it does not improve, read the next red trains by failed job before changing any tier | relevant | med | `release_trains`; `docs/adr/0044-release-trains-batch-approved-fixes.md` | no |
 | BL-214 | tech-debt | tsumagoi's bot tier still spends most of the local CI time: Static gates took 761 runner minutes over 64 runs from 2026-10-29 to 2026-11-02. Review which of them a fix PR needs. Not changed in the 2026-11-02 batch because another session owned tsumagoi's release | relevant | low | tsumagoi `.github/workflows/ci-pr.yml`; kci ledger | no |
 | BL-217 | known-bug | Rewards routes `/activity`, `/overview`, `/leaderboard` and `/quests` ignore `X-Mushi-Project-Id`, so feed, testers, points and quests are counted for the whole org while the page is on one app (the console now labels them "all apps"). Honour the header as `/stats` does and return `project_id` on activity events | relevant | med | `packages/server/supabase/functions/api/routes/rewards.ts`; R3 org fixer report | — |
-| BL-218 | known-bug | The tier distribution on Rewards is capped by `.limit(500)`. Count tiers server-side. (`points_30d` is counted again every day since 20261224191000, and the 30-day board and its pager read the activity log) | relevant | low | R2 group E findings; R3 org fixer report | — |
 | BL-219 | unfinished-feature | UX cloud runs cannot tell whether `.github/workflows/mushi-ux.yml` exists before "Start a cloud run", so the requirement shows "Not checked". Add a preflight in `api/routes/ux-cloud.ts` (Contents API read) that answers found or missing | relevant | low | `packages/server/supabase/functions/api/routes/ux-cloud.ts` | — |
 | BL-220 | tech-debt | The ops registry (`/v1/admin/kensaurus/ops`) names apps by repo slug ("how-to-talk-to-girls", "bento") that match no project slug or name, so Providers and Ops cannot show app names for them. Carry the project id in the registry | relevant | low | R3 apps fixer report | — |
 | BL-221 | tech-debt | `/v1/admin/health/cron` seeds `successRate` 1 for a job with 0 runs (the stats route counts it stale, the cron route says never) and defines `EXPECTED_CADENCE_MIN` twice. The console now hides the rate for 0 runs (`cronJobState`); return `null` and keep one cadence table | relevant | low | `packages/server/supabase/functions/api/routes/health.ts:173,494` | — |
@@ -405,6 +404,7 @@ would bring it back.
 
 | ID | Title | Closed | Evidence |
 |---|---|---|---|
+| BL-218 | The people per tier on Rewards stopped at 500, and an unread table looked like nobody has a tier | 2026-12-29 | The database counts each tier, and a failed read is an error; `rewards-30d-total.test.ts` |
 | BL-341 | The credits page counted a worker as fixing an app whose repository no coding agent may open | 2026-12-29 | `laneFixer` gives the server's reason and the link to Security, as the Workers tab does; `whoFixes.test.ts` |
 | BL-309 | Cached prompt tokens priced as cached in both chats | 2026-12-24 | `text-stream-routes.test.ts` |
 | BL-310 | Cached prompt tokens priced as cached in the file summary, tour and domains calls | 2026-12-24 | `text-stream-routes.test.ts` |

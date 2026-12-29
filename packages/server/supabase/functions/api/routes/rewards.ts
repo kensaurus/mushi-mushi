@@ -1472,15 +1472,8 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     const db = getServiceClient()
     const since30d = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
 
-    // Use raw SQL for the two aggregations that Supabase's query builder
-    // handles poorly: COUNT(DISTINCT) and conditional SUM.
-    const [rawAgg, tierRes, payoutLiabilityRes] = await Promise.all([
-      Promise.resolve(db.rpc('exec_sql_overview' as never, {} as never).single()).then(() => null, () => null),
-      db.from('end_user_points')
-        .select('current_tier_id, reward_tiers(slug, display_name)')
-        .eq('organization_id', orgId)
-        .not('current_tier_id', 'is', null)
-        .limit(500),
+    const [tierRes, payoutLiabilityRes] = await Promise.all([
+      db.from('reward_tiers').select('id, slug').eq('organization_id', orgId),
       db.from('reward_payouts')
         .select('status, amount_usd.sum()')
         .eq('organization_id', orgId)
@@ -1491,11 +1484,16 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     // Same window as /stats. A capped .limit() made this total smaller than one tester.
     const window30 = await loadAwardWindow(db, orgId, since30d)
 
-    // Count tier holders
+    // The database counts each tier: reading the people stopped at 500. A failed read is an error, never "nobody".
+    if (tierRes.error) return dbError(c, tierRes.error)
     const tierCounts: Record<string, number> = {}
-    for (const row of (tierRes.data ?? []) as unknown as Array<{ reward_tiers: { slug: string; display_name: string } }>) {
-      const slug = row.reward_tiers?.slug ?? 'unknown'
-      tierCounts[slug] = (tierCounts[slug] ?? 0) + 1
+    const held = await Promise.all(((tierRes.data ?? []) as Array<{ id: string; slug: string }>).map(async (tier) => ({
+      slug: tier.slug,
+      ...(await db.from('end_user_points').select('end_user_id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('current_tier_id', tier.id)),
+    })))
+    for (const { slug, count, error } of held) {
+      if (error) return dbError(c, error)
+      if (count) tierCounts[slug] = count
     }
 
     return c.json({
