@@ -113,7 +113,7 @@ Routes that only the console's signed-in session can call are not listed here. S
 | POST | `/v1/reporter/reports/{id}/read` | Mark one report’s updates as read | report:write |
 | POST | `/v1/reporter/reports/{id}/reopen` | Say that a closed report is not fixed | report:write |
 | POST | `/v1/reporter/reports/{id}/reply` | Reply as the reporter, or say whether the fix works | report:write |
-| GET | `/v1/reporter/updates` | How many updates are unread, and the newest three | report:write |
+| GET | `/v1/reporter/updates` | How many updates are unread, and three of them: answers from a person first, then the newest | report:write |
 | POST | `/v1/reports` | File one bug report | report:write |
 | GET | `/v1/reports/{id}/status` | Status of one report this project filed | report:write |
 | POST | `/v1/reports/batch` | File up to 10 reports in one call (offline queues) | report:write |
