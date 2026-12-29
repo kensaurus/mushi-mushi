@@ -100,6 +100,16 @@ describe('SetupGapsSection', () => {
     expect(q('setup-gaps-open')).toBeNull()
   })
 
+  it('a token that can do too much is shown, and is not counted among what will break', async () => {
+    state.data = response([gap('github_token_scopes', 'gap'), gap('deploy_events', 'ok')])
+    await render()
+    expect(q('setup-gaps-status')!.textContent).toContain('Your GitHub token can do more than Mushi Mushi needs. Nothing is broken.')
+    expect(q('setup-gap-github_token_scopes')).not.toBeNull()
+    state.data = response([gap('github_token_scopes', 'gap'), gap('deploy_events', 'gap'), gap('slack_bot_token', 'unknown')])
+    await render()
+    expect(q('setup-gaps-status')!.textContent).toContain('1 thing to fix before it breaks a fix or a reply. Mushi Mushi could not check 1 thing more.')
+  })
+
   it('"Check again" asks the server to re-check', async () => {
     await render()
     const btn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Check again')!

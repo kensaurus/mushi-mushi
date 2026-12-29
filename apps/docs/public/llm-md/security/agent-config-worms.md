@@ -54,8 +54,35 @@ nothing unless you add `--push`. This rule needs the CLI release after 0.52.1.
   **If you find one, check your computers before you revoke tokens.** AIR reports
   that the malware also sets up a command that deletes your home folder, and that
   earlier versions ran it when the stolen token was revoked. Follow the clean-up steps in
-  [their article](https://www.air.security/blog-posts/ai-hulud), then revoke the
-  tokens, then delete the files.
+  [their article](https://www.air.security/blog-posts/ai-hulud). Then, from a clean computer, sign
+  out everywhere on the accounts you use in the browser, revoke the tokens, and delete the files.
+
+## If a bad skill ran on your computer
+
+A skill can start a script with your access, so new tokens are not enough. Use
+another computer, and keep this order:
+
+1. **Sign out everywhere** on the accounts you use in the browser: GitHub,
+   email, cloud, package registry. A stolen browser sign-in keeps working after
+   you make new tokens, and it can make tokens of its own.
+2. **Revoke the tokens and keys** that were on the first computer, and make new
+   ones.
+3. **Check the browser and wallet extensions** on the first computer. Remove any
+   you did not install.
+
+Then delete the skill's whole folder from the repo. The scan shows these steps
+on the finding **Skill ships packed code and runs it**.
+
+## Check every push
+
+Add one step to a CI job you already have, after the checkout. It needs no key:
+
+```yaml
+- run: npx mushi-mushi security scan
+```
+
+The job fails on a high finding: a planted script, or a skill that ships packed
+code. Notes and guesses are printed and do not fail it.
 
 ## What Mushi Mushi does
 
@@ -89,6 +116,19 @@ nothing unless you add `--push`. This rule needs the CLI release after 0.52.1.
 - Give agents and CI tokens access to one repo, not to all of them, and an end
   date.
 - Protect your default branch, so a stolen token can't push to it directly.
+- Give the folders your agents read an owner in `.github/CODEOWNERS`, and
+  `CODEOWNERS` itself too:
+
+  ```text
+  /.claude/ @your-name
+  /.github/CODEOWNERS @your-name
+  ```
+
+  This only stops a change when your branch rule has **Require review from Code
+  Owners** on. Without it, GitHub asks for a review and does not wait for one.
+  Alone in the repo? Leave it: you cannot approve your own pull request.
+  The scan lists agent skills with no owner as a low note. It reads the file, not
+  the branch rule. This note needs the CLI release after 0.55.1.
 - Read a repo's `.claude`, `.gemini`, `.cursor` and `.vscode` folders on GitHub
   before you open a repo you don't know. When a tool asks if you trust a
   folder, that is the question it is asking.

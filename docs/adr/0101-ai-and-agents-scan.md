@@ -212,6 +212,23 @@ rule, `workflow_secrets_elsewhere` (low, a guess, listed only), names a job that
 too: it fixes the file, but does not say that anybody read it. In 260 workflow files of 47 of our own repos neither
 gave a finding.
 
+## Amendment 2026-12-29: who owns a skill, and the order of the clean-up
+
+Readers of two articles about this scan asked for three things.
+
+1. **`skills_no_owner`** (low, a fact, listed only): the repo has agent skills and the `CODEOWNERS` file GitHub
+   would use names no owner for one of their files. The reading follows GitHub's page: `.github/`, root, `docs/` in
+   that order, the last matching line decides, a line without an owner means nobody. The note says that an owner only
+   helps when the branch requires a review from code owners. The scan does not read the branch rule. It needs every
+   path of the repo, so it is its own function (`skillOwnerFindings`), called by the two readers of a whole repo. A
+   cut-off file list or an unread file gives "could not be read", never a note and never a pass.
+2. **After a bad skill ran:** sign out everywhere, then new tokens, then the browser and wallet extensions, from
+   another computer. `agent_autorun_planted` keeps "check every computer first" before all of it (the wipe).
+3. **A CI check** was there already: `mushi security scan` needs no key and exits 1 on a high finding.
+
+The extra scopes of a stored GitHub token are not a scan finding: Set up names them (`tokenScopesGap`,
+`_shared/setup-gaps.ts`), under an id of their own that pauses nothing.
+
 ## Consequences
 
 - New report source `ai_scan`, tables `ai_scan_runs` and `ai_scan_settings` (service

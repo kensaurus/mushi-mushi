@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-29-extra-token-scopes-by-name",
+      "date": "2026-12-29",
+      "title": "See what your GitHub token can do that Mushi Mushi does not need",
+      "summary": "If you saved a classic GitHub token, Set up now names each extra thing it can do, such as delete repositories, and how to replace it with a smaller one. For a fine-grained token GitHub does not tell, and the line says so. The AI and agents scan now notes agent skills with no owner in CODEOWNERS. Its steps after a bad skill now start with signing out everywhere, then new tokens, then your browser and wallet extensions.",
+      "upgrade": {
+        "change": "One more line on Set up, one more low note in the AI and agents scan, and longer steps on three findings. A token that can do too much pauses nothing.",
+        "default": "applies",
+        "turnOff": "Accept the note about skills with \"Meant to be this way?\". The line on Set up goes away when the token has no extra scopes."
+      }
+    },
+    {
       "id": "2026-12-29-one-prompt-setup",
       "date": "2026-12-29",
       "title": "Set up in one prompt",

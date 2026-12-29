@@ -28,6 +28,7 @@ export const AI_RULE_ID_LIST = [
   'agent_saved_secret',
   'skill_packed_code',
   'skill_autorun',
+  'skills_no_owner',
   'workflow_agent_open',
   'workflow_agent_unchecked',
   'workflow_secrets_elsewhere',
