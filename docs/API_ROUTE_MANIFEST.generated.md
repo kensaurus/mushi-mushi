@@ -61,8 +61,8 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Stability | Routes |
 | --- | ---: |
-| `internal` | 1052 |
-| `public` | 115 |
+| `internal` | 1054 |
+| `public` | 113 |
 
 ## Routes by path
 
@@ -688,8 +688,8 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/projects/:id/sentry/policy` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | public | api-ext | `packages/server/supabase/functions/api/routes/sentry-policy.ts` |
 | PUT | `/v1/admin/projects/:id/sentry/policy` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | public | api-ext | `packages/server/supabase/functions/api/routes/sentry-policy.ts` |
 | GET | `/v1/admin/projects/:id/setting-marks` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/promise-health.ts` |
-| GET | `/v1/admin/projects/:id/setup` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectOr404 | public | api | `packages/server/supabase/functions/api/routes/setup.ts` |
-| POST | `/v1/admin/projects/:id/setup` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, claimTenantRateLimit, projectOr404 | public | api | `packages/server/supabase/functions/api/routes/setup.ts` |
+| GET | `/v1/admin/projects/:id/setup` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectOr404 | internal | api | `packages/server/supabase/functions/api/routes/setup.ts` |
+| POST | `/v1/admin/projects/:id/setup` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, claimTenantRateLimit, projectOr404 | internal | api | `packages/server/supabase/functions/api/routes/setup.ts` |
 | POST | `/v1/admin/projects/:id/setup-funnel/diagnosis-viewed` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api | `packages/server/supabase/functions/api/routes/project-integrations.ts` |
 | GET | `/v1/admin/projects/:id/site-audit` | `jwtAuth` | jwt | checked | access, allowed, userCanAccessProject | internal | api-ext | `packages/server/supabase/functions/api/routes/site-audit.ts` |
 | PUT | `/v1/admin/projects/:id/site-audit` | `jwtAuth` | jwt | checked | access, allowed, userCanAccessProject | internal | api-ext | `packages/server/supabase/functions/api/routes/site-audit.ts` |
