@@ -150,7 +150,7 @@ function DeployLine({ row, repoUrl, first, showWorkflow }: { row: DeployRow; rep
   const fixCount = row.fixes.length + row.moreFixes
   const when = (
     <span className="whitespace-nowrap tabular-nums">
-      <RelativeTime value={row.at} />
+      <DeployAgeText at={row.at} />
     </span>
   )
   return (
