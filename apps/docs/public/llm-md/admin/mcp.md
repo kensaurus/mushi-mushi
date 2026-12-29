@@ -88,11 +88,11 @@ hosted HTTP block keeps `X-Mushi-Project-Id`, because the hosted server cannot r
 }
 ```
 
-`core` is the default, with 14 tools: the reported-bug loop, the one-prompt setup, and `find_tools` and
+`core` is the default, with fourteen tools: the reported-bug loop, the one-prompt setup, and `find_tools` and
 `enable_toolset` to turn on another group mid-session. The hosted server cannot change
 a session, so there `enable_toolset` returns the `?features=` URL to use.
 Full catalog: append `?features=all` (or set `MUSHI_FEATURES=all` for stdio).
-Chat connectors such as Lovable use `?features=vibe`, 14 tools that keep the reply
+Chat connectors such as Lovable use `?features=vibe`, fourteen tools that keep the reply
 and docs tools ([guide](/quickstart/lovable-mcp)). Claude on the web, Desktop and mobile
 uses `?features=chat`: nineteen tools that only read, and the connection stays read-only whatever
 the key allows; `?features=chat,probe` adds the run-now checks ([guide](/quickstart/claude)).
