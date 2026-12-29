@@ -45,7 +45,7 @@ export function CountVisitsOffNotice({ projectId, hasOlder, eventsOnly = false }
       }
     >
       <p className="text-xs">
-        This is off on purpose, so there is nothing to fix here. Nothing new is stored for this app.{hasOlder ? ' The numbers below are from before.' : ''}
+        Off on purpose: nothing to fix, nothing new is stored.{hasOlder ? ' The numbers below are from before.' : ''}
       </p>
     </Callout>
   )

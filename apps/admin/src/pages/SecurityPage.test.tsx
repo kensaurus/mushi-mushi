@@ -237,7 +237,7 @@ describe('SecurityPage', () => {
     const row = host.querySelector('[data-testid="security-finding"]')!
     expect(row.textContent).toContain('Fixed, but still found')
     const detail = await openFinding(row)
-    expect(detail.textContent).toContain('make sure it ran, then re-test')
+    expect(detail.textContent).toContain('Did its migration run? Then re-test')
     const retest = [...detail.querySelectorAll('button')].find((b) => b.textContent === 'Re-test')!
     await act(async () => retest.click())
     expect(state.mutations).toEqual([{ path: '/v1/admin/projects/p1/security-check/verify', body: JSON.stringify({ reportId: 'r1' }) }])
