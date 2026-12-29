@@ -974,6 +974,25 @@ export function reporterShouldShowToast(input: {
   return input.lastShownAt === null || input.now - input.lastShownAt >= REPORTER_TOAST_INTERVAL_MS;
 }
 
+/**
+ * What the update toast is about, or null for no toast. A person's answer (a
+ * reply or a question) always gets its own, once: `answerSeenAt` is the `at`
+ * of the newest answer already shown. Everything else waits for `allowed`
+ * (`reporterShouldShowToast`), and an answer already shown is not news again.
+ */
+export function reporterToastNews<U extends { kind: string | null; at: string }>(
+  updates: { unread_total: number; latest: U[] },
+  answerSeenAt: string,
+  allowed: boolean,
+): { unread_total: number; latest: U[]; answerAt?: string } | null {
+  const isAnswer = (u: U) => u.kind === 'comment' || u.kind === 'info_requested';
+  const answers = updates.latest.filter(isAnswer);
+  const fresh = answers.filter((u) => u.at > answerSeenAt);
+  if (fresh.length) return { unread_total: fresh.length, latest: fresh, answerAt: fresh[0]!.at };
+  const unread_total = updates.unread_total - answers.length;
+  return allowed && unread_total > 0 ? { unread_total, latest: updates.latest.filter((u) => !isAnswer(u)) } : null;
+}
+
 /** "The developer replied…", "A fix for your bug is ready", or "3 updates on your reports". */
 export function reporterToastMessage(
   updates: { unread_total: number; latest: Array<{ kind: string | null }> },

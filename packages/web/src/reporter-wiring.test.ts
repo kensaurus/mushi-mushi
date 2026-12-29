@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { MushiConfig } from '@mushi-mushi/core';
 import { Mushi } from './mushi';
-import { markDeviceHasReports, toastAllowed } from './reporter-inbox';
+import { markDeviceHasReports, recordToastShown, toastAllowed } from './reporter-inbox';
 
 const PID = '00000000-0000-0000-0000-0000000000b7';
 const BASE: MushiConfig = { projectId: PID, apiKey: 'mushi_test_key_abcdefghijklmnop', runtimeConfig: false };
@@ -62,6 +62,114 @@ describe('reporter surfaces on the SDK', () => {
     await vi.waitFor(() => expect(toastAllowed(PID)).toBe(false), { timeout: 4000 });
     expect(hits(spy, 'GET', '/v1/reporter/reports')).toBe(1);
   }, 12_000);
+
+  describe('the update toast: a person\'s answer always shows, once', () => {
+    const REPLIED = 'The developer replied to your report';
+    const answer = { report_id: 'r1', kind: 'comment', preview: 'Which browser?', at: '2026-12-30T02:00:00.5+00:00' };
+    const fix = { report_id: 'r2', kind: 'fixed', preview: 'Fixed', at: '2026-12-30T03:00:00+00:00' };
+    const answered = { ...ROW, last_admin_reply_at: '2026-12-30T02:00:00.4+00:00' };
+    let rows: unknown[];
+    let latest: unknown[];
+    let spy: ReturnType<typeof stubFetch>;
+    const feedReads = () => hits(spy, 'GET', '/v1/reporter/updates');
+    const listReads = () => hits(spy, 'GET', '/v1/reporter/reports');
+    const toastText = () => q('.mushi-toast')?.textContent ?? null;
+    const settle = () => new Promise((r) => setTimeout(r, 100));
+    const comeBack = () => document.dispatchEvent(new Event('visibilitychange'));
+
+    beforeEach(() => {
+      vi.stubGlobal('requestIdleCallback', (cb: () => void) => setTimeout(cb, 0));
+      markDeviceHasReports(PID);
+      rows = [answered];
+      latest = [answer];
+      spy = stubFetch({
+        'GET /v1/reporter/reports': () => ({ data: { reports: rows } }),
+        'GET /v1/reporter/updates': () => ({ data: { unread_total: latest.length, latest, server_time: 'x' } }),
+      });
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('shows an answer after an automatic notice the same day, and names the answered report', async () => {
+      recordToastShown(PID);
+      latest = [fix, answer];
+      Mushi.init(BASE);
+      await vi.waitFor(() => expect(toastText()).toContain(REPLIED));
+      expect(toastText()).toContain(ROW.title);
+    });
+
+    it('never shows the same answer again, not even in a new visit a day later', async () => {
+      Mushi.init(BASE);
+      await vi.waitFor(() => expect(toastText()).toContain(REPLIED));
+      Mushi.destroy();
+      sessionStorage.clear();
+      localStorage.setItem(`mushi_toast_at_${PID}`, '1');
+      expect(toastAllowed(PID)).toBe(true);
+      Mushi.init(BASE);
+      await vi.waitFor(() => expect(feedReads()).toBe(2));
+      await settle();
+      expect(toastText()).toBeNull();
+
+      // Other news may show then, and it does not count the old answer again.
+      Mushi.destroy();
+      latest = [fix, answer];
+      Mushi.init(BASE);
+      await vi.waitFor(() => expect(toastText()).toContain('A fix for your bug is ready'));
+    });
+
+    it('a second fix the same day still shows nothing', async () => {
+      recordToastShown(PID);
+      latest = [fix];
+      Mushi.init(BASE);
+      await vi.waitFor(() => expect(feedReads()).toBe(1));
+      await settle();
+      expect(toastText()).toBeNull();
+    });
+
+    it('notifications.toast: false shows nothing and asks for no feed', async () => {
+      Mushi.init({ ...BASE, notifications: { toast: false } });
+      await vi.waitFor(() => expect(listReads()).toBe(1));
+      comeBack();
+      await vi.waitFor(() => expect(listReads()).toBe(2));
+      await settle();
+      expect(toastText()).toBeNull();
+      expect(feedReads()).toBe(0);
+    });
+
+    it('shows an answer that arrives while the page is open, and then leaves the feed alone', async () => {
+      rows = [];
+      latest = [];
+      Mushi.init(BASE);
+      await vi.waitFor(() => expect(feedReads()).toBe(1));
+      comeBack();
+      await vi.waitFor(() => expect(listReads()).toBe(2));
+      await settle();
+      expect(feedReads()).toBe(1);
+
+      rows = [answered];
+      latest = [answer];
+      comeBack();
+      await vi.waitFor(() => expect(toastText()).toContain(REPLIED));
+      q<HTMLButtonElement>('.mushi-toast .mushi-icon-btn')!.click();
+      comeBack();
+      await vi.waitFor(() => expect(listReads()).toBe(4));
+      await settle();
+      expect(feedReads()).toBe(2);
+      expect(toastText()).toBeNull();
+    });
+
+    it('a fix that arrives while the page is open waits for the next visit', async () => {
+      rows = [];
+      latest = [];
+      Mushi.init(BASE);
+      await vi.waitFor(() => expect(feedReads()).toBe(1));
+      rows = [ROW];
+      latest = [fix];
+      comeBack();
+      await vi.waitFor(() => expect(listReads()).toBe(2));
+      await settle();
+      expect(toastText()).toBeNull();
+    });
+  });
 
   it('uses the v2 detail and read routes when the server has them', async () => {
     const spy = stubFetch({

@@ -59,8 +59,9 @@ import { collectDiagnostics, type MushiDiagnosticsProvider } from '@mushi-mushi/
 
 import { MushiWidget } from './widget';
 import { getLocale } from './i18n';
-import { deviceHasReports, markDeviceHasReports, recordToastShown, toastAllowed } from './reporter-inbox';
+import { answerToastAt, deviceHasReports, markDeviceHasReports, recordToastShown, toastAllowed } from './reporter-inbox';
 import { reporterChannels, subscribeBrowserPush, type MushiReporterUpdates } from '@mushi-mushi/core/reporter-channels';
+import { reporterToastNews } from '@mushi-mushi/core/reporter-ui';
 import { mergeRuntimeConfig } from './runtime-merge';
 import { exposeMarketingRecorder } from './marketing-recorder';
 import {
@@ -747,15 +748,16 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     stopReporterInboxPolling();
     if (!reporterNotificationsEnabled) return;
     const POLL_MS = 5 * 60_000;
-    const tick = () => {
+    const tick = (polled?: boolean) => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       if (!deviceHasReports(projectId)) return;
       syncReporterInboxQuiet();
+      if (polled) void showUpdateNews(true);
     };
-    reporterPollTimer = setInterval(tick, POLL_MS);
+    reporterPollTimer = setInterval(tick, POLL_MS, true);
     if (typeof document !== 'undefined') {
       reporterPollVisibleHandler = () => {
-        if (document.visibilityState === 'visible') tick();
+        if (document.visibilityState === 'visible') tick(true);
       };
       document.addEventListener('visibilitychange', reporterPollVisibleHandler);
     }
@@ -783,34 +785,46 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   /** Latest "Your reports" rows, for the next-visit toast. */
   let lastReporterReports: MushiReporterReport[] = [];
 
+  /** Newest answer shown on this page: holds when storage is full, so the poll can't repeat it. */
+  let answerShownAt = '';
+
   /**
-   * Plan 018 §4.2: once, at first idle after init, a toast near the launcher
-   * when this device's reports have unread updates. At most one per session
-   * and one per 24 hours; hosts turn it off with `notifications.toast: false`.
+   * The toast near the launcher when this device's reports have unread news
+   * (Plan 018 §4.2). A person's answer shows whenever it comes, once. Other
+   * news shows only at first idle, one per session and one per 24 hours.
+   * Hosts turn it all off with `notifications.toast: false`.
    */
+  async function showUpdateNews(polled = false): Promise<void> {
+    if (bootstrapConfig.notifications?.toast === false) return;
+    const allowed = () => !polled && toastAllowed(projectId);
+    // Another tab may have shown a newer one.
+    const seenAt = () => [answerShownAt, answerToastAt(projectId)].sort()[1]!;
+    // Titles and statuses come from the list; it also lights the header badge.
+    // The poll read that list moments ago: wait for it instead of asking twice.
+    await (latestInboxRead ?? widget.refreshReporterInboxQuiet());
+    // Ask for the feed only when it can lead to a toast.
+    if (!allowed() && !lastReporterReports.some((r) => r.unread_count && (!polled || (r.last_admin_reply_at ?? '') > seenAt()))) return;
+    // A malformed feed counts as no feed: fall back to the list.
+    const feed = await emitReporterUpdates();
+    if (!feed || typeof feed.unread_total !== 'number' || !Array.isArray(feed.latest)) {
+      if (allowed() && await widget.showUpdatesToast(lastReporterReports)) recordToastShown(projectId);
+      return;
+    }
+    // No await from here on, so two runs never show the same news.
+    const news = reporterToastNews(feed, seenAt(), allowed());
+    if (!news || !widget.showUpdatesFeedToast({ ...feed, ...news }, lastReporterReports)) return;
+    answerShownAt = news.answerAt ?? answerShownAt;
+    recordToastShown(projectId, Date.now(), news.answerAt);
+  }
+
   function scheduleUpdateToast(): void {
     if (!deviceHasReports(projectId)) return;
     // This device has reports: warm the Your reports chunk at idle.
     const idleWarm = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
     if (idleWarm) idleWarm(() => void widget.preloadViews(), { timeout: 8000 });
     else setTimeout(() => void widget.preloadViews(), 3000);
-    if (bootstrapConfig.notifications?.toast === false || !toastAllowed(projectId)) return;
-    const run = async () => {
-      // A malformed feed counts as no feed: fall back to the list.
-      const feed = await emitReporterUpdates();
-      const updates = feed && typeof feed.unread_total === 'number' && Array.isArray(feed.latest) ? feed : null;
-      if (updates && !updates.unread_total) return;
-      // Titles and statuses come from the list; it also lights the header badge.
-      // The poll read that list moments ago: wait for it instead of asking twice.
-      await (latestInboxRead ?? widget.refreshReporterInboxQuiet());
-      const shown = updates
-        ? widget.showUpdatesFeedToast(updates, lastReporterReports)
-        : await widget.showUpdatesToast(lastReporterReports);
-      if (shown) recordToastShown(projectId);
-    };
-    const idle = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
-    if (idle) idle(() => void run(), { timeout: 5000 });
-    else setTimeout(() => void run(), 2000);
+    if (idleWarm) idleWarm(() => void showUpdateNews(), { timeout: 5000 });
+    else setTimeout(() => void showUpdateNews(), 2000);
   }
 
   /**

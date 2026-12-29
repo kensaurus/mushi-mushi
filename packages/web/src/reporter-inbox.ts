@@ -44,7 +44,13 @@ export function toastAllowed(projectId: string, now = Date.now()): boolean {
   return !(last && now - last < DAY_MS);
 }
 
-export function recordToastShown(projectId: string, now = Date.now()): void {
+/** The `at` of the newest answer from a person that had its toast here. */
+export function answerToastAt(projectId: string): string {
+  return read('localStorage', `mushi_toast_answer_${projectId}`) ?? '';
+}
+
+export function recordToastShown(projectId: string, now = Date.now(), answerAt?: string): void {
+  if (answerAt) write('localStorage', `mushi_toast_answer_${projectId}`, answerAt);
   write('sessionStorage', `mushi_toast_${projectId}`, '1');
   write('localStorage', `mushi_toast_at_${projectId}`, String(now));
 }

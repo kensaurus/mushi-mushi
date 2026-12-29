@@ -816,7 +816,10 @@ export interface MushiCooldownConfig {
  * `/v1/sdk/config` → `reporter` says what the project offers.
  */
 export interface MushiNotificationsConfig {
-  /** Show one "the developer replied" / "fixed in vX" toast on the next visit. Default true. */
+  /**
+   * Show a toast when a report has news. A person's answer always gets one,
+   * once; other news ("fixed in vX") at most one per visit and per day. Default true.
+   */
   toast?: boolean;
   /** Offer "Get updates by email" on the receipt and report detail. Default true (when the project offers email). */
   email?: boolean;

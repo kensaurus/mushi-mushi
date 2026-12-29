@@ -71,7 +71,7 @@ import {
   type MushiReporterReportDetail,
   type MushiReporterUpdates,
 } from '@mushi-mushi/core/reporter-channels'
-import { reporterShouldShowToast, reporterToastMessage, resolveReporterLocale } from '@mushi-mushi/core/reporter-ui'
+import { reporterShouldShowToast, reporterToastMessage, reporterToastNews, resolveReporterLocale } from '@mushi-mushi/core/reporter-ui'
 import { readReporterFlag, writeReporterFlag } from './storage/reporter-flags'
 import { registerRNInstance } from './instance'
 import { MushiUpdateToast } from './components/MushiUpdateToast'
@@ -173,7 +173,7 @@ export interface MushiRNConfig {
   expoSensors?: unknown
   /** How reporters hear back outside the sheet (Plan 018 §4). No native push. */
   notifications?: {
-    /** One "the developer replied" / "a fix for your bug is ready" toast when the app returns to the foreground. Default true. */
+    /** A toast when the app opens or returns to the foreground and a report has news: each answer from a person once, other news at most once a day. Default true. */
     toast?: boolean
     /** Offer "Get updates by email" after sending, when the project offers email. Default true. */
     email?: boolean
@@ -960,31 +960,44 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
     return () => sub?.remove()
   }, [])
 
-  // Next-visit toast (Plan 018 §4.2): at most one per app session and one a
-  // day, only for a device that has sent a report, never with toast: false.
+  // Next-visit toast (Plan 018 §4.2): each answer from a person once, other
+  // news at most once per app session and once a day; only for a device that
+  // has sent a report, never with toast: false.
   const [toast, setToast] = useState<{ message: string; reportId: string | null } | null>(null)
   const toastShownRef = useRef(false)
+  const answerShownAtRef = useRef('')
+  // The open sheet would cover the toast: it waits for the next return to the foreground.
+  const sheetOpenRef = useRef(false)
+  sheetOpenRef.current = sheetVisible
   const toastEnabled = config.notifications?.toast !== false
   const maybeShowToast = useCallback(async () => {
-    if (!toastEnabled || toastShownRef.current) return
+    if (!toastEnabled) return
     if ((await readReporterFlag(config.projectId, 'has_reports')) !== '1') return
     const updates = await reporterUpdatesRef.current.emit()
     if (!updates) return
     const now = Date.now()
-    const show = reporterShouldShowToast({
+    const lastShownAt = Number(await readReporterFlag(config.projectId, 'toast_shown_at')) || null
+    const answerSeenAt = await readReporterFlag(config.projectId, 'toast_answer_at')
+    // No await from here on: the start and a return to the foreground can overlap.
+    const allowed = reporterShouldShowToast({
       enabled: toastEnabled,
       unreadTotal: updates.unread_total,
       shownThisSession: toastShownRef.current,
-      lastShownAt: Number(await readReporterFlag(config.projectId, 'toast_shown_at')) || null,
+      lastShownAt,
       now,
     })
-    if (!show) return
+    const news = reporterToastNews(updates, answerShownAtRef.current || answerSeenAt || '', allowed)
+    if (!news || sheetOpenRef.current) return
     toastShownRef.current = true
     void writeReporterFlag(config.projectId, 'toast_shown_at', String(now))
+    if (news.answerAt) {
+      answerShownAtRef.current = news.answerAt
+      void writeReporterFlag(config.projectId, 'toast_answer_at', news.answerAt)
+    }
     const locale = resolveReporterLocale(
       typeof navigator !== 'undefined' ? (navigator as { language?: string }).language : undefined,
     )
-    setToast({ message: reporterToastMessage(updates, locale), reportId: updates.latest[0]?.report_id ?? null })
+    setToast({ message: reporterToastMessage(news, locale), reportId: news.latest[0]?.report_id ?? null })
   }, [toastEnabled, config.projectId])
 
   useEffect(() => {

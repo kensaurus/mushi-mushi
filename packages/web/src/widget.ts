@@ -2683,7 +2683,6 @@ export class MushiWidget {
 
   /** The toast from GET /v1/reporter/updates (core's wording), naming the report when there is one. */
   showUpdatesFeedToast(updates: MushiReporterUpdates, reports: MushiReporterReport[]): boolean {
-    if (!(updates.unread_total > 0)) return false;
     const ids = new Set(updates.latest.map((u) => u.report_id));
     const reportId = ids.size === 1 ? [...ids][0]! : null;
     const row = reportId ? reports.find((r) => r.id === reportId) : undefined;
