@@ -33,7 +33,7 @@ the browser, never in the terminal.
 
 No tab? Open the link that the terminal prints. The code works for 10 minutes.
 
-**You'll see:** "CLI connected!" and "Switch back to your terminal now" in the browser.
+**You'll see:** "Approved as" with your email address, and "Go back to your terminal".
 
 ### Pick or create a project
 

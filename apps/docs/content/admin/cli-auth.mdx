@@ -23,9 +23,9 @@ grant for the Mushi Mushi CLI:
 5. Click **Approve CLI connection** → `POST /v1/cli/auth/device/approve`. **Deny**
    rejects the code (`POST /v1/cli/auth/device/reject`).
 6. The page polls `GET /v1/cli/auth/device/status` until the CLI claims the token
-   (`cli_token_claimed_at`), then shows **CLI connected!**. The terminal wizard waits up
-   to 10 minutes; if it does not continue, the tab may belong to an older run, so run
-   `mushi login` again.
+   (`cli_token_claimed_at`), then names the account you approved with and sends you back to
+   the terminal, which shows what comes next. The terminal wizard waits up to 10 minutes; if
+   it does not continue, the tab may belong to an older run, so run `mushi login` again.
 
 ## When Lazycow Studio asks
 

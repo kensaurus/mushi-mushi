@@ -17,11 +17,12 @@
  *   3. Page shows the three steps with the code, what the terminal gets, Approve / Deny.
  *   4. On Approve → POST /v1/cli/auth/device/approve with { user_code }.
  *   5. Page polls GET /v1/cli/auth/device/status until the CLI has actually
- *      claimed the token — only then does it declare "CLI connected!". This
+ *      claimed the token — only then does it say that the terminal is approved. This
  *      closes the old failure mode where the page asserted success purely on
  *      the approve POST while the terminal (polling a different or stale
  *      device_code) never resumed.
- *   6. Connected state says to switch back to the terminal.
+ *   6. The last state names the account and sends the person back to the terminal. It promises nothing
+ *      more: whether this account may use the app the terminal asked for is known only there.
  *
  * DEPENDENCIES:
  *   - apiFetch (lib/supabase)
@@ -74,6 +75,7 @@ function TerminalGets({ email }: { email: string | undefined }) {
 export function CliAuthPage() {
   const [params] = useSearchParams()
   const { session } = useAuth()
+  const email = session?.user?.email
   const codeParam = params.get('code') ?? ''
   const [manualCode, setManualCode] = useState('')
   const [approveState, setApproveState] = useState<ApproveState>('idle')
@@ -244,20 +246,13 @@ export function CliAuthPage() {
         framed
         mark="ok"
         announce="status"
-        title={lazycow ? 'Lazycow connected!' : 'CLI connected!'}
-        lead={lazycow ? 'Lazycow can now put videos in your apps.' : 'Your terminal picked up the connection. Setup is continuing there.'}
+        title={lazycow ? 'Lazycow connected!' : (
+          <>Approved{email ? <> as <span className="wrap-anywhere">{email}</span></> : null}. Go back to your terminal</>
+        )}
+        lead={lazycow ? 'Lazycow can now put videos in your apps.' : 'Your terminal is signed in with this account. It shows what comes next.'}
       >
-        <p className="text-sm font-semibold text-fg">{lazycow ? 'Go back to Lazycow and choose the apps' : 'Switch back to your terminal now'}</p>
-        <p className="text-sm text-fg-secondary">
-          {lazycow ? (
-            'You can close this tab.'
-          ) : (
-            <>
-              You can close this tab. The wizard will finish installing the SDK and writing your{' '}
-              <code className="font-mono">.env.local</code> file.
-            </>
-          )}
-        </p>
+        {lazycow ? <p className="text-sm font-semibold text-fg">Go back to Lazycow and choose the apps</p> : null}
+        <p className="text-sm text-fg-secondary">You can close this tab.</p>
       </EntryPage>
     )
   }
@@ -348,7 +343,7 @@ export function CliAuthPage() {
         {codeParam || origin ? <p className="font-medium text-fg" data-testid="cli-auth-origin">{signInOriginWords(origin)}</p> : null}
         {lazycow ? (
           <div className="space-y-2 border-y border-rule-subtle py-3">
-            {session?.user?.email ? <p className="text-fg">Signed in as <strong className="wrap-anywhere font-semibold">{session.user.email}</strong></p> : null}
+            {email ? <p className="text-fg">Signed in as <strong className="wrap-anywhere font-semibold">{email}</strong></p> : null}
             <ul className="list-disc space-y-1 pl-5 text-fg" data-testid="lazycow-gets">
               <li>Sees the names of the apps you own or manage</li>
               <li>Can add, play and delete videos in the apps you then choose</li>
@@ -356,7 +351,7 @@ export function CliAuthPage() {
             </ul>
           </div>
         ) : (
-          <TerminalGets email={session?.user?.email} />
+          <TerminalGets email={email} />
         )}
         {approveState === 'error' && errorMessage ? (
           <Callout tone="danger" role="alert">
@@ -401,7 +396,7 @@ export function CliAuthPage() {
       </>
     ),
   }
-  const goBack = { title: lazycow ? 'Go back to Lazycow and choose the apps' : 'Switch back to your terminal. Setup continues automatically' }
+  const goBack = { title: lazycow ? 'Go back to Lazycow and choose the apps' : 'Go back to your terminal. It shows what comes next' }
 
   return (
     <EntryPage

@@ -71,5 +71,14 @@ describe('what an approved terminal gets', () => {
       expect(text).toContain('A key can send and read reports, make changes and start fixes, as far as the terminal asks for it.')
       expect(text).toContain('It works until you remove it under Manage apps.')
     })
+
+    it('names the account once the terminal has its sign-in, and promises nothing about the setup', async () => {
+      await open('/cli-auth?code=BCDF-GHJK')
+      expect(host.textContent).not.toMatch(/continues automatically/)
+      apiFetch.mockResolvedValue({ ok: true, data: { status: 'approved', claimed: true, message: '' } })
+      await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Approve CLI connection'))!.click())
+      expect(host.querySelector('h1')?.textContent).toBe('Approved as sam@acme.example. Go back to your terminal')
+      expect(host.textContent).not.toMatch(/wizard|install|continu|\.env/i)
+    })
   })
 })
