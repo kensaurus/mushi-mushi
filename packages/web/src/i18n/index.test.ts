@@ -60,6 +60,28 @@ describe('getLocale', () => {
   });
 });
 
+describe('every language has every text', () => {
+  /** Texts a language leaves out on purpose, with the reason: `'th panel.ready': 'why'`. The widget shows them in English. */
+  const LEFT_OUT: Record<string, string> = {};
+  const keys = (texts: object, path = ''): string[] =>
+    Object.entries(texts).flatMap(([key, text]) =>
+      text && typeof text === 'object' && !Array.isArray(text) ? keys(text, `${path}${key}.`) : [`${path}${key}`]);
+  const filled = (code: string, path: string) => {
+    const text = path.split('.').reduce<unknown>((at, key) => (at as Record<string, unknown> | undefined)?.[key], getLocale(code));
+    return Array.isArray(text) ? text.length > 0 && text.every(Boolean) : Boolean(text);
+  };
+  const missing = (code: string) => keys(getLocale('en')).filter((path) => !filled(code, path)).map((path) => `${code} ${path}`);
+
+  it.each(getAvailableLocales())('%s lacks nothing that English has', (code) => {
+    expect(missing(code).filter((entry) => !(entry in LEFT_OUT))).toEqual([]);
+  });
+
+  it('the list of texts left out names only what is missing', () => {
+    const all = getAvailableLocales().flatMap(missing);
+    expect(Object.keys(LEFT_OUT).filter((entry) => !all.includes(entry))).toEqual([]);
+  });
+});
+
 describe('getAvailableLocales', () => {
   it('returns at least en, ja, th, es', () => {
     const locales = getAvailableLocales();

@@ -85,6 +85,18 @@ export const th: MushiLocale = {
     reportTitle: 'รายงานของคุณ',
     notifyMe: 'แจ้งเตือนฉัน',
     notifyOn: 'เปิดการแจ้งเตือนแล้ว',
+    feeling: {
+      question: 'เกิดอะไรขึ้น (ไม่บังคับ)',
+      choices: {
+        nothing_happened: 'ไม่มีอะไรเกิดขึ้น หรือรอนานมาก',
+        lost_or_reverted: 'มีบางอย่างหายไป ย้อนกลับ หรือเกิดขึ้นสองครั้ง',
+        not_expected: 'ไม่เป็นอย่างที่คาดไว้',
+        stuck_after_error: 'ไปต่อไม่ได้หลังเกิดข้อผิดพลาด',
+        dont_know_what_to_do: 'ไม่รู้ว่าต้องทำอะไร',
+        changed_on_its_own: 'มีบางอย่างเปลี่ยนไปเอง',
+        numbers_dont_add_up: 'ตัวเลขหรือสถานะไม่ตรงกัน',
+      },
+    },
   },
   assistant: {
     defaultLabel: 'ถาม',

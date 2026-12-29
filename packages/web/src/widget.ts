@@ -437,33 +437,16 @@ export class MushiWidget {
     this.isOpen = true;
     this.viewsFailed = false;
     this.openCount++;
-    this.screenshotAttached = false;
-    this.screenshotCapturing = false;
-    this.screenshotError = false;
-    this.screenshotErrorReason = null;
-    this.screenshotPreview = null;
-    this.screenshotByUser = false;
-    this.previewOpen = false;
-    this.screenshotReview = false;
-    this.elementSelected = false;
-    this.elementCapturing = false;
-    this.elementError = false;
+    this.freshForm();
     this.focusBeforeHide = null;
-    this.submitting = false;
     this.submittedAt = null;
     this.removeSelectorHint();
     this.lastReportId = null;
     this.lastSubmitQueuedOffline = false;
     this.lastSubmitFailureKind = undefined;
     this.lastSubmitScreenshotDropped = false;
-    this.submitNotSent = null;
     this.emailOptInOpen = false;
     this.emailState = 'idle';
-    // Drafts only survive patches WITHIN a session.
-    this.drafts = {};
-    this.intent = null;
-    this.feeling = null;
-    this.lengthNudge = false;
     this.betaOpen = false;
     this.step = 'report';
     const cat = options?.category;
@@ -474,6 +457,14 @@ export class MushiWidget {
     this.barClearance = this.measureFixedBars();
     this.render();
     this.callbacks.onOpen();
+  }
+
+  /** An empty form: on opening (what was typed lasts one opening) and after a report that went out. */
+  private freshForm(): void {
+    this.screenshotAttached = this.screenshotCapturing = this.screenshotError = this.screenshotByUser = this.previewOpen
+      = this.screenshotReview = this.elementSelected = this.elementCapturing = this.elementError = this.submitting = this.lengthNudge = false;
+    this.screenshotErrorReason = this.screenshotPreview = this.submitNotSent = this.chip = this.intent = this.feeling = null;
+    this.drafts = {};
   }
 
   close(): void {
@@ -505,6 +496,7 @@ export class MushiWidget {
     this.isOpen = true;
     this.viewsFailed = false;
     this.openCount++;
+    this.freshForm();
     this.callbacks.onOpen();
   }
 
@@ -1564,10 +1556,10 @@ export class MushiWidget {
     };
     const viewChanged = this.renderedStep !== this.step;
     const opening = this.renderedStep === null;
-    // Snapshot what the reporter is doing before any node goes away.
+    // Snapshot what the reporter is doing before any node goes away; on the way to the receipt the form is done with.
     const active = this.shadow.activeElement as HTMLElement | null;
     const activeKey = active ? focusKey(active) : null;
-    this.captureFormDrafts();
+    if (!viewChanged || this.step !== 'success') this.captureFormDrafts();
     let patched = false;
     for (const r of REGIONS) {
       if (this.regionHtml[r] === next[r]) continue;
@@ -2352,14 +2344,21 @@ export class MushiWidget {
     const intent = idea ? FEATURE_REQUEST_INTENT : this.intent ?? (trying || intentFromFeeling(ctx, feeling));
 
     this.submitting = true;
-    this.submittedAt = new Date();
+    const at = this.submittedAt = new Date();
     this.lastReportId = null;
     this.lastSubmitQueuedOffline = false;
     this.lastSubmitFailureKind = undefined;
     this.lastSubmitScreenshotDropped = false;
     this.submitNotSent = null;
-    // Restored if the report never leaves the device (blocked / throttled).
-    const keptDrafts = { ...this.drafts };
+    // Back in the form when the report is neither sent nor kept.
+    const said = { drafts: { ...this.drafts }, chip, intent: this.intent, feeling: this.feeling };
+    const shown = { screenshotAttached: this.screenshotAttached, screenshotPreview: this.screenshotPreview, screenshotByUser: this.screenshotByUser, elementSelected: this.elementSelected };
+    const settleForm = (outcome?: WidgetSubmitOutcome | null) => {
+      this.freshForm();
+      const notSent = isNotSentOutcome(outcome);
+      // The server refused it: the host has let go of the picture, the words can be sent again.
+      if (notSent || outcome?.failureKind === 'permanent' || outcome?.failureKind === 'quota') Object.assign(this, said, notSent && shown);
+    };
     this.render();
 
     // Both sync-void (legacy) and async-outcome host handlers are supported.
@@ -2396,24 +2395,28 @@ export class MushiWidget {
       // reopened within 500 ms landed on the old receipt with their new text gone.
       if (sentFrom !== this.openCount || !this.isOpen) return;
       if (isNotSentOutcome(settled)) {
-        this.showNotSent(settled.failureKind, keptDrafts);
+        this.showNotSent(settled.failureKind);
         return;
       }
-      this.submitting = false;
       this.step = 'success';
-      this.drafts = {};
-      this.feeling = null;
+      settleForm(settled);
       // An outcome already known (e.g. a revoked key) shows at once: never "Sent" first (UW-KEY).
       this.lastSubmitFailureKind = settled?.failureKind;
       this.render();
       if (!settled?.failureKind) this.announce(this.rc.ui.sent);
       void outcomeP.then((outcome) => {
-        if (this.step !== 'success' || !outcome) return;
+        // Another report or another opening since: this answer is not about what is on screen.
+        if (!outcome || !this.isOpen || at !== this.submittedAt) return;
+        const receipt = this.step === 'success';
+        // Already writing the next one: that stays.
+        if (!receipt && this.canSend()) return;
+        settleForm(outcome);
         // A slow on-device check (e.g. a WASM classifier) can block after the receipt showed.
         if (isNotSentOutcome(outcome)) {
-          this.showNotSent(outcome.failureKind, keptDrafts);
+          this.showNotSent(outcome.failureKind);
           return;
         }
+        if (!receipt) return;
         this.lastReportId = outcome.reportId ?? null;
         this.lastSubmitQueuedOffline = Boolean(outcome.queuedOffline);
         this.lastSubmitFailureKind = outcome.failureKind;
@@ -2423,11 +2426,10 @@ export class MushiWidget {
     }, 500);
   }
 
-  /** Back to the report step with the reporter's text, saying the report was not sent. */
-  private showNotSent(kind: NotSentKind, keptDrafts: Record<string, string>): void {
+  /** From the receipt back to the form with the reporter's text, saying the report was not sent. */
+  private showNotSent(kind: NotSentKind): void {
     this.submitting = false;
-    this.step = 'report';
-    this.drafts = keptDrafts;
+    if (this.step === 'success') this.step = 'report';
     this.submitNotSent = kind;
     this.render();
     const s3 = this.locale.step3;

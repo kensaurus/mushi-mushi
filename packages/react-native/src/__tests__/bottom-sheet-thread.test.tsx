@@ -473,6 +473,71 @@ describe('MushiBottomSheet after Send', () => {
     expect(screenText()).not.toContain(t.flows.success.screenshotDropped)
   })
 
+  // One press must not send it twice (seen in the web form on a phone, 2026-12-29).
+  const PICTURE = 'data:image/png;base64,AAAA'
+  const tab = (word: string) => [...walk(tree)].find((el) => el.props.accessibilityRole === 'tab' && textOf(el).includes(word))!
+  /** The box for the words; the receipt has one for an email address. */
+  const words = () => findByA11yLabel(t.step3.descriptionPlaceholder)
+  const sendButton = () => findByA11yLabel(t.panel.send)
+  async function sendWithPicture(outcome: () => Promise<unknown>) {
+    await send(outcome)
+    // Written again with a picture: `send` renders the sheet without one.
+    rt.slots = []
+    props = { visible: true, onClose: () => undefined, screenshotDataUrl: PICTURE }
+    renderOnce()
+    await flush()
+    ;(words()!.props.onChangeText as (v: string) => void)(TEXT)
+    await flush()
+    pressByText(t.panel.send)
+    await flush()
+    mushi.submitReport.mockClear()
+  }
+  const pictures = () => [...walk(tree)].filter((el) => el.type === 'Image').length
+
+  it('sent, Track it, back to the form: no words, no picture, nothing to send', async () => {
+    await sendWithPicture(async () => ({ ok: true }))
+    pressByText(rc.ui.trackIt)
+    await flush()
+    ;(tab(t.widget.trigger).props.onPress as () => void)()
+    await flush()
+    expect(words()!.props.value).toBe('')
+    expect(pictures()).toBe(0)
+    expect(sendButton()!.props.disabled).toBe(true)
+  })
+
+  it.each([['sent', async () => ({ ok: true })], ['kept', async () => ({ ok: false, queued: true, failureKind: 'retrying' })]])(
+    '%s, Your reports, back: still the receipt, no form', async (_, outcome) => {
+      await sendWithPicture(outcome)
+      ;(tab(t.flows.reports.title).props.onPress as () => void)()
+      await flush()
+      ;(tab(t.widget.trigger).props.onPress as () => void)()
+      await flush()
+      expect(words()).toBeUndefined()
+      expect(buttons()).toContain(rc.ui.done)
+    })
+
+  it('the app closes the sheet on the receipt: the next opening has an empty form', async () => {
+    await send(async () => ({ ok: true }))
+    props = { ...props, visible: false }
+    renderOnce()
+    await flush()
+    props = { ...props, visible: true }
+    renderOnce()
+    await flush()
+    expect(words()?.props.value).toBe('')
+  })
+
+  it('the app closes the sheet while something is being written: it is still there', async () => {
+    await send(async () => ({ ok: false, failureKind: 'permanent' }))
+    props = { ...props, visible: false }
+    renderOnce()
+    await flush()
+    props = { ...props, visible: true }
+    renderOnce()
+    await flush()
+    expect(words()!.props.value).toBe(TEXT)
+  })
+
   it('sent without its picture: the receipt says so', async () => {
     await send(async () => ({ ok: true, screenshotDropped: true }))
     for (const word of ['✅', rc.ui.receipt, t.flows.success.screenshotDropped]) expect(screenText()).toContain(word)

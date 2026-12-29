@@ -127,6 +127,7 @@ async function server(url: string): Promise<Response> {
   return data ? Response.json({ ok: true, data }) : Response.json({ ok: false, error: { code: 'NO' } }, { status: 400 })
 }
 type Mushi = {
+  setUser: (user: { id: string }) => void
   identify(id: string): void
   identifyWithToken(token: string | null): void
   reset(): void
@@ -316,6 +317,7 @@ describe('update toast', () => {
 describe('the reports of the person here', () => {
   const byId = (id: string) => sdk().identify(id)
   const byToken = (id: string) => sdk().identifyWithToken(tokenFor(id))
+  const bySetUser = (id: string) => sdk().setUser({ id })
   /** An earlier start of the app, where this person signed in and sent a report. */
   async function earlierStart(id: string) {
     await openApp()
@@ -344,7 +346,7 @@ describe('the reports of the person here', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it.each([['identify()', byId], ['identifyWithToken()', byToken]])('signed in by %s a moment after the start: the answer shows without leaving the app', async (_, signIn) => {
+  it.each([['identify()', byId], ['identifyWithToken()', byToken], ['setUser()', bySetUser]])('signed in by %s a moment after the start: the answer shows without leaving the app', async (_, signIn) => {
     await earlierStart('person-a')
     await openApp()
     expect(shown(), 'nobody is named yet').toEqual([])

@@ -86,6 +86,18 @@ export const zh: MushiLocale = {
     reportTitle: '你的反馈',
     notifyMe: '接收通知',
     notifyOn: '通知已开启。',
+    feeling: {
+      question: '发生了什么？（可选）',
+      choices: {
+        nothing_happened: '没有反应，或一直在等待',
+        lost_or_reverted: '有内容消失、变回原样，或发生了两次',
+        not_expected: '和我想的不一样',
+        stuck_after_error: '出错后无法继续',
+        dont_know_what_to_do: '不知道该怎么做',
+        changed_on_its_own: '有内容自己变了',
+        numbers_dont_add_up: '数字或状态对不上',
+      },
+    },
   },
   assistant: {
     defaultLabel: '提问',

@@ -340,7 +340,6 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
 
   useEffect(() => {
     if (visible) {
-      setScreenshotAttached(true)
       setSheetTab(preferredTab)
       if (preferredTab === 'inbox') {
         // The thread takes its header from the list, and Back leads there: list first.
@@ -439,6 +438,13 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
     setEmailState('hidden')
     setEmailInput('')
   }, [])
+
+  // Once per opening. The app may have closed the sheet on a receipt: this one is for a new report.
+  useEffect(() => {
+    if (!visible) return
+    if (phase === 'sent') resetForm()
+    setScreenshotAttached(true)
+  }, [visible])
 
   const animateIn = useCallback(() => {
     if (reduceMotion) {
@@ -572,6 +578,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
         : outcome.screenshotDropped ? t.flows.success.screenshotDropped : '',
       )
       setPhase('sent')
+      setScreenshotAttached(false) // sent once
       if (outcome.ok) void offerEmail()
     } else {
       // Not sent and not kept: the text stays. The console names a wrong key for the developer.

@@ -198,6 +198,7 @@ describe('reporter surfaces on the SDK', () => {
       const tokenFor = (sub: string) => `x.${btoa(JSON.stringify({ projectId: PID, sub }))}.x`;
       const byId = (sdk: Sdk, id: string) => sdk.identify(id);
       const byToken = (sdk: Sdk, id: string) => sdk.identifyWithToken(tokenFor(id));
+      const bySetUser = (sdk: Sdk, id: string) => sdk.setUser({ id });
       const changes: Array<[string, (sdk: Sdk) => void]> = [
         ['a sign-out', (sdk) => sdk.reset()],
         ['a null token', (sdk) => sdk.identifyWithToken(null)],
@@ -217,7 +218,7 @@ describe('reporter surfaces on the SDK', () => {
         spy.mockClear();
       }
 
-      it.each([['identify()', byId], ['identifyWithToken()', byToken]])('signed in by %s after the page was idle: the answer shows, asked for once', async (_, signIn) => {
+      it.each([['identify()', byId], ['identifyWithToken()', byToken], ['setUser()', bySetUser]])('signed in by %s after the page was idle: the answer shows, asked for once', async (_, signIn) => {
         await earlierVisit();
         const sdk = Mushi.init(BASE);
         await settle();

@@ -2724,16 +2724,20 @@ describe('What happened? step', () => {
     loose.w.destroy();
   });
 
-  it('speaks Japanese, and a locale without the copy falls back to English', () => {
-    const ja = open({ locale: 'ja' });
-    expect(q(ja.w, '#mushi-feeling-q')!.textContent).toBe('何が起きましたか？（任意）');
-    expect(q(ja.w, '[data-value="numbers_dont_add_up"]')!.textContent).toBe('表示や数字が合わない');
-    ja.w.destroy();
-
-    const es = open({ locale: 'es' });
-    expect(q(es.w, '#mushi-feeling-q')!.textContent).toBe('What happened? (optional)');
-    expect(qa(es.w, '[data-action="feeling"]')).toHaveLength(7);
-    es.w.destroy();
+  it.each([
+    ['ja', '何が起きましたか？（任意）', '表示や数字が合わない'],
+    ['zh', '发生了什么？（可选）', '数字或状态对不上'],
+    ['th', 'เกิดอะไรขึ้น (ไม่บังคับ)', 'ตัวเลขหรือสถานะไม่ตรงกัน'],
+    ['es', '¿Qué pasó? (opcional)', 'Los números o el estado no cuadran'],
+  ])('speaks the language of the form: %s', (locale, question, last) => {
+    const { w } = open({ locale } as never);
+    expect(q(w, '#mushi-feeling-q')!.textContent).toBe(question);
+    const choices = qa(w, '[data-action="feeling"]').map((el) => el.textContent!);
+    expect(choices).toHaveLength(7);
+    expect(choices.at(-1)).toBe(last);
+    // No English in the middle of the form.
+    expect(choices.filter((text) => /\b(the|something|what|not|after)\b/i.test(text))).toEqual([]);
+    w.destroy();
   });
 
   it('starts fresh on the next open', () => {
@@ -2742,6 +2746,178 @@ describe('What happened? step', () => {
     w.close();
     w.open();
     expect(qa(w, '[data-action="feeling"][aria-checked="true"]')).toHaveLength(0);
+    w.destroy();
+  });
+});
+
+describe('a report that went out leaves an empty form (seen on a phone, 2026-12-29)', () => {
+  type Outcome = Awaited<ReturnType<WidgetCallbacks['onSubmit']>>;
+  const TRYING = 'pay for my order';
+  const WORDS = 'The pay button does nothing';
+  const PICTURE = 'data:image/png;base64,AAAA';
+  const root = (w: MushiWidget) => (w as unknown as { shadow: ShadowRoot }).shadow;
+  const q = <T extends Element = HTMLElement>(w: MushiWidget, sel: string): T | null => root(w).querySelector<T>(sel);
+  const click = (w: MushiWidget, sel: string) => q(w, sel)!.click();
+  const act = (w: MushiWidget, action: string) => click(w, `[data-action="${action}"]`);
+  const type = (w: MushiWidget, role: string, text: string) => {
+    const box = q<HTMLTextAreaElement>(w, `[data-role="${role}"]`)!;
+    box.value = text;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const field = (w: MushiWidget, role: string) => q<HTMLTextAreaElement>(w, `[data-role="${role}"]`)?.value;
+  /** What stands in the form, and whether Send would take it. */
+  const form = (w: MushiWidget) => ({
+    trying: field(w, 'trying'),
+    words: field(w, 'description'),
+    picked: Array.from(root(w).querySelectorAll('[aria-checked="true"]')).map((el) => el.textContent),
+    picture: q(w, 'img[src^="data:"]') !== null,
+    element: q(w, '[data-action="element"]')?.classList.contains('active') === true,
+  });
+  const EMPTY = { trying: '', words: '', picked: [], picture: false, element: false };
+
+  let sent: ReturnType<typeof vi.fn>;
+  async function send(outcome: () => Promise<Outcome>, wait = 500) {
+    vi.useFakeTimers();
+    sent = vi.fn(outcome);
+    const w = new MushiWidget({}, { ...noopCallbacks, onSubmit: sent as never, onReporterReportsRequest: async () => [], onElementSelectorRequest: () => {} });
+    w.mount();
+    w.open();
+    type(w, 'trying', TRYING);
+    type(w, 'description', WORDS);
+    click(w, '[data-value="not_expected"]');
+    w.setScreenshotAttached(true);
+    w.setScreenshotPreview(PICTURE);
+    w.setElementSelected(true);
+    act(w, 'submit');
+    await vi.advanceTimersByTimeAsync(wait);
+    return w;
+  }
+  const settle = () => vi.advanceTimersByTimeAsync(1);
+  afterEach(() => { vi.useRealTimers(); document.body.innerHTML = ''; });
+
+  const received = async () => ({ reportId: 'abcdef12-0000-4000-8000-000000000001', queuedOffline: false });
+  const keptHere = async () => ({ reportId: null, queuedOffline: true, failureKind: 'retrying' as const });
+
+  it.each([
+    ['sent', received],
+    ['kept for later', keptHere],
+    ['an app that answers nothing', async () => undefined],
+  ])('%s: Your reports, then the arrow: the form is empty, and Send sends nothing twice', async (_name, outcome) => {
+    const w = await send(outcome as never);
+    act(w, 'reports');
+    await settle();
+    act(w, 'back');
+    expect(form(w)).toEqual(EMPTY);
+    act(w, 'submit');
+    await vi.advanceTimersByTimeAsync(600);
+    expect(sent).toHaveBeenCalledTimes(1);
+    w.destroy();
+  });
+
+  it('Track it, the thread, the list, the form: empty as well', async () => {
+    const w = await send(received);
+    act(w, 'track-report');
+    await settle();
+    while (q(w, '[data-action="back"]')) { act(w, 'back'); await settle(); }
+    expect(form(w)).toEqual(EMPTY);
+    w.destroy();
+  });
+
+  it('a finger that is down when the receipt comes does not bring the words back', async () => {
+    const w = await send(received, 0);
+    root(w).querySelector('.mushi-panel')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(500);
+    window.dispatchEvent(new Event('pointerup'));
+    await vi.advanceTimersByTimeAsync(2_000);
+    act(w, 'reports');
+    await settle();
+    act(w, 'back');
+    expect(form(w)).toEqual(EMPTY);
+    w.destroy();
+  });
+
+  it.each([
+    ['Done', (w: MushiWidget) => act(w, 'done')],
+    ['X', (w: MushiWidget) => act(w, 'close')],
+    ['Esc', (w: MushiWidget) => root(w).querySelector('.mushi-panel')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))],
+  ])('%s, then the list the app opens, then the arrow: empty', async (_name, leave) => {
+    const w = await send(received);
+    leave(w);
+    expect(w.getIsOpen()).toBe(false);
+    w.recorderOpenMyReports();
+    await settle();
+    act(w, 'back');
+    expect(form(w)).toEqual(EMPTY);
+    w.destroy();
+  });
+
+  it('closed right after Send: the list the app opens leads to an empty form that can send', async () => {
+    const w = await send(received, 0);
+    w.close();
+    w.recorderOpenMyReports();
+    await vi.advanceTimersByTimeAsync(600);
+    act(w, 'back');
+    expect(form(w)).toEqual(EMPTY);
+    type(w, 'description', 'Another one');
+    act(w, 'submit');
+    await vi.advanceTimersByTimeAsync(600);
+    expect(sent).toHaveBeenCalledTimes(2);
+    w.destroy();
+  });
+
+  const ALL = { trying: TRYING, words: WORDS, picked: ['Not what I expected'], picture: true, element: true };
+
+  it('not sent: everything stays, as before', async () => {
+    const w = await send(async () => ({ reportId: null, queuedOffline: false, failureKind: 'blocked' as const }));
+    expect(q(w, '[data-role="not-sent"]')).not.toBeNull();
+    expect(form(w)).toEqual(ALL);
+    w.destroy();
+  });
+
+  const slowly = (failureKind: 'blocked' | 'permanent') => () =>
+    new Promise<Outcome>((done) => setTimeout(() => done({ reportId: null, queuedOffline: false, failureKind }), 3_000));
+
+  it('not sent, known only after the receipt: everything is back', async () => {
+    const w = await send(slowly('blocked'));
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(q(w, '[data-role="not-sent"]')).not.toBeNull();
+    expect(form(w)).toEqual(ALL);
+    w.destroy();
+  });
+
+  it('not sent, known only when the person reads the list: the words wait in the form', async () => {
+    const w = await send(slowly('blocked'));
+    act(w, 'reports');
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(q(w, '#mushi-title')!.textContent).toBe('Your reports');
+    act(w, 'back');
+    expect(q(w, '[data-role="not-sent"]')).not.toBeNull();
+    expect(form(w)).toEqual(ALL);
+    w.destroy();
+  });
+
+  it('not sent, known only when a new report is being written: that one stays', async () => {
+    const w = await send(slowly('blocked'));
+    act(w, 'reports');
+    await settle();
+    act(w, 'back');
+    type(w, 'description', 'Another one');
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(form(w)).toEqual({ ...EMPTY, words: 'Another one' });
+    w.destroy();
+  });
+
+  it.each([
+    ['at once', async () => ({ reportId: null, queuedOffline: false, failureKind: 'permanent' as const })],
+    ['after the receipt', slowly('permanent')],
+  ])('refused by the server %s ("try again with a shorter note"): the words are still there', async (_name, outcome) => {
+    const w = await send(outcome as never);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(q(w, '#mushi-title')!.textContent).toBe('Could not send this report');
+    act(w, 'reports');
+    await settle();
+    act(w, 'back');
+    expect(form(w)).toMatchObject({ trying: TRYING, words: WORDS, picked: ['Not what I expected'] });
     w.destroy();
   });
 });
