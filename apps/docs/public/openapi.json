@@ -1132,7 +1132,8 @@
             "description": "One line about the newest update, in English."
           },
           "unread_count": {
-            "type": "integer"
+            "type": "integer",
+            "description": "News only: automatic acknowledgements do not count."
           }
         }
       },
@@ -4775,7 +4776,7 @@
     "/v1/reporter/updates": {
       "get": {
         "summary": "How many updates are unread, and the newest three",
-        "description": "For a badge or a short notice. `since` narrows `latest` only, never `unread_total`. A `since` that is not a date is ignored.",
+        "description": "For a badge or a short notice. Automatic acknowledgements (being looked at, points, linked to a known report) do not count. `since` narrows `latest` only, never `unread_total`. A `since` that is not a date is ignored.",
         "operationId": "getReporterUpdates",
         "tags": [
           "reporter"
