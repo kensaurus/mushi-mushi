@@ -2159,7 +2159,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // otherwise it would re-award points and re-fire a `fixed` notification.
     // Side effects live in _shared/report-transition.ts so the Slack card
     // buttons run the exact same contract.
-    if (report && updates.status && updates.status !== toStoredStatus(statusBefore)) {
+    if (report && statusBefore && updates.status && updates.status !== toStoredStatus(statusBefore)) {
       runStatusTransitionSideEffects(db, {
         reportId,
         projectId: report.project_id,
