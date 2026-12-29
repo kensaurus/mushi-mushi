@@ -148,7 +148,7 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
         asideLabel="This scorecard run"
         aside={
           <section aria-labelledby="ux-run" className="layout-section flex flex-col gap-2 text-xs text-fg-secondary">
-            <h2 id="ux-run" className="text-sm font-semibold text-fg">
+            <h2 id="ux-run" className="section-title">
               This run
             </h2>
             <label className="flex flex-col gap-1">
@@ -208,7 +208,7 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
       >
       {cross.length > 0 && (
         <section aria-labelledby="ux-causes" className="flex flex-col gap-1">
-          <h2 id="ux-causes" className="text-sm font-semibold text-fg">
+          <h2 id="ux-causes" className="section-title">
             Root causes across pages
           </h2>
           {/* One line per cause: severity, the cause and its problem, what it touches, its bug. The fix and
@@ -256,7 +256,7 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
       )}
 
       <section aria-labelledby="ux-pages" className="flex flex-col gap-2">
-        <h2 id="ux-pages" className="text-sm font-semibold text-fg">
+        <h2 id="ux-pages" className="section-title">
           Pages, worst first
         </h2>
         <div className="overflow-x-auto border-y border-rule-subtle">

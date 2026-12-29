@@ -526,7 +526,7 @@ function ReleaseNotesView() {
     <>
 
     <Card id="release-notes" className="scroll-mt-6">
-    <h2 className="text-sm font-semibold text-fg">
+    <h2 className="section-title">
       Release notes
     </h2>
 

@@ -195,7 +195,7 @@ export function AppSignalGrid({ rows, now, controls }: { rows: readonly AppSigna
   return (
     <div className="@container flex min-w-0 flex-col gap-1.5" data-testid="portfolio-signal">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 className="text-sm font-semibold text-fg">Each app at a glance</h2>
+        <h2 className="section-title">Each app at a glance</h2>
         {controls}
       </div>
       <div className="hidden @2xl:block">

@@ -90,7 +90,7 @@ export function AutoReleaseCard({ projectId, canManage = true }: { projectId: st
     <Card className="p-3 space-y-2">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
-          <h3 className="text-sm font-semibold text-fg">
+          <h3 className="section-title">
             Release automatically when you ship{' '}
             <InfoHint content="When you ship, Mushi Mushi drafts a release from the reports fixed since the last one and publishes it. Each reporter hears their bug is live. Nothing happens when no report was fixed." />
           </h3>

@@ -290,7 +290,7 @@ export function SdkInstallCard({
 
       {!compact && (
         <div>
-          <h3 className="text-sm font-semibold text-fg">Configure & install the SDK</h3>
+          <h3 className="section-title">Configure & install the SDK</h3>
           <HelpNote className="mt-1">
             Copy the snippet on the right into your app once. Save the widget settings on the left and your app picks them up at startup, no redeploy.
           </HelpNote>

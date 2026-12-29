@@ -138,7 +138,7 @@ function ProjectTimeline({ projectId }: { projectId: string }) {
 
           <section ref={screensRef} aria-labelledby="tl-screens" className="layout-section flex scroll-mt-4 flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="tl-screens" className="text-sm font-semibold text-fg">
+              <h2 id="tl-screens" className="section-title">
                 Screens
               </h2>
               <div className="flex flex-wrap items-center gap-3">

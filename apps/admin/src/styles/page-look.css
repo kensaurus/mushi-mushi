@@ -1,0 +1,77 @@
+/*
+ * FILE: page-look.css
+ * PURPOSE: The pages made of sections (Settings, Integrations, Team, Agent skills…) in the console's look
+ *          (ADR 0169, 0171): a section's name in the heading face, the side column on sage, counts as
+ *          figures. Home, the bug pages and Fixes draw their own. Colours are tokens only.
+ */
+
+@layer components {
+  .section-title {
+    font-family: var(--font-ground);
+    font-size: 1.1875rem;
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--color-fg);
+  }
+
+  /* What a thing holds: each count large, its word beside it. */
+  .figure-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 1.5rem;
+    font-size: var(--text-sm);
+    color: var(--color-fg);
+  }
+  .figure-row .ground-figure {
+    font-size: 1.75rem;
+  }
+
+  /* A name and its fact on one line, the facts under each other. */
+  .fact-list {
+    display: grid;
+    gap: 0.25rem;
+    margin-top: 0.75rem;
+    font-size: var(--text-sm);
+  }
+  .fact-list > div {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+  .fact-list dt {
+    color: var(--color-fg-secondary);
+  }
+  .fact-list dd {
+    color: var(--color-fg);
+    overflow-wrap: anywhere;
+  }
+}
+
+/* The section's icon (ui/titleIcons), a brand's logo left as it is. Not in the layer: the icon's own colour is a utility. */
+.section-title svg.text-fg-muted {
+  color: var(--color-ground-leaf);
+}
+
+/* The first section under the tabs needs no line of its own, on a phone too. */
+[data-first-section] [data-page-main] > .layout-section:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+/* The work on white, its context on sage beside it (ADR 0168 §5), once there are two columns. The sage runs to
+   the window's edge and down the page, past the column's own box: a painted outset never makes a page scroll. */
+@container (min-width: 56rem) {
+  [data-page-surface='panels'] [data-page-aside='aside'] {
+    align-self: stretch;
+    padding: 0.25rem 0 1.5rem;
+    border-image: conic-gradient(var(--color-ground-sage) 0 0) fill 0 / 0 / 1rem 1.5rem 100vh 1.25rem;
+  }
+}
+@container (min-width: 64rem) {
+  [data-page-surface='panels'] [data-page-aside='panel'] {
+    align-self: stretch;
+    padding: 0.25rem 0 1.5rem;
+    border-image: conic-gradient(var(--color-ground-sage) 0 0) fill 0 / 0 / 1rem 1.5rem 100vh 1.25rem;
+  }
+}

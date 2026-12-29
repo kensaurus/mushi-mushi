@@ -627,7 +627,7 @@ function QuerySimTab({ lessonCount }: { lessonCount: number }) {
 
   return (
     <Card className="space-y-3">
-      <HelpNote lead={<h2 className="text-sm font-semibold text-fg">Which rules would an agent read?</h2>}>
+      <HelpNote lead={<h2 className="section-title">Which rules would an agent read?</h2>}>
         Simulate the <code className="text-xs">lessons.query</code> MCP call.
         Paste a PR diff or code description and see which lessons would be injected into the review context.
       </HelpNote>

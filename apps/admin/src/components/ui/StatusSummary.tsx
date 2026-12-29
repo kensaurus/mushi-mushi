@@ -52,7 +52,7 @@ export function StatusSummary({ label, tone, headline, rows, 'data-testid': test
     <section aria-label={label} className="layout-section" data-tone={tone}>
       <InsideCardContext.Provider value>
       <div data-status-region={testId} className="@container min-w-0">
-        <h2 className="text-sm font-semibold text-fg">{label}</h2>
+        <h2 className="section-title">{label}</h2>
         <p className="mt-1 flex items-start gap-1.5 text-sm text-fg">
           <StatusGlyph tone={GLYPH[tone]} className="mt-1" />
           <span className="min-w-0 wrap-break-word" data-testid={`${testId}-headline`}>{headline}</span>

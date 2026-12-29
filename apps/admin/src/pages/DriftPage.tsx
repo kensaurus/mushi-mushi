@@ -581,7 +581,7 @@ function ScannerTab({ projectId, onDone }: { projectId: string; onDone: () => vo
   return (
     <Card className="max-w-lg p-6 space-y-4">
       <div className="space-y-2">
-        <h2 className="text-base font-semibold text-fg">Run a scan</h2>
+        <h2 className="section-title">Run a scan</h2>
         <ContainedBlock tone="muted">
           <p className="text-sm leading-relaxed text-fg-muted">
             Builds a fresh contract snapshot then walks routes with Thompson-sampled priority.

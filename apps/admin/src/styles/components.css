@@ -1382,14 +1382,6 @@
 
 /* A group's name inside a card (ADR 0078): a 14 px semibold title in the primary ink.
    The 12 px uppercase faint caption read as a smudge and gave the group no name. */
-.panel-section-label {
-  font-size: var(--text-sm);
-  line-height: 1.4;
-  font-weight: 600;
-  letter-spacing: 0;
-  color: var(--color-fg);
-}
-
 .panel--metrics {
   overflow: hidden;
 }
