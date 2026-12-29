@@ -33,7 +33,6 @@ const DIAGNOSIS_METHODS = ['none', 'stage1', 'stage2', 'rule'] as const
 /** @internal Exported for tests. */
 export type DiagnosisMethod = (typeof DIAGNOSIS_METHODS)[number]
 const STRATA_SOURCES = ['widget', 'api', 'sentry', 'alarm', 'check', 'other'] as const
-/** @internal Exported for tests. */
 export type StrataSource = (typeof STRATA_SOURCES)[number]
 
 /** The `reports.source` values of each kind; a source on no list is `other`. `check` is report-source-kind.ts SOURCE_VALUES_BY_KIND.check. */

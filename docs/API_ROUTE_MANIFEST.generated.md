@@ -512,7 +512,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/admin/projects/:id/audit` | `adminOrApiKey` | adminOrApiKey | checked | allowed, consume, refreshStaleInventoryGates, resolveOwnedProject | internal | api-ext | `packages/server/supabase/functions/api/routes/fullstack-audit.ts` |
 | POST | `/v1/admin/projects/:id/audit-pipelines` | `jwtAuth` | jwt | checked | callerCanAccessProject, skillScope | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
 | GET | `/v1/admin/projects/:id/audit-pipelines/:runId/not-filed` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
-| GET | `/v1/admin/projects/:id/autofix` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | internal | api | `packages/server/supabase/functions/api/routes/autofix.ts` |
+| GET | `/v1/admin/projects/:id/autofix` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, kindWaitsForPerson | internal | api | `packages/server/supabase/functions/api/routes/autofix.ts` |
 | POST | `/v1/admin/projects/:id/autofix/toggle` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | internal | api | `packages/server/supabase/functions/api/routes/autofix.ts` |
 | GET | `/v1/admin/projects/:id/backend-spans` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
 | GET | `/v1/admin/projects/:id/backend/functions` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
