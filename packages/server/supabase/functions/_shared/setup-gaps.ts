@@ -203,9 +203,8 @@ const SCOPE_WORDS: Readonly<Record<string, string>> = {
 
 /**
  * The scopes a classic token has and the ones nothing here uses. Null when the
- * header is empty: GitHub then names no scope, which is also what a GitHub App
- * token gets, so it says nothing about what the token can do (GitHub's own
- * `gh` reads it the same way).
+ * header is empty: GitHub then names nothing, which is not proof that the token
+ * can do nothing more (GitHub's own `gh` also stops guessing there).
  */
 export function classicScopeUse(header: string): { used: string[]; extra: string[] } | null {
   const scopes = [...new Set(header.split(',').map((s) => s.trim()).filter(Boolean))]
@@ -306,7 +305,7 @@ export function tokenScopesGap(projectId: string, header: string): SetupGap {
     title: 'Your GitHub token can do more than Mushi Mushi needs',
     summary: `Mushi Mushi does not use these: ${can}. Anyone who gets hold of the token can. ${everywhere}. Nothing is broken.`,
     steps: [
-      `On GitHub, make a fine-grained token for only the repositories of this app, with Contents, Pull requests and Actions: Read and write. Add Workflows: Read and write for one-click CI cost fixes${use.used.includes('user') ? ', and Plan: Read if Mushi Mushi reads your GitHub bill' : ''}.`,
+      `On GitHub, make a fine-grained token for only the repositories of this app, with Contents, Pull requests and Actions: Read and write. Add Workflows: Read and write for one-click CI cost fixes, and Secrets and Variables: Read and write if Mushi Mushi sets those for you.${use.used.includes('user') ? ' To keep your GitHub bill here, add Plan: Read for a personal account, or Administration: Read for an organization.' : ''}`,
       'Save it in the GitHub connection in place of the old one.',
       'If nothing else uses the old token, delete it on GitHub.',
     ],

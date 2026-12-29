@@ -275,6 +275,10 @@ describe('GET /v1/admin/setup-gaps', () => {
     expect(gaps.filter((g) => g.id === 'github_token_scopes')).toEqual([expect.objectContaining({ status: 'gap', summary: expect.stringContaining('delete repositories (delete_repo)') })])
     expect(byId(gaps).get('github_access:kensaurus/glot.it')!.status).toBe('ok')
     expect(JSON.stringify(json)).not.toContain('pat-token')
+    // It breaks nothing, so what stops fixes comes first.
+    const open = (gaps as Array<{ id: string; status: string }>).filter((g) => g.status === 'gap').map((g) => g.id)
+    expect(open).toContain('autofix_agent_key')
+    expect(open.at(-1)).toBe('github_token_scopes')
   })
 
   it("never probes a tenant's repo with Mushi's own fallback token", async () => {

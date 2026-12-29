@@ -358,11 +358,13 @@ export async function checkProject(db: Db, project: DispatcherProject, deps: Set
   ])
   // "Their Cursor key is active" is not the whole truth while the agents are out of credits.
   const followup = withFollowupCredits(followupRead, credits)
+  // A token that can do too much breaks nothing, so it comes after every gap that does.
+  const isScopes = (g: SetupGap) => g.id === 'github_token_scopes'
   return {
     projectId: project.id,
     name: project.name,
     checkedAt: now.toISOString(),
-    gaps: sortGaps(forAudience([...github, followup, dispatch, deploy, slack, budget], 'app_owner')),
+    gaps: sortGaps(forAudience([...github.filter((g) => !isScopes(g)), followup, dispatch, deploy, slack, budget, ...github.filter(isScopes)], 'app_owner')),
   }
 }
 
