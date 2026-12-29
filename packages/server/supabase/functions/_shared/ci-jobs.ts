@@ -19,6 +19,7 @@ import { githubRefusalOfAnswer, type GithubRefusal } from './github-refusal.ts'
 import { fetchWithTimeout } from './http.ts'
 import {
   classifyCiJob,
+  PAST_TIME_LIMIT,
   runnerKindOf,
   runnerTookJob,
   summarizeCiJobs,
@@ -421,6 +422,35 @@ export function needsAnnotations(job: GhJob): boolean {
   return (job.status ?? '') === 'completed' && (c === 'cancelled' || c === 'failure') && Boolean(job.check_run_url)
 }
 
+type SummaryJobRow = Pick<CiJobRow, 'run_id' | 'run_attempt' | 'job_id' | 'ci_kind' | 'infra_detail' | 'started_at' | 'completed_at' | 'steps'>
+
+/** A failed job that never touched the code: one or two steps of its own and no checkout, such as "Fail unless every needed job succeeded". */
+function onlySumsUp(row: SummaryJobRow): boolean {
+  if (row.ci_kind !== 'code_failure') return false
+  const own = (row.steps ?? []).filter((s) => s.conclusion !== 'skipped' && !/^(set up|complete) job$/i.test(s.name))
+  return own.length >= 1 && own.length <= 2 && !own.some((s) => /checkout/i.test(s.name))
+}
+
+/**
+ * A summing-up job that failed only because a job it waits for was cancelled was cancelled too.
+ * Stored as a code failure, one cancelled run read "third failure in 7 days" (kensaur.us,
+ * 2026-12-26). It stays a failure beside a job that really failed, after a time limit, and when
+ * the cancelled job ended after it began. `siblings` are the jobs known for these runs.
+ * @internal Exported for unit tests.
+ */
+export function settleSummaryJobs<R extends SummaryJobRow>(rows: readonly R[], siblings: readonly SummaryJobRow[] = rows): R[] {
+  return rows.map((row) => {
+    if (!onlySumsUp(row)) return row
+    const others = siblings.filter((s) => s.run_id === row.run_id && s.run_attempt === row.run_attempt && s.job_id !== row.job_id)
+    // Only what ended before it began can be what it sums up.
+    const began = Date.parse(row.started_at ?? '')
+    const before = others.filter((s) => Date.parse(s.completed_at ?? '') <= began)
+    if (before.some((s) => s.ci_kind === 'code_failure')) return row
+    const cancelled = before.some((s) => s.ci_kind === 'cancelled' && s.infra_detail !== PAST_TIME_LIMIT)
+    return cancelled ? { ...row, ci_kind: 'cancelled' as const, infra_detail: 'A job it waits for was cancelled.' } : row
+  })
+}
+
 /**
  * Store rows. Two rules keep a stored row from getting worse:
  * - a finished job is never moved back to queued / in progress (a late
@@ -444,8 +474,21 @@ export async function upsertCiJobs(db: Db, rows: CiJobRow[]): Promise<{ written:
     for (const e of (existing ?? []) as Array<{ job_id: number; run_attempt: number; status: string; conclusion: string | null; ci_kind: CiJobKind; infra: boolean; infra_detail: string | null }>) {
       prior.set(`${e.job_id}:${e.run_attempt}`, e)
     }
+    // A webhook brings one job at a time: the rest of its run is in the table.
+    const sums = [...new Set(list.filter(onlySumsUp).map((r) => r.run_id))]
+    let siblings: SummaryJobRow[] = list
+    if (sums.length > 0) {
+      const { data: stored, error: sibErr } = await db
+        .from('ci_jobs')
+        .select('run_id, run_attempt, job_id, ci_kind, infra_detail, started_at, completed_at, steps')
+        .eq('project_id', projectId)
+        .in('run_id', sums)
+      if (sibErr) return { written, error: sibErr.message ?? 'ci_jobs read failed' }
+      const fresh = new Set(list.map((r) => `${r.job_id}:${r.run_attempt}`))
+      siblings = [...list, ...((stored ?? []) as SummaryJobRow[]).filter((s) => !fresh.has(`${s.job_id}:${s.run_attempt}`))]
+    }
     const out: CiJobRow[] = []
-    for (const r of list) {
+    for (const r of settleSummaryJobs(list, siblings)) {
       const p = prior.get(`${r.job_id}:${r.run_attempt}`)
       if (p?.status === 'completed' && r.status !== 'completed') continue
       if (p?.status === 'completed' && p.infra && !r.infra && p.conclusion === r.conclusion) {
@@ -573,7 +616,7 @@ export async function collectRunJobs(
   }
   const stored = await upsertCiJobs(db, rows)
   if (!stored.error) await noteRunnersFromJobs(db, rows, input.now)
-  return { rows, complete, forbidden, error: stored.error }
+  return { rows: settleSummaryJobs(rows), complete, forbidden, error: stored.error }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

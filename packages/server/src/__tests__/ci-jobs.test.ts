@@ -17,6 +17,7 @@ import {
   repoFullName,
   runnerRowsFromList,
   upsertCiJobs,
+  settleSummaryJobs,
   type GhJob,
   type GhRun,
 } from '../../supabase/functions/_shared/ci-jobs.ts'
@@ -170,6 +171,47 @@ describe('upsertCiJobs', () => {
     await upsertCiJobs(db as never, [reread])
     expect(db.table('ci_jobs')).toHaveLength(1)
     expect(db.table('ci_jobs')[0]).toMatchObject({ ci_kind: 'runner_lost', infra: true, source: 'webhook' })
+  })
+})
+
+describe('a job that only sums up the others', () => {
+  // kensaur.us run 51980513163: `build` was cancelled, so `gate` failed.
+  const at = (s: string) => `2026-10-21T07:${s}Z`
+  const build: GhJob = { ...OOM_JOB, id: 601, conclusion: 'cancelled', completed_at: at('15:17') }
+  const gate: GhJob = {
+    ...OOM_JOB, id: 602, name: 'gate', conclusion: 'failure', created_at: at('15:17'), started_at: at('16:32'), completed_at: at('16:41'),
+    steps: [
+      { name: 'Set up job', status: 'completed', conclusion: 'success' },
+      { name: 'Draft PRs run no CI', status: 'completed', conclusion: 'skipped' },
+      { name: 'Fail unless every needed job succeeded', status: 'completed', conclusion: 'failure' },
+      { name: 'Complete job', status: 'completed', conclusion: 'success' },
+    ],
+  }
+  const row = (job: GhJob, annotations: string[] | null = null) => ciJobRow({ projectId: P1, repo: REPO, job, run: RUN, annotations, source: 'poll', now: NOW })!
+  const kinds = (...jobs: ReturnType<typeof row>[]) => settleSummaryJobs(jobs).map((r) => r.ci_kind)
+
+  it('is cancelled when a job it waits for was cancelled', () => {
+    expect(row(gate).ci_kind).toBe('code_failure')
+    expect(kinds(row(build), row(gate))).toEqual(['cancelled', 'cancelled'])
+  })
+
+  it('stays a failure beside a real one, after a time limit, when it began first, and on its own', () => {
+    expect(kinds(row(build), row({ ...build, id: 603, conclusion: 'failure' }), row(gate))).toEqual(['cancelled', 'code_failure', 'code_failure'])
+    expect(kinds(row(build, ['The job has exceeded the maximum execution time of 30m0s']), row(gate))[1]).toBe('code_failure')
+    expect(kinds(row({ ...build, completed_at: at('16:35') }), row(gate))[1]).toBe('code_failure')
+    expect(kinds(row({ ...build, run_attempt: 2 }), row(gate))[1]).toBe('code_failure')
+    expect(kinds(row(gate))).toEqual(['code_failure'])
+  })
+
+  it('never excuses a job that checked the code out', () => {
+    const tests = { ...gate, steps: [{ name: 'Run actions/checkout@v4', status: 'completed', conclusion: 'success' }, { name: 'npm test', status: 'completed', conclusion: 'failure' }] }
+    expect(kinds(row(build), row(tests))[1]).toBe('code_failure')
+  })
+
+  it('knows the rest of the run from the table when a webhook brings one job', async () => {
+    const db = makeFakeDb({ ci_jobs: [row(build)] })
+    await upsertCiJobs(db as never, [row(gate)])
+    expect(db.table('ci_jobs').find((j) => j.job_id === 602)).toMatchObject({ ci_kind: 'cancelled', infra: false })
   })
 })
 
