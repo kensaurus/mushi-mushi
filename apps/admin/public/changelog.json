@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-30-own-words-title",
+      "date": "2026-12-30",
+      "title": "Your users find their report by their own words",
+      "summary": "In \"Your reports\" a report carried our technical title, always in English. Your users now see the first line they wrote themselves. Errors your app files by itself keep our summary.",
+      "upgrade": {
+        "change": "The titles in \"Your reports\" and in the update emails change, also for older reports. The titles in your own Bugs list stay as they are.",
+        "default": "applies",
+        "turnOff": "It cannot be turned off."
+      }
+    },
+    {
       "id": "2026-12-30-notice-for-real-news",
       "date": "2026-12-30",
       "title": "Your users see your answer, not three automatic messages",

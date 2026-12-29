@@ -214,6 +214,20 @@ describe('email', () => {
     expect(reporterTitleByAi({ summary: '  ', title: null })).toBe(false)
   })
 
+  it('a reporter sees their own words, not the technical summary', async () => {
+    const { reporterTitle, reporterTitleByAi } = await import('../../supabase/functions/_shared/reporter-copy.ts')
+    const diagnosis = { title: 'Slow restore', summary: 'Query-cache restoration takes 11.2 seconds' }
+    const own = { ...diagnosis, description: '\nเปิดแอปแล้วรอนานมาก\nทุกเช้าเลย' }
+    expect(reporterTitle(own)).toBe('เปิดแอปแล้วรอนานมาก')
+    expect(reporterTitleByAi(own)).toBe(false)
+    expect(reporterTitle({ ...diagnosis, description: 'x'.repeat(200) })).toHaveLength(120)
+    // Filed by code, or nothing written: the summary, marked as AI-written.
+    for (const description of ['ReferenceError: x is not defined', 'Cloud API failure: 500', '[feedback-pulse] vote: down', '  ', null]) {
+      expect(reporterTitle({ ...diagnosis, description })).toBe(diagnosis.summary)
+      expect(reporterTitleByAi({ ...diagnosis, description })).toBe(true)
+    }
+  })
+
   it("a Sentry-filed report: the classifier summary is AI-written, Sentry's own line is not", async () => {
     const { reporterTitle, reporterTitleByAi } = await import('../../supabase/functions/_shared/reporter-copy.ts')
     // As sentry-ingest files it: no title or summary, Sentry's issue title in the description.

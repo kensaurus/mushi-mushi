@@ -201,10 +201,24 @@ export function groupBucket(reportCount: number | null | undefined): 'none' | 'f
   return 'none'
 }
 
-/** Reporter-safe title: the summary, else the first line of what they wrote. */
-export function reporterTitle(report: { title?: string | null; summary?: string | null; description?: string | null }): string {
-  const candidate = report.summary?.trim() || report.title?.trim() || report.description?.split('\n')[0]?.trim() || ''
-  return clip(candidate, 120)
+type TitleSource = { title?: string | null; summary?: string | null; description?: string | null }
+
+/** Text an app filed by itself ("TypeError: …", "[feedback-pulse] vote: …"), not a person's sentence. */
+const FILED_BY_CODE = /^\[|^[\w. ]*(?:Error|Exception|failure)\b/
+
+/** The first line of what the reporter wrote, or '' when there is none or code wrote it. */
+function ownWords(report: TitleSource): string {
+  const line = report.description?.trim().split('\n')[0].trim() ?? ''
+  return FILED_BY_CODE.test(line) ? '' : line
+}
+
+/**
+ * The title a reporter sees: their own words, so they recognise the report and
+ * read it in their own language. The classifier's summary is technical and in
+ * English; it stands in only for text that code filed.
+ */
+export function reporterTitle(report: TitleSource): string {
+  return clip(ownWords(report) || report.summary?.trim() || report.title?.trim() || report.description?.trim().split('\n')[0] || '', 120)
 }
 
 /**
@@ -212,8 +226,8 @@ export function reporterTitle(report: { title?: string | null; summary?: string 
  * summary or title) rather than the reporter's own words. A reporter who
  * sees it is told an AI wrote it (EU AI Act Art. 50(2)).
  */
-export function reporterTitleByAi(report: { title?: string | null; summary?: string | null }): boolean {
-  return Boolean(report.summary?.trim() || report.title?.trim())
+export function reporterTitleByAi(report: TitleSource): boolean {
+  return !ownWords(report) && Boolean(report.summary?.trim() || report.title?.trim())
 }
 
 /** Page path from the captured environment (no query string, no host). */
