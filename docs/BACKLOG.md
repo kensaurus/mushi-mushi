@@ -114,13 +114,13 @@ parked work is visible in one place.
 - **Added 2026-10-23 (site audit, ADR 0040):** BL-116, a parked part of the site audit. Closed BL-117 on 2026-10-23.
 - **Added 2026-10-24 (local fix worker, `mushi work`):** BL-118..BL-119, parked parts of the local worker.
 - **Delta 2026-10-17:** 7 new (BL-080, BL-081, BL-082, BL-083; BL-084..BL-086 from the dead-code pass) · 3 closed (BL-018 by owner decision, BL-075, BL-078) · 0 newly stale · 1 row moved to verify-done (BL-003) · 6 rows re-scoped with new evidence (BL-004, BL-006, BL-009, BL-067, BL-068, BL-074)
-- **Open items:** 167 · **Not planned:** 36 · **Recently closed:** 153
+- **Open items:** 166 · **Not planned:** 36 · **Recently closed:** 154
 
 | Class | Open |
 |---|---|
 | deferred-plan-phase | 19 |
 | test-gap | 10 |
-| tech-debt | 53 |
+| tech-debt | 52 |
 | known-bug | 20 |
 | decision-needed | 15 |
 | unfinished-feature | 22 |
@@ -133,7 +133,7 @@ parked work is visible in one place.
 
 | Status | Open |
 |---|---|
-| relevant | 163 |
+| relevant | 162 |
 | verify-done | 4 |
 | stale (propose removal) | 0 |
 
@@ -321,7 +321,6 @@ parked work is visible in one place.
 | BL-364 | tech-debt | The docs pictures of Journey optimizer and Triage grading show the pages from before 2026-12-24 (cards with gaps, the map you drag, the numbers of all seven promises in one block). **Done when:** both pictures are taken again from the live pages, light and dark | relevant | low | `apps/docs/content/admin/journeys.mdx`; `apps/docs/content/admin/judge.mdx` | session |
 | BL-355 | tech-debt | A group of similar bugs stores its size when it is made, and nothing keeps it right: on 2026-12-24 it was wrong for 163 of 356 groups. The console page and the reporter's "You and a few others" now count the reports. Still reading the stored number: the group names of the graph that the MCP tools answer with (`graph-query.ts`), and the table description Ask your data writes its SQL from (`nl-query.ts`). **Done when:** both count the reports, or the number is kept right where it is written, and the stored column is gone or true (lead, 2026-12-24) | relevant | low | `packages/server/supabase/functions/api/routes/graph-query.ts`; `packages/server/supabase/functions/_shared/nl-query.ts`; `packages/server/supabase/functions/_shared/embeddings.ts` | session |
 | BL-356 | tech-debt | Similar bugs reads every group of a team in one answer. On 2026-12-24 that was 241 groups with 661 reports, about 406 kB before compression, 5 ms in the database. It grows with the number of groups. **Done when:** a team is near 300 groups (about 500 kB) and the console loads the closed groups on demand, when somebody opens that list or searches in it (lead, 2026-12-24) | relevant | low | `packages/server/supabase/functions/_shared/report-group-view.ts`; `apps/admin/src/components/graph/BugGroupsView.tsx` | session |
-| BL-350 | tech-debt | The names of the compliance checks are written on the server and stored with each result, in inside words and with long dashes: "Logical access — RLS on every table; clients reach data only through a policy", "Your integrations — 7-day probe success". The console shows them as they are (lead, 2026-12-24). **Done when:** each name says in plain words what is checked, and the evidence PDF shows the same names | relevant | low | `packages/server/supabase/functions/soc2-evidence/index.ts` | session |
 | BL-312 | product | A website check cannot measure without filing. The worker always sends `--file`, so scoring a page again, for example to see whether a fix raised its score, can also file up to five new reports (lead, 2026-12-24). Two comments also say that "Check my site" files its causes by itself; it does not. **Done when:** Screens offers "Score only, file nothing" for a check; the choice is stored with the run and reaches the worker, which leaves out `--file`; `/file` refuses such a run with the same answer shape as a normal one (`filed`, `updated` and `skipped` as lists, for a fix branch capture too); such a run never becomes the app's headline score; tests hold each of these; both comments are correct | relevant | low | `packages/cli/src/worker/web-capture.ts`; `packages/server/supabase/functions/api/routes/ux-scorecard.ts` (`/file`); `packages/server/supabase/functions/api/routes/ux-capture-signed-in.ts`; `packages/server/supabase/functions/_shared/ux-scorecard-io.ts`; `packages/ux/src/scorecard.ts`; `apps/admin/src/components/screens/ScreensSignedInCheck.tsx` | — |
 | BL-321 | known-bug | A fix that shipped in a batch pull request can be missing from Releases for hours. Mushi Mushi linked some fixes to their batch only 2 to 6 hours after the merge (seen on two apps, December 2026); the ship time is dated back then, but until the link exists the fix stands neither under a deploy nor under "Merged, not live yet". **Done when:** a merged batch links its fixes within one run of the sweep, or Releases says that a fix waits for its batch, with a test | relevant | medium | `packages/server/supabase/functions/_shared/deploy-timeline.ts`; `packages/server/supabase/functions/_shared/fix-live.ts` | — |
 | BL-329 | tech-debt | A rate limit (429) while the console renews an expired session signs the person out. The Supabase client keeps the session after a server fault or without a connection, but takes a 429 for a refusal (tried on 2026-12-24 with 2.108.2 and 2.120.1; the same in both). **Not seen so far:** 281 renewals from 2026-12-17 to 2026-12-23 (UTC), none answered 429, one refused (400). **Do it when** a 429 on `/auth/v1/token?grant_type=refresh_token` shows up in the logs. **Done when:** the client's own `fetch` turns a 429 of the renewal, and only that, into "try again later", waits as long as `Retry-After` says, and a case in `apps/admin/src/lib/sessionRenewal.test.ts` proves that the session stays. | relevant | low | `apps/admin/src/lib/supabase.ts` | — |
@@ -402,6 +401,7 @@ would bring it back.
 
 | ID | Title | Closed | Evidence |
 |---|---|---|---|
+| BL-350 | The compliance checks had names full of inside words and long dashes | 2026-12-29 | Five plain names in `soc2-controls.ts`, stored with the next daily run; the PDF prints the page, so it shows the same; `soc2-evidence-controls.test.ts` |
 | BL-305 | A "fixed" notice waiting for the daily email went out although Sentry had reopened the report | 2026-12-29 | A reopening from Sentry takes the waiting notices back, as one by a person does; `sentry-ingest.test.ts` |
 | BL-304 | Two people closing a report at the same moment both told its reporter, the linked issues and the plugins | 2026-12-29 | Only the call whose write changed the status goes on, as in `sync.ts`; `report-close-stops-work.test.ts` |
 | BL-218 | The people per tier on Rewards stopped at 500, and an unread table looked like nobody has a tier | 2026-12-29 | The database counts each tier, and a failed read is an error; `rewards-30d-total.test.ts` |

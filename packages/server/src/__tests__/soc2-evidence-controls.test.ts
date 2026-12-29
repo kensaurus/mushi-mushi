@@ -73,6 +73,12 @@ describe('SOC 2 evidence control ids', () => {
     expect(latest.find((r) => r.control === 'P5.1')).toMatchObject({ status: 'fail', generated_at: '2026-12-01T04:30:00Z' })
   })
 
+  it('names every check in plain words: no table or policy jargon, no long dash', async () => {
+    const names = Object.values(await byControl()).map((r) => r.control_label)
+    expect(new Set(names).size).toBe(5)
+    for (const name of names) expect(name).not.toMatch(/—|_|\bRLS\b|\bprobe|\bpolicy\b|data subject|retention/i)
+  })
+
   it('says the integration ratio is not Mushi uptime', async () => {
     expect((await byControl()).INTEGRATIONS.control_label).toMatch(/not Mushi Mushi uptime/)
   })
