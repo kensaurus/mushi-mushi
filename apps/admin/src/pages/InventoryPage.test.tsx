@@ -354,5 +354,7 @@ describe('inventorySentence', () => {
     expect(inventorySentence({ total: 5, verified: 1, regressed: 0, stub: 0 })).toBe(
       'Nothing is broken. 1 of 5 actions has a test that proves it works.',
     )
+    // Not one proven: "Nothing is broken" stood above "No actions yet" (2026-12-29).
+    expect(inventorySentence({ total: 25, verified: 0, regressed: 0, stub: 0 })).toBe('Nothing is proven yet: no test shows that any of the 25 actions works.')
   })
 })
