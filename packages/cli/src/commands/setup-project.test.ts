@@ -5,10 +5,11 @@
  *          The config, the keychain, the browser and the network are all
  *          replaced, and every file goes to a temporary folder.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as OsModule from 'node:os'
 import type * as ConfigModule from '../config.js'
 import type { CliConfig } from '../config.js'
 import type * as ConsoleUrlModule from '../console-url.js'
@@ -18,7 +19,10 @@ import { errorReply, okReply, runCli, TEST_CONFIG, TEST_ENDPOINT, TEST_PROJECT_I
 import { registerSetupCommands } from './setup.js'
 
 const OTHER = '22222222-3333-4444-8555-666666666666'
-const saved = vi.hoisted(() => ({ config: {} as Record<string, unknown> }))
+const saved = vi.hoisted(() => ({ config: {} as Record<string, unknown>, home: '' }))
+
+// Zed's settings are in the home folder: never the real one.
+vi.mock('node:os', async (importOriginal) => ({ ...(await importOriginal<typeof OsModule>()), homedir: () => saved.home }))
 
 vi.mock('../config.js', async (importOriginal) => ({
   ...(await importOriginal<typeof ConfigModule>()),
@@ -44,6 +48,8 @@ let dir: string
 const tty = { stdin: process.stdin.isTTY, stdout: process.stdout.isTTY }
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'mushi-setup-'))
+  saved.home = join(dir, 'home')
+  mkdirSync(saved.home)
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'shop' }))
   vi.spyOn(process, 'cwd').mockReturnValue(dir)
   process.stdin.isTTY = false
@@ -72,7 +78,7 @@ function server(projects: Array<{ id: string; name: string }>, keyFor = TEST_PRO
     if (path === '/v1/cli/projects') return okReply({ projects: projects.map((p) => ({ ...p, slug: p.name })) })
     const mint = /^\/v1\/cli\/projects\/([^/]+)\/keys$/.exec(path)
     if (mint) return projects.some((p) => p.id === mint[1]) ? okReply({ key: 'mushi_minted_key' }) : errorReply(404, 'NOT_FOUND', 'Project not found')
-    if (path === '/v1/sync/whoami') return okReply({ project_id: keyFor, project_name: 'Blog' })
+    if (path === '/v1/sync/ingest-setup') return okReply({ project_id: keyFor, project_name: 'Blog' })
     if (path === '/v1/admin/mcp/projects') return okReply({ projects })
     return okReply({})
   }
@@ -135,6 +141,26 @@ describe('mushi setup: which project', () => {
     expect(run.stderr).toContain(`mushi login --project-id ${OTHER}`)
     expect(existsSync(entryFile())).toBe(false)
     expect(saved.config).toEqual(TEST_CONFIG)
+  })
+
+  it('Zed gets one entry also with --all-projects, so the same holds there', async () => {
+    saved.config = { ...TEST_CONFIG }
+    const run = await setup(['--ide', 'zed', '--all-projects', '--project-id', OTHER], server([{ id: TEST_PROJECT_ID, name: 'Blog' }]))
+    expect(run.exitCode).toBe(2)
+    expect(existsSync(join(saved.home, '.config'))).toBe(false)
+  })
+
+  it('stops when it cannot check the key, but not for an account key', async () => {
+    saved.config = { ...TEST_CONFIG }
+    const ok = server([{ id: TEST_PROJECT_ID, name: 'Blog' }])
+    const answer = (status: number, code: string): Responder => (call) => (call.path === '/v1/sync/ingest-setup' ? errorReply(status, code, 'refused') : ok(call))
+    const down = await setup(['--stdio', '--project-id', OTHER], answer(400, 'BROKEN'))
+    expect(down.exitCode).toBe(2)
+    expect(down.stderr).toContain('Could not check which project your saved key is for')
+    expect(existsSync(entryFile())).toBe(false)
+    const account = await setup(['--stdio', '--project-id', OTHER], answer(403, 'ORG_KEY_NOT_ALLOWED'))
+    expect(account.exitCode).toBe(0)
+    expect(readFileSync(entryFile(), 'utf8')).toContain(OTHER)
   })
 
   it('a mistyped project id stops before the sign-in', async () => {

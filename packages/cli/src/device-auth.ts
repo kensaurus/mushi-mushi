@@ -405,7 +405,7 @@ async function wrongAccountHelp(endpoint: string, cliToken: string, projectId: s
   const has = !projects ? '' : names ? ` It can set up: ${names}${more}.` : ' It has no project it can set up.';
   return (
     `The account that approved in the browser has no project ${projectId}.${has} ` +
-    'The approval page shows which account is signed in. Sign out there, sign in with the other account, then run the same command again.'
+    'Open the console, sign out, sign in with the other account, then run the same command again.'
   );
 }
 

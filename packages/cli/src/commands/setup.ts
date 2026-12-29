@@ -1,7 +1,7 @@
 import type { Command } from 'commander';
 import { join } from 'node:path';
 import { apiCall, requireConfig, requireUuid } from '../cli-shared.js';
-import type { WhoamiData } from '../cli-types.js';
+import type { IngestSetupPayload } from '../heartbeat-wait.js';
 import { CONFIG_PATH, loadConfig } from '../config.js';
 import { CLOUD_API_ENDPOINT, CLOUD_MCP_OAUTH_URL, resolveCloudEndpoint } from '../endpoint.js';
 import { runLogin } from '../login.js';
@@ -185,7 +185,7 @@ program
 Examples:
   mushi setup                         # wire Cursor (default: hosted OAuth — sign in from the IDE, no key on disk)
   mushi setup --ide claude            # wire Claude Code (.mcp.json at the repo root)
-  mushi setup --project-id <uuid>     # connect one of your projects, not the configured one
+  mushi setup --project-id <uuid>     # this project (cursor/claude: choose it again when the editor signs in)
   mushi setup --stdio                 # local stdio entry that reads your saved CLI key
   mushi setup --ci                    # same as --stdio, for headless/CI environments
   mushi setup --all-projects          # one server entry per accessible project (stdio)
@@ -270,6 +270,7 @@ project or the one named like this app, and otherwise stops and lists your proje
     }
 
     const config = requireConfig({ needsProject: !flagProjectId })
+    const configuredProjectId = config.projectId
     if (flagProjectId) config.projectId = flagProjectId
 
     // Mask the API key when echoing config to the terminal (dry-run preview) so
@@ -357,13 +358,21 @@ project or the one named like this app, and otherwise stops and lists your proje
 
     // A local entry reads the saved key, and a key belongs to one project: never
     // write an entry that names one project and reads the reports of another.
-    if (flagProjectId && !useHostedOauth && !opts.allProjects) {
-      const key = await apiCall<WhoamiData>('/v1/sync/whoami', config)
-      if (key.ok && key.data.project_id && key.data.project_id !== flagProjectId) {
-        printErrText(
-          `error: Your saved key is for ${key.data.project_name} (${key.data.project_id}), not for ${flagProjectId}. Nothing was written.\n` +
-            `  Run: mushi login --project-id ${flagProjectId}   then this command again.\n`,
-        )
+    const oneEntryEach = target.format === 'mcp-json' && allProjectsList !== null && allProjectsList.length > 0
+    if (flagProjectId && !useHostedOauth && !oneEntryEach) {
+      // Not whoami: the server counts most calls with an app's key as a check-in from the app.
+      const key = await apiCall<IngestSetupPayload>('/v1/sync/ingest-setup', config)
+      // An account key belongs to no single project; this route refuses it by name.
+      const accountKey = !key.ok && key.error?.code === 'ORG_KEY_NOT_ALLOWED'
+      const wrong = key.ok
+        ? key.data.project_id && key.data.project_id !== flagProjectId
+          ? `Your saved key is for ${key.data.project_name ?? 'another project'} (${key.data.project_id}), not for ${flagProjectId}.`
+          : null
+        : !accountKey && configuredProjectId !== flagProjectId
+          ? `Could not check which project your saved key is for (${key.error?.message ?? 'no answer'}).`
+          : null
+      if (wrong) {
+        printErrText(`error: ${wrong} Nothing was written.\n  Run: mushi login --project-id ${flagProjectId}   then this command again.\n`)
         process.exit(2)
       }
     }
