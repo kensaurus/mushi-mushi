@@ -16,7 +16,7 @@ export interface PlaceNumber {
   tone?: 'bad' | 'plain'
 }
 
-export function PlaceGround({ id, label, ready, title, facts, action, scene, numbers, testId }: {
+export function PlaceGround({ id, label, ready, title, facts, action, scene, numbers, left, testId }: {
   id: string
   label: string
   ready: boolean
@@ -25,6 +25,8 @@ export function PlaceGround({ id, label, ready, title, facts, action, scene, num
   action?: ReactNode
   scene: (box: { w: number; h: number; ground: (points: GroundScene['points']) => (x: number) => number }) => GroundScene
   numbers: readonly PlaceNumber[] | ((width: number) => ReactNode)
+  /** What was counted and has no room in the picture at this width. */
+  left?: (width: number) => string | null
   testId?: string
 }) {
   return (
@@ -46,7 +48,7 @@ export function PlaceGround({ id, label, ready, title, facts, action, scene, num
       }
       scene={scene}
       numbers={
-        typeof numbers === 'function' ? numbers : (
+        typeof numbers === 'function' ? numbers : (width: number) => (
           <ul className="ground-numbers ground-numbers-place">
             {numbers.map((x, i) => (
               <li key={i} className="flex min-w-0 items-center gap-2" data-tone={x.tone}>
@@ -54,6 +56,7 @@ export function PlaceGround({ id, label, ready, title, facts, action, scene, num
                 <span className="ground-count"><span className="ground-n tabular-nums">{typeof x.n === 'number' ? x.n.toLocaleString('en-US') : x.n ?? '–'}</span> {x.label}</span>
               </li>
             ))}
+            {left?.(width) ? <li className="ground-under self-center">{left(width)}</li> : null}
           </ul>
         )
       }

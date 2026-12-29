@@ -5,7 +5,7 @@
  *          pole and no wire. Pressing a sign opens that service, as its row under the picture does.
  */
 
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import type { ConnectionState } from '../../ui/ConnectionStatus'
 import { BrandIcon } from '../../ui/BrandIcon'
 import type { GridTile, GridToolId } from '../../integrations/connectionGridModel'
@@ -71,14 +71,14 @@ export function IntegrationsGround({ tiles, order, title, facts, action, onOpen 
                 const lit = a.lit === 'on' && p.lit === 'on'
                 return (
                   <g key={p.t.id}>
-                    <path d={d} className="fill-none stroke-ground-ink" strokeWidth={lit ? 5 : 2} />
-                    {lit ? <path d={d} pathLength={1} className="ground-wire fill-none stroke-sev-medium" strokeWidth={2.4} style={{ '--i': i } as never} /> : null}
+                    <path d={d} pathLength={1} className="ground-wire fill-none stroke-ground-ink" strokeWidth={lit ? 8 : 2} style={{ '--i': i } as CSSProperties} />
+                    {lit ? <path d={d} pathLength={1} className="ground-wire fill-none stroke-ok" strokeWidth={5} style={{ '--i': i } as CSSProperties} /> : null}
                   </g>
                 )
               })}
             </>
           ),
-          over: at.map((p) => (
+          over: at.map((p, i) => (
             <button
               key={p.t.id}
               type="button"
@@ -86,7 +86,7 @@ export function IntegrationsGround({ tiles, order, title, facts, action, onOpen 
               aria-hidden="true"
               className="ground-plate"
               data-lit={p.lit}
-              style={{ left: p.x, top }}
+              style={{ left: p.x, top, '--i': i } as CSSProperties}
               title={p.t.label}
               onClick={() => onOpen(p.t.id)}
             >

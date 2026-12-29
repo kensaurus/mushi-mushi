@@ -31,15 +31,15 @@ export function ProblemRows({ problems, testId }: { problems: readonly Problem[]
             </div>
           </li>
         ) : (
-          <li key={p.id} className="flex min-w-0 items-start gap-3 py-2" data-testid={`${testId}-${p.id}`} data-tone={p.tone}>
+          <li key={p.id} className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 py-2" data-testid={`${testId}-${p.id}`} data-tone={p.tone}>
             <span className="flex w-5 shrink-0 justify-center pt-1">
               <StatusGlyph tone={p.tone} />
             </span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 basis-44">
               <p className="text-sm font-medium text-fg">{p.title}</p>
               {p.detail ? <p className="text-sm break-words text-fg-secondary">{p.detail}</p> : null}
             </div>
-            {p.action ? <span className="shrink-0 empty:hidden">{p.action('ghost')}</span> : null}
+            {p.action ? <span className="max-w-full min-w-0 empty:hidden">{p.action('ghost')}</span> : null}
           </li>
         ),
       )}

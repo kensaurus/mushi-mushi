@@ -17,6 +17,10 @@ import { PlaceGround } from '../PlaceGround'
 const GAP = 15
 const HILL = 210
 
+/** The hill on the right, where the version people have now stands. */
+const hillOf = (w: number) => (w < 640 ? 96 : HILL)
+const placesIn = (deploys: readonly DeployRow[], w: number) => flagPlaces(deploys, 22, w - hillOf(w) - 40)
+
 const fixesIn = (d: DeployRow) => d.fixes.length + d.moreFixes
 
 /** @internal Exported for tests. The deploys that fit, oldest first, and where each stands: days stand apart. */
@@ -56,14 +60,15 @@ export function ReleasesGround({ data }: { data: DeployTimelineData }) {
       facts={
         <>
           {live ? <>{newestFailed ? `People still have ${liveIs}, deployed ` : 'Deployed '}<DeployAgeText at={live.at} />. </> : null}
+          {deploys.length === 0 && !live ? 'Each deploy of your app plants a flag here.' : null}
           {data.moreDeploys > 0 ? `Shown: the newest ${deploys.length} of ${deploys.length + data.moreDeploys} in ${data.windowDays} days.` : null}
         </>
       }
       scene={({ w, h, ground }) => {
-        const hill = w < 640 ? 96 : HILL
+        const hill = hillOf(w)
         const points: GroundScene['points'] = [[0, h - 52], [w * 0.3, h - 46], [w - hill - 60, h - 52], [w - hill + 20, h - 84], [w, h - 88]]
         const y = ground(points)
-        const at = flagPlaces(deploys, 22, w - hill - 40)
+        const at = placesIn(deploys, w)
         const flagX = w - hill / 2 + (w < 640 ? -14 : 8)
         return {
           points,
@@ -81,10 +86,14 @@ export function ReleasesGround({ data }: { data: DeployTimelineData }) {
       }}
       numbers={[
         { n: deploys.length - failed, label: 'went live', mark: <DeployFlag x={-4} y={0} ok tall={false} i={0} /> },
-        { n: failed, label: 'failed', mark: <g transform="translate(0 -2) scale(.74)"><DeployFlag x={0} y={0} ok={false} tall={false} i={0} /></g>, tone: failed > 0 ? 'bad' : 'plain' },
-        { n: fixes, label: fixes === 1 ? 'fix in them' : 'fixes in them', mark: <g transform="scale(.72)"><DeployFlag x={-7} y={0} ok tall i={0} /></g> },
+        ...(deploys.length === 0 ? [] : [{ n: failed, label: 'failed', mark: <g transform="translate(0 -2) scale(.74)"><DeployFlag x={0} y={0} ok={false} tall={false} i={0} /></g>, tone: failed > 0 ? 'bad' as const : 'plain' as const },
+        { n: fixes, label: fixes === 1 ? 'fix in them' : 'fixes in them', mark: <g transform="scale(.72)"><DeployFlag x={-7} y={0} ok tall i={0} /></g> }]),
         ...(waiting > 0 ? [{ n: waiting, label: 'merged, not live yet' }] : []),
       ]}
+      left={(w) => {
+        const n = w > 0 ? deploys.length - placesIn(deploys, w).length : 0
+        return n > 0 ? `${n} older ${n === 1 ? 'flag does' : 'flags do'} not fit here` : null
+      }}
     />
   )
 }

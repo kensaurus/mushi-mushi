@@ -8,7 +8,7 @@
  *          (the hub's views, then this view's tabs) were flattened into one (2026-11-18).
  */
 
-import { HealthGround, healthLamps, healthTitle } from '../components/ground/places/HealthGround'
+import { HealthGround, healthLamps, failedCallLamps, healthTitle } from '../components/ground/places/HealthGround'
 import { Suspense, useCallback, useEffect, useMemo, useState, lazy, type ReactNode } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
@@ -264,7 +264,7 @@ function HealthPageContent() {
   // No run on record. Only once there are AI calls: a fresh app whose jobs have not come round yet is not a problem.
   const neverRunCron =
     cron && stats.totalCalls > 0 ? (jobSummary ? jobSummary.neverRun : KNOWN_JOBS.filter((j) => !cron.byJob[j]?.lastRun)) : []
-  const problems = healthProblems({
+  const known = healthProblems({
     stats,
     stuck: stuck.stats,
     failing: failingCron,
@@ -274,8 +274,11 @@ function HealthPageContent() {
     jobsUnread: !cron,
     window,
   })
-  const verdict = healthVerdict(stats, problems)
   const lamps = healthLamps(allJobs, cron?.byJob, llm?.byFunction ?? {})
+  // A red lamp has its row in the list under the picture; beside one, a share under its limit is no news.
+  const failedCalls = failedCallLamps(lamps, window)
+  const problems = failedCalls.length > 0 ? [...failedCalls, ...known.filter((p) => !p.noAct)] : known
+  const verdict = healthVerdict(stats, problems)
   const jobsWaiting = failingCron.length + overdueCron.length + neverRunCron.length
 
   const healthRed = stats.redCount
@@ -405,7 +408,7 @@ function HealthPageContent() {
         slots={[{ priority: POSTURE_PRIORITY.status, show: !stats.hasAnyProject, children: <NoAppState layout="banner" fallback="none" purpose="see how the pipeline runs for it" /> }]}
       />
 
-      {activeTab === 'overview' && lamps.length > 0 ? <HealthGround lamps={lamps} title={healthTitle(lamps, problems.length)} /> : null}
+      {activeTab === 'overview' && lamps.length > 0 ? <HealthGround lamps={lamps} title={healthTitle(lamps, problems.filter((p) => !p.noAct).length, !cron)} /> : null}
       {activeTab === 'overview' && (
         <div data-first-section="">
           <PageColumns

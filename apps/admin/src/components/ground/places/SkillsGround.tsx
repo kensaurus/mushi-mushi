@@ -54,7 +54,7 @@ export function SkillsGround({ skills, total, syncedAt }: { skills: readonly Age
       ready
       testId="skills-ground"
       title={`${all.toLocaleString('en-US')} ${all === 1 ? 'skill' : 'skills'} your agent can use`}
-      facts={all > skills.length ? `Drawn: the first ${skills.length}.` : changed.size > 0 ? `In flower: ${changed.size} the last sync changed.` : null}
+      facts={all > skills.length ? `Drawn: the first ${skills.length}.` : changed.size > 0 ? changed.size === 1 ? 'The one in flower changed at the last sync.' : `The ${changed.size} in flower changed at the last sync.` : null}
       scene={({ w, h, ground }) => {
         const beds = lay(w)
         const most = Math.max(...beds.map((b) => Math.ceil(b.skills.length / Math.max(1, Math.floor(b.w / STEP)))))

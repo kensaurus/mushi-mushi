@@ -7,7 +7,7 @@
 
 import type { ReactNode } from 'react'
 import { cronJobState } from '../../health/cronJobState'
-import { jobName } from '../../health/healthProblems'
+import { jobName, type HealthProblem } from '../../health/healthProblems'
 import type { CronJobHealth } from '../../health/KnownJobList'
 import type { LlmHealth } from '../../health/llmHealth'
 import { KNOWN_JOBS, type ScheduledJobRow } from '../../health/scheduledJobs'
@@ -15,7 +15,13 @@ import { Lamp, type LampState } from '../placeMarks'
 import type { GroundScene } from '../GroundBand'
 import { PlaceGround } from '../PlaceGround'
 
-export interface HealthLamp { id: string; name: string; state: LampState }
+export interface HealthLamp {
+  id: string
+  name: string
+  state: LampState
+  /** A kind of AI call, not a scheduled job: how many it made and how many failed. */
+  calls?: { errors: number; of: number }
+}
 
 /** Above this share of failed calls the page itself says that something is wrong. */
 const ERROR_LIMIT = 0.05
@@ -24,7 +30,8 @@ const NAMED = 16
 
 function lampOf(j: Pick<ScheduledJobRow, 'word' | 'failed' | 'late'>): LampState {
   if (j.word === 'OK') return 'ok'
-  if (j.word === 'Off' || j.word === 'Not checked') return 'off'
+  if (j.word === 'Off') return 'off'
+  if (j.word === 'Not checked') return 'unread'
   if (j.word === 'Running') return 'running'
   return j.late && !j.failed ? 'late' : 'failed'
 }
@@ -32,27 +39,67 @@ function lampOf(j: Pick<ScheduledJobRow, 'word' | 'failed' | 'late'>): LampState
 /** @internal Exported for tests. Every lamp, what needs somebody first. */
 export function healthLamps(jobs: readonly ScheduledJobRow[] | null, byJob: Record<string, CronJobHealth> | undefined, byFunction: LlmHealth['byFunction']): HealthLamp[] {
   const lamps: HealthLamp[] = jobs
-    ? jobs.map((j) => ({ id: j.jobname, name: jobName(j.key), state: lampOf(j) }))
+    ? jobs.map((j) => ({ id: j.jobname, name: jobName(j.key).replace(/[-_]/g, ' '), state: lampOf(j) }))
     : [
         ...(byJob ? KNOWN_JOBS.map((job) => {
           const s = cronJobState(byJob[job])
-          return { id: job, name: jobName(job), state: s.failed ? 'failed' as const : s.overdue ? 'late' as const : s.tone === 'ok' ? 'ok' as const : 'off' as const }
+          return { id: job, name: jobName(job), state: s.failed ? 'failed' as const : s.overdue ? 'late' as const : s.tone === 'ok' ? 'ok' as const : 'unread' as const }
         }) : []),
         ...Object.entries(byFunction ?? {}).filter(([fn, f]) => f.calls > 0 && !(KNOWN_JOBS as readonly string[]).includes(fn)).sort((a, b) => b[1].calls - a[1].calls).slice(0, NAMED - KNOWN_JOBS.length)
-          .map(([fn, f]) => ({ id: fn, name: fn.replaceAll('-', ' '), state: f.errors / f.calls > ERROR_LIMIT ? 'failed' as const : 'ok' as const })),
+          .map(([fn, f]) => ({ id: fn, name: fn.replaceAll('-', ' '), state: f.errors / f.calls > ERROR_LIMIT ? 'failed' as const : 'ok' as const, calls: { errors: f.errors, of: f.calls } })),
       ]
   return lamps.sort((a, b) => RANK[a.state] - RANK[b.state])
 }
 
-const RANK: Record<LampState, number> = { failed: 0, late: 1, running: 2, ok: 3, off: 4 }
+const RANK: Record<LampState, number> = { failed: 0, late: 1, running: 2, unread: 3, ok: 4, off: 5 }
 
-/** @internal Exported for tests. The title says what the lamps show; what waits below is not a lamp, so it is named as such. */
-export function healthTitle(lamps: readonly HealthLamp[], waiting: number): string {
-  const bad = lamps.filter((l) => l.state === 'failed' || l.state === 'late')
+const sentenceCase = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}`
+
+/** The red lamps that are a kind of AI call: the scheduled jobs have a row of their own in the list. */
+export function failedCallLamps(lamps: readonly HealthLamp[], window: string): HealthProblem[] {
+  return lamps.filter((l) => l.state === 'failed' && l.calls).map((l) => ({
+    id: `calls-${l.id}`,
+    tone: 'danger' as const,
+    title: `${sentenceCase(l.name)}: ${l.calls!.errors} of ${l.calls!.of} AI calls failed`,
+    detail: `In the last ${window}.`,
+    action: { kind: 'tab' as const, tab: 'llm' as const, label: 'See failed calls' },
+  }))
+}
+
+/**
+ * @internal Exported for tests. The title says what the lamps show; what waits below is not a lamp, so it is named
+ * as such. A job nobody could read is never called running. Jobs that are off on purpose are not counted.
+ */
+export function healthTitle(lamps: readonly HealthLamp[], waiting: number, jobsUnread = false): string {
+  const bad = lamps.filter(isBad)
   const first = bad[0]
+  const counted = lamps.filter((l) => l.state !== 'off').length
+  const unread = lamps.filter((l) => l.state === 'unread').length
+  if (!first && jobsUnread) return 'The scheduled jobs could not be read'
+  if (!first && unread === counted) return 'No job has run yet'
+  if (!first && unread > 0) return `${counted - unread} of ${counted} are working`
   if (!first) return waiting === 0 ? 'Everything is running' : waiting === 1 ? 'All jobs run. One thing needs you' : `All jobs run. ${waiting} things need you`
-  if (bad.length > 1) return `${bad.length} of ${lamps.length} jobs have a problem`
-  return `${first.name.charAt(0).toUpperCase()}${first.name.slice(1)} ${first.state === 'late' ? 'is late' : 'has errors'}`
+  if (bad.length > 1) return `${bad.length} of ${counted} ${lamps.some((l) => l.calls) ? 'parts' : 'jobs'} have a problem`
+  return `${sentenceCase(first.name)} ${first.state === 'late' ? 'is late' : 'has errors'}`
+}
+
+const isBad = (l: Pick<HealthLamp, 'state'>) => l.state === 'failed' || l.state === 'late'
+/** The room of a large lamp with its name. */
+const LARGE = 96
+
+/** @internal Exported for tests. A few lamps hang in one row with their names. Of many, what needs somebody hangs large at the left. */
+export function layLamps(lamps: readonly HealthLamp[], w: number) {
+  const side = w < 640 ? 16 : 24
+  const wide = w - 2 * side
+  const named = lamps.length <= NAMED && w >= 900
+  const large = named ? [] : lamps.filter(isBad).slice(0, Math.max(1, Math.floor((wide * 0.5) / LARGE)))
+  const others = lamps.filter((l) => !large.includes(l))
+  const room = wide - large.length * LARGE
+  const perRow = Math.max(4, Math.floor(room / (named ? 92 : w < 640 ? 18 : 24)))
+  // A large lamp and its name take the height of two rows.
+  const rows = Math.min(3, Math.max(large.length > 0 ? 2 : 1, Math.ceil(others.length / perRow)))
+  const inRow = Math.max(1, Math.min(perRow, Math.ceil(others.length / rows)))
+  return { side, wide, named, large, rest: others.slice(0, rows * inRow), rows, inRow, step: room / inRow }
 }
 
 export function HealthGround({ lamps, title, facts }: { lamps: readonly HealthLamp[]; title: ReactNode; facts?: ReactNode }) {
@@ -63,7 +110,8 @@ export function HealthGround({ lamps, title, facts }: { lamps: readonly HealthLa
     { n: n('late'), label: 'late', tone: 'bad' as const, mark: mark('late') },
     { n: n('running'), label: 'running now', mark: mark('running') },
     { n: n('ok'), label: 'working', mark: mark('ok') },
-    { n: n('off'), label: 'off or not checked', mark: mark('off') },
+    { n: n('unread'), label: 'not checked', mark: mark('unread') },
+    { n: n('off'), label: 'off on purpose', mark: mark('off') },
   ]
   return (
     <PlaceGround
@@ -76,40 +124,41 @@ export function HealthGround({ lamps, title, facts }: { lamps: readonly HealthLa
       scene={({ w, h, ground }) => {
         const points: GroundScene['points'] = [[0, h - 36], [w * 0.4, h - 30], [w * 0.75, h - 40], [w, h - 34]]
         const y = ground(points)
-        // On a narrow screen the names would lie over one another: the rows under the picture have them.
-        const named = lamps.length <= NAMED && w >= 900
-        const side = w < 640 ? 16 : 24
-        const wide = w - 2 * side
-        const perRow = Math.max(4, Math.floor(wide / (named ? 92 : 24)))
-        const rows = Math.min(3, Math.ceil(lamps.length / perRow))
-        const inRow = Math.min(perRow, Math.ceil(lamps.length / rows))
-        const step = wide / Math.max(1, inRow)
+        const { side, wide, named, large, rest, rows, inRow, step } = layLamps(lamps, w)
         const drop = named ? 72 : 30
-        const top = h - 48 - rows * drop - (named ? 6 : 6)
+        const top = h - 54 - rows * drop
         const sag = (x: number) => 10 * Math.sin((Math.PI * (x - side)) / Math.max(1, wide))
-        const at = lamps.slice(0, rows * inRow).map((l, i) => {
-          const r = Math.floor(i / inRow)
-          const x = side + step / 2 + (i % inRow) * step
-          return { ...l, x, y: top + r * drop + sag(x) }
-        })
+        const hung = [
+          ...large.map((l, i) => ({ ...l, x: side + (i + 0.5) * LARGE, row: 0, big: true })),
+          ...rest.map((l, i) => ({ ...l, x: side + large.length * LARGE + ((i % inRow) + 0.5) * step, row: Math.floor(i / inRow), big: false })),
+        ].map((l) => ({ ...l, y: top + l.row * drop + sag(l.x) }))
+        const words = hung.filter((l) => named || l.big)
         return {
           points,
           marks: (
             <>
               {[side - 6, w - side + 6].map((x) => <path key={x} d={`M${x} ${y(x) + 2}V${top - 8}`} className="stroke-ground-wood" strokeWidth={5} strokeLinecap="round" />)}
-              {Array.from({ length: rows }, (_, r) => (
-                <path key={r} d={`M${side - 6} ${top + r * drop}Q${w / 2} ${top + r * drop + 20} ${w - side + 6} ${top + r * drop}`} className="fill-none stroke-ground-ink" strokeWidth={2} />
-              ))}
-              {at.map((l, i) => (
-                <g key={l.id} transform={`translate(${l.x} ${l.y}) scale(${named ? 1.35 : 1})`}>
+              {Array.from({ length: rows }, (_, r) => {
+                // The large ones hang from the first wire; the others start beside them.
+                const from = r === 0 ? side - 6 : side + large.length * LARGE
+                return <path key={r} d={`M${from} ${top + r * drop + (r === 0 ? 0 : sag(from))}Q${(from + w) / 2} ${top + r * drop + 20} ${w - side + 6} ${top + r * drop}`} className="fill-none stroke-ground-ink" strokeWidth={2} />
+              })}
+              {hung.map((l, i) => (
+                <g key={l.id} transform={`translate(${l.x} ${l.y}) scale(${named || l.big ? 1.35 : 1})`}>
                   <title>{l.name}</title>
-                  <Lamp x={0} y={0} state={l.state} i={i} />
+                  <Lamp x={0} y={0} state={l.state} small={!named && !l.big} i={i} />
                 </g>
               ))}
             </>
           ),
-          over: named ? at.map((l) => <span key={l.id} className="ground-lamp-name" style={{ left: l.x, top: l.y + 34 + (l.state === 'failed' || l.state === 'late' ? 24 : 0), maxWidth: step - 4 }} aria-hidden="true">{l.name}</span>) : null,
+          over: words.map((l) => <span key={l.id} className="ground-lamp-name" style={{ left: l.x, top: l.y + 34 + (isBad(l) ? 24 : 0), maxWidth: (l.big ? LARGE : step) - 4 }} aria-hidden="true">{l.name}</span>),
         }
+      }}
+      left={(w) => {
+        if (w === 0) return null
+        const { large, rest } = layLamps(lamps, w)
+        const n = lamps.length - large.length - rest.length
+        return n > 0 ? `${n} more in the list` : null
       }}
       numbers={figures.filter((f) => f.n > 0)}
     />

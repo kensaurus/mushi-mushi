@@ -55,7 +55,7 @@ export function Plant({ x, y, fresh, i }: { x: number; y: number; fresh: boolean
       <g className="ground-up" style={turn(i)}>
         <path d={`M0 1V-${fresh ? 21 : 11}`} className="stroke-ground-ink" strokeWidth={1.5} />
         <path d="M0-4C-7-4-7-10-6-12-1-12 0-8 0-4ZM0-6C6-6 7-12 6-14 1-14 0-10 0-6Z" className="fill-ground-leaf stroke-ground-ink" strokeWidth={0.9} />
-        {fresh ? <circle cy={-24} r={5.5} className="fill-sev-medium stroke-ground-ink" strokeWidth={1.4} /> : null}
+        {fresh ? <><circle cy={-24} r={6} className="fill-ground-paper stroke-ground-ink" strokeWidth={1.4} /><circle cy={-24} r={2.2} className="fill-ground-soil" /></> : null}
       </g>
     </g>
   )
@@ -73,12 +73,12 @@ export function Person({ x, y, i }: { x: number; y: number; i: number }) {
   )
 }
 
-export type LampState = 'ok' | 'late' | 'failed' | 'running' | 'off'
-const LAMP: Record<LampState, string> = { ok: 'fill-ok', late: 'fill-sev-high', failed: 'fill-danger', running: 'fill-info', off: 'fill-none' }
+export type LampState = 'ok' | 'late' | 'failed' | 'running' | 'unread' | 'off'
+const LAMP: Record<LampState, string> = { ok: 'fill-ok', late: 'fill-sev-high', failed: 'fill-danger', running: 'fill-info', unread: 'fill-ground-paper', off: 'fill-none' }
 
 /** A job's lamp, hanging from the wire. What needs somebody hangs lower and is larger. */
-export function Lamp({ x, y, state, i }: { x: number; y: number; state: LampState; i: number }) {
-  const bad = state === 'late' || state === 'failed'
+export function Lamp({ x, y, state, small = false, i }: { x: number; y: number; state: LampState; /** In a row of many: every lamp the same size. */ small?: boolean; i: number }) {
+  const bad = !small && (state === 'late' || state === 'failed')
   const r = bad ? 11 : 6.5
   const drop = bad ? 20 : 9
   return (
@@ -86,8 +86,9 @@ export function Lamp({ x, y, state, i }: { x: number; y: number; state: LampStat
       <path d={`M0 0V${drop}`} className="stroke-ground-ink" strokeWidth={1.5} />
       <g className="ground-lamp" style={turn(i)}>
         <circle cy={drop + r} r={r} className={`${LAMP[state]} stroke-ground-ink`} strokeWidth={1.8} strokeDasharray={state === 'off' ? '3 2.5' : undefined} />
-        {state === 'failed' ? <path d={`M-4 ${drop + r - 4}l8 8m0-8-8 8`} className="stroke-ground-paper" strokeWidth={2.6} strokeLinecap="round" /> : null}
-        {state === 'late' ? <path d={`M0 ${drop + r - 5}v5l4 2.5`} className="fill-none stroke-ground-ink" strokeWidth={2.2} strokeLinecap="round" /> : null}
+        {state === 'failed' ? <path d={small ? `M-2.4 ${drop + r - 2.4}l4.8 4.8m0-4.8-4.8 4.8` : `M-4 ${drop + r - 4}l8 8m0-8-8 8`} className="stroke-ground-paper" strokeWidth={2.6} strokeLinecap="round" /> : null}
+        {state === 'late' ? <path d={small ? `M0 ${drop + r - 3}v3l2.4 1.5` : `M0 ${drop + r - 5}v5l4 2.5`} className="fill-none stroke-ground-ink" strokeWidth={2.2} strokeLinecap="round" /> : null}
+        {state === 'unread' ? <path d={`M-2.2 ${drop + r - 1.6}a2.2 2.2 0 1 1 2.8 2.1q-.6.3-.6 1.2m0 2.1v.1`} className="fill-none stroke-ground-ink" strokeWidth={1.6} strokeLinecap="round" /> : null}
         {state === 'ok' ? <path d={`M-2.8 ${drop + r}l2 2.2 3.8-4.4`} className="fill-none stroke-ground-paper" strokeWidth={1.8} strokeLinecap="round" /> : null}
       </g>
     </g>

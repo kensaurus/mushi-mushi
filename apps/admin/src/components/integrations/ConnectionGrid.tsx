@@ -165,7 +165,7 @@ export function ConnectionGrid({
     ) : broken.length === 0 && gap && !noGithub ? (
       <span data-testid="integrations-channel-gap">{gapText}</span>
     ) : showTally ? (
-      <span data-testid="integrations-tally">{tally.unchecked + tally.paused === 0 ? 'Everything you connected works' : tally.working > 0 ? 'Nothing is broken' : 'Connected, not checked yet'}</span>
+      <span data-testid="integrations-tally">{tiles.some((t) => t.unread) ? 'Some connections could not be read' : tally.unchecked + tally.paused === 0 ? 'Everything you connected works' : tally.working === 0 ? 'Connected, not checked yet' : tally.unchecked > 0 ? `${tally.working} work, ${tally.unchecked} not checked yet` : 'Nothing is broken'}</span>
     ) : (
       sentence
     )

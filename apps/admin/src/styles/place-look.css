@@ -55,7 +55,7 @@
   transform: translate(-50%, -72%);
   cursor: pointer;
 }
-.ground-plate[data-lit='on'] { box-shadow: 0 0 0 4px var(--color-sev-medium); }
+.ground-plate[data-lit='on'] { box-shadow: 0 0 0 6px var(--color-ok), 0 0 0 8px var(--color-ground-ink); }
 .ground-plate[data-lit='broken'] { border-color: var(--color-danger); transform: translate(-50%, -60%) rotate(-9deg); }
 .ground-plate[data-lit='off'] {
   width: 2.125rem;
@@ -81,18 +81,25 @@
   animation: ground-wire 420ms ease-out backwards;
   animation-delay: calc(900ms + var(--i, 0) * 160ms);
 }
+/* A sign goes up with its pole. */
+.ground[data-entering] .ground-plate {
+  animation: ground-hang 300ms var(--ease-stamp) backwards;
+  animation-delay: calc(480ms + var(--i, 0) * 28ms);
+}
 .ground[data-entering] .ground-lamp {
   animation: ground-light 260ms ease-out backwards;
   animation-delay: calc(300ms + var(--i, 0) * 14ms);
 }
 @keyframes ground-wire { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes ground-hang { from { opacity: 0; translate: 0 2.5rem; } }
 @keyframes ground-light { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .ground[data-entering] :is(.ground-wire, .ground-lamp) { animation: none; }
+  .ground[data-entering] :is(.ground-wire, .ground-lamp, .ground-plate) { animation: none; }
 }
 @media (max-width: 639.98px) {
   .ground[data-ground='place'] .ground-title { font-size: 1.375rem; }
   .ground-numbers-place { gap: 0.125rem 1rem; }
+  .ground-plate[data-lit='on'] { box-shadow: 0 0 0 3px var(--color-ok), 0 0 0 4.5px var(--color-ground-ink); }
   .ground[data-ground='place'] .ground-n { font-size: 1.375rem; line-height: 1.75rem; }
 }
 

@@ -522,7 +522,9 @@ function ReleaseNotesView() {
 
   // The release notes and the AI draft: beside what is live on a desktop (PageColumns below); the Next to ship
   // and App stores views are wide work of their own and take the full width under it.
-  const pictured = (deploys.data?.deploys.length ?? 0) > 0
+  // With none read, the picture is an empty field that says how the first flag gets there; never over a read that failed.
+  const seen = deploys.data
+  const pictured = Boolean(seen && (seen.deploys.length > 0 || (!seen.live && !seen.noLiveSite && !seen.unread?.length)))
   const notesBeside = activeTab === 'drafts' || activeTab === 'published' || activeTab === 'draft'
   const releaseNotes = (
     <>

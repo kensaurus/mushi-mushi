@@ -10,7 +10,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DeployRow, DeployTimelineData } from '../../releases/DeployTimeline'
 import { resetGroundEntrance } from '../GroundBand'
-import { HealthGround, healthLamps, healthTitle } from './HealthGround'
+import { failedCallLamps, HealthGround, healthLamps, healthTitle, layLamps } from './HealthGround'
 import { signState } from './IntegrationsGround'
 import { PointsGround } from './PointsGround'
 import { ReleasesGround, flagPlaces } from './ReleasesGround'
@@ -57,6 +57,12 @@ describe('What went live', () => {
     expect(text('releases-ground')).toContain('People still have abcdef1')
     expect(text('releases-ground')).toMatch(/1 went live.*1 failed/)
   })
+  it('is an empty field before the first deploy, with no count of failures', () => {
+    draw(<ReleasesGround data={timeline([], { live: null, moreDeploys: 0 })} />)
+    expect(text('releases-ground')).toContain('No deploy seen yet')
+    expect(text('releases-ground')).toContain('Each deploy of your app plants a flag here.')
+    expect(text('releases-ground')).not.toContain('failed')
+  })
   it('counts the listed deploys and says how many it left out', () => {
     draw(<ReleasesGround data={timeline([deploy(28)], { moreDeploys: 85 })} />)
     expect(text('releases-ground')).toContain('Shown: the newest 1 of 86 in 30 days.')
@@ -81,7 +87,7 @@ describe('Health', () => {
   it('puts what has errors first, and does not light a job nobody read', () => {
     const lamps = healthLamps(null, undefined, { api: fn(100, 5), rag: fn(10, 1), idle: fn(0, 0) })
     expect(lamps.map((l) => [l.name, l.state])).toEqual([['rag', 'failed'], ['api', 'ok']])
-    expect(healthLamps(null, {}, {}).every((l) => l.state === 'off')).toBe(true)
+    expect(healthLamps(null, {}, {}).every((l) => l.state === 'unread')).toBe(true)
   })
   it('names in its title what the lamps show, and what waits as something else', () => {
     const ok = { id: 'a', name: 'rag', state: 'ok' as const }
@@ -90,6 +96,28 @@ describe('Health', () => {
     expect(healthTitle([ok], 1)).toBe('All jobs run. One thing needs you')
     expect(healthTitle([bad, ok], 1)).toBe('Mistake clusterer has errors')
     expect(healthTitle([bad, { ...bad, id: 'c', state: 'late' }, ok], 0)).toBe('2 of 3 jobs have a problem')
+  })
+  it('calls nothing running that nobody read', () => {
+    const lamp = (state: 'ok' | 'unread' | 'off') => ({ id: state, name: state, state })
+    expect(healthTitle([lamp('ok')], 1, true)).toBe('The scheduled jobs could not be read')
+    expect(healthTitle([lamp('unread'), lamp('unread')], 1)).toBe('No job has run yet')
+    expect(healthTitle([lamp('ok'), lamp('unread'), lamp('off')], 1)).toBe('1 of 2 are working')
+    expect(healthTitle([lamp('ok'), lamp('off')], 0)).toBe('Everything is running')
+  })
+  it('gives a red kind of AI call its row in the list, and a red job none: it has one', () => {
+    const lamps = healthLamps(null, undefined, { rag: fn(10, 1), api: fn(100, 0) })
+    expect(failedCallLamps(lamps, '24h').map((p) => p.title)).toEqual(['Rag: 1 of 10 AI calls failed'])
+    expect(failedCallLamps([{ id: 'j', name: 'job', state: 'failed' }], '24h')).toEqual([])
+  })
+  it('hangs what needs somebody large and apart from the others, and loses none on a wide screen', () => {
+    const lamps = Array.from({ length: 88 }, (_, i) => ({ id: `j${i}`, name: `job ${i}`, state: i < 2 ? 'failed' as const : 'ok' as const }))
+    const wide = layLamps(lamps, 1190)
+    expect(wide.large.map((l) => l.id)).toEqual(['j0', 'j1'])
+    expect(wide.large.length + wide.rest.length).toBe(88)
+    expect(wide.step).toBeGreaterThanOrEqual(24)
+    const phone = layLamps(lamps, 380)
+    expect(phone.large).toHaveLength(1)
+    expect(phone.rows).toBeLessThanOrEqual(3)
   })
   it('draws one lamp for each, also when they are too many to name', () => {
     draw(<HealthGround lamps={Array.from({ length: 40 }, (_, i) => ({ id: `j${i}`, name: `job ${i}`, state: 'ok' }))} title="Everything is running" />)
