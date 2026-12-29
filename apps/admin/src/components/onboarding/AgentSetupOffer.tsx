@@ -17,10 +17,11 @@ export function AgentSetupOffer({ projectId, byHand }: {
   return (
     <div className="space-y-2 border-b border-rule-subtle pb-4" data-testid="agent-setup-offer">
       <h4 className="text-sm font-semibold text-fg">Let your coding agent do it</h4>
-      <p className="max-w-prose text-sm text-fg-secondary">
-        Paste this into Claude Code or Cursor, in your app&apos;s folder. It adds the button. Then it suggests your
-        colours and which bugs to alert you about, and you approve that here in the console.
-      </p>
+      <ol className="list-inside list-decimal space-y-0.5 text-sm text-fg-secondary marker:font-semibold marker:text-fg">
+        <li>Paste the request into Claude Code or Cursor, in your app&apos;s folder.</li>
+        <li>It adds the bug button.</li>
+        <li>It suggests colours and alerts. You approve them here.</li>
+      </ol>
       <CopyPromptButton variant="primary" text={firstSetupRequest(projectId)} label="Copy the request" testId="agent-setup-copy" />
       <p className="text-sm text-fg-secondary">No coding agent? {byHand}</p>
     </div>
