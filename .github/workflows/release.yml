@@ -257,7 +257,6 @@ jobs:
           exit 1
 
       - name: Refuse latest before the 48 h soak
-        id: soak
         # Staged release (ADR 0062 amendment 2026-12-05): with no changesets
         # pending, the next step publishes the merged version PR to `latest`.
         # Each version it would publish must have run as a -next build on the
@@ -265,22 +264,17 @@ jobs:
         # pending the next step only refreshes the version PR, so this skips.
         # NPM_SOAK_OVERRIDE (repo variable, the reason) lets one urgent release
         # through with a warning; delete it afterwards.
-        # The next step needs `ready=true` from here. A push that only has to
-        # wait ends green with a notice and publishes nothing; anything else
-        # that is not ready still fails.
         env:
           NPM_SOAK_OVERRIDE: ${{ vars.NPM_SOAK_OVERRIDE }}
         run: |
           if find .changeset -maxdepth 1 -name '*.md' ! -name 'README.md' | grep -q .; then
             echo "Changesets pending: this run refreshes the version PR and publishes a -next build."
-            echo "ready=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           node scripts/npm-soak.mjs --check
 
       - name: Create Release PR or Publish
         id: changesets
-        if: steps.soak.outputs.ready == 'true'
         uses: changesets/action@6a0a831ff30acef54f2c6aa1cbbc1096b066edaf  # v1.7.0
         with:
           version: pnpm version-packages

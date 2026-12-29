@@ -11,10 +11,6 @@
  *     hold a `<version>-next.<datetime>` snapshot, and the newest one must be SOAK_HOURS old.
  *     Otherwise exit 1, before anything publishes. NPM_SOAK_OVERRIDE (a repo variable holding the
  *     reason: a security fix, a broken install) lets one release through with a warning.
- *     Writes `ready=true` to GITHUB_OUTPUT only when everything may go to `latest`; the publish step
- *     runs on nothing else. On a push whose only reason is a -next build still under SOAK_HOURS old,
- *     it says when the wait ends and exits 0 without `ready`: a planned wait is not a failure. A run
- *     that a person started, a version that never ran as -next and an unreadable npm still exit 1.
  *
  *   node scripts/npm-soak.mjs --published
  *     Right after `pnpm release:next`. Every package the snapshot gave a -next version must be
@@ -29,7 +25,7 @@
  */
 
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, readFileSync, readdirSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -64,8 +60,7 @@ const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /**
  * Pure. What the soak says about publishing `version` of one package, given npm's `time` map
  * (version -> ISO date) or null when npm has never seen the package.
- * `readyAt` is set only when the one thing missing is time.
- * @returns {{ ok: boolean, reason: string, readyAt?: number }}
+ * @returns {{ ok: boolean, reason: string }}
  */
 export function soakVerdict(name, version, time, now = Date.now(), hours = SOAK_HOURS) {
   if (time && Object.hasOwn(time, version)) return { ok: true, reason: `${name}@${version} is already on npm` }
@@ -77,7 +72,7 @@ export function soakVerdict(name, version, time, now = Date.now(), hours = SOAK_
   const newest = builds[0]
   const ageHours = (now - Date.parse(time[newest])) / 3_600_000
   if (ageHours < hours) {
-    return { ok: false, readyAt: Date.parse(time[newest]) + hours * 3_600_000, reason: `${name}@${version}: its newest -next build ${newest} is ${ageHours.toFixed(1)} h old; the soak is ${hours} h (${(hours - ageHours).toFixed(1)} h left)` }
+    return { ok: false, reason: `${name}@${version}: its newest -next build ${newest} is ${ageHours.toFixed(1)} h old; the soak is ${hours} h (${(hours - ageHours).toFixed(1)} h left)` }
   }
   return { ok: true, reason: `${name}@${version}: ${newest} soaked ${ageHours.toFixed(1)} h` }
 }
@@ -115,44 +110,20 @@ async function npmTime(name) {
   throw new Error(`could not read ${name} from npm (${last})`)
 }
 
-/**
- * Pure. What the release does with the packages that are not ready: 'ready' (nothing is held),
- * 'wait' (a push, and time is the one thing missing for every held package) or 'refuse'.
- * @param {Array<{ readyAt?: number }>} held
- * @returns {{ outcome: 'ready' | 'wait' | 'refuse', readyAt?: number }}
- */
-export function soakOutcome(held, event) {
-  if (held.length === 0) return { outcome: 'ready' }
-  if (event !== 'push' || !held.every((h) => Number.isFinite(h.readyAt))) return { outcome: 'refuse' }
-  return { outcome: 'wait', readyAt: Math.max(...held.map((h) => h.readyAt)) }
-}
-
-const tell = (file, line) => { if (file) appendFileSync(file, `${line}\n`) }
-
 async function check() {
-  const held = []
+  const failures = []
   for (const pkg of publishablePackages()) {
     const verdict = soakVerdict(pkg.name, pkg.version, await npmTime(pkg.name))
-    if (!verdict.ok) held.push(verdict)
+    if (!verdict.ok) failures.push(verdict.reason)
   }
-  const { outcome, readyAt } = soakOutcome(held, process.env.GITHUB_EVENT_NAME)
-  if (outcome === 'ready') {
-    tell(process.env.GITHUB_OUTPUT, 'ready=true')
+  if (failures.length === 0) {
     console.log(`npm-soak: every version to publish to latest soaked ${SOAK_HOURS} h on next (or is already published).`)
     return 0
   }
   const override = (process.env.NPM_SOAK_OVERRIDE ?? '').trim()
-  const mark = override ? '::warning::' : outcome === 'wait' ? '::notice::' : '::error::'
-  for (const h of held) console.log(`${mark}${h.reason}`)
+  for (const f of failures) console.log(`${override ? '::warning::' : '::error::'}${f}`)
   if (override) {
-    tell(process.env.GITHUB_OUTPUT, 'ready=true')
     console.log(`::warning::Publishing to latest without the full soak. Reason given (NPM_SOAK_OVERRIDE): ${override}. Delete the variable after this release.`)
-    return 0
-  }
-  if (outcome === 'wait') {
-    const words = `Nothing was published to latest. The 48 h wait ends at ${new Date(readyAt).toISOString()}; start the Release workflow by hand after that.`
-    console.log(`::notice::${words}`)
-    tell(process.env.GITHUB_STEP_SUMMARY, words)
     return 0
   }
   console.log('Wait for the soak (docs/DEPLOYMENT.md "Staged npm release"), or for an urgent fix set the repo variable NPM_SOAK_OVERRIDE to the reason for this one release.')

@@ -87,9 +87,7 @@ before anyone else gets it.
    fix Mushi held or reverted because of the new version (Fixes > quality gate,
    Health). Promotion is merging the version PR: `release.yml` checks first that
    the newest `-next` build of every version it would publish is 48 h old
-   (`scripts/npm-soak.mjs --check`) and publishes nothing if not. A push during the
-   wait ends green with a notice that says when it is over; a run started by hand
-   before that, or a version with no soak build, fails.
+   (`scripts/npm-soak.mjs --check`) and fails before anything publishes if not.
    A new soak build pushed during the wait restarts the 48 h.
 4. **Urgent fix** (a security fix, a broken install, reports not sent): set the
    repo variable `NPM_SOAK_OVERRIDE` to the reason, merge, then delete the
