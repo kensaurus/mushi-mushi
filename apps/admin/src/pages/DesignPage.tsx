@@ -268,7 +268,7 @@ function ProjectDesign({ projectId }: { projectId: string }) {
     <>
       <PageFirstStep
         title="No design files yet"
-        sentence="Point Mushi Mushi at the files where your colours, spacing and fonts live (a tokens.json, your Tailwind theme or a CSS file). It then shows them here and tells you when code drifts from them."
+        sentence="List your token files (such as tokens.json) in mushi.recipe.json. Mushi Mushi shows the colours, spacing and fonts in them here, and tells you when code drifts. A CSS file alone is not enough."
         action={{ label: 'Show me how', href: docsUrl('/concepts/app-recipe#mushirecipejson') }}
         learnMore={{ label: 'What the design page shows', href: docsUrl('/concepts/app-recipe#the-design-system-page') }}
         placement="page"

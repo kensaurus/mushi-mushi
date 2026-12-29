@@ -294,6 +294,8 @@ describe('the other states', () => {
     await render()
     expect(host.querySelector('[data-testid="design-first-step"]')).not.toBeNull()
     expect(host.textContent).toContain('No GitHub repo is connected.')
+    // Only token files count (recipe-state.ts): a promise that CSS works left an app at "not set up" (2026-12-29).
+    expect(host.textContent).toContain('A CSS file alone is not enough.')
     expect(names()).toEqual([])
   })
 
