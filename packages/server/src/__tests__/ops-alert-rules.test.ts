@@ -501,9 +501,14 @@ describe('missed alerts and the weekly findings digest', () => {
   it('answers nobody opens in two weeks are one digest line a week; one opened answer keeps an app out', async () => {
     const day = 24 * 60
     const P2 = 'cccccccc-cccc-4ccc-8ccc-dddddddddddd'
-    const answers = (project_id: string, n: number, over: Record<string, unknown> = {}) => Array.from({ length: n }, () => ({ project_id, status: 'sent', notification_type: 'fixed', read_at: null, created_at: iso(-5 * day), ...over }))
+    const answers = (project_id: string, n: number, over: Record<string, unknown> = {}) => Array.from({ length: n }, () => ({ project_id, status: 'sent', notification_type: 'fixed', read_at: null, created_at: iso(-5 * day), report_id: 'person', ...over }))
     const t = setup({ warn_delivery: 'digest' }, {
       projects: [{ id: P1, organization_id: ORG, name: 'Tsumagoi', slug: 'tsumagoi', icon_url: null }, { id: P2, organization_id: ORG, name: 'Shop', slug: 'shop', icon_url: null }],
+      reports: [
+        { id: 'person', project_id: P1, reporter_kind: 'end_user', source: 'widget', custom_metadata: null },
+        { id: 'agent', project_id: P1, reporter_kind: 'agent', source: 'widget', custom_metadata: null },
+        { id: 'sample', project_id: P1, reporter_kind: 'end_user', source: 'widget', custom_metadata: { source: 'mushi-marketing-seed' } },
+      ],
       reporter_notifications: [
         ...answers(P1, 6),
         // Neither sent yet nor old enough to say anything.
@@ -512,6 +517,10 @@ describe('missed alerts and the weekly findings digest', () => {
         // No answers: they do not count, and opening one does not keep the app out (glot.it, 2026-12-30).
         ...answers(P1, 4, { notification_type: 'classified' }),
         ...answers(P1, 1, { notification_type: 'points_awarded', read_at: iso(-day) }),
+        // Answers to our own agent, and to sample data: nobody is meant to read them.
+        ...answers(P1, 7, { report_id: 'agent' }),
+        ...answers(P1, 2, { report_id: 'sample' }),
+        ...answers(P1, 1, { report_id: 'agent', read_at: iso(-day) }),
         ...answers(P2, 9),
         ...answers(P2, 1, { created_at: iso(-20 * day), read_at: iso(-day) }),
       ],
