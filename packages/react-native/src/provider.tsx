@@ -1034,8 +1034,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       || seen === 1 || !(Date.now() - seen >= 864e5)) return
     askedForRef.current = token
     const rows = await instance.loadMyReports()
-    if ((await tok()) !== token) return
-    if (!rows) return void (askedForRef.current = '')
+    if ((await tok()) !== token || !rows) return void (askedForRef.current = '')
     await writeReporterFlag(config.projectId, 'has_reports', rows.length ? '1' : String(Date.now()))
     if (rows.length) void maybeShowToastRef.current()
   }

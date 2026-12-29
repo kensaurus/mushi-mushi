@@ -1262,7 +1262,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       if (!result.ok) throw new Error(result.error?.message ?? 'Could not load reports');
       lastReporterReports = result.data?.reports ?? [];
       if (lastReporterReports.length) markDeviceHasReports(projectId);
-      else if (userToken && !deviceHasReports(projectId)) markDeviceHasReports(projectId, String(Date.now()));
+      else if (userToken && !deviceHasReports(projectId)) markDeviceHasReports(projectId, Date.now());
       return lastReporterReports;
     },
     onReporterMarkRead: async (reportId) => void (await updates.read(reportId)),
@@ -2004,14 +2004,14 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         // This person's rewards start again, asking first.
         if (userInfo) wireRewardsForIdentifiedUser(userInfo.id, { email: userInfo.email, name: userInfo.name });
       }
-      reportsOpened();
+      reportsOpened(kind);
     });
     if (token) forgetPerson(token);
     // Closed until the check names this person: heartbeats carry this page's own token meanwhile.
     else updateSessionIdentity(undefined, getReporterToken(projectId));
   }
   /** This person's reports opened: their token, community session and inbox come back. */
-  function reportsOpened(): void {
+  function reportsOpened(named: 'i' | 't'): void {
     if (!reporterConfirmed(projectId)) return;
     updateSessionIdentity(undefined, getReporterToken(projectId));
     const jwt = testerHeldBack ? readTesterJwt() : null;
@@ -2020,7 +2020,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     const opened = shut;
     if (shut) shut = askAtIdle = false;
     // Signed in with a token: they may have reports from another device, or from before a sign-out.
-    if (deviceHasReports(projectId) ? opened : userToken && !latestInboxRead && reportsAskDue(projectId)) return syncReporterInboxQuiet('opened');
+    // Never after identify(): the token here can still be the last person's.
+    if (deviceHasReports(projectId) ? opened : named === 't' && !latestInboxRead && reportsAskDue(projectId)) return syncReporterInboxQuiet('opened');
     if (opened && updates.listenerCount()) void updates.emit();
     if (widget.getIsOpen()) void widget.refreshReporterInboxQuiet();
   }

@@ -2907,6 +2907,22 @@ describe('a report that went out leaves an empty form (seen on a phone, 2026-12-
     w.destroy();
   });
 
+  it.each([['sent', undefined], ['kept', 'retrying']])('%s, known only when the next report is begun: its pick stays', async (_name, kind) => {
+    const w = await send(slowly(kind as never));
+    act(w, 'reports');
+    await settle();
+    act(w, 'back');
+    // An idea needs its words before it can be sent.
+    click(w, '[data-category="idea"]');
+    await vi.advanceTimersByTimeAsync(3_000);
+    // Opening the list and coming back draws the form again.
+    act(w, 'reports');
+    await settle();
+    act(w, 'back');
+    expect(q(w, '[data-category="idea"]')!.getAttribute('aria-pressed')).toBe('true');
+    w.destroy();
+  });
+
   it.each([
     ['at once', async () => ({ reportId: null, queuedOffline: false, failureKind: 'permanent' as const })],
     ['after the receipt', slowly('permanent')],

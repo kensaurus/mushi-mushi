@@ -2408,8 +2408,8 @@ export class MushiWidget {
         // Another report or another opening since: this answer is not about what is on screen.
         if (!outcome || !this.isOpen || at !== this.submittedAt) return;
         const receipt = this.step === 'success';
-        // Already writing the next one: that stays.
-        if (!receipt && this.canSend()) return;
+        // Already writing the next one: that stays, also an idea that still needs its words.
+        if (!receipt && (this.chip || this.canSend())) return;
         settleForm(outcome);
         // A slow on-device check (e.g. a WASM classifier) can block after the receipt showed.
         if (isNotSentOutcome(outcome)) {

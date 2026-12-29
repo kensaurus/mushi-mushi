@@ -324,6 +324,20 @@ describe('reporter surfaces on the SDK', () => {
           expect([listReads(), feedReads()]).toEqual([0, 0]);
         });
 
+        it('someone else is named without a sign-out in between: nothing is asked for, nothing of the last person stays', async () => {
+          const sdk = Mushi.init(BASE);
+          byToken(sdk, 'person-a');
+          await vi.waitFor(() => expect(toastText()).toContain(REPLIED));
+          await settle();
+          spy.mockClear();
+          vi.spyOn(performance, 'now').mockReturnValue(1e9);
+          byId(sdk, 'person-b');
+          await settle();
+          expect([listReads(), feedReads()]).toEqual([0, 0]);
+          expect(toastText()).toBeNull();
+          expect(localStorage.getItem(HAS)).toBeFalsy();
+        });
+
         it.each([
           ['has reports', () => [ROW], '1'],
           ['has none', () => [], expect.stringMatching(/^\d{13}$/)],

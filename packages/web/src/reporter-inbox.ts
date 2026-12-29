@@ -32,8 +32,8 @@ function write(store: 'localStorage' | 'sessionStorage', key: string, value: str
  * Set on the first successful submit (or when the list shows a report). A time instead of '1':
  * a signed-in person's list was empty then. '' when the person is gone.
  */
-export function markDeviceHasReports(projectId: string, value = '1'): void {
-  write('localStorage', `mushi_has_reports_${projectId}`, value);
+export function markDeviceHasReports(projectId: string, value: string | number = 1): void {
+  write('localStorage', `mushi_has_reports_${projectId}`, `${value}`);
 }
 
 export function deviceHasReports(projectId: string): boolean {
@@ -41,8 +41,8 @@ export function deviceHasReports(projectId: string): boolean {
 }
 
 /** For a device without reports: no empty list was seen here in the last 24 hours. */
-export function reportsAskDue(projectId: string, now = Date.now()): boolean {
-  return now - Number(read('localStorage', `mushi_has_reports_${projectId}`)) >= DAY_MS;
+export function reportsAskDue(projectId: string): boolean {
+  return Date.now() - Number(read('localStorage', `mushi_has_reports_${projectId}`)) >= DAY_MS;
 }
 
 /** At most one toast per session and one per 24 hours. */
