@@ -54,7 +54,7 @@ import { escapeMrkdwn } from '../_shared/chat-text.ts'
 import { getServiceClient } from '../_shared/db.ts'
 import { dispatchFixForReport } from '../_shared/dispatch.ts'
 import { sendBotMessage, updateReportMessage, buildReportDeepLink } from '../_shared/slack.ts'
-import { applyReportStatusTransition } from '../_shared/report-transition.ts'
+import { applyReportStatusTransition, somebodyWasFaster } from '../_shared/report-transition.ts'
 import { closeStopMessage, closesReport, stopWorkOnClose } from '../_shared/report-close-runs.ts'
 import { cancelCloudAgentAttempt } from '../_shared/agent-adapters.ts'
 import { createWebhookMiddleware, ReplayAttackError, RateLimitError } from '../_shared/webhook-middleware.ts'
@@ -653,6 +653,9 @@ async function finishStatusTransition(input: {
     actor: { kind: 'slack', id: input.slackUser, userId: input.memberId },
   })
 
+  // Somebody closed it before this click: their close told everybody and changed the card.
+  const faster = result.ok && !result.changed ? somebodyWasFaster(result.previousStatus) : null
+
   const verb = input.requestedStatus === 'resolved' ? 'Resolved' : 'Dismissed'
   const emoji = input.requestedStatus === 'resolved' ? ':white_check_mark:' : ':wastebasket:'
 
@@ -677,7 +680,7 @@ async function finishStatusTransition(input: {
   // blocks Slack included in the interaction payload, so no history scope
   // is needed. Best-effort — the threaded note below is the audit record.
   const cardTs = input.originalMessage?.ts
-  if (result.ok && cardTs && input.channelId) {
+  if (result.ok && result.changed && cardTs && input.channelId) {
     const outcomeText = `${emoji} *${verb}* by <@${input.slackUser}> · ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`
     const msg = input.originalMessage!
     const updated: { attachments?: unknown[]; blocks?: unknown[] } = {}
@@ -702,7 +705,7 @@ async function finishStatusTransition(input: {
   }
 
   // Threaded audit note so channel history shows who acted and when.
-  if (result.ok && report.slack_message_ts) {
+  if (result.ok && result.changed && report.slack_message_ts) {
     await sendBotMessage({
       text: `${emoji} ${verb} by <@${input.slackUser}> from Slack.${stopLine ? ` ${stopLine}` : ''}`,
       threadTs: report.slack_message_ts,
@@ -718,7 +721,7 @@ async function finishStatusTransition(input: {
     ? {
         response_type: 'ephemeral',
         replace_original: false,
-        text: `${emoji} ${verb}. The reporter has been notified.${stopLine ? ` ${stopLine}` : ''}`,
+        text: faster ?? `${emoji} ${verb}. The reporter has been notified.${stopLine ? ` ${stopLine}` : ''}`,
       }
     : {
         response_type: 'ephemeral',

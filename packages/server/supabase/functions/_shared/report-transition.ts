@@ -15,6 +15,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { log } from './logger.ts';
 import { normalizeAdminStatus, toStoredStatus } from './report-status.ts';
+import { CLOSING_STATUSES } from './report-close-runs.ts';
 import { duplicatesFixedReport, notifyReportStatusTransition } from './report-status-notify.ts';
 import { withCloseNotice, type CloseNoticeRecord } from './close-notice.ts';
 import { closeNoticeFor, readReporterUpdateSettings } from './close-notice-db.ts';
@@ -91,13 +92,18 @@ export function runStatusTransitionSideEffects(
     closeNotice?: CloseNoticeRecord | null;
     /** False when the caller sends its own reporter message (release publish). */
     notifyReporter?: boolean;
+    /**
+     * Sentry saw the bug again and reopened the report (sentry-ingest.ts): the issue is open there already,
+     * and the reporter hears it only when they were told of a fix since the reopening before this one.
+     */
+    seenAgainInSentry?: { previousReopenedAt: string | null };
   },
 ): void {
   // A reopened report's Sentry links count as open again, so a later "fixed"
   // resolves the issue in Sentry instead of skipping an old resolved_at.
   if (reopensReport(input.previousStatus, input.newStatus)) {
     keepAlive(
-      reopenSentryLinks(db, input.projectId, input.reportId).catch((e: unknown) =>
+      reopenSentryLinks(db, input.projectId, input.reportId, ...(input.seenAgainInSentry ? ([{ inSentry: false }] as const) : ([] as const))).catch((e: unknown) =>
         transitionLog.error('Reopening Sentry links failed', { reportId: input.reportId, err: String(e) }),
       ),
     );
@@ -203,6 +209,7 @@ export function runStatusTransitionSideEffects(
         closedReason: input.closedReason ?? null,
         closeNotice: input.closeNotice ?? null,
         byReporter: input.actor.id === REPORTER_REPLY_ACTOR,
+        ...(input.seenAgainInSentry ? { onlyIfToldFixedSince: input.seenAgainInSentry.previousReopenedAt } : {}),
       }).catch((e) =>
         transitionLog.error('Notification failed', { reportId: input.reportId, err: String(e) }),
       ),
@@ -220,14 +227,31 @@ async function completeSharedIssue(db: SupabaseClient, input: { reportId: string
 }
 
 export type TransitionResult =
+  /** `changed: false`: somebody else was faster, nothing was done, and `previousStatus` is what the report is now. */
   | { ok: true; previousStatus: string; storedStatus: string; changed: boolean }
-  | { ok: false; code: 'INVALID_STATUS' | 'NOT_FOUND' | 'DB_ERROR'; message: string };
+  | { ok: false; code: 'INVALID_STATUS' | 'NOT_FOUND' | 'DB_ERROR' | 'CONFLICT'; message: string };
+
+/** How often a write that no longer finds the status it read looks again, as in the report's own PATCH. */
+const MAX_ROUNDS = 5;
+
+/** Whether a write that lost to somebody else has nothing left to do: they closed the report, or set the same status. */
+export function decidedByAnother(statusNow: string, wanted: string): boolean {
+  return CLOSING_STATUSES.has(statusNow) || toStoredStatus(statusNow) === wanted;
+}
+
+/** What a person in Slack reads when the report was closed before their click got here. */
+export function somebodyWasFaster(statusNow: string): string {
+  return `Somebody else was faster: this report is already marked ${toStoredStatus(statusNow) ?? statusNow}. Nothing was changed, and its reporter was not told a second time.`;
+}
 
 /**
  * Convenience for trusted server-side actors (Slack buttons): normalize the
  * status alias, persist the stored form, then run the side-effect contract.
  * The admin PATCH route keeps its own multi-field update and calls
  * `runStatusTransitionSideEffects` directly.
+ *
+ * It writes only over the status it read. Of two at the same moment only one runs the side effects;
+ * the other one answers `changed: false`.
  */
 export async function applyReportStatusTransition(
   db: SupabaseClient,
@@ -246,7 +270,19 @@ export async function applyReportStatusTransition(
     };
   }
   const storedStatus = normalized === 'resolved' ? 'fixed' : normalized;
+  for (let round = 1; round <= MAX_ROUNDS; round++) {
+    const result = await tryTransition(db, { ...input, storedStatus, lostBefore: round > 1 });
+    if (result) return result;
+  }
+  return { ok: false, code: 'CONFLICT', message: 'The report was changed by others at the same moment. Try again.' };
+}
 
+/** One read and one write. Null when the status it read had changed before its write. */
+async function tryTransition(
+  db: SupabaseClient,
+  input: { reportId: string; storedStatus: string; actor: TransitionActor; lostBefore: boolean },
+): Promise<TransitionResult | null> {
+  const { storedStatus } = input;
   const { data: report } = await db
     .from('reports')
     // The columns close-notice-db.ts closeNoticeFor reads, spelled out: a literal keeps the row typed.
@@ -256,6 +292,14 @@ export async function applyReportStatusTransition(
   if (!report) {
     return { ok: false, code: 'NOT_FOUND', message: 'Report not found' };
   }
+  // Compare on the stored canonical form (resolved is persisted as fixed) so
+  // canonicalizing a legacy row isn't treated as a real transition —
+  // otherwise it would re-award points and re-fire a `fixed` notification.
+  const previousStatus: string = report.status;
+  const changed = storedStatus !== toStoredStatus(previousStatus);
+  if (previousStatus === storedStatus || (input.lostBefore && decidedByAnother(previousStatus, storedStatus))) {
+    return { ok: true, previousStatus, storedStatus, changed: false };
+  }
 
   // A close of an end user's report tells its reporter the default line, recorded with the close
   // (close-notice.ts): a Slack button or a Sentry resolve never closes it in silence.
@@ -264,24 +308,17 @@ export async function applyReportStatusTransition(
   if (storedStatus === 'dismissed') {
     // How it was closed (Progress, R7): a Slack button is a person; a system actor (Sentry) is automatic.
     patch.closed_via = input.actor.kind === 'system' ? 'automatic' : 'person';
-    if (toStoredStatus(report.status) !== 'dismissed') {
-      closeNotice = closeNoticeFor({
-        row: report as never,
-        closedReason: (report as { closed_reason?: string | null }).closed_reason ?? null,
-        settings: await readReporterUpdateSettings(db, report.project_id),
-        by: input.actor.kind === 'system' ? 'automatic' : 'person',
-        now: new Date(),
-      });
-      const meta = withCloseNotice((report as { custom_metadata?: unknown }).custom_metadata, closeNotice);
-      if (meta) patch.custom_metadata = meta;
-    }
+    closeNotice = closeNoticeFor({
+      row: report as never,
+      closedReason: (report as { closed_reason?: string | null }).closed_reason ?? null,
+      settings: await readReporterUpdateSettings(db, report.project_id),
+      by: input.actor.kind === 'system' ? 'automatic' : 'person',
+      now: new Date(),
+    });
+    const meta = withCloseNotice((report as { custom_metadata?: unknown }).custom_metadata, closeNotice);
+    if (meta) patch.custom_metadata = meta;
   }
 
-  // Compare on the stored canonical form (resolved is persisted as fixed) so
-  // canonicalizing a legacy row isn't treated as a real transition —
-  // otherwise it would re-award points and re-fire a `fixed` notification.
-  const previousStatus = report.status;
-  const changed = storedStatus !== toStoredStatus(previousStatus);
   // When it was fixed, as the admin PATCH records it: time-to-fix and the release notes read it.
   if (changed && storedStatus === 'fixed') patch.fixed_at = new Date().toISOString();
   // A new round of notices for its reporter (reporter-fix-notice.ts roundKey).
@@ -290,13 +327,16 @@ export async function applyReportStatusTransition(
   const takenBack = withTakenBack((report as { custom_metadata?: unknown }).custom_metadata, toStoredStatus(previousStatus), storedStatus, new Date());
   if (takenBack) patch.custom_metadata = takenBack;
 
-  const { error } = await db
+  const { data: written, error } = await db
     .from('reports')
     .update(patch)
-    .eq('id', input.reportId);
+    .eq('id', input.reportId)
+    .eq('status', previousStatus)
+    .select('id');
   if (error) {
     return { ok: false, code: 'DB_ERROR', message: error.message };
   }
+  if (!written?.length) return null;
 
   if (changed) {
     runStatusTransitionSideEffects(db, {

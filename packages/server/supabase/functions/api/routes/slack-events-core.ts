@@ -69,7 +69,7 @@ import {
   withSlackAiBlock,
 } from '../../_shared/ai-text-mark.ts'
 import { verifySlackRequest } from '../../_shared/slack-verify.ts'
-import { applyReportStatusTransition } from '../../_shared/report-transition.ts'
+import { applyReportStatusTransition, somebodyWasFaster } from '../../_shared/report-transition.ts'
 import { sendSlackReporterReply } from '../../_shared/slack-reporter-reply.ts'
 import type { VoiceIngestInput, VoiceIngestResult } from '../../_shared/voice-intake.ts'
 import { escapeMrkdwn } from '../../_shared/chat-text.ts'
@@ -848,6 +848,7 @@ export async function runMushiCommand(
         actor: { kind: 'slack', id: form.user_id },
       })
       if (!result.ok) return eph(`:x: Could not resolve — ${escapeMrkdwn(result.message)}`)
+      if (!result.changed) return eph(somebodyWasFaster(result.previousStatus))
       return eph(`:white_check_mark: Resolved \`${found.report.id.slice(0, 8)}\` — ${reportLabel(found.report)}`)
     }
     case 'reply': {

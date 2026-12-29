@@ -85,7 +85,7 @@ function makeDbStub(state: {
         eq: (_col: string, id: string) => {
           state.updated.push({ table: name, row, id })
           // More filters may follow; awaiting it at any point answers.
-          const done = Object.assign(Promise.resolve({ error: null }), { eq: () => done, in: () => done }) as Promise<{ error: null }> & { eq: () => unknown; in: () => unknown }
+          const done = Object.assign(Promise.resolve({ error: null }), { eq: () => done, in: () => done, or: () => done, select: () => Promise.resolve({ data: [{ id }], error: null }) }) as Promise<{ error: null }> & Record<'eq' | 'in' | 'or' | 'select', () => unknown>
           return done
         },
       }),
