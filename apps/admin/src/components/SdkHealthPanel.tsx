@@ -89,9 +89,11 @@ interface SdkHealthPanelProps {
    * web app: asked as a question (see presentSdkHealthProblems).
    */
   nativeApp?: boolean
+  /** The Update center beside this panel already offers the update: it is not listed a second time. */
+  updateShown?: boolean
 }
 
-export function SdkHealthPanel({ projectId, bare, nativeApp = false }: SdkHealthPanelProps) {
+export function SdkHealthPanel({ projectId, bare, nativeApp = false, updateShown = false }: SdkHealthPanelProps) {
   const health = usePageData<SdkHealthPayload>(`/v1/admin/projects/${projectId}/sdk-health`)
   const { reload } = health
   // After every fix SDK health is read again, so a fixed problem leaves the list.
@@ -117,7 +119,10 @@ export function SdkHealthPanel({ projectId, bare, nativeApp = false }: SdkHealth
   const asksAboutCi = !nativeApp && rawProblems.some((p) => p.id === 'ci_secrets_missing')
   // The app's own package.json names its bundler, so the values are named the way its build reads them.
   const stack = usePageData<{ packageJson: string | null }>(asksAboutCi ? `/v1/admin/projects/${projectId}/github/stack` : null)
-  const problems = presentSdkHealthProblems(rawProblems, { nativeApp, bundler: detectWebBundler(stack.data?.packageJson) })
+  const problems = presentSdkHealthProblems(
+    updateShown ? rawProblems.filter((p) => p.id !== 'outdated') : rawProblems,
+    { nativeApp, bundler: detectWebBundler(stack.data?.packageJson) },
+  )
   const notes = health.data?.notes ?? []
   // Never checked in and only setup steps listed: steps left, not something broken.
   const settingUp = Boolean(health.data) && !health.data?.lastSeenAt && problems.every((p) => SETUP_STEPS.has(p.id))
@@ -166,7 +171,9 @@ export function SdkHealthPanel({ projectId, bare, nativeApp = false }: SdkHealth
                   : 'No SDK problems found.'
               : settingUp
                 ? `${problems.length} ${problems.length === 1 ? 'step' : 'steps'} left before this app sends bug reports.`
-                : `${problems.length} ${problems.length === 1 ? 'problem' : 'problems'} found.`}
+                : problems.every((p) => p.id === 'outdated')
+                  ? 'Nothing is broken. An update is out.'
+                  : `${problems.length} ${problems.length === 1 ? 'problem' : 'problems'} found.`}
         </p>
         <div className="flex items-center gap-2">
           <Btn kind="bring" glyph="refresh"

@@ -117,7 +117,9 @@ const ESTABLISHED: Fixture = {
   githubReady: true,
   repos: [{ id: 'r1', repo_url: 'https://github.com/acme/lets-talk', role: 'app', is_primary: true }],
   health: {
-    problems: [],
+    problems: [
+      { id: 'outdated', severity: 'warn', title: 'An SDK update is out', detail: '@mushi-mushi/web 1.35.0 → 1.37.2 (package.json).', fix: { kind: 'upgrade_pr', label: 'Open upgrade PR' } },
+    ],
     notes: [],
     installed: true,
     lastSeenAt: HOURS_AGO(1),
@@ -351,12 +353,15 @@ describe('Connect control budget (ADR 0069)', () => {
     // The upgrade is offered only while the SDK is behind (was the status pills' "Upgrade the SDK").
     const buttons = () => Array.from(container.querySelectorAll('button')).map((b) => b.textContent?.trim())
     expect(buttons()).toContain('Upgrade to 1.37.2')
+    // One update, one button: SDK health does not list it again (2026-12-29).
+    expect(buttons()).not.toContain('Open upgrade PR')
+    expect(container.querySelector('#connect-sdk-health')?.textContent).toContain('No SDK problems found.')
     expect(m.controls).toBeLessThanOrEqual(ESTABLISHED_CONTROLS)
     expect(m.tabs).toBe(0)
   })
 
   it('an established app on the latest SDK with nothing wrong: one line', async () => {
-    const current = { ...ESTABLISHED, project: { ...ESTABLISHED.project, sdk_version: '1.37.2', sdk_status: 'up-to-date' } }
+    const current = { ...ESTABLISHED, project: { ...ESTABLISHED.project, sdk_version: '1.37.2', sdk_status: 'up-to-date' }, health: { ...ESTABLISHED.health, problems: [] } }
     const m = await mountConnect(current)
     console.log('[connect-budget] established-current', JSON.stringify(m))
     const ok = container.querySelector('[data-testid="connect-sdk-ok"]')!

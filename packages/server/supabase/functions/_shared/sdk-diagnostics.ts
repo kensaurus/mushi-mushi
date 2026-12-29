@@ -228,7 +228,8 @@ export function sdkDiagnosticVerdict(input: {
   lastSeenAt: string | null
 }): { status: SdkDiagnosticStatus; recommendedFix: string } {
   const { bannerEnabled, launcherMode, missingVars, lastSeenAt } = input
-  if (!bannerEnabled || launcherMode === 'hidden' || launcherMode === 'manual') {
+  // `manual` is an app that opens the report form from its own button, by choice: not hidden.
+  if (!bannerEnabled || launcherMode === 'hidden') {
     return { status: 'banner-disabled', recommendedFix: 'Enable the banner in SDK Config → Launcher mode → Banner.' }
   }
   if (missingVars && missingVars.length > 0) {

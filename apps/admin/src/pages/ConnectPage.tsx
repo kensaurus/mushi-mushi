@@ -528,7 +528,7 @@ function SdkUpkeep({
         <UpdateCenter project={project} preflight={preflight} leads={leads} />
       </Section>
       <Section title="SDK health" id={SDK_HEALTH_ANCHOR} className="scroll-mt-chrome">
-        <SdkHealthPanel projectId={project.id} nativeApp={isNativeProject(project)} bare />
+        <SdkHealthPanel projectId={project.id} nativeApp={isNativeProject(project)} updateShown={behind} bare />
       </Section>
     </PanelGroup>
   )

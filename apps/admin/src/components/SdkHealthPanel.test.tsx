@@ -262,6 +262,12 @@ describe('SdkHealthPanel', () => {
     expect(document.querySelector('[data-testid="sdk-health-fix-outdated"]')).toBeNull()
   })
 
+  it('an update alone is not called a problem', async () => {
+    await mount([problem('outdated', { kind: 'upgrade_pr', label: 'Open upgrade PR' }, 'warn')])
+    expect(document.body.textContent).toContain('Nothing is broken. An update is out.')
+    expect(document.body.textContent).not.toContain('1 problem found.')
+  })
+
   it('says all good only when every check ran', async () => {
     await mount([])
     expect(document.body.textContent).toContain('No SDK problems found.')

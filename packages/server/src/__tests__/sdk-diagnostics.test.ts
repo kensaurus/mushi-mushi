@@ -104,6 +104,8 @@ describe('sdkDiagnosticVerdict', () => {
   it('reports a disabled launcher before anything else', () => {
     expect(sdkDiagnosticVerdict({ ...base, bannerEnabled: false }).status).toBe('banner-disabled')
     expect(sdkDiagnosticVerdict({ ...base, launcherMode: 'hidden', missingVars: ['X'] }).status).toBe('banner-disabled')
+    // An app that opens the form from its own button hides nothing.
+    expect(sdkDiagnosticVerdict({ ...base, launcherMode: 'manual' }).status).toBe('healthy')
   })
   it('names missing CI vars', () => {
     const v = sdkDiagnosticVerdict({ ...base, missingVars: ['NEXT_PUBLIC_MUSHI_API_KEY'] })
