@@ -438,6 +438,17 @@ describe('MushiBottomSheet after Send', () => {
     expect(field()!.props.value).toBe('')
   })
 
+  it('Send pressed again while it is being sent: one report', async () => {
+    let arrive = (_: object) => {}
+    await send(() => new Promise((r) => { arrive = r }))
+    const key = () => [...walk(tree)].find((el) => el.type === 'TouchableOpacity' && textOf(el) === t.widget.submitting)
+    expect(key()!.props.disabled).toBe(true)
+    arrive({ ok: true })
+    await flush()
+    expect(mushi.submitReport).toHaveBeenCalledTimes(1)
+    expect(screenText()).toContain(rc.ui.receipt)
+  })
+
   it('kept, and gone out while the receipt is still open: it turns into the normal one', async () => {
     await send(async () => ({ ok: false, queued: true, failureKind: 'retrying' }))
     expect(screenText()).toContain(t.flows.success.queuedOffline)

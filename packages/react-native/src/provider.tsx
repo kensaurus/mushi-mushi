@@ -550,6 +550,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       apiKey: config.apiKey,
       apiEndpoint,
       getUserToken: () => userTokenRef.current,
+      getUserId: () => userRef.current?.id,
       sdkPackage: MUSHI_SDK_PACKAGE,
       sdkVersion: MUSHI_SDK_VERSION,
     })
@@ -721,8 +722,6 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
 
   const submitReport = useCallback(
     async (data: { description: string; category: string; userCategory?: string; screenshotDataUrl?: string }) => {
-      const reporterToken = await tok()
-
       const deviceInfo = getDeviceInfo()
 
       breadcrumbsRef.current.add({
@@ -732,30 +731,13 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         data: { category: data.category },
       })
 
-      // Build rich contextual metadata from identity + screen state so the
-      // admin console shows who reported and from which screen without parsing
-      // the description text. Identity is emitted BOTH nested (`metadata.user`,
-      // the canonical shape the web SDK + server `resolveEndUser()` read) AND
-      // flat (`userId`/`userEmail`/`userName`) for back-compat with older
-      // server builds. Merges explicit setMetadata() calls last so the host
-      // app can override anything.
-      const user = userRef.current
+      // Whose report this is, decided from now on; a person this phone remembers may still be
+      // confirmed. All else is read as it is when Send is pressed.
+      const owned = ownerRef.current!.forReport(!!userRef.current, onAppState).then((o) => ({ ...o, user: o.nobodys ? null : userRef.current }))
       const screen = screenRef.current
-      const about = filled({
-        user: user?.id && filled(user),
-        userId: user?.id,
-        userEmail: user?.email,
-        userName: user?.name,
-        screenName: screen?.name,
-        screenRoute: screen?.route,
-        screenFeature: screen?.feature,
-      })
       // The host's diagnostics, read now (setDiagnosticsProvider): fresher than
       // anything pushed earlier with setMetadata, so they win on a shared key.
-      const hostDiagnostics = await collectDiagnostics(diagnosticsProviderRef.current)
-      const saidNo = await rewardsRef.current?.saidNo()
-      const mergedAll = { ...about, ...metadataRef.current, ...(hostDiagnostics ?? {}), ...(saidNo ? { rewardsAnswer: 'no' } : {}) }
-      const merged = Object.keys(mergedAll).length > 0 ? mergedAll : undefined
+      const known = { ...metadataRef.current, ...((await collectDiagnostics(diagnosticsProviderRef.current)) ?? {}) }
 
       // Snapshot the breadcrumb ring and derive a chronological repro timeline
       // so the admin console's "Repro timeline" renders instead of nudging
@@ -770,7 +752,38 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         payload: { message: c.message, level: c.level, ...(c.data ?? {}) },
       }))
 
+      const consoleLogs = (consoleRef.current?.getEntries() ?? []).map((entry) => ({
+        ...entry,
+        message: scrubPii(entry.message),
+      }))
+      const networkLogs =
+        networkRef.current?.getEntries().map((entry) => ({
+          ...entry,
+          status: entry.status ?? 0,
+        })) ?? []
+
       const fingerprintHash = getDeviceFingerprintHash(deviceInfo)
+
+      const { reporterToken, nobodys, user } = await owned
+      // Build rich contextual metadata from identity + screen state so the
+      // admin console shows who reported and from which screen without parsing
+      // the description text. Identity is emitted BOTH nested (`metadata.user`,
+      // the canonical shape the web SDK + server `resolveEndUser()` read) AND
+      // flat (`userId`/`userEmail`/`userName`) for back-compat with older
+      // server builds. Merges explicit setMetadata() calls last so the host
+      // app can override anything.
+      const about = filled({
+        user: user?.id && filled(user),
+        userId: user?.id,
+        userEmail: user?.email,
+        userName: user?.name,
+        screenName: screen?.name,
+        screenRoute: screen?.route,
+        screenFeature: screen?.feature,
+      })
+      const saidNo = !nobodys && await rewardsRef.current?.saidNo()
+      const mergedAll = { ...about, ...known, ...(saidNo ? { rewardsAnswer: 'no' } : {}) }
+      const merged = Object.keys(mergedAll).length > 0 ? mergedAll : undefined
 
       const report: MushiReport = {
         id: newUuid(),
@@ -783,20 +796,13 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
           platform: deviceInfo.platform ?? 'mobile',
           language: deviceInfo.locale ?? 'en',
           viewport: { width: deviceInfo.screenWidth ?? 0, height: deviceInfo.screenHeight ?? 0 },
-          url: screenRef.current?.route ?? '',
+          url: screen?.route ?? '',
           referrer: '',
           timestamp: new Date().toISOString(),
           timezone: deviceInfo.timezone ?? 'UTC',
         },
-        consoleLogs: (consoleRef.current?.getEntries() ?? []).map((entry) => ({
-          ...entry,
-          message: scrubPii(entry.message),
-        })),
-        networkLogs:
-          networkRef.current?.getEntries().map((entry) => ({
-            ...entry,
-            status: entry.status ?? 0,
-          })) ?? [],
+        consoleLogs,
+        networkLogs,
         screenshotDataUrl: data.screenshotDataUrl,
         metadata: merged,
         sessionId: sessionIdRef.current,
@@ -821,12 +827,12 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         return { ok: false, failureKind: 'permanent' as const }
       }
 
-      let result = await client.submitReport(report)
+      let result = await client.submitReport(report, nobodys)
       // As on web: a picture that makes the report too large stays behind, and the words go.
       const screenshotDropped = !!report.screenshotDataUrl && (result.error?.code === 'PAYLOAD_TOO_LARGE' || result.error?.status === 413)
       if (screenshotDropped) {
         report.screenshotDataUrl = undefined
-        result = await client.submitReport(report)
+        result = await client.submitReport(report, nobodys)
       }
       if (!result.ok) {
         // Credential failures (401/403) will never succeed on retry — skip the

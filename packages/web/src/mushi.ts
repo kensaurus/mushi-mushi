@@ -790,6 +790,9 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   /** The first-idle ask is still to do; once the reports opened later, that ask was it. */
   let askAtIdle = !shut;
 
+  /** How often somebody else took over, or destroy() ran (waitForPerson). */
+  let others = 0;
+
   /** The person is gone: nothing of theirs stays, and nothing already asked for them comes. `forget`: for good. */
   function closeNews(forget?: boolean): void {
     shut = true;
@@ -797,6 +800,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     latestInboxRead = null;
     answerShownAt = '';
     if (forget) {
+      others++;
       recordAnswerSeen(projectId, '');
       markDeviceHasReports(projectId, '');
     }
@@ -1610,22 +1614,42 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
    * then the screenshot) and try once more before giving up. Enqueuing an
    * unshrinkable report would poison the offline queue forever.
    */
-  async function sendWithinLimit(report: MushiReport) {
-    let result = await apiClient.submitReport(report);
+  async function sendWithinLimit(report: MushiReport, nobodys?: boolean) {
+    let result = await apiClient.submitReport(report, nobodys);
     let screenshotDropped = false;
     const tooLarge = () => !result.ok && result.error?.code === 'PAYLOAD_TOO_LARGE';
     if (tooLarge() && Array.isArray(report.replayEvents) && report.replayEvents.length > 0) {
       log.warn('Report too large — dropping replay buffer and retrying', { reportId: report.id });
       report = { ...report, replayEvents: undefined };
-      result = await apiClient.submitReport(report);
+      result = await apiClient.submitReport(report, nobodys);
     }
     if (tooLarge() && report.screenshotDataUrl) {
       log.warn('Report still too large — dropping screenshot and retrying', { reportId: report.id });
       screenshotDropped = true;
       report = { ...report, screenshotDataUrl: undefined };
-      result = await apiClient.submitReport(report);
+      result = await apiClient.submitReport(report, nobodys);
     }
     return { result, report, screenshotDropped };
+  }
+
+  /**
+   * This browser remembers a person who is not confirmed yet: wait for the sign-in, 3 s at most,
+   * then the report gets the key and the person of that moment. True: somebody else is here now,
+   * so it stays nobody's and goes without their proof. A page that is left or hidden sends it at once: it may not come back.
+   */
+  async function waitForPerson(report: MushiReport): Promise<boolean> {
+    const before = others;
+    for (let i = 0; i < 30 && !userInfo && before === others && !reporterConfirmed(projectId) && !document.hidden; i++) {
+      await new Promise((r) => {
+        setTimeout(r, 100);
+        document.addEventListener('visibilitychange', r, { once: true });
+      });
+    }
+    await reporterSettled(projectId);
+    if (before !== others) return true;
+    report.reporterToken = getReporterToken(projectId);
+    if (userInfo) Object.assign(report.metadata!, { user: userInfo }, noWithReport(projectId, userInfo.id));
+    return false;
   }
 
   /** Keep a report for later. One a person wrote is worth asking for news about once it has gone out, maybe on a later page. */
@@ -1782,6 +1806,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       createdAt: new Date().toISOString(),
     };
 
+    const nobodys = await waitForPerson(report);
+
     breadcrumbs.add({
       category: 'lifecycle',
       level: 'info',
@@ -1825,7 +1851,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       return { reportId: null, queuedOffline: true, failureKind: 'offline' };
     }
 
-    const sent = await sendWithinLimit(finalReport);
+    const sent = await sendWithinLimit(finalReport, nobodys);
     const { result } = sent;
     finalReport = sent.report;
     screenshotDropped ||= sent.screenshotDropped;
@@ -1855,7 +1881,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       // the activity batch is flushed on the next tick with the correct
       // user_id already set via identify(). The server awards 50 pts by
       // default (configurable via the rewards rules dashboard).
-      enqueueActivity({
+      if (!nobodys) enqueueActivity({
         action: 'report_submit',
         metadata: { category, reportId: result.data?.reportId ?? report.id },
       });
@@ -2087,6 +2113,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
 
     destroy() {
       tornDown = true;
+      others++;
       endReporterRun(projectId);
       proactiveTriggers?.destroy();
       rageClickCounter?.();
@@ -2187,6 +2214,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         sentryReplayId: sentryCtx?.replayId,
         createdAt: new Date().toISOString(),
       };
+      // An automatic report has nobody waiting for its answer: it goes at once.
+      const nobodys = byPerson && await waitForPerson(report);
       const finalReport = await throughSendHook(activeConfig, report);
       if (!finalReport) return null;
       emit('report:submitted', { reportId: finalReport.id });
@@ -2195,7 +2224,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         else emit('report:failed', { reportId: finalReport.id, error: NOT_SAVED });
         return null;
       }
-      const { result: res, report: sent } = await sendWithinLimit(finalReport);
+      const { result: res, report: sent } = await sendWithinLimit(finalReport, nobodys);
       if (res.ok) {
         emit('report:sent', { reportId: res.data?.reportId });
         if (byPerson) personReportSent();

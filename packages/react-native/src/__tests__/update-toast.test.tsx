@@ -61,6 +61,11 @@ vi.mock('../storage/reporter-flags', () => ({
   readReporterFlag: async (_project: string, flag: string) => h.store.get(flag) ?? null,
   writeReporterFlag: async (_project: string, flag: string, value: string) => void h.store.set(flag, value),
 }))
+vi.mock('../storage/secure-storage', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  loadReporterToken: async () => h.store.get('token') ?? null,
+  saveReporterToken: async (token: string) => void h.store.set('token', token),
+}))
 vi.mock('../storage/async-storage-queue', () => ({
   AsyncStorageQueue: class {
     enqueue = h.enqueue
@@ -682,5 +687,151 @@ describe('a report that did not go through', () => {
 
   it('503: kept', async () => {
     expect(await submit(503, 'HTTP_503')).toEqual({ ok: false, queued: true, failureKind: 'retrying' })
+  })
+})
+
+// Seen in an app (2026-12-30): a returning person sends a report before the app has confirmed them.
+describe('a report sent before the sign-in is confirmed', () => {
+  type Sent = { at: number; proof: string | null; body: { reporterToken: string; metadata?: Record<string, unknown> & { user?: { id: string } } } }
+  let sent: Sent[]
+  let begun: number
+  let online: boolean
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  beforeEach(() => {
+    sent = []
+    online = true
+    h.store.clear()
+    h.enqueue.mockClear()
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (!String(url).endsWith('/v1/reports')) return server(url)
+      if (!online) return Response.json({ ok: false, error: { code: 'HTTP_503' } }, { status: 503, headers: { 'Retry-After': '600' } })
+      sent.push({ at: Date.now() - begun, proof: new Headers(init!.headers).get('X-Mushi-User-Token'), body: JSON.parse(String(init!.body)) })
+      return Response.json({ ok: true, data: { reportId: 'x' } })
+    })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+  /** An earlier start, where person-a signed in and sent a report; then the app starts again and Send is pressed. */
+  async function remembered(): Promise<string> {
+    await openApp()
+    sdk().identify('person-a')
+    await settle()
+    await send()
+    const theirs = sent.splice(0)[0]!.body.reporterToken
+    await openApp()
+    return theirs
+  }
+  const send = () => {
+    begun = Date.now()
+    return (sdk() as unknown as { submitReport(r: object): Promise<{ ok: boolean; queued?: boolean }> }).submitReport({ description: 'The pay button does nothing', category: 'bug' })
+  }
+
+  it.each([
+    ['identifyWithToken()', () => sdk().identifyWithToken(tokenFor('person-a')), true],
+    ['identify()', () => sdk().identify('person-a'), false],
+    ['a null token first, as while an app looks up the session', () => { sdk().identifyWithToken(null); sdk().identifyWithToken(tokenFor('person-a')) }, true],
+  ])('the same person, confirmed after 1 s by %s: it is theirs', async (_, signIn, byToken) => {
+    const theirs = await remembered()
+    const outcome = send()
+    await wait(1_000)
+    signIn()
+    expect(await outcome).toEqual({ ok: true })
+    expect(sent).toHaveLength(1)
+    expect(sent[0]!.body.reporterToken).toBe(theirs)
+    expect(sent[0]!.body.metadata).toMatchObject({ user: { id: 'person-a' }, userId: 'person-a' })
+    expect(sent[0]!.proof).toBe(byToken ? tokenFor('person-a') : null)
+  })
+
+  it("nobody is confirmed: it goes out after about 3 s, as nobody's", async () => {
+    const theirs = await remembered()
+    expect(await send()).toEqual({ ok: true })
+    expect(sent[0]!.at).toBeGreaterThan(2_500)
+    expect(sent[0]!.at).toBeLessThan(4_000)
+    expect(sent[0]!.body.reporterToken).not.toBe(theirs)
+    expect(sent[0]!.body.metadata?.user).toBeUndefined()
+  })
+
+  it.each([
+    ['another person signs in', () => { sdk().identify('person-b'); sdk().identifyWithToken(tokenFor('person-b')) }],
+    ['the same person, then another one', () => { sdk().identify('person-a'); sdk().identify('person-b') }],
+    ['reset()', () => sdk().reset()],
+  ])("%s meanwhile: it is nobody's, and they get nothing of the last person", async (_, change) => {
+    const theirs = await remembered()
+    const outcome = send()
+    await wait(1_000)
+    change()
+    expect(await outcome).toEqual({ ok: true })
+    const [waited] = sent.splice(0)
+    expect(JSON.stringify(waited!.body)).not.toMatch(/person-a|person-b/)
+    expect(waited!.proof).toBeNull()
+    await send()
+    expect(new Set([theirs, waited!.body.reporterToken, sent[0]!.body.reporterToken]).size, 'three different keys').toBe(3)
+  })
+
+  it('a new guest: no wait, and the key they keep', async () => {
+    await openApp()
+    await send()
+    await send()
+    expect(sent.map((s) => s.at < 800)).toEqual([true, true])
+    expect(sent[0]!.body.reporterToken).toBe(sent[1]!.body.reporterToken)
+  })
+
+  // Android stops the timers of an app in the background: only the change itself can end the wait.
+  it('the app goes to the background while it waits: it goes out at once, with every timer stopped', async () => {
+    const theirs = await remembered()
+    const realTimeout = globalThis.setTimeout.bind(globalThis)
+    const outcome = send()
+    await wait(500)
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    try {
+      await new Promise((r) => { realTimeout(r, 200) })
+      expect(sent).toHaveLength(0)
+      h.foreground.forEach((cb) => cb('background'))
+      await new Promise((r) => { realTimeout(r, 50) })
+      expect(sent).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(await outcome).toEqual({ ok: true })
+    expect(sent[0]!.body.reporterToken).not.toBe(theirs)
+  })
+
+  it('somebody else signs in while the app still gathers its details: it stays with the one who wrote it', async () => {
+    const theirs = await remembered()
+    sdk().identify('person-a')
+    await settle()
+    const app = sdk() as unknown as { setDiagnosticsProvider(p: () => Promise<object>): void }
+    app.setDiagnosticsProvider(async () => (await wait(400), { ok: 1 }))
+    const outcome = send()
+    await wait(100)
+    sdk().identify('person-b')
+    await outcome
+    expect(sent[0]!.body.reporterToken).toBe(theirs)
+    expect(sent[0]!.body.metadata?.user?.id).toBe('person-a')
+  })
+
+  it('what the app knew when Send was pressed goes along, nothing of the person who came meanwhile', async () => {
+    await remembered()
+    const app = sdk() as unknown as { setMetadata(k: string, v: unknown): void; setDiagnosticsProvider(p: () => object): void; addBreadcrumb(b: object): void }
+    let plan = 'before'
+    app.setDiagnosticsProvider(() => ({ plan }))
+    const outcome = send()
+    await wait(500)
+    sdk().identify('person-b')
+    plan = 'plan-of-b'
+    app.setMetadata('team', 'team-of-b')
+    app.addBreadcrumb({ category: 'custom', level: 'info', message: 'opened the page of b' })
+    await outcome
+    expect(sent[0]!.body.metadata).toMatchObject({ plan: 'before' })
+    expect(JSON.stringify(sent[0]!.body)).not.toMatch(/of-b|of b/)
+  })
+
+  it('without a connection: kept as theirs', async () => {
+    const theirs = await remembered()
+    online = false
+    const outcome = send()
+    await wait(1_000)
+    sdk().identify('person-a')
+    expect(await outcome).toMatchObject({ ok: false, queued: true })
+    expect(h.enqueue.mock.calls[0]![0]).toMatchObject({ reporterToken: theirs, metadata: { user: { id: 'person-a' } } })
   })
 })

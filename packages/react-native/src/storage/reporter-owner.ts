@@ -34,6 +34,12 @@ export interface ReporterOwner {
   unconfirm(): void
   /** The one token every person-scoped call uses. */
   token(): Promise<string>
+  /**
+   * The token for a report. While the last person is not confirmed and nobody is `named`, it waits
+   * for the sign-in: 3 s at most, and not once the app is left (Android stops its timers there).
+   * `nobodys`: somebody else came meanwhile, and this is not theirs.
+   */
+  forReport(named: boolean, onAppState: (cb: (state: string) => void) => () => void): Promise<{ reporterToken: string; nobodys?: boolean }>
   /** False while the last person's reports stay closed. */
   confirmed(): boolean
 }
@@ -43,7 +49,11 @@ const now = (): number | undefined => (typeof globalThis.performance?.now === 'f
 export function createReporterOwner(opts: ReporterOwnerOptions): ReporterOwner {
   const { projectId, token, ready } = opts
   let run = { n: 0, confirmed: false, who: {} as Partial<Record<Kind, string>>, at: undefined as number | undefined, linked: false, runToken: undefined as string | undefined, open: false }
-  const note = () => opts.onChange?.(run.confirmed)
+  let wake: (() => void) | undefined
+  const note = () => {
+    if (run.confirmed) wake?.()
+    opts.onChange?.(run.confirmed)
+  }
   /** `work` resolves true when it checked who is here. */
   const then = (work: () => Promise<boolean | void>) => {
     ready.current = ready.current.then(work).catch(() => {}).then((checked) => {
@@ -145,6 +155,21 @@ export function createReporterOwner(opts: ReporterOwnerOptions): ReporterOwner {
     async token() {
       await ready.current
       return run.confirmed ? token.current : (run.runToken ??= opts.newToken())
+    },
+    async forReport(named, onAppState) {
+      await ready.current
+      const stored = token.current // somebody else taking over replaces it
+      if (!run.confirmed && !named) {
+        let stop = () => {}
+        await new Promise<void>((go) => {
+          wake = go
+          stop = onAppState((state) => state === 'active' || go())
+          setTimeout(go, 3000)
+        })
+        stop()
+      }
+      const reporterToken = await this.token()
+      return token.current === stored ? { reporterToken } : { reporterToken: opts.newToken(), nobodys: true }
     },
     confirmed: () => run.confirmed,
   }

@@ -142,7 +142,8 @@ describe('Mushi public API error isolation', () => {
       if (init?.method === 'POST') posts.push(String(input));
       return new Response(JSON.stringify({ ok: true, data: { reportId: 'r-1' } }), { status: 200 });
     });
-    const sdk = Mushi.init({ ...CONFIG, proactive: { rageClick: true } });
+    // A project of its own: a test above signed someone in on the other one, and their report waits for them.
+    const sdk = Mushi.init({ ...CONFIG, projectId: '00000000-0000-0000-0000-000000000002', proactive: { rageClick: true } });
     sdk.report({ featureRequest: true });
     const shadow = document.getElementById('mushi-mushi-widget')!.shadowRoot!;
     const ta = shadow.querySelector('textarea.mushi-textarea') as HTMLTextAreaElement;
