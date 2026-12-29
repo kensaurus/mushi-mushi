@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-29-fewer-false-warnings",
+      "date": "2026-12-29",
+      "title": "Fewer warnings that are not true",
+      "summary": "A library upgrade is one report: a new small version updates it, and one you turned down stays away until the date in your closing note or the next big version. A cancelled CI run no longer counts as a failure. A share under its limit is information, not a warning. When several apps share a database, each app is warned about its own files only. A fix to a server function or a database change is called live only when that function was deployed or that change is in the database.",
+      "upgrade": {
+        "change": "A merged fix that changes a server function or the database can stay \"merged\" for longer than before, until Mushi Mushi sees that part live. If you deploy functions by hand, Mushi Mushi cannot see it, and the bug says so.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off: only the words and the warnings changed, not what Mushi Mushi does to your apps."
+      }
+    },
+    {
       "id": "2026-12-29-one-prompt-setup",
       "date": "2026-12-29",
       "title": "Set up in one prompt",
