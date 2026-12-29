@@ -848,9 +848,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     else setTimeout(ask, 2000);
   }
 
-  /** Mark a report's updates read (§2.3); resolves the new unread total, null when it is not known. */
-  const markReportRead = async (reportId: string): Promise<number | null> => (await updates.read(reportId))?.unread_total ?? null;
-
   function wireRewardsForIdentifiedUser(
     userId: string,
     traits?: { email?: string; name?: string; provider?: string },
@@ -1255,14 +1252,15 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     async onReporterReportsRequest() {
       const token = await reporterTokenForProject();
       const result = await apiClient.listReporterReports(token);
-      // Asked for the last person: the one here now has their own list.
-      if (token !== await reporterTokenForProject()) return this.onReporterReportsRequest!();
+      // Asked for the last person: the one here now has their own list. Not asked again from here:
+      // a browser that can't store the token has a new one on every read.
+      if (token !== await reporterTokenForProject()) return lastReporterReports;
       if (!result.ok) throw new Error(result.error?.message ?? 'Could not load reports');
       lastReporterReports = result.data?.reports ?? [];
       if (lastReporterReports.length) markDeviceHasReports(projectId);
       return lastReporterReports;
     },
-    onReporterMarkRead: markReportRead,
+    onReporterMarkRead: async (reportId) => void (await updates.read(reportId)),
     async onReporterReportRequest(reportId) {
       const res = await rc.getReport(reportId, await reporterTokenForProject());
       // null → the widget falls back to the comments call (servers before Plan 018 Phase 2).
@@ -2157,7 +2155,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       const category = input.category ?? 'bug';
       // Only a person picks a type of their own: an automatic report never makes a device ask for news.
       const byPerson = !!input.userCategory;
-      const picture = await pictureForWire(input.screenshotDataUrl);
       const sentryCtx = config.sentry ? captureSentryContext(config.sentry) : undefined;
       const captureBreadcrumbs = scrubBreadcrumbsForWire(breadcrumbs.getAll());
       // Sticky tags merge with per-call `input.tags` — call-site wins
@@ -2174,6 +2171,9 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       );
       const sentryCtxScrubbed = scrubSentryForWire(sentryCtx);
       const capturedEnvironment = captureEnvironment();
+      const timeline = timelineCap.getEntries();
+      // Only now: a large picture takes a moment, and the page may have moved on by then.
+      const picture = await pictureForWire(input.screenshotDataUrl);
       // A sign-in still being checked may replace the last person's token: wait for it.
       await reporterSettled(projectId);
       const report: MushiReport = {
@@ -2184,7 +2184,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         description,
         ...(picture ? { screenshotDataUrl: picture } : {}),
         environment: capturedEnvironment,
-        timeline: timelineCap.getEntries(),
+        timeline,
         metadata: {
           ...(input.metadata ?? {}),
           ...(userInfo ? { user: userInfo } : {}),
@@ -2509,7 +2509,10 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
 
     getReporterUpdates: updates.emit,
 
-    markReportRead,
+    async markReportRead(reportId) {
+      const read = await updates.read(reportId);
+      return read ? read.unread_total ?? 0 : null;
+    },
 
     onReporterUpdate: updates.subscribe,
 

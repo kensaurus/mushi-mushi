@@ -242,6 +242,17 @@ describe('reporter surfaces on the SDK', () => {
         expect(feedReads()).toBe(1);
       });
 
+      it('a browser that can not store anything: the list is asked for once, not again and again', async () => {
+        const sdk = Mushi.init(BASE);
+        await vi.waitFor(() => expect(feedReads()).toBe(1));
+        localStorage.clear();
+        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+        const reads = listReads();
+        sdk.openMyReports();
+        await settle();
+        expect(listReads()).toBe(reads + 1);
+      });
+
       it('a guest: asked for once, also when the page names them later', async () => {
         const sdk = Mushi.init(BASE);
         await vi.waitFor(() => expect(toastText()).toContain(REPLIED));
