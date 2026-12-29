@@ -100,8 +100,8 @@ queue is encrypted (AES-GCM, key in the keychain/keystore) only when both
 them it is kept unencrypted on the device. When they are installed and
 encryption still fails, the report is not kept and the reporter is told it
 was not sent. `storage.secureStorage: false` keeps the queue unencrypted on
-purpose. They are replayed on the next
-provider mount and, with `@react-native-community/netinfo` installed, as soon
+purpose. They are sent on the next
+provider mount, when the app comes back to the front and, with `@react-native-community/netinfo` installed, as soon
 as the connection returns. There is no manual flush method.
 
   For **pure-native** projects with no JS bundle, use the

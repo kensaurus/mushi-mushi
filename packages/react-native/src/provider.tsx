@@ -265,6 +265,8 @@ export interface MushiRNInstance {
     ok: boolean
     queued?: boolean
     failureKind?: 'offline' | 'retrying' | 'rate_limited' | 'quota' | 'permanent' | 'credentials'
+    /** Sent without its picture, which made it too large. */
+    screenshotDropped?: boolean
   }>
   getDeviceInfo(): ReturnType<typeof getDeviceInfo>
   getConsoleEntries(): ReturnType<ReturnType<typeof setupConsoleCapture>['getEntries']>
@@ -556,7 +558,10 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       getUserToken: () => userTokenRef.current,
       getUserId: () => userRef.current?.id,
       secureStorage: config.storage?.secureStorage,
-      onSynced: (reportId) => config.callbacks?.onReportSynced?.(reportId),
+      onSynced: (reportId) => {
+        void writeReporterFlag(config.projectId, 'has_reports', '1')
+        config.callbacks?.onReportSynced?.(reportId)
+      },
     })
 
     queueRef.current.flush().catch(() => {})
@@ -812,7 +817,13 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         return { ok: false, failureKind: 'permanent' as const }
       }
 
-      const result = await client.submitReport(report)
+      let result = await client.submitReport(report)
+      // As on web: a picture that makes the report too large stays behind, and the words go.
+      const screenshotDropped = !!report.screenshotDataUrl && (result.error?.code === 'PAYLOAD_TOO_LARGE' || result.error?.status === 413)
+      if (screenshotDropped) {
+        report.screenshotDataUrl = undefined
+        result = await client.submitReport(report)
+      }
       if (!result.ok) {
         // Credential failures (401/403) will never succeed on retry — skip the
         // offline queue and surface a clear error so the developer can fix their
@@ -856,7 +867,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         config.callbacks?.onReportSubmitted?.(report.id)
         // From now on this device has reports worth checking for updates.
         void writeReporterFlag(config.projectId, 'has_reports', '1')
-        return { ok: true }
+        return screenshotDropped ? { ok: true, screenshotDropped } : { ok: true }
       }
     },
     [config.projectId, config.callbacks, apiEndpoint],
@@ -1016,7 +1027,9 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
   useEffect(() => {
     void reporterTokenReadyRef.current.then(() => maybeShowToast())
     return onAppState((state) => {
-      if (state === 'active') void maybeShowToast()
+      if (state !== 'active') return
+      void queueRef.current?.flush()
+      void maybeShowToast()
     })
   }, [maybeShowToast])
 

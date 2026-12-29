@@ -18,7 +18,9 @@ const h = vi.hoisted(() => ({
   updates: { unread_total: 0, latest: [] as unknown[], server_time: 'x' },
   getUpdates: vi.fn(),
   phone: undefined as string | undefined,
-  enqueue: vi.fn(async () => true),
+  enqueue: vi.fn(async (_report: { screenshotDataUrl?: string }) => true),
+  flush: vi.fn(async () => 0),
+  onSynced: undefined as ((reportId: string) => void) | undefined,
 }))
 
 vi.mock('react', async (importOriginal) => {
@@ -56,7 +58,11 @@ vi.mock('../storage/reporter-flags', () => ({
   writeReporterFlag: async (_project: string, flag: string, value: string) => void h.store.set(flag, value),
 }))
 vi.mock('../storage/async-storage-queue', () => ({
-  AsyncStorageQueue: class { enqueue = h.enqueue; flush = async () => 0 },
+  AsyncStorageQueue: class {
+    enqueue = h.enqueue
+    flush = h.flush
+    constructor(config: { onSynced: (reportId: string) => void }) { h.onSynced = config.onSynced }
+  },
 }))
 vi.mock('../reporter-thread', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -280,13 +286,18 @@ describe('update toast', () => {
 describe('a report that did not go through', () => {
   beforeEach(() => h.enqueue.mockClear())
   afterEach(() => vi.unstubAllGlobals())
-  async function submit(status: number, code: string, screenshotDataUrl?: string) {
-    vi.stubGlobal('fetch', async (url: string) => (String(url).endsWith('/v1/reports')
-      ? Response.json({ ok: false, error: { code, message: 'x' } }, { status, headers: { 'Retry-After': '600' } })
+  const REPORT = { description: 'The pay button does nothing', category: 'bug' }
+  /** Opens the app with a server that answers a report like this. */
+  async function app(answerTo: (body: { description: string; screenshotDataUrl?: string }) => Promise<Response>) {
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (String(url).endsWith('/v1/reports')
+      ? answerTo(JSON.parse(String(init!.body)))
       : Response.json({ ok: true, data: {} })))
     await openApp()
-    const { value } = (screen as { props: { value: { submitReport(r: object): Promise<object> } } }).props
-    return value.submitReport({ description: 'The pay button does nothing', category: 'bug', screenshotDataUrl })
+    return (screen as { props: { value: { submitReport(r: object): Promise<object> } } }).props.value
+  }
+  async function submit(status: number, code: string, screenshotDataUrl?: string) {
+    const value = await app(async () => Response.json({ ok: false, error: { code, message: 'x' } }, { status, headers: { 'Retry-After': '600' } }))
+    return value.submitReport({ ...REPORT, screenshotDataUrl })
   }
 
   it.each([
@@ -299,9 +310,56 @@ describe('a report that did not go through', () => {
     expect(h.enqueue).not.toHaveBeenCalled()
   })
 
-  it('too large to send: not kept', async () => {
-    expect(await submit(500, 'x', 'data:image/png;base64,' + 'A'.repeat(4 * 1024 * 1024))).toEqual({ ok: false, failureKind: 'permanent' })
-    expect(h.enqueue).not.toHaveBeenCalled()
+  const PICTURE = 'data:image/png;base64,'
+  const LARGE = PICTURE + 'A'.repeat(4 * 1024 * 1024)
+  it('its picture is too large to send: it goes without the picture, and says so', async () => {
+    const bodies: Array<{ description: string; screenshotDataUrl?: string }> = []
+    const value = await app(async (body) => { bodies.push(body); return Response.json({ ok: true, data: { reportId: 'x' } }) })
+    expect(await value.submitReport({ ...REPORT, screenshotDataUrl: LARGE })).toEqual({ ok: true, screenshotDropped: true })
+    expect(bodies.map((b) => [b.description, b.screenshotDataUrl])).toEqual([[REPORT.description, undefined]])
+  })
+
+  it('the server says it is too large (413): the same', async () => {
+    const pictures: boolean[] = []
+    const value = await app(async (body) => {
+      pictures.push(!!body.screenshotDataUrl)
+      return body.screenshotDataUrl ? Response.json({ ok: false, error: { code: 'PAYLOAD_TOO_LARGE' } }, { status: 413 }) : Response.json({ ok: true, data: {} })
+    })
+    expect(await value.submitReport({ ...REPORT, screenshotDataUrl: PICTURE })).toEqual({ ok: true, screenshotDropped: true })
+    expect(pictures).toEqual([true, false])
+  })
+
+  it('too large, and no connection for the rest: kept without the picture', async () => {
+    expect(await submit(503, 'HTTP_503', LARGE)).toEqual({ ok: false, queued: true, failureKind: 'retrying' })
+    expect(h.enqueue.mock.calls[0]![0].screenshotDataUrl).toBeUndefined()
+  })
+
+  // A company network or a firewall in between: its page, not our API's answer (ADR 0155).
+  it('403 from something on the way: kept', async () => {
+    const value = await app(async () => new Response('<html></html>', { status: 403, headers: { 'Content-Type': 'text/html' } }))
+    expect(await value.submitReport(REPORT)).toEqual({ ok: false, queued: true, failureKind: 'retrying' })
+    expect(h.enqueue).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes out when the app comes back to the front', async () => {
+    await app(async () => Response.json({ ok: true, data: {} }))
+    h.flush.mockClear()
+    h.foreground.forEach((cb) => cb('background'))
+    expect(h.flush).not.toHaveBeenCalled()
+    await comeBack()
+    expect(h.flush).toHaveBeenCalledTimes(1)
+  })
+
+  it("the phone's first report, kept and sent later: its answer is announced", async () => {
+    h.store.clear()
+    h.toasts.length = 0
+    h.getUpdates.mockReset().mockImplementation(async () => h.updates)
+    news(answer)
+    await app(async () => Response.json({ ok: true, data: {} }))
+    expect(shown(), 'no report yet').toEqual([])
+    h.onSynced!('r1')
+    await comeBack()
+    expect(shown().map((t) => t.reportId)).toEqual(['r1'])
   })
 
   it('429: kept, and says it was too fast', async () => {

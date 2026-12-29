@@ -190,8 +190,9 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   const [category, setCategory] = useState<ReporterCategory | null>(null)
   const [description, setDescription] = useState('')
   const [phase, setPhase] = useState<'form' | 'sending' | 'sent' | 'error'>('form')
-  /** The report waits on this phone: the title and the line its receipt shows. */
-  const [kept, setKept] = useState<[string, string] | null>(null)
+  /** The title of the receipt when the report waits on this phone, and the line under any receipt. */
+  const [kept, setKept] = useState('')
+  const [sentNote, setSentNote] = useState('')
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [sheetTab, setSheetTab] = useState<'report' | 'inbox' | 'assistant'>('report')
   const [inboxReports, setInboxReports] = useState<MushiReporterReport[]>([])
@@ -554,10 +555,12 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
     if (outcome?.ok || outcome?.queued) {
       // The receipt replaces the form in place; nothing auto-closes. A report kept on the phone
       // has one too, with its own words: the form still open would invite a second Send.
-      setKept(
-        outcome.ok ? null
-        : outcome.failureKind === 'rate_limited' ? [t.flows.success.rateLimited, t.flows.success.rateLimitedHint]
-        : [t.flows.success.queuedOffline, t.flows.success.queuedHint],
+      // It goes out when the app opens, comes back to the front or gets its connection back: no "in a minute".
+      const slow = outcome.failureKind === 'rate_limited'
+      setKept(outcome.ok ? '' : slow ? t.flows.success.rateLimited : t.flows.success.queuedOffline)
+      setSentNote(
+        !outcome.ok ? (slow ? t.flows.success.retryingHint : t.flows.success.queuedHint)
+        : outcome.screenshotDropped ? t.flows.success.screenshotDropped : '',
       )
       setPhase('sent')
       if (outcome.ok) void offerEmail()
@@ -985,9 +988,9 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
               <View style={s.sentWrap} accessibilityLiveRegion="polite">
                 <Text style={s.sentEmoji} importantForAccessibility="no">{kept ? '⏳' : '✅'}</Text>
                 <Text style={[s.sentText, { color: colors.fg }, font]}>
-                  {kept ? kept[0] : closedReports ? rc.ui.sentSignIn : rc.ui.receipt}
+                  {kept || (closedReports ? rc.ui.sentSignIn : rc.ui.receipt)}
                 </Text>
-                {kept ? <Text style={[{ color: colors.fg, marginTop: 8, textAlign: 'center' }, font]}>{kept[1]}</Text> : null}
+                {sentNote ? <Text style={[{ color: colors.fg, marginTop: 8, textAlign: 'center' }, font]}>{sentNote}</Text> : null}
               </View>
               <View style={s.verifyRow}>
                 {/* Not in the list before it is sent. */}

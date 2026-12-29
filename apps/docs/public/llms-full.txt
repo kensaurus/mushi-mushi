@@ -12824,8 +12824,8 @@ queue is encrypted (AES-GCM, key in the keychain/keystore) only when both
 them it is kept unencrypted on the device. When they are installed and
 encryption still fails, the report is not kept and the reporter is told it
 was not sent. `storage.secureStorage: false` keeps the queue unencrypted on
-purpose. They are replayed on the next
-provider mount and, with `@react-native-community/netinfo` installed, as soon
+purpose. They are sent on the next
+provider mount, when the app comes back to the front and, with `@react-native-community/netinfo` installed, as soon
 as the connection returns. There is no manual flush method.
 
   For **pure-native** projects with no JS bundle, use the
@@ -14589,7 +14589,7 @@ the Capacitor build and the React Native build land in the same inbox.
 | `Mushi.showWidget()` | `useMushiWidget().open()` | Same effect |
 | `Mushi.setUser({ user: { id, email } })` | `useMushi().setUser({ id, email })` | RN takes the user object directly |
 | `Mushi.setMetadata({ key, value })` | `useMushi().setMetadata(key, value)` | Two arguments |
-| `Mushi.flushQueue()` | _Automatic_ | The provider flushes its offline queue on mount and when the network comes back; there is no manual flush |
+| `Mushi.flushQueue()` | _Automatic_ | The provider flushes its offline queue on mount, when the app comes back to the front and when the network comes back; there is no manual flush |
 | `triggerMode: 'shake'` | `config.widget.trigger: 'shake'` | Same vocabulary; needs the `expo-sensors` peer |
 | `captureScreenshot: boolean` | `config.capture.screenshot: boolean` | Needs the `react-native-view-shot` peer |
 

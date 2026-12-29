@@ -182,7 +182,7 @@ describe('reports saved offline', () => {
     fail = null
     vi.stubGlobal('fetch', async (_u: string, init: RequestInit) => {
       const id = JSON.parse(String(init.body)).id as string
-      if (id === fail) return new Response('{}', { status: 400 })
+      if (id === fail) return new Response('{}', { status: 401 })
       sent.push({ id, identity: new Headers(init.headers).get('X-Mushi-User-Token') })
       return new Response('{}', { status: 200 })
     })

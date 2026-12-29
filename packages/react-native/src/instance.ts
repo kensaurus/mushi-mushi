@@ -55,7 +55,8 @@ export function registerRNInstance(instance: MushiRNInstance): () => void {
  *
  * Equivalent to `Mushi.getInstance()` on the web SDK.
  */
-export const MushiRN = {
+// Its method is documented in the type: a comment above an object's or a class's member ships in the bundle.
+export const MushiRN: Readonly<{
   /**
    * Returns the `MushiRNInstance` exposed by the currently mounted
    * `MushiProvider`, or `null` while none is mounted.
@@ -73,7 +74,7 @@ export const MushiRN = {
    * MushiRN.getInstance()?.setScreen({ name: route.name, route: route.path });
    * ```
    */
-  getInstance(): MushiRNInstance | null {
-    return _instance
-  },
-} as const
+  getInstance(): MushiRNInstance | null
+}> = {
+  getInstance: () => _instance,
+}

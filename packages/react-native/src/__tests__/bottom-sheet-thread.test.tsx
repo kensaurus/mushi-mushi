@@ -417,7 +417,8 @@ describe('MushiBottomSheet after Send', () => {
 
   it.each(getAvailableLocales().flatMap((language) => [
     [language, 'retrying', 'queuedOffline', 'queuedHint'] as const,
-    [language, 'rate_limited', 'rateLimited', 'rateLimitedHint'] as const,
+    // Not rateLimitedHint: it promises another try in a minute, and there is no timer.
+    [language, 'rate_limited', 'rateLimited', 'retryingHint'] as const,
   ]))('in "%s", kept on the phone (%s): a receipt that says so, and no second Send', async (language, failureKind, title, hint) => {
     phone.language = language
     const { flows, panel } = getLocale(language)
@@ -456,6 +457,12 @@ describe('MushiBottomSheet after Send', () => {
   it('sent: the receipt with Track it and the email offer, as before', async () => {
     await send(async () => ({ ok: true }))
     for (const word of ['✅', rc.ui.receipt, rc.ui.emailOptIn, rc.ui.trackIt]) expect(screenText()).toContain(word)
+    expect(screenText()).not.toContain(t.flows.success.screenshotDropped)
+  })
+
+  it('sent without its picture: the receipt says so', async () => {
+    await send(async () => ({ ok: true, screenshotDropped: true }))
+    for (const word of ['✅', rc.ui.receipt, t.flows.success.screenshotDropped]) expect(screenText()).toContain(word)
   })
 })
 
