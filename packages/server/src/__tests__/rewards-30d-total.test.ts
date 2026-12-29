@@ -138,7 +138,7 @@ describe('rewards overview: how many people hold each tier', () => {
     current_tier_id: id,
     reward_tiers: { slug, display_name: slug },
   })
-  const overviewDb = (failing?: string) => {
+  const overviewDb = (failing?: string, failure: string | { code: string; message: string; status: number } = 'connection lost') => {
     db = makeFakeDb(
       {
         organizations: [{ id: ORG, name: 'Team' }],
@@ -146,7 +146,7 @@ describe('rewards overview: how many people hold each tier', () => {
         reward_tiers: [tier('t1', 'explorer'), tier('t2', 'champion'), tier('t3', 'legend')],
         end_user_points: [...Array.from({ length: 600 }, (_, i) => holder(i, 't1', 'explorer')), ...Array.from({ length: 3 }, (_, i) => holder(600 + i, 't2', 'champion'))],
       },
-      { maxRows: 1000, failRead: (table) => (table === failing ? 'connection lost' : null) },
+      { maxRows: 1000, failRead: (table) => (table === failing ? failure : null) },
     )
   }
 
@@ -162,5 +162,10 @@ describe('rewards overview: how many people hold each tier', () => {
     const { status, body } = await get('/v1/admin/rewards/overview')
     expect(status).toBeGreaterThanOrEqual(500)
     expect(body.ok).toBe(false)
+  })
+
+  it.each(['reward_tiers', 'end_user_points'])('a gateway that is down while %s is read, with no message, answers 503', async (table) => {
+    overviewDb(table, { code: '', message: '', status: 503 })
+    expect((await get('/v1/admin/rewards/overview')).status).toBe(503)
   })
 })

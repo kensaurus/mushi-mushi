@@ -1485,14 +1485,15 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     const window30 = await loadAwardWindow(db, orgId, since30d)
 
     // The database counts each tier: reading the people stopped at 500. A failed read is an error, never "nobody".
-    if (tierRes.error) return dbError(c, tierRes.error)
+    if (tierRes.error) return dbError(c, tierRes.error, tierRes)
     const tierCounts: Record<string, number> = {}
     const held = await Promise.all(((tierRes.data ?? []) as Array<{ id: string; slug: string }>).map(async (tier) => ({
       slug: tier.slug,
       ...(await db.from('end_user_points').select('end_user_id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('current_tier_id', tier.id)),
     })))
-    for (const { slug, count, error } of held) {
-      if (error) return dbError(c, error)
+    for (const { slug, count, error, status } of held) {
+      // A head count has no body, so its error has no message: only the status says what failed.
+      if (error) return dbError(c, error, { status })
       if (count) tierCounts[slug] = count
     }
 

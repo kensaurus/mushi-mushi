@@ -572,6 +572,9 @@ describe('a run that was cut off (BL-141)', () => {
     expect(s.db.table('connector_actions')[0].status).toBe('failed')
     expect(s.db.table('repo_housekeeping_items').map((r) => r.outcome)).toEqual(['failed', 'pending'])
     expect(data.restorable.map((r: { branch: string }) => r.branch)).toEqual(['mushi/old'])
+    // One audit entry, also when the page is read again.
+    await s.app.call('GET', URL_BASE)
+    expect(s.db.table('org_audit_events')).toEqual([expect.objectContaining({ organization_id: ORG, project_id: P1, actor_id: null, action: 'connector_action.failed', resource_id: id(0xa) })])
     const again = await s.app.call('POST', `${URL_BASE}/requests`, { body: { repo: REPO, action: 'delete_branches', keys: ['branch:mushi/fix-1'] } })
     expect(again.status).toBe(201)
   })

@@ -242,6 +242,11 @@ async function endCutOffRuns(db: Db, rows: HousekeepingActionRow[], now: Date): 
     await db.from('repo_housekeeping_items')
       .update({ outcome: 'failed', detail: RUN_STOPPED, updated_at: now.toISOString() })
       .in('action_id', [...ended]).eq('outcome', 'pending').is('deleted_sha', null)
+    // The same entry as a run that failed by itself; no person did this one.
+    await db.from('org_audit_events').insert(rows.filter((r) => ended.has(r.id)).map((r) => ({
+      organization_id: r.organization_id, project_id: r.project_id, actor_id: null, action: 'connector_action.failed',
+      resource_type: 'connector_action', resource_id: r.id, metadata: { action: r.action, detail: RUN_STOPPED },
+    }))).then(() => {}, () => {})
   }
   return rows.map((r) => (ended.has(r.id) ? { ...r, ...end } : r))
 }

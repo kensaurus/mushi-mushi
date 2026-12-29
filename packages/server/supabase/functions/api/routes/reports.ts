@@ -9,6 +9,7 @@ import { VERIFIED_IS_A_PERSONS, VERIFIED_IS_NOT_AN_AGENTS, runStatusTransitionSi
 import {
   dbError,
   dbErrorAs,
+  jsonError,
   callerProjectIds,
   callerReachableProjectIds,
   canAccessReportProject,
@@ -2124,20 +2125,25 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     }
 
     // Only the call that really changed the status goes on to its effects, as in sync.ts: a write that no
-    // longer finds the status it read looks again. Another call set the same status: that one told
-    // everybody, and only this call's other fields are left to save.
+    // longer finds the status it read looks again. Somebody else set the same status: this call sends no
+    // effects (a reopening from Sentry sends none either, BL-431) and saves its other fields, or, when
+    // what it says about the change itself would be lost, saves nothing and answers so.
     for (let round = 1; Object.keys(updates).length > 0; round++) {
       let write = db.from('reports').update(updates).eq('id', reportId).in('project_id', projectIds);
       if (typeof updates.status === 'string') write = write.eq('status', statusBefore);
       const { data: written, error } = await write.select('id');
       if (error) return dbError(c, error);
       if (typeof updates.status !== 'string' || (written ?? []).length > 0) break;
-      const { data: now, error: nowErr } = await db.from('reports').select('status').eq('id', reportId).in('project_id', projectIds).maybeSingle();
+      const { data: now, error: nowErr } = await db.from('reports').select('status, closed_reason').eq('id', reportId).in('project_id', projectIds).maybeSingle();
       if (nowErr) return dbError(c, nowErr);
       if (!now) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
       if (round === 5) return c.json({ ok: false, error: { code: 'CONFLICT', message: 'The report was changed by others at the same moment. Try again.' } }, 409);
       statusBefore = (now as { status: string }).status;
       if (toStoredStatus(statusBefore) !== updates.status) continue;
+      const otherReason = body.closed_reason !== undefined && (updates.closed_reason ?? null) !== ((now as { closed_reason?: string | null }).closed_reason ?? null);
+      if (otherReason || acceptedUntil || waitingChange || closeNoticeReq.value.line || closeNoticeReq.value.silentWhy) {
+        return jsonError(c, 'CONFLICT', `Somebody else set this report to ${statusBefore} at the same moment, so nothing of yours was saved. Look at it, then try again.`, 409, { current_status: statusBefore });
+      }
       for (const key of ['status', 'closed_reason', 'closed_via', 'fixed_at', 'reopened_at', 'custom_metadata']) delete updates[key];
       closeNotice = null;
     }

@@ -4,7 +4,7 @@
       "id": "2026-12-29-says-what-is-true",
       "date": "2026-12-29",
       "title": "Eight places that now say what is true",
-      "summary": "Credits says why an app waits when no agent may open its repo, and where to change that. Rewards counts everybody on each tier, not only the first 500. When two people close the same report at once, it closes one time. A bug that Sentry reopens no longer sends its waiting \"fixed\" notice. Settings lists only the kinds of report that are really fixed without you. A repo clean-up that was cut off ends as \"Stopped part-way\", and you can ask again. \"Mark ready\" no longer promises a CI run, because that depends on your repo. The compliance checks have plain names.",
+      "summary": "Credits says why an app waits when no agent may open its repo, and where to change that. Rewards counts everybody on each tier, not only the first 500. When two people close a report from its own page at once, its messages and points go out one time. A bug that Sentry reopens no longer sends its waiting \"fixed\" notice. Settings lists only the kinds of report that are really fixed without you. A repo clean-up that was cut off ends as \"Stopped part-way\", and you can ask again. \"Mark ready\" no longer promises a CI run, because that depends on your repo. The compliance checks have plain names.",
       "upgrade": {
         "change": "A tier count can go up, and a kind of report can leave the list in Settings. The new names of the compliance checks show after the next daily run.",
         "default": "applies",
