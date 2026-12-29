@@ -40,7 +40,9 @@ export async function ipActorId(ip: string): Promise<string> {
 /**
  * Claim one unit from the project's and the client IP's budget. Returns
  * 'ok', or 'limited' when either is spent or the claim itself failed (fail
- * closed: ingest needs the same database for its real work).
+ * closed: ingest needs the same database for its real work). A claim the
+ * database never answered is tried once more: one 503 from the gateway in front
+ * of it is over within seconds, and would cost the caller a minute's wait.
  */
 export async function claimIngestBudget(
   db: ReturnType<typeof getServiceClient>,
@@ -54,12 +56,16 @@ export async function claimIngestBudget(
   ]
   if (ip) claims.push({ actor: await ipActorId(ip), scope: `${budget.scope}_ip`, max: budget.perIpPerMinute })
   for (const claim of claims) {
-    const { error } = await db.rpc('scoped_rate_limit_claim', {
+    const ask = () => db.rpc('scoped_rate_limit_claim', {
       p_user_id: claim.actor,
       p_scope: claim.scope,
       p_max_per_window: claim.max,
       p_window: '1 minute',
     })
+    const first = await ask()
+    // An answer from the database itself, a spent budget included, carries a code and is no 503.
+    const unanswered = first.error && (!first.error.code || first.status === 503)
+    const { error } = unanswered ? await ask() : first
     const outcome = classifyIngestRateLimitError(error)
     if (outcome === 'fail-closed') onFailClosed?.(claim.scope, error?.message)
     if (outcome === 'breach' || outcome === 'fail-closed') return 'limited'
