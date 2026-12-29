@@ -519,6 +519,7 @@ const USES: Record<string, ReadonlyArray<keyof typeof WHAT_FOR>> = {
   'GET /v1/admin/projects/:id/vulnerabilities': ['dependency_vulns'],
   'POST /v1/admin/projects/:id/vulnerabilities/scan': ['dependency_vulns'],
   'GET /v1/admin/projects/:pid/safety': ['release_flags'],
+  'PATCH /v1/admin/reports/:id': ['reward_rules'],
   'GET /v1/admin/reports/:id/fix-context': ['byok_keys'],
   'POST /v1/admin/skills/sources/:id/sync': ['projects'],
   'POST /v1/content-quality': ['billing_subscriptions', 'projects'],
