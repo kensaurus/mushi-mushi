@@ -331,7 +331,7 @@ const stop = mushi.onReporterUpdate(({ unread_total }) => {
 It is called:
 
 - when you subscribe, and when somebody signs in and their reports open;
-- when the person comes back to the tab, and every 5 minutes while the page is visible, if this browser has sent a report;
+- when the person comes back to the tab, and every 5 minutes while the page is visible, if this browser has sent a report or knows that the person has one;
 - after an answer was read, with the new number;
 - with 0 at once on a sign-out, or when another person signs in.
 

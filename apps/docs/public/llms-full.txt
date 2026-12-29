@@ -14359,7 +14359,7 @@ const stop = mushi.onReporterUpdate(({ unread_total }) => {
 It is called:
 
 - when you subscribe, and when somebody signs in and their reports open;
-- when the person comes back to the tab, and every 5 minutes while the page is visible, if this browser has sent a report;
+- when the person comes back to the tab, and every 5 minutes while the page is visible, if this browser has sent a report or knows that the person has one;
 - after an answer was read, with the new number;
 - with 0 at once on a sign-out, or when another person signs in.
 
@@ -21587,7 +21587,7 @@ Or without a release: in the console, open **Manage apps**, then the app, and sw
 | **Rewards activity** (`/v1/sdk/activity`) | No | The user ID, email and name from `identify()`, and what they did: minutes on the page and, with `trackActivity`, pages opened and `[data-testid]` elements clicked | Every 5 minutes, only after the person's yes | No yes, or leave `rewards` off. The `analytics` settings, **Count visits** and the browser's signals do **not** stop it |
 | **Rewards answer** (`/v1/sdk/me/consent`) | No | The user ID, yes or no, and the version of the text they answered | Once per answer, and only with proof of who the person is | Leave `rewards` off |
 
-The SDK also asks for its settings and its latest version when a page loads. Where someone has sent a report before, it checks for replies.
+The SDK also asks for its settings and its latest version when a page loads. Where someone has sent a report before, it checks for replies. When you sign somebody in with a signed token on a browser that knows of no report, it asks once whether they have any. If they have none, it does not ask again for 24 hours.
 
 - **Consent.** With `analytics: { consent: 'required' }` no visit, event or page inventory is sent until you call `setConsent('granted')`. `setConsent('denied')` stops them at once.
 - **identify().** The user ID and traits go to the Mushi Mushi server as you wrote them; they do not pass the pattern scrubber. It keeps the ID, the name, a hash of the email, and other plain traits. Pass only what you need.
