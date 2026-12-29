@@ -268,6 +268,25 @@ describe('SkillPipelinesPage sources form', () => {
   })
 })
 
+describe('SkillPipelinesPage sources picture', () => {
+  it('reads the skills again when a sync ended or a repo left, and not on every look', () => {
+    const reload = vi.fn()
+    const source = (at: string) => ({ id: 's', repo_slug: 'acme/skills', ref: 'main', enabled: true, last_synced_at: at, last_synced_count: 1, last_sync_error: null, last_sync_stats: { synced: 1, unchanged: 0 } })
+    const show = (sources: unknown[]) => {
+      state.catalog = () => ({ data: { data: SKILLS, total: 1 }, loading: false, error: null, isValidating: false, reload }) as PageDataState
+      state.other = (path) => ({ data: path.includes('/sources') ? sources : null, loading: false, error: null, isValidating: false })
+      render('/skills?tab=sources')
+    }
+    show([source('2026-12-29T01:00:00Z')])
+    show([source('2026-12-29T01:00:00Z')])
+    expect(reload).not.toHaveBeenCalled()
+    show([source('2026-12-29T02:00:00Z')])
+    expect(reload).toHaveBeenCalledTimes(1)
+    show([])
+    expect(reload).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('SkillPipelinesPage while an app is already selected', () => {
   const projectPrompt = /No project selected|Pick a project first|Go to Setup|Open setup cockpit|No apps yet|Choose an app|Add your first app/
 

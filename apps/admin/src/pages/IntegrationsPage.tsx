@@ -802,6 +802,7 @@ export function IntegrationsPage() {
                   checkingId={checkingTool}
                   alertEventsOn={alertEventsOn}
                   githubKnown={!preflight.loading && !githubUnread}
+                  reading={(!settingsQuery.data && !settingsQuery.error) || (preflight.loading && !githubAccess)}
                   groups={[
                     {
                       id: 'integrations-required',

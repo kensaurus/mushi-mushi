@@ -8,7 +8,8 @@ import { useRealtimeReload } from '../../../lib/realtime'
 import { usePageData } from '../../../lib/usePageData'
 import { Section, ErrorAlert, PanelGroup, RelativeTime } from '../../ui'
 import { TableSkeleton } from '../../skeletons/TableSkeleton'
-import { TierSteps, tierSteps } from '../TierSteps'
+import { PointsGround } from '../../ground/places/PointsGround'
+import { tierSteps } from '../tierLadder'
 import { RewardsOverviewHighlights } from '../RewardsOverviewHighlights'
 import { eventsInLast24h, groupActivityEvents, tierEmptyMessage } from '../overviewHelpers'
 import { flagLabel, tierHoldersLabel } from '../rewardsView'
@@ -34,7 +35,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
   const { data: feedData, reload: reloadFeed } = usePageData<ActivityFeed>(
     `/v1/admin/rewards/activity`,
   )
-  const { data: tierList } = usePageData<RewardTier[]>('/v1/admin/rewards/tiers')
+  const { data: tierList, loading: tiersLoading, error: tiersError, reload: reloadTiers } = usePageData<RewardTier[]>('/v1/admin/rewards/tiers')
 
   useRealtimeReload(
     ['end_user_activity', 'end_user_points'],
@@ -42,11 +43,15 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
     { debounceMs: 2_000, projectId },
   )
 
-  if (loading) return <TableSkeleton rows={3} />
+  // Which step is the first one is known only once the ladder has been read.
+  if (loading || (tiersLoading && !tierList)) return <TableSkeleton rows={3} />
   if (error) return <ErrorAlert message={error} />
 
   const steps = tierSteps(tierList ?? [], data?.tier_distribution ?? {})
   const totalHolders = steps.reduce((sum, t) => sum + t.people, 0)
+  // A tier the ladder does not know (any more) has no place on it, so nobody climbed to it.
+  const climbed = steps.slice(1).reduce((sum, t) => sum + (t.points == null ? 0 : t.people), 0)
+  const ladderKnown = steps[0]?.points != null
   const nobody = tierEmptyMessage(data?.active_contributors_30d ?? 0)
   const pendingLiability = data?.pending_payout_liability_usd ?? 0
   // The server's feed can reach past a day; the section promises the last 24 h.
@@ -56,15 +61,13 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
   return (
     <PanelGroup>
       {/* The number counts all time, so it never reads as the 30-day testers in the line above. */}
-      <Section
-        title="Who stands where on the ladder?"
-        action={totalHolders > 0 ? <span className="text-sm text-fg-secondary" data-testid="rewards-tier-scope">{tierHoldersLabel(totalHolders)}</span> : undefined}
-      >
-        {totalHolders === 0 && (
-          <p className="mb-3 text-sm text-fg-secondary"><span className="font-semibold text-fg">{nobody.title}.</span> {nobody.description}</p>
-        )}
-        {steps.length > 0 && <TierSteps steps={steps} />}
-      </Section>
+      {tiersError && !tierList ? (
+        <ErrorAlert title="The steps could not be read" message={tiersError} onRetry={reloadTiers} />
+      ) : steps.length > 0 ? (
+        <PointsGround steps={steps} title={totalHolders === 0 ? nobody.title : !ladderKnown ? 'These steps are no longer set' : climbed === 0 ? 'Everybody is still on the first step' : `${climbed.toLocaleString('en-US')} ${climbed === 1 ? 'person has' : 'people have'} climbed`} facts={totalHolders > 0 ? tierHoldersLabel(totalHolders) : nobody.description} />
+      ) : (
+        <p className="text-sm text-fg-secondary"><span className="font-semibold text-fg">{nobody.title}.</span> {nobody.description}</p>
+      )}
 
       {/* Who earns most, what you owe, and what testers are working on. */}
       <RewardsOverviewHighlights pendingPayoutUsd={pendingLiability} projectId={projectId} />

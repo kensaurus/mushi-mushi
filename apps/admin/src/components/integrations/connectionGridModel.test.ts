@@ -126,6 +126,12 @@ describe('buildConnectionGrid', () => {
 })
 
 describe('connectionGridSentence', () => {
+  it('says so when all that is left could not be read', () => {
+    const tiles = buildConnectionGrid(input({ history: [], platform: { platform: {} } as PlatformResponse, githubUnread: true, channelsUnread: true }))
+    expect(connectionTally(tiles)).toEqual({ working: 0, unchecked: 0, paused: 0 })
+    expect(connectionGridSentence(tiles).sentence).toBe('Some connections could not be read.')
+  })
+
   it('names the broken connections', () => {
     const tiles = buildConnectionGrid(
       input({

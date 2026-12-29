@@ -16,6 +16,8 @@ export interface PipelineStep {
 export interface AgentSkill {
   id: string
   slug: string
+  /** The repo it was read from. */
+  source_id?: string
   category: string
   title: string
   description: string

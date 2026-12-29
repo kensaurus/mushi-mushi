@@ -12,7 +12,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { eventsInLast24h, groupActivityEvents, testerLabel, tierEmptyMessage } from './overviewHelpers'
 import { rewardsLead } from './rewardsLead'
-import { tierSteps } from './TierSteps'
+import { tierSteps } from './tierLadder'
 import { EMPTY_REWARDS_STATS } from './types'
 
 const pages = vi.hoisted(() => ({ data: {} as Record<string, unknown> }))

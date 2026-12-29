@@ -32,7 +32,7 @@ type HealthAction =
   | { kind: 'setup'; label: string }
 
 export interface HealthProblem {
-  id: 'stuck' | 'jobs' | 'jobs-unread' | 'calls' | 'never-run' | 'backup' | 'idle'
+  id: 'stuck' | 'jobs' | 'jobs-unread' | 'calls' | 'never-run' | 'backup' | 'idle' | `calls-${string}`
   /** `info`: nothing is broken, there is just nothing to judge. */
   tone: 'danger' | 'warn' | 'info'
   title: string
