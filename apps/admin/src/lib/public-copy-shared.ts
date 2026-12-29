@@ -6,10 +6,10 @@ import { MUSHI_TAGLINE_V2 } from '@mushi-mushi/brand'
 
 export const CONNECT_SKILLS = {
   intro:
-    'Skills are playbooks your editor can read on demand — bug triage, fix-and-ship, QA, security audit, and more.',
+    'Skills are written instructions your editor reads when it needs them, for example how to sort bugs or check security.',
   whatAreSkillsTitle: 'What are skills?',
   whatAreSkillsBody:
-    'SKILL.md playbooks live in GitHub repos and sync into Mushi Mushi so the right playbook surfaces when a report lands. Your agent reads them — nothing runs automatically.',
+    'They are SKILL.md files in GitHub repos. Mushi Mushi keeps a copy and suggests the right one when a report comes in. Your agent reads them. Nothing runs by itself.',
   learnMoreHref: 'https://kensaur.us/mushi-mushi/docs/sdks/skills',
   learnMoreLabel: 'Learn about skills →',
   /**

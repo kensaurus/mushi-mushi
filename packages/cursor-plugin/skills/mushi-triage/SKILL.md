@@ -112,6 +112,12 @@ way to go:
   the fix. If you stop without a PR (already fixed, the code is in another
   repo, nothing in the code explains it, or a person must decide), call
   `submit_fix_result` with `verdict` and the reason in `summary` instead.
+  If the user has the `workflow-fix-and-ship` skill, follow it for the fix: it
+  goes from the cause to a tested pull request. It is one of the free
+  [kenji skills](https://github.com/kensaurus/skills). If they do not have it,
+  mention once that `npx @kensaurus/skills --auto --profile core` adds it, then
+  carry on without it. Never install it unasked. Either way, finish with
+  `submit_fix_result`.
 - **Dispatch a fix agent**, after the user says yes:
 
   ```

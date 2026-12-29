@@ -237,6 +237,17 @@ if (skills.length > 0) {
   }
 }
 
+// 5. The console and the docs show one CONNECT_SKILLS text. The console's copy
+//    kept an older wording after the docs were rewritten; hold them equal.
+{
+  const blocks = COPY_FILES.map(
+    (file) => /export const CONNECT_SKILLS = \{[\s\S]*?\n\} as const/.exec(lf(readFileSync(join(ROOT, file), 'utf8')))?.[0],
+  )
+  if (!blocks[0] || blocks[0] !== blocks[1]) {
+    problems.push(`${COPY_FILES[0]}: CONNECT_SKILLS differs from ${COPY_FILES[1]} (make them the same by hand)`)
+  }
+}
+
 if (problems.length > 0) {
   console.error(`\nsync-skills${check ? ' --check' : ''} FAILED:\n`)
   for (const p of problems) console.error(`  ${p}`)

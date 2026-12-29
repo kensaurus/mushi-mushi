@@ -36720,7 +36720,7 @@ All pipeline runs for your project — past and active. Click a run to see the l
 
 ### Sources
 
-Manage the GitHub repos whose SKILL.md files are synced into your project's catalog. A new project starts with no sources; the page suggests adding `kensaurus/skills` (70+ skills). Any [skills.sh](https://skills.sh)-compatible repo works.
+Manage the GitHub repos whose SKILL.md files are synced into your project's catalog. A new project starts with no sources; the page suggests adding [`kensaurus/skills`](https://github.com/kensaurus/skills), free step-by-step playbooks for coding agents. Any [skills.sh](https://skills.sh)-compatible repo works.
 
 ---
 
