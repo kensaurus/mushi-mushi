@@ -162,6 +162,32 @@ describe('whose updates it shows', () => {
   })
 })
 
+describe('what counts as unread', () => {
+  const auto = ['classified', 'points_awarded', 'duplicate_linked']
+  const unread = async () => ({
+    updates: (await call('/v1/reporter/updates')).json.data,
+    row: ((await call('/v1/reporter/reports')).json.data.reports as Array<{ id: string; unread_count: number }>).find((r) => r.id === 'anon')!.unread_count,
+  })
+
+  it('automatic acknowledgements alone give no notice and no badge', async () => {
+    const table = db.table('reporter_notifications')
+    table.splice(0, table.length, ...auto.map((notification_type, i) => ({ ...note(`n-auto-${i}`, 'anon', T), notification_type })))
+    expect(await unread()).toMatchObject({ updates: { unread_total: 0, latest: [] }, row: 0 })
+  })
+
+  it('a person\'s answer counts once, and is what the notice shows', async () => {
+    db.table('reporter_notifications').push(...auto.map((notification_type, i) => ({ ...note(`n-auto-${i}`, 'anon', T), notification_type, created_at: '2026-12-06T00:00:00Z' })))
+    expect(await unread()).toMatchObject({ updates: { unread_total: 1, latest: [{ report_id: 'anon', kind: 'comment' }] }, row: 1 })
+  })
+
+  it('a fix is still news, and opening one report leaves only the news of the others', async () => {
+    db.table('reporter_notifications').push({ ...note('n-fixed', 'anon', T), notification_type: 'fixed' }, { ...note('n-auto', 'anon', T), notification_type: 'classified' })
+    expect((await unread()).row).toBe(2)
+    // n-anon and n-fixed; not n-auto.
+    expect((await call(`/v1/reporter/reports/${REPORT_A}/read`, `ok:${A}`, 'POST')).json.data.unread_total).toBe(2)
+  })
+})
+
 describe('GET /v1/notifications names only the caller\'s own reports', () => {
   const notices = async () => (await call('/v1/notifications')).json.data.notifications as Array<{ id: string; report_id: string; payload: Row }>
 
