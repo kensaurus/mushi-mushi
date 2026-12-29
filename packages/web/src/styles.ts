@@ -125,7 +125,9 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
       pointer-events: auto;
     }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    button { font-family: inherit; }
+    button { font-family: inherit; cursor: pointer; }
+    /* A finger held on a button must not select its words. A report's title and its number stay selectable. */
+    button:not(.mushi-report-row, .mushi-success-receipt-id) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 
     .mushi-trigger {
       position: fixed;
@@ -137,7 +139,6 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
       border-radius: ${controlRadius}px;
       background: var(--_bg);
       color: var(--_fg);
-      cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -427,7 +428,7 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     .mushi-panel[data-cat] .mushi-header { box-shadow: inset 0 3px 0 var(--_cat); }
     .mushi-header-type { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--_cat-wash-strong); color: var(--_cat-ink); }
     .mushi-title { flex: 1 1 auto; min-width: 3em; margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .mushi-beta-chip { flex: none; min-height: 24px; padding: 2px 7px; border: 1px solid var(--_border); border-radius: 6px; background: var(--_surface); color: var(--_fg); font: inherit; font-size: 11px; font-weight: 700; letter-spacing: .06em; cursor: pointer; }
+    .mushi-beta-chip { flex: none; min-height: 24px; padding: 2px 7px; border: 1px solid var(--_border); border-radius: 6px; background: var(--_surface); color: var(--_fg); font: inherit; font-size: 11px; font-weight: 700; letter-spacing: .06em; }
     .mushi-beta-chip:hover, .mushi-beta-chip[aria-expanded="true"] { border-color: var(--_fg); }
     .mushi-beta-pop { position: absolute; left: 12px; right: 12px; top: calc(100% + 4px); z-index: 3; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: var(--_bg); border: 1px solid var(--_border); border-radius: 10px; box-shadow: var(--_shadow); font-size: 13px; line-height: 1.45; }
     .mushi-beta-pop p { margin: 0; }
@@ -442,14 +443,14 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     .mushi-header .mushi-icon-btn:first-child { margin-left: -10px; }
     .mushi-header .mushi-icon-btn:last-child { margin-right: -4px; }
     .mushi-beta-receipt { display: flex; flex-direction: column; gap: 2px; align-items: center; }
-    .mushi-icon-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 44px; min-height: 44px; border: 0; border-radius: 10px; background: none; color: var(--_muted); font: inherit; font-size: 17px; cursor: pointer; }
+    .mushi-icon-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 44px; min-height: 44px; border: 0; border-radius: 10px; background: none; color: var(--_muted); font: inherit; font-size: 17px; }
     .mushi-icon-btn:hover { background: var(--_surface); color: var(--_fg); }
-    .mushi-pill-btn { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 44px; padding: 0 12px; border: 1px solid var(--_border); border-radius: 999px; background: none; color: var(--_fg); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
+    .mushi-pill-btn { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 44px; padding: 0 12px; border: 1px solid var(--_border); border-radius: 999px; background: none; color: var(--_fg); font: inherit; font-size: 13px; white-space: nowrap; }
     .mushi-pill-btn:hover { background: var(--_surface); }
     .mushi-badge { padding: 1px 7px; border-radius: 999px; background: var(--_fg); color: var(--_bg); font-size: 11px; font-weight: 600; }
     .mushi-menu-wrap { position: relative; }
     .mushi-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 2; display: flex; flex-direction: column; min-width: 210px; padding: 4px; background: var(--_bg); border: 1px solid var(--_border); border-radius: 10px; box-shadow: var(--_shadow); }
-    .mushi-menu-item { min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--_fg); font: inherit; text-align: left; cursor: pointer; }
+    .mushi-menu-item { min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--_fg); font: inherit; text-align: left; }
     .mushi-menu-item:hover { background: var(--_surface); }
 
     .mushi-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 16px; scrollbar-width: thin; }
@@ -471,7 +472,7 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     .mushi-textarea::placeholder, .mushi-input::placeholder { font-size: 14px; color: var(--_muted); opacity: 1; }
     .mushi-ico { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .mushi-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .mushi-chip { min-height: 44px; padding: 0 14px; border: 1px solid var(--_border); border-radius: 999px; background: none; color: var(--_fg); font: inherit; font-size: 13px; cursor: pointer; }
+    .mushi-chip { min-height: 44px; padding: 0 14px; border: 1px solid var(--_border); border-radius: 999px; background: none; color: var(--_fg); font: inherit; font-size: 13px; }
     .mushi-chip:hover { background: var(--_surface); }
     .mushi-chip[aria-checked="true"] { background: var(--_fg); border-color: var(--_fg); color: var(--_bg); }
     .mushi-chip-sm { padding: 0 12px; font-size: 12px; }
@@ -489,7 +490,7 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     .mushi-tile, .mushi-panel[data-cat] { --_cat-wash: color-mix(in srgb, var(--_cat) ${washPct}%, transparent); --_cat-wash-strong: color-mix(in srgb, var(--_cat) ${strongPct}%, transparent); }
     ${typeVars}
     .mushi-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-    .mushi-tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 78px; padding: 10px 4px 8px; border: 1px solid var(--_cat); border-radius: 12px; background: var(--_cat-wash); color: var(--_fg); font: inherit; font-size: 13px; font-weight: 600; line-height: 1.2; text-align: center; overflow-wrap: anywhere; cursor: pointer; transition: background-color ${durInstant}ms ease-out, transform ${durInstant}ms ease-out; }
+    .mushi-tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 78px; padding: 10px 4px 8px; border: 1px solid var(--_cat); border-radius: 12px; background: var(--_cat-wash); color: var(--_fg); font: inherit; font-size: 13px; font-weight: 600; line-height: 1.2; text-align: center; overflow-wrap: anywhere; transition: background-color ${durInstant}ms ease-out, transform ${durInstant}ms ease-out; }
     .mushi-tile:hover { background: var(--_cat-wash-strong); }
     .mushi-tile:active { transform: scale(.97); }
     .mushi-tile[aria-checked="true"] { background: var(--_cat-wash-strong); box-shadow: 0 0 0 1px var(--_cat), inset 0 0 0 1px var(--_cat); }
@@ -516,7 +517,7 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
 
     /* ── Attachments: icon tools, the screenshot as a thumbnail ── */
     .mushi-attachments { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .mushi-tool { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid var(--_border); border-radius: 10px; background: var(--_surface); color: var(--_fg); font: inherit; cursor: pointer; }
+    .mushi-tool { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid var(--_border); border-radius: 10px; background: var(--_surface); color: var(--_fg); font: inherit; }
     .mushi-tool:hover { border-color: var(--_muted); }
     .mushi-tool .mushi-ico { width: 20px; height: 20px; }
     .mushi-tool.active { border-color: var(--_ok); color: var(--_ok); }
@@ -524,7 +525,7 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     .mushi-tool[disabled] { cursor: progress; opacity: .75; }
     .mushi-tool-badge { position: absolute; top: -5px; right: -5px; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: var(--_ok); color: var(--_bg); }
     .mushi-tool-badge .mushi-ico { width: 10px; height: 10px; stroke-width: 3.4; }
-    .mushi-attach-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 1px solid var(--_border); border-radius: 10px; background: var(--_surface); color: var(--_fg); font: inherit; font-size: 13px; cursor: pointer; }
+    .mushi-attach-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 1px solid var(--_border); border-radius: 10px; background: var(--_surface); color: var(--_fg); font: inherit; font-size: 13px; }
     .mushi-attach-btn:hover { border-color: var(--_muted); }
     .mushi-attach-btn.active { border-color: var(--_ok); }
     .mushi-screenshot-preview { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; margin: 0; }
@@ -542,8 +543,8 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     .mushi-error-inline, .mushi-warn { color: var(--_err); }
     .mushi-screenshot-review { color: var(--_fg); font-weight: 600; }
     .mushi-empty { margin: 0; padding: 24px 8px; text-align: center; color: var(--_muted); }
-    .mushi-link-btn { min-height: 24px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-    .mushi-btn, .mushi-submit { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 10px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+    .mushi-link-btn { min-height: 24px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px; }
+    .mushi-btn, .mushi-submit { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 10px; font: inherit; font-size: 14px; font-weight: 500; }
     .mushi-btn { border: 1px solid var(--_border); background: none; color: var(--_fg); }
     .mushi-btn:hover { background: var(--_surface); }
     .mushi-submit { min-width: 88px; padding: 0 20px; border: 0; background: var(--_accent); color: var(--_accent-fg); font-weight: 600; }
@@ -576,7 +577,7 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     .mushi-success-receipt { display: flex; flex-direction: column; align-items: center; gap: 6px; }
     .mushi-success-sla { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 6px 12px; border-radius: 999px; background: color-mix(in oklab, var(--_ok) 12%, var(--_bg)); color: var(--_fg); font-size: 13px; text-align: left; }
     .mushi-success-sla .mushi-ico { width: 16px; height: 16px; color: var(--_ok); }
-    .mushi-success-receipt-id { min-height: 24px; padding: 2px 6px; border: 1px dashed var(--_border); border-radius: 6px; background: none; color: inherit; font-family: ui-monospace, monospace; font-size: 12px; cursor: pointer; }
+    .mushi-success-receipt-id { min-height: 24px; padding: 2px 6px; border: 1px dashed var(--_border); border-radius: 6px; background: none; color: inherit; font-family: ui-monospace, monospace; font-size: 12px; }
     .mushi-success-rewards { width: 100%; }
     .mushi-success-pts-award { font-size: 20px; font-weight: 700; }
     .mushi-tier-bar-track { height: 4px; margin: 6px 0; border-radius: 2px; background: var(--_surface); overflow: hidden; }
@@ -584,7 +585,6 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
 
     .mushi-report-list, .mushi-thread, .mushi-assistant-log { display: flex; flex-direction: column; gap: 8px; }
     .mushi-report-row { display: flex; flex-direction: column; gap: 4px; width: 100%; min-height: 56px; padding: 10px 12px; border: 1px solid var(--_border); border-radius: 10px; background: none; color: var(--_fg); font: inherit; text-align: left; }
-    button.mushi-report-row { cursor: pointer; }
     button.mushi-report-row:hover { background: var(--_surface); }
     .mushi-report-row.unread { box-shadow: inset 3px 0 0 var(--_fg); }
     .mushi-row-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -822,7 +822,6 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
       border: none;
       background: transparent;
       color: inherit;
-      cursor: pointer;
       font: inherit;
       letter-spacing: inherit;
       text-decoration: none;
@@ -852,7 +851,6 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
       gap: 4px;
       padding: 3px 10px;
       border-radius: 3px;
-      cursor: pointer;
       font: inherit;
       letter-spacing: inherit;
       transition: opacity ${durInstant}ms ${easeStamp};
@@ -869,7 +867,6 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
       background: transparent !important;
       border: none !important;
       opacity: 0.65;
-      cursor: pointer;
       font-size: 14px;
       line-height: 1;
       padding: 4px 8px;
@@ -889,7 +886,6 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     .mushi-banner-my-reports {
       background: transparent;
       border: none;
-      cursor: pointer;
       font-size: 11px;
       font-family: ${fontMono};
       opacity: 0.75;

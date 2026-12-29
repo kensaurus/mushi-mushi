@@ -22,6 +22,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vite
 import { MushiWidget, type WidgetCallbacks } from './widget';
 import { formatReceiptTime, shouldShowSdkFreshness, submitShortcutKey } from './widget-helpers';
 import { ja } from './i18n/ja';
+import { getWidgetStyles } from './styles';
 
 const DEFAULT_TRIGGER = '\uD83D\uDC1B'; // 🐛
 
@@ -1617,6 +1618,60 @@ describe('MushiWidget — live-QA polish', () => {
     window.dispatchEvent(new Event('pointerup'));
     submitBtn.click();
     expect(onSubmit).toHaveBeenCalledTimes(1);
+    w.destroy();
+  });
+
+  // Seen on an Android phone (2026-12-30): holding Send selected its word and opened the Copy menu.
+  // Here only our side: that a real phone then selects nothing is for a look on the phone.
+  it.each([1_000, 2_500])('holding Send for %i ms and letting go sends once', async (held) => {
+    vi.useFakeTimers();
+    const onSubmit = vi.fn();
+    const w = new MushiWidget({}, { ...noopCallbacks, onSubmit });
+    w.mount();
+    w.open();
+    typeDescription(w, LONG);
+    const send = q<HTMLButtonElement>(w, '[data-action="submit"]')!;
+    send.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(held);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(send.isConnected).toBe(true);
+    send.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
+    send.click();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    w.destroy();
+  });
+
+  it('no button can be selected by holding it, but a report\'s title, its number, text and links can', async () => {
+    const css = getWidgetStyles('light');
+    const rule = css.match(/([^{}]+)\{([^{}]*[^-]user-select: none[^{}]*)\}/)!;
+    const [selector, body] = [rule[1]!.replace(/\/\*.*?\*\//gs, '').trim(), rule[2]!];
+    expect(body).toContain('-webkit-user-select: none');
+    expect(body).toContain('-webkit-touch-callout: none');
+
+    vi.useFakeTimers();
+    const w = new MushiWidget({}, {
+      ...noopCallbacks,
+      onSubmit: () => Promise.resolve({ reportId: REPORT_ID, queuedOffline: false }),
+      onReporterReportsRequest: async () => [{ id: REPORT_ID, status: 'new', title: 'Pay does nothing', created_at: '2026-12-30T00:00:00Z' }] as never,
+    });
+    const held = (sel: string) => q(w, sel)!.matches(selector);
+    w.mount();
+    w.open();
+    const root = (w as unknown as { shadow: ShadowRoot }).shadow;
+    const buttons = Array.from(root.querySelectorAll('.mushi-panel button'));
+    expect(buttons.length).toBeGreaterThan(5);
+    expect(buttons.filter((b) => !b.matches(selector))).toEqual([]);
+    expect(held('textarea')).toBe(false);
+    typeDescription(w, LONG);
+    submit(w);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(held('[data-action="done"]')).toBe(true);
+    expect(held('.mushi-success-receipt-id')).toBe(false);
+    q<HTMLButtonElement>(w, '[data-action="reports"]')!.click();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(held('button[data-report-id]')).toBe(false);
+    expect(Array.from(root.querySelectorAll('a, p, h2')).some((el) => el.matches(selector))).toBe(false);
     w.destroy();
   });
 
