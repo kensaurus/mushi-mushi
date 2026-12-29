@@ -97,6 +97,7 @@ export interface UsePageDataOptions<T> {
  * After a 5xx the read asks again by itself (2026-12-30: a page opened during a five-minute database
  * upgrade kept its error until somebody pressed Retry). Each wait is longer than apiFetch's own
  * backoff for the same path, a hidden tab waits until it is looked at, and it stops after about six minutes.
+ * @internal Exported for usePageData.recovers.test.tsx.
  */
 export const SERVER_RETRY_DELAYS_MS = [5_000, 10_000, 20_000, 40_000, 65_000, 65_000, 65_000, 65_000] as const
 

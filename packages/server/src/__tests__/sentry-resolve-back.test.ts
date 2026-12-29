@@ -302,9 +302,10 @@ describe('archive on close (not-a-bug reasons)', () => {
   })
   const closed = { projectId: 'p1', reportId: 'r1', closedReason: 'working_as_intended' }
 
-  it('archives only for "works as intended" and "won\'t fix"', () => {
+  it('archives for "works as intended", "won\'t fix" and a false alarm, nothing else', () => {
     expect(rb.sentryCloseAction('working_as_intended')).toBe('archive')
     expect(rb.sentryCloseAction('wont_fix')).toBe('archive')
+    expect(rb.sentryCloseAction('false_alarm')).toBe('archive')
     for (const r of ['not_reproducible', 'duplicate', 'spam', '', null, undefined, 'toString']) {
       expect(rb.sentryCloseAction(r)).toBeNull()
     }
