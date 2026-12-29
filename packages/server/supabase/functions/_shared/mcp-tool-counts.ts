@@ -8,8 +8,8 @@
  *          them against the real catalog and the `core` preset on every run.
  *
  * REGRESSION (live walk 2026-12-01): the page said "147 tools available"
- * while a new editor gets the `core` preset (12 tools) and the probe
- * expected all 147 from a server that lists 12 by default.
+ * while a new editor got the `core` preset (12 tools then) and the probe
+ * expected all 147 from it.
  *
  * Pure: no imports, no env.
  */
@@ -18,9 +18,9 @@ export const MCP_TOOL_COUNTS = {
   /** Every tool in the catalog (TOOL_CATALOG + TDD_TOOL_CATALOG + CODEBASE_TOOL_CATALOG). */
   total: 162,
   /** The `core` preset (PRESET_TOOLS.core): what an editor gets when it names no tool set. */
-  onByDefault: 12,
+  onByDefault: 14,
   /** The `core` tools a read-only key sees (the connection probe mints one). */
-  onByDefaultReadOnly: 9,
+  onByDefaultReadOnly: 10,
   resources: 8,
   prompts: 6,
 } as const

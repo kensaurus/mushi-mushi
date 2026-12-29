@@ -96,7 +96,7 @@ describe('the vibe preset', () => {
 
   it('names only real, mapped catalog tools and stays small', () => {
     expect(vibe.length).toBeGreaterThanOrEqual(8)
-    expect(vibe.length).toBeLessThanOrEqual(12)
+    expect(vibe.length).toBeLessThanOrEqual(14)
     expect(new Set(vibe).size).toBe(vibe.length)
     for (const name of vibe) {
       expect(byName.has(name), name).toBe(true)
@@ -140,7 +140,7 @@ describe('the core preset', () => {
 
   it('is the default on both transports and stays about twelve tools', () => {
     expect(DEFAULT_FEATURE_GROUPS).toEqual(['core'])
-    expect(core.length).toBe(12)
+    expect(core.length).toBe(14)
     expect(new Set(core).size).toBe(core.length)
     for (const name of core) expect(TOOL_FEATURE_MAP[name], name).toBeDefined()
   })
@@ -157,6 +157,14 @@ describe('the core preset', () => {
       'enable_toolset',
     ]) {
       expect(core, name).toContain(name)
+    }
+  })
+
+  // The hosted server cannot turn a toolset on mid-session: found on the live
+  // server on 2026-12-29, where "Copy the request" ended in "reconnect".
+  it('can take a setup request on an ordinary connection, in an editor and in a chat builder', () => {
+    for (const preset of [core, PRESET_TOOLS.vibe ?? []]) {
+      expect(preset).toEqual(expect.arrayContaining(['setup_options', 'propose_setup']))
     }
   })
 

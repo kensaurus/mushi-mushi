@@ -4,7 +4,7 @@
     "kensaurus"
   ],
   "name": "mushi-mushi",
-  "description": "The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. MCP server for Cursor, Claude Code and Copilot. 12 tools by default (features=core): triage user-reported bugs, read the plain-English diagnosis and pull a fix prompt for your editor. features=all lists 162 tools, including dispatching fixes to cloud agents. Run it with npx @mushi-mushi/mcp. SDKs MIT · server AGPLv3 · enterprise edition commercial.",
+  "description": "The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. MCP server for Cursor, Claude Code and Copilot. 14 tools by default (features=core): triage user-reported bugs, read the plain-English diagnosis and pull a fix prompt for your editor. features=all lists 162 tools, including dispatching fixes to cloud agents. Run it with npx @mushi-mushi/mcp. SDKs MIT · server AGPLv3 · enterprise edition commercial.",
   "license": "MIT",
   "tools": [
     {
@@ -26,6 +26,14 @@
     {
       "name": "diagnose_setup",
       "description": "Diagnose Mushi Mushi setup health and return the single best next action. mode=full (default) runs both SDK-ingest and fix-dispatch preflight checks; mode=ingest runs ingest checks only (project exists, active API key, SDK heartbeat, at least one report); mode=dispatch runs dispatch readiness only (GitHub connected, codebase indexed, LLM key present, autofix enabled). Returns { ready, steps: [{ label, complete, required, hint }], nextAction }. Read-only. The one setup-diagnosis entry point — use this instead of separate connection/ingest checks."
+    },
+    {
+      "name": "setup_options",
+      "description": "List everything one plan may change in a project: { settings: [{ id, group (button | screenshot | assistant | alerts), what, does, type (switch | choice | text | list), choices, max, items, now }], staysWithThePerson }. Read it before propose_setup: a setting that is not listed cannot be proposed, and what stays with the person (keys, spending, connecting channels, members) is theirs to do in the console. Optional projectId. Read-only."
+    },
+    {
+      "name": "propose_setup",
+      "description": "Turn what the person asked for into ONE plan of settings, which they apply with one press and can undo once. Nothing changes until then, and no tool presses for them. Send wish (their own words) and changes: [{ set (an id from setup_options), to (the new value), why (a short reason they will read) }]. Ask at most three short questions first, and only where a wrong guess would cost them something. One bad value refuses the whole plan and names the setting. Returns { url, expiresAt, plan: { id, rows: [{ set, what, was, to, why }], already, notes } }: give the person the url. A new plan replaces the one still waiting. Waits 24 hours; get_approval shows what they pressed. Optional projectId. Write."
     },
     {
       "name": "submit_fix_result",

@@ -131,7 +131,7 @@ console.
 
 ## What `?features=vibe` gives you
 
-`?features=vibe` keeps the connection to the 12 tools this loop needs, with
+`?features=vibe` keeps the connection to the 14 tools this loop needs, with
 the reply and docs tools a chat assistant uses. With `?features=all` it lists
 about 150. A chat assistant picks the right tool more often from a short list,
 and some clients, Cursor among them, warn once all their servers together pass

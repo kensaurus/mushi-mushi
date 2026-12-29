@@ -46,7 +46,7 @@
         },
         {
           "name": "MUSHI_FEATURES",
-          "description": "Tool set to expose. Unset means core: 12 tools to triage a bug, read its diagnosis, get the fix prompt and mark it fixed, plus find_tools and enable_toolset to turn on more. Add groups (core,qa), or all for every tool.",
+          "description": "Tool set to expose. Unset means core: 14 tools to triage a bug, read its diagnosis, get the fix prompt and mark it fixed, plus find_tools and enable_toolset to turn on more. Add groups (core,qa), or all for every tool.",
           "isRequired": false,
           "isSecret": false
         }

@@ -30,7 +30,7 @@ export const FEATURE_GROUPS = [
   'legacy',
   /**
    * Presets, not groups: no tool maps to them. `core` lists PRESET_TOOLS.core
-   * (twelve tools for the editor loop) and is the default. `vibe` lists
+   * (the tools for the editor loop) and is the default. `vibe` lists
    * PRESET_TOOLS.vibe, the dozen tools chat connectors such as Lovable use
    * (`?features=vibe` in their saved URLs).
    */
@@ -282,6 +282,8 @@ export const TOOL_FEATURE_MAP: Record<string, FeatureGroup> = {
  * - fix it: get_fix_context (the fix prompt, files and repro);
  * - close it: submit_fix_result (link your PR), transition_status (mark it fixed);
  * - prove the install works: file_report (a test report), diagnose_setup;
+ * - set Mushi Mushi up in one prompt: setup_options, propose_setup. They are here because the
+ *   hosted server cannot turn a toolset on mid-session (ADR 0170);
  * - find the rest: use_mushi (tools for an intent), find_tools, enable_toolset.
  *
  * Keep it about twelve: chat connectors and Cursor degrade past about 40 tools,
@@ -297,6 +299,8 @@ const CORE_TOOLS: readonly string[] = [
   'transition_status',
   'file_report',
   'diagnose_setup',
+  'setup_options',
+  'propose_setup',
   'use_mushi',
   'find_tools',
   'enable_toolset',
@@ -324,6 +328,8 @@ export const PRESET_TOOLS: Partial<Record<FeatureGroup, readonly string[]>> = {
     'reply_to_reporter',
     'file_report',
     'diagnose_setup',
+    'setup_options',
+    'propose_setup',
     'use_mushi',
     'search_mushi_docs',
     'get_mushi_doc',

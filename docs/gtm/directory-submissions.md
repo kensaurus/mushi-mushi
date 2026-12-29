@@ -12,7 +12,7 @@ configs stays `mushi` (that is what the console, CLI and docs write).
 | Item | Value | Source |
 | --- | --- | --- |
 | Hosted MCP URL | `https://kensaur.us/mushi-mushi/hosted-mcp/` | `packages/brand/src/index.js` `hostedMcp` |
-| Builder tool set | `https://kensaur.us/mushi-mushi/hosted-mcp/?features=vibe` (12 tools) | `packages/mcp/src/feature-groups.ts` `PRESET_TOOLS.vibe` |
+| Builder tool set | `https://kensaur.us/mushi-mushi/hosted-mcp/?features=vibe` (14 tools) | `packages/mcp/src/feature-groups.ts` `PRESET_TOOLS.vibe` |
 | Read-only address, no query | `https://kensaur.us/mushi-mushi/hosted-mcp/read-only` (19 tools; live once `verify-hosted-mcp.mjs --read-only` passes) | `PRESET_TOOLS.chat`, ADR 0097 |
 | Full catalog | 133 tools, 8 resources, 4 prompts (`?features=all`) | `node scripts/check-catalog-count.mjs` |
 | Auth | MCP OAuth (authorization code + PKCE); API key header for headless | `apps/docs/content/quickstart/mcp.mdx` |
@@ -54,7 +54,7 @@ fix context, mark it fixed, reply to the reporter. Free for three apps.
 > - "Get the fix context for the checkout report and fix it."
 > - "That's deployed. Mark it fixed and tell the reporter."
 >
-> The default tool set has 12 tools: list and search reports, read one, get
+> The default tool set has 14 tools: list and search reports, read one, get
 > the fix prompt, change a report's status, reply to the reporter, file a
 > report, a setup check and the docs. The three that change something are
 > marked as write tools, so your client can ask before it runs them.
