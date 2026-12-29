@@ -114,9 +114,12 @@ function reportRow(ctx: WidgetRenderCtx, r: MushiReporterReport): string {
   const unread = (r.unread_count ?? 0) > 0;
   const meta = [typeLabel(ctx, r.user_category), r.page, st.othersNote].filter(Boolean).map((x) => esc(String(x))).join(' · ');
   // Line 3 is the news itself, never a repeat of the pill: the developer's
-  // words, or what to do about a fix.
-  const news = r.last_event_preview && (unread || st.key === 'waiting')
-    ? ctx.rc.ui.developerReplied.replace('{text}', r.last_event_preview)
+  // words, or what to do about a fix. The server sends a reply as a finished
+  // English line: only the words are taken from it, for the line in this language.
+  const preview = r.last_event_preview && (unread || st.key === 'waiting') ? r.last_event_preview : '';
+  const words = /^Developer replied: “(.*)”$/s.exec(preview)?.[1] ?? (st.key === 'waiting' ? preview : '');
+  const news = preview
+    ? words ? ctx.rc.ui.developerReplied.replace('{text}', () => words) : preview
     : st.canVerify && st.key !== 'fixed_next' ? st.detail : '';
   const title = reportTitle(r);
   const aiTitle = r.title_ai_generated ? ' data-ai-generated="true"' : '';

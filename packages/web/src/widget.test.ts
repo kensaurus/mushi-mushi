@@ -1684,6 +1684,21 @@ describe('MushiWidget — reporter loop v2 (Phase 1)', () => {
     w.destroy();
   });
 
+  it.each([
+    ['a reply, which the server sends as a finished line', { last_event_preview: 'Developer replied: “Try $& again”' }, 'en', 'Developer replied: “Try $& again”'],
+    ['the same reply in the language of the widget', { last_event_preview: 'Developer replied: “Try again”' }, 'ja', '開発者からの返信:「Try again」'],
+    ['a question, which it sends bare', { last_event_preview: 'Which browser?', awaiting_reporter: true }, 'en', 'Developer replied: “Which browser?”'],
+    ['news that nobody wrote', { last_event_preview: 'Fixed in v1.4' }, 'en', 'Fixed in v1.4'],
+  ])('says once who wrote: %s', async (_what, over, locale, line) => {
+    const row = { id: 'r1', status: 'classified', title: 'One', unread_count: 1, created_at: '2026-10-01T00:00:00Z', ...over };
+    const w = new MushiWidget({ locale }, { ...noopCallbacks, onReporterReportsRequest: () => Promise.resolve([row] as never) });
+    w.mount();
+    w.open();
+    q<HTMLButtonElement>(w, '[data-action="reports"]')!.click();
+    await vi.waitFor(() => expect(q(w, '.mushi-row-news')?.textContent).toBe(line));
+    w.destroy();
+  });
+
   it('lists reports with end-user labels, unread first, never internal category or severity', async () => {
     const w = new MushiWidget({}, { ...noopCallbacks, onReporterReportsRequest: () => Promise.resolve(ROWS as never) });
     w.mount();
