@@ -8,6 +8,7 @@
 
 import { firstSetupRequest } from '../../lib/setupPlan'
 import { CopyPromptButton } from '../gates/CopyFixPromptButton'
+import { BrandIcon } from '../ui/BrandIcon'
 
 export function AgentSetupOffer({ projectId, byHand }: {
   projectId: string
@@ -16,10 +17,14 @@ export function AgentSetupOffer({ projectId, byHand }: {
 }) {
   return (
     <div className="space-y-2 border-b border-rule-subtle pb-4" data-testid="agent-setup-offer">
-      <h4 className="text-sm font-semibold text-fg">Let your coding agent do it</h4>
+      <h4 className="flex items-center gap-2 text-sm font-semibold text-fg">
+        <BrandIcon brand="claude" size={20} decorative />
+        <BrandIcon brand="cursor" size={20} decorative />
+        Let your coding agent do it
+      </h4>
       <ol className="list-inside list-decimal space-y-0.5 text-sm text-fg-secondary marker:font-semibold marker:text-fg">
         <li>Paste the request into Claude Code or Cursor, in your app&apos;s folder.</li>
-        <li>It adds the bug button.</li>
+        <li>It adds the report button.</li>
         <li>It suggests colours and alerts. You approve them here.</li>
       </ol>
       <CopyPromptButton variant="primary" text={firstSetupRequest(projectId)} label="Copy the request" testId="agent-setup-copy" />
