@@ -306,7 +306,8 @@ describe('reporter surfaces on the SDK', () => {
             if (String(input).includes('/v1/reporter/')) throw new TypeError('offline');
             return real(input, init);
           });
-          byToken(Mushi.init(BASE), 'person-a');
+          // No retry: it would land in the next test.
+          byToken(Mushi.init({ ...BASE, maxRetries: 0 }), 'person-a');
           await settle();
           spy.mockImplementation(real);
           byToken(await nextVisit(), 'person-a');
