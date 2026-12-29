@@ -245,7 +245,7 @@ export function SetupQuestions({ projectId, appName, mayManage, offer, waiting, 
           <Said now={now} answers={answers} current={current} />
           <p className="mt-auto flex items-start gap-2 border-t border-rule-subtle pt-2.5 text-sm text-fg-secondary">
             <IconShieldCheck className="mt-0.5 size-4 shrink-0" />
-            <span>Fixed questions, no AI. At the end you see every change. <strong className="font-semibold text-fg">Nothing changes until you press.</strong></span>
+            <span>Always these five questions, no AI. At the end you see every change. <strong className="font-semibold text-fg">Nothing changes until you press.</strong></span>
           </p>
         </div>
         <SetupOutline appName={appName} now={now} answers={answers} current={current} channels={channels} />
