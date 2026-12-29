@@ -508,6 +508,8 @@ export async function alertWaitingReports(db: Db, organizationId: string, now: D
 const ANSWER_UNREAD_MS = 3 * 24 * 60 * 60_000
 const ANSWER_WINDOW_MS = 14 * 24 * 60 * 60_000
 const ANSWERS_UNREAD_MIN = 5
+/** Notices that answer somebody's report. Points and "we are looking at it" say nothing about that. */
+const ANSWER_TYPES = ['comment_reply', 'info_requested', 'merged', 'fixed', 'released', 'dismissed', 'closed']
 
 /**
  * Apps where nobody opened any answer for two weeks. It says only that they are not read: why is not
@@ -518,7 +520,7 @@ export async function alertUnreadAnswers(db: Db, organizationId: string, now: Da
   const since = new Date(now.getTime() - ANSWER_WINDOW_MS).toISOString()
   const silent: Array<{ name: string; n: number }> = []
   for (const app of (apps as Array<{ id: string; name: string | null }> | null) ?? []) {
-    const sent = () => db.from('reporter_notifications').select('id').eq('project_id', app.id).eq('status', 'sent')
+    const sent = () => db.from('reporter_notifications').select('id').eq('project_id', app.id).eq('status', 'sent').in('notification_type', ANSWER_TYPES)
     const { data: unread, error } = await sent().is('read_at', null).gte('created_at', since).lt('created_at', new Date(now.getTime() - ANSWER_UNREAD_MS).toISOString()).limit(500)
     const n = ((unread as unknown[] | null) ?? []).length
     if (error || n < ANSWERS_UNREAD_MIN) continue

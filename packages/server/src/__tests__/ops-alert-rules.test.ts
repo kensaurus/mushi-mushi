@@ -498,7 +498,7 @@ describe('missed alerts and the weekly findings digest', () => {
   it('answers nobody opens in two weeks are one digest line a week; one opened answer keeps an app out', async () => {
     const day = 24 * 60
     const P2 = 'cccccccc-cccc-4ccc-8ccc-dddddddddddd'
-    const answers = (project_id: string, n: number, over: Record<string, unknown> = {}) => Array.from({ length: n }, () => ({ project_id, status: 'sent', read_at: null, created_at: iso(-5 * day), ...over }))
+    const answers = (project_id: string, n: number, over: Record<string, unknown> = {}) => Array.from({ length: n }, () => ({ project_id, status: 'sent', notification_type: 'fixed', read_at: null, created_at: iso(-5 * day), ...over }))
     const t = setup({ warn_delivery: 'digest' }, {
       projects: [{ id: P1, organization_id: ORG, name: 'Tsumagoi', slug: 'tsumagoi', icon_url: null }, { id: P2, organization_id: ORG, name: 'Shop', slug: 'shop', icon_url: null }],
       reporter_notifications: [
@@ -506,6 +506,9 @@ describe('missed alerts and the weekly findings digest', () => {
         // Neither sent yet nor old enough to say anything.
         ...answers(P1, 3, { status: 'held' }),
         ...answers(P1, 3, { created_at: iso(-60) }),
+        // No answers: they do not count, and opening one does not keep the app out (glot.it, 2026-12-30).
+        ...answers(P1, 4, { notification_type: 'classified' }),
+        ...answers(P1, 1, { notification_type: 'points_awarded', read_at: iso(-day) }),
         ...answers(P2, 9),
         ...answers(P2, 1, { created_at: iso(-20 * day), read_at: iso(-day) }),
       ],
