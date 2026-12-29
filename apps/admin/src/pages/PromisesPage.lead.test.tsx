@@ -66,9 +66,13 @@ describe('Promises, the one that needs you', () => {
   it('names a miss the card does not show, once, without the target of another number', async () => {
     const vitals = ['visit_lcp_p75', 'visit_inp_p75', 'visit_cls_p75'].map((id) => metric(id, { unit: 'ms', value: null, of: 0, windowDays: 7, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'empty_window' }))
     const rage = metric('rage_clicks_per_1000_sessions', { unit: 'rate', value: 0, of: 20, windowDays: 7, lastAt: day(5), producedLately: true })
+    // Old data alone is no miss: nothing leads.
     await show(health([row('N2', [...vitals, rage])]))
+    expect(byTest('promises-broken')).toBeNull()
+    const jumps = metric('visit_cls_p75', { unit: 'score', value: 0.4, of: 60, windowDays: 7, producedLately: true, state: 'needs_you' })
+    await show(health([row('N2', [...vitals.slice(0, 2), jumps, rage])]))
     const text = byTest('promises-broken')!.textContent!
-    expect(text).toContain('Rage taps per 1,000 visits: no new data since')
+    expect(text).toContain('misses its target')
     expect(text.split('Is the app quick').length - 1).toBe(1)
     expect(text).not.toContain('Target:')
   })

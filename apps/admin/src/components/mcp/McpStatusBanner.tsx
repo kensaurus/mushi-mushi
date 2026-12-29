@@ -102,10 +102,11 @@ export function McpStatusBanner({ stats, mayMakeKey = true }: Props) {
     )
   }
 
+  // A step that waits, not a fault: nothing is broken, and Editor agents says it calmly too (mcpLead.ts).
   if (priority === 'never_connected') {
     return (
       <StatusBannerShell
-        tone="warn"
+        tone="info"
         title={`${stats.neverConnectedCount} editor key${stats.neverConnectedCount === 1 ? '' : 's'} made, not used yet`}
         subtitle={label}
         action={

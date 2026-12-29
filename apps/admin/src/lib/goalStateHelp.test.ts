@@ -13,6 +13,10 @@ describe('goalStateHelp', () => {
     expect(goalStateHelp(n({ id: 'ai_vs_hand_regression' }))!.missing).toContain('Too few fixes')
   })
 
+  it("Can't tell yet on old data: new data is missing, not more of it", () => {
+    expect(goalStateHelp(n({ stale: true }))!.missing).toMatch(/^New data is missing\./)
+  })
+
   it('Measured, no target: the target is what is missing, and nobody here can set it', () => {
     const help = goalStateHelp(n({ id: 'body_reports', state: 'no_target' }))!
     expect(help.missing).toContain('A target is missing.')

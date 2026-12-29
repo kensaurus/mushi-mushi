@@ -8,11 +8,12 @@
  *            meets           Meets target          every number with a target is measured and meets it
  *            partly_checked  Partly checked        those measured meet; some with a target are not
  *                                                  measured yet ("1 of 3 checked · that one meets")
- *            needs_you       Needs you             a number misses its target, is stale, or the
- *                                                  owner has not set its target yet
+ *            needs_you       Needs you             a number misses its target, its nightly job
+ *                                                  stopped, or the owner has not set its target yet
  *            no_target       Measured, no target   measured, but no number has a target
- *            cant_tell       Can't tell yet        a share whose 95% interval straddles its target, or a
- *                                                  value on too few rows (lib/uncertainty.ts)
+ *            cant_tell       Can't tell yet        a share whose 95% interval straddles its target, a
+ *                                                  value on too few rows (lib/uncertainty.ts), or one
+ *                                                  that met its target on data that is old by now
  *            not_measured    Not measured: reason  nothing measured; the reason is required (T6)
  *            planned         Planned               nothing computes any of its numbers yet
  *            predicted       Predicted             estimated from code, never a measurement
@@ -360,11 +361,16 @@ function numberState(m: PromiseHealthMetric, now: number): { state: TileState; r
   const stale = isStale(m, now)
   // r4 P1-6: the owner's number with no target set is Needs you, and says so.
   if (m.notMeasuredReason === 'no_owner_target') return { state: 'needs_you', reason: 'no target set by the owner', stale }
-  if (stale) return { state: 'needs_you', reason: `no new data since ${consoleDate(m.lastAt)}`, stale }
   // Review 2026-12-16: a share held to "at least X" is a sample. Its 95% interval decides, the same rule
   // on every page: 12 of 15 and 11 of 14 against 80% both read Can't tell yet, never a colour flip.
   const sample = shareJudgement(m)
-  if (sample && !m.stale) return { state: sample.verdict, reason: sample.verdict === 'meets' ? null : sample.reason, stale }
+  if (stale) {
+    // Old data is neither good nor bad, and says how old it is (2026-12-30: "0 of 11 told too early" read
+    // Needs you in a quiet app). A miss stays a miss, and so does a nightly job that stopped (the server's state).
+    const misses = sample ? sample.verdict === 'needs_you' : m.state === 'needs_you'
+    return { state: misses ? 'needs_you' : hasTarget(m) ? 'cant_tell' : 'no_target', reason: `no new data since ${consoleDate(m.lastAt)}`, stale }
+  }
+  if (sample) return { state: sample.verdict, reason: sample.verdict === 'meets' ? null : sample.reason, stale }
   if (m.state === 'needs_you') return { state: 'needs_you', reason: null, stale }
   // r4 P1-8: a value on too few rows is Can't tell yet, never "Not measured".
   if (m.value != null && m.notMeasuredReason === 'too_few') return { state: 'cant_tell', reason: notMeasuredReason(m), stale }
@@ -421,7 +427,7 @@ type StateInput = Pick<TileNumber, 'state' | 'targeted'>
 /**
  * A promise's state from its numbers (review r4 P0-2: the one rule Home, Promises and Judge use).
  * Planned and predicted numbers count for nothing (T8, §3.1). Then, in order:
- *   - Needs you when any number misses its target, is stale, or waits for the owner's target;
+ *   - Needs you when any number misses its target, or waits for the owner's target;
  *   - with numbers that have a target: Meets target only when every one of them was measured and
  *     meets it; Partly checked when those measured meet and the rest are not measured yet;
  *   - Can't tell yet; Measured, no target; Not measured.

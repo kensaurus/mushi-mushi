@@ -78,7 +78,9 @@ nobody reading the diff" or "Shipped past a hold, unsigned (held only)".
   grader's diagnosis agreement and the numbers about fixes still say Everyone.
 - Numbers are counted when you open the page. The grader's numbers also say when it last
   graded ("last graded 10 Dec"), and the nightly ones when they last ran. A number whose job
-  last ran more than half its window ago is stale and reads **Needs you**.
+  last ran more than half its window ago is stale and says so. A nightly job that stopped reads
+  **Needs you**. An old grade does only when it missed its target: with no new reports there is
+  nothing to grade.
 - A number with no value always says why, for example "Not measured: no graded reports from
   your users in 14 days" or "Not measured: needs a signed-in Screens check".
 - A measured zero is a value. If 40 reports came in and none says what the person was trying

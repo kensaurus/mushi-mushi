@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /** The stats route's ready label (project-codebase.ts), as a partial index words it. */
 const PARTIAL_LABEL = 'Partly indexed: 5,000 of 5,341 files indexed (plan limit 5,000). Answers only see those files.'
-const statsState = vi.hoisted(() => ({ label: '' }))
+const statsState = vi.hoisted(() => ({ label: '', coverage: null as { state: string } | null }))
 
 vi.mock('../lib/usePageData', () => ({
   usePageData: (path: string | null) => ({
@@ -26,6 +26,7 @@ vi.mock('../lib/usePageData', () => ({
           projectId: 'p1',
           topPriority: 'ready',
           topPriorityLabel: statsState.label,
+          indexCoverage: statsState.coverage,
           codebaseIndexEnabled: true,
           indexedFiles: 12,
           withEmbeddings: 12,
@@ -63,6 +64,7 @@ let root: Root
 
 beforeEach(() => {
   statsState.label = PARTIAL_LABEL
+  statsState.coverage = null
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -92,6 +94,17 @@ describe('Explore map views', () => {
     await renderAt(`/explore?tab=${tab}&project=p1`)
     expect(container.querySelector('[data-testid="explore-map-controls"]')).not.toBeNull()
     expect(container.querySelector(`[data-testid="${testId}"]`)?.textContent).toBe('p1')
+  })
+})
+
+describe('Explore, full at the plan limit with few files left out (2026-12-30)', () => {
+  it('Summary says how many files answers do not see, without a warning', async () => {
+    statsState.label = '5,000 of 5,021 code files, the most your plan keeps. Answers do not see the other 21.'
+    statsState.coverage = { state: 'capped' }
+    await renderAt('/explore?tab=overview&project=p1')
+    const banner = container.querySelector('[data-status-banner]')!
+    expect(banner.textContent).toContain('Answers do not see the other 21.')
+    expect(banner.getAttribute('data-tone')).toBe('ok')
   })
 })
 

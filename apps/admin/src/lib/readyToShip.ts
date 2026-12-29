@@ -167,7 +167,7 @@ function proofRow(s: ShipInputs['proof']): ShipRow {
   const row = { id: 'proof' as const, label: 'Security proof in CI', href: '/releases' }
   const d = s.data
   if (s.missing || !d) return { ...row, state: 'not_checked', detail: 'No security proof yet. Add the security workflow to your repo.' }
-  if (d.lanes.every((l) => l.runs.length === 0)) return { ...row, state: 'not_checked', detail: 'No scanner has posted a result yet. Add the security workflow to your repo.' }
+  if (d.lanes.every((l) => l.runs.length === 0)) return { ...row, state: 'not_checked', detail: 'No scanner sent a result yet. Scans in your own CI count once the security workflow sends them.' }
   if (d.state === 'attention') return { ...row, state: 'blocks', detail: d.headline }
   if (d.state === 'proven') return { ...row, state: 'ok', detail: d.headline }
   return { ...row, state: 'not_checked', detail: d.headline }

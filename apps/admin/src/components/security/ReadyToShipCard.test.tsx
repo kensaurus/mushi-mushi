@@ -43,7 +43,7 @@ const liveWalkRows = [
   row({ id: 'supabase', label: 'Supabase data', state: 'partial', findings: 5, detail: '5 smaller findings. 3 checks did not run.' }),
   row({ id: 'ai_scan', label: 'AI and agents', state: 'partial', findings: 0, detail: 'It read only part of your repo: 300 files for model calls in your code; the rest is not checked. In the part it read: nothing found.' }),
   row({ id: 'probes', label: 'Endpoint probes', state: 'not_checked', detail: 'Your model endpoint is not set up for probes.', href: '/security#endpoint-probes' }),
-  row({ id: 'proof', label: 'Security proof in CI', state: 'not_checked', detail: 'No scanner has posted a result yet. Add the security workflow to your repo.', href: '/releases' }),
+  row({ id: 'proof', label: 'Security proof in CI', state: 'not_checked', detail: 'No scanner sent a result yet. Scans in your own CI count once the security workflow sends them.', href: '/releases' }),
   row({ id: 'quality', label: 'Quality gate on AI fixes', state: 'ok', detail: 'No open AI fix waits on the gate.', href: '/fixes' }),
 ]
 

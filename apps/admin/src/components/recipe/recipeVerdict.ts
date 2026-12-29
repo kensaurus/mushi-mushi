@@ -6,7 +6,8 @@
  *
  *          Risk checks lead over blueprint cards: a check that found something is a real
  *          problem, a blueprint card that needs a look is setup. Never green by default: no
- *          result yet reads as not checked. Pure: no React.
+ *          result yet reads as not checked. Amber is for a part where something was found: one that
+ *          was only never checked is said without a warning (2026-12-30). Pure: no React.
  */
 
 import type { PageStatusTone } from '../ui/page-status'
@@ -74,8 +75,8 @@ export function recipeVerdict(input: {
   detectors: readonly VerdictDetector[] | null
   /** Hole rows that ship to users (dev-only packages left out). */
   holes: number
-  /** Blueprint cards that need a look, worst first. */
-  behind: ReadonlyArray<{ key: string; label: string }>
+  /** Blueprint cards in the worst state: all with something found, or all `unchecked`. */
+  behind: ReadonlyArray<{ key: string; label: string; unchecked?: boolean }>
 }): RecipeVerdict {
   const { detectors, holes, behind } = input
   const open = rankProblems((detectors ?? []).filter((d) => d.state === 'finding' || d.state === 'error'))
@@ -105,6 +106,13 @@ export function recipeVerdict(input: {
   }
   if (behind.length > 0) {
     const first = behind[0]!
+    if (behind.every((e) => e.unchecked)) {
+      return {
+        tone: 'neutral',
+        sentence: `${detectors == null || ran === 0 ? 'No risk check has a result yet' : suspected.length > 0 ? 'No risk check confirmed a problem' : 'No risk check found a problem'}. Not checked yet: ${someOf(behind.map((e) => e.label))}.`,
+        next: { kind: 'element', key: first.key, label: first.label },
+      }
+    }
     return {
       tone: 'warn',
       sentence: `${detectors == null || ran === 0 ? 'No risk check has a result yet, and ' : suspected.length > 0 ? 'No risk check confirmed a problem, but ' : 'No risk check found a problem, but '}${someOf(behind.map((e) => e.label))} ${behind.length === 1 ? 'needs' : 'need'} a look.`,

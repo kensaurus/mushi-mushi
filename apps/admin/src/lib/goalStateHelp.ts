@@ -13,7 +13,7 @@ export interface GoalStateHelp {
   next: string
 }
 
-export function goalStateHelp(n: Pick<TileNumber, 'id' | 'state' | 'n' | 'populationKind' | 'visits'>): GoalStateHelp | null {
+export function goalStateHelp(n: Pick<TileNumber, 'id' | 'state' | 'n' | 'populationKind' | 'visits' | 'stale'>): GoalStateHelp | null {
   if (n.state === 'no_target') {
     return {
       missing: 'A target is missing. Mushi Mushi has not chosen one for this number, so it cannot say good or bad.',
@@ -21,6 +21,9 @@ export function goalStateHelp(n: Pick<TileNumber, 'id' | 'state' | 'n' | 'popula
     }
   }
   if (n.state !== 'cant_tell') return null
+  if (n.stale) {
+    return { missing: 'New data is missing. The number is old, so it cannot say how things are today.', next: 'You have nothing to set. The answer comes with the next data.' }
+  }
   if (n.id.startsWith('visit_')) {
     return { missing: 'Too few visits were measured to be sure.', next: 'You have nothing to set. The answer comes as more people use your app.' }
   }

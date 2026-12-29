@@ -158,7 +158,7 @@ describe('M2 (T3): when the grader last graded, and stale past half the window',
     expect(host.querySelector('[data-metric="diagnosis_agreement"]')!.textContent).toMatch(/last graded \d{1,2} [A-Z][a-z]{2}/)
   })
 
-  it('past half the 14-day window it says stale, the date and why; the row reads Needs you', () => {
+  it('past half the 14-day window it says stale, the date and why; so does the row', () => {
     drawOverview(stats(ago(8)), promiseData(ago(8), true))
     const header = host.querySelector('[aria-label="Triage grading status"]')!
     expect(header.textContent).toMatch(/These numbers are stale: last graded \d{1,2} [A-Z][a-z]{2}/)

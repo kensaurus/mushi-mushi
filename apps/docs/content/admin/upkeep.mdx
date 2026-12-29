@@ -142,7 +142,7 @@ This has a page of its own, **Wasted check time** (`/health?view=checks`), and w
 |---|---|
 | Checks that run twice | a job runs again after the merge, 3 times a week or more, on files that were green in the pull request |
 | Checks that are often red | half of 20 or more runs were red and nothing waits for the check, or a scheduled job was red every time |
-| Jobs stopped at their time limit | 3 times or more in two weeks. When GitHub did not say so and the runs only stopped after the same time, the line says "probably" |
+| Jobs stopped at their time limit | 3 times or more in two weeks. When GitHub did not say so and the runs only stopped after the same time, the line says "probably". It leaves the list after enough green runs since the last stop |
 | Very short jobs | the job is done in 45 seconds, but often waits for a machine of its own |
 
 The one that uses the most machine hours a week is first. Each line has one number and a small drawing of the last runs,

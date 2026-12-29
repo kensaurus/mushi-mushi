@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-30-calm-when-nothing-is-wrong",
+      "date": "2026-12-30",
+      "title": "Fewer warnings when nothing is wrong",
+      "summary": "A goal that was met, but has no new data, reads \"Can't tell yet\" with the date instead of \"Needs you\". A CI job that was stopped at its time limit leaves the list once it has run well for long enough. A code map that is full at your plan's limit, with nearly every file in it, reads as ready and says how many files it leaves out. App recipe names a part that was never checked without a warning. Connect does the same for an editor key that nobody has used yet.",
+      "upgrade": {
+        "change": "Some warnings turn into plain information. A missed target, a stopped nightly job, a job that still hangs now and then, and a code map that misses many files warn as before. Your answers about jobs stopped at their time limit start again, because that rule now finds something different.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off: only the words and colours changed, not what Mushi Mushi does to your apps."
+      }
+    },
+    {
       "id": "2026-12-30-people-are-not-set-aside",
       "date": "2026-12-30",
       "title": "A report from one of your users is never set aside",

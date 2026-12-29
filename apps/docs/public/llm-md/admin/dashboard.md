@@ -55,8 +55,8 @@ Old links (`/dashboard?view=users`, `/overview`, `/activity`, `/analytics`,
    Needs you, Can't tell yet, Measured with no target, Not measured with its reason, Planned,
    Predicted), with at most two
    numbers. Each number says whose reports it counts, how many, over how many days and how new
-   its data is. A number whose newest data is older than half its window needs you. The full table
-   is [Experience goals](/admin/promises).
+   its data is. A number whose newest data is older than half its window reads Can't tell yet, with
+   the date, unless it missed its target. The full table is [Experience goals](/admin/promises).
 5. **Where flow breaks**, then the health lights and the app card.
 
 A new app shows its setup steps instead of 3 to 5.

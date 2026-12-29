@@ -27967,8 +27967,8 @@ Old links (`/dashboard?view=users`, `/overview`, `/activity`, `/analytics`,
    Needs you, Can't tell yet, Measured with no target, Not measured with its reason, Planned,
    Predicted), with at most two
    numbers. Each number says whose reports it counts, how many, over how many days and how new
-   its data is. A number whose newest data is older than half its window needs you. The full table
-   is [Experience goals](/admin/promises).
+   its data is. A number whose newest data is older than half its window reads Can't tell yet, with
+   the date, unless it missed its target. The full table is [Experience goals](/admin/promises).
 5. **Where flow breaks**, then the health lights and the app card.
 
 A new app shows its setup steps instead of 3 to 5.
@@ -28671,7 +28671,7 @@ The Codebase indexing card shows coverage in files, for example `1,500 of 4,700 
 
 - **all**: every indexable file is in the index.
 - **still filling**: later sweeps will add more files.
-- **plan limit**: the limit is reached. Diagnoses and fixes only see the indexed files. A path filter limits the sweep, and the count, to the directories that matter.
+- **plan limit**: the limit is reached. Diagnoses and fixes only see the indexed files. With 90% of the files or more in the index, the code map counts as ready and says how many it leaves out. A path filter limits the sweep, and the count, to the directories that matter.
 - **stuck**: the last sweep could not add a file, for example because GitHub kept refusing a file or the embedding API kept rejecting it. The card shows the error. The sweep retries daily instead of hourly.
 
 The path filter is the repo's `path_globs`, the same globs the fix worker uses to pick its target files. They limit indexing too: a sweep indexes only matching files, and removes files a narrowed filter no longer matches from the index (unless the project indexes more than one repo, since they share one index). `**/` also matches the repo root, so `**/*.ts` includes `index.ts` and `src/**/*.ts` includes `src/a.ts`. If you set globs on a repo only to route fixes, check that they cover the code you want diagnoses to see.
@@ -31022,7 +31022,9 @@ nobody reading the diff" or "Shipped past a hold, unsigned (held only)".
   grader's diagnosis agreement and the numbers about fixes still say Everyone.
 - Numbers are counted when you open the page. The grader's numbers also say when it last
   graded ("last graded 10 Dec"), and the nightly ones when they last ran. A number whose job
-  last ran more than half its window ago is stale and reads **Needs you**.
+  last ran more than half its window ago is stale and says so. A nightly job that stopped reads
+  **Needs you**. An old grade does only when it missed its target: with no new reports there is
+  nothing to grade.
 - A number with no value always says why, for example "Not measured: no graded reports from
   your users in 14 days" or "Not measured: needs a signed-in Screens check".
 - A measured zero is a value. If 40 reports came in and none says what the person was trying
@@ -32888,8 +32890,10 @@ payments, dependencies, CI and similar), or a report that names no file, always 
 one counts when half or more of the app's last 30 low-risk fixes needed a person, or when fewer than
 10 were reviewed. This rolls out to apps in the early-access ring first.
 
-A number whose newest data is older than half its window needs you. A planned number (nothing
-computes it yet) never counts toward its promise's state.
+A number whose newest data is older than half its window never reads as met. It says since when no
+new data came, and reads **Can't tell yet**. It needs you only when it missed its target, or when the
+nightly job behind it stopped. A planned number (nothing computes it yet) never counts toward its
+promise's state.
 
 ### Predicted numbers
 
@@ -33654,7 +33658,7 @@ A plain sentence names the worst thing on the page. Beside it is one button:
 - dependency holes lead with **Fix all holes: copy prompt**, one prompt for your editor that makes every upgrade;
 - another failed risk check leads with its **Copy fix prompt**;
 - a check that could not finish, or no result yet, leads with **Run checks**;
-- with no risk problem, the first part that needs a look leads with **Show how to fix**.
+- with no risk problem, the first part that needs a look leads with **Show how to fix**. A part that was never checked is named too, but not as a warning.
 
 When the pane already shows that check or part, the button is only there.
 
@@ -35704,7 +35708,7 @@ each with its reason under **What each one needs**:
 | Supabase data | a critical or high finding is open | Supabase is not connected, it never ran, it ran over 7 days ago, or the last check stopped without finishing ("Scan again") | a test was skipped |
 | AI and agents | a high finding is open in your agent setup or model calls | GitHub is not connected and the CLI never pushed, or the last scan is over 7 days old | the scan read only part of the repo |
 | Endpoint probes | a probe finding is open | no endpoint is set up (unless your fully read code calls no model), no probe ran, or the last run is over 7 days old | some probes did not run, or some wait for tomorrow |
-| Security proof in CI | a required lane found something | no scanner posted a result yet | |
+| Security proof in CI | a required lane found something | no scanner sent a result yet; a scan that only runs in your own CI does not count until the security workflow sends it | |
 | Quality gate on AI fixes | an open AI fix is held, or releases are frozen | the gate is not set up for the app | |
 
 A row that needs a person (a probe reply to read, an AI fix waiting for you)
@@ -37434,7 +37438,7 @@ This has a page of its own, **Wasted check time** (`/health?view=checks`), and w
 |---|---|
 | Checks that run twice | a job runs again after the merge, 3 times a week or more, on files that were green in the pull request |
 | Checks that are often red | half of 20 or more runs were red and nothing waits for the check, or a scheduled job was red every time |
-| Jobs stopped at their time limit | 3 times or more in two weeks. When GitHub did not say so and the runs only stopped after the same time, the line says "probably" |
+| Jobs stopped at their time limit | 3 times or more in two weeks. When GitHub did not say so and the runs only stopped after the same time, the line says "probably". It leaves the list after enough green runs since the last stop |
 | Very short jobs | the job is done in 45 seconds, but often waits for a machine of its own |
 
 The one that uses the most machine hours a week is first. Each line has one number and a small drawing of the last runs,

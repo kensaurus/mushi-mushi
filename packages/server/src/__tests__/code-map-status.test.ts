@@ -113,6 +113,18 @@ describe('codeMapReadiness and codeMapGapReason', () => {
     expect(codeMapReadiness({ indexedFiles: 95, withEmbeddings: 95, coverage: { indexed_files: 95, eligible_files: 100, state: 'complete' }, uiFiles: 5 }).topPriority).toBe('ready')
   })
 
+  it('full at the plan limit: ready when few files are left out, partial when many are', () => {
+    const at = (indexed_files: number, eligible_files: number, over: object = {}) => codeMapReadiness({ indexedFiles: indexed_files, withEmbeddings: 1, coverage: { indexed_files, eligible_files, state: 'capped', ...over }, uiFiles: 5 })
+    expect(at(5000, 5021)).toEqual({ topPriority: 'ready', label: '5,000 of 5,021 code files, the most your plan keeps. Answers do not see the other 21.' })
+    expect(at(300, 4700)).toEqual({ topPriority: 'partial', label: 'Partly indexed: 300 of 4,700 code files. Answers only see those files.' })
+    // GitHub cut the list short: how many are left out is not known.
+    expect(at(5000, 5021, { truncated: true }).topPriority).toBe('partial')
+    // Not full: more files can still come, or the sweep is stuck.
+    for (const state of ['filling', 'stalled']) expect(at(5000, 5021, { state }).topPriority).toBe('partial')
+    // A fix that failed for missing code still hears about the files that are left out.
+    expect(codeMapGapReason({ indexed_files: 5000, eligible_files: 5021, state: 'capped' }, 5)).toContain('5,000 of 5,021')
+  })
+
   it('a failed fix names the gap only when the index was partial', () => {
     expect(codeMapGapReason({ indexed_files: 41, eligible_files: 372, state: 'filling' }, 0)).toBe(
       'Mushi Mushi had indexed only 41 of 372 code files (no front end), so the fix agent may not have seen the code it needed. Index the rest of the repository, then try again.',

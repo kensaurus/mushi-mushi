@@ -25,12 +25,12 @@ afterEach(() => {
   box.remove()
 })
 
-function draw(topPriority: ExploreTopPriority, extra: Partial<ExploreStats> = {}, compact = false) {
+function draw(topPriority: ExploreTopPriority, extra: Partial<ExploreStats> = {}, compact = false, hideCounts = false) {
   const stats: ExploreStats = {
     ...EMPTY_EXPLORE_STATS, hasAnyProject: true, projectName: 'acme-shop', indexedFiles: 40, topPriority,
     topPriorityLabel: 'The line for this state.', ...extra,
   }
-  act(() => root.render(<MemoryRouter><ExploreStatusBanner stats={stats} plainBanner compact={compact} /></MemoryRouter>))
+  act(() => root.render(<MemoryRouter><ExploreStatusBanner stats={stats} plainBanner compact={compact} hideCounts={hideCounts} /></MemoryRouter>))
   return { text: box.textContent ?? '', tone: box.querySelector('[data-tone]')?.getAttribute('data-tone') }
 }
 
@@ -53,6 +53,15 @@ describe('ExploreStatusBanner, index note', () => {
     expect(text).not.toContain(NOTE)
     expect(text).toContain('Code map is not fully up to date')
     expect(tone).toBe('warn')
+  })
+
+  // 2026-12-30: 5,000 of 5,021 files was amber, and nobody could do anything about it.
+  it('full at the plan limit with few files left out is calm, and still says what it leaves out', () => {
+    const label = '5,000 of 5,021 code files, the most your plan keeps. Answers do not see the other 21.'
+    const { text, tone } = draw('ready', { topPriorityLabel: label, indexCoverage: { state: 'capped' } }, false, true)
+    expect(tone).toBe('ok')
+    expect(text).toContain(label)
+    expect(draw('partial', { indexCoverage: { state: 'capped' } }).tone).toBe('warn')
   })
 
   it.each([null, undefined])('no note (%s): as before', (indexNote) => {

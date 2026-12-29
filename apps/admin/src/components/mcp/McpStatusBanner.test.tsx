@@ -46,6 +46,15 @@ describe('McpStatusBanner', () => {
     expect(line.querySelector('p')!.outerHTML).not.toMatch(/danger|brand/)
   })
 
+  it('an editor key nobody used yet is information; an editor on another server is a warning', () => {
+    const tone = (topPriority: 'never_connected' | 'endpoint_mismatch') => {
+      act(() => root.render(createElement(MemoryRouter, null, createElement(McpStatusBanner, { stats: { ...EMPTY_MCP_STATS, hasAnyProject: true, topPriority, neverConnectedCount: 1, projectId: 'p1' } }))))
+      return host.querySelector('[data-tone]')!.getAttribute('data-tone')
+    }
+    expect(tone('never_connected')).toBe('info')
+    expect(tone('endpoint_mismatch')).toBe('warn')
+  })
+
   // The server makes an app's keys for an owner or admin only.
   it.each(['report_only_keys', 'no_mcp_key'] as const)('sends a member to their own account key (%s)', (topPriority) => {
     act(() => {
