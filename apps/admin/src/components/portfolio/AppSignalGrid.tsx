@@ -40,7 +40,7 @@ const COLUMNS: HeatColumn[] = [
   { id: 'risks', label: 'Risks', scale: 'bad', hint: 'Open risks from the daily checks: serious plus to look at.' },
   { id: 'sdk', label: 'SDK version', scale: 'state', hint: 'The Mushi Mushi SDK in the app against its latest release.' },
   { id: 'release', label: 'Release age', scale: 'bad', max: RELEASE_AGE_TOP_DAYS, hint: `Days since the app last shipped: its newest production deploy, else its newest release. Darkest at ${RELEASE_AGE_TOP_DAYS} days.` },
-  { id: 'ci', label: 'Code checks failed today', scale: 'bad', hint: 'Automatic checks on your code (CI jobs) that failed since midnight UTC. A lost machine or an expired queue is not counted.' },
+  { id: 'ci', label: 'Code checks failing', scale: 'bad', hint: 'Automatic checks on your code (CI jobs) that failed since midnight UTC and have not passed since. A lost machine or an expired queue is not counted.' },
   { id: 'checkin', label: 'Last check-in', scale: 'state', hint: 'When the SDK last called Mushi Mushi: under 1 hour live, up to 7 days quiet, then silent.' },
 ]
 

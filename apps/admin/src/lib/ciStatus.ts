@@ -554,8 +554,8 @@ export function brokeLabel(groups: readonly FailureGroup[]): string | null {
 }
 
 /**
- * Today's failed jobs, as "3 CI jobs failed today" counts them, and how many of them have no row of
- * their own: a summary check that is red because another one is, or the same job in a re-run.
+ * Today's failing checks, as "3 code checks failing" counts them, and how many of them have no row of
+ * their own: a summary check that is red because another one is.
  */
 export function failedToday(jobs: CiJob[], groups: readonly FailureGroup[], now: number): { jobs: number; unlisted: number } {
   const failed = recentFailed(jobs, now, todayWindowMs(now)).filter((f) => f.kind === 'code').length

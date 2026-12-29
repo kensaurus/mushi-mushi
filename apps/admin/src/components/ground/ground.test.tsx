@@ -214,8 +214,8 @@ describe('AppsGround', () => {
   const show = (ranked: AppSignals[]) => draw(<AppsGround lead={null} reading={false} purpose="p" ranked={ranked} iconFor={(id) => ({ project_id: id, project_name: id, project_slug: '' })} />)
 
   it('gives every app its number, and says why an app stands first when it is not its bugs', () => {
-    show([app(1, 2, { id: 'ci', short: '4 code checks failed today', to: '/ci' }), app(2, 9), app(3, 0)])
-    expect(text('ground-app-p1')).toBe('2 open bugsapp-14 code checks failed today')
+    show([app(1, 2, { id: 'ci', short: '4 code checks failing', to: '/ci' }), app(2, 9), app(3, 0)])
+    expect(text('ground-app-p1')).toBe('2 open bugsapp-14 code checks failing')
     expect(text('ground-app-p2')).toBe('9 open bugsapp-2')
     expect(text('ground-app-p3')).toContain('0 open bugs')
     expect(bugs()).toBe(11)

@@ -29,6 +29,7 @@ vi.mock('../../supabase/functions/_shared/supabase-mcp-client.ts', () => ({
   hashSchema: async () => 'hash',
   schemaShape: (t: unknown) => t,
   diffSchemaShapes: () => h.diff(),
+  onlyOptionalColumnsAdded: () => null,
 }))
 
 /**

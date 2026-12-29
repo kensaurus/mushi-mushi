@@ -393,7 +393,8 @@ export function migrationVersion(nameOrVersion: string): string | null {
 /** A migration's name without its version and extension ("add_notes" for "20261001000000_add_notes.sql"); null when none. */
 export function migrationNameStem(nameOrVersion: string): string | null {
   const base = (nameOrVersion.split('/').pop() ?? nameOrVersion).trim().replace(/\.sql$/i, '')
-  const stem = base.replace(/^\d{3,}_?/, '').toLowerCase()
+  // The ledger can keep the file's own number in the name ("20260401120000_00180_add_notes").
+  const stem = base.replace(/^(?:\d{3,}(?:_|$))+/, '').toLowerCase()
   return stem.length >= 3 ? stem : null
 }
 
@@ -402,6 +403,10 @@ export function migrationNameStem(nameOrVersion: string): string | null {
  * repo). `applied` entries are "<version>" or "<version>_<name>". A file counts as applied when its
  * version OR its name is in the ledger: the Supabase MCP and Management API stamp their own version
  * when they apply a file, so a version-only match called every such file unapplied.
+ *
+ * A file whose number has a length no ledger version has (00001_… against 14-digit dates) cannot be
+ * compared by number at all: those are ONE note, not an error each (glot.it, 2026-12-29: 172 errors
+ * for files from before the ledger existed).
  */
 export function schemaMigrationDrift(input: { declared: readonly string[]; applied: readonly string[] }): DriftFinding[] {
   const out: DriftFinding[] = []
@@ -409,6 +414,7 @@ export function schemaMigrationDrift(input: { declared: readonly string[]; appli
     .map((a) => ({ v: migrationVersion(a), stem: migrationNameStem(a) }))
     .filter((a): a is { v: string; stem: string | null } => Boolean(a.v))
   const appliedVersions = new Set(applied.map((a) => a.v))
+  const ledgerLengths = new Set(applied.map((a) => a.v.length))
   const appliedStems = new Set(applied.map((a) => a.stem).filter((x): x is string => Boolean(x)))
   const declaredByVersion = new Map<string, string>()
   const declaredStems = new Set<string>()
@@ -419,13 +425,26 @@ export function schemaMigrationDrift(input: { declared: readonly string[]; appli
     const stem = migrationNameStem(f)
     if (stem) declaredStems.add(stem)
   }
+  const uncomparable: string[] = []
   for (const [v, file] of [...declaredByVersion].sort(([a], [b]) => a.localeCompare(b))) {
     const stem = migrationNameStem(file)
     if (appliedVersions.has(v) || (stem && appliedStems.has(stem))) continue
+    if (applied.length > 0 && !ledgerLengths.has(v.length)) {
+      uncomparable.push(file)
+      continue
+    }
     out.push({
       gate: 'schema_drift', ruleId: 'migration_unapplied', severity: 'error', filePath: file,
       message: `The migration ${file.split('/').pop()} is in the repo but was never applied to the database. Code that needs it will fail, often as a 404 that looks like a UI bug.`,
       suggestedFix: { kind: 'command', text: 'supabase db push' },
+    })
+  }
+  if (uncomparable.length > 0) {
+    const one = uncomparable.length === 1
+    out.push({
+      gate: 'schema_drift', ruleId: 'migration_unapplied', severity: 'info', filePath: uncomparable[0],
+      message: `${uncomparable.length} migration ${one ? 'file has a number' : 'files have numbers'} the database's own list does not use (${uncomparable[0]!.split('/').pop()}${one ? '' : ', …'}), so Mushi Mushi cannot tell whether ${one ? 'it' : 'they'} ran.`,
+      suggestedFix: { kind: 'command', text: 'supabase migration list' },
     })
   }
   const remoteOnly = [...new Set(applied.filter((a) => !declaredByVersion.has(a.v) && !(a.stem && declaredStems.has(a.stem))).map((a) => a.v))].sort()

@@ -458,6 +458,19 @@ export function diffSchemaShapes(
 }
 
 /**
+ * The new column names when optional columns are ALL that changed in a table, else null. An
+ * optional new column cannot break code written before it, so it is news, not a risk
+ * (hhtp_circles, 2026-12-29: a planned migration showed as a warning in three apps).
+ */
+export function onlyOptionalColumnsAdded(prev: TableInfo, curr: TableInfo): string[] | null {
+  const had = new Set((prev.columns ?? []).map((c) => c.name))
+  const added = (curr.columns ?? []).filter((c) => !had.has(c.name))
+  if (added.length === 0 || added.some((c) => c.nullable !== true)) return null
+  const rest = { ...curr, columns: curr.columns.filter((c) => had.has(c.name)) }
+  return canonicalize(schemaShape([prev])) === canonicalize(schemaShape([rest])) ? added.map((c) => c.name) : null
+}
+
+/**
  * Compute a deterministic SHA-256 hex hash of a JSON-serialisable value.
  * Used by backend-drift-scanner to detect schema changes without a full diff.
  *

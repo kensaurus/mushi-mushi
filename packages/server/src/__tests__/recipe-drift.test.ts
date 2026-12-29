@@ -277,6 +277,20 @@ describe('schemaMigrationDrift', () => {
     expect(missing[1].message).toContain('20261007154533')
   })
 
+  it('files numbered in a way the ledger never uses are one note, not an error each', () => {
+    const found = schemaMigrationDrift({
+      declared: ['supabase/migrations/00001_initial.sql', 'supabase/migrations/00002_more.sql', 'supabase/migrations/00180_add_notes.sql', 'supabase/migrations/20261002000000_b.sql'],
+      applied: ['20260401120000_00180_add_notes', '20261001000000_a'],
+    })
+    expect(found.map((f) => [f.ruleId, f.severity])).toEqual([['migration_unapplied', 'error'], ['migration_unapplied', 'info'], ['migration_unknown_remote', 'warn']])
+    expect(found[0]!.filePath).toBe('supabase/migrations/20261002000000_b.sql')
+    expect(found[1]!.message).toBe("2 migration files have numbers the database's own list does not use (00001_initial.sql, …), so Mushi Mushi cannot tell whether they ran.")
+  })
+
+  it('an empty ledger still means nothing was applied', () => {
+    expect(schemaMigrationDrift({ declared: ['00001_initial.sql'], applied: [] }).map((f) => f.severity)).toEqual(['error'])
+  })
+
   it('is quiet when the two lists agree', () => {
     expect(schemaMigrationDrift({ declared: ['20261001000000_a.sql'], applied: ['20261001000000'] })).toEqual([])
     expect(migrationVersion('x/20261001000000_a.sql')).toBe('20261001000000')

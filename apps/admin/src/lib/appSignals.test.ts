@@ -56,7 +56,7 @@ describe('appSignals', () => {
     expect(s.sdkNote).toBe('@mushi-mushi/web 1.30.0 → 1.33.0')
     expect(s.checkIn.freshness).toBe('cold')
     expect(s.reasons.map((r) => r.id)).toEqual(['ci', 'bugs', 'silent', 'sdk'])
-    expect(s.reasons[0]!.short).toBe('2+ code checks failed today')
+    expect(s.reasons[0]!.short).toBe('2+ code checks failing')
 
     const blank = appSignals(card({ name: 'b', ciFailsToday: null, radar: { checkedAt: null, status: 'never_run', open: { error: 0, warn: 0, info: 0 }, unchecked: 0, errored: 0 }, sdk: [] }), NONE, NOW)
     expect(blank.ciFailsToday).toBeNull()
@@ -126,7 +126,7 @@ describe('which apps need you', () => {
     )
     const needing = appsNeedingYou(ranked)
     expect(needing.map((r) => r.card.name)).toEqual(['b', 'c', 'd', 'a'])
-    expect(needing[0]!.reasons.map((r) => r.short)).toEqual(['1 code check failed today', '2 open bugs'])
+    expect(needing[0]!.reasons.map((r) => r.short)).toEqual(['1 code check failing', '2 open bugs'])
   })
 
   // Console review 2026-12-18 G4: the day after a weekly release, every app was "behind".
@@ -171,7 +171,7 @@ describe('what is said first on All apps (ADR 0167, 0168)', () => {
 
   it('names the worst app, what is wrong with it, and how many need you; the button opens that app', () => {
     const said = lead([card({ name: 'calm' }), card({ name: 'ci-red', ciFailsToday: 4, openReports: 1 }), card({ name: 'buggy', openReports: 2 })])!
-    expect(said.headline).toBe('Start with ci-red: 4 code checks failed today.')
+    expect(said.headline).toBe('Start with ci-red: 4 code checks failing.')
     expect(said.facts).toContain('2 of 3 apps need you. Worst first counts failed checks, risks and open bugs together.')
     const plain = lead([card({ name: 'a', openReports: 5 }), card({ name: 'b', openReports: 2 })])!
     expect(plain.facts).toContain('The worst one is first.')

@@ -194,7 +194,7 @@ const text = (sel: string) => container.querySelector(sel)?.textContent ?? ''
 describe('the worst app stands on the ground (ADR 0168)', () => {
   it('is said with the page\'s one filled button, which names what it opens; the list has the next ones', async () => {
     await render('/portfolio')
-    expect(text('[data-testid="apps-say"] h2')).toBe('Start with glot.it: 4 code checks failed today.')
+    expect(text('[data-testid="apps-say"] h2')).toBe('Start with glot.it: 4 code checks failing.')
     expect([...container.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent)).toEqual(['See what failed'])
     expect(container.querySelector('[data-testid="worst-app-glot"]')).toBeNull()
     expect(text('[data-testid="worst-apps"]')).toContain('Then these')

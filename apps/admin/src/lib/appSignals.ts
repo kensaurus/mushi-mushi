@@ -32,7 +32,7 @@ import { deployAge } from './deployAge'
 import { appLink } from './openApp'
 import type { PageLead } from './pageContext'
 
-/** The CI page with every failure of today, not of the last 2 hours: "3 code checks failed today" must lead to those 3. */
+/** The CI page with every check still failing today, not of the last 2 hours: "3 code checks failing" must lead to those 3. */
 const CI_BROKE_TODAY_PATH = '/ci?broke=today#ci-broke'
 
 const DAY_MS = 86_400_000
@@ -41,7 +41,7 @@ type AppReasonId = 'broken' | 'ci' | 'risks' | 'bugs' | 'silent' | 'fix' | 'watc
 
 interface AppReason {
   id: AppReasonId
-  /** A few words with the number: "4 code checks failed today". */
+  /** A few words with the number: "4 code checks failing". */
   short: string
   /** The problem without its number ("CI failing today"), for a line beside the number. */
   title: string
@@ -138,7 +138,7 @@ export function appSignals(card: PortfolioCard, checkIns: ReadonlyMap<string, st
   const ciFailsToday = card.ciFailsToday == null ? null : { value: card.ciFailsToday, atLeast: ciUnread }
   if (ciFailsToday && ciFailsToday.value > 0) {
     const n = ciFailsToday.value
-    reasons.push({ id: 'ci', title: 'Code checks failing today', short: `${n}${ciFailsToday.atLeast ? '+' : ''} code ${n === 1 ? 'check' : 'checks'} failed today`, to: CI_BROKE_TODAY_PATH, weight: 15 * Math.min(n, 4) })
+    reasons.push({ id: 'ci', title: 'Code checks failing', short: `${n}${ciFailsToday.atLeast ? '+' : ''} code ${n === 1 ? 'check' : 'checks'} failing`, to: CI_BROKE_TODAY_PATH, weight: 15 * Math.min(n, 4) })
   }
 
   const radarUnread = card.unreadable.includes('gate_runs') || card.unreadable.includes('findings')
