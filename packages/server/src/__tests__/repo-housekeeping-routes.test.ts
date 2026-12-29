@@ -540,6 +540,36 @@ describe('execute: delete_branches', () => {
   })
 })
 
+describe('a run that was cut off (BL-141)', () => {
+  const cutOff = () => setup({
+    extra: {
+      connector_actions: [{ id: id(0xa), organization_id: ORG, project_id: P1, connector_kind: 'github', action: 'delete_branches', status: 'executing', executed_at: NOW.toISOString(), requested_at: NOW.toISOString(), payload_sha256: 'e'.repeat(64), payload: { repo: REPO, items: [{ key: 'branch:mushi/fix-1', branch: 'mushi/fix-1', sha: sha('a') }] } }],
+      repo_housekeeping_items: [
+        { id: id(0xb), action_id: id(0xa), project_id: P1, repo: REPO, action: 'delete_branches', item_key: 'branch:mushi/fix-1', branch: 'mushi/fix-1', deleted_sha: null, outcome: 'pending', created_at: NOW.toISOString() },
+        { id: id(0xc), action_id: id(0xa), project_id: P1, repo: REPO, action: 'delete_branches', item_key: 'branch:mushi/old', branch: 'mushi/old', deleted_sha: sha('c'), outcome: 'pending', created_at: NOW.toISOString() },
+      ],
+    },
+  })
+
+  it('is left alone while it can still be running', async () => {
+    const s = cutOff()
+    s.tick(9 * 60_000)
+    expect((await s.app.call('GET', URL_BASE)).body.data.actions[0].status).toBe('executing')
+  })
+
+  it('ends as stopped, its branch can be asked for again, and a branch it may have deleted can be restored', async () => {
+    const s = cutOff()
+    s.tick(11 * 60_000)
+    const { data } = (await s.app.call('GET', URL_BASE)).body
+    expect(data.actions[0]).toMatchObject({ status: 'failed', error: 'Stopped before it finished. Ask again for what is left.' })
+    expect(s.db.table('connector_actions')[0].status).toBe('failed')
+    expect(s.db.table('repo_housekeeping_items').map((r) => r.outcome)).toEqual(['failed', 'pending'])
+    expect(data.restorable.map((r: { branch: string }) => r.branch)).toEqual(['mushi/old'])
+    const again = await s.app.call('POST', `${URL_BASE}/requests`, { body: { repo: REPO, action: 'delete_branches', keys: ['branch:mushi/fix-1'] } })
+    expect(again.status).toBe(201)
+  })
+})
+
 describe('execute: more refusals, each on its own', () => {
   it('a retry that finished on the branch without a PR of its own does not hold it', async () => {
     const s = setup()

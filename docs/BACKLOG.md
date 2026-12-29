@@ -114,14 +114,14 @@ parked work is visible in one place.
 - **Added 2026-10-23 (site audit, ADR 0040):** BL-116, a parked part of the site audit. Closed BL-117 on 2026-10-23.
 - **Added 2026-10-24 (local fix worker, `mushi work`):** BL-118..BL-119, parked parts of the local worker.
 - **Delta 2026-10-17:** 7 new (BL-080, BL-081, BL-082, BL-083; BL-084..BL-086 from the dead-code pass) · 3 closed (BL-018 by owner decision, BL-075, BL-078) · 0 newly stale · 1 row moved to verify-done (BL-003) · 6 rows re-scoped with new evidence (BL-004, BL-006, BL-009, BL-067, BL-068, BL-074)
-- **Open items:** 165 · **Not planned:** 36 · **Recently closed:** 155
+- **Open items:** 164 · **Not planned:** 36 · **Recently closed:** 156
 
 | Class | Open |
 |---|---|
 | deferred-plan-phase | 19 |
 | test-gap | 10 |
 | tech-debt | 51 |
-| known-bug | 20 |
+| known-bug | 19 |
 | decision-needed | 15 |
 | unfinished-feature | 22 |
 | product | 15 |
@@ -133,7 +133,7 @@ parked work is visible in one place.
 
 | Status | Open |
 |---|---|
-| relevant | 161 |
+| relevant | 160 |
 | verify-done | 4 |
 | stale (propose removal) | 0 |
 
@@ -229,7 +229,6 @@ parked work is visible in one place.
 | BL-137 | known-bug | Local workers (ADR 0048): a worker can claim a report after `fix-worker`'s last lease check but before its agent starts, so a cloud run and a local run can overlap on one report. The lease is read, not held, by the dispatchers | relevant | low | `packages/server/supabase/functions/_shared/work-claims.ts`; `packages/server/supabase/functions/fix-worker/index.ts`; `docs/adr/0048-*.md` | — |
 | BL-139 | tech-debt | Worker modes (ADRs 0049, 0050, 0042 amendment) left open: (1) /pipeline still says "needs a person" on a conflict row with follow-ups off even when a `conflicts` lane serves the app (the lane takes it on its own); (2) only spend-down skips a report queued for a local lane, while a person's Slack, Linear or voice dispatch (`dispatchFixForReport`, in `api`'s 5 MB closure) does not; (3) an audit `script` check installs the repo's dependencies and runs its whole script on the machine, bounded to one run a pass and 10 min, with no memory floor of its own; (4) the local conflict lane posts no PR comment (the cloud agent's push is visible on GitHub, the local one only as a merge-queue event) | relevant | low | `packages/server/supabase/functions/_shared/pipeline-view.ts` (`conflict_off`); `packages/server/supabase/functions/_shared/dispatch.ts`; `packages/cli/src/worker/audit.ts`; `packages/cli/src/worker/conflicts.ts` | — |
 | BL-140 | unfinished-feature | Local workers (ADR 0048, 0051): the lane setting `prune_own` is stored and sent but the daemon does not act on it. When on, the worker should remove its own merged or closed worktrees and local branches (only those it created, upstream gone or PR closed), never another lane's; parked because the daemon (`packages/cli/src/worker/`) was being changed by the local-worker lanes in the same release | relevant | low | `packages/cli/src/worker/daemon.ts`; `packages/cli/src/commands/work.ts`; `docs/adr/0051-repo-housekeeping-acts.md` | — |
-| BL-141 | known-bug | Repo clean-up (ADR 0051): a run the edge platform kills mid-flight stays `executing` in `connector_actions`; nothing sweeps it, Reject cannot clear it, and its items count as "already waiting" in the next preview. Needs a sweep that marks stale `executing` clean-ups failed (and their pending item rows) after the wall clock | relevant | low | `packages/server/supabase/functions/_shared/repo-housekeeping-run.ts`; `_shared/connector-actions.ts` | — |
 | BL-143 | deferred-plan-phase | Fresh-eyes on Mushi after deploy: one run with `--mint-account --terminal --sync --file` (the synthetic account route, the terminal phase that sends a report through the widget from a sample page, the console tab and the Home light), then confirm the next retention sweep deleted the account, its project and org, and that `company_funnel_weekly` and product events never showed it. The widget-report step was only unit-tested with a fake sender | relevant | med | ADR 0051; `docs/operators/fresh-eyes.md` | — |
 | BL-146 | deferred-plan-phase | First-time user test after deploy: apply `20261028090000_fresh_eyes_queue.sql`, deploy `api` + `api-ext`, publish `@mushi-mushi/ux` and `@mushi-mushi/cli`, update a worker, then press Run now on glot.it (look around only) and on Mushi with test accounts from the operator's own worker; confirm the run moves queued → running → done live, a worker key cannot sync another run, and the accounts are swept after a day. Verified before merge only against a local stub server and unit/route tests | relevant | med | ADR 0053 amendment; `docs/operators/fresh-eyes.md` | — |
 | BL-152 | unfinished-feature | Local workers: stop a review follow-up from the console. A follow-up is not a claim, so the console can only pause its lane. 2026-12-14: `followUpOne` now takes a stop signal (`work.ts:1466`), and the claim path for changes a person asked for passes one (`daemon.ts:914`); the review follow-up the lane starts from its own queue (`daemon.ts:775`) still passes none | relevant | low | ADR 0048 amendment 2026-10-28; `packages/cli/src/worker/daemon.ts:775` | — |
@@ -400,6 +399,7 @@ would bring it back.
 
 | ID | Title | Closed | Evidence |
 |---|---|---|---|
+| BL-141 | A repo clean-up that was cut off stayed "Running" for ever and held its branches back | 2026-12-29 | Reading the clean-ups ends a run still going after ten minutes; a branch it may have deleted stays under Restore; `repo-housekeeping-routes.test.ts`, `repoCleanup.test.ts` |
 | BL-385 | Settings could list a kind of report as fixed on its own although every such report waits for a person | 2026-12-29 | The list asks the rule that holds the fix (`kindWaitsForPerson`); `autofix-toggle-contract.test.ts` |
 | BL-350 | The compliance checks had names full of inside words and long dashes | 2026-12-29 | Five plain names in `soc2-controls.ts`, stored with the next daily run; the PDF prints the page, so it shows the same; `soc2-evidence-controls.test.ts` |
 | BL-305 | A "fixed" notice waiting for the daily email went out although Sentry had reopened the report | 2026-12-29 | A reopening from Sentry takes the waiting notices back, as one by a person does; `sentry-ingest.test.ts` |

@@ -250,7 +250,7 @@ async function previewRoute(c: Context, deps: RepoHousekeepingRouteDeps): Promis
   const shell = c.req.query('shell') === '1'
   const onlyRepo = (c.req.query('repo') ?? '').toLowerCase() || undefined
   try {
-    const actions = await loadActions(db, a.projectId)
+    const actions = await loadActions(db, a.projectId, deps.now())
     const [repos, items, repoNames] = await Promise.all([
       shell ? Promise.resolve([] as RepoPreview[]) : buildPreview(db, deps, a.projectId, staleDays, actions, onlyRepo),
       loadItems(db, a.projectId),
@@ -325,7 +325,7 @@ async function requestRoute(c: Context, deps: RepoHousekeepingRouteDeps): Promis
   const staleDays = clampStaleDays(body.staleDays)
   let preview: RepoPreview | undefined
   try {
-    const actions = await loadActions(db, a.projectId)
+    const actions = await loadActions(db, a.projectId, deps.now())
     preview = (await buildPreview(db, deps, a.projectId, staleDays, actions, repo))[0]
   } catch (err) {
     hlog.error('repo clean-up request preview failed', { projectId: a.projectId, err: err instanceof Error ? err.message : String(err) })
@@ -401,7 +401,7 @@ async function restoreRoute(c: Context, deps: RepoHousekeepingRouteDeps): Promis
   if (repos.length !== 1) return jsonError(c, 'ONE_REPO', 'Restore branches of one repository at a time.', 400)
   let actions: HousekeepingActionRow[]
   try {
-    actions = await loadActions(db, a.projectId)
+    actions = await loadActions(db, a.projectId, deps.now())
   } catch {
     return jsonError(c, 'DB_ERROR', 'Mushi Mushi could not read its clean-ups.', 500)
   }

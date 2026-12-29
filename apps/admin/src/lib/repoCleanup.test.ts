@@ -60,6 +60,8 @@ describe('runSummary (W9: the card said "Approved, not run" after the run)', () 
     expect(runSummary(action({ status: 'executing' }))).toBe('Running…')
     expect(runSummary(action({ status: 'failed', error: 'The token cannot write.' }))).toBe('Did not run · The token cannot write.')
     expect(runSummary(action({ status: 'approved' }))).toBe('Approved, not run')
+    // A run that was cut off may have done some of it (BL-141).
+    expect(runSummary(action({ status: 'failed', error: 'Stopped before it finished.', result: { code: 'RUN_STOPPED' } }))).toBe('Stopped part-way')
   })
 })
 
