@@ -35,7 +35,8 @@ ADR [0131](0131-the-experience-promise-and-seven-promises.md)
 2. The built-in type tiles are gone. The widget's first guess at the type comes from ②: "I don't
    know what to do" is Confusing, any other answer is Bug, no answer is Other. The classifier still
    writes the final category. A host's own `categories` show as tiles after the words; "It's an
-   idea, not a problem" is a link, and an idea hides ①.
+   idea, not a problem" is a link, and an idea hides ①; its text goes along
+   into the idea box.
 3. No minimum length. Send needs any one thing: a line in ① or ③, an answer in ②, a quick pick, a
    pointed-at element or a screenshot the reporter took. With no free text the description is built
    from ① and ② (joined with " · "), so it is never empty. `widget.minDescriptionLength` is

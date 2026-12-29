@@ -641,8 +641,8 @@ export class MushiWidget {
     if (this.isOpen) this.render();
   }
 
-  /** Privacy caption beside the preview: `false` hides it, a string replaces it, else the localized default. */
   private resolveScreenshotHint(): string | null {
+    // Privacy caption beside the preview: `false` hides it, a string replaces it, else the localized default.
     const v = this.config.screenshotSensitiveHint;
     if (v === false) return null;
     if (typeof v === 'string') return v.trim() ? v : null;
@@ -925,8 +925,8 @@ export class MushiWidget {
     s.setProperty('background', 'none');
   }
 
-  /** True when an element matching `hideOnSelector` is in the host document (invalid selectors are ignored). */
   private isSuppressedByHost(): boolean {
+    // True when an element matching `hideOnSelector` is in the host document (invalid selectors are ignored).
     if (!this.config.hideOnSelector || typeof document === 'undefined') return false;
     try {
       return Boolean(document.querySelector(this.config.hideOnSelector));
@@ -996,8 +996,8 @@ export class MushiWidget {
     this.smartHideCleanup = () => window.removeEventListener('scroll', onScroll);
   }
 
-  /** Tuck the launcher while anything scrolls (capture: inner scrollers count). A class toggle, not a rebuild, so focus and drag survive. */
   private syncScrollTuck(): void {
+    // Tuck the launcher while anything scrolls (capture: inner scrollers count). A class toggle, not a rebuild, so focus and drag survive.
     this.tuckCleanup?.();
     this.tuckCleanup = null;
     const smart = this.config.smartHide;
@@ -1027,11 +1027,9 @@ export class MushiWidget {
     };
   }
 
-  /**
-   * px that clears a bar docked at the viewport bottom, + 8px: a short fixed/sticky
-   * element, or a flow child of a fixed full-height shell. Scroller content never counts.
-   */
   private measureFixedBars(): number {
+    // px that clears a bar docked at the viewport bottom, + 8px: a short fixed/sticky
+    // element, or a flow child of a fixed full-height shell. Scroller content never counts.
     if (!this.config.avoidFixedBars || typeof document === 'undefined' || typeof document.elementsFromPoint !== 'function') return 0;
     const H = window.innerHeight;
     const W = window.innerWidth;
@@ -1108,8 +1106,8 @@ export class MushiWidget {
     }
   }
 
-  /** Track the real banner height (safe-area insets, wrapped text) into --mushi-banner-offset. */
   private trackBannerHeight(banner: HTMLElement, position: 'top' | 'bottom'): void {
+    // Track the real banner height (safe-area insets, wrapped text) into --mushi-banner-offset.
     const update = () => {
       const h = banner.getBoundingClientRect().height;
       if (h > 0) this.applyBodyNudge(position, h);
@@ -1381,13 +1379,11 @@ export class MushiWidget {
     return safeCssColor(this.hostCssVar(name));
   }
 
-  /**
-   * Accent (Plan 018 §1.4, first wins): host `--mushi-accent` → `widget.accent`
-   * → <html> `accent-color` → theme-color meta (these two need 3:1 on the
-   * panel) → ink. The accent is never changed; text on it under 3:1 becomes
-   * black/white (`lockFg` beats `--mushi-accent-fg`) with a warning.
-   */
   private resolveAccent(dark: boolean): { accent: string; accentFg: string; lockFg?: boolean } {
+    // Accent (Plan 018 §1.4, first wins): host `--mushi-accent` → `widget.accent`
+    // → <html> `accent-color` → theme-color meta (these two need 3:1 on the
+    // panel) → ink. The accent is never changed; text on it under 3:1 becomes
+    // black/white (`lockFg` beats `--mushi-accent-fg`) with a warning.
     this.themeWarnings = [];
     let accent = this.hostColorVar('--mushi-accent') || safeCssColor(this.config.accent ?? '');
     const candidates: string[] = [];
@@ -1510,8 +1506,8 @@ export class MushiWidget {
     this.moveFab(trigger, savedPos.x, savedPos.y, 'restore');
   }
 
-  /** Drag options, or null when fixed. The tab drags along its edge unless `draggable: false`. */
   private dragOptions(trigger: HTMLElement): { axis: 'both' | 'x' | 'y'; persist: boolean; snap: boolean } | null {
+    // Drag options, or null when fixed. The tab drags along its edge unless `draggable: false`.
     const tab = trigger.classList.contains('edge-tab');
     const d = this.config.draggable;
     if (!d && (this.draggableSet || !tab)) return null;
@@ -1654,12 +1650,10 @@ export class MushiWidget {
     }
   }
 
-  /**
-   * Queries `avoidSelectors` and returns a top offset clearing the ones in the
-   * top half of the viewport, or null. A bottom tab bar is ignored here: clearing
-   * it from the top edge would push the widget off-screen.
-   */
   private computeAvoidTopPx(gap = 8): number | null {
+    // Queries `avoidSelectors` and returns a top offset clearing the ones in the
+    // top half of the viewport, or null. A bottom tab bar is ignored here: clearing
+    // it from the top edge would push the widget off-screen.
     const sels = this.config.avoidSelectors;
     if (!sels?.length) return null;
     const mid = window.innerHeight / 2;
@@ -1676,12 +1670,10 @@ export class MushiWidget {
     return maxBottom > 0 ? Math.ceil(maxBottom) + gap : null;
   }
 
-  /**
-   * Bottom offset so a bottom-anchored trigger clears avoided elements in the
-   * bottom half of the viewport (tab bars, fixed CTAs). A top header is ignored
-   * here: clearing it from the bottom edge would push the widget off-screen.
-   */
   private computeAvoidBottomPx(gap = 8): number | null {
+    // Bottom offset so a bottom-anchored trigger clears avoided elements in the
+    // bottom half of the viewport (tab bars, fixed CTAs). A top header is ignored
+    // here: clearing it from the bottom edge would push the widget off-screen.
     const sels = this.config.avoidSelectors;
     if (!sels?.length) return null;
     const mid = window.innerHeight / 2;
@@ -1784,12 +1776,10 @@ export class MushiWidget {
     return `${shape}${id ? `_${id}` : ''}`;
   }
 
-  /**
-   * Move the launcher to a translated offset (relative to its CSS anchor),
-   * clamped inside the safe area and above host bars. `end` snaps and persists.
-   * The base position is derived by subtracting the applied drag offset.
-   */
   private moveFab(trigger: HTMLElement, x: number, y: number, phase: 'move' | 'end' | 'restore'): void {
+    // Move the launcher to a translated offset (relative to its CSS anchor),
+    // clamped inside the safe area and above host bars. `end` snaps and persists.
+    // The base position is derived by subtracting the applied drag offset.
     const drag = this.dragOptions(trigger);
     if (!drag) return;
     const { axis } = drag;
@@ -2476,11 +2466,9 @@ export class MushiWidget {
     }
   }
 
-  /**
-   * Run a thread action (feedback / reopen) without leaving or blanking the
-   * thread: the action buttons disable, then status + timeline refresh in place.
-   */
   private async runThreadAction(fallbackError: string, action: (reportId: string) => Promise<unknown>): Promise<boolean> {
+    // Run a thread action (feedback / reopen) without leaving or blanking the
+    // thread: the action buttons disable, then status + timeline refresh in place.
     const reportId = this.selectedReportId;
     if (!reportId || this.actionPending) return false;
     this.actionPending = true;
@@ -2547,11 +2535,9 @@ export class MushiWidget {
     if (this.isOpen && this.step === 'reports') await this.openThread(reportId);
   }
 
-  /**
-   * Open (or refresh) a thread. The card paints at once from the list row;
-   * only the timeline shows a skeleton. `quiet` keeps what is on screen.
-   */
   private async openThread(reportId: string, quiet = false): Promise<void> {
+    // Open (or refresh) a thread. The card paints at once from the list row;
+    // only the timeline shows a skeleton. `quiet` keeps what is on screen.
     if (this.selectedReportId !== reportId) {
       // A different thread: drop the other thread's draft, replies and errors.
       delete this.drafts['reporter-reply'];
@@ -2748,7 +2734,7 @@ export class MushiWidget {
     return true;
   }
 
-  private removeToast(): void {
+  removeToast(): void {
     this.toastEl?.remove();
     this.toastEl = null;
   }
@@ -2760,8 +2746,8 @@ export class MushiWidget {
     this.opener = active === this.host ? (this.shadow.activeElement as HTMLElement | null) : active;
   }
 
-  /** Return focus to whatever opened the dialog; the trigger may have been rebuilt meanwhile. */
   private restoreOpenerFocus(): void {
+    // Return focus to whatever opened the dialog; the trigger may have been rebuilt meanwhile.
     const target = this.opener?.isConnected ? this.opener : this.opener?.classList.contains('mushi-trigger') ? this.triggerEl : null;
     this.opener = null;
     if (target && target !== document.body) target.focus({ preventScroll: true });

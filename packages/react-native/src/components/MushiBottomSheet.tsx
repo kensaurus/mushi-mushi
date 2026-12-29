@@ -130,6 +130,8 @@ export interface MushiBottomSheetProps {
   preferredTab?: 'report' | 'inbox' | 'assistant'
   /** With the inbox tab: the report to open, or null for the list. Undefined leaves what was open. */
   openReportId?: string | null
+  /** Id of the kept report that has gone out since: an open receipt turns into the normal one. */
+  sentLater?: string
   /** Base64 data-URI of the screenshot captured before the sheet opened. Optional. */
   screenshotDataUrl?: string
   /** Called when the user removes the attached screenshot. */
@@ -161,6 +163,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   onClose,
   preferredTab = 'report',
   openReportId,
+  sentLater,
   screenshotDataUrl,
   onClearScreenshot,
   screenshotSensitiveHint,
@@ -538,6 +541,13 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
       setEmailState('failed')
     }
   }, [emailInput, mushi])
+
+  useEffect(() => {
+    if (!sentLater || !kept) return
+    setKept('')
+    setSentNote('')
+    void offerEmail()
+  }, [sentLater])
 
   const handleSubmit = async () => {
     const hasAttachment = Boolean(screenshotDataUrl && screenshotAttached)

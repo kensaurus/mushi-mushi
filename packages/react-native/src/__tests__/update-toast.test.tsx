@@ -16,10 +16,12 @@ const h = vi.hoisted(() => ({
   store: new Map<string, string>(),
   foreground: [] as Array<(state: string) => void>,
   updates: { unread_total: 0, latest: [] as unknown[], server_time: 'x' },
+  /** The requests for updates, and for "read". */
   getUpdates: vi.fn(),
   phone: undefined as string | undefined,
   enqueue: vi.fn(async (_report: { screenshotDataUrl?: string }) => true),
   flush: vi.fn(async () => 0),
+  read: vi.fn(),
   onSynced: undefined as ((reportId: string) => void) | undefined,
 }))
 
@@ -63,10 +65,6 @@ vi.mock('../storage/async-storage-queue', () => ({
     flush = h.flush
     constructor(config: { onSynced: (reportId: string) => void }) { h.onSynced = config.onSynced }
   },
-}))
-vi.mock('../reporter-thread', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  createReporterUpdateHub: () => ({ emit: h.getUpdates, subscribe: () => () => undefined, listenerCount: () => 0 }),
 }))
 
 import { MUSHI_GEOMETRY } from '@mushi-mushi/core'
@@ -121,11 +119,26 @@ async function comeBack() {
   h.foreground.forEach((cb) => cb('active'))
   await settle()
 }
-const settle = () => new Promise((r) => setTimeout(r, 30))
+const settle = () => new Promise((r) => setTimeout(r, 50))
+/** The server: the updates, the answer to "read", and nothing else to say. */
+async function server(url: string): Promise<Response> {
+  const path = new URL(String(url)).pathname
+  const data = path.endsWith('/reporter/updates') ? await h.getUpdates() : path.endsWith('/read') ? h.read(path) : {}
+  return data ? Response.json({ ok: true, data }) : Response.json({ ok: false, error: { code: 'NO' } }, { status: 400 })
+}
+type Mushi = {
+  identify(id: string): void
+  identifyWithToken(token: string | null): void
+  reset(): void
+  markReportRead(id: string): Promise<number>
+  onReporterUpdate(cb: (u: { unread_total: number; latest: unknown[] }) => void): () => void
+}
+const sdk = () => (screen as { props: { value: Mushi } }).props.value
+const tokenFor = (sub: string) => `x.${btoa(JSON.stringify({ projectId: 'p1', sub }))}.x`
 
 describe('update toast', () => {
   beforeEach(() => {
-    vi.stubGlobal('fetch', async () => Response.json({ ok: true, data: {} }))
+    vi.stubGlobal('fetch', server)
     h.toasts.length = 0
     h.store.clear()
     h.store.set('has_reports', '1')
@@ -300,6 +313,167 @@ describe('update toast', () => {
   })
 })
 
+describe('the reports of the person here', () => {
+  const byId = (id: string) => sdk().identify(id)
+  const byToken = (id: string) => sdk().identifyWithToken(tokenFor(id))
+  /** An earlier start of the app, where this person signed in and sent a report. */
+  async function earlierStart(id: string) {
+    await openApp()
+    byId(id)
+    await settle()
+    h.store.set('has_reports', '1')
+    h.getUpdates.mockClear()
+    h.toasts.length = 0
+  }
+  /** An answer from the server that comes when the test says so. */
+  function slowly() {
+    let answerNow = () => {}
+    const updates = h.updates
+    h.getUpdates.mockImplementationOnce(() => new Promise((r) => { answerNow = () => r(updates) }))
+    return async () => { answerNow(); await settle() }
+  }
+  const totals = (cb: { mock: { calls: Array<Array<{ unread_total: number }>> } }) => cb.mock.calls.map(([u]) => u!.unread_total)
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', server)
+    h.toasts.length = 0
+    h.store.clear()
+    h.getUpdates.mockReset().mockImplementation(async () => h.updates)
+    h.read.mockReset().mockReturnValue({ marked_read: 1, unread_total: 0 })
+    news(answer)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([['identify()', byId], ['identifyWithToken()', byToken]])('signed in by %s a moment after the start: the answer shows without leaving the app', async (_, signIn) => {
+    await earlierStart('person-a')
+    await openApp()
+    expect(shown(), 'nobody is named yet').toEqual([])
+    signIn('person-a')
+    await settle()
+    expect(shown().map((t) => t.reportId)).toEqual(['r1'])
+    expect(h.getUpdates).toHaveBeenCalledTimes(1)
+  })
+
+  it('a guest: the answer shows once and is asked for once, also when the app names them later', async () => {
+    h.store.set('has_reports', '1')
+    await openApp()
+    expect(shown()).toHaveLength(1)
+    byId('person-a')
+    byToken('person-a')
+    await settle()
+    expect(shown()).toHaveLength(1)
+    expect(h.getUpdates).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['a sign-out', () => sdk().reset()],
+    ['a null token', () => sdk().identifyWithToken(null)],
+    ['another person', () => byId('person-b')],
+  ])('%s while the request is on its way: nothing of the last person is shown', async (_, change) => {
+    await earlierStart('person-a')
+    const answers = slowly()
+    news()
+    await openApp()
+    const cb = vi.fn()
+    byId('person-a')
+    await settle()
+    sdk().onReporterUpdate(cb)
+    change()
+    await answers()
+    expect(shown()).toEqual([])
+    expect(totals(cb).filter(Boolean)).toEqual([])
+  })
+
+  it.each([
+    ['a sign-out', () => sdk().reset()],
+    ['a null token', () => sdk().identifyWithToken(null)],
+    ['another person', () => byId('person-b')],
+    ['another person, named the other way much later', () => { vi.spyOn(performance, 'now').mockReturnValue(1e9); byToken('person-b') }],
+  ])('%s: the open notice goes, and a listener hears 0', async (_, change) => {
+    await earlierStart('person-a')
+    await openApp()
+    byId('person-a')
+    const cb = vi.fn()
+    sdk().onReporterUpdate(cb)
+    await settle()
+    expect(toastNow()).not.toBeNull()
+    expect(totals(cb)).toEqual([1])
+    news()
+    change()
+    await settle()
+    vi.restoreAllMocks()
+    expect(toastNow()).toBeNull()
+    expect(cb.mock.calls[1]).toEqual([{ unread_total: 0, latest: [], server_time: expect.any(String) }])
+    expect(totals(cb).slice(1).every((n) => n === 0)).toBe(true)
+  })
+
+  it('a listener hears the total when the person is confirmed, in the request the notice makes', async () => {
+    await earlierStart('person-a')
+    await openApp()
+    const cb = vi.fn()
+    sdk().onReporterUpdate(cb)
+    await settle()
+    expect(h.getUpdates, 'their reports are closed').not.toHaveBeenCalled()
+    byId('person-a')
+    await settle()
+    expect(totals(cb)).toEqual([1])
+    expect(shown()).toHaveLength(1)
+    expect(h.getUpdates).toHaveBeenCalledTimes(1)
+    await comeBack()
+    expect(totals(cb)).toEqual([1, 1])
+    expect(h.getUpdates).toHaveBeenCalledTimes(2)
+  })
+
+  it('after a sign-out a listener hears 0 at once, and the next person\'s total once they are confirmed', async () => {
+    await openApp({ toast: false })
+    byId('person-a')
+    const cb = vi.fn()
+    sdk().onReporterUpdate(cb)
+    await settle()
+    sdk().reset()
+    expect(totals(cb)).toEqual([1, 0])
+    await settle()
+    news(answer, fix)
+    byId('person-b')
+    await settle()
+    expect(totals(cb)).toEqual([1, 0, 2])
+    expect(h.getUpdates).toHaveBeenCalledTimes(2)
+  })
+
+  it('an answer that was read: the new total, without another request; a failed one tells nobody', async () => {
+    await openApp({ toast: false })
+    const cb = vi.fn()
+    sdk().onReporterUpdate(cb)
+    await settle()
+    expect(await sdk().markReportRead('r1')).toBe(1)
+    expect(cb).toHaveBeenLastCalledWith({ unread_total: 0, latest: [], server_time: expect.any(String) })
+    expect(h.getUpdates).toHaveBeenCalledTimes(1)
+    h.read.mockReturnValue(null)
+    h.getUpdates.mockResolvedValue(null)
+    expect(await sdk().markReportRead('r1')).toBe(0)
+    await comeBack()
+    expect(totals(cb)).toEqual([1, 0])
+  })
+
+  it('nobody listens and the notice is off: nothing is asked for', async () => {
+    await earlierStart('person-a')
+    await openApp({ toast: false })
+    sdk().onReporterUpdate(vi.fn())()
+    byId('person-a')
+    await comeBack()
+    expect(h.getUpdates).not.toHaveBeenCalled()
+  })
+
+  it('a visitor whose app passes a null token keeps the notice', async () => {
+    h.store.set('has_reports', '1')
+    await openApp()
+    sdk().identifyWithToken(null)
+    await settle()
+    expect(toastNow()).not.toBeNull()
+    expect(shown()).toHaveLength(1)
+  })
+})
+
 // "Kept on this phone" must be true: such a report goes out by itself later.
 describe('a report that did not go through', () => {
   beforeEach(() => h.enqueue.mockClear())
@@ -309,7 +483,7 @@ describe('a report that did not go through', () => {
   async function app(answerTo: (body: { description: string; screenshotDataUrl?: string }) => Promise<Response>) {
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (String(url).endsWith('/v1/reports')
       ? answerTo(JSON.parse(String(init!.body)))
-      : Response.json({ ok: true, data: {} })))
+      : server(url)))
     await openApp()
     return (screen as { props: { value: { submitReport(r: object): Promise<object> } } }).props.value
   }
@@ -357,6 +531,16 @@ describe('a report that did not go through', () => {
     const value = await app(async () => new Response('<html></html>', { status: 403, headers: { 'Content-Type': 'text/html' } }))
     expect(await value.submitReport(REPORT)).toEqual({ ok: false, queued: true, failureKind: 'retrying' })
     expect(h.enqueue).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells the open receipt when that report has gone out, and not when an older one has', async () => {
+    await submit(503, 'HTTP_503')
+    const sentLater = () => { render(); return propsOf(screen, MushiBottomSheet).sentLater }
+    h.onSynced!('an older report')
+    expect(sentLater()).toBeFalsy()
+    const { id } = h.enqueue.mock.calls[0]![0] as { id?: string }
+    h.onSynced!(id!)
+    expect(sentLater()).toBe(id)
   })
 
   it('goes out when the app comes back to the front', async () => {

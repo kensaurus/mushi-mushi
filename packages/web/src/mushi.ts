@@ -60,7 +60,7 @@ import { collectDiagnostics, type MushiDiagnosticsProvider } from '@mushi-mushi/
 import { MushiWidget } from './widget';
 import { getLocale } from './i18n';
 import { answerToastAt, deviceHasReports, markDeviceHasReports, recordAnswerSeen, recordToastShown, toastAllowed } from './reporter-inbox';
-import { reporterChannels, subscribeBrowserPush, type MushiReporterUpdates } from '@mushi-mushi/core/reporter-channels';
+import { reporterChannels, createReporterUpdateHub, subscribeBrowserPush } from '@mushi-mushi/core/reporter-channels';
 import { reporterToastNews } from '@mushi-mushi/core/reporter-ui';
 import { mergeRuntimeConfig } from './runtime-merge';
 import { exposeMarketingRecorder } from './marketing-recorder';
@@ -706,9 +706,13 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   /** Set when the host screenshotProvider was refused permission this attempt. */
   let screenshotProviderDenied = false;
 
-  // onReporterUpdate: the v2 feed on the inbox-refresh cadence; no listener, no request.
-  const reporterUpdateListeners = new Set<(u: MushiReporterUpdates) => void>();
   const rc = reporterChannels(apiClient);
+  // onReporterUpdate and the notice share this: on the inbox-refresh cadence, and when the
+  // reports of the person here open. No listener and no notice: no request.
+  const updates = createReporterUpdateHub(async () => {
+    const token = await reporterTokenForProject();
+    return reporterConfirmed(projectId) ? token : null;
+  }, () => apiClient);
   // A replaced token's push subscription would keep telling this browser about the last person's reports.
   onReporterTokenDropped(projectId, (old) => {
     void (typeof navigator !== 'undefined' && navigator.serviceWorker
@@ -717,18 +721,12 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       .then((sub) => (sub ? rc.unsubscribePush(old, sub.endpoint) : null))
       .catch(() => { /* best effort: the server also drops a subscription that stops answering */ });
   });
-  async function emitReporterUpdates(): Promise<MushiReporterUpdates | null> {
-    const res = await rc.getUpdates(await reporterTokenForProject());
-    const updates = res.ok ? res.data ?? null : null;
-    if (updates) for (const cb of reporterUpdateListeners) try { cb(updates); } catch { /* host bug */ }
-    return updates;
-  }
-
   /** The poll's latest list read; the next-visit toast, which runs once at first idle, reuses it. */
   let latestInboxRead: Promise<void> | null = null;
-  function syncReporterInboxQuiet(): void {
+  function syncReporterInboxQuiet(when?: 'opened' | 'polled'): void {
     latestInboxRead = widget.refreshReporterInboxQuiet();
-    if (reporterUpdateListeners.size) void emitReporterUpdates();
+    if (when) void showUpdateNews(when);
+    else if (updates.listenerCount()) void updates.emit();
   }
 
   function stopReporterInboxPolling(): void {
@@ -748,16 +746,15 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     stopReporterInboxPolling();
     if (!reporterNotificationsEnabled) return;
     const POLL_MS = 5 * 60_000;
-    const tick = (polled?: boolean) => {
+    const tick = (when?: 'polled') => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       if (!deviceHasReports(projectId)) return;
-      syncReporterInboxQuiet();
-      if (polled) void showUpdateNews(true);
+      syncReporterInboxQuiet(when);
     };
-    reporterPollTimer = setInterval(tick, POLL_MS, true);
+    reporterPollTimer = setInterval(tick, POLL_MS, 'polled');
     if (typeof document !== 'undefined') {
       reporterPollVisibleHandler = () => {
-        if (document.visibilityState === 'visible') tick(true);
+        if (document.visibilityState === 'visible') tick('polled');
       };
       document.addEventListener('visibilitychange', reporterPollVisibleHandler);
     }
@@ -788,26 +785,48 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   /** Newest answer shown on this page: holds when storage is full, so the poll can't repeat it. */
   let answerShownAt = '';
 
+  /** Closed until a sign-in names the person of the stored marks: what they missed is asked for then. */
+  let shut = !reporterConfirmed(projectId);
+  /** The first-idle ask is still to do; once the reports opened later, that ask was it. */
+  let askAtIdle = !shut;
+
+  /** The person is gone: nothing of theirs stays, and nothing already asked for them comes. `forget`: for good. */
+  function closeNews(forget?: boolean): void {
+    shut = true;
+    lastReporterReports = [];
+    latestInboxRead = null;
+    answerShownAt = '';
+    if (forget) recordAnswerSeen(projectId, '');
+    widget.removeToast();
+    updates.clear();
+  }
+
   /**
    * The toast near the launcher when this device's reports have unread news
    * (Plan 018 §4.2). A person's answer shows whenever it comes, once a page,
    * and on the next page again until its toast was opened or closed. Other
-   * news shows only at first idle, one per session and one per 24 hours.
+   * news shows only at first idle or when this person's reports open later,
+   * one per session and one per 24 hours.
    * Hosts turn it all off with `notifications.toast: false`.
    */
-  async function showUpdateNews(polled = false): Promise<void> {
-    if (bootstrapConfig.notifications?.toast === false) return;
-    const allowed = () => !polled && toastAllowed(projectId);
+  async function showUpdateNews(when?: 'opened' | 'polled'): Promise<void> {
+    const on = bootstrapConfig.notifications?.toast !== false && deviceHasReports(projectId);
+    const polled = when === 'polled';
+    const listened = () => when && updates.listenerCount();
+    if (!on && !listened()) return;
+    const allowed = () => on && !polled && toastAllowed(projectId);
     // A newer one may have been opened or closed in another tab.
     const seenAt = () => [answerShownAt, answerToastAt(projectId)].sort()[1]!;
     // Titles and statuses come from the list; it also lights the header badge.
     // The poll read that list moments ago: wait for it instead of asking twice.
     await (latestInboxRead ?? widget.refreshReporterInboxQuiet());
     // Ask for the feed only when it can lead to a toast.
-    if (!allowed() && !lastReporterReports.some((r) => r.unread_count && (!polled || (r.last_admin_reply_at ?? '') > seenAt()))) return;
-    // A malformed feed counts as no feed: fall back to the list.
-    const feed = await emitReporterUpdates();
-    if (!feed || typeof feed.unread_total !== 'number' || !Array.isArray(feed.latest)) {
+    const wanted = allowed() || (on && lastReporterReports.some((r) => r.unread_count && (!polled || (r.last_admin_reply_at ?? '') > seenAt())));
+    if (!wanted && !listened()) return;
+    const feed = await updates.emit();
+    if (!wanted) return;
+    // No feed: fall back to the list.
+    if (!feed) {
       if (allowed() && await widget.showUpdatesToast(lastReporterReports)) recordToastShown(projectId);
       return;
     }
@@ -824,28 +843,13 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     const idleWarm = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
     if (idleWarm) idleWarm(() => void widget.preloadViews(), { timeout: 8000 });
     else setTimeout(() => void widget.preloadViews(), 3000);
-    if (idleWarm) idleWarm(() => void showUpdateNews(), { timeout: 5000 });
-    else setTimeout(() => void showUpdateNews(), 2000);
+    const ask = () => { if (askAtIdle && !shut) void showUpdateNews(); };
+    if (idleWarm) idleWarm(ask, { timeout: 5000 });
+    else setTimeout(ask, 2000);
   }
 
-  /**
-   * Mark a report's updates read (§2.3) with POST /v1/reporter/reports/:id/read.
-   * A server without that route gets the old path: match the in-app rows on
-   * `payload.reportId` and mark each one read.
-   */
-  async function markReporterReportRead(reportId: string): Promise<number | null> {
-    const token = await reporterTokenForProject();
-    const v2 = await rc.markReportRead(reportId, token);
-    if (v2.ok) return v2.data?.unread_total ?? null;
-    const list = await apiClient.listNotifications(token, { limit: 50 });
-    if (!list.ok) return null;
-    const rows = (list.data?.notifications ?? []).filter((n) => {
-      const payload = (n.payload ?? {}) as Record<string, unknown>;
-      return !n.read_at && (payload.reportId === reportId || n.report_id === reportId);
-    });
-    await Promise.all(rows.map((n) => apiClient.markNotificationRead(String(n.id), token)));
-    return null;
-  }
+  /** Mark a report's updates read (§2.3); resolves the new unread total, null when it is not known. */
+  const markReportRead = async (reportId: string): Promise<number | null> => (await updates.read(reportId))?.unread_total ?? null;
 
   function wireRewardsForIdentifiedUser(
     userId: string,
@@ -1249,13 +1253,16 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     },
     isReporterConfirmed: () => reporterConfirmed(projectId),
     async onReporterReportsRequest() {
-      const result = await apiClient.listReporterReports(await reporterTokenForProject());
+      const token = await reporterTokenForProject();
+      const result = await apiClient.listReporterReports(token);
+      // Asked for the last person: the one here now has their own list.
+      if (token !== await reporterTokenForProject()) return this.onReporterReportsRequest!();
       if (!result.ok) throw new Error(result.error?.message ?? 'Could not load reports');
       lastReporterReports = result.data?.reports ?? [];
       if (lastReporterReports.length) markDeviceHasReports(projectId);
       return lastReporterReports;
     },
-    onReporterMarkRead: (reportId) => markReporterReportRead(reportId),
+    onReporterMarkRead: markReportRead,
     async onReporterReportRequest(reportId) {
       const res = await rc.getReport(reportId, await reporterTokenForProject());
       // null → the widget falls back to the comments call (servers before Plan 018 Phase 2).
@@ -1939,6 +1946,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     clearTesterJwt();
     clearRunLog();
     widget.forgetPerson();
+    closeNews(true);
   }
   /** What was done, logged and loaded on this page so far: the next report is another person's. */
   function clearRunLog(): void {
@@ -1968,6 +1976,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       // A check that finishes after destroy() records its mark (core) but starts nothing here.
       if (tornDown) return;
       if (changed) {
+        closeNews(true);
         if (earlier) clearRunLog();
         // This person's rewards start again, asking first.
         if (userInfo) wireRewardsForIdentifiedUser(userInfo.id, { email: userInfo.email, name: userInfo.name });
@@ -1985,6 +1994,10 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     const jwt = testerHeldBack ? readTesterJwt() : null;
     testerHeldBack = false;
     if (jwt) void loadTesterSession(jwt).catch(() => clearTesterJwt());
+    const opened = shut;
+    if (shut) shut = askAtIdle = false;
+    if (opened && deviceHasReports(projectId)) return syncReporterInboxQuiet('opened');
+    if (opened && updates.listenerCount()) void updates.emit();
     if (widget.getIsOpen()) void widget.refreshReporterInboxQuiet();
   }
 
@@ -2336,6 +2349,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         updateEventIdentity(null);
         teardownRewards();
         widget.closePerson();
+        if (!reporterConfirmed(projectId)) closeNews();
         testerHeldBack = true;
         breadcrumbs.add({ category: 'lifecycle', level: 'info', message: 'Mushi.identifyWithToken(null)' });
       }
@@ -2467,18 +2481,11 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       widget.recorderOpenMyReports();
     },
 
-    getReporterUpdates: emitReporterUpdates,
+    getReporterUpdates: updates.emit,
 
-    async markReportRead(reportId: string) {
-      const res = await rc.markReportRead(reportId, await reporterTokenForProject());
-      return res.ok ? res.data?.unread_total ?? 0 : null;
-    },
+    markReportRead,
 
-    onReporterUpdate(cb) {
-      reporterUpdateListeners.add(cb);
-      void emitReporterUpdates();
-      return () => void reporterUpdateListeners.delete(cb);
-    },
+    onReporterUpdate: updates.subscribe,
 
     async getNotificationPrefs() {
       const res = await rc.getPrefs(await reporterTokenForProject());

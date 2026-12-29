@@ -4,7 +4,7 @@
  * for channels both the host and the project turned on (Plan 018 §2.3, §4.1).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { MushiConfig } from '@mushi-mushi/core';
+import { resetReporterToken, type MushiConfig } from '@mushi-mushi/core';
 import { Mushi } from './mushi';
 import { markDeviceHasReports, recordToastShown, toastAllowed } from './reporter-inbox';
 
@@ -191,6 +191,172 @@ describe('reporter surfaces on the SDK', () => {
       await vi.waitFor(() => expect(listReads()).toBe(2));
       await settle();
       expect(toastText()).toBeNull();
+    });
+
+    describe('of the person here', () => {
+      type Sdk = ReturnType<typeof Mushi.init>;
+      const tokenFor = (sub: string) => `x.${btoa(JSON.stringify({ projectId: PID, sub }))}.x`;
+      const byId = (sdk: Sdk, id: string) => sdk.identify(id);
+      const byToken = (sdk: Sdk, id: string) => sdk.identifyWithToken(tokenFor(id));
+      const changes: Array<[string, (sdk: Sdk) => void]> = [
+        ['a sign-out', (sdk) => sdk.reset()],
+        ['a null token', (sdk) => sdk.identifyWithToken(null)],
+        ['another person', (sdk) => byId(sdk, 'person-b')],
+      ];
+      // A new visitor: the SDK keeps in memory that somebody signed in on this page.
+      beforeEach(() => void resetReporterToken(PID));
+      const totals = (cb: ReturnType<typeof vi.fn>) => cb.mock.calls.map(([u]) => (u as { unread_total: number }).unread_total);
+      /** An earlier page where this person signed in. The server only knows their token. */
+      async function earlierVisit() {
+        const sdk = Mushi.init(BASE);
+        byId(sdk, 'person-a');
+        await settle();
+        Mushi.destroy();
+        sessionStorage.clear();
+        localStorage.removeItem(`mushi_toast_at_${PID}`);
+        spy.mockClear();
+      }
+
+      it.each([['identify()', byId], ['identifyWithToken()', byToken]])('signed in by %s after the page was idle: the answer shows, asked for once', async (_, signIn) => {
+        await earlierVisit();
+        const sdk = Mushi.init(BASE);
+        await settle();
+        expect(toastText()).toBeNull();
+        expect(feedReads()).toBe(0);
+        signIn(sdk, 'person-a');
+        await vi.waitFor(() => expect(toastText()).toContain(REPLIED));
+        await settle();
+        expect(feedReads()).toBe(1);
+      });
+
+      it('signed in at once: the list this person opens is read, not the one from before', async () => {
+        await earlierVisit();
+        recordToastShown(PID);
+        rows = [];
+        const sdk = Mushi.init(BASE);
+        await vi.waitFor(() => expect(listReads()).toBe(1));
+        rows = [answered];
+        byId(sdk, 'person-a');
+        await vi.waitFor(() => expect(toastText()).toContain(REPLIED));
+        await settle();
+        expect(feedReads()).toBe(1);
+      });
+
+      it('a guest: asked for once, also when the page names them later', async () => {
+        const sdk = Mushi.init(BASE);
+        await vi.waitFor(() => expect(toastText()).toContain(REPLIED));
+        byId(sdk, 'person-a');
+        byToken(sdk, 'person-a');
+        await settle();
+        expect(toastText()).toContain(REPLIED);
+        expect(feedReads()).toBe(1);
+      });
+
+      it.each(changes)('%s while the request is on its way: nothing of the last person is shown', async (_, change) => {
+        await earlierVisit();
+        const sdk = Mushi.init(BASE);
+        const cb = vi.fn();
+        const real = spy.getMockImplementation()!;
+        let answerNow = () => {};
+        spy.mockImplementation(async (input, init) => {
+          const res = await real(input, init);
+          if (String(input).endsWith('/v1/reporter/updates')) await new Promise<void>((r) => { answerNow = r; });
+          return res;
+        });
+        byId(sdk, 'person-a');
+        await vi.waitFor(() => expect(feedReads()).toBe(1));
+        await settle();
+        spy.mockImplementation(real);
+        rows = [];
+        latest = [];
+        sdk.onReporterUpdate(cb);
+        change(sdk);
+        answerNow();
+        await settle();
+        expect(toastText()).toBeNull();
+        expect(totals(cb).filter(Boolean)).toEqual([]);
+      });
+
+      it.each([
+        ...changes,
+        ['another person, named the other way much later', (sdk: Sdk) => { vi.spyOn(performance, 'now').mockReturnValue(1e9); byToken(sdk, 'person-b'); }] as (typeof changes)[number],
+      ])('%s: the open notice goes, and a listener hears 0', async (_, change) => {
+        const sdk = Mushi.init(BASE);
+        byId(sdk, 'person-a');
+        const cb = vi.fn();
+        sdk.onReporterUpdate(cb);
+        await vi.waitFor(() => expect(toastText()).toContain(REPLIED));
+        const before = cb.mock.calls.length;
+        expect(before).toBeGreaterThan(0);
+        rows = [];
+        latest = [];
+        change(sdk);
+        await settle();
+        expect(toastText()).toBeNull();
+        expect(cb.mock.calls[before]).toEqual([{ unread_total: 0, latest: [], server_time: expect.any(String) }]);
+        expect(totals(cb).slice(before).every((n) => n === 0)).toBe(true);
+      });
+
+      it('a listener hears the total when the person is confirmed, in the request the notice makes', async () => {
+        await earlierVisit();
+        const sdk = Mushi.init(BASE);
+        const cb = vi.fn();
+        sdk.onReporterUpdate(cb);
+        await settle();
+        expect(cb).not.toHaveBeenCalled();
+        byId(sdk, 'person-a');
+        await vi.waitFor(() => expect(toastText()).toContain(REPLIED));
+        await settle();
+        expect(totals(cb)).toEqual([1]);
+        expect(feedReads()).toBe(1);
+        rows = [{ ...answered, last_admin_reply_at: '2026-12-31T00:00:00+00:00' }];
+        comeBack();
+        await vi.waitFor(() => expect(totals(cb)).toEqual([1, 1]));
+        await settle();
+        expect(feedReads()).toBe(2);
+      });
+
+      it('after a sign-out a listener hears 0 at once, and the next person\'s total once they are confirmed', async () => {
+        const sdk = Mushi.init({ ...BASE, notifications: { toast: false } });
+        byId(sdk, 'person-a');
+        const cb = vi.fn();
+        sdk.onReporterUpdate(cb);
+        await vi.waitFor(() => expect(totals(cb)).toEqual([1]));
+        sdk.reset();
+        expect(totals(cb)).toEqual([1, 0]);
+        latest = [answer, fix];
+        byId(sdk, 'person-b');
+        await vi.waitFor(() => expect(totals(cb)).toEqual([1, 0, 2]));
+      });
+
+      it('an answer that was read, by the page or in our own list: the new total, without another request', async () => {
+        const real = spy.getMockImplementation()!;
+        spy.mockImplementation(async (input, init) => (String(input).endsWith('/r1/read')
+          ? new Response(JSON.stringify({ ok: true, data: { marked_read: 1, unread_total: 0 } }), { status: 200 })
+          : real(input, init)));
+        const sdk = Mushi.init({ ...BASE, notifications: { toast: false } });
+        const cb = vi.fn();
+        sdk.onReporterUpdate(cb);
+        await vi.waitFor(() => expect(totals(cb)).toEqual([1]));
+        await expect(sdk.markReportRead('r1')).resolves.toBe(0);
+        expect(cb).toHaveBeenLastCalledWith({ unread_total: 0, latest: [], server_time: expect.any(String) });
+        sdk.openMyReports();
+        await vi.waitFor(() => expect(q('[data-report-id="r1"]')).not.toBeNull());
+        q<HTMLButtonElement>('[data-report-id="r1"]')!.click();
+        await vi.waitFor(() => expect(totals(cb)).toEqual([1, 0, 0]));
+        expect(feedReads()).toBe(1);
+      });
+
+      it('a failed request tells nobody', async () => {
+        const sdk = Mushi.init({ ...BASE, notifications: { toast: false } });
+        const cb = vi.fn();
+        spy.mockImplementation(async () => new Response(JSON.stringify({ error: { code: 'NO' } }), { status: 400 }));
+        sdk.onReporterUpdate(cb);
+        await settle();
+        await expect(sdk.markReportRead('r1')).resolves.toBeNull();
+        await expect(sdk.getReporterUpdates()).resolves.toBeNull();
+        expect(cb).not.toHaveBeenCalled();
+      });
     });
   });
 

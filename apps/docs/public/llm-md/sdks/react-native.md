@@ -337,6 +337,27 @@ function MyReportsScreen() {
 One feedback screen can hold it all: your own inbox first, then the points and the
 **My reports** list below it.
 
+### A mark for unread answers
+
+A small mark next to your own "Your reports" button tells people that an answer is waiting. `onReporterUpdate` gives you the number:
+
+```tsx
+const sdk = useMushi()
+const [unread, setUnread] = useState(0)
+useEffect(() => sdk?.onReporterUpdate((news) => setUnread(news.unread_total)), [sdk])
+
+return <Button title={unread ? `Your reports (${unread})` : 'Your reports'} onPress={() => sdk?.openMyReports()} />
+```
+
+It is called:
+
+- when you subscribe, and when somebody signs in and their reports open;
+- each time the app comes back to the front;
+- after an answer was read, with the new number;
+- with 0 at once on a sign-out, or when another person signs in.
+
+When a request fails, nothing comes: keep the last number. `latest` holds up to three of the newest unread updates.
+
 ---
 
 ## Identifying users

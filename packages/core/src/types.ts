@@ -1798,11 +1798,13 @@ export interface MushiSDKInstance {
   markReportRead(reportId: string): Promise<number | null>;
 
   /**
-   * Fires with the unread count and newest updates whenever the SDK checks
-   * for updates, so a host can draw its own badge: right away on subscribe,
-   * then every 5 minutes while the page is visible and on tab focus, and
-   * only from a device that has filed a report (Plan 018 §4.4). Returns an
-   * unsubscribe function.
+   * Fires with the unread count and newest updates, so a host can draw its
+   * own badge: right away on subscribe, when this person's reports open after
+   * a sign-in, and after an answer is read; from a device that has filed a
+   * report (Plan 018 §4.4) also every 5 minutes while the page is visible and
+   * on tab focus. On a sign-out or a change of person it fires with 0 at once.
+   * Nothing comes on a failure: keep the last number. Returns an unsubscribe
+   * function.
    */
   onReporterUpdate(cb: (updates: MushiReporterUpdates) => void): () => void;
 

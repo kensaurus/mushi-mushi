@@ -438,6 +438,16 @@ describe('MushiBottomSheet after Send', () => {
     expect(field()!.props.value).toBe('')
   })
 
+  it('kept, and gone out while the receipt is still open: it turns into the normal one', async () => {
+    await send(async () => ({ ok: false, queued: true, failureKind: 'retrying' }))
+    expect(screenText()).toContain(t.flows.success.queuedOffline)
+    props = { ...props, sentLater: 'report-1' }
+    renderOnce()
+    await flush()
+    for (const word of ['✅', rc.ui.receipt, rc.ui.emailOptIn, rc.ui.trackIt]) expect(screenText()).toContain(word)
+    for (const word of ['⏳', t.flows.success.queuedOffline, t.flows.success.queuedHint]) expect(screenText()).not.toContain(word)
+  })
+
   it.each(getAvailableLocales())('in "%s", "sending too fast" names no time: nothing sends it after a minute', (language) => {
     expect(getLocale(language).flows.success.rateLimitedHint).not.toMatch(/\d|minut|分|นาที/i)
   })
