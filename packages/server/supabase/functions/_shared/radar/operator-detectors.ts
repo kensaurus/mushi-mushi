@@ -578,7 +578,8 @@ export function evaluateProviderLimits(uses: readonly ProviderUse[], limits: Rea
     if (limit == null) {
       findings.push({
         ruleId,
-        severity: 'warn',
+        // A key with no spend to be seen is news. It stood as a warning in nine apps at once (2026-12-29).
+        severity: (u.spend ?? 0) > 0 ? 'warn' : 'info',
         message: `No monthly spending limit is declared for ${page.vendor}${u.spend != null ? ` (this app spent ${usd(u.spend)} there in 30 days)` : ''}. Mushi Mushi cannot cap what your own ${page.vendor} key spends; only ${page.vendor} can.`,
         target: page.vendor,
         fix: `Set a monthly limit at ${page.url}, then record it in mushi.recipe.json so Mushi Mushi can warn before you reach it: \`"spend": { "providerLimits": { "${p}": 50 } }\` (US dollars per month).`,
