@@ -399,7 +399,7 @@ export async function ingestReport(
   report.timeline = report.timeline?.map((e) => ({ ...e, payload: cutTexts(scrubTrail(e.payload), field) }));
   report.breadcrumbs = report.breadcrumbs?.map((b) => ({
     ...b,
-    message: scrubText(b.message),
+    message: cutText(scrubText(b.message), REPORT_LIMITS.message),
     ...(b.data ? { data: cutTexts(scrubTrail(b.data), field) } : {}),
   }));
 

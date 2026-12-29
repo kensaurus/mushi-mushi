@@ -58,8 +58,8 @@ describe('points30dCell', () => {
 })
 
 describe('labels and states', () => {
-  it('says the tier count is capped when it reaches the server row cap', () => {
-    expect(tierHoldersLabel(500)).toBe('First 500 tier holders counted')
+  it('says how many people hold a tier, however many there are', () => {
+    expect(tierHoldersLabel(1043)).toBe('1,043 tier holders · all time')
     expect(tierHoldersLabel(12)).toBe('12 tier holders · all time')
     expect(tierHoldersLabel(1)).toBe('1 tier holder · all time')
   })

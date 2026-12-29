@@ -16,6 +16,9 @@ import type { AskedStep } from './SetupProgressRail'
 const state = vi.hoisted(() => ({
   ttfd: null as unknown,
   stack: null as unknown,
+  // Set up's questions (ADR 0170): today's settings, and the plans that wait.
+  setup: null as unknown,
+  approvals: null as unknown,
   // The fix preflight Set up reads once reports are wired up (the report page's list).
   preflight: { loading: true, error: null, checks: [] } as { loading: boolean; error: string | null; checks: unknown[] },
 }))
@@ -27,7 +30,7 @@ vi.mock('../../lib/useDispatchPreflight', () => ({
 
 vi.mock('../../lib/usePageData', () => ({
   usePageData: (path: string | null) => ({
-    data: path?.endsWith('/github/stack') ? state.stack : state.ttfd,
+    data: path?.endsWith('/github/stack') ? state.stack : path?.endsWith('/setup') ? state.setup : path?.includes('/approvals') ? state.approvals : state.ttfd,
     loading: false, error: null, isValidating: false, reload: vi.fn(), lastFetchedAt: null,
   }),
 }))
@@ -47,6 +50,9 @@ let root: Root
 beforeEach(() => {
   state.ttfd = null
   state.stack = null
+  state.setup = null
+  state.approvals = null
+  localStorage.clear()
   state.preflight = { loading: true, error: null, checks: [] }
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(async () => {}) } })
   host = document.createElement('div')
@@ -190,6 +196,50 @@ describe('SetupProgressRail', () => {
     expect(mains()).toEqual(['Copy the request'])
     render(project(true, true), {}, { step: 'sdk', nonce: 'visit-2' })
     expect(host.querySelector('[data-testid="agent-setup-offer"]')).toBeNull()
+  })
+
+  const waitingPlan = {
+    approvals: [{
+      id: 'plan-1', projectId: 'p1', kind: 'settings_setup', summary: 's', status: 'pending', requestedBy: { keyPrefix: 'mushi_1', userId: 'u', via: null },
+      target: { wish: 'Our blue', rows: [{ set: 'button.colour', what: 'Feedback button colour', was: 'auto', to: '#2b57c9', why: '' }], notes: [] }, // mushi-mushi-allowlist: a person's own colour
+      approverUserId: null, decidedVia: null, reason: null, result: null, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 3_600_000).toISOString(), decidedAt: null,
+    }],
+  }
+
+  it('asks its five questions between the request and the code, and stays one main button', () => {
+    state.setup = { settings: [{ id: 'button.label', now: '' }], alertChannels: [] }
+    render(project(true, false))
+    const [offer, questions, code] = ['agent-setup-offer', 'setup-questions', 'setup-snippet'].map((id) => host.querySelector(`[data-testid="${id}"]`)!)
+    expect(offer!.compareDocumentPosition(questions!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(questions!.compareDocumentPosition(code!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect([...host.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent?.trim())).toEqual(['Copy the request'])
+    act(() => button('Go to the code')!.click())
+    expect(document.activeElement?.id).toBe('setup-code')
+  })
+
+  it('an agent\'s plan that waits is the one main button here, in place of the request', () => {
+    state.approvals = waitingPlan
+    render(project(true, false))
+    expect([...host.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent?.trim())).toEqual(['Change 1 setting'])
+    expect(host.querySelector('[data-testid="agent-setup-offer"]')).toBeNull()
+  })
+
+  it('after the check-in another step is open: a line leads to the plan', () => {
+    state.approvals = waitingPlan
+    render(project(true, true))
+    expect(openSteps()).toEqual(['report'])
+    act(() => button('Look at them')!.click())
+    expect(openSteps()).toEqual(['sdk'])
+    expect(button('Change 1 setting')).toBeTruthy()
+    expect(host.querySelector('[data-testid="setup-plan-line"]')).toBeNull()
+  })
+
+  it('never tells somebody who may not press that a plan waits for their press', () => {
+    state.approvals = waitingPlan
+    // Every path the mock does not know answers this, the entitlements too.
+    state.ttfd = { projectRole: 'member' } as never
+    render(project(true, true))
+    expect(host.querySelector('[data-testid="setup-plan-line"]')).toBeNull()
   })
 
   it('reads the key from .env.local when the connected repo is React on Vite, like Connect does', () => {

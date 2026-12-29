@@ -87,14 +87,14 @@ describe('React Native 0.24.x report ingest', () => {
 
 describe('rejectionIssues', () => {
   it('keeps field paths and codes, never values or host keys', () => {
-    const r = reportSubmissionSchema.safeParse({ ...rn024Report, category: 'someone@example.com', fingerprintHash: 'nope', breadcrumbs: [{ ...rn024Report.breadcrumbs[0], level: 'loud' }] });
+    const r = reportSubmissionSchema.safeParse({ ...rn024Report, category: 'someone@example.com', fingerprintHash: 'nope', tags: { 'someone@example.com': [] } });
     expect(r.success).toBe(false);
     const issues = rejectionIssues(r.success ? [] : r.error.issues);
     expect(issues).toEqual(
       expect.arrayContaining([
         { path: 'category', code: 'invalid_enum_value' },
         { path: 'fingerprintHash', code: 'invalid_string' },
-        { path: 'breadcrumbs.#.level', code: 'invalid_enum_value' },
+        { path: 'tags.*', code: 'invalid_union' },
       ]),
     );
     expect(JSON.stringify(issues)).not.toContain('example.com');

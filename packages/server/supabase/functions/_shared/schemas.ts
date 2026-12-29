@@ -1,5 +1,5 @@
 import { z } from 'npm:zod@3'
-import { boundedArray, boundedRecord } from './bounded-array.ts'
+import { boundedArray, boundedRecord, newestOf } from './bounded-array.ts'
 import { isReporterFeeling } from './experience-breakdown.ts'
 
 // ---------------------------------------------------------------------------
@@ -111,7 +111,7 @@ export const reportSubmissionSchema = z.object({
     nearestTestid: label(120).optional(),
   }).passthrough(),
 
-  consoleLogs: boundedArray(z.object({
+  consoleLogs: newestOf(z.object({
     level: z.enum(['log', 'warn', 'error', 'info', 'debug']),
     // Long texts are cut at ingest, after they are cleaned (report-limits.ts).
     message: z.string(),
@@ -119,7 +119,7 @@ export const reportSubmissionSchema = z.object({
     stack: z.string().optional(),
   }), 500).optional(),
 
-  networkLogs: boundedArray(z.object({
+  networkLogs: newestOf(z.object({
     method: z.string(),
     url: z.string(),
     status: z.number(),
@@ -137,7 +137,7 @@ export const reportSubmissionSchema = z.object({
     ttfb: z.number().optional(),
     longTasks: z.number().optional(),
   }).optional(),
-  timeline: boundedArray(z.object({
+  timeline: newestOf(z.object({
     ts: z.number(),
     kind: z.enum(['route', 'click', 'request', 'log', 'screen']),
     payload: z.record(z.unknown()),
@@ -149,7 +149,7 @@ export const reportSubmissionSchema = z.object({
     .optional(),
   selectedElement: z.any().optional(),
   /** rrweb / lite rolling-buffer events (compressed server-side). */
-  replayEvents: boundedArray(z.record(z.unknown()), 500).optional(),
+  replayEvents: newestOf(z.record(z.unknown()), 500).optional(),
   /**
    * Free-form host metadata. Reporter identity rides here under either
    * `user` (nested — see {@link reporterIdentitySchema}) or the flat
@@ -174,14 +174,14 @@ export const reportSubmissionSchema = z.object({
   proactiveTrigger: label(200).optional(),
 
   /**
-   * Mushi-side breadcrumb ring buffer (max 50 entries on the SDK side).
-   * Server caps to 100 to bound jsonb size in the unlikely event a
-   * forked SDK ships with a larger buffer. We deliberately keep this
+   * The steps before the report. An app chooses how many it keeps (Cheezu: 200),
+   * so the newest 100 stay here to bound the jsonb size. Until 2026-12-29 the
+   * 101st step refused the whole report. We deliberately keep this
    * loose-typed (`record(unknown)` for `data`) — the field is read by
    * the admin /reports drawer and the Triage LLM, both of which
    * tolerate arbitrary structured data.
    */
-  breadcrumbs: boundedArray(z.object({
+  breadcrumbs: newestOf(z.object({
     timestamp: z.number(),
     category: z.enum([
       'navigation',
@@ -193,9 +193,10 @@ export const reportSubmissionSchema = z.object({
       'network',
       'lifecycle',
       'custom',
-    ]),
-    level: z.enum(['debug', 'info', 'warning', 'error']),
-    message: z.string().max(2000),
+    ]).catch('custom'),
+    level: z.enum(['debug', 'info', 'warning', 'error']).catch('info'),
+    // Cut at ingest, after it is cleaned (report-limits.ts).
+    message: z.string(),
     data: z.record(z.unknown()).optional(),
   }), 100).optional(),
 
@@ -231,7 +232,7 @@ export const reportSubmissionSchema = z.object({
     }).optional(),
     // The host's own Sentry tags: no SDK caps their count; 500 is far past any real scope.
     tags: boundedRecord(z.string(), z.union([z.string(), z.number(), z.boolean()]), 500).optional(),
-    breadcrumbs: boundedArray(z.object({
+    breadcrumbs: newestOf(z.object({
       timestamp: z.number().optional(),
       category: z.string().optional(),
       level: z.string().optional(),

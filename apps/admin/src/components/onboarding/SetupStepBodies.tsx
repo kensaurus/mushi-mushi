@@ -20,9 +20,11 @@ import { DEFAULT_SDK_CONFIG, installCommand, renderSnippet, snippetLanguage } fr
 import { detectWebBundler, resolveDefaultSdkFramework, snippetBundler } from '../../lib/sdkInstallDefaults'
 import { heartbeatSentence, type SetupRail } from '../../lib/setupRail'
 import { usePageData } from '../../lib/usePageData'
+import type { WaitingSetupPlan } from '../../lib/useWaitingSetupPlan'
 import { testReportHref } from '../../lib/useSendTestReport'
 import type { SetupProject } from '../../lib/useSetupStatus'
 import { AgentSetupOffer } from './AgentSetupOffer'
+import { SetupQuestions, type SetupQuestionsView } from './SetupQuestions'
 import { IsItLiveCard } from './IsItLiveCard'
 import { TimeToFirstDiagnosisCard } from './TimeToFirstDiagnosisCard'
 
@@ -110,9 +112,11 @@ export function KeyStep({ project, apiKey, hasKey, mayManage, onMintKey, minting
 }
 
 /** Step 3: is the button live, then the code that puts it there. */
-export function ReportButtonStep({ project, rail, apiKey, mayManage, onMintKey, minting, error, full, onFull, onKeyMade, onProblem }: {
+export function ReportButtonStep({ project, rail, waiting, apiKey, mayManage, onMintKey, minting, error, full, onFull, onKeyMade, onProblem }: {
   project: SetupProject
   rail: SetupRail
+  /** A plan for this app's settings that waits for a press. */
+  waiting: WaitingSetupPlan
   apiKey: string | null
   mayManage: boolean
   onMintKey: () => void
@@ -127,13 +131,18 @@ export function ReportButtonStep({ project, rail, apiKey, mayManage, onMintKey, 
   const checksIn = rail.heartbeat ? heartbeatSentence(rail.heartbeat) : null
   // Only for an app that is not connected yet, and for someone who may connect it.
   const offerAgent = !rail.heartbeat && mayManage && !full
+  const [view, setView] = useState<SetupQuestionsView>({ main: false, agentPlan: false })
+  // An agent that sent a plan has the request already.
+  const offerShown = offerAgent && !view.agentPlan
   return (
     <div className="space-y-3">
       <IsItLiveCard projectId={project.project_id} quietUntilSeen />
       {checksIn ? (
         <p className="min-w-0 text-xs text-fg-secondary wrap-anywhere" data-testid="setup-heartbeat">{checksIn}</p>
       ) : null}
-      {offerAgent ? <AgentSetupOffer projectId={project.project_id} byHand="Add the code yourself, below." /> : null}
+      {offerShown ? <AgentSetupOffer projectId={project.project_id} byHand="Add the code yourself." codeId="setup-code" quiet={view.main} /> : null}
+      <SetupQuestions key={`questions-${project.project_id}`} projectId={project.project_id} appName={project.project_name} mayManage={mayManage} offer={!rail.heartbeat && !full} waiting={waiting} onView={setView} />
+      <div id="setup-code" tabIndex={-1} className="scroll-mt-16 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
       {full ? (
         <SdkInstallCard
           key={project.project_id}
@@ -144,11 +153,13 @@ export function ReportButtonStep({ project, rail, apiKey, mayManage, onMintKey, 
           showConnectionStatus={!rail.heartbeat}
           codeAfterKey
           embedded
+          agentOfferAbove={view.main}
           onKeyMade={onKeyMade}
         />
       ) : (
-        <SnippetStep project={project} apiKey={apiKey} mayManage={mayManage} onMore={onFull} onProblem={onProblem} onMintKey={onMintKey} minting={minting} quiet={offerAgent} />
+        <SnippetStep project={project} apiKey={apiKey} mayManage={mayManage} onMore={onFull} onProblem={onProblem} onMintKey={onMintKey} minting={minting} quiet={offerShown || view.main} />
       )}
+      </div>
       <KeyError message={error} />
     </div>
   )

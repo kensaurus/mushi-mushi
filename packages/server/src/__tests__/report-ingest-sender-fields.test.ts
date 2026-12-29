@@ -217,11 +217,21 @@ describe('text an older SDK sends unscrubbed', () => {
 
 describe('a request in the report without a method', () => {
   const entry = { url: '/x', status: 500, duration: 1, timestamp: 1 }
-  it.each([['left out', entry], ['null', { ...entry, method: null }]])('%s: the answer names the field, nothing is stored', async (_how, sent) => {
-    const res = await ingestReport(db as never, P, { category: 'bug', description: 'The save button does nothing at all.', reporterToken: 'mushi_example', createdAt: '2026-12-23T00:00:00.000Z', environment: { userAgent: 'unit', platform: 'web', language: 'en', viewport: { width: 1, height: 1 }, url: 'https://a.test/', referrer: '', timestamp: 'x', timezone: 'UTC' }, networkLogs: [sent] })
-    expect(res.ok).toBe(false)
-    expect(res.error).toMatch(/^networkLogs\.0\.method: /)
-    expect(res.reportId).toBeUndefined()
+  it.each([['left out', entry], ['null', { ...entry, method: null }]])('%s: the report is stored without that request', async (_how, sent) => {
+    const whole = { ...entry, method: 'GET' }
+    const row = await ingest({ networkLogs: [sent, whole] })
+    expect(row.network_logs).toMatchObject([{ method: 'GET', url: '/x' }])
+    expect(row.network_logs).toHaveLength(1)
+  })
+})
+
+describe('more steps than the server keeps', () => {
+  it('200 steps (Cheezu): the report is stored with the newest 100, a long text cut', async () => {
+    const steps = Array.from({ length: 200 }, (_, i) => ({ timestamp: i, category: 'ui.tap', level: 'info', message: i === 199 ? 'x'.repeat(3_000) : `step ${i}` }))
+    const row = await ingest({ breadcrumbs: steps })
+    expect(row.breadcrumbs).toHaveLength(100)
+    expect(row.breadcrumbs[0]).toMatchObject({ message: 'step 100' })
+    expect(row.breadcrumbs[99].message).toHaveLength(2_000)
   })
 })
 

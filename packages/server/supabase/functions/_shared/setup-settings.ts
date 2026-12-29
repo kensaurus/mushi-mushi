@@ -99,8 +99,16 @@ const STORED: readonly Stored[] = [
 /** The list as the core and an agent read it. */
 export const SETUP_SETTINGS: readonly SetupSetting[] = STORED
 
+/** Where alerts go, as notifyTeamChannels reads it (team-notify.ts). Only the names leave the server, never an address. */
+const CHANNELS = { slack_channel_id: 'Slack', slack_webhook_url: 'Slack', discord_webhook_url: 'Discord', teams_webhook_url: 'Teams' } as const
+
 /** The project_settings columns a setup reads. */
-export const SETUP_COLUMNS = [...new Set(STORED.map((s) => s.column)), 'sdk_config_enabled', 'assistant_enabled'].join(', ')
+export const SETUP_COLUMNS = [...new Set(STORED.map((s) => s.column)), 'sdk_config_enabled', 'assistant_enabled', ...Object.keys(CHANNELS)].join(', ')
+
+/** The chats that get this app's alerts now. */
+export function setupChannels(row: Row | null): string[] {
+  return [...new Set(Object.entries(CHANNELS).filter(([column]) => row?.[column]).map(([, name]) => name))]
+}
 
 export function setupValues(row: Row | null): Record<string, SetupValue> {
   return Object.fromEntries(STORED.map((s) => [s.id, s.read(row ?? {})]))
@@ -116,7 +124,7 @@ export function setupUpdate(write: Record<string, SetupValue>, row: Row | null):
   return update
 }
 
-/** What would keep a change from showing in the app, in plain words. */
+/** What would keep a change from having an effect, in plain words. */
 export function setupNotes(ids: readonly string[], row: Row | null): string[] {
   const groups = new Set(STORED.filter((s) => ids.includes(s.id)).map((s) => s.group))
   const inApp = groups.has('button') || groups.has('screenshot') || groups.has('assistant')
@@ -127,6 +135,7 @@ export function setupNotes(ids: readonly string[], row: Row | null): string[] {
     notes.push("If your app's own code sets one of these, your code's value wins.")
   }
   if (groups.has('assistant') && row?.assistant_enabled !== true) notes.push('The in-app assistant is off, so nobody sees its texts yet.')
+  if (groups.has('alerts') && setupChannels(row).length === 0) notes.push('Slack, Discord and Teams are not connected, so no chat gets these alerts yet.')
   return notes
 }
 

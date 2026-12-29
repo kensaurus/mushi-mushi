@@ -53,6 +53,11 @@ export function approvalRequester(a: Approval): string {
   return a.requestedBy.via ? `${key} (${a.requestedBy.via})` : key
 }
 
+/** A setup plan: an agent's, or a signed-in person's own answers in Set up (no key asked). */
+export function setupAskedBy(a: Approval): string {
+  return a.requestedBy.keyPrefix === null ? 'From the questions in Set up' : `Settings your agent suggests · asked by ${approvalRequester(a)}`
+}
+
 /** One line for a decided request: what happened. */
 export function approvalOutcomeText(a: Approval): string {
   const result = a.result ?? {}
@@ -68,7 +73,7 @@ export function approvalOutcomeText(a: Approval): string {
     case 'declined':
       return a.reason ? `Declined: ${a.reason}` : 'Declined.'
     case 'expired':
-      if (result.replaced === true) return 'Your agent sent a newer plan, so this one can no longer be used.'
+      if (result.replaced === true) return 'A newer plan came, so this one can no longer be used.'
       return 'Expired. Nobody answered within a day, so nothing ran.'
     default:
       return 'Waiting for your OK.'
