@@ -66,6 +66,7 @@ function Harness(props: {
   alertEventsOn?: number | null
   platform?: PlatformResponse
   githubKnown?: boolean
+  reading?: boolean
 }) {
   const tiles = useConnectionTiles({
     platform: props.platform ?? platform,
