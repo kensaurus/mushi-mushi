@@ -23,8 +23,8 @@ export const isRunnable = (job: string): job is RunnableJob => job === 'judge-ba
 export const ERROR_LIMIT_PCT = 5
 /** And more answered by the backup model than this: the first model has a problem. */
 export const BACKUP_LIMIT_PCT = 10
-/** Under this many calls one job moves the share past the limit: shown, not judged (server: llm-window-stats.ts). */
-const BACKUP_MIN_CALLS = 100
+/** Under this many calls the share is shown, not judged (server: llm-window-stats.ts). */
+const BACKUP_MIN_CALLS = 20
 export const backupModelOverLimit = (s: Pick<HealthStats, 'fallbackRatePct' | 'totalCalls'>) => s.totalCalls >= BACKUP_MIN_CALLS && s.fallbackRatePct > BACKUP_LIMIT_PCT
 
 type HealthAction =

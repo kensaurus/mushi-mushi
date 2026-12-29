@@ -68,8 +68,9 @@ describe('what needs you, worst first, each with its button', () => {
     expect(ids({ stats: { errorRatePct: 1.4, fallbackRatePct: 3 }, overdue: ['a'] })).toEqual(['jobs'])
     expect(ids({ stats: { fallbackRatePct: 3 } })).toEqual(['backup'])
     expect(ids({ stats: { fallbackRatePct: 30 }, overdue: ['a'] })).toEqual(['jobs', 'backup'])
-    // 7 of 61 calls, 6 of them one job's (2026-12-29): shown, not judged.
-    expect(problems({ stats: { fallbackRatePct: 11.5, totalCalls: 61 } })).toMatchObject([{ id: 'backup', tone: 'info', noAct: true, detail: 'Only 61 calls in the last 24h: too few to judge.' }])
+    // Four of five answers on a small app's day are worth knowing; under 20 calls the share is shown, not judged.
+    expect(problems({ stats: { fallbackRatePct: 80, totalCalls: 20 } })).toMatchObject([{ id: 'backup', tone: 'warn' }])
+    expect(problems({ stats: { fallbackRatePct: 80, totalCalls: 5 } })).toMatchObject([{ id: 'backup', tone: 'info', noAct: true, detail: 'Only 5 calls in the last 24h: too few to judge.' }])
   })
 
   // Report 89d48185, Screens check r8 (run b8b5a817): with no calls the page said "0% failed" and called them fine.
