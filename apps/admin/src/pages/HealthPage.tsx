@@ -8,6 +8,7 @@
  *          (the hub's views, then this view's tabs) were flattened into one (2026-11-18).
  */
 
+import { HealthGround, healthLamps, healthTitle } from '../components/ground/places/HealthGround'
 import { Suspense, useCallback, useEffect, useMemo, useState, lazy, type ReactNode } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
@@ -274,6 +275,7 @@ function HealthPageContent() {
     window,
   })
   const verdict = healthVerdict(stats, problems)
+  const lamps = healthLamps(allJobs, cron?.byJob, llm?.byFunction ?? {})
   const jobsWaiting = failingCron.length + overdueCron.length + neverRunCron.length
 
   const healthRed = stats.redCount
@@ -403,11 +405,12 @@ function HealthPageContent() {
         slots={[{ priority: POSTURE_PRIORITY.status, show: !stats.hasAnyProject, children: <NoAppState layout="banner" fallback="none" purpose="see how the pipeline runs for it" /> }]}
       />
 
+      {activeTab === 'overview' && lamps.length > 0 ? <HealthGround lamps={lamps} title={healthTitle(lamps, problems.length)} /> : null}
       {activeTab === 'overview' && (
         <div data-first-section="">
           <PageColumns
             asideLabel="Scheduled jobs"
-            aside={
+            aside={!cron || allJobs ? (
               <Section
                 title={jobsTitle}
                 action={
@@ -418,12 +421,11 @@ function HealthPageContent() {
               >
                 {!cron ? (
                   <p className="text-sm text-fg-secondary">Not checked.</p>
-                ) : allJobs ? (
-                  <JobBars jobs={allJobs} />
                 ) : (
-                  <KnownJobList byJob={cron.byJob} canRun={false} running={null} onRun={runJob} />
+                  <JobBars jobs={allJobs!} />
                 )}
               </Section>
+            ) : null
             }
           >
             {stats.hasAnyProject && (

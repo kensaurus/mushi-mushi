@@ -37,7 +37,7 @@ interface Props {
   label: string
   /** Everything the picture counts has been read. */
   ready: boolean
-  size?: 'page' | 'bug'
+  size?: 'page' | 'bug' | 'place'
   say: ReactNode
   scene: (box: { w: number; h: number; ground: (points: readonly Point[]) => (x: number) => number }) => GroundScene
   /** What stands on the soil under the picture; the function gets the picture's width. */

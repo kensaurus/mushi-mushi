@@ -1,0 +1,126 @@
+// @vitest-environment jsdom
+/**
+ * FILE: apps/admin/src/components/ground/places/places.test.tsx
+ * PURPOSE: The pictures over the inner pages draw only what was counted: a green sign or lamp stands for a check
+ *          that ran and passed, a flag for a deploy that is listed, and the title says what the picture shows.
+ */
+import { act, type ReactNode } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DeployRow, DeployTimelineData } from '../../releases/DeployTimeline'
+import { resetGroundEntrance } from '../GroundBand'
+import { HealthGround, healthLamps, healthTitle } from './HealthGround'
+import { signState } from './IntegrationsGround'
+import { PointsGround } from './PointsGround'
+import { ReleasesGround, flagPlaces } from './ReleasesGround'
+import { changedAtSync, skillBeds } from './SkillsGround'
+
+let root: Root
+let host: HTMLDivElement
+const draw = (el: ReactNode) => act(() => root.render(<MemoryRouter>{el}</MemoryRouter>))
+const text = (id: string) => host.querySelector(`[data-testid="${id}"]`)?.textContent ?? ''
+
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1200)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(216)
+  resetGroundEntrance()
+  host = document.body.appendChild(document.createElement('div'))
+  root = createRoot(host)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  vi.restoreAllMocks()
+})
+
+const at = (day: number, hour = 3) => new Date(Date.UTC(2026, 11, day, hour)).toISOString()
+const deploy = (day: number, ok = true, over: Partial<DeployRow> = {}): DeployRow => ({ commit: `c${day}${ok}`, at: at(day), ok, fixes: [], moreFixes: 0, ...over }) as DeployRow
+const timeline = (deploys: DeployRow[], over: Partial<DeployTimelineData> = {}): DeployTimelineData => ({ deploys, moreDeploys: 0, windowDays: 30, notLiveYet: [], live: { commit: 'abcdef1234', version: null, at: at(28) }, ...over }) as DeployTimelineData
+
+describe('What went live', () => {
+  it('stands the flags in the order of the deploys, with a gap between two days and each day named once', () => {
+    const places = flagPlaces([deploy(28), deploy(28, true, { commit: 'x' }), deploy(27)], 0, 500)
+    expect(places.map((p) => p.row.commit)).toEqual(['c27true', 'x', 'c28true'])
+    expect(places.filter((p) => p.day)).toHaveLength(2)
+    expect(places[1]!.x - places[0]!.x).toBeGreaterThan(places[2]!.x - places[1]!.x)
+  })
+  it('leaves out the oldest flags when there is no room, never the newest', () => {
+    const places = flagPlaces(Array.from({ length: 40 }, (_, i) => deploy(28, true, { commit: `n${i}` })), 0, 100)
+    expect(places.length).toBeLessThan(40)
+    expect(places.at(-1)!.row.commit).toBe('n0')
+  })
+  it('says that the newest deploy failed and what people have instead', () => {
+    draw(<ReleasesGround data={timeline([deploy(29, false), deploy(28)])} />)
+    expect(text('releases-ground')).toContain('The newest deploy failed')
+    expect(text('releases-ground')).toContain('People still have abcdef1')
+    expect(text('releases-ground')).toMatch(/1 went live.*1 failed/)
+  })
+  it('counts the listed deploys and says how many it left out', () => {
+    draw(<ReleasesGround data={timeline([deploy(28)], { moreDeploys: 85 })} />)
+    expect(text('releases-ground')).toContain('Shown: the newest 1 of 86 in 30 days.')
+  })
+})
+
+describe('Integrations', () => {
+  const tile = (state: string, over = {}) => ({ view: { state, stale: false }, neverChecked: false, unread: false, ...over }) as unknown as Parameters<typeof signState>[0]
+  it('lights a sign only for a check that ran and passed', () => {
+    expect(signState(tile('working'))).toBe('on')
+    expect(signState(tile('working', { neverChecked: true }))).toBe('dark')
+    expect(signState(tile('working', { unread: true }))).toBe('dark')
+    expect(signState(tile('working', { view: { state: 'working', stale: true } }))).toBe('dark')
+    expect(signState(tile('attention'))).toBe('broken')
+    expect(signState(tile('paused'))).toBe('dark')
+    expect(signState(tile('not_connected'))).toBe('off')
+  })
+})
+
+describe('Health', () => {
+  const fn = (calls: number, errors: number) => ({ calls, errors }) as never
+  it('puts what has errors first, and does not light a job nobody read', () => {
+    const lamps = healthLamps(null, undefined, { api: fn(100, 5), rag: fn(10, 1), idle: fn(0, 0) })
+    expect(lamps.map((l) => [l.name, l.state])).toEqual([['rag', 'failed'], ['api', 'ok']])
+    expect(healthLamps(null, {}, {}).every((l) => l.state === 'off')).toBe(true)
+  })
+  it('names in its title what the lamps show, and what waits as something else', () => {
+    const ok = { id: 'a', name: 'rag', state: 'ok' as const }
+    const bad = { id: 'b', name: 'mistake clusterer', state: 'failed' as const }
+    expect(healthTitle([ok], 0)).toBe('Everything is running')
+    expect(healthTitle([ok], 1)).toBe('All jobs run. One thing needs you')
+    expect(healthTitle([bad, ok], 1)).toBe('Mistake clusterer has errors')
+    expect(healthTitle([bad, { ...bad, id: 'c', state: 'late' }, ok], 0)).toBe('2 of 3 jobs have a problem')
+  })
+  it('draws one lamp for each, also when they are too many to name', () => {
+    draw(<HealthGround lamps={Array.from({ length: 40 }, (_, i) => ({ id: `j${i}`, name: `job ${i}`, state: 'ok' }))} title="Everything is running" />)
+    expect(host.querySelectorAll('.ground-land .ground-lamp')).toHaveLength(40)
+    expect(host.querySelectorAll('.ground-lamp-name')).toHaveLength(0)
+  })
+})
+
+describe('Agent skills', () => {
+  it('makes a bed per kind, the largest first, and puts the smallest together when there is no room', () => {
+    const skills = ['a', 'a', 'a', 'b', 'b', 'c', 'd'].map((category) => ({ category }))
+    expect(skillBeds(skills, 1200).map((b) => [b.kind, b.skills.length])).toEqual([['a', 3], ['b', 2], ['c', 1], ['d', 1]])
+    expect(skillBeds(skills, 170).map((b) => [b.kind, b.skills.length])).toEqual([['a', 3], ['other', 4]])
+  })
+  it('counts as changed only what the last sync wrote', () => {
+    const rows = [{ updated_at: at(28, 3) }, { updated_at: at(28, 1) }]
+    expect(changedAtSync(rows, at(28, 3))).toEqual([rows[0]])
+    expect(changedAtSync(rows, null)).toEqual([])
+  })
+})
+
+describe('Thank-you points', () => {
+  const steps = (people: number[]) => people.map((n, i) => ({ slug: `t${i}`, name: `Step ${i}`, points: i * 100, people: n }))
+  it('stands one figure for each person on their step', () => {
+    draw(<PointsGround steps={steps([3, 0, 1])} title="One person has climbed" />)
+    expect(host.querySelectorAll('.ground-land .ground-bug')).toHaveLength(4)
+    expect(host.textContent).not.toContain('One figure is')
+  })
+  it('lets one figure stand for several on a full step, and says so', () => {
+    draw(<PointsGround steps={steps([311, 6])} title="6 people have climbed" />)
+    expect(host.querySelectorAll('.ground-land .ground-bug').length).toBeLessThan(100)
+    expect(host.textContent).toMatch(/One figure is up to \d+ people\./)
+  })
+})

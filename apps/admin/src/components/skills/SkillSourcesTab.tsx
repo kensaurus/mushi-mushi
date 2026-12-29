@@ -17,7 +17,10 @@ import { ConfirmDialog } from '../ConfirmDialog'
 import { PageLoadError } from '../PageLoadError'
 import { skillSourcesEmptyLine } from '../../lib/skillPipelines'
 import { LIVE_RUN_POLL_MS, tabVisible } from '../../lib/useFocusRefresh'
-import type { SkillSource } from './skillPipelineTypes'
+import type { AgentSkill, SkillSource } from './skillPipelineTypes'
+import { Link } from 'react-router-dom'
+import { Plant } from '../ground/placeMarks'
+import { SkillsGround, changedAtSync } from '../ground/places/SkillsGround'
 import { SkeletonRows } from './SkillPipelineBits'
 
 export function SkillSourcesTab({
@@ -46,9 +49,17 @@ export function SkillSourcesTab({
     projectId ? `/v1/admin/skills/sources?project_id=${projectId}&include=shared` : null,
   )
 
+  // The catalog's own first read (same address, so it is read once for both tabs).
+  const catalog = usePageData<{ data: AgentSkill[]; total?: number }>('/v1/admin/skills?limit=200')
+
   // Shared rows never reach the own list, so Remove never shows on them.
   const sources = (sourcesRaw ?? []).filter((s): s is SkillSource => !isSharedSource(s))
   const sharedSources = (sourcesRaw ?? []).filter(isSharedSource)
+
+  const syncedAt = (sourcesRaw ?? []).map((s) => s.last_synced_at).filter((t): t is string => t != null).sort().at(-1) ?? null
+
+  const pictured = (catalog.data?.data.length ?? 0) > 0
+  const changed = changedAtSync(catalog.data?.data ?? [], syncedAt)
 
   const addSource = async () => {
     if (!projectId || !repoSlug) return
@@ -200,6 +211,7 @@ export function SkillSourcesTab({
         />
       ) : null}
 
+      {pictured ? <SkillsGround skills={catalog.data!.data} total={catalog.data!.total ?? 0} syncedAt={syncedAt} /> : null}
       <PageColumns aside={addPanel} asideLabel="Add your own skills" asideFirst={sources.length === 0 && sharedSources.length === 0}>
         {sources.length === 0 && sharedSources.length === 0 && statsKnown ? (
           <p className="text-sm text-fg-secondary" data-testid="skill-sources-empty">
@@ -218,6 +230,7 @@ export function SkillSourcesTab({
               syncedAt={src.last_synced_at}
               syncStats={src.last_sync_stats}
               error={src.last_sync_error}
+              counted={pictured && sources.length === 1 && sharedSources.length === 0}
               actions={
                 canEditProject ? (
                   <>
@@ -236,6 +249,21 @@ export function SkillSourcesTab({
             />
           )
         })}
+        {changed.length > 0 && changed.length <= 24 ? (
+          <Card data-testid="skills-changed">
+            <h2 className="section-title">Changed at the last sync</h2>
+            <ul className="mt-3 flex flex-wrap gap-2">
+              {changed.map((s) => (
+                <li key={s.id}>
+                  <Link to={`/skills?tab=catalog&skill=${encodeURIComponent(s.slug)}`} className="skill-tag">
+                    <svg viewBox="-9 -31 18 33" width={16} height={28} aria-hidden="true"><Plant x={0} y={0} fresh i={0} /></svg>
+                    {s.title}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        ) : null}
         <SkillSharedCatalog
           sources={sharedSources}
           ownSourceCount={sources.length}

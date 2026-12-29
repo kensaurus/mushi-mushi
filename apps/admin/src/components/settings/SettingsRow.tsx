@@ -30,7 +30,7 @@ import { StatusPill, type RunStatus } from '../signal/StatusMark'
  * Rows with a hairline between them. On a phone a section is a panel to the screen's edges, so its
  * lines run to them and the 16 px stand in the row; on a wide screen the section has no edge to meet.
  */
-export const SETTINGS_ROWS = 'divide-y divide-rule-subtle phone:-mx-4 phone:[&>*]:px-4'
+const SETTINGS_ROWS = 'divide-y divide-rule-subtle phone:-mx-4 phone:[&>*]:px-4'
 
 /** The panel's icon (ui/titleIcons), with the gap its title needs. */
 function PanelGlyph({ title }: { title: string }) {

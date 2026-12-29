@@ -25,6 +25,7 @@ import { appVersionLabel, liveDeployLabel, type LiveDeploy, type SeenInApp } fro
 import { Badge, Btn, Card, ErrorAlert, ListRow, ListRows, RelativeTime, Skeleton } from '../ui'
 import { StatusWord } from '../ui/StatusWord'
 import { HelpNote } from '../ui/HelpNote'
+import { DeployFlag } from '../ground/placeMarks'
 import { DeployAgeText } from '../release/DeployAgeText'
 
 /** @internal Exported for tests. */
@@ -145,7 +146,7 @@ function FixList({ fixes, more = 0, repoUrl, done = false }: { fixes: TimelineFi
  * (version or commit, and its PR), when and how many fixes, and a failed run's link at the right edge.
  * The fixes it carried open with the row; the newest deploy opens by itself.
  */
-function DeployLine({ row, repoUrl, first }: { row: DeployRow; repoUrl: string | null; first: boolean }) {
+function DeployLine({ row, repoUrl, first, showWorkflow }: { row: DeployRow; repoUrl: string | null; first: boolean; /** Named only where the app has more than one. */ showWorkflow: boolean }) {
   const fixCount = row.fixes.length + row.moreFixes
   const when = (
     <span className="whitespace-nowrap tabular-nums">
@@ -158,10 +159,15 @@ function DeployLine({ row, repoUrl, first }: { row: DeployRow; repoUrl: string |
       data={{ ok: row.ok ? 'true' : 'false' }}
       defaultOpen={first}
       toggleLabel={`Fixes in ${row.version ? appVersionLabel(row.version) : row.commit.slice(0, 7)}`}
-      mark={<StatusWord state={row.ok ? 'ok' : 'blocks'} title={row.ok ? 'Deployed to production.' : 'The deploy run failed: this commit did not go live.'} />}
+      mark={
+        <span className="deploy-cell" data-ok={row.ok} title={row.ok ? 'Deployed to production.' : 'The deploy run failed: this commit did not go live.'}>
+          <svg viewBox="-12 -30 26 34" width={22} height={28} aria-hidden="true"><DeployFlag x={row.ok ? -5 : 0} y={0} ok={row.ok} tall={fixCount > 0} i={0} /></svg>
+          <span className="sr-only">{row.ok ? 'OK' : 'Needs you'}</span>
+        </span>
+      }
       title={
         // One line: in the row's actions the failed run's link took its width from every other row's title.
-        <span className="flex min-w-0 max-w-full items-center gap-x-2 text-xs max-sm:flex-wrap">
+        <span className="flex min-w-0 max-w-full items-center gap-x-3 text-sm max-sm:flex-wrap">
           <Ext href={commitHref(repoUrl, row.commit)} className="whitespace-nowrap tabular-nums">
             {row.version ? appVersionLabel(row.version) : row.commit.slice(0, 7)}
           </Ext>
@@ -173,14 +179,14 @@ function DeployLine({ row, repoUrl, first }: { row: DeployRow; repoUrl: string |
           ) : (
             <span className="whitespace-nowrap font-medium text-danger-foreground">Deploy failed</span>
           )}
-          {row.workflow ? <span className="min-w-0 truncate font-normal text-fg-secondary" title={row.workflow}>{row.workflow}</span> : null}
+          {showWorkflow && row.workflow ? <span className="min-w-0 truncate font-normal text-fg-secondary" title={row.workflow}>{row.workflow}</span> : null}
         </span>
       }
       meta={
         row.ok ? (
           <>
             {when}
-            <span className="whitespace-nowrap tabular-nums">{fixCount > 0 ? pluralizeWithCount(fixCount, 'fix', 'fixes') : 'No Mushi Mushi fixes'}</span>
+            {fixCount > 0 ? <span className="fix-count">{pluralizeWithCount(fixCount, 'fix', 'fixes')}</span> : null}
           </>
         ) : null
       }
@@ -242,7 +248,7 @@ export function useDeployTimeline(enabled: boolean) {
   return usePageData<DeployTimelineData | null>(enabled ? DEPLOYS_PATH : null)
 }
 
-export function DeployTimeline({ data, loading, error }: { data: DeployTimelineData | null | undefined; loading: boolean; error: string | null }) {
+export function DeployTimeline({ data, loading, error, pictured = false }: { data: DeployTimelineData | null | undefined; loading: boolean; error: string | null; /** The picture over the page says what is live and how many deploys there were. */ pictured?: boolean }) {
   const [showAll, setShowAll] = useState(false)
 
   if (error) return <ErrorAlert message={error} />
@@ -262,8 +268,12 @@ export function DeployTimeline({ data, loading, error }: { data: DeployTimelineD
 
   return (
     <Card className="space-y-3 p-4" data-testid="release-deploys">
-      <h2 className="section-title">What is live</h2>
-      <LiveSummary data={data} />
+      {pictured ? null : (
+        <>
+          <h2 className="section-title">What is live</h2>
+          <LiveSummary data={data} />
+        </>
+      )}
 
       {data.notLiveYet.length > 0 ? (
         <div data-testid="release-not-live">
@@ -281,10 +291,10 @@ export function DeployTimeline({ data, loading, error }: { data: DeployTimelineD
 
       {data.noLiveSite && data.deploys.length === 0 ? null : (
       <div>
-        <h3 className="text-xs font-semibold text-fg-secondary">
+        {pictured ? <h2 className="section-title">Newest deploys</h2> : <h3 className="text-xs font-semibold text-fg-secondary">
           Deploys, last {data.windowDays} days ({data.deploys.length + data.moreDeploys}
           {failed > 0 ? `, ${failed} failed` : ''})
-        </h3>
+        </h3>}
         {data.deploys.length === 0 ? (
           // text walls round 3: the state (and the connect step) is one visible line again (regression from #1498).
           <div className="mt-1 flex items-start gap-1 text-xs text-fg-secondary" data-testid="deploy-none">
@@ -305,7 +315,7 @@ export function DeployTimeline({ data, loading, error }: { data: DeployTimelineD
         ) : (
           <ListRows ordered className="mt-1" aria-label="Deploys, newest first">
             {rows.map((row, i) => (
-              <DeployLine key={`${row.ok ? 'ok' : 'failed'}:${row.commit}:${row.at}`} row={row} repoUrl={data.repoUrl} first={i === 0} />
+              <DeployLine key={`${row.ok ? 'ok' : 'failed'}:${row.commit}:${row.at}`} row={row} repoUrl={data.repoUrl} first={i === 0} showWorkflow={new Set(data.deploys.map((d) => d.workflow)).size > 1} />
             ))}
           </ListRows>
         )}
@@ -316,7 +326,7 @@ export function DeployTimeline({ data, loading, error }: { data: DeployTimelineD
         ) : null}
         {!showAll && data.deploys.length > DEPLOY_FIRST_ROWS ? (
           <Btn kind="bring" glyph="none" size="sm" variant="ghost" className="mt-1" onClick={() => setShowAll(true)}>
-            {olderDeploysLabel(data.deploys.length, data.moreDeploys)}
+            {pictured ? `Show ${data.deploys.length - DEPLOY_FIRST_ROWS} more` : olderDeploysLabel(data.deploys.length, data.moreDeploys)}
           </Btn>
         ) : null}
       </div>

@@ -139,8 +139,9 @@ describe('ConnectionGrid', () => {
     expect(tile.querySelector('[data-state]')?.textContent).toContain('Connected · not checked yet. Open its settings.')
     expect(labelInNameProblems(tile)).toEqual([])
     expect(tile.textContent).not.toContain('Nothing yet')
-    // Nothing broken: the status is the counts as marks, not a sentence.
-    expect(host.querySelector('[data-testid="integrations-tally"]')?.textContent).toContain('1 not checked')
+    // Nothing broken, and no check ran: never "everything works". The counts stand under the picture.
+    expect(host.querySelector('[data-testid="integrations-tally"]')?.textContent).toBe('Connected, not checked yet')
+    expect(host.querySelector('[aria-label="Connection status"]')?.textContent).toContain('1 not checked or paused')
     expect(tile.querySelector('[data-testid="status-mark"]')?.getAttribute('data-status')).toBe('idle')
     // The tally does not draw a second dot beside the status row's own one.
     expect(host.querySelector('[data-testid="integrations-tally"] [data-tone="ok"]')).toBeNull()
@@ -178,16 +179,15 @@ describe('ConnectionGrid', () => {
     expect(onOpen).toHaveBeenCalledTimes(2)
   })
 
-  it('gives a tile that is not set up its own Connect button, beside (not inside) the tile', () => {
+  it('starts connecting a tool that is not set up with one press on it', () => {
     const { onConnect, onOpen } = render(history)
-    const connect = host.querySelector<HTMLButtonElement>('button[aria-label="Connect Slack"]')!
-    expect(connect).not.toBeNull()
-    expect(connect.closest('[data-state]')).toBeNull()
+    const connect = host.querySelector<HTMLButtonElement>('[data-testid="integration-tile-slack"] button')!
+    expect(connect.textContent).toMatch(/^Slack: Not connected\. Connect it\./)
     act(() => connect.click())
     expect(onConnect).toHaveBeenCalledWith('slack')
     expect(onOpen).not.toHaveBeenCalled()
-    // A tile that is connected has no Connect.
-    expect(host.querySelector('button[aria-label="Connect GitHub"]')).toBeNull()
+    // A tile that is connected opens its settings.
+    expect(host.querySelector('[data-testid="integration-tile-github"]')?.textContent).not.toContain('Connect it')
   })
 
   it('puts the tools not set up in a list of their own, a row each, under the connected ones', () => {
@@ -204,7 +204,8 @@ describe('ConnectionGrid', () => {
     // Said once: no card above repeats what the row says.
     expect(host.querySelectorAll('[data-testid^="integrations-alert-"]')).toHaveLength(0)
     expect(host.querySelector('[aria-label="Connection status"]')?.textContent).toMatch(/PagerDuty/)
-    expect(Array.from(host.querySelectorAll('[aria-label="Connection status"] button'))).toHaveLength(0)
+    // The signs in the picture open their tool too; they are hidden from the keyboard and a screen reader, whose way is the row.
+    expect(Array.from(host.querySelectorAll('[aria-label="Connection status"] button:not([aria-hidden="true"])'))).toHaveLength(0)
     const row = host.querySelector('[data-testid="integration-tile-pagerduty"]')!
     expect(row.textContent).toContain('Not working')
     act(() => row.querySelector<HTMLButtonElement>('button[aria-label="Fix PagerDuty"]')!.click())
@@ -230,7 +231,8 @@ describe('ConnectionGrid', () => {
     expect(tile.querySelector('button')?.dataset.status).toBe('paused')
     expect(tile.className).not.toContain('bg-warn-muted')
     expect(host.querySelectorAll('[data-testid^="integrations-alert-"]')).toHaveLength(0)
-    expect(host.querySelector('[data-testid="integrations-tally"]')?.textContent).toBe('1 working·1 paused')
+    expect(host.querySelector('[data-testid="integrations-tally"]')?.textContent).toBe('Nothing is broken')
+    expect(host.querySelector('[aria-label="Connection status"]')?.textContent).toMatch(/1 working.*1 not checked or paused/)
   })
 
   // Round-2 review 2026-11-18: eight alert events ON with Slack, Discord and

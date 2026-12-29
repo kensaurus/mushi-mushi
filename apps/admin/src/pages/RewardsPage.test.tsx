@@ -193,8 +193,8 @@ describe('Thank-you points: its parts', () => {
     answer()
     await render()
     expect(host.textContent).toContain('4 tier holders')
-    const steps = [...host.querySelectorAll('[data-testid="rewards-tier-step"]')].map((el) => el.getAttribute('aria-label'))
-    expect(steps).toEqual(['Explorer: 3 people, from 0 points', 'Champion: 1 person, from 500 points'])
+    const steps = [...host.querySelectorAll('[data-testid="rewards-tier-step"]')].map((el) => el.textContent)
+    expect(steps).toEqual(['3 Explorerfrom 0 points', '1 Championfrom 500 points'])
   })
 
   it('fills in the recommended rules when there are none', async () => {

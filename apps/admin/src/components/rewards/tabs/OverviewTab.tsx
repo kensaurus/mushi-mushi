@@ -8,7 +8,8 @@ import { useRealtimeReload } from '../../../lib/realtime'
 import { usePageData } from '../../../lib/usePageData'
 import { Section, ErrorAlert, PanelGroup, RelativeTime } from '../../ui'
 import { TableSkeleton } from '../../skeletons/TableSkeleton'
-import { TierSteps, tierSteps } from '../TierSteps'
+import { PointsGround } from '../../ground/places/PointsGround'
+import { tierSteps } from '../tierLadder'
 import { RewardsOverviewHighlights } from '../RewardsOverviewHighlights'
 import { eventsInLast24h, groupActivityEvents, tierEmptyMessage } from '../overviewHelpers'
 import { flagLabel, tierHoldersLabel } from '../rewardsView'
@@ -47,6 +48,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
 
   const steps = tierSteps(tierList ?? [], data?.tier_distribution ?? {})
   const totalHolders = steps.reduce((sum, t) => sum + t.people, 0)
+  const climbed = totalHolders - (steps[0]?.people ?? 0)
   const nobody = tierEmptyMessage(data?.active_contributors_30d ?? 0)
   const pendingLiability = data?.pending_payout_liability_usd ?? 0
   // The server's feed can reach past a day; the section promises the last 24 h.
@@ -56,15 +58,11 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
   return (
     <PanelGroup>
       {/* The number counts all time, so it never reads as the 30-day testers in the line above. */}
-      <Section
-        title="Who stands where on the ladder?"
-        action={totalHolders > 0 ? <span className="text-sm text-fg-secondary" data-testid="rewards-tier-scope">{tierHoldersLabel(totalHolders)}</span> : undefined}
-      >
-        {totalHolders === 0 && (
-          <p className="mb-3 text-sm text-fg-secondary"><span className="font-semibold text-fg">{nobody.title}.</span> {nobody.description}</p>
-        )}
-        {steps.length > 0 && <TierSteps steps={steps} />}
-      </Section>
+      {steps.length > 0 ? (
+        <PointsGround steps={steps} title={totalHolders === 0 ? nobody.title : climbed === 0 ? 'Everybody is still on the first step' : `${climbed.toLocaleString('en-US')} ${climbed === 1 ? 'person has' : 'people have'} climbed`} facts={totalHolders > 0 ? tierHoldersLabel(totalHolders) : nobody.description} />
+      ) : (
+        <p className="text-sm text-fg-secondary"><span className="font-semibold text-fg">{nobody.title}.</span> {nobody.description}</p>
+      )}
 
       {/* Who earns most, what you owe, and what testers are working on. */}
       <RewardsOverviewHighlights pendingPayoutUsd={pendingLiability} projectId={projectId} />
