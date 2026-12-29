@@ -63,7 +63,7 @@ Console URL resolution: `MUSHI_CONSOLE_URL` → saved config → localhost `:646
 | `mushi init` | Wizard: framework detect, key check, install SDK, write `.env.local` (`.env` for a Node server), from version 0.54.0 the question whether to count visits (its answer goes into the snippet), the question what is wrong in your app right now (your answer goes in as a report and its likely cause is printed; Enter sends a test report), and a checklist of what is proven. Exits 1 when the install fails. With `--yes` it replaces Mushi Mushi settings already there without asking |
 | `mushi connect` | Non-interactive: config + env (default) + Cursor MCP (default) + optional `--wait` heartbeat |
 | `mushi login` | Save credentials to the CLI config file: `~/.config/mushi/config.json`, or `%APPDATA%\mushi\config.json` on Windows ([full order](#config-file); legacy `~/.mushirc` auto-migrates) |
-| `mushi setup` | Wire Cursor/Claude MCP from saved config; **not** SDK install (run `login` first) |
+| `mushi setup` | Connect Cursor, Claude Code, Continue or Zed to your project, and sign you in first if needed; **not** SDK install. `--project-id <uuid>` picks the project. Without a terminal (an agent, CI) it never makes a new one: it uses the configured project or the one named like your app, and otherwise stops and lists yours |
 | `mushi whoami` | Verify API key and show project info |
 | `mushi ping` | Backend connectivity probe |
 | `mushi config` | View or update CLI config |

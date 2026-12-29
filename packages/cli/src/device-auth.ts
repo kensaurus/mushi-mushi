@@ -394,6 +394,22 @@ export async function createProject(
 }
 
 /**
+ * The server answers "Project not found" for a project of another account. It
+ * does not say which account approved, so name the projects that account can
+ * set up: enough to see that it was the wrong one.
+ */
+async function wrongAccountHelp(endpoint: string, cliToken: string, projectId: string): Promise<string> {
+  const projects = await listProjects(endpoint, cliToken).catch(() => null);
+  const names = (projects ?? []).slice(0, 5).map((project) => project.name).join(', ');
+  const more = projects && projects.length > 5 ? ` and ${projects.length - 5} more` : '';
+  const has = !projects ? '' : names ? ` It can set up: ${names}${more}.` : ' It has no project it can set up.';
+  return (
+    `The account that approved in the browser has no project ${projectId}.${has} ` +
+    'The approval page shows which account is signed in. Sign out there, sign in with the other account, then run the same command again.'
+  );
+}
+
+/**
  * Mint a fresh report:write key for an existing project (raw keys can't be
  * recovered, so selecting a project always mints a new one). Throws
  * DeviceAuthRequestError on failure (a single attempt, no retry — minting isn't
@@ -440,16 +456,20 @@ export async function mintProjectKey(
   const json = (await res.json().catch(() => null)) as {
     ok?: boolean;
     data?: { key?: string };
-    error?: { message?: string };
+    error?: { code?: string; message?: string };
   } | null;
   if (res.ok && json?.ok && json.data?.key) return json.data.key;
+  const code = json?.error?.code;
+  const refusal = json?.error?.message ?? `Could not mint an SDK key (HTTP ${res.status}).`;
   // Always propagate the real HTTP status, even when the server wrapped an
   // app-level error in a 2xx — otherwise `status` reads as `undefined` and
   // DeviceAuthRequestError.retryable misclassifies a real failure as a
   // transient one.
   throw new DeviceAuthRequestError(
     'mint_key',
-    json?.error?.message ?? `Could not mint an SDK key (HTTP ${res.status}).`,
+    res.status === 404 && code === 'NOT_FOUND'
+      ? `${refusal.replace(/\.$/, '')}. ${await wrongAccountHelp(base, cliToken, projectId)}`
+      : refusal,
     res.status,
   );
 }

@@ -181,6 +181,18 @@ describe('resolveProjectChoice', () => {
     expect(ask).toHaveBeenCalledTimes(1)
   })
 
+  it('says that it makes a new project before it asks for the name', async () => {
+    const seen: string[] = []
+    const out = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => (seen.push(String(chunk)), true))
+    const log = vi.spyOn(console, 'log').mockImplementation((line) => void seen.push(String(line)))
+    await resolveProjectChoice([], async (question) => (seen.push(question), 'shop'))
+    out.mockRestore()
+    log.mockRestore()
+    const said = seen.findIndex((line) => line.includes('This makes a new project'))
+    expect(said).toBeGreaterThanOrEqual(0)
+    expect(said).toBeLessThan(seen.findIndex((line) => line.includes('Project name:')))
+  })
+
   it('blank name is rejected as empty_name', async () => {
     const ask = vi.fn(async () => '   ')
     expect(await resolveProjectChoice([], ask)).toEqual({ kind: 'empty_name' })

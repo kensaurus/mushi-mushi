@@ -472,6 +472,16 @@ describe('mintProjectKey', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('a project of another account: names what this account has, and what to do', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found' } }, { ok: false, status: 404 }))
+      .mockResolvedValueOnce(jsonResponse({ ok: true, data: { projects: ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => ({ id: name, name, slug: name })) } }));
+    const err = await mintProjectKey(ENDPOINT, 'tok', 'p1').catch((e: Error & { status?: number }) => e);
+    expect(err).toMatchObject({ status: 404 });
+    expect((err as Error).message).toContain('has no project p1. It can set up: a, b, c, d, e and 1 more.');
+    expect((err as Error).message).toContain('sign in with the other account');
+  });
+
   it('does not retry on a 5xx — minting is not idempotent, a lost response could orphan a duplicate key', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse({ ok: false, error: { message: 'db unavailable' } }, { ok: false, status: 503 }),
