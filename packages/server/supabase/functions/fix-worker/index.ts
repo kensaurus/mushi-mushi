@@ -1630,9 +1630,9 @@ Deno.serve(
               title: prTitle,
               body: prBody,
               labels,
-              // Always a draft: host CI runs only once the AI review says
-              // "merge" (agent-pr-review readies it; ADR 0047). A fix the model
-              // flagged stays a draft even then: CI and merge wait for a person.
+              // Always a draft until the AI review says "merge"
+              // (agent-pr-review readies it; ADR 0047), so a repo that skips CI
+              // on drafts waits. A fix the model flagged stays a draft even then.
               markReady: false,
               // An already-open PR for this branch is reused when its head is
               // the commit just pushed.
@@ -1693,7 +1693,7 @@ Deno.serve(
         reportId: dispatch.report_id,
         keep: { attemptId: fixAttemptId, prUrl, prNumber: prResult.number },
       });
-      // The draft waits for this review before its CI runs (ADR 0047).
+      // The PR stays a draft until this review (ADR 0047).
       // Never throws; a failed enqueue leaves a draft a person can ready.
       const reviewQueued = await enqueueFixReview(db, {
         fixAttemptId,

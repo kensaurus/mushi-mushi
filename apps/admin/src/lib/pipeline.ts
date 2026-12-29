@@ -415,7 +415,7 @@ export const ACTION_META: Record<PipelineAction, ActionMeta> = {
   },
   mark_ready: {
     label: 'Mark ready',
-    confirm: 'Takes each draft out of draft on GitHub, so its CI runs.',
+    confirm: 'Takes each draft out of draft on GitHub. A repo that skips CI on drafts may run it then.',
     needsConfirm: true,
     needsReason: false,
     variant: 'ghost',

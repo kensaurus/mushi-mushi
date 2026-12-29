@@ -765,7 +765,7 @@ export async function fetchPullRequestCommits(
 }
 
 /**
- * Convert a draft PR to "ready for review" so CI can run and the merge API
+ * Convert a draft PR to "ready for review" so a repo that skips CI on drafts can run it and the merge API
  * accepts squash-merge. GitHub blocks merge on draft PRs even when checks pass.
  * Idempotent — no-ops when the PR is already non-draft.
  */
