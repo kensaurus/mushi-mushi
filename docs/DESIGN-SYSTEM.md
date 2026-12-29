@@ -170,6 +170,8 @@ two sections below where they disagree.
   mark there is `brand-mark`.
 - **A bug's way** is the picture over the open bug (`BugGround`), and `StateMark` in a row (ADR 0169). Steps of
   anything else are `StepLine`.
+- **An inner page's picture** is `PlaceGround` with a scene from `components/ground/places/` (ADR 0172): one mark for
+  each thing counted, the page's answer as its heading, the numbers on the soil. Pass `ready` only when every answer has come.
 - **A page's picture** comes from data the page already loads, stands once, costs no row at 1440 x 900,
   and draws nothing it has not counted.
 - **The chosen row** has a pale tint and a thin line at its left edge, in every list and table, and that

@@ -22,7 +22,8 @@ import { InfoHint } from '../ui'
 import { NumbersUnread } from '../ui/numbers-unread'
 import { cursorModelName } from './reviewFollowups'
 import { BrandName, modelBrand } from '../ui/titleIcons'
-import { SETTINGS_ROWS, SettingsRow, SettingValue } from './SettingsRow'
+import { SettingValue } from './SettingsRow'
+import { BrandIcon } from '../ui/BrandIcon'
 
 type Role = 'plan' | 'write' | 'review'
 const ROLES: ReadonlyArray<{ id: Role; label: string; does: string }> = [
@@ -106,9 +107,9 @@ function pickWords(role: Role, last: LastPick): string {
 function LastModel({ last, role }: { last: LastPick; role: Role }) {
   const skipped = role === 'plan' && last.plan_ran === false
   return (
-    <span className="inline-flex items-center justify-end gap-1 text-sm text-fg-secondary sm:w-64" data-testid={`fix-role-last-${role}`}>
+    <span className="inline-flex items-center gap-1 text-sm font-semibold text-fg" data-testid={`fix-role-last-${role}`}>
       {/* The model's name; how it was set up (its context, its effort) is in the (i). */}
-      {skipped ? 'Skipped last time' : <BrandName brand={modelBrand(last.model)} size={14}>{`Last used ${cursorModelName(last.model.split('?')[0]!)}`}</BrandName>}
+      {skipped ? 'Skipped last time' : <span><span className="sr-only">Last used </span>{cursorModelName(last.model.split('?')[0]!)}</span>}
       <InfoHint content={pickWords(role, last)} />
     </span>
   )
@@ -174,60 +175,60 @@ export function FixRoleModels({ projectId }: { projectId: string }) {
   const field = 'h-8 rounded-sm border border-edge bg-surface-raised px-2 text-sm text-fg max-sm:h-10 disabled:opacity-60'
   return (
     <div data-testid="fix-role-models">
-      <div className={SETTINGS_ROWS}>
+      <ol className="role-path">
         {ROLES.map(({ id, label, does }) => {
           const r = state.roles![id]
           // A saved spec with params (`claude-opus-5-5?effort=high`) is its own option beside the bare ids.
           const options = r.setting && !r.choices.includes(r.setting) ? [r.setting, ...r.choices] : r.choices
+          const skipped = id === 'plan' && !r.setting && r.last?.plan_ran === false
+          const model = skipped ? null : (r.setting ?? r.last?.model ?? null)
           return (
-            <div key={id} data-testid={`fix-role-${id}`}>
-              <SettingsRow
-                title={label}
-                purpose={does}
-                action={
-                  <>
-                    {id === 'plan' ? (
-                      disabled ? (
-                        <SettingValue>{PLAN_MODES.find((m) => m.id === (state.plan_mode ?? ''))?.label}</SettingValue>
-                      ) : (
-                        <select
-                          aria-label="When to plan"
-                          className={`${field} w-36`}
-                          value={state.plan_mode ?? ''}
-                          disabled={saving === 'plan'}
-                          onChange={(e) => void choosePlanMode((e.currentTarget.value || null) as PlanMode)}
-                        >
-                          {PLAN_MODES.map((m) => (
-                            <option key={m.id} value={m.id}>{m.label}</option>
-                          ))}
-                        </select>
-                      )
-                    ) : null}
-                    {!r.setting && r.last ? <LastModel last={r.last} role={id} /> : null}
-                    {disabled ? (
-                      // Who may not change it reads the choice (ADR 0147: no dead buttons).
-                      <span className="w-48 text-right max-sm:w-auto"><SettingValue><BrandName brand={modelBrand(r.setting)} size={14}>{r.setting ? cursorModelName(r.setting) : 'Auto'}</BrandName></SettingValue></span>
-                    ) : (
-                      <select
-                        aria-label={`${label} model`}
-                        className={`${field} w-48`}
-                        value={r.setting ?? ''}
-                        disabled={saving === id}
-                        onChange={(e) => void choose(id, e.currentTarget.value || null)}
-                      >
-                        <option value="">Auto</option>
-                        {options.map((m) => (
-                          <option key={m} value={m}>{cursorModelName(m)}</option>
-                        ))}
-                      </select>
-                    )}
-                  </>
-                }
-              />
-            </div>
+            <li key={id} data-testid={`fix-role-${id}`} data-skipped={skipped || undefined}>
+              <span className="role-face" aria-hidden="true"><BrandIcon brand={modelBrand(model) ?? 'cursor'} size={40} decorative /></span>
+              <div className="min-w-0">
+                <h3 className="ground-word">{label}</h3>
+                <p className="text-sm text-fg-secondary">{does}</p>
+              </div>
+              <div className="role-pick">
+                {!r.setting && r.last ? <LastModel last={r.last} role={id} /> : null}
+                {id === 'plan' ? (
+                  // Who may not change it reads one phrase below: "Auto, when it pays".
+                  disabled ? null : (
+                    <select
+                      aria-label="When to plan"
+                      className={`${field} w-36`}
+                      value={state.plan_mode ?? ''}
+                      disabled={saving === 'plan'}
+                      onChange={(e) => void choosePlanMode((e.currentTarget.value || null) as PlanMode)}
+                    >
+                      {PLAN_MODES.map((m) => (
+                        <option key={m.id} value={m.id}>{m.label}</option>
+                      ))}
+                    </select>
+                  )
+                ) : null}
+                {disabled ? (
+                  // Who may not change it reads the choice (ADR 0147: no dead buttons).
+                  <span><SettingValue><BrandName brand={modelBrand(r.setting)} size={14}>{r.setting ? cursorModelName(r.setting) : 'Auto'}{id === 'plan' ? `, ${PLAN_MODES.find((m) => m.id === (state.plan_mode ?? ''))!.label.toLowerCase()}` : ''}</BrandName></SettingValue></span>
+                ) : (
+                  <select
+                    aria-label={`${label} model`}
+                    className={`${field} w-48`}
+                    value={r.setting ?? ''}
+                    disabled={saving === id}
+                    onChange={(e) => void choose(id, e.currentTarget.value || null)}
+                  >
+                    <option value="">Auto</option>
+                    {options.map((m) => (
+                      <option key={m} value={m}>{cursorModelName(m)}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            </li>
           )
         })}
-      </div>
+      </ol>
     </div>
   )
 }

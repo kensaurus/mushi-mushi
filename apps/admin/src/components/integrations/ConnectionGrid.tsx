@@ -18,7 +18,8 @@
 
 import type { ReactNode } from 'react'
 import { BrandIcon } from '../ui/BrandIcon'
-import { Btn, PageStatus, RelativeTime } from '../ui'
+import { Btn, RelativeTime } from '../ui'
+import { IntegrationsGround } from '../ground/places/IntegrationsGround'
 import { AnswerMarks } from './AnswerMarks'
 import type { ConnectionState } from '../ui/ConnectionStatus'
 import { usePageData } from '../../lib/usePageData'
@@ -27,7 +28,6 @@ import { sentryConfiguredFromPlatform } from '../../lib/useSentryConnection'
 import { AlertCards, type SignalAlert } from '../signal/AlertCards'
 import { HighlightProvider } from '../signal/linkedHighlight'
 import { StatusPill, type RunStatus } from '../signal/StatusMark'
-import { StatusGlyph } from '../signal/StatusGlyph'
 import {
   alertChannelGap,
   brokenConnections,
@@ -83,6 +83,9 @@ const ROW_WORDS =
   'min-h-10 max-sm:min-h-12 min-w-0 flex-1 phone:px-4 py-1.5 text-left text-fg hover:bg-surface-hover ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand'
 
+/** Along the wire: where bugs come from, the code, who fixes, who is told. */
+const ON_THE_WIRE: readonly GridToolId[] = ['sentry', 'langfuse', 'github', 'cursor_cloud', 'claude_code_agent', 'linear', 'jira', 'github_issues', 'pagerduty', 'slack', 'discord', 'teams']
+
 /** One group of tiles. */
 export interface ConnectionGroup {
   /** Anchor id on the group, for links that point at a whole section. */
@@ -117,6 +120,7 @@ export function ConnectionGrid({
   checkingId = null,
   alertEventsOn = null,
   githubKnown = true,
+  reading = false,
 }: {
   tiles: readonly GridTile[]
   groups: readonly ConnectionGroup[]
@@ -134,9 +138,11 @@ export function ConnectionGrid({
   alertEventsOn?: number | null
   /** False while the app's GitHub status is still being read: no "Connect GitHub" before the answer. */
   githubKnown?: boolean
+  /** An answer about which tools are set up is still on its way: nothing is counted before it. */
+  reading?: boolean
 }) {
   const broken = brokenConnections(tiles)
-  const { sentence, tone } = connectionGridSentence(tiles)
+  const { sentence } = connectionGridSentence(tiles)
   const first = broken[0]
   // One broken connection: its reason and its Fix go in the sentence. With more, each
   // row says its own, so the sentence only names them.
@@ -151,9 +157,7 @@ export function ConnectionGrid({
   // (2026-11-24). Say what is missing; the saved count stays as the metric.
   const gapText = "No alert channel: alerts can't be sent yet"
   const showTally = broken.length === 0 && !gap && !noGithub && tally.working + tally.unchecked + tally.paused > 0
-  // Nothing broken: the counts as marks, not a sentence. The status row's own
-  // dot is the first mark (green when something works), so the tally never
-  // draws a second dot beside it ("● ● 1 working", round-2 review).
+  // Nothing broken: one short sentence. How many of each stands on the soil under the picture.
   const lead: ReactNode =
     only?.view.stale ? (
       `${only.label} was checked too long ago. ${only.view.detail ?? ''}`
@@ -164,22 +168,10 @@ export function ConnectionGrid({
     ) : broken.length === 0 && gap && !noGithub ? (
       <span data-testid="integrations-channel-gap">{gapText}</span>
     ) : showTally ? (
-      <span className="inline-flex flex-wrap items-center gap-x-1.5" data-testid="integrations-tally">
-        {tally.working > 0 && <span>{tally.working} working</span>}
-        {tally.working > 0 && tally.unchecked > 0 && (
-          <>
-            <span aria-hidden="true">·</span>
-            <StatusGlyph tone="off" />
-          </>
-        )}
-        {tally.unchecked > 0 && <span>{tally.unchecked} not checked</span>}
-        {tally.paused > 0 && tally.working + tally.unchecked > 0 && <span aria-hidden="true">·</span>}
-        {tally.paused > 0 && <span>{tally.paused} paused</span>}
-      </span>
+      <span data-testid="integrations-tally">{tiles.some((t) => t.unread) ? 'Some connections could not be read' : tally.unchecked + tally.paused === 0 ? 'Everything you connected works' : tally.working === 0 ? 'Connected, not checked yet' : tally.unchecked > 0 ? `${tally.working} work, ${tally.unchecked} not checked yet` : 'Nothing is broken'}</span>
     ) : (
       sentence
     )
-  const leadTone = noGithub ? 'warn' : broken.length === 0 && gap ? 'warn' : showTally ? (tally.working > 0 ? 'ok' : 'neutral') : tone
   const gapAlert: SignalAlert = {
     id: 'alert-channel-gap',
     severity: 'serious',
@@ -195,12 +187,14 @@ export function ConnectionGrid({
 
   return (
     <section aria-label="Connections" className="flex min-w-0 flex-col gap-[var(--page-gap,1rem)]" data-testid="integrations-connection-grid">
-      <PageStatus
-        sentence={lead}
-        tone={leadTone}
-        ariaLabel="Connection status"
+      <IntegrationsGround
+        tiles={tiles}
+        order={ON_THE_WIRE}
+        ready={!reading}
+        title={reading ? 'Asking your services…' : lead}
+        onOpen={onOpen}
         action={
-          only && (canManage || checkOnly) ? (
+          reading ? null : only && (canManage || checkOnly) ? (
             <Btn
               kind={checkOnly ? 'run' : 'open'}
               glyph={checkOnly ? 'refresh' : undefined}
@@ -245,7 +239,7 @@ export function ConnectionGrid({
             <div
               key={gi}
               id={g.id}
-              className="layout-section flex min-w-0 max-w-full flex-col scroll-mt-chrome phone:max-w-none"
+              className="connection-group flex min-w-0 max-w-full flex-col scroll-mt-chrome phone:max-w-none"
               data-testid="integrations-group"
             >
               {g.heading}
@@ -269,7 +263,7 @@ export function ConnectionGrid({
                   </ul>
                 )}
                 {off.length > 0 && (
-                  <ul className="divide-y divide-rule-subtle" aria-label={`Not connected: ${off.map((t) => t.label).join(', ')}`}>
+                  <ul className="flex flex-wrap gap-2 py-3 phone:px-4" aria-label={`Not connected: ${off.map((t) => t.label).join(', ')}`}>
                     {off.map((tile) => (
                       <OffTile key={tile.id} tile={tile} onOpen={onOpen} onConnect={canManage ? onConnect : undefined} />
                     ))}
@@ -299,28 +293,21 @@ function OffTile({
 }) {
   const word = tileWord(tile)
   return (
-    // The open target and Connect are siblings: a button never sits inside a button.
-    <li className={ROW} data-testid={`integration-tile-${tile.id}`}>
+    <li data-testid={`integration-tile-${tile.id}`}>
       <button
         type="button"
-        onClick={() => onOpen(tile.id)}
-        aria-label={`${tile.label}: ${word}. Open its settings.`}
+        onClick={() => (onConnect ? onConnect(tile.id) : onOpen(tile.id))}
         data-state={tile.view.state}
         data-status="idle"
         title={word}
-        className={`${ROW_WORDS} flex items-center gap-2`}
+        className="empty-plug"
       >
-        {/* No hollow mark: it read as a radio button, and Connect beside it says it (2026-11-19). */}
-        <BrandIcon brand={tile.brand} size={16} decorative />
-        <span className="truncate text-sm font-medium">{tile.label}</span>
+        <BrandIcon brand={tile.brand} size={20} decorative />
+        <span className="truncate">{tile.label}</span>
+        {/* Named by the word on it first (WCAG 2.5.3), then what a dashed frame says to the eye. */}
+        <span className="sr-only">: {word}. {onConnect ? 'Connect it.' : 'Open its settings.'}</span>
+        {onConnect ? <span aria-hidden="true" className="empty-plug-add">+</span> : null}
       </button>
-      {onConnect ? (
-        <button type="button" className={STEP} onClick={() => onConnect(tile.id)} aria-label={`Connect ${tile.label}`}>
-          Connect
-        </button>
-      ) : (
-        <span className="ml-auto shrink-0 px-3 text-xs text-fg-muted">Not connected</span>
-      )}
     </li>
   )
 }
@@ -348,13 +335,15 @@ function ConnectionTile({
   // shows the short word, the full one is its tooltip.
   const word = !checkRunning && tile.neverChecked ? 'Not checked' : fullWord
   const canCheck = canCheckNow(tile, onCheck)
+  const title = tile.view.detail ?? (word !== fullWord ? fullWord : undefined)
+  const fine = status === 'passed' && tile.answers.length > 1
   const needsYou = !tile.view.stale && (state === 'attention' || state === 'expiring')
   const reason = needsYou && !said && !checkRunning ? tile.view.detail : undefined
   // Wraps instead of truncating: a 160px tile cut "Last import 14 minutes ago" to
   // "Last import …" and hid the one fact the line is for (2026-11-24).
   const when = tile.lastAt && tile.lastLabel && state !== 'not_connected' && !reason ? <>{tile.lastLabel} <RelativeTime value={tile.lastAt} /></> : null
   // Beside the state, or under the name where a button takes the row's end.
-  const whenText = when ? <span className={`text-2xs text-fg-faint ${canCheck ? 'block pl-6' : 'ml-auto'}`}>{when}</span> : null
+  const whenText = when ? <span className={`text-2xs text-fg-faint ${canCheck ? 'block pl-9' : 'ml-auto'}`}>{when}</span> : null
   return (
     // The open target and its step are siblings: a button never sits inside a button.
     <li className={`${ROW} ${needsYou ? 'bg-warn-muted' : ''}`} data-testid={`integration-tile-${tile.id}`}>
@@ -367,24 +356,26 @@ function ConnectionTile({
         // 2.5.3; Screens run 20261212-061113-ffvp).
         data-state={state}
         data-status={status}
-        title={tile.view.detail ?? (word !== fullWord ? fullWord : undefined)}
+        title={fine ? undefined : title}
         className={ROW_WORDS}
       >
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
           <span className="flex min-w-0 items-center gap-2">
-            <BrandIcon brand={tile.brand} size={16} decorative />
-            <span className="min-w-0 truncate text-sm font-medium">{tile.label}</span>
+            <BrandIcon brand={tile.brand} size={28} decorative />
+            <span className="min-w-0 truncate text-base font-semibold">{tile.label}</span>
           </span>{' '}
           {/* The state is one pill (mark + word), not a mark plus a separate uppercase caption. */}
-          <span className="flex min-w-0">
-            <StatusPill status={status} label={word} className="max-w-full truncate" />
-          </span>{' '}
-          {canCheck ? null : whenText}
+          {fine ? (
+            // Its last answers are the state: green columns up to now. The words stay for who cannot see them.
+            <><span className="ml-auto" title={title}><AnswerMarks rows={tile.answers} time /></span><span className="sr-only">{word}. {when}</span></>
+          ) : (
+            <><span className="flex min-w-0"><StatusPill status={status} label={word} className="max-w-full truncate" /></span>{' '}{canCheck ? null : whenText}</>
+          )}
         </span>
-        {reason ? <span className="block pl-6 text-xs leading-snug text-fg-secondary">{reason}</span> : null}
+        {reason ? <span className="block pl-9 text-sm leading-snug text-fg-secondary">{reason}</span> : null}
         {canCheck ? whenText : null}
         {/* How it answered the last checks. One check is only its state again. */}
-        {tile.answers.length > 1 ? <span className="mt-0.5 block pl-6"><AnswerMarks rows={tile.answers} time /></span> : null}
+        {!fine && tile.answers.length > 1 ? <span className="mt-0.5 block pl-9"><AnswerMarks rows={tile.answers} time /></span> : null}
         {/* After the words on screen: the full state when the pill shows the short one, and where it goes. */}
         <span className="sr-only"> {word !== fullWord ? `${fullWord}. ` : ''}Open its settings.</span>
       </button>

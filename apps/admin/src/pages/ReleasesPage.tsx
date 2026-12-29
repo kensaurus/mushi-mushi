@@ -54,6 +54,7 @@ import { ReleasesProvenanceReadout } from '../components/releases/ReleasesProven
 import { AutoReleaseCard } from '../components/releases/AutoReleaseCard'
 import { ReleaseBatchTab } from '../components/releases/ReleaseBatchTab'
 import { hasReportersToTell, toldText } from '../components/releases/releaseTold'
+import { ReleasesGround } from '../components/ground/places/ReleasesGround'
 import { DeployTimeline, useDeployTimeline, type DeployRow } from '../components/releases/DeployTimeline'
 import { ReleaseDrawer, type Release } from '../components/releases/ReleaseDrawer'
 import { AppVideos } from '../components/releases/AppVideos'
@@ -521,6 +522,9 @@ function ReleaseNotesView() {
 
   // The release notes and the AI draft: beside what is live on a desktop (PageColumns below); the Next to ship
   // and App stores views are wide work of their own and take the full width under it.
+  // With none read, the picture is an empty field that says how the first flag gets there; never over a read that failed.
+  const seen = deploys.data
+  const pictured = Boolean(seen && (seen.deploys.length > 0 || (!seen.live && !seen.noLiveSite && !seen.unread?.length)))
   const notesBeside = activeTab === 'drafts' || activeTab === 'published' || activeTab === 'draft'
   const releaseNotes = (
     <>
@@ -681,8 +685,9 @@ function ReleaseNotesView() {
           main column; the release notes and the AI draft beside them. The Next to ship and App stores views are
           wide work of their own, so they take the page's full width under what is live. */}
       <ReadOnlyLine />
+      {pictured ? <ReleasesGround data={deploys.data!} /> : null}
       <PageColumns asideLabel="Release notes" asideWidth="panel" aside={notesBeside ? <PanelGroup>{releaseNotes}</PanelGroup> : null}>
-        {activeProjectId ? <DeployTimeline data={deploys.data} loading={deploys.loading} error={deploys.error} /> : null}
+        {activeProjectId ? <DeployTimeline data={deploys.data} loading={deploys.loading} error={deploys.error} pictured={pictured} /> : null}
         {notesBeside ? null : <PanelGroup>{releaseNotes}</PanelGroup>}
       </PageColumns>
 

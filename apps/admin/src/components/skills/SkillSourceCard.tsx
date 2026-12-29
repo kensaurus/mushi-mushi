@@ -27,6 +27,8 @@ interface SkillSourceCardProps {
   error: string | null
   addedBy?: string | null
   actions?: ReactNode
+  /** The picture over the page already says how many skills there are: this is the only source. */
+  counted?: boolean
   'data-testid'?: string
 }
 
@@ -39,12 +41,12 @@ function syncState({ error, enabled, syncedAt, failed }: { error: string | null;
   return { status: 'passed', label: 'Synced' }
 }
 
-export function SkillSourceCard({ repo, skills, families, chains, enabled, version, syncedAt, syncStats, error, addedBy, actions, 'data-testid': testId }: SkillSourceCardProps) {
+export function SkillSourceCard({ repo, skills, families, chains, enabled, version, syncedAt, syncStats, error, addedBy, actions, counted = false, 'data-testid': testId }: SkillSourceCardProps) {
   const url = repo ? sharedSourceGithubUrl({ repo_slug: repo.slug, ref: repo.ref, last_synced_sha: repo.sha }) : null
   const stats = syncStatsLine(syncStats)
   const facts: Array<readonly [string, ReactNode] | null> = [
     ['Last sync', syncedAt ? <><RelativeTime value={syncedAt} />, {consoleDate(syncedAt, { time: true })}</> : 'Not synced yet'],
-    stats ? ['It found', stats.replace(/^Last sync: /, '')] : null,
+    stats ? ['Result', stats.replace(/^Last sync: /, '')] : null,
     version || repo?.sha
       ? ['Version', <>{version ?? 'none given'}{repo?.sha ? <> · commit <code className="font-mono">{repo.sha.slice(0, 7)}</code></> : null}</>]
       : null,
@@ -68,12 +70,14 @@ export function SkillSourceCard({ repo, skills, families, chains, enabled, versi
       {error ? (
         <p className="mb-3 flex items-start gap-1.5 text-sm text-danger-foreground"><StatusGlyph tone="danger" className="mt-1" />{error}</p>
       ) : null}
-      <ul className="figure-row">
-        {sourceFigures({ skills, families, chains }).map(([n, word]) => (
-          <li key={word}><span className="ground-figure">{n}</span> {word}</li>
-        ))}
-      </ul>
-      <dl className="fact-list">
+      {counted ? null : (
+        <ul className="figure-row">
+          {sourceFigures({ skills, families, chains }).map(([n, word]) => (
+            <li key={word}><span className="ground-figure">{n}</span> {word}</li>
+          ))}
+        </ul>
+      )}
+      <dl className="fact-strip">
         {facts.filter((f): f is readonly [string, ReactNode] => f !== null).map(([name, value]) => (
           <div key={name}><dt>{name}</dt><dd>{value}</dd></div>
         ))}
