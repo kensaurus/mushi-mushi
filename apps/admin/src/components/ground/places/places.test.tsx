@@ -67,7 +67,7 @@ describe('What went live', () => {
     expect(host.querySelector('.ground-kenji')).not.toBeNull()
   })
   it('says how many days it shows, the version seen in a bug report, and that an app has no live site', () => {
-    draw(<ReleasesGround data={timeline([deploy(28)], { live: null, noLiveSite: true, seenInApp: { version: '1.4.0', at: at(28) } })} />)
+    draw(<ReleasesGround data={timeline([deploy(28)], { live: null, noLiveSite: true, seenInApp: { version: '1.4.0', at: at(28), seenIn: 'report' } })} />)
     expect(text('releases-ground')).toMatch(/This app has no live site.*A merged fix is done\..*Shown: the last 30 days\..*1\.4\.0 seen in a bug report/)
     expect(text('releases-ground')).not.toContain('No deploy seen yet')
   })
