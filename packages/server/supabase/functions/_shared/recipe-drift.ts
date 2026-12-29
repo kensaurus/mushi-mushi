@@ -118,8 +118,10 @@ function jobUsesMacos(job: Obj): boolean {
  * rules, generalised): `workflow_no_concurrency`, `workflow_no_timeout`,
  * `macos_unconditional`, `artifact_retention_gt_14`, `cron_more_than_daily`,
  * and `workflow_unreadable` for a file that does not parse.
+ * `publicRepo`: GitHub bills a public repo nothing for its standard runners, so the macOS cost rule
+ * does not apply there (as in scripts/check-workflow-cost.mjs). Unknown counts as private.
  */
-export function ciWorkflowDrift(files: Record<string, string>): DriftFinding[] {
+export function ciWorkflowDrift(files: Record<string, string>, opts: { publicRepo?: boolean } = {}): DriftFinding[] {
   const out: DriftFinding[] = []
   for (const [path, text] of Object.entries(files).sort(([a], [b]) => a.localeCompare(b))) {
     let wf: unknown
@@ -162,7 +164,7 @@ export function ciWorkflowDrift(files: Record<string, string>): DriftFinding[] {
     // (workflow_call) can start is already conditional. An empty trigger
     // list is not: it keeps firing.
     const manualOnly = names.length > 0 && names.every((n) => MANUAL_TRIGGERS.has(n))
-    const macos = manualOnly ? [] : jobs.filter(([, j]) => jobUsesMacos(j) && j.if === undefined).map(([id]) => id)
+    const macos = manualOnly || opts.publicRepo ? [] : jobs.filter(([, j]) => jobUsesMacos(j) && j.if === undefined).map(([id]) => id)
     if (macos.length > 0) {
       out.push({
         gate: 'ci_drift', ruleId: 'macos_unconditional', severity: 'warn', filePath: path,

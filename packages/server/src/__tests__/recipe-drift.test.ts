@@ -116,6 +116,12 @@ describe('ciWorkflowDrift', () => {
     expect(found[0].message).not.toContain('ios-gated')
   })
 
+  it('leaves macOS alone in a public repo, where it costs nothing, and keeps every other rule', () => {
+    expect(ciWorkflowDrift({ 'm.yml': MOBILE_YML }, { publicRepo: true })).toEqual([])
+    expect(ciWorkflowDrift({ 'm.yml': MOBILE_YML }, { publicRepo: false }).map((f) => f.ruleId)).toEqual(['macos_unconditional'])
+    expect(ciWorkflowDrift({ 'd.yml': DEPLOY_YML }, { publicRepo: true })).toHaveLength(4)
+  })
+
   it('catches a macOS matrix with no if', () => {
     const yml = `on: push\nconcurrency: x\njobs:\n  b:\n    runs-on: \${{ matrix.os }}\n    timeout-minutes: 5\n    strategy:\n      matrix:\n        os: [ubuntu-latest, macos-15]\n    steps: [{ run: echo }]\n`
     expect(rules({ 'm.yml': yml })).toEqual(['m.yml:macos_unconditional'])
