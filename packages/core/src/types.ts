@@ -1856,6 +1856,14 @@ export interface MushiCaptureEventInput {
   /** Human-readable summary; becomes `reports.description`. */
   description: string;
   category?: MushiReportCategory;
+  /**
+   * What the person picked in your own form (e.g. `'feature'`). It also says
+   * that a person wrote this report: the browser then asks for news about it,
+   * so a reply shows as a notice. Leave it out for automatic reports.
+   */
+  userCategory?: string;
+  /** A picture for the report, as a data URL. When it is too large, the report goes without it. */
+  screenshotDataUrl?: string;
   severity?: 'critical' | 'high' | 'medium' | 'low';
   component?: string;
   /** Arbitrary tags merged into `reports.metadata.tags`. */

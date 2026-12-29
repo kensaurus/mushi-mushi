@@ -10591,6 +10591,8 @@ web). The input is `MushiCaptureEventInput`:
 interface MushiCaptureEventInput {
   description: string
   category?: 'bug' | 'slow' | 'visual' | 'confusing' | 'other'
+  userCategory?: string        // what the person picked in your own form
+  screenshotDataUrl?: string   // left out when it is too large
   severity?: 'critical' | 'high' | 'medium' | 'low'
   component?: string
   tags?: Record<string, string | number | boolean>
@@ -14333,6 +14335,14 @@ const leaders = await mushi.getHallOfFame(10)
 All four methods fail soft: they return `[]` / `null` (never throw) when the
 network is down or no reporter token exists yet, so they're safe to call on
 first render.
+
+### Your own form
+
+To keep your own form, send what people wrote with `captureEvent`. Pass their choice as `userCategory` (any word of yours, such as `'feature'`) and a picture as `screenshotDataUrl`. A picture that is too large stays behind and the words still go. `userCategory` also says that a person wrote the report, so this browser looks for a reply and shows the notice. Leave it out for reports your code sends by itself.
+
+```typescript
+await mushi.captureEvent({ description: text, userCategory: 'feature', screenshotDataUrl })
+```
 
 ### A mark for unread answers
 

@@ -1606,6 +1606,48 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     }
   }
 
+  /** The picture as it is sent: small enough, or null when it can't be made so. */
+  const pictureForWire = async (dataUrl: string | null | undefined): Promise<string | null> =>
+    dataUrl ? compressScreenshotDataUrl(dataUrl).catch(() => null) : null;
+
+  /**
+   * Progressive degradation for an oversized payload. The size guard rejects
+   * before any network call, so a `PAYLOAD_TOO_LARGE` result never shrinks on
+   * a plain retry — shed the heaviest optional evidence (replay buffer first,
+   * then the screenshot) and try once more before giving up. Enqueuing an
+   * unshrinkable report would poison the offline queue forever.
+   */
+  async function sendWithinLimit(report: MushiReport) {
+    let result = await apiClient.submitReport(report);
+    let screenshotDropped = false;
+    const tooLarge = () => !result.ok && result.error?.code === 'PAYLOAD_TOO_LARGE';
+    if (tooLarge() && Array.isArray(report.replayEvents) && report.replayEvents.length > 0) {
+      log.warn('Report too large — dropping replay buffer and retrying', { reportId: report.id });
+      report = { ...report, replayEvents: undefined };
+      result = await apiClient.submitReport(report);
+    }
+    if (tooLarge() && report.screenshotDataUrl) {
+      log.warn('Report still too large — dropping screenshot and retrying', { reportId: report.id });
+      screenshotDropped = true;
+      report = { ...report, screenshotDataUrl: undefined };
+      result = await apiClient.submitReport(report);
+    }
+    return { result, report, screenshotDropped };
+  }
+
+  /** Keep a report for later. One a person wrote is worth asking for news about once it has gone out, maybe on a later page. */
+  async function keepReport(report: MushiReport, byPerson: boolean): Promise<boolean> {
+    const kept = await offlineQueue.enqueue(report);
+    if (kept && byPerson) markDeviceHasReports(projectId);
+    return kept;
+  }
+
+  /** A report a person wrote was sent: from now on this device asks for news. */
+  function personReportSent(): void {
+    markDeviceHasReports(projectId);
+    syncReporterInboxQuiet();
+  }
+
   async function submitReport(
     category: MushiReportCategory,
     description: string,
@@ -1687,9 +1729,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     );
     const sentryCtxScrubbed = scrubSentryForWire(sentryCtx);
 
-    const screenshotForWire = pendingScreenshot
-      ? (await compressScreenshotDataUrl(pendingScreenshot).catch(() => null))
-      : null;
+    const screenshotForWire = await pictureForWire(pendingScreenshot);
     // Surfaced on the success receipt — a report that quietly lost its
     // screenshot must not look identical to one that kept it.
     let screenshotDropped = false;
@@ -1784,7 +1824,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       return notSent('not_saved');
     };
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      if (!(await offlineQueue.enqueue(finalReport))) return notSaved();
+      if (!(await keepReport(finalReport, true))) return notSaved();
       log.info('Offline — report queued', { reportId: finalReport.id });
       emit('report:queued', { reportId: finalReport.id });
       // Propagates back to the widget so the success step renders
@@ -1792,35 +1832,15 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       return { reportId: null, queuedOffline: true, failureKind: 'offline' };
     }
 
-    let result = await apiClient.submitReport(finalReport);
+    const sent = await sendWithinLimit(finalReport);
+    const { result } = sent;
+    finalReport = sent.report;
+    screenshotDropped ||= sent.screenshotDropped;
     let queued = true;
-    // Progressive degradation for an oversized payload. The size guard rejects
-    // before any network call, so a `PAYLOAD_TOO_LARGE` result never shrinks on
-    // a plain retry — shed the heaviest optional evidence (replay buffer first,
-    // then the screenshot) and try once more before giving up. Enqueuing an
-    // unshrinkable report would poison the offline queue forever.
-    if (!result.ok && result.error?.code === 'PAYLOAD_TOO_LARGE') {
-      if (Array.isArray(finalReport.replayEvents) && finalReport.replayEvents.length > 0) {
-        log.warn('Report too large — dropping replay buffer and retrying', {
-          reportId: finalReport.id,
-        });
-        finalReport = { ...finalReport, replayEvents: undefined };
-        result = await apiClient.submitReport(finalReport);
-      }
-      if (!result.ok && result.error?.code === 'PAYLOAD_TOO_LARGE' && finalReport.screenshotDataUrl) {
-        log.warn('Report still too large — dropping screenshot and retrying', {
-          reportId: finalReport.id,
-        });
-        screenshotDropped = true;
-        finalReport = { ...finalReport, screenshotDataUrl: undefined };
-        result = await apiClient.submitReport(finalReport);
-      }
-    }
     if (result.ok) {
       log.info('Report sent', { reportId: result.data?.reportId });
       emit('report:sent', { reportId: result.data?.reportId });
-      markDeviceHasReports(projectId);
-      syncReporterInboxQuiet();
+      personReportSent();
       // If the server response includes a Cursor agent dispatch (classify-report
       // triggered a cursor_cloud fix via the autofix_agent setting), emit
       // `report:dispatched` so the host page can show a toast notification.
@@ -1896,7 +1916,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         code === 'feature_not_in_plan';
       if (isKeyRejected || (isRateLimited && !isQuota)) {
         log.warn('Report failed, queuing for retry', { reportId: finalReport.id, error: result.error });
-        queued = await offlineQueue.enqueue(finalReport);
+        queued = await keepReport(finalReport, true);
         emit('report:failed', { reportId: finalReport.id, error: result.error });
         pendingScreenshot = null;
         pendingElement = null;
@@ -1913,7 +1933,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         return { reportId: null, queuedOffline: false, failureKind: 'quota' };
       }
       log.warn('Report failed, queuing for retry', { reportId: finalReport.id, error: result.error });
-      queued = await offlineQueue.enqueue(finalReport);
+      queued = await keepReport(finalReport, true);
       emit('report:failed', { reportId: finalReport.id, error: result.error });
       if (queued) breadcrumbs.add({
         category: 'lifecycle',
@@ -2135,6 +2155,9 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       }
       const description = piiScrubber.scrub(preFilter.truncate(input.description));
       const category = input.category ?? 'bug';
+      // Only a person picks a type of their own: an automatic report never makes a device ask for news.
+      const byPerson = !!input.userCategory;
+      const picture = await pictureForWire(input.screenshotDataUrl);
       const sentryCtx = config.sentry ? captureSentryContext(config.sentry) : undefined;
       const captureBreadcrumbs = scrubBreadcrumbsForWire(breadcrumbs.getAll());
       // Sticky tags merge with per-call `input.tags` — call-site wins
@@ -2157,7 +2180,9 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         id: newUuid(),
         projectId: config.projectId,
         category,
+        ...(byPerson ? { userCategory: input.userCategory } : {}),
         description,
+        ...(picture ? { screenshotDataUrl: picture } : {}),
         environment: capturedEnvironment,
         timeline: timelineCap.getEntries(),
         metadata: {
@@ -2185,13 +2210,14 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       if (!finalReport) return null;
       emit('report:submitted', { reportId: finalReport.id });
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        if (await offlineQueue.enqueue(finalReport)) emit('report:queued', { reportId: finalReport.id });
+        if (await keepReport(finalReport, byPerson)) emit('report:queued', { reportId: finalReport.id });
         else emit('report:failed', { reportId: finalReport.id, error: NOT_SAVED });
         return null;
       }
-      const res = await apiClient.submitReport(finalReport);
+      const { result: res, report: sent } = await sendWithinLimit(finalReport);
       if (res.ok) {
         emit('report:sent', { reportId: res.data?.reportId });
+        if (byPerson) personReportSent();
         try {
           if (config.sentry && res.data?.reportId) tagSentryScope(res.data.reportId);
         } catch {
@@ -2199,7 +2225,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         }
         return res.data?.reportId ?? null;
       }
-      await offlineQueue.enqueue(finalReport);
+      await keepReport(sent, byPerson);
       emit('report:failed', { reportId: finalReport.id, error: res.error });
       return null;
     },
