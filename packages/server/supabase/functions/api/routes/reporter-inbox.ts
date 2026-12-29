@@ -9,6 +9,8 @@
  *   POST /v1/reporter/notifications/read-all
  *   GET  /v1/reporter/updates[?since=]     unread total + up to 3 latest (badge / toast)
  *
+ * Unread counts are news only (`isReporterNews`): automatic acknowledgements never count.
+ *
  * Privacy rules (Plan 018 §3):
  * - Never returns severity, category, branch / commit / agent, internal ids
  *   of the fix, or LLM text. One exception for PRs: `fix_url` (below).
@@ -46,6 +48,7 @@ import { signStoredObject } from '../../_shared/report-objects.ts';
 import {
   buildReporterTimeline,
   groupBucket,
+  isReporterNews,
   reporterEventPreview,
   reporterPagePath,
   reporterTitle,
@@ -287,7 +290,7 @@ async function shapeRow(
   const effective = canonical ?? own;
   const ids = new Set(notificationReportIds(entry));
   const mine = notifications.filter((n) => n.report_id && ids.has(n.report_id));
-  const unread = mine.filter((n) => !n.read_at).length;
+  const unread = mine.filter((n) => !n.read_at && isReporterNews(n)).length;
   // Latest event a reporter would care about (skip points-only rows).
   const latest = mine.find((n) => timelineKindForNotification(n.notification_type) || n.notification_type === 'comment_reply' || n.notification_type === 'info_requested');
   const groupId = effective.report_group_id;
@@ -441,12 +444,12 @@ export function registerReporterInboxRoutes(
       .in('report_id', notificationReportIds(entry));
     if (updErr) return dbError(c, updErr);
 
-    const unread = await ownNotifications(db, caller, projectId, 'id, report_id, created_at');
+    const unread = await ownNotifications<OwnNotification & { notification_type: string }>(db, caller, projectId, 'id, report_id, notification_type, created_at');
     if (unread.error) inboxLog.error('unread_total_failed', { error: unread.error.message });
 
     return c.json({
       ok: true,
-      data: { marked_read: count ?? 0, unread_total: unread.error ? null : unread.rows.length },
+      data: { marked_read: count ?? 0, unread_total: unread.error ? null : unread.rows.filter(isReporterNews).length },
     });
   });
 
@@ -480,13 +483,14 @@ export function registerReporterInboxRoutes(
     const since = sinceParam && !Number.isNaN(Date.parse(sinceParam)) ? new Date(sinceParam).toISOString() : null;
 
     const db = getServiceClient();
-    const { rows: unread, error } = await ownNotifications<ReporterNotificationRow & OwnNotification>(
+    const { rows: all, error } = await ownNotifications<ReporterNotificationRow & OwnNotification>(
       db,
       await reporterCaller(db, c, projectId, auth.tokenHash),
       projectId,
       'id, report_id, notification_type, payload, read_at, created_at, body_override',
     );
     if (error) return dbError(c, error);
+    const unread = all.filter(isReporterNews);
     const rows = since ? unread.filter((n) => Date.parse(n.created_at) > Date.parse(since)) : unread;
 
     const latest = rows

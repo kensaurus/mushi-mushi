@@ -113,6 +113,17 @@ export function timelineKindForNotification(type: string): ReporterTimelineKind 
   }
 }
 
+/**
+ * Sent by itself right after a report: "we are looking at it", points, "linked to a known report".
+ * They stay in the report's history but never count as unread. The widget shows one notice a day,
+ * and these used it up before a person's answer came (seen live 2026-12-29).
+ */
+const NOT_NEWS = new Set(['classified', 'reviewing', 'points_awarded', 'duplicate_linked'])
+
+export function isReporterNews(row: { notification_type: string }): boolean {
+  return !NOT_NEWS.has(row.notification_type)
+}
+
 /** Render one event. `text` is the developer's verbatim words where the kind carries them. */
 export function renderReporterEventText(
   kind: ReporterTimelineKind,

@@ -256,7 +256,8 @@ describe('what a reporter sees', () => {
 
   it('counts, lists and clears updates', async () => {
     const { json } = await answer('getReporterUpdates')
-    expect(json.data).toMatchObject({ unread_total: 3 })
+    // Three notices, one of them points: those are not news.
+    expect(json.data).toMatchObject({ unread_total: 2 })
     expect(json.data.latest.map((l: Json) => l.kind).sort()).toEqual(['comment', 'fixed'])
     expect((await answer('listReporterNotifications')).json.data.notifications).toHaveLength(3)
     expect((await answer('markReporterNotificationRead', { params: { id: NOTICE } })).status).toBe(200)

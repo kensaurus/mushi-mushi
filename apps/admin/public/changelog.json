@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-30-notice-for-real-news",
+      "date": "2026-12-30",
+      "title": "Your users see your answer, not three automatic messages",
+      "summary": "The short notice in your app appears at most once a day. Messages Mushi Mushi sends by itself right after a report used it up: being looked at, points, linked to a known report. They no longer count as unread. The notice now waits for an answer, a fix or a closed report.",
+      "upgrade": {
+        "change": "The unread number in your app gets smaller. The automatic messages are still in the report's history. Apps already installed get this without an update.",
+        "default": "applies",
+        "turnOff": "It cannot be turned off."
+      }
+    },
+    {
       "id": "2026-12-30-refused-report-alarm",
       "date": "2026-12-30",
       "title": "Your chat hears it when a user's report is lost",

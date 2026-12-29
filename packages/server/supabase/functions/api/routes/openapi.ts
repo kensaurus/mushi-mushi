@@ -688,7 +688,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           regression_count: about(INT, 'How often it came back.'),
           last_event_at: TIME,
           last_event_preview: about(orNull(STR), 'One line about the newest update, in English.'),
-          unread_count: INT,
+          unread_count: about(INT, 'News only: automatic acknowledgements do not count.'),
         }),
         ReporterComment: obj({
           id: INT,
@@ -1355,7 +1355,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
       '/v1/reporter/updates': {
         get: {
           summary: 'How many updates are unread, and the newest three',
-          description: 'For a badge or a short notice. `since` narrows `latest` only, never `unread_total`. A `since` that is not a date is ignored.',
+          description: 'For a badge or a short notice. Automatic acknowledgements (being looked at, points, linked to a known report) do not count. `since` narrows `latest` only, never `unread_total`. A `since` that is not a date is ignored.',
           operationId: 'getReporterUpdates',
           tags: ['reporter'],
           security: SDK_KEY,
