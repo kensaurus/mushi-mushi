@@ -1178,6 +1178,17 @@ describe('MushiWidget — live-QA polish', () => {
     w.destroy();
   });
 
+  it('names no keys on a phone: there the meter says the report can go', () => {
+    vi.mocked(window.matchMedia).mockImplementation((query) => ({ matches: query === '(pointer: coarse)', addEventListener: vi.fn(), removeEventListener: vi.fn() }) as never);
+    const w = new MushiWidget({}, noopCallbacks);
+    w.mount();
+    w.open();
+    typeDescription(w, LONG);
+    expect(q(w, '#mushi-hint')!.textContent).toBe('Ready to send');
+    expect(q(w, '#mushi-hint')!.classList.contains('ok')).toBe(true);
+    w.destroy();
+  });
+
   // Item 4 (owner's console audit, 2026-12-16: no minimum length; any one thing the reporter chose)
   it('Send needs any one thing the reporter said or chose — an auto-capture is not enough', () => {
     const onSubmit = vi.fn();

@@ -323,7 +323,10 @@ function renderMeter(ctx: WidgetRenderCtx): string {
     ? `<span class="mushi-count-max">${ctx.draftLength}/${DESCRIPTION_MAX_LENGTH}</span>`
     : '';
   if (!ctx.charsNeeded) {
-    const hint = esc(ctx.locale.step3.submitHint.replace('{key}', submitShortcutKey(readPlatform())));
+    // A phone has no Ctrl key: there it says that Send can go.
+    const hint = esc(window.matchMedia?.('(pointer: coarse)').matches
+      ? ctx.locale.panel.ready ?? ''
+      : ctx.locale.step3.submitHint.replace('{key}', submitShortcutKey(readPlatform())));
     return `<span class="mushi-count ok" id="mushi-hint" data-role="hint">${icon('check')}<span>${hint}</span>${max}</span>`;
   }
   // No minimum length any more (owner's console audit, 2026-12-16): Send needs one thing, said in words.
