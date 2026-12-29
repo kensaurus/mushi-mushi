@@ -15,7 +15,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { SetupPlanRow } from '../SetupPlanRow'
 import { Btn, Callout } from '../ui'
-import { IconShieldCheck } from '../icons'
+import { IconCheck, IconShieldCheck } from '../icons'
 import { SetupOutline } from './SetupOutline'
 import { APPROVALS_PATH, type Approval } from '../../lib/approvals'
 import { LINK_ACCENT } from '../../lib/chipTone'
@@ -110,6 +110,13 @@ export function SetupQuestions({ projectId, appName, mayManage, offer, waiting, 
     keep(next)
     setMoved(true)
     setCurrent(nextQuestion(next))
+  }
+
+  // Every question without an answer gets its suggestion; answers already given stay.
+  const answerRest = (values: SetupValues) => {
+    keep(SETUP_QUESTIONS.reduce<SetupAnswers>((all, q) => (all[q.id] ? all : { ...all, [q.id]: setupSuggestion(q, values).answer }), answers))
+    setMoved(true)
+    setCurrent(null)
   }
 
   async function send() {
@@ -226,7 +233,7 @@ export function SetupQuestions({ projectId, appName, mayManage, offer, waiting, 
             ))}
           </ol>
           {question ? (
-            <Ask key={question.id} question={question} now={now} given={answers[question.id]} focus={moved} channels={channels} onAnswer={(given) => answer(question.id, given)} />
+            <Ask key={question.id} question={question} now={now} given={answers[question.id]} focus={moved} channels={channels} open={SETUP_QUESTIONS.filter((q) => !answers[q.id]).length} onAnswer={(given) => answer(question.id, given)} onRest={() => answerRest(now)} />
           ) : (
             <End
               changes={changes.length}
@@ -285,13 +292,16 @@ function useHeadingFocus(focus: boolean) {
   return ref
 }
 
-function Ask({ question: q, now, given, focus, channels, onAnswer }: {
+function Ask({ question: q, now, given, focus, channels, open, onAnswer, onRest }: {
   question: SetupQuestion
   now: SetupValues
   given: SetupAnswer | undefined
   focus: boolean
   channels: readonly string[] | null
+  /** How many of the five have no answer yet. */
+  open: number
   onAnswer: (answer: SetupAnswer) => void
+  onRest: () => void
 }) {
   const titleId = useId()
   const ref = useHeadingFocus(focus)
@@ -305,15 +315,15 @@ function Ask({ question: q, now, given, focus, channels, onAnswer }: {
       </div>
       <div className="setup-answers" role="group" aria-labelledby={titleId}>
         <button type="button" className="setup-answer" data-suggested="" aria-pressed={sameAnswer(given, suggested.answer)} onClick={() => onAnswer(suggested.answer)}>
-          <span className="min-w-0 wrap-anywhere">{suggested.label}</span>
+          <span className="flex min-w-0 items-center gap-2 wrap-anywhere"><Tick on={sameAnswer(given, suggested.answer)} />{suggested.label}</span>
           <span className="setup-chip">Suggested</span>
           <span className="col-span-full text-sm font-normal">{suggested.reason}</span>
         </button>
         {q.choices.filter((c) => c.id !== suggested.answer.pick).map((c) => (
-          <button key={c.id} type="button" className="setup-answer" aria-pressed={given?.pick === c.id} onClick={() => onAnswer({ pick: c.id })}>{c.label}</button>
+          <button key={c.id} type="button" className="setup-answer" aria-pressed={given?.pick === c.id} onClick={() => onAnswer({ pick: c.id })}><Tick on={given?.pick === c.id} />{c.label}</button>
         ))}
         {q.own ? (
-          <button type="button" className="setup-answer" aria-pressed={given?.pick === 'own'} aria-expanded={writing} onClick={() => setWriting((w) => !w)}>{q.own.label}</button>
+          <button type="button" className="setup-answer" aria-pressed={given?.pick === 'own'} aria-expanded={writing} onClick={() => setWriting((w) => !w)}><Tick on={given?.pick === 'own'} />{q.own.label}</button>
         ) : null}
       </div>
       {writing && q.own ? <Own question={q} own={q.own} start={given?.text ?? ''} onUse={(text) => onAnswer(ownAnswer(text))} /> : null}
@@ -325,11 +335,18 @@ function Ask({ question: q, now, given, focus, channels, onAnswer }: {
         </p>
       ) : null}
       <div className="flex flex-wrap gap-x-5">
-        <Btn kind="quiet" glyph="none" size="sm" variant="link" className="text-fg underline" onClick={() => onAnswer(suggested.answer)}>Choose for me</Btn>
         <Btn kind="quiet" glyph="none" size="sm" variant="link" className="text-fg underline" onClick={() => onAnswer(skipAnswer)}>Skip this</Btn>
+        {open > 1 ? (
+          <Btn kind="quiet" glyph="none" size="sm" variant="link" className="text-fg underline" onClick={onRest}>{open === SETUP_QUESTIONS.length ? 'Choose all five for me' : 'Choose the rest for me'}</Btn>
+        ) : null}
       </div>
     </>
   )
+}
+
+/** Chosen shows as a tick and a filled box, so it never looks like "Suggested". */
+function Tick({ on }: { on: boolean }) {
+  return on ? <IconCheck className="setup-tick" /> : null
 }
 
 function Own({ question, own, start, onUse }: { question: SetupQuestion; own: NonNullable<SetupQuestion['own']>; start: string; onUse: (text: string) => void }) {

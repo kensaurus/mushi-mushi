@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-30-chosen-looks-chosen",
+      "date": "2026-12-30",
+      "title": "Set up: what you chose looks chosen",
+      "summary": "In the five questions of Set up, the suggested answer looked as if it was already chosen. Now only your answer has the filled box and a tick. One press also answers all the questions that are left.",
+      "upgrade": {
+        "change": "\"Choose for me\" is now \"Choose the rest for me\". It keeps the answers you gave. Nothing is saved until you press at the end.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off."
+      }
+    },
+    {
       "id": "2026-12-30-pages-recover",
       "date": "2026-12-30",
       "title": "Pages come back by themselves",

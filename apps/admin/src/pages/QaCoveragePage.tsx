@@ -365,7 +365,7 @@ function ScheduledTests({ projectId }: { projectId: string }) {
 
   const list = rows.length === 0 ? (
     <p className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm text-fg-secondary">
-      No tests here.
+      {filter === 'failing' ? 'No test is failing.' : 'No tests here.'}
       <Btn kind="open" size="sm" variant="ghost" onClick={() => setFilter('all')}>
         Show all tests
       </Btn>

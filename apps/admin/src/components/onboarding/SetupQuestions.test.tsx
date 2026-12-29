@@ -61,7 +61,7 @@ const press = async (name: string) => {
 }
 const title = () => host.querySelector('h4')?.textContent
 const mains = () => [...host.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent?.trim())
-const answerAll = async () => { for (let i = 0; i < 5; i += 1) await press('Choose for me') }
+const answerAll = () => press('Choose all five for me')
 const sent = () => api.apiFetchMutate.mock.calls.filter(([path]) => path === '/v1/admin/projects/p1/setup')
 
 beforeEach(() => {
@@ -110,6 +110,18 @@ describe('answering', () => {
     render()
     expect(title()).toBe('Which colour?')
     expect(document.activeElement).toBe(document.body)
+  })
+
+  it('"Choose the rest for me" keeps the answers given, and only a chosen answer carries a tick', async () => {
+    render()
+    expect(host.querySelector('.setup-tick')).toBeNull()
+    await press('Need help?')
+    await press('Choose the rest for me')
+    expect(title()).toBe('Look at the changes')
+    await press('Question 1: Words')
+    expect(button('Need help?')?.querySelector('.setup-tick')).toBeTruthy()
+    expect(host.querySelectorAll('.setup-tick')).toHaveLength(1)
+    expect(button('Choose')).toBeUndefined()
   })
 
   it('drops a stored answer that is no answer any more', () => {

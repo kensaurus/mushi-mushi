@@ -179,11 +179,11 @@ export async function writeBudget(db: Db, userId: string, change: { minutes?: nu
   return !error
 }
 
-/** The app ids a person owns (at most 200). Null when they could not be read. */
+/** The app ids a person owns (at most 200), without the public demo: nobody reads its fixes. Null when they could not be read. */
 async function ownedApps(db: Db, ownerId: string): Promise<string[] | null> {
-  const { data, error } = await db.from('projects').select('id').eq('owner_id', ownerId).limit(200)
+  const { data, error } = await db.from('projects').select('id, slug').eq('owner_id', ownerId).limit(200)
   if (error) return null
-  return ((data ?? []) as Array<{ id: string }>).map((p) => p.id)
+  return ((data ?? []) as Array<{ id: string; slug?: string | null }>).filter((p) => p.slug !== 'mushi-demo').map((p) => p.id)
 }
 
 interface WeekRow {
