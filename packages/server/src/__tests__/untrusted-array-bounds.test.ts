@@ -100,10 +100,11 @@ describe('SDK report body (SDK key)', () => {
   const report = { projectId: 'p', category: 'bug', description: 'The save button does nothing when tapped.' }
   const on = (field: string, r: { success: boolean; error?: { issues: { path: (string | number)[] }[] } }) =>
     r.success ? 0 : r.error!.issues.filter((i) => i.path[0] === field).length
-  it('stops at the tag, Sentry tag and log caps', () => {
+  it('piles up no issue past the tag, Sentry tag and log caps', () => {
     expect(on('tags', reportSubmissionSchema.safeParse({ ...report, tags: keyed(MANY, {}) }))).toBe(1)
     expect(on('sentryContext', reportSubmissionSchema.safeParse({ ...report, sentryContext: { tags: keyed(MANY, {}) } }))).toBe(1)
-    expect(on('consoleLogs', reportSubmissionSchema.safeParse({ ...report, consoleLogs: times(MANY, {}) }))).toBe(1)
+    // A list is shortened, never refused (`newestOf`), so it leaves no issue at all.
+    expect(on('consoleLogs', reportSubmissionSchema.safeParse({ ...report, consoleLogs: times(MANY, {}) }))).toBe(0)
   })
   it('still takes what the SDKs send: 64 tags, 50 breadcrumbs', () => {
     const crumbs = times(50, { timestamp: 1, category: 'ui', message: 'tap' })

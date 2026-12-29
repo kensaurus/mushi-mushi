@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-29-long-trail-accepted",
+      "date": "2026-12-29",
+      "title": "A long list of steps no longer loses a report",
+      "summary": "An app can send the steps before a report. More than 100 steps, or one step the server could not read, used to refuse the whole report. Now the newest 100 steps are kept and the report arrives. The same holds for console lines and network requests.",
+      "upgrade": {
+        "change": "Reports that were refused because of a long or partly unreadable list now arrive, with the newest entries.",
+        "default": "applies",
+        "turnOff": "Not possible: a refused report was a lost report."
+      }
+    },
+    {
       "id": "2026-12-29-setup-questions",
       "date": "2026-12-29",
       "title": "Choose the button and the alerts with five questions",

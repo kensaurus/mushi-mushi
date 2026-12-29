@@ -26,6 +26,21 @@ export function boundedArray<T extends z.ZodTypeAny>(
 }
 
 /**
+ * A list that comes along with a report (steps, console lines). It is never a reason to refuse the
+ * report: the newest `max` entries stay, one that cannot be read is left out, and a value that is no
+ * list counts as not sent. At most `max` entries are looked at, and no issue is kept.
+ */
+export function newestOf<T extends z.ZodTypeAny>(item: T, max: number) {
+  return z.unknown().transform((value): z.output<T>[] | undefined => {
+    if (!Array.isArray(value)) return undefined
+    return value.slice(-max).flatMap((entry) => {
+      const read = item.safeParse(entry)
+      return read.success ? [read.data as z.output<T>] : []
+    })
+  })
+}
+
+/**
  * The same for an object used as a map: `z.record(key, value)` checks every
  * key and value (one issue each) before any `.refine()` on the count runs.
  * Here the key count is checked first, on a `z.unknown()` record that cannot
