@@ -8,6 +8,7 @@ regenerating it.** Plans stay the source of truth for their own detail
 parked work is visible in one place.
 
 - **Last regenerated:** 2026-11-19 (seventh run; delta against 2026-11-01 below). The rows named in the 2026-12-14 delta below were re-verified that day; that pass was not a full rescan of code markers, skips and plans.
+- **Delta 2026-12-29 (numbers that are not a fault):** 3 new (BL-428: the web SDK keeps the slowest tap, not INP; BL-429: a thumbs-up counts as an open bug; BL-430: a summing-up CI job is counted as one more failure).
 - **Delta 2026-12-25 (sign-in mails):** 2 new (BL-414: two kinds of address in them; BL-415: no plain-text part).
 - **Delta 2026-12-25 (rows read against the code):** 1 closed (BL-240) · BL-042, BL-142 and BL-167 say what is left · the counts below come from the tables (`scripts/check-backlog-counts.mjs`), and a closed row's date stands in its row only.
 - **Delta 2026-12-25 (AI spend):** 1 new (BL-416: the cost sums read every call at each visit).
@@ -114,14 +115,14 @@ parked work is visible in one place.
 - **Added 2026-10-23 (site audit, ADR 0040):** BL-116, a parked part of the site audit. Closed BL-117 on 2026-10-23.
 - **Added 2026-10-24 (local fix worker, `mushi work`):** BL-118..BL-119, parked parts of the local worker.
 - **Delta 2026-10-17:** 7 new (BL-080, BL-081, BL-082, BL-083; BL-084..BL-086 from the dead-code pass) · 3 closed (BL-018 by owner decision, BL-075, BL-078) · 0 newly stale · 1 row moved to verify-done (BL-003) · 6 rows re-scoped with new evidence (BL-004, BL-006, BL-009, BL-067, BL-068, BL-074)
-- **Open items:** 171 · **Not planned:** 36 · **Recently closed:** 149
+- **Open items:** 174 · **Not planned:** 36 · **Recently closed:** 149
 
 | Class | Open |
 |---|---|
 | deferred-plan-phase | 19 |
 | test-gap | 10 |
 | tech-debt | 56 |
-| known-bug | 21 |
+| known-bug | 24 |
 | decision-needed | 15 |
 | unfinished-feature | 22 |
 | product | 15 |
@@ -133,7 +134,7 @@ parked work is visible in one place.
 
 | Status | Open |
 |---|---|
-| relevant | 167 |
+| relevant | 170 |
 | verify-done | 4 |
 | stale (propose removal) | 0 |
 
@@ -357,6 +358,9 @@ parked work is visible in one place.
 | BL-424 | known-bug | Five calls of `@mushi-mushi/capacitor` work only in the browser: `identifyWithToken`, `listMyReports`, `listMyComments`, `replyToReport` and `reopenReport`. Neither native plugin has them, so on a phone the call fails, while the type file promises them everywhere. **Done when:** both native plugins have them, or the types say that they are for the browser. | relevant | med | `packages/capacitor/src/definitions.ts`; `BROWSER_ONLY` in `packages/capacitor/scripts/native-plugins.test.mjs` | — |
 | BL-425 | known-bug | Android apps with the Capacitor plugin: until the app was in the background once, no report goes out. `Mushi.kt` learns the current activity only from callbacks that it registers inside `init`, and the plugin calls `init` from JS, after the activity has already resumed. Until then `report()` returns early while the plugin answers `accepted: true`, and `showWidget`, the shake and the button do nothing. **Done when:** `init` gets the activity, on the UI thread, and a dropped report is never answered as accepted. The repair goes into `packages/android` (the Capacitor copy is synced) before the npm release after 1.50.0, with one Android build and one start in an emulator. | relevant | high | `packages/android/src/main/kotlin/dev/mushimushi/sdk/Mushi.kt`; `packages/capacitor/android/src/main/kotlin/dev/mushimushi/capacitor/MushiMushiPlugin.kt` | — |
 | BL-427 | tech-debt | Each pull request check reads one settings row twice in a row (`loadQualityPolicy`), and the app's release ring once for each flag it asks. Measured 7 to 26 December: 158,000 reads, 8 seconds of database time. The second read is there on purpose: without its columns (before their migration) the fix gate stays on. **Done when:** one read takes all columns and falls back to two when a column is missing, or somebody decides that it stays. | relevant | low | `packages/server/supabase/functions/_shared/quality-gate-db.ts`; `_shared/rollout.ts` | — |
+| BL-428 | known-bug | The slowest tap of a visit is not INP as Web Vitals counts it, so the figure grows with the length of a visit. The web SDK keeps the longest interaction since the page opened. The rule leaves out the slowest one for every 50 interactions (web.dev/articles/inp, and `InteractionManager` in web-vitals). It also keeps a wait during which the page was hidden, for example a phone that slept; browsers before Chrome 111 report the time until the page is seen again. The server cannot repair it: `end_user_sessions.inp_ms` is one number without the count or the reason, no document names a longest possible wait, and the stored values have no gap to cut at. **Done when:** the SDK keeps the ten longest interactions and sends the one that the rule names, leaves out an interaction during which the page was hidden (the `first-input` reading too), and tests cover a visit of over 50 taps and a wait across a hidden page. It is a change in a published package: not before 0.42.1 is on npm. | relevant | med | `packages/web/src/capture/performance.ts` (`createPerformanceCapture`, the `event` and `first-input` observers); read in `packages/server/supabase/functions/_shared/app-sessions.ts` (`readSessionVitals`) and `_shared/promise-health.ts` (`visit_inp_p75`) | — |
+| BL-429 | known-bug | A thumbs-up that an app sends as a report (its description starts with `[feedback-pulse] vote:up`) counts as an open bug, and as "closed without telling the user" once somebody closes it. The generated column `public.reports.lane` puts it in `bug`, because its expression knows no such report. **Done when:** either the app stops sending praise as a report (no change here), or a migration adds the case to `lane` with `alter column lane set expression`, `reportLane` says the same, `report-signal.test.ts` covers it, and the open-bug and untold counts leave it out. | relevant | low | `packages/server/supabase/migrations/20261201160000_sentry_tenant_guard_verdicts_noise.sql` (`lane`, the current expression); `packages/server/supabase/functions/_shared/report-signal.ts` (`reportLane`); `_shared/open-bugs.ts` (`realBugsQuery`); `_shared/promise-health-db.ts` (`readUserCloses`) | — |
+| BL-430 | known-bug | The CI page counts one failure twice when a repo has a job that only sums up the others (often called `required`): the job that failed, and the job that says so. The heatmap reads the column `code_failures` of the database function `public.ci_jobs_hourly`, which counts every row of `ci_jobs` with `ci_kind = 'code_failure'`; the list and the totals count the same rows in code. `onlySumsUp` already knows such a job, but only uses it after a cancelled one. **Done when:** a summing-up job that failed because of another failed job of the same run is counted nowhere on the page, in the function (a migration) and in the code together, so that the heatmap and the totals agree. | relevant | low | `packages/server/supabase/migrations/20261117090000_ci_jobs_hourly.sql` (`ci_jobs_hourly`, `code_failures`); `packages/server/supabase/functions/_shared/ci-overview.ts` (`hourlySeries`, `hourlyFromCounts`, `byJob`, `codeFailures`); `_shared/ci-jobs.ts` (`onlySumsUp`, `settleSummaryJobs`) | — |
 
 ## Not planned
 
