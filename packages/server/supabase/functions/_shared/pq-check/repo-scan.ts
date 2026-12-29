@@ -11,12 +11,13 @@
  *   mobile stack   Capacitor (and CapacitorHttp on), React Native Android, OkHttp, bundled Conscrypt
  *   runtimes       runtime-detect.ts (detectRuntimes + detectDeployRuntimes), Node.js only
  *   own keys       createSign, generateKeyPair, crypto.subtle sign / deriveKey / wrapKey, RS/ES/EdDSA
- *                  token signing: information only
+ *                  token signing: information only; a test file's keys are not the app's
  *
  * pickScanPaths chooses which files the server reads (at most MAX_SCAN_FILES, config first). A
  * scan cut short by that cap is `partial`, and a partial scan never reads OK (rules.ts).
  */
 
+import { isTestPath } from '../diff-analysis.ts'
 import { detectDeployRuntimes, detectRuntimes, isDeployRuntimeFile, isRuntimeFile, FLOOR_PINS, type RuntimePin } from '../runtime-detect.ts'
 
 export const MAX_SCAN_FILES = 80
@@ -183,7 +184,7 @@ const OWN_KEY_PATTERNS: ReadonlyArray<{ re: RegExp; kind: OwnKeyKind }> = [
 export function scanOwnKeys(files: Record<string, string>): Array<Hit & { kind: OwnKeyKind }> {
   const out: Array<Hit & { kind: OwnKeyKind }> = []
   for (const [path, text] of Object.entries(files)) {
-    if (isNeverRead(path) || !CODE_EXT.test(path)) continue
+    if (isNeverRead(path) || !CODE_EXT.test(path) || isTestPath(path)) continue
     codeLines(text).forEach((l, i) => {
       const p = OWN_KEY_PATTERNS.find((x) => x.re.test(l))
       if (p) out.push({ path, line: i + 1, kind: p.kind })
