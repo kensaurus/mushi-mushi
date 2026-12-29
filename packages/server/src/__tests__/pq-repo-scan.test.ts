@@ -103,6 +103,10 @@ describe('own keys and runtimes', () => {
     expect(scanRepoPq({ 'src/lib/sign.ts': SIGNER_TS }, []).ownKeys).toEqual([{ path: 'src/lib/sign.ts', line: 3, kind: 'create_sign' }])
   })
 
+  it('leaves out test files: a key made for a test is not the app\'s (2026-12-29)', () => {
+    expect(scanRepoPq({ 'src/lib/sign.test.ts': SIGNER_TS, 'src/__tests__/keys.ts': SIGNER_TS }, []).ownKeys).toEqual([])
+  })
+
   it('reads Node from .nvmrc, a SAM template, serverless.yml and a CI node-version; engines floors are left out', () => {
     const facts = scanRepoPq({
       '.nvmrc': 'v22.21.0\n',

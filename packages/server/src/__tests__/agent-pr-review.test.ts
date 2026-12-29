@@ -506,6 +506,10 @@ describe('readying the PR so host CI runs (drafts skip CI)', () => {
   }
   const FIX_WORKER = { ...ATTEMPT, agent: 'claude_code', review_passed: true }
   const verdict = (object: unknown) => ({ callModel: async () => ({ object: object as AgentPrReviewRaw, usage: { promptTokens: 1, completionTokens: 1 } }) })
+  it('no label promises that CI starts: that depends on the repo (BL-408)', () => {
+    for (const label of [READY_AFTER_REVIEW_LABEL, READY_WITHOUT_REVIEW_LABEL, LEFT_DRAFT_LABEL]) expect(label).not.toMatch(/\bCI\b/)
+  })
+
   const eventLabels = (queries: FakeQuery[]) => findQueries(queries, 'fix_events', 'insert').map((q) => (q.payload as { label: string }).label)
 
   it('marks a cloud agent\'s "merge" draft ready and records it on the timeline', async () => {

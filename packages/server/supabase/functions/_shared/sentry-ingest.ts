@@ -26,6 +26,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { log as rootLog } from './logger.ts';
+import { withdrawClosedNotices } from './notifications.ts';
 import { applyReportStatusTransition } from './report-transition.ts';
 import { extractFramePaths } from './sentry-frames.ts';
 import { scrubCode } from './pii-scrubber.ts';
@@ -574,15 +575,17 @@ export async function ingestSentryError(
           })
           .eq('id', linked.reportId);
         if (reopenError) throw new Error(`Sentry ingest reopen failed: ${reopenError.message}`);
+        log.info('Sentry alert reopened a fixed report', {
+          reportId: linked.reportId,
+          sentryIssueId,
+        });
+        // It is broken again: a "fixed" that waits for the daily email must not go out.
+        await withdrawClosedNotices(db, linked.reportId);
         // The issue is open in Sentry again: so is the link, so marking the
         // report fixed later resolves it instead of skipping it.
         await reopenSentryLinks(db, projectId, linked.reportId, { inSentry: false }).catch((e: unknown) =>
           log.error('Reopening Sentry links failed', { reportId: linked.reportId, err: String(e) }),
         );
-        log.info('Sentry alert reopened a fixed report', {
-          reportId: linked.reportId,
-          sentryIssueId,
-        });
         // Ops hub: a regression goes to the team's #alerts (only when its Slack bot is on).
         forwardSentryOps(projectId, {
           outcome: 'reopened',

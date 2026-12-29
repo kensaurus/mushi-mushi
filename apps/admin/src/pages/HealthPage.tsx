@@ -26,7 +26,7 @@ import {
 } from '../components/ui'
 import { NoAppState } from '../components/NoAppState'
 import { AiCallFigures, aiCallsTitle } from '../components/health/AiCallFigures'
-import { BACKUP_LIMIT_PCT, healthProblems, healthVerdict, jobName } from '../components/health/healthProblems'
+import { backupModelOverLimit, healthProblems, healthVerdict, jobName } from '../components/health/healthProblems'
 import { HealthNeedsYou } from '../components/health/HealthNeedsYou'
 import { JobBars } from '../components/health/JobBars'
 import { StuckReportsRow } from '../components/health/StuckReportsRow'
@@ -304,7 +304,7 @@ function HealthPageContent() {
             ? 'Which red signal should I investigate first and why?'
             : 'Are there any worrying trends I might be missing?',
           'Show me the most expensive LLM functions over the last 24h.',
-          stats.fallbackRatePct > BACKUP_LIMIT_PCT
+          backupModelOverLimit(stats)
             ? 'Why are we falling back to OpenAI so often?'
             : 'Which models are doing the heavy lifting right now?',
         ]

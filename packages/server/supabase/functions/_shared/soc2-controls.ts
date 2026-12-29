@@ -20,6 +20,15 @@ export const SOC2_CONTROL = {
   integrationProbes: 'INTEGRATIONS',
 } as const
 
+/** What each check looks at, in plain words: stored with the result, so Compliance and its PDF show the same name. */
+export const SOC2_CONTROL_NAME: Readonly<Record<keyof typeof SOC2_CONTROL, string>> = {
+  access: 'Who can read and change each table',
+  disposal: 'How long reports and logs are kept',
+  monitoring: 'Activity logged in the last 7 days',
+  dataSubjectRequests: "Requests about a person's data answered within 30 days",
+  integrationProbes: 'Your integrations answered in the last 7 days (not Mushi Mushi uptime)',
+}
+
 /** Ids written before 2026-12-02 → the id that control has now. */
 export const LEGACY_SOC2_CONTROL: Readonly<Record<string, string>> = {
   'CC6.7': SOC2_CONTROL.disposal,

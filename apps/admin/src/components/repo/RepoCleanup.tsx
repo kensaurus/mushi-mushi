@@ -441,7 +441,7 @@ function ActionRow({ action, children }: { action: CleanupAction; children?: Rea
   const st = CLEANUP_STATUS[action.status] ?? CLEANUP_STATUS.pending_approval
   const results = action.result?.items ?? []
   // A run says what it did ("Done · 2 deleted · 1 refused"), not only "Done".
-  const label = action.status === 'executed' || action.status === 'executing' ? runSummary(action) : st.label
+  const label = action.status === 'executed' || action.status === 'executing' || action.result?.code === 'RUN_STOPPED' ? runSummary(action) : st.label
   return (
     <li className="flex flex-col gap-1.5 py-2">
       <div className="flex flex-wrap items-center gap-2">

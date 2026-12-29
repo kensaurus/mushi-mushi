@@ -6,7 +6,7 @@
 
 import { TONE_INK } from '../signal/StatusGlyph'
 import type { HealthStats } from './HealthStatsTypes'
-import { BACKUP_LIMIT_PCT, ERROR_LIMIT_PCT } from './healthProblems'
+import { BACKUP_LIMIT_PCT, backupModelOverLimit, ERROR_LIMIT_PCT } from './healthProblems'
 import { seconds, type LlmHealth } from './llmHealth'
 
 /** Strong colour only over the limit: under it nobody has to do anything. */
@@ -20,7 +20,7 @@ export function AiCallFigures({ stats, llm }: { stats: Pick<HealthStats, 'totalC
   if (stats.totalCalls === 0) return null
   const figures = [
     { key: 'failed', value: `${stats.errorRatePct}%`, words: `failed, limit ${ERROR_LIMIT_PCT}%`, ink: ink(stats.errorRatePct, ERROR_LIMIT_PCT) },
-    { key: 'backup', value: `${stats.fallbackRatePct}%`, words: `by the backup model, limit ${BACKUP_LIMIT_PCT}%`, ink: ink(stats.fallbackRatePct, BACKUP_LIMIT_PCT) },
+    { key: 'backup', value: `${stats.fallbackRatePct}%`, words: `by the backup model, limit ${BACKUP_LIMIT_PCT}%`, ink: backupModelOverLimit(stats) ? TONE_INK.danger : 'text-fg' },
     { key: 'time', value: seconds(llm.avgLatencyMs), words: `average, slowest 5% ${seconds(llm.p95LatencyMs ?? 0)}${llm.latencyExact === false ? ', newest calls only' : ''}`, ink: 'text-fg' },
   ]
   return (

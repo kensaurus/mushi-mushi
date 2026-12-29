@@ -34,6 +34,20 @@ describe('loadSeenVersion', () => {
     expect(await loadSeenVersion(db, 'p1')).toEqual({ version: '1.117.0', at: '2026-11-30T00:00:00Z', seenIn: 'report' })
   })
 
+  it('an old React Native SDK sent the phone\'s own version: it is not the app\'s (2026-12-29)', async () => {
+    const rn = { app_version: '27.0.1', sentry_release: null, sdk_package: '@mushi-mushi/react-native' }
+    const app = { created_at: '2026-12-26T00:00:00Z', app_version: '1.22.85 (1406)', sentry_release: null, sdk_package: '@mushi-mushi/react-native', sdk_version: '0.27.0' }
+    expect(await loadSeenVersion(fakeDb(null, [app, { ...rn, created_at: '2026-12-07T00:00:00Z', sdk_version: '0.24.7' }]), 'p1')).toMatchObject({ version: '1.22.85 (1406)' })
+    // Android's bare "36" is the phone's; a real "1.12.3" from an old SDK is the app's (yen-yen, 2026-10-26).
+    const old = { ...rn, created_at: '2026-12-07T00:00:00Z', sdk_version: '0.24.3' }
+    expect(await loadSeenVersion(fakeDb(null, [{ ...old, app_version: '36' }]), 'p1')).toBeNull()
+    expect(await loadSeenVersion(fakeDb(null, [{ ...old, app_version: '36' }, { ...old, app_version: '1.12.3' }]), 'p1')).toMatchObject({ version: '1.12.3' })
+    // Open case: an app that is itself at 14.2 cannot be told from a phone, so nothing is claimed.
+    expect(await loadSeenVersion(fakeDb(null, [{ ...old, app_version: '14.2' }]), 'p1')).toBeNull()
+    // From 0.25.0 on it is the app's own, also at 27.
+    expect(await loadSeenVersion(fakeDb(null, [{ ...rn, created_at: '2026-12-07T00:00:00Z', sdk_version: '0.25.0' }]), 'p1')).toMatchObject({ version: '27.0.1' })
+  })
+
   it('a failed read is "not seen", never an error', async () => {
     expect(await loadSeenVersion(fakeDb(null, new Error('boom')), 'p1')).toBeNull()
   })

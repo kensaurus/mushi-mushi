@@ -172,6 +172,16 @@ describe('whoFixesRows', () => {
     expect(row!.canFix).toBe(true)
   })
 
+  it('a repo no agent may open: the worker waits for you, says why and leads to Security', () => {
+    const data: Data = { generatedAt: '2026-12-04T10:00:00Z', accounts: [], apps: [app({ projectId: 'p1', name: 'shop', mode: 'diagnose_only' })] }
+    const agentStop = 'A hidden script in this repo can start when an agent opens it, so no agent may open the repo.'
+    const [row] = whoFixesRows(data, lanesOf([host()], [lane({ agentStop })]), NOW)
+    expect(row!.canFix).toBe(false)
+    expect(row!.fixers[0]).toMatchObject({ status: 'waiting', note: 'waits for you' })
+    expect(row!.why).toBe(agentStop)
+    expect(row!.action).toEqual({ label: 'Open Security', to: '/security?project=p1&view=ai' })
+  })
+
   it("Mushi Mushi's own fixer is paid by the app's AI key or by Mushi Mushi's allowance", () => {
     const data: Data = {
       generatedAt: '2026-12-04T10:00:00Z',

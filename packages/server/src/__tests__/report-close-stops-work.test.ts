@@ -113,6 +113,67 @@ async function call(method: string, path: string, body?: unknown) {
 
 const claim = () => db.table('work_claims').find((c) => c.id === CLAIM)!
 
+describe('two changes of the status at the same moment', () => {
+  const changes = () => (audit.mock.calls as unknown[][]).filter((a) => a[3] === 'report.status_changed').map((a) => a[6])
+  const row = (id: string) => db.table('reports').find((r) => r.id === id)!
+
+  it('two people close it at once: it counts once, and both notes and the severity are kept', async () => {
+    const answers = await Promise.all([
+      call('PATCH', `/v1/admin/reports/${R2}`, { status: 'fixed', note: 'first' }),
+      call('PATCH', `/v1/admin/reports/${R2}`, { status: 'fixed', note: 'second', severity: 'high' }),
+    ])
+    expect(answers.map((a) => a.status)).toEqual([200, 200])
+    expect(changes()).toEqual([{ from: 'classified', to: 'fixed', via: 'console' }])
+    expect(row(R2)).toMatchObject({ status: 'fixed', severity: 'high' })
+    expect(db.table('report_comments').map((r) => r.body).sort()).toEqual(['first', 'second'])
+  })
+
+  it('two people close it with different reasons: the second hears that nothing of theirs was saved', async () => {
+    const answers = await Promise.all([
+      call('PATCH', `/v1/admin/reports/${R2}`, { status: 'dismissed', closed_reason: 'wont_fix' }),
+      call('PATCH', `/v1/admin/reports/${R2}`, { status: 'dismissed', closed_reason: 'spam', severity: 'high', note: 'second' }),
+    ])
+    expect(answers.map((a) => a.status)).toEqual([200, 409])
+    expect(answers[1]!.json.error).toMatchObject({ code: 'CONFLICT', current_status: 'dismissed' })
+    expect(row(R2)).toMatchObject({ status: 'dismissed', closed_reason: 'wont_fix' })
+    expect(row(R2).severity).toBeUndefined()
+    expect(db.table('report_comments')).toEqual([])
+    // Asked again, now that they have seen it: saved.
+    expect((await call('PATCH', `/v1/admin/reports/${R2}`, { status: 'dismissed', closed_reason: 'spam' })).status).toBe(200)
+    expect(row(R2).closed_reason).toBe('spam')
+  })
+
+  it('the second also hears it when a "waiting on the owner" would be lost; the same reason twice is fine', async () => {
+    const waiting = await Promise.all([
+      call('PATCH', `/v1/admin/reports/${R2}`, { status: 'fixing' }),
+      call('PATCH', `/v1/admin/reports/${R2}`, { status: 'fixing', waiting_on_owner: { reason: 'needs a key' } }),
+    ])
+    expect(waiting.map((a) => a.status)).toEqual([200, 409])
+    const same = await Promise.all([1, 2].map(() => call('PATCH', `/v1/admin/reports/${R2}`, { status: 'dismissed', closed_reason: 'wont_fix' })))
+    expect(same.map((a) => a.status)).toEqual([200, 200])
+  })
+
+  it('it was sorted while a person closed it: the close goes through, from the status it really had', async () => {
+    const from = db.from.bind(db)
+    let sorted = false
+    db.from = ((table: string) => {
+      const query = from(table) as unknown as { update: (p: Record<string, unknown>) => unknown }
+      const update = query.update.bind(query)
+      query.update = (p) => {
+        if (table === 'reports' && !sorted) {
+          sorted = true
+          row(R2).status = 'fixing'
+        }
+        return update(p)
+      }
+      return query
+    }) as never
+    expect((await call('PATCH', `/v1/admin/reports/${R2}`, { status: 'dismissed', closed_reason: 'wont_fix' })).status).toBe(200)
+    expect(changes()).toEqual([{ from: 'fixing', to: 'dismissed', via: 'console' }])
+    expect(row(R2)).toMatchObject({ status: 'dismissed', closed_reason: 'wont_fix' })
+  })
+})
+
 describe('status "verified" is a person saying it works (ADR 0139)', () => {
   it('an API key cannot set it, and nothing else in the call is saved', async () => {
     authMethod = 'apiKey'

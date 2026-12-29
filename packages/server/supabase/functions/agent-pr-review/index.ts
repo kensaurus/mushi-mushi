@@ -845,9 +845,10 @@ export function pickFairBatch<T extends { project_id: string }>(rows: T[], batch
 
 const EVENT_STATUS: Record<ReviewVerdict, 'ok' | 'pending' | 'fail'> = { merge: 'ok', fix_first: 'pending', hold: 'fail' }
 
-export const READY_AFTER_REVIEW_LABEL = 'Marked ready after review; CI runs now'
-export const READY_WITHOUT_REVIEW_LABEL = 'Marked ready without an AI review; CI runs now'
-export const LEFT_DRAFT_LABEL = 'Left a draft: mark it ready for review on GitHub to run its CI'
+// Marking a draft ready starts CI only where the repo's workflow waits for that (BL-408), so no label promises it.
+export const READY_AFTER_REVIEW_LABEL = 'Marked ready after review'
+export const READY_WITHOUT_REVIEW_LABEL = 'Marked ready without an AI review'
+export const LEFT_DRAFT_LABEL = 'Left a draft: mark it ready for review on GitHub'
 
 /** Skips after which a never-reviewed fix-worker PR falls back to the model's own check (ADR 0047). */
 export const NO_REVIEW_FALLBACK_REASONS: ReadonlySet<ReviewSkipReason> = new Set(['review_off', 'no_anthropic_key', 'llm_budget_exceeded'])
@@ -1605,9 +1606,9 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     log.info('PR head moved during the review', { reviewId: row.id, review: requeued })
   }
 
-  // Host repos skip CI on draft PRs and run it on ready_for_review (glot.it,
+  // Many repos skip CI on draft PRs and run it on ready_for_review (glot.it,
   // 2026-10-20: 131 queued runs on one runner). A PR the review would let
-  // through is marked ready so its CI runs; fix_first and hold stay drafts
+  // through is marked ready, so CI runs there too; fix_first and hold stay drafts
   // (ADR 0047). A fix-worker PR the model flagged stays a draft even on merge.
   if (readiesOnVerdict(attempt, review.verdict)) {
     try {

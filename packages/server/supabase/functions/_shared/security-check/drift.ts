@@ -37,6 +37,7 @@ const QUALIFIED = String.raw`(${ID})(?:\s*\.\s*(${ID}))?`
 const CREATE_POLICY = new RegExp(String.raw`create\s+policy\s+(?:if\s+not\s+exists\s+)?(${ID}|%[IsL])\s+on\s+([^\s(;]+)`, 'gi')
 const RENAME_POLICY = new RegExp(String.raw`alter\s+policy\s+${ID}\s+on\s+${QUALIFIED}\s+rename\s+to\s+(${ID})`, 'gi')
 const CREATE_FUNCTION = new RegExp(String.raw`create\s+(?:or\s+replace\s+)?function\s+${QUALIFIED}\s*\(`, 'gi')
+const RENAME_FUNCTION = new RegExp(String.raw`alter\s+function\s+${QUALIFIED}\s*(?:\([^;]*?\)\s*)?rename\s+to\s+(${ID})`, 'gi')
 const CREATE_TABLE = new RegExp(String.raw`create\s+(?:unlogged\s+)?table\s+(?:if\s+not\s+exists\s+)?${QUALIFIED}`, 'gi')
 const SINGLE_QUOTED = /'((?:[^']|'')*)'/g
 
@@ -73,7 +74,7 @@ export function stripSqlComments(sql: string): string {
 export interface Declared {
   /** `table.name` for each policy a file creates (or renames to). */
   policies: Set<string>
-  /** Function names a file creates. */
+  /** Function names a file creates, or renames one of those to. */
   functions: Set<string>
   /** Every single-quoted string: a policy made by dynamic SQL (`format('create policy %I …', 'name')`) names itself there. */
   literals: Set<string>
@@ -98,6 +99,7 @@ function tableOf(token: string): string | null {
 export function declaredIn(files: ReadonlyArray<{ text: string }>): Declared {
   const d: Declared = { policies: new Set(), functions: new Set(), literals: new Set(), anyTable: new Set(), templates: [], tables: new Set() }
   const seenTemplates = new Set<string>()
+  const renames: Array<{ from: string; to: string }> = []
   for (const f of files) {
     const sql = stripSqlComments(f.text)
     for (const m of sql.matchAll(CREATE_POLICY)) {
@@ -118,9 +120,12 @@ export function declaredIn(files: ReadonlyArray<{ text: string }>): Declared {
     }
     for (const m of sql.matchAll(RENAME_POLICY)) d.policies.add(`${ident(m[2] ?? m[1]!)}.${ident(m[3]!)}`)
     for (const m of sql.matchAll(CREATE_FUNCTION)) d.functions.add(ident(m[2] ?? m[1]!))
+    for (const m of sql.matchAll(RENAME_FUNCTION)) renames.push({ from: ident(m[2] ?? m[1]!), to: ident(m[3]!) })
     for (const m of sql.matchAll(CREATE_TABLE)) d.tables!.add(ident(m[2] ?? m[1]!))
     for (const m of sql.matchAll(SINGLE_QUOTED)) if (m[1]!.length <= 120) d.literals.add(m[1]!.replace(/''/g, "'"))
   }
+  // A renamed function is in the migrations only when the one it was is: a hand-made one stays hand-made.
+  for (const r of renames) if (d.functions.has(r.from)) d.functions.add(r.to)
   return d
 }
 

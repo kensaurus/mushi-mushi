@@ -62,6 +62,7 @@ const BY_ROUTE: Record<string, [why: string, ...effects: string[]]> = {
   '/v1/admin/projects/:pid/fresh-eyes': ['a run that stopped answering is closed', 'update ux_runs', 'rpc release_llm_run_reservation'],
   '/v1/admin/projects/:pid/ux-captures/automation': ['a run that stopped answering is closed', 'update work_claims', 'update ux_runs', 'rpc release_llm_run_reservation'],
   '/v1/admin/projects/:pid/ux-captures/signed-in': ['a run that stopped answering is closed', 'update work_claims', 'update ux_runs', 'rpc release_llm_run_reservation'],
+  '/v1/admin/projects/:id/repo-cleanup': ['a clean-up that was cut off is closed, and that is on the record', 'update connector_actions', 'update repo_housekeeping_items', 'insert org_audit_events'],
   '/v1/admin/projects/:id/journeys': ["a site scan's next step is stored, old scans go", 'update site_structure_scans', 'delete site_structure_scans'],
   '/v1/admin/ci/overview': ['CI runs are fetched, once for everyone looking', 'rpc ci_claim_live_sync', 'upsert ci_runners', 'update ci_runners', 'upsert ci_jobs', 'update ci_jobs'],
   '/v1/admin/merge-queue': ['a pull request closed on GitHub leaves the queue', 'update fix_merge_queue'],

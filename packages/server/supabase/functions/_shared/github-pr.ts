@@ -174,8 +174,8 @@ export interface CreatePrOptions {
   /**
    * Lift the draft gate after opening the PR (default true, which is what
    * sdk-upgrade-worker relies on). fix-worker (ADR 0047), CI cost fixes and
-   * recipe PRs pass false so the PR stays a draft and the host's CI does not
-   * run until a review or the owner readies it.
+   * recipe PRs pass false so the PR stays a draft; a repo that skips CI on
+   * drafts then waits until a review or the owner readies it.
    */
   markReady?: boolean
   /**
@@ -505,7 +505,7 @@ export async function openPullRequestForBranch(
     prRes = existing
   }
 
-  // Lift draft gate so CI runs and the console merge API works.
+  // Lift draft gate: a repo that skips CI on drafts runs it, and the console merge API works.
   if (markReady) {
     const readyResult = await markPullRequestReady(token, { owner, repo }, prRes.number)
     if (!readyResult.ok) {

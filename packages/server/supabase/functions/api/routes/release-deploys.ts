@@ -17,6 +17,7 @@ import { dbError, resolveOwnedProject } from '../shared.ts'
 import { buildDeployTimeline, DEPLOY_TIMELINE_DAYS, type DeployObservationRow, type TimelineAttemptRow, type TimelineReportRow, type TimelineTrainRow } from '../../_shared/deploy-timeline.ts'
 import type { CiJobRow } from '../../_shared/fix-live.ts'
 import { markDefaultBranch } from '../../_shared/release-branch.ts'
+import { VERSION_REPORT_COLUMNS, type VersionReport } from '../../_shared/seen-version.ts'
 import { isBugFix } from '../../_shared/upkeep-link.ts'
 
 const OBSERVATION_COLUMNS = 'observed_at, observed_commit, observed_version, source, environment, ok, target_id'
@@ -60,7 +61,7 @@ export function registerReleaseDeploysRoutes(app: Hono<{ Variables: Variables }>
       // Only failed jobs: deploys that worked are already observations (fix-live.ts mirrors them).
       db.from('ci_jobs').select(CI_JOB_COLUMNS).eq('project_id', pid).gte('gh_created_at', since).ilike('workflow_name', '%deploy%').in('conclusion', ['failure', 'timed_out', 'startup_failure']).limit(500),
       db.from('release_trains').select('pr_number, merge_sha, repo').eq('project_id', pid).gte('created_at', since).not('merge_sha', 'is', null).limit(200),
-      db.from('reports').select('created_at, app_version, sentry_release').eq('project_id', pid).or('app_version.not.is.null,sentry_release.not.is.null').order('created_at', { ascending: false }).limit(20),
+      db.from('reports').select(VERSION_REPORT_COLUMNS).eq('project_id', pid).or('app_version.not.is.null,sentry_release.not.is.null').order('created_at', { ascending: false }).limit(20),
       db.from('project_repos').select('repo_url').eq('project_id', pid).order('is_primary', { ascending: false }).order('created_at', { ascending: true }).limit(1).maybeSingle(),
       // Home's rule (buildStations noLiveSite): an app with no live site never deploys.
       db.from('projects').select('no_live_site').eq('id', pid).maybeSingle(),
@@ -89,7 +90,7 @@ export function registerReleaseDeploysRoutes(app: Hono<{ Variables: Variables }>
       attempts: attemptRows,
       reports: reports.data ?? [],
       trains: (trains.error ? [] : trains.data ?? []) as TimelineTrainRow[],
-      versionReports: (versionReports.error ? [] : versionReports.data ?? []) as Array<{ created_at: string; app_version: string | null; sentry_release: string | null }>,
+      versionReports: (versionReports.error ? [] : versionReports.data ?? []) as VersionReport[],
       repoUrl: repo.error ? null : ((repo.data as { repo_url?: string | null } | null)?.repo_url ?? null),
       noLiveSite: !site.error && (site.data as { no_live_site?: boolean | null } | null)?.no_live_site === true,
     })

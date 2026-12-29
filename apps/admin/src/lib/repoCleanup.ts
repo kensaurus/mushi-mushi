@@ -72,7 +72,7 @@ export interface CleanupAction {
   requestedAt: string
   expiresAt: string | null
   executedAt: string | null
-  result: { items?: CleanupItemResult[]; detail?: string } | null
+  result: { items?: CleanupItemResult[]; detail?: string; code?: string } | null
   error: string | null
 }
 
@@ -193,6 +193,8 @@ const DONE_VERB: Record<CleanupActionName, string> = {
  */
 export function runSummary(a: Pick<CleanupAction, 'action' | 'status' | 'result' | 'error'>): string {
   if (a.status === 'executing') return 'Running…'
+  // Cut off part-way (the server ends it after ten minutes): some of it may have run.
+  if (a.status === 'failed' && a.result?.code === 'RUN_STOPPED') return 'Stopped part-way'
   if (a.status === 'failed') return a.error ? `Did not run · ${a.error}` : 'Did not run'
   if (a.status !== 'executed') return CLEANUP_STATUS[a.status]?.label ?? a.status
   const items = a.result?.items ?? []

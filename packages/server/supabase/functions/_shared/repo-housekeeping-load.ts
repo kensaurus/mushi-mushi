@@ -223,8 +223,36 @@ export interface HousekeepingActionRow {
 
 export const ACTION_COLUMNS = 'id, organization_id, project_id, action, payload, payload_sha256, reason, status, requested_by, requested_at, approved_by, approved_at, expires_at, executed_at, result, error, connector_kind'
 
-/** The project's clean-up actions, newest first. */
-export async function loadActions(db: Db, projectId: string, limit = 30): Promise<HousekeepingActionRow[]> {
+/** A run ends itself after two minutes, and the platform stops one long before this: still running then means it was cut off. */
+const RUN_CUT_OFF_MS = 10 * 60_000
+const RUN_STOPPED = 'Stopped before it finished. Ask again for what is left.'
+
+/**
+ * End the runs that were cut off, or their items count as "already waiting" for ever and nobody can
+ * reject them (BL-141). An item whose commit was kept stays restorable: its branch may be gone.
+ */
+async function endCutOffRuns(db: Db, rows: HousekeepingActionRow[], now: Date): Promise<HousekeepingActionRow[]> {
+  const before = new Date(now.getTime() - RUN_CUT_OFF_MS).toISOString()
+  const cut = rows.filter((r) => r.status === 'executing' && r.executed_at && Date.parse(r.executed_at) < Date.parse(before)).map((r) => r.id)
+  if (cut.length === 0) return rows
+  const end = { status: 'failed', error: RUN_STOPPED, result: { detail: RUN_STOPPED, code: 'RUN_STOPPED' } }
+  const { data } = await db.from('connector_actions').update(end).in('id', cut).eq('status', 'executing').lt('executed_at', before).select('id')
+  const ended = new Set(((data ?? []) as Array<{ id: string }>).map((r) => r.id))
+  if (ended.size > 0) {
+    await db.from('repo_housekeeping_items')
+      .update({ outcome: 'failed', detail: RUN_STOPPED, updated_at: now.toISOString() })
+      .in('action_id', [...ended]).eq('outcome', 'pending').is('deleted_sha', null)
+    // The same entry as a run that failed by itself; no person did this one.
+    await db.from('org_audit_events').insert(rows.filter((r) => ended.has(r.id)).map((r) => ({
+      organization_id: r.organization_id, project_id: r.project_id, actor_id: null, action: 'connector_action.failed',
+      resource_type: 'connector_action', resource_id: r.id, metadata: { action: r.action, detail: RUN_STOPPED },
+    }))).then(() => {}, () => {})
+  }
+  return rows.map((r) => (ended.has(r.id) ? { ...r, ...end } : r))
+}
+
+/** The project's clean-up actions, newest first; a run that was cut off is ended first. */
+export async function loadActions(db: Db, projectId: string, now: Date, limit = 30): Promise<HousekeepingActionRow[]> {
   const { data, error } = await db
     .from('connector_actions')
     .select(ACTION_COLUMNS)
@@ -233,7 +261,8 @@ export async function loadActions(db: Db, projectId: string, limit = 30): Promis
     .order('requested_at', { ascending: false })
     .limit(limit)
   if (error) throw new Error(`connector_actions read failed: ${error.message}`)
-  return ((data ?? []) as HousekeepingActionRow[]).filter((r) => r.connector_kind === 'github' && isHousekeepingAction(r.action))
+  const rows = ((data ?? []) as HousekeepingActionRow[]).filter((r) => r.connector_kind === 'github' && isHousekeepingAction(r.action))
+  return await endCutOffRuns(db, rows, now)
 }
 
 /** `repo|key` of every item in a clean-up still waiting or running. */
