@@ -515,7 +515,24 @@ const ANSWERS_UNREAD_MIN = 5
 const ANSWER_TYPES = ['comment_reply', 'info_requested', 'merged', 'fixed', 'released', 'dismissed', 'closed']
 
 /**
- * Apps where nobody opened any answer for two weeks. It says only that they are not read: why is not
+ * The answers that went to a person. Our own agents' reports get answers too, and an agent never opens
+ * one, so counted in they make the number far too high. Null when the reports could not be read.
+ */
+async function answersToPeople(db: Db, reportIds: ReadonlyArray<string | null>): Promise<number | null> {
+  const ids = [...new Set(reportIds.filter((id): id is string => !!id))]
+  const people = new Set<string>()
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await db.from('reports').select('id, reporter_kind, source, custom_metadata').in('id', ids.slice(i, i + 100))
+    if (error) return null
+    for (const r of (data as WaitingRow[] | null) ?? []) {
+      if (isEndUserReport(reporterInputOf(r)) && !SAMPLE_REPORT_METADATA_SOURCES.has(String(r.custom_metadata?.source))) people.add(r.id)
+    }
+  }
+  return reportIds.filter((id) => id && people.has(id)).length
+}
+
+/**
+ * Apps where no person opened any answer for two weeks. It says only that they are not read: why is not
  * known here. One line a week for all the workspace's apps, into the digest.
  */
 export async function alertUnreadAnswers(db: Db, organizationId: string, now: Date, deps: SweepDeps): Promise<number> {
@@ -523,13 +540,15 @@ export async function alertUnreadAnswers(db: Db, organizationId: string, now: Da
   const since = new Date(now.getTime() - ANSWER_WINDOW_MS).toISOString()
   const silent: Array<{ name: string; n: number }> = []
   for (const app of (apps as Array<{ id: string; name: string | null }> | null) ?? []) {
-    const sent = () => db.from('reporter_notifications').select('id').eq('project_id', app.id).eq('status', 'sent').in('notification_type', ANSWER_TYPES)
+    const sent = () => db.from('reporter_notifications').select('id, report_id').eq('project_id', app.id).eq('status', 'sent').in('notification_type', ANSWER_TYPES)
     const { data: unread, error } = await sent().is('read_at', null).gte('created_at', since).lt('created_at', new Date(now.getTime() - ANSWER_UNREAD_MS).toISOString()).limit(500)
-    const n = ((unread as unknown[] | null) ?? []).length
-    if (error || n < ANSWERS_UNREAD_MIN) continue
-    // Any answer opened in that time, however old the answer, keeps the app out.
-    const { data: read, error: readErr } = await sent().not('read_at', 'is', null).gte('read_at', since).limit(1)
-    if (!readErr && ((read as unknown[] | null) ?? []).length === 0) silent.push({ name: (app.name ?? 'app').toLowerCase(), n })
+    if (error) continue
+    const n = await answersToPeople(db, ((unread as Array<{ report_id: string | null }> | null) ?? []).map((a) => a.report_id))
+    if (n === null || n < ANSWERS_UNREAD_MIN) continue
+    // Any answer a person opened in that time, however old the answer, keeps the app out.
+    const { data: read, error: readErr } = await sent().not('read_at', 'is', null).gte('read_at', since).limit(500)
+    if (readErr) continue
+    if ((await answersToPeople(db, ((read as Array<{ report_id: string | null }> | null) ?? []).map((a) => a.report_id))) === 0) silent.push({ name: (app.name ?? 'app').toLowerCase(), n })
   }
   if (!silent.length) return 0
   const where = silent.sort((x, y) => y.n - x.n).slice(0, 5).map((a) => `${a.name} ${a.n}`).join(', ') + (silent.length > 5 ? `, ${silent.length - 5} more apps` : '')
