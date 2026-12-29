@@ -2281,25 +2281,104 @@ describe('MushiWidget — intent-first report screen and inline validation (ADR 
     w.destroy();
   });
 
-  it('an idea hides ①, and what was typed there does not ride along; a second tap goes back', () => {
-    const onSubmit = vi.fn();
-    const w = open({}, { onSubmit });
-    typeTrying(w, 'Pay for my order');
-    q<HTMLButtonElement>(w, '[data-category="idea"]')!.click();
-    expect(q(w, '[data-role="trying"]')).toBeNull();
-    // ① alone is not enough for an idea: the idea needs its words.
-    expect(q<HTMLElement>(w, '[data-action="submit"]')!.dataset.ready).toBe('false');
-    type(w, 'Please add a CSV export');
-    send(w);
-    expect(onSubmit.mock.calls[0][0]).toEqual({ category: 'other', userCategory: 'feature', description: 'Please add a CSV export', intent: 'Feature request' });
-    w.destroy();
+  describe('text typed into ①, then "It\'s an idea"', () => {
+    const TYPED = 'Pay for my order';
+    const words = (w: MushiWidget) => q<HTMLTextAreaElement>(w, 'textarea.mushi-textarea')!.value;
+    const trying = (w: MushiWidget) => q<HTMLInputElement>(w, '[data-role="trying"]')?.value;
+    const flip = (w: MushiWidget) => q<HTMLButtonElement>(w, '[data-category="idea"]')!.click();
 
-    const back = open();
-    q<HTMLButtonElement>(back, '[data-category="idea"]')!.click();
-    q<HTMLButtonElement>(back, '[data-category="idea"]')!.click();
-    expect(q(back, '[data-category="idea"]')!.getAttribute('aria-pressed')).toBe('false');
-    expect(q(back, '[data-role="trying"]')).not.toBeNull();
-    back.destroy();
+    it('moves into the empty idea box and is sent', () => {
+      const onSubmit = vi.fn();
+      const w = open({}, { onSubmit });
+      typeTrying(w, TYPED);
+      flip(w);
+      expect(trying(w)).toBeUndefined();
+      expect(words(w)).toBe(TYPED);
+      expect(q<HTMLElement>(w, '[data-action="submit"]')!.dataset.ready).toBe('true');
+      send(w);
+      expect(onSubmit.mock.calls[0][0]).toEqual({ category: 'other', userCategory: 'feature', description: TYPED, intent: 'Feature request' });
+      w.destroy();
+    });
+
+    it('goes in front, on its own line, when the idea box has text', () => {
+      const onSubmit = vi.fn();
+      const w = open({}, { onSubmit });
+      typeTrying(w, TYPED);
+      type(w, 'Let me split it');
+      flip(w);
+      expect(words(w)).toBe(`${TYPED}\nLet me split it`);
+      send(w);
+      expect(onSubmit.mock.calls[0][0].description).toBe(`${TYPED}\nLet me split it`);
+      w.destroy();
+    });
+
+    it.each(['', 'Let me split it'])('there and back twice: both boxes as they were (idea box: "%s")', (text) => {
+      const onSubmit = vi.fn();
+      const w = open({}, { onSubmit });
+      typeTrying(w, TYPED);
+      type(w, text);
+      for (let i = 0; i < 2; i++) {
+        flip(w);
+        expect(words(w)).toBe(text ? `${TYPED}\n${text}` : TYPED);
+        flip(w);
+        expect([trying(w), words(w)]).toEqual([TYPED, text]);
+      }
+      send(w);
+      expect(onSubmit.mock.calls[0][0]).toEqual(expect.objectContaining({ description: text || TYPED, intent: TYPED }));
+      w.destroy();
+    });
+
+    it('text added to the idea stays in the words on the way back', () => {
+      const w = open();
+      typeTrying(w, TYPED);
+      flip(w);
+      type(w, `${TYPED}\nwith one tap`);
+      flip(w);
+      expect([trying(w), words(w)]).toEqual([TYPED, 'with one tap']);
+      w.destroy();
+    });
+
+    it.each([`${TYPED} with one tap`, 'Something else', ''])('changed there to "%s": it stays so, and never comes back twice', (changed) => {
+      const w = open();
+      typeTrying(w, TYPED);
+      flip(w);
+      type(w, changed);
+      flip(w);
+      expect([trying(w), words(w)]).toEqual(['', changed]);
+      flip(w);
+      expect(words(w)).toBe(changed);
+      w.destroy();
+    });
+
+    it("from and to a host's own type: the same", () => {
+      const w = open({ categories: [{ id: 'billing', label: 'Billing', baseCategory: 'bug' }] });
+      const billing = () => q<HTMLButtonElement>(w, '[data-category="billing"]')!.click();
+      billing();
+      typeTrying(w, TYPED);
+      flip(w);
+      expect(words(w)).toBe(TYPED);
+      billing();
+      expect([trying(w), words(w)]).toEqual([TYPED, '']);
+      w.destroy();
+    });
+
+    it('a second tap goes back, and an idea with no words can not be sent', () => {
+      const w = open();
+      flip(w);
+      expect(q<HTMLElement>(w, '[data-action="submit"]')!.dataset.ready).toBe('false');
+      flip(w);
+      expect(q(w, '[data-category="idea"]')!.getAttribute('aria-pressed')).toBe('false');
+      expect(trying(w)).toBe('');
+      w.destroy();
+    });
+
+    it('open({ featureRequest: true }) on the open form changes nothing in it', () => {
+      const w = open();
+      typeTrying(w, TYPED);
+      w.open({ featureRequest: true });
+      expect([trying(w), words(w)]).toEqual([TYPED, '']);
+      w.destroy();
+    });
   });
 
   it('featureRequestCard: false removes the idea link', () => {

@@ -1623,8 +1623,8 @@ export class MushiWidget {
     target.focus({ preventScroll: true });
   }
 
-  /** Snapshot field values + caret from the live DOM before a patch. */
   private captureFormDrafts(): void {
+    // Snapshot field values + caret from the live DOM before a patch.
     for (const role of FIELDS) {
       const el = this.panel.querySelector<HTMLTextAreaElement | HTMLInputElement>(`[data-role="${role}"]`);
       if (el) this.drafts[role] = el.value;
@@ -1639,8 +1639,8 @@ export class MushiWidget {
     }
   }
 
-  /** Replay values (and focus + caret) into fields a patch just created. */
   private restoreFormDrafts(): void {
+    // Replay values (and focus + caret) into fields a patch just created.
     for (const role of FIELDS) {
       const el = this.panel.querySelector<HTMLTextAreaElement | HTMLInputElement>(`[data-role="${role}"]`);
       const value = this.drafts[role];
@@ -1975,18 +1975,18 @@ export class MushiWidget {
       || (this.screenshotAttached && this.screenshotByUser);
   }
 
-  /** The few fields `feelingShown` reads, without building a render context (which calls `canSend`). */
   private feelingCtx(): FeelingCtx {
+    // The few fields `feelingShown` reads, without building a render context (which calls `canSend`).
     return { config: this.config, chip: this.chip, locale: this.locale, resolveCustomCategory: (id) => this.resolveCustomCategory(id) };
   }
 
-  /** 0 once `canSend()`, else 1: the meter says what is enough, never a count of characters. */
   private charsNeeded(): number {
+    // 0 once `canSend()`, else 1: the meter says what is enough, never a count of characters.
     return this.canSend() ? 0 : 1;
   }
 
-  /** Clears the "say something" nudge the moment Send would go through, and says so once. */
   private noteReady(wasReady: boolean): void {
+    // Clears the "say something" nudge the moment Send would go through, and says so once.
     if (wasReady || !this.canSend()) return;
     this.lengthNudge = false;
     this.announce(this.locale.panel.ready ?? 'Ready to send');
@@ -2181,8 +2181,21 @@ export class MushiWidget {
         const id = el.dataset.category ?? '';
         const wasReady = this.canSend();
         // A second tap on the picked chip clears it: the type is optional.
+        const wasIdea = this.chip === 'idea';
         this.chip = this.chip === id ? null : id;
         this.intent = null;
+        // An idea has no ① box: its text goes in front of the words. It stays in `trying` as well, so that
+        // the way back can take it out again. Changed or removed since, it stays as it is, and ① is empty.
+        const { trying = '', description = '' } = this.drafts;
+        if (trying.trim()) {
+          const box = this.panel.querySelector<HTMLTextAreaElement>('[data-role="description"]')!;
+          if (this.chip === 'idea') box.value = trying + (description.trim() ? `\n${description}` : '');
+          else if (wasIdea) {
+            if (`${description}\n`.startsWith(`${trying}\n`)) box.value = description.slice(trying.length + 1);
+            else this.drafts.trying = '';
+          }
+          this.drafts.description = box.value;
+        }
         this.noteReady(wasReady);
         this.render();
         return;
