@@ -15,7 +15,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { FIXED_REPORT_STATUSES } from './modernization-dispatch.ts'
+import { FIXED_REPORT_STATUSES, upgradeWord } from './modernization-dispatch.ts'
 import { parseSemver, type UpgradeCandidate } from './modernizer-versions.ts'
 import { OPEN_REPORT_STATUSES } from './open-bugs.ts'
 import { CLOSED_NOTE_PREFIX } from './report-close-reasons.ts'
@@ -125,7 +125,11 @@ export async function moveUpgrade(db: SupabaseClient, finding: KnownUpgrade, to:
   if (!finding.report?.ownText || !finding.report.description) return null
   const { error: reportErr } = await db
     .from('reports')
-    .update({ description: movedDescription(finding.report.description, to.name, to.installed, to.latest) })
+    .update({
+      description: movedDescription(finding.report.description, to.name, to.installed, to.latest),
+      // From 0.29 to 1.0 "may need changes" is no longer the right word.
+      ...(finding.severity ? { summary: `Update ${to.name} (${upgradeWord(finding.severity, to.installed, to.latest)})` } : {}),
+    })
     .eq('id', finding.report.id)
     .eq('status', finding.report.status)
   return reportErr?.message ?? null

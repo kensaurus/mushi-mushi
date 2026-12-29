@@ -102,10 +102,17 @@ export interface VersionReport {
 }
 export const VERSION_REPORT_COLUMNS = 'created_at, app_version, sentry_release, sdk_package, sdk_version'
 
-/** Before 0.25.0 the React Native SDK sent the phone's own version ("27.0.1", Android's "36") when it could not read the app's. */
+/** What a phone's own version looks like: Android's "36", or a plain "27.0.1" (iOS 13 is older than any phone these SDKs run on). */
+const PHONE_VERSION = /^(\d+|(1[3-9]|[2-9]\d)(\.\d+){1,2})$/
+
+/**
+ * Before 0.25.0 the React Native SDK sent the phone's own version when it could not read the app's.
+ * The report does not say which one it sent, so only what can be a phone's version is left out:
+ * "1.12.3" from such an SDK is the app's. An app that is itself at 13 or later shows none until it updates.
+ */
 function appVersionOf(r: VersionReport): string | null {
-  const phones = r.sdk_package === '@mushi-mushi/react-native' && !!r.sdk_version && compareSemver(r.sdk_version, '0.25.0') < 0
-  return phones ? null : releaseVersion(r.app_version)
+  const old = r.sdk_package === '@mushi-mushi/react-native' && !!r.sdk_version && compareSemver(r.sdk_version, '0.25.0') < 0
+  return old && PHONE_VERSION.test((r.app_version ?? '').trim()) ? null : releaseVersion(r.app_version)
 }
 
 /**

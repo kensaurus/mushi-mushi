@@ -96,4 +96,14 @@ describe('with the database', () => {
     expect(db.table('reports')).toHaveLength(2)
     expect(db.table('reports')[0]!.description).toBe('[Library Modernization] @sentry/react ^10.78.0 \u2192 11.29.0\n\nWhat changed.')
   })
+
+  it('says "major" once the new version leaves 0.x', async () => {
+    const db = seed()
+    const [finding] = await readKnownUpgrades(db as never, P, 'repo', ['@sentry/react'])
+    const to = (latest: string) => ({ name: '@sentry/react', installed: '0.28.0', latest })
+    await moveUpgrade(db as never, finding!, to('0.30.0'))
+    expect(db.table('reports')[0]!.summary).toBe('Update @sentry/react (may need changes)')
+    await moveUpgrade(db as never, finding!, to('1.0.0'))
+    expect(db.table('reports')[0]!.summary).toBe('Update @sentry/react (major)')
+  })
 })
