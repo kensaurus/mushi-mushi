@@ -47,7 +47,8 @@ export function setStorageLoadersForTests(next: { secure: () => Promise<SecureSt
 const loadAsyncStorage = () => loaders.async()
 const loadSecureStore = () => loaders.secure()
 
-async function loadAsyncStorageModule(): Promise<AsyncStorageLike | null> {
+/** The host's AsyncStorage (an optional peer), or null. */
+export async function loadAsyncStorageModule(): Promise<AsyncStorageLike | null> {
   try {
     const mod = await import('@react-native-async-storage/async-storage')
     return mod.default

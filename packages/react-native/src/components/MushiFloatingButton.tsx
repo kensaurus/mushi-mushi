@@ -22,6 +22,7 @@ import {
 } from 'react-native'
 import { getLocale } from '@mushi-mushi/web/i18n'
 import { widgetLocale } from '../locale'
+import { loadAsyncStorageModule } from '../storage/secure-storage'
 import { mushiPalette, MUSHI_COPY, MUSHI_GEOMETRY } from '@mushi-mushi/core'
 
 /** Shared footprint with web widget; RN keeps a circle for native FAB ergonomics. */
@@ -65,12 +66,8 @@ const STORAGE_KEY = 'mushi:fab-pos'
 
 async function loadStoredPos(): Promise<{ x: number; y: number } | null> {
   try {
-    const AsyncStorage = (
-      await import('@react-native-async-storage/async-storage')
-    ).default
-    const raw = await AsyncStorage.getItem(STORAGE_KEY)
-    if (!raw) return null
-    return JSON.parse(raw) as { x: number; y: number }
+    const raw = await (await loadAsyncStorageModule())?.getItem(STORAGE_KEY)
+    return raw ? (JSON.parse(raw) as { x: number; y: number }) : null
   } catch {
     return null
   }
@@ -78,10 +75,7 @@ async function loadStoredPos(): Promise<{ x: number; y: number } | null> {
 
 async function storePos(pos: { x: number; y: number }): Promise<void> {
   try {
-    const AsyncStorage = (
-      await import('@react-native-async-storage/async-storage')
-    ).default
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(pos))
+    await (await loadAsyncStorageModule())?.setItem(STORAGE_KEY, JSON.stringify(pos))
   } catch {
     // AsyncStorage unavailable — silently skip
   }

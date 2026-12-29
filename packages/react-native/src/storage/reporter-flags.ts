@@ -9,16 +9,14 @@
  * Without AsyncStorage every read is null and every write a no-op.
  */
 
+import { loadAsyncStorageModule } from './secure-storage'
+
 export type ReporterFlag = 'has_reports' | 'toast_shown_at' | 'toast_answer_at' | 'owner_i' | 'owner_t' | 'salt' | 'marks' | 'rewards' | 'visit_draw'
 
 /** Null when unset (or without AsyncStorage); undefined when it is there and can't be read. */
 export async function readReporterFlag(projectId: string, flag: ReporterFlag): Promise<string | null | undefined> {
-  let store
-  try {
-    store = (await import('@react-native-async-storage/async-storage')).default
-  } catch {
-    return null
-  }
+  const store = await loadAsyncStorageModule()
+  if (!store) return null
   try {
     return (await store.getItem(`@mushi:${flag}:${projectId}`)) || null
   } catch {
@@ -28,8 +26,7 @@ export async function readReporterFlag(projectId: string, flag: ReporterFlag): P
 
 export async function writeReporterFlag(projectId: string, flag: ReporterFlag, value: string): Promise<void> {
   try {
-    const store = (await import('@react-native-async-storage/async-storage')).default
-    await store.setItem(`@mushi:${flag}:${projectId}`, value)
+    await (await loadAsyncStorageModule())?.setItem(`@mushi:${flag}:${projectId}`, value)
   } catch {
     /* best effort */
   }

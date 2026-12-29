@@ -18,6 +18,7 @@ import type {
 import {
   fillReporterTemplate,
   isReporterConversation,
+  orderReporterReports,
   reporterCopy,
   reporterFixLink,
   reporterStatus,
@@ -102,12 +103,6 @@ function typeLabel(ctx: WidgetRenderCtx, userCategory: string | null | undefined
   return chipLabel(ctx, id === 'feature_request' ? 'idea' : id);
 }
 
-/** Unread first, then newest activity. */
-function orderReports(reports: MushiReporterReport[]): MushiReporterReport[] {
-  const at = (r: MushiReporterReport) => Date.parse(r.last_event_at ?? r.created_at) || 0;
-  return [...reports].sort((a, b) => Number((b.unread_count ?? 0) > 0) - Number((a.unread_count ?? 0) > 0) || at(b) - at(a));
-}
-
 function reportRow(ctx: WidgetRenderCtx, r: MushiReporterReport): string {
   const st = reporterStatus(r, ctx.lang);
   if (st.hidden) return '';
@@ -133,7 +128,7 @@ const SIGN_IN_TO_SEE_EN = 'Sign in to see your reports.';
 
 export function reportsView(ctx: WidgetRenderCtx): ViewRegions {
   const rc = ctx.rc;
-  const rows = orderReports(ctx.reporterReports).map((r) => reportRow(ctx, r)).join('');
+  const rows = orderReporterReports(ctx.reporterReports).map((r) => reportRow(ctx, r)).join('');
   // A row whose title the classifier wrote is marked, and the list says so once.
   const aiNote = rows && ctx.reporterReports.some((r) => r.title_ai_generated && !reporterStatus(r, ctx.lang).hidden)
     ? `<p class="mushi-note" data-ai-generated="true">${esc(ctx.locale.flows.reports.aiTitlesNote || AI_TITLES_NOTE_EN)}</p>`

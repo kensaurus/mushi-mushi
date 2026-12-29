@@ -10,7 +10,7 @@ import type {
   MushiTesterReputation,
   MushiWidgetConfig,
 } from '@mushi-mushi/core';
-import { isPlausibleReporterEmail, reporterToastMessage, type ReporterCopy } from '@mushi-mushi/core/reporter-ui';
+import { isPlausibleReporterEmail, reporterToastMessage, reporterToastReportId, type ReporterCopy } from '@mushi-mushi/core/reporter-ui';
 import { getLocale, type MushiLocale } from './i18n';
 import type * as Views from './widget-views';
 import { getWidgetStyles } from './styles';
@@ -2685,8 +2685,7 @@ export class MushiWidget {
 
   showUpdatesFeedToast(updates: MushiReporterUpdates, reports: MushiReporterReport[], onSeen: () => void): boolean {
     // The toast from GET /v1/reporter/updates (core's wording), naming the report when there is one.
-    const ids = new Set(updates.latest.map((u) => u.report_id));
-    const reportId = ids.size === 1 ? [...ids][0]! : null;
+    const reportId = reporterToastReportId(updates);
     const row = reportId ? reports.find((r) => r.id === reportId) : undefined;
     const detail = row?.title ?? row?.summary ?? (reportId ? updates.latest[0]?.preview : undefined);
     return this.showUpdateToast({ text: reporterToastMessage(updates, this.lang), reportId, detail, onSeen });

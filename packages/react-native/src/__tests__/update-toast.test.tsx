@@ -163,6 +163,22 @@ describe('update toast', () => {
     expect(shown()).toHaveLength(1)
   })
 
+  it.each([
+    ['one report, answered twice: that report', [answer, { ...answer, at: '2026-12-30T02:05:00+00:00' }], 'r1'],
+    ['two reports: the list', [answer, { ...answer, report_id: 'r7' }], null],
+  ])('View with answers on %s', async (_, latest, openReportId) => {
+    news(...latest)
+    await openApp()
+    await vi.waitFor(() => expect(shown()).toHaveLength(1))
+    toastNow()!.view()
+    render()
+    expect(propsOf(screen, MushiBottomSheet)).toMatchObject({ visible: true, preferredTab: 'inbox', openReportId })
+    // The host's own button opens the reports as before.
+    ;(screen as { props: { value: { openMyReports(): void } } }).props.value.openMyReports()
+    render()
+    expect(propsOf(screen, MushiBottomSheet).openReportId).toBeUndefined()
+  })
+
   it('an answer waits for a tap, other news closes itself after 8 s and is not an answer seen', async () => {
     const after8s = () => {
       vi.useFakeTimers()

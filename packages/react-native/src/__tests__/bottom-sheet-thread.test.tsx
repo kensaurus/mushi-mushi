@@ -537,6 +537,87 @@ describe('MushiBottomSheet thread', () => {
   })
 })
 
+// "View" on the notice of an answer.
+describe('MushiBottomSheet opened at an answer', () => {
+  const OLDER: MushiReporterReport = { id: 'rep-2', status: 'classified', title: 'The map stays grey', created_at: '2026-09-01T10:00:00Z', unread_count: 1 }
+  const ANSWER = { report: { id: 'rep-2', status: 'classified' }, timeline: [{ kind: 'comment', at: '2026-10-02T10:00:00Z', text: 'Which phone?', custom: true, comment_id: 'c1' }] }
+  const both = (text = screenText()) => [OLDER, REPORT].map((r) => text.indexOf(r.title as string))
+  async function openAt(openReportId: string | null | undefined) {
+    mushi.listMyReports.mockResolvedValue([REPORT, OLDER])
+    props = { visible: true, onClose: () => undefined, preferredTab: 'inbox', openReportId }
+    renderOnce()
+    await flush()
+  }
+  const step = async (press: () => void) => { press(); await flush() }
+
+  it('one report: its thread, and Back leads to the list and stays there', async () => {
+    await openAt('rep-2')
+    expect(client.detailCalls.map((c) => c.reportId)).toEqual(['rep-2'])
+    client.detailCalls[0].settle.resolve(ANSWER)
+    await flush()
+    expect(screenText()).toContain('Which phone?')
+    expect(screenText()).toContain(OLDER.title)
+    expect(mushi.markReportRead).toHaveBeenCalledWith('rep-2')
+
+    await step(() => pressByText(t.widget.back))
+    expect(Math.min(...both())).toBeGreaterThan(-1)
+    // The host renders again with a new client object: still the list.
+    mushi = { ...mushi }
+    renderOnce()
+    await flush()
+    expect(Math.min(...both())).toBeGreaterThan(-1)
+    expect(client.detailCalls).toHaveLength(1)
+  })
+
+  it('several reports: the list, the one with news on top though it is older', async () => {
+    await openAt(null)
+    const [older, newer] = both()
+    expect(older).toBeGreaterThan(-1)
+    expect(newer).toBeGreaterThan(older)
+    expect(client.detailCalls).toEqual([])
+  })
+
+  it.each([
+    ['the thread does not load', async () => { await openAt('rep-2'); client.detailCalls[0].settle.reject(new Error('down')) }],
+    ['the report is not in the list', async () => { await openAt('rep-9') }],
+  ])('%s: the list', async (_, open) => {
+    await open()
+    await flush()
+    expect(Math.min(...both())).toBeGreaterThan(-1)
+    expect(screenText()).not.toContain(rc.ui.loadError)
+  })
+
+  it('the list does not load: says so, with Retry', async () => {
+    mushi = { ...mushi, loadMyReports: async () => null } as typeof mushi
+    await openAt('rep-2')
+    expect(screenText()).toContain(rc.ui.loadError)
+    expect(() => pressByText(rc.ui.retry)).not.toThrow()
+    expect(client.detailCalls).toEqual([])
+  })
+
+  it('replaces the thread that was left open', async () => {
+    await openThread()
+    client.detailCalls[0].settle.resolve({ ...ANSWER, timeline: [] })
+    await flush()
+    props = { ...props, visible: false }
+    renderOnce()
+    await openAt('rep-2')
+    expect(client.detailCalls.map((c) => c.reportId)).toEqual(['rep-1', 'rep-2'])
+  })
+
+  it('the person went to another tab before the list came: no thread, nothing marked read', async () => {
+    const list = deferred<MushiReporterReport[]>()
+    mushi.listMyReports.mockReturnValue(list.promise)
+    props = { visible: true, onClose: () => undefined, preferredTab: 'inbox', openReportId: 'rep-2' }
+    renderOnce()
+    await flush()
+    await step(() => pressByText(t.widget.trigger))
+    list.resolve([REPORT, OLDER])
+    await flush()
+    expect(client.detailCalls).toEqual([])
+  })
+})
+
 // EU AI Act Art. 50(1): the Ask tab says it is an AI, and operator props
 // (label, greeting) cannot replace or hide that.
 describe('MushiBottomSheet Ask tab AI notice', () => {

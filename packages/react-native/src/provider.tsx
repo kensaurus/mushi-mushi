@@ -39,7 +39,7 @@ import {
   useMemo,
   type ReactNode,
 } from 'react'
-import { AppState, Platform, type NativeEventSubscription } from 'react-native'
+import { AppState, Platform } from 'react-native'
 import {
   createApiClient,
   createBreadcrumbBuffer,
@@ -71,7 +71,7 @@ import {
   type MushiReporterReportDetail,
   type MushiReporterUpdates,
 } from '@mushi-mushi/core/reporter-channels'
-import { reporterShouldShowToast, reporterToastMessage, reporterToastNews } from '@mushi-mushi/core/reporter-ui'
+import { reporterShouldShowToast, reporterToastMessage, reporterToastNews, reporterToastReportId } from '@mushi-mushi/core/reporter-ui'
 import { readReporterFlag, writeReporterFlag } from './storage/reporter-flags'
 import { registerRNInstance } from './instance'
 import { MushiUpdateToast } from './components/MushiUpdateToast'
@@ -414,6 +414,17 @@ function resolveScreenshotHint(v: boolean | string | undefined, locale: string):
   return getLocale(locale).step3.screenshotSensitiveHint
 }
 
+/** Listens to the app going to the background and coming back. Returns how to stop. */
+function onAppState(cb: (state: string) => void): () => void {
+  let sub: { remove(): void } | undefined
+  try {
+    sub = AppState?.addEventListener?.('change', cb)
+  } catch {
+    /* AppState unavailable (tests, web) */
+  }
+  return () => sub?.remove()
+}
+
 /** Map a breadcrumb category to the repro-timeline `kind` enum.
  *  Lifecycle/console crumbs carry a human `message`, so they render as `log`
  *  rows (the admin TimelineCard reads `payload.message` for `log`); navigation
@@ -476,6 +487,8 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
   )
 
   const [sheetVisible, setSheetVisible] = useState(false)
+  /** What View on the toast opens: a report, or null for the list. Undefined: opened another way. */
+  const [sheetReportId, setSheetReportId] = useState<string | null>()
   const [sheetPreferredTab, setSheetPreferredTab] = useState<'report' | 'inbox' | 'assistant'>('report')
   const [bannerDismissed, setBannerDismissed] = useState(false)
   // Screenshot captured just before the sheet opens (captured while app content is still visible)
@@ -922,19 +935,12 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
     sessionTrackerRef.current = sessions
     // Flush when the app leaves the foreground — the interval may never fire
     // again if the OS suspends the JS thread.
-    let sub: NativeEventSubscription | undefined
-    try {
-      if (typeof AppState?.addEventListener === 'function') {
-        sub = AppState.addEventListener('change', (state) => {
-          sessions?.onAppStateChange(state)
-          if (state !== 'active') tracker.flush().catch(() => {})
-        })
-      }
-    } catch {
-      /* AppState unavailable (tests, web) */
-    }
+    const stop = onAppState((state) => {
+      sessions?.onAppStateChange(state)
+      if (state !== 'active') tracker.flush().catch(() => {})
+    })
     return () => {
-      sub?.remove()
+      stop()
       sessions?.destroy()
       sessionTrackerRef.current = null
       eventTrackerRef.current = null
@@ -960,17 +966,9 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
   )
 
   useEffect(() => {
-    let sub: NativeEventSubscription | undefined
-    try {
-      if (typeof AppState?.addEventListener === 'function') {
-        sub = AppState.addEventListener('change', (state) => {
-          if (state === 'active' && reporterUpdatesRef.current.listenerCount() > 0) void reporterUpdatesRef.current.emit()
-        })
-      }
-    } catch {
-      /* AppState unavailable (tests, web) */
-    }
-    return () => sub?.remove()
+    return onAppState((state) => {
+      if (state === 'active' && reporterUpdatesRef.current.listenerCount() > 0) void reporterUpdatesRef.current.emit()
+    })
   }, [])
 
   // Next-visit toast (Plan 018 §4.2): each answer from a person until it is opened or closed, other
@@ -1008,7 +1006,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
     toastShownRef.current = true
     void writeReporterFlag(config.projectId, 'toast_shown_at', String(now))
     answerShownAtRef.current = news.answerAt ?? answerShownAtRef.current
-    setToast({ message: reporterToastMessage(news, localeRef.current), reportId: news.latest[0]?.report_id ?? null, answerAt: news.answerAt })
+    setToast({ message: reporterToastMessage(news, localeRef.current), reportId: reporterToastReportId(news), answerAt: news.answerAt })
   }, [toastEnabled, config.projectId])
   const closeToast = () => {
     if (toast?.answerAt) void writeReporterFlag(config.projectId, 'toast_answer_at', toast.answerAt)
@@ -1017,21 +1015,14 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
 
   useEffect(() => {
     void reporterTokenReadyRef.current.then(() => maybeShowToast())
-    let sub: NativeEventSubscription | undefined
-    try {
-      if (typeof AppState?.addEventListener === 'function') {
-        sub = AppState.addEventListener('change', (state) => {
-          if (state === 'active') void maybeShowToast()
-        })
-      }
-    } catch {
-      /* AppState unavailable (tests, web) */
-    }
-    return () => sub?.remove()
+    return onAppState((state) => {
+      if (state === 'active') void maybeShowToast()
+    })
   }, [maybeShowToast])
 
   const openMyReports = useCallback(() => {
     setToast(null)
+    setSheetReportId(undefined)
     setSheetScreenshot(null)
     setSheetPreferredTab('inbox')
     setSheetVisible(true)
@@ -1337,6 +1328,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         closedReports={reportsClosed}
         onClose={close}
         preferredTab={sheetPreferredTab}
+        openReportId={sheetReportId}
         screenshotDataUrl={sheetScreenshot ?? undefined}
         onClearScreenshot={() => setSheetScreenshot(null)}
         screenshotSensitiveHint={resolveScreenshotHint(config.widget?.screenshotSensitiveHint, locale)}
@@ -1359,6 +1351,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
           onView={() => {
             closeToast()
             openMyReports()
+            setSheetReportId(toast.reportId)
           }}
           onDismiss={closeToast}
           theme={look.theme}

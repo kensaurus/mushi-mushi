@@ -1005,6 +1005,18 @@ export function reporterToastMessage(
   return updates.unread_total === 1 ? ui.update : ui.updates.replace('{n}', String(updates.unread_total));
 }
 
+/** The one report all of a toast's news is about: View opens it. Null when there are several: View opens the list. */
+export function reporterToastReportId(updates: { latest: Array<{ report_id: string }> }): string | null {
+  const ids = new Set(updates.latest.map((u) => u.report_id));
+  return ids.size === 1 ? [...ids][0]! : null;
+}
+
+/** The order of "Your reports": unread first, then newest activity. */
+export function orderReporterReports<R extends { created_at: string; last_event_at?: string | null; unread_count?: number }>(reports: R[]): R[] {
+  const at = (r: R) => Date.parse(r.last_event_at ?? r.created_at) || 0;
+  return [...reports].sort((a, b) => Number((b.unread_count ?? 0) > 0) - Number((a.unread_count ?? 0) > 0) || at(b) - at(a));
+}
+
 /** A plain GitHub pull request page, the only link My reports shows for a fix. */
 const FIX_URL_RE = /^https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}\/pull\/\d{1,9}$/;
 const FIX_LINK_STATUSES: ReadonlySet<string> = new Set(['fixed', 'resolved']);

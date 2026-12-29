@@ -79,6 +79,7 @@ import {
   REPORTER_CATEGORIES,
   isPlausibleReporterEmail,
   isReporterConversation,
+  orderReporterReports,
   reporterCanSend,
   reporterCategoryLabel,
   reporterChipToReport,
@@ -127,6 +128,8 @@ export interface MushiBottomSheetProps {
   onClose: () => void
   /** Tab to select when the sheet opens (controlled by MushiProvider). */
   preferredTab?: 'report' | 'inbox' | 'assistant'
+  /** With the inbox tab: the report to open, or null for the list. Undefined leaves what was open. */
+  openReportId?: string | null
   /** Base64 data-URI of the screenshot captured before the sheet opened. Optional. */
   screenshotDataUrl?: string
   /** Called when the user removes the attached screenshot. */
@@ -157,6 +160,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   visible,
   onClose,
   preferredTab = 'report',
+  openReportId,
   screenshotDataUrl,
   onClearScreenshot,
   screenshotSensitiveHint,
@@ -197,6 +201,8 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   const [inboxFailed, setInboxFailed] = useState(false)
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null)
   const selectedRef = useRef<string | null>(null)
+  // The report to open once the list is there. Any other step of the person cancels it.
+  const pendingRef = useRef<string | null | undefined>(null)
   const [threadItems, setThreadItems] = useState<MushiReporterTimelineItem[]>([])
   const [threadStatus, setThreadStatus] = useState<ThreadStatus>('idle')
   const [replyText, setReplyText] = useState('')
@@ -248,8 +254,10 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
           return
         }
         setInboxFailed(false)
-        setInboxReports(rows.filter((r) => !reporterStatus(r).hidden)) // the same in every language
+        const shown = orderReporterReports(rows.filter((r) => !reporterStatus(r).hidden)) // the same in every language
+        setInboxReports(shown)
         setInboxLoaded(true)
+        return shown
       } catch {
         // listMyReports resolves [] on API failure; a throw keeps the last list.
       } finally {
@@ -260,14 +268,6 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   )
 
   useEffect(() => {
-    if (visible) {
-      setScreenshotAttached(true)
-      setSheetTab(preferredTab)
-      if (preferredTab === 'inbox') void loadInbox()
-    }
-  }, [visible, preferredTab, loadInbox])
-
-  useEffect(() => {
     if (!visible || sheetTab !== 'inbox' || inboxPollIntervalMs <= 0) return
     const timer = setInterval(() => {
       void loadInbox({ silent: true })
@@ -275,8 +275,15 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
     return () => clearInterval(timer)
   }, [visible, sheetTab, inboxPollIntervalMs, loadInbox])
 
+  const closeThread = useCallback(() => {
+    pendingRef.current = selectedRef.current = null
+    setSelectedReportId(null)
+    setThreadStatus('idle')
+  }, [])
+
   const openThread = useCallback(
-    async (reportId: string, opts: { silent?: boolean } = {}) => {
+    async (reportId: string, opts: { silent?: boolean; orList?: boolean } = {}) => {
+      pendingRef.current = null
       selectedRef.current = reportId
       setSelectedReportId(reportId)
       if (!opts.silent) {
@@ -300,6 +307,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
       // The reporter may have gone back or opened another thread meanwhile.
       if (selectedRef.current !== reportId) return
       if (items === null) {
+        if (opts.orList) return closeThread()
         // A failed background refresh keeps the thread that is already shown.
         setThreadStatus((prev) => (opts.silent && prev === 'ready' ? 'ready' : 'error'))
         return
@@ -317,14 +325,29 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
           .catch(() => undefined)
       }
     },
-    [mushi],
+    [mushi, closeThread],
   )
 
-  const closeThread = useCallback(() => {
-    selectedRef.current = null
-    setSelectedReportId(null)
-    setThreadStatus('idle')
-  }, [])
+  // Once per opening, not when the client changes: that would undo the person's Back.
+  useEffect(() => {
+    if (visible && openReportId !== undefined) closeThread()
+    pendingRef.current = visible ? openReportId : null
+  }, [visible, openReportId, closeThread])
+
+  useEffect(() => {
+    if (visible) {
+      setScreenshotAttached(true)
+      setSheetTab(preferredTab)
+      if (preferredTab === 'inbox') {
+        // The thread takes its header from the list, and Back leads there: list first.
+        void loadInbox().then((rows) => {
+          const id = pendingRef.current
+          pendingRef.current = null
+          if (id && rows?.some((r) => r.id === id)) void openThread(id, { orList: true })
+        })
+      }
+    }
+  }, [visible, preferredTab, loadInbox, openThread])
 
   const sendReply = useCallback(async () => {
     const body = replyText.trim()
