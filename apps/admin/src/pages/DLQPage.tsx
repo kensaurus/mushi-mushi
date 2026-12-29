@@ -335,7 +335,7 @@ export function DLQPage() {
       {/* The filters stand with the jobs they filter. In the page's head they and two unexplained buttons
           took four rows of a phone (review 2026-12-23). */}
       <div className="layout-section flex flex-wrap items-center gap-2" data-testid="queue-jobs-head">
-        <h2 className="mr-auto text-sm font-semibold text-fg max-sm:basis-full">
+        <h2 className="mr-auto section-title max-sm:basis-full">
           Jobs {error ? null : <span className="font-normal tabular-nums text-fg-muted">{total}</span>}
         </h2>
         <FilterSelect

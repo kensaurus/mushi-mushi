@@ -76,7 +76,7 @@ export function TeamBillingPanel({
     return (
       <PanelGroup data-testid="billing-team">
         <Card>
-          <h3 className="text-sm font-semibold text-fg">{name ?? 'Team plan'}</h3>
+          <h3 className="section-title">{name ?? 'Team plan'}</h3>
           <p className="mt-0.5 text-xs text-fg-secondary">{viewerRoleHint(role)}</p>
         </Card>
         <Card>
@@ -130,7 +130,7 @@ export function TeamBillingPanel({
       <Card>
         <header className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-fg">{name ?? 'Team plan'}</h3>
+            <h3 className="section-title">{name ?? 'Team plan'}</h3>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
               {noCharge ? (
                 // The header's own words for it (useActivePlan COMPLIMENTARY_NOTE); a price would misrepresent it.

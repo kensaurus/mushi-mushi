@@ -33,7 +33,7 @@ const LEADER_FETCH = 25
 const LINK = 'text-sm text-accent-foreground underline underline-offset-2 hover:text-accent'
 
 function CardTitle({ children }: { children: string }) {
-  return <h3 className="text-sm font-semibold text-fg">{children}</h3>
+  return <h3 className="section-title">{children}</h3>
 }
 
 export function RewardsOverviewHighlights({ pendingPayoutUsd, projectId = null }: { pendingPayoutUsd: number; projectId?: string | null }) {

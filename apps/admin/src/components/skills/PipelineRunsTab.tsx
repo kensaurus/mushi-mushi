@@ -213,7 +213,7 @@ export function PipelineRunsTab({
       <div className="flex-1 flex flex-col min-w-0">
         {runs.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule-subtle pb-2">
-            <h2 className="text-sm font-semibold text-fg">
+            <h2 className="section-title">
               {runs.length === runsTotal ? pluralizeWithCount(runsTotal, 'run') : `${runs.length} of ${runsTotal} runs`}
             </h2>
             {canEditProject ? (

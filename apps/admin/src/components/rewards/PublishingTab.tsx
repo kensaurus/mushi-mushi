@@ -399,7 +399,7 @@ export function PublishingTab({ paused = false, canEdit = true }: { paused?: boo
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold whitespace-nowrap">Marketplace listing</h2>
+            <h2 className="section-title whitespace-nowrap">Marketplace listing</h2>
             {/* Always said, so the tab never implies a live listing (2026-11-18). */}
             {statusBadge(visibility)}
           </div>

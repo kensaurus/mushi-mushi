@@ -69,15 +69,16 @@ export function sharedSourceGithubUrl(src: Pick<SharedSourceDetailed, 'repo_slug
   return src.ref ? `${base}/tree/${encodeURIComponent(src.ref)}` : base
 }
 
-function plural(n: number, one: string, many: string): string {
-  return `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
+function figure(n: number, one: string, many: string): readonly [string, string] {
+  return [n.toLocaleString('en-US'), n === 1 ? one : many]
 }
 
-/** "174 skills · 20 families · 22 chains" (chains left out when none). */
-export function sharedSourceCountsLine(src: Pick<SharedSourceCommon, 'catalog_count' | 'families_count' | 'chains_count'>): string {
-  const parts = [plural(src.catalog_count, 'skill', 'skills'), plural(src.families_count, 'family', 'families')]
-  if (src.chains_count > 0) parts.push(plural(src.chains_count, 'chain', 'chains'))
-  return parts.join(' · ')
+/** What a source holds, each count with its word. A count nobody sent is left out, and so is "0 chains". */
+export function sourceFigures({ skills, families, chains }: { skills: number; families?: number; chains?: number }): Array<readonly [count: string, word: string]> {
+  const out = [figure(skills, 'skill', 'skills')]
+  if (families != null) out.push(figure(families, 'family', 'families'))
+  if (chains) out.push(figure(chains, 'chain', 'chains'))
+  return out
 }
 
 /**
@@ -99,6 +100,6 @@ export function syncStatsLine(stats: SkillSyncStats | null | undefined): string 
 /** The section's lead line: this app reads it, and whether it adds its own. */
 export function sharedCatalogLead(ownSourceCount: number): string {
   return ownSourceCount > 0
-    ? 'This app reads these skills too. Your own repos above add to them.'
-    : 'This app reads these skills. This app has no repos of its own; add one above to bring in yours.'
+    ? 'Your agents can use these skills too. Another app added them.'
+    : 'Your agents can use these skills. This app has no repos of its own yet.'
 }

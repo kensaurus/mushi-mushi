@@ -53,7 +53,7 @@ export function PageColumns({ children, aside, asideLabel = 'More on this page',
     </div>
   )
   const side = hasAside ? (
-    <aside aria-label={asideLabel} className={`flex min-w-0 flex-col gap-[var(--page-gap,1.5rem)] ${panel ? '@5xl:col-start-2 @5xl:row-start-1' : '@4xl:col-start-2 @4xl:row-start-1'}`} data-page-aside="">
+    <aside aria-label={asideLabel} className={`flex min-w-0 flex-col gap-[var(--page-gap,1.5rem)] ${panel ? '@5xl:col-start-2 @5xl:row-start-1' : '@4xl:col-start-2 @4xl:row-start-1'}`} data-page-aside={asideWidth}>
       {aside}
     </aside>
   ) : null

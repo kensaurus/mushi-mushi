@@ -241,7 +241,7 @@ export function ChecksPage() {
 
         {idle.map((g) => (
           <section key={g.word} className="layout-section" aria-labelledby={`checks-idle-${g.state}${g.ran ? '-ran' : ''}`} data-testid="checks-idle">
-            <h2 id={`checks-idle-${g.state}${g.ran ? '-ran' : ''}`} className="text-sm font-semibold text-fg">
+            <h2 id={`checks-idle-${g.state}${g.ran ? '-ran' : ''}`} className="section-title">
               {g.word}
             </h2>
             <CheckRows label={g.word} rows={g.cards.map((card) => ({ ...rowProps(card), headed: true }))} />

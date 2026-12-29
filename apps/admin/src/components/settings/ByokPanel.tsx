@@ -1204,7 +1204,7 @@ export function ByokPanel() {
 
       <Card className="scroll-mt-6" id="ai-keys" data-testid="byok-keys">
         <div className="mb-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-fg">{panelIcon('Keys')}Keys</h2>
+          <h2 className="flex items-center gap-2 section-title">{panelIcon('Keys')}Keys</h2>
           {/* One line; the rest behind the (i). It ran to six lines at 390 px (round-2 review 2026-11-18). */}
           <span className="inline-flex items-center gap-1 text-2xs text-fg-faint">
             Encrypted, billed to you

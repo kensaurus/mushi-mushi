@@ -149,7 +149,7 @@ export function VerifySetupPanel({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-fg">Verify setup</h3>
+          <h3 className="section-title">Verify setup</h3>
           <p className="text-xs text-fg-muted mt-0.5">
             Do reports from <span className="font-medium text-fg">{projectName}</span> arrive, and can Mushi Mushi start fixes?
           </p>

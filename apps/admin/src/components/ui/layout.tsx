@@ -316,7 +316,7 @@ interface PanelHeaderProps {
   /** Dashboard tiles default to uppercase; detail sections pass false. */
   uppercase?: boolean
   as?: 'h2' | 'h3' | 'p' | 'div'
-  /** `card` (14 px) for a tile inside a section; `section` (16 px) for a page section. */
+  /** `card` for a tile inside a section; `section` for a page section, in the heading face. */
   level?: 'card' | 'section'
 }
 
@@ -330,12 +330,11 @@ function PanelHeader({
   as: TitleTag = 'h3',
   level = 'card',
 }: PanelHeaderProps) {
-  // ADR 0099: a section title is 14 px semibold on the section's rule; a tile's
-  // title inside a section is a 13 px label in the secondary ink, so the two
-  // levels differ by weight and ink, not by a box.
-  const titleCls = level === 'section' || !uppercase
-    ? 'text-sm font-semibold text-fg'
-    : 'text-xs font-medium text-fg-secondary'
+  // A section's name is in the heading face (ADR 0171, styles/page-look.css); a tile's title inside a
+  // section is a small label in the secondary ink. The levels differ by face and size, not by a box.
+  const titleCls = level === 'section'
+    ? 'section-title'
+    : uppercase ? 'text-xs font-medium text-fg-secondary' : 'text-sm font-semibold text-fg'
   return (
     <div className={`mb-2 ${PANEL_HEADER_SEPARATOR} ${className}`}>
       {/* flex-wrap + max-w-full: a wide action (a segmented control plus a
@@ -404,7 +403,7 @@ export function PanelSectionLabel({
 }) {
   const icon = typeof children === 'string' ? panelIcon(children) : null
   return (
-    <p className={`panel-section-label mb-2 ${icon ? 'flex items-center gap-1.5 ' : ''}${className}`}>
+    <p className={`section-title mb-2 ${icon ? 'flex items-center gap-1.5 ' : ''}${className}`}>
       {icon}
       {children}
     </p>

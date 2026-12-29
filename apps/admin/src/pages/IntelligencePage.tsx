@@ -560,7 +560,7 @@ function ThisWeekNarrative({ latest, projectName, stats }: ThisWeekNarrativeProp
   return (
     <Card className="p-4" data-testid="insights-this-week">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-sm font-semibold text-fg">{week ? `Week of ${week}` : 'Latest digest'}</h3>
+        <h3 className="section-title">{week ? `Week of ${week}` : 'Latest digest'}</h3>
         {latest?.llm_model && <span className="text-xs text-fg-secondary">{latest.llm_model}</span>}
       </div>
       {body ? (

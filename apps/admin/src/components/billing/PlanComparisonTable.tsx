@@ -329,7 +329,7 @@ export function PlanComparisonTable({
     <section aria-labelledby="plans-heading">
       <header className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
         <div>
-          <h3 id="plans-heading" className="text-sm font-semibold text-fg">
+          <h3 id="plans-heading" className="section-title">
             Plans at a glance
           </h3>
           <div className="mt-1">

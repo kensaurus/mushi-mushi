@@ -222,7 +222,7 @@ export function StatLineSection({
   return (
     // Top-aligned: when the numbers wrap to a second line, the name and the pill stay on the first.
     <section aria-label={title} className={`layout-section flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 ${className}`} data-testid={testId}>
-      <h2 className="inline-flex min-h-8 items-center text-sm font-semibold text-fg max-sm:min-h-10">{title}</h2>
+      <h2 className="inline-flex min-h-8 items-center section-title max-sm:min-h-10">{title}</h2>
       <StatLine pairs label={title} items={items} className="min-w-0 flex-1 max-sm:basis-full max-sm:order-last" />
       {freshness ? (
         <span className="inline-flex min-h-8 items-center max-sm:min-h-10 sm:ml-auto">

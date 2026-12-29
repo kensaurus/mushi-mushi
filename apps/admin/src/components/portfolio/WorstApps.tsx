@@ -70,7 +70,7 @@ export function WorstApps({ ranked, iconFor, saidAbove = false }: { ranked: read
   }
   return (
     <div className="@container" data-testid="worst-apps">
-      <h2 className="text-sm font-semibold text-fg">
+      <h2 className="section-title">
         {saidAbove ? 'Then these' : `${needing.length} of ${ranked.length} ${ranked.length === 1 ? 'app' : 'apps'} ${needing.length === 1 ? 'needs' : 'need'} you`}
       </h2>
       <ul className="divide-rule-subtle @xl:divide-y">

@@ -196,7 +196,7 @@ export function GitHubConnectCard({ projectId, returnTo, currentRepoUrl, onConne
     <Card className="p-4 space-y-3" data-testid="github-connect-card">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-fg">Your code on GitHub</h3>
+          <h3 className="section-title">Your code on GitHub</h3>
           <HelpNote className="mt-0.5">
             Mushi Mushi reads the repository to explain bugs and opens each fix as a draft pull request you review.
             You choose which repositories it can see.
