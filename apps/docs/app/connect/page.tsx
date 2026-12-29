@@ -3,7 +3,7 @@
 'use client'
 
 import { Fragment, useState } from 'react'
-import { CONNECT_SKILLS } from '@/lib/public-copy'
+import { CONNECT_MORE, CONNECT_SKILLS } from '@/lib/public-copy'
 import { MUSHI_CANONICAL_URLS } from '@mushi-mushi/brand'
 import {
   MCP_CLIENTS,
@@ -17,6 +17,7 @@ import {
 import { TOOL_CATALOG, TDD_TOOL_CATALOG, CODEBASE_TOOL_CATALOG } from '@mushi-mushi/mcp/catalog'
 import {
   ConnectLanePicker,
+  KENSAURUS_FAMILY,
   useConnectSelection,
   renderConnectClientIcon,
   type ConnectLane,
@@ -29,6 +30,7 @@ const MCP_TOOL_COUNT = TOOL_CATALOG.length + TDD_TOOL_CATALOG.length + CODEBASE_
 const CONSOLE_CONNECT_URL = 'https://mushi.kensaur.us/connect'
 /** For visitors with no account; `src` is read by the console's signup attribution. */
 const SIGNUP_URL = 'https://mushi.kensaur.us/signup?src=docs.connect'
+const MORE_TOOLS = CONNECT_MORE.appIds.flatMap((id) => KENSAURUS_FAMILY.related.filter((app) => app.id === id))
 const PLACEHOLDER_KEY = '<your-mushi-api-key>'
 const PLACEHOLDER_ENDPOINT = 'https://YOUR-PROJECT.supabase.co/functions/v1/api'
 const PLACEHOLDER_MCP_HTTP = 'https://YOUR-PROJECT.supabase.co/functions/v1/mcp'
@@ -334,6 +336,26 @@ export default function ConnectPage() {
           renderLane={renderLane}
           renderClientIcon={(id) => renderConnectClientIcon(id, 16)}
         />
+
+        <section aria-labelledby="connect-more" className="mt-12 border-t border-[var(--mushi-rule)] pt-6">
+          <h2 id="connect-more" className="text-base font-semibold text-[var(--mushi-ink)]">
+            {CONNECT_MORE.title}
+          </h2>
+          <p className="mt-1 text-sm text-[var(--mushi-ink-muted)]">{CONNECT_MORE.body}</p>
+          <ul className="mt-3 grid gap-x-8 gap-y-3 sm:grid-cols-2">
+            {MORE_TOOLS.map((app) => (
+              <li key={app.id} className="text-sm text-[var(--mushi-ink-muted)]">
+                <a
+                  href={app.href}
+                  className="inline-block py-1 font-medium text-[var(--mushi-ink)] underline decoration-[var(--mushi-rule)] underline-offset-2 hover:decoration-[var(--mushi-ink)]"
+                >
+                  {app.name.en}
+                </a>
+                <p>{app.tagline.en}.</p>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
     </div>
   )

@@ -122,6 +122,16 @@ export const CONNECT_SKILLS = {
   ],
 } as const
 
+/**
+ * The row under the Connect picker. Names, taglines and links come from the
+ * pinned family slice (@mushi-mushi/marketing-ui), so only these words live here.
+ */
+export const CONNECT_MORE = {
+  title: 'More for your AI agent, from the maker of Mushi Mushi',
+  body: 'Two separate tools, free and open source. Mushi Mushi works without them.',
+  appIds: ['kenji-skills', 'lazycow-studio'],
+} as const
+
 export const QUICKSTART_HUB_LEDE =
   'Four steps: install it, report something, read the cause in your editor, then put it on your live site.'
 

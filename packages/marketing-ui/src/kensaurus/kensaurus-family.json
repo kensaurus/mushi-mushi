@@ -2,7 +2,7 @@
   "$comment": "Pinned copy of the kensaurus family for mushi-mushi. Source: https://kensaur.us/apps.json, built from src/data/family.json in kensaurus/kensaur.us. Do not edit this copy: change the source there, then run `node scripts/family-slice.mjs --app mushi-mushi --out <this file>` in kensaurus/kensaur.us and commit the result here.",
   "source": "https://kensaur.us/apps.json",
   "version": 1,
-  "updated": "2026-11-14",
+  "updated": "2026-12-07",
   "app": "mushi-mushi",
   "brand": {
     "name": "kensaurus",
@@ -32,12 +32,12 @@
       "ja": "Mushi Mushi"
     },
     "tagline": {
-      "en": "Tells you why your AI-built app broke, and hands the fix to your editor",
-      "ja": "AIで作ったアプリが壊れた理由を説明し、直し方をエディタに渡す"
+      "en": "The bug button for apps built with AI",
+      "ja": "AIで作ったアプリにつける、不具合報告ボタン"
     },
     "url": "https://kensaur.us/mushi-mushi/",
     "href": "https://kensaur.us/mushi-mushi/?utm_source=mushi-mushi&utm_medium=referral&utm_campaign=kensaurus-family",
-    "icon": "https://kensaur.us/mushi-mushi/favicon.svg",
+    "icon": "https://kensaur.us/mushi-mushi/docs/apple-touch-icon.png",
     "spineId": "mushi-mushi",
     "story": {
       "ja": "https://kensaur.us/notes/mushi-mushi/",
@@ -89,8 +89,8 @@
         "en": "Turns your own footage into reels and books the posts; you only approve",
         "ja": "自分の素材をリールにして、投稿の予約まで。あなたは承認するだけ"
       },
-      "url": "https://github.com/kensaurus/lazycow-studio",
-      "href": "https://github.com/kensaurus/lazycow-studio",
+      "url": "https://kensaur.us/lazycow/",
+      "href": "https://kensaur.us/lazycow/?utm_source=mushi-mushi&utm_medium=referral&utm_campaign=kensaurus-family",
       "icon": "https://raw.githubusercontent.com/kensaurus/lazycow-studio/main/server/brand/icon-192.png",
       "story": {
         "ja": "https://kensaur.us/notes/lazycow-studio/",
@@ -98,20 +98,20 @@
       },
       "pages": [
         {
-          "url": "https://github.com/kensaurus/lazycow-studio/releases",
+          "url": "https://github.com/kensaurus/lazycow-studio/releases/latest/download/Lazycow-Studio.zip",
           "label": {
             "en": "Download",
             "ja": "ダウンロード"
           },
-          "href": "https://github.com/kensaurus/lazycow-studio/releases"
+          "href": "https://github.com/kensaurus/lazycow-studio/releases/latest/download/Lazycow-Studio.zip"
         },
         {
-          "url": "https://github.com/kensaurus/lazycow-studio/blob/main/docs/user-guide.md",
+          "url": "https://kensaur.us/lazycow/guide/",
           "label": {
-            "en": "The studio, page by page",
-            "ja": "ページごとの使いかた（英語）"
+            "en": "How to use it: short films",
+            "ja": "動画で見る使いかた（日本語版あり）"
           },
-          "href": "https://github.com/kensaurus/lazycow-studio/blob/main/docs/user-guide.md"
+          "href": "https://kensaur.us/lazycow/guide/?utm_source=mushi-mushi&utm_medium=referral&utm_campaign=kensaurus-family"
         },
         {
           "url": "https://github.com/kensaurus/lazycow-studio/blob/main/docs/mcp.md",
@@ -122,20 +122,20 @@
           "href": "https://github.com/kensaurus/lazycow-studio/blob/main/docs/mcp.md"
         },
         {
-          "url": "https://github.com/kensaurus/lazycow-studio/blob/main/SUPPORTING.md",
+          "url": "https://github.com/kensaurus/lazycow-studio/blob/main/docs/SUPPORTING.md",
           "label": {
             "en": "Support plans",
             "ja": "応援プラン"
           },
-          "href": "https://github.com/kensaurus/lazycow-studio/blob/main/SUPPORTING.md"
+          "href": "https://github.com/kensaurus/lazycow-studio/blob/main/docs/SUPPORTING.md"
         },
         {
-          "url": "https://github.com/kensaurus/lazycow-studio/blob/main/README.ja.md",
+          "url": "https://kensaur.us/lazycow/ja/",
           "label": {
             "en": "In Japanese",
-            "ja": "日本語の説明"
+            "ja": "日本語のページ"
           },
-          "href": "https://github.com/kensaurus/lazycow-studio/blob/main/README.ja.md"
+          "href": "https://kensaur.us/lazycow/ja/?utm_source=mushi-mushi&utm_medium=referral&utm_campaign=kensaurus-family"
         }
       ]
     },
@@ -212,7 +212,7 @@
       },
       "url": "https://github.com/kensaurus/skills",
       "href": "https://github.com/kensaurus/skills",
-      "icon": "https://github.com/kensaurus.png",
+      "icon": "https://kensaurus.github.io/skills/logo.png",
       "spineId": "cursor-kenji",
       "story": {
         "ja": "https://kensaur.us/notes/kenji-skills/",
