@@ -3,11 +3,13 @@
  * GHSA-j8rw-jp99-435v (TLS client crash without a session),
  * GHSA-w4xr-hqv8-ch44 (TLS client crash on ServerHello compression) and
  * GHSA-6889-vf6x-f3g5 (Ed25519 small-order keys), all patched in 1.4.3;
- * 1.4.3 is affected by GHSA-w73w-hhm4-q25p (low), patched in 1.4.4. 1.4.4
+ * 1.4.3 is affected by GHSA-w73w-hhm4-q25p (low), patched in 1.4.4;
+ * 1.4.4 is affected by GHSA-9qhm-wq3j-j774 and GHSA-q5xr-2c22-5qfr (high, host
+ * name and signature checks) and five lower ones, all patched in 1.5.0. 1.5.0
  * is the pinned release. It is transitive (apps/docs → @expo/cli and
  * @expo/code-signing-certificates). The root pnpm.overrides entry forces
- * that release. 1.4.4 shipped 2026-11-23 and is past the 7-day cooldown,
- * so pnpm-workspace.yaml does not exclude it.
+ * that release. 1.5.0 shipped 2026-12-27, inside the 7-day cooldown,
+ * so pnpm-workspace.yaml excludes that exact version until 2027-01-03.
  *
  * Installed copies are the node-forge package an installed consumer
  * resolves. pnpm can retain an obsolete node-forge directory under
@@ -25,13 +27,20 @@ import { fileURLToPath } from 'node:url'
 import { isBounded } from './check-dependency-overrides.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const FIX = '1.4.4'
+const FIX = '1.5.0'
 const ADVISORIES = [
   'GHSA-6cv4-p8m7-4r25',
   'GHSA-j8rw-jp99-435v',
   'GHSA-w4xr-hqv8-ch44',
   'GHSA-6889-vf6x-f3g5',
   'GHSA-w73w-hhm4-q25p',
+  'GHSA-9qhm-wq3j-j774',
+  'GHSA-q5xr-2c22-5qfr',
+  'GHSA-v27q-xm59-5w47',
+  'GHSA-j9p8-jr9h-jf4f',
+  'GHSA-4f24-j528-49r3',
+  'GHSA-8vcw-c7rf-mfwq',
+  'GHSA-cr65-7wx4-q5vw',
 ]
 
 /**
@@ -125,9 +134,9 @@ test('the node-forge override is the patched release', () => {
   assert.equal(isBounded(range), true)
 })
 
-test('pnpm-lock.yaml resolves only node-forge 1.4.4', () => {
+test('pnpm-lock.yaml resolves only node-forge 1.5.0', () => {
   const lock = readFileSync(path.join(ROOT, 'pnpm-lock.yaml'), 'utf8')
-  assert.match(lock, /^ {2}node-forge: 1\.4\.4$/m)
+  assert.match(lock, /^ {2}node-forge: 1\.5\.0$/m)
   const versions = new Set()
   for (const match of lock.matchAll(/^ {2}node-forge@(\d+\.\d+\.\d+)(?:\(|:)/gm)) {
     versions.add(match[1])
