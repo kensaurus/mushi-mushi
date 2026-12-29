@@ -21,6 +21,8 @@ vi.mock('../../supabase/functions/_shared/slack.ts', () => ({
   sendDiscordNotification: async (_url: string, text: string) => (chat.discord.push(text), { ok: true }),
 }))
 
+import { alarmRefusedReports } from '../../supabase/functions/_shared/refused-report-alarm.ts'
+
 const ORG = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 let n = 0
 
@@ -32,7 +34,6 @@ beforeEach(() => {
 })
 
 function setup(opsSlack: boolean, project: Record<string, unknown> = {}) {
-  // Its own app per test: the module remembers which app it told today.
   const id = `cccccccc-cccc-4ccc-8ccc-${String(++n).padStart(12, '0')}`
   const db = makeFakeDb(
     {
@@ -41,6 +42,7 @@ function setup(opsSlack: boolean, project: Record<string, unknown> = {}) {
       ops_slack_settings: opsSlack
         ? [{ organization_id: ORG, enabled: true, bot_token_secret_id: 'vault-bot', channel_alerts: 'C0ALR', warn_delivery: 'digest', release_mode: 'daily', digest_hour: 9, timezone: 'UTC', reopen_window_min: 0 }]
         : [],
+      report_ingest_rejections: [],
       ops_events: [],
       ops_mutes: [],
     },
@@ -55,21 +57,23 @@ function setup(opsSlack: boolean, project: Record<string, unknown> = {}) {
     posts.push(JSON.parse(String(init?.body)))
     return new Response(JSON.stringify({ ok: true, ts: '1.1' }), { status: 200 })
   }) as unknown as typeof fetch
-  /** A fresh copy of the module is another server instance: only the database knows what was told. */
-  const refuse = async (day: string, fresh = false) => {
-    if (fresh) vi.resetModules()
-    const { alarmRefusedReport } = await import('../../supabase/functions/_shared/refused-report-alarm.ts')
-    await alarmRefusedReport(db as never, id, 'breadcrumbs:too_big', { fetchImpl, now: () => new Date(`${day}T02:00:00Z`), sleep: async () => {}, adminBaseUrl: 'https://mushi.test' })
+  const sweep = (at: string) => alarmRefusedReports(db as never, new Date(at), { fetchImpl, now: () => new Date(at), sleep: async () => {}, adminBaseUrl: 'https://mushi.test' })
+  const count = (day: string, over: Record<string, unknown> = {}) =>
+    db.table('report_ingest_rejections').push({ project_id: id, day, stage: 'submission', reason: 'breadcrumbs:too_big', sdk_package: '@mushi-mushi/react-native', count: 1, last_at: `${day}T02:00:00Z`, ...over })
+  /** One refusal, and the sweep after it. */
+  const refuse = async (day: string, over: Record<string, unknown> = {}) => {
+    count(day, over)
+    return sweep(`${day}T02:04:00Z`)
   }
-  return { id, db, posts, refuse }
+  return { id, db, posts, refuse, sweep, count }
 }
 
 describe('a refused user report is told', () => {
   it('once a day per app on the alerts channel, at once and not in the digest', async () => {
     const t = setup(true)
-    await t.refuse('2026-12-12')
-    await t.refuse('2026-12-12')
-    await t.refuse('2026-12-12', true)
+    expect(await t.refuse('2026-12-12')).toBe(1)
+    expect(await t.refuse('2026-12-12', { reason: 'category:invalid_type' })).toBe(0)
+    expect(await t.sweep('2026-12-12T02:09:00Z')).toBe(0)
     expect(t.posts).toHaveLength(1)
     expect(t.posts[0]!.channel).toBe('C0ALR')
     expect(JSON.stringify(t.posts[0])).toContain('A report from a user was refused and is lost')
@@ -84,7 +88,7 @@ describe('a refused user report is told', () => {
   it('in the chat of the app when the workspace has no alerts channel, once too', async () => {
     const t = setup(false, { discord_webhook_url: 'https://discord.test/x' })
     await t.refuse('2026-12-12')
-    await t.refuse('2026-12-12', true)
+    await t.sweep('2026-12-12T02:09:00Z')
     expect(t.posts).toEqual([])
     expect(chat.slack).toHaveLength(1)
     expect(chat.slack[0]).toContain('*Shop: A report from a user was refused and is lost*')
@@ -104,5 +108,20 @@ describe('a refused user report is told', () => {
     await t.refuse('2026-12-12')
     expect(t.posts).toEqual([])
     expect(chat.slack).toEqual([])
+  })
+
+  it('not when a developer tries the API without an SDK', async () => {
+    const t = setup(true)
+    expect(await t.refuse('2026-12-12', { sdk_package: '' })).toBe(0)
+    expect(t.posts).toEqual([])
+  })
+
+  it('with the reason that refused most, after midnight too, and not for an old one', async () => {
+    const t = setup(true)
+    t.count('2026-12-10')
+    t.count('2026-12-12', { last_at: '2026-12-12T23:58:00Z', reason: 'category:invalid_type' })
+    t.count('2026-12-12', { last_at: '2026-12-12T20:00:00Z', count: 4 })
+    expect(await t.sweep('2026-12-13T00:04:00Z')).toBe(1)
+    expect(JSON.stringify(t.posts)).toContain('breadcrumbs:too_big')
   })
 })

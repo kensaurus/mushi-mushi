@@ -29,6 +29,7 @@ import { notifyOperator, type NotifyArgs } from '../../_shared/operator-notify.t
 import { putOffUntil } from '../../_shared/security-check/later.ts'
 import { isEndUserReport, reporterInputOf } from '../../_shared/close-notice.ts'
 import { isFixUndone, type TruthAttempt } from '../../_shared/fix-report-truth.ts'
+import { alarmRefusedReports } from '../../_shared/refused-report-alarm.ts'
 import { SAMPLE_REPORT_METADATA_SOURCES } from '../../_shared/report-close-reasons.ts'
 import { AUTOMATED_REPORT_SOURCES } from '../../_shared/team-card-gate.ts'
 import {
@@ -593,17 +594,20 @@ export interface SweepResult {
   staleDrift: number
   waitingReports: number
   unreadAnswers: number
+  refusedReports: number
   dbMemory: DbMemoryLevel | 'skipped'
 }
 
 export async function runOpsSweep(db: Db, deps: SweepDeps = {}): Promise<SweepResult> {
   const now = (deps.now ?? (() => new Date()))()
-  const out: SweepResult = { orgs: 0, escalated: 0, digested: 0, weekly: 0, stuckCrons: 0, failedCrons: 0, staleDrift: 0, waitingReports: 0, unreadAnswers: 0, dbMemory: 'skipped' }
+  const out: SweepResult = { orgs: 0, escalated: 0, digested: 0, weekly: 0, stuckCrons: 0, failedCrons: 0, staleDrift: 0, waitingReports: 0, unreadAnswers: 0, refusedReports: 0, dbMemory: 'skipped' }
   // Database host memory, every run (the 2026-12-05 outage gave ~13 minutes of warning).
   // Each reading is logged once, so memory can be followed over days; `level` in that line is the memory level.
   out.dbMemory = await checkDbMemory(now, deps.readMetrics ?? (() => readProjectMetrics()), deps.notify ?? notifyOperator, (s) =>
     log.info('db.memory.sample', s),
   ).catch(() => 'skipped' as const)
+  // Lost reports, every run and for every app: also where no workspace chat is set.
+  out.refusedReports = await alarmRefusedReports(db as never, now, deps).catch(() => 0)
   // Missed alerts (ADR 0120), once an hour: stuck and failing crons go to the operator, stale drift to the digest.
   if (now.getUTCMinutes() < 5 || deps.everyRun) {
     out.stuckCrons = await alertStuckCrons(db, now, deps.notify ?? notifyOperator).catch(() => 0)
