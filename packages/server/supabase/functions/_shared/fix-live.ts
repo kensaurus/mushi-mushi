@@ -27,6 +27,13 @@
  *     Docs, preview, staging and edge-function-only deploys are left out:
  *     they do not ship the app a bug was seen in.
  *
+ * Those prove the app's own code only. A fix that changes a Supabase function
+ * needs a function deploy that contains it, one that changes the database
+ * needs its migration in the database's own list, and a fix with several
+ * parts is live when the last of them is (fix-parts.ts, 2026-12-29). A
+ * function deployed by hand leaves no trace Mushi Mushi reads: such a fix
+ * stays "merged" and the bug says why.
+ *
  * The commit that must be deployed is the merge commit on the default branch:
  * the release batch PR's (merged_via_pr_number) when the fix merged through
  * one, else its own PR's. Never the PR head (`fix_attempts.commit_sha`): a
@@ -42,6 +49,7 @@
  * arguments: vitest imports this file directly.
  */
 
+import { fixParts } from './fix-parts.ts'
 import { isLiveObservation, LIVE_LOOKBACK_DAYS } from './live-observation.ts'
 import { shipsFrom } from './release-branch.ts'
 
@@ -59,7 +67,7 @@ const LIVE_BATCH = 30
 /** GitHub compare calls per fix. */
 const MAX_COMPARES = 6
 
-type LiveSource = 'github_deployment' | 'version_json' | 'webhook' | 'workflow_run'
+type LiveSource = 'github_deployment' | 'version_json' | 'webhook' | 'workflow_run' | 'database'
 
 /** @internal Exported for unit tests. */
 export interface DeployEvidence {
@@ -103,6 +111,7 @@ export interface CiJobRow {
   completed_at: string | null
   /** The run's end, set only by a job list read after the run completed (all its jobs stored). */
   run_updated_at?: string | null
+  steps?: Array<{ name: string; conclusion: string | null }> | null
 }
 
 interface DeployRun {
@@ -159,6 +168,18 @@ export function deployRunsFromJobs(jobs: readonly CiJobRow[]): DeployRun[] {
     out.push({ project_id: list[0].project_id, run_id: String(list[0].run_id), workflow_name: list[0].workflow_name ?? 'Deploy', head_sha: sha, completed_at: done })
   }
   return out.sort((a, b) => a.completed_at.localeCompare(b.completed_at))
+}
+
+/** "Deploy each function", "Deploy edge functions": never a CDN function or a Lambda. */
+const FUNCTION_DEPLOY_STEP = /^deploy (each|all|changed|supabase|edge)\b.*\bfunctions?\b/i
+
+/** Jobs that deployed the app's Supabase functions, oldest first: the deploy step itself ran and worked. */
+export function functionDeploysFromJobs(jobs: readonly CiJobRow[]): DeployEvidence[] {
+  return jobs
+    .filter((j) => j.conclusion === 'success' && !!j.head_sha && !!j.completed_at && shipsFrom(j) && DEPLOY_EVENTS.has((j.event ?? '').toLowerCase()))
+    .filter((j) => (j.steps ?? []).some((s) => s.conclusion === 'success' && FUNCTION_DEPLOY_STEP.test(s.name)))
+    .map((j) => ({ at: j.completed_at as string, commit: j.head_sha as string, source: 'workflow_run' as const }))
+    .sort((a, b) => a.at.localeCompare(b.at))
 }
 
 /** A deploy run that failed: the same workflows, branches and events as a deploy, with a failed job. */
@@ -285,6 +306,7 @@ export interface MergedAttemptRow {
   merge_commit_sha: string | null
   /** The report the fix is for (absent in older callers). */
   report_id?: string | null
+  files_changed?: unknown
 }
 
 export interface FixLiveDeps {
@@ -303,6 +325,12 @@ export interface FixLiveDeps {
   githubMergeSha: (attempt: MergedAttemptRow) => Promise<string | null>
   /** GitHub compare: is `base` an ancestor of (or equal to) `head`? null when GitHub could not say. */
   githubContains: (attempt: MergedAttemptRow, base: string, head: string) => Promise<boolean | null>
+  /** The files the fix changed; null when nobody could say. */
+  fixFiles: (attempt: MergedAttemptRow) => Promise<string[] | null>
+  /** Deploys of the app's Supabase functions since `sinceIso`, oldest first. */
+  readFunctionDeploys: (projectId: string, sinceIso: string) => Promise<DeployEvidence[]>
+  /** When the database was seen to list every one of these migrations as applied; null when it was not. */
+  migrationsAppliedAt: (projectId: string, files: readonly string[]) => Promise<string | null>
   updateAttempt: (id: string, patch: Record<string, unknown>) => Promise<void>
   /** Once, when a fix is first proven live (after live_at is stored): e.g. re-test a security finding. Its failure never stops the sweep. */
   onLive?: (attempt: MergedAttemptRow) => Promise<void>
@@ -374,6 +402,31 @@ export async function sweepFixLive(deps: FixLiveDeps): Promise<FixLiveSummary> {
   const recheckBefore = new Date(deps.now.getTime() - LIVE_RECHECK_MS).toISOString()
   const attempts = await deps.readMergedAttempts(since, recheckBefore, LIVE_BATCH)
   const deploysByProject = new Map<string, DeployEvidence[]>()
+  const read = async (kind: string, a: MergedAttemptRow, load: () => Promise<DeployEvidence[]>) => {
+    const key = `${kind}:${a.project_id}`
+    if (!deploysByProject.has(key)) deploysByProject.set(key, await load())
+    return deploysByProject.get(key) ?? []
+  }
+  /** The proof of the part that went live last; null while one part has none. */
+  const provenLive = async (a: MergedAttemptRow, mergeSha: string, files: readonly string[]): Promise<DeployEvidence | null> => {
+    const parts = fixParts(files)
+    const proofs: DeployEvidence[] = []
+    if (parts.migrations.length > 0) {
+      const at = await deps.migrationsAppliedAt(a.project_id, parts.migrations)
+      if (!at) return null
+      // Applied before the merge: the database had it first.
+      proofs.push({ at: Date.parse(at) < Date.parse(a.merged_at) ? a.merged_at : at, commit: mergeSha, source: 'database' })
+    }
+    const contains = (head: string) => deps.githubContains(a, mergeSha, head)
+    const deployed = async (deploys: DeployEvidence[]) => {
+      const first = await firstLiveDeploy(mergeSha, a.merged_at, deploys, contains)
+      if (first) proofs.push(first)
+      return first !== null
+    }
+    if (parts.functions && !(await deployed(await read('functions', a, () => deps.readFunctionDeploys(a.project_id, since))))) return null
+    if (parts.app && !(await deployed(await read('app', a, async () => liveEvidence(await deps.readDeploys(a.project_id, since)))))) return null
+    return proofs.sort((x, y) => Date.parse(x.at) - Date.parse(y.at)).pop() ?? null
+  }
   for (const a of attempts) {
     summary.checked++
     try {
@@ -383,19 +436,16 @@ export async function sweepFixLive(deps: FixLiveDeps): Promise<FixLiveSummary> {
         await deps.updateAttempt(a.id, { live_checked_at: nowIso })
         continue
       }
-      if (!deploysByProject.has(a.project_id)) {
-        deploysByProject.set(a.project_id, liveEvidence(await deps.readDeploys(a.project_id, since)))
-      }
-      const deploys = deploysByProject.get(a.project_id) ?? []
-      const live = await firstLiveDeploy(mergeSha, a.merged_at, deploys, (head) => deps.githubContains(a, mergeSha, head))
+      const files = await deps.fixFiles(a)
+      const live = files && (await provenLive(a, mergeSha, files))
       if (live) {
         summary.live++
-        await deps.updateAttempt(a.id, { merge_commit_sha: mergeSha, live_at: live.at, live_commit: live.commit, live_source: live.source, live_checked_at: nowIso })
+        await deps.updateAttempt(a.id, { merge_commit_sha: mergeSha, files_changed: files, live_at: live.at, live_commit: live.commit, live_source: live.source, live_checked_at: nowIso })
         // Only this branch sets live_at, and only attempts without one are read: this runs once per fix.
         if (deps.onLive) await deps.onLive(a).catch(() => {})
       } else {
         summary.waiting++
-        await deps.updateAttempt(a.id, { merge_commit_sha: mergeSha, live_checked_at: nowIso })
+        await deps.updateAttempt(a.id, { merge_commit_sha: mergeSha, ...(files ? { files_changed: files } : {}), live_checked_at: nowIso })
       }
     } catch {
       // Checked again next tick.

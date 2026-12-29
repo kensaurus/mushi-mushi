@@ -80,6 +80,9 @@ import {
 } from '../_shared/github.ts'
 import { canonicalPrUrl, parsePullRequestUrl } from '../_shared/pr-substance.ts'
 import { githubJobScope } from '../_shared/github-job-scope.ts'
+import { SQL_APPLIED_MIGRATIONS } from '../_shared/connectors/supabase.ts'
+import { migrationNameStem, migrationVersion } from '../_shared/recipe-drift.ts'
+import { executeReadOnlySql, resolveSupabasePat } from '../_shared/supabase-mcp-client.ts'
 import { DISPATCHABLE_CLOUD_AGENTS, FIX_WORKER_AGENTS } from '../_shared/agent-adapters.ts'
 
 /**
@@ -152,7 +155,7 @@ import {
 } from '../_shared/fix-verify-github.ts'
 import { requiredChecks } from '../_shared/github-pr-checks.ts'
 import { attributeCiFailure, CI_ATTRIBUTION_COMMITS, CI_CONFIRM_WAIT_MS, ciFailureOnMerge, securityFixReason, type CiAttribution } from '../_shared/revert-guard.ts'
-import { firstUpdateWith, sweepFixLive, type FixLiveDeps, type FixLiveSummary, type MergedAttemptRow, type CiJobRow } from '../_shared/fix-live.ts'
+import { firstUpdateWith, functionDeploysFromJobs, sweepFixLive, type FixLiveDeps, type FixLiveSummary, type MergedAttemptRow, type CiJobRow } from '../_shared/fix-live.ts'
 import { markDefaultBranch, shipsFrom, type BranchRow } from '../_shared/release-branch.ts'
 import { invokeSecurityRetest } from '../_shared/security-check/invoke.ts'
 import { sweepReporterFixNotices, type FixNoticeAttempt, type FixNoticeDeps, type FixNoticeSummary } from '../_shared/reporter-fix-notice.ts'
@@ -1255,9 +1258,31 @@ async function withDefaultBranch<T extends BranchRow & { project_id: string; rep
   return marked.rows
 }
 
+/** Is every migration file in the database's own list? By version or by name, as recipe-drift.ts compares them. */
+function migrationsListed(files: readonly string[], applied: readonly string[]): boolean {
+  const versions = new Set(applied.map(migrationVersion))
+  const names = new Set(applied.map(migrationNameStem))
+  return files.every((f) => {
+    const version = migrationVersion(f)
+    const name = migrationNameStem(f)
+    return (version !== null && versions.has(version)) || (name !== null && names.has(name))
+  })
+}
+
+/** The migrations the app's linked database lists as applied, read now; null when it is not linked. */
+async function readAppliedMigrations(db: SupabaseClient, projectId: string): Promise<string[] | null> {
+  const { data } = await db.from('project_settings').select('supabase_project_ref').eq('project_id', projectId).maybeSingle()
+  const projectRef = (data as { supabase_project_ref?: string | null } | null)?.supabase_project_ref
+  const pat = projectRef ? await resolveSupabasePat(db, projectId) : null
+  if (!projectRef || !pat) return null
+  const rows = (await executeReadOnlySql({ projectRef, pat }, SQL_APPLIED_MIGRATIONS)) as Array<{ version: string; name?: string | null }>
+  return rows.map((r) => (r.name ? `${r.version}_${r.name}` : String(r.version)))
+}
+
 /** @internal Exported for unit tests. */
 export function liveDeps(db: SupabaseClient, now: Date): FixLiveDeps {
   const tokens = new Map<string, Promise<string | null>>()
+  const lists = new Map<string, Promise<string[] | null>>()
   const tokenFor = (a: MergedAttemptRow) => {
     if (!tokens.has(a.id)) tokens.set(a.id, defaultResolveGithubToken(db, { project_id: a.project_id, pr_url: a.pr_url } as AttemptRow).catch(() => null))
     return tokens.get(a.id)!
@@ -1293,7 +1318,7 @@ export function liveDeps(db: SupabaseClient, now: Date): FixLiveDeps {
       const { data, error } = await db
         .from('fix_attempts')
         // Live is what the customer got: a fix that shipped, through its own PR or a batch (shipped_at).
-        .select('id, project_id, report_id, pr_url, merged_at:shipped_at, merged_via_pr_number, merge_commit_sha')
+        .select('id, project_id, report_id, pr_url, merged_at:shipped_at, merged_via_pr_number, merge_commit_sha, files_changed')
         .not('shipped_at', 'is', null)
         .is('live_at', null)
         // A combined fix's children take "live" from the lead (ADR 0111).
@@ -1350,6 +1375,52 @@ export function liveDeps(db: SupabaseClient, now: Date): FixLiveDeps {
       const cmp = await compareCommits(token, landed.ref, base, head)
       if (!cmp) return null
       return cmp.status === 'ahead' || cmp.status === 'identical'
+    },
+    fixFiles: async (a) => {
+      if (Array.isArray(a.files_changed) && a.files_changed.length > 0) return a.files_changed.filter((f): f is string => typeof f === 'string')
+      // Its own pull request, not the batch it landed in.
+      const pr = parsePullRequestUrl(canonicalPrUrl(a.pr_url) ?? '')
+      const token = pr ? await tokenFor(a) : null
+      if (!pr || !token) return null
+      const res = await fetch(`https://api.github.com/repos/${pr.owner}/${pr.repo}/pulls/${pr.number}/files?per_page=100`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+        signal: AbortSignal.timeout(10_000),
+      })
+      if (!res.ok) return null
+      const body = (await res.json().catch(() => null)) as Array<{ filename?: string }> | null
+      return Array.isArray(body) ? body.map((f) => f.filename).filter((f): f is string => !!f) : null
+    },
+    readFunctionDeploys: async (projectId, since) => {
+      const { data, error } = await db
+        .from('ci_jobs')
+        .select('project_id, repo, run_id, workflow_name, job_name, event, head_branch, head_sha, status, conclusion, completed_at, steps')
+        .eq('project_id', projectId)
+        .eq('conclusion', 'success')
+        .or('workflow_name.ilike.%deploy%function%,job_name.ilike.%deploy%function%')
+        .gte('completed_at', since)
+        .order('completed_at', { ascending: false })
+        .limit(500)
+      if (error) throw new Error(error.message)
+      return functionDeploysFromJobs(await withDefaultBranch(db, (data ?? []) as Array<CiJobRow & { repo: string }>))
+    },
+    migrationsAppliedAt: async (projectId, files) => {
+      const { data, error } = await db
+        .from('connector_snapshots')
+        .select('observed_at, applied:snapshot->facts->appliedVersions')
+        .eq('project_id', projectId)
+        .eq('kind', 'supabase')
+        .eq('is_current', true)
+        .eq('ok', true)
+        .limit(1)
+        .maybeSingle()
+      if (error) throw new Error(error.message)
+      const seen = data as { observed_at: string; applied: string[] | null } | null
+      if (seen?.applied && migrationsListed(files, seen.applied)) return seen.observed_at
+      // The stored list is up to four days old: once an hour, ask the database itself.
+      if (now.getUTCMinutes() >= 10) return null
+      if (!lists.has(projectId)) lists.set(projectId, readAppliedMigrations(db, projectId).catch(() => null))
+      const live = await lists.get(projectId)!
+      return live && migrationsListed(files, live) ? now.toISOString() : null
     },
     updateAttempt: async (id, patch) => {
       const { error } = await db.from('fix_attempts').update(patch).eq('id', id)

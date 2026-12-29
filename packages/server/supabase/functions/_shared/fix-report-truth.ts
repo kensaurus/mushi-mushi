@@ -59,6 +59,8 @@ export interface TruthAttempt {
   started_at?: string | null
   /** When a production deploy containing the merged fix was first seen (fix-live.ts); null until proven. */
   live_at?: string | null
+  /** The files it changed, where the read asks for them (the bug page): what its line says of a server fix. */
+  files_changed?: unknown
   /**
    * The row's last write. A closed PR stamps it when it closes, and nothing
    * revisits a closed attempt, so the bug page can tell a PR that closed a
