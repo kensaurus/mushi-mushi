@@ -23,6 +23,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Stations } from '../signal/Stations'
 import { Btn, PageStatus } from '../ui'
 import { buildSetupRail, type SetupRailStepId } from '../../lib/setupRail'
+import { LINK_ACCENT } from '../../lib/chipTone'
+import { useWaitingSetupPlan } from '../../lib/useWaitingSetupPlan'
 import { useTimeToFirstDiagnosis } from '../../lib/useTimeToFirstDiagnosis'
 import type { SetupProject } from '../../lib/useSetupStatus'
 import { mayManageActiveOrg } from '../../lib/orgPermissions'
@@ -65,6 +67,7 @@ export function SetupProgressRail({ project, apiKey, asked, nameApp, onMintKey, 
   const mayManage = mayManageActiveOrg(projectRole)
   const { data: ttfd, loading: ttfdLoading } = useTimeToFirstDiagnosis(project != null, project?.project_id ?? null)
   const rail = buildSetupRail({ project, ttfd: ttfd ?? null })
+  const waiting = useWaitingSetupPlan(project?.project_id ?? null)
   // Asked only once reports are wired up: before that the next step is the rail's.
   const preflight = useDispatchPreflight(rail.next ? null : project?.project_id ?? null)
   const fixSetup = rail.next || preflight.loading || preflight.error ? null : dispatchSetupSteps(preflight.checks)
@@ -112,6 +115,7 @@ export function SetupProgressRail({ project, apiKey, asked, nameApp, onMintKey, 
         <ReportButtonStep
           project={project}
           rail={rail}
+          waiting={waiting}
           apiKey={apiKey}
           mayManage={mayManage}
           onMintKey={onMintKey}
@@ -149,6 +153,12 @@ export function SetupProgressRail({ project, apiKey, asked, nameApp, onMintKey, 
           className="mt-1 text-xs"
           data-testid="setup-fix-steps"
         />
+      ) : null}
+      {waiting.plan && mayManage && openStep !== 'sdk' ? (
+        <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm text-fg" data-testid="setup-plan-line">
+          New settings wait for your press.
+          <button type="button" className={LINK_ACCENT} onClick={() => open('sdk')}>Look at them</button>
+        </p>
       ) : null}
       <div className="mt-3">
         <Stations

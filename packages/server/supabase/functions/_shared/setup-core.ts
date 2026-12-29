@@ -9,7 +9,7 @@
  * settings, their values now, and the saving; it also has to prove that a
  * person pressed, which no pure function can.
  *
- *   checkPlan(settings, now, input)  what an agent sent, checked and tidied; changes nothing
+ *   checkPlan(settings, now, input)  what an agent or a person sent, checked and tidied; changes nothing
  *   pressPlan(rows, now, only?)  what the press writes; a setting changed since is left alone
  *   undoPlan(rows, now)    what the undo writes; what the person changed since is left alone
  */
@@ -102,7 +102,7 @@ function fit(s: SetupSetting, v: unknown): SetupValue {
   }
 }
 
-/** Check what an agent sent. One bad value refuses the whole plan and names the setting. Changes nothing. */
+/** Check what was sent. One bad value refuses the whole plan and names the setting. No rows: it is all set that way already. Changes nothing. */
 export function checkPlan(settings: readonly SetupSetting[], now: Record<string, SetupValue>, input: unknown): SetupPlan {
   const body = (input && typeof input === 'object' ? input : {}) as { wish?: unknown; changes?: unknown }
   const wish = oneLine(body.wish, WISH_MAX)
@@ -124,7 +124,6 @@ export function checkPlan(settings: readonly SetupSetting[], now: Record<string,
     if (sameValue(now[id], to)) already.push(id)
     else rows.push({ set: id, what: setting.what, was: now[id]!, to, why: oneLine(change.why, WHY_MAX) })
   }
-  if (rows.length === 0) throw new SetupError(`Everything in this plan is set that way already: ${already.join(', ')}.`)
   return { wish, rows, already }
 }
 

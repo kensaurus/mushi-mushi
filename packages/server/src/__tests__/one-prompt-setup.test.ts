@@ -158,13 +158,49 @@ describe('an agent proposes', () => {
     ['a text that is too long', [{ set: 'button.label', to: 'x'.repeat(25) }], 'button.label'],
     ['hiding the screenshot notice', [{ set: 'screenshot.notice', to: false }], 'screenshot.notice'],
     ['a setting twice', [CHANGES[0], CHANGES[0]], 'twice'],
-    ['what is set already', [{ set: 'button.theme', to: 'auto' }], 'already'],
     ['no change at all', [], 'changes'],
   ])('%s refuses the whole plan and says which', async (_name, changes, says) => {
     const res = await propose(changes as unknown[])
     expect(res.status).toBe(400)
     expect(res.json.error.message).toContain(says)
     expect(db.table('approvals')).toHaveLength(0)
+  })
+
+  it('what is set already is an answer, not an error: no request, and a plan that waits keeps waiting', async () => {
+    const waiting = (await propose()).json.data.plan.id
+    const res = await propose([{ set: 'button.theme', to: 'auto' }])
+    expect(res.status).toBe(200)
+    expect(res.json.data).toMatchObject({ status: 'no_change', plan: { rows: [], already: ['button.theme'] } })
+    expect(res.json.data.url).toBeUndefined()
+    expect(db.table('approvals')).toMatchObject([{ id: waiting, status: 'pending' }])
+    expect((await press(waiting)).status).toBe(200)
+  })
+
+  it('names the chats that get alerts, and says when there is none, without an address', async () => {
+    const read = () => call('GET', `/v1/admin/projects/${PROJECT}/setup`)
+    const none = 'Slack, Discord and Teams are not connected, so no chat gets these alerts yet.'
+    expect((await read()).json.data.alertChannels).toEqual(['Slack'])
+    expect((await propose()).json.data.plan.notes).not.toContain(none)
+
+    Object.assign(settings(), { slack_channel_id: null, discord_webhook_url: 'https://discord.example/hook/abc', slack_webhook_url: 'https://slack.example/hook/abc' })
+    const seen = [await read(), await propose()]
+    expect(seen[0]!.json.data.alertChannels).toEqual(['Slack', 'Discord'])
+    expect(JSON.stringify([seen, db.table('approvals')])).not.toContain('.example/hook')
+
+    Object.assign(settings(), { discord_webhook_url: null, slack_webhook_url: null })
+    expect((await read()).json.data.alertChannels).toEqual([])
+    expect((await propose()).json.data.plan.notes).toContain(none)
+    expect((await propose([CHANGES[1]])).json.data.plan.notes).not.toContain(none)
+  })
+
+  it("a person's own answers take the same way: a plan first, then the press", async () => {
+    const res = await call('POST', `/v1/admin/projects/${PROJECT}/setup`, { wish: 'My answers in Set up', changes: [CHANGES[1]] })
+    expect(res.json.data.status).toBe('waiting_for_the_person')
+    expect(settings()).toEqual(START)
+    const { json } = await call('GET', '/v1/admin/approvals?status=pending')
+    expect(json.data.approvals).toMatchObject([{ kind: 'settings_setup', requestedBy: { keyPrefix: null, userId: PERSON } }])
+    expect((await press(res.json.data.plan.id)).status).toBe(200)
+    expect(settings()).toMatchObject({ sdk_widget_position: 'bottom-left' })
   })
 
   it('something that looks like a key refuses the plan', async () => {

@@ -8,7 +8,8 @@ Serves promise: N3 (ADR [0131](0131-the-experience-promise-and-seven-promises.md
 Amends: ADR [0088](0088-every-merge-path-same-gates-and-a-person-approves-agent-merges.md) (a third kind of request)
 Related: ADR [0060](0060-one-package-for-users.md) (no new package name), ADR 0068 (a value in the app's own code wins).
 Code: `_shared/setup-core.ts`, `_shared/setup-settings.ts`, `_shared/setup-run.ts`, `api/routes/setup.ts`,
-`api/routes/approvals.ts`, `apps/admin/src/components/SetupPlanRow.tsx`.
+`api/routes/approvals.ts`, `apps/admin/src/components/SetupPlanRow.tsx`,
+`apps/admin/src/components/onboarding/SetupQuestions.tsx`, `apps/admin/src/lib/setupQuestions.ts`.
 
 ## Context
 
@@ -50,6 +51,26 @@ The owner decided that new users meet one-prompt setup as the second step, after
 - It is part of the existing step. The count stays at four, and "connect GitHub" still waits for the first real report.
 - Only owners and admins see it: making the app's key and pressing the plan are theirs.
 - An app that has checked in no longer sees it.
+
+## Amendment 2026-12-29 (second): a person's own answers are a plan too
+
+The owner approved a page with a drawing of this ("build it now, as you recommended").
+
+- **Five fixed questions in the same step**: the button's words, its colour, its corner, the note under a screenshot, and
+  which bugs send a message. Each has a suggested answer with its reason, "Choose for me" and "Skip this". There is no AI in
+  it. They fill 10 of the 13 settings; the assistant's three texts are left out, because it is off and turning it on costs money.
+- **A drawing of the app** shows every setting as it is now (dashed) and as answered (solid). It draws only what is
+  known: the app's name, today's settings and the connected chats.
+- **The same plan, press and undo.** The answers become one approval of kind `settings_setup`. A plan with no key prefix came
+  from a signed-in person. The answers stay in the browser until then, and nothing is set before the press.
+- **What somebody set before stays the suggestion** ("Keep it"), so taking every suggestion never undoes a choice.
+- **"No change" is an answer, not an error.** A plan that matches today's settings gets `status: no_change`. Nothing is
+  stored, and a plan that waits keeps waiting. This holds for agents too.
+- **A plan says when its alerts reach nobody**, because Slack, Discord and Teams are not connected. The server gives the
+  names of the connected chats, never an address.
+- **Set up shows the plan that waits**, also after the app has checked in. An agent's plan is never replaced unseen: the
+  person reads it first, or chooses to answer the questions instead.
+- Left for later: a plan that grows during an agent's chat, and the older tool in the first point below.
 
 ## Consequences
 

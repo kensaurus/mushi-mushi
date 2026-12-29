@@ -1,0 +1,249 @@
+/*
+ * FILE: setup-look.css
+ * PURPOSE: The five questions of Set up and the drawing of the person's app beside them (components/onboarding/
+ *          SetupQuestions, SetupOutline; ADR 0170). Not in a layer, as place-look.css. Tokens only. The step is as wide
+ *          as its page leaves it, so the sizes follow the block and not the window.
+ */
+.setup-ask { container: setup-ask / inline-size; }
+.setup-stage {
+  --setup-accent: var(--color-info);
+  display: grid;
+  border-bottom: 1px solid var(--color-rule);
+}
+.setup-panel {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-block: 0.875rem;
+}
+.setup-steps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+.setup-step {
+  width: 100%;
+  min-height: 2.75rem;
+  border-top: 5px solid var(--color-rule-subtle);
+  padding-top: 0.25rem;
+  color: var(--color-fg-secondary);
+  font-size: var(--text-xs);
+  text-align: left;
+  vertical-align: top;
+}
+.setup-steps li { display: flex; }
+.setup-step > span { display: block; height: 100%; }
+.setup-step[data-state='done'] { border-color: var(--color-accent); color: var(--color-accent-foreground); font-weight: 700; }
+.setup-step[aria-current] { border-color: var(--color-fg); color: var(--color-fg); font-weight: 700; }
+.setup-step:not([aria-current]):hover { color: var(--color-fg); text-decoration: underline; text-underline-offset: 3px; }
+.setup-title {
+  font-family: var(--font-ground);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.16;
+  text-wrap: balance;
+}
+.setup-title:focus { outline: none; }
+.setup-answers { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.setup-answer {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid var(--color-edge);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  padding: 0.5rem 0.8125rem;
+  color: var(--color-fg);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: left;
+}
+.setup-answer:hover { background: var(--color-surface-overlay); }
+.setup-answer[data-suggested] {
+  display: grid;
+  flex: 1 0 100%;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.0625rem 0.625rem;
+  border-color: var(--color-accent);
+  background: var(--color-accent-muted);
+}
+.setup-answer[aria-pressed='true'] { border-color: var(--color-accent); box-shadow: inset 0 0 0 2px var(--color-accent); }
+.setup-chip {
+  border-radius: var(--radius-sm);
+  background: var(--color-accent);
+  padding: 0.125rem 0.5rem;
+  color: var(--color-ground-paper);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+.setup-said { border-left: 4px solid var(--color-rule-subtle); padding: 0.125rem 0 0.125rem 0.6875rem; }
+.setup-said[data-on] { border-color: var(--color-accent); }
+
+.setup-scene {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  margin-inline: 0;
+  background: var(--color-ground-sky);
+  color: var(--color-fg);
+}
+.setup-scene-title { position: relative; padding: 0.5rem 0.75rem 0; font-family: var(--font-ground); font-size: 1.0625rem; font-weight: 700; }
+.setup-land { position: absolute; inset: auto 0 0; width: 100%; height: 7.5rem; }
+.setup-stand {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.625rem 0.9375rem;
+}
+.setup-board { position: relative; display: flex; width: 50%; max-width: 16.25rem; flex-direction: column; }
+.setup-board-face {
+  position: relative;
+  height: 13.5rem;
+  border: 2px solid var(--color-ground-ink);
+  background: var(--color-ground-paper);
+}
+.setup-app-bar {
+  display: flex;
+  /* The app's own colour is not known: a neutral blue stands for it. */
+  background: var(--color-info);
+  padding: 0.3125rem 0.5rem;
+  color: var(--color-info-fg);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.setup-lines { display: grid; gap: 0.5rem; padding: 0.625rem; }
+.setup-lines i { height: 0.5rem; width: 82%; background: var(--color-rule-subtle); }
+.setup-lines i:nth-child(2) { width: 56%; }
+.setup-lines i:nth-child(3) { width: 70%; }
+.setup-legs { display: flex; justify-content: space-between; height: 1.125rem; padding-inline: 1.125rem; }
+.setup-legs i,
+.setup-pole > i { width: 0.5rem; border-inline: 1.5px solid var(--color-ground-ink); background: var(--color-ground-wood); }
+.setup-button-place {
+  position: absolute;
+  display: grid;
+  max-width: calc(100% - 0.625rem);
+  gap: 0.1875rem;
+  justify-items: end;
+  border: 2px dashed var(--color-ground-ink);
+  background: var(--color-surface-raised);
+  padding: 0.1875rem 0.375rem 0.375rem;
+}
+.setup-button-place[data-corner^='bottom'] { bottom: 0.3125rem; }
+.setup-button-place[data-corner^='top'] { top: 2.1875rem; }
+.setup-button-place[data-corner$='right'] { right: 0.3125rem; }
+.setup-button-place[data-corner$='left'] { left: 0.3125rem; justify-items: start; }
+.setup-place-name { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.8125rem; font-weight: 700; line-height: 1.25; }
+.setup-now { color: var(--color-fg-secondary); font-size: var(--text-xs); line-height: 1.3; }
+.setup-new { font-size: 0.8125rem; font-weight: 600; line-height: 1.25; }
+.setup-new::first-letter { text-transform: uppercase; }
+/* The widget's own launcher: the page's paper and ink, an edge and a dot in the accent. */
+.setup-report {
+  position: relative;
+  display: inline-flex;
+  min-width: 2.5rem;
+  max-width: 100%;
+  min-height: 2.375rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in oklab, CanvasText 16%, transparent);
+  border-radius: 0.75rem;
+  background: Canvas;
+  color: CanvasText;
+  font-size: 1.25rem;
+  line-height: 1.25;
+  box-shadow: inset 0 -3px 0 var(--setup-accent);
+}
+.setup-report::after {
+  position: absolute;
+  top: 0.375rem;
+  right: 0.375rem;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 999px;
+  background: var(--setup-accent);
+  content: '';
+}
+.setup-report[data-words] { padding: 0.5rem 1rem 0.625rem 0.5625rem; font-size: 0.8125rem; font-weight: 600; overflow-wrap: anywhere; }
+.setup-signs { position: relative; display: grid; flex: 1; align-items: end; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.375rem; }
+.setup-pole { display: flex; flex-direction: column; align-items: center; }
+.setup-pole > i { height: 0.375rem; }
+.setup-pole > i:last-child { height: 1.125rem; }
+.setup-sign {
+  display: flex;
+  width: 100%;
+  min-height: 6.5rem;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1875rem;
+  border: 2px dashed var(--color-ground-ink);
+  background: color-mix(in oklab, var(--color-surface-raised) 90%, transparent);
+  padding: 0.3125rem 0.0625rem;
+  text-align: center;
+}
+.setup-glyph { width: 1.625rem; height: 1.625rem; flex: none; }
+.setup-accent-fill { fill: var(--setup-accent); }
+/* Chosen: solid. As it is: a quiet solid line. The question on screen: its place is marked. */
+:is(.setup-sign, .setup-button-place)[data-state='new'] { border-style: solid; border-color: var(--color-accent); background: var(--color-accent-muted); }
+:is(.setup-sign, .setup-button-place)[data-state='same'] { border-style: solid; border-color: var(--color-edge); background: var(--color-surface-raised); }
+:is(.setup-sign, .setup-button-place)[data-current] { box-shadow: 0 0 0 3px var(--color-ground-paper), 0 0 0 5px var(--color-ground-ink); }
+.setup-soil {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  background: var(--color-ground-deep);
+  padding: 0.375rem 0.75rem 0.4375rem;
+  color: var(--color-on-deep);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.setup-soil b { margin-right: 0.125rem; font-family: var(--font-ground); font-size: 1.375rem; font-weight: 800; line-height: 1; }
+.setup-chats { display: flex; align-items: center; gap: 0.375rem; }
+.setup-plate { display: grid; width: 1.625rem; height: 1.625rem; place-items: center; background: var(--color-surface-raised); color: var(--color-fg); }
+
+/* A phone reads the drawing first: the answers change it. Nothing in it can be pressed, so the tab order holds. */
+@container setup-ask (max-width: 819.98px) {
+  .setup-scene { order: -1; }
+}
+@container setup-ask (min-width: 820px) {
+  .setup-stage { grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); }
+  .setup-panel { border-right: 1px solid var(--color-rule); padding-right: 1.25rem; }
+  .setup-title { font-size: 1.5625rem; }
+  .setup-scene { min-height: 33rem; }
+  .setup-scene-title { padding: 0.875rem 1.375rem 0; font-size: 1.4375rem; }
+  .setup-land { height: 13.375rem; }
+  .setup-stand { justify-content: center; gap: 1.625rem; padding: 0.75rem 1.375rem 1.6875rem; }
+  .setup-board { width: 48%; max-width: 20.625rem; }
+  .setup-board-face { height: 20.5rem; border-width: 3px; }
+  .setup-app-bar { padding: 0.5625rem 0.75rem; font-size: 0.9375rem; }
+  .setup-lines { gap: 0.75rem; padding: 1rem 0.875rem; }
+  .setup-lines i { height: 0.625rem; }
+  .setup-legs { height: 3.25rem; padding-inline: 2.125rem; }
+  .setup-button-place { gap: 0.3125rem; padding: 0.3125rem 0.5625rem 0.5625rem; }
+  .setup-button-place[data-corner^='bottom'] { bottom: 0.625rem; }
+  .setup-button-place[data-corner^='top'] { top: 3.125rem; }
+  .setup-button-place[data-corner$='right'] { right: 0.625rem; }
+  .setup-button-place[data-corner$='left'] { left: 0.625rem; }
+  .setup-report { min-width: 2.875rem; min-height: 2.875rem; font-size: 1.375rem; }
+  .setup-report[data-words] { padding: 0.6875rem 1.25rem 0.8125rem 0.875rem; font-size: 0.9375rem; }
+  .setup-signs { max-width: 18.5rem; column-gap: 1.125rem; }
+  .setup-sign { min-height: 8.25rem; gap: 0.3125rem; padding: 0.5625rem 0.5rem; }
+  .setup-glyph { width: 2.25rem; height: 2.25rem; }
+  .setup-pole > i { height: 1rem; }
+  .setup-pole > i:last-child { height: 3.25rem; }
+  .setup-soil { padding: 0.5625rem 1.375rem 0.6875rem; font-size: 0.9375rem; }
+  .setup-soil b { font-size: 1.5625rem; }
+  .setup-chats { margin-left: auto; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .setup-button-place[data-state='new'] { animation: setup-pop 280ms var(--ease-stamp); }
+  .setup-sign[data-state='new'] { animation: setup-pop 280ms var(--ease-stamp); }
+  @keyframes setup-pop { from { transform: scale(0.86) rotate(-2deg); } }
+}

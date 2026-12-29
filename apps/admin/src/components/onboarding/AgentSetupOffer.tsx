@@ -6,14 +6,19 @@
  *          The script tag, the command and the code stay below for everybody else.
  */
 
+import { LINK_ACCENT } from '../../lib/chipTone'
 import { firstSetupRequest } from '../../lib/setupPlan'
 import { CopyPromptButton } from '../gates/CopyFixPromptButton'
 import { BrandIcon } from '../ui/BrandIcon'
 
-export function AgentSetupOffer({ projectId, byHand }: {
+export function AgentSetupOffer({ projectId, byHand, codeId, quiet = false }: {
   projectId: string
   /** What stands below, for somebody without a coding agent. */
   byHand: string
+  /** The code's place on this page: the questions stand between. */
+  codeId: string
+  /** The page's one filled button is a plan to press (SetupQuestions). */
+  quiet?: boolean
 }) {
   return (
     <div className="space-y-2 border-b border-rule-subtle pb-4" data-testid="agent-setup-offer">
@@ -27,8 +32,20 @@ export function AgentSetupOffer({ projectId, byHand }: {
         <li>It adds the report button.</li>
         <li>It suggests colours and alerts. You approve them here.</li>
       </ol>
-      <CopyPromptButton variant="primary" text={firstSetupRequest(projectId)} label="Copy the request" testId="agent-setup-copy" />
-      <p className="text-sm text-fg-secondary">No coding agent? {byHand}</p>
+      <CopyPromptButton variant={quiet ? 'tonal' : 'primary'} text={firstSetupRequest(projectId)} label="Copy the request" testId="agent-setup-copy" />
+      <p className="text-sm text-fg-secondary">No coding agent? {byHand}{' '}
+        <button
+          type="button"
+          className={LINK_ACCENT}
+          onClick={() => {
+            const code = document.getElementById(codeId)
+            code?.scrollIntoView?.({ block: 'start' })
+            code?.focus({ preventScroll: true })
+          }}
+        >
+          Go to the code
+        </button>
+      </p>
     </div>
   )
 }
