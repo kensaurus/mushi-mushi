@@ -6,6 +6,7 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest'
+import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 
 ;(globalThis as typeof globalThis & { Deno?: { env: { get: (k: string) => string | undefined } } }).Deno ??= {
   env: { get: (key: string) => process.env[key] },
@@ -83,7 +84,9 @@ function makeDbStub(state: {
       update: (row: Row) => ({
         eq: (_col: string, id: string) => {
           state.updated.push({ table: name, row, id })
-          return Promise.resolve({ error: null })
+          // More filters may follow; awaiting it at any point answers.
+          const done = Object.assign(Promise.resolve({ error: null }), { eq: () => done, in: () => done }) as Promise<{ error: null }> & { eq: () => unknown; in: () => unknown }
+          return done
         },
       }),
       maybeSingle: () => {
@@ -195,6 +198,20 @@ describe('ingestSentryError', () => {
     expect(upd.row.status).toBe('reopened')
     expect(upd.row.regression_count).toBe(2)
     expect(state.inserted).toHaveLength(0)
+  })
+
+  it('a reopening from Sentry takes back the "fixed" that still waits for the daily email, and only that', async () => {
+    const mail = (id: string, report_id: string, status: string, notification_type = 'fixed') => ({ id, report_id, status, notification_type })
+    const db = makeFakeDb({
+      report_external_issues: [{ report_id: 'r-1', project_id: 'proj-1', system: 'sentry', external_id: '4501' }],
+      reports: [{ id: 'r-1', project_id: 'proj-1', status: 'fixed', regression_count: 0, sentry_event_id: 'evt-0' }],
+      notification_deliveries: [mail('waiting', 'r-1', 'deferred'), mail('sent', 'r-1', 'sent'), mail('reply', 'r-1', 'deferred', 'comment_reply'), mail('other', 'r-2', 'deferred')],
+      reporter_notifications: [{ id: 'held', report_id: 'r-1', status: 'held', notification_type: 'fixed' }],
+    })
+    const result = await mod.ingestSentryError(db as never, { projectId: 'proj-1', event: EVENT, issue: null, triggerClassification: () => {} })
+    expect(result).toEqual({ outcome: 'reopened', reportId: 'r-1' })
+    expect(db.table('notification_deliveries').map((d) => [d.id, d.status])).toEqual([['waiting', 'skipped'], ['sent', 'sent'], ['reply', 'deferred'], ['other', 'deferred']])
+    expect(db.table('reporter_notifications')[0]).toMatchObject({ status: 'discarded' })
   })
 
   it('a rage-click guess a person dismissed stays dismissed when Sentry sees it again (ADR 0075 §7)', async () => {
