@@ -22,9 +22,6 @@ const SPAM_PATTERNS: RegExp[] = [
   /^(asdf|qwerty|lorem ipsum)[.,!?\s]*$/i,
 ];
 
-/** Text whose letters are all Latin. Chinese, Japanese and Thai put no spaces between words. */
-const LATIN_ONLY = /^[\p{Script=Latin}\P{L}]+$/u;
-
 const GIBBERISH_PATTERN = /^[bcdfghjklmnpqrstvwxz]{6,}/i; // consonant-only strings
 
 export function createPreFilter(config: MushiPreFilterConfig = {}) {
@@ -61,8 +58,9 @@ export function createPreFilter(config: MushiPreFilterConfig = {}) {
         return { passed: false, reason: 'Detected as gibberish' };
       }
 
+      // Only for text whose letters are all Latin: Chinese, Japanese and Thai put no spaces between words.
       const words = trimmed.split(/\s+/).filter((w) => w.length > 1);
-      if (LATIN_ONLY.test(trimmed) && words.length < 2) {
+      if (/^[\p{sc=Latin}\P{L}]+$/u.test(trimmed) && words.length < 2) {
         return { passed: false, reason: 'Description needs at least 2 words' };
       }
     }
