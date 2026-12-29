@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { SOAK_HOURS, nextBuilds, publishablePackages, soakVerdict, touchesPublishable, waitPublished } from './npm-soak.mjs'
+import { SOAK_HOURS, nextBuilds, publishablePackages, soakOutcome, soakVerdict, touchesPublishable, waitPublished } from './npm-soak.mjs'
 
 const H = 3_600_000
 const NOW = Date.parse('2026-12-07T12:00:00.000Z')
@@ -46,6 +46,31 @@ describe('soakVerdict', () => {
 
   it('stops a package npm has never seen', () => {
     assert.equal(soakVerdict('@mushi-mushi/new', '0.1.0', null, NOW).ok, false)
+  })
+})
+
+describe('soakOutcome', () => {
+  const young = soakVerdict('a', '1.0.0', { '1.0.0-next.20261206120000': at(24) }, NOW)
+  const younger = soakVerdict('b', '1.0.0', { '1.0.0-next.20261207000000': at(12) }, NOW)
+  const never = soakVerdict('c', '1.0.0', { '0.9.0': at(300) }, NOW)
+  const unknown = soakVerdict('d', '1.0.0', null, NOW)
+
+  it('is ready only when nothing is held', () => {
+    assert.deepEqual(soakOutcome([], 'push'), { outcome: 'ready' })
+    assert.deepEqual(soakOutcome([], 'workflow_dispatch'), { outcome: 'ready' })
+  })
+
+  it('waits on a push when time is the one thing missing, until the last package is ready', () => {
+    assert.deepEqual(soakOutcome([young, younger], 'push'), { outcome: 'wait', readyAt: NOW + 36 * H })
+  })
+
+  it('refuses a version that never ran as -next, also beside one that only waits', () => {
+    for (const held of [[never], [unknown], [young, never], [young, unknown]]) assert.equal(soakOutcome(held, 'push').outcome, 'refuse')
+  })
+
+  it('refuses a release somebody started by hand before the wait is over', () => {
+    assert.equal(soakOutcome([young], 'workflow_dispatch').outcome, 'refuse')
+    assert.equal(soakOutcome([young], undefined).outcome, 'refuse')
   })
 })
 

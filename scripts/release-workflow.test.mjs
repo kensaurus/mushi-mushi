@@ -222,4 +222,17 @@ describe('staged npm release (ADR 0062 amendment 2026-12-05)', () => {
     assert.match(s, /NPM_SOAK_OVERRIDE: \$\{\{ vars\.NPM_SOAK_OVERRIDE \}\}/)
     assert.ok(release.indexOf('- name: Refuse latest before the 48 h soak') < release.indexOf('publish: pnpm release'))
   })
+
+  it('publishes only on an explicit ready from the soak step, never on its silence', () => {
+    const soak = step('Refuse latest before the 48 h soak')
+    assert.match(soak, /^\s*id: soak$/m)
+    // The one ready this file writes itself is for pending changesets, which publish no stable version.
+    assert.equal(release.split('ready=true" >>').length - 1, 1)
+    assert.ok(soak.indexOf('Changesets pending') < soak.indexOf('echo "ready=true"'))
+    assert.ok(soak.indexOf('echo "ready=true"') < soak.indexOf('exit 0'))
+    assert.match(step('Create Release PR or Publish'), /^\s*if: steps\.soak\.outputs\.ready == 'true'$/m)
+    // Every step after it asks for something the skipped step cannot give.
+    const after = release.slice(release.indexOf('- name: Create Release PR or Publish'), release.indexOf('\n  mcp-registry:'))
+    for (const s of after.split('\n      - name: ').slice(1)) assert.match(s, /\n        if: .*steps\.(changesets|audit_sigs)\./)
+  })
 })
