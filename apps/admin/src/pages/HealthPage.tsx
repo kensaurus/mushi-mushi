@@ -276,8 +276,10 @@ function HealthPageContent() {
   })
   const lamps = healthLamps(allJobs, cron?.byJob, llm?.byFunction ?? {})
   // A red lamp has its row in the list under the picture; beside one, a share under its limit is no news.
-  const failedCalls = failedCallLamps(lamps, window)
-  const problems = failedCalls.length > 0 ? [...failedCalls, ...known.filter((p) => !p.noAct)] : known
+  const failedCalls = failedCallLamps(lamps, window, llm?.breakdownCalls != null && llm.breakdownCalls < llm.totalCalls ? llm.breakdownCalls : undefined)
+  // A person's report that nobody will see stays first (healthProblems).
+  const act = known.filter((p) => !p.noAct)
+  const problems = failedCalls.length > 0 ? [...act.filter((p) => p.id === 'stuck'), ...failedCalls, ...act.filter((p) => p.id !== 'stuck')] : known
   const verdict = healthVerdict(stats, problems)
   const jobsWaiting = failingCron.length + overdueCron.length + neverRunCron.length
 
@@ -413,7 +415,7 @@ function HealthPageContent() {
         <div data-first-section="">
           <PageColumns
             asideLabel="Scheduled jobs"
-            aside={!cron || allJobs ? (
+            aside={
               <Section
                 title={jobsTitle}
                 action={
@@ -425,10 +427,9 @@ function HealthPageContent() {
                 {!cron ? (
                   <p className="text-sm text-fg-secondary">Not checked.</p>
                 ) : (
-                  <JobBars jobs={allJobs!} />
+                  allJobs ? <JobBars jobs={allJobs} /> : <KnownJobList byJob={cron.byJob} canRun={false} running={null} onRun={runJob} />
                 )}
               </Section>
-            ) : null
             }
           >
             {stats.hasAnyProject && (

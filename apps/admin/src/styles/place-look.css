@@ -12,6 +12,14 @@
   min-height: 13.5rem;
   padding-block: 0.875rem 8.5rem;
 }
+/* Two rows of named lamps (HealthGround): the title stands above both. */
+[class*='ground-place-tall'] { container-type: inline-size; }
+@container (min-width: 900px) {
+  .ground[data-ground='place'].ground-place-tall-always .ground-view { min-height: 18rem; padding-bottom: 14.5rem; }
+}
+@container (min-width: 900px) and (max-width: 1151px) {
+  .ground[data-ground='place'].ground-place-tall-narrow .ground-view { min-height: 18rem; padding-bottom: 14.5rem; }
+}
 .ground[data-ground='place'] .ground-title {
   font-size: 1.75rem;
   line-height: 1.14;

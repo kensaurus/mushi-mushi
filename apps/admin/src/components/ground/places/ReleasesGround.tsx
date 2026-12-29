@@ -8,6 +8,7 @@
 import type { ReactNode } from 'react'
 import { consoleDate } from '../../../lib/format'
 import { appVersionLabel } from '../../../lib/projectHome'
+import { RelativeTime } from '../../ui'
 import type { DeployRow, DeployTimelineData } from '../../releases/DeployTimeline'
 import { DeployAgeText } from '../../release/DeployAgeText'
 import { DeployFlag } from '../placeMarks'
@@ -43,12 +44,14 @@ export function flagPlaces(deploys: readonly DeployRow[], from: number, to: numb
 }
 
 export function ReleasesGround({ data }: { data: DeployTimelineData }) {
-  const { deploys, live } = data
+  const { deploys, live, seenInApp } = data
+  // The server names what it could not read: without the failed runs, no failure is not known to be none.
+  const failuresUnread = data.unread?.includes('failed deploy runs') ?? false
   const failed = deploys.filter((d) => !d.ok).length
   const fixes = deploys.reduce((n, d) => n + (d.ok ? fixesIn(d) : 0), 0)
   const liveIs = live ? (live.version ? appVersionLabel(live.version) : live.commit?.slice(0, 7)) : null
   const newestFailed = deploys[0]?.ok === false
-  const title: ReactNode = newestFailed ? 'The newest deploy failed' : liveIs ? `${liveIs} is live` : 'No deploy seen yet'
+  const title: ReactNode = newestFailed ? 'The newest deploy failed' : liveIs ? `${liveIs} is live` : data.noLiveSite ? 'This app has no live site' : deploys.length > 0 ? 'What is live is not known' : 'No deploy seen yet'
   const waiting = data.notLiveYet.length
   return (
     <PlaceGround
@@ -61,7 +64,9 @@ export function ReleasesGround({ data }: { data: DeployTimelineData }) {
         <>
           {live ? <>{newestFailed ? `People still have ${liveIs}, deployed ` : 'Deployed '}<DeployAgeText at={live.at} />. </> : null}
           {deploys.length === 0 && !live ? 'Each deploy of your app plants a flag here.' : null}
-          {data.moreDeploys > 0 ? `Shown: the newest ${deploys.length} of ${deploys.length + data.moreDeploys} in ${data.windowDays} days.` : null}
+          {!live && data.noLiveSite ? 'A merged fix is done. ' : null}
+          {data.moreDeploys > 0 ? `Shown: the newest ${deploys.length} of ${deploys.length + data.moreDeploys} in ${data.windowDays} days.` : deploys.length > 0 ? `Shown: the last ${data.windowDays} days.` : null}
+          {seenInApp && seenInApp.version !== live?.version ? <span data-testid="release-seen-in-app"> {appVersionLabel(seenInApp.version)} seen in a bug report <RelativeTime value={seenInApp.at} />.</span> : null}
         </>
       }
       scene={({ w, h, ground }) => {
@@ -72,7 +77,7 @@ export function ReleasesGround({ data }: { data: DeployTimelineData }) {
         const flagX = w - hill / 2 + (w < 640 ? -14 : 8)
         return {
           points,
-          kenji: live && w >= 640 ? { at: flagX - 58, pose: newestFailed ? 'oops' : 'allclear', small: true } : null,
+          kenji: live && w >= 640 && (newestFailed || !failuresUnread) ? { at: flagX - 58, pose: newestFailed ? 'oops' : 'allclear', small: true } : null,
           marks: (
             <>
               {at.map(({ row, x }, i) => <DeployFlag key={`${row.commit}${row.at}`} x={x} y={y(x)} ok={row.ok} tall={fixesIn(row) > 0} i={i} />)}
@@ -86,7 +91,7 @@ export function ReleasesGround({ data }: { data: DeployTimelineData }) {
       }}
       numbers={[
         { n: deploys.length - failed, label: 'went live', mark: <DeployFlag x={-4} y={0} ok tall={false} i={0} /> },
-        ...(deploys.length === 0 ? [] : [{ n: failed, label: 'failed', mark: <g transform="translate(0 -2) scale(.74)"><DeployFlag x={0} y={0} ok={false} tall={false} i={0} /></g>, tone: failed > 0 ? 'bad' as const : 'plain' as const },
+        ...(deploys.length === 0 ? [] : [{ n: failuresUnread ? null : failed, label: failuresUnread ? 'failed: not read' : 'failed', mark: <g transform="translate(0 -2) scale(.74)"><DeployFlag x={0} y={0} ok={false} tall={false} i={0} /></g>, tone: failed > 0 && !failuresUnread ? 'bad' as const : 'plain' as const },
         { n: fixes, label: fixes === 1 ? 'fix in them' : 'fixes in them', mark: <g transform="scale(.72)"><DeployFlag x={-7} y={0} ok tall i={0} /></g> }]),
         ...(waiting > 0 ? [{ n: waiting, label: 'merged, not live yet' }] : []),
       ]}

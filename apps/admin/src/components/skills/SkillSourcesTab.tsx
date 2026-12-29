@@ -59,7 +59,17 @@ export function SkillSourcesTab({
   const syncedAt = (sourcesRaw ?? []).map((s) => s.last_synced_at).filter((t): t is string => t != null).sort().at(-1) ?? null
 
   const pictured = (catalog.data?.data.length ?? 0) > 0
-  const changed = changedAtSync(catalog.data?.data ?? [], syncedAt)
+  const changed = changedAtSync(catalog.data?.data ?? [], sourcesRaw ?? [])
+
+  // A sync that ended or a repo that left changes the skills too: the picture reads them again.
+  const reloadCatalog = catalog.reload
+  const readFor = useRef<string | null>(null)
+  const sourcesNow = sourcesRaw ? `${sourcesRaw.length} ${syncedAt ?? ''}` : null
+  useEffect(() => {
+    if (sourcesNow === null) return
+    if (readFor.current !== null && readFor.current !== sourcesNow) reloadCatalog()
+    readFor.current = sourcesNow
+  }, [sourcesNow, reloadCatalog])
 
   const addSource = async () => {
     if (!projectId || !repoSlug) return
@@ -211,7 +221,7 @@ export function SkillSourcesTab({
         />
       ) : null}
 
-      {pictured ? <SkillsGround skills={catalog.data!.data} total={catalog.data!.total ?? 0} syncedAt={syncedAt} /> : null}
+      {pictured ? <SkillsGround skills={catalog.data!.data} total={catalog.data!.total ?? 0} changed={changed} /> : null}
       <PageColumns aside={addPanel} asideLabel="Add your own skills" asideFirst={sources.length === 0 && sharedSources.length === 0}>
         {sources.length === 0 && sharedSources.length === 0 && statsKnown ? (
           <p className="text-sm text-fg-secondary" data-testid="skill-sources-empty">

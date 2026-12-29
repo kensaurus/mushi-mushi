@@ -408,6 +408,8 @@ export function connectionGridSentence(tiles: readonly GridTile[]): { sentence: 
     unchecked > 0 && (working > 0 ? `${unchecked} not checked yet` : `${unchecked} connected, not checked yet`),
     paused > 0 && (working + unchecked > 0 ? `${paused} paused` : `${paused} connected, paused`),
   ].filter(Boolean)
+  // Only tools whose state could not be read are left: they are in no count.
+  if (parts.length === 0) return { sentence: 'Some connections could not be read.', tone: 'neutral' }
   return { sentence: `${parts.join(', ')}.`, tone: working > 0 && unchecked === 0 ? 'ok' : 'neutral' }
 }
 

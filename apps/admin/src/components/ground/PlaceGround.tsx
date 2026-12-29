@@ -16,7 +16,7 @@ export interface PlaceNumber {
   tone?: 'bad' | 'plain'
 }
 
-export function PlaceGround({ id, label, ready, title, facts, action, scene, numbers, left, testId }: {
+export function PlaceGround({ id, label, ready, title, facts, action, scene, numbers, left, tall, testId }: {
   id: string
   label: string
   ready: boolean
@@ -27,6 +27,8 @@ export function PlaceGround({ id, label, ready, title, facts, action, scene, num
   numbers: readonly PlaceNumber[] | ((width: number) => ReactNode)
   /** What was counted and has no room in the picture at this width. */
   left?: (width: number) => string | null
+  /** Room for a second row under the title on a wide screen; `narrow`: only until the row fits in one. */
+  tall?: 'narrow' | 'always'
   testId?: string
 }) {
   return (
@@ -35,7 +37,7 @@ export function PlaceGround({ id, label, ready, title, facts, action, scene, num
       label={label}
       ready={ready}
       size="place"
-      className="ground-place"
+      className={tall ? `ground-place ground-place-tall-${tall}` : 'ground-place'}
       data-testid={testId}
       say={
         <div className="ground-words ground-words-beside">

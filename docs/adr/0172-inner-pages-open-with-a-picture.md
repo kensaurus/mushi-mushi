@@ -21,7 +21,7 @@ Amends: ADR [0168](0168-one-piece-of-ground.md) (the ground stood on Home, All a
    - Agent skills, Sources: a plant for every skill, in flower when the last sync changed it.
    - Rewards: people on the step they reached.
 3. **The picture claims only what was read.** Nothing is drawn before every answer it counts has come. What could not be
-   read says so and is never green. "Not checked" and "off on purpose" are two different lamps.
+   read says so, is never green and is never a 0. "Not checked" and "off on purpose" are two different lamps.
 4. **What does not fit is counted in words**, or the marks get smaller until each has its place.
 5. **Colours keep the meaning of ADR 0169.** Green works, red is broken, orange and yellow ask you to look.
 6. **It enters once and then stands still.** With reduced motion it does not move. It is hidden from screen readers, and the
@@ -31,6 +31,7 @@ Amends: ADR [0168](0168-one-piece-of-ground.md) (the ground stood on Home, All a
 ## What gets worse
 
 - The list under the picture starts lower on the five pages.
+- On Integrations, a service with two or more checks shows them as columns; the time of the last check is in its tooltip.
 - The words on the first screen fell clearly on Releases and Integrations only. Health and Rewards have about as many as
   before; Agent skills has more, because it was nearly empty.
 

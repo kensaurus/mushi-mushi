@@ -57,6 +57,20 @@ describe('What went live', () => {
     expect(text('releases-ground')).toContain('People still have abcdef1')
     expect(text('releases-ground')).toMatch(/1 went live.*1 failed/)
   })
+  it('does not call it zero failures when the failed runs could not be read', () => {
+    draw(<ReleasesGround data={timeline([deploy(28)], { unread: ['failed deploy runs'] })} />)
+    expect(text('releases-ground')).toContain('– failed: not read')
+    expect(text('releases-ground')).not.toMatch(/0 failed/)
+    expect(host.querySelector('.ground-kenji')).toBeNull()
+    draw(<ReleasesGround data={timeline([deploy(28)])} />)
+    expect(text('releases-ground')).toContain('0 failed')
+    expect(host.querySelector('.ground-kenji')).not.toBeNull()
+  })
+  it('says how many days it shows, the version seen in a bug report, and that an app has no live site', () => {
+    draw(<ReleasesGround data={timeline([deploy(28)], { live: null, noLiveSite: true, seenInApp: { version: '1.4.0', at: at(28) } })} />)
+    expect(text('releases-ground')).toMatch(/This app has no live site.*A merged fix is done\..*Shown: the last 30 days\..*1\.4\.0 seen in a bug report/)
+    expect(text('releases-ground')).not.toContain('No deploy seen yet')
+  })
   it('is an empty field before the first deploy, with no count of failures', () => {
     draw(<ReleasesGround data={timeline([], { live: null, moreDeploys: 0 })} />)
     expect(text('releases-ground')).toContain('No deploy seen yet')
@@ -109,6 +123,22 @@ describe('Health', () => {
     expect(failedCallLamps(lamps, '24h').map((p) => p.title)).toEqual(['Rag: 1 of 10 AI calls failed'])
     expect(failedCallLamps([{ id: 'j', name: 'job', state: 'failed' }], '24h')).toEqual([])
   })
+  it('gives a rare kind that always fails its lamp and its row, however many kinds are busier', () => {
+    const busy = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`kind-${i}`, fn(100 - i, 0)]))
+    const lamps = healthLamps(null, {}, { ...busy, 'fix-worker': fn(2, 2) })
+    expect(lamps[0]).toMatchObject({ id: 'fix-worker', state: 'failed' })
+    expect(failedCallLamps(lamps, '24h', 500)).toMatchObject([{ title: 'Fix worker: 2 of 2 AI calls failed', detail: 'Among the newest 500 calls of the last 24h.', tone: 'danger' }])
+    const wide = layLamps(lamps, 1190)
+    expect(wide.named).toBe(true)
+    expect(wide.rest).toHaveLength(16)
+    draw(<HealthGround lamps={lamps} title="Fix worker has errors" />)
+    expect(text('health-ground')).toContain(`${lamps.length - 16} more, not drawn`)
+  })
+  it('shows the failed AI calls of a scheduled job on its own lamp, and one failed call as a warning', () => {
+    const lamps = healthLamps(null, { 'judge-batch': { lastRun: new Date().toISOString(), lastStatus: 'success' } } as never, { 'judge-batch': fn(4, 1) })
+    expect(lamps[0]).toMatchObject({ id: 'judge-batch', state: 'failed', calls: { errors: 1, of: 4 } })
+    expect(failedCallLamps(lamps, '24h')).toMatchObject([{ tone: 'warn' }])
+  })
   it('hangs what needs somebody large and apart from the others, and loses none on a wide screen', () => {
     const lamps = Array.from({ length: 88 }, (_, i) => ({ id: `j${i}`, name: `job ${i}`, state: i < 2 ? 'failed' as const : 'ok' as const }))
     const wide = layLamps(lamps, 1190)
@@ -142,9 +172,13 @@ describe('Agent skills', () => {
     expect(skillBeds(skills, 170).map((b) => [b.kind, b.skills.length])).toEqual([['a', 3], ['other', 4]])
   })
   it('counts as changed only what the last sync wrote', () => {
-    const rows = [{ updated_at: at(28, 3) }, { updated_at: at(28, 1) }]
-    expect(changedAtSync(rows, at(28, 3))).toEqual([rows[0]])
-    expect(changedAtSync(rows, null)).toEqual([])
+    const rows = [{ source_id: 's', updated_at: at(28, 3) }, { source_id: 's', updated_at: at(28, 1) }, { source_id: 'other', updated_at: at(28, 3) }]
+    const sync = (synced: number, unchanged: number) => [{ id: 's', last_synced_at: at(28, 3), last_sync_stats: { synced, unchanged } }]
+    expect(changedAtSync(rows, sync(1, 1))).toEqual([rows[0]])
+    // A second sync a minute later that wrote nothing, a full one that wrote all, and none at all.
+    expect(changedAtSync(rows, sync(0, 2))).toEqual([])
+    expect(changedAtSync(rows, sync(2, 0))).toEqual([])
+    expect(changedAtSync(rows, [])).toEqual([])
   })
 })
 

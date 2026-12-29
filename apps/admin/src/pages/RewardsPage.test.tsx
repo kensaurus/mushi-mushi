@@ -16,6 +16,9 @@ import { EMPTY_REWARDS_STATS, type RewardsStats } from '../components/rewards/ty
 const P = '1000000f-0000-4000-8000-000000000000'
 const mocks = vi.hoisted(() => ({
   answers: {} as Record<string, unknown>,
+  /** A path whose answer is on its way, and one that failed. */
+  waits: '',
+  fails: '',
   role: 'owner',
   plan: true,
   planLoading: false,
@@ -27,7 +30,7 @@ vi.mock('../lib/supabase', async (orig) => ({ ...(await orig<Record<string, unkn
 vi.mock('../lib/usePageData', () => ({
   usePageData: (path: string | null) => ({
     data: path ? (mocks.answers[path.split('?')[0]!] ?? null) : null,
-    loading: false, error: null, errorCode: null, reload: () => mocks.reload(path), lastFetchedAt: null, isValidating: false,
+    loading: path === mocks.waits, error: path === mocks.fails ? 'The server did not answer.' : null, errorCode: null, reload: () => mocks.reload(path), lastFetchedAt: null, isValidating: false,
   }),
 }))
 vi.mock('../lib/useEntitlements', () => ({
@@ -86,7 +89,7 @@ beforeEach(() => {
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
-  Object.assign(mocks, { role: 'owner', plan: true, planLoading: false })
+  Object.assign(mocks, { waits: '', fails: '', role: 'owner', plan: true, planLoading: false })
   mocks.reload.mockClear()
   mocks.sent.mockReset()
   mocks.sent.mockResolvedValue({ ok: true, data: {} })
@@ -97,6 +100,18 @@ afterEach(() => {
 })
 
 describe('Thank-you points: what it says first', () => {
+  it('counts nobody as climbed before the ladder is read, and says when it could not be', async () => {
+    const tiers = '/v1/admin/rewards/tiers'
+    answer({}, { [tiers]: null })
+    mocks.waits = tiers
+    await render()
+    expect(host.textContent).not.toContain('climbed')
+    Object.assign(mocks, { waits: '', fails: tiers })
+    await render()
+    expect(host.textContent).toContain('The steps could not be read')
+    expect(host.textContent).not.toContain('climbed')
+  })
+
   it('a program that runs says who earned what in one line, with no tiles and no banner', async () => {
     answer()
     await render()

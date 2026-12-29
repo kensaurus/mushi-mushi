@@ -4,7 +4,7 @@
  *          first and as wide as it is large. What the last sync added or changed is in flower.
  */
 
-import type { AgentSkill } from '../../skills/skillPipelineTypes'
+import type { AgentSkill, SkillSource } from '../../skills/skillPipelineTypes'
 import { Plant } from '../placeMarks'
 import type { GroundScene } from '../GroundBand'
 import { PlaceGround } from '../PlaceGround'
@@ -27,11 +27,18 @@ export function skillBeds<T extends { category: string }>(skills: readonly T[], 
   return [...beds.slice(0, fit - 1), { kind: 'other', skills: beds.slice(fit - 1).flatMap((b) => b.skills) }]
 }
 
-/** @internal Exported for tests. Skills the last sync changed. */
-export function changedAtSync<T extends { updated_at: string }>(skills: readonly T[], syncedAt: string | null): T[] {
-  if (!syncedAt) return []
-  const at = Date.parse(syncedAt)
-  return skills.filter((s) => Math.abs(at - Date.parse(s.updated_at)) < ONE_SYNC)
+type Synced = Partial<Pick<SkillSource, 'id' | 'last_synced_at' | 'last_sync_stats'>>
+
+/**
+ * @internal Exported for tests. Skills the last sync of their own repo changed. A sync that wrote none changed none,
+ * however soon it followed one that did; one that wrote every file again (a first or a full sync) does not say which.
+ */
+export function changedAtSync<T extends { updated_at: string; source_id?: string }>(skills: readonly T[], sources: readonly Synced[]): T[] {
+  const ends = new Map(sources.flatMap((s) => (s.id && s.last_synced_at && (s.last_sync_stats?.synced ?? 0) > 0 && (s.last_sync_stats?.unchanged ?? 0) > 0 ? [[s.id, Date.parse(s.last_synced_at)] as const] : [])))
+  return skills.filter((s) => {
+    const at = s.source_id ? ends.get(s.source_id) : undefined
+    return at != null && Math.abs(at - Date.parse(s.updated_at)) < ONE_SYNC
+  })
 }
 
 /** @internal Exported for tests. The beds side by side, and plants small enough that every one of them has its place. */
@@ -55,8 +62,8 @@ export function layBeds<T extends { category: string }>(skills: readonly T[], w:
   }
 }
 
-export function SkillsGround({ skills, total, syncedAt }: { skills: readonly AgentSkill[]; /** In the whole catalog; the page reads the first 200. */ total: number; syncedAt: string | null }) {
-  const changed = new Set(changedAtSync(skills, syncedAt).map((s) => s.id))
+export function SkillsGround({ skills, total, changed: fresh }: { skills: readonly AgentSkill[]; /** In the whole catalog; the page reads the first 200. */ total: number; changed: readonly AgentSkill[] }) {
+  const changed = new Set(fresh.map((s) => s.id))
   const all = Math.max(total, skills.length)
   return (
     <PlaceGround
