@@ -985,7 +985,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
   // Next-visit toast (Plan 018 §4.2): each answer from a person until it is opened or closed, other
   // news at most once per app session and once a day; only for a device that
   // has sent a report, never with toast: false.
-  const [toast, setToast] = useState<{ message: string; reportId: string | null; answerAt?: string } | null>(null)
+  const [toast, setToast] = useState<{ message: string; latest: Array<{ report_id: string }>; answerAt?: string } | null>(null)
   const locale = widgetLocale(config.widget?.locale)
   const localeRef = useRef(locale)
   localeRef.current = locale
@@ -1017,7 +1017,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
     toastShownRef.current = true
     void writeReporterFlag(config.projectId, 'toast_shown_at', String(now))
     answerShownAtRef.current = news.answerAt ?? answerShownAtRef.current
-    setToast({ message: reporterToastMessage(news, localeRef.current), reportId: reporterToastReportId(news), answerAt: news.answerAt })
+    setToast({ message: reporterToastMessage(news, localeRef.current), latest: news.latest, answerAt: news.answerAt })
   }, [toastEnabled, config.projectId])
   const closeToast = () => {
     if (toast?.answerAt) void writeReporterFlag(config.projectId, 'toast_answer_at', toast.answerAt)
@@ -1194,8 +1194,11 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         // as it was.
         const client = apiClientRef.current
         if (!client) return 0
-        // Read here: its toast has nothing more to say.
-        setToast((t) => (t?.reportId === reportId ? null : t))
+        // Read here: the toast has nothing more to say about it, and goes when that was all.
+        setToast((t) => {
+          const latest = t?.latest.filter((u) => u.report_id !== reportId)
+          return t && latest?.length ? { ...t, latest } : null
+        })
         return markReporterReportRead(client, (await tok()), reportId)
       },
       getReporterUpdates: () => reporterUpdatesRef.current.emit(),
@@ -1364,7 +1367,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
           onView={() => {
             closeToast()
             openMyReports()
-            setSheetReportId(toast.reportId)
+            setSheetReportId(reporterToastReportId(toast))
           }}
           onDismiss={closeToast}
           theme={look.theme}

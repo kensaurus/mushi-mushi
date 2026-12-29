@@ -73,8 +73,11 @@ export class AsyncStorageQueue {
     const done = lastChange.then(async () => {
       const AsyncStorage = await loadAsyncStorageModule()
       if (!AsyncStorage) return false
-      const plaintext = JSON.stringify(edit(await this.getQueue(AsyncStorage)))
-      await AsyncStorage.setItem(QUEUE_KEY, await encryptQueueBlob(plaintext, this.config.secureStorage !== false))
+      const stored = await this.getQueue(AsyncStorage)
+      const next = edit(stored)
+      // Nothing to take out, or a list that could not be read just now: writing would empty it.
+      if (!stored.length && !next.length) return false
+      await AsyncStorage.setItem(QUEUE_KEY, await encryptQueueBlob(JSON.stringify(next), this.config.secureStorage !== false))
       await AsyncStorage.removeItem(LEGACY_QUEUE_KEY)
       return true
     }).catch(() => false)

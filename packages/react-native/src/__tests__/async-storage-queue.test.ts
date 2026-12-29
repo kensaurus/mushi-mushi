@@ -2,10 +2,13 @@ import { afterEach, describe, it, expect, vi } from 'vitest'
 import { ENCODED_BODY_FIELD, ENCODED_BODY_TYPE } from '@mushi-mushi/core'
 import { AsyncStorageQueue } from '../storage/async-storage-queue'
 
-const { store } = vi.hoisted(() => ({ store: new Map<string, string>() }))
+const { store, read } = vi.hoisted(() => ({ store: new Map<string, string>(), read: { fails: false } }))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
-    getItem: async (k: string) => store.get(k) ?? null,
+    getItem: async (k: string) => {
+      if (read.fails) throw new Error('storage is busy')
+      return store.get(k) ?? null
+    },
     setItem: async (k: string, v: string) => void store.set(k, v),
     removeItem: async (k: string) => void store.delete(k),
   },
@@ -208,6 +211,17 @@ describe('a report that does not get through', () => {
       expect(ids()).toEqual(['a', 'b'])
       expect(kept()).toEqual([])
     })
+  })
+
+  it('a list that can not be read for a moment is not emptied', async () => {
+    const { ids } = server({ a: [async () => { read.fails = true; return Response.json({ ok: true }) }, async () => Response.json({ ok: true })] })
+    const queue = await plain('a', 'b', 'c')
+    await queue.flush().finally(() => { read.fails = false })
+    expect(ids()).toEqual(['a', 'b', 'c'])
+    expect(kept()).toEqual(['a', 'b', 'c'])
+    // The server knows them by their id: sent again, each is still one report.
+    await queue.flush()
+    expect(kept()).toEqual([])
   })
 
   it('two reports saved at the same moment are both stored', async () => {

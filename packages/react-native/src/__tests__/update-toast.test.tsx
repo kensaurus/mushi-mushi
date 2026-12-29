@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ReactModule from 'react'
 
-type Toast = { message: string; reportId: string | null; answerAt?: string }
+type Toast = { message: string; latest: Array<{ report_id: string }>; answerAt?: string }
 const h = vi.hoisted(() => ({
   slots: [] as unknown[],
   at: 0,
@@ -70,7 +70,7 @@ vi.mock('../reporter-thread', async (importOriginal) => ({
 }))
 
 import { MUSHI_GEOMETRY } from '@mushi-mushi/core'
-import { reporterCopy } from '@mushi-mushi/core/reporter-ui'
+import { reporterCopy, reporterToastReportId } from '@mushi-mushi/core/reporter-ui'
 import { getLocale } from '@mushi-mushi/web/i18n'
 import { MushiUpdateToast } from '../components/MushiUpdateToast'
 import { MushiBottomSheet, MushiFloatingButton, MushiProvider } from '../index'
@@ -78,7 +78,8 @@ import { MushiBottomSheet, MushiFloatingButton, MushiProvider } from '../index'
 const REPLIED = 'The developer replied to your report'
 const answer = { report_id: 'r1', kind: 'comment', preview: 'Which phone?', at: '2026-12-30T02:00:00+00:00' }
 const fix = { report_id: 'r2', kind: 'fixed', preview: 'Fixed', at: '2026-12-30T03:00:00+00:00' }
-const shown = () => h.toasts as Toast[]
+/** Every toast so far, with the report its View opens. */
+const shown = () => (h.toasts as Toast[]).map(({ latest, ...toast }) => ({ ...toast, reportId: reporterToastReportId({ latest }) }))
 /** The props the provider gives one of its components. */
 function propsOf(node: unknown, type: unknown): Record<string, unknown> {
   const { children } = (node as { props: { children: unknown[] } }).props
@@ -213,6 +214,23 @@ describe('update toast', () => {
     expect(toastNow()).not.toBeNull()
     await value.markReportRead('r1')
     expect(toastNow()).toBeNull()
+  })
+
+  it('answers on two reports: stays while one is unread, View then opens that one, and goes when both are read', async () => {
+    news(answer, { ...answer, report_id: 'r7' })
+    await openApp()
+    await vi.waitFor(() => expect(shown()).toHaveLength(1))
+    const read = (id: string) => (screen as { props: { value: { markReportRead(id: string): Promise<number> } } }).props.value.markReportRead(id)
+    await read('r1')
+    expect(toastNow()).not.toBeNull()
+    await read('r7')
+    expect(toastNow()).toBeNull()
+
+    await openApp()
+    await read('r1')
+    toastNow()!.view()
+    render()
+    expect(propsOf(screen, MushiBottomSheet).openReportId).toBe('r7')
   })
 
   // An answer stays until it is tapped, so it must leave the app's tab bar free.
