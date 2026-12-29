@@ -101,7 +101,7 @@ export const SETUP_QUESTIONS: readonly SetupQuestion[] = [
     reason: 'It asks people to check the picture, in their own language.',
     choices: [
       { id: 'standard', label: 'Standard note', set: { 'screenshot.notice': '' } },
-      { id: 'strong', label: 'Yes: a stronger note', set: { 'screenshot.notice': 'Does the picture show a name, an address or a card number? Remove it before you send.' } },
+      { id: 'strong', label: 'Yes: a stronger note, in English', set: { 'screenshot.notice': 'Does the picture show a name, an address or a card number? Remove it before you send.' } },
     ],
     own: { label: 'My own words', set: 'screenshot.notice', type: 'text', max: 200, field: 'Note under the screenshot' },
   },
