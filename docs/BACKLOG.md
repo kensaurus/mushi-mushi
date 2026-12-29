@@ -8,7 +8,7 @@ regenerating it.** Plans stay the source of truth for their own detail
 parked work is visible in one place.
 
 - **Last regenerated:** 2026-11-19 (seventh run; delta against 2026-11-01 below). The rows named in the 2026-12-14 delta below were re-verified that day; that pass was not a full rescan of code markers, skips and plans.
-- **Delta 2026-12-30 (two people at once):** 2 closed (BL-431, BL-432) · 1 new (BL-434: the approval page cannot say that this account may not use the app).
+- **Delta 2026-12-30 (two people at once):** 2 closed (BL-431, BL-432) · 2 new (BL-434: the approval page cannot say that this account may not use the app; BL-435: a reopening from CloudWatch is still unguarded and silent).
 - **Delta 2026-12-29 (numbers that are not a fault):** 3 new (BL-428: the web SDK keeps the slowest tap, not INP; BL-429: a thumbs-up counts as an open bug; BL-430: a summing-up CI job is counted as one more failure).
 - **Delta 2026-12-25 (sign-in mails):** 2 new (BL-414: two kinds of address in them; BL-415: no plain-text part).
 - **Delta 2026-12-25 (rows read against the code):** 1 closed (BL-240) · BL-042, BL-142 and BL-167 say what is left · the counts below come from the tables (`scripts/check-backlog-counts.mjs`), and a closed row's date stands in its row only.
@@ -116,14 +116,14 @@ parked work is visible in one place.
 - **Added 2026-10-23 (site audit, ADR 0040):** BL-116, a parked part of the site audit. Closed BL-117 on 2026-10-23.
 - **Added 2026-10-24 (local fix worker, `mushi work`):** BL-118..BL-119, parked parts of the local worker.
 - **Delta 2026-10-17:** 7 new (BL-080, BL-081, BL-082, BL-083; BL-084..BL-086 from the dead-code pass) · 3 closed (BL-018 by owner decision, BL-075, BL-078) · 0 newly stale · 1 row moved to verify-done (BL-003) · 6 rows re-scoped with new evidence (BL-004, BL-006, BL-009, BL-067, BL-068, BL-074)
-- **Open items:** 165 · **Not planned:** 36 · **Recently closed:** 161
+- **Open items:** 166 · **Not planned:** 36 · **Recently closed:** 161
 
 | Class | Open |
 |---|---|
 | deferred-plan-phase | 19 |
 | test-gap | 10 |
 | tech-debt | 49 |
-| known-bug | 23 |
+| known-bug | 24 |
 | decision-needed | 15 |
 | unfinished-feature | 21 |
 | product | 15 |
@@ -135,7 +135,7 @@ parked work is visible in one place.
 
 | Status | Open |
 |---|---|
-| relevant | 161 |
+| relevant | 162 |
 | verify-done | 4 |
 | stale (propose removal) | 0 |
 
@@ -353,6 +353,7 @@ parked work is visible in one place.
 | BL-429 | known-bug | A thumbs-up that an app sends as a report (its description starts with `[feedback-pulse] vote:up`) counts as an open bug, and as "closed without telling the user" once somebody closes it. The generated column `public.reports.lane` puts it in `bug`, because its expression knows no such report. **Done when:** either the app stops sending praise as a report (no change here), or a migration adds the case to `lane` with `alter column lane set expression`, `reportLane` says the same, `report-signal.test.ts` covers it, and the open-bug and untold counts leave it out. | relevant | low | `packages/server/supabase/migrations/20261201160000_sentry_tenant_guard_verdicts_noise.sql` (`lane`, the current expression); `packages/server/supabase/functions/_shared/report-signal.ts` (`reportLane`); `_shared/open-bugs.ts` (`realBugsQuery`); `_shared/promise-health-db.ts` (`readUserCloses`) | — |
 | BL-430 | known-bug | The CI page counts one failure twice when a repo has a job that only sums up the others (often called `required`): the job that failed, and the job that says so. The heatmap reads the column `code_failures` of the database function `public.ci_jobs_hourly`, which counts every row of `ci_jobs` with `ci_kind = 'code_failure'`; the list and the totals count the same rows in code. `onlySumsUp` already knows such a job, but only uses it after a cancelled one. **Done when:** a summing-up job that failed because of another failed job of the same run is counted nowhere on the page, in the function (a migration) and in the code together, so that the heatmap and the totals agree. | relevant | low | `packages/server/supabase/migrations/20261117090000_ci_jobs_hourly.sql` (`ci_jobs_hourly`, `code_failures`); `packages/server/supabase/functions/_shared/ci-overview.ts` (`hourlySeries`, `hourlyFromCounts`, `byJob`, `codeFailures`); `_shared/ci-jobs.ts` (`onlySumsUp`, `settleSummaryJobs`) | — |
 | BL-434 | known-bug | The page that approves `mushi login` cannot say beforehand that the account in the browser may not use the app the terminal asked for: the command sends no app with its request, so the person learns it from the terminal afterwards. Since 2026-12-30 the page names the account before and after and promises nothing (found 2026-12-30). **Done when:** `mushi login --project-id` sends the app with `/device/start`, the request row keeps it (migration), the status route says whether the signed-in account may use it, and the page says so before Approve | relevant | low | `packages/cli/src/device-auth.ts`; `packages/server/supabase/functions/api/routes/cli-auth.ts`; `apps/admin/src/pages/CliAuthPage.tsx` | — |
+| BL-435 | known-bug | When a CloudWatch alarm reopens a closed report, it writes without checking that the status is still the one it read, and none of the steps of a status change run: the reporter gets no word, the plugins hear no change, and a "fixed" notice that waits for the daily email still goes out. For Sentry this is closed since 2026-12-30 (BL-431) (found 2026-12-30). **Done when:** it uses the same claim as `sentry-ingest.ts` (one shared function), so a reopening counts and is told once, also when a person or a second alarm reopens at the same moment, and a test covers it | relevant | low | `packages/server/supabase/functions/_shared/cloudwatch-ingest.ts` (the `DONE_STATUSES` branch); `_shared/sentry-ingest.ts` (`claimReopening`); `_shared/report-transition.ts` (`runStatusTransitionSideEffects`) | — |
 
 ## Not planned
 
