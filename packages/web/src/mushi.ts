@@ -961,7 +961,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
 
   function captureOnOpen(): void {
     if (activeConfig.capture?.screenshot !== 'auto' || !automaticScreenshotWanted()) return;
-    log.debug('Auto-capturing screenshot on open');
     const session = panelSession;
     widget.setScreenshotCapturing(true);
     const run = (async () => {
@@ -993,7 +992,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       if (pendingScreenshot) return true;
     }
     if (!automaticScreenshotWanted()) return false;
-    log.debug('Capturing screenshot for review before send', { mode: activeConfig.capture?.screenshot });
     const session = panelSession;
     const shot = await takePageScreenshot().catch(() => null);
     // Closed while it was being taken: the reporter never saw it, so drop it.
@@ -1031,7 +1029,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     },
     onBeforeSubmit: () => screenshotBeforeSubmit(),
     onOpen: () => {
-      log.debug('Widget opened');
       panelSession++;
       // The panel opens with no screenshot shown, so none may be pending:
       // anything left here was never seen by this reporter.
@@ -1056,7 +1053,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       });
     },
     onClose: () => {
-      log.debug('Widget closed');
       // Deliberately do NOT stop the rolling buffer here — it must keep
       // recording so the next report still has the lead-up context. Teardown
       // happens in destroy(). The ring buffer stays bounded by MAX_EVENTS/maxMs.
@@ -1082,7 +1078,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       }
       // A second click while a capture runs is not a failure — ignore it.
       if (screenshotRun) return;
-      log.debug('Taking screenshot');
       widget.setScreenshotCapturing(true);
       const session = panelSession;
       let shot: string | null = null;
@@ -1147,7 +1142,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         }
       : undefined,
     onScreenshotRemove: () => {
-      log.debug('Screenshot attachment removed');
       pendingScreenshot = null;
       screenshotDeclined = true;
       widget.setScreenshotAttached(false);
@@ -1226,7 +1220,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         widget.setElementError(true);
         return;
       }
-      log.debug('Element selector activated');
       widget.setElementCapturing(true);
       widget.hidePanel();
       try {
@@ -1234,7 +1227,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         if (el) {
           pendingElement = el;
           widget.setElementSelected(true);
-          log.debug('Element selected', { tagName: el.tagName, xpath: el.xpath });
         } else {
           // activate() only resolves null on an explicit Escape-press — a
           // deliberate cancel, not a failure, so this is NOT setElementError.
@@ -1536,8 +1528,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     }).catch((err) => {
       log.debug('Runtime SDK config fetch failed', { error: err instanceof Error ? err.message : String(err) });
     });
-  } else {
-    log.debug('Runtime SDK config disabled via runtimeConfig:false; using static bootstrap config');
   }
 
   void checkSdkFreshness();
@@ -1839,7 +1829,12 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     const { result } = sent;
     finalReport = sent.report;
     screenshotDropped ||= sent.screenshotDropped;
-    let queued = true;
+    // What was picked for this report is not the next one's.
+    const letGo = () => { pendingScreenshot = pendingElement = pendingProactiveTrigger = null; };
+    const failed = () => {
+      emit('report:failed', { reportId: finalReport.id, error: result.error });
+      letGo();
+    };
     if (result.ok) {
       log.info('Report sent', { reportId: result.data?.reportId });
       emit('report:sent', { reportId: result.data?.reportId });
@@ -1891,15 +1886,12 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         reportId: finalReport.id,
         error: result.error,
       });
-      emit('report:failed', { reportId: finalReport.id, error: result.error });
+      failed();
       breadcrumbs.add({
         category: 'lifecycle',
         level: 'error',
         message: `Mushi report dropped — payload too large (${finalReport.id})`,
       });
-      pendingScreenshot = null;
-      pendingElement = null;
-      pendingProactiveTrigger = null;
       return { reportId: null, queuedOffline: false, failureKind: 'permanent', screenshotDropped };
     } else {
       const code = result.error?.code ?? '';
@@ -1917,46 +1909,29 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         code.includes('QUOTA') ||
         code.includes('FORBIDDEN') ||
         code === 'feature_not_in_plan';
-      if (isKeyRejected || (isRateLimited && !isQuota)) {
-        log.warn('Report failed, queuing for retry', { reportId: finalReport.id, error: result.error });
-        queued = await keepReport(finalReport, true);
-        emit('report:failed', { reportId: finalReport.id, error: result.error });
-        pendingScreenshot = null;
-        pendingElement = null;
-        pendingProactiveTrigger = null;
-        if (!queued) return notSent('not_saved');
-        return { reportId: null, queuedOffline: true, failureKind: isKeyRejected ? 'key_rejected' : 'rate_limited' };
-      }
-      if (isQuota) {
+      if (isQuota && !isKeyRejected) {
         log.warn('Report rejected — credentials/quota', { reportId: finalReport.id, error: result.error });
-        emit('report:failed', { reportId: finalReport.id, error: result.error });
-        pendingScreenshot = null;
-        pendingElement = null;
-        pendingProactiveTrigger = null;
+        failed();
         return { reportId: null, queuedOffline: false, failureKind: 'quota' };
       }
       log.warn('Report failed, queuing for retry', { reportId: finalReport.id, error: result.error });
-      queued = await keepReport(finalReport, true);
-      emit('report:failed', { reportId: finalReport.id, error: result.error });
-      if (queued) breadcrumbs.add({
+      const queued = await keepReport(finalReport, true);
+      failed();
+      if (!queued) return notSent('not_saved');
+      const failureKind = isKeyRejected ? 'key_rejected' : isRateLimited ? 'rate_limited' : 'retrying';
+      if (failureKind === 'retrying') breadcrumbs.add({
         category: 'lifecycle',
         level: 'warning',
         message: `Mushi report queued for retry (${finalReport.id})`,
       });
+      return { reportId: null, queuedOffline: true, failureKind };
     }
 
-    pendingScreenshot = null;
-    pendingElement = null;
-    pendingProactiveTrigger = null;
+    letGo();
     // Returning the server-confirmed id lets the widget render the
     // two-way receipt (Receipt #abc12345 + Track on Mushi link).
-    // When the submit failed and was queued for retry, return the
-    // queued-offline outcome so the widget can degrade gracefully.
-    if (result?.ok) {
-      const serverId = (result.data?.reportId as string | undefined) ?? report.id;
-      return { reportId: serverId, queuedOffline: false, screenshotDropped };
-    }
-    return queued ? { reportId: null, queuedOffline: true, failureKind: 'retrying' } : notSent('not_saved');
+    const serverId = (result.data?.reportId as string | undefined) ?? report.id;
+    return { reportId: serverId, queuedOffline: false, screenshotDropped };
   }
 
   /** Nothing of the last person stays on this browser. `token`: the reporter token that replaced theirs. */
@@ -2150,7 +2125,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       breadcrumbs.clear();
       listeners.clear();
       instance = null;
-      log.debug('Destroyed');
     },
 
     async captureEvent(input) {

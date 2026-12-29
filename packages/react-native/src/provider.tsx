@@ -430,6 +430,9 @@ function onAppState(cb: (state: string) => void): () => void {
   return () => sub?.remove()
 }
 
+/** Only the values that are there. */
+const filled = (values: object): Record<string, unknown> => Object.fromEntries(Object.entries(values).filter(([, v]) => v))
+
 /** Map a breadcrumb category to the repro-timeline `kind` enum.
  *  Lifecycle/console crumbs carry a human `message`, so they render as `log`
  *  rows (the admin TimelineCard reads `payload.message` for `log`); navigation
@@ -526,8 +529,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
   if (rawEndpoint !== undefined && rawEndpoint.trim() === '') {
     throw new Error(
       '[MushiProvider] apiEndpoint is set to an empty string. ' +
-        'Set apiEndpoint to your Supabase edge function URL, ' +
-        'e.g. https://xyz.supabase.co/functions/v1/api, or omit it to use the cloud default.',
+        'Set your API address, or omit it to use the cloud default.',
     )
   }
   if (config.endpoint && !config.apiEndpoint && __DEV__) {
@@ -737,26 +739,22 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       // flat (`userId`/`userEmail`/`userName`) for back-compat with older
       // server builds. Merges explicit setMetadata() calls last so the host
       // app can override anything.
-      const contextMeta: Record<string, unknown> = {}
-      if (userRef.current?.id) {
-        contextMeta.user = {
-          id: userRef.current.id,
-          ...(userRef.current.email ? { email: userRef.current.email } : {}),
-          ...(userRef.current.name ? { name: userRef.current.name } : {}),
-          ...(userRef.current.provider ? { provider: userRef.current.provider } : {}),
-        }
-        contextMeta.userId = userRef.current.id
-      }
-      if (userRef.current?.email) contextMeta.userEmail = userRef.current.email
-      if (userRef.current?.name) contextMeta.userName = userRef.current.name
-      if (screenRef.current?.name) contextMeta.screenName = screenRef.current.name
-      if (screenRef.current?.route) contextMeta.screenRoute = screenRef.current.route
-      if (screenRef.current?.feature) contextMeta.screenFeature = screenRef.current.feature
+      const user = userRef.current
+      const screen = screenRef.current
+      const about = filled({
+        user: user?.id && filled(user),
+        userId: user?.id,
+        userEmail: user?.email,
+        userName: user?.name,
+        screenName: screen?.name,
+        screenRoute: screen?.route,
+        screenFeature: screen?.feature,
+      })
       // The host's diagnostics, read now (setDiagnosticsProvider): fresher than
       // anything pushed earlier with setMetadata, so they win on a shared key.
       const hostDiagnostics = await collectDiagnostics(diagnosticsProviderRef.current)
       const saidNo = await rewardsRef.current?.saidNo()
-      const mergedAll = { ...contextMeta, ...metadataRef.current, ...(hostDiagnostics ?? {}), ...(saidNo ? { rewardsAnswer: 'no' } : {}) }
+      const mergedAll = { ...about, ...metadataRef.current, ...(hostDiagnostics ?? {}), ...(saidNo ? { rewardsAnswer: 'no' } : {}) }
       const merged = Object.keys(mergedAll).length > 0 ? mergedAll : undefined
 
       // Snapshot the breadcrumb ring and derive a chronological repro timeline
@@ -818,8 +816,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         // succeed on retry — return a defined failure so callers awaiting
         // submitReport() get a typed result instead of `undefined`.
         console.error(
-          '[Mushi] submitReport called before the SDK finished initializing. ' +
-          'Ensure <MushiProvider> is mounted with a valid projectId and apiKey.',
+          '[Mushi] submitReport called before <MushiProvider> is mounted with a projectId and apiKey.',
         )
         return { ok: false, failureKind: 'permanent' as const }
       }
@@ -833,8 +830,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       }
       if (!result.ok) {
         // Credential failures (401/403) will never succeed on retry — skip the
-        // offline queue and surface a clear error so the developer can fix their
-        // Project ID / API key before reports are silently dropped.
+        // offline queue. Core's client has said so in the console, with where to fix it.
         const code = result.error?.code ?? ''
         const isCredentialError =
           code === 'HTTP_401' ||
@@ -843,18 +839,6 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
           code.includes('FORBIDDEN') ||
           code.includes('INVALID_API_KEY')
         if (isCredentialError) {
-          // Only link to the hosted console when running against Cloud; a
-          // self-hosted app (custom apiEndpoint) has its own console address.
-          // Strip a trailing slash first so a copy-pasted Cloud URL ending in
-          // "/" still matches (DEFAULT_API_ENDPOINT has none).
-          const where =
-            apiEndpoint.replace(/\/$/, '') === DEFAULT_API_ENDPOINT
-              ? 'Get the correct values at: https://mushi.kensaur.us/projects'
-              : "Get the correct values from your Mushi console's Manage apps page."
-          console.error(
-            '[Mushi] Credentials rejected. Check your projectId and apiKey (must have "report:write" scope). ' +
-            where,
-          )
           return { ok: false, failureKind: 'credentials' as const }
         }
         const isRateLimited = code === 'HTTP_429' || code.includes('RATE_LIMIT')
