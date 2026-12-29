@@ -21,6 +21,7 @@ import {
   useWindowDimensions,
 } from 'react-native'
 import { getLocale } from '@mushi-mushi/web/i18n'
+import { widgetLocale } from '../locale'
 import { mushiPalette, MUSHI_COPY, MUSHI_GEOMETRY } from '@mushi-mushi/core'
 
 /** Shared footprint with web widget; RN keeps a circle for native FAB ergonomics. */
@@ -59,6 +60,8 @@ export interface MushiFloatingButtonProps {
   config?: MushiFloatingButtonConfig
   /** Accent color (hex) — falls back to platform blue */
   accent?: string
+  /** Language of the spoken label (`widget.locale`); unset follows the phone. */
+  locale?: string
 }
 
 const STORAGE_KEY = 'mushi:fab-pos'
@@ -93,6 +96,7 @@ export const MushiFloatingButton: FC<MushiFloatingButtonProps> = ({
   inset,
   config,
   accent,
+  locale,
 }) => {
   const scheme = useColorScheme()
   const dark = scheme === 'dark'
@@ -249,7 +253,7 @@ export const MushiFloatingButton: FC<MushiFloatingButtonProps> = ({
         : { onStartShouldSetResponder: () => true, onResponderGrant: pressIn, onResponderRelease: handlePressOut })}
       accessible
       accessibilityRole="button"
-      accessibilityLabel={getLocale().widget.trigger}
+      accessibilityLabel={getLocale(widgetLocale(locale)).widget.trigger}
       accessibilityActions={[{ name: 'activate' }]}
       onAccessibilityAction={onPress}
       style={[

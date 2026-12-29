@@ -71,7 +71,7 @@ import {
   type MushiReporterReportDetail,
   type MushiReporterUpdates,
 } from '@mushi-mushi/core/reporter-channels'
-import { reporterShouldShowToast, reporterToastMessage, reporterToastNews, resolveReporterLocale } from '@mushi-mushi/core/reporter-ui'
+import { reporterShouldShowToast, reporterToastMessage, reporterToastNews } from '@mushi-mushi/core/reporter-ui'
 import { readReporterFlag, writeReporterFlag } from './storage/reporter-flags'
 import { registerRNInstance } from './instance'
 import { MushiUpdateToast } from './components/MushiUpdateToast'
@@ -93,6 +93,8 @@ import { createRecordingCheck } from './analytics/visit-recording'
 import { MUSHI_SDK_PACKAGE, MUSHI_SDK_VERSION } from './version'
 import type { MushiRNTheme } from './theme'
 import { mergeRuntimeWidget } from './runtime-widget'
+import { getLocale } from '@mushi-mushi/web/i18n'
+import { widgetLocale } from './locale'
 import type { MushiRuntimeSdkConfig } from '@mushi-mushi/core'
 import { createReporterUpdateHub, markReporterReportRead } from './reporter-thread'
 
@@ -118,6 +120,13 @@ export interface MushiRNConfig {
     onFixStatusChanged?: (reportId: string, status: string) => void
   }
   widget?: {
+    /**
+     * Language of the form, "Your reports" and the update toast: 'en', 'ja',
+     * 'th', 'es' or 'zh' (a tag such as 'ja-JP' works too). Pass your app's own
+     * language when it has a setting for it. 'auto' (default) follows the phone;
+     * a language not listed here shows English.
+     */
+    locale?: string
     trigger?: 'shake' | 'button' | 'both' | 'manual' | 'auto' | 'banner' | 'edge-tab' | 'hidden' | 'attach'
     shakeThreshold?: number
     buttonPosition?: 'bottom-right' | 'bottom-left'
@@ -389,19 +398,15 @@ function nativeUserAgent(): string {
   return `${MUSHI_SDK_PACKAGE}/${MUSHI_SDK_VERSION} (${version != null ? `${os} ${String(version)}` : os})`
 }
 
-/** Default privacy caption shown beneath the screenshot preview. */
-const DEFAULT_SCREENSHOT_HINT =
-  'Check the preview — remove it if any private info (balances, personal details) is visible.'
-
 /**
  * Resolve the `widget.screenshotSensitiveHint` config into the caption string
  * the sheet renders: `false` → hidden (null), a non-empty string → that copy,
- * anything else (`true`/unset) → the default.
+ * anything else (`true`/unset) → the default, in the widget's language.
  */
-function resolveScreenshotHint(v: boolean | string | undefined): string | null {
+function resolveScreenshotHint(v: boolean | string | undefined, locale: string): string | null {
   if (v === false) return null
   if (typeof v === 'string') return v.trim() ? v : null
-  return DEFAULT_SCREENSHOT_HINT
+  return getLocale(locale).step3.screenshotSensitiveHint
 }
 
 /** Map a breadcrumb category to the repro-timeline `kind` enum.
@@ -964,6 +969,9 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
   // news at most once per app session and once a day; only for a device that
   // has sent a report, never with toast: false.
   const [toast, setToast] = useState<{ message: string; reportId: string | null } | null>(null)
+  const locale = widgetLocale(config.widget?.locale)
+  const localeRef = useRef(locale)
+  localeRef.current = locale
   const toastShownRef = useRef(false)
   const answerShownAtRef = useRef('')
   // The open sheet would cover the toast: it waits for the next return to the foreground.
@@ -994,10 +1002,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       answerShownAtRef.current = news.answerAt
       void writeReporterFlag(config.projectId, 'toast_answer_at', news.answerAt)
     }
-    const locale = resolveReporterLocale(
-      typeof navigator !== 'undefined' ? (navigator as { language?: string }).language : undefined,
-    )
-    setToast({ message: reporterToastMessage(news, locale), reportId: news.latest[0]?.report_id ?? null })
+    setToast({ message: reporterToastMessage(news, localeRef.current), reportId: news.latest[0]?.report_id ?? null })
   }, [toastEnabled, config.projectId])
 
   useEffect(() => {
@@ -1308,18 +1313,20 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         <MushiFloatingButton
           onPress={open}
           position={look.buttonPosition}
+          locale={locale}
           inset={config.widget?.inset}
         />
       )}
       <MushiBottomSheet
         key={personKey}
         visible={sheetVisible}
+        locale={locale}
         closedReports={reportsClosed}
         onClose={close}
         preferredTab={sheetPreferredTab}
         screenshotDataUrl={sheetScreenshot ?? undefined}
         onClearScreenshot={() => setSheetScreenshot(null)}
-        screenshotSensitiveHint={resolveScreenshotHint(config.widget?.screenshotSensitiveHint)}
+        screenshotSensitiveHint={resolveScreenshotHint(config.widget?.screenshotSensitiveHint, locale)}
         assistantEnabled={Boolean(config.assistant?.enabled)}
         assistantLabel={config.assistant?.label}
         assistantGreeting={config.assistant?.greeting}
@@ -1332,6 +1339,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       {toast ? (
         <MushiUpdateToast
           message={toast.message}
+          locale={locale}
           onView={openMyReports}
           onDismiss={() => setToast(null)}
           theme={look.theme}

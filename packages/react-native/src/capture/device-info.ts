@@ -1,4 +1,5 @@
 import { Platform, Dimensions, PixelRatio, NativeModules } from 'react-native'
+import { phoneLanguage } from '../locale'
 
 export interface DeviceInfo {
   platform: string
@@ -37,12 +38,6 @@ export function nativeAppVersion(): string | undefined {
 export function getDeviceInfo(): DeviceInfo {
   const { width, height } = Dimensions.get('window')
 
-  // Locale: iOS exposes it via SettingsManager, Android via I18nManager.
-  const locale: string =
-    (NativeModules.SettingsManager?.settings?.AppleLocale as string | undefined) ??
-    (NativeModules.I18nManager?.localeIdentifier as string | undefined) ??
-    'en'
-
   // Timezone: available via Intl in all modern RN environments.
   let timezone = 'UTC'
   try {
@@ -61,7 +56,7 @@ export function getDeviceInfo(): DeviceInfo {
     pixelRatio: PixelRatio.get(),
     fontScale: PixelRatio.getFontScale(),
     systemName: Platform.OS,
-    locale,
+    locale: phoneLanguage() ?? 'en',
     timezone,
     appVersion,
   }

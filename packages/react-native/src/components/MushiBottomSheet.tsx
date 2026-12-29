@@ -87,11 +87,11 @@ import {
   reporterCopy,
   reporterStatus,
   reporterTimelineEntryText,
-  resolveReporterLocale,
   type ReporterCategory,
 } from '@mushi-mushi/core/reporter-ui'
 import type { MushiReporterTimelineItem } from '@mushi-mushi/core/reporter-channels'
 import { getLocale } from '@mushi-mushi/web/i18n'
+import { widgetLocale } from '../locale'
 import { useMushiContext } from '../provider'
 import { resolveRNTheme, type MushiRNTheme } from '../theme'
 import { loadReporterThread, settleWithin, THREAD_LOAD_TIMEOUT_MS } from '../reporter-thread'
@@ -151,6 +151,8 @@ export interface MushiBottomSheetProps {
   minDescriptionLength?: number
   /** Offer "Get updates by email" on the receipt when the project offers email (`notifications.email`). */
   emailOptIn?: boolean
+  /** Language of the sheet (`widget.locale`); unset follows the phone. */
+  locale?: string
 }
 
 export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
@@ -169,12 +171,11 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   minDescriptionLength,
   emailOptIn = true,
   closedReports = false,
+  locale: appLocale,
 }) => {
   const mushi = useMushiContext()
-  const t = getLocale()
-  const locale = resolveReporterLocale(
-    typeof navigator !== 'undefined' ? (navigator as { language?: string }).language : undefined,
-  )
+  const locale = widgetLocale(appLocale)
+  const t = getLocale(locale)
   const rc = reporterCopy(locale)
   const greeting = assistantGreeting ?? t.assistant.defaultGreeting
   const scheme = useColorScheme()
@@ -247,7 +248,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
           return
         }
         setInboxFailed(false)
-        setInboxReports(rows.filter((r) => !reporterStatus(r, locale).hidden))
+        setInboxReports(rows.filter((r) => !reporterStatus(r).hidden)) // the same in every language
         setInboxLoaded(true)
       } catch {
         // listMyReports resolves [] on API failure; a throw keeps the last list.
@@ -255,7 +256,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
         if (!opts.silent) setInboxLoading(false)
       }
     },
-    [mushi, locale],
+    [mushi],
   )
 
   useEffect(() => {

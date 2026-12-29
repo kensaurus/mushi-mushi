@@ -12,7 +12,7 @@
 import { useEffect, type FC } from 'react'
 import { Text, TouchableOpacity, View, StyleSheet, useColorScheme } from 'react-native'
 import { MUSHI_SHADOW_INK } from '@mushi-mushi/core'
-import { reporterCopy, resolveReporterLocale } from '@mushi-mushi/core/reporter-ui'
+import { reporterCopy, type ReporterLocale } from '@mushi-mushi/core/reporter-ui'
 import { resolveRNTheme, type MushiRNTheme } from '../theme'
 
 const AUTO_HIDE_MS = 8000
@@ -21,14 +21,13 @@ export interface MushiUpdateToastProps {
   message: string
   onView: () => void
   onDismiss: () => void
+  locale: ReporterLocale
   theme?: Partial<MushiRNTheme>
 }
 
-export const MushiUpdateToast: FC<MushiUpdateToastProps> = ({ message, onView, onDismiss, theme }) => {
+export const MushiUpdateToast: FC<MushiUpdateToastProps> = ({ message, onView, onDismiss, locale, theme }) => {
   const colors = resolveRNTheme(useColorScheme() === 'dark', theme)
-  const copy = reporterCopy(
-    resolveReporterLocale(typeof navigator !== 'undefined' ? (navigator as { language?: string }).language : undefined),
-  ).ui
+  const copy = reporterCopy(locale).ui
   const font = colors.fontFamily ? { fontFamily: colors.fontFamily } : null
 
   useEffect(() => {

@@ -21,7 +21,7 @@
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import type * as ReactModule from 'react'
 import type { ReactElement } from 'react'
-import { reporterCopy } from '@mushi-mushi/core/reporter-ui'
+import { reporterCategoryLabel, reporterCopy } from '@mushi-mushi/core/reporter-ui'
 import type { MushiReporterReport } from '@mushi-mushi/core'
 import type { MushiReporterReportDetail, MushiReporterTimelineItem } from '@mushi-mushi/core/reporter-channels'
 import { getAvailableLocales, getLocale } from '@mushi-mushi/web/i18n'
@@ -108,6 +108,9 @@ vi.mock('react', async (importOriginal) => {
 
 // ── react-native host primitives ─────────────────────────────────────────────
 
+// The phone's language, as React Native's own modules give it.
+const phone = vi.hoisted(() => ({ language: undefined as string | undefined }))
+
 vi.mock('react-native', () => {
   const animation = () => ({ start: (cb?: () => void) => cb?.() })
   return {
@@ -135,6 +138,7 @@ vi.mock('react-native', () => {
     StyleSheet: { create: <T,>(styles: T) => styles },
     useWindowDimensions: () => ({ width: 375, height: 812 }),
     Platform: { OS: 'ios' },
+    Settings: { get: (key: string) => (key === 'AppleLanguages' && phone.language ? [phone.language] : undefined) },
     AccessibilityInfo: {
       isReduceMotionEnabled: () => Promise.resolve(true),
       addEventListener: () => ({ remove: () => undefined }),
@@ -337,6 +341,59 @@ describe('MushiBottomSheet says what every control does', () => {
     }
     expect(read).toBeGreaterThan(30)
     expect(missing).toEqual([])
+  })
+})
+
+describe('MushiBottomSheet speaks one language', () => {
+  afterEach(() => { phone.language = undefined })
+
+  const formIn = (locale: string | undefined, phoneLanguage: string | undefined) => {
+    phone.language = phoneLanguage
+    props = { visible: true, onClose: () => undefined, locale }
+    renderOnce()
+    return screenText()
+  }
+
+  it.each([
+    ['the app says Thai', 'th', 'ja-JP', 'th'],
+    ['the app says nothing, the phone is Japanese', undefined, 'ja-JP', 'ja'],
+    ["the app says 'auto', the phone is Japanese", 'auto', 'ja-JP', 'ja'],
+    ['the app says English on a Thai phone', 'en', 'th-TH', 'en'],
+    ['the phone speaks a language the widget has not', undefined, 'fi-FI', 'en'],
+    ['the app says a language the widget has not', 'fi', 'th-TH', 'en'],
+  ])('%s', (_, app, phoneLanguage, expected) => {
+    const text = formIn(app, phoneLanguage)
+    const { panel } = getLocale(expected)
+    expect(text).toContain(panel.title)
+    expect(text).toContain(panel.send)
+    // The category chips come from another table: they must agree.
+    expect(text).toContain(reporterCategoryLabel('slow', expected))
+  })
+
+  it('shows a change of the app language at the next opening', () => {
+    expect(formIn('en', undefined)).toContain(getLocale('en').panel.title)
+    props = { ...props, visible: false, locale: 'th' }
+    renderOnce()
+    props = { ...props, visible: true }
+    renderOnce()
+    expect(screenText()).toContain(getLocale('th').panel.title)
+  })
+
+  it('a change while the form is open keeps what the person did in it', () => {
+    props = { visible: true, onClose: () => undefined, locale: 'en', screenshotDataUrl: 'data:image/png;base64,AA' }
+    renderOnce()
+    const pictures = () => [...walk(tree)].filter((el) => el.type === 'Image').length
+    expect(pictures()).toBe(1)
+    // The last ✕ is the picture's; the first closes the form.
+    const remove = [...walk(tree)].filter((el) => typeof el.props.onPress === 'function' && textOf(el) === '✕').at(-1)!
+    ;(remove.props.onPress as () => void)()
+    renderOnce()
+    expect(pictures()).toBe(0)
+    props = { ...props, locale: 'th' }
+    renderOnce()
+    renderOnce()
+    expect(pictures()).toBe(0)
+    expect(screenText()).toContain(getLocale('th').panel.title)
   })
 })
 

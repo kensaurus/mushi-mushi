@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   foreground: [] as Array<(state: string) => void>,
   updates: { unread_total: 0, latest: [] as unknown[], server_time: 'x' },
   getUpdates: vi.fn(),
+  phone: undefined as string | undefined,
 }))
 
 vi.mock('react', async (importOriginal) => {
@@ -34,6 +35,7 @@ vi.mock('react-native', () => ({
   Dimensions: { get: () => ({ width: 375, height: 812 }) },
   StyleSheet: { create: (styles: unknown) => styles },
   Platform: { OS: 'ios' },
+  Settings: { get: (key: string) => (key === 'AppleLanguages' && h.phone ? [h.phone] : undefined) },
   AppState: { addEventListener: (_: string, cb: (state: string) => void) => { h.foreground.push(cb); return { remove: () => undefined } } },
 }))
 vi.mock('../storage/reporter-flags', () => ({
@@ -45,18 +47,26 @@ vi.mock('../reporter-thread', async (importOriginal) => ({
   createReporterUpdateHub: () => ({ emit: h.getUpdates, subscribe: () => () => undefined, listenerCount: () => 0 }),
 }))
 
-import { MushiProvider } from '../index'
+import { reporterCopy } from '@mushi-mushi/core/reporter-ui'
+import { getLocale } from '@mushi-mushi/web/i18n'
+import { MushiBottomSheet, MushiFloatingButton, MushiProvider } from '../index'
 
 const REPLIED = 'The developer replied to your report'
 const answer = { report_id: 'r1', kind: 'comment', preview: 'Which phone?', at: '2026-12-30T02:00:00+00:00' }
 const fix = { report_id: 'r2', kind: 'fixed', preview: 'Fixed', at: '2026-12-30T03:00:00+00:00' }
 const shown = () => h.toasts as Toast[]
+/** The props the provider gives one of its components. */
+function propsOf(node: unknown, type: unknown): Record<string, unknown> {
+  const { children } = (node as { props: { children: unknown[] } }).props
+  return (children as Array<{ type?: unknown; props: Record<string, unknown> } | null>).find((el) => el?.type === type)!.props
+}
 const news = (...latest: unknown[]) => { h.updates = { unread_total: latest.length, latest, server_time: 'x' } }
 
+let screen: unknown
 /** Opens the app: a new session on the same phone. */
-async function openApp(notifications?: object) {
+async function openApp(notifications?: object, widget?: object) {
   h.effects.length = h.foreground.length = 0
-  ;(MushiProvider as (p: object) => unknown)({ projectId: 'p1', apiKey: 'k', children: null, notifications })
+  screen = (MushiProvider as (p: object) => unknown)({ projectId: 'p1', apiKey: 'k', children: null, notifications, widget })
   // The toast's effect waits for the one that loads the reporter's token.
   const run = h.effects.filter((e) => /maybeShowToast|resolveReporterTokenReady/.test(String(e)))
   expect(run).toHaveLength(2)
@@ -76,7 +86,7 @@ describe('update toast', () => {
     h.store.set('has_reports', '1')
     h.getUpdates.mockReset().mockImplementation(async () => h.updates)
   })
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => { h.phone = undefined })
 
   it('shows an answer after an automatic notice the same day, and opens the answered report', async () => {
     news(fix)
@@ -105,6 +115,22 @@ describe('update toast', () => {
     h.store.delete('toast_answer_at')
     await comeBack()
     expect(shown()).toHaveLength(1)
+  })
+
+  it.each([
+    ['th', 'ja-JP', 'th'],
+    [undefined, 'ja-JP', 'ja'],
+    ['en', 'th-TH', 'en'],
+    [undefined, 'fi-FI', 'en'],
+  ])('speaks the language of the form: app %s, phone %s', async (app, phone, expected) => {
+    h.phone = phone
+    news(answer)
+    await openApp(undefined, { locale: app })
+    await vi.waitFor(() => expect(shown()).toHaveLength(1))
+    expect(shown()[0].message).toBe(reporterCopy(expected).ui.toastReplied)
+    const [button, sheet] = [MushiFloatingButton, MushiBottomSheet].map((type) => propsOf(screen, type))
+    expect([button.locale, sheet.locale]).toEqual([expected, expected])
+    expect(sheet.screenshotSensitiveHint).toBe(getLocale(expected).step3.screenshotSensitiveHint)
   })
 
   it('a second fix the same day still shows nothing', async () => {

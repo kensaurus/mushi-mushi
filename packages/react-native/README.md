@@ -108,6 +108,10 @@ import { MushiBottomSheet, MushiFloatingButton } from '@mushi-mushi/react-native
 - `MushiBottomSheet`: a conversational report modal with category → description → submit flow. Dark/light theme, drag-to-dismiss.
 - `MushiFloatingButton`: a positioned FAB with spring animation. Configurable via `buttonPosition` and `inset`.
 
+## Language
+
+The form, "Your reports" and the update notice follow the phone's language: English, Japanese, Thai, Spanish or Chinese, else English. If people pick a language inside your app, pass it: `widget: { locale: 'th' }`.
+
 ## Theming
 
 The report sheet takes the host's look through `widget.theme`. Every token is optional; unset tokens use neutral defaults with an ink accent, and when only `accent` is set the text on it is picked for contrast.
