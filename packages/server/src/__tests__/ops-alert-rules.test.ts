@@ -442,6 +442,8 @@ describe('missed alerts and the weekly findings digest', () => {
         old('w2', { source: 'store_review', created_at: iso(-2 * day) }),
         // Its fix did not hold, so it counts again.
         old('w3', { status: 'reopened', reopened_at: iso(-3 * day) }),
+        // The same, looked at since: the status moved on, the old fix still did not hold.
+        old('w16', { status: 'triaged', reopened_at: iso(-3 * day) }),
         // Mushi Mushi gave up on it: its PR was closed without a merge.
         old('w11'),
         // We answered, and the person wrote back.
@@ -464,6 +466,7 @@ describe('missed alerts and the weekly findings digest', () => {
       fix_attempts: [
         { id: 'f1', report_id: 'w8', status: 'completed', pr_url: 'https://github.test/pull/1', pr_state: 'open' },
         { id: 'f2', report_id: 'w3', status: 'completed', pr_url: 'https://github.test/pull/2', pr_state: 'merged' },
+        { id: 'f5', report_id: 'w16', status: 'completed', pr_url: 'https://github.test/pull/5', pr_state: 'merged', merged_at: iso(-5 * day) },
         { id: 'f3', report_id: 'w1', status: 'failed', pr_url: null },
         { id: 'f4', report_id: 'w11', status: 'completed', pr_url: 'https://github.test/pull/4', pr_state: 'closed' },
       ],
@@ -474,20 +477,20 @@ describe('missed alerts and the weekly findings digest', () => {
     }
     const events = () => t.db.table('ops_events').filter((e) => e.kind === 'reports.waiting')
     expect(await run(8 * 60)).toBe(0) // before the digest hour
-    expect(await run(9 * 60 + 5)).toBe(6)
+    expect(await run(9 * 60 + 5)).toBe(7)
     expect(await run(10 * 60)).toBe(0) // checked once a day, not every run
     expect(events()).toHaveLength(1)
     expect(events()[0]).toMatchObject({ held_for: 'digest', project_id: null })
-    expect(events()[0]!.title).toMatch(/^6 people have waited over a day for an answer, the longest 9 d.*: \S+ 6$/)
+    expect(events()[0]!.title).toMatch(/^7 people have waited over a day for an answer, the longest 9 d.*: \S+ 7$/)
     expect(JSON.stringify(events()[0])).not.toContain('Hanako')
     // It went out inside the digest of that same run.
     expect(t.topPosts()).toHaveLength(1)
-    expect(JSON.stringify(t.topPosts()[0].body)).toContain('6 people have waited')
+    expect(JSON.stringify(t.topPosts()[0].body)).toContain('7 people have waited')
 
     // The next day w4 and w15 wait too: a new line, in that day's digest.
-    expect(await run(day + 9 * 60 + 5)).toBe(8)
+    expect(await run(day + 9 * 60 + 5)).toBe(9)
     expect(events()).toHaveLength(2)
-    expect(JSON.stringify(t.topPosts()[1]!.body)).toContain('8 people have waited')
+    expect(JSON.stringify(t.topPosts()[1]!.body)).toContain('9 people have waited')
     // Nobody new the day after: silence. The week after: said again.
     await run(2 * day + 9 * 60 + 5)
     expect(events()).toHaveLength(2)

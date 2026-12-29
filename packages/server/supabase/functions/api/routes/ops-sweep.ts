@@ -28,6 +28,7 @@ import { log as rootLog } from '../../_shared/logger.ts'
 import { notifyOperator, type NotifyArgs } from '../../_shared/operator-notify.ts'
 import { putOffUntil } from '../../_shared/security-check/later.ts'
 import { isEndUserReport, reporterInputOf } from '../../_shared/close-notice.ts'
+import { isFixUndone, type TruthAttempt } from '../../_shared/fix-report-truth.ts'
 import { SAMPLE_REPORT_METADATA_SOURCES } from '../../_shared/report-close-reasons.ts'
 import { AUTOMATED_REPORT_SOURCES } from '../../_shared/team-card-gate.ts'
 import {
@@ -426,7 +427,7 @@ interface SaidRow {
  */
 function waitsSince(r: Pick<WaitingRow, 'created_at' | 'reopened_at'>, said: ReadonlyArray<Pick<SaidRow, 'author_kind' | 'created_at'>>): string | null {
   const answered = said.filter((c) => c.author_kind === 'admin').map((c) => c.created_at).sort().at(-1)
-  const theirs = [r.reopened_at && r.reopened_at > r.created_at ? r.reopened_at : r.created_at, ...said.filter((c) => c.author_kind === 'reporter').map((c) => c.created_at)]
+  const theirs = [r.reopened_at ?? r.created_at, ...said.filter((c) => c.author_kind === 'reporter').map((c) => c.created_at)]
   return theirs.filter((t) => !answered || t > answered).sort()[0] ?? null
 }
 
@@ -456,23 +457,24 @@ export async function alertWaitingReports(db: Db, organizationId: string, now: D
     .filter((r) => isEndUserReport(reporterInputOf(r)) && putOffUntil(r.custom_metadata, now) === null && !SAMPLE_REPORT_METADATA_SOURCES.has(String(r.custom_metadata?.source)))
   const fixed = new Set<string>()
   const said = new Map<string, SaidRow[]>()
-  const ids = open.map((r) => r.id)
+  const byId = new Map(open.map((r) => [r.id, r]))
+  const ids = [...byId.keys()]
   for (let i = 0; i < ids.length; i += 100) {
     const some = ids.slice(i, i + 100)
     const [fixes, comments] = await Promise.all([
-      db.from('fix_attempts').select('report_id, pr_url, pr_state, merged_at, shipped_at').in('report_id', some).eq('status', 'completed'),
+      db.from('fix_attempts').select('report_id, pr_url, pr_state, merged_at, shipped_at, regressed_at, created_at, started_at').in('report_id', some).eq('status', 'completed'),
       db.from('report_comments').select('report_id, author_kind, created_at').in('report_id', some).eq('visible_to_reporter', true).order('created_at', { ascending: false }).limit(1000),
     ])
     // Without these the count would be wrong, so say nothing; tomorrow's check tries again.
     if (fixes.error || comments.error) return 0
-    // A PR closed without a merge brings nobody a fix.
-    for (const f of (fixes.data as Array<{ report_id: string; pr_url: string | null; pr_state?: string | null; merged_at?: string | null; shipped_at?: string | null }> | null) ?? []) {
-      if (f.pr_url && (f.pr_state !== 'closed' || f.merged_at || f.shipped_at)) fixed.add(f.report_id)
+    // A PR closed without a merge brings nobody a fix, and neither does one the report came back after.
+    for (const f of (fixes.data as Array<TruthAttempt & { report_id: string }> | null) ?? []) {
+      if (f.pr_url && (f.pr_state !== 'closed' || f.merged_at || f.shipped_at) && !isFixUndone(f, byId.get(f.report_id))) fixed.add(f.report_id)
     }
     for (const c of (comments.data as SaidRow[] | null) ?? []) said.set(c.report_id, [...(said.get(c.report_id) ?? []), c])
   }
   const waiting = open
-    .filter((r) => r.status === 'reopened' || !fixed.has(r.id))
+    .filter((r) => !fixed.has(r.id))
     .map((r) => ({ id: r.id, project_id: r.project_id, since: waitsSince(r, said.get(r.id) ?? []) }))
     .filter((r): r is typeof r & { since: string } => r.since !== null && r.since < cutoff)
     .sort((x, y) => x.since.localeCompare(y.since))
