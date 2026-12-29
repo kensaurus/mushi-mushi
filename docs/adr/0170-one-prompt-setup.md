@@ -46,3 +46,6 @@ changed afterwards.
   description now points to `propose_setup` for more than one change.
 - A setting kept outside `project_settings` needs a transaction before it may join the list, or point 4 stops being true.
 - The plan holds the person's wish and texts for as long as the approval is kept. Text that looks like a key is refused.
+- Both tools are in the `core` and `vibe` starting sets, which grow from 12 to 14 tools. The hosted server cannot turn a
+  toolset on mid-session, so on the ordinary address the copied request ended in "change the address and reconnect"
+  (live test, 2026-12-29).

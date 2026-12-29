@@ -438,8 +438,8 @@ one place a static API key header is the right tool:
 
 ## Available tools
 
-A new connection starts with 12 tools, the ones you need to go from "a user
-reported a bug" to "fixed in my editor":
+A new connection starts with 14 tools, the ones you need to go from "a user
+reported a bug" to "fixed in my editor", and to set Mushi Mushi up in one prompt:
 
 | Tool | What it does |
 | --- | --- |
@@ -452,6 +452,8 @@ reported a bug" to "fixed in my editor":
 | `transition_status` | Mark a report fixed, or dismiss a duplicate |
 | `file_report` | File a report yourself (or a test one) |
 | `diagnose_setup` | Why reports aren't arriving, and the next step |
+| `setup_options` | What one setup plan may change, and how it is set now |
+| `propose_setup` | Send one setup plan for you to approve in the console |
 | `use_mushi` | Which tools to use for a task |
 | `find_tools` | Search every other tool by keyword |
 | `enable_toolset` | Turn on a group of tools (for example `qa` or `fixes`) |
@@ -926,9 +928,10 @@ Using Mushi Mushi, file a test report: "The Save button on the settings page doe
 
 ## Which tools Bolt gets
 
-The `?features=vibe` part of the URL keeps the list to the 12 tools a builder
+The `?features=vibe` part of the URL keeps the list to the 14 tools a builder
 uses: list and search reports, read one, get the fix prompt, mark it fixed,
-reply to the reporter, file a report, a setup check and the docs. Bolt turns
+reply to the reporter, file a report, set the feedback button up in one
+prompt, a setup check and the docs. Bolt turns
 every tool on by default. To stop Bolt changing anything, open the connector,
 click **⋯** → **Edit**, and untick `transition_status`, `reply_to_reporter`
 and `file_report`.
@@ -2114,7 +2117,7 @@ console.
 
 ## What `?features=vibe` gives you
 
-`?features=vibe` keeps the connection to the 12 tools this loop needs, with
+`?features=vibe` keeps the connection to the 14 tools this loop needs, with
 the reply and docs tools a chat assistant uses. With `?features=all` it lists
 about 150. A chat assistant picks the right tool more often from a short list,
 and some clients, Cursor among them, warn once all their servers together pass
@@ -11776,7 +11779,7 @@ description: Every tool, resource and prompt the Mushi Mushi MCP server exposes 
 
 **162 tools** · **8 resources** · **6 prompts**
 
-A new connection starts with the `core` preset: the 12 tools marked **core** below. `find_tools` searches the rest and `enable_toolset` turns a toolset on. To choose toolsets yourself, set `MUSHI_FEATURES`, or `?features=` on the hosted server; `all` turns every one on.
+A new connection starts with the `core` preset: the 14 tools marked **core** below. `find_tools` searches the rest and `enable_toolset` turns a toolset on. To choose toolsets yourself, set `MUSHI_FEATURES`, or `?features=` on the hosted server; `all` turns every one on.
 
 Parameters marked `*` are required. A write tool needs an `mcp:write` key. Hints come from each tool's annotations, which an editor uses to decide whether to ask you first. The full input schema of every tool is in [mcp-tools.json](https://kensaur.us/mushi-mushi/docs/mcp-tools.json).
 
@@ -11897,11 +11900,11 @@ Parameters marked `*` are required. A write tool needs an `mcp:write` key. Hints
 | `get_two_way_comms_health` | `mcp:read` | Summarize SDK ↔ admin two-way reporter health for a host app: last SDK heartbeat, app version/platform last seen, unread reporter messages, recent reporter replies, and pending QA/TDD follow-ups. Use after wiring @mushi-mushi/web in a Vite/Capacitor app to confirm reports land in the console and admin/MCP replies reach the in-app widget. | — | read-only, idempotent, open world |
 | `get_widget_settings` | `mcp:read` | Return how the in-app bug widget looks for one project, as the console sets it (served to installed SDKs at startup, no redeploy): \{ projectId, enabled (false: SDKs ignore console settings), canEdit, widget: \{ position, theme (auto \| light \| dark \| inherit), triggerText (null = the default bug icon), accent (a #rrggbb brand colour, or "auto" to match the site), accentText (the black or white text Mushi Mushi checked against the accent, null when auto), launcher (auto \| banner \| edge-tab \| attach \| manual \| hidden) } }. A value the app's own code sets in Mushi.init / data-* attributes wins over these. Optional projectId. Read-only. | `projectId` | read-only, idempotent, open world |
 | `list_byok_keys` | `mcp:read` | List the BYOK API keys this project uses, grouped by provider (anthropic \| openai \| openrouter \| firecrawl \| browserbase \| cursor \| supabase). Returns pooled \{ keys: [\{ id, provider_slug, label, priority, status, cooldown_until, test_status, key_hint, base_url, last_tested_at, last_used_at, scope }] } where scope is project (this app), organization (every app in its organization) or universal (every app its organization owner owns); they are tried in that order, after the legacy credential. Also read-only \{ legacyKeys } metadata for credentials saved before the pooled lifecycle — never the raw secret. Read-only. Use to see which keys are validated, active, pending, legacy, shared, or rate-limited; use add_byok_key to add one. | `projectId*` | read-only, idempotent, open world |
-| `propose_setup` | `mcp:write` | Turn what the person asked for into ONE plan of settings, which they apply with one press and can undo once. Nothing changes until then, and no tool presses for them. Send wish (their own words) and changes: [\{ set (an id from setup_options), to (the new value), why (a short reason they will read) }]. Ask at most three short questions first, and only where a wrong guess would cost them something. One bad value refuses the whole plan and names the setting. Returns \{ url, expiresAt, plan: \{ id, rows: [\{ set, what, was, to, why }], already, notes } }: give the person the url. A new plan replaces the one still waiting. Waits 24 hours; get_approval shows what they pressed. Optional projectId. Write. | `projectId`, `wish*`, `changes*` | open world |
+| `propose_setup` **core** | `mcp:write` | Turn what the person asked for into ONE plan of settings, which they apply with one press and can undo once. Nothing changes until then, and no tool presses for them. Send wish (their own words) and changes: [\{ set (an id from setup_options), to (the new value), why (a short reason they will read) }]. Ask at most three short questions first, and only where a wrong guess would cost them something. One bad value refuses the whole plan and names the setting. Returns \{ url, expiresAt, plan: \{ id, rows: [\{ set, what, was, to, why }], already, notes } }: give the person the url. A new plan replaces the one still waiting. Waits 24 hours; get_approval shows what they pressed. Optional projectId. Write. | `projectId`, `wish*`, `changes*` | open world |
 | `remove_byok_key` | `mcp:write` | Permanently remove one pooled BYOK credential by key id from the authenticated project, including its Vault secret. Write; destructive; idempotent. | `projectId*`, `keyId*` | destructive, idempotent, open world |
 | `set_byok_spend_down` | `mcp:write` | Turn spend-down mode on or off for one of this project's own Cursor keys and set when its credits expire (YYYY-MM-DD), the Cursor model (id?param=value), fixes per day (1-200) and how many days before expiry to start (1-90). While on, Mushi Mushi dispatches the project's best open reports to Cursor on its own, inside the auto-fix caps; each fix opens a draft PR. A key shared by the organization can only be changed by an org owner or admin in the console. Write; spends Cursor credits once on; idempotent. Confirm with the user before turning it on. | `projectId*`, `keyId*`, `enabled`, `creditsExpireAt`, `model`, `dailyLimit`, `windowDays` | idempotent, open world |
 | `set_widget_settings` | `mcp:write` | Change how the in-app bug widget looks for one project; installed SDKs pick it up at their next start, with no redeploy. Send any of accent (a hex colour like #3b5bdb, or "auto" to match the site; Mushi Mushi picks black or white text with at least 3:1 contrast), position (top-left \| top-right \| bottom-left \| bottom-right), theme (auto \| light \| dark \| inherit), triggerText (up to 24 characters; "" restores the default icon) and launcher (auto \| banner \| edge-tab \| attach \| manual \| hidden). A value the app's own code sets wins over the console, so if nothing changes in the app, check Mushi.init. To set up several things at once and let the person look first, use setup_options and propose_setup. Project owners and admins only (403 otherwise); 60 changes an hour per app. Optional projectId. Returns \{ before, after, changed }. Write. | `projectId`, `accent`, `position`, `theme`, `triggerText`, `launcher` | idempotent, open world |
-| `setup_options` | `mcp:read` | List everything one plan may change in a project: \{ settings: [\{ id, group (button \| screenshot \| assistant \| alerts), what, does, type (switch \| choice \| text \| list), choices, max, items, now }], staysWithThePerson }. Read it before propose_setup: a setting that is not listed cannot be proposed, and what stays with the person (keys, spending, connecting channels, members) is theirs to do in the console. Optional projectId. Read-only. | `projectId` | read-only, idempotent, open world |
+| `setup_options` **core** | `mcp:read` | List everything one plan may change in a project: \{ settings: [\{ id, group (button \| screenshot \| assistant \| alerts), what, does, type (switch \| choice \| text \| list), choices, max, items, now }], staysWithThePerson }. Read it before propose_setup: a setting that is not listed cannot be proposed, and what stays with the person (keys, spending, connecting channels, members) is theirs to do in the console. Optional projectId. Read-only. | `projectId` | read-only, idempotent, open world |
 | `test_byok_key` | `mcp:write` | Re-test one pooled BYOK credential by key id. A successful provider probe activates the key; auth, quota, and network failures keep it out of the runtime pool. Returns the sanitized validation result and updated key metadata. Write; idempotent. | `projectId*`, `keyId*` | idempotent, open world |
 
 ## `qa` toolset
@@ -31418,8 +31421,8 @@ without leaving the editor.
 
 The page has four tabs: **Summary**, **Setup**, **Catalog** and **Examples**. The
 **Catalog** tab lists every tool the server has (**162 tools**, 8 resources, 6 prompts).
-An editor gets twelve of them by default (the `core` set) and turns on the rest when it
-asks, so the page says "12 on by default, 135 more if you ask". The numbers come from the
+An editor gets 14 of them by default (the `core` set) and turns on the rest when it
+asks, so the page says "14 on by default, 148 more if you ask". The numbers come from the
 catalog itself (`_shared/mcp-tool-counts.ts`, checked by a test against `catalog.ts`).
 
 **Summary** answers "is my editor connected?": the line at the top says how many editors called in the
@@ -31489,11 +31492,11 @@ hosted HTTP block keeps `X-Mushi-Project-Id`, because the hosted server cannot r
 }
 ```
 
-`core` is the default: twelve tools for the reported-bug loop, including `find_tools` and
+`core` is the default, with 14 tools: the reported-bug loop, the one-prompt setup, and `find_tools` and
 `enable_toolset` to turn on another group mid-session. The hosted server cannot change
 a session, so there `enable_toolset` returns the `?features=` URL to use.
 Full catalog: append `?features=all` (or set `MUSHI_FEATURES=all` for stdio).
-Chat connectors such as Lovable use `?features=vibe`, a dozen tools that keep the reply
+Chat connectors such as Lovable use `?features=vibe`, 14 tools that keep the reply
 and docs tools ([guide](/quickstart/lovable-mcp)). Claude on the web, Desktop and mobile
 uses `?features=chat`: nineteen tools that only read, and the connection stays read-only whatever
 the key allows; `?features=chat,probe` adds the run-now checks ([guide](/quickstart/claude)).

@@ -78,7 +78,7 @@ export function registerSetupRoutes(app: Hono<{ Variables: Variables }>): void {
       plan = checkPlan(SETUP_SETTINGS, setupValues(row), body)
     } catch (err) {
       if (!(err instanceof SetupError)) throw err
-      return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: `${err.message} Nothing was sent to the person.` } }, 400)
+      return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: `${err.message.replace(/\.?$/, '.')} Nothing was sent to the person.` } }, 400)
     }
     const notes = setupNotes(plan.rows.map((r) => r.set), row)
     try {

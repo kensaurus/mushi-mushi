@@ -74,9 +74,10 @@ Using Mushi Mushi, file a test report: "The Save button on the settings page doe
 
 ## Which tools Bolt gets
 
-The `?features=vibe` part of the URL keeps the list to the 12 tools a builder
+The `?features=vibe` part of the URL keeps the list to the 14 tools a builder
 uses: list and search reports, read one, get the fix prompt, mark it fixed,
-reply to the reporter, file a report, a setup check and the docs. Bolt turns
+reply to the reporter, file a report, set the feedback button up in one
+prompt, a setup check and the docs. Bolt turns
 every tool on by default. To stop Bolt changing anything, open the connector,
 click **⋯** → **Edit**, and untick `transition_status`, `reply_to_reporter`
 and `file_report`.

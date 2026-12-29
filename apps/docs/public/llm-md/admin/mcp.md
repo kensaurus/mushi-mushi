@@ -17,8 +17,8 @@ without leaving the editor.
 
 The page has four tabs: **Summary**, **Setup**, **Catalog** and **Examples**. The
 **Catalog** tab lists every tool the server has (**162 tools**, 8 resources, 6 prompts).
-An editor gets twelve of them by default (the `core` set) and turns on the rest when it
-asks, so the page says "12 on by default, 135 more if you ask". The numbers come from the
+An editor gets 14 of them by default (the `core` set) and turns on the rest when it
+asks, so the page says "14 on by default, 148 more if you ask". The numbers come from the
 catalog itself (`_shared/mcp-tool-counts.ts`, checked by a test against `catalog.ts`).
 
 **Summary** answers "is my editor connected?": the line at the top says how many editors called in the
@@ -88,11 +88,11 @@ hosted HTTP block keeps `X-Mushi-Project-Id`, because the hosted server cannot r
 }
 ```
 
-`core` is the default: twelve tools for the reported-bug loop, including `find_tools` and
+`core` is the default, with 14 tools: the reported-bug loop, the one-prompt setup, and `find_tools` and
 `enable_toolset` to turn on another group mid-session. The hosted server cannot change
 a session, so there `enable_toolset` returns the `?features=` URL to use.
 Full catalog: append `?features=all` (or set `MUSHI_FEATURES=all` for stdio).
-Chat connectors such as Lovable use `?features=vibe`, a dozen tools that keep the reply
+Chat connectors such as Lovable use `?features=vibe`, 14 tools that keep the reply
 and docs tools ([guide](/quickstart/lovable-mcp)). Claude on the web, Desktop and mobile
 uses `?features=chat`: nineteen tools that only read, and the connection stays read-only whatever
 the key allows; `?features=chat,probe` adds the run-now checks ([guide](/quickstart/claude)).
