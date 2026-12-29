@@ -23,7 +23,7 @@
  * package.json have no registry check yet, so they are skipped.
  *
  * Cost control:
- *   - No upgradable dependency → no LLM call at all.
+ *   - No upgradable dependency, or only known ones (modernizer-known.ts) → no LLM call at all.
  *   - Per repo, the first 40 top-level deps are checked on npm; at most 10
  *     upgrade candidates go to the model.
  *   - Per dep, max 1 firecrawl scrape (cached 24h).
@@ -33,6 +33,7 @@
 import { withPlainWriting } from '../_shared/plain-writing.ts'
 import { Hono } from 'npm:hono@4'
 import { reconcileFixedFindings } from '../_shared/modernization-dispatch-db.ts'
+import { moveUpgrade, readKnownUpgrades, upgradeStep } from '../_shared/modernizer-known.ts'
 import { z } from 'npm:zod@3'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from '../_shared/logger.ts'
@@ -287,7 +288,18 @@ async function processRepo(
       pinned: pinned.map((p) => `${p.name}@${p.latest} (expo pins ${p.expoPin})`),
     })
   }
-  const candidates = proposable.slice(0, 10)
+  // An upgrade already on the list, or already turned down, is not proposed again (modernizer-known.ts).
+  const known = await readKnownUpgrades(db, row.project_id, row.repo_id, proposable.map((c) => c.name))
+  const today = new Date().toISOString().slice(0, 10)
+  const unseen: typeof proposable = []
+  for (const c of proposable) {
+    const step = upgradeStep(c, known, today)
+    if (step.do === 'propose') unseen.push(c)
+    if (step.do !== 'move') continue
+    const failed = await moveUpgrade(db, step.finding, c)
+    if (failed) log.warn('known upgrade not moved to its new version', { dep: c.name, error: failed })
+  }
+  const candidates = unseen.slice(0, 10)
   if (candidates.length === 0) return { scanned: allDeps.length, created: 0, skipped: null }
   const deps = candidates.map((c) => ({ name: c.name, version: c.installed }))
 

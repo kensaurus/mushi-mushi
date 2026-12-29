@@ -37,7 +37,7 @@ function fakeDb(repos: Array<ReturnType<typeof repo>>) {
       const eq: Array<[string, unknown]> = []
       const rows = () => (table === 'project_repos' ? repos.filter((r) => eq.every(([k, v]) => (r as Record<string, unknown>)[k] === v)) : [])
       const q: Record<string, unknown> = {}
-      for (const m of ['select', 'order', 'limit', 'update']) q[m] = () => q
+      for (const m of ['select', 'order', 'limit', 'update', 'in', 'like']) q[m] = () => q
       q.eq = (k: string, v: unknown) => { eq.push([k, v]); return q }
       q.upsert = (row: Record<string, unknown>) => { upserts.push(row); return q }
       q.maybeSingle = async () => ({ data: rows()[0] ?? null, error: null })
