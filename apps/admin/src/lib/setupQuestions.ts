@@ -13,7 +13,7 @@ import type { SetupValue } from './setupPlan'
 export type SetupValues = Record<string, SetupValue>
 export type QuestionId = 'words' | 'colour' | 'corner' | 'picture' | 'alerts'
 
-export interface SetupChoice {
+interface SetupChoice {
   id: string
   label: string
   set: SetupValues
