@@ -121,3 +121,21 @@ it('one report sent plain and then encoded is one row, and both senders get its 
   expect(stored()).toHaveLength(1)
   expect((second.answer.data as { reportId: string }).reportId).toBe((first.answer.data as { reportId: string }).reportId)
 })
+
+describe('a report without words', () => {
+  const PICTURE = `data:image/png;base64,${Buffer.from('a picture').toString('base64')}`
+  const without = (extra: Record<string, unknown>) => JSON.stringify({ ...JSON.parse(body('  ')), ...extra })
+
+  // The phone form lets a person send a picture alone, and sent its empty text: the report was refused.
+  it('is kept when a picture came with it', async () => {
+    const { status } = await send(without({ screenshotDataUrl: PICTURE }), false)
+    expect(status).toBeLessThan(300)
+    expect(db.table('reports')).toMatchObject([{ description: 'A picture, sent without any words.' }])
+  })
+
+  it('is refused when nothing came with it', async () => {
+    const { status } = await send(without({}), false)
+    expect(status).toBe(400)
+    expect(db.table('reports')).toEqual([])
+  })
+})

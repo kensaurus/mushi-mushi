@@ -36,15 +36,10 @@ export type RecipeRepoResolution =
   | { ok: true; repo: RecipeRepo }
   | { ok: false; repoConnected: boolean; tokenAvailable: boolean; reason: string }
 
-export async function resolveRecipeRepo(db: Db, projectId: string): Promise<RecipeRepoResolution> {
-  const { data: repoRow, error } = await db
-    .from('project_repos')
-    .select('repo_url, default_branch, github_app_installation_id')
-    .eq('project_id', projectId)
-    .eq('is_primary', true)
-    .maybeSingle()
-  if (error) throw new RecipeGithubError(`could not read project_repos: ${error.message}`)
-  const row = repoRow as { repo_url?: string; default_branch?: string; github_app_installation_id?: number | null } | null
+const REPO_COLUMNS = 'repo_url, default_branch, github_app_installation_id'
+type RepoRow = { repo_url?: string; default_branch?: string; github_app_installation_id?: number | null }
+
+async function resolveRow(db: Db, projectId: string, row: RepoRow | null): Promise<RecipeRepoResolution> {
   const ref = parseGithubRepoUrl(row?.repo_url ?? null)
   if (!row || !ref) {
     return { ok: false, repoConnected: false, tokenAvailable: false, reason: 'No primary GitHub repo is connected to this project.' }
@@ -54,6 +49,30 @@ export async function resolveRecipeRepo(db: Db, projectId: string): Promise<Reci
     return { ok: false, repoConnected: true, tokenAvailable: false, reason: 'No GitHub token is stored for this project.' }
   }
   return { ok: true, repo: { ref, token, repoUrl: row.repo_url!, defaultBranchHint: row.default_branch || 'main' } }
+}
+
+export async function resolveRecipeRepo(db: Db, projectId: string): Promise<RecipeRepoResolution> {
+  const { data: repoRow, error } = await db
+    .from('project_repos')
+    .select(REPO_COLUMNS)
+    .eq('project_id', projectId)
+    .eq('is_primary', true)
+    .maybeSingle()
+  if (error) throw new RecipeGithubError(`could not read project_repos: ${error.message}`)
+  return resolveRow(db, projectId, repoRow as RepoRow | null)
+}
+
+/** Every repo linked to the project, the primary one first (a website and its server are often two). */
+export async function resolveRecipeRepos(db: Db, projectId: string): Promise<RecipeRepoResolution[]> {
+  const { data, error } = await db
+    .from('project_repos')
+    .select(REPO_COLUMNS)
+    .eq('project_id', projectId)
+    .order('is_primary', { ascending: false })
+    .order('created_at', { ascending: true })
+  if (error) throw new RecipeGithubError(`could not read project_repos: ${error.message}`)
+  const rows = (data ?? []) as RepoRow[]
+  return Promise.all((rows.length ? rows : [null]).map((row) => resolveRow(db, projectId, row)))
 }
 
 function headers(token: string): Record<string, string> {

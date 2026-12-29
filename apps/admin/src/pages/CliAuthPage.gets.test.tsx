@@ -11,7 +11,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const apiFetch = vi.hoisted(() => vi.fn())
 vi.mock('../lib/supabase', () => ({ apiFetch }))
-vi.mock('../lib/auth', () => ({ useAuth: () => ({ session: { user: { email: 'sam@acme.example' } } }) }))
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ session: { user: { email: 'sam@acme.example' } }, signInWithGoogle: signIn }) }))
+const signIn = vi.hoisted(() => vi.fn(async (_meta: unknown, _opts: { next: string }): Promise<{ error?: string }> => ({})))
+const addAccount = vi.hoisted(() => vi.fn((start: () => Promise<{ error?: string }>) => start()))
+vi.mock('../lib/accountSessions', () => ({ addAccount }))
+vi.mock('../lib/authProviders', () => ({ useEnabledAuthProviders: () => ({ providers: { google: true, github: false }, loading: false, known: true }) }))
 vi.mock('../components/cli-auth/CliAuthReadout', () => ({ CliAuthReadout: () => null }))
 import { CliAuthPage } from './CliAuthPage'
 
@@ -70,6 +74,45 @@ describe('what an approved terminal gets', () => {
       for (const words of Object.values(ROUTES)) expect(text).toContain(words)
       expect(text).toContain('A key can send and read reports, make changes and start fixes, as far as the terminal asks for it.')
       expect(text).toContain('It works until you remove it under Manage apps.')
+    })
+
+    const press = (words: string) => act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(words))!.click())
+
+    it('changes to another account before anyone presses Approve, and comes back with the code of the link', async () => {
+      signIn.mockClear()
+      apiFetch.mockClear()
+      await open('/cli-auth?code=BCDF-GHJK')
+      expect(host.textContent).not.toContain('Another Google account')
+      await press('Use another account')
+      expect(host.textContent).not.toContain('Another GitHub account')
+      await press('Another Google account')
+      expect(addAccount).toHaveBeenCalledTimes(1)
+      expect(signIn).toHaveBeenCalledWith(undefined, { next: '/cli-auth?code=BCDF-GHJK' })
+      expect(apiFetch).not.toHaveBeenCalledWith('/v1/cli/auth/device/approve', expect.anything())
+    })
+
+    it('comes back with a code that was typed, and says when the sign-in did not start', async () => {
+      signIn.mockClear()
+      signIn.mockResolvedValueOnce({ error: 'Google did not answer' })
+      await open('/cli-auth')
+      const input = host.querySelector('input')!
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'BCDF-GHJK')
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await press('Use another account')
+      await press('Another Google account')
+      expect(signIn).toHaveBeenCalledWith(undefined, { next: '/cli-auth?code=BCDF-GHJK' })
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain('Google did not answer')
+    })
+
+    it('names the account once the terminal has its sign-in, and promises nothing about the setup', async () => {
+      await open('/cli-auth?code=BCDF-GHJK')
+      expect(host.textContent).not.toMatch(/continues automatically/)
+      apiFetch.mockResolvedValue({ ok: true, data: { status: 'approved', claimed: true, message: '' } })
+      await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Approve CLI connection'))!.click())
+      expect(host.querySelector('h1')?.textContent).toBe('Approved as sam@acme.example. Go back to your terminal')
+      expect(host.textContent).not.toMatch(/wizard|install|continu|\.env/i)
     })
   })
 })

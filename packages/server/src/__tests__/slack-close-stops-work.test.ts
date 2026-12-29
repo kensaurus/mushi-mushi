@@ -42,4 +42,11 @@ describe('Slack card close stops the running fix', () => {
     expect(FINISH).toMatch(/from Slack\.\$\{stopLine \? ` \$\{stopLine\}` : ''\}/)
     expect(FINISH).toMatch(/The reporter has been notified\.\$\{stopLine \? ` \$\{stopLine\}` : ''\}/)
   })
+
+  it('a click that came second leaves the card and the thread alone and says so (BL-432)', () => {
+    expect(FINISH).toContain('const faster = result.ok && !result.changed ? somebodyWasFaster(result.previousStatus) : null')
+    expect(FINISH).toContain('if (result.ok && result.changed && cardTs && input.channelId)')
+    expect(FINISH).toContain('if (result.ok && result.changed && report.slack_message_ts)')
+    expect(FINISH).toContain('text: faster ?? `')
+  })
 })

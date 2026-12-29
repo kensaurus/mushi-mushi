@@ -29,7 +29,7 @@ import { CLOSING_STATUSES } from './report-close-runs.ts';
 import { silentClosedReason } from './report-close-reasons.ts';
 import { closeNoticeLine, closeNoticeTells, type CloseNoticeRecord } from './close-notice.ts';
 import { closedReasonText } from './reporter-copy.ts';
-import { FIX_NOTICE_DEDUPE_KEY, fixNoticeMessage, fixRollout, roundKey, type FixNotice, type FixRollout } from './reporter-fix-notice.ts';
+import { FIX_NOTICE_DEDUPE_KEY, fixNoticeMessage, fixRollout, fromEarlierRound, roundKey, type FixNotice, type FixRollout } from './reporter-fix-notice.ts';
 import { log } from './logger.ts';
 
 const notifyLog = log.child('report-status-notify');
@@ -64,6 +64,11 @@ export interface ReportStatusTransitionNotifyInput {
   closeNotice?: CloseNoticeRecord | null;
   /** The reporter's own reply caused the move: its notice answers them and never waits in the Outbox. */
   byReporter?: boolean;
+  /**
+   * For `reopened`, when Sentry did it: the reporter hears it only when word of a fix has reached them
+   * since this moment, the reopening before this one (null: the report was never reopened before).
+   */
+  onlyIfToldFixedSince?: string | null;
   /**
    * For `dismissed`: false when Mushi Mushi closed it on its own (the 30-day
    * expiry, an agent's verdict). The reporter is told, but loses no points for
@@ -188,6 +193,21 @@ async function canonicalReportFor(db: SupabaseClient, reportId: string): Promise
   return canonical && canonical !== reportId ? canonical : null;
 }
 
+/** What tells a reporter that their bug is fixed. `merged` does not: it promises word once the fix is in the app. */
+const FIXED_WORDS: NotificationType[] = ['fixed', 'released'];
+
+/**
+ * Whether word of a fix has gone out to this reporter since `since`: in the app, by email or by push.
+ * One that waited (Outbox, daily email) and was taken back never reached them. A failed read answers no.
+ */
+async function toldFixedSince(db: SupabaseClient, reportId: string, reporterTokenHash: string, since: string | null): Promise<boolean> {
+  const sentFrom = (table: 'reporter_notifications' | 'notification_deliveries') =>
+    db.from(table).select('created_at').eq('report_id', reportId).eq('reporter_token_hash', reporterTokenHash).eq('status', 'sent').in('notification_type', FIXED_WORDS);
+  const reads = await Promise.all([sentFrom('reporter_notifications'), sentFrom('notification_deliveries')]);
+  for (const { error } of reads) if (error) notifyLog.error('told_fixed_read_failed', { reportId, err: error.message });
+  return reads.some(({ data }) => ((data ?? []) as Array<{ created_at?: string | null }>).some((row) => !fromEarlierRound(row.created_at, since)));
+}
+
 async function notifyDuplicateClose(
   db: SupabaseClient,
   projectId: string,
@@ -266,6 +286,7 @@ export async function notifyReportStatusTransition(
     // Only when it was closed: "we reopened your report" is not true of an open one.
     if (newStatus === 'reopened' && CLOSING_STATUSES.has(previousStatus ?? '')) {
       await withdrawClosedNotices(db, reportId);
+      if (input.onlyIfToldFixedSince !== undefined && !(await toldFixedSince(db, reportId, reporterTokenHash, input.onlyIfToldFixedSince))) return;
       const { dedupeKey } = await noticeRound(db, reportId);
       await createNotification(db, projectId, reportId, reporterTokenHash, 'reopened', {
         message: buildNotificationMessage('reopened', {}),

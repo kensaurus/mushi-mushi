@@ -33,6 +33,7 @@ vi.mock('../../supabase/functions/_shared/slack.ts', () => ({
 }))
 vi.mock('../../supabase/functions/_shared/report-transition.ts', () => ({
   applyReportStatusTransition: vi.fn(async () => ({ ok: true, previousStatus: 'new', storedStatus: 'fixed', changed: true })),
+  somebodyWasFaster: (status: string) => `Somebody else was faster: ${status}`,
 }))
 vi.mock('../../supabase/functions/_shared/webhook-middleware.ts', () => {
   class ReplayAttackError extends Error {}
@@ -626,6 +627,12 @@ describe('runMushiCommand', () => {
       actor: { kind: 'slack', id: 'U0USER' },
     })
     expect(reply.text).toContain(':white_check_mark: Resolved')
+  })
+
+  it('resolve: says that somebody else was faster instead of claiming the close (BL-432)', async () => {
+    vi.mocked(transition.applyReportStatusTransition).mockResolvedValueOnce({ ok: true, previousStatus: 'dismissed', storedStatus: 'fixed', changed: false })
+    const reply = await core.runMushiCommand(seededDb({ reports: [REPORT_A] }) as never, PROJECT, { sub: 'resolve', id: REPORT_A.id }, { user_id: 'U0USER' })
+    expect(reply.text).toBe('Somebody else was faster: dismissed')
   })
 
   it('help/usage: returns the reference text', async () => {

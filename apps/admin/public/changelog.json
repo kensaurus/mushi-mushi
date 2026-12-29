@@ -1,6 +1,50 @@
 {
   "entries": [
     {
+      "id": "2026-12-30-migrations-in-every-repo",
+      "date": "2026-12-30",
+      "title": "The migrations check reads all your repos",
+      "summary": "If your website and your server live in two repos, the security check only looked for migrations in the first one. Everything the server's migrations make was listed as made by hand. Now every connected repo is read, and a fix goes to the repo that holds the migrations.",
+      "upgrade": {
+        "change": "Policies and functions that your second repo creates leave the list at the next scan.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off."
+      }
+    },
+    {
+      "id": "2026-12-30-picture-without-words",
+      "date": "2026-12-30",
+      "title": "A picture without words now arrives",
+      "summary": "In a phone app, somebody could send a report with only a picture. The server refused it, and it was lost. Now it arrives, and its text says that there was only a picture. This also works for app versions people already have.",
+      "upgrade": {
+        "change": "Reports with a picture and no text appear in your list.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off."
+      }
+    },
+    {
+      "id": "2026-12-30-two-at-once",
+      "date": "2026-12-30",
+      "title": "Two people who close the same report count once",
+      "summary": "When a bulk close and a click in Slack hit the same report at the same moment, its reporter could get two messages. Now the second one changes nothing and says that somebody else was faster. A report that Sentry opens again now also tells your connected tools. Its reporter hears it only if they had been told it was fixed.",
+      "upgrade": {
+        "change": "Connected tools and webhooks now get a status change when Sentry reopens a report. Some reporters get the message \"We reopened your report\", which they already got when a person did it.",
+        "default": "applies",
+        "turnOff": "The messages to reporters follow your setting for reporter updates. The rest cannot be turned off."
+      }
+    },
+    {
+      "id": "2026-12-30-terminal-approval-names-account",
+      "date": "2026-12-30",
+      "title": "The terminal approval page names your account",
+      "summary": "After you approve \"mushi login\", the page shows which account you approved with and sends you back to the terminal. Before you approve, you can change to another account. It no longer promises that the setup will finish by itself. That depends on the app the terminal asked for.",
+      "upgrade": {
+        "change": "The words on the page change, and it has a new link, \"Use another account\".",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off."
+      }
+    },
+    {
       "id": "2026-12-30-own-words-title",
       "date": "2026-12-30",
       "title": "Your users find their report by their own words",

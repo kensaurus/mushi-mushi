@@ -65,7 +65,8 @@ describe('bulk route wiring', () => {
 
   it('records the prior reason so undo can put it back', () => {
     // reporter_kind, source and custom_metadata: the close notice each end user's report records (close-notice.ts).
-    expect(bulk).toContain("select('id, project_id, reporter_token_hash, reporter_kind, source, custom_metadata, status, severity, category, closed_reason')")
+    expect(bulk).toContain('.select(BULK_COLUMNS)')
+    expect(REPORTS).toContain("const BULK_COLUMNS = 'id, project_id, reporter_token_hash, reporter_kind, source, custom_metadata, status, severity, category, closed_reason' as const")
     expect(bulk).toContain('closed_reason: (prev as { closed_reason?: string | null } | undefined)?.closed_reason ?? null')
     const undo = routeBody("app.post('/v1/admin/reports/bulk/:mutationId/undo'", 5000)
     expect(undo).toContain('if (prev.closed_reason !== undefined) patch.closed_reason = prev.closed_reason;')

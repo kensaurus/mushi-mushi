@@ -358,6 +358,8 @@ export async function ingestReport(
       // Pad to schema minimum (20 chars) in case trimmed was very short
       normalizedBody.description = annotated.length >= 20 ? annotated : annotated.padEnd(20, ' ');
     }
+    // The phone form lets a person send a picture alone, with an empty text. The picture says it.
+    if (!trimmed && normalizedBody.screenshotDataUrl) normalizedBody.description = 'A picture, sent without any words.';
   }
 
   // The key decides the project: fill projectId in when the body leaves it

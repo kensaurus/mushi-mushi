@@ -6,6 +6,7 @@ import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import { normalizeAdminStatus, toStoredStatus } from '../../_shared/report-status.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { VERIFIED_IS_A_PERSONS, VERIFIED_IS_NOT_AN_AGENTS, runStatusTransitionSideEffects } from '../../_shared/report-transition.ts';
+import { writeOverStatusRead } from '../../_shared/report-bulk-write.ts';
 import {
   dbError,
   dbErrorAs,
@@ -2130,8 +2131,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
 
     // Only the call that really changed the status goes on to its effects, as in sync.ts: a write that no
     // longer finds the status it read looks again. Somebody else set the same status: this call sends no
-    // effects (a reopening from Sentry sends none either, BL-431) and saves its other fields, or, when
-    // what it says about the change itself would be lost, saves nothing and answers so.
+    // effects and saves its other fields, or, when what it says about the change itself would be lost,
+    // saves nothing and answers so.
     for (let round = 1; Object.keys(updates).length > 0; round++) {
       let write = db.from('reports').update(updates).eq('id', reportId).in('project_id', projectIds);
       if (typeof updates.status === 'string') write = write.eq('status', statusBefore);
@@ -2222,6 +2223,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
 
     return c.json({ ok: true, data: { stopped: stoppedWork, message: stoppedWork ? closeStopMessage(stoppedWork) : null, ...(teamNote ? { note_saved: true } : {}), ...(closeNotice ? { close_notice: closeNotice } : {}) } });
   });
+
+  const BULK_COLUMNS = 'id, project_id, reporter_token_hash, reporter_kind, source, custom_metadata, status, severity, category, closed_reason' as const;
 
   // Bulk mutations on reports — drives the triage table's checkbox toolbar.
   // Limit batch size so a single request can't touch thousands of rows;
@@ -2364,7 +2367,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // field this endpoint is capable of changing with a single replay.
     const { data: before } = await db
       .from('reports')
-      .select('id, project_id, reporter_token_hash, reporter_kind, source, custom_metadata, status, severity, category, closed_reason')
+      .select(BULK_COLUMNS)
       .in('id', ids)
       .in('project_id', projectIds);
     // One app per call: the role check, the audit row and undo all belong to one app.
@@ -2455,13 +2458,34 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       }
     }
 
-    const { error: updErr } = await db
-      .from('reports')
-      .update(updates)
-      .in('id', allowedIds)
-      .eq('project_id', appId as string);
-    if (updErr) {
-      return dbError(c, updErr);
+    // A status is written only over the one that was read, as in PATCH: of two closes at the same moment
+    // only one goes on to the effects below, and the other one says so.
+    let faster = 0;
+    if (typeof updates.status === 'string') {
+      const result = await writeOverStatusRead(db, {
+        projectId: appId as string,
+        updates: { ...updates, status: updates.status },
+        rows: allowedIds.map((id) => beforeMap.get(id)!),
+        columns: BULK_COLUMNS,
+      });
+      if (result.error) return dbError(c, result.error);
+      failed.push(...result.failed);
+      for (const [id, status] of result.faster) {
+        faster++;
+        skipped.push({ id, reason: `Somebody else was faster: it is already marked ${toStoredStatus(status)}.` });
+      }
+      allowedIds = allowedIds.filter((id) => result.written.has(id));
+      for (const [id, row] of result.written) {
+        beforeMap.set(id, row);
+        statusBefore.set(id, row.status);
+      }
+      if (!allowedIds.length) {
+        const message = faster ? 'Nothing changed: somebody else was faster.' : 'Nothing changed.';
+        return c.json({ ok: true, data: { updated: 0, ids: [], mutation_id: null, closed: 0, skipped, failed, stopped: null, message } });
+      }
+    } else {
+      const { error: updErr } = await db.from('reports').update(updates).in('id', allowedIds).eq('project_id', appId as string);
+      if (updErr) return dbError(c, updErr);
     }
 
     // The undo record is written after the side effects below, so it can say
@@ -2612,8 +2636,12 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     if (action === 'close_fixed') parts.push(`Closed ${closed} as fixed.`);
     if (duplicateOf) parts.push(`Closed ${closed} as the same as report ${duplicateOf.slice(0, 8)}; their reporters follow that report.`);
     const notGrouped = failed.filter((f) => f.reason.startsWith('Not grouped')).length;
-    if (skipped.length) parts.push(duplicateOf ? 'The report they are the same as stays open.' : `Skipped ${skipped.length}: already closed.`);
-    if (failed.length - notGrouped) parts.push(`${failed.length - notGrouped} not found or not in your apps.`);
+    if (skipped.length > faster) parts.push(duplicateOf ? 'The report they are the same as stays open.' : `Skipped ${skipped.length - faster}: already closed.`);
+    if (faster) parts.push(`Skipped ${faster}: somebody else was faster.`);
+    const notChanged = failed.filter((f) => f.reason.startsWith('Not changed')).length;
+    const notFound = failed.length - notGrouped - notChanged;
+    if (notFound) parts.push(`${notFound} not found or not in your apps.`);
+    if (notChanged) parts.push(`${notChanged} could not be changed.`);
     if (notGrouped) parts.push(`${notGrouped} could not be grouped under it, so stayed open.`);
     if (noteMissing.length) parts.push(`The note was not saved on ${noteMissing.length}: add it as a team note.`);
     if (stoppedRuns) parts.push(`Stopped ${stoppedRuns === 1 ? 'the fix' : `${stoppedRuns} fixes`} running on ${stoppedLanes.join(', ') || 'a worker'}.`);

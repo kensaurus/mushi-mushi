@@ -27,11 +27,10 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { log as rootLog } from './logger.ts';
 import { withdrawClosedNotices } from './notifications.ts';
-import { applyReportStatusTransition } from './report-transition.ts';
+import { applyReportStatusTransition, runStatusTransitionSideEffects } from './report-transition.ts';
 import { extractFramePaths } from './sentry-frames.ts';
 import { scrubCode } from './pii-scrubber.ts';
 import { cutText, REPORT_LIMITS } from './report-limits.ts';
-import { reopenSentryLinks } from './sentry-resolve-back.ts';
 // Ops hub: forwarded to api-ext, so `api` (deploy size limit) never bundles the emitter.
 import { forwardSentryOps } from './ops-forward.ts';
 import { isMachineGuess } from './report-signal.ts';
@@ -431,21 +430,21 @@ function isTransientInfraSentryError(
  *  one of these is a regression, not a duplicate. */
 const DONE_STATUSES = new Set(['fixed', 'resolved', 'verified', 'dismissed']);
 
-async function findLinkedReport(
-  db: SupabaseClient,
-  projectId: string,
-  sentryIssueId: string,
-): Promise<{
+interface LinkedReport {
   reportId: string;
   status: string;
   regressionCount: number;
+  reopenedAt: string | null;
+  reporterTokenHash: string | null;
   firstSeenAt: string | null;
   guess: boolean;
   signalKind: string | null;
   promoted: boolean;
   /** Null when the report was filed without an event (Sentry's issue webhook). */
   sentryEventId: string | null;
-} | null> {
+}
+
+async function findLinkedReport(db: SupabaseClient, projectId: string, sentryIssueId: string): Promise<LinkedReport | null> {
   // Both reads are scoped to this project: the same Sentry issue linked in
   // another Mushi project (a misfiled delivery, ADR 0076) never dedups,
   // reopens or resolves anything here.
@@ -461,11 +460,11 @@ async function findLinkedReport(
     const { data, error } = await db.from('reports').select(columns).eq('id', link.report_id).eq('project_id', projectId).maybeSingle();
     return { report: (data ?? null) as Record<string, unknown> | null, error };
   };
-  let read = await readReport('id, status, regression_count, created_at, source, description, signal_kind, signal_promoted_at, sentry_event_id');
+  let read = await readReport('id, status, regression_count, reopened_at, reporter_token_hash, created_at, source, description, signal_kind, signal_promoted_at, sentry_event_id');
   if (isMissingColumn(read.error)) {
     // signal_kind before its migration (ADR 0076): read as before, so the
     // issue still dedups instead of looking unlinked.
-    read = await readReport('id, status, regression_count, created_at, source, description, signal_promoted_at, sentry_event_id');
+    read = await readReport('id, status, regression_count, reopened_at, reporter_token_hash, created_at, source, description, signal_promoted_at, sentry_event_id');
   }
   const report = read.report;
   if (!report) return null;
@@ -474,12 +473,41 @@ async function findLinkedReport(
     reportId: report.id as string,
     status: (report.status as string) ?? 'new',
     regressionCount: (report.regression_count as number) ?? 0,
+    reopenedAt: (report.reopened_at as string | null | undefined) ?? null,
+    reporterTokenHash: (report.reporter_token_hash as string | null | undefined) ?? null,
     firstSeenAt: (report.created_at as string | null) ?? null,
     guess: isMachineGuess({ source: report.source as string | null, description: report.description as string | null, signal_kind: signalKind }),
     signalKind,
     promoted: !!report.signal_promoted_at,
     sentryEventId: (report.sentry_event_id as string | null | undefined) ?? null,
   };
+}
+
+/** A rage-click guess a person dismissed stays dismissed (ADR 0075 §7): reopening it would move it to Bugs as "came back after a fix". */
+const staysDismissed = (r: LinkedReport): boolean => r.status === 'dismissed' && r.guess;
+
+/**
+ * Reopen a closed report, only over the status it was read with, and with the fields a person's reopening
+ * sets. Answers the report as it was before, or null when a person or another alert was faster: theirs
+ * has already told everybody.
+ */
+async function claimReopening(db: SupabaseClient, projectId: string, sentryIssueId: string, linked: LinkedReport): Promise<LinkedReport | null> {
+  let before: LinkedReport | null = linked;
+  for (let round = 1; before && DONE_STATUSES.has(before.status) && !staysDismissed(before); round++) {
+    if (round > 5) throw new Error('Sentry ingest reopen failed: the report was changed by others at the same moment');
+    const at = new Date().toISOString();
+    const { data, error } = await db
+      .from('reports')
+      .update({ status: 'reopened', reopened_at: at, regressed_at: at, regression_count: before.regressionCount + 1, fixed_at: null, closed_reason: null })
+      .eq('id', before.reportId)
+      .eq('status', before.status)
+      .select('id');
+    if (error) throw new Error(`Sentry ingest reopen failed: ${error.message}`);
+    if (data?.length) return before;
+    // Still closed, for example confirmed by its reporter meanwhile: the bug is back all the same.
+    before = await findLinkedReport(db, projectId, sentryIssueId);
+  }
+  return null;
 }
 
 /**
@@ -535,9 +563,7 @@ export async function ingestSentryError(
       // Filed from an issue webhook (no event): this delivery's event fills what it lacks.
       if (!linked.sentryEventId && event?.event_id) await fillSentryEvidence(db, { projectId, reportId: linked.reportId, event, issue });
       if (intake === 'import') return { outcome: 'linked', reportId: linked.reportId };
-      // A rage-click guess a person dismissed stays dismissed (ADR 0075 §7):
-      // reopening it would move it to Bugs as "came back after a fix".
-      if (linked.status === 'dismissed' && linked.guess) {
+      if (staysDismissed(linked)) {
         return { outcome: 'deduped', reportId: linked.reportId };
       }
       // A signal filed under the project's event/user threshold becomes a bug
@@ -565,27 +591,25 @@ export async function ingestSentryError(
       }
       if (DONE_STATUSES.has(linked.status)) {
         // The fix didn't hold — reopen instead of filing a duplicate.
-        const { error: reopenError } = await db
-          .from('reports')
-          .update({
-            status: 'reopened',
-            reopened_at: new Date().toISOString(),
-            regressed_at: new Date().toISOString(),
-            regression_count: linked.regressionCount + 1,
-          })
-          .eq('id', linked.reportId);
-        if (reopenError) throw new Error(`Sentry ingest reopen failed: ${reopenError.message}`);
+        const before = await claimReopening(db, projectId, sentryIssueId, linked);
+        if (!before) return { outcome: intake === 'poll' ? 'linked' : 'deduped', reportId: linked.reportId };
         log.info('Sentry alert reopened a fixed report', {
           reportId: linked.reportId,
           sentryIssueId,
         });
         // It is broken again: a "fixed" that waits for the daily email must not go out.
         await withdrawClosedNotices(db, linked.reportId);
-        // The issue is open in Sentry again: so is the link, so marking the
-        // report fixed later resolves it instead of skipping it.
-        await reopenSentryLinks(db, projectId, linked.reportId, { inSentry: false }).catch((e: unknown) =>
-          log.error('Reopening Sentry links failed', { reportId: linked.reportId, err: String(e) }),
-        );
+        // The steps of a reopening by a person. Its links count as open again, so marking the
+        // report fixed later resolves the issue instead of skipping it.
+        runStatusTransitionSideEffects(db, {
+          reportId: before.reportId,
+          projectId,
+          reporterTokenHash: before.reporterTokenHash,
+          previousStatus: before.status,
+          newStatus: 'reopened',
+          actor: { kind: 'system', id: intake === 'poll' ? 'sentry-poll' : 'sentry-webhook' },
+          seenAgainInSentry: { previousReopenedAt: before.reopenedAt },
+        });
         // Ops hub: a regression goes to the team's #alerts (only when its Slack bot is on).
         forwardSentryOps(projectId, {
           outcome: 'reopened',
@@ -597,8 +621,8 @@ export async function ingestSentryError(
           release: event?.release ?? tagValue(event?.tags, 'release'),
           url: event?.web_url ?? issue?.permalink ?? null,
           // "Regressed: …, first seen <date>": Sentry's own date, else when the report was filed.
-          firstSeen: issue?.firstSeen ?? linked.firstSeenAt,
-          regressionCount: linked.regressionCount + 1,
+          firstSeen: issue?.firstSeen ?? before.firstSeenAt,
+          regressionCount: before.regressionCount + 1,
         });
         return { outcome: 'reopened', reportId: linked.reportId };
       }
@@ -789,6 +813,7 @@ export async function resolveReportFromSentry(
     log.warn('Sentry-side resolve failed', { reportId: linked.reportId, err: result.message });
     return { outcome: 'ignored', reportId: linked.reportId };
   }
+  if (!result.changed) return { outcome: 'deduped', reportId: linked.reportId };
   // Ops hub: close the #alerts thread, if one is open for this issue.
   forwardSentryOps(projectId, { outcome: 'resolved', issueId: sentryIssueId, title: null, regressionCount: linked.regressionCount });
   return { outcome: 'resolved', reportId: linked.reportId };
