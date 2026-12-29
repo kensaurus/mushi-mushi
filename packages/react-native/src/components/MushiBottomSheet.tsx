@@ -568,7 +568,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   const selectedReport = selectedReportId ? inboxReports.find((r) => r.id === selectedReportId) ?? null : null
   const selectedView = selectedReport ? reporterStatus(selectedReport, locale) : null
   const headerTitle =
-    sheetTab === 'assistant' ? assistantLabel : sheetTab === 'inbox' ? t.flows.reports.title : t.widget.title
+    sheetTab === 'assistant' ? assistantLabel : sheetTab === 'inbox' ? t.flows.reports.title : t.panel.title
 
   const renderThread = () => (
     <>
@@ -1157,7 +1157,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
                 disabled={!canSubmit}
                 activeOpacity={0.8}
                 accessibilityRole="button"
-                accessibilityLabel={phase === 'sending' ? t.widget.submitting : t.widget.submit}
+                accessibilityLabel={phase === 'sending' ? t.widget.submitting : t.panel.send}
                 accessibilityHint={submitHint}
                 accessibilityState={{ disabled: !canSubmit, busy: phase === 'sending' }}
                 style={[
@@ -1166,7 +1166,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
                 ]}
               >
                 <Text style={[s.submitText, { color: canSubmit ? colors.accentFg : colors.disabledFg }, font]}>
-                  {phase === 'sending' ? t.widget.submitting : t.widget.submit}
+                  {phase === 'sending' ? t.widget.submitting : t.panel.send}
                 </Text>
               </TouchableOpacity>
             </ScrollView>

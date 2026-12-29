@@ -18,13 +18,13 @@
  *   the test settles by hand, so each state is observed, not just the end.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import type * as ReactModule from 'react'
 import type { ReactElement } from 'react'
 import { reporterCopy } from '@mushi-mushi/core/reporter-ui'
 import type { MushiReporterReport } from '@mushi-mushi/core'
 import type { MushiReporterReportDetail, MushiReporterTimelineItem } from '@mushi-mushi/core/reporter-channels'
-import { getLocale } from '@mushi-mushi/web/i18n'
+import { getAvailableLocales, getLocale } from '@mushi-mushi/web/i18n'
 
 // ── Hook runtime ─────────────────────────────────────────────────────────────
 
@@ -291,6 +291,25 @@ describe('MushiBottomSheet on any screen', () => {
     // In normal flow, so the keyboard padding moves it; percent, so a rotation resizes it.
     expect(Object.assign({}, ...(sheet.props.style as object[]))).toMatchObject({ minHeight: '55%', maxHeight: '92%', maxWidth: 560 })
     expect(Object.assign({}, ...(sheet.props.style as object[]))).not.toHaveProperty('position')
+  })
+})
+
+// Since web 1.42 Send was a bar without a word: the locales had dropped it as unused.
+describe('MushiBottomSheet says what every control does', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each(getAvailableLocales())('in "%s": the title, Send, and a name on every control', (language) => {
+    vi.stubGlobal('navigator', { language })
+    props = { visible: true, onClose: () => undefined }
+    renderOnce()
+    const { panel } = getLocale(language)
+    const send = [...walk(tree)].find((el) => el.props.accessibilityRole === 'button' && textOf(el) === panel.send)
+    expect(send?.props.accessibilityLabel).toBe(panel.send)
+    expect(screenText()).toContain(panel.title)
+    const nameless = [...walk(tree)].filter(
+      (el) => typeof el.props.onPress === 'function' && !el.props.accessibilityLabel && !textOf(el).trim(),
+    )
+    expect(nameless).toEqual([])
   })
 })
 
