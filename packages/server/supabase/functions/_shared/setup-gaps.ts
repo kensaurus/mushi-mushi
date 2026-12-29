@@ -139,6 +139,82 @@ export function abilitiesFromClassicScopes(header: string, reachable: boolean): 
   return { contents: 'no', pullRequests: 'no', actions: 'no', secrets: 'no', workflows: 'no' }
 }
 
+/** The classic scopes a feature here asks for: fixes and CI, workflow files, and a personal account's GitHub bill (ci-billing.ts). */
+const USED_SCOPES: ReadonlySet<string> = new Set(['repo', 'public_repo', 'workflow', 'user'])
+
+/**
+ * Scope → the scopes that already include it, so it is not named beside them. From
+ * https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps (read 2026-12-29).
+ */
+const INCLUDED_IN: Readonly<Record<string, readonly string[]>> = {
+  public_repo: ['repo'],
+  'repo:status': ['repo'],
+  repo_deployment: ['repo'],
+  'repo:invite': ['repo'],
+  security_events: ['repo'],
+  'admin:repo_hook': ['repo'],
+  'write:repo_hook': ['repo', 'admin:repo_hook'],
+  'read:repo_hook': ['repo', 'admin:repo_hook', 'write:repo_hook'],
+  'write:org': ['admin:org'],
+  'read:org': ['admin:org', 'write:org'],
+  'write:public_key': ['admin:public_key'],
+  'read:public_key': ['admin:public_key', 'write:public_key'],
+  'write:gpg_key': ['admin:gpg_key'],
+  'read:gpg_key': ['admin:gpg_key', 'write:gpg_key'],
+  'read:user': ['user'],
+  'user:email': ['user'],
+  'user:follow': ['user'],
+  'read:project': ['project'],
+  'read:packages': ['write:packages'],
+}
+
+const SCOPE_WORDS: Readonly<Record<string, string>> = {
+  'repo:status': 'change commit statuses in private repositories',
+  repo_deployment: 'change deployment statuses in private repositories',
+  'repo:invite': 'accept repository invitations',
+  security_events: 'read and change code scanning results',
+  'admin:repo_hook': 'change and delete repository webhooks',
+  'write:repo_hook': 'change repository webhooks',
+  'read:repo_hook': 'read repository webhooks',
+  'admin:org': 'manage your organizations, their teams and members',
+  'write:org': "change your organizations' members and projects",
+  'read:org': "read your organizations' members and teams",
+  'admin:org_hook': 'change and delete organization webhooks',
+  'admin:public_key': 'add and delete SSH keys on your account',
+  'write:public_key': 'add SSH keys to your account',
+  'read:public_key': 'read the SSH keys on your account',
+  'admin:gpg_key': 'add and delete GPG keys on your account',
+  'write:gpg_key': 'add GPG keys to your account',
+  'read:gpg_key': 'read the GPG keys on your account',
+  gist: 'create and change gists',
+  notifications: 'read your notifications and mark them as read',
+  'read:user': 'read your profile',
+  'user:email': 'read your email addresses',
+  'user:follow': 'follow and unfollow people',
+  project: 'change your projects',
+  'read:project': 'read your projects',
+  delete_repo: 'delete repositories',
+  'write:packages': 'publish packages',
+  'read:packages': 'download packages',
+  'delete:packages': 'delete packages',
+  codespace: 'create and manage codespaces',
+  'read:audit_log': 'read audit logs',
+}
+
+/**
+ * The scopes a classic token has and the ones nothing here uses. Null when the
+ * header is empty: GitHub then names no scope, which is also what a GitHub App
+ * token gets, so it says nothing about what the token can do (GitHub's own
+ * `gh` reads it the same way).
+ */
+export function classicScopeUse(header: string): { used: string[]; extra: string[] } | null {
+  const scopes = [...new Set(header.split(',').map((s) => s.trim()).filter(Boolean))]
+  if (scopes.length === 0) return null
+  // offline_access asks for a refresh token; it gives no access of its own.
+  const own = scopes.filter((s) => s !== 'offline_access' && !(INCLUDED_IN[s] ?? []).some((parent) => scopes.includes(parent)))
+  return { used: own.filter((s) => USED_SCOPES.has(s)), extra: own.filter((s) => !USED_SCOPES.has(s)) }
+}
+
 /** HTTP status of a harmless read, or null when it did not answer in time. */
 export interface ReadProbes {
   contents: number | null
@@ -166,6 +242,8 @@ export interface RepoAccessInput {
   abilities: TokenAbilities | null
   /** Why it could not be read (a timeout, GitHub 5xx); null when it was. */
   readError: string | null
+  /** A classic token's scope list as GitHub states it; absent for every other kind of access. */
+  classicScopes?: string
 }
 
 function sourceWords(s: TokenSource): string {
@@ -196,6 +274,42 @@ export function noRepoGap(projectId: string): SetupGap {
     title: 'GitHub repo',
     summary: 'No GitHub repo is connected, so Mushi Mushi cannot open fix pull requests or read CI for this app.',
     fixHref: FIX_HREFS.github,
+  }
+}
+
+const UNSEEN_TOKEN = 'Mushi Mushi cannot see what else this token can do, because GitHub does not tell it. The token\'s own page on GitHub lists it.'
+
+/** "a", "a and b", "a, b and c". */
+function andList(items: string[]): string {
+  return items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+}
+
+/**
+ * What a stored classic token can do beyond what Mushi uses, by name. One line
+ * per app: every repo of an app shares the token. Its own id, never
+ * `github_access`: a token that can do too much breaks nothing, and a gap
+ * there pauses fixes (health-checks.ts CHECK_META).
+ */
+export function tokenScopesGap(projectId: string, header: string): SetupGap {
+  const base = { id: 'github_token_scopes', projectId, audience: 'app_owner' as const, title: 'What your GitHub token can do', fixHref: FIX_HREFS.github }
+  const use = classicScopeUse(header)
+  if (!use) return { ...base, status: 'unknown', summary: `GitHub names no scopes for this token. ${UNSEEN_TOKEN}` }
+  // A classic token cannot be kept to one repo: https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
+  const everywhere = 'A classic token also works on every repository you can open'
+  if (use.extra.length === 0) {
+    return { ...base, status: 'ok', summary: `Your GitHub token has no scopes beyond the ones Mushi Mushi uses (${andList(use.used)}). ${everywhere}; a fine-grained token can be kept to one.` }
+  }
+  const can = andList(use.extra.map((s) => (SCOPE_WORDS[s] ? `${SCOPE_WORDS[s]} (${s})` : s)))
+  return {
+    ...base,
+    status: 'gap',
+    title: 'Your GitHub token can do more than Mushi Mushi needs',
+    summary: `Mushi Mushi does not use these: ${can}. Anyone who gets hold of the token can. ${everywhere}. Nothing is broken.`,
+    steps: [
+      `On GitHub, make a fine-grained token for only the repositories of this app, with Contents, Pull requests and Actions: Read and write. Add Workflows: Read and write for one-click CI cost fixes${use.used.includes('user') ? ', and Plan: Read if Mushi Mushi reads your GitHub bill' : ''}.`,
+      'Save it in the GitHub connection in place of the old one.',
+      'If nothing else uses the old token, delete it on GitHub.',
+    ],
   }
 }
 
@@ -232,7 +346,9 @@ export function githubAccessGap(input: RepoAccessInput): SetupGap {
       : a.workflows === 'no'
         ? ` It can't edit workflow files (${ABILITY_WORDS.workflows.permission}), so one-click CI cost fixes fail until you add it.`
         : ''
-  const extra = `${secretsLine}${workflowsLine}`
+  // GitHub states no list of a fine-grained token's permissions, so silence here would read as "nothing more".
+  const unseenLine = input.source === 'pat_fine_grained' ? ` ${UNSEEN_TOKEN}` : ''
+  const extra = `${secretsLine}${workflowsLine}${unseenLine}`
   if (missing.length) {
     const list = missing.map((k) => `${ABILITY_WORDS[k].verb} (${ABILITY_WORDS[k].permission})`).join(', ')
     return { ...base, status: 'gap', summary: `${who} in ${input.repo} can't ${list}. Those steps fail until you add it.${extra}` }

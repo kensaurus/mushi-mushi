@@ -44,8 +44,14 @@ function countGaps(gaps: SetupGap[]): Record<SetupGapStatus, number> {
 /** How the app's setup stands, in one sentence, and the tone of its dot. */
 export function setupGapsSentence(gaps: SetupGap[]): { sentence: string; tone: 'ok' | 'warn' | 'danger' | 'neutral' } {
   const c = countGaps(gaps)
+  // A token that can do too much breaks nothing, so it is not counted among what will.
+  const wide = gaps.some((g) => g.id === 'github_token_scopes' && g.status === 'gap')
+  if (wide) c.gap--
   const things = (n: number) => `${n} thing${n === 1 ? '' : 's'}`
   if (gaps.length === 0) return { sentence: 'Mushi Mushi has nothing to check for this app yet.', tone: 'neutral' }
+  if (wide && c.gap === 0) {
+    return { sentence: `Your GitHub token can do more than Mushi Mushi needs.${c.unknown ? ` Mushi Mushi could not check ${things(c.unknown)}.` : ' Nothing is broken.'}`, tone: 'warn' }
+  }
   if (c.gap > 0) {
     const stopped = gaps.some((g) => g.id === 'autofix_agent_key' && g.status === 'gap' && g.summary.includes('automatic fixes are stopped'))
     if (stopped) {

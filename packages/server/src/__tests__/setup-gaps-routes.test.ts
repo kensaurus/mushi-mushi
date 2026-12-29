@@ -250,6 +250,7 @@ describe('GET /v1/admin/setup-gaps', () => {
     let m = byId((await get(`/v1/admin/setup-gaps?projectId=${P1}`)).json.data.projects[0].gaps)
     expect(m.get('github_access:kensaurus/glot.it')).toMatchObject({ status: 'ok', summary: expect.stringContaining('Your GitHub token') })
     expect(calls.github).toEqual(['/repos/kensaurus/glot.it'])
+    expect(m.get('github_token_scopes')).toMatchObject({ status: 'ok' })
 
     // A second, independent check: no cached or stored answer from the first.
     routes.clearSetupGapsCache()
@@ -261,6 +262,19 @@ describe('GET /v1/admin/setup-gaps', () => {
     expect(m.get('github_access:kensaurus/glot.it')).toMatchObject({ status: 'unknown', summary: expect.stringContaining('it never writes to check') })
     expect(calls.github.every((p) => !/merges|dispatches|rerun/.test(p))).toBe(true)
     expect(calls.github).toContain('/repos/kensaurus/glot.it/actions/secrets/public-key')
+    expect(m.get('github_access:kensaurus/glot.it')!.summary).toContain('cannot see what else this token can do')
+    expect(m.has('github_token_scopes')).toBe(false)
+  })
+
+  it('names the extra scopes of a classic token once per app, leaves the access line fine, and never returns the token', async () => {
+    gh.mint = null
+    gh.scopes = 'repo, workflow, delete_repo'
+    state.db = seed({ project_repos: ['glot.it', 'other'].map((name, i) => ({ project_id: P1, repo_url: `https://github.com/kensaurus/${name}`, github_app_installation_id: null, is_primary: i === 0 })) })
+    const { json } = await get(`/v1/admin/setup-gaps?projectId=${P1}`)
+    const gaps = json.data.projects[0].gaps as Array<{ id: string }>
+    expect(gaps.filter((g) => g.id === 'github_token_scopes')).toEqual([expect.objectContaining({ status: 'gap', summary: expect.stringContaining('delete repositories (delete_repo)') })])
+    expect(byId(gaps).get('github_access:kensaurus/glot.it')!.status).toBe('ok')
+    expect(JSON.stringify(json)).not.toContain('pat-token')
   })
 
   it("never probes a tenant's repo with Mushi's own fallback token", async () => {

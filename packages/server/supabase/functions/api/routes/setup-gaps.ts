@@ -50,6 +50,7 @@ import {
   SETUP_GAPS_CACHE_MS,
   slackGap,
   sortGaps,
+  tokenScopesGap,
   type RepoAccessInput,
   type SetupGap,
   type TokenAbilities,
@@ -211,7 +212,7 @@ async function probeRepo(db: Db, projectId: string, repo: GithubRepoRef, install
   }
   // A classic token states its scopes on every answer; a fine-grained one does not.
   if (head.scopes !== null) {
-    return { projectId, repo: name, source: 'pat_classic', abilities: abilitiesFromClassicScopes(head.scopes, head.status === 200), readError: null }
+    return { projectId, repo: name, source: 'pat_classic', abilities: abilitiesFromClassicScopes(head.scopes, head.status === 200), readError: null, classicScopes: head.scopes }
   }
   let abilities: TokenAbilities
   if (reachable(head.status) === false) {
@@ -250,11 +251,13 @@ async function githubGaps(db: Db, projectId: string, deps: SetupGapsDeps): Promi
     .filter((r): r is { ref: GithubRepoRef; installationId: number | null; primary: boolean } => !!r.ref)
     .sort((a, b) => Number(b.primary) - Number(a.primary))
   if (repos.length === 0) return [noRepoGap(projectId)]
+  let classicScopes: string | undefined
   const out = await Promise.all(
     repos.slice(0, MAX_REPOS).map(async (r) => {
       const name = `${r.ref.owner}/${r.ref.repo}`
       try {
         const access = await within(probeRepo(db, projectId, r.ref, r.installationId, deps), `GitHub check of ${name}`)
+        classicScopes ??= access.classicScopes
         if (access.abilities) rememberRepoAbilities(projectId, name, access.abilities, deps.now().getTime())
         return githubAccessGap(access)
       } catch (err) {
@@ -266,6 +269,7 @@ async function githubGaps(db: Db, projectId: string, deps: SetupGapsDeps): Promi
     const name = `${r.ref.owner}/${r.ref.repo}`
     out.push(githubAccessGap({ projectId, repo: name, source: 'app', abilities: null, readError: `only the first ${MAX_REPOS} repos are checked` }))
   }
+  if (classicScopes !== undefined) out.push(tokenScopesGap(projectId, classicScopes))
   return out
 }
 

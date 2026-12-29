@@ -16,6 +16,7 @@ import {
   abilitiesFromInstallation,
   abilitiesFromReadProbes,
   autofixKeyGap,
+  classicScopeUse,
   countByStatus,
   deployGap,
   DEPLOY_SILENCE_DAYS,
@@ -27,6 +28,7 @@ import {
   SETUP_GAPS_CACHE_MS,
   slackGap,
   sortGaps,
+  tokenScopesGap,
   type SetupGap,
 } from '../../supabase/functions/_shared/setup-gaps.ts'
 import { createTtlCache } from '../../supabase/functions/_shared/ttl-cache.ts'
@@ -119,6 +121,55 @@ describe('githubAccessGap', () => {
     const u = line({ abilities: null, readError: 'GitHub did not answer' })
     expect(u.status).toBe('unknown')
     expect(u.summary).toContain('GitHub did not answer')
+  })
+})
+
+describe('what a stored token can do beyond what Mushi uses', () => {
+  it('names each extra scope once, in plain words, and says nothing is broken', () => {
+    const g = tokenScopesGap(P, 'admin:org, delete_repo, gist, read:org, repo, workflow')
+    expect(g).toMatchObject({ id: 'github_token_scopes', status: 'gap', fixHref: '/connect#connect-github' })
+    expect(g.summary).toBe('Mushi Mushi does not use these: manage your organizations, their teams and members (admin:org), delete repositories (delete_repo) and create and change gists (gist). Anyone who gets hold of the token can. A classic token also works on every repository you can open. Nothing is broken.')
+    expect(g.steps).toHaveLength(3)
+  })
+
+  it('a scope that another one includes is not named beside it', () => {
+    expect(classicScopeUse('repo, public_repo, repo:status, repo_deployment, repo:invite, security_events, admin:repo_hook, write:repo_hook, workflow')).toEqual({ used: ['repo', 'workflow'], extra: [] })
+    expect(classicScopeUse('repo, admin:org, write:org, read:org, write:packages, read:packages')?.extra).toEqual(['admin:org', 'write:packages'])
+    // Without repo, the webhook scope reaches private repositories, which public_repo does not.
+    expect(classicScopeUse('public_repo, write:repo_hook')).toEqual({ used: ['public_repo'], extra: ['write:repo_hook'] })
+  })
+
+  it('user is used: Mushi asks for it to read a personal GitHub bill; the smaller token keeps that', () => {
+    expect(classicScopeUse('repo, user, user:email')).toEqual({ used: ['repo', 'user'], extra: [] })
+    expect(tokenScopesGap(P, 'repo, user, gist').steps![0]).toContain('Plan: Read')
+    expect(tokenScopesGap(P, 'repo, gist').steps![0]).not.toContain('Plan: Read')
+  })
+
+  it('a scope GitHub adds later is named as it is, never dropped', () => {
+    expect(tokenScopesGap(P, 'repo, manage:moon').summary).toContain('does not use these: manage:moon.')
+  })
+
+  it('no extras is fine, but it still says that the token reaches every repository', () => {
+    const g = tokenScopesGap(P, 'repo, workflow')
+    expect(g.status).toBe('ok')
+    expect(g.summary).toContain('(repo and workflow)')
+    expect(g.summary).toContain('every repository you can open')
+  })
+
+  it('an empty scope list is not known, never fine', () => {
+    for (const header of ['', ' , ']) {
+      expect(classicScopeUse(header)).toBeNull()
+      expect(tokenScopesGap(P, header)).toMatchObject({ status: 'unknown', summary: expect.stringContaining('cannot see what else this token can do') })
+    }
+  })
+
+  it('a fine-grained token says so on its own line, also when a permission is missing; other access does not', () => {
+    const read = { contents: 'read_only', pullRequests: 'read_only', actions: 'read_only', secrets: 'no', workflows: 'unknown' } as const
+    const line = (source: 'pat_fine_grained' | 'app', actions: 'read_only' | 'no') => githubAccessGap({ projectId: P, repo: 'acme/app', source, abilities: { ...read, actions }, readError: null })
+    for (const [actions, status] of [['read_only', 'unknown'], ['no', 'gap']] as const) {
+      expect(line('pat_fine_grained', actions)).toMatchObject({ status, summary: expect.stringContaining('cannot see what else this token can do') })
+      expect(line('app', actions).summary).not.toContain('what else')
+    }
   })
 })
 
