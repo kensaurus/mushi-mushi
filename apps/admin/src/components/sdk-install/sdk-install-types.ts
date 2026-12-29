@@ -70,6 +70,11 @@ export interface SdkInstallCardProps {
    * still opens it.
    */
   codeAfterKey?: boolean
+  /**
+   * AgentSetupOffer stands above this card. Its button is the main one, so making a key is the second, and the
+   * request for an agent that is already connected is left out: an agent without the tools could not follow it.
+   */
+  agentOfferAbove?: boolean
   /** Called after the key panel makes a key (Set up reloads its steps). */
   onKeyMade?: () => void
 }

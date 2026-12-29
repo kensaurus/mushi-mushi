@@ -40,6 +40,17 @@ changed afterwards.
    free package once a second app runs on it. ADR 0060 asks for one package for users, so until then no name is
    published.
 
+## Amendment 2026-12-29: new users meet it in the "add the report button" step
+
+The owner decided that new users meet one-prompt setup as the second step, after the first diagnosis.
+
+- The step opens with one request to copy for the coding agent. The script tag, the command and the code stay below it.
+- The request is a different text from the one for a connected agent. It installs the button, connects the agent, and
+  names the line to paste after the restart an editor needs before it sees new tools. It holds no key.
+- It is part of the existing step. The count stays at four, and "connect GitHub" still waits for the first real report.
+- Only owners and admins see it: making the app's key and pressing the plan are theirs.
+- An app that has checked in no longer sees it.
+
 ## Consequences
 
 - `set_widget_settings` stays: an agent with a write key can still change the button's look directly, without a plan. Its

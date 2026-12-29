@@ -76,6 +76,7 @@ export function SdkInstallCard({
   embedded = false,
   showConnectionStatus = false,
   codeAfterKey = false,
+  agentOfferAbove = false,
   onKeyMade,
 }: SdkInstallCardProps) {
   // The app's own package.json (its connected repo) picks the tab and, for
@@ -281,6 +282,7 @@ export function SdkInstallCard({
         onError={handleKeyError}
         onKeyMade={onKeyMade}
         mayMakeKeys={mayManage}
+        quiet={agentOfferAbove}
         // UW-6: a fresh key's env block uses the names this method reads; the Script tag has none.
         sdkEnv={bundler ? mushiEnvVarsForBundler(bundler) : null}
         // Always rows with dividers: this card is already the frame, so a bordered keys card with
@@ -394,12 +396,14 @@ export function SdkInstallCard({
             </button>
           </div>
           {/* One prompt setup (ADR 0170): the same settings, and the alerts, in the person's own words. */}
-          <div className="flex flex-wrap items-center justify-between gap-2" data-testid="sdk-ask-agent">
-            <p className="min-w-0 flex-1 basis-56 text-xs text-fg-secondary">
-              Or tell your AI agent how you want it. It suggests the settings, and you approve them once.
-            </p>
-            <CopyPromptButton text={SETUP_REQUEST} label="Copy the request" testId="sdk-copy-setup-request" />
-          </div>
+          {agentOfferAbove ? null : (
+            <div className="flex flex-wrap items-center justify-between gap-2" data-testid="sdk-ask-agent">
+              <p className="min-w-0 flex-1 basis-56 text-xs text-fg-secondary">
+                Or tell your AI agent how you want it. It suggests the settings, and you approve them once.
+              </p>
+              <CopyPromptButton text={SETUP_REQUEST} label="Copy the request" testId="sdk-copy-setup-request" />
+            </div>
+          )}
           </>
           ) : (
             <>

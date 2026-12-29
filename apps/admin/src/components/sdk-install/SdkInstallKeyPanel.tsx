@@ -51,6 +51,7 @@ export function SdkInstallKeyPanel({
   onError,
   onKeyMade,
   flat = false,
+  quiet = false,
   sdkEnv,
   mayMakeKeys = true,
 }: {
@@ -64,6 +65,8 @@ export function SdkInstallKeyPanel({
   onKeyMade?: () => void
   /** Inside a card already: draw rows, not nested cards. */
   flat?: boolean
+  /** The main button of this step is somewhere else. */
+  quiet?: boolean
   /** The env names the chosen install method reads; null when its snippet holds the values (UW-6). */
   sdkEnv?: ProjectMushiEnvVars | null
   /** False for a member or viewer: an app's keys are made, replaced and revoked by its owners and admins. */
@@ -223,7 +226,7 @@ export function SdkInstallKeyPanel({
                 content="Makes a new key that can only send bug reports and fills it into the snippet below. Your other keys keep working."
                 side="top"
               >
-                <Btn kind="save" glyph="key" size="sm" variant="primary" disabled={minting} onClick={() => void mintSdkKey()}>
+                <Btn kind="save" glyph="key" size="sm" variant={quiet ? 'tonal' : 'primary'} disabled={minting} onClick={() => void mintSdkKey()}>
                   {minting ? 'Making a key…' : 'Make a key and fill it in'}
                 </Btn>
               </Tooltip>
@@ -324,7 +327,7 @@ export function SdkInstallKeyPanel({
           <span className="text-2xs text-fg-secondary">
             {mayMakeKeys ? 'No key yet. Make one and it fills into the snippet below.' : 'No key yet. An owner or admin of this app makes one.'}
           </span>
-          {mayMakeKeys && <Btn kind="save" glyph="key" size="sm" variant="primary" disabled={minting} onClick={() => void mintSdkKey()}>
+          {mayMakeKeys && <Btn kind="save" glyph="key" size="sm" variant={quiet ? 'tonal' : 'primary'} disabled={minting} onClick={() => void mintSdkKey()}>
             {minting ? 'Making a key…' : 'Make a key and fill it in'}
           </Btn>}
         </Box>

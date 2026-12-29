@@ -181,6 +181,17 @@ describe('SetupProgressRail', () => {
     expect(button('Make a key and show the code')).toBeUndefined()
   })
 
+  it('offers the coding agent first, as the only main button, until the app has checked in', () => {
+    const mains = () => [...host.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent?.trim())
+    render(project(true, false))
+    expect(host.querySelector('[data-testid="agent-setup-offer"]')).toBeTruthy()
+    expect(mains()).toEqual(['Copy the request'])
+    render(project(true, false), {}, {}, 'mushi_just_made')
+    expect(mains()).toEqual(['Copy the request'])
+    render(project(true, true), {}, { step: 'sdk', nonce: 'visit-2' })
+    expect(host.querySelector('[data-testid="agent-setup-offer"]')).toBeNull()
+  })
+
   it('reads the key from .env.local when the connected repo is React on Vite, like Connect does', () => {
     state.stack = { repo: 'kensaurus/kensaur.us', packageJson: JSON.stringify({ dependencies: { react: '19.0.0' }, devDependencies: { vite: '7.0.0' } }) }
     render(project(true, false), {}, {}, 'mushi_live_abc123')
