@@ -146,6 +146,19 @@ describe('GET /v1/admin/queue/stats', () => {
   })
 })
 
+describe('jobs of reports that are done', () => {
+  it('a job of a fixed or dismissed report waits for nobody (lets-talk: 4 jobs from October)', async () => {
+    const job = (id: string, report: string | null, over: Record<string, unknown> = {}) => ({ id, status: 'pending', stage: 'stage1', attempts: 1, max_attempts: 3, created_at: '2026-10-28T00:00:00Z', reports: report ? { status: report } : null, ...over })
+    const stats = async (...jobs: unknown[]) => {
+      tables = { processing_queue: { data: jobs, error: null } }
+      return (await call('get', '/v1/admin/queue/stats')).body.data
+    }
+    expect(await stats(job('a', 'fixed'), job('b', 'dismissed'), job('c', 'verified', { status: 'failed' }))).toMatchObject({ stalePending: 0, retryableFailed: 0, recoverable: 0, oldestPendingMinutes: null })
+    // An open report, and one the read could not name, still count.
+    expect(await stats(job('a', 'new'), job('b', null), job('c', 'fixed'))).toMatchObject({ stalePending: 2, recoverable: 2, topPriority: 'stalled' })
+  })
+})
+
 describe('POST /v1/admin/queue/:id/retry', () => {
   it('refuses a completed job with a plain message', async () => {
     tables = { 'processing_queue:single': { data: { id: 'q1', status: 'completed', report_id: 'r1', project_id: 'p1' }, error: null } }
