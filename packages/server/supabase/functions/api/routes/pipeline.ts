@@ -280,7 +280,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
     projectsQ,
     db
       .from('reports')
-      .select('id, project_id, status, title, summary, description, created_at, processing_error, user_category, user_intent')
+      .select('id, project_id, status, title, summary, description, created_at, processing_error, user_category, user_intent, reporter_kind, source')
       .in('project_id', projectIds)
       // Every open bug (the Bugs page's Open chip): `classified` alone left
       // glot.it's 73 `triaged` bugs out, so Pipeline said 35 waiting while
@@ -1209,7 +1209,7 @@ async function revertAction(c: Ctx, db: Db, userId: string, action: 'close_rever
 /**
  * "Expire them" and its Undo (report-expiry.ts): set stale waiting reports
  * aside, or put them back. A status change with the old status kept on the
- * report, never a delete; no reporter is told either way.
+ * report, never a delete. A report an end user wrote is refused: it is answered, or closed with a reason.
  */
 async function expireAction(c: Ctx, db: Db, userId: string, action: 'expire' | 'unexpire', raw: unknown, now: Date): Promise<Response> {
   const reportIds = Array.isArray(raw) ? [...new Set(raw.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)))] : [];

@@ -349,6 +349,8 @@ describe('the last open report of a fixed bug completes the Linear issue when it
   })
 
   it('not by being set aside because it is old', async () => {
+    // An end user's report is never set aside (stuck-causes.ts planExpiry).
+    last.reporter_kind = 'machine'
     const { expireReports } = await import('../../supabase/functions/_shared/report-expiry.ts')
     const [result] = await expireReports(db as never, [REPORT], { now: new Date('2026-12-23T00:00:00Z'), by: 'u-1' })
     expect(result).toMatchObject({ ok: true })

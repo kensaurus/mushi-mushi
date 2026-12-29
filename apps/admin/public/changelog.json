@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-30-people-are-not-set-aside",
+      "date": "2026-12-30",
+      "title": "A report from one of your users is never set aside",
+      "summary": "\"Set them aside\" under What's stuck, and the automatic clean-up after 30 days, used to close old reports from your users too. Now they leave those open. The button counts only what it closes and says how many people's reports stay. A closed report that you put back is not closed again by the clean-up right after.",
+      "upgrade": {
+        "change": "Old reports from your users stay open until you answer them or close them with a reason. Reports from checks and agents are set aside as before.",
+        "default": "applies",
+        "turnOff": "Not possible. You can still close each report yourself, with a reason."
+      }
+    },
+    {
       "id": "2026-12-29-long-trail-accepted",
       "date": "2026-12-29",
       "title": "A long list of steps no longer loses a report",

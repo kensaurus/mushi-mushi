@@ -12,9 +12,10 @@
  *     risk, …: `silentClosedReason`)                  → not told, reason `silent_reason`;
  *   - a person chose "Don't tell them, because …"     → not told, reason `person`, with their words;
  *   - a person wrote the line                         → told, in their words (`wording: person`);
- *   - anything else (an API key, MCP, the CLI, Slack, a bulk close, the expiry, a duplicate
- *     merge)                                          → told, the default line for the reason
+ *   - anything else (an API key, MCP, the CLI, Slack, a bulk close, a duplicate merge)
+ *                                                     → told, the default line for the reason
  *     (`wording: default`; the widget shows it in the reporter's language).
+ * The 30-day expiry never closes an end user's report (stuck-causes.ts planExpiry, 2026-12-30).
  * Any other reporter kind (the team, an agent, a machine) has nobody to tell: nothing is recorded.
  *
  * The decision is stored with the close, in the same update, as `custom_metadata.close_notice`
@@ -95,6 +96,13 @@ export function parseCloseNoticeRequest(body: unknown): { ok: true; value: Close
 export interface CloseNoticeReport extends ReporterKindInput {
   /** Whether a reporter can be reached (reporterIsAddressable on reporter_token_hash). */
   addressable: boolean
+}
+
+/** Who wrote a `reports` row, as the rule reads it. */
+export function reporterInputOf(row: { reporter_kind?: string | null; source?: string | null; custom_metadata?: unknown }): ReporterKindInput {
+  const meta = (row.custom_metadata && typeof row.custom_metadata === 'object' ? row.custom_metadata : {}) as Record<string, unknown>
+  const str = (v: unknown) => (typeof v === 'string' ? v : null)
+  return { reporter_kind: row.reporter_kind ?? null, source: row.source ?? null, metadata_source: str(meta.source), filed_via: str(meta.filed_via) }
 }
 
 /** True for a report an end user of the app wrote: the reporter a close must answer. */

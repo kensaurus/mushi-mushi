@@ -78,8 +78,8 @@ export const SAMPLE_REPORT_METADATA_SOURCES: ReadonlySet<string> = new Set(['mus
 /**
  * Closes that tell no reporter: spam, a check of ours that was wrong, and a
  * code-audit finding set aside over the app's open cap (ADR 0065).
- * `expired_no_progress` tells its reporter since 2026-12-09 (close-notice.ts:
- * no end user's report closes in silence; 17 expiries had told nobody).
+ * `expired_no_progress` is not among them: from 2026-12-09 to 2026-12-30 it told
+ * its reporter, and since then it never closes an end user's report (planExpiry).
  */
 const SILENT_CLOSED_REASONS: ReadonlySet<string> = new Set(['spam', 'false_alarm', 'deferred_over_cap', 'sample_data', 'moved_to_other_app', 'accepted_risk'])
 

@@ -71,6 +71,22 @@ describe('stuckCauses', () => {
     expect(doneVerb(p!.action)).toBe('set aside')
   })
 
+  // 2026-12-30: one press had set people's reports aside with our own checks' findings.
+  it("sets aside only what no person wrote, and says how many people's reports stay", () => {
+    const blocked = { expire: 'A person wrote this: answer it, or close it with a reason.' }
+    const cause = (mine: number, people: number, count = mine + people) =>
+      stuckCauses([stage('triaged', [group({ id: 'parked_after_tries', count, actions: ['expire', 'dismiss'], items: [...Array.from({ length: people }, (_, i) => item(`p${i}`, { blocked })), ...Array.from({ length: mine }, (_, i) => item(`r${i}`))] })])], names, new Set())[0]!
+    const c = cause(12, 3)
+    expect(c.label).toBe('Set them aside (12)')
+    expect(c.action).toMatchObject({ kind: 'pipeline', action: 'expire', ids: Array.from({ length: 12 }, (_, i) => `r${i}`) })
+    expect(c.confirm).toContain('Set 12 reports aside')
+    expect(c.confirm).toContain('3 reports were written by people and stay: answer them, or close each with a reason.')
+    expect(c.confirm).not.toContain('run it again')
+    expect(cause(99, 1, 180).confirm).toMatch(/1 report was written by a person and stays: answer it, or close it with a reason\. The other 80 stay listed/)
+    // Only people's reports: no button that sets aside, each one is decided.
+    expect(cause(0, 3)).toMatchObject({ action: { kind: 'open' }, label: 'Decide each one' })
+  })
+
   it('a run stopped for a reason outside the code is sent to your worker, per app, and names the failed check', () => {
     const hook = group({
       id: 'stopped_repo_check',

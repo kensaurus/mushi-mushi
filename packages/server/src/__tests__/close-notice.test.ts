@@ -158,30 +158,3 @@ describe('the reporter notice a close sends', () => {
     expect(fake.table('reporter_notifications')).toHaveLength(0)
   })
 })
-
-describe('the 30-day expiry tells the reporter, and records it', () => {
-  it('sets aside, records close_notice, and sends the expiry line', async () => {
-    rep.awardReportPointsOnce.mockClear()
-    const { expireReports } = await import('../../supabase/functions/_shared/report-expiry.ts')
-    const old = new Date(NOW.getTime() - 40 * 86_400_000).toISOString()
-    const fake = db({
-      reports: [
-        { id: REPORT, project_id: PROJECT, status: 'classified', created_at: old, updated_at: old, closed_reason: null, custom_metadata: {}, reporter_token_hash: OWNER, reporter_kind: 'end_user', source: 'widget' },
-      ],
-      fix_attempts: [],
-      work_queue: [],
-    })
-    // Never tried, waiting: a person may set it aside (stuck-causes.ts planExpiry).
-    const res = await expireReports(fake as never, [REPORT], { now: NOW, by: 'u1' })
-    expect(res[0]).toMatchObject({ id: REPORT, ok: true })
-    const report = fake.table('reports')[0]
-    expect(report).toMatchObject({ status: 'dismissed', closed_reason: 'expired_no_progress' })
-    expect((report.custom_metadata as { close_notice?: unknown }).close_notice).toMatchObject({ sent: true, wording: 'default', by: 'person' })
-    expect(res[0].message).toContain('its reporter is told')
-    const told = fake.table('reporter_notifications')
-    expect(told).toHaveLength(1)
-    expect(told[0]).toMatchObject({ notification_type: 'dismissed', reporter_token_hash: OWNER })
-    // The stall was Mushi Mushi's: the reporter loses no points for it.
-    expect(rep.awardReportPointsOnce).not.toHaveBeenCalled()
-  })
-})

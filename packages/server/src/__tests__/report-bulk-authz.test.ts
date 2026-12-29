@@ -110,6 +110,41 @@ async function call(method: string, path: string, body?: unknown, as: RoleName =
 const status = (id: string) => db.table('reports').find((r) => r.id === id)!.status
 const triageAudits = () => db.table('audit_logs').filter((a) => a.action === 'report.triaged')
 
+// 2026-12-30: a closed report set back to triaged was closed again by the next 30-day tick. Not
+// `reopened_at`: that would start a new automatic-fix budget and read as a fix that did not hold.
+describe('a closed report taken back starts its 30 days again', () => {
+  const row = (id: string) => db.table('reports').find((r) => r.id === id)! as { status: string; reopened_at?: string | null; custom_metadata?: Record<string, unknown> | null }
+  const back = (id: string) => {
+    expect(row(id).custom_metadata).toMatchObject({ keep: 1, taken_back_at: expect.any(String) })
+    expect(row(id).reopened_at ?? null).toBeNull()
+  }
+  beforeEach(() => {
+    for (const id of [R1, R2, R3]) Object.assign(row(id), { custom_metadata: { keep: 1 } })
+  })
+
+  it('from the report page and from the bulk bar', async () => {
+    Object.assign(row(R1), { status: 'dismissed' })
+    Object.assign(row(R2), { status: 'dismissed' })
+    expect((await call('PATCH', `/v1/admin/reports/${R1}`, { status: 'triaged' })).status).toBe(200)
+    expect((await call('POST', '/v1/admin/reports/bulk', { ids: [R2, R3], action: 'set_status', value: 'classified', projectId: P })).status).toBe(200)
+    expect([row(R1).status, row(R2).status]).toEqual(['triaged', 'classified'])
+    back(R1)
+    back(R2)
+    // This one was open all along.
+    expect(row(R3).custom_metadata).toEqual({ keep: 1 })
+  })
+
+  it('from the Undo of a bulk close', async () => {
+    await call('POST', '/v1/admin/reports/bulk', { ids: [R1], action: 'dismiss', projectId: P })
+    expect(row(R1).status).toBe('dismissed')
+    const mutation = db.table('report_bulk_mutations')[0]!
+    Object.assign(mutation, { undone_at: null, expires_at: new Date(Date.now() + 60_000).toISOString() })
+    expect((await call('POST', `/v1/admin/reports/bulk/${mutation.id}/undo`)).status).toBe(200)
+    expect(row(R1).status).toBe('classified')
+    back(R1)
+  })
+})
+
 describe('bulk report changes: who and which app', () => {
   it('role matrix: a viewer is refused and changes nothing; member, admin and owner change one app', async () => {
     const viewer = await call('POST', '/v1/admin/reports/bulk', { ids: [R1], action: 'set_severity', value: 'high', projectId: P }, 'viewer')

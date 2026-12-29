@@ -50,6 +50,7 @@ import { CLOSED_NOTE_PREFIX, CLOSED_REASONS, acceptedRiskUntil, bulkClosedReason
 import { EMPTY_CLOSE_STOP, closeStopMessage, closesReport, stopWorkOnClose, type CloseStop } from '../../_shared/report-close-runs.ts';
 import { parseCloseNoticeRequest, withCloseNotice, type CloseNoticeRecord } from '../../_shared/close-notice.ts';
 import { closeNoticeFor, readReporterUpdateSettings } from '../../_shared/close-notice-db.ts';
+import { withTakenBack } from '../../_shared/stuck-causes.ts';
 import { cancelCloudAgentAttempt } from '../../_shared/cloud-agent-stop.ts';
 import { REPORT_VERDICT_FILTERS, alreadyFixedReportIds } from '../../_shared/report-verdict-filter.ts';
 import { checkVerdictCommit } from '../../_shared/verdict-commit-check.ts';
@@ -2123,6 +2124,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       const meta = withCloseNotice(updates.custom_metadata ?? (report as { custom_metadata?: unknown }).custom_metadata, closeNotice);
       if (meta) updates.custom_metadata = meta;
     }
+    // A closed report taken back counts as progress: the 30-day expiry starts again.
+    const takenBack = withTakenBack(updates.custom_metadata ?? (report as { custom_metadata?: unknown }).custom_metadata, toStoredStatus(statusBefore), updates.status, new Date());
+    if (takenBack) updates.custom_metadata = takenBack;
 
     // Only the call that really changed the status goes on to its effects, as in sync.ts: a write that no
     // longer finds the status it read looks again. Somebody else set the same status: this call sends no
@@ -2501,6 +2505,14 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         if (metaErr) log.warn('close_notice_record_failed', { reportId: id, error: metaErr.message });
       }
     }
+    // Closed reports taken back, as in PATCH: the 30-day expiry starts again.
+    for (const id of allowedIds) {
+      const prev = beforeMap.get(id) as { status?: string | null; custom_metadata?: unknown } | undefined;
+      const takenBack = withTakenBack(prev?.custom_metadata, toStoredStatus(prev?.status), updates.status, new Date());
+      if (!takenBack) continue;
+      const { error: metaErr } = await db.from('reports').update({ custom_metadata: takenBack }).eq('id', id).eq('project_id', appId as string);
+      if (metaErr) log.warn('taken_back_record_failed', { reportId: id, error: metaErr.message });
+    }
 
     // Side effects mirror PATCH: reputation, notifications, plugin dispatch on
     // status changes. Done sequentially per row but each kicked off without await
@@ -2740,6 +2752,12 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       if (!prev || typeof prev.id !== 'string') continue;
       const patch = restrictFields(prev);
       if (Object.keys(patch).length === 0) continue;
+      if (typeof patch.status === 'string') {
+        // Undoing a dismiss takes the report back too: the 30-day expiry starts again.
+        const { data: now } = await db.from('reports').select('status, custom_metadata').eq('id', prev.id).in('project_id', projectIds).maybeSingle();
+        const takenBack = withTakenBack(now?.custom_metadata, toStoredStatus(now?.status), patch.status, new Date());
+        if (takenBack) patch.custom_metadata = takenBack;
+      }
       const { error: restoreErr, data: restoredRows } = await db
         .from('reports')
         .update(patch)
