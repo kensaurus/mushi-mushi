@@ -1025,6 +1025,20 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
   }
   const maybeShowToastRef = useRef(maybeShowToast)
   maybeShowToastRef.current = maybeShowToast
+  // Signed in with a token: they may have reports from another phone, or from before a sign-out.
+  const askedForRef = useRef('')
+  const askForReports = async () => {
+    const token = await tok()
+    const seen = Number(await readReporterFlag(config.projectId, 'has_reports'))
+    if (!toastEnabled || !userTokenRef.current || !ownerRef.current!.confirmed() || askedForRef.current === token
+      || seen === 1 || !(Date.now() - seen >= 864e5)) return
+    askedForRef.current = token
+    const rows = await instance.loadMyReports()
+    if ((await tok()) !== token) return
+    if (!rows) return void (askedForRef.current = '')
+    await writeReporterFlag(config.projectId, 'has_reports', rows.length ? '1' : String(Date.now()))
+    if (rows.length) void maybeShowToastRef.current()
+  }
   const closeToast = () => {
     if (toast?.answerAt) void writeReporterFlag(config.projectId, 'toast_answer_at', toast.answerAt)
     setToast(null)
@@ -1112,6 +1126,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
               ...(claims.name ? { name: claims.name } : {}),
             }
             eventTrackerRef.current?.setIdentity(claims.sub, null)
+            void askForReports()
           }
         } else {
           // A failed refresh or a sign-out: the reports close until this person signs in again.

@@ -243,6 +243,131 @@ describe('reporter surfaces on the SDK', () => {
         expect(feedReads()).toBe(1);
       });
 
+      describe('this browser does not know of their reports yet', () => {
+        const HAS = `mushi_has_reports_${PID}`;
+        const DAY = 24 * 60 * 60 * 1000;
+        /** The page is loaded again. */
+        async function nextVisit() {
+          Mushi.destroy();
+          sessionStorage.clear();
+          spy.mockClear();
+          const sdk = Mushi.init(BASE);
+          await settle();
+          return sdk;
+        }
+        beforeEach(() => localStorage.removeItem(HAS));
+
+        it.each([
+          ['a sign-out', async (sdk: Sdk) => { byToken(sdk, 'person-a'); await settle(); sdk.reset(); await settle(); return nextVisit(); }],
+          ['another browser', async (sdk: Sdk) => sdk],
+          ['their name only, at first', async (sdk: Sdk) => { byId(sdk, 'person-a'); await settle(); return sdk; }],
+        ])('signed in with a token after %s: asked for once, and the answer shows', async (_, before) => {
+          const sdk = await before(Mushi.init(BASE));
+          await settle();
+          expect(listReads()).toBe(0);
+          expect(toastText()).toBeNull();
+          byToken(sdk, 'person-a');
+          await vi.waitFor(() => expect(toastText()).toContain(REPLIED));
+          await settle();
+          expect([listReads(), feedReads()]).toEqual([1, 1]);
+          expect(localStorage.getItem(HAS)).toBe('1');
+          comeBack();
+          await vi.waitFor(() => expect(listReads()).toBe(2));
+        });
+
+        it('named both ways at once: still one request', async () => {
+          const sdk = Mushi.init(BASE);
+          byId(sdk, 'person-a');
+          byToken(sdk, 'person-a');
+          await vi.waitFor(() => expect(toastText()).toContain(REPLIED));
+          await settle();
+          expect([listReads(), feedReads()]).toEqual([1, 1]);
+        });
+
+        it('no reports: not asked again before 24 hours have passed', async () => {
+          rows = [];
+          latest = [];
+          byToken(Mushi.init(BASE), 'person-a');
+          await vi.waitFor(() => expect(listReads()).toBe(1));
+          await settle();
+          expect(feedReads()).toBe(0);
+          comeBack();
+          byToken(await nextVisit(), 'person-a');
+          await settle();
+          expect(listReads()).toBe(0);
+          localStorage.setItem(HAS, String(Date.now() - DAY));
+          byToken(await nextVisit(), 'person-a');
+          await vi.waitFor(() => expect(listReads()).toBe(1));
+        });
+
+        it('a request that failed does not count as asked', async () => {
+          const real = spy.getMockImplementation()!;
+          spy.mockImplementation(async (input, init) => {
+            if (String(input).includes('/v1/reporter/')) throw new TypeError('offline');
+            return real(input, init);
+          });
+          byToken(Mushi.init(BASE), 'person-a');
+          await settle();
+          spy.mockImplementation(real);
+          byToken(await nextVisit(), 'person-a');
+          await vi.waitFor(() => expect(toastText()).toContain(REPLIED));
+        });
+
+        it('a guest, and a person who is only named: nothing is asked for', async () => {
+          const sdk = Mushi.init(BASE);
+          await settle();
+          byId(sdk, 'person-a');
+          await settle();
+          comeBack();
+          await settle();
+          expect([listReads(), feedReads()]).toEqual([0, 0]);
+        });
+
+        it.each([
+          ['has reports', () => [ROW], '1'],
+          ['has none', () => [], expect.stringMatching(/^\d{13}$/)],
+        ])('the next person signs in after a sign-out: they are asked for themselves, also when the last one %s', async (_, lastRows, stored) => {
+          rows = lastRows();
+          latest = [];
+          const sdk = Mushi.init(BASE);
+          byToken(sdk, 'person-b');
+          await vi.waitFor(() => expect(localStorage.getItem(HAS)).toEqual(stored));
+          await settle();
+          sdk.reset();
+          await settle();
+          spy.mockClear();
+          comeBack();
+          await settle();
+          expect(listReads(), 'a guest now').toBe(0);
+          rows = [answered];
+          latest = [answer];
+          byToken(sdk, 'person-a');
+          await vi.waitFor(() => expect(toastText()).toContain(REPLIED));
+          await settle();
+          expect([listReads(), feedReads()]).toEqual([1, 1]);
+        });
+
+        it('signed out while the request is on its way: nothing of the last person is shown or kept', async () => {
+          const real = spy.getMockImplementation()!;
+          let answerNow = () => {};
+          spy.mockImplementation(async (input, init) => {
+            const res = await real(input, init);
+            if (String(input).endsWith('/v1/reporter/reports')) await new Promise<void>((r) => { answerNow = r; });
+            return res;
+          });
+          const sdk = Mushi.init(BASE);
+          byToken(sdk, 'person-a');
+          await vi.waitFor(() => expect(listReads()).toBe(1));
+          await settle();
+          sdk.reset();
+          answerNow();
+          await settle();
+          expect(toastText()).toBeNull();
+          expect(feedReads()).toBe(0);
+          expect(localStorage.getItem(HAS)).toBeFalsy();
+        });
+      });
+
       it('a browser that can not store anything: the list is asked for once, not again and again', async () => {
         const sdk = Mushi.init(BASE);
         await vi.waitFor(() => expect(feedReads()).toBe(1));

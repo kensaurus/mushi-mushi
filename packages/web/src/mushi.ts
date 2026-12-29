@@ -59,7 +59,7 @@ import { collectDiagnostics, type MushiDiagnosticsProvider } from '@mushi-mushi/
 
 import { MushiWidget } from './widget';
 import { getLocale } from './i18n';
-import { answerToastAt, deviceHasReports, markDeviceHasReports, recordAnswerSeen, recordToastShown, toastAllowed } from './reporter-inbox';
+import { answerToastAt, deviceHasReports, markDeviceHasReports, recordAnswerSeen, recordToastShown, reportsAskDue, toastAllowed } from './reporter-inbox';
 import { reporterChannels, createReporterUpdateHub, subscribeBrowserPush } from '@mushi-mushi/core/reporter-channels';
 import { reporterToastNews } from '@mushi-mushi/core/reporter-ui';
 import { mergeRuntimeConfig } from './runtime-merge';
@@ -740,7 +740,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
 
   /**
    * Plan 018 §4.4: every 5 minutes while the page is visible, plus once when
-   * it becomes visible — and never from a device that has not filed a report.
+   * it becomes visible — and never from a device that knows of no report.
    */
   function startReporterInboxPolling(): void {
     stopReporterInboxPolling();
@@ -796,7 +796,10 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     lastReporterReports = [];
     latestInboxRead = null;
     answerShownAt = '';
-    if (forget) recordAnswerSeen(projectId, '');
+    if (forget) {
+      recordAnswerSeen(projectId, '');
+      markDeviceHasReports(projectId, '');
+    }
     widget.removeToast();
     updates.clear();
   }
@@ -810,18 +813,19 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
    * Hosts turn it all off with `notifications.toast: false`.
    */
   async function showUpdateNews(when?: 'opened' | 'polled'): Promise<void> {
-    const on = bootstrapConfig.notifications?.toast !== false && deviceHasReports(projectId);
+    // Read again after the list: that is where a signed-in person's reports become known.
+    const on = () => bootstrapConfig.notifications?.toast !== false && deviceHasReports(projectId);
     const polled = when === 'polled';
     const listened = () => when && updates.listenerCount();
-    if (!on && !listened()) return;
-    const allowed = () => on && !polled && toastAllowed(projectId);
+    if (!when && !on()) return;
+    const allowed = () => !polled && on() && toastAllowed(projectId);
     // A newer one may have been opened or closed in another tab.
     const seenAt = () => [answerShownAt, answerToastAt(projectId)].sort()[1]!;
     // Titles and statuses come from the list; it also lights the header badge.
     // The poll read that list moments ago: wait for it instead of asking twice.
     await (latestInboxRead ?? widget.refreshReporterInboxQuiet());
     // Ask for the feed only when it can lead to a toast.
-    const wanted = allowed() || (on && lastReporterReports.some((r) => r.unread_count && (!polled || (r.last_admin_reply_at ?? '') > seenAt())));
+    const wanted = allowed() || (on() && lastReporterReports.some((r) => r.unread_count && (!polled || (r.last_admin_reply_at ?? '') > seenAt())));
     if (!wanted && !listened()) return;
     const feed = await updates.emit();
     if (!wanted) return;
@@ -1258,6 +1262,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       if (!result.ok) throw new Error(result.error?.message ?? 'Could not load reports');
       lastReporterReports = result.data?.reports ?? [];
       if (lastReporterReports.length) markDeviceHasReports(projectId);
+      else if (userToken && !deviceHasReports(projectId)) markDeviceHasReports(projectId, String(Date.now()));
       return lastReporterReports;
     },
     onReporterMarkRead: async (reportId) => void (await updates.read(reportId)),
@@ -2014,7 +2019,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     if (jwt) void loadTesterSession(jwt).catch(() => clearTesterJwt());
     const opened = shut;
     if (shut) shut = askAtIdle = false;
-    if (opened && deviceHasReports(projectId)) return syncReporterInboxQuiet('opened');
+    // Signed in with a token: they may have reports from another device, or from before a sign-out.
+    if (deviceHasReports(projectId) ? opened : userToken && !latestInboxRead && reportsAskDue(projectId)) return syncReporterInboxQuiet('opened');
     if (opened && updates.listenerCount()) void updates.emit();
     if (widget.getIsOpen()) void widget.refreshReporterInboxQuiet();
   }

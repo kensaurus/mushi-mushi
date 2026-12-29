@@ -1,7 +1,7 @@
 /**
  * FILE: packages/web/src/reporter-inbox.ts
  * PURPOSE: Device-side rules for the reporter inbox (Plan 018 §4.2, §4.4):
- *          never poll from a device that never filed a report, show at most
+ *          never poll from a device that knows of no report, show at most
  *          one update toast per session and per 24 hours. (The toast text
  *          itself is picked in widget-views.ts, loaded on demand.)
  *
@@ -28,13 +28,21 @@ function write(store: 'localStorage' | 'sessionStorage', key: string, value: str
   }
 }
 
-/** Set on the first successful submit (or when the list shows a report). */
-export function markDeviceHasReports(projectId: string): void {
-  write('localStorage', `mushi_has_reports_${projectId}`, '1');
+/**
+ * Set on the first successful submit (or when the list shows a report). A time instead of '1':
+ * a signed-in person's list was empty then. '' when the person is gone.
+ */
+export function markDeviceHasReports(projectId: string, value = '1'): void {
+  write('localStorage', `mushi_has_reports_${projectId}`, value);
 }
 
 export function deviceHasReports(projectId: string): boolean {
   return read('localStorage', `mushi_has_reports_${projectId}`) === '1';
+}
+
+/** For a device without reports: no empty list was seen here in the last 24 hours. */
+export function reportsAskDue(projectId: string, now = Date.now()): boolean {
+  return now - Number(read('localStorage', `mushi_has_reports_${projectId}`)) >= DAY_MS;
 }
 
 /** At most one toast per session and one per 24 hours. */

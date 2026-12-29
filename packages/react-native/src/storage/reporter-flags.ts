@@ -2,7 +2,8 @@
  * FILE: storage/reporter-flags.ts
  * PURPOSE: Tiny per-project flags in AsyncStorage (optional peer):
  * - `has_reports`: set after the first successful report, so a device that
- *   never reported anything never checks for updates (Plan 018 §4.4).
+ *   never reported anything never checks for updates (Plan 018 §4.4). A time
+ *   instead of '1': a signed-in person's list was empty then.
  * - `toast_shown_at`: the next-visit toast shows at most once a day (§4.2).
  * - `toast_answer_at`: the `at` of the newest answer from a person whose toast was opened or closed.
  * - `visit_draw`: this device's number for sampled visit recording ('on-demand').
