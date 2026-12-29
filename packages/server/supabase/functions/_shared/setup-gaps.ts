@@ -205,6 +205,7 @@ const SCOPE_WORDS: Readonly<Record<string, string>> = {
  * The scopes a classic token has and the ones nothing here uses. Null when the
  * header is empty: GitHub then names nothing, which is not proof that the token
  * can do nothing more (GitHub's own `gh` also stops guessing there).
+ * @internal exported for its test
  */
 export function classicScopeUse(header: string): { used: string[]; extra: string[] } | null {
   const scopes = [...new Set(header.split(',').map((s) => s.trim()).filter(Boolean))]
