@@ -8,7 +8,7 @@ import { healthHeading, healthProblems, healthVerdict, type HealthInput } from '
 import { pickJobBars } from './JobBars'
 import type { ScheduledJobRow } from './scheduledJobs'
 
-const calm: HealthInput = { stats: { errorRatePct: 0, fallbackRatePct: 0, totalCalls: 14 }, failing: [], overdue: [], window: '24h' }
+const calm: HealthInput = { stats: { errorRatePct: 0, fallbackRatePct: 0, totalCalls: 140 }, failing: [], overdue: [], window: '24h' }
 const problems = (over: Omit<Partial<HealthInput>, 'stats'> & { stats?: Partial<HealthInput['stats']> }) => healthProblems({ ...calm, ...over, stats: { ...calm.stats, ...over.stats } })
 const ids = (over: Parameters<typeof problems>[0]) => problems(over).map((p) => p.id)
 const stuck = (over: object = {}) => ({ hasAnyProject: true, strandedReports: 2, retryableFailed: 0, stalePending: 0, recoverable: 2, ...over })
@@ -68,6 +68,8 @@ describe('what needs you, worst first, each with its button', () => {
     expect(ids({ stats: { errorRatePct: 1.4, fallbackRatePct: 3 }, overdue: ['a'] })).toEqual(['jobs'])
     expect(ids({ stats: { fallbackRatePct: 3 } })).toEqual(['backup'])
     expect(ids({ stats: { fallbackRatePct: 30 }, overdue: ['a'] })).toEqual(['jobs', 'backup'])
+    // 7 of 61 calls, 6 of them one job's (2026-12-29): shown, not judged.
+    expect(problems({ stats: { fallbackRatePct: 11.5, totalCalls: 61 } })).toMatchObject([{ id: 'backup', tone: 'info', noAct: true, detail: 'Only 61 calls in the last 24h: too few to judge.' }])
   })
 
   // Report 89d48185, Screens check r8 (run b8b5a817): with no calls the page said "0% failed" and called them fine.

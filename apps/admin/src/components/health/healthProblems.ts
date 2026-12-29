@@ -23,6 +23,9 @@ export const isRunnable = (job: string): job is RunnableJob => job === 'judge-ba
 export const ERROR_LIMIT_PCT = 5
 /** And more answered by the backup model than this: the first model has a problem. */
 export const BACKUP_LIMIT_PCT = 10
+/** Under this many calls one job moves the share past the limit: shown, not judged (server: llm-window-stats.ts). */
+const BACKUP_MIN_CALLS = 100
+export const backupModelOverLimit = (s: Pick<HealthStats, 'fallbackRatePct' | 'totalCalls'>) => s.totalCalls >= BACKUP_MIN_CALLS && s.fallbackRatePct > BACKUP_LIMIT_PCT
 
 type HealthAction =
   | { kind: 'run'; job: RunnableJob; label: string }
@@ -101,9 +104,10 @@ export function healthProblems({ stats, stuck, failing, overdue, neverRun = [], 
   // Under its limit a share needs nobody: it stands beside the calls, and is a row only when there is no other,
   // so the page never says that all is well over it. It is information, never a warning.
   if (out.length === 0 && stats.errorRatePct > 0) out.push({ id: 'calls', tone: 'info', title: failed, detail: `Under the limit of ${ERROR_LIMIT_PCT}%.`, action: seeFailed, noAct: true })
-  if (stats.fallbackRatePct > (out.length === 0 ? 0 : BACKUP_LIMIT_PCT)) {
-    const under = stats.fallbackRatePct <= BACKUP_LIMIT_PCT
-    out.push({ id: 'backup', tone: under ? 'info' : 'warn', title: `The backup model answered ${stats.fallbackRatePct}% of AI calls`, detail: under ? `In the last ${window}, under the limit of ${BACKUP_LIMIT_PCT}%.` : `In the last ${window}.`, action: { kind: 'tab', tab: 'llm', label: 'See AI calls' }, ...(under ? { noAct: true as const } : {}) })
+  const over = backupModelOverLimit(stats)
+  if (over || (out.length === 0 && stats.fallbackRatePct > 0)) {
+    const few = stats.fallbackRatePct > BACKUP_LIMIT_PCT ? `Only ${stats.totalCalls} ${stats.totalCalls === 1 ? 'call' : 'calls'} in the last ${window}: too few to judge.` : `In the last ${window}, under the limit of ${BACKUP_LIMIT_PCT}%.`
+    out.push({ id: 'backup', tone: over ? 'warn' : 'info', title: `The backup model answered ${stats.fallbackRatePct}% of AI calls`, detail: over ? `In the last ${window}.` : few, action: { kind: 'tab', tab: 'llm', label: 'See AI calls' }, ...(over ? {} : { noAct: true as const }) })
   }
   if (stats.totalCalls === 0) {
     out.push({ id: 'idle', tone: 'info', title: `No AI calls in the last ${window}`, detail: 'There is nothing to judge yet. A test report shows the whole way, from a report to its diagnosis.', action: { kind: 'setup', label: 'Open setup wizard' }, noAct: true })

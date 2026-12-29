@@ -31,6 +31,15 @@ export interface LlmWindowStats {
   latencyExact: boolean
 }
 
+/**
+ * Whether the backup model answered too many calls. Under 100 calls one job moves the share past the
+ * limit (61 calls, 6 of the 7 from one job, 2026-12-29). The console holds the same two numbers
+ * (apps/admin/src/components/health/healthProblems.ts).
+ */
+export function backupModelOverLimit(s: Pick<LlmWindowStats, 'totalCalls' | 'fallbackRatePct'>): boolean {
+  return s.totalCalls >= 100 && s.fallbackRatePct > 10
+}
+
 // Minimal structural type for the PostgREST builder this helper uses, so the
 // unit test can pass a fake without the supabase-js types.
 // deno-lint-ignore no-explicit-any

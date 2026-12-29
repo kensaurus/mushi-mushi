@@ -3,7 +3,7 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import { dbError, callerProjectIds, isProjectAdmin, requireProjectAdmin, resolveOwnedProject } from '../shared.ts';
-import { loadLlmWindowStats } from '../../_shared/llm-window-stats.ts';
+import { backupModelOverLimit, loadLlmWindowStats } from '../../_shared/llm-window-stats.ts';
 import { log } from '../../_shared/logger.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { triggerClassification } from '../helpers.ts';
@@ -252,7 +252,7 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
     }
 
     const redCount = (errorRatePct > 5 ? 1 : 0) + cronErrorCount;
-    const amberCount = (fallbackRatePct > 10 ? 1 : 0) + cronWarnCount + cronStaleCount;
+    const amberCount = (backupModelOverLimit(llmStats) ? 1 : 0) + cronWarnCount + cronStaleCount;
 
     let topPriority = empty.topPriority;
     let topPriorityLabel: string | null = null;
@@ -271,7 +271,7 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
           ? 'A scheduled background job failed. Open Cron to see which job broke and when it last ran.'
           : `${cronErrorCount} scheduled jobs failed. Open Cron to see which jobs broke and when they last ran.`;
       topPriorityTo = scoped('/health?tab=cron');
-    } else if (fallbackRatePct > 10) {
+    } else if (backupModelOverLimit(llmStats)) {
       topPriority = 'llm_fallbacks';
       topPriorityLabel = `${fallbackRatePct}% of AI calls used the backup model — your primary provider may be rate-limiting.`;
       topPriorityTo = scoped('/health?tab=llm');
