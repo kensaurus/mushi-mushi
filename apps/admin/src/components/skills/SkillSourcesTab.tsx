@@ -171,7 +171,7 @@ export function SkillSourcesTab({
         </Btn>
       </div>
       <p id="skill-source-repo-format" className="text-xs text-fg-muted">
-        Format: owner/repo
+        Format: owner/repo, with files at <code className="font-mono">skills/name/SKILL.md</code>
       </p>
     </div>
   )
@@ -179,10 +179,8 @@ export function SkillSourcesTab({
   const addPanel = (
     <Card className="flex min-w-0 flex-col gap-3">
       <h2 className="section-title">Add your own skills</h2>
-      <p className="text-sm text-fg">
-        A skill is a page of instructions your coding agent follows for one kind of job. Mushi Mushi reads them from a GitHub repo, one folder each: <code className="font-mono">skills/name/SKILL.md</code>
-      </p>
-      {canEditProject ? addForm : <p className="text-sm text-fg-secondary">You can look at this app but not change it. Ask an owner or admin to add a repo.</p>}
+      <p className="text-sm text-fg">A skill tells your coding agent how to do one kind of job.</p>
+      {canEditProject ? addForm : <p className="text-sm text-fg-secondary">Viewers can’t add a repo. Ask an owner or admin.</p>}
     </Card>
   )
 
