@@ -103,7 +103,8 @@ export function ReporterUpdateFunnel({
               </div>
               <dd className="m-0 text-right font-semibold tabular-nums text-fg">
                 {s.value}
-                {s.key !== 'told' && funnel.told > 0 ? <span className="ml-1.5 font-normal text-fg-secondary">{pct}%</span> : null}
+                {/* A real space: read aloud or copied, "10" and "25%" ran together as "1025%". */}
+                {s.key !== 'told' && funnel.told > 0 ? <>{' '}<span className="font-normal text-fg-secondary">{pct}%</span></> : null}
               </dd>
             </div>
           )

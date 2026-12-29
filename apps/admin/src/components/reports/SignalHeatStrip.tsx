@@ -84,7 +84,7 @@ export function SignalHeatStripView({ heat, now, timeZone, visitsOff = false }: 
       ) : all.length === 0 ? (
         // An empty state with its next step: one visible line (text walls round 3, regression fix).
         <p className="text-xs text-fg-secondary" data-testid="mushi-signal-heat-empty">
-          {visitsOff ? 'Not measured: Count visits is switched off.' : 'Nothing watched in 30 days. Watching needs Mushi Mushi web SDK 1.47 or later.'}
+          {visitsOff ? 'Not measured: Count visits is switched off.' : 'Nothing watched in 30 days. Only websites on Mushi Mushi web SDK 1.47 or later are watched.'}
         </p>
       ) : (
         <>
