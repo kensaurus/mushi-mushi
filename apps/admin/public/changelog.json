@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-30-picture-without-words",
+      "date": "2026-12-30",
+      "title": "A picture without words now arrives",
+      "summary": "In a phone app, somebody could send a report with only a picture. The server refused it, and it was lost. Now it arrives, and its text says that there was only a picture. This also works for app versions people already have.",
+      "upgrade": {
+        "change": "Reports with a picture and no text appear in your list.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off."
+      }
+    },
+    {
       "id": "2026-12-30-two-at-once",
       "date": "2026-12-30",
       "title": "Two people who close the same report count once",
