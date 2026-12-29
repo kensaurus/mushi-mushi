@@ -16,6 +16,7 @@ import {
   buildFindingReport,
   buildGroupReport,
   classifyBump,
+  upgradeWord,
   findingsToResolve,
   isGroupableBump,
   repoLabel,
@@ -93,6 +94,14 @@ describe('report text', () => {
     const r = buildFindingReport(finding({ suggested_version: '2.0.0', severity: 'security' }), 'o/r')
     expect(r.description).toContain('major update (it may have breaking changes)')
     expect(r.severity).toBe('high')
+  })
+
+  it('0.28 to 0.29 is not called a major update (2026-12-29)', () => {
+    const r = buildFindingReport(finding({ current_version: '^0.28.0', suggested_version: '0.29.0' }), 'o/r')
+    expect(r.description).toContain('This is an update that may need changes in the code.')
+    expect(upgradeWord('major', '^0.28.0', '0.29.0')).toBe('may need changes')
+    expect(upgradeWord('major', '0.28.0', '1.0.0')).toBe('major')
+    expect(upgradeWord('deprecated', '0.28.0', '0.29.0')).toBe('deprecated')
   })
 
   it('the group report lists every package and says how many', () => {
