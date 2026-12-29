@@ -564,7 +564,7 @@ exports[`getWidgetStyles > matches stable CSS snapshot markers 1`] = `
     .mushi-toast.bottom-right, .mushi-toast.top-right, .mushi-toast.banner-top, .mushi-toast.banner-bottom { right: var(--mushi-right, 24px); }
     .mushi-toast.bottom-left, .mushi-toast.top-left { left: var(--mushi-left, 24px); }
     .mushi-toast.banner-top { top: calc(var(--mushi-banner-offset, 36px) + 12px); }
-    .mushi-toast.banner-bottom { bottom: calc(var(--mushi-banner-offset, 36px) + 12px); }
+    .mushi-toast.banner-bottom { bottom: max(var(--mushi-banner-offset, 36px) + 12px, var(--mushi-bottom, 0px)); }
 
     /* ─── Banner launcher (trigger: 'banner') ─────────────────────────────── */
 

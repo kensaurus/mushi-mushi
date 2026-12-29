@@ -28,10 +28,7 @@ import { mushiPalette, MUSHI_COPY, MUSHI_GEOMETRY } from '@mushi-mushi/core'
 const FAB_SIZE = MUSHI_GEOMETRY.fabSize
 const EDGE_PADDING = 12
 
-function getScreenBounds() {
-  const { width, height } = Dimensions.get('window')
-  return { width, height }
-}
+const getScreenBounds = () => Dimensions.get('window')
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
@@ -100,9 +97,9 @@ export const MushiFloatingButton: FC<MushiFloatingButtonProps> = ({
 }) => {
   const scheme = useColorScheme()
   const dark = scheme === 'dark'
-  const draggable = config?.draggable ?? false
+  const draggable = config?.draggable
   const snapToEdge = config?.snapToEdge ?? true
-  const persist = config?.persist ?? false
+  const persist = config?.persist
 
   const baseBottom = inset?.bottom ?? (Platform.OS === 'ios' ? 50 : 28)
   const baseX =

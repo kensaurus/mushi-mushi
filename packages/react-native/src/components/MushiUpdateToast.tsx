@@ -25,11 +25,13 @@ export interface MushiUpdateToastProps {
   onDismiss: () => void
   /** A person's answer: stays until it is opened or closed. */
   stays?: boolean
+  /** Distance to the bottom edge of the screen. */
+  bottom: number
   locale: ReporterLocale
   theme?: Partial<MushiRNTheme>
 }
 
-export const MushiUpdateToast: FC<MushiUpdateToastProps> = ({ message, onView, onDismiss, stays, locale, theme }) => {
+export const MushiUpdateToast: FC<MushiUpdateToastProps> = ({ message, onView, onDismiss, stays, bottom, locale, theme }) => {
   const colors = resolveRNTheme(useColorScheme() === 'dark', theme)
   const copy = reporterCopy(locale).ui
   const font = colors.fontFamily ? { fontFamily: colors.fontFamily } : null
@@ -42,7 +44,7 @@ export const MushiUpdateToast: FC<MushiUpdateToastProps> = ({ message, onView, o
 
   return (
     <View
-      style={[s.toast, { backgroundColor: colors.bg, borderColor: colors.border, borderRadius: colors.radius }]}
+      style={[s.toast, { bottom, backgroundColor: colors.bg, borderColor: colors.border, borderRadius: colors.radius }]}
       accessibilityLiveRegion="polite"
       accessibilityRole="alert"
     >
@@ -73,7 +75,6 @@ const s = StyleSheet.create({
     position: 'absolute',
     left: 16,
     right: 16,
-    bottom: 32,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,

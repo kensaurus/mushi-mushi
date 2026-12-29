@@ -650,7 +650,7 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     .mushi-toast.bottom-right, .mushi-toast.top-right, .mushi-toast.banner-top, .mushi-toast.banner-bottom { right: var(--mushi-right, ${gutter}px); }
     .mushi-toast.bottom-left, .mushi-toast.top-left { left: var(--mushi-left, ${gutter}px); }
     .mushi-toast.banner-top { top: calc(var(--mushi-banner-offset, ${bannerHeight}px) + 12px); }
-    .mushi-toast.banner-bottom { bottom: calc(var(--mushi-banner-offset, ${bannerHeight}px) + 12px); }
+    .mushi-toast.banner-bottom { bottom: max(var(--mushi-banner-offset, ${bannerHeight}px) + 12px, var(--mushi-bottom, 0px)); }
 
     /* ─── Banner launcher (trigger: 'banner') ─────────────────────────────── */
 

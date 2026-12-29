@@ -1451,6 +1451,8 @@ export class MushiWidget {
       }
       this.clampedForClearance = this.barClearance;
     }
+    // A bar that mounts late lifts an open toast with the launcher.
+    if (this.toastEl) this.applyInsetVars(this.toastEl);
   }
 
   private buildTrigger(effective: string): HTMLButtonElement {

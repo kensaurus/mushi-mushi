@@ -65,6 +65,7 @@ export default function App() {
 ```
 
 A floating bug button is rendered automatically for `trigger: 'button' | 'both' | 'auto'`.
+Set `widget.inset.bottom` so it clears your tab bar: the update notice uses the same distance (96 without one) and sits above the button.
 Set `trigger: 'manual'` if you want to drive the widget yourself.
 
 ## Submit a report from a screen
@@ -188,6 +189,10 @@ can **Remove** it, the privacy caption reminds them to, and
 
 Console operators can override the caption via **Connect → Report button →
 Customize the report button → Privacy caption on screenshot preview** (runtime config, no app rebuild).
+
+### Language
+
+The form, "Your reports" and the update notice follow the phone's language: English, Japanese, Thai, Spanish or Chinese, else English. If people pick a language inside your app, pass it: `widget: { locale: 'th' }`.
 
 ### Theming the report sheet
 

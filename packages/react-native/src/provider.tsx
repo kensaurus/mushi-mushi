@@ -130,6 +130,11 @@ export interface MushiRNConfig {
     trigger?: 'shake' | 'button' | 'both' | 'manual' | 'auto' | 'banner' | 'edge-tab' | 'hidden' | 'attach'
     shakeThreshold?: number
     buttonPosition?: 'bottom-right' | 'bottom-left'
+    /**
+     * Distance of the floating button to the edges, so it clears your tab bar.
+     * The update notice starts at the same `bottom` (96 without one), or right
+     * above the button where that is shown.
+     */
     inset?: { bottom?: number; left?: number; right?: number }
     /**
      * Privacy nudge shown beneath the attached-screenshot preview, reminding
@@ -1304,6 +1309,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
   const showFab =
     !showBanner &&
     (trigger === 'button' || trigger === 'both' || trigger === 'auto' || trigger === 'edge-tab')
+  const bottom = config.widget?.inset?.bottom
 
   return (
     <MushiContext.Provider value={instance}>
@@ -1348,6 +1354,8 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
           message={toast.message}
           locale={locale}
           stays={Boolean(toast.answerAt)}
+          // The button is 52 high and, without an inset, 50 (Android: 28) from the edge.
+          bottom={showFab ? (bottom ?? 50) + 64 : bottom ?? 96}
           onView={() => {
             closeToast()
             openMyReports()

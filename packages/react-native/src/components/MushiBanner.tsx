@@ -20,7 +20,6 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
-  Platform,
   type LayoutChangeEvent,
 } from 'react-native'
 import { MUSHI_BANNER_NEON, MUSHI_COPY, MUSHI_GEOMETRY, MUSHI_SPACING, MUSHI_TYPE, MUSHI_Z } from '@mushi-mushi/core'
@@ -93,7 +92,6 @@ const s = StyleSheet.create({
     borderTopColor: MUSHI_BANNER_NEON.border,
     zIndex: MUSHI_Z.banner,
     elevation: 8,
-    paddingBottom: Platform.OS === 'ios' ? 0 : 0,
   },
   main: {
     flex: 1,

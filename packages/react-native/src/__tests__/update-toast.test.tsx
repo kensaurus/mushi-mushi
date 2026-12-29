@@ -63,6 +63,7 @@ vi.mock('../reporter-thread', async (importOriginal) => ({
   createReporterUpdateHub: () => ({ emit: h.getUpdates, subscribe: () => () => undefined, listenerCount: () => 0 }),
 }))
 
+import { MUSHI_GEOMETRY } from '@mushi-mushi/core'
 import { reporterCopy } from '@mushi-mushi/core/reporter-ui'
 import { getLocale } from '@mushi-mushi/web/i18n'
 import { MushiUpdateToast } from '../components/MushiUpdateToast'
@@ -92,10 +93,11 @@ function toastNow() {
   const el = children.find((c) => c?.type === MushiUpdateToast)
   if (!el) return null
   h.effects.length = 0
-  const box = (MushiUpdateToast as (p: object) => unknown)(el.props) as { props: { children: Array<{ props: { onPress?: () => void } }> } }
+  const box = (MushiUpdateToast as (p: object) => unknown)(el.props) as { props: { style: object[]; children: Array<{ props: { onPress?: () => void } }> } }
   const [startTimer] = h.effects
   const [view, close] = box.props.children.flatMap((c) => c.props.onPress ?? [])
-  return { startTimer, view, close }
+  const { bottom } = Object.assign({}, ...box.props.style) as { bottom: number }
+  return { startTimer, view, close, bottom }
 }
 /** Opens the app: a new session on the same phone, whether the last one was closed or killed. */
 async function openApp(notifications?: object, widget?: object) {
@@ -189,6 +191,28 @@ describe('update toast', () => {
     expect(toastNow()).not.toBeNull()
     await value.markReportRead('r1')
     expect(toastNow()).toBeNull()
+  })
+
+  // An answer stays until it is tapped, so it must leave the app's tab bar free.
+  it.each([
+    ['the inset of the app', { trigger: 'manual', inset: { bottom: 120 } }, 120],
+    ['an inset of 0', { trigger: 'manual', inset: { bottom: 0 } }, 0],
+    ['no inset', { trigger: 'manual' }, 96],
+  ])('sits above the bottom edge by %s', async (_, widget, bottom) => {
+    news(answer)
+    await openApp(undefined, widget)
+    await vi.waitFor(() => expect(shown()).toHaveLength(1))
+    expect(toastNow()!.bottom).toBe(bottom)
+  })
+
+  it.each([[undefined], [{ bottom: 0 }], [{ bottom: 120 }]])('leaves the floating button free, inset %o', async (inset) => {
+    news(answer)
+    await openApp(undefined, { inset })
+    await vi.waitFor(() => expect(shown()).toHaveLength(1))
+    const button = propsOf(screen, MushiFloatingButton).inset as { bottom: number } | undefined
+    // Without an inset the button is at most 50 from the edge (iOS).
+    expect(toastNow()!.bottom).toBeGreaterThanOrEqual((button?.bottom ?? 50) + MUSHI_GEOMETRY.fabSize)
+    expect(toastNow()!.bottom).toBeGreaterThanOrEqual(inset ? 0 : 96)
   })
 
   it('never shows it twice in one run when the phone can not save the mark', async () => {
