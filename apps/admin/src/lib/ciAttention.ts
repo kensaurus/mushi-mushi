@@ -85,14 +85,14 @@ export interface RecentFailure {
 /**
  * The newest finished run of each check on each branch, by job id. A failure before it is settled:
  * the check passed since, or failed again and is listed as that run (api/routes/portfolio.ts counts
- * by the same rule).
+ * by the same rule). A run with no known branch stands alone: another run settles nothing about it.
  */
 function newestRuns(jobs: readonly CiJob[]): Set<string> {
   const newest = new Map<string, CiJob>()
   for (const job of jobs) {
     const outcome = jobOutcome(job)
     if ((outcome !== 'passed' && outcome !== 'code_failure') || !job.completedAt) continue
-    const key = `${jobTypeKey(job)}|${job.headBranch ?? ''}`
+    const key = `${jobTypeKey(job)}|${job.headBranch ?? `run:${job.id}`}`
     const known = newest.get(key)
     if (!known || Date.parse(job.completedAt) > Date.parse(known.completedAt!)) newest.set(key, job)
   }

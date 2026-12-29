@@ -414,14 +414,14 @@ async function loadCiFailsToday(db: Db, ids: string[], now: Date, errs: ReadErro
   const day = new Date(now)
   day.setUTCHours(0, 0, 0, 0)
   try {
-    const read = await readAllPages<{ project_id: string; repo: string; workflow_name: string | null; job_name: string; head_branch: string | null; ci_kind: string }>(
+    const read = await readAllPages<{ id: string; project_id: string; repo: string; workflow_name: string | null; job_name: string; head_branch: string | null; ci_kind: string }>(
       (from, to, count) => db.from('ci_jobs').select('id, project_id, repo, workflow_name, job_name, head_branch, ci_kind', { count }).in('project_id', ids).in('ci_kind', ['code_failure', 'passed']).gte('completed_at', day.toISOString()).order('completed_at', { ascending: false }).order('id').range(from, to),
       { what: 'ci_jobs', maxRows: 5000 },
     )
     if (read.truncated) noteTruncated(errs, 'ci', 'Over 5,000 CI jobs today: the counts are a lower bound.')
     const seen = new Set<string>()
     for (const r of read.rows) {
-      const check = JSON.stringify([r.project_id, r.repo, r.workflow_name, r.job_name, r.head_branch])
+      const check = JSON.stringify([r.project_id, r.repo, r.workflow_name, r.job_name, r.head_branch ?? `run:${r.id}`])
       if (seen.has(check)) continue
       seen.add(check)
       if (r.ci_kind === 'code_failure') out.set(r.project_id, (out.get(r.project_id) ?? 0) + 1)

@@ -250,7 +250,7 @@ describe('groupFailureCauses: same cause, one card', () => {
   it('puts one failing step across five PRs in three apps into one cause, and keeps the rest single', () => {
     const repos = ['kensaurus/glot.it', 'kensaurus/glot.it', 'kensaurus/twm', 'kensaurus/yen-yen', 'kensaurus/yen-yen']
     const o = withJobs([
-      ...repos.map((repo, i) => failed({ id: `d${i}`, repo, jobName: 'Security', runId: 50 + i, prNumber: 600 + i, failedStep: 'Dependency audit', completedAt: `2026-10-21T11:4${i}:00Z` })),
+      ...repos.map((repo, i) => failed({ id: `d${i}`, repo, jobName: 'Security', runId: 50 + i, prNumber: 600 + i, headBranch: `feat/d${i}`, failedStep: 'Dependency audit', completedAt: `2026-10-21T11:4${i}:00Z` })),
       failed({ id: 'e1', jobName: 'Lint & Build', runId: 70, prNumber: 700, failedStep: 'Dead code (production)' }),
     ])
     const { causes, singles } = groupFailureCauses(groupFailures(o, FIXTURE_NOW))
