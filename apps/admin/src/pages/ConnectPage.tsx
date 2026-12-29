@@ -42,6 +42,7 @@ import { connectPills, sdkIsBehind, connectStepState, connectStepVerb, nextConne
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { GithubConnectionCard, useGithubConnection } from '../components/connect/GithubConnectionCard'
 import { UpdateCenter } from '../components/connect/UpdateCenter'
+import { githubReadyForUpgrade } from '../lib/updateCenterView'
 import { McpStatusBanner } from '../components/mcp/McpStatusBanner'
 import { StatusMark, type RunStatus } from '../components/signal/StatusMark'
 import { LINK_ACCENT } from '../lib/chipTone'
@@ -528,7 +529,7 @@ function SdkUpkeep({
         <UpdateCenter project={project} preflight={preflight} leads={leads} />
       </Section>
       <Section title="SDK health" id={SDK_HEALTH_ANCHOR} className="scroll-mt-chrome">
-        <SdkHealthPanel projectId={project.id} nativeApp={isNativeProject(project)} updateShown={behind} bare />
+        <SdkHealthPanel projectId={project.id} nativeApp={isNativeProject(project)} updateShown={behind && githubReadyForUpgrade(preflight)} bare />
       </Section>
     </PanelGroup>
   )
