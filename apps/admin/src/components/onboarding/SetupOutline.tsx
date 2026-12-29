@@ -87,7 +87,8 @@ export function SetupOutline({ appName, now, answers, current, channels }: {
   /** The question on screen: its place in the drawing is marked. */
   current: QuestionId | null
   /** The chats that get this app's alerts today. */
-  channels: readonly string[]
+  /** The connected chats; null when the server did not say. */
+  channels: readonly string[] | null
 }) {
   const after = setupAfter(now, answers)
   const changes = setupChanges(now, answers).length
@@ -148,10 +149,12 @@ export function SetupOutline({ appName, now, answers, current, channels }: {
       </div>
       <div className="setup-soil">
         <span><b data-testid="setup-count">{changes}</b> {changes === 1 ? 'setting' : 'settings'} ready to change</span>
-        <span className="setup-chats">
-          {channels.length > 0 ? 'Alerts go to' : <><IconLock className="size-4" /> You connect</>}
-          {CHATS.filter((c) => channels.length === 0 || channels.includes(c)).map((c) => <span key={c} className="setup-plate"><BrandIcon brand={c} size={19} decorative /></span>)}
-        </span>
+        {channels ? (
+          <span className="setup-chats">
+            {channels.length > 0 ? 'Alerts go to' : <><IconLock className="size-4" /> You connect</>}
+            {CHATS.filter((c) => channels.length === 0 || channels.includes(c)).map((c) => <span key={c} className="setup-plate"><BrandIcon brand={c} size={19} decorative /></span>)}
+          </span>
+        ) : null}
       </div>
     </div>
   )

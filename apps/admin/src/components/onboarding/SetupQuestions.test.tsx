@@ -125,6 +125,11 @@ describe('answering', () => {
     state.options = { data: { ...(state.options.data as object), alertChannels: ['Slack', 'Discord'] } }
     render()
     expect(host.querySelector('[data-testid="setup-alert-channels"]')?.textContent).toBe('Messages go to Slack and Discord.')
+    // A server that does not say which chats are connected: no claim either way.
+    state.options = { data: { settings: (state.options.data as { settings: unknown }).settings } }
+    render()
+    expect(host.querySelector('[data-testid="setup-alert-channels"]')).toBeNull()
+    expect(host.querySelector('[data-testid="setup-outline"]')?.textContent).not.toContain('You connect')
   })
 })
 

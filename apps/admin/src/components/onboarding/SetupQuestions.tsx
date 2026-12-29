@@ -209,7 +209,8 @@ export function SetupQuestions({ projectId, appName, mayManage, offer, waiting, 
     )
   }
 
-  const channels = options.data?.alertChannels ?? []
+  // A server from before this page does not send the chats: then nothing is said about them.
+  const channels = options.data?.alertChannels ?? null
   const question = SETUP_QUESTIONS.find((q) => q.id === current)
   return (
     <section aria-label="The button and the alerts" className="setup-ask" data-testid="setup-questions">
@@ -289,7 +290,7 @@ function Ask({ question: q, now, given, focus, channels, onAnswer }: {
   now: SetupValues
   given: SetupAnswer | undefined
   focus: boolean
-  channels: readonly string[]
+  channels: readonly string[] | null
   onAnswer: (answer: SetupAnswer) => void
 }) {
   const titleId = useId()
@@ -316,7 +317,7 @@ function Ask({ question: q, now, given, focus, channels, onAnswer }: {
         ) : null}
       </div>
       {writing && q.own ? <Own question={q} own={q.own} start={given?.text ?? ''} onUse={(text) => onAnswer(ownAnswer(text))} /> : null}
-      {q.id === 'alerts' ? (
+      {q.id === 'alerts' && channels ? (
         <p className="text-sm text-fg-secondary" data-testid="setup-alert-channels">
           {channels.length > 0 ? `Messages go to ${channels.join(' and ')}.` : (
             <>No chat is connected, so no message arrives yet. <Link to="/integrations/config" className={LINK_ACCENT}>Connect Slack, Discord or Teams</Link></>
