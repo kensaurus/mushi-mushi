@@ -83,11 +83,7 @@ export function topTesters<T extends { points_30d: number; end_users: { last_see
     .slice(0, max)
 }
 
-/** The server counts tier holders from its first 500 rows. */
-const TIER_DISTRIBUTION_ROW_CAP = 500
-
 export function tierHoldersLabel(totalHolders: number): string {
-  if (totalHolders >= TIER_DISTRIBUTION_ROW_CAP) return `First ${TIER_DISTRIBUTION_ROW_CAP.toLocaleString()} tier holders counted`
   return `${totalHolders.toLocaleString()} tier holder${totalHolders === 1 ? '' : 's'} · all time`
 }
 
