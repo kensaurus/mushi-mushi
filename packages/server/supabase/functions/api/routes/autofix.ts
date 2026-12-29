@@ -24,6 +24,7 @@ import { adminOrApiKey } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { canToggleAutofix, decideAutofixToggle } from '../../_shared/autofix-toggle.ts'
 import { autofixModeColumns, effectiveAutofixMode, modeForLegacyToggle, type AutofixMode } from '../../_shared/autofix-mode.ts'
+import { kindWaitsForPerson } from '../../_shared/autofix-brakes.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { loadFixOutcomeStrata } from '../../_shared/fix-outcome-strata-db.ts'
 import { kindWords, STRATA_RULES } from '../../_shared/fix-outcome-strata.ts'
@@ -89,8 +90,8 @@ export function registerAutofixRoutes(
     // ADR 0134: what "confident" fixes on its own, largest kind first. Never a number on screen.
     const strata = await loadFixOutcomeStrata(db as never)
     const certified_kinds = [...strata.values()]
-      // Widget and SDK reports wait for a person whatever their kind (autofix-brakes.ts, ADR 0075).
-      .filter((k) => k.auto_certified && k.source_kind !== 'widget')
+      // Not a kind whose every source waits for a person: no fix would start from it.
+      .filter((k) => k.auto_certified && !kindWaitsForPerson(k.source_kind))
       .sort((a, b) => b.n - a.n)
       .map((k) => kindWords(k.method, k.source_kind))
 

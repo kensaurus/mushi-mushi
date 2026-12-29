@@ -36,11 +36,18 @@ const STRATA_SOURCES = ['widget', 'api', 'sentry', 'alarm', 'check', 'other'] as
 /** @internal Exported for tests. */
 export type StrataSource = (typeof STRATA_SOURCES)[number]
 
-/** `reports.source` values of Mushi Mushi's own checks (report-source-kind.ts SOURCE_VALUES_BY_KIND.check). */
-const CHECK_SOURCES: ReadonlySet<string> = new Set([
-  'site_watch', 'site_audit', 'code_audit', 'security_advisory', 'security_scan', 'library_modernizer',
-  'skill_run', 'fresh_eyes', 'ux_loop', 'ux_scorecard', 'native_config', 'security_check', 'ai_scan',
-])
+/** The `reports.source` values of each kind; a source on no list is `other`. `check` is report-source-kind.ts SOURCE_VALUES_BY_KIND.check. */
+export const SOURCES_OF_KIND: Readonly<Record<StrataSource, readonly string[]>> = {
+  widget: ['widget', 'sdk'],
+  api: ['api'],
+  sentry: ['sentry'],
+  alarm: ['cloudwatch', 'sdk_health'],
+  check: [
+    'site_watch', 'site_audit', 'code_audit', 'security_advisory', 'security_scan', 'library_modernizer',
+    'skill_run', 'fresh_eyes', 'ux_loop', 'ux_scorecard', 'native_config', 'security_check', 'ai_scan',
+  ],
+  other: [],
+}
 
 /** Stage 2 below this called the report ambiguous (its prompt: "set confidence < 0.5"). */
 const AMBIGUOUS_BELOW = 0.5
@@ -104,12 +111,8 @@ export function diagnosisMethodOf(r: StrataReportRow): DiagnosisMethod {
  * @internal Exported for tests.
  */
 export function strataSourceOf(source: string | null | undefined): StrataSource {
-  if (source == null || source === 'widget' || source === 'sdk') return 'widget'
-  if (source === 'api') return 'api'
-  if (source === 'sentry') return 'sentry'
-  if (source === 'cloudwatch' || source === 'sdk_health') return 'alarm'
-  if (CHECK_SOURCES.has(source)) return 'check'
-  return 'other'
+  if (source == null) return 'widget'
+  return STRATA_SOURCES.find((kind) => SOURCES_OF_KIND[kind].includes(source)) ?? 'other'
 }
 
 function strataKey(method: DiagnosisMethod, source: StrataSource): string {

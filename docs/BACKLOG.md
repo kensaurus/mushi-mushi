@@ -114,13 +114,13 @@ parked work is visible in one place.
 - **Added 2026-10-23 (site audit, ADR 0040):** BL-116, a parked part of the site audit. Closed BL-117 on 2026-10-23.
 - **Added 2026-10-24 (local fix worker, `mushi work`):** BL-118..BL-119, parked parts of the local worker.
 - **Delta 2026-10-17:** 7 new (BL-080, BL-081, BL-082, BL-083; BL-084..BL-086 from the dead-code pass) · 3 closed (BL-018 by owner decision, BL-075, BL-078) · 0 newly stale · 1 row moved to verify-done (BL-003) · 6 rows re-scoped with new evidence (BL-004, BL-006, BL-009, BL-067, BL-068, BL-074)
-- **Open items:** 166 · **Not planned:** 36 · **Recently closed:** 154
+- **Open items:** 165 · **Not planned:** 36 · **Recently closed:** 155
 
 | Class | Open |
 |---|---|
 | deferred-plan-phase | 19 |
 | test-gap | 10 |
-| tech-debt | 52 |
+| tech-debt | 51 |
 | known-bug | 20 |
 | decision-needed | 15 |
 | unfinished-feature | 22 |
@@ -133,7 +133,7 @@ parked work is visible in one place.
 
 | Status | Open |
 |---|---|
-| relevant | 162 |
+| relevant | 161 |
 | verify-done | 4 |
 | stale (propose removal) | 0 |
 
@@ -325,7 +325,6 @@ parked work is visible in one place.
 | BL-321 | known-bug | A fix that shipped in a batch pull request can be missing from Releases for hours. Mushi Mushi linked some fixes to their batch only 2 to 6 hours after the merge (seen on two apps, December 2026); the ship time is dated back then, but until the link exists the fix stands neither under a deploy nor under "Merged, not live yet". **Done when:** a merged batch links its fixes within one run of the sweep, or Releases says that a fix waits for its batch, with a test | relevant | medium | `packages/server/supabase/functions/_shared/deploy-timeline.ts`; `packages/server/supabase/functions/_shared/fix-live.ts` | — |
 | BL-329 | tech-debt | A rate limit (429) while the console renews an expired session signs the person out. The Supabase client keeps the session after a server fault or without a connection, but takes a 429 for a refusal (tried on 2026-12-24 with 2.108.2 and 2.120.1; the same in both). **Not seen so far:** 281 renewals from 2026-12-17 to 2026-12-23 (UTC), none answered 429, one refused (400). **Do it when** a 429 on `/auth/v1/token?grant_type=refresh_token` shows up in the logs. **Done when:** the client's own `fetch` turns a 429 of the renewal, and only that, into "try again later", waits as long as `Retry-After` says, and a case in `apps/admin/src/lib/sessionRenewal.test.ts` proves that the session stays. | relevant | low | `apps/admin/src/lib/supabase.ts` | — |
 | BL-384 | tech-debt | The weekly library check has 140 seconds for all repos of the server together. With many repos the last ones may wait for a later run; that is not measured (read for people with their own app or server, 2026-12-24). **Done when:** a run with many repos is measured, and repos left over are first in the next run or the log names them | relevant | low | `packages/server/supabase/functions/library-modernizer/steps.ts` (`SWEEP_MS`) | — |
-| BL-385 | tech-debt | The list of confident kinds in Settings leaves out reports from the widget, but not kinds whose source is always held for a person. A kind from Sentry could be listed although no fix would start from it. None has been seen (read for people with their own app or server, 2026-12-24). **Done when:** the list and the rule that holds a fix use the same check, with a test | relevant | low | `packages/server/supabase/functions/api/routes/autofix.ts`; `packages/server/supabase/functions/_shared/autofix-brakes.ts` | — |
 | BL-386 | tech-debt | Similar bugs reads at most 20,000 groups and 20,000 reports. Beyond that the answer says `truncated`, but the page does not show it, so its counts look complete (read for people with their own app or server, 2026-12-24). **Done when:** the page says that it shows only a part, and a test covers a cut answer | relevant | low | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` (`GROUPS_READ_MAX`); `apps/admin/src/lib/bugGroups.ts` | — |
 | BL-387 | tech-debt | Similar bugs knows the addresses of a few hosted tools and keeps them out of an app's pages. Addresses of a self-hosted Sentry or GitLab, or of Rollbar, Crashlytics and Datadog, can show as a page of the app. An app that routes behind `#` may show every page as `/`; that is not tested (read for people with their own app or server, 2026-12-24). **Done when:** addresses of the app's connected tools never count as its pages, and a test covers a `#` route | relevant | low | `packages/server/supabase/functions/_shared/report-group-view.ts` (`NOT_THE_APP`) | — |
 | BL-389 | tech-debt | When few GitHub calls are left for the hour, reading the code index waits for a later run. Only the log says so; the Codebase indexing card does not (read for people with their own app or server, 2026-12-24). **Done when:** the card says that it waits for GitHub and goes on by itself | relevant | low | `packages/server/supabase/functions/webhooks-github-indexer/index.ts` (`github_calls_low`) | — |
@@ -401,6 +400,7 @@ would bring it back.
 
 | ID | Title | Closed | Evidence |
 |---|---|---|---|
+| BL-385 | Settings could list a kind of report as fixed on its own although every such report waits for a person | 2026-12-29 | The list asks the rule that holds the fix (`kindWaitsForPerson`); `autofix-toggle-contract.test.ts` |
 | BL-350 | The compliance checks had names full of inside words and long dashes | 2026-12-29 | Five plain names in `soc2-controls.ts`, stored with the next daily run; the PDF prints the page, so it shows the same; `soc2-evidence-controls.test.ts` |
 | BL-305 | A "fixed" notice waiting for the daily email went out although Sentry had reopened the report | 2026-12-29 | A reopening from Sentry takes the waiting notices back, as one by a person does; `sentry-ingest.test.ts` |
 | BL-304 | Two people closing a report at the same moment both told its reporter, the linked issues and the plugins | 2026-12-29 | Only the call whose write changed the status goes on, as in `sync.ts`; `report-close-stops-work.test.ts` |

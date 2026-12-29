@@ -141,6 +141,8 @@ describe('GET /v1/admin/projects/:id/autofix', () => {
       // Certified, and still never started on its own: a widget report waits for a member (ADR 0075).
       { method: 'stage2', source_kind: 'widget', n: 176, shipped_ok: 130, look_first: false, auto_certified: true, spend_certified: true },
       { method: 'stage1', source_kind: 'sentry', n: 122, shipped_ok: 28, look_first: true, auto_certified: false, spend_certified: false },
+      // Certified, and still held: Mushi Mushi drafts no fix for a Sentry report on its own (decideSourceDraft).
+      { method: 'stage2', source_kind: 'sentry', n: 90, shipped_ok: 70, look_first: false, auto_certified: true, spend_certified: true },
     )
     const res = await app.call('GET', `/v1/admin/projects/${PROJECT}/autofix`, { user: OWNER })
     expect(res.body.data.certified_kinds).toEqual([
