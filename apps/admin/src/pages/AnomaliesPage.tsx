@@ -476,7 +476,7 @@ function MetricsTab({ metrics, loading, error, errorCode, onRetry, projectId, on
       {projectId && (
         <>
           {canEditProject && <Card className="space-y-3">
-            <h2 className="text-sm font-semibold text-fg">Add a value</h2>
+            <h2 className="section-title">Add a value</h2>
             <div className="grid max-w-lg grid-cols-2 gap-3">
               <label className="block space-y-1">
                 <span className="text-xs font-medium text-fg-secondary">Metric name</span>
@@ -507,7 +507,7 @@ function MetricsTab({ metrics, loading, error, errorCode, onRetry, projectId, on
                 const min = Math.min(...vals)
                 return (
                   <Card key={name} className="p-4">
-                    <h2 className="mb-2 text-sm font-semibold text-fg"><code>{name}</code></h2>
+                    <h2 className="mb-2 section-title"><code>{name}</code></h2>
                     <BarSparkline
                       values={vals}
                       xLabels={pts.map((p) =>
@@ -588,7 +588,7 @@ function CheckNowCard({ projectId, onDone, hasMetrics }: { projectId: string; on
 
   return (
     <Card className="space-y-3">
-      <h2 className="text-sm font-semibold text-fg">Check now</h2>
+      <h2 className="section-title">Check now</h2>
       <HelpNote>
         Looks for spikes in your numbers now, including ones that started with a release. What it finds is listed above.
       </HelpNote>

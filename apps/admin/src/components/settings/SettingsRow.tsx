@@ -63,7 +63,7 @@ export function SettingsList({
       <div className="@4xl:flex @4xl:gap-8">
         <div className="mb-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 @4xl:mb-0 @4xl:w-52 @4xl:shrink-0 @4xl:content-start">
           {/* A name on two lines: its icon stands at the first, its (i) after the last word. */}
-          <h2 className="flex items-start gap-1 text-sm font-semibold text-fg">
+          <h2 className="section-title flex items-start gap-1">
             <PanelGlyph title={title} />
             <span className="min-w-0">
               {title}

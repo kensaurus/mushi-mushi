@@ -39,7 +39,7 @@ export function CiRunnersCard() {
     <Card className="flex flex-col gap-3 p-4" data-testid="portfolio-ci-runners">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold text-fg">CI runners</h3>
+          <h3 className="section-title">CI runners</h3>
           <p className="text-xs text-fg-muted">Why fixes are slow to land: where tests run and how long they wait.</p>
         </div>
         <Btn kind="open" size="sm" variant="ghost" to="/ci">

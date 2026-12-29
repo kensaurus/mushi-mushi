@@ -60,7 +60,7 @@ export function SlackBotCard({ id }: { id?: string }) {
   if (errorCode === 'MIGRATION_PENDING') {
     return (
       <Card id={id} className="scroll-mt-6 p-4" data-testid="ops-slack-bot">
-        <h2 className="text-sm font-semibold text-fg">Slack bot</h2>
+        <h2 className="section-title">Slack bot</h2>
         <p className="text-xs text-fg-muted">Not ready on this server yet. Ask whoever runs it to install the newest update.</p>
       </Card>
     )
@@ -68,7 +68,7 @@ export function SlackBotCard({ id }: { id?: string }) {
   if (error && !data) {
     return (
       <Card id={id} className="scroll-mt-6 p-4" data-testid="ops-slack-bot">
-        <h2 className="text-sm font-semibold text-fg">Slack bot</h2>
+        <h2 className="section-title">Slack bot</h2>
         <Callout tone="danger" label="Could not load">{errorMessage ?? error}</Callout>
       </Card>
     )

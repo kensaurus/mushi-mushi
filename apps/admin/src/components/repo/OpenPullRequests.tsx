@@ -270,7 +270,7 @@ export function OpenPullRequests({
 
   return (
     <Card className="flex flex-col gap-3 p-4">
-      <h2 className="flex items-center gap-1 text-sm font-semibold text-fg">
+      <h2 className="flex items-center gap-1 section-title">
         Open pull requests
         {loaded ? <span className="font-normal tabular-nums text-fg-muted">{openCount}</span> : null}
         <InfoHint content="Every open PR in this app’s repositories. Merge one here once its required checks pass; your repository’s release workflow runs on the merge." />

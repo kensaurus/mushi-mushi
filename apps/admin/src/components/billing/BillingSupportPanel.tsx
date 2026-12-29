@@ -70,7 +70,7 @@ export function BillingSupportPanel({ projects, planKnown = true }: { projects: 
     <Card className="p-3 space-y-3">
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold text-fg">Need help?</h3>
+          <h3 className="section-title">Need help?</h3>
           {planKnown ? <p className="mt-0.5 text-sm text-fg-secondary" data-testid="support-promise">
             {promise.text}
             {promise.community && (

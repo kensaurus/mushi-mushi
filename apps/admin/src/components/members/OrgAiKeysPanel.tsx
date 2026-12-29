@@ -62,7 +62,7 @@ export function OrgAiKeysPanel({ orgId }: { orgId: string }) {
   return (
     <section id="ai-keys" aria-labelledby="org-ai-keys-heading" className="layout-section scroll-mt-chrome space-y-2" data-testid="org-ai-keys">
       <div className="flex min-h-6 flex-wrap items-center gap-x-1">
-        <h2 id="org-ai-keys-heading" className="flex items-center gap-2 text-sm font-semibold text-fg">
+        <h2 id="org-ai-keys-heading" className="flex items-center gap-2 section-title">
           {panelIcon('AI keys')}
           AI keys
         </h2>

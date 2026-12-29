@@ -88,7 +88,7 @@ export function ReporterChannelsCard({ projectId, mayChange }: { projectId: stri
     // No card of its own: the "How reporters hear back" section is the card.
     <div className="space-y-4">
       {/* The how-it-works text sits behind the (i): it ran 3-4 lines above two switches (2026-11-19). */}
-      <h3 className="flex items-center gap-1.5 text-sm font-semibold text-fg">
+      <h3 className="flex items-center gap-1.5 section-title">
         Email and push updates
         <InfoHint content="Reporters always see updates in your app. Turn these on to let them also ask for an email or a browser notification. Nobody gets one unless they opt in, and every email has a one-click unsubscribe." />
       </h3>

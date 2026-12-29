@@ -905,7 +905,7 @@ export function CompliancePage() {
             <Card className="p-5">
               <div className="flex items-baseline justify-between mb-2 gap-2 flex-wrap">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm font-semibold text-fg">Latest control evidence</h3>
+                  <h3 className="section-title">Latest control evidence</h3>
                   {visibleEvidence.length > 0 && (
                     <span className="text-xs text-fg-secondary tabular-nums">
                       {visibleEvidence.length} of {latestEvidenceByControl.length}
@@ -970,7 +970,7 @@ export function CompliancePage() {
             <Card className="p-5">
               <div className="flex items-baseline justify-between mb-2 gap-2 flex-wrap">
                 <div className="inline-flex items-center gap-1">
-                  <h3 className="text-sm font-semibold text-fg">Where your data is stored</h3>
+                  <h3 className="section-title">Where your data is stored</h3>
                   <ConfigHelp helpId="compliance.residency.region" />
                 </div>
               </div>
@@ -987,7 +987,7 @@ export function CompliancePage() {
           {showRetentionSection && (
             <Card className="p-5">
               <div className="flex flex-wrap items-center gap-2 mb-2">
-                <h3 className="text-sm font-semibold text-fg">Retention policies</h3>
+                <h3 className="section-title">Retention policies</h3>
                 {filter === 'legal_hold' && (
                   <SignalChip tone="info">showing legal-hold projects only</SignalChip>
                 )}
@@ -1127,7 +1127,7 @@ export function CompliancePage() {
           {showDsarsSection && (
             <Card className="p-5">
               <div className="mb-2 flex flex-wrap items-baseline gap-2">
-                <h3 className="text-sm font-semibold text-fg">Data requests</h3>
+                <h3 className="section-title">Data requests</h3>
                 {filter !== 'all' && (
                   <SignalChip tone="warn">
                     filtered to {FILTER_LABELS[filter].toLowerCase()}

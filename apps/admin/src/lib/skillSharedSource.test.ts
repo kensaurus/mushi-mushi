@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   isSharedSource,
   sharedCatalogLead,
-  sharedSourceCountsLine,
   sharedSourceGithubUrl,
+  sourceFigures,
   syncStatsLine,
 } from './skillSharedSource'
 
@@ -21,10 +21,10 @@ describe('skillSharedSource', () => {
   })
 
   it('counts skills, families and chains', () => {
-    expect(sharedSourceCountsLine({ catalog_count: 174, families_count: 20, chains_count: 22 })).toBe(
-      '174 skills · 20 families · 22 chains',
-    )
-    expect(sharedSourceCountsLine({ catalog_count: 1, families_count: 1, chains_count: 0 })).toBe('1 skill · 1 family')
+    expect(sourceFigures({ skills: 1174, families: 20, chains: 22 })).toEqual([['1,174', 'skills'], ['20', 'families'], ['22', 'chains']])
+    expect(sourceFigures({ skills: 1, families: 1, chains: 0 })).toEqual([['1', 'skill'], ['1', 'family']])
+    // This app's own source comes without families.
+    expect(sourceFigures({ skills: 0 })).toEqual([['0', 'skills']])
   })
 
   it('says what the last sync did', () => {

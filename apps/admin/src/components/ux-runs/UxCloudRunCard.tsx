@@ -94,7 +94,7 @@ export function UxCloudRunCard({ projectId, newestRun = null, onRead, embedded =
       {/* Embedded, the start card's steps already say where it runs and what it needs. */}
       {!embedded && (
         <div>
-          <h2 className="text-sm font-semibold text-fg">Run in the cloud</h2>
+          <h2 className="section-title">Run in the cloud</h2>
           <HelpNote>
             Runs on your repo’s GitHub Actions with a Cursor Cloud agent and opens one draft PR. It sees your app signed
             out. Needs <code className="whitespace-nowrap font-mono">.github/workflows/mushi-ux.yml</code>.

@@ -42,7 +42,7 @@ export function SettingsFold({
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         {/* What it holds stands where the rows of the sections above stand (SettingsList). */}
         <div className="min-w-0 flex-1 @4xl:flex @4xl:items-center @4xl:gap-8">
-          <h2 className="flex items-center gap-2 @4xl:w-52 @4xl:shrink-0 text-sm font-semibold text-fg">
+          <h2 className="flex items-center gap-2 @4xl:w-52 @4xl:shrink-0 section-title">
             {panelIcon(title)}
             {title}
           </h2>

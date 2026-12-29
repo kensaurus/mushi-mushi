@@ -234,19 +234,19 @@ function PortfolioGrid({ cards, recipeWorst }: { cards: ProjectCard[]; recipeWor
     <PanelGroup data-testid="overview-apps">
       {active.length > 0 && (
         <Card>
-          <h2 className="pb-1 text-sm font-semibold text-fg">Used this week ({active.length})</h2>
+          <h2 className="pb-1 section-title">Used this week ({active.length})</h2>
           <AppRows cards={active} recipeWorst={recipeWorst} />
         </Card>
       )}
       {idle.length > 0 && (
         <Card data-testid="overview-no-sessions">
-          <h2 className="pb-1 text-sm font-semibold text-fg">No sessions this week ({idle.length})</h2>
+          <h2 className="pb-1 section-title">No sessions this week ({idle.length})</h2>
           <AppRows cards={idle} recipeWorst={recipeWorst} />
         </Card>
       )}
       {off.length > 0 && (
         <Card data-testid="overview-visits-off">
-          <h2 className="pb-1 text-sm font-semibold text-fg">Count visits is switched off ({off.length})</h2>
+          <h2 className="pb-1 section-title">Count visits is switched off ({off.length})</h2>
           <AppRows cards={off} recipeWorst={recipeWorst} switchedOff />
         </Card>
       )}

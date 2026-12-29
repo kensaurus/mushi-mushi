@@ -211,7 +211,7 @@ function PromiseStates({ data, now }: { data: PromiseHealthData; now: number }) 
   })).filter((s) => s.value > 0)
   return (
     <div className="min-w-0 space-y-2 lg:col-span-2" data-testid="promises-states">
-      <h2 className="text-sm font-semibold text-fg">{`How the ${states.length} goals stand`}</h2>
+      <h2 className="section-title">{`How the ${states.length} goals stand`}</h2>
       <StackedShareBar segments={segments} ariaLabel="Goals by state" />
     </div>
   )
@@ -251,7 +251,7 @@ export function PromisesTable({ data, now, asked = null }: { data: PromiseHealth
   for (const row of data.everyone ?? []) for (const m of row.metrics) everyoneById.set(`${row.promise}:${m.id}`, m)
   return (
     <section aria-label="Goal numbers" className="layout-section @container min-w-0">
-      <HelpNote className="mb-2" label="How these numbers are counted" lead={<h2 className="text-sm font-semibold text-fg">The number that answers each question</h2>}>
+      <HelpNote className="mb-2" label="How these numbers are counted" lead={<h2 className="section-title">The number that answers each question</h2>}>
         Counted {consoleDate(data.generatedAt, { time: true })}. {populationWords('your_users')} counts the reports your app’s users sent; {populationWords('everyone')} adds your team, agents and checks. A number not counted from reports spans both columns: it counts {populationWords('all_activity').toLowerCase()}.
       </HelpNote>
       <div className="panel-bleed relative overflow-x-auto">

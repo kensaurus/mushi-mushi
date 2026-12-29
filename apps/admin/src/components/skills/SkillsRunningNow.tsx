@@ -207,7 +207,7 @@ export function SkillsRunningNow({ projectId, onRunOnBug, quiet = false, skillRu
     <Card className="p-0" data-testid="skills-running-now">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule-subtle py-2">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-          <h2 className="text-sm font-semibold text-fg">{ready ? runningHeading(items) : 'Skill runs'}</h2>
+          <h2 className="section-title">{ready ? runningHeading(items) : 'Skill runs'}</h2>
           {counts ? <p className="text-sm text-fg-secondary">{counts}</p> : null}
         </div>
         {onRunOnBug ? <Btn kind="open" size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={onRunOnBug}>

@@ -697,7 +697,7 @@ export function OrganizationSettingsPage() {
 
       <Card className="overflow-hidden">
         <div className="flex min-h-8 flex-wrap items-center gap-x-2 sm:gap-x-4 gap-y-2 pb-3 text-sm font-semibold text-fg">
-          <h2 className="mr-auto flex items-center gap-2 text-sm font-semibold text-fg">
+          <h2 className="mr-auto flex items-center gap-2 section-title">
             {panelIcon('Members')}
             {showInactiveOnly ? `${sortedMembers.length} of ${totalVisibleMembers} not seen for 30 days` : 'Members'}
           </h2>
@@ -875,7 +875,7 @@ export function OrganizationSettingsPage() {
           which read as broken UX rather than gating. */}
       <Card id="invites" className="relative scroll-mt-chrome">
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
-          <h2 className="mr-auto flex items-center gap-2 text-sm font-semibold text-fg">
+          <h2 className="mr-auto flex items-center gap-2 section-title">
             {panelIcon('Invites')}
             Invites
           </h2>

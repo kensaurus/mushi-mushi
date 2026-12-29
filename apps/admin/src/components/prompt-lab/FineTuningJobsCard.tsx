@@ -234,7 +234,7 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
     <section data-testid="fine-tuning-jobs">
       <div className="flex items-start justify-between gap-3 mb-2">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-fg">Fine-tuning jobs</h3>
+          <h3 className="section-title">Fine-tuning jobs</h3>
           <p className="text-xs text-fg-secondary">
             Vendor-side fine-tunes for the rare case where prompts alone aren't enough. Workflow: <span>Create → Export → Submit → Check status → Validate → Promote</span>.
           </p>

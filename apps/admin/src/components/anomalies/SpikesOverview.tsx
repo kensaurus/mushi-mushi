@@ -123,7 +123,7 @@ export function SpikesOverview({
 
   return (
     <section aria-labelledby="spikes-overview" className="space-y-3" data-testid="spikes-overview">
-      <h2 id="spikes-overview" className="text-sm font-semibold text-fg">
+      <h2 id="spikes-overview" className="section-title">
         Your metrics, with releases and spikes
       </h2>
       {shown.map((v) => (

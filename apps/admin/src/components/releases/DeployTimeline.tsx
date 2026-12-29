@@ -262,7 +262,7 @@ export function DeployTimeline({ data, loading, error }: { data: DeployTimelineD
 
   return (
     <Card className="space-y-3 p-4" data-testid="release-deploys">
-      <h2 className="text-sm font-semibold text-fg">What is live</h2>
+      <h2 className="section-title">What is live</h2>
       <LiveSummary data={data} />
 
       {data.notLiveYet.length > 0 ? (

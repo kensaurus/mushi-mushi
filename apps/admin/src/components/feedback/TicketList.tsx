@@ -47,7 +47,7 @@ export function TicketList({ tab, tickets, total, page, onPage, listFilter, onLi
             size="sm"
           />
         ) : (
-          <h2 className="text-sm font-semibold text-fg">
+          <h2 className="section-title">
             {tab === 'active' ? 'Open & in progress' : 'Shipped in releases'}
           </h2>
         )}
