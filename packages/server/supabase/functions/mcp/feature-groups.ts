@@ -154,6 +154,8 @@ export const TOOL_FEATURE_MAP: Record<string, FeatureGroup> = {
   check_sdk_version: 'setup',
   get_widget_settings: 'setup',
   set_widget_settings: 'setup',
+  setup_options: 'setup',
+  propose_setup: 'setup',
   activation_status: 'setup',
   get_two_way_comms_health: 'setup',
 

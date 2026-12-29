@@ -3,6 +3,7 @@
 Status: Accepted 2026-12-02 by team-lead (Claude) under the owner's approval of
 the security release ("please proceed ... complete everything thoroughly").
 Date: 2026-12-02
+Amended by: ADR [0170](0170-one-prompt-setup.md) (a third kind of request: settings an agent proposes)
 
 Related: ADR [0030](0030-agent-pr-review-gate.md) (the AI review gate and
 the console override), ADR [0035](0035-verified-fixes-merge-on-proof-not-on-a-verdict.md) (the

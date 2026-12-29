@@ -4,7 +4,8 @@
  *          MCP, the CLI, a script) can ask Mushi to merge a fix or start a
  *          fix, but only a person here makes it happen. Approving runs the
  *          action as you, with every merge check run again on the exact
- *          commit the key asked about; declining stops it.
+ *          commit the key asked about; declining stops it. Settings an agent
+ *          suggests (ADR 0170) wait here too, as one plan (SetupPlanRow).
  *
  * Deep link: /approvals?id=<id> (the link the server gives the key) opens
  * with that request highlighted, answered or not.
@@ -16,6 +17,9 @@
 import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { useFixGate } from '../lib/fixGate'
 import { NoAppState, useAppPresence } from '../components/NoAppState'
+import { SetupPlanRow } from '../components/SetupPlanRow'
+import { CopyPromptButton } from '../components/gates/CopyFixPromptButton'
+import { SETUP_REQUEST } from '../lib/setupPlan'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
@@ -61,17 +65,32 @@ export function ApprovalsPage() {
         ? 'Nothing is waiting for your OK.'
         : `${pending.length} ${pending.length === 1 ? 'request is' : 'requests are'} waiting for your OK.`
 
+  const rowOf = (a: Approval) =>
+    a.kind === 'settings_setup' ? (
+      <SetupPlanRow
+        key={a.id}
+        approval={a}
+        focused={a.id === focusId}
+        onDecided={reload}
+        // Stay on the plan that was pressed, so its undo is right there.
+        onPressed={() => setParams((prev) => { const next = new URLSearchParams(prev); next.set('id', a.id); return next }, { replace: true })}
+      />
+    ) : (
+      <ApprovalRow key={a.id} approval={a} focused={a.id === focusId} onDecided={reload} />
+    )
+
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-approvals">
       <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
         strip={null}
         title="Waiting for your OK"
-        description="Merges and fixes an agent asked for. Nothing happens until you approve it here."
+        description="Merges, fixes and settings an agent asked for. Nothing happens until you approve it here."
         helpTitle="About approvals"
-        helpWhatIsIt="An API key can ask Mushi Mushi to merge a fix's pull request or to start a fix. It cannot make it happen: a project member approves or declines each request here."
+        helpWhatIsIt="An API key can ask Mushi Mushi to merge a fix's pull request or to start a fix, and an agent can suggest settings for your app. It cannot make it happen: a person approves or declines each request here."
         helpUseCases={[
           'Let a coding agent propose a merge without letting it merge on its own',
+          'Tell your agent how you want the app set up, see before and after here, and press once',
           'See which key asked, and from which tool',
         ]}
         helpHowToUse="Read what was asked and approve or decline it. Approving runs it as you, with every merge check run again on the commit the key asked about. A request nobody answers expires after a day and never runs."
@@ -79,7 +98,7 @@ export function ApprovalsPage() {
       </div>
 
       {noApps ? (
-        <NoAppState purpose="approve the merges and fixes its agents ask for" />
+        <NoAppState purpose="approve the merges, fixes and settings its agents ask for" />
       ) : (
         // With nothing waiting, the panel below says it once; the line stays for screen readers.
         // With requests waiting, the panel's own heading says it.
@@ -99,7 +118,8 @@ export function ApprovalsPage() {
       {!error && !loading && approvals.length === 0 && !noApps && (
         <EmptyState
           title="Nothing is waiting"
-          description="When a coding agent or the CLI asks Mushi Mushi to merge a fix or start one, the request shows up here."
+          description="When a coding agent or the CLI asks Mushi Mushi to merge a fix, start one or change your settings, the request shows up here. To set your app up in one go, copy this request, paste it to your agent and add what you want."
+          action={<CopyPromptButton text={SETUP_REQUEST} label="Copy the request" testId="approvals-copy-setup-request" />}
         />
       )}
 
@@ -110,9 +130,7 @@ export function ApprovalsPage() {
             <Section title={`${pending.length} ${pending.length === 1 ? 'request' : 'requests'} waiting for your OK`} icon={panelIcon('Waiting for your OK')}>
               <ReadOnlyLine />
               <ul className="flex flex-col divide-y divide-rule-subtle" aria-label="Waiting for your OK">
-                {pending.map((a) => (
-                  <ApprovalRow key={a.id} approval={a} focused={a.id === focusId} onDecided={reload} />
-                ))}
+                {pending.map(rowOf)}
               </ul>
               {pending.some((a) => a.kind === 'fix_merge') && (
                 <p className="text-xs text-fg-secondary">Approving a merge runs it as you, once every merge check passes on that commit.</p>
@@ -122,9 +140,7 @@ export function ApprovalsPage() {
           {answered.length > 0 && (
             <Section title="Answered">
               <ul className="flex flex-col divide-y divide-rule-subtle">
-                {answered.map((a) => (
-                  <ApprovalRow key={a.id} approval={a} focused={a.id === focusId} onDecided={reload} />
-                ))}
+                {answered.map(rowOf)}
               </ul>
             </Section>
           )}

@@ -8,6 +8,7 @@
  * Data: GET  /v1/admin/approvals?status=pending|all
  *       POST /v1/admin/approvals/:id/approve { reason?, personProof? }
  *       POST /v1/admin/approvals/:id/decline { reason? }
+ *       POST /v1/admin/approvals/:id/undo     a pressed setup plan goes back (lib/setupPlan.ts)
  *
  * R4-2 (the lead's decision, on the owner's delegation, 2026-12-10): approving the merge of a fix
  * that needs a person's read of its diff needs "Verify it's you" too. The server answers 403
@@ -15,9 +16,10 @@
  * `personProof: true`; the request keeps waiting meanwhile.
  */
 
+import { setupOutcomeText } from './setupPlan'
 import { apiFetchMutate } from './supabase'
 
-export type ApprovalKind = 'fix_merge' | 'fix_dispatch'
+export type ApprovalKind = 'fix_merge' | 'fix_dispatch' | 'settings_setup'
 type ApprovalStatus = 'pending' | 'approved' | 'declined' | 'expired' | 'failed'
 
 export interface Approval {
@@ -41,6 +43,7 @@ export const APPROVALS_PATH = '/v1/admin/approvals'
 
 /** What the request asks for, in plain words. */
 export function approvalKindLabel(kind: ApprovalKind): string {
+  if (kind === 'settings_setup') return 'Change settings'
   return kind === 'fix_merge' ? 'Merge a fix' : 'Start a fix'
 }
 
@@ -55,6 +58,7 @@ export function approvalOutcomeText(a: Approval): string {
   const result = a.result ?? {}
   switch (a.status) {
     case 'approved':
+      if (a.kind === 'settings_setup') return setupOutcomeText(a)
       if (a.kind === 'fix_merge') return result.merged === true ? 'Approved and merged.' : 'Approved.'
       return result.dispatchId ? 'Approved and started.' : 'Approved.'
     case 'failed': {
@@ -64,6 +68,7 @@ export function approvalOutcomeText(a: Approval): string {
     case 'declined':
       return a.reason ? `Declined: ${a.reason}` : 'Declined.'
     case 'expired':
+      if (result.replaced === true) return 'Your agent sent a newer plan, so this one can no longer be used.'
       return 'Expired. Nobody answered within a day, so nothing ran.'
     default:
       return 'Waiting for your OK.'
@@ -91,6 +96,8 @@ export async function decideApproval(
   decision: 'approve' | 'decline',
   reason: string,
   personProof = false,
+  /** A setup plan: the rows the person left in. */
+  only?: string[],
 ): Promise<
   | { ok: true; approval: Approval | null }
   | { ok: false; message: string; approval: Approval | null; next: ApprovalNextStep | null; code?: string; reason?: string }
@@ -102,7 +109,7 @@ export async function decideApproval(
       : `/v1/admin/approvals/${encodeURIComponent(id)}/decline`
   const res = await apiFetchMutate<{ approval?: Approval; next?: unknown }>(path, {
     method: 'POST',
-    body: JSON.stringify({ ...(reason.trim() ? { reason: reason.trim() } : {}), ...(personProof && decision === 'approve' ? { personProof: true } : {}) }),
+    body: JSON.stringify({ ...(reason.trim() ? { reason: reason.trim() } : {}), ...(personProof && decision === 'approve' ? { personProof: true } : {}), ...(only && decision === 'approve' ? { only } : {}) }),
   })
   const data = res.data as { approval?: Approval; next?: unknown } | undefined
   const approval = data?.approval ?? null

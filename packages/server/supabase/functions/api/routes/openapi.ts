@@ -125,6 +125,8 @@ const orNull = (s: Schema): Schema =>
     : { oneOf: [s, { type: 'null' }] }
 const oneOfText = (...values: string[]): Schema => ({ type: 'string', enum: values })
 const list = (items: Schema, extra: Schema = {}): Schema => ({ type: 'array', items, ...extra })
+/** A setup setting's value: a switch, a text or choice, or a list of texts. */
+const SETUP_VALUE: Schema = { anyOf: [{ type: 'string' }, { type: 'boolean' }, { type: 'array', items: { type: 'string' } }] }
 const upTo = (maxLength: number): Schema => ({ type: 'string', maxLength })
 const text = (maxLength: number): Schema => ({ type: 'string', minLength: 1, maxLength })
 const about = (s: Schema, description: string): Schema => ({ ...s, description })
@@ -361,6 +363,7 @@ const TAGS: Array<{ name: string; description: string }> = [
   { name: 'security', description: 'Security check of the connected Supabase project, the AI and agents scan of the repo, and endpoint probes.' },
   { name: 'inventory', description: 'The app’s map of screens and actions, and what the checks found in it.' },
   { name: 'tests', description: 'The tests Mushi Mushi writes and runs for the app.' },
+  { name: 'setup', description: 'Propose settings for an app. A person sees before and after in the console and presses once.' },
   { name: 'integrations', description: 'What Mushi Mushi does with issues from connected tools.' },
   { name: 'releases', description: 'What is live, which fixes each deploy carried, and the app’s videos.' },
   { name: 'costs', description: 'What each app costs to run and how many paying customers cover it.' },
@@ -2920,6 +2923,83 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
         },
       },
       // ── Fix agent, security scans, Sentry policy, break-even, fix verification ──
+      '/v1/admin/projects/{id}/setup': {
+        get: {
+          summary: 'List what can be set up in one plan',
+          description: 'Every setting a plan may change, how it is set now, and what only the person can do. Changes nothing.',
+          operationId: 'getSetupOptions',
+          tags: ['setup'],
+          security: MCP_READ,
+          parameters: [P('ProjectId')],
+          responses: {
+            '200': ok(
+              'The settings',
+              obj({
+                projectId: UUID,
+                settings: list(
+                  obj(
+                    { id: STR, group: STR, what: STR, does: STR, type: oneOfText('switch', 'choice', 'text', 'list'), now: SETUP_VALUE },
+                    { choices: list(STR), max: about(INT, 'Letters of a text, or of one item of a list.'), items: about(INT, 'How many items a list takes.') },
+                  ),
+                ),
+                staysWithThePerson: list(STR),
+              }),
+              {
+                projectId: PROJECT,
+                settings: [{ id: 'button.corner', group: 'button', what: 'Feedback button corner', does: 'The corner of the screen the button sits in.', type: 'choice', choices: ['top-left', 'top-right', 'bottom-left', 'bottom-right'], now: 'bottom-right' }],
+                staysWithThePerson: ['API keys, members, plan and spending'],
+              },
+            ),
+            ...READS,
+            '404': R('NotFound'),
+          },
+        },
+        post: {
+          summary: 'Propose a setup plan',
+          description:
+            'Stores one plan and changes nothing. A signed-in owner or admin sees it at `data.url`, leaves out what they do not want and presses once; they can undo it once. No API key can press. A new plan replaces the one still waiting. A plan waits 24 hours.',
+          operationId: 'proposeSetup',
+          tags: ['setup'],
+          security: MCP_WRITE,
+          parameters: [P('ProjectId')],
+          requestBody: body(
+            obj({
+              wish: about(text(500), 'What the person asked for, in their own words.'),
+              changes: { type: 'array', minItems: 1, maxItems: 40, items: obj({ set: about(STR, 'A setting id from the list.'), to: SETUP_VALUE }, { why: about(upTo(240), 'A short reason the person reads.') }) },
+            }),
+            { wish: 'Move the button to the left', changes: [{ set: 'button.corner', to: 'bottom-left', why: 'The chat sits on the right' }] },
+          ),
+          responses: {
+            '200': ok(
+              'The plan waits for the person',
+              obj({
+                status: { type: 'string', const: 'waiting_for_the_person' },
+                message: STR,
+                url: URI,
+                expiresAt: TIME,
+                plan: obj({ id: UUID, wish: STR, rows: list(obj({ set: STR, what: STR, was: SETUP_VALUE, to: SETUP_VALUE, why: STR })), already: list(STR), notes: list(STR) }),
+              }),
+              {
+                status: 'waiting_for_the_person',
+                message: 'Nothing is changed yet. Give the person this page: they see before and after, and press once.',
+                url: 'https://example.com/approvals?id=example',
+                expiresAt: LATER,
+                plan: {
+                  id: OTHER, wish: 'Move the button to the left', already: [], notes: [],
+                  rows: [{ set: 'button.corner', what: 'Feedback button corner', was: 'bottom-right', to: 'bottom-left', why: 'The chat sits on the right' }],
+                },
+              },
+            ),
+            '400': fail('VALIDATION_ERROR: one value does not fit. error.message names the setting, and nothing was sent to the person.'),
+            ...READS,
+            '404': R('NotFound'),
+            '409': fail('CONFLICT: another plan arrived at the same moment. Send yours again.'),
+            '422': fail('SECRET_DETECTED: the plan holds something that looks like a key.'),
+            '429': fail('RATE_LIMITED: too many plans for this app in the last hour. Retry-After says when to try again.'),
+            '503': fail('APPROVALS_UNAVAILABLE: the plan could not be stored. Try again.'),
+          },
+        },
+      },
       '/v1/admin/projects/{id}/fix-agent': {
         get: {
           summary: 'Who writes this app’s fixes',

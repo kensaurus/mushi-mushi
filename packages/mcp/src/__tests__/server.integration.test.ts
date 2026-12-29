@@ -194,6 +194,7 @@ describe('MCP protocol handshake', () => {
       // Console parity: settings, the store review pull, and the operator records.
       'set_design_settings',
       'set_widget_settings',
+      'propose_setup',
       'pull_store_reviews',
       'set_store_review_intake',
       'save_register_account',

@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-27 · **1164** routes, 30 middleware, 541 forwarders.
+> Generated: 2026-12-29 · **1167** routes, 30 middleware, 541 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -28,11 +28,11 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Auth | Count |
 | --- | ---: |
-| `adminOrApiKey` | 359 |
+| `adminOrApiKey` | 361 |
 | `apiKeyAuth` | 62 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 628 |
+| `jwtAuth` | 629 |
 | `jwtOrApiKey` | 1 |
 | `public` | 65 |
 | `requireAuth` | 27 |
@@ -41,16 +41,16 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Auth kind | Routes |
 | --- | ---: |
-| `adminOrApiKey` | 374 |
+| `adminOrApiKey` | 376 |
 | `apiKey` | 63 |
-| `jwt` | 662 |
+| `jwt` | 663 |
 | `public` | 56 |
 | `service` | 9 |
 
 | Ownership | Routes |
 | --- | ---: |
 | `account` | 51 |
-| `checked` | 969 |
+| `checked` | 972 |
 | `delegated` | 2 |
 | `key` | 54 |
 | `none` | 36 |
@@ -61,8 +61,8 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Stability | Routes |
 | --- | ---: |
-| `internal` | 1051 |
-| `public` | 113 |
+| `internal` | 1052 |
+| `public` | 115 |
 
 ## Routes by path
 
@@ -92,8 +92,9 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/anti-gaming/stats` | `jwtAuth` | jwt | checked | enumerateAccessibleProjectIds | internal | api | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | GET | `/v1/admin/approvals` | `adminOrApiKey` | adminOrApiKey | checked | callerProjectIds, listApprovals | internal | api | `packages/server/supabase/functions/api/routes/approvals.ts` |
 | GET | `/v1/admin/approvals/:id` | `adminOrApiKey` | adminOrApiKey | checked | allowed, approvalForCaller, callerCanAccessProject | internal | api | `packages/server/supabase/functions/api/routes/approvals.ts` |
-| POST | `/v1/admin/approvals/:id/approve` | `jwtAuth` | jwt | checked | allowed, approvalForCaller, approveAs, callerCanAccessProject, runApproved, runFixDispatch, runFixMerge | internal | api | `packages/server/supabase/functions/api/routes/approvals.ts` |
+| POST | `/v1/admin/approvals/:id/approve` | `jwtAuth` | jwt | checked | allowed, approvalForCaller, approveAs, callerCanAccessProject, canManageProjectSdkConfig, runApproved, runFixDispatch, runFixMerge, setupRefusal | internal | api | `packages/server/supabase/functions/api/routes/approvals.ts` |
 | POST | `/v1/admin/approvals/:id/decline` | `jwtAuth` | jwt | checked | allowed, approvalForCaller, callerCanAccessProject | internal | api | `packages/server/supabase/functions/api/routes/approvals.ts` |
+| POST | `/v1/admin/approvals/:id/undo` | `jwtAuth` | jwt | checked | allowed, approvalForCaller, callerCanAccessProject, canManageProjectSdkConfig, setupRefusal | internal | api | `packages/server/supabase/functions/api/routes/approvals.ts` |
 | POST | `/v1/admin/ask-mushi/feedback` | `jwtAuth` | jwt | none | Scores a Langfuse trace helpful or not; writes no tenant row | internal | api-ext | `packages/server/supabase/functions/api/routes/ask-mushi.ts` |
 | GET | `/v1/admin/ask-mushi/mentions` | `jwtAuth` | jwt | checked | ownedProjectIds | internal | api-ext | `packages/server/supabase/functions/api/routes/ask-mushi.ts` |
 | POST | `/v1/admin/ask-mushi/messages` | `jwtAuth` | jwt | checked | enumerateAccessibleProjectIds, firstOfChosenTeam, handleAskMushiMessage, handleAskMushiMessageBody, loadAskMushiContextData, ownedProjectIds, runAskMushiLlmTurn, strictestPrivacyProject, withAnthropicOrOpenAi, withPlatformRoute | internal | api-ext | `packages/server/supabase/functions/api/routes/ask-mushi.ts` |
@@ -687,6 +688,8 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/projects/:id/sentry/policy` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | public | api-ext | `packages/server/supabase/functions/api/routes/sentry-policy.ts` |
 | PUT | `/v1/admin/projects/:id/sentry/policy` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | public | api-ext | `packages/server/supabase/functions/api/routes/sentry-policy.ts` |
 | GET | `/v1/admin/projects/:id/setting-marks` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/promise-health.ts` |
+| GET | `/v1/admin/projects/:id/setup` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectOr404 | public | api | `packages/server/supabase/functions/api/routes/setup.ts` |
+| POST | `/v1/admin/projects/:id/setup` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, claimTenantRateLimit, projectOr404 | public | api | `packages/server/supabase/functions/api/routes/setup.ts` |
 | POST | `/v1/admin/projects/:id/setup-funnel/diagnosis-viewed` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api | `packages/server/supabase/functions/api/routes/project-integrations.ts` |
 | GET | `/v1/admin/projects/:id/site-audit` | `jwtAuth` | jwt | checked | access, allowed, userCanAccessProject | internal | api-ext | `packages/server/supabase/functions/api/routes/site-audit.ts` |
 | PUT | `/v1/admin/projects/:id/site-audit` | `jwtAuth` | jwt | checked | access, allowed, userCanAccessProject | internal | api-ext | `packages/server/supabase/functions/api/routes/site-audit.ts` |
@@ -1064,7 +1067,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/intake/voice/:id/confirm` | `adminOrApiKey` | adminOrApiKey | checked | confirmVoice, resolveOwnedProject | public | api | `packages/server/supabase/functions/api/routes/intake-voice.ts` |
 | GET | `/v1/intake/voice/sessions` | `adminOrApiKey` | adminOrApiKey | checked | resolveOwnedProject | public | api | `packages/server/supabase/functions/api/routes/intake-voice.ts` |
 | POST | `/v1/intake/voice/upload-url` | `adminOrApiKey` | adminOrApiKey | checked | resolveOwnedProject | public | api | `packages/server/supabase/functions/api/routes/intake-voice.ts` |
-| POST | `/v1/internal/approvals/:id/approve` | `public` | service | checked | allowed, approvalForCaller, approveAs, callerCanAccessProject, runApproved, runFixDispatch, runFixMerge | internal | api | `packages/server/supabase/functions/api/routes/approvals.ts` |
+| POST | `/v1/internal/approvals/:id/approve` | `public` | service | checked | allowed, approvalForCaller, approveAs, callerCanAccessProject, canManageProjectSdkConfig, runApproved, runFixDispatch, runFixMerge, setupRefusal | internal | api | `packages/server/supabase/functions/api/routes/approvals.ts` |
 | POST | `/v1/internal/attention-verdict` | `public` | service | checked | gateAnswer, gateAnswers | internal | api-repo | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | POST | `/v1/internal/notices/tick` | `public` | service | checked | runBugNotices | internal | api-repo | `packages/server/supabase/functions/api/routes/bug-notices.ts` |
 | POST | `/v1/internal/ops/sentry` | `public` | service | service | the platform calls it; no tenant caller | internal | api-more | `packages/server/supabase/functions/api/routes/ops.ts` |

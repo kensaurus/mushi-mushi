@@ -885,6 +885,28 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       return { before, after, changed: changedWidgetKeys(before, after) }
     },
   },
+  // One prompt setup (ADR 0170): both only read or ask; a person presses in the console.
+  setup_options: {
+    scope: 'mcp:read',
+    handler: async (args, ctx) => {
+      const pid = (args.projectId as string | undefined) ?? ctx.projectIdHint
+      if (!pid) throw new McpError(ERR_INVALID_PARAMS, 'projectId is required for setup_options')
+      return apiCall(`/v1/admin/projects/${encodeURIComponent(pid)}/setup`, { headers: ctx.authHeaders })
+    },
+  },
+  propose_setup: {
+    scope: 'mcp:write',
+    handler: async (args, ctx) => {
+      const pid = (args.projectId as string | undefined) ?? ctx.projectIdHint
+      if (!pid) throw new McpError(ERR_INVALID_PARAMS, 'projectId is required for propose_setup')
+      // The route checks the wish and every change by the settings' own rules.
+      return apiCall(`/v1/admin/projects/${encodeURIComponent(pid)}/setup`, {
+        method: 'POST',
+        headers: ctx.authHeaders,
+        body: JSON.stringify({ wish: args.wish, changes: args.changes }),
+      })
+    },
+  },
   get_recipe_sources: {
     scope: 'mcp:read',
     handler: async (args, ctx) => {
@@ -1948,7 +1970,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         },
         setup: {
           label: 'Set up Mushi Mushi',
-          tools: ['diagnose_setup', 'check_sdk_version', 'activation_status', 'list_byok_keys', 'add_byok_key', 'test_byok_key', 'remove_byok_key', 'get_widget_settings', 'set_widget_settings'],
+          tools: ['diagnose_setup', 'check_sdk_version', 'activation_status', 'list_byok_keys', 'add_byok_key', 'test_byok_key', 'remove_byok_key', 'get_widget_settings', 'set_widget_settings', 'setup_options', 'propose_setup'],
           hint: 'Call diagnose_setup first — it diagnoses setup gaps and returns the next action to take.',
         },
         qa: {

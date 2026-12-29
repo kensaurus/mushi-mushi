@@ -5491,6 +5491,79 @@
       },
       "returnsUntrusted": true
     },
+    "propose_setup": {
+      "title": "Propose a setup for one press",
+      "description": "Turn what the person asked for into ONE plan of settings, which they apply with one press and can undo once. Nothing changes until then, and no tool presses for them. Send wish (their own words) and changes: [{ set (an id from setup_options), to (the new value), why (a short reason they will read) }]. Ask at most three short questions first, and only where a wrong guess would cost them something. One bad value refuses the whole plan and names the setting. Returns { url, expiresAt, plan: { id, rows: [{ set, what, was, to, why }], already, notes } }: give the person the url. A new plan replaces the one still waiting. Waits 24 hours; get_approval shows what they pressed. Optional projectId. Write.",
+      "scope": "mcp:write",
+      "annotations": {
+        "title": "Propose a setup for one press",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "description": "Project UUID — defaults to the server-configured project when omitted (`project_id` is accepted too.)",
+            "type": "string"
+          },
+          "wish": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "What the person asked for, in their own words"
+          },
+          "changes": {
+            "minItems": 1,
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "set": {
+                  "type": "string",
+                  "description": "A setting id from setup_options"
+                },
+                "to": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ],
+                  "description": "The new value, by that setting's type"
+                },
+                "why": {
+                  "description": "One short reason the person will read",
+                  "type": "string",
+                  "maxLength": 240
+                }
+              },
+              "required": [
+                "set",
+                "to"
+              ]
+            },
+            "description": "Every change in the plan"
+          }
+        },
+        "required": [
+          "wish",
+          "changes"
+        ]
+      },
+      "returnsUntrusted": true
+    },
     "pull_store_reviews": {
       "title": "Pull store reviews now",
       "description": "Pull the latest App Store and Google Play reviews of one project now and file those at or under the star threshold as reports (source store_review), deduplicated against earlier pulls. Intake must be on (400 INTAKE_OFF otherwise), at most one pull every 10 minutes (429 RATE_LIMITED), and not for viewers. It spends the stored store keys read-only and files reports that are then classified. Optional projectId. Returns { status, filed, stores }. Write.",
@@ -7036,7 +7109,7 @@
     },
     "set_widget_settings": {
       "title": "Change the bug widget look",
-      "description": "Change how the in-app bug widget looks for one project; installed SDKs pick it up at their next start, with no redeploy. Send any of accent (a hex colour like #3b5bdb, or \"auto\" to match the site; Mushi Mushi picks black or white text with at least 3:1 contrast), position (top-left | top-right | bottom-left | bottom-right), theme (auto | light | dark | inherit), triggerText (up to 24 characters; \"\" restores the default icon) and launcher (auto | banner | edge-tab | attach | manual | hidden). A value the app's own code sets wins over the console, so if nothing changes in the app, check Mushi.init. Project owners and admins only (403 otherwise); 60 changes an hour per app. Optional projectId. Returns { before, after, changed }. Write.",
+      "description": "Change how the in-app bug widget looks for one project; installed SDKs pick it up at their next start, with no redeploy. Send any of accent (a hex colour like #3b5bdb, or \"auto\" to match the site; Mushi Mushi picks black or white text with at least 3:1 contrast), position (top-left | top-right | bottom-left | bottom-right), theme (auto | light | dark | inherit), triggerText (up to 24 characters; \"\" restores the default icon) and launcher (auto | banner | edge-tab | attach | manual | hidden). A value the app's own code sets wins over the console, so if nothing changes in the app, check Mushi.init. To set up several things at once and let the person look first, use setup_options and propose_setup. Project owners and admins only (403 otherwise); 60 changes an hour per app. Optional projectId. Returns { before, after, changed }. Write.",
       "scope": "mcp:write",
       "annotations": {
         "title": "Change the bug widget look",
@@ -7093,6 +7166,27 @@
               "manual",
               "hidden"
             ]
+          }
+        }
+      },
+      "returnsUntrusted": true
+    },
+    "setup_options": {
+      "title": "What can be set up in one go",
+      "description": "List everything one plan may change in a project: { settings: [{ id, group (button | screenshot | assistant | alerts), what, does, type (switch | choice | text | list), choices, max, items, now }], staysWithThePerson }. Read it before propose_setup: a setting that is not listed cannot be proposed, and what stays with the person (keys, spending, connecting channels, members) is theirs to do in the console. Optional projectId. Read-only.",
+      "scope": "mcp:read",
+      "annotations": {
+        "title": "What can be set up in one go",
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "description": "Project UUID — defaults to the server-configured project when omitted (`project_id` is accepted too.)",
+            "type": "string"
           }
         }
       },

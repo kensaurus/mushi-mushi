@@ -2640,6 +2640,53 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
   );
 
   server.registerTool(
+    'setup_options',
+    {
+      title: titleOf('setup_options'),
+      description: descOf('setup_options'),
+      annotations: annotationsFor('setup_options'),
+      inputSchema: PROJECT_ID_INPUT,
+    },
+    async (args) => {
+      const pid = await resolveProjectId(args.projectId);
+      return jsonText(await apiCall(`/v1/admin/projects/${encodeURIComponent(pid)}/setup`));
+    },
+  );
+
+  server.registerTool(
+    'propose_setup',
+    {
+      title: titleOf('propose_setup'),
+      description: descOf('propose_setup'),
+      annotations: annotationsFor('propose_setup'),
+      inputSchema: z.object({
+        projectId: z.string().optional().describe('Project UUID — defaults to the server-configured project when omitted'),
+        wish: z.string().min(1).max(500).describe('What the person asked for, in their own words'),
+        changes: z
+          .array(
+            z.object({
+              set: z.string().describe('A setting id from setup_options'),
+              to: z.union([z.string(), z.boolean(), z.array(z.string())]).describe('The new value, by that setting\'s type'),
+              why: z.string().max(240).optional().describe('One short reason the person will read'),
+            }),
+          )
+          .min(1)
+          .max(40)
+          .describe('Every change in the plan'),
+      }),
+    },
+    async (args) => {
+      const pid = await resolveProjectId(args.projectId);
+      return jsonText(
+        await apiCall(`/v1/admin/projects/${encodeURIComponent(pid)}/setup`, {
+          method: 'POST',
+          body: JSON.stringify({ wish: args.wish, changes: args.changes }),
+        }),
+      );
+    },
+  );
+
+  server.registerTool(
     'get_recipe_sources',
     {
       title: titleOf('get_recipe_sources'),

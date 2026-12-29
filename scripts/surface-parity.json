@@ -286,6 +286,7 @@
     "GET /v1/admin/approvals": {"allow": "editor-equivalent", "note": "The console's Waiting for your OK list (ADR 0088). An agent reads the one request it made with get_approval; the terminal waits with `mushi fix --wait` / `mushi fixes merge --wait`."},
     "POST /v1/admin/approvals/:id/approve": {"allow": "jwt-only", "note": "A person approves in a console session (ADR 0088); a key can never approve its own request."},
     "POST /v1/admin/approvals/:id/decline": {"allow": "jwt-only", "note": "A person declines in a console session (ADR 0088)."},
+    "POST /v1/admin/approvals/:id/undo": {"allow": "jwt-only", "note": "A person undoes a setup plan they pressed (ADR 0170); a key can neither press nor undo one."},
     "GET /v1/admin/fixes": {"allow": "jwt-only"},
     "GET /v1/admin/fixes/:id/timeline": {"mcp": ["get_fix_timeline"]},
     "GET /v1/admin/fixes/:id/verification": {"mcp": ["get_fix_verification"], "cli": ["fixes verify"]},

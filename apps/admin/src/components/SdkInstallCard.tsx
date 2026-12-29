@@ -52,6 +52,8 @@ import {
 } from '../lib/sdkInstallDefaults'
 import { usePageData } from '../lib/usePageData'
 import { fromRemoteConfig, toRemoteConfig } from './sdk-install/sdk-install-config-mappers'
+import { CopyPromptButton } from './gates/CopyFixPromptButton'
+import { SETUP_REQUEST } from '../lib/setupPlan'
 import { SdkInstallConfigurator, SdkSavedSettings } from './sdk-install/SdkInstallConfigurator'
 import { SdkInstallKeyPanel } from './sdk-install/SdkInstallKeyPanel'
 import { SdkInstallSnippetColumn } from './sdk-install/SdkInstallSnippetColumn'
@@ -390,6 +392,13 @@ export function SdkInstallCard({
             >
               {savingConfig ? 'Saving…' : isDirty ? 'Save config' : 'Saved'}
             </button>
+          </div>
+          {/* One prompt setup (ADR 0170): the same settings, and the alerts, in the person's own words. */}
+          <div className="flex flex-wrap items-center justify-between gap-2" data-testid="sdk-ask-agent">
+            <p className="min-w-0 flex-1 basis-56 text-xs text-fg-secondary">
+              Or tell your AI agent how you want it. It suggests the settings, and you approve them once.
+            </p>
+            <CopyPromptButton text={SETUP_REQUEST} label="Copy the request" testId="sdk-copy-setup-request" />
           </div>
           </>
           ) : (

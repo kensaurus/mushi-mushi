@@ -10,6 +10,7 @@
  *   GET  /v1/admin/approvals/:id          one request (a key polls this)
  *   POST /v1/admin/approvals/:id/approve  console only; runs the action
  *   POST /v1/admin/approvals/:id/decline  console only
+ *   POST /v1/admin/approvals/:id/undo     console only; puts a one prompt setup back (ADR 0170)
  *   POST /v1/internal/approvals/:id/approve service role only: Slack's
  *        handler (slack-interactions) after it checked the Slack user is a
  *        linked Mushi member; body { approverUserId, decidedVia: 'slack',
@@ -31,15 +32,19 @@ import {
   approvalView,
   canApprove,
   claimApproval,
+  claimSetupUndo,
   declineApproval,
   finishApproval,
   listApprovals,
   loadApproval,
+  saveSetupResult,
   type ApprovalNextStep,
   type ApprovalRow,
   type ApprovalStatus,
   type FixDispatchTarget,
   type FixMergeTarget,
+  type SettingsSetupResult,
+  type SettingsSetupTarget,
 } from '../../_shared/approvals.ts'
 import { callerCanAccessProject, callerProjectIds } from '../shared.ts'
 import { runForRequestMethod } from '../../_shared/request-write-scope.ts'
@@ -50,6 +55,8 @@ import { isAgentAccount } from '../../_shared/fix-decisions.ts'
 import { ownerMergesOnly } from '../../_shared/owner-merges.ts'
 import { wantsProof, type ProofOutcome } from '../../_shared/person-proof.ts'
 import { runFixDispatch } from './fix-dispatch.ts'
+import { pressSetup, undoSetup } from '../../_shared/setup-run.ts'
+import { canManageProjectSdkConfig } from '../helpers.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const STATUSES: ReadonlySet<string> = new Set(['pending', 'approved', 'declined', 'expired', 'failed', 'all'])
@@ -104,11 +111,17 @@ async function approvalForCaller(
 }
 
 /** Run an approved action as the approver; record what happened on the row. */
-async function runApproved(c: Context, db: ReturnType<typeof getServiceClient>, row: ApprovalRow, approverUserId: string, proof: ProofOutcome | null = null): Promise<{ status: number; body: Record<string, unknown> }> {
+async function runApproved(c: Context, db: ReturnType<typeof getServiceClient>, row: ApprovalRow, approverUserId: string, proof: ProofOutcome | null = null, only?: string[]): Promise<{ status: number; body: Record<string, unknown> }> {
   let status: number
   let body: Record<string, unknown>
   try {
-    if (row.kind === 'fix_merge') {
+    if (row.kind === 'settings_setup') {
+      const rows = await pressSetup(db, row.project_id, (row.target as unknown as SettingsSetupTarget).rows, only)
+      const set = rows.filter((r) => r.state === 'set').map((r) => r.set)
+      if (set.length > 0) await logAudit(db, row.project_id, approverUserId, 'settings.updated', 'setup', row.id, { settings: set }).catch(() => null)
+      status = 200
+      body = { ok: true, data: { rows } }
+    } else if (row.kind === 'fix_merge') {
       const t = row.target as unknown as FixMergeTarget
       const answer = await runFixMerge(c, db, {
         fixId: t.fixAttemptId,
@@ -145,7 +158,7 @@ async function runApproved(c: Context, db: ReturnType<typeof getServiceClient>, 
   } catch (err) {
     log.error('approval action failed', { approvalId: row.id, kind: row.kind, err: String(err) })
     status = 500
-    body = { ok: false, error: { code: 'INTERNAL', message: 'The action failed. Nothing was merged or started.' } }
+    body = { ok: false, error: { code: 'INTERNAL', message: row.kind === 'settings_setup' ? 'The settings could not be saved. Nothing was changed. Ask your agent to send the plan again.' : 'The action failed. Nothing was merged or started.' } }
   }
   const ok = status >= 200 && status < 300 && body.ok === true
   const data = (body.data ?? {}) as Record<string, unknown>
@@ -156,7 +169,9 @@ async function runApproved(c: Context, db: ReturnType<typeof getServiceClient>, 
     ok
       ? {
           ok: true,
-          result: row.kind === 'fix_merge'
+          result: row.kind === 'settings_setup'
+            ? { rows: data.rows }
+            : row.kind === 'fix_merge'
             ? { merged: data.merged === true || data.alreadyMerged === true, sha: data.sha ?? null }
             : { dispatchId: data.dispatchId ?? null },
         }
@@ -215,6 +230,30 @@ async function diffReadBeforeApprove(c: Context, db: ReturnType<typeof getServic
   )
 }
 
+/**
+ * A one prompt setup is pressed by a person in the console, who sees every row, and who may change
+ * these settings by hand too. Checked before the one-time claim, so the plan keeps waiting.
+ */
+async function setupRefusal(c: Context, db: ReturnType<typeof getServiceClient>, row: ApprovalRow, userId: string, via: 'console' | 'slack', what: string): Promise<Response | null> {
+  if (via === 'slack') {
+    return c.json({ ok: false, error: { code: 'OPEN_IN_CONSOLE', message: 'Open this plan in Mushi Mushi: you see each change there before you press.' } }, 403)
+  }
+  if (isAgentAccount(userId)) {
+    return c.json({ ok: false, error: { code: 'AGENT_ACCOUNT', message: `An AI agent's account cannot ${what}. A person does.` } }, 403)
+  }
+  if (!(await canManageProjectSdkConfig(db, row.project_id, userId))) {
+    return c.json({ ok: false, error: { code: 'FORBIDDEN', message: `Only owners and admins of this app can ${what}.` } }, 403)
+  }
+  return null
+}
+
+/** The rows the person left in: undefined = all; null = not a list of this plan's settings, or empty. */
+function chosenRows(row: ApprovalRow, raw: unknown): string[] | null | undefined {
+  if (row.kind !== 'settings_setup' || raw === undefined) return undefined
+  const ids = (row.target as unknown as SettingsSetupTarget).rows.map((r) => r.set)
+  return Array.isArray(raw) && raw.length > 0 && raw.every((x) => ids.includes(x as string)) ? (raw as string[]) : null
+}
+
 async function approveAs(
   c: Context,
   db: ReturnType<typeof getServiceClient>,
@@ -224,7 +263,12 @@ async function approveAs(
   decidedVia: 'console' | 'slack',
   reason: string | null,
   wantProof = false,
+  only?: string[],
 ): Promise<Response> {
+  if (row.kind === 'settings_setup') {
+    const refused = await setupRefusal(c, db, row, userId, decidedVia, 'press this')
+    if (refused) return refused
+  }
   // A key's merge request waits for a person (ADR 0088); an AI agent's own account is never that person,
   // whatever the risk. Checked before the claim, so the request keeps waiting.
   if (row.kind === 'fix_merge' && isAgentAccount(userId)) {
@@ -271,7 +315,7 @@ async function approveAs(
     decided_via: decidedVia,
     reason,
   }).catch(() => null)
-  const ran = await runApproved(c, db, claimed, userId, proof)
+  const ran = await runApproved(c, db, claimed, userId, proof, only)
   const after = await loadApproval(db, claimed.id).catch(() => null)
   return c.json(
     {
@@ -323,8 +367,47 @@ export function registerApprovalsRoutes(app: Hono<{ Variables: Variables }>): vo
     if (!canApprove(found.role)) {
       return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Viewers cannot approve. Ask a project member.' } }, 403)
     }
-    const body = (await c.req.json().catch(() => ({}))) as { reason?: unknown; personProof?: unknown }
-    return await approveAs(c, db, found.row, userId, found.role, 'console', reasonOf(body), wantsProof(body))
+    const body = (await c.req.json().catch(() => ({}))) as { reason?: unknown; personProof?: unknown; only?: unknown }
+    const only = chosenRows(found.row, body.only)
+    if (only === null) {
+      return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'Choose at least one change from this plan.' } }, 400)
+    }
+    return await approveAs(c, db, found.row, userId, found.role, 'console', reasonOf(body), wantsProof(body), only)
+  })
+
+  app.post('/v1/admin/approvals/:id/undo', jwtAuth, async (c) => {
+    const userId = c.get('userId') as string
+    const db = getServiceClient()
+    const found = await approvalForCaller(c, db, userId, c.req.param('id')!)
+    if (found instanceof Response) return found
+    const { row } = found
+    const result = row.result as unknown as SettingsSetupResult | null
+    if (row.kind !== 'settings_setup' || row.status !== 'approved' || !result?.rows?.some((r) => r.state === 'set')) {
+      return c.json({ ok: false, error: { code: 'NOTHING_TO_UNDO', message: 'There is nothing to undo here.' } }, 409)
+    }
+    const refused = await setupRefusal(c, db, row, userId, 'console', 'undo this')
+    if (refused) return refused
+    try {
+      if (!(await claimSetupUndo(db, row))) {
+        return c.json({ ok: false, error: { code: 'NOTHING_TO_UNDO', message: 'This was undone already.' } }, 409)
+      }
+      let rows
+      try {
+        rows = await undoSetup(db, row.project_id, result.rows)
+      } catch (err) {
+        log.error('setup undo failed', { approvalId: row.id, err: String(err) })
+        // Nothing was written, so it can be tried again.
+        await saveSetupResult(db, row.id, result)
+        return c.json({ ok: false, error: { code: 'INTERNAL', message: 'The settings could not be put back. Nothing was changed. Try again.' } }, 500)
+      }
+      await saveSetupResult(db, row.id, { rows, undoneAt: new Date().toISOString() })
+      await logAudit(db, row.project_id, userId, 'settings.updated', 'setup', row.id, { undone: rows.filter((r) => r.state === 'back').map((r) => r.set) }).catch(() => null)
+    } catch (err) {
+      if (err instanceof ApprovalsUnavailable) return unavailable(c)
+      throw err
+    }
+    const after = await loadApproval(db, row.id).catch(() => null)
+    return c.json({ ok: true, data: { approval: toPublicApproval(after ?? row) } })
   })
 
   // Slack (ADR 0093) approves through the service role, naming the linked

@@ -479,9 +479,9 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     sectionId: 'do',
     pdcaStage: 'do',
     iconKey: 'fixes',
-    paletteDescription: 'Merges and fixes a coding agent or the CLI asked for. Nothing runs until you approve it.',
-    when: 'A coding agent asks before it merges or starts a fix.',
-    paletteKeywords: ['approvals', 'approve', 'decline', 'waiting', 'ok', 'confirm', 'agent asked', 'mcp', 'merge request', 'human in the loop'],
+    paletteDescription: 'Merges, fixes and settings a coding agent or the CLI asked for. Nothing runs until you approve it.',
+    when: 'A coding agent asks before it merges, starts a fix or changes your settings.',
+    paletteKeywords: ['approvals', 'approve', 'decline', 'waiting', 'ok', 'confirm', 'agent asked', 'set up', 'settings', 'mcp', 'merge request', 'human in the loop'],
     navGroup: 'fix',
   },
   {
