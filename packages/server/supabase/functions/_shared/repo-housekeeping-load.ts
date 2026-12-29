@@ -225,7 +225,7 @@ export const ACTION_COLUMNS = 'id, organization_id, project_id, action, payload,
 
 /** A run ends itself after two minutes, and the platform stops one long before this: still running then means it was cut off. */
 const RUN_CUT_OFF_MS = 10 * 60_000
-export const RUN_STOPPED = 'Stopped before it finished. Ask again for what is left.'
+const RUN_STOPPED = 'Stopped before it finished. Ask again for what is left.'
 
 /**
  * End the runs that were cut off, or their items count as "already waiting" for ever and nobody can

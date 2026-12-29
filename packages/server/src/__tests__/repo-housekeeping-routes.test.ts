@@ -512,6 +512,13 @@ describe('execute: delete_branches', () => {
     const res = await t.app.call('POST', `${URL_BASE}/requests/${run.actionId}/execute`)
     expect(res.status).toBe(429)
     expect(t.db.table('connector_actions').find((r) => r.id === run.actionId)?.status).toBe('approved')
+
+    // Five that were cut off count too, since they may have changed something; five refused ones do not (BL-141).
+    for (const [code, status] of [['RUN_STOPPED', 429], ['TOKEN_CANNOT_WRITE', 200]] as const) {
+      const u = setup({ extra: { connector_actions: done.map((r) => ({ ...r, status: 'failed', result: { code } })) } })
+      const asked = await requestAndApprove(u, { action: 'delete_branches' })
+      expect((await u.app.call('POST', `${URL_BASE}/requests/${asked.actionId}/execute`)).status).toBe(status)
+    }
   })
 
   it('answers 202 while a long run goes on, then records the result', async () => {
