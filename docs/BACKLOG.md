@@ -114,13 +114,13 @@ parked work is visible in one place.
 - **Added 2026-10-23 (site audit, ADR 0040):** BL-116, a parked part of the site audit. Closed BL-117 on 2026-10-23.
 - **Added 2026-10-24 (local fix worker, `mushi work`):** BL-118..BL-119, parked parts of the local worker.
 - **Delta 2026-10-17:** 7 new (BL-080, BL-081, BL-082, BL-083; BL-084..BL-086 from the dead-code pass) · 3 closed (BL-018 by owner decision, BL-075, BL-078) · 0 newly stale · 1 row moved to verify-done (BL-003) · 6 rows re-scoped with new evidence (BL-004, BL-006, BL-009, BL-067, BL-068, BL-074)
-- **Open items:** 169 · **Not planned:** 36 · **Recently closed:** 151
+- **Open items:** 168 · **Not planned:** 36 · **Recently closed:** 152
 
 | Class | Open |
 |---|---|
 | deferred-plan-phase | 19 |
 | test-gap | 10 |
-| tech-debt | 55 |
+| tech-debt | 54 |
 | known-bug | 20 |
 | decision-needed | 15 |
 | unfinished-feature | 22 |
@@ -133,7 +133,7 @@ parked work is visible in one place.
 
 | Status | Open |
 |---|---|
-| relevant | 165 |
+| relevant | 164 |
 | verify-done | 4 |
 | stale (propose removal) | 0 |
 
@@ -299,7 +299,6 @@ parked work is visible in one place.
 | BL-331 | tech-debt | The dependency scan closes a report about a known hole only when every copy is at or past the highest fixed version. A copy on an older release line that got its own fix counts as open. **Done when:** a copy counts as fixed when its version is outside the advisory's affected ranges, with a test for two release lines | relevant | medium | `packages/server/supabase/functions/_shared/vuln-watch.ts`, `vuln-watch-db.ts` (`scan_closes_advisory`) | — |
 | BL-302 | product | Assigning a Linear issue to Mushi Mushi. The function `webhooks-linear-agent` needs a rebuild against Linear's published schema; until then no page or doc offers it (lead, 2026-12-23). **Done when:** it is rebuilt against Linear's published schema and signs in as a Linear app actor, a test checks every request and event against that schema, and a real workspace has run it once; or the function is removed | relevant | low | `packages/server/supabase/functions/webhooks-linear-agent/index.ts` | — |
 | BL-299 | product | A report that takes over its diagnosis from a report of its group gets no issue in a connected tracker, and no link to the issue of its group. The docs say that grouped reports "can share one issue", which stays true (lead, 2026-12-23). **Done when:** such a report is linked to the open Linear issue of its group, or the owner decides that it needs none | relevant | low | `packages/server/supabase/functions/classify-report/index.ts`; `packages/server/supabase/functions/_shared/integrations.ts` (`openIssuesForNewReport`) | — |
-| BL-304 | tech-debt | Two changes of a report's status at the same moment in the console: `PATCH /v1/admin/reports/:id` writes without checking that the status is still the one it read, so both can go on to the linked issues, the plugins and the points. The CLI and MCP route checks it (lead, 2026-12-24). **Done when:** the console route goes on only when its own write changed the status, with a test of two at once | relevant | low | `packages/server/supabase/functions/api/routes/reports.ts`; model: `packages/server/supabase/functions/api/routes/sync.ts` | — |
 | BL-305 | tech-debt | A "fixed" notice that waits for the daily email still goes out when Sentry reopens the report in the meantime. A reopening by a person or by the reporter takes the waiting notice back; the one from Sentry does not go through that code (lead, 2026-12-24). **Done when:** a reopening from Sentry takes back the notices that wait for the daily email, with a test | relevant | low | `packages/server/supabase/functions/_shared/notifications.ts` (`withdrawClosedNotices`); `packages/server/supabase/functions/_shared/sentry-ingest.ts` | — |
 | BL-306 | tech-debt | A report that is closed as a duplicate, reopened, and closed as a duplicate of the same report again tells its reporter only the first time: the notice is kept once per linked report, not once per round (lead, 2026-12-24). **Done when:** the second close tells the reporter too, and the database trigger and the function still write one notice between them | relevant | low | `packages/server/supabase/functions/_shared/report-status-notify.ts` (`notifyDuplicateClose`); the `reports_follow_canonical` trigger | — |
 | BL-313 | tech-debt | The self-hosted orchestrator (`packages/agents`) puts the report part of its prompt together on its own, beside the one the server uses for every other fix (lead, 2026-12-24). **Done when:** it takes that part from the server's fix packet, with a test | relevant | low | `packages/agents/src/orchestrator.ts` (`assembleContext`); `packages/server/supabase/functions/_shared/fix-packet.ts` | — |
@@ -404,6 +403,7 @@ would bring it back.
 
 | ID | Title | Closed | Evidence |
 |---|---|---|---|
+| BL-304 | Two people closing a report at the same moment both told its reporter, the linked issues and the plugins | 2026-12-29 | Only the call whose write changed the status goes on, as in `sync.ts`; `report-close-stops-work.test.ts` |
 | BL-218 | The people per tier on Rewards stopped at 500, and an unread table looked like nobody has a tier | 2026-12-29 | The database counts each tier, and a failed read is an error; `rewards-30d-total.test.ts` |
 | BL-341 | The credits page counted a worker as fixing an app whose repository no coding agent may open | 2026-12-29 | `laneFixer` gives the server's reason and the link to Security, as the Workers tab does; `whoFixes.test.ts` |
 | BL-309 | Cached prompt tokens priced as cached in both chats | 2026-12-24 | `text-stream-routes.test.ts` |

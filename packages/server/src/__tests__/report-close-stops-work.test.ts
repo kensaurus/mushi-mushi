@@ -113,6 +113,42 @@ async function call(method: string, path: string, body?: unknown) {
 
 const claim = () => db.table('work_claims').find((c) => c.id === CLAIM)!
 
+describe('two changes of the status at the same moment', () => {
+  const changes = () => (audit.mock.calls as unknown[][]).filter((a) => a[3] === 'report.status_changed').map((a) => a[6])
+  const row = (id: string) => db.table('reports').find((r) => r.id === id)!
+
+  it('two people close it at once: it counts once, and both notes and the severity are kept', async () => {
+    const answers = await Promise.all([
+      call('PATCH', `/v1/admin/reports/${R2}`, { status: 'fixed', note: 'first' }),
+      call('PATCH', `/v1/admin/reports/${R2}`, { status: 'fixed', note: 'second', severity: 'high' }),
+    ])
+    expect(answers.map((a) => a.status)).toEqual([200, 200])
+    expect(changes()).toEqual([{ from: 'classified', to: 'fixed', via: 'console' }])
+    expect(row(R2)).toMatchObject({ status: 'fixed', severity: 'high' })
+    expect(db.table('report_comments').map((r) => r.body).sort()).toEqual(['first', 'second'])
+  })
+
+  it('it was sorted while a person closed it: the close goes through, from the status it really had', async () => {
+    const from = db.from.bind(db)
+    let sorted = false
+    db.from = ((table: string) => {
+      const query = from(table) as unknown as { update: (p: Record<string, unknown>) => unknown }
+      const update = query.update.bind(query)
+      query.update = (p) => {
+        if (table === 'reports' && !sorted) {
+          sorted = true
+          row(R2).status = 'fixing'
+        }
+        return update(p)
+      }
+      return query
+    }) as never
+    expect((await call('PATCH', `/v1/admin/reports/${R2}`, { status: 'dismissed', closed_reason: 'wont_fix' })).status).toBe(200)
+    expect(changes()).toEqual([{ from: 'fixing', to: 'dismissed', via: 'console' }])
+    expect(row(R2)).toMatchObject({ status: 'dismissed', closed_reason: 'wont_fix' })
+  })
+})
+
 describe('status "verified" is a person saying it works (ADR 0139)', () => {
   it('an API key cannot set it, and nothing else in the call is saved', async () => {
     authMethod = 'apiKey'
