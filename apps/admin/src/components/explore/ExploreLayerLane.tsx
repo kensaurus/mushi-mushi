@@ -171,7 +171,7 @@ export function ExploreLayerLane({ nodes, edges, selectedId, highlightIds, onSel
         {/* SVG overlay for bezier import edges */}
         {innerSize.w > 0 && (
           <svg
-            className="absolute inset-0 pointer-events-none hidden sm:block"
+            className="absolute inset-0 pointer-events-none hidden text-fg-muted sm:block"
             width={innerSize.w}
             height={innerSize.h}
             style={{ zIndex: 0 }}
@@ -180,14 +180,14 @@ export function ExploreLayerLane({ nodes, edges, selectedId, highlightIds, onSel
             {/* Arrows marker */}
             <defs>
               <marker id="edge-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-                <path d="M0,0.5 L5,3 L0,5.5" fill="none" stroke="oklch(0.50 0 0)" strokeWidth="0.8" />
+                <path d="M0,0.5 L5,3 L0,5.5" fill="none" stroke="currentColor" strokeWidth="0.8" />
               </marker>
             </defs>
             {links.map((l) => (
               <path
                 key={l.id}
                 d={l.path}
-                stroke="oklch(0.50 0 0)"
+                stroke="currentColor"
                 strokeOpacity={l.dimmed ? 0.06 : l.active ? 0.55 : 0.22}
                 strokeWidth={l.active ? 1.5 : 1}
                 fill="none"
