@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-30-pages-recover",
+      "date": "2026-12-30",
+      "title": "Pages come back by themselves",
+      "summary": "When Mushi Mushi could not reach its database for a few minutes, an open page kept its error until you pressed Retry. Now it asks again by itself for about six minutes, and it says in plain words what is wrong.",
+      "upgrade": {
+        "change": "A page that failed because of our server fills in without a press. A refusal, such as no access, still stays.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off."
+      }
+    },
+    {
       "id": "2026-12-30-migrations-in-every-repo",
       "date": "2026-12-30",
       "title": "The migrations check reads all your repos",

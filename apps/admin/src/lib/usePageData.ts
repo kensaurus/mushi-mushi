@@ -89,7 +89,16 @@ export interface UsePageDataOptions<T> {
    * repository's clean-up list.
    */
   timeoutMs?: number
+  /** False for a caller with its own schedule for asking again (useSetupStatus). */
+  retryServerFailure?: boolean
 }
+
+/**
+ * After a 5xx the read asks again by itself (2026-12-30: a page opened during a five-minute database
+ * upgrade kept its error until somebody pressed Retry). Each wait is longer than apiFetch's own
+ * backoff for the same path, a hidden tab waits until it is looked at, and it stops after about six minutes.
+ */
+export const SERVER_RETRY_DELAYS_MS = [5_000, 10_000, 20_000, 40_000, 65_000, 65_000, 65_000, 65_000] as const
 
 /**
  * Reads per (scope, path) are bounded across every hook instance in the tab.
@@ -128,7 +137,7 @@ export function usePageData<T>(
   path: string | null,
   opts: UsePageDataOptions<T> = {},
 ): PageDataState<T> {
-  const { autoLoad = true, deps = [], schema, scope = 'project', timeoutMs } = opts
+  const { autoLoad = true, deps = [], schema, scope = 'project', timeoutMs, retryServerFailure = true } = opts
   const activeProjectSignal = useActiveProjectSignal()
   const projectDataEpoch = useProjectDataEpoch()
   // OrgSwitcher updates the active org id in localStorage and apiFetch picks
@@ -191,6 +200,11 @@ export function usePageData<T>(
   // Without a connection: this shows what the phone kept (`at`), or nothing at all (null).
   const [unreached, setUnreached] = useState<{ at: number | null } | null>(null)
   const hookId = useId()
+  // Each failed read is a new object, so the effect below arms one timer per failure.
+  const [serverFailure, setServerFailure] = useState<object | null>(null)
+  const serverRetries = useRef(0)
+  // The next read was set off by that timer: the error on screen stays until an answer replaces it.
+  const quietRetry = useRef(false)
 
   const reload = useCallback(() => {
     if (inUserRetry()) userAsked.current = true
@@ -206,6 +220,27 @@ export function usePageData<T>(
       showsKept(hookId, null)
     }
   }, [unreached, hookId])
+
+  useEffect(() => {
+    if (!serverFailure || !retryServerFailure) return
+    const delay = SERVER_RETRY_DELAYS_MS[serverRetries.current]
+    if (delay === undefined) return
+    const ask = () => {
+      if (document.visibilityState === 'hidden') return
+      document.removeEventListener('visibilitychange', ask)
+      serverRetries.current += 1
+      quietRetry.current = true
+      setTick((t) => t + 1)
+    }
+    const timer = setTimeout(() => {
+      document.addEventListener('visibilitychange', ask)
+      ask()
+    }, delay)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', ask)
+    }
+  }, [serverFailure, retryServerFailure])
 
   // We intentionally serialise deps to a string so consumers can pass arrays
   // of primitives without worrying about identity churn.
@@ -261,13 +296,22 @@ export function usePageData<T>(
     // data *for this path*. Refetches after the first success leave `data`
     // stable and only flip `isValidating` so panels don't unmount
     // mid-receipt.
-    if (!hasLoadedOnce.current) setLoading(true)
+    const quiet = quietRetry.current && !pathChanged && !contextChanged
+    quietRetry.current = false
+    if (!hasLoadedOnce.current && !quiet) setLoading(true)
     setIsValidating(true)
-    setError(null)
-    setErrorCode(null)
-    setErrorMessage(null)
-    setRequestId(null)
-    setErrorEndpoint(null)
+    const clearError = () => {
+      setError(null)
+      setErrorCode(null)
+      setErrorMessage(null)
+      setRequestId(null)
+      setErrorEndpoint(null)
+    }
+    if (!quiet) {
+      clearError()
+      serverRetries.current = 0
+      setServerFailure(null)
+    }
     const key = `${scope}|${path}`
     const run = () => {
       const userRetry = userAsked.current
@@ -295,7 +339,11 @@ export function usePageData<T>(
             setLastFetchedAt(new Date(res.keptAt ?? Date.now()).toISOString())
             setUnreached(res.keptAt ? { at: res.keptAt } : null)
             hasLoadedOnce.current = true
+            serverRetries.current = 0
+            setServerFailure(null)
+            if (quiet) clearError()
           } else {
+            setServerFailure(res.serverFailed ? {} : null)
             const code = res.error?.code ?? null
             setUnreached(code === 'NETWORK_ERROR' ? { at: null } : null)
             const message = res.error?.message ?? 'Request failed'

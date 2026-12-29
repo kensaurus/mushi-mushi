@@ -619,6 +619,7 @@ async function doFetch<T>(
   const result = await doFetchOnce<T>(path, options, method, batch, (s) => {
     status = s
   })
+  if (bKey && !result.ok && status != null && status >= 500) result.serverFailed = true
   noteServerOutcome(bKey, status, result as ApiResult<unknown>)
   return result
 }
