@@ -564,7 +564,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       },
     })
 
-    queueRef.current.flush().catch(() => {})
+    void queueRef.current.flush()
 
     // Console widget settings (ADR 0068: what this config sets still wins).
     // Best effort: a failed read leaves the widget exactly as configured.
@@ -623,7 +623,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
     try {
       unsubscribe = resolveNetInfo(config.netInfo)?.addEventListener((state) => {
         if (state.isConnected && state.isInternetReachable) {
-          queueRef.current?.flush().catch(() => {})
+          void queueRef.current?.flush()
         }
       })
     } catch {

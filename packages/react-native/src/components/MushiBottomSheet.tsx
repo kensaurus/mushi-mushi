@@ -555,11 +555,10 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
     if (outcome?.ok || outcome?.queued) {
       // The receipt replaces the form in place; nothing auto-closes. A report kept on the phone
       // has one too, with its own words: the form still open would invite a second Send.
-      // It goes out when the app opens, comes back to the front or gets its connection back: no "in a minute".
       const slow = outcome.failureKind === 'rate_limited'
       setKept(outcome.ok ? '' : slow ? t.flows.success.rateLimited : t.flows.success.queuedOffline)
       setSentNote(
-        !outcome.ok ? (slow ? t.flows.success.retryingHint : t.flows.success.queuedHint)
+        !outcome.ok ? (slow ? t.flows.success.rateLimitedHint : t.flows.success.queuedHint)
         : outcome.screenshotDropped ? t.flows.success.screenshotDropped : '',
       )
       setPhase('sent')

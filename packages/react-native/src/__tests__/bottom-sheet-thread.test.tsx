@@ -417,8 +417,7 @@ describe('MushiBottomSheet after Send', () => {
 
   it.each(getAvailableLocales().flatMap((language) => [
     [language, 'retrying', 'queuedOffline', 'queuedHint'] as const,
-    // Not rateLimitedHint: it promises another try in a minute, and there is no timer.
-    [language, 'rate_limited', 'rateLimited', 'retryingHint'] as const,
+    [language, 'rate_limited', 'rateLimited', 'rateLimitedHint'] as const,
   ]))('in "%s", kept on the phone (%s): a receipt that says so, and no second Send', async (language, failureKind, title, hint) => {
     phone.language = language
     const { flows, panel } = getLocale(language)
@@ -437,6 +436,10 @@ describe('MushiBottomSheet after Send', () => {
     pressByText(ui.done)
     await flush()
     expect(field()!.props.value).toBe('')
+  })
+
+  it.each(getAvailableLocales())('in "%s", "sending too fast" names no time: nothing sends it after a minute', (language) => {
+    expect(getLocale(language).flows.success.rateLimitedHint).not.toMatch(/\d|minut|分|นาที/i)
   })
 
   it.each([

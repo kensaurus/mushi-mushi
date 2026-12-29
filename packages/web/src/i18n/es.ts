@@ -152,7 +152,7 @@ export const es: MushiLocale = {
       queuedOffline: 'En cola sin conexión',
       queuedHint: 'Lo enviaremos en cuanto vuelvas a estar en línea.',
       rateLimited: 'Demasiado rápido',
-      rateLimitedHint: 'Espera un minuto — encolamos el reporte y lo reintentaremos automáticamente.',
+      rateLimitedHint: 'Guardamos este reporte y lo reenviaremos automáticamente.',
       quotaBlocked: 'No se pudo aceptar este reporte',
       quotaBlockedHint: 'La cuota o el plan del proyecto bloqueó el envío. Pide al dueño que revise Billing.',
       keyRejectedHint: 'La clave de la app cambió; tu reporte está guardado y se enviará al corregirla.',

@@ -153,7 +153,7 @@ export const zh: MushiLocale = {
       queuedOffline: '离线排队中',
       queuedHint: '恢复联网后会自动发送。',
       rateLimited: '发送太频繁',
-      rateLimitedHint: '请等待约一分钟。反馈已排队，会自动重新发送。',
+      rateLimitedHint: '反馈已保存，会自动重新发送。',
       quotaBlocked: '这条反馈未被接收',
       quotaBlockedHint: '项目额度或套餐拒绝了它。请让应用管理员检查 Billing。',
       keyRejectedHint: '应用密钥已更换；报告已保存，修复后发送。',

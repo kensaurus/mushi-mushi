@@ -2,11 +2,11 @@ import { afterEach, describe, it, expect, vi } from 'vitest'
 import { ENCODED_BODY_FIELD, ENCODED_BODY_TYPE } from '@mushi-mushi/core'
 import { AsyncStorageQueue } from '../storage/async-storage-queue'
 
-const { store, read } = vi.hoisted(() => ({ store: new Map<string, string>(), read: { fails: false } }))
+const { store, read } = vi.hoisted(() => ({ store: new Map<string, string>(), read: { fails: false as boolean | string } }))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
     getItem: async (k: string) => {
-      if (read.fails) throw new Error('storage is busy')
+      if (read.fails) throw new Error(String(read.fails))
       return store.get(k) ?? null
     },
     setItem: async (k: string, v: string) => void store.set(k, v),
@@ -142,7 +142,6 @@ describe('a report that does not get through', () => {
 
   it.each([
     [400, 'VALIDATION_ERROR'],
-    [403, 'INSUFFICIENT_SCOPE'],
     [413, 'PAYLOAD_TOO_LARGE'],
     [422, 'VALIDATION_ERROR'],
   ])('%i %s will never change: it goes, and no longer blocks the ones behind it', async (status, code) => {
@@ -164,6 +163,61 @@ describe('a report that does not get through', () => {
     expect(kept()).toEqual(['a', 'b'])
     expect(await queue.flush()).toBe(2)
     expect(kept()).toEqual([])
+  })
+
+  it('403 for a key without the right scope: it stays for a day, the others go on, and it arrives once that is put right', async () => {
+    const { ids } = server({ a: [refusal(403, 'INSUFFICIENT_SCOPE'), async () => Response.json({ ok: true })] })
+    const queue = await plain('a', 'b')
+    expect(await queue.flush()).toBe(1)
+    expect(ids()).toEqual(['a', 'b'])
+    expect(kept()).toEqual(['a'])
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 11 * 60_000)
+    expect(await queue.flush()).toBe(1)
+    vi.restoreAllMocks()
+    expect(kept()).toEqual([])
+  })
+
+  it('twelve reports with pictures: every word is kept, and the newest pictures', async () => {
+    const queue = await plain()
+    const picture = 'data:image/jpeg;base64,' + 'A'.repeat(300_000)
+    for (let i = 0; i < 12; i++) {
+      expect(await queue.enqueue({ id: `r${i}`, projectId: 'p', description: `words ${i}`, screenshotDataUrl: picture })).toBe(true)
+    }
+    const text = [...store.values()].join('')
+    const reports = (JSON.parse(text) as Array<{ report: { description: string; screenshotDataUrl?: string } }>).map((q) => q.report)
+    expect(reports.map((r) => r.description)).toEqual(Array.from({ length: 12 }, (_, i) => `words ${i}`))
+    expect(reports.map((r) => r.screenshotDataUrl === picture)).toEqual([...Array(9).fill(false), true, true, true])
+    expect(text.length).toBeLessThanOrEqual(1_000_000)
+  })
+
+  it('saving while the list can not be read: says no, and the list stays complete', async () => {
+    const queue = await plain('a', 'b')
+    read.fails = 'storage is busy'
+    const saved = await queue.enqueue({ id: 'c', projectId: 'p', description: 'c' }).finally(() => { read.fails = false })
+    expect(saved).toBe(false)
+    expect(kept()).toEqual(['a', 'b'])
+    expect(await queue.enqueue({ id: 'c', projectId: 'p', description: 'c' })).toBe(true)
+    expect(kept()).toEqual(['a', 'b', 'c'])
+  })
+
+  it('a pass and a count while the list can not be read: nothing, and no error', async () => {
+    const queue = await plain('a')
+    read.fails = 'storage is busy'
+    const answers = [await queue.flush(), await queue.size()]
+    read.fails = false
+    expect(answers).toEqual([0, 0])
+    expect(kept()).toEqual(['a'])
+  })
+
+  it.each([
+    ['too long for Android to read', () => { read.fails = 'Row too big to fit into CursorWindow requiredPos=0, totalPos=1' }],
+    ['not a list', () => { store.set([...store.keys()][0]!, 'mushi') }],
+  ])('a stored value that is %s: a new report can still be kept', async (_, spoil) => {
+    const queue = await plain('a')
+    spoil()
+    const saved = await queue.enqueue({ id: 'b', projectId: 'p', description: 'b' }).finally(() => { read.fails = false })
+    expect(saved).toBe(true)
+    expect(kept()).toEqual(['b'])
   })
 
   it('too large with its picture: the text goes alone', async () => {
@@ -214,7 +268,7 @@ describe('a report that does not get through', () => {
   })
 
   it('a list that can not be read for a moment is not emptied', async () => {
-    const { ids } = server({ a: [async () => { read.fails = true; return Response.json({ ok: true }) }, async () => Response.json({ ok: true })] })
+    const { ids } = server({ a: [async () => { read.fails = 'storage is busy'; return Response.json({ ok: true }) }, async () => Response.json({ ok: true })] })
     const queue = await plain('a', 'b', 'c')
     await queue.flush().finally(() => { read.fails = false })
     expect(ids()).toEqual(['a', 'b', 'c'])

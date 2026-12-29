@@ -164,7 +164,7 @@ export const ja: MushiLocale = {
       queuedOffline: 'オフラインのため送信待ち',
       queuedHint: 'オンラインに戻ると、自動的に送信します。',
       rateLimited: '送信の間隔が短すぎます',
-      rateLimitedHint: '1 分ほどお待ちください。報告は保存済みで、自動的に再送されます。',
+      rateLimitedHint: '報告は保存しました。自動的に再送します。',
       quotaBlocked: 'この報告は受け付けられませんでした',
       quotaBlockedHint: 'このアプリの受付上限に達しています。お手数ですが、アプリの運営者に直接ご連絡ください。',
       keyRejectedHint: 'アプリのキーが変更されました。レポートは保存済みで、修正後に送信されます。',
