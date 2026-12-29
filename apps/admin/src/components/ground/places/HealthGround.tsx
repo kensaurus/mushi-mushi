@@ -59,9 +59,12 @@ const RANK: Record<LampState, number> = { failed: 0, late: 1, running: 2, unread
 
 const sentenceCase = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}`
 
+const CALL_ROWS = 4
+
 /** The red lamps that are a kind of AI call: the scheduled jobs have a row of their own in the list. */
 export function failedCallLamps(lamps: readonly HealthLamp[], window: string, /** Set when the server read only its newest calls. */ newest?: number): HealthProblem[] {
-  return lamps.filter((l) => l.state === 'failed' && l.calls).map((l) => ({
+  const red = lamps.filter((l) => l.state === 'failed' && l.calls)
+  const rows: HealthProblem[] = red.slice(0, red.length > CALL_ROWS ? CALL_ROWS - 1 : CALL_ROWS).map((l) => ({
     id: `calls-${l.id}`,
     // One failed call is a fact and no outage yet.
     tone: l.calls!.errors > 1 ? 'danger' as const : 'warn' as const,
@@ -69,6 +72,9 @@ export function failedCallLamps(lamps: readonly HealthLamp[], window: string, /*
     detail: newest ? `Among the newest ${newest} calls of the last ${window}.` : `In the last ${window}.`,
     action: { kind: 'tab' as const, tab: 'llm' as const, label: 'See failed calls' },
   }))
+  // Everything fails at once when a provider is down: that is one thing to know, not a row for each kind.
+  const more = red.length - rows.length
+  return more > 0 ? [...rows, { ...rows[0]!, id: 'calls-more', title: `AI calls of ${more} more kinds failed` }] : rows
 }
 
 /**

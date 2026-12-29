@@ -34,10 +34,15 @@ type Synced = Partial<Pick<SkillSource, 'id' | 'last_synced_at' | 'last_sync_sta
  * however soon it followed one that did; one that wrote every file again (a first or a full sync) does not say which.
  */
 export function changedAtSync<T extends { updated_at: string; source_id?: string }>(skills: readonly T[], sources: readonly Synced[]): T[] {
-  const ends = new Map(sources.flatMap((s) => (s.id && s.last_synced_at && (s.last_sync_stats?.synced ?? 0) > 0 && (s.last_sync_stats?.unchanged ?? 0) > 0 ? [[s.id, Date.parse(s.last_synced_at)] as const] : [])))
-  return skills.filter((s) => {
-    const at = s.source_id ? ends.get(s.source_id) : undefined
-    return at != null && Math.abs(at - Date.parse(s.updated_at)) < ONE_SYNC
+  return sources.flatMap((s) => {
+    const { synced = 0, unchanged = 0 } = s.last_sync_stats ?? {}
+    if (!s.id || !s.last_synced_at || synced === 0 || unchanged === 0) return []
+    const end = Date.parse(s.last_synced_at)
+    return skills
+      .filter((k) => k.source_id === s.id && Math.abs(end - Date.parse(k.updated_at)) < ONE_SYNC)
+      // An earlier sync a few minutes before wrote skills too: this one wrote the newest.
+      .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))
+      .slice(0, synced)
   })
 }
 

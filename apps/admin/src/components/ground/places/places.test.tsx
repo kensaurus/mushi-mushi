@@ -139,6 +139,12 @@ describe('Health', () => {
     expect(lamps[0]).toMatchObject({ id: 'judge-batch', state: 'failed', calls: { errors: 1, of: 4 } })
     expect(failedCallLamps(lamps, '24h')).toMatchObject([{ tone: 'warn' }])
   })
+  it('folds a provider outage into four rows', () => {
+    const all = healthLamps(null, {}, Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`kind-${i}`, fn(4, 4)])))
+    const rows = failedCallLamps(all, '24h')
+    expect(rows).toHaveLength(4)
+    expect(rows[3]!.title).toBe('AI calls of 22 more kinds failed')
+  })
   it('hangs what needs somebody large and apart from the others, and loses none on a wide screen', () => {
     const lamps = Array.from({ length: 88 }, (_, i) => ({ id: `j${i}`, name: `job ${i}`, state: i < 2 ? 'failed' as const : 'ok' as const }))
     const wide = layLamps(lamps, 1190)
@@ -177,6 +183,10 @@ describe('Agent skills', () => {
     expect(changedAtSync(rows, sync(1, 1))).toEqual([rows[0]])
     // A second sync a minute later that wrote nothing, a full one that wrote all, and none at all.
     expect(changedAtSync(rows, sync(0, 2))).toEqual([])
+    // A retry five minutes after a sync that wrote the rest: only its own one.
+    const first = new Date(Date.parse(at(28, 3)) - 5 * 60_000).toISOString()
+    const retried = [{ source_id: 's', updated_at: first }, rows[0]!, { source_id: 's', updated_at: first }]
+    expect(changedAtSync(retried, sync(1, 2))).toEqual([rows[0]])
     expect(changedAtSync(rows, sync(2, 0))).toEqual([])
     expect(changedAtSync(rows, [])).toEqual([])
   })

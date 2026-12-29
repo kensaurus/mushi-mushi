@@ -277,9 +277,9 @@ function HealthPageContent() {
   const lamps = healthLamps(allJobs, cron?.byJob, llm?.byFunction ?? {})
   // A red lamp has its row in the list under the picture; beside one, a share under its limit is no news.
   const failedCalls = failedCallLamps(lamps, window, llm?.breakdownCalls != null && llm.breakdownCalls < llm.totalCalls ? llm.breakdownCalls : undefined)
-  // A person's report that nobody will see stays first (healthProblems).
+  // A person's report that nobody will see stays first (healthProblems), and one failed call never leads a failed job.
   const act = known.filter((p) => !p.noAct)
-  const problems = failedCalls.length > 0 ? [...act.filter((p) => p.id === 'stuck'), ...failedCalls, ...act.filter((p) => p.id !== 'stuck')] : known
+  const problems = failedCalls.length > 0 ? [...act.filter((p) => p.id === 'stuck'), ...failedCalls.filter((p) => p.tone === 'danger'), ...act.filter((p) => p.id !== 'stuck'), ...failedCalls.filter((p) => p.tone !== 'danger')] : known
   const verdict = healthVerdict(stats, problems)
   const jobsWaiting = failingCron.length + overdueCron.length + neverRunCron.length
 
