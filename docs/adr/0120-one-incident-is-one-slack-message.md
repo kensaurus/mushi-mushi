@@ -128,8 +128,9 @@ rules):
     - apps where nobody opened any answer for two weeks: low, once a week, into the digest
       (added 2026-12-30). The line says only that they are not read, never why.
 
-    Outside the sweep, at the moment it happens (added 2026-12-30): a report one of our SDKs
-    sent and the server refused is urgent, one message per app and day. A workspace without an
+    Every five minutes, not only at the digest (added 2026-12-30): a report one of our SDKs
+    sent and the server refused is urgent, one message per app and day. The sweep reads the
+    counter of refusals, so report intake does not carry the chat code. A workspace without an
     alerts channel gets it in the chat of the app. Its ping to a person waits for the morning.
 11. **The email digest.** The daily digest across apps can also go by email. It lives
     in the console under Portfolio → Digest, and the Alert rules section links to it.
