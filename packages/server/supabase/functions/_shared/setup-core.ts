@@ -10,8 +10,8 @@
  * person pressed, which no pure function can.
  *
  *   checkPlan(settings, now, input)  what an agent sent, checked and tidied; changes nothing
- *   pressPlan(settings, rows, now, only?)  what the press writes; a setting changed since is left alone
- *   undoPlan(settings, rows, now)    what the undo writes; what the person changed since is left alone
+ *   pressPlan(rows, now, only?)  what the press writes; a setting changed since is left alone
+ *   undoPlan(rows, now)    what the undo writes; what the person changed since is left alone
  */
 
 export type SetupValue = string | boolean | string[]
