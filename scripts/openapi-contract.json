@@ -31,7 +31,6 @@
     "GET /v1/admin/projects/{id}/fix-agent getFixAgent",
     "GET /v1/admin/projects/{id}/security-check getSecurityCheck",
     "GET /v1/admin/projects/{id}/sentry/policy getSentryPolicy",
-    "GET /v1/admin/projects/{id}/setup getSetupOptions",
     "GET /v1/admin/projects/{id}/videos listProjectVideos",
     "GET /v1/admin/projects/{id}/videos/voices getProjectVideoVoices",
     "GET /v1/admin/projects/{id}/videos/voices/picks listProjectVideoVoicePicks",
@@ -84,7 +83,6 @@
     "POST /v1/admin/projects/{id}/runner-key mintRunnerKey",
     "POST /v1/admin/projects/{id}/security-check/scan runSecurityCheck",
     "POST /v1/admin/projects/{id}/security-check/verify verifySecurityFinding",
-    "POST /v1/admin/projects/{id}/setup proposeSetup",
     "POST /v1/admin/projects/{id}/videos createProjectVideo",
     "POST /v1/admin/projects/{id}/videos/voices/pick pickProjectVideoVoice",
     "POST /v1/admin/projects/{id}/videos/{vid}/finalize finalizeProjectVideo",
@@ -521,6 +519,10 @@
     },
     "GET /v1/admin/projects/{id}/security-workflow": {
       "reason": "console-only"
+    },
+    "GET /v1/admin/projects/{id}/setup": {
+      "reason": "worker",
+      "why": "The hosted and local MCP tools call it, and they are released together with it."
     },
     "GET /v1/admin/projects/{id}/store": {
       "reason": "contract-debt"
@@ -1004,11 +1006,12 @@
     "POST /v1/admin/projects/{id}/reports": {
       "reason": "contract-debt"
     },
-    "PUT /v1/admin/projects/{id}/reports/{reportId}/evidence": {
-      "reason": "contract-debt"
-    },
     "POST /v1/admin/projects/{id}/sentry/import": {
       "reason": "contract-debt"
+    },
+    "POST /v1/admin/projects/{id}/setup": {
+      "reason": "worker",
+      "why": "The hosted and local MCP tools call it, and they are released together with it."
     },
     "POST /v1/admin/projects/{id}/store/review": {
       "reason": "contract-debt"
@@ -1300,6 +1303,9 @@
     },
     "PUT /v1/admin/projects/{id}/releases/{rid}/kit": {
       "reason": "console-only"
+    },
+    "PUT /v1/admin/projects/{id}/reports/{reportId}/evidence": {
+      "reason": "contract-debt"
     },
     "PUT /v1/admin/projects/{id}/sdk-config": {
       "reason": "contract-debt"

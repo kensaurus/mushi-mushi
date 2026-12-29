@@ -2750,8 +2750,9 @@
       "method": "GET",
       "path": "/v1/admin/projects/{id}/setup",
       "auth": "adminOrApiKey",
-      "status": "contract",
-      "operationId": "getSetupOptions",
+      "status": "worker",
+      "why": "The hosted and local MCP tools call it, and they are released together with it.",
+      "operationId": null,
       "servedBy": [
         "api"
       ],
@@ -2761,8 +2762,9 @@
       "method": "POST",
       "path": "/v1/admin/projects/{id}/setup",
       "auth": "adminOrApiKey",
-      "status": "contract",
-      "operationId": "proposeSetup",
+      "status": "worker",
+      "why": "The hosted and local MCP tools call it, and they are released together with it.",
+      "operationId": null,
       "servedBy": [
         "api"
       ],
