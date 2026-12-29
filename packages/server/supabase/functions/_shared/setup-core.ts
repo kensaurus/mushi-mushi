@@ -34,7 +34,7 @@ export interface SetupSetting {
   expects?: string
 }
 
-export type SetupRowState = 'set' | 'out' | 'changed' | 'back' | 'kept'
+type SetupRowState = 'set' | 'out' | 'changed' | 'back' | 'kept'
 
 export interface SetupRow {
   set: string
@@ -61,7 +61,7 @@ export class SetupError extends Error {
   }
 }
 
-export const SETUP_MAX_CHANGES = 40
+const SETUP_MAX_CHANGES = 40
 const WISH_MAX = 500
 const WHY_MAX = 240
 
