@@ -138,7 +138,7 @@ function Blueprint({ projectId }: { projectId: string }) {
       recipeVerdict({
         detectors: radar.data?.detectors ?? null,
         holes: holesSplit(holes ?? []).shipped,
-        behind: recipe.data ? elementsBehindWorst(elements).map((e) => ({ key: e.key, label: e.label })) : [],
+        behind: recipe.data ? elementsBehindWorst(elements).map((e) => ({ key: e.key, label: e.label, unchecked: elementStateMeta(e.state).state === 'unknown' })) : [],
       }),
     [radar.data, holes, recipe.data, elements],
   )

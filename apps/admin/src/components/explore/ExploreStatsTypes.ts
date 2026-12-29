@@ -46,6 +46,8 @@ export interface ExploreStats {
   indexedFiles: number
   /** Code files the last sweep indexed (the status banner's number); null before a sweep measured it. */
   codeFilesIndexed?: number | null
+  /** The last sweep's coverage; `capped`: the index is full at the plan's limit. */
+  indexCoverage?: { state: string } | null
   symbolCount: number
   withEmbeddings: number
   layers: Record<ExploreLayerKey, number>

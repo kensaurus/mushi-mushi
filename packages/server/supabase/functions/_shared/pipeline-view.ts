@@ -1591,7 +1591,7 @@ export interface IntakeApp {
   projectId: string
   rejected: number
   byReason: Array<{ reason: string; count: number }>
-  /** The SDK packages the rejected payloads named ('' left out). */
+  /** The SDK packages the rejected payloads named. */
   sdkPackages: string[]
   lastAt: string | null
 }
@@ -1605,20 +1605,23 @@ export interface IntakeSummary {
 /**
  * The last 7 days of rejected ingests per app. null when nothing was ever
  * counted (the counter is new): "not recorded yet", never 0.
+ *
+ * Only what one of our SDKs sent: a request without an SDK name is a developer
+ * trying the API, not a user's lost report.
  */
 export function summarizeIntake(rows: RejectionRow[], projectIds: string[], firstDay: string | null, now: Date): IntakeSummary | null {
   if (!firstDay) return null
   const weekAgo = new Date(now.getTime() - 6 * 24 * HOUR).toISOString().slice(0, 10)
   const since = firstDay > weekAgo ? firstDay : weekAgo
   const apps = projectIds.map((projectId) => {
-    const mine = rows.filter((r) => r.project_id === projectId && r.day >= since)
+    const mine = rows.filter((r) => r.project_id === projectId && r.day >= since && r.sdk_package)
     const byReason = new Map<string, number>()
     for (const r of mine) byReason.set(r.reason, (byReason.get(r.reason) ?? 0) + r.count)
     return {
       projectId,
       rejected: mine.reduce((n, r) => n + r.count, 0),
       byReason: [...byReason.entries()].sort((a, b) => b[1] - a[1]).map(([reason, count]) => ({ reason, count })),
-      sdkPackages: [...new Set(mine.map((r) => r.sdk_package).filter(Boolean))].sort(),
+      sdkPackages: [...new Set(mine.map((r) => r.sdk_package))].sort(),
       lastAt: mine.map((r) => r.last_at).sort().pop() ?? null,
     }
   })

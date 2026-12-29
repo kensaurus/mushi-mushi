@@ -120,8 +120,8 @@ export function holdFor(e: { category: string; severity: string }, rules: OpsRul
   return inQuietHours(rules, at) ? 'quiet' : null
 }
 
-/** Alerts whose fix can wait for the morning: an error that came back, a failed deploy, a payment to correct by hand. */
-const DAYTIME_KINDS = /^(sentry|deploy|payment|dispute|drift)\./
+/** Alerts whose fix can wait for the morning: an error that came back, a failed deploy, a payment to correct by hand, a refused report. */
+const DAYTIME_KINDS = /^(sentry|deploy|payment|dispute|drift|reports)\./
 
 /**
  * True when an escalation (a ping to a person) waits for the quiet hours to
@@ -218,6 +218,8 @@ export function opsWhyLine(kind: string): string | null {
       return 'A new error reached real users.'
     case 'sentry.regression':
       return 'An error that was fixed is back.'
+    case 'reports.refused':
+      return 'The person who wrote it gets no answer, because nobody here can read it.'
     case 'provider.incident':
       return 'Live AI calls are failing for users.'
     default:

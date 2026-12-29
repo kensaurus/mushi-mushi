@@ -66,12 +66,27 @@ describe('promise tile states', () => {
     expect(t.numbers[0]!.value).toBe('3 of 4')
   })
 
-  it('Needs you: a stale number, however good its value (T3), and it says since when', () => {
-    // 14-day window, newest grade 8 days old: past half the window.
-    const t = promiseTile(row('N7', [metric({ id: 'diagnosis_agreement', value: 0.9, windowDays: 14, lastAt: daysAgo(8), producedLately: false, state: 'not_checked' })]), NOW)
-    expect(t.state).toBe('needs_you')
-    expect(t.numbers[0]!.stale).toBe(true)
-    expect(t.reason).toMatch(/^no new data since /)
+  // 2026-12-30: "0 of 11 told too early" and "100% agreed" read Needs you in an app that was only quiet.
+  it("Can't tell yet: a number that met its target on data that is old by now (T3), and it says since when", () => {
+    // 14-day window, newest grade 8 days old: past half the window. An older server still sends needs_you.
+    for (const state of ['not_checked', 'needs_you'] as const) {
+      const t = promiseTile(row('N7', [metric({ id: 'diagnosis_agreement', value: 1, of: 40, windowDays: 14, lastAt: daysAgo(8), producedLately: false, stale: true, state })]), NOW)
+      expect(t.state).toBe('cant_tell')
+      expect(t.numbers[0]!.stale).toBe(true)
+      expect(tileStateWords(t)).toMatch(/^Can't tell yet: no new data since /)
+    }
+    const told = promiseTile(row('N4', [metric({ id: 'told_fixed_before_live', unit: 'count', value: 0, of: 11, windowDays: 30, lastAt: daysAgo(24), producedLately: false, state: 'not_checked' })]), NOW)
+    expect(told.state).toBe('cant_tell')
+    const noTarget = promiseTile(row('N2', [metric({ id: 'rage_clicks_per_1000_sessions', unit: 'rate', value: 0, of: 20, lastAt: daysAgo(5), state: 'ok' })]), NOW)
+    expect(noTarget.state).toBe('no_target')
+    expect(noTarget.numbers[0]!.reason).toMatch(/^no new data since /)
+  })
+
+  it('Needs you: an old number that missed its target, or whose nightly job stopped', () => {
+    const old = { lastAt: daysAgo(20), producedLately: false, state: 'needs_you' } as const
+    expect(promiseTile(row('N3', [metric({ id: 'closed_untold', unit: 'count', value: 3, of: 4, windowDays: 30, ...old })]), NOW).state).toBe('needs_you')
+    expect(promiseTile(row('N7', [metric({ id: 'diagnosis_agreement', value: 0.5, of: 40, windowDays: 14, ...old })]), NOW).state).toBe('needs_you')
+    expect(promiseTile(row('N6', [metric({ id: 'shipped_clean_by_kind', unit: 'kinds', value: 4, of: null, windowDays: null, stale: true, computedBy: 'nightly', ...old })]), NOW).state).toBe('needs_you')
   })
 
   it('Measured, no target: a number with a value and no target yet', () => {

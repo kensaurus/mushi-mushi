@@ -316,10 +316,10 @@ describe('buildPromiseHealth', () => {
     // Grades that stopped 9 days ago: under the bar is still Needs you, as Home's row says.
     const stopped = Array.from({ length: 12 }, () => ({ created_at: daysAgo(9), classification_agreed: false }))
     expect(metricOf(buildPromiseHealth({ ...EMPTY, judgeGrades: stopped }, NOW), 'diagnosis_agreement').metric).toMatchObject({ value: 0, of: 12, producedLately: false, state: 'needs_you' })
-    // A stale pass is not OK: graded 9 days ago, over half the 14-day window, it is Needs you
-    // (North Star T3; it read Not checked before review 2026-12-14 M2).
+    // A stale pass is not OK, and nobody has to act on it: graded 9 days ago, over half the 14-day
+    // window, it is Not checked and says so (2026-12-30; Needs you before).
     const stalePass = Array.from({ length: 12 }, () => ({ created_at: daysAgo(9), classification_agreed: true }))
-    expect(metricOf(buildPromiseHealth({ ...EMPTY, judgeGrades: stalePass }, NOW), 'diagnosis_agreement').metric).toMatchObject({ state: 'needs_you', stale: true, lastComputedAt: daysAgo(9) })
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, judgeGrades: stalePass }, NOW), 'diagnosis_agreement').metric).toMatchObject({ state: 'not_checked', notMeasuredReason: 'not_lately', stale: true, lastComputedAt: daysAgo(9) })
   })
 
   it('N3 counts end users\' reports closed without a fix and without a word to the reporter; bar none', () => {
@@ -555,7 +555,7 @@ describe('GET /v1/admin/projects/:id/promise-health', () => {
 })
 
 // Review 2026-12-14 M1, M2, M5 (North Star G3; T1, T3, T6): every number says whose rows it counts,
-// how many, and when it was worked out; a job's number gone stale is Needs you; nothing is "Not
+// how many, and when it was worked out; a nightly number gone stale is Needs you; nothing is "Not
 // measured" without a reason.
 describe('who, when and why for every number', () => {
   const FULL: PromiseHealthInputs = {
@@ -627,11 +627,14 @@ describe('who, when and why for every number', () => {
     expect(metricOf(h, 'shipped_clean_by_kind').metric).toMatchObject({ computedBy: 'nightly', lastComputedAt: daysAgo(1), stale: false })
   })
 
-  it('T3: a stale number is Needs you, and so is its promise', () => {
+  it('T3: an old grade is Not checked unless it misses its bar; a nightly job that stopped is Needs you', () => {
     const h = buildPromiseHealth({ ...FULL, judgeGrades: [{ created_at: daysAgo(8), classification_agreed: true }] }, NOW)
     const { metric, promise } = metricOf(h, 'diagnosis_agreement')
-    expect(metric).toMatchObject({ value: 1, stale: true, state: 'needs_you', lastComputedAt: daysAgo(8) })
-    expect(promise.state).toBe('needs_you')
+    expect(metric).toMatchObject({ value: 1, stale: true, state: 'not_checked', lastComputedAt: daysAgo(8) })
+    expect(promise.state).not.toBe('needs_you')
+    const miss = metricOf(buildPromiseHealth({ ...FULL, judgeGrades: [{ created_at: daysAgo(8), classification_agreed: false }] }, NOW), 'diagnosis_agreement')
+    expect(miss.metric).toMatchObject({ value: 0, stale: true, state: 'needs_you' })
+    expect(miss.promise.state).toBe('needs_you')
     const nightly = buildPromiseHealth({ ...FULL, strata: { kinds: 3, fittedAt: daysAgo(NIGHTLY_STALE_DAYS + 0.5) } }, NOW)
     expect(metricOf(nightly, 'shipped_clean_by_kind').metric).toMatchObject({ stale: true, state: 'needs_you' })
   })

@@ -5,7 +5,9 @@
  *          fix then failed because the agent could not see the page it had to change. "Ready" now
  *          needs a sweep that measured the whole repository as covered; anything less reads
  *          "Partly indexed: N of M code files", and a fix that fails names the same gap.
- *          Pure, no I/O. Why the indexer skips files (the plan cap, the front end) is BL work.
+ *          An index at the plan's cap that holds nearly every file is ready too, and its line says how
+ *          many it leaves out (2026-12-30: 5,000 of 5,021 read as a warning nobody could act on).
+ *          Pure, no I/O. Why the indexer skips files (the front end) is BL work.
  */
 
 /** Below this share of eligible files, the code map is partial whatever the sweep state says. */
@@ -15,6 +17,8 @@ export interface CodeMapCoverage {
   indexed_files: number
   eligible_files: number
   state: string
+  /** GitHub cut the file list short, so `eligible_files` is too low to compare with. */
+  truncated?: boolean
 }
 
 export interface CodeMapInput {
@@ -40,6 +44,11 @@ function covered(coverage: CodeMapCoverage): boolean {
   return coverage.indexed_files / coverage.eligible_files >= CODE_MAP_READY_SHARE
 }
 
+/** The index is full at the plan's cap and leaves out few files: nothing more to index, and little missing. */
+export function nearlyAllAtCap(coverage: CodeMapCoverage): boolean {
+  return coverage.state === 'capped' && !coverage.truncated && coverage.eligible_files > 0 && coverage.indexed_files / coverage.eligible_files >= CODE_MAP_READY_SHARE
+}
+
 /** "ready" only for a measured, covered repository; otherwise "partial", with the coverage in the line. */
 export function codeMapReadiness(input: CodeMapInput): { topPriority: 'ready' | 'partial'; label: string } {
   const { coverage } = input
@@ -48,6 +57,10 @@ export function codeMapReadiness(input: CodeMapInput): { topPriority: 'ready' | 
       topPriority: 'partial',
       label: `Partly indexed: ${input.indexedFiles.toLocaleString('en-US')} files so far; how much of the repository that is has not been measured yet. Answers only see those files.`,
     }
+  }
+  if (nearlyAllAtCap(coverage)) {
+    const left = Math.max(0, coverage.eligible_files - coverage.indexed_files).toLocaleString('en-US')
+    return { topPriority: 'ready', label: `${codeFilesLine(coverage, input.uiFiles)}, the most your plan keeps. Answers do not see the other ${left}.` }
   }
   if (!covered(coverage)) {
     return { topPriority: 'partial', label: `Partly indexed: ${codeFilesLine(coverage, input.uiFiles)}. Answers only see those files.` }

@@ -75,7 +75,7 @@ So: few finds, each with its numbers, a button that can switch a rule off, and n
 | --- | --- | --- |
 | Checks that run twice | a job that ran again on the default branch, 3 times a week or more, on files that were green in a pull request | jobs that write or put something out, use a secret, or that such a job waits for |
 | Checks that are often red | red in half of 20 or more runs, and no required check waits for it; or a scheduled job, red in all of 5 or more runs | runs where the machine failed |
-| Jobs stopped at their time limit | 3 or more in 14 days | jobs that a newer commit or a red job stopped; those are a number beside it |
+| Jobs stopped at their time limit | 3 or more in 14 days | jobs that a newer commit or a red job stopped; those are a number beside it. Also a job that is well again (below) |
 | Very short jobs | 45 seconds or less, 15 times a week, waiting an hour a week in all, with another job of the same runs that could take the steps | required checks, and jobs that others wait for |
 
 - "The same files" means the same Git tree, not the same commit: a merge makes a new commit for the same files.
@@ -83,6 +83,9 @@ So: few finds, each with its numbers, a button that can switch a rule off, and n
   that ran for the same time count, and the title says "probably".
 - **The advice for a time limit is never just "raise it".** It shows the limit, how long green runs take, and whether
   they come closer to it. Far from the limit, a stopped job probably hung, and a higher limit makes it hang longer.
+- **A job is well again** after 5 or more green runs since its last stop, when that many runs would have stopped 3 times
+  more at the old rate. A job that hangs now and then has a low rate, so a few green runs do not take it off the list.
+  (Added 2026-12-30: `time_limit@2`, so answers to this rule start again.)
 - A repeat that was red on files that were green before is no waste. It is a job that gives two answers, and the
   advice says to look at that first.
 - **A rule that lacks something says so** and finds nothing: the workflow file, or the required checks. The page names

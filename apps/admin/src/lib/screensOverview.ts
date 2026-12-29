@@ -139,8 +139,8 @@ export function unscoredReasons(items: readonly OverviewScreen[]): string | null
   const notFound = count((s) => s.notFound)
   const notLoaded = count((s) => !s.notFound && s.notLoaded)
   const budget = count((s) => !s.notFound && !s.notLoaded && s.budgetLeft)
-  if (notFound + notLoaded === 0) return null
   const other = items.length - notFound - notLoaded - budget
+  if (notFound + notLoaded + other === 0) return null
   return `${[
     budget ? `${budget} left when the AI budget ran out` : null,
     notLoaded ? `${notLoaded} did not finish loading` : null,

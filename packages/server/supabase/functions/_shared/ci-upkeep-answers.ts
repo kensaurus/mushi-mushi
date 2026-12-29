@@ -14,7 +14,7 @@ export const CI_RULE_ID: Record<CiFindRule, string> = {
   tiny_job: 'tiny_job@1',
   repeated_on_main: 'repeated_on_main@1',
   often_red: 'often_red@1',
-  time_limit: 'time_limit@1',
+  time_limit: 'time_limit@2',
 }
 export const CI_RULES = Object.keys(CI_RULE_ID) as CiFindRule[]
 

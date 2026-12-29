@@ -94,8 +94,10 @@ payments, dependencies, CI and similar), or a report that names no file, always 
 one counts when half or more of the app's last 30 low-risk fixes needed a person, or when fewer than
 10 were reviewed. This rolls out to apps in the early-access ring first.
 
-A number whose newest data is older than half its window needs you. A planned number (nothing
-computes it yet) never counts toward its promise's state.
+A number whose newest data is older than half its window never reads as met. It says since when no
+new data came, and reads **Can't tell yet**. It needs you only when it missed its target, or when the
+nightly job behind it stopped. A planned number (nothing computes it yet) never counts toward its
+promise's state.
 
 ### Predicted numbers
 

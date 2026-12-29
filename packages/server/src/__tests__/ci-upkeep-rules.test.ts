@@ -299,6 +299,22 @@ describe('time_limit', () => {
     // All started at once: something else stopped them.
     expect(find(stopped(3).map((j) => ({ ...j, createdAt: NOW - DAY })))).toBeUndefined()
   })
+  it('leaves the list once it was green for long enough since the last stop', () => {
+    // `before` green runs and three stops, then `since` green runs.
+    const history = (before: number, since: number) => find(
+      [...Array.from({ length: before }, () => 'success'), 'cancelled', 'cancelled', 'cancelled', ...Array.from({ length: since }, () => 'success')]
+        .map((conclusion, i, all) => job({ job: 'Visual', conclusion, durationSeconds: conclusion === 'success' ? 600 : 1200, createdAt: NOW - (all.length - i) * 3600_000 })),
+      { workflows: [LIMIT] },
+    )
+    // Stopped 3 times in 20 runs: 20 more at that rate would have stopped 3 times again.
+    expect(history(17, 20)).toBeUndefined()
+    expect(history(17, 19)).toMatchObject({ atLimit: 3 })
+    // It hangs now and then: 25 green runs in a row are nothing special at 3 in 100.
+    expect(history(97, 25)).toMatchObject({ atLimit: 3 })
+    // Never green before: a few green runs show the repair, four are too few.
+    expect(history(0, 5)).toBeUndefined()
+    expect(history(0, 4)).toMatchObject({ atLimit: 3 })
+  })
   it('puts the hours a newer commit or a red job stopped beside it', () => {
     const jobs = [...stopped(3), ...stopped(4, 720, (i) => ({ durationSeconds: 720 + i * 60 }))].map((j) => ({ ...j, branch: `b${j.runId}` }))
     const others = jobs.filter((j) => j.conclusion === 'cancelled' && j.durationSeconds !== 1200)

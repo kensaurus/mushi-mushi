@@ -28,7 +28,7 @@ A plain sentence names the worst thing on the page. Beside it is one button:
 - dependency holes lead with **Fix all holes: copy prompt**, one prompt for your editor that makes every upgrade;
 - another failed risk check leads with its **Copy fix prompt**;
 - a check that could not finish, or no result yet, leads with **Run checks**;
-- with no risk problem, the first part that needs a look leads with **Show how to fix**.
+- with no risk problem, the first part that needs a look leads with **Show how to fix**. A part that was never checked is named too, but not as a warning.
 
 When the pane already shows that check or part, the button is only there.
 

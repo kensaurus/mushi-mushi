@@ -530,14 +530,13 @@ function metricComputed(m: PromiseHealthMetric): string | null {
 }
 
 /**
- * Why a number that has a value is still not checked, or why it needs you though it meets its bar
- * (stale, T3). Null when the value says it already (risk unknown) or there is nothing to add.
+ * Why a number that has a value is still not checked, or how old it is when it is stale (T3). Null when the value says it already (risk unknown) or there is nothing to add.
  */
 export function metricNote(m: PromiseHealthMetric): string | null {
   if (!m.computed) return null
   // r4 P1-6: the owner's number with no target is never a quiet "measured, no target".
   if (m.notMeasuredReason === 'no_owner_target') return 'Needs you: no target set by the owner'
-  if (m.stale && m.state === 'needs_you') {
+  if (m.stale && m.value != null) {
     const when = metricComputed(m) ?? 'not worked out lately'
     return m.computedBy === 'grader' && m.windowDays
       ? `Stale: ${when}, more than half its ${m.windowDays} days ago`

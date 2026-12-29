@@ -72,7 +72,8 @@
  *          grader's numbers, the fit for the nightly ones; never the page load). A number a job
  *          works out is stale when its job last produced it more than half its window ago
  *          (`isStale`; the grader's 14 days: 7, a nightly fit: NIGHTLY_STALE_DAYS), and a stale
- *          number is Needs you, never OK. Every metric that is not checked says why
+ *          number is never OK. A nightly job that stopped is Needs you. The grader only grades new
+ *          reports, so its old number is Not checked unless it misses its bar (2026-12-30). Every metric that is not checked says why
  *          (`notMeasuredReason`).
  *
  * Pure: no Deno, database or zod imports. The reads are in promise-health-db.ts.
@@ -658,7 +659,7 @@ function withOwnerTarget(m: DraftMetric, targets: { high: number | null; other: 
 
 /**
  * Says who, when and why for one metric (T1, T3, T6): its population, n, when it was worked out,
- * whether that is stale (a stale job's value is Needs you, never OK), and why it is not checked.
+ * whether that is stale (never OK), and why it is not checked.
  */
 function finish(m: DraftMetric, ctx: { now: number; generatedAt: string; gradedAt: string | null }): PromiseMetric {
   const population: Population = m.audience
@@ -672,8 +673,9 @@ function finish(m: DraftMetric, ctx: { now: number; generatedAt: string; gradedA
   // so it is stale once NIGHTLY_STALE_DAYS pass (the half of twice that).
   const staleWindow = computedBy === 'grader' ? m.windowDays : computedBy === 'nightly' ? NIGHTLY_STALE_DAYS * 2 : null
   const stale = m.computed && isStale(lastComputedAt, staleWindow, ctx.now)
-  // A stale value is Needs you (North Star §3.1); with no value it stays not measured, with why.
-  const state: HealthState = stale && m.value != null ? 'needs_you' : m.state
+  // A nightly job that stopped is Needs you. An app that sends no reports has nothing to grade, so an
+  // old grade is neither good nor bad: a miss stays a miss, and the rest is Not checked, never OK.
+  const state: HealthState = !stale || m.value == null ? m.state : computedBy === 'nightly' ? 'needs_you' : m.state === 'ok' ? 'not_checked' : m.state
   const out: PromiseMetric = { ...m, population, windowFrom, n, lastComputedAt, computedBy, stale, state }
   // A missing owner target is said even though the state is needs_you (r4 P1-6).
   if (state !== 'not_checked' && out.notMeasuredReason !== 'no_owner_target') {

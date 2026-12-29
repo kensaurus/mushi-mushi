@@ -7,7 +7,7 @@
  *   repeated_on_main  a push to the default branch runs a job again that was green on the same files
  *   often_red         a check that is red in half of its runs and holds nothing back, or a scheduled job that is
  *                     never green
- *   time_limit        a job that its time limit stopped again and again
+ *   time_limit        a job that its time limit stopped again and again, and that has not been well since
  *
  * There is no rule for jobs that got slower: in the data the rules were tried on, as many jobs got slower as got
  * faster by the same measure (ADR 0162).
@@ -36,8 +36,9 @@ export const CI_FIND = {
   tiny: { maxSeconds: 45, greenPerWeek: 15, sameRuns: 0.9, waitingHoursPerWeek: 1 },
   repeated: { perWeek: 3, hoursPerWeek: 0.25 },
   red: { finished: 20, share: 0.5, scheduled: 5 },
-  /** `green`: runs in each of the two weeks, to say whether they come closer to the limit. */
-  limit: { stopped: 3, green: 5 },
+  /** `green`: runs in each of the two weeks, to say whether they come closer to the limit; also the fewest that show
+   *  a repair. `wouldHaveStopped`: at the old rate, so many of the green runs since the last stop would have stopped. */
+  limit: { stopped: 3, green: 5, wouldHaveStopped: 3 },
 } as const
 
 export type CiFindRule = 'tiny_job' | 'repeated_on_main' | 'often_red' | 'time_limit'
@@ -399,7 +400,13 @@ export function findCiWork(input: CiFindInput): { finds: CiFind[]; unjudged: CiU
         : seconds(j) >= SAME_LENGTH.fromSeconds && oneOfSameLength(j) ? 'same_length'
         : null
       const late = cut.filter(seenAs)
-      if (late.length >= CI_FIND.limit.stopped) {
+      // Repaired: green for so long since the last stop that the old rate would have stopped it again, several times.
+      // A job that hangs now and then has a low rate, so it needs a long green stretch to leave the list.
+      const lastStop = Math.max(0, ...late.map((j) => j.createdAt))
+      const since = green.filter((j) => j.createdAt > lastStop).length
+      const rate = late.length / (late.length + green.length - since)
+      const repaired = since >= CI_FIND.limit.green && since * rate >= CI_FIND.limit.wouldHaveStopped
+      if (late.length >= CI_FIND.limit.stopped && !repaired) {
         const by = { newer_commit: 0, red_job: 0, other: 0 }
         for (const j of cut) if (!seenAs(j)) by[stoppedBy(j)] += perWeek(seconds(j))
         const [was, is] = [green.filter((j) => j.createdAt <= now - 7 * DAY_MS), green.filter((j) => j.createdAt > now - 7 * DAY_MS)]

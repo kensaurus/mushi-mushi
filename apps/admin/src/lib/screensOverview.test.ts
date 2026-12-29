@@ -47,6 +47,9 @@ describe('unscoredReasons', () => {
       '2 left when the AI budget ran out, 1 did not finish loading, 1 not found on your site.',
     )
   })
+  it('a screen no review ran on is said as not reviewed, so 75 of them do not read as a result', () => {
+    expect(unscoredReasons(Array.from({ length: 75 }, () => screen({})))).toBe('75 not reviewed yet.')
+  })
   it('says nothing when the line above already covers every one', () => {
     expect(unscoredReasons([screen({ budgetLeft: true })])).toBeNull()
   })

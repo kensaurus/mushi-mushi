@@ -7,6 +7,8 @@
 import { Hono } from 'hono'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
+import { CI_RULE_ID } from '../../supabase/functions/_shared/ci-upkeep-answers.ts'
+import type { CiFindRule } from '../../supabase/functions/_shared/ci-upkeep-rules.ts'
 
 const state = vi.hoisted(() => ({ db: null as unknown }))
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db, getUserClient: () => state.db }))
@@ -35,7 +37,7 @@ let db: FakeDb
 let hash: (raw: string) => Promise<string>
 
 const find = (over: Row = {}) => ({ rule: 'often_red', repo: 'example/shop', workflow: 'Checks', job: 'Nightly', machineHoursWeek: 1, earlierHoursWeek: 0, waitingHoursWeek: 0.2, red: 14, finished: 14, scheduled: true, runs: [{ id: 7001, attempt: 1 }, { id: 7000, attempt: 2 }], ...over })
-const finding = (n: number, rule: string, over: Row = {}) => ({ id: id(200 + n), project_id: APP, gate_run_id: id(100), rule_id: `${rule}@1`, finding_key: key(n), suggested_fix: { find: find({ rule, ...over }) } })
+const finding = (n: number, rule: string, over: Row = {}) => ({ id: id(200 + n), project_id: APP, gate_run_id: id(100), rule_id: CI_RULE_ID[rule as CiFindRule], finding_key: key(n), suggested_fix: { find: find({ rule, ...over }) } })
 const answers = (said: string, n: number, over: Row = {}) => Array.from({ length: n }, (_, i) => ({ id: `${said}-${i}`, project_id: SISTER, rule: 'often_red@1', finding_key: key(1000 + i + (said === 'useful' ? 500 : 0)), answer: said, answered_at: '2026-12-01T00:00:00Z', ...over }))
 
 beforeAll(async () => {
@@ -281,7 +283,7 @@ describe('answers', () => {
   it('the last one about a find counts, and what is not useful goes to the end', async () => {
     expect((await said('useful', 2)).data).toMatchObject({ answer: 'useful', rule: { rule: 'time_limit', answers: 1, notUseful: 0, off: false } })
     expect((await said('not_useful', 2)).data.rule).toMatchObject({ answers: 1, notUseful: 1 })
-    expect(db.table('ci_upkeep_answers')).toMatchObject([{ project_id: APP, rule: 'time_limit@1', finding_key: key(2), answer: 'not_useful', answered_by: OWNER }])
+    expect(db.table('ci_upkeep_answers')).toMatchObject([{ project_id: APP, rule: 'time_limit@2', finding_key: key(2), answer: 'not_useful', answered_by: OWNER }])
     expect((await see()).finds.map((f: Row) => [f.job, f.answer])).toEqual([['Nightly', null], ['Build', 'not_useful']])
   })
   it('only about a find of this app and of these rules', async () => {

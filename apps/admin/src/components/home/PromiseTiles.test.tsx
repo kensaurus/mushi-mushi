@@ -84,7 +84,7 @@ describe('PromiseTilesView', () => {
       ['N4', 'meets'],
       ['N5', 'planned'],
       ['N6', 'needs_you'],
-      ['N7', 'needs_you'],
+      ['N7', 'cant_tell'],
     ])
     const words = (p: string) => tile(p).querySelector('[data-testid="promise-tile-state"]')!.textContent
     expect(words('N1')).toContain('Not measured: no reports from your users in 7 days')

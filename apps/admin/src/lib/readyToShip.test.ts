@@ -219,7 +219,7 @@ describe('readyToShip', () => {
 
   it('security proof: findings block, never-ran is not checked', () => {
     expect(row(readyToShip(all({ proof: { data: proof('attention') } })), 'proof').state).toBe('blocks')
-    expect(row(readyToShip(all({ proof: { data: { ...proof(), lanes: [{ ...proof().lanes[0]!, runs: [] }] } } })), 'proof').state).toBe('not_checked')
+    expect(row(readyToShip(all({ proof: { data: { ...proof(), lanes: [{ ...proof().lanes[0]!, runs: [] }] } } })), 'proof')).toMatchObject({ state: 'not_checked', detail: expect.stringContaining('Scans in your own CI') })
   })
 })
 

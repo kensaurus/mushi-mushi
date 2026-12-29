@@ -76,6 +76,9 @@ describe('rejection counter helpers', () => {
 
   it('SDK package only when it is one of ours', () => {
     expect(rejectionSdkPackage({ sdkPackage: '@mushi-mushi/react-native' })).toBe('@mushi-mushi/react-native')
+    // Android, iOS and Flutter name themselves in `sdkName`.
+    expect(rejectionSdkPackage({ sdkName: '@mushi-mushi/android' })).toBe('@mushi-mushi/android')
+    expect(rejectionSdkPackage({ sdkName: 'someone@example.com' })).toBe('')
     expect(rejectionSdkPackage({ sdkPackage: 'someone@example.com' })).toBe('')
     expect(rejectionSdkPackage({ sdkPackage: '@mushi-mushi/../x' })).toBe('')
     expect(rejectionSdkPackage(null)).toBe('')
@@ -94,6 +97,12 @@ describe('logReportRejected counts the rejection', () => {
       },
     ])
     expect(state.warns.some((w) => w.msg === 'report rejected')).toBe(true)
+  })
+
+  it('keeps the SDK name of a native app, which the alarm and the count on Home go by', async () => {
+    logReportRejected(P, 'submission', [{ path: ['category'], code: 'invalid_type' }], { sdkName: '@mushi-mushi/ios' })
+    await settle()
+    expect(JSON.stringify(state.rpcCalls)).toContain('@mushi-mushi/ios')
   })
 
   it('a batch rejection with no body counts with an empty package', async () => {

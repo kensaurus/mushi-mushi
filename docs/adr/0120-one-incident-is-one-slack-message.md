@@ -120,9 +120,18 @@ rules):
     - a Mushi Mushi cron whose last two runs or more failed: low, once per streak and
       week, to the operator (added 2026-12-24). A single failure is not raised;
     - a drift finding open for more than 7 days: low, once a week, into the digest;
-    - people's reports (widget, store review) still open after 3 days: low, one line for
-      all apps, once a week, into the digest (added 2026-12-24). Sample data, a report put
-      off, and one whose fix waits to go live are not counted.
+    - people who have waited over a day for an answer: low, one line for all apps, into the
+      digest, when somebody new waits and again each week (added 2026-12-24 at 3 days and
+      once a week; changed 2026-12-30, when their reports stopped expiring, ADR 0104). Not
+      counted: sample data, a report put off, one whose fix waits to go live, and one where
+      the last word is ours;
+    - apps where nobody opened any answer for two weeks: low, once a week, into the digest
+      (added 2026-12-30). The line says only that they are not read, never why.
+
+    Every five minutes, not only at the digest (added 2026-12-30): a report one of our SDKs
+    sent and the server refused is urgent, one message per app and day. The sweep reads the
+    counter of refusals, so report intake does not carry the chat code. A workspace without an
+    alerts channel gets it in the chat of the app. Its ping to a person waits for the morning.
 11. **The email digest.** The daily digest across apps can also go by email. It lives
     in the console under Portfolio → Digest, and the Alert rules section links to it.
 12. **"Run a test incident"** in the console sends one marked test alert through open →

@@ -186,7 +186,7 @@ export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plain
       subtitle={withNote(
         compact && partialCoverageLine(stats.topPriorityLabel) ? (
           partialCoverageLine(stats.topPriorityLabel)
-        ) : hideCounts || compact ? (
+        ) : (hideCounts && stats.indexCoverage?.state !== 'capped') || compact ? (
           stats.lastIndexedAt ? (
             <>Indexed <RelativeTime value={stats.lastIndexedAt} /></>
           ) : undefined

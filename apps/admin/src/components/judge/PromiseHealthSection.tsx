@@ -255,7 +255,7 @@ function PromiseDetail({ p, tile, noUserReportsSaid, attention }: { p: PromiseHe
 function PromiseList({ promises, noUserReportsSaid, now, attention, audience }: { promises: readonly PromiseHealthRow[]; noUserReportsSaid: boolean; now: number; attention: AttentionSummary | null; audience: string }) {
   const [picked, setPicked] = useState<string | null>(null)
   const rows = promises.map((p) => ({ p, tile: promiseTile(p, now, undefined, attention) }))
-  const order = (t: Tile) => (t.state === 'needs_you' ? 0 : t.state === 'not_measured' ? 2 : 1)
+  const order = (t: Tile) => (t.state === 'needs_you' ? 0 : t.state === 'planned' ? 2 : t.state === 'not_measured' ? 3 : 1)
   const sorted = [...rows].sort((a, b) => order(a.tile) - order(b.tile))
   const current = picked ?? sorted[0]?.p.promise
   const unmeasured = sorted.filter((r) => r.tile.state === 'not_measured')

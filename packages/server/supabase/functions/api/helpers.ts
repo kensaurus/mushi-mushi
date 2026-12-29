@@ -260,7 +260,7 @@ export function logReportRejected(
   projectId: string,
   stage: 'body' | 'submission' | 'screenshot' | 'batch',
   issues: ReadonlyArray<{ path: ReadonlyArray<string | number>; code: string }>,
-  /** The rejected payload, read only for its `sdkPackage` (one of ours, else ''). */
+  /** The rejected payload, read only for the SDK's name (one of ours, else ''). */
   body?: unknown,
 ): void {
   log.warn('report rejected', { projectId, stage, issues: rejectionIssues(issues) });

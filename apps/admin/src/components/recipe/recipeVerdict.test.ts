@@ -35,6 +35,10 @@ describe('recipeVerdict', () => {
     const behind = recipeVerdict({ detectors: [det({ state: 'ok' })], holes: 0, behind: [{ key: 'ci', label: 'CI builds' }] })
     expect(behind.sentence).toBe('No risk check found a problem, but CI builds needs a look.')
     expect(behind.next).toEqual({ kind: 'element', key: 'ci', label: 'CI builds' })
+    expect(behind.tone).toBe('warn')
+    // Only never checked: said, without a warning (2026-12-30).
+    const unchecked = recipeVerdict({ detectors: [det({ state: 'ok' })], holes: 0, behind: [{ key: 'db', label: 'Database schema', unchecked: true }, { key: 'map', label: 'Pages and user flows', unchecked: true }] })
+    expect(unchecked).toEqual({ tone: 'neutral', sentence: 'No risk check found a problem. Not checked yet: Database schema, Pages and user flows.', next: { kind: 'element', key: 'db', label: 'Database schema' } })
     // Eight names made the sentence three lines: three, and how many more.
     const many = ['A', 'B', 'C', 'D', 'E'].map((label) => ({ key: label, label }))
     expect(recipeVerdict({ detectors: null, holes: 0, behind: many }).sentence).toBe('No risk check has a result yet, and A, B, C and 2 more parts need a look.')

@@ -27,6 +27,9 @@ import { requireServiceRoleAuth } from '../../_shared/auth.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
 import { notifyOperator, type NotifyArgs } from '../../_shared/operator-notify.ts'
 import { putOffUntil } from '../../_shared/security-check/later.ts'
+import { isEndUserReport, reporterInputOf } from '../../_shared/close-notice.ts'
+import { isFixUndone, type TruthAttempt } from '../../_shared/fix-report-truth.ts'
+import { alarmRefusedReports } from '../../_shared/refused-report-alarm.ts'
 import { SAMPLE_REPORT_METADATA_SOURCES } from '../../_shared/report-close-reasons.ts'
 import { AUTOMATED_REPORT_SOURCES } from '../../_shared/team-card-gate.ts'
 import {
@@ -401,48 +404,88 @@ export async function alertFailedCrons(db: Db, now: Date, notify: (args: NotifyA
   return n
 }
 
-/** A person's report still open after this long is raised (low: it waits for the digest). */
-export const REPORT_WAITING_MS = 3 * 24 * 60 * 60_000
-/** Reports a person wrote. Machine findings have the weekly summary. */
-const PERSON_REPORT_SOURCES = ['widget', 'store_review']
+/** A person who waits this long for an answer is raised (low: it waits for the digest). */
+export const REPORT_WAITING_MS = 24 * 60 * 60_000
+
+interface WaitingRow {
+  id: string
+  project_id: string
+  created_at: string
+  reopened_at?: string | null
+  reporter_kind?: string | null
+  source?: string | null
+  custom_metadata?: Record<string, unknown> | null
+}
+interface SaidRow {
+  report_id: string
+  author_kind: string | null
+  created_at: string
+}
 
 /**
- * People's reports nobody finished within three days: one line for all the
- * workspace's apps, once a week, into the digest. Left out: sample data, a
- * report put off on purpose, and one whose fix is written and waits to go live. A reopened
- * report counts again, because its fix did not hold.
+ * Since when the person behind a report waits: since their report, or since it came back, or since
+ * the first thing they wrote after our last answer. Null when the last word is ours.
+ */
+function waitsSince(r: Pick<WaitingRow, 'created_at' | 'reopened_at'>, said: ReadonlyArray<Pick<SaidRow, 'author_kind' | 'created_at'>>): string | null {
+  const answered = said.filter((c) => c.author_kind === 'admin').map((c) => c.created_at).sort().at(-1)
+  const theirs = [r.reopened_at ?? r.created_at, ...said.filter((c) => c.author_kind === 'reporter').map((c) => c.created_at)]
+  return theirs.filter((t) => !answered || t > answered).sort()[0] ?? null
+}
+
+/**
+ * People who have waited over a day for an answer: one line for all the workspace's apps into the
+ * digest, when somebody new waits, and again each week. Who counts as a person is close-notice.ts's
+ * rule: these are the reports an expiry never closes, so they must show here. Left out: sample data,
+ * a report put off on purpose, and one whose fix is written and waits to go live. A reopened report
+ * counts again, because its fix did not hold.
  */
 export async function alertWaitingReports(db: Db, organizationId: string, now: Date, deps: SweepDeps): Promise<number> {
   const { data: apps } = await db.from('projects').select('id, name').eq('organization_id', organizationId).limit(200)
   const names = new Map(((apps as Array<{ id: string; name: string | null }> | null) ?? []).map((a) => [a.id, (a.name ?? 'app').toLowerCase()]))
   if (!names.size) return 0
+  const cutoff = new Date(now.getTime() - REPORT_WAITING_MS).toISOString()
   const { data, error } = await db
     .from('reports')
-    .select('id, project_id, status, created_at, custom_metadata')
+    .select('id, project_id, status, created_at, reopened_at, reporter_kind, source, custom_metadata')
     .in('project_id', [...names.keys()])
-    .in('source', PERSON_REPORT_SOURCES)
-    .in('status', ['new', 'classified', 'triaged', 'reopened'])
-    .lt('created_at', new Date(now.getTime() - REPORT_WAITING_MS).toISOString())
+    .or('reporter_kind.eq.end_user,reporter_kind.is.null')
+    .in('status', ['new', 'classified', 'triaged', 'grouped', 'reopened'])
+    .lt('created_at', cutoff)
     .order('created_at', { ascending: true })
     .limit(500)
   if (error) return 0
-  const open = ((data as Array<{ id: string; project_id: string; status: string; created_at: string; custom_metadata?: Record<string, unknown> | null }> | null) ?? [])
-    .filter((r) => putOffUntil(r.custom_metadata, now) === null && !SAMPLE_REPORT_METADATA_SOURCES.has(String(r.custom_metadata?.source)))
+  const open = ((data as Array<WaitingRow & { status: string }> | null) ?? [])
+    .filter((r) => isEndUserReport(reporterInputOf(r)) && putOffUntil(r.custom_metadata, now) === null && !SAMPLE_REPORT_METADATA_SOURCES.has(String(r.custom_metadata?.source)))
   const fixed = new Set<string>()
-  const ids = open.filter((r) => r.status !== 'reopened').map((r) => r.id)
+  const said = new Map<string, SaidRow[]>()
+  const byId = new Map(open.map((r) => [r.id, r]))
+  const ids = [...byId.keys()]
   for (let i = 0; i < ids.length; i += 100) {
-    const { data: fixes, error: fixErr } = await db.from('fix_attempts').select('report_id, pr_url').in('report_id', ids.slice(i, i + 100)).eq('status', 'completed')
-    // Without the fixes the count would be wrong, so say nothing; tomorrow's check tries again.
-    if (fixErr) return 0
-    for (const f of (fixes as Array<{ report_id: string; pr_url: string | null }> | null) ?? []) if (f.pr_url) fixed.add(f.report_id)
+    const some = ids.slice(i, i + 100)
+    const [fixes, comments] = await Promise.all([
+      db.from('fix_attempts').select('report_id, pr_url, pr_state, merged_at, shipped_at, regressed_at, created_at, started_at').in('report_id', some).eq('status', 'completed'),
+      db.from('report_comments').select('report_id, author_kind, created_at').in('report_id', some).eq('visible_to_reporter', true).order('created_at', { ascending: false }).limit(1000),
+    ])
+    // Without these the count would be wrong, so say nothing; tomorrow's check tries again.
+    if (fixes.error || comments.error) return 0
+    // A PR closed without a merge brings nobody a fix, and neither does one the report came back after.
+    for (const f of (fixes.data as Array<TruthAttempt & { report_id: string }> | null) ?? []) {
+      if (f.pr_url && (f.pr_state !== 'closed' || f.merged_at || f.shipped_at) && !isFixUndone(f, byId.get(f.report_id))) fixed.add(f.report_id)
+    }
+    for (const c of (comments.data as SaidRow[] | null) ?? []) said.set(c.report_id, [...(said.get(c.report_id) ?? []), c])
   }
-  const waiting = open.filter((r) => !fixed.has(r.id))
+  const waiting = open
+    .filter((r) => !fixed.has(r.id))
+    .map((r) => ({ id: r.id, project_id: r.project_id, since: waitsSince(r, said.get(r.id) ?? []) }))
+    .filter((r): r is typeof r & { since: string } => r.since !== null && r.since < cutoff)
+    .sort((x, y) => x.since.localeCompare(y.since))
   if (!waiting.length) return 0
   const perApp = new Map<string, number>()
   for (const r of waiting) perApp.set(r.project_id, (perApp.get(r.project_id) ?? 0) + 1)
   const ranked = [...perApp.entries()].sort((x, y) => y[1] - x[1])
   const where = ranked.slice(0, 3).map(([id, n]) => `${names.get(id)} ${n}`).join(', ') + (ranked.length > 3 ? `, ${ranked.length - 3} more apps` : '')
-  const age = humanSpan(now.getTime() - Date.parse(waiting[0].created_at))
+  const age = humanSpan(now.getTime() - Date.parse(waiting[0]!.since))
+  const newest = waiting.at(-1)!.id
   const base = adminBase(deps)
   const week = Math.floor(now.getTime() / (7 * 24 * 60 * 60_000))
   const recorded = await recordOpsEvent(db, {
@@ -452,15 +495,62 @@ export async function alertWaitingReports(db: Db, organizationId: string, now: D
       category: 'alerts',
       severity: 'warn',
       kind: 'reports.waiting',
-      title: waiting.length === 1 ? `1 user report has waited ${age}: ${where}` : `${waiting.length} user reports have waited over 3 days, the oldest ${age}: ${where}`,
+      title: waiting.length === 1 ? `1 person has waited ${age} for an answer: ${where}` : `${waiting.length} people have waited over a day for an answer, the longest ${age}: ${where}`,
       url: base ? `${base}/reports` : null,
-      threadKey: 'reports-waiting',
-      dedupeKey: `reports-waiting:w${week}`,
+      // By the newest one who waits: under yesterday's key this line would fold into a digest that is already out.
+      threadKey: `reports-waiting:${newest}`,
+      dedupeKey: `reports-waiting:w${week}:${newest}`,
       source: 'mushi',
     },
   }, deps)
   if (recorded.status === 'created') await deliverOpsEvent(db, recorded.event, deps)
   return waiting.length
+}
+
+/** Answers older than this and still unread count; answers older than two weeks are no longer news. */
+const ANSWER_UNREAD_MS = 3 * 24 * 60 * 60_000
+const ANSWER_WINDOW_MS = 14 * 24 * 60 * 60_000
+const ANSWERS_UNREAD_MIN = 5
+/** Notices that answer somebody's report. Points and "we are looking at it" say nothing about that. */
+const ANSWER_TYPES = ['comment_reply', 'info_requested', 'merged', 'fixed', 'released', 'dismissed', 'closed']
+
+/**
+ * Apps where nobody opened any answer for two weeks. It says only that they are not read: why is not
+ * known here. One line a week for all the workspace's apps, into the digest.
+ */
+export async function alertUnreadAnswers(db: Db, organizationId: string, now: Date, deps: SweepDeps): Promise<number> {
+  const { data: apps } = await db.from('projects').select('id, name').eq('organization_id', organizationId).limit(200)
+  const since = new Date(now.getTime() - ANSWER_WINDOW_MS).toISOString()
+  const silent: Array<{ name: string; n: number }> = []
+  for (const app of (apps as Array<{ id: string; name: string | null }> | null) ?? []) {
+    const sent = () => db.from('reporter_notifications').select('id').eq('project_id', app.id).eq('status', 'sent').in('notification_type', ANSWER_TYPES)
+    const { data: unread, error } = await sent().is('read_at', null).gte('created_at', since).lt('created_at', new Date(now.getTime() - ANSWER_UNREAD_MS).toISOString()).limit(500)
+    const n = ((unread as unknown[] | null) ?? []).length
+    if (error || n < ANSWERS_UNREAD_MIN) continue
+    // Any answer opened in that time, however old the answer, keeps the app out.
+    const { data: read, error: readErr } = await sent().not('read_at', 'is', null).gte('read_at', since).limit(1)
+    if (!readErr && ((read as unknown[] | null) ?? []).length === 0) silent.push({ name: (app.name ?? 'app').toLowerCase(), n })
+  }
+  if (!silent.length) return 0
+  const where = silent.sort((x, y) => y.n - x.n).slice(0, 5).map((a) => `${a.name} ${a.n}`).join(', ') + (silent.length > 5 ? `, ${silent.length - 5} more apps` : '')
+  const base = adminBase(deps)
+  const week = Math.floor(now.getTime() / (7 * 24 * 60 * 60_000))
+  const recorded = await recordOpsEvent(db, {
+    organizationId,
+    projectId: null,
+    input: {
+      category: 'alerts',
+      severity: 'warn',
+      kind: 'answers.unread',
+      title: `Answers to users not read, none in two weeks: ${where}`,
+      url: base ? `${base}/notifications` : null,
+      threadKey: 'answers-unread',
+      dedupeKey: `answers-unread:w${week}`,
+      source: 'mushi',
+    },
+  }, deps)
+  if (recorded.status === 'created') await deliverOpsEvent(db, recorded.event, deps)
+  return silent.length
 }
 
 /** A drift finding open this long is raised (low: it waits for the digest). */
@@ -503,17 +593,21 @@ export interface SweepResult {
   failedCrons: number
   staleDrift: number
   waitingReports: number
+  unreadAnswers: number
+  refusedReports: number
   dbMemory: DbMemoryLevel | 'skipped'
 }
 
 export async function runOpsSweep(db: Db, deps: SweepDeps = {}): Promise<SweepResult> {
   const now = (deps.now ?? (() => new Date()))()
-  const out: SweepResult = { orgs: 0, escalated: 0, digested: 0, weekly: 0, stuckCrons: 0, failedCrons: 0, staleDrift: 0, waitingReports: 0, dbMemory: 'skipped' }
+  const out: SweepResult = { orgs: 0, escalated: 0, digested: 0, weekly: 0, stuckCrons: 0, failedCrons: 0, staleDrift: 0, waitingReports: 0, unreadAnswers: 0, refusedReports: 0, dbMemory: 'skipped' }
   // Database host memory, every run (the 2026-12-05 outage gave ~13 minutes of warning).
   // Each reading is logged once, so memory can be followed over days; `level` in that line is the memory level.
   out.dbMemory = await checkDbMemory(now, deps.readMetrics ?? (() => readProjectMetrics()), deps.notify ?? notifyOperator, (s) =>
     log.info('db.memory.sample', s),
   ).catch(() => 'skipped' as const)
+  // Lost reports, every run and for every app: also where no workspace chat is set.
+  out.refusedReports = await alarmRefusedReports(db as never, now, deps).catch(() => 0)
   // Missed alerts (ADR 0120), once an hour: stuck and failing crons go to the operator, stale drift to the digest.
   if (now.getUTCMinutes() < 5 || deps.everyRun) {
     out.stuckCrons = await alertStuckCrons(db, now, deps.notify ?? notifyOperator).catch(() => 0)
@@ -540,8 +634,9 @@ export async function runOpsSweep(db: Db, deps: SweepDeps = {}): Promise<SweepRe
         await db.from('ops_slack_settings').update({ last_weekly_digest_at: now.toISOString() }).eq('organization_id', row.organization_id)
       }
       if (digestDue(rules, row.last_digest_at, now)) {
-        // First, so the line is in the digest that goes out now.
+        // First, so the lines are in the digest that goes out now.
         out.waitingReports += await alertWaitingReports(db, row.organization_id, now, deps).catch(() => 0)
+        out.unreadAnswers += await alertUnreadAnswers(db, row.organization_id, now, deps).catch(() => 0)
         out.digested += await sendDigest(db, row, rules, token, deps, now, 'daily')
         await db.from('ops_slack_settings').update({ last_digest_at: now.toISOString() }).eq('organization_id', row.organization_id)
       } else {

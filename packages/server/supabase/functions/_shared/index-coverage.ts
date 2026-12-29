@@ -17,6 +17,7 @@
  * index covered every eligible file".
  */
 import { shouldIndex } from './code-indexer.ts'
+import { nearlyAllAtCap } from './code-map-status.ts'
 import { pathMatchesAnyGlob, type CodebaseScopeSettings } from './codebase-scope.ts'
 
 /** Files a plan's index may hold, by plan id. Unknown plans get DEFAULT_INDEX_FILE_CAP. */
@@ -552,8 +553,10 @@ function codebaseIndexVerdict(repo: IndexDoctorRepo | null | undefined): Pick<In
     }
   }
   if (state === 'filling' || state === 'capped') {
+    const nearlyAll = nearlyAllAtCap({ indexed_files: repo.index_files_indexed ?? 0, eligible_files: repo.index_files_eligible ?? 0, state, truncated: repo.index_tree_truncated === true })
     return {
-      status: 'warn',
+      // Full at the plan's limit with few files left out: a fact, not a fault.
+      status: nearlyAll ? 'info' : 'warn',
       summary: `Partly indexed: ${coverage ?? 'coverage unknown'} (last sweep ${sweptAt}).`,
       hint: state === 'capped'
         ? 'Diagnoses only see the indexed files. A higher plan indexes more files; a path filter on the Integrations card narrows the sweep to the files that matter.'

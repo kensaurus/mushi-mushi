@@ -479,6 +479,10 @@ describe('codebaseIndexDoctorCheck', () => {
     expect(err.summary).toContain('coverage: 10 of 20 files indexed')
     expect(codebaseIndexDoctorCheck('p1', base).summary).toContain('Partly indexed:')
     expect(codebaseIndexDoctorCheck('p1', { ...base, index_coverage_state: 'capped' }).hint).toContain('higher plan')
+    // Full at the plan limit: a warning when half is missing, a fact when nearly every file is in.
+    expect(codebaseIndexDoctorCheck('p1', { ...base, index_coverage_state: 'capped' }).status).toBe('warn')
+    expect(codebaseIndexDoctorCheck('p1', { ...base, index_files_indexed: 5000, index_files_eligible: 5021, index_file_cap: 5000, index_coverage_state: 'capped' })).toMatchObject({ status: 'info', summary: expect.stringContaining('5,000 of 5,021') })
+    expect(codebaseIndexDoctorCheck('p1', { ...base, index_files_indexed: 5000, index_files_eligible: 5021, index_file_cap: 5000, index_tree_truncated: true, index_coverage_state: 'capped' }).status).toBe('warn')
     const done = codebaseIndexDoctorCheck('p1', { ...base, index_files_indexed: 20, index_coverage_state: 'complete', last_indexed_at: NOW })
     expect(done.status).toBe('pass')
     expect(done.summary).toBe(`Indexed: 20 of 20 files indexed (last sweep ${NOW}).`)

@@ -24,7 +24,7 @@ export function ScreensNumbers({ label, scored, ofWords, help, bands, notGrouped
       <div className="flex flex-col gap-1" data-testid="screens-bands">
         <p className="flex shrink-0 items-center gap-1.5 text-sm text-fg-secondary">
           <span>
-            <span className="font-semibold tabular-nums text-fg">{scored}</span> screens scored {ofWords}
+            <span className="font-semibold tabular-nums text-fg">{scored}</span> {scored === 1 ? 'screen' : 'screens'} scored {ofWords}
           </span>
           <InfoHint content={help} />
         </p>
