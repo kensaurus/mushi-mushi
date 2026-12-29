@@ -92,6 +92,22 @@ export function liveDeployFrom(
   return best
 }
 
+/** A bug report as the version read needs it. */
+export interface VersionReport {
+  created_at: string
+  app_version?: string | null
+  sentry_release?: string | null
+  sdk_package?: string | null
+  sdk_version?: string | null
+}
+export const VERSION_REPORT_COLUMNS = 'created_at, app_version, sentry_release, sdk_package, sdk_version'
+
+/** Before 0.25.0 the React Native SDK sent the phone's own version ("27.0.1", Android's "36") when it could not read the app's. */
+function appVersionOf(r: VersionReport): string | null {
+  const phones = r.sdk_package === '@mushi-mushi/react-native' && !!r.sdk_version && compareSemver(r.sdk_version, '0.25.0') < 0
+  return phones ? null : releaseVersion(r.app_version)
+}
+
 /**
  * The highest version Mushi saw: the last passing deploy check, or a recent
  * bug report that carried a release (its app_version, else its Sentry
@@ -103,14 +119,14 @@ export function liveDeployFrom(
  */
 export function latestSeenVersion(
   deploy: { at: string; version: string | null; ok: boolean } | null,
-  reports: ReadonlyArray<{ created_at: string; app_version?: string | null; sentry_release?: string | null }>,
+  reports: readonly VersionReport[],
 ): SeenVersion | null {
   const seen: SeenVersion[] = []
   // A sha is not a version (deployVersion): it never competes with a report's version.
   const deployed = deploy?.ok ? deployVersion(deploy.version) : null
   if (deploy && deployed) seen.push({ version: deployed, at: deploy.at, seenIn: 'deploy' })
   for (const r of reports) {
-    const version = releaseVersion(r.app_version) ?? releaseVersion(r.sentry_release)
+    const version = appVersionOf(r) ?? releaseVersion(r.sentry_release)
     if (version) seen.push({ version, at: r.created_at, seenIn: 'report' })
   }
   let best: SeenVersion | null = null
@@ -134,7 +150,7 @@ export async function loadSeenVersion(db: SeenVersionDb, projectId: string): Pro
     Promise.resolve(q('deploy_observations').select('observed_at, observed_version, ok').eq('project_id', projectId).not('observed_version', 'is', null).order('observed_at', { ascending: false }).limit(1).maybeSingle()).catch(() => ({ data: null })),
     Promise.resolve(
       q('reports')
-        .select('created_at, app_version, sentry_release')
+        .select(VERSION_REPORT_COLUMNS)
         .eq('project_id', projectId)
         .or('app_version.not.is.null,sentry_release.not.is.null')
         .order('created_at', { ascending: false })
@@ -142,6 +158,6 @@ export async function loadSeenVersion(db: SeenVersionDb, projectId: string): Pro
     ).catch(() => ({ data: null })),
   ])
   const d = (deployRes as { data: { observed_at: string; observed_version: string | null; ok: boolean } | null }).data
-  const reports = ((reportsRes as { data: unknown[] | null }).data ?? []) as Array<{ created_at: string; app_version: string | null; sentry_release: string | null }>
+  const reports = ((reportsRes as { data: unknown[] | null }).data ?? []) as VersionReport[]
   return latestSeenVersion(d ? { at: d.observed_at, version: d.observed_version, ok: d.ok } : null, reports)
 }

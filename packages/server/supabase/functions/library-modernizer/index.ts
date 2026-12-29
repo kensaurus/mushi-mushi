@@ -32,6 +32,7 @@
 
 import { withPlainWriting } from '../_shared/plain-writing.ts'
 import { Hono } from 'npm:hono@4'
+import { upgradeWord } from '../_shared/modernization-dispatch.ts'
 import { reconcileFixedFindings } from '../_shared/modernization-dispatch-db.ts'
 import { moveUpgrade, readKnownUpgrades, upgradeStep } from '../_shared/modernizer-known.ts'
 import { z } from 'npm:zod@3'
@@ -415,7 +416,7 @@ async function processRepo(
         source: 'library_modernizer',
         category: 'other',
         description: `[Library Modernization] ${f.name} ${f.currentVersion} → ${f.suggestedVersion}\n\n${f.summary}`,
-        summary: `Update ${f.name} (${f.severity})`,
+        summary: `Update ${f.name} (${upgradeWord(f.severity, f.currentVersion, f.suggestedVersion)})`,
         component: f.name,
         // Routine major bumps at 'medium' drowned actual user bugs (2026-08: an
         // inbox of 8 reports was 8 modernizer nags) — file them as 'low'

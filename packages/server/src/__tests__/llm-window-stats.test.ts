@@ -108,6 +108,13 @@ describe('loadLlmWindowStats', () => {
     await expect(loadLlmWindowStats(db as never, ['p1'], '2026-10-01T00:00:00Z')).rejects.toThrow(/count failed/)
   })
 
+  it('judges the backup model only from 20 calls on', async () => {
+    const { backupModelOverLimit } = await load()
+    expect(backupModelOverLimit({ totalCalls: 19, fallbackRatePct: 80 })).toBe(false)
+    expect(backupModelOverLimit({ totalCalls: 20, fallbackRatePct: 80 })).toBe(true)
+    expect(backupModelOverLimit({ totalCalls: 900, fallbackRatePct: 10 })).toBe(false)
+  })
+
   it('is all zero for no projects without querying', async () => {
     const { loadLlmWindowStats } = await load()
     const db = fakeDb({ total: 5, success: 5, fallbacks: 0, rpc: { data: [], error: null } })

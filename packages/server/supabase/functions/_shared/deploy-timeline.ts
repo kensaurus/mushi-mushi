@@ -35,7 +35,7 @@
 
 import { failedDeployRunsFromJobs, sameCommit, type CiJobRow } from './fix-live.ts'
 import { isLiveObservation } from './live-observation.ts'
-import { deployVersion, latestSeenVersion, liveDeployFrom, type LiveDeploy, type SeenVersion } from './seen-version.ts'
+import { deployVersion, latestSeenVersion, liveDeployFrom, type LiveDeploy, type SeenVersion, type VersionReport } from './seen-version.ts'
 import { repoFullName } from './repo-target.ts'
 
 /** How far back the timeline reads. fix-live checks merged fixes for 30 days too. */
@@ -172,7 +172,7 @@ export interface DeployTimelineInput {
   reports: readonly TimelineReportRow[]
   trains: readonly TimelineTrainRow[]
   /** Newest reports that carried a version (app_version / sentry_release). */
-  versionReports: ReadonlyArray<{ created_at: string; app_version?: string | null; sentry_release?: string | null }>
+  versionReports: readonly VersionReport[]
   repoUrl: string | null
   /** projects.no_live_site: the app has no live site, so nothing waits for a deploy. */
   noLiveSite?: boolean

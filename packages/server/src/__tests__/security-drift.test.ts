@@ -113,6 +113,19 @@ describe('what the repo SQL creates', () => {
     expect(only.policies.map((p) => p.name)).toEqual(['api_keys_owner_insert'])
     expect(only.definers.map((f) => f.name)).toEqual(['grant_admin'])
   })
+
+  it('follows a function a migration renames, in a later file and in a do block (b0b9db1f, 2026-12-29)', () => {
+    const r = declaredIn([
+      { text: 'create function public.erase_end_user(p uuid) returns void language sql as $$ select 1 $$;' },
+      { text: `do $$ begin
+          alter function public.erase_end_user(uuid) rename to erase_end_user_unchecked;
+          alter function public.erase_end_user_unchecked rename to "Erase_v2";
+          alter function public.erase_end_user(uuid) owner to postgres;
+          alter function public.made_by_hand(uuid, numeric(10, 2)) rename to still_by_hand;
+        end $$;` },
+    ])
+    expect([...r.functions]).toEqual(['erase_end_user', 'erase_end_user_unchecked', 'Erase_v2'])
+  })
 })
 
 describe('policies made by dynamic SQL, as real repos write them', () => {

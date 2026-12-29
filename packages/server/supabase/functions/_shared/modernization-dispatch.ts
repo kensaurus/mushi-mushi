@@ -159,14 +159,25 @@ const BUMP_WORDS: Record<BumpKind, string> = {
   unknown: 'an update of unknown size',
 }
 
+/** 0.28 to 0.29: a 0.x release may change anything, but it is not a new major version. */
+function staysBelowOne(current: string | null | undefined, suggested: string | null | undefined): boolean {
+  return [current, suggested].every((v) => parseInstalledRange(String(v ?? ''))?.floor.major === 0)
+}
+
+/** The word in an upgrade report's title: "major", "deprecated", or "may need changes" between two 0.x releases. */
+export function upgradeWord(severity: string, current: string | null | undefined, suggested: string | null | undefined): string {
+  return severity === 'major' && staysBelowOne(current, suggested) ? 'may need changes' : severity
+}
+
 /** The report one finding is filed as: what to change, why, and how to know it is done. */
 export function buildFindingReport(f: ModernizationFindingRow, repo: string): ModernizationReportDraft {
   const kind = classifyBump(f.current_version, f.suggested_version)
   const to = targetVersion(f.suggested_version)
   const from = String(f.current_version ?? '').trim()
   const manifest = f.manifest_path || 'package.json'
+  const words = kind === 'major' && staysBelowOne(from, to) ? 'an update that may need changes in the code' : BUMP_WORDS[kind]
   const lines = [
-    `Update the dependency ${f.dep_name} in ${repo} (${manifest}) from ${from} to ${to}. This is ${BUMP_WORDS[kind]}.`,
+    `Update the dependency ${f.dep_name} in ${repo} (${manifest}) from ${from} to ${to}. This is ${words}.`,
     '',
     ...(f.summary ? ['Why, from the library modernizer:', clip(f.summary, 1500), ''] : []),
     ...(f.changelog_url ? [`Changelog and breaking-change notes: ${f.changelog_url}`, ''] : []),
