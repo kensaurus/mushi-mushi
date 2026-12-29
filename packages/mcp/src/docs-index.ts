@@ -94,7 +94,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "admin/approvals.md",
     keywords: ["admin", "approvals", "waiting", "ok"],
     headings: ["What you see", "Set up in one prompt", "The checks every merge passes", "Key switches", "From an agent or the terminal", "GitHub access per job"],
-    excerpt: "When a coding agent or the CLI asks to merge a fix, start a fix agent or change settings, a person on the project approves it first. Every merge passes the same checks.",
+    excerpt: "A coding agent or the CLI asks to merge a fix, start a fix agent or change settings; a person approves it first. Every merge passes the same checks.",
   },
   {
     title: "Activity log",

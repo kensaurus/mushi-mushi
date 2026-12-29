@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/approvals
 
 ---
 title: Waiting for your OK
-description: When a coding agent or the CLI asks to merge a fix, start a fix agent or change settings, a person on the project approves it first. Every merge passes the same checks.
+description: A coding agent or the CLI asks to merge a fix, start a fix agent or change settings; a person approves it first. Every merge passes the same checks.
 ---
 
 # Waiting for your OK
