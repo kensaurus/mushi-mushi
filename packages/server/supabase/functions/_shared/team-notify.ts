@@ -23,9 +23,9 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { AI_PART } from './ai-text-mark.ts'
 import { escapeMrkdwn, slackCodeBlock, slackLink, slackText } from './chat-text.ts'
 import { log } from './logger.ts'
-import { sendBotMessage, sendSlackText } from './slack.ts'
+import { sendBotMessage, sendDiscordNotification as sendDiscordText, sendSlackText } from './slack.ts'
 import { sendDiscordNotification } from './discord.ts'
-import { sendTeamsNotification } from './teams.ts'
+import { sendTeamsNotification, sendTeamsText } from './teams.ts'
 import { reportHeld } from './team-card-gate.ts'
 import { notifyVoiceSessionsForReport } from './voice-return.ts'
 
@@ -154,6 +154,30 @@ export async function notifyTeamReporterReply(
   replyText: string,
 ): Promise<void> {
   await notifyTeamChannels(db, projectId, reportId, 'reporter_replied', { replyText })
+}
+
+/** One plain message about the app, not about one report, to every team channel it has set. Fail-soft. */
+export async function notifyTeamText(db: SupabaseClient, projectId: string, title: string, body: string, url: string): Promise<void> {
+  try {
+    const [{ data: settings }, { data: project }] = await Promise.all([
+      db.from('project_settings').select('slack_channel_id, slack_webhook_url, discord_webhook_url, teams_webhook_url').eq('project_id', projectId).maybeSingle(),
+      db.from('projects').select('name').eq('id', projectId).maybeSingle(),
+    ])
+    const s = (settings ?? {}) as Partial<Record<'slack_channel_id' | 'slack_webhook_url' | 'discord_webhook_url' | 'teams_webhook_url', string | null>>
+    const heading = `${(project as { name?: string | null } | null)?.name ?? 'Your app'}: ${title}`
+    const text = `*${escapeMrkdwn(heading)}*\n${escapeMrkdwn(body)}\n${slackLink(url, 'Open in console')}`
+    const bySlack = async () => {
+      const posted = s.slack_channel_id ? await sendBotMessage({ channel: s.slack_channel_id, text, db, projectId }) : null
+      if (!posted?.ok && s.slack_webhook_url) await sendSlackText(s.slack_webhook_url, text)
+    }
+    await Promise.all([
+      bySlack(),
+      s.discord_webhook_url ? sendDiscordText(s.discord_webhook_url, text) : null,
+      s.teams_webhook_url ? sendTeamsText(s.teams_webhook_url, heading, `${body}\n${url}`) : null,
+    ])
+  } catch (err) {
+    teamNotifyLog.warn('team message failed', { projectId, err: String(err) })
+  }
 }
 
 async function notifyTeamChannels(

@@ -51,6 +51,9 @@ vi.mock('../../supabase/functions/_shared/background.ts', async (orig) => ({
   },
 }))
 
+const alarm = vi.hoisted(() => ({ calls: [] as unknown[][] }))
+vi.mock('../../supabase/functions/_shared/refused-report-alarm.ts', () => ({ alarmRefusedReport: async (_db: unknown, ...a: unknown[]) => void alarm.calls.push(a) }))
+
 import { logReportRejected } from '../../supabase/functions/api/helpers.ts'
 import { rejectionReason, rejectionSdkPackage } from '../../supabase/functions/_shared/report-rejection.ts'
 
@@ -60,6 +63,7 @@ const counterWarns = () => state.warns.filter((w) => w.msg === 'report rejection
 
 beforeEach(() => {
   state.rpcCalls = []
+  alarm.calls = []
   state.rpc = () => Promise.resolve({ data: null, error: null })
   state.throwClient = false
   state.background = []
@@ -94,6 +98,13 @@ describe('logReportRejected counts the rejection', () => {
       },
     ])
     expect(state.warns.some((w) => w.msg === 'report rejected')).toBe(true)
+  })
+
+  it('alarms the team for a payload of our SDK, not for a developer who tries the API', async () => {
+    logReportRejected(P, 'submission', [{ path: ['breadcrumbs'], code: 'too_big' }], { sdkPackage: '@mushi-mushi/react-native' })
+    logReportRejected(P, 'submission', [{ path: ['breadcrumbs'], code: 'too_big' }], { description: 'curl' })
+    await settle()
+    expect(alarm.calls).toEqual([[P, 'breadcrumbs:too_big']])
   })
 
   it('a batch rejection with no body counts with an empty package', async () => {

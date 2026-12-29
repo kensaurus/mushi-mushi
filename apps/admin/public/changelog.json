@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-30-refused-report-alarm",
+      "date": "2026-12-30",
+      "title": "Your chat hears it when a user's report is lost",
+      "summary": "When the server refuses a report from your app, your team chat gets one message that day, with the reason. The daily digest now also says how many people have waited over a day for an answer. Once a week it names apps where nobody has opened an answer for two weeks.",
+      "upgrade": {
+        "change": "A team with a chat connected gets the message about a lost report. The two digest lines need the alerts channel of your workspace. The line about waiting people used to come once a week, after three days.",
+        "default": "applies",
+        "turnOff": "Mute the app from the message in Slack, or disconnect the chat."
+      }
+    },
+    {
       "id": "2026-12-30-calm-when-nothing-is-wrong",
       "date": "2026-12-30",
       "title": "Fewer warnings when nothing is wrong",

@@ -432,46 +432,92 @@ describe('missed alerts and the weekly findings digest', () => {
     expect(notified[1].dedupeKey).toBe(notified[0].dedupeKey)
   })
 
-  it('people’s reports open over 3 days are ONE digest line a week for all apps, without their words', async () => {
+  it('people who wait over a day for an answer are ONE digest line for all apps, without their words', async () => {
     const day = 24 * 60
-    const old = (id: string, over: Record<string, unknown> = {}) => ({ id, project_id: P1, title: 'My name is Hanako', source: 'widget', status: 'classified', created_at: iso(-9 * day), ...over })
+    const old = (id: string, over: Record<string, unknown> = {}) => ({ id, project_id: P1, title: 'My name is Hanako', source: 'widget', reporter_kind: 'end_user', status: 'classified', reopened_at: null, created_at: iso(-9 * day), ...over })
+    const said = (report_id: string, author_kind: string, daysAgo: number, visible_to_reporter = true) => ({ report_id, author_kind, created_at: iso(-daysAgo * day), visible_to_reporter })
     const t = setup({ warn_delivery: 'digest' }, {
       reports: [
         old('w1'),
-        old('w2', { source: 'store_review', created_at: iso(-4 * day) }),
+        old('w2', { source: 'store_review', created_at: iso(-2 * day) }),
         // Its fix did not hold, so it counts again.
-        old('w3', { status: 'reopened', created_at: iso(-5 * day) }),
-        // Not waiting: new, done, filed by a machine or an agent, a fix that waits to go live.
+        old('w3', { status: 'reopened', reopened_at: iso(-3 * day) }),
+        // Mushi Mushi gave up on it: its PR was closed without a merge.
+        old('w11'),
+        // We answered, and the person wrote back.
+        old('w12'),
+        // Only a note for the team.
+        old('w13', { status: 'grouped' }),
+        // Not waiting: new, done, filed by a machine or an agent, a fix that waits to go live, answered, back since an hour.
         old('w4', { created_at: iso(0) }),
         old('w5', { status: 'fixed' }),
-        old('w6', { source: 'ux_scorecard' }),
-        old('w7', { source: 'api' }),
+        old('w6', { source: 'ux_scorecard', reporter_kind: 'machine' }),
+        old('w7', { reporter_kind: 'agent' }),
         old('w8', { status: 'triaged' }),
+        old('w14'),
+        old('w15', { status: 'reopened', reopened_at: iso(8 * 60) }),
         // Sample data: nobody waits for an answer.
         old('w9', { custom_metadata: { source: 'mushi-marketing-seed' } }),
         old('w10', { custom_metadata: { source: 'admin_test_report' } }),
       ],
+      report_comments: [said('w12', 'admin', 6), said('w12', 'reporter', 4), said('w13', 'admin', 6, false), said('w14', 'reporter', 7), said('w14', 'admin', 6)],
       fix_attempts: [
-        { id: 'f1', report_id: 'w8', status: 'completed', pr_url: 'https://github.test/pull/1' },
-        { id: 'f2', report_id: 'w3', status: 'completed', pr_url: 'https://github.test/pull/2' },
+        { id: 'f1', report_id: 'w8', status: 'completed', pr_url: 'https://github.test/pull/1', pr_state: 'open' },
+        { id: 'f2', report_id: 'w3', status: 'completed', pr_url: 'https://github.test/pull/2', pr_state: 'merged' },
         { id: 'f3', report_id: 'w1', status: 'failed', pr_url: null },
+        { id: 'f4', report_id: 'w11', status: 'completed', pr_url: 'https://github.test/pull/4', pr_state: 'closed' },
       ],
     })
     const run = async (min: number) => {
       t.setClock(at(min))
       return (await runOpsSweep(t.db as never, { ...t.deps, notify: async () => 1 })).waitingReports
     }
+    const events = () => t.db.table('ops_events').filter((e) => e.kind === 'reports.waiting')
     expect(await run(8 * 60)).toBe(0) // before the digest hour
-    expect(await run(9 * 60 + 5)).toBe(3)
+    expect(await run(9 * 60 + 5)).toBe(6)
     expect(await run(10 * 60)).toBe(0) // checked once a day, not every run
-    const events = t.db.table('ops_events').filter((e) => e.kind === 'reports.waiting')
-    expect(events).toHaveLength(1)
-    expect(events[0]).toMatchObject({ held_for: 'digest', project_id: null })
-    expect(events[0].title).toMatch(/^3 user reports have waited over 3 days, the oldest 9 d.*: \S+ 3$/)
-    expect(JSON.stringify(events[0])).not.toContain('Hanako')
+    expect(events()).toHaveLength(1)
+    expect(events()[0]).toMatchObject({ held_for: 'digest', project_id: null })
+    expect(events()[0]!.title).toMatch(/^6 people have waited over a day for an answer, the longest 9 d.*: \S+ 6$/)
+    expect(JSON.stringify(events()[0])).not.toContain('Hanako')
     // It went out inside the digest of that same run.
     expect(t.topPosts()).toHaveLength(1)
-    expect(JSON.stringify(t.topPosts()[0].body)).toContain('3 user reports have waited')
+    expect(JSON.stringify(t.topPosts()[0].body)).toContain('6 people have waited')
+
+    // The next day w4 and w15 wait too: a new line, in that day's digest.
+    expect(await run(day + 9 * 60 + 5)).toBe(8)
+    expect(events()).toHaveLength(2)
+    expect(JSON.stringify(t.topPosts()[1]!.body)).toContain('8 people have waited')
+    // Nobody new the day after: silence. The week after: said again.
+    await run(2 * day + 9 * 60 + 5)
+    expect(events()).toHaveLength(2)
+    await run(8 * day + 9 * 60 + 5)
+    expect(events()).toHaveLength(3)
+  })
+
+  it('answers nobody opens in two weeks are one digest line a week; one opened answer keeps an app out', async () => {
+    const day = 24 * 60
+    const P2 = 'cccccccc-cccc-4ccc-8ccc-dddddddddddd'
+    const answers = (project_id: string, n: number, over: Record<string, unknown> = {}) => Array.from({ length: n }, () => ({ project_id, status: 'sent', read_at: null, created_at: iso(-5 * day), ...over }))
+    const t = setup({ warn_delivery: 'digest' }, {
+      projects: [{ id: P1, organization_id: ORG, name: 'Tsumagoi', slug: 'tsumagoi', icon_url: null }, { id: P2, organization_id: ORG, name: 'Shop', slug: 'shop', icon_url: null }],
+      reporter_notifications: [
+        ...answers(P1, 6),
+        // Neither sent yet nor old enough to say anything.
+        ...answers(P1, 3, { status: 'held' }),
+        ...answers(P1, 3, { created_at: iso(-60) }),
+        ...answers(P2, 9),
+        ...answers(P2, 1, { created_at: iso(-20 * day), read_at: iso(-day) }),
+      ],
+    })
+    const run = async (min: number) => {
+      t.setClock(at(min))
+      return (await runOpsSweep(t.db as never, { ...t.deps, notify: async () => 1 })).unreadAnswers
+    }
+    expect(await run(9 * 60 + 5)).toBe(1)
+    await run(day + 9 * 60 + 5)
+    const events = t.db.table('ops_events').filter((e) => e.kind === 'answers.unread')
+    expect(events.map((e) => [e.title, e.held_for])).toEqual([['Nobody has opened an answer from you in two weeks: tsumagoi 6. Check that the app shows them', 'digest']])
   })
 
   it('a drift finding open over 7 days is raised as a warning into the digest', async () => {
@@ -615,7 +661,7 @@ describe('pure rules', () => {
   it('an escalation about a fixable-tomorrow alert waits out the quiet hours; a stopped service does not', () => {
     const quiet = rulesFrom(settings({ quiet_start_hour: 23, quiet_end_hour: 7, timezone: 'Asia/Tokyo' }))
     const night = new Date('2026-12-03T17:00:00Z') // 02:00 in Tokyo
-    for (const kind of ['sentry.regression', 'deploy.failed', 'payment.uncredited']) expect(escalationWaits(kind, quiet, night)).toBe(true)
+    for (const kind of ['sentry.regression', 'deploy.failed', 'payment.uncredited', 'reports.refused']) expect(escalationWaits(kind, quiet, night)).toBe(true)
     for (const kind of ['service.down', 'uptime.down', 'provider.incident', 'db.memory.critical', 'alerts.notice']) expect(escalationWaits(kind, quiet, night)).toBe(false)
     expect(escalationWaits('sentry.regression', quiet, new Date('2026-12-03T23:00:00Z'))).toBe(false)
   })

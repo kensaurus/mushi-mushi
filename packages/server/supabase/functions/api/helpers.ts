@@ -297,6 +297,12 @@ function countReportRejected(projectId: string, stage: string, reason: string, s
       ),
       'report-rejection-count',
     );
+    // One of our SDKs sent it: a user's report is lost, and the app's team must hear it.
+    // Loaded only then: report intake does not carry the chat code.
+    if (sdkPackage) {
+      const db = getServiceClient();
+      runInBackground(import('../_shared/refused-report-alarm.ts').then((m) => m.alarmRefusedReport(db, projectId, reason)).catch(warnOnce), 'refused-report-alarm');
+    }
   } catch (err) {
     warnOnce(err);
   }
