@@ -45,8 +45,13 @@ export function rejectionReason(issues: ReadonlyArray<{ path: ReadonlyArray<stri
 
 const SDK_PACKAGE = /^@mushi-mushi\/[a-z0-9][a-z0-9-]{0,60}$/
 
-/** The payload's `sdkPackage` when it is one of ours, else '': host text never lands in the counter. */
+/**
+ * The SDK that sent the payload when it is one of ours, else '': host text
+ * never lands in the counter. The JavaScript SDKs name themselves in
+ * `sdkPackage`; Android, iOS and Flutter do it in `sdkName`.
+ */
 export function rejectionSdkPackage(body: unknown): string {
-  const raw = (body as { sdkPackage?: unknown } | null)?.sdkPackage
-  return typeof raw === 'string' && SDK_PACKAGE.test(raw) ? raw : ''
+  const b = body as { sdkPackage?: unknown; sdkName?: unknown } | null
+  const ours = [b?.sdkPackage, b?.sdkName].find((v) => typeof v === 'string' && SDK_PACKAGE.test(v))
+  return (ours as string | undefined) ?? ''
 }

@@ -80,6 +80,9 @@ describe('rejection counter helpers', () => {
 
   it('SDK package only when it is one of ours', () => {
     expect(rejectionSdkPackage({ sdkPackage: '@mushi-mushi/react-native' })).toBe('@mushi-mushi/react-native')
+    // Android, iOS and Flutter name themselves in `sdkName`.
+    expect(rejectionSdkPackage({ sdkName: '@mushi-mushi/android' })).toBe('@mushi-mushi/android')
+    expect(rejectionSdkPackage({ sdkName: 'someone@example.com' })).toBe('')
     expect(rejectionSdkPackage({ sdkPackage: 'someone@example.com' })).toBe('')
     expect(rejectionSdkPackage({ sdkPackage: '@mushi-mushi/../x' })).toBe('')
     expect(rejectionSdkPackage(null)).toBe('')
@@ -102,9 +105,10 @@ describe('logReportRejected counts the rejection', () => {
 
   it('alarms the team for a payload of our SDK, not for a developer who tries the API', async () => {
     logReportRejected(P, 'submission', [{ path: ['breadcrumbs'], code: 'too_big' }], { sdkPackage: '@mushi-mushi/react-native' })
+    logReportRejected(P, 'submission', [{ path: ['category'], code: 'invalid_type' }], { sdkName: '@mushi-mushi/ios' })
     logReportRejected(P, 'submission', [{ path: ['breadcrumbs'], code: 'too_big' }], { description: 'curl' })
     await settle()
-    expect(alarm.calls).toEqual([[P, 'breadcrumbs:too_big']])
+    expect(alarm.calls).toEqual([[P, 'breadcrumbs:too_big'], [P, 'category:invalid_type']])
   })
 
   it('a batch rejection with no body counts with an empty package', async () => {

@@ -641,7 +641,7 @@ describe('intake rejects', () => {
     const rows = [
       row(),
       row({ day: '2026-10-25', count: 1, stage: 'body' }),
-      row({ reason: 'category:invalid_enum_value', count: 2, sdk_package: '' }),
+      row({ reason: 'category:invalid_enum_value', count: 2, sdk_package: '@mushi-mushi/web' }),
       row({ day: '2026-10-10', count: 50 }),
     ]
     const s = summarizeIntake(rows, [P, 'p2'], '2026-10-25', NOW)!
@@ -653,12 +653,22 @@ describe('intake rejects', () => {
         { reason: 'fingerprintHash:invalid_string', count: 4 },
         { reason: 'category:invalid_enum_value', count: 2 },
       ],
-      sdkPackages: ['@mushi-mushi/react-native'],
+      sdkPackages: ['@mushi-mushi/react-native', '@mushi-mushi/web'],
       lastAt: '2026-10-26T09:00:00Z',
     })
     expect(s.apps[1]).toMatchObject({ projectId: 'p2', rejected: 0, byReason: [], lastAt: null })
     // Counting older than a week: the window is the last 7 days.
     expect(summarizeIntake(rows, [P], '2026-09-01', NOW)!.since).toBe('2026-10-20')
+  })
+
+  it('leaves out requests without an SDK name: a developer trying the API lost no report', () => {
+    const tried = row({ reason: 'description:too_small', count: 9, sdk_package: '', last_at: '2026-10-26T11:00:00Z' })
+    const only = summarizeIntake([tried], [P], '2026-10-26', NOW)!
+    expect(only.apps[0]).toEqual({ projectId: P, rejected: 0, byReason: [], sdkPackages: [], lastAt: null })
+    expect(intakeGroup(only, new Map())).toBeNull()
+    const g = intakeGroup(summarizeIntake([row(), tried], [P], '2026-10-26', NOW), new Map([[P, 'yen-yen']]))!
+    expect(g.label).toBe('The server refused 3 reports in 7 days')
+    expect(g.items[0]).toMatchObject({ lastError: 'fingerprintHash:invalid_string ×3', lastEventAt: '2026-10-26T09:00:00Z' })
   })
 
   it('becomes a red group first in the Reported stage, linking SDK health', () => {
