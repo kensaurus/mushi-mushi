@@ -39,7 +39,7 @@ import { contentClaimOf, contentClaimReason } from './content-claim.ts'
 import { isAgentOutOfUsageError } from './agent-out-of-usage.ts'
 import { REPEATED_VERDICT_NOTE, repeatedAgentVerdict } from './repeated-verdict.ts'
 import { WAITING_ON_OWNER_REASON, waitingOnOwner } from './waiting-on-owner.ts'
-import { certifiedFor, type CertifyPurpose, type FixOutcomeStrata } from './fix-outcome-strata.ts'
+import { certifiedFor, SOURCES_OF_KIND, type CertifyPurpose, type FixOutcomeStrata, type StrataSource } from './fix-outcome-strata.ts'
 import { automaticFixRefusal, type AutoPauseWhy } from './report-auto-budget.ts'
 
 /**
@@ -403,6 +403,12 @@ const PUBLIC_CHANNEL_SOURCES: ReadonlySet<string> = new Set(['widget', 'sdk'])
  */
 export function fromPublicChannel(r: DiagnosisReportRow): boolean {
   return r.source == null || PUBLIC_CHANNEL_SOURCES.has(r.source)
+}
+
+/** Every report of this kind waits for a person, by the two rules above: Settings must not say it is fixed on its own. */
+export function kindWaitsForPerson(kind: StrataSource): boolean {
+  const sources = SOURCES_OF_KIND[kind]
+  return sources.length > 0 && sources.every((source) => fromPublicChannel({ source }) || !decideSourceDraft({ source }).allowed)
 }
 
 export const PUBLIC_REPORT_REASON =

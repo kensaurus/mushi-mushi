@@ -158,14 +158,15 @@ function outOfTime(ctx: RunCtx, gh: Gh | null): string | null {
 async function runsLastHour(db: Db, projectId: string, selfId: string, now: Date): Promise<number | null> {
   const { data, error } = await db
     .from('connector_actions')
-    .select('id, action, executed_at')
+    .select('id, status, result, executed_at')
     .eq('project_id', projectId)
     .in('action', HOUSEKEEPING_ACTIONS.filter((a) => a !== 'restore_branches'))
-    // A run refused before it touched GitHub ends 'failed' and does not count.
-    .in('status', ['executing', 'executed'])
+    .in('status', ['executing', 'executed', 'failed'])
     .gt('executed_at', new Date(now.getTime() - 3600_000).toISOString())
   if (error) return null
-  return ((data ?? []) as Array<{ id: string }>).filter((r) => r.id !== selfId).length
+  // A run refused before it touched GitHub ends 'failed' and does not count; one that was cut off may have changed something.
+  return ((data ?? []) as Array<{ id: string; status: string; result: { code?: string } | null }>)
+    .filter((r) => r.id !== selfId && (r.status !== 'failed' || r.result?.code === 'RUN_STOPPED')).length
 }
 
 function summarize(verb: string, outcomes: ItemOutcome[]): string {

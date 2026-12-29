@@ -331,6 +331,12 @@ describe('POST /v1/admin/pipeline/actions', () => {
     expect((await app.call('POST', '/v1/admin/pipeline/actions', { action: 'mark_ready', fixIds: many })).status).toBe(400)
   })
 
+  it('"Mark ready" says what it did and promises no CI run (BL-408)', async () => {
+    const { app } = setup()
+    const res = await app.call('POST', '/v1/admin/pipeline/actions', { action: 'mark_ready', fixIds: [F1] })
+    expect(res.body.data.results).toEqual([expect.objectContaining({ id: F1, ok: true, message: 'Ready for review.' })])
+  })
+
   it('close needs a reason, closes on GitHub, takes it out of the queue and keeps the reason as a team note', async () => {
     const { app, db, calls } = setup()
     expect((await app.call('POST', '/v1/admin/pipeline/actions', { action: 'close', fixIds: [F1] })).body.error?.code).toBe('REASON_REQUIRED')

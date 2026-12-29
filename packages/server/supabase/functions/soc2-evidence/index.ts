@@ -3,7 +3,7 @@ import { log } from '../_shared/logger.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
-import { SOC2_CONTROL } from '../_shared/soc2-controls.ts'
+import { SOC2_CONTROL, SOC2_CONTROL_NAME } from '../_shared/soc2-controls.ts'
 
 declare const Deno: { serve(handler: (req: Request) => Response | Promise<Response>): void }
 
@@ -155,7 +155,7 @@ export async function collectControlsForProject(
   const clientGrantNoPolicy = noPolicy.filter((r) => !(Array.isArray(r.client_privileges) && r.client_privileges.length === 0))
   results.push({
     control: SOC2_CONTROL.access,
-    control_label: 'Logical access — RLS on every table; clients reach data only through a policy',
+    control_label: SOC2_CONTROL_NAME.access,
     status: tablesWithoutRls.length > 0 ? 'fail' : clientGrantNoPolicy.length > 0 || !policiesMeasured ? 'warn' : 'pass',
     payload: {
       tables_checked: rlsRows.length,
@@ -181,7 +181,7 @@ export async function collectControlsForProject(
     .maybeSingle()
   results.push({
     control: SOC2_CONTROL.disposal,
-    control_label: 'Confidential data disposal — retention windows',
+    control_label: SOC2_CONTROL_NAME.disposal,
     status: retentionRow ? 'pass' : 'warn',
     payload: retentionRow
       ? { ...retentionRow, default_used: false }
@@ -198,7 +198,7 @@ export async function collectControlsForProject(
     .gte('created_at', since)
   results.push({
     control: SOC2_CONTROL.monitoring,
-    control_label: 'Operational monitoring — audit_log volume (7d)',
+    control_label: SOC2_CONTROL_NAME.monitoring,
     status: (auditCount ?? 0) > 0 ? 'pass' : 'warn',
     payload: { audit_log_rows_7d: auditCount ?? 0 },
   })
@@ -214,7 +214,7 @@ export async function collectControlsForProject(
     .lt('created_at', dsarSince)
   results.push({
     control: SOC2_CONTROL.dataSubjectRequests,
-    control_label: 'Privacy — data subject requests answered within 30 days',
+    control_label: SOC2_CONTROL_NAME.dataSubjectRequests,
     status: (stalDsars ?? []).length === 0 ? 'pass' : 'fail',
     payload: { overdue_dsars: (stalDsars ?? []).length, ids: (stalDsars ?? []).map((d) => d.id) },
   })
@@ -286,7 +286,7 @@ export async function collectControlsForProject(
   else availabilityStatus = 'warn'
   results.push({
     control: SOC2_CONTROL.integrationProbes,
-    control_label: 'Your integrations — 7-day probe success (not Mushi Mushi uptime)',
+    control_label: SOC2_CONTROL_NAME.integrationProbes,
     status: availabilityStatus,
     payload: {
       uptime_ratio: uptime,

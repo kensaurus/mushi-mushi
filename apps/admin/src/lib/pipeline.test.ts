@@ -13,13 +13,17 @@ vi.mock('./supabase', () => ({
   },
 }))
 
-import { ageLabel, openerSplit, openerSummary, openerSummaryLine, outcomeSummary, paceRate, pipelinePace, runPipelineAction, type DispatcherStatus, type PipelineStage } from './pipeline'
+import { ACTION_META, ageLabel, openerSplit, openerSummary, openerSummaryLine, outcomeSummary, paceRate, pipelinePace, runPipelineAction, type DispatcherStatus, type PipelineStage } from './pipeline'
 
 beforeEach(() => {
   state.posts = []
 })
 
 describe('pipeline helpers', () => {
+  it('"Mark ready" promises CI only for a repo that skips it on drafts (BL-408)', () => {
+    expect(ACTION_META.mark_ready.confirm).toBe('Takes each draft out of draft on GitHub. A repo that skips CI on drafts may run it then.')
+  })
+
   it('outcomeSummary: one message, all done, or the first refusal', () => {
     expect(outcomeSummary([{ id: 'a', ok: true, message: 'Closed.' }])).toBe('Closed.')
     expect(outcomeSummary([{ id: 'a', ok: true, message: 'x' }, { id: 'b', ok: true, message: 'x' }])).toBe('2 done.')

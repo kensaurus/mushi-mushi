@@ -130,3 +130,42 @@ describe('rewards 30-day total vs top tester', () => {
     expect(total).toBeGreaterThanOrEqual(Math.max(...rows.map((row) => row.points_30d)))
   })
 })
+
+describe('rewards overview: how many people hold each tier', () => {
+  const tier = (id: string, slug: string): Row => ({ id, slug, organization_id: ORG })
+  const holder = (i: number, id: string, slug: string): Row => ({
+    ...pointsRow(`e0000000-0000-4000-8000-${String(i).padStart(12, '0')}`, 1, `u${i}`),
+    current_tier_id: id,
+    reward_tiers: { slug, display_name: slug },
+  })
+  const overviewDb = (failing?: string, failure: string | { code: string; message: string; status: number } = 'connection lost') => {
+    db = makeFakeDb(
+      {
+        organizations: [{ id: ORG, name: 'Team' }],
+        organization_members: [{ organization_id: ORG, user_id: USER, role: 'owner' }],
+        reward_tiers: [tier('t1', 'explorer'), tier('t2', 'champion'), tier('t3', 'legend')],
+        end_user_points: [...Array.from({ length: 600 }, (_, i) => holder(i, 't1', 'explorer')), ...Array.from({ length: 3 }, (_, i) => holder(600 + i, 't2', 'champion'))],
+      },
+      { maxRows: 1000, failRead: (table) => (table === failing ? failure : null) },
+    )
+  }
+
+  it('counts everybody, past the first 500', async () => {
+    overviewDb()
+    const { status, body } = await get('/v1/admin/rewards/overview')
+    expect(status).toBe(200)
+    expect(body.data.tier_distribution).toEqual({ explorer: 600, champion: 3 })
+  })
+
+  it.each(['reward_tiers', 'end_user_points'])('an unread %s is an error, never "nobody has a tier"', async (table) => {
+    overviewDb(table)
+    const { status, body } = await get('/v1/admin/rewards/overview')
+    expect(status).toBeGreaterThanOrEqual(500)
+    expect(body.ok).toBe(false)
+  })
+
+  it.each(['reward_tiers', 'end_user_points'])('a gateway that is down while %s is read, with no message, answers 503', async (table) => {
+    overviewDb(table, { code: '', message: '', status: 503 })
+    expect((await get('/v1/admin/rewards/overview')).status).toBe(503)
+  })
+})

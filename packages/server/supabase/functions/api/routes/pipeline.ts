@@ -23,7 +23,7 @@
  *                   conflict agent (≤ 2 per PR, ADR 0041); with no cloud agent
  *                   possible it says a person resolves it on GitHub (the local
  *                   lanes push only commits that change files, not merges)
- *   mark_ready      take a draft PR out of draft so CI runs
+ *   mark_ready      take a draft PR out of draft (a repo may skip CI on drafts)
  *   remove          take the PR out of the merge queue, with a reason
  *   close           close the PR without merging, with a reason
  *   train_retry     run the merge queue for the app now
@@ -1403,7 +1403,7 @@ async function runAction(
   if (action === 'mark_ready') {
     const res = await deps.markReady(token, pr.ref, pr.n);
     if (!res.ok) return { id: a.id, ok: false, message: res.message ?? 'GitHub did not take it out of draft.', url };
-    return { id: a.id, ok: true, message: res.alreadyReady ? 'It was already ready for review.' : 'Ready for review; CI runs now.', url };
+    return { id: a.id, ok: true, message: res.alreadyReady ? 'It was already ready for review.' : 'Ready for review.', url };
   }
   // close (the repo clean-up's close_prs runs the same helper, ADR 0051)
   // Folded into another PR: the person's answer, checked on GitHub first; else GitHub is asked
