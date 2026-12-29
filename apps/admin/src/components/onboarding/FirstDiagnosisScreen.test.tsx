@@ -212,6 +212,23 @@ describe('FirstDiagnosisScreen — diagnosis_viewed', () => {
     expect(container.querySelector('h2')?.textContent).toBe('A sample diagnosis')
   })
 
+  it('an agent\'s plan that waits opens the install part with the plan as its one solid button', async () => {
+    serveDiagnosis()
+    const served = api.apiFetch.getMockImplementation()!
+    api.apiFetch.mockImplementation(async (path: string, ...rest: unknown[]) => path.startsWith('/v1/admin/approvals')
+      ? { ok: true, data: { approvals: [{
+          id: 'plan-1', projectId: PROJECT, kind: 'settings_setup', summary: 's', status: 'pending', requestedBy: { keyPrefix: 'mushi_1', userId: 'u', via: null },
+          target: { wish: 'Bottom left', rows: [{ set: 'button.corner', what: 'Feedback button corner', was: 'bottom-right', to: 'bottom-left', why: '' }], notes: [] },
+          approverUserId: null, decidedVia: null, reason: null, result: null, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 3_600_000).toISOString(), decidedAt: null,
+        }] } }
+      : served(path, ...rest))
+    renderScreen()
+    await act(async () => { await flush(); await vi.advanceTimersByTimeAsync(50); await flush() })
+    expect(container.textContent).toContain('Bottom left')
+    expect(solids()).toEqual(['Change 1 setting'])
+    expect(container.querySelector('[data-testid="agent-setup-offer"]')).toBeNull()
+  })
+
   it('copies a request an agent without Mushi Mushi tools can follow, for this app and with no key', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })

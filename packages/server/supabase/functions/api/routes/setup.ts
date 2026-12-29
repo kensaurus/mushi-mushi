@@ -1,12 +1,14 @@
 /**
  * FILE: packages/server/supabase/functions/api/routes/setup.ts
- * PURPOSE: One prompt setup, the agent's side (ADR 0170): read what can be set,
- *          and propose one plan. Neither changes a setting. The plan becomes a
+ * PURPOSE: One prompt setup, the asking side (ADR 0170), for an agent and for a
+ *          person's answers in Set up: read what can be set, and propose one
+ *          plan. Neither changes a setting. The plan becomes a
  *          request on "Waiting for your OK"; a signed-in owner or admin presses
  *          there (approvals.ts).
  *
- *   GET  /v1/admin/projects/:id/setup  the settings, their values now, what stays with the person
- *   POST /v1/admin/projects/:id/setup  { wish, changes: [{ set, to, why }] } → the plan and its page
+ *   GET  /v1/admin/projects/:id/setup  the settings, their values now, the chats that get alerts, what stays with the person
+ *   POST /v1/admin/projects/:id/setup  { wish, changes: [{ set, to, why }] } → the plan and its page,
+ *                                      or `no_change` when it is all set that way already
  *
  * A newer plan replaces the one that waits, so a person never has two to choose from.
  */
@@ -20,7 +22,7 @@ import { scanForSecrets } from '../../_shared/secret-scan.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { ApprovalsUnavailable, approvalPagePath, replaceWaitingSetup, requestApproval } from '../../_shared/approvals.ts'
 import { SetupError, checkPlan, type SetupPlan } from '../../_shared/setup-core.ts'
-import { SETUP_SETTINGS, SETUP_YOURS, setupNotes, setupValues } from '../../_shared/setup-settings.ts'
+import { SETUP_SETTINGS, SETUP_YOURS, setupChannels, setupNotes, setupValues } from '../../_shared/setup-settings.ts'
 import { readSetupRow } from '../../_shared/setup-run.ts'
 import { callerCanAccessProject, dbError } from '../shared.ts'
 
@@ -48,6 +50,7 @@ export function registerSetupRoutes(app: Hono<{ Variables: Variables }>): void {
       data: {
         projectId,
         settings: SETUP_SETTINGS.map(({ id, group, what, does, type, choices, max, items }) => ({ id, group, what, does, type, choices, max, items, now: now[id] })),
+        alertChannels: setupChannels(row),
         staysWithThePerson: SETUP_YOURS,
       },
     })
@@ -79,6 +82,10 @@ export function registerSetupRoutes(app: Hono<{ Variables: Variables }>): void {
     } catch (err) {
       if (!(err instanceof SetupError)) throw err
       return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: `${err.message.replace(/\.?$/, '.')} Nothing was sent to the person.` } }, 400)
+    }
+    // An answer, not an error, and before anything is replaced: a plan that waits keeps waiting.
+    if (plan.rows.length === 0) {
+      return c.json({ ok: true, data: { status: 'no_change', message: 'Everything in this plan is set that way already, so nothing was sent. There is no page to press.', plan: { wish: plan.wish, rows: [], already: plan.already } } })
     }
     const notes = setupNotes(plan.rows.map((r) => r.set), row)
     try {

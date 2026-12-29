@@ -158,7 +158,7 @@ async function runApproved(c: Context, db: ReturnType<typeof getServiceClient>, 
   } catch (err) {
     log.error('approval action failed', { approvalId: row.id, kind: row.kind, err: String(err) })
     status = 500
-    body = { ok: false, error: { code: 'INTERNAL', message: row.kind === 'settings_setup' ? 'The settings could not be saved. Nothing was changed. Ask your agent to send the plan again.' : 'The action failed. Nothing was merged or started.' } }
+    body = { ok: false, error: { code: 'INTERNAL', message: row.kind === 'settings_setup' ? 'The settings could not be saved. Nothing was changed. Send the plan again.' : 'The action failed. Nothing was merged or started.' } }
   }
   const ok = status >= 200 && status < 300 && body.ok === true
   const data = (body.data ?? {}) as Record<string, unknown>

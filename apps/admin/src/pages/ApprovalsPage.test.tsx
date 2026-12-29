@@ -240,6 +240,15 @@ describe('a setup plan', () => {
     expect(button('Tick at least one', row())!.disabled).toBe(true)
   })
 
+  it('says who asked: an agent with its key, or the questions in Set up', async () => {
+    state.approvals = [plan()]
+    await render()
+    expect(row().textContent).toContain('Settings your agent suggests · asked by key mushi_test01… (mcp)')
+    state.approvals = [plan({ requestedBy: { keyPrefix: null, userId: 'u1', via: null } })]
+    await render()
+    expect(row().textContent).toContain('From the questions in Set up')
+  })
+
   it('says what was left alone, and when a newer plan took its place', async () => {
     state.approvals = [pressed(['set', 'changed', 'set'])]
     await render('/approvals?status=all')

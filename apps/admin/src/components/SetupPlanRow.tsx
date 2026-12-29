@@ -1,7 +1,7 @@
 /**
  * FILE: apps/admin/src/components/SetupPlanRow.tsx
- * PURPOSE: One prompt setup on "Waiting for your OK" (ADR 0170): the plan an AI
- *          agent made from what the person asked for. Every setting with its
+ * PURPOSE: One prompt setup on "Waiting for your OK" and in Set up (ADR 0170): the plan an
+ *          AI agent made from what the person asked for, or their own answers in Set up. Every setting with its
  *          value before and after and the reason, a tick box to leave one out,
  *          one button that sets them, and one undo afterwards. Nothing is set
  *          until the press; the server takes it only from an owner or admin.
@@ -13,7 +13,7 @@ import { formatRelative } from './ui/metrics'
 import { useEntitlements } from '../lib/useEntitlements'
 import { useActiveProjectId } from './ProjectSwitcher'
 import { useToast } from '../lib/toast'
-import { approvalOutcomeText, approvalRequester, decideApproval, type Approval } from '../lib/approvals'
+import { approvalOutcomeText, decideApproval, setupAskedBy, type Approval } from '../lib/approvals'
 import { canUndoSetup, setupColour, setupNotes, setupRows, setupStateText, setupValueText, setupWish, undoSetup, type SetupRow, type SetupValue } from '../lib/setupPlan'
 
 function Value({ set, value }: { set: string; value: SetupValue }) {
@@ -62,7 +62,7 @@ function Change({ row, ticked, onTick }: { row: SetupRow; ticked: boolean | null
   )
 }
 
-export function SetupPlanRow({ approval, focused, onPressed, onDecided }: { approval: Approval; focused: boolean; onPressed: () => void; onDecided: () => void }) {
+export function SetupPlanRow({ approval, focused, onPressed, onDecided }: { approval: Approval; focused: boolean; onPressed: () => void; onDecided: (after: Approval | null) => void }) {
   const activeProjectId = useActiveProjectId()
   const { projectRole } = useEntitlements()
   // The role is known only for the app that is open; for another one the server decides (lib/fixGate).
@@ -87,12 +87,14 @@ export function SetupPlanRow({ approval, focused, onPressed, onDecided }: { appr
     setFailure(null)
     const res = await decideApproval(approval.id, decision, '', false, chosen.length < rows.length ? chosen : undefined)
     setBusy(null)
-    if (res.approval) setAnswer(res.approval)
+    // The server answers a decline without the request.
+    const after = res.approval ?? (res.ok && decision === 'decline' ? { ...approval, status: 'declined' as const } : null)
+    if (after) setAnswer(after)
     if (res.ok) toast.success(decision === 'approve' ? 'Settings changed' : 'Nothing changed')
     else if (!res.approval || res.approval.status === 'pending') setFailure(res.message)
     // The undo stays in reach: a pressed plan leaves the list of what waits.
     if (res.ok && decision === 'approve') onPressed()
-    onDecided()
+    onDecided(after)
   }
 
   async function undo() {
@@ -103,7 +105,7 @@ export function SetupPlanRow({ approval, focused, onPressed, onDecided }: { appr
     if (res.approval) setAnswer(res.approval)
     if (res.ok) toast.success('Undone')
     else setFailure(res.message)
-    onDecided()
+    onDecided(res.approval)
   }
 
   return (
@@ -121,7 +123,7 @@ export function SetupPlanRow({ approval, focused, onPressed, onDecided }: { appr
         </Badge>
       </div>
       <p className="text-xs text-fg-secondary">
-        Settings your agent suggests · asked by {approvalRequester(shown)} · {formatRelative(shown.createdAt)}
+        {setupAskedBy(shown)} · {formatRelative(shown.createdAt)}
         {waiting ? ` · expires ${formatRelative(shown.expiresAt)}` : ''}
       </p>
       {!waiting && (

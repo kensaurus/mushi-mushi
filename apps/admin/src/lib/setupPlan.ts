@@ -1,7 +1,7 @@
 /**
  * FILE: apps/admin/src/lib/setupPlan.ts
- * PURPOSE: One prompt setup in the console (ADR 0170): the plan an AI agent
- *          proposed, in words, and what the press and the undo did to each row.
+ * PURPOSE: One prompt setup in the console (ADR 0170): the plan an AI agent, or the
+ *          person's answers in Set up, proposed, in words, and what the press and the undo did to each row.
  *          The plan is an approval of kind settings_setup (lib/approvals.ts);
  *          its rows are the server's (_shared/setup-core.ts).
  */
@@ -78,7 +78,7 @@ export function setupOutcomeText(a: Approval): string {
   const count = (state: SetupRow['state']) => setupRows(a).filter((r) => r.state === state).length
   if (a.result?.undoneAt) return count('kept') > 0 ? `Undone. ${things(count('kept'))} changed since, so kept.` : 'Undone. Everything is back to before.'
   const [set, changed] = [count('set'), count('changed')]
-  if (set === 0) return 'Nothing was changed: these settings changed since the plan was made. Ask your agent for a new one.'
+  if (set === 0) return 'Nothing was changed: these settings changed since the plan was made. Make a new plan.'
   return changed > 0 ? `${things(set)} changed. ${changed} left alone because you changed ${changed === 1 ? 'it' : 'them'} since.` : `${things(set)} changed.`
 }
 

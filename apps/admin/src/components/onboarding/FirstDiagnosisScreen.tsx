@@ -52,6 +52,8 @@ import { startFirstRunTour } from '../FirstRunTour'
 import { recordDiagnosisViewed, type DiagnosisSurface } from '../../lib/diagnosisViewed'
 import { firstDiagnosisGuide } from '../../lib/fieldGuide'
 import { AgentSetupOffer } from './AgentSetupOffer'
+import { SetupQuestions, type SetupQuestionsView } from './SetupQuestions'
+import { useWaitingSetupPlan } from '../../lib/useWaitingSetupPlan'
 import { SetupCount, type SetupProgress } from './SetupCount'
 import { cliCommand } from '../../lib/cliSetupCommands'
 import { Mascot } from '../mascot/Mascot'
@@ -368,6 +370,10 @@ export function FirstDiagnosisScreen({
   // Back from GitHub (connect flow): the steps below must render so the
   // repository picker can take the grant, even before a diagnosis this visit.
   const [githubReturn] = useState(() => isReturningFromGithub(projectId))
+  // A plan that waits opens the part it belongs to, and pressing it must not close that part again.
+  const waiting = useWaitingSetupPlan(projectId)
+  if (waiting.plan && !showInstall) setShowInstall(true)
+  const [setupView, setSetupView] = useState<SetupQuestionsView>({ main: false, agentPlan: false })
   const installVisible = diagnosed || showInstall || githubReturn
   // GitHub and Cursor come after the first real report; a return from GitHub's connect flow keeps
   // its card so the repository picker can take the grant.
@@ -401,7 +407,8 @@ export function FirstDiagnosisScreen({
           <div className="flex flex-wrap items-center gap-3">
             <Btn kind="run" glyph="plane"
               size="md"
-              variant="primary"
+              // Once the install part is open, its own next step is the one solid button (ADR 0099).
+              variant={installVisible && mayManage ? 'tonal' : 'primary'}
               onClick={() => void send()}
               loading={busy}
               disabled={busy}
@@ -466,7 +473,9 @@ export function FirstDiagnosisScreen({
                 Add the report button to your live app, and every bug your users report gets the same explanation.
               </HelpNote>
             </div>
-            {mayManage && <AgentSetupOffer projectId={projectId} byHand="In Lovable or Bolt, copy the code under Script tag and paste it into the chat." />}
+            {mayManage && !setupView.agentPlan && <AgentSetupOffer projectId={projectId} byHand="In Lovable or Bolt, copy the code under Script tag and paste it into the chat." codeId="setup-code" quiet={setupView.main} />}
+            <SetupQuestions key={projectId} projectId={projectId} appName={projectName} mayManage={mayManage} offer waiting={waiting} onView={setSetupView} />
+            <div id="setup-code" tabIndex={-1} className="scroll-mt-16 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
             <SdkInstallCard
               projectId={projectId}
               projectSlug={projectSlug}
@@ -475,6 +484,7 @@ export function FirstDiagnosisScreen({
               embedded
               agentOfferAbove={mayManage}
             />
+            </div>
           </Card>
 
           {!connectVisible && (

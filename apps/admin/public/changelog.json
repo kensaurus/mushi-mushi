@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-29-setup-questions",
+      "date": "2026-12-29",
+      "title": "Choose the button and the alerts with five questions",
+      "summary": "The \"Add the report button\" step of Set up now asks five short questions: what the button says, its colour, its corner, the note under a screenshot, and which bugs send you a message. Each has a suggested answer, and a drawing of your app shows what you chose. Then you see every setting before and after, and press once. One undo puts it back. A plan from your AI agent shows in Set up too, and it says when no chat is connected to get the alerts.",
+      "upgrade": {
+        "change": "Set up shows the questions until your app checks in, and any plan that waits for you. An agent whose plan matches today's settings now gets the answer \"no change\" instead of an error. Your settings stay as they are until you press.",
+        "default": "applies",
+        "turnOff": "Skip the questions: nothing changes. You can still set each value yourself under Connect, Customize the report button."
+      }
+    },
+    {
       "id": "2026-12-29-says-what-is-true",
       "date": "2026-12-29",
       "title": "Eight places that now say what is true",
