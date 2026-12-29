@@ -35,6 +35,7 @@ import { log } from '../../_shared/logger.ts'
 import { closesReport, stopWorkOnClose } from '../../_shared/report-close-runs.ts'
 import { withCloseNotice, type CloseNoticeRecord } from '../../_shared/close-notice.ts'
 import { closeNoticeFor, readReporterUpdateSettings } from '../../_shared/close-notice-db.ts'
+import { withTakenBack } from '../../_shared/stuck-causes.ts'
 import { runStatusTransitionSideEffects, VERIFIED_IS_A_PERSONS } from '../../_shared/report-transition.ts'
 import {
   CANONICAL_REPORT_STATUSES,
@@ -452,6 +453,8 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
           const meta = withCloseNotice(existing.custom_metadata, closeNotice)
           if (meta) updates['custom_metadata'] = meta
         }
+        const takenBack = withTakenBack(existing.custom_metadata, toStoredStatus(before), next, now)
+        if (takenBack) updates['custom_metadata'] = takenBack
       }
 
       let write = db.from('reports').update(updates).eq('id', id).eq('project_id', projectId)

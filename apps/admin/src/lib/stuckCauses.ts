@@ -92,7 +92,7 @@ const COPY: Readonly<Record<string, CauseCopy>> = {
   parked_after_tries: {
     title: 'Mushi Mushi tried 3 fixes on each, closed them and stopped',
     prefer: 'expire',
-    hint: () => 'Mushi Mushi will not try these again on its own. Set them aside to clear the list, or open one to fix it yourself.',
+    hint: () => 'Mushi Mushi will not try these again on its own. Open one to fix it yourself, or answer the person who wrote it.',
   },
   pr_closed_no_retry: {
     title: 'Their fix was closed and no new fix started',
@@ -143,7 +143,7 @@ const COPY: Readonly<Record<string, CauseCopy>> = {
   expired: {
     title: 'Set aside after 30 days with no progress',
     prefer: 'unexpire',
-    hint: () => 'Mushi Mushi set these aside on its own, or someone here did. No reporter was told. Put them back to list them as stuck again.',
+    hint: () => 'Mushi Mushi set these aside on its own, or someone here did. Put them back to list them as stuck again.',
   },
   idea_undecided: {
     title: 'Ideas waiting for your yes or no',
@@ -176,8 +176,11 @@ function countSuffix(n: number, total: number): string {
   return n < total ? ` (${n} of ${total}, oldest first)` : ` (${n})`
 }
 
-function confirmFor(action: PipelineAction, n: number, total: number): string {
-  const rest = n < total ? ` The other ${total - n} stay listed; run it again for them.` : ''
+/** `people`: reports in this group that people wrote; setting aside leaves them (stuck-causes.ts on the server). */
+function confirmFor(action: PipelineAction, n: number, total: number, people = 0): string {
+  const left = total - n - people
+  const stay = people ? ` ${people === 1 ? '1 report was written by a person and stays: answer it' : `${people} reports were written by people and stay: answer them`}, or close ${people === 1 ? 'it' : 'each'} with a reason.` : ''
+  const rest = `${stay}${left > 0 ? ` The other ${left} stay listed; run it again for them.` : ''}`
   switch (action) {
     case 'expire':
       return `Set ${reportsWord(n)} aside as stale. They leave the stuck count and nothing runs on them. No reporter is told. Undo puts them back.${rest}`
@@ -240,7 +243,8 @@ function causeOf(g: PipelineGroup, projectNames: ReadonlyMap<string, string>, wo
   const run = (action: PipelineAction): StuckCause | null => {
     const a = pipelineAction(g, action)
     if (!a || a.kind !== 'pipeline') return null
-    return { ...base, action: a, label: `${ACTION_META[action].label}${countSuffix(a.ids.length, g.count)}`, confirm: confirmFor(action, a.ids.length, g.count), undoable: action === 'expire' || action === 'close_revert' || action === 'keep_fix', actionable: true }
+    const people = action === 'expire' ? g.items.filter((i) => i.blocked?.expire).length : 0
+    return { ...base, action: a, label: `${ACTION_META[action].label}${countSuffix(a.ids.length, g.count - people)}`, confirm: confirmFor(action, a.ids.length, g.count, people), undoable: action === 'expire' || action === 'close_revert' || action === 'keep_fix', actionable: true }
   }
 
   const prefer = copy?.prefer

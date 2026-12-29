@@ -8,15 +8,10 @@
  *          for me" on and at most AUTO_EXPIRE_PER_RUN reports.
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-
-const notify = vi.hoisted(() => ({ fn: vi.fn(async () => {}) }))
-vi.mock('../../supabase/functions/_shared/report-status-notify.ts', () => ({ notifyReportStatusTransition: notify.fn }))
+import { describe, expect, it } from 'vitest'
 
 import { AUTO_EXPIRE_PER_RUN, expireReports, runAutoExpire, unexpireReports } from '../../supabase/functions/_shared/report-expiry.ts'
 import { createFakeDb, eqValue, findQueries, type FakeQuery } from './__stubs__/fake-query-recorder.ts'
-
-beforeEach(() => notify.fn.mockClear())
 
 const NOW = new Date('2026-12-01T12:00:00Z')
 const daysAgo = (d: number) => new Date(NOW.getTime() - d * 86_400_000).toISOString()
@@ -69,7 +64,8 @@ describe('unexpireReports', () => {
     const out = await unexpireReports(db, ['r1', 'r2'], { now: NOW })
     expect(out.map((r) => r.ok)).toEqual([true, false])
     const [up] = findQueries(queries, 'reports', 'update')
-    expect(up!.payload).toMatchObject({ status: 'reopened', closed_reason: null })
+    // Taken back: the next tick must not set it aside again.
+    expect(up!.payload).toMatchObject({ status: 'reopened', closed_reason: null, custom_metadata: { taken_back_at: NOW.toISOString() } })
     expect(eqValue(up!, 'closed_reason')).toBe('expired_no_progress')
   })
 })
@@ -88,32 +84,23 @@ describe('runAutoExpire', () => {
     expect(eqValue(read!, 'lane')).toBe('bug')
   })
 
-  // Lead 2026-12-09 (promise health N3): the automatic expiry closed end users' reports in silence
-  // (glot.it 8 of 8). It now tells each end user's reporter, as a `dismissed` notice, and records it.
-  it("tells an end user's reporter and records it; a machine's report stays silent", async () => {
-    const { db, queries } = fake({
-      reports: [
-        report('user', 'triaged', { reporter_token_hash: 'rk1_abc', reporter_kind: 'end_user', source: 'widget' }),
-        report('audit', 'triaged', { reporter_token_hash: 'code-audit', reporter_kind: 'machine', source: 'code_audit' }),
-      ],
-      attempts: [...closedPr('user', 3, 40), ...closedPr('audit', 3, 40)],
-    })
-    const out = await runAutoExpire(db, { now: NOW })
-    expect(out.expired).toBe(2)
-    const [read] = findQueries(queries, 'reports', 'select')
-    expect(read!.columns).toContain('reporter_kind')
-    const ups = findQueries(queries, 'reports', 'update')
-    const byId = Object.fromEntries(ups.map((q) => [eqValue(q, 'id'), q.payload as { custom_metadata: Record<string, unknown> }]))
-    expect(byId.user!.custom_metadata.close_notice).toMatchObject({ sent: true, wording: 'default', closed_reason: 'expired_no_progress', by: 'automatic' })
-    expect(byId.audit!.custom_metadata).not.toHaveProperty('close_notice')
-    expect(notify.fn).toHaveBeenCalledTimes(1)
-    expect(notify.fn).toHaveBeenCalledWith(db, expect.objectContaining({
-      reportId: 'user',
-      reporterTokenHash: 'rk1_abc',
-      newStatus: 'dismissed',
-      closedReason: 'expired_no_progress',
-      awardDismissPoints: false,
-    }))
+  // 2026-12-30: whoever wrote it gets work or an answer. The timer and the console's button both leave it.
+  it("never sets an end user's report aside, on its own or by hand; a machine's still goes", async () => {
+    const reports = [
+      report('user', 'triaged', { reporter_kind: 'end_user', source: 'widget' }),
+      report('audit', 'triaged', { reporter_kind: 'machine', source: 'code_audit' }),
+    ]
+    const attempts = [...closedPr('user', 3, 40), ...closedPr('audit', 3, 40)]
+    const tick = fake({ reports, attempts })
+    expect(await runAutoExpire(tick.db, { now: NOW })).toEqual({ expired: 1, looked: 2 })
+    const press = fake({ reports, attempts })
+    const out = await expireReports(press.db, ['user', 'audit'], { now: NOW, by: 'u1' })
+    expect(out).toContainEqual({ id: 'user', ok: false, message: 'A person wrote this: answer it, or close it with a reason.' })
+    for (const { queries } of [tick, press]) {
+      expect(findQueries(queries, 'reports', 'update').map((q) => eqValue(q, 'id'))).toEqual(['audit'])
+      // Without these two columns an end user's report reads as a machine's.
+      expect(findQueries(queries, 'reports', 'select')[0]!.columns).toContain('reporter_kind, source')
+    }
   })
 
   it("never sets an end user's idea aside, and reads what the reporter called it", async () => {

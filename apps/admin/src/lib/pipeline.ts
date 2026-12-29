@@ -34,7 +34,7 @@ export type PipelineAction =
   | 'dismiss'
   | 'mark_fixed'
   | 'requeue'
-  /** Set stale waiting reports aside (Undo puts them back). Item ids are report ids. */
+  /** Set stale waiting reports aside (Undo puts them back), never one a person wrote. Item ids are report ids. */
   | 'expire'
   /** Undo an expiry. Item ids are report ids. */
   | 'unexpire'

@@ -516,8 +516,8 @@ export function fixNodes(report: ReportDetail, diagnosisReady: boolean): Diagnos
   const verdict = attempts[0]?.failure_category ?? verdictFromError(attempts[0]?.error)
   const needsPerson = verdict === 'needs_human'
   if (status === 'verified') next = { title: 'Verified in production', detail: 'loop closed', why: 'The fix shipped and the bug did not come back.', state: 'done' }
-  // Set aside by an expiry (stale, no reporter told): say so, and where Undo is.
-  else if (status === 'dismissed' && report.closed_reason === 'expired_no_progress') next = { title: 'Set aside: no progress in 30 days', detail: 'decision', why: "Nothing moved on it for 30 days, so it was set aside. A user's report tells its reporter why (since 9 Dec 2026). Put it back from Fix progress, What's stuck.", state: 'done' }
+  // Set aside by an expiry (stale): say so, and where Undo is.
+  else if (status === 'dismissed' && report.closed_reason === 'expired_no_progress') next = { title: 'Set aside: no progress in 30 days', detail: 'decision', why: "Nothing moved on it for 30 days, so it was set aside. Since 30 Dec 2026 a user's report is never set aside. Put it back from Fix progress, What's stuck.", state: 'done' }
   // A Security drift report whose objects now show on the app that made them: moved, not fixed.
   else if (status === 'dismissed' && report.closed_reason === 'moved_to_other_app') next = { title: 'Moved: these objects belong to another app', detail: 'decision', why: 'A Security scan found that the objects it listed are made by another connected app, or by none. They are now listed once, on that app or on the first app connected to this database. Nothing was fixed or dropped.', state: 'done' }
   // A person accepted a security finding's risk (F14): say so, and that the day to look again does not reopen it.

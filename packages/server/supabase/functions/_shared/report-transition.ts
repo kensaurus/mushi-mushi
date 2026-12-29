@@ -18,6 +18,7 @@ import { normalizeAdminStatus, toStoredStatus } from './report-status.ts';
 import { duplicatesFixedReport, notifyReportStatusTransition } from './report-status-notify.ts';
 import { withCloseNotice, type CloseNoticeRecord } from './close-notice.ts';
 import { closeNoticeFor, readReporterUpdateSettings } from './close-notice-db.ts';
+import { withTakenBack } from './stuck-causes.ts';
 import { resolveExternalIssue } from './integrations.ts';
 import { dismissalDecidesBug } from './report-close-reasons.ts';
 import { archiveLinkedSentryIssues, reopenSentryLinks, resolveLinkedSentryIssues, sentryCloseAction } from './sentry-resolve-back.ts';
@@ -285,6 +286,9 @@ export async function applyReportStatusTransition(
   if (changed && storedStatus === 'fixed') patch.fixed_at = new Date().toISOString();
   // A new round of notices for its reporter (reporter-fix-notice.ts roundKey).
   if (changed && storedStatus === 'reopened') patch.reopened_at = new Date().toISOString();
+
+  const takenBack = withTakenBack((report as { custom_metadata?: unknown }).custom_metadata, toStoredStatus(previousStatus), storedStatus, new Date());
+  if (takenBack) patch.custom_metadata = takenBack;
 
   const { error } = await db
     .from('reports')

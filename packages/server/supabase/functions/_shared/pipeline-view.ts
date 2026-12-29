@@ -27,7 +27,8 @@ import { ciHeadState, ciHeadStateWithChecks, followupTrigger, FOLLOWUP_REASONS, 
 import { LOCAL_FIX_AGENT, localHandoff } from './local-followup.ts'
 import { parseCheckNameList } from './merge-queue.ts'
 import { ROOT_CAUSE_OF_GROUP } from './health-checks.ts'
-import { hookCheckNames, waitingCause, type ReportHistory, type WaitingCause } from './stuck-causes.ts'
+import { isEndUserReport } from './close-notice.ts'
+import { hookCheckNames, PERSON_WROTE_IT, waitingCause, type ReportHistory, type WaitingCause } from './stuck-causes.ts'
 import { MAX_PR_ATTEMPTS_PER_REPORT } from './auto-decide.ts'
 import { isFeatureRequest } from './report-category.ts'
 import { deploysSinceMerge, unconfirmedDeployIsSettled } from './live-observation.ts'
@@ -185,6 +186,9 @@ export interface ReportRow {
   /** What the reporter called it: an idea waits for a yes or no, not for a fix. */
   user_category?: string | null
   user_intent?: string | null
+  /** Who wrote it: an end user's report cannot be set aside (stuck-causes.ts planExpiry). */
+  reporter_kind?: string | null
+  source?: string | null
 }
 
 /** One open revert PR Mushi opened after a regression (revert-prs.ts), with the fix it would undo. */
@@ -1138,7 +1142,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       failingChecks: [],
       review: null,
       queueDetail: null,
-      blocked: {},
+      blocked: isEndUserReport(r) ? { expire: PERSON_WROTE_IT } : {},
     }
     if (TRIAGING_STATUSES.has(r.status ?? '')) {
       const failed = !!r.processing_error

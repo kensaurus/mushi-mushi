@@ -14,6 +14,7 @@ import {
   isStale,
   planExpiry,
   unexpireTarget,
+  withTakenBack,
   waitingCause,
   type ReportHistory,
 } from '../../supabase/functions/_shared/stuck-causes.ts'
@@ -111,6 +112,35 @@ describe('planExpiry', () => {
     }
   })
 
+  // 2026-12-30: 183 of 193 expiries came from one press of "Set them aside", people's reports among them.
+  it('a report an end user wrote is never expired, by the timer or by hand; an agent\'s or a check\'s still is', () => {
+    const gaveUp = h({ status: 'completed', pr_url: 'u', pr_state: 'closed', completed_at: daysAgo(35) }, 3)
+    const rows = [
+      { ...row('person'), reporter_kind: 'end_user', source: 'widget' },
+      // No stored kind: close-notice.ts's rule reads it from where the report came from.
+      { ...row('unlabelled'), source: 'widget' },
+      { ...row('agent'), reporter_kind: 'agent', source: 'fresh_eyes' },
+      { ...row('test'), source: 'widget', custom_metadata: { source: 'admin_test_report' } },
+    ]
+    const history = new Map(rows.map((r) => [r.id, gaveUp]))
+    for (const auto of [true, false]) {
+      const plan = planExpiry(rows, history, { now: NOW, by: 'x', auto })
+      expect(plan.expire.map((e) => e.id)).toEqual(['agent', 'test'])
+      expect(plan.refused).toEqual(['person', 'unlabelled'].map((id) => ({ id, message: 'A person wrote this: answer it, or close it with a reason.' })))
+    }
+  })
+
+  // Setting a closed report back to triaged stamped nothing the timer reads, so the next tick closed it again.
+  it('a closed report taken back starts its 30 days again', () => {
+    const gaveUp = h({ status: 'completed', pr_url: 'u', pr_state: 'closed', completed_at: daysAgo(35) }, 3)
+    const back = (at: string) => ({ ...row('r'), custom_metadata: withTakenBack({ keep: 1 }, 'dismissed', 'triaged', new Date(at))! })
+    const plan = (at: string) => planExpiry([back(at)], new Map([['r', gaveUp]]), { now: NOW, by: 'auto', auto: true })
+    expect(plan(daysAgo(0)).refused[0]!.message).toBe('It moved in the last 30 days.')
+    expect(plan(daysAgo(31)).expire).toHaveLength(1)
+    expect(withTakenBack({ keep: 1 }, 'dismissed', 'fixed', NOW)).toEqual({ keep: 1, taken_back_at: NOW.toISOString() })
+    for (const [before, after] of [['triaged', 'classified'], ['dismissed', 'dismissed'], ['dismissed', undefined], [null, 'triaged']] as const) expect(withTakenBack({}, before, after, NOW)).toBeUndefined()
+  })
+
   it('isStale reads the newest fix run, else the report', () => {
     expect(isStale(undefined, daysAgo(31), NOW)).toBe(true)
     expect(isStale(undefined, daysAgo(29), NOW)).toBe(false)
@@ -132,13 +162,13 @@ describe('planExpiry', () => {
 
 describe('unexpireTarget', () => {
   it('restores the status the expiry kept and forgets the expiry', () => {
-    const t = unexpireTarget({ id: 'r', project_id: 'p', status: 'dismissed', created_at: daysAgo(60), closed_reason: EXPIRED_CLOSED_REASON, custom_metadata: { keep: 1, expired: { at: 'x', from_status: 'reopened', cause: 'parked', by: 'auto' } } })
-    expect(t).toEqual({ ok: true, status: 'reopened', meta: { keep: 1, expired_undone: { at: 'x', cause: 'parked' } } })
+    const t = unexpireTarget({ id: 'r', project_id: 'p', status: 'dismissed', created_at: daysAgo(60), closed_reason: EXPIRED_CLOSED_REASON, custom_metadata: { keep: 1, expired: { at: 'x', from_status: 'reopened', cause: 'parked', by: 'auto' } } }, NOW)
+    expect(t).toEqual({ ok: true, status: 'reopened', meta: { keep: 1, taken_back_at: NOW.toISOString(), expired_undone: { at: 'x', cause: 'parked' } } })
   })
 
   it('never touches a report closed any other way', () => {
-    expect(unexpireTarget({ id: 'r', project_id: 'p', status: 'dismissed', created_at: daysAgo(60), closed_reason: 'wont_fix', custom_metadata: null }).ok).toBe(false)
-    expect(unexpireTarget({ id: 'r', project_id: 'p', status: 'triaged', created_at: daysAgo(60), closed_reason: null, custom_metadata: null }).ok).toBe(false)
+    expect(unexpireTarget({ id: 'r', project_id: 'p', status: 'dismissed', created_at: daysAgo(60), closed_reason: 'wont_fix', custom_metadata: null }, NOW).ok).toBe(false)
+    expect(unexpireTarget({ id: 'r', project_id: 'p', status: 'triaged', created_at: daysAgo(60), closed_reason: null, custom_metadata: null }, NOW).ok).toBe(false)
   })
 })
 

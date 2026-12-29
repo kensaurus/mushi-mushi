@@ -875,6 +875,14 @@ describe('waiting reports by cause', () => {
     expect(g.stage).toMatchObject({ count: 0, stuck: 1, stuckApart: 1 })
   })
 
+  it("a report an end user wrote cannot be set aside from here, and its row says why", () => {
+    const old = { id: 'r1', project_id: P, status: 'triaged', title: 'Broken', summary: null, description: null, created_at: '2026-01-01T00:00:00Z', processing_error: null }
+    const stages = run({ reports: [{ ...old, reporter_kind: 'end_user' }, { ...old, id: 'r2', reporter_kind: 'machine' }], attempts: [], reviews: [] })
+    const g = group(stages, 'no_fix_old')!.group
+    expect(g.actions).toContain('expire')
+    expect(Object.fromEntries(g.items.map((i) => [i.id, i.blocked]))).toEqual({ r1: { expire: 'A person wrote this: answer it, or close it with a reason.' }, r2: {} })
+  })
+
   it('reports set aside by an expiry are listed as done with Undo, never as stuck', () => {
     const stages = run({ attempts: [], reviews: [], expired: [{ id: 'x1', project_id: P, title: 'Old bug', summary: null, expired: { at: '2026-10-26T01:00:00Z', from_status: 'triaged', cause: 'parked', by: 'auto' } }] })
     const g = group(stages, 'expired')!.group

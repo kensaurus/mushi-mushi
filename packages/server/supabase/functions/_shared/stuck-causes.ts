@@ -20,6 +20,7 @@
 
 import { isAgentOutOfUsageError } from './agent-out-of-usage.ts'
 import { MAX_PR_ATTEMPTS_PER_REPORT } from './auto-decide.ts'
+import { isEndUserReport, reporterInputOf } from './close-notice.ts'
 import { hookCheckNames, isHookFailure } from './repo-hook-check.ts'
 import { isFeatureRequest } from './report-category.ts'
 
@@ -94,7 +95,7 @@ function lastProgressAt(h: ReportHistory): string {
 
 /** Days with no fix activity after which waiting work may be set aside. */
 export const STALE_EXPIRE_DAYS = 30
-/** The close reason an expiry stores (reports_closed_reason_check); an end user's reporter is told (close-notice.ts), and "Undo" puts it back. */
+/** The close reason an expiry stores (reports_closed_reason_check); "Undo" puts it back. */
 export const EXPIRED_CLOSED_REASON = 'expired_no_progress'
 /** Causes Mushi itself gave up on: these expire on their own after STALE_EXPIRE_DAYS (merge-queue tick). */
 const AUTO_EXPIRE_CAUSES: ReadonlySet<WaitingCause> = new Set(['parked', 'pr_closed'])
@@ -116,12 +117,23 @@ export interface ExpiredMeta {
  * True when the report saw no fix activity for STALE_EXPIRE_DAYS.
  * @internal Exported for unit tests only.
  */
-export function isStale(h: ReportHistory | null | undefined, reportCreatedAt: string, now: Date, reopenedAt?: string | null): boolean {
-  // A reopen is progress: a report reopened today is new work, however old its last fix attempt (live
-  // 2026-12-19: three reports reopened after a code review were set aside 29 minutes later).
-  const times = [Date.parse(h ? lastProgressAt(h) : reportCreatedAt), reopenedAt ? Date.parse(reopenedAt) : NaN].filter(Number.isFinite)
+export function isStale(h: ReportHistory | null | undefined, reportCreatedAt: string, now: Date, ...movedAt: ReadonlyArray<string | null | undefined>): boolean {
+  // A reopen is progress, and so is taking a closed report back: it is new work, however old its last fix
+  // attempt (live 2026-12-19: three reports reopened after a code review were set aside 29 minutes later).
+  const times = [h ? lastProgressAt(h) : reportCreatedAt, ...movedAt].map((t) => (t ? Date.parse(t) : NaN)).filter(Number.isFinite)
   if (times.length === 0) return false
   return now.getTime() - Math.max(...times) >= STALE_EXPIRE_DAYS * 86_400_000
+}
+
+/**
+ * `custom_metadata` with the time a closed report was taken back (any move out of `dismissed`), for
+ * isStale; undefined for any other change. Not `reopened_at`: that starts a new automatic-fix budget
+ * (report-auto-budget.ts) and says that a fix did not hold (attention-rank.ts, model-router-harm.ts).
+ */
+export function withTakenBack(meta: unknown, before: string | null | undefined, after: unknown, now: Date): Record<string, unknown> | undefined {
+  if (before !== 'dismissed' || typeof after !== 'string' || after === 'dismissed') return undefined
+  const base = meta && typeof meta === 'object' && !Array.isArray(meta) ? (meta as Record<string, unknown>) : {}
+  return { ...base, taken_back_at: now.toISOString() }
 }
 
 /** A report row an expiry or its Undo reads. */
@@ -136,8 +148,14 @@ export interface ExpiryReportRow {
   /** What the reporter called it; an idea is never expired (planExpiry). */
   user_category?: string | null
   user_intent?: string | null
+  /** Who wrote it: a person's report is never expired (planExpiry). */
+  reporter_kind?: string | null
+  source?: string | null
   custom_metadata?: Record<string, unknown> | null
 }
+
+/** Why an expiry leaves a report alone that an end user wrote; the console shows it on the row. */
+export const PERSON_WROTE_IT = 'A person wrote this: answer it, or close it with a reason.'
 
 export type ExpiryPlan = {
   expire: Array<{ id: string; projectId: string; fromStatus: string; meta: Record<string, unknown> }>
@@ -152,6 +170,10 @@ export type ExpiryPlan = {
  *
  * An idea is never expired, on its own or by hand: someone asked for it, and "we couldn't get to
  * it" is no answer (five end users got exactly that by 2026-12-22). A person says yes or no.
+ *
+ * Neither is anything else an end user wrote (2026-12-30): the one who wrote deserves work or an
+ * answer, and one press had closed theirs along with our own checks' reports. close-notice.ts says
+ * who counts as an end user.
  */
 export function planExpiry(
   rows: readonly ExpiryReportRow[],
@@ -168,6 +190,10 @@ export function planExpiry(
       out.refused.push({ id: r.id, message: 'It is an idea: say yes with a fix, or close it with a reason.' })
       continue
     }
+    if (isEndUserReport(reporterInputOf(r))) {
+      out.refused.push({ id: r.id, message: PERSON_WROTE_IT })
+      continue
+    }
     if (opts.queued?.has(r.id)) {
       out.refused.push({ id: r.id, message: 'It is in a worker lane, waiting to be fixed.' })
       continue
@@ -182,7 +208,8 @@ export function planExpiry(
       out.refused.push({ id: r.id, message: cause === 'verdict' ? 'The coding agent answered this one: close it with that answer instead.' : 'Only work Mushi Mushi gave up on expires on its own.' })
       continue
     }
-    if (opts.auto && !isStale(h, r.created_at, opts.now, r.reopened_at)) {
+    const takenBack = r.custom_metadata?.taken_back_at
+    if (opts.auto && !isStale(h, r.created_at, opts.now, r.reopened_at, typeof takenBack === 'string' ? takenBack : null)) {
       out.refused.push({ id: r.id, message: `It moved in the last ${STALE_EXPIRE_DAYS} days.` })
       continue
     }
@@ -193,9 +220,9 @@ export function planExpiry(
 }
 
 /** The status an Undo restores, or why it cannot: only a report an expiry set aside, still set aside. */
-export function unexpireTarget(r: ExpiryReportRow): { ok: true; status: string; meta: Record<string, unknown> } | { ok: false; message: string } {
+export function unexpireTarget(r: ExpiryReportRow, now: Date): { ok: true; status: string; meta: Record<string, unknown> } | { ok: false; message: string } {
   if (r.status !== 'dismissed' || r.closed_reason !== EXPIRED_CLOSED_REASON) return { ok: false, message: 'It is not set aside any more.' }
-  const meta = { ...(r.custom_metadata ?? {}) }
+  const meta = withTakenBack(r.custom_metadata, r.status, 'triaged', now)!
   const e = meta.expired as Partial<ExpiredMeta> | undefined
   const status = typeof e?.from_status === 'string' && EXPIRABLE_STATUSES.includes(e.from_status) ? e.from_status : 'classified'
   delete meta.expired

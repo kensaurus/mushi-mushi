@@ -7,7 +7,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { decideCloseNotice, type CloseBy, type CloseNoticeRecord, type CloseNoticeRequest } from './close-notice.ts'
+import { decideCloseNotice, reporterInputOf, type CloseBy, type CloseNoticeRecord, type CloseNoticeRequest } from './close-notice.ts'
 import { reporterIsAddressable } from './reporter-token.ts'
 
 /**
@@ -52,14 +52,9 @@ export function closeNoticeFor(input: {
   by: CloseBy
   now: Date
 }): CloseNoticeRecord | null {
-  const meta = (input.row.custom_metadata && typeof input.row.custom_metadata === 'object' ? input.row.custom_metadata : {}) as Record<string, unknown>
-  const str = (v: unknown) => (typeof v === 'string' ? v : null)
   return decideCloseNotice({
     report: {
-      reporter_kind: input.row.reporter_kind ?? null,
-      source: input.row.source ?? null,
-      metadata_source: str(meta.source),
-      filed_via: str(meta.filed_via),
+      ...reporterInputOf(input.row),
       addressable: reporterIsAddressable(input.row.reporter_token_hash),
     },
     closedReason: input.closedReason,

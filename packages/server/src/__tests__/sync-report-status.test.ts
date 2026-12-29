@@ -160,6 +160,22 @@ describe('a report reopened from the CLI or MCP', () => {
   })
 })
 
+// 2026-12-30: neither stamped anything the 30-day expiry reads, so its next run closed the report again.
+describe('a dismissed report taken back without "reopened"', () => {
+  const viaTransition = async (status: string) => {
+    const { applyReportStatusTransition } = await import('../../supabase/functions/_shared/report-transition.ts')
+    await applyReportStatusTransition(db as never, { reportId: R, requestedStatus: status, actor: { kind: 'slack', id: 'U1' } })
+  }
+  it.each([['the CLI or MCP', (s: string) => patch({ status: s })], ['the shared transition', viaTransition]] as const)('counts as progress, not as a reopen: %s', async (_path, to) => {
+    await to('triaged')
+    expect(report()).toMatchObject({ status: 'triaged', custom_metadata: null })
+    Object.assign(report(), { status: 'dismissed', custom_metadata: { keep: 1 } })
+    await to('triaged')
+    expect(report()).toMatchObject({ status: 'triaged', custom_metadata: { keep: 1, taken_back_at: expect.any(String) } })
+    expect(report().reopened_at ?? null).toBeNull()
+  })
+})
+
 describe('a report reopened through the shared transition (Slack, Sentry, Linear)', () => {
   it('records when, so that its reporter hears the next round', async () => {
     const { applyReportStatusTransition } = await import('../../supabase/functions/_shared/report-transition.ts')
