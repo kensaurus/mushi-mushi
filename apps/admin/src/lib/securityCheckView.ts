@@ -137,7 +137,7 @@ export const STATE_LABEL: Record<SecFindingState, { label: string; tone: BadgeTo
   open: { label: 'Open', tone: 'danger' },
   fixing: { label: 'Fix in progress', tone: 'info' },
   merged_retest_pending: { label: 'Merged, re-test pending', tone: 'info' },
-  merged_not_live: { label: 'Fixed, but still found', tone: 'warn' },
+  merged_not_live: { label: 'Merged, but still found', tone: 'warn' },
   later: { label: 'Fix later', tone: 'info' },
   closed_proven: { label: 'Closed, proven', tone: 'ok' },
   accepted: { label: 'Accepted for this app', tone: 'neutral' },

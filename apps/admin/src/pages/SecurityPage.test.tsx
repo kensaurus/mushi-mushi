@@ -235,7 +235,7 @@ describe('SecurityPage', () => {
     state.data = response({ findings: [finding({ state: 'merged_not_live' })] })
     render()
     const row = host.querySelector('[data-testid="security-finding"]')!
-    expect(row.textContent).toContain('Fixed, but still found')
+    expect(row.textContent).toContain('Merged, but still found')
     const detail = await openFinding(row)
     expect(detail.textContent).toContain('Did its migration run? Then re-test')
     const retest = [...detail.querySelectorAll('button')].find((b) => b.textContent === 'Re-test')!
