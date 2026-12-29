@@ -21,7 +21,7 @@ const LONG_RUN_GRACE_S = 60
 /** "Failed recently" window. */
 const RECENT_FAILED_WINDOW_MS = 2 * 60 * 60 * 1000
 
-/** Since the start of the UTC day, which is the day the server counts "failed today" in (api/routes/portfolio.ts). */
+/** Since the start of the UTC day, which is the day the server counts failing checks in (api/routes/portfolio.ts). */
 export function todayWindowMs(now: number): number {
   return now - new Date(now).setUTCHours(0, 0, 0, 0)
 }
@@ -82,12 +82,31 @@ export interface RecentFailure {
   at: number
 }
 
-/** Tests failed or the machine stopped, in the last two hours, newest first. */
+/**
+ * The newest finished run of each check on each branch, by job id. A failure before it is settled:
+ * the check passed since, or failed again and is listed as that run (api/routes/portfolio.ts counts
+ * by the same rule). A run with no known branch stands alone: another run settles nothing about it.
+ */
+function newestRuns(jobs: readonly CiJob[]): Set<string> {
+  const newest = new Map<string, CiJob>()
+  for (const job of jobs) {
+    const outcome = jobOutcome(job)
+    if ((outcome !== 'passed' && outcome !== 'code_failure') || !job.completedAt) continue
+    const key = `${jobTypeKey(job)}|${job.headBranch ?? `run:${job.id}`}`
+    const known = newest.get(key)
+    if (!known || Date.parse(job.completedAt) > Date.parse(known.completedAt!)) newest.set(key, job)
+  }
+  return new Set([...newest.values()].map((j) => j.id))
+}
+
+/** Tests that failed and have not passed since, or a machine that stopped, in the last two hours, newest first. */
 export function recentFailed(jobs: CiJob[], now: number, windowMs = RECENT_FAILED_WINDOW_MS): RecentFailure[] {
   const out: RecentFailure[] = []
+  const newest = newestRuns(jobs)
   for (const job of jobs) {
     const outcome = jobOutcome(job)
     if (outcome !== 'code_failure' && outcome !== 'infra') continue
+    if (outcome === 'code_failure' && job.completedAt && !newest.has(job.id)) continue
     const at = Date.parse(job.completedAt ?? job.startedAt ?? job.createdAt ?? '')
     if (!Number.isFinite(at) || now - at > windowMs) continue
     // A stop with no runner never reached a machine (cancelled while waiting): not a machine fault.

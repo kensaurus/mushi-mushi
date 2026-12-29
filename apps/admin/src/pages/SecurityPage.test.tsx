@@ -235,9 +235,9 @@ describe('SecurityPage', () => {
     state.data = response({ findings: [finding({ state: 'merged_not_live' })] })
     render()
     const row = host.querySelector('[data-testid="security-finding"]')!
-    expect(row.textContent).toContain('Merged, not live yet')
+    expect(row.textContent).toContain('Merged, but still found')
     const detail = await openFinding(row)
-    expect(detail.textContent).toContain('Apply the migration, then re-test')
+    expect(detail.textContent).toContain('Did its migration run? Then re-test')
     const retest = [...detail.querySelectorAll('button')].find((b) => b.textContent === 'Re-test')!
     await act(async () => retest.click())
     expect(state.mutations).toEqual([{ path: '/v1/admin/projects/p1/security-check/verify', body: JSON.stringify({ reportId: 'r1' }) }])

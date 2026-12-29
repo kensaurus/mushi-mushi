@@ -112,7 +112,7 @@ describe('promise tile states', () => {
 
   it('N2 in an app whose SDK sends no page vitals says what it needs', () => {
     const t = promiseTile(row('N2', [metric({ id: 'visit_lcp_p75', unit: 'ms', value: null, of: 0, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'empty_window' })]), NOW)
-    expect(tileStateWords(t)).toBe('Not measured: needs @mushi-mushi/web 1.48 or later in this app')
+    expect(tileStateWords(t)).toBe('Not measured: only websites on @mushi-mushi/web 1.48 or later send it')
   })
 
   // Live walk 2026-12-17: an app on the newest SDK was told to update it, because nobody had tapped.
@@ -120,7 +120,7 @@ describe('promise tile states', () => {
     const missing = (id: string, detail: Record<string, number>) => promiseTile(row('N2', [metric({ id, unit: 'ms', value: null, of: 0, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'empty_window', windowFrom: 'visited', detail })]), NOW).numbers[0]!.reason
     expect(missing('visit_inp_p75', { all_sessions: 339, measured: 18 })).toBe('nobody tapped in the visits measured')
     expect(missing('visit_lcp_p75', { all_sessions: 339, measured: 18 })).toBe('the browsers of these visits do not measure it')
-    expect(missing('visit_inp_p75', { all_sessions: 339, measured: 0 })).toBe('needs @mushi-mushi/web 1.48 or later in this app')
+    expect(missing('visit_inp_p75', { all_sessions: 339, measured: 0 })).toBe('only websites on @mushi-mushi/web 1.48 or later send it')
     expect(missing('visit_inp_p75', { all_sessions: 0, measured: 0 })).toBe('no visits in 7 days')
   })
 
@@ -365,7 +365,11 @@ describe('supervision debt (N6 first number)', () => {
     expect(promiseTile(n6, NOW, null, attention(120, 0)).numbers[0]).toMatchObject({ state: 'meets' })
     const old = attention(120, 510)
     const aged = { ...old, debt: { ...old.debt!, agedOutCount: 5, agedOutMinutes: 180 } }
-    expect(promiseTile(n6, NOW, null, aged).numbers[0]!.reason).toBe('5 unread for over 30 days')
+    expect(promiseTile(n6, NOW, null, aged).numbers[0]!.reason).toBe('5 unread for over 30 days, across your 2 apps')
+    // The name on the row says the scope too; with one app there is nothing to tell apart.
+    expect(promiseTile(n6, NOW, null, aged).numbers[0]!.short).toBe('Waiting for you to read, across your 2 apps')
+    const one = promiseTile(n6, NOW, null, { ...aged, debt: { ...aged.debt, apps: 1 } }).numbers[0]!
+    expect([one.short, one.reason]).toEqual(['Waiting for you to read', '5 unread for over 30 days'])
   })
 
   it('a debt that could not be read is Not measured, never 0; other promises never show it', () => {

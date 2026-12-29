@@ -753,6 +753,25 @@ describe('runLiveConfirmations', () => {
   })
 })
 
+describe('what proves a server fix live', () => {
+  const since = '2026-10-20T00:00:00Z'
+  const fnJob = { project_id: P, repo: 'acme/app', run_id: 78, run_attempt: 1, workflow_name: 'Supabase migrations', job_name: 'Deploy edge functions', event: 'push', head_branch: 'main', head_sha: HEAD, status: 'completed', conclusion: 'success', completed_at: NOW.toISOString(), steps: [{ name: 'Deploy edge functions', conclusion: 'success' }] }
+
+  it('reads the function deploys of that app only', async () => {
+    const db = makeFakeDb({ project_repos: [], ci_jobs: [fnJob, { ...fnJob, project_id: 'other' }, { ...fnJob, job_name: 'Deploy', workflow_name: 'Deploy to AWS' }] })
+    expect(await worker.liveDeps(db as never, NOW).readFunctionDeploys(P, since)).toEqual([{ at: NOW.toISOString(), commit: HEAD, source: 'workflow_run' }])
+  })
+
+  it("finds a migration in the database's list by version or by name, and needs every one", async () => {
+    // Past the first ten minutes of the hour only the stored list is read.
+    const at = new Date('2026-12-29T05:30:00Z')
+    const snapshot = { project_id: P, kind: 'supabase', is_current: true, ok: true, observed_at: '2026-12-28T03:36:00Z', applied: ['20261220100000_add_notes', '20261221000000_other_stamp'] }
+    const seen = (...files: string[]) => worker.liveDeps(makeFakeDb({ connector_snapshots: [snapshot] }) as never, at).migrationsAppliedAt(P, files)
+    expect(await seen('supabase/migrations/20261220100000_add_notes.sql', 'supabase/migrations/20261219999999_other_stamp.sql')).toBe(snapshot.observed_at)
+    expect(await seen('supabase/migrations/20261220100000_add_notes.sql', 'supabase/migrations/20261225000000_new.sql')).toBeNull()
+  })
+})
+
 describe("deploys and phone updates from the repo's own default branch", () => {
   const seedRuns = (head_branch: string, default_branch: string | null) =>
     makeFakeDb({

@@ -105,6 +105,16 @@ describe('rankCiAlerts', () => {
     expect(a.keys).toEqual(['job:kensaurus/mushi-mushi|test', 'repo:kensaurus/mushi-mushi'])
   })
 
+  it('says when a failing job last ran, once that is two days ago or more', () => {
+    const detail = (hoursAgo: number) => {
+      const o = ciOverviewFixture()
+      o.stats.byJob = [jobType({ runs: 3, codeFailures: 3, failRate: 1, lastRunAt: new Date(FIXTURE_NOW - hoursAgo * 3_600_000).toISOString() })]
+      return rank(o).find((x) => x.id.startsWith('fails:'))!.detail
+    }
+    expect(detail(73)).toBe('3 of its last 3 runs failed · CI. Last run 3 days ago.')
+    expect(detail(5)).toBe('3 of its last 3 runs failed · CI.')
+  })
+
   it('merges one job that keeps failing in several apps into ONE card, a bar per app', () => {
     const o = ciOverviewFixture()
     o.repos = [...o.repos, { ...o.repos[0]!, projectId: 'p-yen', projectName: 'yen-yen', repo: 'kensaurus/yen-yen' }]

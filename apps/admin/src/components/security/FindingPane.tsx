@@ -243,7 +243,7 @@ function Standing({ f }: { f: SecFindingView }) {
           )}
         </p>
       )}
-      {f.state === 'merged_not_live' && <p className="text-fg-secondary">The fix merged, but your live project still shows it. Apply the migration, then re-test.</p>}
+      {f.state === 'merged_not_live' && <p className="text-fg-secondary">A fix is in, but the check still finds this. Did its migration run? Then re-test.</p>}
       {lastFix && (
         <p className="text-warn wrap-anywhere" data-testid="security-fix-stopped">
           The last fix stopped.{lastFixReason(lastFix.why)}{' '}

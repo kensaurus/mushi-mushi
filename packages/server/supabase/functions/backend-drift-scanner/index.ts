@@ -27,6 +27,7 @@ import {
   diffSchemaShapes,
   listTables,
   hashSchema,
+  onlyOptionalColumnsAdded,
   resolveSupabasePat,
   schemaShape,
   type TableInfo,
@@ -205,14 +206,20 @@ async function scanProject(
     }
   }
 
-  // Modified tables: warn on column changes (could break API contracts).
+  // Modified tables: warn on column changes (could break API contracts); optional new columns are news.
+  const before = (prevSnap?.schema_json as TableInfo[] | null) ?? []
   for (const tableName of diff.modified ?? []) {
+    const was = before.find((t) => t.name === tableName)
+    const is = currTables.find((t) => t.name === tableName)
+    const added = was && is ? onlyOptionalColumnsAdded(was, is) : null
     const { error } = await db.from('gate_findings').insert({
       gate_run_id: runId,
       project_id: project.id,
-      severity: 'warn',
+      severity: added ? 'info' : 'warn',
       rule_id: 'schema-drift-table-modified',
-      message: `Table "${tableName}" schema changed (columns or RLS policy). Verify the frontend and API contracts are compatible with the new schema.`,
+      message: added
+        ? `Table "${tableName}" got new optional columns: ${added.join(', ')}. Existing code keeps working.`
+        : `Table "${tableName}" schema changed (columns or RLS policy). Verify the frontend and API contracts are compatible with the new schema.`,
     })
     if (error) insertErrors.push(error.message)
     else inserted++

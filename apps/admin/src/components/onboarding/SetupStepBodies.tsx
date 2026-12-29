@@ -1,9 +1,10 @@
 /**
  * FILE: apps/admin/src/components/onboarding/SetupStepBodies.tsx
  * PURPOSE: What each step of Set up holds once it is open (SetupProgressRail draws the rows).
- *          Name your app and Send a test report are short; Add the report button starts with the
- *          code for this app and opens the full install guide (every framework, the widget's
- *          settings) on request, or at once from a link that asks for it.
+ *          Name your app and Send a test report are short; Add the report button starts with a
+ *          request for the person's coding agent (AgentSetupOffer), then the code for this app. It
+ *          opens the full install guide (every framework, the widget's settings) on request, or at
+ *          once from a link that asks for it.
  */
 
 import { useState } from 'react'
@@ -21,6 +22,7 @@ import { heartbeatSentence, type SetupRail } from '../../lib/setupRail'
 import { usePageData } from '../../lib/usePageData'
 import { testReportHref } from '../../lib/useSendTestReport'
 import type { SetupProject } from '../../lib/useSetupStatus'
+import { AgentSetupOffer } from './AgentSetupOffer'
 import { IsItLiveCard } from './IsItLiveCard'
 import { TimeToFirstDiagnosisCard } from './TimeToFirstDiagnosisCard'
 
@@ -123,12 +125,15 @@ export function ReportButtonStep({ project, rail, apiKey, mayManage, onMintKey, 
   onProblem: () => void
 }) {
   const checksIn = rail.heartbeat ? heartbeatSentence(rail.heartbeat) : null
+  // Only for an app that is not connected yet, and for someone who may connect it.
+  const offerAgent = !rail.heartbeat && mayManage && !full
   return (
     <div className="space-y-3">
       <IsItLiveCard projectId={project.project_id} quietUntilSeen />
       {checksIn ? (
         <p className="min-w-0 text-xs text-fg-secondary wrap-anywhere" data-testid="setup-heartbeat">{checksIn}</p>
       ) : null}
+      {offerAgent ? <AgentSetupOffer projectId={project.project_id} byHand="Add the code yourself, below." /> : null}
       {full ? (
         <SdkInstallCard
           key={project.project_id}
@@ -142,7 +147,7 @@ export function ReportButtonStep({ project, rail, apiKey, mayManage, onMintKey, 
           onKeyMade={onKeyMade}
         />
       ) : (
-        <SnippetStep project={project} apiKey={apiKey} mayManage={mayManage} onMore={onFull} onProblem={onProblem} onMintKey={onMintKey} minting={minting} />
+        <SnippetStep project={project} apiKey={apiKey} mayManage={mayManage} onMore={onFull} onProblem={onProblem} onMintKey={onMintKey} minting={minting} quiet={offerAgent} />
       )}
       <KeyError message={error} />
     </div>
@@ -239,6 +244,7 @@ function SnippetStep({
   onProblem,
   onMintKey,
   minting,
+  quiet = false,
 }: {
   project: SetupProject
   apiKey: string | null
@@ -247,6 +253,8 @@ function SnippetStep({
   onProblem: () => void
   onMintKey: () => void
   minting: boolean
+  /** The agent request above is the main button. */
+  quiet?: boolean
 }) {
   const [copied, setCopied] = useState(false)
   // A key made before this visit is not in hand (keys show once). The code
@@ -288,7 +296,7 @@ function SnippetStep({
       </p>
       {apiKey || !mayManage ? null : (
         <div className="flex flex-wrap items-center gap-3">
-          <Btn kind="save" glyph="key" size="sm" variant="primary" onClick={onMintKey} loading={minting} disabled={minting} data-testid="setup-snippet-make-key">
+          <Btn kind="save" glyph="key" size="sm" variant={quiet ? 'tonal' : 'primary'} onClick={onMintKey} loading={minting} disabled={minting} data-testid="setup-snippet-make-key">
             Make a key and show the code
           </Btn>
           {showWithoutKey ? null : (
@@ -313,7 +321,7 @@ function SnippetStep({
       ) : null}
       <div className="flex flex-wrap items-center gap-3">
         {showCode ? (
-          <Btn kind="bring" glyph="copy" size="sm" variant={apiKey ? 'primary' : 'ghost'} onClick={copy}>
+          <Btn kind="bring" glyph="copy" size="sm" variant={apiKey ? (quiet ? 'tonal' : 'primary') : 'ghost'} onClick={copy}>
             {copied ? 'Copied' : apiKey ? 'Copy snippet' : 'Copy without a key'}
           </Btn>
         ) : null}

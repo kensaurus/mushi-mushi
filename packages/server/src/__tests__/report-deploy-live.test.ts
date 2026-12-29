@@ -389,6 +389,13 @@ describe('loadReportDeployLive', () => {
     expect(out).toMatchObject({ state: 'live', prod_commit: H1 })
   })
 
+  it('says nothing of a fix to a server function: the app target does not run it', async () => {
+    const db = seed()
+    db.tables.deploy_observations.push({ target_id: 'web', project_id: PROJECT, ok: true, observed_commit: H1, observed_at: '2026-10-03T04:00:00Z' })
+    const fix = FRONT_MERGE.map((f) => ({ ...f, files_changed: ['supabase/functions/chat/index.ts'] }))
+    expect(await loadReportDeployLive(db as unknown as SupabaseClient, FIXED, fix)).toBeNull()
+  })
+
   it('is unknown, never live, for a fix that merged into a sibling repo (cross-repo attempt on the same report)', async () => {
     const db = seed()
     db.tables.deploy_observations.push({ target_id: 'web', project_id: PROJECT, ok: true, observed_commit: H1, observed_at: '2026-10-03T04:00:00Z' })

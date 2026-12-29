@@ -32,6 +32,7 @@ import type { CiJob, CiOverview } from './ciTypes'
 import type { CiStatus } from './ciStatus'
 import { ciJobKey, ciJobKeys, ciRepoKey, ciRunnerKey, type CiKey } from './ciHighlight'
 import { jobOutcome, listedFailRate, repoShortName } from './ciView'
+import { daysAgo } from './signalHistory'
 
 type CiAlertSeverity = 'critical' | 'serious'
 
@@ -141,6 +142,15 @@ function projectOf(overview: Pick<CiOverview, 'repos' | 'jobs'>, repo: string): 
   return overview.repos.find((x) => x.repo === repo)?.projectId ?? overview.jobs.find((j) => j.repo === repo)?.projectId ?? null
 }
 
+/**
+ * " Last run 3 days ago." for a job that has not run for two days or more; else nothing. A nightly
+ * that was taken out of its workflow stood as "keeps failing" for a week with nothing to say it was over.
+ */
+function lastRunWords(at: string | null, now: number): string {
+  const t = at ? Date.parse(at) : NaN
+  return Number.isFinite(t) && now - t >= 2 * 86_400_000 ? ` Last run ${daysAgo(at!, now)}.` : ''
+}
+
 /** The newest job matching `pred`. */
 function newestJob(jobs: CiJob[], pred: (j: CiJob) => boolean): CiJob | null {
   let best: CiJob | null = null
@@ -241,7 +251,7 @@ export function rankCiAlerts(overview: CiOverview, status: CiStatus, now: number
       projectId: projectOf(overview, t.repo),
       debugJobId: newestJob(overview.jobs, failingJob)?.id ?? null,
       title: `${t.job} keeps failing`,
-      detail: `${t.codeFailures} of its last ${t.runs} runs failed${t.workflow ? ` · ${t.workflow}` : ''}.`,
+      detail: `${t.codeFailures} of its last ${t.runs} runs failed${t.workflow ? ` · ${t.workflow}` : ''}.${lastRunWords(t.lastRunAt, now)}`,
       metric: { value: String(Math.round(share * 100)), unit: '% fail' },
       keys: [ciJobKey(t.repo, t.job), ciRepoKey(t.repo)],
       href: newestLog(overview.jobs, failingJob),

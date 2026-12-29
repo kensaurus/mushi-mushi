@@ -383,7 +383,7 @@ describe('CiPage', () => {
     expect(document.querySelector('[data-testid="ci-debug-annotations"]')!.textContent).toBe('·Node 20 is deprecated')
   })
 
-  it('lists every failure of the day when it was opened from "CI jobs failed today", and only then', async () => {
+  it('lists every failure of the day when it was opened from "code checks failing", and only then', async () => {
     const base = ciOverviewFixture()
     const failed = base.jobs.find((j) => j.ciKind === 'code_failure')!
     const at = (id: string, jobName: string, completedAt: string) => ({ ...failed, id, jobId: Number(id.slice(1)), runId: Number(id.slice(1)), headBranch: jobName, jobName, createdAt: completedAt, startedAt: completedAt, completedAt })
@@ -394,15 +394,15 @@ describe('CiPage', () => {
     act(() => root.unmount())
     root = createRoot(host)
     await render('/ci?broke=today#ci-broke')
-    expect(hasHeading('What broke today')).toBe(true)
+    expect(hasHeading('Failing today')).toBe(true)
     // All ten and the one of the last 2 hours: the queue below holds 2 hours, so none may be cut off here.
     for (let i = 0; i < 10; i++) expect(q('ci-broke')!.textContent).toContain(`morning-${i}`)
     expect(q('ci-broke')!.textContent).not.toContain('yesterday-job')
     expect(q('ci-broke')!.textContent).not.toContain('more in the queue below')
     // The count is the one the link promised; the gate that is red because of another job is told, not listed.
-    expect(headings().find((h) => h.startsWith('What broke today'))).toContain('12 jobs failed')
+    expect(headings().find((h) => h.startsWith('Failing today'))).toContain('12 jobs failed')
     expect(q('ci-broke')!.textContent).not.toContain('Quality Gate')
-    expect(q('ci-broke-unlisted')!.textContent).toBe('1 more: a check that sums up the others, or the same job run again.')
+    expect(q('ci-broke-unlisted')!.textContent).toBe('1 more: a check that sums up the others.')
   })
 
   it('groups the Now view by app with All apps and two apps: worst app first, healthy ones collapsed', async () => {

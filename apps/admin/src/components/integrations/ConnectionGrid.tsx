@@ -155,7 +155,9 @@ export function ConnectionGrid({
   // The switches below draw OFF while no channel exists (2026-11-19), so "8 alert
   // events go nowhere" above eight OFF switches read as a contradiction
   // (2026-11-24). Say what is missing; the saved count stays as the metric.
-  const gapText = "No alert channel: alerts can't be sent yet"
+  // This app's own channel: the team Slack bot in Settings may be on at the same time, and never
+  // sends these (2026-12-29: "No alert channel" beside "On for every app").
+  const gapText = "This app has no channel for its bug alerts yet"
   const showTally = broken.length === 0 && !gap && !noGithub && tally.working + tally.unchecked + tally.paused > 0
   // Nothing broken: one short sentence. How many of each stands on the soil under the picture.
   const lead: ReactNode =
@@ -177,7 +179,7 @@ export function ConnectionGrid({
     severity: 'serious',
     label: 'No channel',
     title: gapText,
-    detail: 'Slack, Discord and Teams are all not connected. One channel is enough.',
+    detail: 'Slack, Discord and Teams are all not connected for this app. One channel is enough. The team Slack bot in Settings does not send these.',
     metric: { value: String(alertEventsOn ?? 0), unit: alertEventsOn === 1 ? 'event waiting' : 'events waiting' },
     ...(canManage ? { action: { label: 'Connect Slack', onClick: () => onConnect('slack') } } : {}),
   }

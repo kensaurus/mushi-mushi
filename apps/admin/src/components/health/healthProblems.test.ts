@@ -100,6 +100,13 @@ describe('the page in a word', () => {
     expect(healthVerdict(probes, problems({ stats: { totalCalls: 0 } }))).toBe('All systems nominal')
     expect(healthVerdict({ redCount: 1, amberCount: 0 }, problems({}))).toBe('Critical probes failing')
   })
+  it('a share under its limit is information, not a warning (3.1% on a limit of 10%)', () => {
+    const under = problems({ stats: { fallbackRatePct: 3.1 } })
+    expect(under).toMatchObject([{ id: 'backup', tone: 'info', noAct: true }])
+    expect(problems({ stats: { errorRatePct: 2 } })).toMatchObject([{ id: 'calls', tone: 'info', noAct: true }])
+    expect(healthVerdict(probes, under)).toBe('All systems nominal')
+    expect(healthVerdict(probes, problems({ stats: { fallbackRatePct: 12 } }))).toBe('Needs a look')
+  })
 })
 
 describe('the job bars of the overview', () => {

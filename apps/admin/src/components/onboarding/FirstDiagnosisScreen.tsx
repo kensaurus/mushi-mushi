@@ -51,6 +51,7 @@ import { ClientConnectButton } from '../ClientConnectButton'
 import { startFirstRunTour } from '../FirstRunTour'
 import { recordDiagnosisViewed, type DiagnosisSurface } from '../../lib/diagnosisViewed'
 import { firstDiagnosisGuide } from '../../lib/fieldGuide'
+import { AgentSetupOffer } from './AgentSetupOffer'
 import { SetupCount, type SetupProgress } from './SetupCount'
 import { cliCommand } from '../../lib/cliSetupCommands'
 import { Mascot } from '../mascot/Mascot'
@@ -463,16 +464,16 @@ export function FirstDiagnosisScreen({
               </h3>
               <HelpNote className="mt-0.5">
                 Add the report button to your live app, and every bug your users report gets the same explanation.
-                The quickest ways are listed first: one line to paste for Lovable or Bolt, one command if you have a
-                terminal.
               </HelpNote>
             </div>
+            {mayManage && <AgentSetupOffer projectId={projectId} byHand="In Lovable or Bolt, copy the code under Script tag and paste it into the chat." />}
             <SdkInstallCard
               projectId={projectId}
               projectSlug={projectSlug}
               apiKey={apiKey ?? undefined}
               compact
               embedded
+              agentOfferAbove={mayManage}
             />
           </Card>
 

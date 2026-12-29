@@ -84,6 +84,16 @@ const byTestId = (id: string) => host.querySelector(`[data-testid="${id}"]`)
 const all = (id: string) => Array.from(host.querySelectorAll(`[data-testid="${id}"]`))
 
 describe('DeployTimeline', () => {
+  // 2026-12-29: one deploy read "1 hour ago" in the headline and "2 hours ago" in its row.
+  it('says the age of a deploy rounded down, as the headline does', () => {
+    const at = new Date(Date.now() - 100 * 60_000).toISOString()
+    state.data = timeline({ live: { at, commit: SHA, version: null, source: 'github_deployment' }, deploys: [row({ at })] })
+    render()
+    const text = host.querySelector('[data-testid="release-deploy-row"]')?.textContent ?? ''
+    expect(text).toContain('1 hour ago')
+    expect(text).not.toContain('2 hours ago')
+  })
+
   it('the page reads the stored deploy timeline once a project is picked', () => {
     act(() => root.render(createElement(Reader, { enabled: false })))
     act(() => root.render(createElement(Reader, { enabled: true })))

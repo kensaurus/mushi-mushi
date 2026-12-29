@@ -348,7 +348,7 @@ describe('GET /v1/admin/orgs/:orgId/portfolio', () => {
 })
 
 describe('portfolio CI failures today (Apps heat grid, 2026-11-18)', () => {
-  const job = (n: number, over: Record<string, unknown>) => ({ id: `job-${n}`, project_id: pid(1), ci_kind: 'code_failure', infra: false, completed_at: '2026-10-02T09:00:00Z', ...over })
+  const job = (n: number, over: Record<string, unknown>) => ({ id: `job-${n}`, project_id: pid(1), repo: 'acme/web', workflow_name: 'CI', job_name: `check ${n}`, head_branch: 'main', ci_kind: 'code_failure', infra: false, completed_at: '2026-10-02T09:00:00Z', ...over })
 
   it('counts code failures since UTC midnight per app with a repo; no repo reads null, not 0', async () => {
     const db = seed({
@@ -368,6 +368,22 @@ describe('portfolio CI failures today (Apps heat grid, 2026-11-18)', () => {
     expect(by(pid(3)).ciFailsToday).toBe(0)
     expect(by(pid(2)).ciFailsToday).toBeNull()
     expect(res.body.data.readErrors).toEqual([])
+  })
+
+  it('a check that passed on a later run, or failed twice, is not counted again; another branch is its own check', async () => {
+    const db = seed({
+      project_repos: [{ id: 'r1', project_id: pid(1) }],
+      ci_jobs: [
+        job(1, { job_name: 'lint', completed_at: '2026-10-02T08:00:00Z' }),
+        job(2, { job_name: 'lint', completed_at: '2026-10-02T09:00:00Z', ci_kind: 'passed' }),
+        job(3, { job_name: 'test', completed_at: '2026-10-02T08:00:00Z' }),
+        job(4, { job_name: 'test', completed_at: '2026-10-02T09:00:00Z' }),
+        job(5, { job_name: 'lint', head_branch: 'feat/a', completed_at: '2026-10-02T07:00:00Z' }),
+      ],
+    })
+    const res = await harness(db).app.call(`/v1/admin/orgs/${ORG_A}/portfolio`)
+    const card = res.body.data.cards.find((c: { projectId: string }) => c.projectId === pid(1))
+    expect(card.ciFailsToday).toBe(2)
   })
 
   it('a failed CI read is unknown on every card and named, never 0', async () => {

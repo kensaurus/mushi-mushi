@@ -3,6 +3,8 @@
  * checks (Plan 020 Phase 2). Every rule: a hole, no hole, and unknown when
  * the input could not be read. The SQL constants are read-only SELECTs.
  */
+import { makeFakeDb } from './__stubs__/fake-supabase.ts'
+import { ownBuckets } from '../../supabase/functions/_shared/connectors/own-buckets.ts'
 import { describe, expect, it } from 'vitest'
 import {
   evaluateBackups,
@@ -153,6 +155,35 @@ describe('storage_not_backed_up', () => {
     expect(rule({ buckets: [] })?.state).toBe('ok')
     expect(rule({ buckets: null })?.state).toBe('unknown')
     expect(rule({})?.state).toBe('unknown')
+  })
+})
+
+// 2026-12-29: four apps share one database, and each was told about the files of the other three.
+describe('storage on a database several apps share', () => {
+  const HHTP = 'hhtp', YEN = 'yen', TALK = 'talk'
+  const seed = () => makeFakeDb({
+    projects: [{ id: HHTP, slug: 'help-her-take-photo' }, { id: YEN, slug: 'yen-yen' }, { id: TALK, slug: 'lets-talk' }, { id: 'solo', slug: 'solo' }],
+    project_settings: [...[HHTP, YEN, TALK].map((id) => ({ project_id: id, supabase_project_ref: 'shared' })), { project_id: 'solo', supabase_project_ref: 'alone' }],
+    project_codebase_files: [
+      { id: 'f1', project_id: HHTP, tombstoned_at: null, content_preview: "from('hhtp-events').createSignedUrl(path)" },
+      { id: 'f2', project_id: HHTP, tombstoned_at: '2026-12-01T00:00:00Z', content_preview: "from('assets')" },
+    ],
+  } as never)
+  const names = ['assets', 'hhtp-events', 'yen_yen_imports']
+  const own = (id: string, ref = 'shared') => ownBuckets(seed() as never, id, ref, names)
+  const rule = (ownBuckets: string[] | null) => supabaseRadarResults({ buckets: names.map((bucket_id) => ({ bucket_id, objects: 3, bytes: 9 })), ownBuckets }).find((r) => r.ruleId === 'storage_not_backed_up')
+
+  it('knows its own buckets by its name and by its code, deleted files left out', async () => {
+    expect(await own(HHTP)).toEqual(['hhtp-events'])
+    expect(await own(YEN)).toEqual(['yen_yen_imports'])
+    expect(await own(TALK)).toEqual([])
+    expect(await own('solo', 'alone')).toBeNull()
+  })
+
+  it('speaks of an app\'s own files only, and never says "nothing stored" when it cannot tell', () => {
+    expect(rule(['hhtp-events'])?.state).toBe('finding')
+    expect(rule([])).toMatchObject({ state: 'unknown', findings: [], reason: expect.stringContaining('no Storage bucket in it is known to belong to this app') })
+    expect(rule(null)?.state).toBe('finding')
   })
 })
 

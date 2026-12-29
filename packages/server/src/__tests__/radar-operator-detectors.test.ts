@@ -323,6 +323,8 @@ describe('provider_limit_unset', () => {
     expect(r.findings[0].message).toMatch(/No monthly spending limit is declared for OpenAI/)
     expect(r.findings[0].message).toMatch(/Mushi cannot cap/)
     expect(r.findings[0].fix).toContain('platform.openai.com/settings/organization/limits')
+    expect(r.findings[0].severity).toBe('warn')
+    expect(evaluateProviderLimits([{ provider: 'openai', via: 'byok', spendUsd30d: null }], {}).findings[0].severity).toBe('info')
   })
   it('is ok under the declared limit, and warns at 80% of it', () => {
     expect(evaluateProviderLimits([{ provider: 'anthropic', via: 'byok', spendUsd30d: null }], { anthropic: 100 }).state).toBe('ok')

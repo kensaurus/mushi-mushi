@@ -116,6 +116,12 @@ describe('ciWorkflowDrift', () => {
     expect(found[0].message).not.toContain('ios-gated')
   })
 
+  it('leaves macOS alone in a public repo, where it costs nothing, and keeps every other rule', () => {
+    expect(ciWorkflowDrift({ 'm.yml': MOBILE_YML }, { publicRepo: true })).toEqual([])
+    expect(ciWorkflowDrift({ 'm.yml': MOBILE_YML }, { publicRepo: false }).map((f) => f.ruleId)).toEqual(['macos_unconditional'])
+    expect(ciWorkflowDrift({ 'd.yml': DEPLOY_YML }, { publicRepo: true })).toHaveLength(4)
+  })
+
   it('catches a macOS matrix with no if', () => {
     const yml = `on: push\nconcurrency: x\njobs:\n  b:\n    runs-on: \${{ matrix.os }}\n    timeout-minutes: 5\n    strategy:\n      matrix:\n        os: [ubuntu-latest, macos-15]\n    steps: [{ run: echo }]\n`
     expect(rules({ 'm.yml': yml })).toEqual(['m.yml:macos_unconditional'])
@@ -275,6 +281,20 @@ describe('schemaMigrationDrift', () => {
     expect(missing.map((f) => f.ruleId)).toEqual(['migration_unapplied', 'migration_unknown_remote'])
     expect(missing[0].filePath).toBe(declared[0])
     expect(missing[1].message).toContain('20261007154533')
+  })
+
+  it('files numbered in a way the ledger never uses are one note, not an error each', () => {
+    const found = schemaMigrationDrift({
+      declared: ['supabase/migrations/00001_initial.sql', 'supabase/migrations/00002_more.sql', 'supabase/migrations/00180_add_notes.sql', 'supabase/migrations/20261002000000_b.sql'],
+      applied: ['20260401120000_00180_add_notes', '20261001000000_a'],
+    })
+    expect(found.map((f) => [f.ruleId, f.severity])).toEqual([['migration_unapplied', 'error'], ['migration_unapplied', 'info'], ['migration_unknown_remote', 'warn']])
+    expect(found[0]!.filePath).toBe('supabase/migrations/20261002000000_b.sql')
+    expect(found[1]!.message).toBe("2 migration files have numbers the database's own list does not use (00001_initial.sql, …), so Mushi Mushi cannot tell whether they ran.")
+  })
+
+  it('an empty ledger still means nothing was applied', () => {
+    expect(schemaMigrationDrift({ declared: ['00001_initial.sql'], applied: [] }).map((f) => f.severity)).toEqual(['error'])
   })
 
   it('is quiet when the two lists agree', () => {

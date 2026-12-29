@@ -714,7 +714,7 @@ interface CiStatusBoardProps {
   alerts?: readonly CiAlert[]
   /** "Open →" on an app's group: switch the page to that app. */
   onOpenApp?: (id: string) => void
-  /** Show every failure of today, not of the last 2 hours: someone came from "3 CI jobs failed today". */
+  /** Show every failure of today, not of the last 2 hours: someone came from "3 code checks failing". */
   brokeToday?: boolean
 }
 
@@ -816,7 +816,7 @@ export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts =
         {!groupByApp && (
         <section aria-labelledby="ci-broke" className="min-w-0">
           <h3 id="ci-broke" className={`${H3} scroll-mt-4`}>
-            {brokeToday ? 'What broke today' : 'What broke in the last 2 hours'}
+            {brokeToday ? 'Failing today' : 'What broke in the last 2 hours'}
             {broke ? <StatusPill status="failed" label={broke} /> : <StatusPill status="passed" label="none" />}
           </h3>
           {(causes.length > 0 || singles.length > 0) && (
@@ -840,7 +840,7 @@ export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts =
           )}
           {today && today.unlisted > 0 && (
             <p className="mt-1.5 text-xs text-fg-secondary" data-testid="ci-broke-unlisted">
-              {today.unlisted} more: {today.unlisted === 1 ? 'a check that sums up the others, or the same job run again.' : 'checks that sum up the others, or the same job run again.'}
+              {today.unlisted} more: {today.unlisted === 1 ? 'a check that sums up the others.' : 'checks that sum up the others.'}
             </p>
           )}
           {drafts.length > 0 && (

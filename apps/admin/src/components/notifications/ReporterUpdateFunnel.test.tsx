@@ -46,7 +46,7 @@ describe('ReporterUpdateFunnel', () => {
   it('shows told, opened and replied with their shares', () => {
     act(() => root.render(createElement(ReporterUpdateFunnel, { funnel: { told: 40, opened: 10, replied: 2 } })))
     const rows = Array.from(host.querySelectorAll('dl > div')).map((d) => d.textContent)
-    expect(rows).toEqual(['Told40', 'Opened1025%', 'Replied25%'])
+    expect(rows).toEqual(['Told40', 'Opened10 25%', 'Replied2 5%'])
   })
 
   // Fresh-eyes 2026-11-18: "over your latest 500 updates" with 2 sent, and

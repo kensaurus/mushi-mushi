@@ -5,7 +5,7 @@
  * estimate moved (2026-10-07).
  */
 import { describe, expect, it } from 'vitest'
-import { diffSchemaShapes, hashSchema, schemaShape, type TableInfo } from '../../supabase/functions/_shared/supabase-mcp-client.ts'
+import { diffSchemaShapes, hashSchema, onlyOptionalColumnsAdded, schemaShape, type TableInfo } from '../../supabase/functions/_shared/supabase-mcp-client.ts'
 
 const table = (over: Partial<TableInfo> = {}): TableInfo => ({
   name: 'glot_tts_generation_budget',
@@ -39,6 +39,16 @@ describe('schema drift by shape', () => {
     ]
     expect(diffSchemaShapes(prev, curr)).toEqual({ added: ['fresh'], removed: ['gone'], modified: ['glot_tts_generation_budget'] })
     expect(diffSchemaShapes([table()], [table({ rls_enabled: false })]).modified).toEqual(['glot_tts_generation_budget'])
+  })
+
+  it('names new optional columns as harmless; anything else that changed is not', () => {
+    const optional = { name: 'note', type: 'text', nullable: true }
+    const plus = (over: Partial<TableInfo> = {}) => table({ columns: [...table().columns, optional], ...over })
+    expect(onlyOptionalColumnsAdded(fromJsonb(table()), plus())).toEqual(['note'])
+    expect(onlyOptionalColumnsAdded(table(), table({ columns: [...table().columns, { ...optional, nullable: false }] }))).toBeNull()
+    expect(onlyOptionalColumnsAdded(table(), plus({ rls_enabled: false }))).toBeNull()
+    expect(onlyOptionalColumnsAdded(table(), table({ columns: [table().columns[0]!, optional] }))).toBeNull()
+    expect(onlyOptionalColumnsAdded(table(), table())).toBeNull()
   })
 
   it('ignores column order, which carries no meaning', () => {

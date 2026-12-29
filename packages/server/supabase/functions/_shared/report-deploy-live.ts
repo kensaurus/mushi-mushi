@@ -51,6 +51,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { sameCommit } from './same-commit.ts'
 import { parseGithubRepoUrl } from './github.ts'
+import { serverPartsNote } from './fix-parts.ts'
 
 export type DeployLiveState = 'live' | 'not_live' | 'unknown'
 
@@ -91,6 +92,7 @@ export interface MergedFixRow {
   /** Its change reached the default branch: own merge or a batch (2026-12-05). */
   shipped_at?: string | null
   pr_url?: string | null
+  files_changed?: unknown
 }
 
 /** Newest deploy_drift runs read per report (the collector runs daily). */
@@ -335,6 +337,8 @@ export async function loadReportDeployLive(
   if (!reportReadsFixed(report.status)) return null
   const mergedAt = newestMerge(fixes)
   if (!mergedAt) return null
+  // Deploy targets run the app: they say nothing of a function or a migration (fix-parts.ts).
+  if (fixes.some((f) => !Number.isNaN(parsedMergeTime(f)) && serverPartsNote(f.files_changed))) return null
   const projectId = report.project_id
   try {
     const [snapRes, repoRes, runsRes, obsRes] = await Promise.all([

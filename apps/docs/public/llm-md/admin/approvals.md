@@ -47,6 +47,9 @@ The agent sends one plan, and it waits here.
 | The in-app assistant's name, greeting and first questions | Connecting Slack, Discord or Teams |
 | Which alerts are sent, and from which severity | Hiding the feedback button or the screenshot notice |
 
+**App not set up yet?** Copy the request in the **Add the report button** step of **Set up**. Your agent
+adds the button and connects itself first. After one restart it sends the plan.
+
 Only owners and admins of the app can press or undo, signed in to the console. An
 API key, a Slack button and an AI agent's own account cannot. A plan waits 24 hours,
 and a newer plan replaces it. If your app's own code sets one of these values, your

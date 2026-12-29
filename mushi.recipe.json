@@ -26,6 +26,33 @@
       "ignore": [
         "**/*.test.*"
       ]
+    },
+    "rules": {
+      "off_token_color": {
+        "allowFiles": [
+          "apps/admin/src/components/ui/brandMarks.ts"
+        ],
+        "reason": "Other companies' logo colours (GitHub, Slack, Stripe and so on). They must stay theirs, not ours."
+      },
+      "off_scale_radius": {
+        "allowFiles": [
+          "apps/admin/src/components/sdk-install/SdkInstallPreview.tsx"
+        ],
+        "reason": "A picture of the report widget as it looks in the customer's own app. It copies the widget's sizes, not the console's."
+      },
+      "off_scale_spacing": {
+        "allowFiles": [
+          "apps/admin/src/components/sdk-install/SdkInstallPreview.tsx"
+        ],
+        "allowValues": [
+          "0",
+          "0px",
+          "0.08px",
+          "0.1px",
+          "0.12px"
+        ],
+        "reason": "React Flow's fitView padding is a share of the canvas (0.08 = 8%), not a length: the scan reads it as px. The file is a picture of the report widget as it looks in the customer's own app."
+      }
     }
   },
   "data": {
@@ -111,7 +138,32 @@
     "environments": [
       "production"
     ],
-    "required": [],
+    "required": [
+      {
+        "name": "VITE_SUPABASE_URL",
+        "in": [
+          "github-actions"
+        ]
+      },
+      {
+        "name": "VITE_SUPABASE_ANON_KEY",
+        "in": [
+          "github-actions"
+        ]
+      },
+      {
+        "name": "MUSHI_SELF_PROJECT_ID",
+        "in": [
+          "github-actions"
+        ]
+      },
+      {
+        "name": "MUSHI_SELF_API_KEY",
+        "in": [
+          "github-actions"
+        ]
+      }
+    ],
     "example": ".env.example"
   },
   "change": {

@@ -10,6 +10,7 @@
  * version your app reports, and the latest upgrade job for the PR.
  */
 
+import type { PreflightState } from './useDispatchPreflight'
 import type { SdkUpgradeState } from './useSdkUpgrade'
 
 type UpdateCenterMode =
@@ -146,4 +147,13 @@ export function deriveUpdateCenterView(
     return { ...base, mode: 'upgrade_available', upgradeLabel: upgradeTo }
   }
   return { ...base, mode: 'not_checked', upgradeLabel: null }
+}
+
+/**
+ * Can an upgrade PR be opened? Only then does the Update center offer the upgrade.
+ * Unknown is not "not ready": while the preflight loads, the banner used to claim
+ * GitHub was disconnected on a project with a working App install.
+ */
+export function githubReadyForUpgrade({ checks, loading, repoUrl }: Pick<PreflightState, 'checks' | 'loading' | 'repoUrl'>): boolean {
+  return checks.find((c) => c.key === 'github')?.ready ?? (loading || Boolean(repoUrl))
 }

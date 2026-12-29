@@ -16,6 +16,7 @@
  * config: { projectRef }  readCredential: the PAT.
  */
 
+import { ownBuckets } from './own-buckets.ts'
 import {
   evaluateBackups,
   evaluateOrphanedStorage,
@@ -110,16 +111,24 @@ function json<T>(text: string | null): T | null {
  * "not checked" for a fact the read-only MCP could not give.
  */
 export function supabaseRadarResults(f: Record<string, any>) {
-  return [
+  // On a database several apps share, only this app's own buckets count (own-buckets.ts).
+  const own: string[] | null = Array.isArray(f.ownBuckets) ? f.ownBuckets : null
+  const files: BucketSizeRow[] | null = Array.isArray(f.buckets) ? f.buckets.filter((b: BucketSizeRow) => !own || own.includes(b.bucket_id)) : null
+  const results = [
     evaluateSecretRpcs(f.secretRpcs ?? null),
     evaluateOrphanedStorage({ billedBytes: f.billedStorageBytes ?? null, buckets: f.buckets ?? null }),
     evaluateUnauthenticatedPaidFunctions(f.functions ?? null),
     ...evaluateBackups({
       pitrEnabled: f.pitrEnabled ?? null,
-      storageBytes: Array.isArray(f.buckets) ? f.buckets.reduce((n: number, b: BucketSizeRow) => n + Number(b.bytes || 0), 0) : null,
-      storageObjects: Array.isArray(f.buckets) ? f.buckets.reduce((n: number, b: BucketSizeRow) => n + Number(b.objects || 0), 0) : null,
+      storageBytes: files ? files.reduce((n, b) => n + Number(b.bytes || 0), 0) : null,
+      storageObjects: files ? files.reduce((n, b) => n + Number(b.objects || 0), 0) : null,
     }),
   ]
+  // Not proof that the app stores nothing: only that no bucket here is known to be its own.
+  if (own?.length !== 0 || !f.buckets?.length) return results
+  return results.map((r) => (r.ruleId === 'storage_not_backed_up'
+    ? { ...r, state: 'unknown' as const, reason: 'Other apps share this database, and no Storage bucket in it is known to belong to this app.', findings: [] }
+    : r))
 }
 
 export const supabaseConnector: RecipeConnector = {
@@ -154,6 +163,9 @@ export const supabaseConnector: RecipeConnector = {
     const tableList = normalizeMcpTables(json<unknown>(tables.text) ?? unwrapUntrusted(tables.text))
     // `{ functions: [...] }` today; a bare array before. `.map` on the object
     // threw and errored every Supabase radar rule (2026-10-05).
+    const own = buckets && ctx.projectId
+      ? await ownBuckets(ctx.db, ctx.projectId, String(ctx.config.projectRef), buckets.map((b) => b.bucket_id))
+      : null
     const fns = fnsRes.text == null ? null : normalizeMcpEdgeFunctions(json<unknown>(fnsRes.text) ?? fnsRes.text)
     return {
       observedAt: ctx.now().toISOString(),
@@ -168,6 +180,8 @@ export const supabaseConnector: RecipeConnector = {
         secretRpcs: secretRpcs,
         functionGrants: grants,
         buckets,
+        // This app's own ones on a shared database; null: count them all.
+        ownBuckets: own,
         functions: fns ? fns.map((f) => ({ slug: String(f.slug ?? ''), verifyJwt: typeof f.verify_jwt === 'boolean' ? f.verify_jwt : null, source: null })) : null,
         advisors: json<unknown>(advisorsRes.text),
         // Not readable through the read-only MCP: stays null, so the detector says unknown.

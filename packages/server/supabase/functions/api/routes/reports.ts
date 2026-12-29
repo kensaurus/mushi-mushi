@@ -1443,7 +1443,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       confirmed: live_confirmation,
       report: bugStateReportInput(data as Record<string, unknown>),
       truth: fixTruths?.truths.get(reportId) ?? null,
-      attempts: fixTruths?.attemptsByReport.get(reportId) ?? [],
+      // With the files of each fix: a merged fix to a server function says why it is not called live.
+      attempts: (fixTruths?.attemptsByReport.get(reportId) ?? []).map((a) => ({ ...a, files_changed: (fixesRes.data ?? []).find((f) => f.id === a.id)?.files_changed })),
       reviewVerdicts: fixTruths?.reviewVerdicts ?? null, scopeNotes: fixTruths?.scopeNotes ?? null, asks: fixTruths?.asks ?? null,
       repoCheck: fixTruths?.repoChecks?.get(reportId) ?? null,
       deployLive: deploy_live,

@@ -140,7 +140,7 @@ export function SlackBotCard({ id }: { id?: string }) {
         <SettingsRow
           title="Your Slack app"
           tag="Posts, replies in threads, answers a command"
-          purpose="Your team's own Slack app posts every app's payments, releases and alerts, replies in threads, and answers a slash command. One bot for every app."
+          purpose="Your team's own Slack app posts every app's payments, releases and alerts, replies in threads, and answers a slash command. Each app's bug reports go to its own channel, set in Integrations."
           note={
             <a href={docsUrl('/integrations/ops-hub#slack-bot')} target="_blank" rel="noopener noreferrer" className={`font-medium ${LINK_ACCENT}`}>
               How to set it up ↗

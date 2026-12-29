@@ -60,8 +60,8 @@ function ExploreNodeChip({
         background: isSelected ? chrome.selectedBg : nodeBg,
         transition: 'opacity 200ms var(--ease-stamp, ease), transform 200ms var(--ease-stamp, ease)',
         boxShadow: isSelected
-          ? `0 0 0 2px ${color}50, 0 2px 12px oklch(0 0 0 / 0.40)`
-          : `0 1px 3px oklch(0 0 0 / ${theme === 'dark' ? '0.50' : '0.07'})`,
+          ? `0 0 0 2px ${color}50, var(--shadow-raised)`
+          : 'var(--shadow-card)',
         borderRadius: '0 5px 5px 0',
       }}
       className="pl-2 pr-2.5 py-1.5 text-2xs leading-tight font-medium max-w-[210px]"
@@ -99,11 +99,11 @@ function LayerHeaderNode({
       style={{
         display: 'inline-flex',
         alignItems: 'center',
-        gap: '5px',
+        gap: '4px',
         backgroundColor: `${data.color}14`,
         border: `1px solid ${data.color}50`,
-        borderRadius: '5px',
-        padding: '3px 10px 3px 8px',
+        borderRadius: '4px',
+        padding: '2px 10px 2px 8px',
         fontSize: 'var(--text-3xs)',
         fontWeight: 600,
         whiteSpace: 'nowrap',
@@ -406,7 +406,7 @@ function InnerCanvas({
         style={{
           background: readVizToken(resolved === 'dark' ? 'viz-minimap-bg-dark' : 'viz-minimap-bg-light'),
           border: `1px solid ${readVizToken('viz-minimap-border')}`,
-          borderRadius: '6px',
+          borderRadius: '4px',
         }}
         pannable
         zoomable

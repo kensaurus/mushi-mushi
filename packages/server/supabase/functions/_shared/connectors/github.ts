@@ -231,13 +231,13 @@ export const githubConnector: RecipeConnector = {
     }
   },
   detectDrift(_prev, next, manifest) {
-    const f = next.facts as { branch: string; workflowFiles: Record<string, string>; runs: Array<{ head_branch: string | null; conclusion: string | null; completed_at: string | null }>; actionsNames: string[]; actionsNamesComplete?: boolean; environmentNames?: Record<string, string[]> }
+    const f = next.facts as { branch: string; repoPrivate?: boolean | null; workflowFiles: Record<string, string>; runs: Array<{ head_branch: string | null; conclusion: string | null; completed_at: string | null }>; actionsNames: string[]; actionsNamesComplete?: boolean; environmentNames?: Record<string, string[]> }
     type DeclaredEnv = { name: string; in?: unknown; environments?: unknown }
     const m = (manifest && typeof manifest === 'object' ? manifest : {}) as { env?: { required?: unknown } }
     const required = m.env?.required
     const declared: DeclaredEnv[] = Array.isArray(required) ? required.filter((e): e is DeclaredEnv => !!e && typeof (e as DeclaredEnv).name === 'string') : []
     const out: DriftFinding[] = [
-      ...ciWorkflowDrift(f.workflowFiles ?? {}),
+      ...ciWorkflowDrift(f.workflowFiles ?? {}, { publicRepo: f.repoPrivate === false }),
       ...defaultBranchRed(f.runs ?? [], f.branch),
       ...(declared.length ? envDrift({ declared: declared.map((e) => ({ name: e.name, in: Array.isArray(e.in) ? e.in : ['github-actions'], environments: Array.isArray(e.environments) ? e.environments : [] })), present: presentEnvNames(f), exampleNames: null }) : []),
     ]

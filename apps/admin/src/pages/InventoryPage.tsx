@@ -369,5 +369,6 @@ export function inventorySentence({
     return `${broken} of ${total} ${pluralize(total, 'action')} ${broken === 1 ? 'is' : 'are'} broken.`
   }
   if (verified === total) return `All ${total} ${pluralize(total, 'action')} work and a test proves each one.`
+  if (verified === 0) return `Nothing is proven yet: no test shows that ${total === 1 ? 'the 1 action works' : `any of the ${total} actions works`}.`
   return `Nothing is broken. ${verified} of ${total} ${pluralize(total, 'action')} ${verified === 1 ? 'has' : 'have'} a test that proves ${verified === 1 ? 'it works' : 'they work'}.`
 }

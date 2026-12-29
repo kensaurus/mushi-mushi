@@ -41,6 +41,7 @@ import { REPEATED_VERDICT_NOTE, repeatedAgentVerdict } from './repeated-verdict.
 import { readFixCiInfra } from './ci-infra.ts'
 import { reportSourceKindOf } from './report-source-kind.ts'
 import { reportLane } from './report-signal.ts'
+import { serverPartsNote } from './fix-parts.ts'
 import { SAMPLE_REPORT_METADATA_SOURCE } from './sample-report-source.ts'
 import type { AskStatus } from './person-changes-status.ts'
 import { clipAtBoundary } from './clip-text.ts'
@@ -690,8 +691,10 @@ function deriveBugStateCore(input: DeriveBugStateInput): BugState {
     if (verified) {
       return asConfirmed(make('live', shipped ? `The fix shipped in PR #${via}.${confirmedTail}` : `The fix in ${prName(merged)} is merged.${confirmedTail}`, NONE, false))
     }
-    const tail =
-      deployLive?.state === 'not_live'
+    const serverNote = serverPartsNote(merged.files_changed)
+    const tail = serverNote
+      ? ` ${serverNote}`
+      : deployLive?.state === 'not_live'
         ? ' It is not in production yet.'
         : ' Mushi Mushi has not seen it in production yet.'
     if (shipped) {

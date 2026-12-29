@@ -203,13 +203,30 @@ describe('FirstDiagnosisScreen — diagnosis_viewed', () => {
     expect(solids()).toEqual(['Send test report'])
     await sendAndDiagnose()
     expect(container.querySelector('[data-testid="first-diagnosis-card"]')).toBeTruthy()
-    // The one next step is the install card (its own key button, if any, is inside it); nothing else is solid.
-    expect(solids()).toEqual([])
+    // The one next step: hand it to the coding agent (ADR 0170, amended 2026-12-29). Nothing else is solid.
+    expect(solids()).toEqual(['Copy the request'])
     expect(container.textContent).toContain('Now get this for real bugs')
     expect(container.textContent).not.toContain('Connect GitHub')
     expect(container.querySelector('[data-testid="onboarding-cursor-card"]')).toBeNull()
     expect(container.querySelector('[data-testid="onboarding-after-first-report"]')?.textContent).toContain('After your first real report')
     expect(container.querySelector('h2')?.textContent).toBe('A sample diagnosis')
+  })
+
+  it('copies a request an agent without Mushi Mushi tools can follow, for this app and with no key', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    serveDiagnosis()
+    renderScreen()
+    await sendAndDiagnose()
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="agent-setup-copy"]')!.click()
+      await flush()
+    })
+    const text = writeText.mock.calls[0]![0] as string
+    expect(text).toContain(`npx mushi-mushi --yes --project-id ${PROJECT}`)
+    expect(text.indexOf('setup --ide claude')).toBeGreaterThan(text.indexOf('--project-id'))
+    expect(text.indexOf('propose_setup')).toBeGreaterThan(text.indexOf('restart you'))
+    expect(text).not.toMatch(/mushi_[a-z0-9]|--api-key/)
   })
 
   // The step line said "Add the report button" while the screen said "See a sample": two answers to "what now?".

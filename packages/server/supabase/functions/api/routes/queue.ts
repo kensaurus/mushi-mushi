@@ -10,6 +10,7 @@ import { denyViewerWrite } from '../viewer-gate.ts';
 import { ingestReport, triggerClassification } from '../helpers.ts';
 import { recoverStranded, resetQueueJob } from '../queue-actions.ts';
 import { loadFreezeRefusal } from '../../_shared/load-freeze-gate.ts';
+import { FIXED_REPORT_STATUSES } from '../../_shared/open-bugs.ts';
 
 /**
  * Bulk flush/recover re-run triage (LLM spend) across the caller's projects.
@@ -26,6 +27,9 @@ async function writableProjectIds(
   const access = await Promise.all(readable.map((id) => userCanAccessProject(db, userId, id)));
   return { readable, writable: readable.filter((_, i) => access[i]!.allowed && access[i]!.role !== 'viewer') };
 }
+
+/** Report statuses that need no triage any more. */
+const SETTLED_REPORTS: ReadonlySet<string> = new Set([...FIXED_REPORT_STATUSES, 'verified', 'dismissed'])
 
 export function registerQueueRoutes(app: Hono<{ Variables: Variables }>): void {
   // DLQ admin endpoints
@@ -85,7 +89,7 @@ export function registerQueueRoutes(app: Hono<{ Variables: Variables }>): void {
     const strandedCutoff = new Date(Date.now() - 5 * 60_000).toISOString()
     const [queueRes, reportsQueuedRes, strandedRes] = await Promise.all([
       db.from('processing_queue')
-        .select('id, status, stage, created_at, started_at, attempts, max_attempts')
+        .select('id, status, stage, created_at, started_at, attempts, max_attempts, reports(status)')
         .in('project_id', projectIds)
         .order('created_at', { ascending: false })
         .limit(5000),
@@ -112,11 +116,17 @@ export function registerQueueRoutes(app: Hono<{ Variables: Variables }>): void {
     const deadLetter = items.filter((i) => i.status === 'dead_letter').length
     const reportsQueued = reportsQueuedRes.count ?? 0
     const strandedReports = strandedRes.count ?? 0
-    const retryableFailed = items.filter(
+    // A job whose report was closed in the meantime waits for nobody: nothing would be triaged. All six
+    // "waiting 15 min+" jobs of 2026-12-29 were of fixed or dismissed reports, the oldest from October.
+    const wanted = items.filter((i) => {
+      const report = i.reports as unknown as { status?: string | null } | null | undefined
+      return !SETTLED_REPORTS.has(report?.status ?? '')
+    })
+    const retryableFailed = wanted.filter(
       (i) => i.status === 'failed' && (i.attempts ?? 0) < (i.max_attempts ?? 3),
     ).length
     const staleCutoffMs = Date.now() - 15 * 60_000
-    const stalePending = items.filter(
+    const stalePending = wanted.filter(
       (i) => i.status === 'pending' && new Date(i.created_at).getTime() < staleCutoffMs,
     ).length
     // "Recover stranded" is offered only when it would do something.
@@ -127,7 +137,7 @@ export function registerQueueRoutes(app: Hono<{ Variables: Variables }>): void {
     const todayCompleted = todayItems.filter((i) => i.status === 'completed').length
     const todayFailed = todayItems.filter((i) => i.status === 'failed').length
 
-    const oldestPendingItem = items.filter((i) => i.status === 'pending').at(-1)
+    const oldestPendingItem = wanted.filter((i) => i.status === 'pending').at(-1)
     const oldestPendingMinutes = oldestPendingItem
       ? Math.floor((Date.now() - new Date(oldestPendingItem.created_at).getTime()) / 60000)
       : null

@@ -23,7 +23,7 @@ import { CodeInline } from '../CodePanel'
 import { LockfileHelperDisclosure } from '../SdkUpgradeCTA'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { StatusPill, type RunStatus } from '../signal/StatusMark'
-import { deriveUpdateCenterView, type UpdateCenterView } from '../../lib/updateCenterView'
+import { deriveUpdateCenterView, githubReadyForUpgrade, type UpdateCenterView } from '../../lib/updateCenterView'
 import type { SdkStatus } from '../SdkVersionBadge'
 import {
   IconGit,
@@ -120,10 +120,7 @@ export function UpdateCenter({ project, preflight, leads = true }: UpdateCenterP
 
   const isInFlight = ['queueing', 'queued', 'running', 'awaiting_lockfile'].includes(state.status)
   const githubCheck = preflight.checks.find((c) => c.key === 'github')
-  const hasRepoRow = Boolean(preflight.repoUrl)
-  // Unknown is not "not ready": while the preflight loads, the banner used to
-  // claim GitHub was disconnected on a project with a working App install.
-  const hasGithubReady = githubCheck ? githubCheck.ready : preflight.loading || hasRepoRow
+  const hasGithubReady = githubReadyForUpgrade(preflight)
   const githubHint = githubCheck && !githubCheck.ready ? githubCheck.hint : null
   const prLabel = prNumberFrom(state.prUrl) ?? 'Upgrade PR'
   const ci = CI_CHIP[view.ci]

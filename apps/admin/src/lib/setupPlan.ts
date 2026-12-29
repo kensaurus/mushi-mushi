@@ -7,6 +7,7 @@
  */
 
 import type { Approval } from './approvals'
+import { cliCommand } from './cliSetupCommands'
 import { apiFetchMutate } from './supabase'
 
 export type SetupValue = string | boolean | string[]
@@ -96,3 +97,19 @@ export const SETUP_REQUEST = `Set up Mushi Mushi for this app with the Mushi Mus
 2. Look at this app's colours, words and layout, then ask me at most three short questions.
 3. Send everything as one plan with propose_setup, with a short reason for each change, and give me the link.
 I look at it there and press once. Never ask me for a key or a password.`
+
+/**
+ * The same for an app that is not set up yet. That agent has no Mushi Mushi tools, and an editor reads a new
+ * connection only after a restart, so the request ends with the line to paste then.
+ */
+export function firstSetupRequest(projectId: string): string {
+  return `Add Mushi Mushi to this app. It puts a bug report button in the app and explains every report.
+1. In this app's folder, run: ${cliCommand(`npx mushi-mushi --yes --project-id ${projectId}`)}
+   It prints a sign-in link. Show it to me and wait while I approve. If it prints code and names a file, add the code there.
+   If it stops with an error, tell me what it said and stop here.
+2. So that you can use Mushi Mushi yourself, run: ${cliCommand('npx mushi-mushi setup --ide claude')}
+   In Cursor, use --ide cursor.
+3. Then ask me to restart you, sign in to Mushi Mushi, choose this app, tick "Also allow changes", and paste this line:
+   Suggest how Mushi Mushi should look and alert me in this app: use setup_options, then propose_setup, and give me the link.
+Never ask me for a key or a password.`
+}

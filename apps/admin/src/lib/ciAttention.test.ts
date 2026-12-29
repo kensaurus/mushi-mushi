@@ -72,7 +72,7 @@ describe('recentFailed', () => {
     const code = job({ conclusion: 'failure', ciKind: 'code_failure', completedAt: ago(600) })
     const machine = job({ conclusion: 'failure', ciKind: 'runner_lost', infra: true, infraDetail: 'The self-hosted runner lost communication with the server.', completedAt: ago(60) })
     const old = job({ conclusion: 'failure', ciKind: 'code_failure', completedAt: ago(3 * 3600) })
-    const ok = job({ completedAt: ago(30) })
+    const ok = job({ jobName: 'Other check', completedAt: ago(30) })
     const out = recentFailed([code, machine, old, ok], NOW)
     expect(out.map((f) => [f.job.id, f.kind])).toEqual([
       [machine.id, 'machine'],
@@ -80,6 +80,17 @@ describe('recentFailed', () => {
     ])
     expect(out[0].reason).toContain('lost communication')
     expect(out[1].reason).toBe('Tests failed')
+  })
+
+  it('leaves out a check that passed on a later run of the same branch, and keeps another branch', () => {
+    const red = job({ conclusion: 'failure', ciKind: 'code_failure', headBranch: 'main', completedAt: ago(600) })
+    const green = job({ headBranch: 'main', completedAt: ago(60) })
+    const other = job({ conclusion: 'failure', ciKind: 'code_failure', headBranch: 'feat/a', completedAt: ago(900) })
+    expect(recentFailed([red, green, other], NOW).map((f) => f.job.id)).toEqual([other.id])
+    // Without a branch nobody can tell which run settles which.
+    expect(recentFailed([{ ...red, headBranch: null }, { ...green, headBranch: null }], NOW).map((f) => f.job.id)).toEqual([red.id])
+    // A pass BEFORE the failure settles nothing.
+    expect(recentFailed([red, { ...green, completedAt: ago(1200) }], NOW).map((f) => f.job.id)).toEqual([red.id])
   })
 
   it('calls a stop with no runner "waited", not a machine fault', () => {

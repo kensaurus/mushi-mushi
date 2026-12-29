@@ -74,6 +74,7 @@ const REVIEWED = new Map<string, 'keyed' | 'stored' | 'sentinel'>([
   ['_shared/fresh-eyes.ts reporter_token_hash', 'sentinel'], // 'fresh-eyes' (ADR 0053): a first-time-visitor run found it, no person reported it
   ['_shared/ux-scorecard-io.ts reporter_token_hash', 'sentinel'], // 'ux-scorecard' (ADR 0067): a root cause the UX scorecard found, no person reported it
   ['library-modernizer/index.ts reporter_token_hash', 'sentinel'], // 'cron:library-modernizer'
+  ['_shared/modernizer-known.ts reporter_token_hash', 'stored'], // reads the reports row back, only to tell its own report from a person's; never written
   ['_shared/vuln-watch-db.ts reporter_token_hash', 'sentinel'], // 'cron:vuln-watch' (ADR 0038)
   ['_shared/security-proof-db.ts reporter_token_hash', 'sentinel'], // 'ci:mushi-security' (ADR 0074): the host's own CI scan found it, no person reported it
   ['skill-runs/index.ts reporter_token_hash', 'sentinel'], // 'cron:skill-runs' (ADR 0042: a skill-run round has no reporter)
