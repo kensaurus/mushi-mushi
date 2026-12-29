@@ -517,7 +517,7 @@ describe('missed alerts and the weekly findings digest', () => {
     expect(await run(9 * 60 + 5)).toBe(1)
     await run(day + 9 * 60 + 5)
     const events = t.db.table('ops_events').filter((e) => e.kind === 'answers.unread')
-    expect(events.map((e) => [e.title, e.held_for])).toEqual([['Nobody has opened an answer from you in two weeks: tsumagoi 6. Check that the app shows them', 'digest']])
+    expect(events.map((e) => [e.title, e.held_for])).toEqual([['Answers to users not read, none in two weeks: tsumagoi 6', 'digest']])
   })
 
   it('a drift finding open over 7 days is raised as a warning into the digest', async () => {

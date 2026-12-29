@@ -510,8 +510,8 @@ const ANSWER_WINDOW_MS = 14 * 24 * 60 * 60_000
 const ANSWERS_UNREAD_MIN = 5
 
 /**
- * Apps where nobody opened any answer for two weeks: then it is the app that does not show them, not
- * one person who has not looked yet. One line a week for all the workspace's apps, into the digest.
+ * Apps where nobody opened any answer for two weeks. It says only that they are not read: why is not
+ * known here. One line a week for all the workspace's apps, into the digest.
  */
 export async function alertUnreadAnswers(db: Db, organizationId: string, now: Date, deps: SweepDeps): Promise<number> {
   const { data: apps } = await db.from('projects').select('id, name').eq('organization_id', organizationId).limit(200)
@@ -522,7 +522,7 @@ export async function alertUnreadAnswers(db: Db, organizationId: string, now: Da
     const { data: unread, error } = await sent().is('read_at', null).gte('created_at', since).lt('created_at', new Date(now.getTime() - ANSWER_UNREAD_MS).toISOString()).limit(500)
     const n = ((unread as unknown[] | null) ?? []).length
     if (error || n < ANSWERS_UNREAD_MIN) continue
-    // Any answer opened in that time, however old the answer: the way to them works.
+    // Any answer opened in that time, however old the answer, keeps the app out.
     const { data: read, error: readErr } = await sent().not('read_at', 'is', null).gte('read_at', since).limit(1)
     if (!readErr && ((read as unknown[] | null) ?? []).length === 0) silent.push({ name: (app.name ?? 'app').toLowerCase(), n })
   }
@@ -537,7 +537,7 @@ export async function alertUnreadAnswers(db: Db, organizationId: string, now: Da
       category: 'alerts',
       severity: 'warn',
       kind: 'answers.unread',
-      title: `Nobody has opened an answer from you in two weeks: ${where}. Check that the app shows them`,
+      title: `Answers to users not read, none in two weeks: ${where}`,
       url: base ? `${base}/notifications` : null,
       threadKey: 'answers-unread',
       dedupeKey: `answers-unread:w${week}`,

@@ -126,7 +126,7 @@ rules):
       counted: sample data, a report put off, one whose fix waits to go live, and one where
       the last word is ours;
     - apps where nobody opened any answer for two weeks: low, once a week, into the digest
-      (added 2026-12-30). The app does not show them, or nobody finds them.
+      (added 2026-12-30). The line says only that they are not read, never why.
 
     Outside the sweep, at the moment it happens (added 2026-12-30): a report one of our SDKs
     sent and the server refused is urgent, one message per app and day. A workspace without an
