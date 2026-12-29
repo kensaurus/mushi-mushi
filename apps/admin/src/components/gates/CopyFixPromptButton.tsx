@@ -6,7 +6,7 @@
  *          finding without leaving the editor.
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Btn } from '../ui'
 import { gateInfo, gateLabel, ruleLabel } from '../../lib/gateLabels'
 
@@ -87,6 +87,12 @@ export function CopyPromptButton({
   testId?: string
 }) {
   const [said, setSaid] = useState<'Copied' | 'Could not copy' | null>(null)
+  // Cleared with the button: a timer that outlived it ran after the page (and its test) was gone.
+  useEffect(() => {
+    if (!said) return
+    const timer = setTimeout(() => setSaid(null), 1500)
+    return () => clearTimeout(timer)
+  }, [said])
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text)
@@ -95,7 +101,6 @@ export function CopyPromptButton({
       // Clipboard writes fail on http:// or when permission is denied. A label that stayed put read as a dead button.
       setSaid('Could not copy')
     }
-    setTimeout(() => setSaid(null), 1500)
   }
   return (
     <Btn kind="bring" glyph="copy" size="sm" variant={variant} onClick={() => void copy()} title={title} data-testid={testId}>
