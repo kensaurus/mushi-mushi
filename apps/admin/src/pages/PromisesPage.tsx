@@ -164,6 +164,10 @@ function BrokenPromise({ data, now, onOpen }: { data: PromiseHealthData; now: nu
   if (!row) return null
   const tile = promiseTile(row, now, undefined, data.attention)
   const n = leadNumber(tile)
+  // When the miss is in a number this card does not show, the reason names it, and another number's
+  // value and target do not belong beside it ("Target: 2.5 s" stood over missing rage taps).
+  const missed = n?.state === 'needs_you' ? n : null
+  const title = missed?.value ? `${missed.short}: ${missed.value}` : tile.name
   const metric = row.metrics.find((m) => m.id === n?.id)
   const points = metric && data.trends && anyKeptDay(data.trends, now) ? trendPoints(data.trends[metric.id], metric.value, now) : []
   return (
@@ -174,8 +178,8 @@ function BrokenPromise({ data, now, onOpen }: { data: PromiseHealthData; now: nu
           {
             id: row.promise,
             tone: 'warn',
-            title: n?.value ? `${n.short}: ${n.value}` : tile.name,
-            detail: [tile.name, n?.target ? `Target: ${n.target}.` : null, tile.reason ? `${tile.reason}.` : null].filter(Boolean).join(' '),
+            title,
+            detail: [title === tile.name ? null : tile.name, missed?.target ? `Target: ${missed.target}.` : null, tile.reason ? `${tile.reason}.` : null].filter(Boolean).join(' '),
             action: () => (
               <span className="flex flex-wrap items-center gap-x-6 gap-y-3">
                 <Btn kind="open" variant="primary" onClick={() => onOpen(row.promise)} data-testid="promises-open-broken">Open this goal</Btn>
