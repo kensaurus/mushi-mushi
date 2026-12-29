@@ -94,8 +94,8 @@ describe('20261206140000 (r6.1) cron_runs_latest skip scan', () => {
 
 describe('20261207120100 codebase files (project_id, updated_at desc) index', () => {
   const sql = read('20261207120100_codebase_files_project_updated_index.sql')
+  const statements = sql.replace(/--.*$/gm, '').split(';').map((s) => s.trim()).filter(Boolean)
   it('holds only the concurrent build (it cannot run inside a transaction)', () => {
-    const statements = sql.replace(/--.*$/gm, '').split(';').map((s) => s.trim()).filter(Boolean)
     expect(statements).toHaveLength(1)
     expect(statements[0]).toMatch(/^create index concurrently if not exists idx_codebase_files_project_updated\s+on public\.project_codebase_files \(project_id, updated_at desc\)$/)
   })
@@ -107,7 +107,11 @@ describe('20261207120100 codebase files (project_id, updated_at desc) index', ()
       insert into public.project_codebase_files (project_id, updated_at)
       select ('00000000-0000-0000-0000-0000000000' || lpad((g % 5)::text, 2, '0'))::uuid, now() - (g || ' seconds')::interval
       from generate_series(1, 3000) g;`)
-    await db.exec(sql.replace(/concurrently /i, ''))
+    // PGlite is one connection, and a concurrent build can fail there with "tuple
+    // concurrently updated". Taken from the statement: the file's comment has the word too.
+    const plainBuild = statements[0]!.replace(/concurrently /i, '')
+    expect(plainBuild).toMatch(/^create index if not exists /)
+    await db.exec(plainBuild)
     await db.exec('analyze public.project_codebase_files; set enable_seqscan = off;')
     const p = await plan(db, `select id, updated_at from public.project_codebase_files where project_id = '00000000-0000-0000-0000-000000000001' order by updated_at desc limit 1`)
     expect(p).toContain('idx_codebase_files_project_updated')
