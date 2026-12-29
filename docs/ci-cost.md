@@ -34,13 +34,29 @@ These match `scripts/check-workflow-cost.mjs`. Rules 1 to 5 are checked mechanic
 
 The private repositories also have a `hosted` rule (Linux jobs must use the owner's runner) and a `macos` rule (macOS only on release intent). Neither applies here: on a public repository standard runners are free, and moving to the owner's runner is exactly what the section above rules out.
 
+## The required check runs in parts
+
+`Build & Test` is the one required check of `ci.yml`. Until 2026-12-29 it was a single job of about 24 minutes. `pnpm test` took 15 of them, with the console tests (869 s) and the server tests (737 s) sharing one machine, and the job stopped at the first fault. Because runners are free here, the same steps now run side by side:
+
+| Job | What it runs |
+|---|---|
+| `checks` | the full build and every repo check that is not a test |
+| `types` | type check, lint, design rules, the MCP package |
+| `tests` | the console tests in 3 parts, the server tests in 2 |
+| `tests-other` | the tests of every other workspace, and the root scripts |
+| `build` | the gate, named `Build & Test`: red unless every job above succeeded |
+
+- In `checks` and `types` a check also runs after another one failed, so one red run names every fault.
+- A new workspace is tested by `tests-other` by itself. A new repo check goes into `checks` as a step.
+- Do not make a part a required check. The branch rule asks for the gate, and the gate asks for the parts.
+
 ## The guard
 
 ```bash
 pnpm check:workflow-cost
 ```
 
-It runs as a step in `ci.yml` › `build`, after `pnpm install` (it parses YAML with the `yaml` package that `packages/server` already depends on), so it adds no job. Its tests are in `scripts/check-workflow-cost.test.mjs`, run by `pnpm test:scripts`.
+It runs as a step in `ci.yml` › `checks`, after `pnpm install` (it parses YAML with the `yaml` package that `packages/server` already depends on), so it adds no job. Its tests are in `scripts/check-workflow-cost.test.mjs`, run by `pnpm test:scripts`.
 
 `.github/ci-cost.json` says `"public": true`. The check does not take that on trust: on every run it asks GitHub whether the repository is public (`GITHUB_REPOSITORY` in CI, the `origin` remote locally). If GitHub does not answer "public", for any reason (private, internal, an error, no network), the check exits 2 and the build fails. A copy of this config in a private repository can never switch the billing rules off.
 

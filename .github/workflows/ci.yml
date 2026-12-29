@@ -197,15 +197,20 @@ jobs:
           npm install --no-audit --no-fund
           npm run build
 
-  build:
-    name: Build & Test
+  # THE REQUIRED CHECK IN PARTS (2026-12-29). "Build & Test" was one job of 24 minutes, 15 of them
+  # `pnpm test`, and it stopped at the first fault, so each further fault cost another run. Standard
+  # runners are free here (docs/ci-cost.md), so the same steps now run side by side, and `build` at
+  # the end is the gate that carries the name the branch rule asks for. No step was dropped. In
+  # `checks` and `types` a check also runs after another one failed: one red run names every fault.
+  checks:
+    name: Checks
     runs-on: ubuntu-latest
-    # 35, not 25 (2026-12-15): the suite grew and hosted runners ran ~1.5x slower; #1490, #1501 and #1509 were cancelled at 25 with no failing test.
-    timeout-minutes: 35
+    timeout-minutes: 25
     steps:
       - uses: step-security/harden-runner@8d3c67de8e2fe68ef647c8db1e6a09f647780f40  # v2.19.0
         with:
           egress-policy: audit
+
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4.3.1
         with:
           # Full history for "Check the release version step": on a shallow
@@ -227,9 +232,11 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - run: pnpm install --frozen-lockfile
+      - id: install
+        run: pnpm install --frozen-lockfile
 
       - name: Check dependency overrides are bounded
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         # A pnpm override that patches an advisory must raise the floor, not
         # lift the ceiling. `">=3.15.2"` is also satisfied by 4.x, which is how
         # read-yaml-file@1.1.0 lost js-yaml's safeLoad and broke the Release
@@ -237,11 +244,13 @@ jobs:
         run: pnpm check:dependency-overrides
 
       - name: Check release flags are in date
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         # ADR 0122: a release flag lives at most 30 days; past its removeBy
         # date it fails here, so flag debt cannot pile up.
         run: node scripts/check-ring-flags.mjs
 
       - name: Check workflow expressions
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         # The `secrets` context is invalid inside a step-level `if:`. GitHub
         # rejects the whole file and the run appears with ZERO jobs named after
         # the file path, with no annotation and no log — publish-vscode-extension.yml
@@ -249,6 +258,7 @@ jobs:
         run: pnpm check:workflow-expressions
 
       - name: Check workflow cost rules
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         # docs/ci-cost.md. The repository is public, so standard GitHub-hosted
         # runners bill nothing; the check still fails on timeouts, artifact
         # retention, concurrency and schedules, and on any larger runner or
@@ -259,12 +269,14 @@ jobs:
         run: pnpm check:workflow-cost
 
       - name: Check the script-tag loader URL agrees everywhere
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         # tsup's IIFE entry, packages/web jsdelivr/unpkg, the loader.ts
         # example and the console's LOADER_CDN_URL must name the same file and
         # major. release.yml fetches the published URL after each release.
         run: pnpm check:loader-cdn-url
 
       - name: Check kensaur.us URLs in skills and READMEs resolve
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         # Routes every https://kensaur.us/mushi-mushi/... URL in skills/**,
         # README.md and packages/*/README.md through the CloudFront router and
         # fails when the S3 key it reaches is not a docs page, a docs public
@@ -273,6 +285,7 @@ jobs:
         run: pnpm check:site-urls
 
       - name: Check the release version step
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         timeout-minutes: 8
         # Runs `changeset version` and restores the tree. That command lives
         # only in release.yml, so before this step a PR could pass every gate,
@@ -286,6 +299,7 @@ jobs:
         run: pnpm check:release-version
 
       - name: Audit dependencies for known vulnerabilities
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         # Supply-chain gate (P2): fails if any installed package has a
         # High or Critical advisory. Moderate/Low advisories surface as
         # warnings via the separate dependency-review job on PRs but do
@@ -297,14 +311,9 @@ jobs:
         # answer, and a gate that passes without reading anything is no gate.
         run: pnpm audit --audit-level=high
 
-      - run: pnpm build
-
-      - run: pnpm typecheck
-
-      - run: pnpm lint
-
-      - name: Check design system gates
-        run: pnpm check:design
+      - id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm build
 
       # The "More from KENSAURUS" footer reads the vendored KENSAURUS spine
       # (packages/marketing-ui/src/kensaurus/spine, ADR 0014). This fails if
@@ -312,44 +321,22 @@ jobs:
       # kensaurus/yen-yen and re-running the sync — which is how the footer
       # drifted into a stale hand-copied app list in the first place.
       - name: Check vendored KENSAURUS spine is unmodified
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm check:spine
-
-      - run: pnpm test
-
-      # `pnpm test` is turbo, which only reaches workspaces. The root-level
-      # scripts/*.test.mjs suites (CloudFront routing functions, hosted-MCP
-      # verifier helpers, the LLM-surface markup stripper) had no CI step at
-      # all until PR #394, so they could rot unnoticed. They are offline and
-      # take ~1s.
-      - name: Test root scripts
-        run: pnpm test:scripts
-
-      # Console IA guards C1/C1b/C3b/C5 (r13, "one job per view"): each page with a fixture, in
-      # Chromium on the console `pnpm build` just made, with synthetic API answers: its default view
-      # fits 2.5 viewports at 1440 and 4 at 390, shows no long code, and loads with at most 12
-      # non-repeating API calls. Offline. The same browser then measures the charts: a mark, its
-      # number and the y-axis must agree (report eac8064d), and the activity log on a phone: every
-      # row readable without sideways scrolling (report 0dd17364); jsdom has no layout, so `pnpm test`
-      # cannot see either. The last file measures what a thumb hits on a phone (44 px, 2026-12-24).
-      - name: Check console page layout and request budget
-        env:
-          MUSHI_ADMIN_BROWSER_TESTS: '1'
-        run: |
-          pnpm exec playwright install chromium
-          pnpm check:page-layout
-          pnpm --filter @mushi-mushi/admin exec vitest run src/components/charts/chartAxisAlignment.browser.test.tsx src/pages/AuditPage.phone.browser.test.tsx src/components/ui/tap.phone.browser.test.tsx
 
       # ADR 0089: a change to a default prompt, its schema, a golden set, or a
       # stage's default/fallback model needs a regenerated eval record
       # (`pnpm prompts:eval`, run by a developer with their own key). CI needs
       # no secrets: it checks the record matches this code and passed.
       - name: Check prompt eval record
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node scripts/check-prompt-evals.mjs
 
       # Wave D D2: enforce that the public changelog is in sync with the
       # per-package CHANGELOGs and pending changesets. If a PR touches
       # changesets without regenerating, this fails with an actionable error.
       - name: Verify public changelog is in sync
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm changelog:check
 
       # Block orphaned changesets (frontmatter targets only ignored
@@ -358,18 +345,23 @@ jobs:
       # changeset-release/master" — see scripts/check-changeset-orphans.mjs
       # header for the full incident (PR #102 / #121, 2026-05-19).
       - name: Check for orphaned changesets
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm check:changeset-orphans
 
       - name: Check publish readiness
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node scripts/check-publish-readiness.mjs
 
       - name: Check license headers
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node scripts/check-license-headers.mjs
 
       - name: Check SPDX source headers
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node scripts/check-spdx-headers.mjs
 
       - name: Check dead buttons
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Regression guard for the 2026-04-22 audit: every CTA in the
         # admin console must resolve to a real navigate() / onClick /
         # <Link to>. Static-checks the Btn/Link usage in apps/admin
@@ -381,21 +373,26 @@ jobs:
       # docs/execplans/knip-baseline/. Lower them as findings are paid down;
       # never raise them to get a red run green.
       - name: Check dead code (knip, production)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm exec knip --production --max-issues 9
 
       - name: Check dead code (knip, default + config hints)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm exec knip --max-issues 9 --treat-config-hints-as-errors
 
       - name: Check debug residue and suppression ratchet
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # console.(log|debug|warn), @ts-ignore/@ts-expect-error, eslint-disable
         # and `any` counts in non-test product source; maxima pinned to the
         # 2026-09-12 baseline in scripts/check-residue-ratchet.mjs.
         run: pnpm check:residue
 
       - name: Check nav registry
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm check:nav-registry
 
       - name: Check console assistant corpus
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # console-routes.generated.ts and console-knowledge-corpus.json are
         # built from navRegistry + console-knowledge/recipes. The generator
         # broke silently in June 2026 and the assistant served a stale corpus
@@ -403,34 +400,41 @@ jobs:
         run: pnpm check:console-knowledge
 
       - name: Check SDK docs match the web package surface
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm check:sdk-api-surface
 
       - name: Check MCP catalog sync
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Tool/resource/prompt counts in mcp-admin.ts, the discovery card,
         # the MCP pin and every prose site must match packages/mcp/src/catalog.ts.
         run: pnpm check:catalog-sync
 
       - name: Check MCP catalog count
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm check:catalog-count
 
       - name: Check MCP tools doc
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # mcp-tools.mdx is generated from packages/mcp/dist/catalog.js (built above).
         # Run `pnpm gen:mcp-tools-doc` and commit when this fails.
         run: pnpm check:mcp-tools-doc
 
       - name: Check console / MCP / CLI surface parity
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Every API route the admin console calls needs an MCP tool, a `mushi`
         # command, or an explicit reason in scripts/surface-parity.json.
         # `node scripts/check-surface-parity.mjs --suggest` prints entries.
         run: pnpm check:surface-parity
 
       - name: Check tool routes
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Every api path the CLI, the MCP servers and the plugins call must
         # exist and accept the key they send. Their tests mock fetch, which
         # answers any path, so commands shipped that could only ever 404.
         run: pnpm check:tool-routes
 
       - name: Check MCP registry manifest
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # packages/mcp/server.json must match packages/mcp/package.json's version
         # AND satisfy the registry schema. `description` has maxLength 100 and is
         # the field the registry indexes for search; it reached 1166 characters
@@ -438,25 +442,30 @@ jobs:
         run: pnpm check:server-json
 
       - name: Check Helm migration mirror
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # deploy/helm/migrations must mirror packages/server/supabase/migrations;
         # run `pnpm sync:helm-migrations` and commit when this fails.
         run: pnpm check:helm-migrations
 
       - name: Check env names read in source are documented
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Every env name read in source must appear in an owning .env.example,
         # or on the platform-builtin allowlist in the checker.
         run: pnpm check:env-source-parity
 
       - name: Check config docs are in sync
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Regression guard: docs/CONFIG_REFERENCE.md is auto-generated from
         # apps/admin/src/lib/configDocs.ts and must not drift. Run
         # `pnpm gen:config-docs` and commit the result if this fails.
         run: pnpm check:config-docs
 
       - name: Check onboarding doc drift
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm check:onboarding-drift
 
       - name: Check plugin skills match skills/
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # skills/ is the only hand-edited copy of the agent skills. The Cursor
         # plugin (packages/cursor-plugin/skills) and the Claude Code plugin
         # (plugins/mushi-debugger/skills) ship generated copies. Run
@@ -464,14 +473,17 @@ jobs:
         run: pnpm check:skills
 
       - name: Check env template vs onboarding docs
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm check:env-docs
 
       - name: Check API route manifest and the repo guards
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Every api route declared (deny by default); a saved key only to its own server; every SDK
         # payload scrubbed; every fact read through lib/facts.ts. Each names what to change.
         run: pnpm check:route-manifest && pnpm check:key-origin && pnpm check:payload-scrub && pnpm check:facts-registry
 
       - name: Check the REST API reference and OpenAPI coverage
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Every external route is in the OpenAPI contract (api/routes/openapi.ts) or has a
         # reason in scripts/openapi-contract.json (contract-debt only shrinks); recorded
         # contract operations never disappear without a major version. The static reference
@@ -480,11 +492,13 @@ jobs:
         run: pnpm check:openapi-coverage && pnpm check:rest-reference
 
       - name: Check fix-error titles and error codes match their catalogs
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # The two parts of `check:drift` no other step runs: humanizeFixError titles
         # (console vs server) and the error-code registry vs OpenAPI vs the docs catalog.
         run: pnpm check:humanize-parity && pnpm check:error-codes
 
       - name: Check README stats are in sync
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Regression guard: root README at-a-glance badges (migrations, edge
         # functions, npm packages, etc.) must match scripts/lib/docs-stats.mjs.
         run: |
@@ -493,16 +507,19 @@ jobs:
           node scripts/docs-stats.mjs --summary >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check edge-function deploy docs
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Fail when docs/SELF_HOSTED.md / edge-functions.mdx deploy a name that is
         # not a directory under packages/server/supabase/functions/.
         run: pnpm check:edge-fn-deploy-docs
 
       - name: Check admin docs coverage (warn)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Soft report: App.tsx routes missing apps/docs/content/admin/*.mdx.
         # Set ADMIN_DOCS_COVERAGE_STRICT=1 to fail.
         run: pnpm check:admin-docs-coverage
 
       - name: Check narrative & positioning consistency
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Anti-drift guard for the docs/VISION.md constitution: the v2 hero must lead
         # every primary README (no stale taglines), the north-star / category /
         # buyer / "will not"s must stay aligned across docs/VISION.md, AGENTS.md,
@@ -512,9 +529,11 @@ jobs:
         run: pnpm check:narrative
 
       - name: Check SDK version matrix
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm check:sdk-version-matrix
 
       - name: Check generated LLM docs are fresh
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # llm-md twins, llms-full.txt, llms-ctx.txt and blog/feed.xml are
         # committed. A version bump rewrites the MDX (mcp pin, SDK matrix)
         # and used to leave the twins stale, so `pnpm build` dirtied them.
@@ -522,11 +541,13 @@ jobs:
         run: pnpm check:llms-docs
 
       - name: Check llms.txt and public JSON schemas are fresh
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # llms.txt lists every docs page; apps/docs/public/schemas mirrors the schema
         # sources. Run `pnpm gen:llms-txt` / `pnpm sync:public-schemas` and commit.
         run: node scripts/gen-llms-txt.mjs --check && pnpm check:public-schemas
 
       - name: Check Flutter PII pattern sync
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Regression guard for production-readiness audit item #16: the
         # Flutter SDK's PII scrubber (packages/flutter/lib/src/pii_patterns.g.dart)
         # is generated from packages/core/src/pii-patterns.json, the same
@@ -535,9 +556,11 @@ jobs:
         run: pnpm check:flutter-pii-patterns
 
       - name: Check internal doc links
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm check:internal-doc-links
 
       - name: Check docs version drift
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Regression guard: quickstart/install snippets must advertise the SDK
         # versions the workspace actually publishes. Docs once pinned native SDK
         # 0.8.0 while Flutter/Android/iOS sat at 0.3.0/0.4.0 — a broken
@@ -546,15 +569,18 @@ jobs:
         run: pnpm check:docs-versions
 
       - name: Check docs links (broad)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Regression guard: catches dead internal + relative + JSX-href doc links
         # (e.g. a /sdks/mcp-tools.generated 404) across .md and .mdx that the
         # markdown-only internal-doc-links guard doesn't see.
         run: pnpm check:docs-links
 
       - name: Check web bundle docs
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm check:bundle-docs
 
       - name: Check Migration Hub catalog sync
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Regression guard for Migration Hub Phase 2: the docs catalog
         # (apps/docs/content/migrations/_catalog.ts), CLI catalog
         # (packages/cli/src/migrate.ts), backend slug allowlist
@@ -569,14 +595,17 @@ jobs:
       # file's code must match its first committed version, or scripts/migration-edits.json lists
       # it with a reason and its current hash. Needs the full history (fetch-depth: 0 above).
       - name: Check applied migrations were not edited
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm check:migration-edits
 
       # ADR 0093: signed-in people can read a new public table by default, so each one must carry
       # the restrictive second_step_required policy (select public.require_second_step('public.x')).
       - name: Check new tables follow the second-step rule
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm check:second-step-policy
 
       - name: Check Edge Function import boundaries
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Regression guard for the 2026-05-05 inventory-crawler / synthetic-
         # monitor deploy failure: `_shared/inventory-guards.ts` reached
         # into `../api/shared.ts` for `accessibleProjectIds`, but the
@@ -588,6 +617,7 @@ jobs:
         run: pnpm check:edge-fn-imports
 
       - name: Check for destructive migrations
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Data-integrity gate (D2): fails if any migration file contains a
         # bare DELETE FROM or TRUNCATE without a WHERE clause. Such statements
         # in migrations can cause irrecoverable data loss in production.
@@ -596,12 +626,14 @@ jobs:
         run: node scripts/check-destructive-migrations.mjs
 
       - name: Check dropped columns say how their storage comes back
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # DROP COLUMN frees nothing until rows are rewritten: the 2026-11-11 drop of
         # project_codebase_files.embedding left 825 MB of TOAST behind for weeks.
         # Every DROP COLUMN after 2026-12-06 needs a `-- reclaim: <how>` line.
         run: node scripts/check-dropped-column-reclaim.mjs
 
       - name: Check JSX unicode escapes
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Regression guard for the 2026-04-23 InboxPage bug: a `\uXXXX`
         # sequence inside a JSX attribute value or JSX text child renders
         # as the literal six-character escape, not the intended glyph,
@@ -610,29 +642,97 @@ jobs:
         run: node scripts/check-jsx-unicode-escapes.mjs
 
       - name: Check bundle sizes
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Starter budgets on react-native/node/capacitor/angular/svelte/vue
         # (production-readiness audit item #14) so a regression on any
         # publishable package is caught in CI, not just core/web/react.
         run: pnpm --filter @mushi-mushi/core --filter @mushi-mushi/web --filter @mushi-mushi/react --filter @mushi-mushi/react-native --filter @mushi-mushi/node --filter @mushi-mushi/capacitor --filter @mushi-mushi/angular --filter @mushi-mushi/svelte --filter @mushi-mushi/vue exec size-limit
 
       - name: Check install size (mcp, cli)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # `npx @mushi-mushi/mcp` / `npx mushi-mushi` download the tarball on
         # every cold start. Packs both with `pnpm pack` and fails above the
         # packed / unpacked budgets in scripts/check-install-size.mjs.
         run: pnpm check:install-size
 
       - name: Check published types (Are The Types Wrong)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Packs core, web, react, node, mcp and cli and resolves every entry
         # point under node10 / node16-CJS / node16-ESM / bundler — the
         # consumer's view, which `pnpm typecheck` (src against src) never has.
         run: pnpm check:package-types
 
       - name: Check documented snippets type-check
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # ts/tsx fences in the quickstarts and the web/react/angular/vue
         # READMEs, compiled strict against the BUILT packages (so after
         # `pnpm build`). Partial snippets are marked `snippet-skip`; see the
         # header of scripts/check-doc-snippets.mjs.
         run: pnpm check:doc-snippets
+
+      - name: Cursor plugin manifest validation
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        # Validates the Cursor plugin bundle has a well-formed plugin.json
+        # and that all referenced files (mcp.json, SKILL.md, .mdc, .md
+        # commands) exist.
+        run: node scripts/check-cursor-plugin.mjs
+
+      # Console IA guards C1/C1b/C3b/C5 (r13, "one job per view"): each page with a fixture, in
+      # Chromium on the console `pnpm build` just made, with synthetic API answers: its default view
+      # fits 2.5 viewports at 1440 and 4 at 390, shows no long code, and loads with at most 12
+      # non-repeating API calls. Offline. The same browser then measures the charts: a mark, its
+      # number and the y-axis must agree (report eac8064d), and the activity log on a phone: every
+      # row readable without sideways scrolling (report 0dd17364); jsdom has no layout, so `pnpm test`
+      # cannot see either. The last file measures what a thumb hits on a phone (44 px, 2026-12-24).
+      - name: Check console page layout and request budget
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          MUSHI_ADMIN_BROWSER_TESTS: '1'
+        run: |
+          pnpm exec playwright install chromium
+          pnpm check:page-layout
+          pnpm --filter @mushi-mushi/admin exec vitest run src/components/charts/chartAxisAlignment.browser.test.tsx src/pages/AuditPage.phone.browser.test.tsx src/components/ui/tap.phone.browser.test.tsx
+
+  types:
+    name: Types, lint and MCP
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: step-security/harden-runner@8d3c67de8e2fe68ef647c8db1e6a09f647780f40  # v2.19.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4.3.1
+
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271  # v4.1.0
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e  # v6.4.0
+        with:
+          # Bumped to 24 in lockstep with release.yml. Node 22 ships npm
+          # 10, which has a half-baked OIDC handshake (see release.yml
+          # header) and lacks the new `min-release-age` config gate the
+          # supply-chain hardening pass relies on. Node 24 ships npm
+          # 11.5+ which fixes both.
+          node-version: 24
+          cache: pnpm
+
+      - id: install
+        run: pnpm install --frozen-lockfile
+
+      - id: build
+        # What the MCP steps below import; turbo builds the rest for `typecheck` and `lint` itself.
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm exec turbo run build --filter=@mushi-mushi/mcp
+
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm typecheck
+
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm lint
+
+      - name: Check design system gates
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm check:design
 
       # ── MCP package gates ──────────────────────────────────────────────────
       # Regression guard: keep the MCP package buildable, type-safe, and in
@@ -640,35 +740,133 @@ jobs:
       # that is never registered in server.ts (or vice versa) ships silently
       # and breaks agents that enumerate tools.
       - name: MCP typecheck
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm --filter @mushi-mushi/mcp typecheck
 
       - name: MCP test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm --filter @mushi-mushi/mcp test
 
       - name: MCP build
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm --filter @mushi-mushi/mcp build
 
       - name: MCP catalog sync (strict parity)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node packages/mcp/scripts/check-catalog-sync.mjs --strict-full-parity
 
       - name: MCP smoke (stdio)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Spawns the stdio binary and verifies it advertises the expected
         # tool/resource/prompt set from the catalog. Catches register-but-
         # not-catalog and catalog-but-not-register bugs before publish.
         run: pnpm --filter @mushi-mushi/mcp test:smoke
 
       - name: MCP smoke (HTTP)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # Skips when MUSHI_MCP_HTTP_URL / MUSHI_MCP_API_KEY are unset.
         run: pnpm --filter @mushi-mushi/mcp test:smoke-http
         env:
           MUSHI_MCP_HTTP_URL: ${{ secrets.MUSHI_MCP_HTTP_URL }}
           MUSHI_MCP_API_KEY: ${{ secrets.MUSHI_MCP_E2E_API_KEY }}
 
-      - name: Cursor plugin manifest validation
-        # Validates the Cursor plugin bundle has a well-formed plugin.json
-        # and that all referenced files (mcp.json, SKILL.md, .mdc, .md
-        # commands) exist.
-        run: node scripts/check-cursor-plugin.mjs
+  tests:
+    name: Tests (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # Every part finishes: one red run names every failing test.
+      fail-fast: false
+      matrix:
+        include:
+          - { part: 'console 1/3', workspace: '@mushi-mushi/admin', needs: '@mushi-mushi/admin^...', shard: 1/3 }
+          - { part: 'console 2/3', workspace: '@mushi-mushi/admin', needs: '@mushi-mushi/admin^...', shard: 2/3 }
+          - { part: 'console 3/3', workspace: '@mushi-mushi/admin', needs: '@mushi-mushi/admin^...', shard: 3/3 }
+          # mcp-server-card.test.ts reads the built MCP catalog.
+          - { part: 'server 1/2', workspace: '@mushi-mushi/server', needs: '@mushi-mushi/mcp', shard: 1/2 }
+          - { part: 'server 2/2', workspace: '@mushi-mushi/server', needs: '@mushi-mushi/mcp', shard: 2/2 }
+    steps:
+      - uses: step-security/harden-runner@8d3c67de8e2fe68ef647c8db1e6a09f647780f40  # v2.19.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4.3.1
+
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271  # v4.1.0
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e  # v6.4.0
+        with:
+          # Bumped to 24 in lockstep with release.yml. Node 22 ships npm
+          # 10, which has a half-baked OIDC handshake (see release.yml
+          # header) and lacks the new `min-release-age` config gate the
+          # supply-chain hardening pass relies on. Node 24 ships npm
+          # 11.5+ which fixes both.
+          node-version: 24
+          cache: pnpm
+
+      - id: install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build what the tests import
+        run: pnpm exec turbo run build --filter=${{ matrix.needs }}
+
+      - name: Run this part of the tests
+        run: pnpm --filter ${{ matrix.workspace }} exec vitest run --shard=${{ matrix.shard }}
+
+  tests-other:
+    name: Tests (everything else)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: step-security/harden-runner@8d3c67de8e2fe68ef647c8db1e6a09f647780f40  # v2.19.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4.3.1
+
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271  # v4.1.0
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e  # v6.4.0
+        with:
+          # Bumped to 24 in lockstep with release.yml. Node 22 ships npm
+          # 10, which has a half-baked OIDC handshake (see release.yml
+          # header) and lacks the new `min-release-age` config gate the
+          # supply-chain hardening pass relies on. Node 24 ships npm
+          # 11.5+ which fixes both.
+          node-version: 24
+          cache: pnpm
+
+      - id: install
+        run: pnpm install --frozen-lockfile
+
+      # Every workspace but the two that `tests` runs in parts: a new workspace is in here by itself.
+      - name: Run the tests of every other workspace
+        run: pnpm exec turbo run test --filter='!@mushi-mushi/admin' --filter='!@mushi-mushi/server'
+
+      # `pnpm test` is turbo, which only reaches workspaces. The root-level
+      # scripts/*.test.mjs suites (CloudFront routing functions, hosted-MCP
+      # verifier helpers, the LLM-surface markup stripper) had no CI step at
+      # all until PR #394, so they could rot unnoticed. They are offline and
+      # take ~1s.
+      - name: Test root scripts
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm test:scripts
+
+  # The one required check of the branch rule. A part that failed, was cancelled or was skipped is red
+  # here: `needs` alone would leave this job skipped, and GitHub counts a skipped check as passed.
+  build:
+    name: Build & Test
+    needs: [checks, types, tests, tests-other]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless every part passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          [ "$RESULTS" = "success success success success" ]
 
   # The Playwright console suite (examples/e2e-dogfood) runs in nightly-prod-pdca.yml, against the
   # live console, after each push to master and once a day. The e2e job that sat here needed a
