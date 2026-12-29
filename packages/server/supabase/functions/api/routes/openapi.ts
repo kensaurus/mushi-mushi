@@ -1354,7 +1354,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
       },
       '/v1/reporter/updates': {
         get: {
-          summary: 'How many updates are unread, and the newest three',
+          summary: 'How many updates are unread, and three of them: answers from a person first, then the newest',
           description: 'For a badge or a short notice. Automatic acknowledgements (being looked at, points, linked to a known report) do not count. `since` narrows `latest` only, never `unread_total`. A `since` that is not a date is ignored.',
           operationId: 'getReporterUpdates',
           tags: ['reporter'],

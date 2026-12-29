@@ -311,6 +311,16 @@ jobs:
         # answer, and a gate that passes without reading anything is no gate.
         run: pnpm audit --audit-level=high
 
+      - name: Check generated LLM docs are fresh
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        # llm-md twins, llms-full.txt, llms-ctx.txt and blog/feed.xml are
+        # committed. A version bump rewrites the MDX (mcp pin, SDK matrix)
+        # and used to leave the twins stale, so `pnpm build` dirtied them.
+        # Before `pnpm build`: the docs prebuild rewrites these files, and a
+        # check after it can never fail (stale from #1655 to 2026-12-30).
+        # Run `pnpm gen:llms-docs` and commit when this fails.
+        run: pnpm check:llms-docs
+
       - id: build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm build
@@ -531,14 +541,6 @@ jobs:
       - name: Check SDK version matrix
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm check:sdk-version-matrix
-
-      - name: Check generated LLM docs are fresh
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        # llm-md twins, llms-full.txt, llms-ctx.txt and blog/feed.xml are
-        # committed. A version bump rewrites the MDX (mcp pin, SDK matrix)
-        # and used to leave the twins stale, so `pnpm build` dirtied them.
-        # Run `pnpm gen:llms-docs` and commit when this fails.
-        run: pnpm check:llms-docs
 
       - name: Check llms.txt and public JSON schemas are fresh
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

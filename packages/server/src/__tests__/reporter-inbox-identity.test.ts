@@ -180,6 +180,13 @@ describe('what counts as unread', () => {
     expect(await unread()).toMatchObject({ updates: { unread_total: 1, latest: [{ report_id: 'anon', kind: 'comment' }] }, row: 1 })
   })
 
+  it('three newer status changes do not push a person\'s answer out', async () => {
+    db.table('reporter_notifications').push(...['merged', 'fixed', 'released'].map((notification_type, i) => ({ ...note(`n-later-${i}`, 'anon', T), notification_type, created_at: `2026-12-07T0${i}:00:00Z` })))
+    const { updates } = await unread()
+    expect(updates.unread_total).toBe(4)
+    expect(updates.latest.map((l: { kind: string }) => l.kind)).toEqual(['comment', 'released', 'fixed'])
+  })
+
   it('a fix is still news, and opening one report leaves only the news of the others', async () => {
     db.table('reporter_notifications').push({ ...note('n-fixed', 'anon', T), notification_type: 'fixed' }, { ...note('n-auto', 'anon', T), notification_type: 'classified' })
     expect((await unread()).row).toBe(2)

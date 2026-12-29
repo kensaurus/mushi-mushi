@@ -292,7 +292,7 @@ async function shapeRow(
   const mine = notifications.filter((n) => n.report_id && ids.has(n.report_id));
   const unread = mine.filter((n) => !n.read_at && isReporterNews(n)).length;
   // Latest event a reporter would care about (skip points-only rows).
-  const latest = mine.find((n) => timelineKindForNotification(n.notification_type) || n.notification_type === 'comment_reply' || n.notification_type === 'info_requested');
+  const latest = mine.find((n) => timelineKindForNotification(n.notification_type) || isAnswer(n));
   const groupId = effective.report_group_id;
   return {
     id: own.id,
@@ -329,6 +329,10 @@ async function shapeRow(
     unread_count: unread,
   };
 }
+
+/** Written by a person: a reply, or a question to the reporter. */
+const isAnswer = (n: { notification_type: string }): boolean =>
+  n.notification_type === 'comment_reply' || n.notification_type === 'info_requested';
 
 function authFailure(c: Context, auth: Extract<ReporterAuth, { ok: false }>): Response {
   return c.json({ ok: false, error: { code: auth.code, message: auth.message } }, auth.status as 400 | 401);
@@ -494,7 +498,9 @@ export function registerReporterInboxRoutes(
     const rows = since ? unread.filter((n) => Date.parse(n.created_at) > Date.parse(since)) : unread;
 
     const latest = rows
-      .filter((n) => timelineKindForNotification(n.notification_type) || n.notification_type === 'comment_reply' || n.notification_type === 'info_requested')
+      .filter((n) => timelineKindForNotification(n.notification_type) || isAnswer(n))
+      // A person's answer first: three newer status changes must not push it out of the notice.
+      .sort((a, b) => Number(isAnswer(b)) - Number(isAnswer(a)))
       .slice(0, 3)
       .map((n) => ({
         // A followed report is shown under the reporter's own id, never the other reporter's.

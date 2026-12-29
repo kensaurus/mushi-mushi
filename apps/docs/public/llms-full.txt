@@ -25027,7 +25027,7 @@ Routes that only the console's signed-in session can call are not listed here. S
 | POST | `/v1/reporter/reports/{id}/read` | Mark one report’s updates as read | report:write |
 | POST | `/v1/reporter/reports/{id}/reopen` | Say that a closed report is not fixed | report:write |
 | POST | `/v1/reporter/reports/{id}/reply` | Reply as the reporter, or say whether the fix works | report:write |
-| GET | `/v1/reporter/updates` | How many updates are unread, and the newest three | report:write |
+| GET | `/v1/reporter/updates` | How many updates are unread, and three of them: answers from a person first, then the newest | report:write |
 | POST | `/v1/reports` | File one bug report | report:write |
 | GET | `/v1/reports/{id}/status` | Status of one report this project filed | report:write |
 | POST | `/v1/reports/batch` | File up to 10 reports in one call (offline queues) | report:write |
@@ -32226,7 +32226,7 @@ One row per repository with the trains of the last 7 days: green merged, red fai
 
 ## Intake and deploys
 
-Each app shows the reports the API refused (HTTP 400) in the last 7 days, with the first failing field and its check (`fingerprintHash:invalid_string`) and the SDK package that sent them. They also form a red group in **Reported**. An app with none reads **0 rejected since** the day counting began; before anything was ever counted it reads **not recorded yet**, never 0. Each app also shows its last recorded deploy.
+Each app shows the reports the API refused (HTTP 400) in the last 7 days, with the first failing field and its check (`fingerprintHash:invalid_string`) and the SDK package that sent them. Requests that name no Mushi SDK, such as your own API tests, are not counted. They also form a red group in **Reported**. An app with none reads **0 rejected since** the day counting began; before anything was ever counted it reads **not recorded yet**, never 0. Each app also shows its last recorded deploy.
 
 ## Workers
 
