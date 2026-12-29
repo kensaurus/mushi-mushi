@@ -34,6 +34,7 @@ import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts'
 import { parseGithubRepoUrl } from '../../_shared/github.ts'
 import { isSdkKey } from '../../_shared/setup-signals.ts'
 import { latestRevokedSeen } from '../../_shared/revoked-key.ts'
+import { VERSION_REPORT_COLUMNS, type VersionReport } from '../../_shared/seen-version.ts'
 import { isSdkVersionDeprecated, latestStableSdk, resolveSdkFreshnessStatus, type SdkCatalogRow } from '../../_shared/sdk-version-compare.ts'
 import { fetchLatestStampedSdkReports, fetchProjectSdkObservations, resolveProjectSdkIdentity } from '../../_shared/sdk-observation.ts'
 import {
@@ -448,9 +449,9 @@ export async function readProjectHome(
   )
   // The newest reports that carried the app's version (latestSeenVersion takes the highest): a deploy check can be months old.
   const versionReportP = settle(
-    rows<{ created_at: string; app_version: string | null; sentry_release: string | null }>(
+    rows<VersionReport>(
       'versioned reports',
-      db.from('reports').select('created_at, app_version, sentry_release').eq('project_id', id).or('app_version.not.is.null,sentry_release.not.is.null').order('created_at', { ascending: false }).limit(20),
+      db.from('reports').select(VERSION_REPORT_COLUMNS).eq('project_id', id).or('app_version.not.is.null,sentry_release.not.is.null').order('created_at', { ascending: false }).limit(20),
     ),
   )
   const thumbP = settle(
