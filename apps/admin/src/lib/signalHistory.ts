@@ -78,6 +78,9 @@ const SOURCE_LABEL: Readonly<Record<CollectionSource['id'], string>> = {
   code_audit: 'Code audit',
 }
 
+/** An app that keeps session tracking off in its own code: Mushi Mushi cannot see that, so it says how to tell it. */
+export const OFF_ON_PURPOSE_HOW = 'If this app does not track visits on purpose, switch Count visits off and Mushi Mushi stops asking.'
+
 /** Words for each Sentry signal kind, as SignalsList names them. */
 const SENTRY_KIND_WORD: Readonly<Record<string, [string, string]>> = {
   web_vital: ['slow page', 'slow pages'],
@@ -129,8 +132,10 @@ interface SourceCard {
   state: string
   /** What the source saw, from real counts only: "136 of 216 sessions seen this week, none found". */
   note: string
-  /** "Count visits" is off for every app in view: the card links to the switch. */
+  /** "Count visits" is off for every app in view. */
   visitsOff: boolean
+  /** The card links to the Count visits switch. */
+  visitsLink: boolean
   /** Where a person starts this source, when that is a page here. */
   link?: { to: string; label: string }
 }
@@ -153,6 +158,8 @@ function sessionsSeen(s: CollectionSource): string {
 }
 
 function rageNote(s: CollectionSource): { note: string; tone: SourceTone } {
+  // No visit at all is no proof of an old SDK: three apps on a new one had session tracking off in their code (2026-12-29).
+  if (s.state === 'not_collected' && (s.sessions ?? 0) === 0) return { note: `No visit came in this week. ${OFF_ON_PURPOSE_HOW}`, tone: 'off' }
   if (s.state === 'not_collected') return { note: `Needs Mushi Mushi web SDK ${RAGE_SDK} or later. ${sessionsSeen(s)}.`, tone: 'off' }
   if (s.state === 'collecting') return { note: `${sessionsSeen(s)}, none found.`, tone: 'on' }
   return { note: `${sessionsSeen(s)}: ${plural(s.found ?? 0, 'rage click')}. Counted, not listed here.`, tone: 'found' }
@@ -200,7 +207,8 @@ export function sourceCards(sources: readonly CollectionSource[] | null | undefi
   return (sources ?? []).map((s) => {
     const { note, tone } = sourceNote(s, now)
     const visitsOff = s.reason === 'visits_off'
-    return { id: s.id, label: SOURCE_LABEL[s.id] ?? s.id, tone, glyph: GLYPH[tone], ...CARD_STATE[tone], ...(visitsOff ? { state: 'Switched off' } : {}), note, visitsOff, ...(s.id === 'code_audit' && s.state === 'not_collected' ? { link: { to: '/pipeline?tab=workers', label: 'See your workers' } } : {}) }
+    const noVisits = s.reason === 'needs_sdk' && (s.sessions ?? 0) === 0
+    return { id: s.id, label: SOURCE_LABEL[s.id] ?? s.id, tone, glyph: GLYPH[tone], ...CARD_STATE[tone], ...(visitsOff ? { state: 'Off on purpose' } : noVisits ? { state: 'No visits' } : {}), note, visitsOff, visitsLink: visitsOff || noVisits, ...(s.id === 'code_audit' && s.state === 'not_collected' ? { link: { to: '/pipeline?tab=workers', label: 'See your workers' } } : {}) }
   })
 }
 

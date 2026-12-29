@@ -74,6 +74,8 @@ describe('Journeys, by what there is to show', () => {
     h.steps = [{ id: 'sdk_installed', complete: true }]
     await mount()
     expect(byTest('journeys-getting-started')!.querySelector('a[href="/connect"]')).toBeNull()
+    // Tracking can be off on purpose: say how to tell Mushi Mushi.
+    expect(byTest('journeys-getting-started')!.textContent).toContain('does not track visits on purpose')
   })
 
   it('a scan without visits draws the site, and says that these are links and not people', async () => {

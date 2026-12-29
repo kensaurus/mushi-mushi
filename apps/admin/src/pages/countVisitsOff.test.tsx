@@ -144,7 +144,7 @@ describe('Signals', () => {
 
   it('rage clicks: switched off and not measured, never "needs the SDK" or a count', async () => {
     const text = await show({ state: 'not_collected', reason: 'visits_off', appsOff: 1 })
-    expect(container.querySelector('[data-testid="mushi-signal-source-state"]')!.textContent).toBe('○ Switched off')
+    expect(container.querySelector('[data-testid="mushi-signal-source-state"]')!.textContent).toBe('○ Off on purpose')
     expect(text).toContain('Not measured: Count visits is switched off.')
     expect(container.querySelector('[data-testid="mushi-signal-heat-empty"]')!.textContent).toBe('Not measured: Count visits is switched off.')
     expect(text).not.toMatch(/web SDK 1\.47|sessions/)

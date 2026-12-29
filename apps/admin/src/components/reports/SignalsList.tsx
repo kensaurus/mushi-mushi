@@ -353,7 +353,7 @@ export function SignalsList({ scope, enabled, onChanged, onListed }: Props) {
                 </span>
                 <span className="text-fg-secondary">
                   {card.note}
-                  {card.visitsOff && activeProjectId ? <> <CountVisitsLink projectId={activeProjectId} /></> : null}
+                  {card.visitsLink && activeProjectId ? <> <CountVisitsLink projectId={activeProjectId} /></> : null}
                   {card.link ? <> <Link to={card.link.to} className="text-link hover:underline">{card.link.label}</Link></> : null}
                 </span>
               </li>

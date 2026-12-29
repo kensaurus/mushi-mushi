@@ -20,7 +20,7 @@ import { Link } from 'react-router-dom'
 import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { useEntitlements } from '../lib/useEntitlements'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { CountVisitsOffNotice } from '../components/CountVisitsOffNotice'
+import { CountVisitsLink, CountVisitsOffNotice } from '../components/CountVisitsOffNotice'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { JourneyCanvas } from '../components/journeys/JourneyCanvas'
 import { MAP_MIN_MOVES, movesInMap } from '../components/journeys/journeyLayout'
@@ -34,6 +34,7 @@ import { usePageData } from '../lib/usePageData'
 import { docsUrl } from '../lib/docsUrl'
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { JOURNEY_DAYS, journeyScoreStat, journeySdkState, journeyStartHints, journeysPath, pageChangesNote, percent, worstFinding, type JourneyDays, type JourneysData } from '../lib/journeys'
+import { OFF_ON_PURPOSE_HOW } from '../lib/signalHistory'
 import { journeyVisitsDetail, VISIT_NAMES } from '../lib/numberNames'
 import { LIVE_RUN_POLL_MS, tabVisible } from '../lib/useFocusRefresh'
 
@@ -160,7 +161,7 @@ function JourneysBody({ projectId }: { projectId: string }) {
           {screensUnnamed && <ScreensUnnamed />}
           {/* grid-cols-1 + min-w-0 cards: at 390 the one-line hints sized the implicit column to their full width. */}
           <div className="grid min-w-0 grid-cols-1 items-start gap-[var(--page-gap,0.75rem)] lg:grid-cols-2">{controls}</div>
-          {!visitsOff && !screensUnnamed && <GettingStarted hasVisits={hasVisits} hasScan={hasScan} sdkInstalled={sdk.installed} />}
+          {!visitsOff && !screensUnnamed && <GettingStarted hasVisits={hasVisits} hasScan={hasScan} sdkInstalled={sdk.installed} projectId={projectId} />}
         </>
       ) : (
         <>
@@ -174,7 +175,9 @@ function JourneysBody({ projectId }: { projectId: string }) {
           {screensUnnamed ? <ScreensUnnamed /> : !hasVisits && !visitsOff && (
             <Callout tone="info" label="Map from the site scan only">
               {sdk.installed ? (
-                <>Without visits the map shows your links, not what people do. Your SDK is installed: turn on session tracking (trackSessions: true) to see real paths, dead ends and pages people leave from.</>
+                <>
+                  Without visits the map shows your links, not what people do. Your SDK is installed: turn on session tracking (trackSessions: true) to see real paths, dead ends and pages people leave from. {OFF_ON_PURPOSE_HOW} <CountVisitsLink projectId={projectId} />
+                </>
               ) : (
                 <>
                   Without visits the map shows your links, not what people do. Install the SDK with session tracking on to see real paths, dead ends and pages people leave from.{' '}
@@ -258,7 +261,7 @@ function ScreensUnnamed() {
  * with a monospace "/"-slash list, and told an app whose SDK was installed to
  * install it.
  */
-function GettingStarted({ hasVisits, hasScan, sdkInstalled }: { hasVisits: boolean; hasScan: boolean; sdkInstalled: boolean }) {
+function GettingStarted({ hasVisits, hasScan, sdkInstalled, projectId }: { hasVisits: boolean; hasScan: boolean; sdkInstalled: boolean; projectId: string }) {
   const hints = journeyStartHints({ hasScan, hasVisits, sdkInstalled })
   return (
     <Card className="min-w-0 p-4" data-testid="journeys-getting-started">
@@ -269,6 +272,11 @@ function GettingStarted({ hasVisits, hasScan, sdkInstalled }: { hasVisits: boole
           <li key={h}>{h}</li>
         ))}
       </ol>
+      {sdkInstalled && !hasVisits && (
+        <p className="mt-2 text-xs text-fg-secondary">
+          {OFF_ON_PURPOSE_HOW} <CountVisitsLink projectId={projectId} />
+        </p>
+      )}
       {!sdkInstalled && !hasVisits && (
         <Btn kind="open" variant="ghost" size="sm" className="mt-3" to="/connect">
           Set up the SDK

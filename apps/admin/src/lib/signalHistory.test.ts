@@ -27,6 +27,20 @@ describe('sourceCards', () => {
     expect(found).toMatchObject({ tone: 'found', outcome: 'collecting', state: 'Collecting', note: '7 of 929 sessions seen this week: 1 rage click. Counted, not listed here.' })
   })
 
+  it('an app that sends no visit at all is not told to update its SDK', () => {
+    const [none, off] = sourceCards(
+      [
+        { id: 'sdk_rage', state: 'not_collected', reason: 'needs_sdk', windowDays: 7, sessions: 0, counted: 0 },
+        { id: 'sdk_rage', state: 'not_collected', reason: 'visits_off', windowDays: 7, appsOff: 1 },
+      ],
+      NOW,
+    )
+    expect(none).toMatchObject({ state: 'No visits', visitsOff: false, visitsLink: true })
+    expect(none!.note).toContain('does not track visits on purpose')
+    expect(none!.note).not.toContain('SDK')
+    expect(off).toMatchObject({ state: 'Off on purpose', visitsOff: true, visitsLink: true })
+  })
+
   it('could not read is its own words, did not run and never "Failed" (G5)', () => {
     const [card] = sourceCards([{ id: 'sentry_kinds', state: 'error', windowDays: 30 }], NOW)
     expect(card).toMatchObject({ tone: 'error', glyph: '!', outcome: 'did_not_run', state: 'Could not read', note: 'Mushi Mushi could not read this just now. Try again in a moment.' })
