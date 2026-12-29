@@ -69,6 +69,24 @@ describe('composeRecipe: the GitHub reads run side by side', () => {
     expect(response.elements.env.lastCheckedAt).toBe(NOW.toISOString())
   })
 
+  it("asks for the env names the repo's recipe lists; an empty list is not an answer", async () => {
+    const withRecipe = async (pid: string, required: unknown[]) => {
+      const { deps } = setup(pid, { names: () => Promise.resolve(['OWN_KEY']) })
+      const db = makeFakeDb({
+        projects: [{ id: pid, slug: 'app', organization_id: null }],
+        project_settings: [{ project_id: pid }],
+        app_recipe_snapshots: [{ id: `s-${pid}`, project_id: pid, is_current: true, captured_at: NOW.toISOString(), manifest: { version: 1, env: { required } }, validation_errors: [] }],
+      })
+      return (await compose.composeRecipe(db as never, deps as never, pid)).response.elements.env
+    }
+    const listed = await withRecipe('30000001-0000-4000-8000-0000000000a1', [{ name: 'OWN_KEY', in: ['github-actions'] }, { name: 'ONLY_AT_RUNTIME', in: ['runtime'] }])
+    expect(listed).toMatchObject({ state: 'ok', facts: { required: 1, missing: 0 } })
+    const missing = await withRecipe('30000001-0000-4000-8000-0000000000a2', [{ name: 'OTHER_KEY', in: ['github-actions'] }])
+    expect(missing.reason).toContain('Missing from GitHub: OTHER_KEY')
+    const empty = await withRecipe('30000001-0000-4000-8000-0000000000a3', [])
+    expect(empty.reason).toContain('Missing from GitHub: NEXT_PUBLIC_MUSHI_PROJECT_ID')
+  })
+
   it('asks GitHub before the database reads that follow the first round', async () => {
     const pid = '30000001-0000-4000-8000-000000000002'
     const { db, deps, log } = setup(pid)

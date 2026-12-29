@@ -526,7 +526,13 @@ export async function composeRecipe(db: Db, deps: ComposeDeps, projectId: string
   // from its package.json files. A failed read falls back to the slug and
   // never fails the recipe.
   const gh = github ? await github : null
-  const requiredEnv = deps.requiredEnvNames(project?.slug ?? null, gh?.stack ?? null)
+  // The names the repo's own recipe lists win over the guess, as in the names table (envView).
+  // An empty list is what `mushi recipe` writes before anyone filled it in, so it is no answer.
+  const listed = ((manifest as { env?: { required?: unknown } } | null)?.env?.required ?? []) as unknown
+  const declaredEnv = (Array.isArray(listed) ? listed : []).filter((e): e is { name: string; in?: unknown } => typeof (e as { name?: unknown } | null)?.name === 'string')
+  const requiredEnv = declaredEnv.length > 0
+    ? declaredEnv.filter((e) => !Array.isArray(e.in) || e.in.includes('github-actions')).map((e) => e.name)
+    : deps.requiredEnvNames(project?.slug ?? null, gh?.stack ?? null)
   let ciInput: ElementInput = { key: 'ci', repoConnected: false, tokenAvailable: false, fetchError: null, run: null }
   let envInput: ElementInput = { key: 'env', repoConnected: false, tokenAvailable: false, fetchError: null, required: requiredEnv, missing: null }
   let ciDetail: Record<string, unknown> = {}
