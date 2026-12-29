@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-30-migrations-in-every-repo",
+      "date": "2026-12-30",
+      "title": "The migrations check reads all your repos",
+      "summary": "If your website and your server live in two repos, the security check only looked for migrations in the first one. Everything the server's migrations make was listed as made by hand. Now every connected repo is read, and a fix goes to the repo that holds the migrations.",
+      "upgrade": {
+        "change": "Policies and functions that your second repo creates leave the list at the next scan.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off."
+      }
+    },
+    {
       "id": "2026-12-30-picture-without-words",
       "date": "2026-12-30",
       "title": "A picture without words now arrives",
