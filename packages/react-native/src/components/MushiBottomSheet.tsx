@@ -711,7 +711,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
           onPress={() => void sendReply()}
           disabled={!replyText.trim() || replyState === 'sending'}
           accessibilityRole="button"
-          accessibilityLabel={replyState === 'failed' ? rc.ui.retry : t.flows.thread.send}
+          accessibilityLabel={replyState === 'failed' ? rc.ui.retry : t.panel.send}
           accessibilityState={{ disabled: !replyText.trim() || replyState === 'sending', busy: replyState === 'sending' }}
         >
           <Text
@@ -721,7 +721,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
               font,
             ]}
           >
-            {replyState === 'failed' ? rc.ui.retry : t.flows.thread.send}
+            {replyState === 'failed' ? rc.ui.retry : t.panel.send}
           </Text>
         </TouchableOpacity>
       </View>
@@ -951,7 +951,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
                   onPress={() => void sendAssistant(assistantInput)}
                   disabled={!assistantInput.trim() || assistantSending}
                   accessibilityRole="button"
-                  accessibilityLabel={t.flows.thread.send}
+                  accessibilityLabel={t.panel.send}
                   accessibilityState={{ disabled: !assistantInput.trim() || assistantSending, busy: assistantSending }}
                 >
                   <Text style={[s.submitText, { color: colors.accentFg }]}>↑</Text>

@@ -189,6 +189,9 @@ vi.mock('../provider', () => ({ useMushiContext: () => mushi }))
 
 import { MushiBottomSheet, type MushiBottomSheetProps } from '../components/MushiBottomSheet'
 
+// No Node types in this package (React Native). Vitest runs from the package folder.
+const fs = (await import('node:fs' as string)) as { readdirSync: (p: string) => string[]; readFileSync: (p: string, enc: 'utf8') => string }
+
 // ── Tree helpers ─────────────────────────────────────────────────────────────
 
 interface El {
@@ -310,6 +313,30 @@ describe('MushiBottomSheet says what every control does', () => {
       (el) => typeof el.props.onPress === 'function' && !el.props.accessibilityLabel && !textOf(el).trim(),
     )
     expect(nameless).toEqual([])
+  })
+
+  // The compiler lets an optional text through, and a screen shows it only when it is drawn.
+  it('every text a component takes from the languages is there in each of them', () => {
+    const dir = 'src/components/'
+    const missing: string[] = []
+    let read = 0
+    for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.tsx'))) {
+      // `t.a.b` or `getLocale(…).a.b`, unless a fallback stands right behind it.
+      const uses = fs.readFileSync(dir + file, 'utf8').matchAll(/(?:\bt|getLocale\([^)]*\))((?:\.\w+)+)(?!\w|\.\w)(?!\s*(?:\|\||\?\?))/g)
+      for (const [, path] of uses) {
+        read++
+        for (const language of getAvailableLocales()) {
+          let text: unknown = getLocale(language)
+          for (const key of path.slice(1).split('.')) {
+            if (typeof text === 'string') break // a method of the text, such as .replace
+            text = (text as Record<string, unknown> | undefined)?.[key]
+          }
+          if (typeof text !== 'string' || !text.trim()) missing.push(`${file} ${language}${path}`)
+        }
+      }
+    }
+    expect(read).toBeGreaterThan(30)
+    expect(missing).toEqual([])
   })
 })
 
