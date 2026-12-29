@@ -114,14 +114,14 @@ parked work is visible in one place.
 - **Added 2026-10-23 (site audit, ADR 0040):** BL-116, a parked part of the site audit. Closed BL-117 on 2026-10-23.
 - **Added 2026-10-24 (local fix worker, `mushi work`):** BL-118..BL-119, parked parts of the local worker.
 - **Delta 2026-10-17:** 7 new (BL-080, BL-081, BL-082, BL-083; BL-084..BL-086 from the dead-code pass) · 3 closed (BL-018 by owner decision, BL-075, BL-078) · 0 newly stale · 1 row moved to verify-done (BL-003) · 6 rows re-scoped with new evidence (BL-004, BL-006, BL-009, BL-067, BL-068, BL-074)
-- **Open items:** 161 · **Not planned:** 36 · **Recently closed:** 159
+- **Open items:** 163 · **Not planned:** 36 · **Recently closed:** 159
 
 | Class | Open |
 |---|---|
 | deferred-plan-phase | 19 |
 | test-gap | 10 |
 | tech-debt | 49 |
-| known-bug | 19 |
+| known-bug | 21 |
 | decision-needed | 15 |
 | unfinished-feature | 21 |
 | product | 15 |
@@ -133,7 +133,7 @@ parked work is visible in one place.
 
 | Status | Open |
 |---|---|
-| relevant | 157 |
+| relevant | 159 |
 | verify-done | 4 |
 | stale (propose removal) | 0 |
 
@@ -347,6 +347,8 @@ parked work is visible in one place.
 | BL-424 | known-bug | Five calls of `@mushi-mushi/capacitor` work only in the browser: `identifyWithToken`, `listMyReports`, `listMyComments`, `replyToReport` and `reopenReport`. Neither native plugin has them, so on a phone the call fails, while the type file promises them everywhere. **Done when:** both native plugins have them, or the types say that they are for the browser. | relevant | med | `packages/capacitor/src/definitions.ts`; `BROWSER_ONLY` in `packages/capacitor/scripts/native-plugins.test.mjs` | — |
 | BL-425 | known-bug | Android apps with the Capacitor plugin: until the app was in the background once, no report goes out. `Mushi.kt` learns the current activity only from callbacks that it registers inside `init`, and the plugin calls `init` from JS, after the activity has already resumed. Until then `report()` returns early while the plugin answers `accepted: true`, and `showWidget`, the shake and the button do nothing. **Done when:** `init` gets the activity, on the UI thread, and a dropped report is never answered as accepted. The repair goes into `packages/android` (the Capacitor copy is synced) before the npm release after 1.50.0, with one Android build and one start in an emulator. | relevant | high | `packages/android/src/main/kotlin/dev/mushimushi/sdk/Mushi.kt`; `packages/capacitor/android/src/main/kotlin/dev/mushimushi/capacitor/MushiMushiPlugin.kt` | — |
 | BL-427 | tech-debt | Each pull request check reads one settings row twice in a row (`loadQualityPolicy`), and the app's release ring once for each flag it asks. Measured 7 to 26 December: 158,000 reads, 8 seconds of database time. The second read is there on purpose: without its columns (before their migration) the fix gate stays on. **Done when:** one read takes all columns and falls back to two when a column is missing, or somebody decides that it stays. | relevant | low | `packages/server/supabase/functions/_shared/quality-gate-db.ts`; `_shared/rollout.ts` | — |
+| BL-431 | known-bug | When Sentry reopens a fixed report, none of the steps of a status change run: its reporter gets no word and the plugins hear no change (the team's own Slack alert does go out). A person who reopens it at the same moment changes nothing any more, so nobody sends them either. The waiting "fixed" notice is taken back since 2026-12-29 (found 2026-12-29). **Done when:** a reopening from Sentry sends them once, also when a person or a second alert reopens at the same moment, or somebody decides that it stays silent | relevant | low | `packages/server/supabase/functions/_shared/sentry-ingest.ts`; `_shared/report-transition.ts`; `api/routes/reports.ts` | — |
+| BL-432 | known-bug | Two people who close the same report at once: a bulk close and a Slack button write without checking that the status is still the one they read, so its messages and points can go out twice. The report's own page and the CLI and MCP route check it since BL-304 (found 2026-12-29). **Done when:** both write only over the status they read, and a test closes one report twice at once through each | relevant | low | `packages/server/supabase/functions/api/routes/reports.ts` (`/v1/admin/reports/bulk`); `_shared/report-transition.ts` (`applyReportStatusTransition`) | — |
 
 ## Not planned
 
