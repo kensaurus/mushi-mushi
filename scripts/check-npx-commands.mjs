@@ -23,6 +23,7 @@ const KNOWN = new Set([
   '@react-native-community/cli', '@smithery/cli', '@vscode/vsce', 'astro', 'create-expo-app', 'create-next-app', 'cross-env', 'eas-cli',
   'eslint', 'expo', 'install-expo-modules', 'jest', 'jscpd', 'migrate-to-vite', 'next', 'npm', 'ovsx', 'playwright', 'pnpm', 'pod-install', 'serve',
   'skills', 'supabase', 'sv', 'tsx', 'vercel', 'vite', 'vitest', 'wrangler',
+  '@kensaurus/skills', // kenji skills: our own, published from another repo; mushi-triage names it
 ])
 
 /** Commands of a tool the reader's project already has installed. Their names are not the tool's npm package. */
