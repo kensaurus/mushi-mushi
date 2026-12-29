@@ -15,9 +15,9 @@
       "id": "2026-12-30-terminal-approval-names-account",
       "date": "2026-12-30",
       "title": "The terminal approval page names your account",
-      "summary": "After you approve \"mushi login\", the page shows which account you approved with and sends you back to the terminal. It no longer promises that the setup will finish by itself. That depends on the app the terminal asked for.",
+      "summary": "After you approve \"mushi login\", the page shows which account you approved with and sends you back to the terminal. Before you approve, you can change to another account. It no longer promises that the setup will finish by itself. That depends on the app the terminal asked for.",
       "upgrade": {
-        "change": "Only the words on the page change.",
+        "change": "The words on the page change, and it has a new link, \"Use another account\".",
         "default": "applies",
         "turnOff": "There is nothing to turn off."
       }

@@ -30,11 +30,13 @@
  *   - UI primitives (components/ui)
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { afterApproveNotFound, interpretClaimPoll, signInOriginWords, type SignInOrigin } from '../lib/cliAuthPoll'
 import { describeActionError } from '../lib/actionError'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
+import { addAccount } from '../lib/accountSessions'
+import { useEnabledAuthProviders } from '../lib/authProviders'
 import { CliAuthReadout } from '../components/cli-auth/CliAuthReadout'
 import { EntryFoot, EntryPage, EntrySteps } from '../components/entry/EntryPage'
 import { Btn, Callout, Input } from '../components/ui'
@@ -50,14 +52,47 @@ const CLAIM_POLL_MS = LIVE_RUN_POLL_MS
 const CLAIM_SLOW_AFTER_MS = 45_000
 
 /**
+ * Which account approves, and a quiet way to approve with another one. Adding an account (accountSessions.ts)
+ * signs nobody out: this one stays in the account switcher, and the sign-in comes back to `next`.
+ */
+function SignedInAs({ email, next }: { email: string | undefined; next: string }) {
+  const { signInWithGoogle, signInWithGitHub } = useAuth()
+  const { providers } = useEnabledAuthProviders()
+  const [open, setOpen] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  if (!email) return null
+  const change = async (signIn: typeof signInWithGoogle) => {
+    setProblem(null)
+    const { error } = await addAccount(() => signIn(undefined, { next }))
+    if (error) setProblem(error)
+  }
+  return (
+    <div className="space-y-1 text-fg">
+      <p>
+        Signed in as <strong className="wrap-anywhere font-semibold">{email}</strong>{' '}
+        <Btn kind="quiet" type="button" variant="link" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>Use another account</Btn>
+      </p>
+      {open ? (
+        <>
+          {providers.google ? <Btn kind="quiet" type="button" variant="link" size="sm" onClick={() => void change(signInWithGoogle)}>Another Google account</Btn> : null}{' '}
+          {providers.github ? <Btn kind="quiet" type="button" variant="link" size="sm" onClick={() => void change(signInWithGitHub)}>Another GitHub account</Btn> : null}
+          <p className="text-sm text-fg-secondary">With an email address: sign out in the console, then open this page again.</p>
+        </>
+      ) : null}
+      {problem ? <Callout tone="danger" role="alert">{problem}</Callout> : null}
+    </div>
+  )
+}
+
+/**
  * What an approved terminal may do: the routes that accept its sign-in (`cliTokenAuth` and
  * `cliOrLazycowAuth` in the server's cli-auth.ts). CliAuthPage.gets.test.tsx fails when a route is
  * added or removed, so this list and the routes change together.
  */
-function TerminalGets({ email }: { email: string | undefined }) {
+function TerminalGets({ account }: { account: ReactNode }) {
   return (
     <div className="space-y-2 border-y border-rule-subtle py-3 text-fg" data-testid="cli-gets">
-      {email ? <p>Signed in as <strong className="wrap-anywhere font-semibold">{email}</strong></p> : null}
+      {account}
       <p>For 10 minutes from the start of this request, this terminal can:</p>
       <ul className="list-disc space-y-1 pl-5">
         <li>see the apps in teams where you are owner or admin</li>
@@ -91,6 +126,8 @@ export function CliAuthPage() {
   // Use code from URL (CLI opens the page with ?code=XXXX-XXXX) or
   // fall back to the manual input (user typed it themselves).
   const userCode = (codeParam || manualCode).trim().toUpperCase()
+  // Where a sign-in with another account comes back to: this page, with a typed code as well.
+  const here = userCode ? `/cli-auth?code=${encodeURIComponent(userCode)}` : '/cli-auth'
   // RFC 8628 §5.4: when and from where this sign-in started, read before anyone approves it.
   const [origin, setOrigin] = useState<SignInOrigin | null>(null)
   const lazycow = origin?.client === 'lazycow'
@@ -343,7 +380,7 @@ export function CliAuthPage() {
         {codeParam || origin ? <p className="font-medium text-fg" data-testid="cli-auth-origin">{signInOriginWords(origin)}</p> : null}
         {lazycow ? (
           <div className="space-y-2 border-y border-rule-subtle py-3">
-            {email ? <p className="text-fg">Signed in as <strong className="wrap-anywhere font-semibold">{email}</strong></p> : null}
+            <SignedInAs email={email} next={here} />
             <ul className="list-disc space-y-1 pl-5 text-fg" data-testid="lazycow-gets">
               <li>Sees the names of the apps you own or manage</li>
               <li>Can add, play and delete videos in the apps you then choose</li>
@@ -351,7 +388,7 @@ export function CliAuthPage() {
             </ul>
           </div>
         ) : (
-          <TerminalGets email={email} />
+          <TerminalGets account={<SignedInAs email={email} next={here} />} />
         )}
         {approveState === 'error' && errorMessage ? (
           <Callout tone="danger" role="alert">

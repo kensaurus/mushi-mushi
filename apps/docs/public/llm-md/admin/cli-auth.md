@@ -23,7 +23,9 @@ grant for the Mushi Mushi CLI:
    code into your terminal.**
 4. Read what the terminal gets. For 10 minutes from the start of the request it can see the
    apps in teams where you are owner or admin, add an app, and create and remove keys for
-   those apps. A key works until you remove it under **Manage apps**.
+   those apps. A key works until you remove it under **Manage apps**. The page also names the
+   account you are signed in with. **Use another account** signs you in with another
+   Google or GitHub account and comes back here; the first account stays in the account switcher.
 5. Click **Approve CLI connection** → `POST /v1/cli/auth/device/approve`. **Deny**
    rejects the code (`POST /v1/cli/auth/device/reject`).
 6. The page polls `GET /v1/cli/auth/device/status` until the CLI claims the token
