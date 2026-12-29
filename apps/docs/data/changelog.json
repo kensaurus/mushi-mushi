@@ -1,13 +1,5 @@
 [
   {
-    "majorMinor": "next",
-    "headline": "Unreleased",
-    "pending": true,
-    "versions": [],
-    "highlights": [],
-    "packages": []
-  },
-  {
     "majorMinor": "1.50",
     "headline": null,
     "pending": false,
@@ -1979,6 +1971,10 @@
     "packages": [
       {
         "name": "@mushi-mushi/cli",
+        "version": "0.42.0"
+      },
+      {
+        "name": "@mushi-mushi/mcp",
         "version": "0.42.0"
       }
     ]

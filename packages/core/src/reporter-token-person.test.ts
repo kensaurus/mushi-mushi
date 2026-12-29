@@ -31,9 +31,13 @@ beforeEach(() => {
   clock = 1_000;
   vi.spyOn(performance, 'now').mockImplementation(() => clock);
 });
-afterEach(() => vi.restoreAllMocks());
-
 const settle = () => reporterSettled(P);
+
+afterEach(async () => {
+  // A check still pending would write its mark into the next test (CI, 2026-12-29).
+  await settle();
+  vi.restoreAllMocks();
+});
 
 /** The last run: Alice signed in with identify() under the old per-kind marks. */
 function aliceWasHereOldStyle(): void {
