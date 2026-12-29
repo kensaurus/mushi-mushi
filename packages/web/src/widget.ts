@@ -1605,12 +1605,10 @@ export class MushiWidget {
     }
   }
 
-  /**
-   * On a new surface: the report screen's first step (the checked or first
-   * type tile; the textarea when a type was preset or text is drafted), else
-   * the textarea, else the title, so screen readers announce where they are.
-   */
   private focusView(): void {
+    // On a new surface: the report screen's first step (the checked or first
+    // type tile; the textarea when a type was preset or text is drafted), else
+    // the textarea, else the title, so screen readers announce where they are.
     // ① first on a fresh report screen; the free text once something is written or an idea is picked.
     const firstStep = this.step === 'report' && !this.chip && !(this.drafts.description ?? '').trim()
       ? this.panel.querySelector<HTMLElement>('[data-role="trying"]')
@@ -1902,21 +1900,37 @@ export class MushiWidget {
 
   // ─── Keyboard / visualViewport ──────────────────────────────────────────────
 
-  /** Lift the panel above the software keyboard using visualViewport. */
   private attachViewportHandlers(panel: HTMLElement): void {
+    // Lift the panel above the software keyboard. visualViewport says how much of
+    // the page is covered; an Android app that draws edge to edge keeps it at full
+    // height, and there only Capacitor's Keyboard plugin knows. It sends its events
+    // on `window`, the height in CSS px; without the plugin they never come.
+    // (In here, not above: a comment above a method ships in the bundle.)
     this.teardownViewportHandlers();
-    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    const vv = window.visualViewport;
     if (!vv) return;
     let last = 0;
+    let keyboard = 0;
+    // The page with the keyboard down. A lower page means Android already made
+    // room, so only the rest of the keyboard covers it. A turned phone starts anew.
+    let pageWidth = 0;
+    let pageHeight = 0;
     const update = () => {
+      const { innerWidth, innerHeight } = window;
+      if (innerWidth !== pageWidth || innerHeight > pageHeight) pageHeight = innerHeight;
+      pageWidth = innerWidth;
       // Pinch zoom shrinks the visual viewport too, and that is no keyboard: measure it unzoomed.
       const height = vv.height * vv.scale;
-      const gap = Math.round(window.innerHeight - height - (vv.scale > 1 ? 0 : vv.offsetTop));
+      const gap = Math.round(Math.max(
+        innerHeight - height - (vv.scale > 1 ? 0 : vv.offsetTop),
+        keyboard - (pageHeight - innerHeight),
+      ));
       const inset = gap > 50 ? gap : 0;
       panel.style.setProperty('--mushi-keyboard-inset', `${inset}px`);
+      const room = Math.min(height, innerHeight - inset);
       // Attributes, not classes: every render rewrites the class list.
-      panel.toggleAttribute('data-tight', height < 700 || window.innerWidth < 361);
-      panel.toggleAttribute('data-lift', inset > 0 || height < 500);
+      panel.toggleAttribute('data-tight', room < 700 || innerWidth < 361);
+      panel.toggleAttribute('data-lift', inset > 0 || room < 500);
       // The keyboard took the room under the field being typed in.
       if (inset > last) this.shadow.activeElement?.scrollIntoView?.({ block: 'nearest' });
       last = inset;
@@ -1926,7 +1940,16 @@ export class MushiWidget {
     vv.addEventListener('scroll', update, { passive: true });
     const onFocus = () => requestAnimationFrame(update);
     panel.addEventListener('focusin', onFocus);
+    const onKeyboard = (e: Event) => {
+      // The hide event carries no height.
+      keyboard = (e as Event & { keyboardHeight?: number }).keyboardHeight ?? 0;
+      update();
+    };
+    window.addEventListener('keyboardWillShow', onKeyboard);
+    window.addEventListener('keyboardWillHide', onKeyboard);
     this.vvCleanup = () => {
+      window.removeEventListener('keyboardWillShow', onKeyboard);
+      window.removeEventListener('keyboardWillHide', onKeyboard);
       vv.removeEventListener('resize', update);
       vv.removeEventListener('scroll', update);
       panel.removeEventListener('focusin', onFocus);
@@ -1938,12 +1961,10 @@ export class MushiWidget {
     this.vvCleanup = null;
   }
 
-  /**
-   * Any one thing the reporter said or showed: a line in either box, a "What happened?" answer,
-   * a quick pick, a pointed-at element or a screenshot they took. No minimum length (owner's
-   * console audit, 2026-12-16); `minDescriptionLength` is ignored.
-   */
   private canSend(): boolean {
+    // Any one thing the reporter said or showed: a line in either box, a "What happened?" answer,
+    // a quick pick, a pointed-at element or a screenshot they took. No minimum length (owner's
+    // console audit, 2026-12-16); `minDescriptionLength` is ignored.
     return Boolean((this.drafts.description ?? '').trim())
       || (this.chip !== 'idea' && Boolean((this.drafts.trying ?? '').trim()))
       || (this.feeling !== null && feelingShown(this.feelingCtx()))
