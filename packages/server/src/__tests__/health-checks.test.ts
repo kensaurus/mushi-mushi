@@ -103,7 +103,7 @@ describe('SDK health and diagnostics in the registry', () => {
     expect(rows.every((r) => r.status === 'unknown')).toBe(true)
   })
 
-  it('the report button: hidden is a problem that stops reports; the app's own button is not; unreadable is unknown', () => {
+  it('the report button: hidden is a problem that stops reports; the button of the app itself is not; unreadable is unknown', () => {
     expect(bannerCheck(P, { bannerEnabled: true, launcherMode: 'hidden' }, AT)).toMatchObject({ id: 'banner_disabled', status: 'problem', blocks: ['reports'] })
     expect(bannerCheck(P, { bannerEnabled: true, launcherMode: null }, AT).status).toBe('ok')
     expect(bannerCheck(P, { bannerEnabled: true, launcherMode: 'manual' }, AT)).toMatchObject({ status: 'ok', detail: 'Your app opens the report form from its own button.' })
