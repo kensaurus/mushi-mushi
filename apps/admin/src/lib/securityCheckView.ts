@@ -137,7 +137,7 @@ export const STATE_LABEL: Record<SecFindingState, { label: string; tone: BadgeTo
   open: { label: 'Open', tone: 'danger' },
   fixing: { label: 'Fix in progress', tone: 'info' },
   merged_retest_pending: { label: 'Merged, re-test pending', tone: 'info' },
-  merged_not_live: { label: 'Merged, not live yet', tone: 'warn' },
+  merged_not_live: { label: 'Fixed, but still found', tone: 'warn' },
   later: { label: 'Fix later', tone: 'info' },
   closed_proven: { label: 'Closed, proven', tone: 'ok' },
   accepted: { label: 'Accepted for this app', tone: 'neutral' },
@@ -243,7 +243,7 @@ export function statusLine(d: SecurityCheckResponse | null): { tone: 'danger' | 
   }
   const parts = [`${active.length} open finding${active.length === 1 ? '' : 's'}`]
   if (proven) parts.push(`${proven} proven by a live test`)
-  if (notLive) parts.push(`${notLive} merged but not live yet`)
+  if (notLive) parts.push(`${notLive} fixed but still found`)
   if (later) parts.push(later)
   const noLive = noLiveTestReason(d.lastRun.summary)
   // "No public key" beside Live tests' "public key saved" read as a contradiction: say what changed.
