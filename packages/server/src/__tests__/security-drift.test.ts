@@ -667,7 +667,7 @@ describe('accepting a list of live-only objects covers those objects only', () =
 describe('reading the repo migrations', () => {
   const repo = { ref: { owner: 'acme', repo: 'app' }, token: 't', repoUrl: 'https://github.com/acme/app', defaultBranchHint: 'main' }
   const reader = (over: Partial<RepoReaderDeps> = {}): RepoReaderDeps => ({
-    resolveRepo: async () => ({ ok: true, repo: repo as never }),
+    resolveRepos: async () => [{ ok: true, repo: repo as never }],
     getDefaultHead: async () => ({ branch: 'main', sha: SHA }),
     listTree: async () => ({ truncated: false, entries: [{ path: 'supabase/migrations/1.sql', size: 10, sha: 'b1' }, { path: 'supabase/migrations/2.sql', size: 500 * 1024, sha: 'b2' }, { path: 'src/app.ts', size: 10, sha: 'b3' }] }),
     readBlobs: async (_r, _s, paths) => new Map(paths.map((p) => [p, `-- ${p}`])),
@@ -687,8 +687,8 @@ describe('reading the repo migrations', () => {
       expect(r.ok).toBe(false)
       return (r as { reason: string }).reason
     }
-    expect(await reason({ resolveRepo: async () => ({ ok: false, repoConnected: false, tokenAvailable: false, reason: 'x' }) })).toContain('No GitHub repo is connected')
-    expect(await reason({ resolveRepo: async () => ({ ok: false, repoConnected: true, tokenAvailable: false, reason: 'No GitHub token is stored for this project.' }) })).toContain('Reconnect GitHub')
+    expect(await reason({ resolveRepos: async () => [{ ok: false, repoConnected: false, tokenAvailable: false, reason: 'x' }] })).toContain('No GitHub repo is connected')
+    expect(await reason({ resolveRepos: async () => [{ ok: false, repoConnected: true, tokenAvailable: false, reason: 'No GitHub token is stored for this project.' }] })).toContain('Reconnect GitHub')
     expect(await reason({ listTree: async () => ({ truncated: true, entries: [] }) })).toContain('too large for GitHub to list')
     expect(await reason({ listTree: async () => ({ truncated: false, entries: [{ path: 'src/a.ts', size: 1, sha: 'x' }] }) })).toContain('No SQL migrations found in acme/app at aaaaaaa')
     expect(await reason({ readBlobs: async (_r, _s, paths) => new Map(paths.map((p) => [p, null])) })).toContain('could not read 1 of 2 SQL files')
@@ -701,5 +701,41 @@ describe('reading the repo migrations', () => {
     expect(await reason({ ...counted, listTree: async () => many(2, MAX_MIGRATION_BYTES / 2 + 1) })).toContain('more than the 16 MB Mushi Mushi reads in one run')
     expect(await reason({ ...counted, listTree: async () => many(MAX_MIGRATION_FILES + 1, 1) })).toContain(`more than the ${MAX_MIGRATION_FILES} Mushi Mushi reads`)
     expect(read).toBe(0)
+  })
+
+  describe('a website and a server in two repos', () => {
+    const site = { ...repo, ref: { owner: 'acme', repo: 'site' } }
+    const server = { ...repo, ref: { owner: 'acme', repo: 'server' } }
+    const entry = (path: string, size = 10) => ({ path, size, sha: path })
+    const two = (siteFiles: Array<ReturnType<typeof entry>>, serverFiles: Array<ReturnType<typeof entry>>, over: Partial<RepoReaderDeps> = {}) =>
+      readRepoMigrations(db, P, reader({
+        resolveRepos: async () => [{ ok: true, repo: site as never }, { ok: true, repo: server as never }],
+        listTree: async (r) => ({ truncated: false, entries: r.ref.repo === 'site' ? siteFiles : serverFiles }),
+        ...over,
+      }))
+    const SERVER = [entry('supabase/migrations/1.sql'), entry('supabase/migrations/2.sql')]
+
+    it('reads both, and names the one with the most migrations: a fix belongs there', async () => {
+      const r = await two([entry('supabase/old.sql')], SERVER)
+      expect(r).toMatchObject({ ok: true, repo: 'acme/server' })
+      expect(r.ok && r.files.map((f) => f.path)).toEqual(['supabase/old.sql', 'supabase/migrations/1.sql', 'supabase/migrations/2.sql'])
+    })
+
+    it('passes over a repo without SQL, and says so when neither has any', async () => {
+      expect(await two([entry('src/a.ts')], SERVER)).toMatchObject({ ok: true, repo: 'acme/server' })
+      expect(await two([entry('src/a.ts')], [entry('src/b.ts')])).toMatchObject({ ok: false, reason: expect.stringContaining('No SQL migrations found in acme/site') })
+    })
+
+    it('is not checked when either repo cannot be read: half the migrations cannot say what is missing', async () => {
+      expect(await two([entry('supabase/old.sql')], SERVER, {
+        getDefaultHead: async (r) => { if (r.ref.repo === 'server') throw new Error('no access'); return { branch: 'main', sha: SHA } },
+      })).toMatchObject({ ok: false, reason: expect.stringContaining('could not read acme/server: no access') })
+    })
+
+    it('counts both repos against one limit', async () => {
+      const mb5 = (n: number) => entry(`supabase/${n}.sql`, 5 * 1024 * 1024)
+      expect(await two([mb5(1), mb5(2)], [mb5(3), mb5(4)], { readBlobText: async () => '' }))
+        .toMatchObject({ ok: false, reason: expect.stringContaining("acme/server's SQL migrations, with those of your other repos, are 20 MB") })
+    })
   })
 })
