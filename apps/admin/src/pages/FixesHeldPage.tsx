@@ -216,7 +216,7 @@ export function FixesHeldPage() {
       {queueRows.some((r) => r.verdict === 'hold') ? <HelpNote label={HOLD_LABEL} data-testid="hold-note">{HOLD_MEANS}</HelpNote> : null}
       <p className="text-xs tabular-nums text-fg-secondary">
         <span data-testid="fixes-held-counts">
-          Last {data?.days ?? 30} days{counts?.agedOutUnread ? ', and older ones nobody read' : ''}:{' '}
+          This app, last {data?.days ?? 30} days{counts?.agedOutUnread ? ', and older ones nobody read' : ''}:{' '}
           {counts ? (
             // Each fact in its own tagged span (lib/facts.ts, review 2026-12-16).
             heldCountsLine(counts).parts.map((p, i) => (p.fact || p.repeats ? <span key={i} className={p.repeats ? 'sr-only' : undefined} {...p.fact}>{p.text}</span> : p.text))

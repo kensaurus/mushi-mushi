@@ -365,7 +365,11 @@ describe('supervision debt (N6 first number)', () => {
     expect(promiseTile(n6, NOW, null, attention(120, 0)).numbers[0]).toMatchObject({ state: 'meets' })
     const old = attention(120, 510)
     const aged = { ...old, debt: { ...old.debt!, agedOutCount: 5, agedOutMinutes: 180 } }
-    expect(promiseTile(n6, NOW, null, aged).numbers[0]!.reason).toBe('5 unread for over 30 days')
+    expect(promiseTile(n6, NOW, null, aged).numbers[0]!.reason).toBe('5 unread for over 30 days, across your 2 apps')
+    // The name on the row says the scope too; with one app there is nothing to tell apart.
+    expect(promiseTile(n6, NOW, null, aged).numbers[0]!.short).toBe('Waiting for you to read, across your 2 apps')
+    const one = promiseTile(n6, NOW, null, { ...aged, debt: { ...aged.debt, apps: 1 } }).numbers[0]!
+    expect([one.short, one.reason]).toEqual(['Waiting for you to read', '5 unread for over 30 days'])
   })
 
   it('a debt that could not be read is Not measured, never 0; other promises never show it', () => {

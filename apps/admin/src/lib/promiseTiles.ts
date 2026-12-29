@@ -471,16 +471,18 @@ export function debtNumber(a: AttentionSummary): TileNumber {
   const apps = a.debt?.apps ?? 1
   // Said apart from Home's "at least 8½ hours to read these 16" (this app's held fixes): this one is every app.
   const where = apps > 1 ? `across your ${apps} apps` : 'in this app'
+  // On the row too: Home shows this beside its own app's "Fixes nobody has read" (2026-12-29).
+  const agedOut = agedOutWords(a)
   const state: TileState = !v ? 'not_measured' : budget == null ? 'needs_you' : v.value === 0 ? 'meets' : 'needs_you'
   const reason = !v
     ? 'Mushi Mushi could not add up what waits for you'
     : budget == null
       ? 'set your weekly reading time'
-      : agedOutWords(a)
+      : agedOut && apps > 1 ? `${agedOut}, ${where}` : agedOut
   return {
     id: 'supervision_debt',
     label: `${FACTS['supervision.debt_minutes'].name}: ${FACTS['supervision.debt_minutes'].scope}`,
-    short: FACTS['supervision.debt_minutes'].name,
+    short: apps > 1 ? `${FACTS['supervision.debt_minutes'].name}, ${where}` : FACTS['supervision.debt_minutes'].name,
     value: v ? `${factWords('supervision.debt_minutes', v)} ${where}` : null,
     brief: v ? factWords('supervision.debt_minutes', v) : undefined,
     population: populationWords('all_activity', { allApps: (a.debt?.apps ?? 1) > 1 }),
