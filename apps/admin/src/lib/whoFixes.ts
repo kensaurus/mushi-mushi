@@ -122,6 +122,9 @@ const LINKS = {
   bugs: '/reports?status=open&sort=severity&dir=desc',
 } as const
 
+/** Where a person cleans what keeps coding agents out of an app's repo (WorkerLaneCard links there too). */
+const agentStopLink = (projectId: string): string => `/security?project=${encodeURIComponent(projectId)}&view=ai`
+
 /** A Cursor key by name, never by secret: "Team key (shared)", "glot's key", "An owner's universal key". */
 function accountName(a: WhoFixesAccount | undefined): string {
   if (!a) return 'a key you cannot see'
@@ -196,6 +199,8 @@ function laneFixer(lane: WorkerLane, host: WorkerHost | undefined, now: number):
     fix: { label, to: LINKS.workers },
   })
   if (!host.online) return blocked(`offline since ${consoleDate(host.lastHeartbeatAt, { time: true, now: new Date(now) })}`, 'Start the worker')
+  // The server's own sentence, as the Workers tab shows it: signing in or resuming would not help.
+  if (lane.agentStop) return { ...base, pays, status: 'waiting', note: 'waits for you', why: lane.agentStop, fix: { label: 'Open Security', to: agentStopLink(lane.projectId) } }
   if (!laneTaking(lane, host, now)) return blocked(lane.config.paused ? 'paused' : 'not taking new bugs', 'Resume the worker', 'waiting')
   if (sign.ok === false) return blocked(sign.words, sign.words === BAD_SIGN_IN.missing ? 'Install the coding agent' : 'Sign in on the worker')
   return { ...base, pays, status: sign.ok ? 'passed' : 'idle', note: sign.ok ? null : sign.words }

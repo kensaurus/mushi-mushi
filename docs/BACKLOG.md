@@ -114,13 +114,13 @@ parked work is visible in one place.
 - **Added 2026-10-23 (site audit, ADR 0040):** BL-116, a parked part of the site audit. Closed BL-117 on 2026-10-23.
 - **Added 2026-10-24 (local fix worker, `mushi work`):** BL-118..BL-119, parked parts of the local worker.
 - **Delta 2026-10-17:** 7 new (BL-080, BL-081, BL-082, BL-083; BL-084..BL-086 from the dead-code pass) · 3 closed (BL-018 by owner decision, BL-075, BL-078) · 0 newly stale · 1 row moved to verify-done (BL-003) · 6 rows re-scoped with new evidence (BL-004, BL-006, BL-009, BL-067, BL-068, BL-074)
-- **Open items:** 171 · **Not planned:** 36 · **Recently closed:** 149
+- **Open items:** 170 · **Not planned:** 36 · **Recently closed:** 150
 
 | Class | Open |
 |---|---|
 | deferred-plan-phase | 19 |
 | test-gap | 10 |
-| tech-debt | 56 |
+| tech-debt | 55 |
 | known-bug | 21 |
 | decision-needed | 15 |
 | unfinished-feature | 22 |
@@ -133,7 +133,7 @@ parked work is visible in one place.
 
 | Status | Open |
 |---|---|
-| relevant | 167 |
+| relevant | 166 |
 | verify-done | 4 |
 | stale (propose removal) | 0 |
 
@@ -291,7 +291,6 @@ parked work is visible in one place.
 | BL-335 | product | Phone apps that send no sign of a live update: yen-yen, glot.it, The Wanting Mind and lets-talk. Their phone reporters hear about a fix 7 days after the merge, because only Cheezu tells Mushi Mushi when an update is out. **Done when:** the release workflow of each of the four sends the event from the docs page Ops hub ("Tell reporters when a phone update is out"), and a fix in each was announced by it | relevant | low | `packages/server/supabase/functions/_shared/phone-update.ts`; `apps/docs/content/integrations/ops-hub.mdx`; the release workflows of the four apps | — |
 | BL-336 | tech-debt | Two repo checks are red on master and no workflow runs them. `check:secondary-link-brand` finds 47 text links in the console in the brand colour instead of the link colour. `check:activation-contract` still asks for the build flag of the activation checklist, which the console no longer reads. **Done when:** the first one is green and runs in the lint job, and the second one checks only the route and the MCP catalog or is gone, with the reason in its commit. **2026-12-24:** Both checks are green, and `check:activation-contract` asks only for the route and the MCP catalog. Left: `check:secondary-link-brand` runs in the lint job. | relevant | low | `scripts/audit-secondary-link-brand.mjs`; `scripts/check-activation-contract.mjs`; `apps/admin/src` | — |
 | BL-340 | tech-debt | `mushi work <report>` started by hand takes its start rules from the same list as the server (`NO_AGENT_RULES`), so a new rule is added in one place. **Done when:** `run-store.ts` asks the rules of that list that a checkout can answer, with a test for each (lead, 2026-12-24: the client release after 1.50.0) | relevant | small | `packages/cli/src/worker/run-store.ts`; `packages/cli/src/ai-scan/core.ts`; `packages/server/supabase/functions/_shared/ai-scan/settings.ts` | — |
-| BL-341 | tech-debt | The list of who fixes a bug on the credits page shows why a worker lane waits (`agentStop`), as the Workers tab does. **Done when:** `laneFixer` returns that reason with the link to Security, with a test | relevant | small | `apps/admin/src/lib/whoFixes.ts`; `apps/admin/src/lib/workers.ts` | — |
 | BL-323 | known-bug | A page that shows something random each time can be held for "buttons or links are gone" although the change never touched it (seen 2026-12-24: a lesson that deals six letters each time it opens). Two loads a side help only in part: a letter can be in both loads before and in neither after by chance. In a simulation with `compareLoads`, one load a side was wrong 96 to 100% of the time and two loads 27 to 64%. The words alone cannot tell such a letter from a button that really left; its place can. The capture has to say where each control sits, and a place whose controls already differ between the two loads before is not compared ("this page shows something different each time"). **Done when:** a test with a page that deals random cards is never held, and a button that is in both loads before and in neither after, in a place that holds still, still holds. | relevant | medium | `packages/server/supabase/functions/_shared/screen-loads.ts` `goneControls`; `packages/ux/src/probes.ts` | — |
 | BL-315 | tech-debt | One function for which files are tests. `test-weakening.ts` counts `.unit`, `.e2e` and `.cy` files since 2026-12-24; the copies in `pr-check-rules.ts`, `quality-gate.ts` and `api-contract-item.ts` do not. **Done when:** all of them use one function, with one test, and a comparison over 30 days of pull requests shows which results change. **2026-12-24:** Next release, nobody has it yet. | relevant | low | `packages/server/supabase/functions/_shared/test-weakening.ts` (`isTestPath`) | — |
 | BL-327 | feature | A person cannot confirm that many files should leave the code index. When a sweep would mark more than 50 files and more than 30 % of an app's files as deleted, it marks none and Explore says how many. After a scope was narrowed on purpose, that note and the old files stay (lead, 2026-12-24). **Done when:** a member who may change the scope can confirm the shown number once, only that number is marked, and the Activity log names who confirmed | relevant | small | `_shared/index-work.ts` (`planIndexRemoval`), Explore's Index tab | — |
@@ -406,6 +405,7 @@ would bring it back.
 
 | ID | Title | Closed | Evidence |
 |---|---|---|---|
+| BL-341 | The credits page counted a worker as fixing an app whose repository no coding agent may open | 2026-12-29 | `laneFixer` gives the server's reason and the link to Security, as the Workers tab does; `whoFixes.test.ts` |
 | BL-309 | Cached prompt tokens priced as cached in both chats | 2026-12-24 | `text-stream-routes.test.ts` |
 | BL-310 | Cached prompt tokens priced as cached in the file summary, tour and domains calls | 2026-12-24 | `text-stream-routes.test.ts` |
 | BL-426 | A forgotten console tab kept every live update on: the database read its change log for it all day | 2026-12-26 | After 15 minutes without input the console closes its live channels, and coming back opens them and reads what changed; `realtimeIdle.test.tsx`. **Owed after the release:** compare the poll statement in `pg_stat_statements` over equal periods |
