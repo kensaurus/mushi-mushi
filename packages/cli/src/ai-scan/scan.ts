@@ -21,12 +21,14 @@ import { homedir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import {
   aiPathKind,
+  CODEOWNERS_PATHS,
   diffToolPins,
   mcpServersOf,
   pinText,
   scanAiFiles,
   scanMcpConfig,
   scanToolDescriptions,
+  skillOwnerFindings,
   type AiFinding,
   type AiScanner,
   type AiScanResult,
@@ -83,6 +85,19 @@ export function headSha(dir: string): string | null {
   }
 }
 
+/** Skills without a code owner. Null when git's file list or CODEOWNERS could not be read. */
+function skillOwners(root: string): AiFinding[] | null {
+  try {
+    // Git's own list: a skill you keep out of git is on your computer only, and nobody reviews it.
+    const paths = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }).split('\0')
+    const at = CODEOWNERS_PATHS.find((p) => paths.includes(p))
+    const text = at ? readCapped(join(root, at)) : null
+    return at && text === null ? null : skillOwnerFindings(paths, text)
+  } catch {
+    return null
+  }
+}
+
 /** Walk the repo and scan every file a scanner reads. */
 export function scanRepo(rootArg: string): RepoScan {
   const root = resolve(rootArg)
@@ -126,8 +141,16 @@ export function scanRepo(rootArg: string): RepoScan {
   walk(root)
   const result = scanAiFiles(files)
   const gitRoot = gitToplevel(root)
-  const whole = gitRoot !== null && gitRoot === root && !truncated && unreadable === 0
   const notChecked: string[] = []
+  if (gitRoot === root) {
+    const owners = skillOwners(root)
+    if (owners) result.findings.push(...owners)
+    else {
+      unreadable++
+      notChecked.push('Whether your agent skills have a code owner: the CODEOWNERS file, or the list of files in git, could not be read.')
+    }
+  }
+  const whole = gitRoot !== null && gitRoot === root && !truncated && unreadable === 0
   if (gitRoot === null) notChecked.push('Not a git repo, so this run cannot stand for the whole repo and closes nothing.')
   else if (gitRoot !== root) notChecked.push('Scanned a sub-folder of the repo, so this run closes nothing outside it.')
   if (truncated) notChecked.push(`Stopped at ${MAX_FILES} files, so this run closes nothing.`)

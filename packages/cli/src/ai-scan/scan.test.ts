@@ -62,6 +62,17 @@ describe('scanRepo', () => {
     expect(loose.complete.llm_calls).toBe(false)
   })
 
+  it('notes skills without a code owner at the repo root only, and not the ones git ignores', () => {
+    const skill = '---\nname: x\ndescription: y\n---\nDo it.'
+    const rules = (files: Record<string, string>) => scanRepo(tree(files)).findings.map((f) => f.ruleId)
+    expect(rules({ '.claude/skills/x/SKILL.md': skill })).toEqual(['skills_no_owner'])
+    expect(rules({ '.claude/skills/x/SKILL.md': skill, '.github/CODEOWNERS': '/.claude/ @me' })).toEqual([])
+    expect(rules({ '.claude/skills/x/SKILL.md': skill, '.gitignore': '.claude/\n' })).toEqual([])
+    const root = tree({ 'app/.claude/skills/x/SKILL.md': skill })
+    expect(scanRepo(join(root, 'app')).findings).toEqual([])
+    expect(scanRepo(tree({ '.claude/skills/x/SKILL.md': skill }, false)).findings).toEqual([])
+  })
+
   it('skips a file over 1 MB and still reads the small ones', () => {
     const big = `${PUSH_FREE_TEXT}
 ${'x'.repeat(1024 * 1024)}`

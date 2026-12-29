@@ -20086,8 +20086,35 @@ nothing unless you add `--push`. This rule needs the CLI release after 0.52.1.
   **If you find one, check your computers before you revoke tokens.** AIR reports
   that the malware also sets up a command that deletes your home folder, and that
   earlier versions ran it when the stolen token was revoked. Follow the clean-up steps in
-  [their article](https://www.air.security/blog-posts/ai-hulud), then revoke the
-  tokens, then delete the files.
+  [their article](https://www.air.security/blog-posts/ai-hulud). Then, from a clean computer, sign
+  out everywhere on the accounts you use in the browser, revoke the tokens, and delete the files.
+
+## If a bad skill ran on your computer
+
+A skill can start a script with your access, so new tokens are not enough. Use
+another computer, and keep this order:
+
+1. **Sign out everywhere** on the accounts you use in the browser: GitHub,
+   email, cloud, package registry. A stolen browser sign-in keeps working after
+   you make new tokens, and it can make tokens of its own.
+2. **Revoke the tokens and keys** that were on the first computer, and make new
+   ones.
+3. **Check the browser and wallet extensions** on the first computer. Remove any
+   you did not install.
+
+Then delete the skill's whole folder from the repo. The scan shows these steps
+on the finding **Skill ships packed code and runs it**.
+
+## Check every push
+
+Add one step to a CI job you already have, after the checkout. It needs no key:
+
+```yaml
+- run: npx mushi-mushi security scan
+```
+
+The job fails on a high finding: a planted script, or a skill that ships packed
+code. Notes and guesses are printed and do not fail it.
 
 ## What Mushi Mushi does
 
@@ -20121,6 +20148,19 @@ nothing unless you add `--push`. This rule needs the CLI release after 0.52.1.
 - Give agents and CI tokens access to one repo, not to all of them, and an end
   date.
 - Protect your default branch, so a stolen token can't push to it directly.
+- Give the folders your agents read an owner in `.github/CODEOWNERS`, and
+  `CODEOWNERS` itself too:
+
+  ```text
+  /.claude/ @your-name
+  /.github/CODEOWNERS @your-name
+  ```
+
+  This only stops a change when your branch rule has **Require review from Code
+  Owners** on. Without it, GitHub asks for a review and does not wait for one.
+  Alone in the repo? Leave it: you cannot approve your own pull request.
+  The scan lists agent skills with no owner as a low note. It reads the file, not
+  the branch rule. This note needs the CLI release after 0.55.1.
 - Read a repo's `.claude`, `.gemini`, `.cursor` and `.vscode` folders on GitHub
   before you open a repo you don't know. When a tool asks if you trust a
   folder, that is the question it is asking.
@@ -31956,13 +31996,17 @@ so: the page never reads "all fine" while a check is unknown.
 | Check | What it reads | Why it matters |
 | --- | --- | --- |
 | GitHub access, per repo | The Mushi Mushi GitHub App's permissions, a classic token's scopes, or a fine-grained token's harmless reads | Pushing fix branches, opening pull requests and re-running CI each need their own permission. Without secrets access, Mushi Mushi gives you copy-paste commands instead. |
+| What your GitHub token can do | The scopes of a stored classic token | A token that can do more than Mushi Mushi needs is worth more to a thief. The line names each extra scope in plain words. It breaks nothing and pauses nothing. |
 | Review follow-up key | Your team's follow-up setting and the Cursor key it uses | Mushi Mushi turns follow-ups off on its own when that key is deleted. |
 | Auto-fix agent key | Whether auto-fix is on and a Cursor key can start an agent | With no usable key, no fix starts on its own. |
 | Deploy events | The last deploy Mushi Mushi saw | With none in 14 days, reporters are not told when their fix goes live. |
 | Slack bot token | The latest Slack check (every 15 minutes) | Slack stops accepting a token when the app is removed from the workspace. |
 
 Mushi Mushi only reads to check. It never writes to GitHub to find out whether it may
-write, so a fine-grained token's write permissions read **can't tell**. Results are
+write, so a fine-grained token's write permissions read **can't tell**. GitHub also does
+not say what else such a token can do, so the line says that Mushi Mushi cannot see it; open
+the token on GitHub to check. A classic token works on every repository you can open, even
+with no extra scopes. Results are
 kept for 10 minutes; **Check again** re-checks.
 
 ---
@@ -35947,7 +35991,7 @@ an AI-built app that no database check sees, with fixed rules and no AI model:
 
 | Scanner | What it looks for |
 | --- | --- |
-| Agent skills and rules | Hidden characters in `.claude/skills`, `.cursor/rules`, `AGENTS.md` or `CLAUDE.md`; a download piped into a shell; reading SSH keys, cloud or token files and sending data out; prompt-injection wording; permission prompts turned off (`Bash(*)`, `bypassPermissions`, every repo MCP server on); a script that Claude Code, Gemini CLI, Cursor (now Grok Build) or VS Code starts by itself ([more](/security/agent-config-worms)); a key saved with an approved command in `.claude/settings*.json`; a skill whose script unpacks hidden code and runs it, or that starts its own script as soon as it loads; an AI agent in `.github/workflows` that anyone who opens an issue or comments can start; skills an agent cannot load or that share a name |
+| Agent skills and rules | Hidden characters in `.claude/skills`, `.cursor/rules`, `AGENTS.md` or `CLAUDE.md`; a download piped into a shell; reading SSH keys, cloud or token files and sending data out; prompt-injection wording; permission prompts turned off (`Bash(*)`, `bypassPermissions`, every repo MCP server on); a script that Claude Code, Gemini CLI, Cursor (now Grok Build) or VS Code starts by itself ([more](/security/agent-config-worms)); a key saved with an approved command in `.claude/settings*.json`; a skill whose script unpacks hidden code and runs it, or that starts its own script as soon as it loads; an AI agent in `.github/workflows` that anyone who opens an issue or comments can start; skills an agent cannot load or that share a name; skills with no owner in `CODEOWNERS` ([more](/security/agent-config-worms#make-it-harder)) |
 | MCP servers | A token written into `.mcp.json`, `.cursor/mcp.json` or `.vscode/mcp.json`; `npx -y pkg@latest` and other unpinned packages; a remote server over plain http; a file server that reaches the whole disk, or a shell server; auto-approved tools that write or send; servers that together read untrusted text, reach private data and can send data out |
 | Model calls in your code | A model key in a `NEXT_PUBLIC_`/`VITE_` variable, in browser code or written in source; request text in the system prompt; model output used as HTML, code or a query; a model tool that runs commands; a secret inside a prompt; a call with no output limit |
 

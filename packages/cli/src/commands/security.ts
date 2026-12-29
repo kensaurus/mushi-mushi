@@ -50,7 +50,8 @@ export function registerSecurityCommands(program: Command): void {
 What it checks (fixed rules, no model; ADR 0101):
   Agent skills and rules   hidden characters, a download piped into a shell, reading
                            credentials and sending them out, prompt-injection wording,
-                           permission bypass, broken or duplicate skills
+                           permission bypass, broken or duplicate skills, skills
+                           with no owner in CODEOWNERS
   MCP servers              secrets written into the config, unpinned packages,
                            plain-http remotes, whole-disk or shell access, auto-approve,
                            untrusted input + private data + a way out together;

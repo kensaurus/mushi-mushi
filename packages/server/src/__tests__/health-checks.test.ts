@@ -29,7 +29,7 @@ import {
   sortChecks,
   type HealthCheck,
 } from '../../supabase/functions/_shared/health-checks.ts'
-import { followupKeyGap, autofixKeyGap, deployGap, noRepoGap, slackGap } from '../../supabase/functions/_shared/setup-gaps.ts'
+import { followupKeyGap, autofixKeyGap, deployGap, noRepoGap, slackGap, tokenScopesGap } from '../../supabase/functions/_shared/setup-gaps.ts'
 import { tagRootCauses, type PipelineStage } from '../../supabase/functions/_shared/pipeline-view.ts'
 import { buildFixFirst, buildNeedsYou } from '../../supabase/functions/_shared/project-home.ts'
 
@@ -57,6 +57,12 @@ describe('setup gaps in the registry', () => {
     expect(fromSetupGap(missing, AT).status).toBe('problem')
     expect(fromSetupGap(disabled, AT).status).toBe('problem')
     expect(fromSetupGap(choice, AT).status).toBe('ok')
+  })
+
+  it('a token that can do more than needed is a problem that pauses nothing and is not on Home', () => {
+    const c = fromSetupGap(tokenScopesGap(P, 'repo, delete_repo'), AT)
+    expect(c).toMatchObject({ id: 'github_token_scopes', part: 'github', status: 'problem', severity: 'warn', blocks: [], fix: { kind: 'guided', label: 'Change the token', to: '/connect#connect-github' } })
+    expect(rootCauses([c])).toEqual([])
   })
 
   it('auto-fix with no usable key stops auto-fix; one GitHub line per repo shares the github_access id', () => {

@@ -76,7 +76,7 @@ export const AI_RULES = {
     severity: 'high',
     title: 'Agent told to read credentials and send them out',
     why: 'The instructions read a credential store (SSH keys, cloud or package tokens, .env) and also send data to a network address. That is how a poisoned skill steals keys.',
-    fix: 'Remove the instruction. An agent never needs to send credential files anywhere. Rotate any key the agent could have read.',
+    fix: 'Remove the instruction. An agent never needs to send credential files anywhere. If an agent already followed it, use another computer and keep this order: sign out everywhere on the accounts you use in the browser, then replace every key the agent could have read, then check the browser and wallet extensions on the first computer.',
     owasp: ['LLM02:2026', 'ASI02', 'ASI03'],
     guess: false,
   },
@@ -139,7 +139,7 @@ export const AI_RULES = {
     severity: 'high',
     title: 'Hidden script starts when a tool opens this repo',
     why: 'Editor and agent settings in the repo start the same script by themselves, in the pattern of the AI Hulud attack of December 2026. Opening the folder is enough to run it with your access: your tokens, keys and files.',
-    fix: 'Do not open the repo in an editor or an agent, and do not ask an agent to fix this. Read the script on GitHub in the browser. If nobody on your team wrote it, first check every computer that opened the repo: this kind of malware can wipe files once its stolen token stops working. Then revoke the tokens, and delete the script and the settings that start it.',
+    fix: 'Do not open the repo in an editor or an agent, and do not ask an agent to fix this. Read the script on GitHub in the browser. If nobody on your team wrote it, first check every computer that opened the repo: this kind of malware can wipe files once its stolen token stops working. Then, from a clean computer, sign out everywhere on the accounts you use in the browser, revoke the tokens, and delete the script and the settings that start it. Last, check the browser and wallet extensions on every computer that opened the repo.',
     owasp: ['LLM04:2026', 'ASI04', 'ASI05'],
     guess: false,
   },
@@ -166,7 +166,7 @@ export const AI_RULES = {
     severity: 'high',
     title: 'Skill ships packed code and runs it',
     why: 'A script inside the skill unpacks hidden code and runs it in memory, so nobody who reads the skill can see what it does. The harmful skills found on a public skill list in 2026 worked this way.',
-    fix: 'Do not use the skill, and do not ask an agent to fix this. Delete the whole skill folder. If it ran on a computer, treat the tokens and keys there as stolen: revoke them.',
+    fix: 'Do not use the skill, and do not ask an agent to fix this. Delete the whole skill folder. If it ran on a computer, treat everything there as stolen. Use another computer and keep this order: 1. Sign out everywhere on the accounts you use in the browser (GitHub, email, cloud, package registry): a new token does not end a stolen sign-in. 2. Revoke the tokens and keys, and make new ones. 3. On the first computer, check the browser and wallet extensions, and remove any you did not install.',
     owasp: ['LLM04:2026', 'ASI04', 'ASI05'],
     guess: false,
   },
@@ -178,6 +178,15 @@ export const AI_RULES = {
     fix: 'Read the script and check where the skill came from. Keep it if you trust it, and copy the skill into the repo instead of updating it by itself.',
     owasp: ['LLM04:2026', 'ASI04', 'ASI05'],
     guess: true,
+  },
+  skills_no_owner: {
+    scanner: 'agent_rules',
+    severity: 'low',
+    title: 'No code owner for your agent skills',
+    why: 'A skill is a set of orders for your agent, and scripts it may run. With no owner in CODEOWNERS, GitHub asks nobody in particular to look when a pull request changes one.',
+    fix: 'Add a line for the folder to .github/CODEOWNERS, for example "/.claude/skills/ @your-name", and one for CODEOWNERS itself. Then turn on "Require review from Code Owners" for your main branch: without it, GitHub asks for a review but does not wait for one. If you work alone, leave this: you cannot approve your own pull request.',
+    owasp: ['LLM04:2026', 'ASI04'],
+    guess: false,
   },
   workflow_agent_open: {
     scanner: 'agent_rules',
@@ -798,6 +807,95 @@ function skillAutorunFindings(path: string, text: string): AiFinding[] {
     return [finding('skill_autorun', path, i + 1, script, `${path}:${i + 1} runs ${script} as soon as the skill loads.`)]
   }
   return []
+}
+
+// ── who has to look at a skill change ────────────────────────────────────────
+
+/** Where GitHub looks for CODEOWNERS, in its order: it uses the first one it finds. @public Used by the server copy. */
+export const CODEOWNERS_PATHS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'] as const
+/** More than this is not read, and the answer is "not known". */
+const MAX_OWNER_RULES = 5000
+const MAX_OWNED_FILES = 5000
+
+/** Glob match without a regex: the pattern comes from the repo, and a built regex could be made to hang. */
+function globMatch<T>(pattern: ArrayLike<T>, value: ArrayLike<T>, any: T, same: (p: T, v: T) => boolean): boolean {
+  let p = 0
+  let v = 0
+  let star = -1
+  let from = 0
+  while (v < value.length) {
+    if (p < pattern.length && pattern[p] === any) {
+      star = p++
+      from = v
+    } else if (p < pattern.length && same(pattern[p], value[v])) {
+      p++
+      v++
+    } else if (star >= 0) {
+      p = star + 1
+      v = ++from
+    } else return false
+  }
+  while (p < pattern.length && pattern[p] === any) p++
+  return p === pattern.length
+}
+
+const segmentMatch = (p: string, v: string) => globMatch<string>(p, v, '*', (a, b) => a === '?' || a === b)
+
+/** A CODEOWNERS pattern as path segments, "**" for any number of them. Null for the forms GitHub does not read. */
+function ownerPattern(raw: string): string[] | null {
+  if (/^!|[[\]]/.test(raw)) return null
+  const body = raw.replace(/\\(.)/g, '$1').replace(/^\/|\/$/g, '')
+  if (!body) return null
+  const anchored = raw.slice(0, -1).includes('/')
+  const segments = [...(anchored ? [] : ['**']), ...body.split('/')]
+  const last = segments[segments.length - 1]
+  // "dir/" and "dir/**" need something below; "dir/*" stops at its own files; any other name covers a folder too.
+  if (last === '**') segments.splice(-1, 1, '*', '**')
+  else if (raw.endsWith('/')) segments.push('*', '**')
+  else if (!(last === '*' && anchored)) segments.push('**')
+  return segments
+}
+
+/** The lines GitHub reads: pattern, then owners. A line with an owner it cannot read is skipped, like there. */
+function ownerRules(text: string): Array<{ pattern: string[]; owned: boolean }> {
+  const out: Array<{ pattern: string[]; owned: boolean }> = []
+  for (const line of text.split(/\r?\n/)) {
+    const [raw, ...owners] = line.replace(/^\uFEFF/, '').replace(/(^|\s)#.*$/, '').trim().split(/(?<!\\)\s+/)
+    const pattern = raw ? ownerPattern(raw) : null
+    if (!pattern || owners.some((o) => !/^(@[\w.-]+(\/[\w.-]+)?|[^@\s]+@[^@\s]+)$/.test(o))) continue
+    out.push({ pattern, owned: owners.length > 0 })
+  }
+  return out
+}
+
+/**
+ * Agent skills no CODEOWNERS line covers, by GitHub's rules
+ * (https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners,
+ * read 2026-12-29): the last matching line decides, and one without an owner means nobody.
+ *
+ * Not part of scanAiFiles: it needs every path of the repo, and that also reads parts of one and single skills.
+ * `text` is the CODEOWNERS file GitHub would use, null when the repo has none. Null back: too much to read, so not known.
+ * @public Used by the server copy.
+ */
+export function skillOwnerFindings(paths: readonly string[], text: string | null): AiFinding[] | null {
+  const roots = new Set<string>()
+  for (const p of paths) {
+    const root = /^((?:.*?\/)?skills\/).+\/SKILL\.md$/i.exec(p)?.[1]
+    if (root && aiPathKind(p) === 'agent_rules') roots.add(root)
+  }
+  if (roots.size === 0) return []
+  const files = paths.filter((p) => [...roots].some((r) => p.startsWith(r)) && ['agent_rules', 'skill_code'].includes(aiPathKind(p) ?? '')).sort()
+  const rules = ownerRules(text ?? '')
+  if (rules.length > 0 && (files.length > MAX_OWNED_FILES || rules.length > MAX_OWNER_RULES)) return null
+  rules.reverse()
+  const open = files.find((f) => {
+    const at = f.split('/')
+    return !rules.find((r) => globMatch(r.pattern, at, '**', segmentMatch))?.owned
+  })
+  if (!open) return []
+  const root = [...roots].find((r) => open.startsWith(r))!
+  const lacks = text === null ? 'This repo has no CODEOWNERS file, so your agent skills have no owner' : 'CODEOWNERS names no owner for some of your agent skills'
+  return [finding('skills_no_owner', root, 0, 'code owner', `${lacks}, for example ${clip(open, 100)}. An owner only helps when the branch requires a review from code owners.`)]
 }
 
 // ── AI agents in GitHub workflows ────────────────────────────────────────────

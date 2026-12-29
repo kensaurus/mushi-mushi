@@ -2217,7 +2217,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/security/agent-config-worms",
     markdown: "security/agent-config-worms.md",
     keywords: ["security", "agent-config-worms", "agent", "config", "worms", "scripts", "planted", "coding", "agents"],
-    headings: ["Check your repo in five minutes", "What Mushi Mushi does", "What it does not do", "Make it harder"],
+    headings: ["Check your repo in five minutes", "If a bad skill ran on your computer", "Check every push", "What Mushi Mushi does", "What it does not do", "Make it harder"],
     excerpt: "Malware like AI Hulud hides in the settings that Claude Code, Gemini CLI, Cursor and VS Code read when you open a repo. How to check, and what Mushi Mushi does.",
   },
   {

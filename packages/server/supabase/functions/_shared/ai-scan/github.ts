@@ -16,7 +16,7 @@
 
 import type { getServiceClient } from '../db.ts'
 import type { RecipeRepo, RecipeRepoResolution } from '../recipe-github.ts'
-import { aiPathKind, autorunFindings, autorunLaunches, AUTORUN_RULES, scanAiFiles, type AiScanner, type AutorunLaunch } from './core.ts'
+import { aiPathKind, autorunFindings, autorunLaunches, AUTORUN_RULES, CODEOWNERS_PATHS, scanAiFiles, skillOwnerFindings, type AiFinding, type AiScanner, type AutorunLaunch } from './core.ts'
 import { recordAiScan, type AiRunInput, type AiRunSummary, type AiScanTrigger, type RecordDeps } from './record.ts'
 import { AI_OPEN_STATUSES, AI_SCAN_SOURCE } from './settings.ts'
 
@@ -82,6 +82,8 @@ export function scanBatches(paths: readonly string[], sizeOf: (path: string) => 
 const SKILL_PATH = /(^|\/)skills\/[^/]+\//
 const SKILL_RULES = new Set(['skill_broken', 'skill_duplicate'])
 const SEVERITY_ORDER = ['high', 'medium', 'low', 'info']
+const sortFindings = (findings: AiFinding[]) =>
+  findings.sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity) || a.file.localeCompare(b.file) || a.line - b.line)
 
 /** What the cross-file skill rules read of a file: SKILL.md's frontmatter, nothing of any other file. */
 function skillHead(path: string, text: string): string {
@@ -123,7 +125,7 @@ export async function scanInBatches(
     modelCallFiles += part.modelCallFiles
   }
   findings.push(...scanAiFiles(skillStubs).findings.filter((f) => SKILL_RULES.has(f.ruleId)), ...autorunFindings(launches))
-  findings.sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity) || a.file.localeCompare(b.file) || a.line - b.line)
+  sortFindings(findings)
   return { result: { findings, scanned, modelCallFiles }, readPaths, unreadablePaths }
 }
 
@@ -150,6 +152,21 @@ export function pickPaths(entries: ReadonlyArray<{ path: string; size: number }>
   }
   source.sort((a, b) => b.rank - a.rank || a.path.localeCompare(b.path))
   return { agent: agent.slice(0, MAX_AGENT_FILES), source: source.slice(0, MAX_SOURCE_FILES).map((s) => s.path), agentTotal, sourceTotal }
+}
+
+/** The skills without a code owner, from every path in the tree. Null when that is not known. */
+async function skillOwners(
+  tree: { entries: ReadonlyArray<{ path: string }>; truncated: boolean },
+  read: (path: string) => Promise<Map<string, string | null>>,
+): Promise<AiFinding[] | null> {
+  if (tree.truncated) return null
+  const paths = tree.entries.map((e) => e.path)
+  // No skill, nothing to own: CODEOWNERS is not read.
+  if (skillOwnerFindings(paths, null)?.length === 0) return []
+  const at = CODEOWNERS_PATHS.find((p) => paths.includes(p))
+  if (!at) return skillOwnerFindings(paths, null)
+  const text = (await read(at)).get(at)
+  return typeof text === 'string' ? skillOwnerFindings(paths, text) : null
 }
 
 export type GithubScanOutcome =
@@ -185,6 +202,11 @@ export async function runGithubAiScan(db: Db, projectId: string, trigger: AiScan
     else unreadable.source++
   }
   const result = scan.result
+  const owners = await skillOwners(tree, (path) => deps.readBlobs(repo.repo, head.sha, [path]))
+  // A CODEOWNERS that was not read closes nothing, like any other agent file.
+  if (owners === null && !tree.truncated) unreadable.agent++
+  result.findings.push(...(owners ?? []))
+  sortFindings(result.findings)
   const agentComplete = !tree.truncated && pick.agent.length === pick.agentTotal && unreadable.agent === 0
   const sourceComplete = !tree.truncated && pick.source.length === pick.sourceTotal && unreadable.source === 0
   const complete: Record<AiScanner, boolean> = { agent_rules: agentComplete, mcp_config: agentComplete, llm_calls: sourceComplete }
@@ -193,6 +215,7 @@ export async function runGithubAiScan(db: Db, projectId: string, trigger: AiScan
   if (!sourceComplete && !tree.truncated) {
     notChecked.push(`Model calls in your code: read ${pick.source.length - unreadable.source} of ${pick.sourceTotal} source files. Run npx mushi-mushi security scan --push in CI to scan all of them.`)
   }
+  if (owners === null) notChecked.push('Whether your agent skills have a code owner: the CODEOWNERS file, or the whole list of files, could not be read.')
   notChecked.push('MCP tool descriptions and pins: only the CLI lists tools (mushi security scan --list-tools), because it starts your MCP servers on your machine.')
   const input: AiRunInput = {
     origin: 'github',

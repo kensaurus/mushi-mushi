@@ -91,6 +91,7 @@ export function SetupGapsSection({ projectId, next = true }: { projectId: string
     <HelpPopover label="What is checked" title="What Mushi Mushi checks" align="end">
       <ul className="list-disc space-y-1 pl-4 text-xs text-fg-secondary">
         <li>What Mushi Mushi&apos;s GitHub access can do in each repo: push fix branches, open pull requests, re-run CI, write CI secrets.</li>
+        <li>Whether a classic GitHub token can do more than Mushi Mushi needs, and what.</li>
         <li>Whether the review-changes key and the auto-fix Cursor keys still work.</li>
         <li>Whether a deploy was seen in the last 14 days, so reporters hear when their fix is live.</li>
         <li>Whether Slack still accepts the bot token.</li>

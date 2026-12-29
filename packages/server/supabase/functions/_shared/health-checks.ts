@@ -84,6 +84,8 @@ interface CheckMeta {
 export const CHECK_META: Readonly<Record<string, CheckMeta>> = {
   // Setup gaps (setup-gaps.ts)
   github_access: { part: 'github', severity: 'critical', blocks: ['autofix', 'train'] },
+  // More access than needed stops nothing, so it never pauses an automation.
+  github_token_scopes: { part: 'github', severity: 'warn', blocks: [] },
   review_followup_key: { part: 'ai_keys', severity: 'critical', blocks: ['followups'] },
   autofix_agent_key: { part: 'ai_keys', severity: 'critical', blocks: ['autofix'] },
   deploy_events: { part: 'release', severity: 'warn', blocks: ['reporter_updates'] },
@@ -166,6 +168,7 @@ const GAP_FIX_LABEL: Record<string, string> = {
 }
 
 const GAP_GUIDED_LABEL: Record<string, string> = {
+  github_token_scopes: 'Change the token',
   autofix_agent_key: 'See credits',
   review_followup_key: 'See credits',
 }
