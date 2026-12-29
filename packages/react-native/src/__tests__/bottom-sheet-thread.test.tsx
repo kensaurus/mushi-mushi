@@ -185,6 +185,8 @@ function makeClient() {
     }),
     markReportRead: vi.fn(async () => 1),
     replyToReport: vi.fn(),
+    submitReport: vi.fn(),
+    getNotificationPrefs: vi.fn(async () => ({ available: { email: true }, email_verified: false, email_pending: false })),
   }
 }
 let mushi = makeClient()
@@ -394,6 +396,66 @@ describe('MushiBottomSheet speaks one language', () => {
     renderOnce()
     expect(pictures()).toBe(0)
     expect(screenText()).toContain(getLocale('th').panel.title)
+  })
+})
+
+describe('MushiBottomSheet after Send', () => {
+  const TEXT = 'The pay button does nothing when I tap it'
+  const field = () => [...walk(tree)].find((el) => el.type === 'TextInput')
+  const buttons = () => [...walk(tree)].filter((el) => el.type === 'TouchableOpacity' && el.props.accessibilityRole === 'button').map(textOf).filter(Boolean)
+  async function send(outcome: () => Promise<unknown>, label = t.panel.send) {
+    mushi.submitReport.mockImplementation(outcome)
+    props = { visible: true, onClose: () => undefined }
+    renderOnce()
+    await flush()
+    ;(field()!.props.onChangeText as (v: string) => void)(TEXT)
+    await flush()
+    pressByText(label)
+    await flush()
+  }
+  afterEach(() => { phone.language = undefined })
+
+  it.each(getAvailableLocales().flatMap((language) => [
+    [language, 'retrying', 'queuedOffline', 'queuedHint'] as const,
+    [language, 'rate_limited', 'rateLimited', 'rateLimitedHint'] as const,
+  ]))('in "%s", kept on the phone (%s): a receipt that says so, and no second Send', async (language, failureKind, title, hint) => {
+    phone.language = language
+    const { flows, panel } = getLocale(language)
+    const { ui } = reporterCopy(language)
+    await send(async () => ({ ok: false, queued: true, failureKind }), panel.send)
+
+    expect(screenText()).toContain(flows.success[title])
+    expect(screenText()).toContain(flows.success[hint])
+    for (const word of ['✅', ui.receipt, ui.emailOptIn, ui.trackIt]) expect(screenText()).not.toContain(word)
+    expect(field(), 'the form is gone').toBeUndefined()
+    expect(buttons()).toEqual([ui.done])
+    expect(mushi.submitReport).toHaveBeenCalledTimes(1)
+    expect(mushi.getNotificationPrefs).not.toHaveBeenCalled()
+
+    // The next report starts with an empty form.
+    pressByText(ui.done)
+    await flush()
+    expect(field()!.props.value).toBe('')
+  })
+
+  it.each([
+    ['not kept', async () => ({ ok: false, failureKind: 'permanent' })],
+    ['a wrong key', async () => ({ ok: false, failureKind: 'credentials' })],
+    ['a throw', async () => { throw new Error('boom') }],
+  ])('%s: says it was not sent, and the text is still there to send again', async (_, outcome) => {
+    await send(outcome)
+    expect(screenText()).toContain(t.flows.success.permanentFailed)
+    expect(field()!.props.value).toBe(TEXT)
+    mushi.submitReport.mockResolvedValue({ ok: true })
+    pressByText(t.panel.send)
+    await flush()
+    expect(mushi.submitReport).toHaveBeenCalledTimes(2)
+    expect(screenText()).not.toContain(t.flows.success.permanentFailed)
+  })
+
+  it('sent: the receipt with Track it and the email offer, as before', async () => {
+    await send(async () => ({ ok: true }))
+    for (const word of ['✅', rc.ui.receipt, rc.ui.emailOptIn, rc.ui.trackIt]) expect(screenText()).toContain(word)
   })
 })
 

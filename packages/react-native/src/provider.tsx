@@ -822,9 +822,12 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
           return { ok: false, failureKind: 'credentials' as const }
         }
         const isRateLimited = code === 'HTTP_429' || code.includes('RATE_LIMIT')
+        // The server never takes these, however often they are sent (as in core's queue.ts).
+        // Kept, such a report would also hold back every later one.
+        const refused = [400, 403, 413, 422].includes(result.error?.status ?? 0) || /TOO_LARGE|SERIALIZE/.test(code)
         // Fire `onReportQueued` only after the report is actually persisted —
         // `enqueue` can no-op (AsyncStorage unavailable) or evict under cap.
-        if (!(await queueRef.current?.enqueue(report))) return { ok: false, failureKind: 'permanent' as const }
+        if (refused || !(await queueRef.current?.enqueue(report))) return { ok: false, failureKind: 'permanent' as const }
         config.callbacks?.onReportQueued?.(report.id)
         return {
           ok: false,

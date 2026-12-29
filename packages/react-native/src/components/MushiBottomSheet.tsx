@@ -69,7 +69,6 @@ import {
 } from 'react-native'
 import {
   MUSHI_COPY,
-  MUSHI_INVERSE,
   MUSHI_RADIUS,
   MUSHI_SHADOW_INK,
   MUSHI_SPACING,
@@ -187,6 +186,8 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   const [category, setCategory] = useState<ReporterCategory | null>(null)
   const [description, setDescription] = useState('')
   const [phase, setPhase] = useState<'form' | 'sending' | 'sent' | 'error'>('form')
+  /** The report waits on this phone: the title and the line its receipt shows. */
+  const [kept, setKept] = useState<[string, string] | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [sheetTab, setSheetTab] = useState<'report' | 'inbox' | 'assistant'>('report')
   const [inboxReports, setInboxReports] = useState<MushiReporterReport[]>([])
@@ -520,33 +521,26 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
     const trimmed = description.trim()
     setSubmitError(null)
     setPhase('sending')
-    try {
-      const outcome = await mushi.submitReport({
+    const outcome = await mushi
+      .submitReport({
         ...reporterChipToReport(category),
         description: trimmed,
         screenshotDataUrl: hasAttachment ? screenshotDataUrl : undefined,
       })
-      if (!outcome.ok) {
-        if (outcome.failureKind === 'credentials' || outcome.failureKind === 'quota') {
-          setSubmitError('Could not send — check the project API key or plan quota.')
-          setPhase('error')
-          return
-        }
-        if (outcome.failureKind === 'rate_limited') {
-          setSubmitError('Sending too fast — we queued this and will retry shortly.')
-          setPhase('error')
-          return
-        }
-        // Queued: acknowledge without claiming success. Not kept: say so.
-        setSubmitError(outcome.queued ? 'Queued for retry — we will send it when the connection is back.' : 'Could not send. Please try again.')
-        setPhase('error')
-        return
-      }
-      // The receipt replaces the form in place; nothing auto-closes.
+      .catch(() => null)
+    if (outcome?.ok || outcome?.queued) {
+      // The receipt replaces the form in place; nothing auto-closes. A report kept on the phone
+      // has one too, with its own words: the form still open would invite a second Send.
+      setKept(
+        outcome.ok ? null
+        : outcome.failureKind === 'rate_limited' ? [t.flows.success.rateLimited, t.flows.success.rateLimitedHint]
+        : [t.flows.success.queuedOffline, t.flows.success.queuedHint],
+      )
       setPhase('sent')
-      void offerEmail()
-    } catch {
-      setSubmitError('Something went wrong. Please try again.')
+      if (outcome.ok) void offerEmail()
+    } else {
+      // Not sent and not kept: the text stays. The console names a wrong key for the developer.
+      setSubmitError(t.flows.success.permanentFailed)
       setPhase('error')
     }
   }
@@ -845,7 +839,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
           </View>
 
           {/* Header: host font and colours, no brand strip. */}
-          <View style={[s.header, { borderBottomColor: colors.border }]}>
+          <View style={s.header}>
             <Text accessibilityRole="header" style={[s.headerTitle, { color: colors.fg }, font]}>
               {headerTitle}
             </Text>
@@ -966,21 +960,27 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
           ) : phase === 'sent' ? (
             <ScrollView style={s.body} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
               <View style={s.sentWrap} accessibilityLiveRegion="polite">
-                <Text style={[s.sentEmoji]} importantForAccessibility="no">✅</Text>
-                <Text style={[s.sentText, { color: colors.fg }, font]}>{closedReports ? rc.ui.sentSignIn : rc.ui.receipt}</Text>
+                <Text style={s.sentEmoji} importantForAccessibility="no">{kept ? '⏳' : '✅'}</Text>
+                <Text style={[s.sentText, { color: colors.fg }, font]}>
+                  {kept ? kept[0] : closedReports ? rc.ui.sentSignIn : rc.ui.receipt}
+                </Text>
+                {kept ? <Text style={[{ color: colors.fg, marginTop: 8, textAlign: 'center' }, font]}>{kept[1]}</Text> : null}
               </View>
               <View style={s.verifyRow}>
-                <TouchableOpacity
-                  style={[s.verifyBtn, { backgroundColor: colors.accent, borderRadius: radius }]}
-                  onPress={() => {
-                    resetForm()
-                    setSheetTab('inbox')
-                    void loadInbox()
-                  }}
-                  accessibilityRole="button"
-                >
-                  <Text style={[s.submitText, { color: colors.accentFg }, font]}>{rc.ui.trackIt}</Text>
-                </TouchableOpacity>
+                {/* Not in the list before it is sent. */}
+                {kept ? null : (
+                  <TouchableOpacity
+                    style={[s.verifyBtn, { backgroundColor: colors.accent, borderRadius: radius }]}
+                    onPress={() => {
+                      resetForm()
+                      setSheetTab('inbox')
+                      void loadInbox()
+                    }}
+                    accessibilityRole="button"
+                  >
+                    <Text style={[s.submitText, { color: colors.accentFg }, font]}>{rc.ui.trackIt}</Text>
+                  </TouchableOpacity>
+                )}
                 <TouchableOpacity
                   style={[s.verifyBtn, { backgroundColor: colors.border, borderRadius: radius }]}
                   onPress={handleClose}
@@ -1129,9 +1129,9 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
                       {t.step3.screenshotAttached.replace(' ✓', '')}
                     </Text>
                     <Text style={[s.screenshotSub, { color: colors.muted }, font]}>
-                      {screenshotSensitiveHint && screenshotSensitiveHint.trim()
+                      {screenshotSensitiveHint?.trim()
                         ? `⚠ ${screenshotSensitiveHint}`
-                        : t.step3.screenshotSensitiveHint.split('—')[0]?.trim() ?? t.step3.screenshotSensitiveHint}
+                        : t.step3.screenshotSensitiveHint.split('—')[0]!.trim()}
                     </Text>
                   </View>
                   <TouchableOpacity
@@ -1263,7 +1263,6 @@ const s = StyleSheet.create({
     minHeight: 44,
   },
   submitText: {
-    color: MUSHI_INVERSE,
     fontSize: 16,
     fontWeight: '700',
   },

@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   updates: { unread_total: 0, latest: [] as unknown[], server_time: 'x' },
   getUpdates: vi.fn(),
   phone: undefined as string | undefined,
+  enqueue: vi.fn(async () => true),
 }))
 
 vi.mock('react', async (importOriginal) => {
@@ -49,9 +50,13 @@ vi.mock('react-native', () => ({
   Settings: { get: (key: string) => (key === 'AppleLanguages' && h.phone ? [h.phone] : undefined) },
   AppState: { addEventListener: (_: string, cb: (state: string) => void) => { h.foreground.push(cb); return { remove: () => undefined } } },
 }))
+vi.mock('../capture/device-info', () => ({ getDeviceInfo: () => ({ platform: 'ios' }) }))
 vi.mock('../storage/reporter-flags', () => ({
   readReporterFlag: async (_project: string, flag: string) => h.store.get(flag) ?? null,
   writeReporterFlag: async (_project: string, flag: string, value: string) => void h.store.set(flag, value),
+}))
+vi.mock('../storage/async-storage-queue', () => ({
+  AsyncStorageQueue: class { enqueue = h.enqueue; flush = async () => 0 },
 }))
 vi.mock('../reporter-thread', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -228,5 +233,42 @@ describe('update toast', () => {
     await comeBack()
     expect(shown()).toEqual([])
     expect(h.getUpdates).not.toHaveBeenCalled()
+  })
+})
+
+// "Kept on this phone" must be true: such a report goes out by itself later.
+describe('a report that did not go through', () => {
+  beforeEach(() => h.enqueue.mockClear())
+  afterEach(() => vi.unstubAllGlobals())
+  async function submit(status: number, code: string, screenshotDataUrl?: string) {
+    vi.stubGlobal('fetch', async (url: string) => (String(url).endsWith('/v1/reports')
+      ? Response.json({ ok: false, error: { code, message: 'x' } }, { status, headers: { 'Retry-After': '600' } })
+      : Response.json({ ok: true, data: {} })))
+    await openApp()
+    const { value } = (screen as { props: { value: { submitReport(r: object): Promise<object> } } }).props
+    return value.submitReport({ description: 'The pay button does nothing', category: 'bug', screenshotDataUrl })
+  }
+
+  it.each([
+    [400, 'INGEST_ERROR'],
+    [403, 'INSUFFICIENT_SCOPE'],
+    [413, 'HTTP_413'],
+    [422, 'VALIDATION_ERROR'],
+  ])('%i %s: the server never takes it, so it is not kept', async (status, code) => {
+    expect(await submit(status, code)).toEqual({ ok: false, failureKind: 'permanent' })
+    expect(h.enqueue).not.toHaveBeenCalled()
+  })
+
+  it('too large to send: not kept', async () => {
+    expect(await submit(500, 'x', 'data:image/png;base64,' + 'A'.repeat(4 * 1024 * 1024))).toEqual({ ok: false, failureKind: 'permanent' })
+    expect(h.enqueue).not.toHaveBeenCalled()
+  })
+
+  it('429: kept, and says it was too fast', async () => {
+    expect(await submit(429, 'RATE_LIMITED')).toEqual({ ok: false, queued: true, failureKind: 'rate_limited' })
+  })
+
+  it('503: kept', async () => {
+    expect(await submit(503, 'HTTP_503')).toEqual({ ok: false, queued: true, failureKind: 'retrying' })
   })
 })
