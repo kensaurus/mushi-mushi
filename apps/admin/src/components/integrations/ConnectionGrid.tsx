@@ -120,6 +120,7 @@ export function ConnectionGrid({
   checkingId = null,
   alertEventsOn = null,
   githubKnown = true,
+  reading = false,
 }: {
   tiles: readonly GridTile[]
   groups: readonly ConnectionGroup[]
@@ -137,6 +138,8 @@ export function ConnectionGrid({
   alertEventsOn?: number | null
   /** False while the app's GitHub status is still being read: no "Connect GitHub" before the answer. */
   githubKnown?: boolean
+  /** An answer about which tools are set up is still on its way: nothing is counted before it. */
+  reading?: boolean
 }) {
   const broken = brokenConnections(tiles)
   const { sentence } = connectionGridSentence(tiles)
@@ -187,10 +190,11 @@ export function ConnectionGrid({
       <IntegrationsGround
         tiles={tiles}
         order={ON_THE_WIRE}
-        title={lead}
+        ready={!reading}
+        title={reading ? 'Asking your services…' : lead}
         onOpen={onOpen}
         action={
-          only && (canManage || checkOnly) ? (
+          reading ? null : only && (canManage || checkOnly) ? (
             <Btn
               kind={checkOnly ? 'run' : 'open'}
               glyph={checkOnly ? 'refresh' : undefined}

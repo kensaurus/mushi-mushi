@@ -49,9 +49,9 @@ export function Pole({ x, y, h, off = false, i }: { x: number; y: number; h: num
 }
 
 /** A skill. `fresh`: the last sync changed it, so it is in flower. */
-export function Plant({ x, y, fresh, i }: { x: number; y: number; fresh: boolean; i: number }) {
+export function Plant({ x, y, size = 1, fresh, i }: { x: number; y: number; size?: number; fresh: boolean; i: number }) {
   return (
-    <g transform={`translate(${x} ${y})`}>
+    <g transform={`translate(${x} ${y}) scale(${size})`}>
       <g className="ground-up" style={turn(i)}>
         <path d={`M0 1V-${fresh ? 21 : 11}`} className="stroke-ground-ink" strokeWidth={1.5} />
         <path d="M0-4C-7-4-7-10-6-12-1-12 0-8 0-4ZM0-6C6-6 7-12 6-14 1-14 0-10 0-6Z" className="fill-ground-leaf stroke-ground-ink" strokeWidth={0.9} />

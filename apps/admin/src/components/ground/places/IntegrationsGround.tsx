@@ -22,9 +22,11 @@ export function signState(t: Pick<GridTile, 'view' | 'neverChecked' | 'unread'>)
   return s === 'working' ? 'on' : 'broken'
 }
 
-export function IntegrationsGround({ tiles, order, title, facts, action, onOpen }: {
+export function IntegrationsGround({ tiles, order, ready = true, title, facts, action, onOpen }: {
   tiles: readonly GridTile[]
   order: readonly GridToolId[]
+  /** Every service has answered whether it is set up. Before that nothing is drawn or counted. */
+  ready?: boolean
   title: ReactNode
   facts?: ReactNode
   action?: ReactNode
@@ -43,7 +45,7 @@ export function IntegrationsGround({ tiles, order, title, facts, action, onOpen 
     <PlaceGround
       id="integrations"
       label="Connection status"
-      ready
+      ready={ready}
       testId="integrations-ground"
       title={title}
       facts={facts}
@@ -101,6 +103,7 @@ export function IntegrationsGround({ tiles, order, title, facts, action, onOpen 
         }
       }}
       numbers={(w) => {
+        if (!ready) return <ul className="ground-numbers ground-numbers-place"><li className="ground-count">Nothing counted yet</li></ul>
         const left = row.length - fit(w).shown.length
         const items: Array<[number, string, string]> = [
           [count('broken'), 'not working', 'border-2 border-ground-paper bg-danger'],

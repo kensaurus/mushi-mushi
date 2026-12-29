@@ -14,6 +14,8 @@ const ONE_SYNC = 15 * 60_000
 const ROW = 21
 const STEP = 17
 const NARROW = 76
+/** The dark soil under the beds. */
+const DEEP = 14
 
 /** @internal Exported for tests. The beds that fit in `width`; the smallest share the last one. */
 export function skillBeds<T extends { category: string }>(skills: readonly T[], width: number): Array<{ kind: string; skills: T[] }> {
@@ -32,21 +34,30 @@ export function changedAtSync<T extends { updated_at: string }>(skills: readonly
   return skills.filter((s) => Math.abs(at - Date.parse(s.updated_at)) < ONE_SYNC)
 }
 
+/** @internal Exported for tests. The beds side by side, and plants small enough that every one of them has its place. */
+export function layBeds<T extends { category: string }>(skills: readonly T[], w: number, h: number) {
+  const side = w < 640 ? 16 : 24
+  const beds = skillBeds(skills, w - 2 * side)
+  const spare = Math.max(0, w - 2 * side - beds.length * NARROW)
+  let x = side
+  const laid = beds.map((b) => {
+    const whole = NARROW + (spare * b.skills.length) / skills.length
+    const bed = { ...b, x, whole }
+    x += whole
+    return bed
+  })
+  for (let size = 1; ; size -= 0.05) {
+    const cols = laid.map((b) => Math.max(1, Math.floor((b.whole - 12) / (STEP * size))))
+    const most = Math.max(...laid.map((b, i) => Math.ceil(b.skills.length / cols[i]!)))
+    /** From the bottom of the picture up to the grass. */
+    const up = Math.min(h - 104, 26 + most * ROW * size)
+    if (2 + (most - 1) * ROW * size <= up - DEEP || size <= 0.4) return { beds: laid.map((b, i) => ({ ...b, cols: cols[i]! })), size, up }
+  }
+}
+
 export function SkillsGround({ skills, total, syncedAt }: { skills: readonly AgentSkill[]; /** In the whole catalog; the page reads the first 200. */ total: number; syncedAt: string | null }) {
   const changed = new Set(changedAtSync(skills, syncedAt).map((s) => s.id))
   const all = Math.max(total, skills.length)
-  const lay = (w: number) => {
-    const side = w < 640 ? 16 : 24
-    const beds = skillBeds(skills, w - 2 * side)
-    const spare = Math.max(0, w - 2 * side - beds.length * NARROW)
-    let x = side
-    return beds.map((b) => {
-      const wide = NARROW + (spare * b.skills.length) / skills.length
-      const bed = { ...b, x, w: wide - 12, whole: wide }
-      x += wide
-      return bed
-    })
-  }
   return (
     <PlaceGround
       id="skills"
@@ -56,33 +67,31 @@ export function SkillsGround({ skills, total, syncedAt }: { skills: readonly Age
       title={`${all.toLocaleString('en-US')} ${all === 1 ? 'skill' : 'skills'} your agent can use`}
       facts={all > skills.length ? `Drawn: the first ${skills.length}.` : changed.size > 0 ? changed.size === 1 ? 'The one in flower changed at the last sync.' : `The ${changed.size} in flower changed at the last sync.` : null}
       scene={({ w, h, ground }) => {
-        const beds = lay(w)
-        const most = Math.max(...beds.map((b) => Math.ceil(b.skills.length / Math.max(1, Math.floor(b.w / STEP)))))
-        const up = Math.min(h - 104, 26 + most * ROW)
+        const { beds, size, up } = layBeds(skills, w, h)
         const points: GroundScene['points'] = [[0, h - up - 3], [w * 0.4, h - up], [w * 0.8, h - up - 5], [w, h - up - 2]]
         const y = ground(points)
         let i = 0
         return {
           points,
-          marks: beds.map((b) => {
-            const cols = Math.max(1, Math.floor(b.w / STEP))
-            return [...b.skills].sort((p, q) => Number(changed.has(q.id)) - Number(changed.has(p.id))).map((s, n) => {
-              const x = b.x + 8 + (n % cols) * STEP
-              return <g key={s.id}><title>{s.title}</title><Plant x={x} y={y(x) + 2 + Math.floor(n / cols) * ROW} fresh={changed.has(s.id)} i={i++ % 24} /></g>
-            })
-          }),
+          marks: beds.map((b) => [...b.skills].sort((p, q) => Number(changed.has(q.id)) - Number(changed.has(p.id))).map((s, n) => {
+            const x = b.x + 8 + (n % b.cols) * STEP * size
+            return <g key={s.id}><title>{s.title}</title><Plant x={x} y={y(x) + 2 + Math.floor(n / b.cols) * ROW * size} size={size} fresh={changed.has(s.id)} i={i++ % 24} /></g>
+          })),
         }
       }}
-      numbers={(w) => (
-        <ul className="ground-numbers" style={{ gridTemplateColumns: lay(w).map((b) => `${b.whole}px`).join(' ') }}>
-          {lay(w).map((b) => (
-            <li key={b.kind} className="min-w-0">
-              <span className="ground-count"><span className="ground-n tabular-nums">{b.skills.length}</span></span>
-              <span className="ground-under block truncate first-letter:uppercase">{b.kind}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      numbers={(w) => {
+        const { beds } = layBeds(skills, w, 0)
+        return (
+          <ul className="ground-numbers" style={{ gridTemplateColumns: beds.map((b) => `${b.whole}px`).join(' ') }}>
+            {beds.map((b) => (
+              <li key={b.kind} className="min-w-0">
+                <span className="ground-count"><span className="ground-n tabular-nums">{b.skills.length}</span></span>
+                <span className="ground-under block truncate first-letter:uppercase">{b.kind}</span>
+              </li>
+            ))}
+          </ul>
+        )
+      }}
     />
   )
 }

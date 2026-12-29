@@ -84,12 +84,13 @@ function Harness(props: {
     checkingId: props.checkingId,
     alertEventsOn: props.alertEventsOn,
     githubKnown: props.githubKnown,
+    reading: props.reading,
   })
 }
 
 function render(
   history: HealthRow[],
-  extra: { routing?: Array<{ integration_type: string; is_active: boolean }>; checkingId?: GridToolId | null; alertEventsOn?: number | null; canManage?: boolean; platform?: PlatformResponse; githubKnown?: boolean } = {},
+  extra: { routing?: Array<{ integration_type: string; is_active: boolean }>; checkingId?: GridToolId | null; alertEventsOn?: number | null; canManage?: boolean; platform?: PlatformResponse; githubKnown?: boolean; reading?: boolean } = {},
 ) {
   const onOpen = vi.fn()
   const onConnect = vi.fn()
@@ -101,6 +102,14 @@ function render(
 }
 
 describe('ConnectionGrid', () => {
+  it('counts nothing while an answer is still on its way', () => {
+    render(history, { reading: true })
+    const picture = host.querySelector('[data-testid="integrations-ground"]')!
+    expect(picture.textContent).toContain('Asking your services…')
+    expect(picture.textContent).not.toMatch(/\d+ (working|not connected|not working)/)
+    expect(picture.querySelectorAll('.ground-plate')).toHaveLength(0)
+  })
+
   it('shows every tool in its group, the broken one first in the sentence, and one Fix button', () => {
     render(history)
     const tiles = host.querySelectorAll('[data-state]')

@@ -14,7 +14,7 @@ import { failedCallLamps, HealthGround, healthLamps, healthTitle, layLamps } fro
 import { signState } from './IntegrationsGround'
 import { PointsGround } from './PointsGround'
 import { ReleasesGround, flagPlaces } from './ReleasesGround'
-import { changedAtSync, skillBeds } from './SkillsGround'
+import { changedAtSync, layBeds, skillBeds } from './SkillsGround'
 
 let root: Root
 let host: HTMLDivElement
@@ -127,6 +127,15 @@ describe('Health', () => {
 })
 
 describe('Agent skills', () => {
+  it('gives every plant its place above the dark soil, on a phone too', () => {
+    const skills = Object.entries({ audit: 34, enhance: 25, plan: 23, workflow: 22, cursor: 12, design: 11, test: 8, docs: 6, core: 38 }).flatMap(([category, n]) => Array.from({ length: n }, () => ({ category })))
+    for (const w of [320, 390, 768, 1200]) {
+      const { beds, size, up } = layBeds(skills, w, 235)
+      expect(beds.reduce((n, b) => n + b.skills.length, 0)).toBe(179)
+      for (const b of beds) expect(2 + (Math.ceil(b.skills.length / b.cols) - 1) * 21 * size).toBeLessThanOrEqual(up - 14)
+    }
+  })
+
   it('makes a bed per kind, the largest first, and puts the smallest together when there is no room', () => {
     const skills = ['a', 'a', 'a', 'b', 'b', 'c', 'd'].map((category) => ({ category }))
     expect(skillBeds(skills, 1200).map((b) => [b.kind, b.skills.length])).toEqual([['a', 3], ['b', 2], ['c', 1], ['d', 1]])
