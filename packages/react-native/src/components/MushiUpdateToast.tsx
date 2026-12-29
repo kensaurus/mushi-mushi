@@ -5,8 +5,10 @@
  *          MushiProvider when the app returns to the foreground. Rules for
  *          when it shows live in core's reporter-ui (reporterShouldShowToast).
  *
- * Announced to screen readers (live region); auto-hides after 8 s; respects
- * the host theme. No animation, so reduce-motion needs no special case.
+ * Announced to screen readers (live region); respects the host theme. Hides
+ * itself after 8 s, except for a person's answer: that one waits for a tap, as
+ * it may come up while the app is still starting and nobody can see it. No
+ * animation, so reduce-motion needs no special case.
  */
 
 import { useEffect, type FC } from 'react'
@@ -21,19 +23,22 @@ export interface MushiUpdateToastProps {
   message: string
   onView: () => void
   onDismiss: () => void
+  /** A person's answer: stays until it is opened or closed. */
+  stays?: boolean
   locale: ReporterLocale
   theme?: Partial<MushiRNTheme>
 }
 
-export const MushiUpdateToast: FC<MushiUpdateToastProps> = ({ message, onView, onDismiss, locale, theme }) => {
+export const MushiUpdateToast: FC<MushiUpdateToastProps> = ({ message, onView, onDismiss, stays, locale, theme }) => {
   const colors = resolveRNTheme(useColorScheme() === 'dark', theme)
   const copy = reporterCopy(locale).ui
   const font = colors.fontFamily ? { fontFamily: colors.fontFamily } : null
 
   useEffect(() => {
+    if (stays) return
     const timer = setTimeout(onDismiss, AUTO_HIDE_MS)
     return () => clearTimeout(timer)
-  }, [onDismiss])
+  }, [onDismiss, stays])
 
   return (
     <View

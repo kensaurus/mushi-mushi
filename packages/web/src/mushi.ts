@@ -59,7 +59,7 @@ import { collectDiagnostics, type MushiDiagnosticsProvider } from '@mushi-mushi/
 
 import { MushiWidget } from './widget';
 import { getLocale } from './i18n';
-import { answerToastAt, deviceHasReports, markDeviceHasReports, recordToastShown, toastAllowed } from './reporter-inbox';
+import { answerToastAt, deviceHasReports, markDeviceHasReports, recordAnswerSeen, recordToastShown, toastAllowed } from './reporter-inbox';
 import { reporterChannels, subscribeBrowserPush, type MushiReporterUpdates } from '@mushi-mushi/core/reporter-channels';
 import { reporterToastNews } from '@mushi-mushi/core/reporter-ui';
 import { mergeRuntimeConfig } from './runtime-merge';
@@ -790,14 +790,15 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
 
   /**
    * The toast near the launcher when this device's reports have unread news
-   * (Plan 018 §4.2). A person's answer shows whenever it comes, once. Other
+   * (Plan 018 §4.2). A person's answer shows whenever it comes, once a page,
+   * and on the next page again until its toast was opened or closed. Other
    * news shows only at first idle, one per session and one per 24 hours.
    * Hosts turn it all off with `notifications.toast: false`.
    */
   async function showUpdateNews(polled = false): Promise<void> {
     if (bootstrapConfig.notifications?.toast === false) return;
     const allowed = () => !polled && toastAllowed(projectId);
-    // Another tab may have shown a newer one.
+    // A newer one may have been opened or closed in another tab.
     const seenAt = () => [answerShownAt, answerToastAt(projectId)].sort()[1]!;
     // Titles and statuses come from the list; it also lights the header badge.
     // The poll read that list moments ago: wait for it instead of asking twice.
@@ -812,9 +813,9 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     }
     // No await from here on, so two runs never show the same news.
     const news = reporterToastNews(feed, seenAt(), allowed());
-    if (!news || !widget.showUpdatesFeedToast({ ...feed, ...news }, lastReporterReports)) return;
+    if (!news || !widget.showUpdatesFeedToast({ ...feed, ...news }, lastReporterReports, () => recordAnswerSeen(projectId, seenAt()))) return;
     answerShownAt = news.answerAt ?? answerShownAt;
-    recordToastShown(projectId, Date.now(), news.answerAt);
+    recordToastShown(projectId);
   }
 
   function scheduleUpdateToast(): void {

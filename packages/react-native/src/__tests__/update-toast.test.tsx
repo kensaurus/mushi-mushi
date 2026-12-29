@@ -1,13 +1,16 @@
 /**
  * The update toast on the mounted provider: a person's answer always shows,
- * once; other news once a session and once a day. No React renderer for Node
- * here, so the hooks are plain stand-ins and the test runs the two effects it needs.
+ * until it is opened or closed; other news once a session and once a day. No
+ * React renderer for Node here, so the hooks are plain stand-ins (state and refs
+ * live until the next openApp) and the test runs the effects it needs.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ReactModule from 'react'
 
-type Toast = { message: string; reportId: string | null }
+type Toast = { message: string; reportId: string | null; answerAt?: string }
 const h = vi.hoisted(() => ({
+  slots: [] as unknown[],
+  at: 0,
   effects: [] as Array<() => unknown>,
   toasts: [] as unknown[],
   store: new Map<string, string>(),
@@ -19,12 +22,16 @@ const h = vi.hoisted(() => ({
 
 vi.mock('react', async (importOriginal) => {
   const real = await importOriginal<typeof ReactModule>()
+  const slot = <T,>(make: () => T) => (h.slots[h.at++] ??= make()) as T
   const hooks = {
-    useState: (init: unknown) => [
-      typeof init === 'function' ? (init as () => unknown)() : init,
-      (v: unknown) => { if (v && typeof v === 'object' && 'message' in v) h.toasts.push(v) },
-    ],
-    useRef: (init: unknown) => ({ current: init }),
+    useState: (init: unknown) => {
+      const s = slot(() => ({ v: typeof init === 'function' ? (init as () => unknown)() : init }))
+      return [s.v, (next: unknown) => {
+        s.v = typeof next === 'function' ? (next as (prev: unknown) => unknown)(s.v) : next
+        if (next && typeof next === 'object' && 'message' in next) h.toasts.push(s.v)
+      }]
+    },
+    useRef: (init: unknown) => slot(() => ({ current: init })),
     useMemo: (make: () => unknown) => make(),
     useCallback: (fn: unknown) => fn,
     useEffect: (run: () => unknown) => { h.effects.push(run) },
@@ -34,6 +41,10 @@ vi.mock('react', async (importOriginal) => {
 vi.mock('react-native', () => ({
   Dimensions: { get: () => ({ width: 375, height: 812 }) },
   StyleSheet: { create: (styles: unknown) => styles },
+  View: 'View',
+  Text: 'Text',
+  TouchableOpacity: 'TouchableOpacity',
+  useColorScheme: () => 'light',
   Platform: { OS: 'ios' },
   Settings: { get: (key: string) => (key === 'AppleLanguages' && h.phone ? [h.phone] : undefined) },
   AppState: { addEventListener: (_: string, cb: (state: string) => void) => { h.foreground.push(cb); return { remove: () => undefined } } },
@@ -49,6 +60,7 @@ vi.mock('../reporter-thread', async (importOriginal) => ({
 
 import { reporterCopy } from '@mushi-mushi/core/reporter-ui'
 import { getLocale } from '@mushi-mushi/web/i18n'
+import { MushiUpdateToast } from '../components/MushiUpdateToast'
 import { MushiBottomSheet, MushiFloatingButton, MushiProvider } from '../index'
 
 const REPLIED = 'The developer replied to your report'
@@ -63,10 +75,28 @@ function propsOf(node: unknown, type: unknown): Record<string, unknown> {
 const news = (...latest: unknown[]) => { h.updates = { unread_total: latest.length, latest, server_time: 'x' } }
 
 let screen: unknown
-/** Opens the app: a new session on the same phone. */
+let appProps: object
+function render() {
+  h.at = 0
+  screen = (MushiProvider as (p: object) => unknown)(appProps)
+}
+/** The toast on the screen now, or null: its two buttons, and the timer it starts. */
+function toastNow() {
+  render()
+  const { children } = (screen as { props: { children: Array<{ type?: unknown; props: object } | null> } }).props
+  const el = children.find((c) => c?.type === MushiUpdateToast)
+  if (!el) return null
+  h.effects.length = 0
+  const box = (MushiUpdateToast as (p: object) => unknown)(el.props) as { props: { children: Array<{ props: { onPress?: () => void } }> } }
+  const [startTimer] = h.effects
+  const [view, close] = box.props.children.flatMap((c) => c.props.onPress ?? [])
+  return { startTimer, view, close }
+}
+/** Opens the app: a new session on the same phone, whether the last one was closed or killed. */
 async function openApp(notifications?: object, widget?: object) {
-  h.effects.length = h.foreground.length = 0
-  screen = (MushiProvider as (p: object) => unknown)({ projectId: 'p1', apiKey: 'k', children: null, notifications, widget })
+  h.effects.length = h.foreground.length = h.slots.length = 0
+  appProps = { projectId: 'p1', apiKey: 'k', children: null, notifications, widget }
+  render()
   // The toast's effect waits for the one that loads the reporter's token.
   const run = h.effects.filter((e) => /maybeShowToast|resolveReporterTokenReady/.test(String(e)))
   expect(run).toHaveLength(2)
@@ -81,12 +111,16 @@ const settle = () => new Promise((r) => setTimeout(r, 30))
 
 describe('update toast', () => {
   beforeEach(() => {
+    vi.stubGlobal('fetch', async () => Response.json({ ok: true, data: {} }))
     h.toasts.length = 0
     h.store.clear()
     h.store.set('has_reports', '1')
     h.getUpdates.mockReset().mockImplementation(async () => h.updates)
   })
-  afterEach(() => { h.phone = undefined })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    h.phone = undefined
+  })
 
   it('shows an answer after an automatic notice the same day, and opens the answered report', async () => {
     news(fix)
@@ -95,23 +129,68 @@ describe('update toast', () => {
     expect(shown()).toEqual([{ message: 'A fix for your bug is ready', reportId: 'r2' }])
     news(fix, answer)
     await comeBack()
-    expect(shown().slice(1)).toEqual([{ message: REPLIED, reportId: 'r1' }])
+    expect(shown().slice(1)).toEqual([{ message: REPLIED, reportId: 'r1', answerAt: answer.at }])
   })
 
-  it('never shows the same answer again, not even in a new visit a day later', async () => {
+  it('shows an answer again at the next start when the app was killed before anyone opened or closed it', async () => {
     news(answer)
     await openApp()
     await vi.waitFor(() => expect(shown()).toHaveLength(1))
+    await comeBack()
+    expect(shown(), 'not twice in the same run').toHaveLength(1)
+    await openApp()
+    await vi.waitFor(() => expect(shown()).toHaveLength(2))
+    expect(toastNow()).not.toBeNull()
+  })
+
+  it.each(['close', 'view'] as const)('never shows an answer again after %s, not even in a new visit a day later', async (button) => {
+    news(answer)
+    await openApp()
+    await vi.waitFor(() => expect(shown()).toHaveLength(1))
+    toastNow()![button]()
+    expect(toastNow()).toBeNull()
+    expect(propsOf(screen, MushiBottomSheet).visible).toBe(button === 'view')
     await comeBack()
     h.store.set('toast_shown_at', '1')
     await openApp()
     expect(shown()).toHaveLength(1)
   })
 
-  it('never shows it again when the phone can not save the mark', async () => {
+  it('an answer waits for a tap, other news closes itself after 8 s and is not an answer seen', async () => {
+    const after8s = () => {
+      vi.useFakeTimers()
+      toastNow()!.startTimer()
+      vi.advanceTimersByTime(8000)
+      vi.useRealTimers()
+      return toastNow()
+    }
+    news(fix)
+    await openApp()
+    await vi.waitFor(() => expect(shown()).toHaveLength(1))
+    expect(after8s()).toBeNull()
+    expect(h.store.get('toast_answer_at')).toBeUndefined()
+
+    news(answer)
+    await comeBack()
+    expect(after8s()).not.toBeNull()
+  })
+
+  it('goes away when the answered report is read another way in the app', async () => {
     news(answer)
     await openApp()
     await vi.waitFor(() => expect(shown()).toHaveLength(1))
+    const { value } = (screen as { props: { value: { markReportRead(id: string): Promise<number> } } }).props
+    await value.markReportRead('r9')
+    expect(toastNow()).not.toBeNull()
+    await value.markReportRead('r1')
+    expect(toastNow()).toBeNull()
+  })
+
+  it('never shows it twice in one run when the phone can not save the mark', async () => {
+    news(answer)
+    await openApp()
+    await vi.waitFor(() => expect(shown()).toHaveLength(1))
+    toastNow()!.close()
     h.store.delete('toast_answer_at')
     await comeBack()
     expect(shown()).toHaveLength(1)

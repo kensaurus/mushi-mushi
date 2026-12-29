@@ -182,7 +182,7 @@ export interface MushiRNConfig {
   expoSensors?: unknown
   /** How reporters hear back outside the sheet (Plan 018 §4). No native push. */
   notifications?: {
-    /** A toast when the app opens or returns to the foreground and a report has news: each answer from a person once, other news at most once a day. Default true. */
+    /** A toast when the app opens or returns to the foreground and a report has news: each answer from a person until it is opened or closed, other news at most once a day. Default true. */
     toast?: boolean
     /** Offer "Get updates by email" after sending, when the project offers email. Default true. */
     email?: boolean
@@ -965,14 +965,15 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
     return () => sub?.remove()
   }, [])
 
-  // Next-visit toast (Plan 018 §4.2): each answer from a person once, other
+  // Next-visit toast (Plan 018 §4.2): each answer from a person until it is opened or closed, other
   // news at most once per app session and once a day; only for a device that
   // has sent a report, never with toast: false.
-  const [toast, setToast] = useState<{ message: string; reportId: string | null } | null>(null)
+  const [toast, setToast] = useState<{ message: string; reportId: string | null; answerAt?: string } | null>(null)
   const locale = widgetLocale(config.widget?.locale)
   const localeRef = useRef(locale)
   localeRef.current = locale
   const toastShownRef = useRef(false)
+  // Newest answer shown in this run. The phone keeps it only once the person opened or closed the toast.
   const answerShownAtRef = useRef('')
   // The open sheet would cover the toast: it waits for the next return to the foreground.
   const sheetOpenRef = useRef(false)
@@ -998,12 +999,13 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
     if (!news || sheetOpenRef.current) return
     toastShownRef.current = true
     void writeReporterFlag(config.projectId, 'toast_shown_at', String(now))
-    if (news.answerAt) {
-      answerShownAtRef.current = news.answerAt
-      void writeReporterFlag(config.projectId, 'toast_answer_at', news.answerAt)
-    }
-    setToast({ message: reporterToastMessage(news, localeRef.current), reportId: news.latest[0]?.report_id ?? null })
+    answerShownAtRef.current = news.answerAt ?? answerShownAtRef.current
+    setToast({ message: reporterToastMessage(news, localeRef.current), reportId: news.latest[0]?.report_id ?? null, answerAt: news.answerAt })
   }, [toastEnabled, config.projectId])
+  const closeToast = () => {
+    if (toast?.answerAt) void writeReporterFlag(config.projectId, 'toast_answer_at', toast.answerAt)
+    setToast(null)
+  }
 
   useEffect(() => {
     void reporterTokenReadyRef.current.then(() => maybeShowToast())
@@ -1180,6 +1182,8 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         // as it was.
         const client = apiClientRef.current
         if (!client) return 0
+        // Read here: its toast has nothing more to say.
+        setToast((t) => (t?.reportId === reportId ? null : t))
         return markReporterReportRead(client, (await tok()), reportId)
       },
       getReporterUpdates: () => reporterUpdatesRef.current.emit(),
@@ -1340,8 +1344,12 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         <MushiUpdateToast
           message={toast.message}
           locale={locale}
-          onView={openMyReports}
-          onDismiss={() => setToast(null)}
+          stays={Boolean(toast.answerAt)}
+          onView={() => {
+            closeToast()
+            openMyReports()
+          }}
+          onDismiss={closeToast}
           theme={look.theme}
         />
       ) : null}

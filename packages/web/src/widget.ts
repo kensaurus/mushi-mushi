@@ -2681,16 +2681,16 @@ export class MushiWidget {
     }
   }
 
-  /** The toast from GET /v1/reporter/updates (core's wording), naming the report when there is one. */
-  showUpdatesFeedToast(updates: MushiReporterUpdates, reports: MushiReporterReport[]): boolean {
+  showUpdatesFeedToast(updates: MushiReporterUpdates, reports: MushiReporterReport[], onSeen: () => void): boolean {
+    // The toast from GET /v1/reporter/updates (core's wording), naming the report when there is one.
     const ids = new Set(updates.latest.map((u) => u.report_id));
     const reportId = ids.size === 1 ? [...ids][0]! : null;
     const row = reportId ? reports.find((r) => r.id === reportId) : undefined;
     const detail = row?.title ?? row?.summary ?? (reportId ? updates.latest[0]?.preview : undefined);
-    return this.showUpdateToast({ text: reporterToastMessage(updates, this.lang), reportId, ...(detail ? { detail } : {}) });
+    return this.showUpdateToast({ text: reporterToastMessage(updates, this.lang), reportId, detail, onSeen });
   }
 
-  showUpdateToast(update: { text: string; reportId?: string | null; detail?: string }): boolean {
+  showUpdateToast(update: { text: string; reportId?: string | null; detail?: string; onSeen?: () => void }): boolean {
     if (this.isOpen || !this.triggerVisible || this.triggerHiddenByScroll || this.isMobileSmartHidden() || this.isRouteHidden() || this.isSuppressedByHost()) return false;
     this.removeToast();
     const toast = document.createElement('div');
@@ -2706,12 +2706,17 @@ export class MushiWidget {
       small.textContent = update.detail;
       text.append(small);
     }
+    // Opened or closed by the person. Leaving the page or opening the widget another way is neither.
+    const close = () => {
+      this.removeToast();
+      update.onSeen?.();
+    };
     const view = document.createElement('button');
     view.type = 'button';
     view.className = 'mushi-btn';
     view.textContent = this.rc.ui.view;
     view.addEventListener('click', () => {
-      this.removeToast();
+      close();
       const id = update.reportId;
       if (id) void this.loadReporterReports().then(() => { if (this.isOpen && this.step === 'reports') void this.openThread(id); });
       else this.openReporter();
@@ -2721,7 +2726,7 @@ export class MushiWidget {
     dismiss.className = 'mushi-icon-btn';
     dismiss.textContent = '✕';
     dismiss.setAttribute('aria-label', this.locale.widget.close);
-    dismiss.addEventListener('click', () => this.removeToast());
+    dismiss.addEventListener('click', close);
     toast.append(text, view, dismiss);
     this.applyInsetVars(toast);
     this.shadow.insertBefore(toast, this.panel);

@@ -63,7 +63,7 @@ describe('reporter surfaces on the SDK', () => {
     expect(hits(spy, 'GET', '/v1/reporter/reports')).toBe(1);
   }, 12_000);
 
-  describe('the update toast: a person\'s answer always shows, once', () => {
+  describe('the update toast: a person\'s answer always shows, until it is opened or closed', () => {
     const REPLIED = 'The developer replied to your report';
     const answer = { report_id: 'r1', kind: 'comment', preview: 'Which browser?', at: '2026-12-30T02:00:00.5+00:00' };
     const fix = { report_id: 'r2', kind: 'fixed', preview: 'Fixed', at: '2026-12-30T03:00:00+00:00' };
@@ -97,9 +97,32 @@ describe('reporter surfaces on the SDK', () => {
       expect(toastText()).toContain(ROW.title);
     });
 
-    it('never shows the same answer again, not even in a new visit a day later', async () => {
+    it('shows an answer again on the next page when nobody opened or closed it', async () => {
+      const sdk = Mushi.init(BASE);
+      await vi.waitFor(() => expect(toastText()).toContain(REPLIED));
+      // Not twice on the same page, not even when the form took its place.
+      sdk.open();
+      sdk.close();
+      expect(toastText()).toBeNull();
+      const reads = listReads();
+      comeBack();
+      await vi.waitFor(() => expect(listReads()).toBeGreaterThan(reads));
+      await settle();
+      expect(toastText()).toBeNull();
+
+      Mushi.destroy();
       Mushi.init(BASE);
       await vi.waitFor(() => expect(toastText()).toContain(REPLIED));
+    });
+
+    it.each([
+      ['closed', '.mushi-icon-btn'],
+      ['opened', '.mushi-btn'],
+    ])('never shows an answer again once it was %s, not even in a new visit a day later', async (_, button) => {
+      Mushi.init(BASE);
+      await vi.waitFor(() => expect(toastText()).toContain(REPLIED));
+      q<HTMLButtonElement>(`.mushi-toast ${button}`)!.click();
+      expect(toastText()).toBeNull();
       Mushi.destroy();
       sessionStorage.clear();
       localStorage.setItem(`mushi_toast_at_${PID}`, '1');

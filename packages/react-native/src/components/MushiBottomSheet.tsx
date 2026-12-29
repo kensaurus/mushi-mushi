@@ -73,7 +73,6 @@ import {
   MUSHI_RADIUS,
   MUSHI_SHADOW_INK,
   MUSHI_SPACING,
-  MUSHI_TYPE,
   type MushiReporterComment,
   type MushiReporterReport,
 } from '@mushi-mushi/core'
@@ -389,7 +388,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
     try {
       const reply = await mushi.askAssistant(trimmed, assistantThreadId)
       if (!reply) {
-        setAssistantError('Could not reach the assistant. Try again.')
+        setAssistantError(t.assistant.errors.generic)
         return
       }
       if (reply.threadId) setAssistantThreadId(reply.threadId)
@@ -399,7 +398,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
         { role: 'bot', text: botText, options: reply.options },
       ])
     } catch {
-      setAssistantError('Could not reach the assistant. Try again.')
+      setAssistantError(t.assistant.errors.generic)
     } finally {
       setAssistantSending(false)
     }
@@ -866,7 +865,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
                 accessibilityRole="tab"
                 accessibilityState={{ selected: sheetTab === tab }}
               >
-                <Text style={[s.tabLabel, { color: sheetTab === tab ? colors.fg : colors.muted }, font]}>
+                <Text style={[s.catLabel, { color: sheetTab === tab ? colors.fg : colors.muted }, font]}>
                   {tab === 'report'
                     ? t.widget.trigger
                     : tab === 'inbox'
@@ -938,7 +937,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
                   {assistantError}
                 </Text>
               ) : null}
-              <View style={s.assistantComposer}>
+              <View style={[s.composer, { marginTop: 12, paddingBottom: 8 }]}>
                 <TextInput
                   style={[s.input, { flex: 1, minHeight: 44, backgroundColor: colors.surface, color: colors.fg, borderColor: colors.border, borderRadius: radius }, font]}
                   placeholder={t.assistant.inputPlaceholder}
@@ -1228,14 +1227,6 @@ const s = StyleSheet.create({
     paddingHorizontal: MUSHI_SPACING.lounge,
     paddingTop: MUSHI_SPACING.tight,
   },
-  stepLabel: {
-    fontSize: MUSHI_TYPE.sizeLabel,
-    fontWeight: '600',
-    letterSpacing: 0.2,
-    marginTop: MUSHI_SPACING.snug,
-    marginBottom: MUSHI_SPACING.comfy,
-    textTransform: 'uppercase',
-  },
   catRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1334,10 +1325,6 @@ const s = StyleSheet.create({
     borderBottomColor: 'transparent',
     minHeight: 44,
   },
-  tabLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
   inboxRow: {
     paddingVertical: 12,
     minHeight: 56,
@@ -1423,12 +1410,5 @@ const s = StyleSheet.create({
     paddingVertical: 8,
     marginBottom: 8,
     alignSelf: 'flex-start',
-  },
-  assistantComposer: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 8,
-    marginTop: 12,
-    paddingBottom: 8,
   },
 })

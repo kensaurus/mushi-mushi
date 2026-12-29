@@ -818,7 +818,8 @@ export interface MushiCooldownConfig {
 export interface MushiNotificationsConfig {
   /**
    * Show a toast when a report has news. A person's answer always gets one,
-   * once; other news ("fixed in vX") at most one per visit and per day. Default true.
+   * which comes back until it is opened or closed; other news ("fixed in vX")
+   * at most one per visit and per day. Default true.
    */
   toast?: boolean;
   /** Offer "Get updates by email" on the receipt and report detail. Default true (when the project offers email). */
