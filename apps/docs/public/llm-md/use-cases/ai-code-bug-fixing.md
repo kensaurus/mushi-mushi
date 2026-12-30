@@ -48,6 +48,6 @@ It finds your framework, installs the package, saves your keys and sends a test
 report if you want one. Three apps and 300 diagnoses a month are free. You can
 also run it on your own server.
 
-**Next:** [Incident loop quickstart](/quickstart/incident-loop) ·
+**Next:** [From a report to a fix](/quickstart/incident-loop) ·
 [How the pieces fit](/concepts/architecture) ·
 [Debug Cursor-built apps](/use-cases/debug-cursor-apps)

@@ -47,4 +47,4 @@ you can [run it yourself](/self-hosting).
 
 **Next:** [Cursor integration guide](/integrations/cursor) ·
 [MCP server quickstart](/quickstart/mcp) ·
-[Incident loop walkthrough](/quickstart/incident-loop)
+[From a report to a fix](/quickstart/incident-loop)

@@ -57,4 +57,4 @@ GitHub repo (SKILL.md files)
 
 - [Agent skills operator guide](/admin/skill-pipelines): handoff vs cloud execution
 - [MCP tools reference](/sdks/mcp-tools): full tool catalog
-- [Incident loop](/quickstart/incident-loop): start here if prod is broken right now
+- [From a report to a fix](/quickstart/incident-loop): start here if prod is broken right now
