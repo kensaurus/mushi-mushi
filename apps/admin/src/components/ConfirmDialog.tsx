@@ -45,6 +45,8 @@ interface ConfirmDialogProps {
   children?: React.ReactNode
   /** Nothing to confirm (a viewer): only the cancel button, labelled cancelLabel. */
   hideConfirm?: boolean
+  /** The focus starts on Cancel, so Enter pressed twice on the button that asked does not confirm. */
+  focusCancel?: boolean
 }
 
 export function ConfirmDialog({
@@ -63,6 +65,7 @@ export function ConfirmDialog({
   backLabel = 'Back',
   children,
   hideConfirm = false,
+  focusCancel = false,
 }: ConfirmDialogProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null)
 
@@ -78,7 +81,7 @@ export function ConfirmDialog({
             {backLabel}
           </Btn>
         ) : null}
-        <Btn data-dialog-button kind="quiet" variant="ghost" onClick={onCancel} disabled={loading}>
+        <Btn data-dialog-button data-autofocus={focusCancel ? '' : undefined} kind="quiet" variant="ghost" onClick={onCancel} disabled={loading}>
           {cancelLabel}
         </Btn>
         {hideConfirm ? null : (
