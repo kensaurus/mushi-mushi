@@ -20194,6 +20194,10 @@ able to write ([the levels](/admin/security#run-it)). Notes and guesses are prin
 
 - In workflow files it only looks for AI agents that strangers can start and, from version 0.54.0 of the
   CLI, for jobs they can start that hand all secrets to a workflow in another repository, so step 3 is yours to do.
+- For an agent that strangers can start, it says from version 0.55.3 what they could make it do: change your code,
+  use another secret, or only spend your model budget. If the job has no `permissions:` line, that depends on
+  your repository's default. The command line can't see that default and says so. The scan in the console asks
+  GitHub, and says so too if your connection may not read it (it needs **Administration: read**).
 - It reads the default branch, or the folder you run the command in. It does
   not read every branch.
 - We tested it on copies of the four published settings files with a harmless
