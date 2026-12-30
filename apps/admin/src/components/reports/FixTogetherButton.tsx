@@ -143,7 +143,7 @@ function FixTogetherDialog({ projectId, reportIds, titleOf, onStarted, onClose }
     >
       <div className="flex flex-col gap-3 text-sm">
         <HelpNote>
-          One agent fixes them together and opens one pull request. Findings already being fixed, closed, or not fixable stay out, and the result says why.
+          They ship in one pull request. Findings already being fixed, closed, or not fixable stay out, and the result says why.
           {leftOut > 0 ? ` Only the first ${FIX_TOGETHER_MAX} go in; send the other ${leftOut} next.` : ''}
         </HelpNote>
         <fieldset className="flex flex-col gap-1.5" data-testid="fix-together-who">

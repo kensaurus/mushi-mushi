@@ -196,10 +196,12 @@ import {
 } from '../_shared/agent-adapters.ts';
 import { startCloudWriter } from '../_shared/cloud-writer-start.ts';
 import { decidePlanStep, markRouterRunStarted, pickRoleModel, recordRouterDecision, reportKindOf, routerFlagOn, type RolePick } from '../_shared/model-router-db.ts';
+import { startPerBug } from '../_shared/fix-per-bug-db.ts';
+import type { PerBugStep } from '../_shared/fix-per-bug.ts';
 import { startPlanStep } from '../_shared/fix-plan-phase-db.ts';
 import { planBlock } from '../_shared/fix-plan-phase.ts';
 import { isChosenAccountRefusal } from '../_shared/cursor-payer.ts';
-import { cursorAutoCreatePrForDispatch, cursorModelForDispatch } from '../_shared/cursor-cloud.ts';
+import { cursorAutoCreatePrForDispatch, cursorModelForDispatch, preferV0WebhookPath } from '../_shared/cursor-cloud.ts';
 import { confirmBaseRef, fetchRepoTreeWithBranchFallback } from '../_shared/github-branch.ts';
 import { driftDraftOf, driftFixOutput, driftMigrationTargets, driftConfirmRefusal, driftOwnershipRefusal, driftRetryBlock, driftSharedDbRefusal, migrationCountEdits, migrationFileCount, readmePaths } from '../_shared/security-check/drift-fix.ts';
 import { installationIdForRepo, platformGithubTokenFor, resolveProjectGithubToken } from '../_shared/github.ts';
@@ -662,6 +664,7 @@ Deno.serve(
           inventoryAnchor,
           agentNotice,
           trace,
+          bugs: [leadReport!, ...others].map((r, i) => ({ report: r, notice: storedRows.length > 1 ? fixPromptNotice(storedRows.filter((s) => String(s.id) === String(r.id))) : i === 0 ? agentNotice : '' })),
         });
         await trace.end();
         return cloudResponse;
@@ -2301,6 +2304,8 @@ interface CloudDispatchContext {
   /** What the agent is told before the report block; '' when nothing was found. */
   agentNotice: string;
   trace: ReturnType<typeof createTrace>;
+  /** Each report of a combined fix on its own, the lead first, with its own notice (ADR 0111 amendment 2026-12-30). */
+  bugs: Array<{ report: Record<string, unknown>; notice: string }>;
 }
 
 /**
@@ -2325,7 +2330,7 @@ async function dispatchToCloudAgent(
   log: Logger,
   ctx: CloudDispatchContext,
 ): Promise<Response> {
-  const { dispatch, settings, report, requestedAgent, fixAttemptId, inventoryAnchor, agentNotice, trace } = ctx;
+  const { dispatch, settings, report, requestedAgent, fixAttemptId, inventoryAnchor, agentNotice, trace, bugs } = ctx;
   const dispatchMeta = (dispatch.dispatch_metadata as Record<string, unknown> | null) ?? {};
   // ADR 0140: on the router's apps the optimiser picks the writer's model (and starts a plan step).
   const routed = requestedAgent === 'cursor_cloud' && (await routerFlagOn(db, dispatch.project_id));
@@ -2362,32 +2367,35 @@ async function dispatchToCloudAgent(
 
   // RAG is a hint for a repo-level agent, never a gate — it has the whole
   // checkout. Best-effort, and an indexing failure must not block dispatch.
-  let codeContext = '';
-  try {
-    const ragSpan = trace.span('context.rag');
-    const ragResult = await getRelevantCodeWithReason(db, dispatch.project_id, {
-      symptom:
-        (report.summary as string | undefined) ??
-        (report.description as string | undefined)?.slice(0, 200) ??
-        '',
-      action: (report.user_intent as string | undefined) ?? '',
-      component: (report.component as string | undefined) ?? '',
-    });
-    // The index is project-wide: hint only files attributable to the
-    // target repo (a sibling repo's preview would point the agent astray).
-    const scope = await loadLinkedRepoScope(db, dispatch.project_id, repo);
-    const ownFiles = ragResult.files.filter((f) => attributeIndexPath(f.filePath, scope) === 'target');
-    codeContext = formatCodeContext(await withReadTimes(db, dispatch.project_id, ownFiles));
-    ragSpan.end({ fileCount: ownFiles.length, droppedOtherRepo: ragResult.files.length - ownFiles.length, reason: ragResult.reason });
-  } catch (err) {
-    log.warn('RAG context unavailable for cloud agent (non-fatal)', {
-      reportId: dispatch.report_id,
-      err: err instanceof Error ? err.message : String(err),
-    });
-  }
-  // A dependency advisory: name its manifests and lockfiles, which no RAG hit finds (F31).
-  const depNote = dependencyFilesNote(report);
-  if (depNote) codeContext = codeContext ? `${depNote}\n\n${codeContext}` : depNote;
+  const codeHintsFor = async (report: Record<string, unknown>): Promise<string> => {
+    let codeContext = '';
+    try {
+      const ragSpan = trace.span('context.rag');
+      const ragResult = await getRelevantCodeWithReason(db, dispatch.project_id, {
+        symptom:
+          (report.summary as string | undefined) ??
+          (report.description as string | undefined)?.slice(0, 200) ??
+          '',
+        action: (report.user_intent as string | undefined) ?? '',
+        component: (report.component as string | undefined) ?? '',
+      });
+      // The index is project-wide: hint only files attributable to the
+      // target repo (a sibling repo's preview would point the agent astray).
+      const scope = await loadLinkedRepoScope(db, dispatch.project_id, repo);
+      const ownFiles = ragResult.files.filter((f) => attributeIndexPath(f.filePath, scope) === 'target');
+      codeContext = formatCodeContext(await withReadTimes(db, dispatch.project_id, ownFiles));
+      ragSpan.end({ fileCount: ownFiles.length, droppedOtherRepo: ragResult.files.length - ownFiles.length, reason: ragResult.reason });
+    } catch (err) {
+      log.warn('RAG context unavailable for cloud agent (non-fatal)', {
+        reportId: (report.id as string | undefined) ?? dispatch.report_id,
+        err: err instanceof Error ? err.message : String(err),
+      });
+    }
+    // A dependency advisory: name its manifests and lockfiles, which no RAG hit finds (F31).
+    const depNote = dependencyFilesNote(report);
+    if (depNote) codeContext = codeContext ? `${depNote}\n\n${codeContext}` : depNote;
+    return codeContext;
+  };
 
   // One PR per bug (ADR 0075 §6): a retry whose bug still has an open PR in
   // this repo asks the agent to push to that PR's branch. If it opens a new
@@ -2404,33 +2412,31 @@ async function dispatchToCloudAgent(
       dispatch.report_id,
       (report.category as string | null | undefined) ?? null,
     );
-  const basePrompt = buildUserPrompt(
-    report,
-    settings,
-    codeContext,
-    { ...repo, defaultBranch: baseRef },
-    [],
-    inventoryAnchor,
-    '',
-    '',
-    null,
-    await nativePlaybookForReport(db, report, { quoteEvidence: true }),
-    agentNotice,
-  );
-  const earlier = await loadPriorAttemptsBlock(db, log, dispatch.report_id, fixAttemptId);
+  /** The prompt up to the steps, for one report: what it says, code hints, its earlier tries. */
+  const corePromptFor = async (r: Record<string, unknown>, own: { notice: string; lead: boolean }): Promise<string> => {
+    const basePrompt = buildUserPrompt(
+      r,
+      settings,
+      await codeHintsFor(r),
+      { ...repo, defaultBranch: baseRef },
+      [],
+      own.lead ? inventoryAnchor : null,
+      '',
+      '',
+      null,
+      await nativePlaybookForReport(db, r, { quoteEvidence: true }),
+      own.notice,
+    );
+    const earlier = await loadPriorAttemptsBlock(db, log, own.lead ? dispatch.report_id : String(r.id), fixAttemptId);
+    // "Answer and try again": the person's answer follows the earlier tries it answers (person-answer.ts).
+    const answerBlock = own.lead ? personAnswerBlock(dispatch.dispatch_metadata) : '';
+    return [earlier, answerBlock].reduce((text, block) => (block ? `${text.trimEnd()}\n\n${block}` : text), basePrompt);
+  };
   // A combined fix (ADR 0111): one pull request whose description lists every report.
   const together = togetherReportIdsOf(dispatch.dispatch_metadata, dispatch.report_id);
-  const togetherNote = together.length
-    ? `## One pull request for ${together.length + 1} reports\nThe report above numbers them. Fix each one. The pull request description starts with these lines, one per report:\n${mushiReportLines([dispatch.report_id, ...together])}`
-    : '';
   // Branch-only (`mushi fix --no-auto-pr`, or the app's cursor_auto_create_pr
   // off): the request wins, then the setting. The prompt and Cursor both hear it.
   const autoCreatePR = cursorAutoCreatePrForDispatch(requestedAgent, dispatchMeta, settings?.cursor_auto_create_pr);
-  const withPrior = earlier ? `${basePrompt.trimEnd()}\n\n${earlier}` : basePrompt;
-  // "Answer and try again": the person's answer follows the earlier tries it answers (person-answer.ts).
-  const answerBlock = personAnswerBlock(dispatch.dispatch_metadata);
-  const withEarlier = answerBlock ? `${withPrior.trimEnd()}\n\n${answerBlock}` : withPrior;
-  const core = togetherNote ? `${withEarlier.trimEnd()}\n\n${togetherNote}` : withEarlier;
   const promptCtx = {
     reportId: dispatch.report_id,
     repoOwner: repo.owner,
@@ -2484,7 +2490,7 @@ async function dispatchToCloudAgent(
     reportId: dispatch.report_id,
     agent: requestedAgent,
   };
-  const notifyRequested = (externalAgentId: string, externalRunId: string | null, statusUrl: string | null, prUrl: string | null) => {
+  const notifyRequested = (externalAgentId: string, externalRunId: string | null, statusUrl: string | null, prUrl: string | null, branch = branchName) => {
     dispatchPluginEventDetached(db, dispatch.project_id, 'fix.requested', {
       report: {
         id: dispatch.report_id,
@@ -2497,7 +2503,7 @@ async function dispatchToCloudAgent(
         externalAgentId,
         externalRunId,
         statusUrl,
-        branch: branchName,
+        branch,
         pullRequestUrl: prUrl ?? undefined,
       },
       reportId: dispatch.report_id,
@@ -2510,12 +2516,62 @@ async function dispatchToCloudAgent(
 
     if (typeof dispatchMeta.source !== 'string') {
       void notifyTeamFixEvent(db, dispatch.project_id, dispatch.report_id, 'fix_dispatched', {
-        branch: branchName,
+        branch,
       }).catch((e) =>
         log.warn('Team fix notification failed', { event: 'fix_dispatched', err: String(e) }),
       );
     }
   };
+
+  // ADR 0111 amendment 2026-12-30: one agent run per bug on one branch, and one pull request after the
+  // last. Only on Cursor's v1 API, for a new pull request; every other combined fix is one run.
+  if (bugs.length > 1 && requestedAgent === 'cursor_cloud' && autoCreatePR && !reusable && model && !preferV0WebhookPath()) {
+    const sharedBranch = branchName.replace(/-cursor-cloud$/, `-together-${fixAttemptId.slice(0, 8)}`);
+    const steps: PerBugStep[] = [];
+    for (const [i, bug] of bugs.entries()) {
+      const reportId = i === 0 ? dispatch.report_id : String(bug.report.id);
+      steps.push({
+        report_id: reportId,
+        summary: (bug.report.summary as string | null) ?? null,
+        prompt: buildCloudAgentPrompt(await corePromptFor(bug.report, { notice: bug.notice, lead: i === 0 }), {
+          ...promptCtx,
+          reportId,
+          branchName: sharedBranch,
+          sharedBranch: { n: i + 1, of: bugs.length },
+        }),
+      });
+    }
+    // A report the worker may not read is never sent to an agent, and never marked fixed by the merge.
+    for (const id of together) {
+      if (!steps.some((s) => s.report_id === id)) steps.push({ report_id: id, summary: null, prompt: null, outcome: 'not_started', why: 'Its report could not be read.' });
+    }
+    const perBug = await startPerBug(db, { id: fixAttemptId, project_id: dispatch.project_id, report_id: dispatch.report_id }, {
+      branch: sharedBranch,
+      base_ref: baseRef,
+      owner: repo.owner,
+      repo: repo.repo,
+      dispatch_id: dispatch.id,
+      model,
+      pinned_key_id: pinnedCursorKeyId ?? null,
+      chosen_key_id: chosenCursorKeyId,
+      write_decision_id: writeDecisionId,
+      steps,
+    });
+    if (perBug) {
+      const first = perBug.steps[perBug.at];
+      notifyRequested(first?.agent_id ?? '', first?.run_id ?? null, null, null, sharedBranch);
+      log.info('cloud.per_bug_started', { dispatchId: dispatch.id, fixAttemptId, bugs: steps.length, branch: sharedBranch, model });
+      return new Response(
+        JSON.stringify({ ok: true, dispatched: true, phase: 'per_bug', agent: requestedAgent, fixAttemptId, bugs: steps.length, externalAgentId: first?.agent_id ?? null }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+  }
+
+  const alone = await corePromptFor(report, { notice: agentNotice, lead: true });
+  const core = together.length
+    ? `${alone.trimEnd()}\n\n## One pull request for ${together.length + 1} reports\nThe report above numbers them. Fix each one. The pull request description starts with these lines, one per report:\n${mushiReportLines([dispatch.report_id, ...together])}`
+    : alone;
 
   // ADR 0140 plan step: a read-only agent plans first; agent-status-poll starts the writer with
   // the plan once it ends (fix-plan-phase-db.ts). A planner that was picked but could not start:
@@ -2639,12 +2695,15 @@ async function loadPriorAttemptsBlock(db: ReturnType<typeof getServiceClient>, l
   try {
     const { data: attempts } = await db
       .from('fix_attempts')
-      .select('id, created_at, status, pr_url, merged_at, error')
+      .select('id, created_at, status, pr_url, merged_at, error, combined_into')
       .eq('report_id', reportId)
       .neq('id', currentAttemptId)
       .order('created_at', { ascending: false })
-      .limit(PRIOR_ATTEMPTS_MAX);
-    const rows = (attempts ?? []) as Array<{ id: string; created_at: string; status: string | null; pr_url: string | null; merged_at: string | null; error: string | null }>;
+      .limit(PRIOR_ATTEMPTS_MAX + 1);
+    // Its own row in this combined fix is not an earlier try.
+    const rows = ((attempts ?? []) as Array<{ id: string; created_at: string; status: string | null; pr_url: string | null; merged_at: string | null; error: string | null; combined_into?: string | null }>)
+      .filter((a) => a.combined_into !== currentAttemptId)
+      .slice(0, PRIOR_ATTEMPTS_MAX);
     if (!rows.length) return '';
     const { data: reviews } = await db
       .from('fix_reviews')

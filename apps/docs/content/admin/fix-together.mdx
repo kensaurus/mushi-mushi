@@ -7,7 +7,7 @@ description: "Tick several bugs or security findings and get one pull request th
 
 **Where:** Bugs → tick two or more → **Fix selected together**. Is it safe to ship? → tick two or more → **Fix N together**, or **Fix all**.
 
-Five findings that belong together should ship as one change: one pull request, one review, one merge. Tick them and Mushi Mushi asks one agent to fix all of them in one pull request.
+Five findings that belong together should ship as one change: one pull request, one review, one merge. Tick them and Mushi Mushi has all of them fixed in one pull request.
 
 ## Start it
 
@@ -20,6 +20,17 @@ Five findings that belong together should ship as one change: one pull request, 
 On **Is it safe to ship?**, **Fix N together** and **Fix all** start at once and use your worker when one can take it, else Mushi cloud.
 
 A worker lane whose machine runs an older Mushi CLI shows "update Mushi on that machine to use it". Update it with `npm i -g @mushi-mushi/cli@latest` and restart `mushi work --daemon`. Until then, pick Mushi cloud.
+
+## One agent run per finding, on Cursor
+
+When Mushi cloud fixes this app with a Cursor agent, each finding gets an agent run of its own. The runs go one after another on one branch, so each agent looks at one finding with fresh eyes and builds on the fixes before it. Mushi Mushi opens the pull request after the last run. The fix's timeline shows which finding is being worked on.
+
+- A finding whose agent changed nothing, or stopped, stays out of the pull request. The pull request names it under **Not fixed here**, it goes back to open with the reason, and merging never marks it fixed.
+- If no finding was fixed, there is no pull request.
+- A run gets up to 60 minutes. Several findings take longer than before, because the runs wait for each other.
+- If the Cursor account runs out in the middle, the fixes that are done still ship.
+
+A worker lane, Mushi's own fixer and GitHub's agent fix all the findings in one run. So does Cursor when the app's setting asks for a branch without a pull request, or when the first finding already has an open pull request to continue.
 
 ## The result
 

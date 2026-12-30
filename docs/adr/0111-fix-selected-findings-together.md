@@ -72,3 +72,46 @@ Every per-report reader reads that report's attempts: the report page, `bug_stat
 ## Amendment 2026-12-11: teammates can use the app's lanes
 
 Lead, on the owner's delegation (to work through the check-found backlog in batched pull requests). A team member who may queue reports to an app's lanes (`writableLane` in `api/routes/work.ts`, now `mayQueueOnAppLanes` in `_shared/work-lanes.ts`: a non-viewer on the app's team) may send Fix selected together to any fix lane of the app, on any machine that is not revoked. Their own lane is preferred; a teammate's lane is chosen automatically only when they have none. Ask for changes and redo still use only the caller's own lanes. The queue row and the audit row name the person who sent it.
+
+## Amendment 2026-12-30: on Cursor, one agent run per report
+
+Owner, 2026-12-30 ("PROCEED", to the question whether each bug should get its own agent run, still in one pull request, with the numbers compared again after the next 20 combined fixes).
+
+**Why.** One agent that got several reports fixed fewer of them. From the AI review's verdict per report, for fixes made since 14 December: one report alone 83 of 104 fixed (80 %), 2 or 3 together 20 of 28 (71 %), 4 to 6 together 10 of 20 (50 %). The groups are small and "fixed" is the reviewer's word, so this is a reason to try, not a proof.
+
+**What changed.** Points 7 and 8 above now hold for every fixer except Cursor's v1 API making a new pull request. There:
+
+1. `fix-worker` makes the branch at the base commit and one prompt per report, each with its own code search, warnings and earlier tries. It starts the first agent on that branch (`startingRef` with `workOnCurrentBranch`, no pull request of its own).
+2. `agent-status-poll` moves it on (`_shared/fix-per-bug-db.ts`; the rules are pure in `_shared/fix-per-bug.ts`). When a run ended it compares the branch with the commit before that run, then starts the next report's agent. The safety stops are asked before every start.
+3. After the last run Mushi Mushi opens the pull request. Until then nothing else may close the fix (`per_bug_running`), so CI, the AI review and the merge rules see one finished pull request.
+4. **A report whose run left no commit is taken out before the pull request opens.** Its attempt stands alone (`combined_into` null) and ends with its own reason, so "a combined fix is all or nothing" no longer marks an unfixed report fixed. When that report is the lead, the pull request's attempt moves to the first report that was fixed.
+5. The state is in `fix_attempts.fix_plan` (`per_bug`, then `per_bug_done`), so there is no migration. Every write names the revision it read, so two ticks never start two agents. Each run's agent id comes from the dispatch and the report's number, so a retried start finds the same agent.
+6. The plan step (ADR 0140) does not run for these fixes. The writer's model is picked once and used for every run, and the account that pays stays the one that was picked or chosen.
+
+**Cost.** Up to six agent runs instead of one, and the runs wait for each other: a run may take 60 minutes, and the poller looks every 5.
+
+**Left alone.** A worker lane still fixes all reports in one run. No combined fix used one since 11 December, and changing it needs new claim rules and a new CLI. Decide it with the numbers below.
+
+**How it is judged.** After 20 combined fixes with `one_run_per_bug`, run this and compare with the figures above. Every report that was asked for counts, also one that was left out of the pull request.
+
+```sql
+with lead as (
+  select f.id, f.created_at, f.fix_plan->>'status' = 'per_bug_done' as one_run_per_bug,
+         case when f.fix_plan->>'status' = 'per_bug_done' then jsonb_array_length(f.fix_plan->'steps') end as asked
+  from fix_attempts f where f.combined_into is null and f.created_at > now() - interval '40 days'),
+rev as (
+  select distinct on (l.id) l.*, r.verdict, r.members, r.fixes_report
+  from lead l left join fix_reviews r on r.fix_attempt_id = l.id and r.status = 'completed'
+  order by l.id, r.completed_at desc),
+n as (
+  select *, coalesce(asked, jsonb_array_length(case when jsonb_typeof(members) = 'array' then members end)) as bugs,
+         case when jsonb_typeof(members) = 'array' and jsonb_array_length(members) > 1
+              then (select count(*) from jsonb_array_elements(members) m where m->>'outcome' = 'fixed')
+              else coalesce(fixes_report, false)::int end as fixed
+  from rev)
+select coalesce(one_run_per_bug, false) as one_run_per_bug, case when bugs <= 3 then '2-3' else '4-6' end as size,
+       count(*) as fixes, sum(bugs) as bugs, sum(fixed) as fixed, count(*) filter (where verdict = 'merge') as ok_to_merge
+from n where bugs > 1 and created_at >= '2026-12-14' group by 1, 2 order by 1, 2;
+```
+
+Tests: `fix-per-bug.test.ts`, `fix-together-migration.runtime.test.ts` (a report leaves, the lead changes, the merge reaches only the fixed ones), `agent-adapters.test.ts`.

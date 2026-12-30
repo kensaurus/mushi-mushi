@@ -319,8 +319,12 @@ describe('what cannot run here is read', () => {
     expect(src).toContain('const storedRows = [(_reportRaw ?? {})')
     expect(src).toContain('storedRows.push(...((otherRows ?? [])')
     expect(src).toContain('fixPromptNotice(storedRows)')
-    // Both prompts it builds: the edge model's and the cloud agents'.
-    expect(src.match(/buildUserPrompt\([\s\S]*?\n\s+agentNotice,\n\s+\);/g)).toHaveLength(2)
+    // Every prompt it builds: the edge model's, the cloud agent's, and one per bug of a combined fix, each from its own stored row.
+    expect(src).toMatch(/buildUserPrompt\([\s\S]*?\n\s+agentNotice,\n\s+\);/)
+    expect(src).toMatch(/buildUserPrompt\([\s\S]*?\n\s+own\.notice,\n\s+\);/)
+    expect(src).toContain('corePromptFor(report, { notice: agentNotice, lead: true })')
+    expect(src).toContain('corePromptFor(bug.report, { notice: bug.notice, lead: i === 0 })')
+    expect(src).toContain('fixPromptNotice(storedRows.filter((s) => String(s.id) === String(r.id)))')
   })
 
   it('the report’s own page answer has the sentences too, for `mushi work --report-id`', () => {

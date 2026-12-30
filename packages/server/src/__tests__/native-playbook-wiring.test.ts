@@ -168,7 +168,8 @@ describe('the diagnosis and fix-worker prompts pass it in', () => {
 
   it('fix-worker: the LLM path and the cloud-agent prompt both get it, in the user prompt', () => {
     const fw = src('fix-worker/index.ts')
-    expect(fw.match(/await nativePlaybookForReport\(db, report, \{ quoteEvidence: true \}\)/g)).toHaveLength(2)
+    // `r` is the cloud prompt's report: the whole fix's, or one bug's of a combined fix.
+    expect(fw.match(/await nativePlaybookForReport\(db, (?:report|r), \{ quoteEvidence: true \}\)/g)).toHaveLength(2)
     expect(src('_shared/fix-worker-prompt.ts')).toMatch(/\$\{nativePlaybook \? `\\n\$\{nativePlaybook\.trim\(\)\}\\n` : ''\}\n## Your Task/)
   })
 })
