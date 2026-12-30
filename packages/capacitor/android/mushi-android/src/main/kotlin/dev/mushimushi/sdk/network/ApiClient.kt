@@ -4,6 +4,7 @@ import android.util.Base64
 import com.google.gson.Gson
 import dev.mushimushi.sdk.MushiInfo
 import dev.mushimushi.sdk.config.MushiConfig
+import dev.mushimushi.sdk.pii.PIIScrubber
 import dev.mushimushi.sdk.storage.OfflineQueue
 import okhttp3.Call
 import okhttp3.Callback
@@ -12,11 +13,13 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
- * HTTP client for submitting reports. Scrubs PII from description before
+ * HTTP client for submitting reports. Scrubs PII from every text field before
  * sending. On any non-2xx (or transport error), the payload is enqueued to
  * [OfflineQueue] for later flushing with retry+jitter — mirrors the JS core
  * SDK behaviour for cross-platform parity.
@@ -35,24 +38,11 @@ class ApiClient(
     private val mediaEncoded = "application/json; encoded=base64".toMediaType()
 
     fun submitReport(report: Map<String, Any?>) {
-        val payload = report.toMutableMap().apply {
-            put("projectId", config.projectId)
-            put("sdkName", MushiInfo.SDK_NAME)
-            put("sdkVersion", MushiInfo.SDK_VERSION)
-        }
-
-        // PII scrubbing — applied to every free-text vector that can pick up
-        // user-pasted secrets. Mirrors packages/core/src/pii-scrubber.ts so
-        // server-side and SDK-side redaction stay in lockstep.
-        (payload["description"] as? String)?.let { payload["description"] = scrubPii(it) }
-        (payload["summary"] as? String)?.let { payload["summary"] = scrubPii(it) }
-        @Suppress("UNCHECKED_CAST")
-        (payload["breadcrumbs"] as? List<Map<String, Any?>>)?.let { crumbs ->
-            payload["breadcrumbs"] = crumbs.map { crumb ->
-                val msg = crumb["message"] as? String ?: return@map crumb
-                crumb.toMutableMap().also { it["message"] = scrubPii(msg) }
-            }
-        }
+        val payload = scrubReport(report) + mapOf(
+            "projectId" to config.projectId,
+            "sdkName" to MushiInfo.SDK_NAME,
+            "sdkVersion" to MushiInfo.SDK_VERSION,
+        )
 
         val body = gson.toJson(payload).toRequestBody(mediaJson)
         val request = Request.Builder()
@@ -169,19 +159,32 @@ class ApiClient(
         }
     }
 
-    // PII scrubbing — Wave S2 / D-16
-    //
-    // Mirrors packages/core/src/pii-scrubber.ts so an Android user who pastes
-    // a Stripe key, an OpenAI key, a JWT, or a credit card into a bug report
-    // never ships it to our servers. Order matters: high-entropy / high-cost
-    // tokens first so generic email/phone regex never wins a tie. We omit
-    // IPv4/IPv6 by default (too noisy: `192.168.1.1` is rarely PII).
-    private fun scrubPii(text: String): String {
-        var result = text
-        for ((regex, replacement) in SCRUB_PATTERNS) {
-            result = regex.replace(result, replacement)
+    /**
+     * The last scrub before a report is sent or queued: the same fields as `scrubReport` in
+     * packages/core/src/report-scrub.ts. Who the report is about stays as the host sent it.
+     */
+    private fun scrubReport(report: Map<String, Any?>): Map<String, Any?> = report.mapValues { (key, value) ->
+        when {
+            key == "description" || key == "summary" || key == "breadcrumbs" -> deep(value)
+            key == "metadata" && value is Map<*, *> ->
+                value.entries.associate { (k, v) -> k.toString() to if (k.toString() in IDENTITY) v else deep(v, 1) }
+            else -> value
         }
-        return result
+    }
+
+    /** [value] with its text scrubbed. Past 8 levels a value is dropped, never sent unscrubbed. */
+    private fun deep(value: Any?, depth: Int = 0): Any? = when {
+        value == null || value === JSONObject.NULL -> null
+        value is Number || value is Boolean -> value
+        value is CharSequence -> scrubber.scrub(value.toString())
+        depth > 7 -> null
+        value is Map<*, *> -> value.entries.associate { (k, v) -> k.toString() to deep(v, depth + 1) }
+        value is Iterable<*> -> value.map { deep(it, depth + 1) }
+        // Capacitor hands nested metadata over in these two.
+        value is JSONObject -> value.keys().asSequence().associateWith { deep(value.opt(it), depth + 1) }
+        value is JSONArray -> (0 until value.length()).map { deep(value.opt(it), depth + 1) }
+        // Any other object: what Gson would send for it. One it cannot read is lost alone.
+        else -> runCatching { deep(gson.fromJson(gson.toJsonTree(value), Any::class.java), depth + 1) }.getOrNull()
     }
 
     companion object {
@@ -191,25 +194,7 @@ class ApiClient(
         private const val REFUSED_WAIT_MS = 10 * 60 * 1000L
         private const val REFUSED_MAX_AGE_MS = 24 * 60 * 60 * 1000L
 
-        private val SCRUB_PATTERNS: List<Pair<Regex, String>> = listOf(
-            Regex("\\b\\d{3}-\\d{2}-\\d{4}\\b") to "[REDACTED_SSN]",
-            Regex("\\b(?:\\d[ -]*){12,18}\\d\\b") to "[REDACTED_CC]",
-            Regex("\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b") to "[REDACTED_AWS_KEY]",
-            Regex(
-                "(?:aws_secret_access_key|secret_access_key)[\"'\\s:=]+[A-Za-z0-9/+=]{40}\\b",
-                RegexOption.IGNORE_CASE
-            ) to "aws_secret_access_key=[REDACTED_AWS_SECRET]",
-            Regex("\\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{24,}\\b") to "[REDACTED_STRIPE_KEY]",
-            Regex("\\bpk_(?:live|test)_[A-Za-z0-9]{24,}\\b") to "[REDACTED_STRIPE_PK]",
-            Regex("\\bxox[abpor]-[A-Za-z0-9-]{10,}\\b") to "[REDACTED_SLACK_TOKEN]",
-            Regex("\\bghp_[A-Za-z0-9]{36}\\b") to "[REDACTED_GITHUB_PAT]",
-            Regex("\\bgithub_pat_[A-Za-z0-9_]{80,}\\b") to "[REDACTED_GITHUB_PAT]",
-            Regex("\\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\\b") to "[REDACTED_OPENAI_KEY]",
-            Regex("\\bsk-ant-[A-Za-z0-9_-]{20,}\\b") to "[REDACTED_ANTHROPIC_KEY]",
-            Regex("\\bAIza[0-9A-Za-z_-]{35}\\b") to "[REDACTED_GOOGLE_KEY]",
-            Regex("\\beyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\b") to "[REDACTED_JWT]",
-            Regex("\\b[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}\\b") to "[REDACTED_EMAIL]",
-            Regex("(?:\\+\\d{1,3}[\\s.\\-])?\\(?\\d{2,4}\\)?[\\s.\\-]\\d{3,4}[\\s.\\-]\\d{3,4}\\b") to "[REDACTED_PHONE]",
-        )
+        private val scrubber = PIIScrubber()
+        private val IDENTITY = setOf("user", "userId", "userEmail", "userName")
     }
 }

@@ -48,6 +48,38 @@ final class PIIScrubberTests: XCTestCase {
         XCTAssertTrue(s.scrub("IP is 192.168.1.1").contains("[REDACTED_IP]"))
     }
 
+    /// The sentence and the values of packages/core/src/report-scrub.test.ts.
+    func testAReportLeavesWithoutPersonalDataInAnyField() throws {
+        let email = "jake@example.com"
+        // In pieces, so that secret scanners do not take it for a real token.
+        let jwt = ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxIn0", "c2lnbmF0dXJl"].joined(separator: ".")
+        let code = "4f9c2a71e8"
+        let text = "Mail \(email), token \(jwt), back from https://app.example/callback?code=\(code)&state=x"
+        // The phone pattern matches inside this one.
+        let id = "01a64ca8-1709-7093-8471-a1546dcc0001"
+        let page: [String: Any] = ["titles": [text]]
+        let user: [String: Any] = ["id": "u1", "email": email]
+        let given: [String: Any] = ["note": text, "page": page, "order": id, "count": 3, "user": user, "userEmail": email]
+        let crumb: [String: Any] = ["message": text, "data": ["note": text]]
+
+        var report = ApiClient.scrubReport([
+            "description": text, "summary": text, "breadcrumbs": [crumb], "metadata": given,
+        ])
+
+        var metadata = try XCTUnwrap(report["metadata"] as? [String: Any])
+        XCTAssertEqual((metadata["user"] as? [String: Any])?["email"] as? String, email)
+        XCTAssertEqual(metadata["userEmail"] as? String, email)
+        XCTAssertEqual(metadata["order"] as? String, id)
+        XCTAssertEqual(metadata["count"] as? Int, 3)
+        XCTAssertEqual((report["description"] as? String)?.hasSuffix("/callback?code=[Scrubbed]&state=x"), true)
+        metadata["user"] = nil
+        metadata["userEmail"] = nil
+        report["metadata"] = metadata
+        for secret in [email, jwt, code] {
+            XCTAssertFalse("\(report)".contains(secret), secret)
+        }
+    }
+
     func testScrubKeysInDict() {
         let d: [String: Any] = ["description": "email alice@example.com", "count": 5]
         let out = scrubber.scrubKeys(["description"], in: d)

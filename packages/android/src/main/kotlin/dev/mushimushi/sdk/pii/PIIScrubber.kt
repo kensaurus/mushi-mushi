@@ -47,7 +47,14 @@ private val ORDERED_PATTERNS = listOf(
     PiiPattern({ it.phones },       """(?:\+\d{1,3}[\s.-])?\(?\d{2,4}\)?[\s.-]\d{3,4}[\s.-]\d{3,4}\b""", "[REDACTED_PHONE]"),
     PiiPattern({ it.ipAddresses },  """\b(?:\d{1,3}\.){3}\d{1,3}\b""",                "[REDACTED_IP]"),
     PiiPattern({ it.ipv6 },         """\b(?:[A-Fa-f0-9]{1,4}:){2,7}[A-Fa-f0-9]{0,4}\b""", "[REDACTED_IPV6]"),
+
+    // In an address, the value of a sign-in code, a token or an email goes and its name stays (core's scrubUrl).
+    PiiPattern({ it.secretTokens }, """([?&#](?:[^=&?#\s"'<>]{0,80}(?:token|jwt|passw|pwd|secret|api[-_]?key|auth|session|signature|email|phone|ssn)[^=&?#\s"'<>]{0,80}|key|code|sig)=)[^&#\s"'<>]+""",
+        "$1[Scrubbed]", caseInsensitive = true),
 )
+
+/** The whole text is one ID. The phone pattern takes some UUIDs for a number, so such a text stays, as in core. */
+private val ID_ONLY = Regex("""(https://\w+\.posthog\.com/project/phc_\w+/replay/)?[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}(\?t=\d+)?""", RegexOption.IGNORE_CASE)
 
 /** A compiled PII scrubber. Create once; [scrub] is thread-safe. */
 class PIIScrubber(config: PIIScrubberConfig = PIIScrubberConfig()) {
@@ -59,7 +66,7 @@ class PIIScrubber(config: PIIScrubberConfig = PIIScrubberConfig()) {
 
     /** Replace all recognised PII patterns in [text] with redaction tokens. */
     fun scrub(text: String): String {
-        if (text.isEmpty()) return text
+        if (text.isEmpty() || ID_ONLY.matches(text)) return text
         var result = text
         for ((re, replacement) in active) {
             result = re.replace(result, replacement)
