@@ -96,7 +96,7 @@ const cdnUrl = (src: NpmSource, path: string) => `https://cdn.jsdelivr.net/npm/$
 async function fetchNpmFolder(slug: string, src: NpmSource, doFetch: typeof fetch): Promise<ResolvedSkill> {
   const prefix = `/skills/${slug}/`
   const paths = src.files.filter((f) => f.startsWith(prefix)).slice(0, MAX_FILES)
-  if (!paths.length) throw new Error(`No skill "${slug}" in ${src.name}@${src.version}.`)
+  if (!paths.length) throw new Error(`There is no skill "${slug}" in ${src.name}@${src.version}. \`mushi-ux skills\` lists them.`)
   const files: Record<string, Buffer> = {}
   let bytes = 0
   for (const path of paths) {
@@ -221,7 +221,7 @@ async function fetchFolder(slug: string, opts: SkillOptions): Promise<ResolvedSk
     const list = (await fetchJson(doFetch, `https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`)) as
       | Array<{ type: string; path: string; size: number; download_url: string | null }>
       | null
-    if (!list) throw new Error(`No skill "${slug}" in ${owner}/${repo}@${ref}.`)
+    if (!list) throw new Error(`There is no skill "${slug}" in ${owner}/${repo}@${ref}. \`mushi-ux skills --skills-repo ${owner}/${repo}@${ref}\` lists them.`)
     for (const item of list) {
       if (Object.keys(files).length >= MAX_FILES) return
       if (item.type === 'dir') await walk(item.path)
@@ -257,7 +257,7 @@ export async function resolveSkill(spec: string, opts: SkillOptions = {}): Promi
     if (basename(spec) === 'SKILL.md') return readFolder(dirname(spec), spec)
     return { name: skillName(text, basename(spec).replace(/\.md$/i, '')), text, files: { 'SKILL.md': Buffer.from(text) }, source: spec }
   }
-  if (!SLUG_RE.test(spec)) throw new Error(`"${spec}" is neither a file nor a skill name.`)
+  if (!SLUG_RE.test(spec)) throw new Error(`"${spec}" is neither a file nor a skill name. \`mushi-ux skills\` lists the names.`)
   const local = opts.localDir === undefined ? process.env.MUSHI_UX_SKILLS_DIR : opts.localDir
   if (local) {
     const dir = join(local, 'skills', spec)
