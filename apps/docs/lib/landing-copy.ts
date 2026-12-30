@@ -431,7 +431,7 @@ export const MUSHI_DOCS_BASE = DOCS_BASE
 
 export const LANDING_QUICKSTART_PLATFORMS: readonly LandingPlatformCard[] = [
   {
-    title: 'Incident loop',
+    title: 'From a report to a fix',
     icon: LANDING_BRAND_MARK,
     href: '/quickstart/incident-loop',
     cmd: 'npx mushi-mushi',
