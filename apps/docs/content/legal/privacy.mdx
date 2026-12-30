@@ -294,6 +294,7 @@ browser:
 | **SDK** | `mushi_events_consent_<projectId>`, `mushi_events_spill_<projectId>` | The analytics consent state, and analytics events that could not be sent yet (retried on the next visit) | Until cleared or sent |
 | **SDK** | `mushi_fingerprint_hash` | The hashed device fingerprint described in section 2, cached so it is computed once | Until cleared |
 | **SDK** | Offline report queue (IndexedDB `mushi-mushi`, falling back to `mushi_offline_queue`) and its encryption key (IndexedDB `mushi-mushi-keyring`) | Reports that could not be sent yet, encrypted at rest where the browser allows | Until sent; the key until cleared |
+| **SDK** | `mushi:draft:<projectId>` (session storage) | Words typed in the bug form and not sent yet, so a page reload does not lose them. Personal data is masked and the text is encrypted; an app that turned that encryption off keeps it as plain text | Until the report is sent or saved, the form or the tab is closed, or the person signs out; an hour at most |
 | **SDK** | `mushi:last-run`, cached runtime and SDK-version settings, `mushi_region_v1:<projectId>` | Technical state: crash-on-last-run detection, cached project settings, and the resolved API endpoint | Until cleared or expired |
 | **SDK** | `mushi:lastShown`, `mushi:lastDismiss`, `mushi:consecDismiss`, `mushi:<projectId>:firstSessionShown` | Only when the app turns on proactive report prompts: when a prompt was last shown or dismissed, so it does not keep asking | Until cleared |
 

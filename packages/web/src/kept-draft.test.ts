@@ -1,6 +1,6 @@
 /**
- * Typed words outlive a reload: kept on the device by the rules of a kept report, and gone once
- * the report is sent, the form is closed, somebody else signs in, or a day has passed.
+ * Typed words outlive a reload of their tab: kept by the rules of a kept report, and gone once the
+ * report is sent, the form or the tab is closed, somebody else signs in, or an hour has passed.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { endReporterRun, reporterConfirmed, reporterSettled, resetReporterToken, type MushiConfig } from '@mushi-mushi/core';
@@ -71,25 +71,39 @@ describe('words typed in the form and not sent', { timeout: 15_000 }, () => {
     expect(box('trying').value).toBe('Pay with my card');
   });
 
+  it('are not in a new tab, or in this one after it was closed', async () => {
+    start();
+    type('The button does nothing');
+    expect(sessionStorage.getItem(KEY)).toContain('The button');
+    // What the tabs of a browser share has none of it; a new tab has a session storage of its own.
+    expect(JSON.stringify({ ...localStorage })).not.toContain('The button');
+    expect(localStorage.getItem(KEY)).toBeNull();
+    Mushi.destroy();
+    sessionStorage.clear();
+    start();
+    expect(await createKeptDraft(PID, PLAIN).read()).toBeNull();
+    expect(box().value).toBe('');
+  });
+
   it('are kept scrubbed, like a report', () => {
     start();
     type('My mail is ann@example.com, nothing works');
-    expect(localStorage.getItem(KEY)).toContain('nothing works');
-    expect(localStorage.getItem(KEY)).not.toContain('ann@example.com');
+    expect(sessionStorage.getItem(KEY)).toContain('nothing works');
+    expect(sessionStorage.getItem(KEY)).not.toContain('ann@example.com');
   });
 
   it.each([['cannot be encrypted', {}], ['the host keeps nothing offline', { ...PLAIN, enabled: false }]])('are not kept when: %s', async (_why, offline) => {
     const draft = createKeptDraft(PID, offline);
     await draft.keep({ description: 'The button does nothing' });
-    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(sessionStorage.getItem(KEY)).toBeNull();
   });
 
   it('are gone after closing the form', () => {
     const sdk = start();
     type('The button does nothing');
-    expect(localStorage.getItem(KEY)).not.toBeNull();
+    expect(sessionStorage.getItem(KEY)).not.toBeNull();
     sdk.close();
-    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(sessionStorage.getItem(KEY)).toBeNull();
   });
 
   it.each([[200, null], [402, 'The button does nothing']])('after Send with answer %i: %s', async (answer, left) => {
@@ -100,7 +114,7 @@ describe('words typed in the form and not sent', { timeout: 15_000 }, () => {
     await vi.waitFor(() => expect(sent).toBeGreaterThan(0));
     // The answer is on screen in place of the form.
     await vi.waitFor(() => expect(box()).toBeNull(), { timeout: 3_000 });
-    expect(localStorage.getItem(KEY)).toEqual(left && expect.stringContaining(left));
+    expect(sessionStorage.getItem(KEY)).toEqual(left && expect.stringContaining(left));
   });
 
   it('do not show to the next person of this browser', async () => {
@@ -116,7 +130,7 @@ describe('words typed in the form and not sent', { timeout: 15_000 }, () => {
     sdk.identify('ann');
     await reporterSettled(PID);
     type('The button does nothing');
-    expect(localStorage.getItem(KEY)).toContain('The button');
+    expect(sessionStorage.getItem(KEY)).toContain('The button');
     // A new page run: nobody is confirmed until the app says who is here.
     Mushi.destroy();
     endReporterRun(PID);
@@ -130,7 +144,7 @@ describe('words typed in the form and not sent', { timeout: 15_000 }, () => {
     else {
       expect(await createKeptDraft(PID, PLAIN).read()).toBeNull();
       expect(box().value).toBe('');
-      expect(localStorage.getItem(KEY)).toBeNull();
+      expect(sessionStorage.getItem(KEY)).toBeNull();
     }
   });
 
@@ -144,22 +158,28 @@ describe('words typed in the form and not sent', { timeout: 15_000 }, () => {
     sdk.identify('ann');
     await reporterSettled(PID);
     type('The button does nothing');
-    expect(localStorage.getItem(KEY)).toContain('The button');
+    expect(sessionStorage.getItem(KEY)).toContain('The button');
     if (nextPage) {
       Mushi.destroy();
       endReporterRun(PID);
       sdk = Mushi.init(CONFIG);
     }
     signOut(sdk);
-    expect(localStorage.getItem(KEY) !== null).toBe(stay);
+    expect(sessionStorage.getItem(KEY) !== null).toBe(stay);
     // Either way nobody else can read them.
     expect(await createKeptDraft(PID, PLAIN).read()).toBeNull();
   });
 
-  it('are forgotten after a day, also when the form is never opened', async () => {
+  it('are still there just before an hour', async () => {
     await createKeptDraft(PID, PLAIN).keep({ description: 'The button does nothing' });
-    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 86_400_001);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3_590_000);
+    expect(await createKeptDraft(PID, PLAIN).read()).toMatchObject({ description: 'The button does nothing' });
+  });
+
+  it('are forgotten after an hour, also when the form is never opened', async () => {
+    await createKeptDraft(PID, PLAIN).keep({ description: 'The button does nothing' });
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3_600_001);
     createKeptDraft(PID, PLAIN);
-    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(sessionStorage.getItem(KEY)).toBeNull();
   });
 });
