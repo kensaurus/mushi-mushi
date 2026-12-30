@@ -1,6 +1,7 @@
 # 0062. Release the npm packages once a week
 
-Status: Accepted 2026-11-14 by the owner (delegated to the lead). Date: 2026-11-14
+Status: Accepted 2026-11-14 by the owner (delegated to the lead); the weekly release day and the
+48 h wait were ended by the owner on 2026-12-30 (last amendment). Date: 2026-11-14
 
 Related: `docs/DEPLOYMENT.md` §1.1, `.github/workflows/release.yml`
 (unchanged by this ADR), ADR [0044](0044-release-trains-batch-approved-fixes.md)
@@ -102,3 +103,20 @@ move to `latest` with the lead's sign-off.
   go only to `next`, and the 5-publishes-in-30-days target counts `latest`.
 - **Rollback** of `latest` is `npm dist-tag add <pkg>@<previous> latest` by a
   maintainer (CI has no dist-tag access under trusted publishing).
+
+## Amendment 2026-12-30: release on demand, no waiting time
+
+Owner, 2026-12-30: "no need to wait for the 48 hours anymore - lets remove that rules", and:
+"open source library like lazycow and mushi should release update on demand quickly. to increase
+user reach and engagement please."
+
+- **No release day and no 48 h wait.** The version PR merges as soon as something useful for users
+  is ready and its checks are green. This replaces Decision 1 to 3 and the 2026-12-05 amendment's
+  wait. `release.yml` no longer refuses a young version, and `NPM_SOAK_OVERRIDE` is gone.
+- **Why.** People waited days for a fix that was finished: on 2026-12-30 a release that stops
+  reports from being lost was held only by the clock.
+- **The `-next` previews stay**, for trying a risky change in a real app. Nothing waits for them.
+- **What still guards a release:** the version PR's checks, `release.yml`'s own build and tests
+  before it publishes, and pointing `latest` back at the previous version.
+- **What gets worse.** A fault no test sees reaches users without two days on our own machines
+  first. Download counts rise with each version, so they say less about the number of users.

@@ -1,5 +1,17 @@
 # @mushi-mushi/mcp
 
+## 0.42.1
+
+### Patch Changes
+
+- 38729b8: `mushi security scan` notes agent skills with no owner in CODEOWNERS (low, never fails CI). After a bad skill, the steps now start with signing out everywhere, then new tokens, then your browser and wallet extensions. The MCP docs index lists the new headings.
+- Updated dependencies [63dd03a]
+- Updated dependencies [63dd03a]
+- Updated dependencies [63dd03a]
+- Updated dependencies [63dd03a]
+- Updated dependencies [63dd03a]
+  - @mushi-mushi/core@1.50.2
+
 ## 0.42.0
 
 ### Minor Changes

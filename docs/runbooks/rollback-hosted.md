@@ -95,9 +95,8 @@ build's, which is expected. Then merge the revert PR on master, as in step 2.5.
 
 ## 4. npm packages (CLI, SDK, MCP)
 
-Releases run 48 h as `X.Y.Z-next.<datetime>` builds on `next` and move to
-`latest` after that soak (DEPLOYMENT.md, "Staged npm release"). A bad `-next`
-build needs no rollback: the next soak build replaces it. To undo a promoted
+A merged version PR publishes to `latest` at once (DEPLOYMENT.md §1.1). A bad
+`-next` preview needs no rollback: the next one replaces it. To undo a released
 version, a maintainer logged in to npm runs (CI has no dist-tag access under
 trusted publishing):
 
