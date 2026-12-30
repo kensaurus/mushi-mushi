@@ -7,6 +7,11 @@
 --   * Project members can READ project-scoped rows owned by teammates,
 --     but cannot INSERT/UPDATE/DELETE on someone else's behalf.
 --   * Outsiders can neither read nor write project-scoped rows.
+--
+-- 20260430010001 took every client privilege on the table away, so the API is
+-- the only way in and a client never reaches the policies. The test checks
+-- that first, then lends the privileges back inside its own transaction
+-- (rolled back at the end) to check the policies behind them.
 
 BEGIN;
 
@@ -44,6 +49,13 @@ BEGIN
   VALUES
     (v_owner, NULL,      'capacitor-to-react-native', ARRAY['intro','setup'], 2, 'docs'),
     (v_owner, v_project, 'capacitor-to-react-native', ARRAY['intro'],         1, 'docs');
+
+  -- ── Shipped state: no client role reaches the table ─────────────────────
+  IF has_table_privilege('authenticated', 'public.migration_progress', 'SELECT,INSERT,UPDATE,DELETE')
+     OR has_table_privilege('anon', 'public.migration_progress', 'SELECT,INSERT,UPDATE,DELETE') THEN
+    RAISE EXCEPTION 'migration_progress must give anon and authenticated no privilege';
+  END IF;
+  GRANT SELECT, INSERT, UPDATE, DELETE ON public.migration_progress TO authenticated;
 
   -- ── Owner: can see both rows via RLS ────────────────────────────────────
   PERFORM set_config('request.jwt.claim.sub', v_owner::text, true);

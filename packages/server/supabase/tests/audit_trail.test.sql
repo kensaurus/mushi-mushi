@@ -328,7 +328,9 @@ BEGIN
   END IF;
 
   -- Legal hold wins.
-  INSERT INTO public.project_retention_policies (project_id, legal_hold) VALUES ('a0d17000-0000-4000-8000-0000000000e2', true);
+  -- A hold needs a reason and a review date within 6 months (20261212600000).
+  INSERT INTO public.project_retention_policies (project_id, legal_hold, legal_hold_reason, legal_hold_review_at)
+  VALUES ('a0d17000-0000-4000-8000-0000000000e2', true, 'audit trail test', current_date + 30);
   SET LOCAL session_replication_role = replica;
   UPDATE public.audit_logs SET created_at = now() - interval '800 days'
    WHERE project_id = 'a0d17000-0000-4000-8000-0000000000e2' AND chain_seq = 4;
