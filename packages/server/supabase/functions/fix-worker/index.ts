@@ -204,6 +204,7 @@ import { confirmBaseRef, fetchRepoTreeWithBranchFallback } from '../_shared/gith
 import { driftDraftOf, driftFixOutput, driftMigrationTargets, driftConfirmRefusal, driftOwnershipRefusal, driftRetryBlock, driftSharedDbRefusal, migrationCountEdits, migrationFileCount, readmePaths } from '../_shared/security-check/drift-fix.ts';
 import { installationIdForRepo, platformGithubTokenFor, resolveProjectGithubToken } from '../_shared/github.ts';
 import { githubJobScope } from '../_shared/github-job-scope.ts';
+import { isGithubLimitText } from '../_shared/github-refusal.ts';
 import { isCursorKeyLimitError, isSpendDownPinnedKeyUnavailable } from '../_shared/spend-down.ts';
 
 // ----------------------------------------------------------------------------
@@ -2028,6 +2029,8 @@ function categorizeFailure(err: unknown, msg: string): string {
   // the inner error name is in the message.
   if (m.includes('noobjectgeneratederror') || m.includes('no_object')) return 'llm_no_object';
   if (m.includes('aijsonparseerror') || m.includes('jsonparseerror')) return 'llm_invalid_json';
+  // GitHub's own limit, before the AI provider's. Not github_403: no access is missing. It reaches Sentry.
+  if (isGithubLimitText(msg)) return 'github_other_error';
   if (m.includes('rate limit') || m.includes('rate_limit') || m.includes('429')) return 'llm_rate_limit';
   // Validation gates — thrown by us, not the model.
   if (m.startsWith('validation failed:')) {

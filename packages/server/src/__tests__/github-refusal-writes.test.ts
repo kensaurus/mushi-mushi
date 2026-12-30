@@ -6,6 +6,8 @@
  *          error texts for refusals that are no missing permission.
  */
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import * as gh from './__stubs__/github-answers.ts'
 
@@ -15,9 +17,11 @@ vi.hoisted(() => {
 })
 
 import { putRepoVariable, writeActionsVariable } from '../../supabase/functions/_shared/github-actions-secrets.ts'
-import { githubRefusalOf, isPermissionRefusal } from '../../supabase/functions/_shared/github-refusal.ts'
+import { githubRefusalOf, isGithubLimitText, isPermissionRefusal } from '../../supabase/functions/_shared/github-refusal.ts'
 import { mintInstallationToken } from '../../supabase/functions/_shared/github.ts'
 import { humanizeFixError } from '../../supabase/functions/_shared/humanize-error.ts'
+import { isFailedFixTry } from '../../supabase/functions/_shared/autofix-brakes.ts'
+import { repeatedAgentVerdict } from '../../supabase/functions/_shared/repeated-verdict.ts'
 
 beforeAll(async () => {
   ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (n: string) => env[n] } }
@@ -91,6 +95,32 @@ describe('the App token', () => {
   })
 })
 
+describe('a GitHub limit during a fix (BL-404)', () => {
+  const limits = [gh.PRIMARY_LIMIT, gh.TOO_MANY, gh.SECONDARY_LIMIT, gh.SECONDARY_LIMIT_WAIT].map((a) => gh.refusedCall(a).message)
+  limits.push('GitHub Agent Tasks 429: Too many requests')
+
+  it.each(limits)('%s is GitHub\'s, and still no try at the bug', (error) => {
+    expect(isGithubLimitText(error)).toBe(true)
+    expect(isFailedFixTry({ status: 'failed', failure_category: 'github_other_error', error })).toBe(false)
+    const said = (day: string, over = {}) => ({ status: 'failed', failure_category: 'needs_human', error: 'Agent says this needs a person: a setting.', created_at: `2026-12-${day}T00:00:00Z`, ...over })
+    expect(repeatedAgentVerdict([said('01'), said('02', { failure_category: 'github_other_error', error }), said('03')])).toBe('needs_human')
+  })
+
+  it.each([
+    'LLM call failed: 429 rate limit for the github tool',
+    'Cursor API 429 rate_limited: slow down',
+    gh.refusedCall(gh.NOT_FOUND, 'pulls/429', 'GET').message,
+    gh.refusedCall(gh.NO_CONTENTS_OR_WORKFLOWS).message,
+  ])('%s is no GitHub limit', (error) => expect(isGithubLimitText(error)).toBe(false))
+
+  it('the fix worker asks this before its rule for the AI provider', () => {
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf8')
+    const own = src.indexOf("if (isGithubLimitText(msg)) return 'github_other_error'")
+    expect(own).toBeGreaterThan(0)
+    expect(own).toBeLessThan(src.indexOf("return 'llm_rate_limit'"))
+  })
+})
+
 describe('a stored fix error', () => {
   it.each([
     [gh.BAD_CREDENTIALS, 'GitHub did not accept the access this time.'],
@@ -101,7 +131,7 @@ describe('a stored fix error', () => {
     [gh.NO_CONTENTS_OR_WORKFLOWS, "Mushi Mushi doesn't have write access to the repo."],
   ])('%#: names the reason', (a, title) => {
     expect(humanizeFixError(gh.refusedCall(a).message)?.title).toBe(title)
-    // The fix worker files a GitHub limit under the AI provider's; the text decides here.
+    // Fixes from before 2026-12-30 have a GitHub limit under the AI provider's; the text decides here.
     if (a === gh.TOO_MANY) expect(humanizeFixError(gh.refusedCall(a).message, { category: 'llm_rate_limit' })?.title).toBe(title)
   })
 })
