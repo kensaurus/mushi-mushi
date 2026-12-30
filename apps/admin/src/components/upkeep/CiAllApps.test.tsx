@@ -64,6 +64,10 @@ describe('one line for each app', () => {
     says.forEach((words, i) => expect(row(i + 1).textContent, String(i + 1)).toContain(words))
     expect(row(1).textContent).toContain('About 4.3 machine hours a week')
     expect(row(5).textContent).toContain('Daily look off')
+    // Nothing can be looked at without a repository, so the line promises no daily look (2026-12-30).
+    expect(row(8).textContent).not.toContain('Every day')
+    // A phone shows the whole reason, not "GitHub did n…".
+    expect(row(6).querySelector('[data-testid="ci-app-state"]')!.className).toContain('max-sm:whitespace-normal')
     expect(row(1).querySelector('a')!.getAttribute('href')).toBe('/health?view=checks&project=p1')
     expect([...row(8).querySelectorAll('a')].at(-1)!.getAttribute('href')).toBe('/integrations/config?project=p8#platform-card-github')
     // Not narrowed to the open app.
