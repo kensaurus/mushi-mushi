@@ -31,7 +31,7 @@ import dev.mushimushi.sdk.config.MushiConfig
 import dev.mushimushi.sdk.config.TriggerMode
 import dev.mushimushi.sdk.network.ApiClient
 import dev.mushimushi.sdk.pii.PIIScrubber
-import dev.mushimushi.sdk.pii.PIIScrubberConfig
+import dev.mushimushi.sdk.pii.toScrubber
 import dev.mushimushi.sdk.storage.OfflineQueue
 import dev.mushimushi.sdk.widget.MushiBottomSheet
 import java.util.concurrent.Executors
@@ -77,15 +77,7 @@ object Mushi {
             this.config = config
             this.appContext = app
             if (activity != null && isOnScreen(activity)) currentActivity = activity
-            this.piiScrubber = PIIScrubber(PIIScrubberConfig(
-                emails = config.pii.emails,
-                phones = config.pii.phones,
-                creditCards = config.pii.creditCards,
-                ssns = config.pii.ssns,
-                ipAddresses = config.pii.ipAddresses,
-                secretTokens = config.pii.secretTokens,
-                ipv6 = config.pii.ipv6,
-            ))
+            this.piiScrubber = config.pii.toScrubber()
             if (config.captureBreadcrumbs) breadcrumbs = BreadcrumbCollector()
             val q = queue ?: OfflineQueue(app, config.offlineQueueMaxBytes)
             this.queue = q

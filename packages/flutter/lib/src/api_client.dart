@@ -151,9 +151,22 @@ class ApiClient {
   // (too noisy: `192.168.1.1` is rarely PII).
   String _scrubPii(String text) {
     if (_idOnly.hasMatch(text)) return text;
-    final clean = scrubPiiText(text);
-    return clean.replaceAllMapped(_secretInUrl, (m) => '${m[1]}[Scrubbed]');
+    return text
+        .splitMapJoin(_isoTail, onNonMatch: scrubPiiText)
+        .replaceAll(_encodedEmail, '[REDACTED_EMAIL]')
+        .replaceAllMapped(_secretInUrl, (m) => '${m[1]}[Scrubbed]');
   }
+
+  /// The end of a full ISO time, `…T12:30:45.123-0500`, which the phone pattern
+  /// takes for a number (ISO_HEAD, ISO_TAIL and ISO_JOINED in core).
+  static final _isoTail = RegExp(
+    r'(?<=\b\d{4}-\d\d-\d\dT\d\d:\d\d:)\d\d\.\d{3,4}-(?:0\d|1[0-2])[0-5]\d(?![\w@:/+-]|\.\w|\s\d{3})',
+  );
+
+  /// An email in an address, its `@` written as `%40`.
+  static final _encodedEmail = RegExp(
+    r'\b[A-Za-z0-9._%+\-]{1,64}%40[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b',
+  );
 
   /// The whole text is one ID. The phone pattern takes some UUIDs for a
   /// number, so such a text stays, as in core.

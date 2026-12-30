@@ -122,7 +122,10 @@ type ThreadStatus = 'idle' | 'loading' | 'ready' | 'error'
 type ReplyState = 'idle' | 'sending' | 'failed'
 
 export interface MushiBottomSheetProps {
-  /** The last person on this device has not signed in again: their reports stay closed. */
+  /**
+   * The last person on this device has not signed in again: their reports stay closed. The provider
+   * passes it. Left out, the form is emptied each time the person closes it.
+   */
   closedReports?: boolean
   visible: boolean
   onClose: () => void
@@ -175,7 +178,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   theme,
   minDescriptionLength,
   emailOptIn = true,
-  closedReports = false,
+  closedReports,
   locale: appLocale,
 }) => {
   const mushi = useMushiContext()
@@ -472,7 +475,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
     ]).start()
   }, [translateY, backdropOpacity, reduceMotion])
 
-  const animateOut = (cb: () => void) => {
+  const animateOut = (reset: boolean) => {
     Animated.parallel([
       Animated.timing(translateY, {
         toValue: windowHeight,
@@ -484,14 +487,18 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
         duration: reduceMotion ? 0 : 200,
         useNativeDriver: true,
       }),
-    ]).start(() => cb())
+    ]).start(() => {
+      if (reset) resetForm()
+      onClose()
+    })
   }
 
   useEffect(() => {
     if (visible) animateIn()
   }, [visible, animateIn])
 
-  const handleClose = () => animateOut(onClose)
+  // Without the provider the sheet hears of no sign-out, so it keeps nothing.
+  const handleClose = () => animateOut(closedReports === undefined)
 
   const panResponder = useRef(
     PanResponder.create({
@@ -1022,7 +1029,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
                 )}
                 <TouchableOpacity
                   style={[s.verifyBtn, { backgroundColor: colors.border, borderRadius: radius }]}
-                  onPress={() => animateOut(() => (resetForm(), onClose()))}
+                  onPress={() => animateOut(true)}
                   accessibilityRole="button"
                 >
                   <Text style={[s.submitText, { color: colors.fg }, font]}>{rc.ui.done}</Text>

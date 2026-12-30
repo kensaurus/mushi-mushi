@@ -28,6 +28,15 @@ class OfflineQueueTest {
     }
 
     @Test
+    fun aWholeNumberComesBackWhole() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val q = OfflineQueue(ctx, maxBytes = 100_000)
+        q.enqueue(mapOf("metadata" to mapOf("build" to 42, "total" to 9.5)))
+
+        assertEquals(mapOf("build" to 42L, "total" to 9.5), q.peek(1).first()["metadata"])
+    }
+
+    @Test
     fun trimsOldestWhenOverBudget() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         val q = OfflineQueue(ctx, maxBytes = 250)

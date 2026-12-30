@@ -75,8 +75,9 @@ private let orderedPatterns: [PiiPattern] = [
     PiiPattern(enabled: { $0.secretTokens }, pattern: "\\bAIza[0-9A-Za-z_-]{35}\\b",                       replacement: "[REDACTED_GOOGLE_KEY]"),
     PiiPattern(enabled: { $0.secretTokens }, pattern: "\\beyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\b", replacement: "[REDACTED_JWT]"),
 
-    PiiPattern(enabled: { $0.emails },       pattern: "\\b[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}\\b", replacement: "[REDACTED_EMAIL]"),
-    PiiPattern(enabled: { $0.phones },       pattern: "(?:\\+\\d{1,3}[\\s.-])?\\(?\\d{2,4}\\)?[\\s.-]\\d{3,4}[\\s.-]\\d{3,4}\\b", replacement: "[REDACTED_PHONE]"),
+    PiiPattern(enabled: { $0.emails },       pattern: "\\b[A-Za-z0-9._%+\\-]+(?:@|%40)[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}\\b", replacement: "[REDACTED_EMAIL]"),
+    // Not the end of a full ISO time, `…T12:30:45.123-0500` (ISO_HEAD, ISO_TAIL and ISO_JOINED in core).
+    PiiPattern(enabled: { $0.phones },       pattern: "(?!(?<=\\b\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:)\\d\\d\\.\\d{3,4}-(?:0\\d|1[0-2])[0-5]\\d(?![\\w@:/+-]|\\.\\w|\\s\\d{3}))(?:\\+\\d{1,3}[\\s.-])?\\(?\\d{2,4}\\)?[\\s.-]\\d{3,4}[\\s.-]\\d{3,4}\\b", replacement: "[REDACTED_PHONE]"),
     PiiPattern(enabled: { $0.ipAddresses },  pattern: "\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b",                  replacement: "[REDACTED_IP]"),
     PiiPattern(enabled: { $0.ipv6 },         pattern: "\\b(?:[A-Fa-f0-9]{1,4}:){2,7}[A-Fa-f0-9]{0,4}\\b", replacement: "[REDACTED_IPV6]"),
 

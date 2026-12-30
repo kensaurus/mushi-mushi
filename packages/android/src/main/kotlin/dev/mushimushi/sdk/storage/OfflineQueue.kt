@@ -1,7 +1,8 @@
 package dev.mushimushi.sdk.storage
 
 import android.content.Context
-import com.google.gson.Gson
+import com.google.gson.GsonBuilder
+import com.google.gson.ToNumberPolicy
 import java.io.File
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -22,7 +23,8 @@ class OfflineQueue(
         parentFile?.mkdirs()
     }
     private val lock = ReentrantLock()
-    private val gson = Gson()
+    // Without the policy, a report read back from the file has 42.0 for 42.
+    private val gson = GsonBuilder().setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE).create()
 
     /** Enqueue a JSON-serialisable report. Drops oldest entries on overflow. */
     fun enqueue(payload: Map<String, Any?>) = lock.withLock {

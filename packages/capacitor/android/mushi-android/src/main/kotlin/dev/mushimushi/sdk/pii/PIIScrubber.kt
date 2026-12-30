@@ -1,5 +1,7 @@
 package dev.mushimushi.sdk.pii
 
+import dev.mushimushi.sdk.config.PIIConfig
+
 /**
  * Regex-based PII scrubber. Mirrors `packages/core/src/pii-scrubber.ts`
  * exactly: same regex set, same replacement tokens, same default-on/off flags.
@@ -43,8 +45,9 @@ private val ORDERED_PATTERNS = listOf(
     PiiPattern({ it.secretTokens }, """\bAIza[0-9A-Za-z_-]{35}\b""",                  "[REDACTED_GOOGLE_KEY]"),
     PiiPattern({ it.secretTokens }, """\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b""", "[REDACTED_JWT]"),
 
-    PiiPattern({ it.emails },       """\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b""", "[REDACTED_EMAIL]"),
-    PiiPattern({ it.phones },       """(?:\+\d{1,3}[\s.-])?\(?\d{2,4}\)?[\s.-]\d{3,4}[\s.-]\d{3,4}\b""", "[REDACTED_PHONE]"),
+    PiiPattern({ it.emails },       """\b[A-Za-z0-9._%+\-]+(?:@|%40)[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b""", "[REDACTED_EMAIL]"),
+    // Not the end of a full ISO time, `…T12:30:45.123-0500` (ISO_HEAD, ISO_TAIL and ISO_JOINED in core).
+    PiiPattern({ it.phones },       """(?!(?<=\b\d{4}-\d\d-\d\dT\d\d:\d\d:)\d\d\.\d{3,4}-(?:0\d|1[0-2])[0-5]\d(?![\w@:/+-]|\.\w|\s\d{3}))(?:\+\d{1,3}[\s.-])?\(?\d{2,4}\)?[\s.-]\d{3,4}[\s.-]\d{3,4}\b""", "[REDACTED_PHONE]"),
     PiiPattern({ it.ipAddresses },  """\b(?:\d{1,3}\.){3}\d{1,3}\b""",                "[REDACTED_IP]"),
     PiiPattern({ it.ipv6 },         """\b(?:[A-Fa-f0-9]{1,4}:){2,7}[A-Fa-f0-9]{0,4}\b""", "[REDACTED_IPV6]"),
 
@@ -55,6 +58,19 @@ private val ORDERED_PATTERNS = listOf(
 
 /** The whole text is one ID. The phone pattern takes some UUIDs for a number, so such a text stays, as in core. */
 private val ID_ONLY = Regex("""(https://\w+\.posthog\.com/project/phc_\w+/replay/)?[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}(\?t=\d+)?""", RegexOption.IGNORE_CASE)
+
+/** The scrubber for what the host switched on and off. */
+internal fun PIIConfig.toScrubber() = PIIScrubber(
+    PIIScrubberConfig(
+        emails = emails,
+        phones = phones,
+        creditCards = creditCards,
+        ssns = ssns,
+        ipAddresses = ipAddresses,
+        secretTokens = secretTokens,
+        ipv6 = ipv6,
+    ),
+)
 
 /** A compiled PII scrubber. Create once; [scrub] is thread-safe. */
 class PIIScrubber(config: PIIScrubberConfig = PIIScrubberConfig()) {

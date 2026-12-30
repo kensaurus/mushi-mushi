@@ -4,6 +4,7 @@ final class ApiClient {
     private let config: MushiConfig
     private let session: URLSession
     private let queue: OfflineQueue
+    private let scrubber: PIIScrubber
     /// One flush at a time: the timer, the network monitor and the JS
     /// `flushQueue()` can overlap, and two flushes of the same head would send
     /// it twice and then clear twice as many reports as were delivered.
@@ -14,6 +15,7 @@ final class ApiClient {
     init(config: MushiConfig, queue: OfflineQueue, session: URLSession? = nil) {
         self.config = config
         self.queue = queue
+        self.scrubber = PIIScrubber(config: config.pii)
         let cfg = URLSessionConfiguration.default
         cfg.timeoutIntervalForRequest = 15
         cfg.timeoutIntervalForResource = 30
@@ -25,7 +27,7 @@ final class ApiClient {
     /// offline queue for later flushing. Mirrors the behaviour of the JS core
     /// SDK so client-side observability is consistent.
     func submitReport(_ report: [String: Any], completion: ((Result<Void, Error>) -> Void)? = nil) {
-        var payload = Self.scrubReport(report)
+        var payload = scrubReport(report)
         payload["projectId"] = config.projectId
         payload["sdkName"] = "@mushi-mushi/ios"
         payload["sdkVersion"] = MushiInfo.sdkVersion
@@ -181,19 +183,18 @@ final class ApiClient {
         }
     }
 
-    private static let scrubber = PIIScrubber()
     private static let identity: Set<String> = ["user", "userId", "userEmail", "userName"]
 
     /// The last scrub before a report is sent or queued: the same fields as `scrubReport` in
     /// packages/core/src/report-scrub.ts. Who the report is about stays as the host sent it.
-    static func scrubReport(_ report: [String: Any]) -> [String: Any] {
+    func scrubReport(_ report: [String: Any]) -> [String: Any] {
         var out = report
         for key in ["description", "summary", "breadcrumbs"] {
             if let value = report[key] { out[key] = deep(value) }
         }
         if let metadata = report["metadata"] as? [String: Any] {
             var clean = metadata
-            for (key, value) in metadata where !identity.contains(key) {
+            for (key, value) in metadata where !Self.identity.contains(key) {
                 clean[key] = deep(value, depth: 1)
             }
             out["metadata"] = clean
@@ -202,7 +203,7 @@ final class ApiClient {
     }
 
     /// `value` with its text scrubbed. Past 8 levels a value is dropped, never sent unscrubbed.
-    private static func deep(_ value: Any, depth: Int = 0) -> Any? {
+    private func deep(_ value: Any, depth: Int = 0) -> Any? {
         if let text = value as? String { return scrubber.scrub(text) }
         if let map = value as? [String: Any] {
             guard depth <= 7 else { return nil }

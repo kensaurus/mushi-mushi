@@ -1,10 +1,11 @@
 package dev.mushimushi.sdk.network
 
 import android.util.Base64
-import com.google.gson.Gson
+import com.google.gson.GsonBuilder
+import com.google.gson.ToNumberPolicy
 import dev.mushimushi.sdk.MushiInfo
 import dev.mushimushi.sdk.config.MushiConfig
-import dev.mushimushi.sdk.pii.PIIScrubber
+import dev.mushimushi.sdk.pii.toScrubber
 import dev.mushimushi.sdk.storage.OfflineQueue
 import okhttp3.Call
 import okhttp3.Callback
@@ -33,7 +34,9 @@ class ApiClient(
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
-    private val gson = Gson()
+    // Without the policy, reading an object back in `deep` makes 42 into 42.0.
+    private val gson = GsonBuilder().setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE).create()
+    private val scrubber = config.pii.toScrubber()
     private val mediaJson = "application/json; charset=utf-8".toMediaType()
     private val mediaEncoded = "application/json; encoded=base64".toMediaType()
 
@@ -194,7 +197,6 @@ class ApiClient(
         private const val REFUSED_WAIT_MS = 10 * 60 * 1000L
         private const val REFUSED_MAX_AGE_MS = 24 * 60 * 60 * 1000L
 
-        private val scrubber = PIIScrubber()
         private val IDENTITY = setOf("user", "userId", "userEmail", "userName")
     }
 }

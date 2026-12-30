@@ -407,9 +407,10 @@ describe('MushiBottomSheet closed before Send', () => {
     renderOnce()
     await flush()
   }
-  async function typeAndClose() {
+  /** The provider always passes `closedReports`; a sheet an app renders itself has none. */
+  async function typeAndClose(from: Partial<MushiBottomSheetProps> = { closedReports: false }) {
     // The app hides the sheet when it is told that it closed.
-    props = { visible: true, onClose: () => { props = { ...props, visible: false } } }
+    props = { ...from, visible: true, onClose: () => { props = { ...props, visible: false } } }
     await show({})
     ;(field().props.onChangeText as (v: string) => void)(TEXT)
     await flush()
@@ -423,6 +424,12 @@ describe('MushiBottomSheet closed before Send', () => {
     await typeAndClose()
     await show({ visible: true })
     expect(field().props.value).toBe(TEXT)
+  })
+
+  it('used without the provider, it hears of no sign-out: the words go when it closes', async () => {
+    await typeAndClose({})
+    await show({ visible: true })
+    expect(field().props.value).toBe('')
   })
 
   it('a sign-out drops them: the next person on this phone never sees them', async () => {
