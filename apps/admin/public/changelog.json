@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-30-each-step-has-a-colour",
+      "date": "2026-12-30",
+      "title": "Each step has its own colour",
+      "summary": "Catch is pink, Fix is blue, Check is aqua, Ship is green, Improve is violet. The number and the colour in the menu stand over the page too, so you see where you are. Page names in the menu are no longer cut off."
+    },
+    {
       "id": "2026-12-30-ask-mushi-knows-your-setup",
       "date": "2026-12-30",
       "title": "Ask Mushi knows how your app is set up",
