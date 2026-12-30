@@ -219,6 +219,19 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
       }
       snap.pr = { url: canonical, number: snap.pr.number }
     }
+    // A merge is stored on the run (pr_state), and it belongs to the PR it was made on: another PR starts without one.
+    let otherPr = false
+    if (snap.pr !== undefined) {
+      const { data: stored, error: storedErr } = await db
+        .from('ux_runs')
+        .select('pr_url, pr_number')
+        .eq('project_id', projectId)
+        .eq('local_run_id', localRunId)
+        .maybeSingle()
+      if (storedErr) return dbError(c, storedErr)
+      const had = stored as { pr_url: string | null; pr_number: number | null } | null
+      otherPr = had !== null && ((had.pr_number ?? null) !== (snap.pr?.number ?? null) || (had.pr_url ?? null) !== (snap.pr?.url ?? null))
+    }
     const nowIso = new Date().toISOString()
     // ADR 0072: price the review's tokens once, on the server's price table.
     const judgeCost = snap.judge_usage
@@ -255,6 +268,7 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
           base_sha: snap.base_sha,
           cli_version: snap.cli_version,
           ...(snap.pr !== undefined ? { pr_url: snap.pr?.url ?? null, pr_number: snap.pr?.number ?? null } : {}),
+          ...(otherPr ? { pr_state: null, pr_merged_at: null } : {}),
           ...(snap.judge_usage && judgeCost
             ? {
                 cost_usd: judgeCost.costUsd,
