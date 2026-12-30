@@ -185,7 +185,7 @@ export function createCursorLogin(partial: Omit<CursorLoginDeps, 'logout' | 'log
     }
     // The link goes to the console only (the owner's switch dialog), never to the log.
     set('link_ready', { url, detail: note ? note.trim() : undefined })
-    d.log('worker: the Cursor sign-in link is on the console (Pipeline → Workers → Switch account).')
+    d.log('worker: the Cursor sign-in link is on the console (Fixes → Progress → Workers → Switch account).')
     const end = await race(login.done, linkWaitMs, d.sleep)
     if (stale()) return
     if (end === 'timeout') {

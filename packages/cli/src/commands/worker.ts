@@ -211,7 +211,7 @@ export function registerWorkerCommands(program: Command): void {
           throw new MushiCliError(
             'E_API_ERROR',
             `The worker key was not created: ${res.error.code} ${res.error.message}`,
-            'Your CLI key needs mcp:write on every lane\'s app (an account key for several apps). Or make the key in the console (Pipeline → Workers) and pass it with --key-stdin.',
+            'Your CLI key needs mcp:write on every lane\'s app (an account key for several apps). Or make the key in the console (Fixes → Progress → Workers) and pass it with --key-stdin.',
           )
         }
         key = res.data.key
@@ -243,7 +243,7 @@ export function registerWorkerCommands(program: Command): void {
         if (r.status === 0) printLine(`Created the scheduled task "${WINDOWS_TASK_NAME}"; it starts at your next logon.`)
         else installWindowsStartup(node, cli0)
       }
-      printLine('The console shows this worker on Pipeline → Workers within a minute of its first heartbeat.')
+      printLine('The console shows this worker on Fixes → Progress → Workers within a minute of its first heartbeat.')
     })
 
   worker
@@ -348,7 +348,7 @@ export function registerWorkerCommands(program: Command): void {
           `${l.name.padEnd(16)} ${l.projectName.slice(0, 16).padEnd(16)} ${l.config.mode.padEnd(10)} ${state.padEnd(13)} ${(l.config.model ?? 'default').slice(0, 22).padEnd(22)} ${String(l.counts7d.runs).padStart(4)} ${String(laneDone(l)).padStart(4)} ${String(l.counts7d.timeouts).padStart(4)} ${String(l.counts7d.errors).padStart(4)} ${String(l.queue.length).padStart(5)}  ${hosts.get(l.hostId)?.hostname ?? '?'}`,
         )
       }
-      printLine('\nRuns are the last 7 days; "done" is PRs opened (fix, skill), merges pushed (conflicts) or passes that filed findings (audit). Change lanes on Pipeline → Workers in the console.')
+      printLine('\nRuns are the last 7 days; "done" is PRs opened (fix, skill), merges pushed (conflicts) or passes that filed findings (audit). Change lanes on Fixes → Progress → Workers in the console.')
     })
 
   worker
@@ -380,7 +380,7 @@ export function registerWorkerCommands(program: Command): void {
           }
         })() ?? process.env['MUSHI_API_ENDPOINT'] ?? cli.endpoint
         const res = await apiCall('/v1/worker/revoke', { apiKey: key, endpoint }, { method: 'POST', body: '{}' })
-        printLine(res.ok ? 'Revoked the worker key in Mushi.' : `The server did not revoke it (${res.error.code}); revoke it in the console (Pipeline → Workers).`)
+        printLine(res.ok ? 'Revoked the worker key in Mushi.' : `The server did not revoke it (${res.error.code}); revoke it in the console (Fixes → Progress → Workers).`)
       } else {
         printLine('No worker key on this machine.')
       }
