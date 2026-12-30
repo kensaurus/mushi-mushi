@@ -18,7 +18,7 @@ import { stampCheckFindingBreakdown } from './experience-writeback.ts'
 import type { RecipeRepo, RecipeRepoResolution, TreeEntry } from './recipe-github.ts'
 import { lockfileKindFor, manifestPathsFor, parseLockfile } from './lockfiles/index.ts'
 import type { LockfileKind, ResolvedPackage } from './lockfiles/types.ts'
-import { fetchOsvVuln, fixedVersionFor, normalizeAdvisory, queryOsvBatch, type Advisory, type Fetcher, type OsvQuery } from './osv.ts'
+import { fetchOsvVuln, fixedVersionFor, normalizeAdvisory, outsideAffectedRanges, queryOsvBatch, type Advisory, type Fetcher, type OsvQuery } from './osv.ts'
 import { fetchEpss, fetchKev, fetchReleaseLines, type ReleaseLine } from './vuln-feeds.ts'
 import { detectRuntimes, FLOOR_PINS, isRuntimeFile, type Runtime, type RuntimePin } from './runtime-detect.ts'
 import { matchRuntimeAdvisory, mergeRuntimeAdvisories, RUNTIME_OSV_PACKAGE, runtimeAdvisoryFromRow, type RuntimeAdvisory } from './runtime-advisories.ts'
@@ -845,6 +845,19 @@ async function checkProject(db: Db, projectId: string, deps: VulnWatchDeps, trig
   return { status: run.status, runId: run.runId, commitSha: sha, lockfiles: outcome.lockfiles.length, packages: installed.length, matches: matches.length, groups: outcome.groups.length, filed, capped, warnings }
 }
 
+/** The stored ranges of the holes a run no longer matched, asked only when a run may close at all. */
+async function affectedRanges(db: Db, facts: ScanReadFacts, rows: readonly AdvisoryRowFacts[]): Promise<ScanReadFacts['outside']> {
+  if (!facts.complete) return undefined
+  const ids = [...new Set(rows.filter((r) => r.kind === 'package' && r.status !== 'open' && r.status !== 'dismissed').map((r) => r.advisory_id))]
+  const byId = new Map<string, Advisory['affected']>()
+  await inChunks(ids, 200, async (chunk) => {
+    const { data, error } = await db.from('vuln_advisories').select('id, affected').in('id', chunk)
+    if (error) throw new Error(`could not read vuln_advisories: ${error.message}`)
+    for (const a of (data ?? []) as Array<Pick<Advisory, 'id' | 'affected'>>) byId.set(a.id, a.affected ?? [])
+  })
+  return (id, ecosystem, name, version) => outsideAffectedRanges({ affected: byId.get(id) ?? [] }, ecosystem, name, version)
+}
+
 /** Report statuses a scan may close: open ones, and Fixing (a fix PR open, or stuck after a fold). */
 const SCAN_CLOSABLE = new Set(OPEN_REPORT_STATUSES)
 
@@ -880,6 +893,7 @@ async function settleAdvisoryReports(
     .eq('project_id', i.projectId)
     .in('id', [...byReport.keys()].slice(0, 500))
   if (repErr) throw new Error(`could not read reports: ${repErr.message}`)
+  const facts: ScanReadFacts = { ...i.facts, outside: await affectedRanges(db, i.facts, (rows ?? []) as AdvisoryRowFacts[]) }
   const at = i.now.toISOString()
   const ran = { run_id: i.runId, commit_sha: i.sha, at, by: 'vuln-watch' }
   for (const rep of (reps ?? []) as Array<{ id: string; status: string; source: string | null; custom_metadata: unknown }>) {
@@ -901,7 +915,7 @@ async function settleAdvisoryReports(
       continue
     }
     if (!SCAN_CLOSABLE.has(rep.status)) continue
-    const verdict = advisoryReportClose(linked, i.facts)
+    const verdict = advisoryReportClose(linked, facts)
     if (!verdict.close) continue
     const { data: done } = await db
       .from('reports')

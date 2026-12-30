@@ -53,6 +53,14 @@ describe('advisoryReportClose', () => {
     expect(advisoryReportClose([row()], facts({ versionsIn: new Map([[k(LOCK, 'npm', 'minimatch'), ['11.0.10', '9.0.3']]]) }))).toMatchObject({ close: false })
   })
 
+  it('a copy on an older release line with its own fix counts as fixed; one inside that line does not', () => {
+    const at = (old: string) => facts({ versionsIn: new Map([[k(LOCK, 'npm', 'minimatch'), ['9.0.7', old]]]), outside: (id, _eco, _name, v) => id === 'GHSA-f8q6-p94x-37v3' && v === '3.1.5' })
+    expect(advisoryReportClose([row()], at('3.1.5'))).toEqual({ close: true, now: [{ name: 'minimatch', version: '3.1.5' }, { name: 'minimatch', version: '9.0.7' }] })
+    expect(advisoryReportClose([row()], at('3.1.4'))).toMatchObject({ close: false, why: expect.stringContaining('below the fix') })
+    // OSV's own answer outranks the ranges.
+    expect(advisoryReportClose([row()], { ...at('3.1.5'), matched: new Set([`${k(LOCK, 'npm', 'minimatch')}\u00003.1.5\u0000GHSA-f8q6-p94x-37v3`]) })).toMatchObject({ close: false })
+  })
+
   it('runtime pins are not closed by the scan; dismissed rows are left to the person; no rows, no close', () => {
     expect(advisoryReportClose([row({ kind: 'runtime', ecosystem: 'Bitnami', package_name: 'php' })], facts())).toMatchObject({ close: false })
     expect(advisoryReportClose([row({ status: 'dismissed' })], facts())).toMatchObject({ close: false })

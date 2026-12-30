@@ -434,6 +434,8 @@ export interface ScanReadFacts {
   versionsIn: ReadonlyMap<string, readonly string[]>
   /** `${source}\0${ecosystem}\0${name}\0${version}\0${advisoryId}` of every match this run. */
   matched: ReadonlySet<string>
+  /** Is this version outside every range the advisory lists (outsideAffectedRanges)? Left out: not known. */
+  outside?: (advisoryId: string, ecosystem: string, name: string, version: string) => boolean
 }
 
 export type AdvisoryClose = { close: true; now: Array<{ name: string; version: string }> } | { close: false; why: string }
@@ -441,7 +443,7 @@ export type AdvisoryClose = { close: true; now: Array<{ name: string; version: s
 /**
  * Close only on positive evidence for every linked hole a person did not dismiss: the same package,
  * read this run from a fully read source, at versions that no longer match it and are at or past its
- * fix. A vanished package or lockfile proves nothing (it may live elsewhere now), and runtime pins
+ * fix, or outside every range it lists (an older release line with a fix of its own). A vanished package or lockfile proves nothing (it may live elsewhere now), and runtime pins
  * are left to a person. Any row still open keeps the report open.
  */
 export function advisoryReportClose(rows: readonly AdvisoryRowFacts[], facts: ScanReadFacts): AdvisoryClose {
@@ -458,7 +460,7 @@ export function advisoryReportClose(rows: readonly AdvisoryRowFacts[], facts: Sc
     for (const v of versions) {
       if (v === r.installed_version) return { close: false, why: `${r.package_name} ${v} is still installed` }
       if (facts.matched.has(`${r.source_path}\u0000${r.ecosystem}\u0000${r.package_name}\u0000${v}\u0000${r.advisory_id}`)) return { close: false, why: `${r.package_name} ${v} still has ${r.advisory_id}` }
-      if (r.fixed_version && compareVersions(v, r.fixed_version) < 0) return { close: false, why: `${r.package_name} ${v} is below the fix ${r.fixed_version}` }
+      if (r.fixed_version && compareVersions(v, r.fixed_version) < 0 && !facts.outside?.(r.advisory_id, r.ecosystem, r.package_name, v)) return { close: false, why: `${r.package_name} ${v} is below the fix ${r.fixed_version}` }
     }
     const set = now.get(r.package_name) ?? new Set<string>()
     for (const v of versions) set.add(v)
