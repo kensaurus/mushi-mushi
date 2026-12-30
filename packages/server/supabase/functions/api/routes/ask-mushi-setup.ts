@@ -128,6 +128,8 @@ export async function beginSetupTurn(
     /** The waiting plan the person has on screen: the only one this turn may replace. */
     seenPlanId: string | null
     asked: boolean
+    /** "Replace it with my wish": keep nothing of the plan on screen. */
+    startOver: boolean
   },
 ): Promise<SetupTurn> {
   const { projectId, userId } = input
@@ -140,7 +142,7 @@ export async function beginSetupTurn(
   if (waiting && waiting.id !== input.seenPlanId) return { answer: waits(waiting) }
 
   // "Actually blue": a plan this person made here goes on. Anybody else's is replaced whole.
-  const mine = waiting && waiting.requested_via === 'ask-mushi' && waiting.requested_by_key_prefix === null && waiting.requested_by_user_id === userId ? (waiting.target as unknown as SettingsSetupTarget) : null
+  const mine = waiting && !input.startOver && waiting.requested_via === 'ask-mushi' && waiting.requested_by_key_prefix === null && waiting.requested_by_user_id === userId ? (waiting.target as unknown as SettingsSetupTarget) : null
   const row = await readSetupRow(db, projectId)
   const now = setupValues(row)
   const channels = setupChannels(row)

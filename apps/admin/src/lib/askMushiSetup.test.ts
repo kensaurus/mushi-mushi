@@ -25,6 +25,9 @@ describe('a wish', () => {
     'I want the alerts only from high severity',
     'call the assistant Bo',
     'call the fix branches bugfix/number',
+    "I'd like the button in blue",
+    'The button is hard to see, make it green',
+    'only alert us if a serious bug comes in',
   ])('%s', (text) => {
     expect(readSetupMessage(text, [])).toEqual({ wish: text, asked: false })
   })
@@ -52,6 +55,12 @@ describe('an ordinary question', () => {
     'What is new today?',
     'Summarize this page',
     'make a list of the open bugs',
+    'I never get alerts',
+    'The widget only shows on desktop',
+    'My notifications never arrive',
+    'We need help, the feedback button is on the left and covers the menu',
+    "Slack doesn't tell me when a fix is ready",
+    'I want to know which alerts are on',
     '/setupfoo',
     '/tldr make it short',
     '',

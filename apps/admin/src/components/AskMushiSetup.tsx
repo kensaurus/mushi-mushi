@@ -30,20 +30,22 @@ interface Props {
   /** The plan is on screen; while it waits, a new wish may replace it. */
   onPlanSeen: (id: string, waits: boolean) => void
   onWish: (wish: string) => void
-  /** Send the wish of this answer again. */
-  onAgain: () => void
+  /** Send the wish of this answer again; `startOver` puts it in place of the plan on screen. */
+  onAgain: (startOver?: boolean) => void
+  /** It was no wish: the same words as an ordinary question. */
+  onAsk: () => void
   /** A link was followed: on a phone the drawer covers the page it opens. */
   onLeave: () => void
 }
 
-export function AskMushiSetupAnswer({ setup, planBelow, newerPlans, disabled, onPlanSeen, onWish, onAgain, onLeave }: Props) {
+export function AskMushiSetupAnswer({ setup, planBelow, newerPlans, disabled, onPlanSeen, onWish, onAgain, onAsk, onLeave }: Props) {
   const { status, approvalId, already, stays } = setup
   const noPlan = status === 'start' || status === 'no_answer' || status === 'unclear' || status === 'refused'
   return (
     <div className="flex w-full min-w-0 flex-col gap-2 px-2.5" data-testid={`ask-setup-${status}`}>
       {approvalId && !planBelow ? <Plan id={approvalId} wishAbove={status === 'plan'} newerPlans={newerPlans} onSeen={onPlanSeen} onLeave={onLeave} /> : null}
       {status === 'waiting' && approvalId && !planBelow ? (
-        <Btn kind="quiet" glyph="none" size="sm" variant="link" className="self-start text-fg underline" disabled={disabled} onClick={onAgain}>Replace it with my wish</Btn>
+        <Btn kind="quiet" glyph="none" size="sm" variant="link" className="self-start text-fg underline" disabled={disabled} onClick={() => onAgain(true)}>Replace it with my wish</Btn>
       ) : null}
       {already ? (
         <p className="flex items-start gap-1.5 text-sm text-fg">
@@ -60,7 +62,8 @@ export function AskMushiSetupAnswer({ setup, planBelow, newerPlans, disabled, on
         </div>
       ) : null}
       {status === 'start' || status === 'unclear' ? <ClarifyChips options={SETUP_EXAMPLES} onPick={onWish} disabled={disabled} /> : null}
-      {status === 'no_answer' ? <Btn kind="bring" glyph="refresh" size="sm" variant="tonal" className="self-start" disabled={disabled} onClick={onAgain}>Try again</Btn> : null}
+      {status === 'no_answer' ? <Btn kind="bring" glyph="refresh" size="sm" variant="tonal" className="self-start" disabled={disabled} onClick={() => onAgain()}>Try again</Btn> : null}
+      {status === 'unclear' ? <Btn kind="send" glyph="none" size="sm" variant="ghost" className="self-start" disabled={disabled} onClick={onAsk}>Ask it as a question</Btn> : null}
       {noPlan ? <Way to={SETUP_QUESTIONS_PATH} onLeave={onLeave}>Answer five questions, no AI</Way> : null}
     </div>
   )

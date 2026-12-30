@@ -52,7 +52,7 @@ import type {
   AskMushiThreadSummary,
   AskMushiIntent,
 } from '../lib/askMushiTypes'
-import { SETUP_SUGGESTION, readSetupMessage, setupOf, type AskMushiSetup } from '../lib/askMushiSetup'
+import { SETUP_SUGGESTION, answerToQuestion, readSetupMessage, setupOf, type AskMushiSetup } from '../lib/askMushiSetup'
 import { useEntitlements } from '../lib/useEntitlements'
 import { useTheme } from '../lib/useTheme'
 import { reportDetailPath } from '../lib/reportUrl'
@@ -166,7 +166,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
   }, [])
 
   const sendTurn = useCallback(
-    async (text: string, given: AskMushiIntent = 'default', setupAsked = false) => {
+    async (text: string, given: AskMushiIntent = 'default', setup: { asked?: boolean; startOver?: boolean } = {}) => {
       const trimmed = text.trim()
       if (!trimmed || pending) return
       const intent = given === 'setup' ? given : (intentOverride ?? given)
@@ -197,7 +197,8 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
         intent,
         messages: next.map((m) => ({ role: m.role, content: m.content })),
         ...(intent === 'setup' && seenPlanRef.current ? { seenPlanId: seenPlanRef.current } : {}),
-        ...(intent === 'setup' && setupAsked ? { setupAsked } : {}),
+        ...(intent === 'setup' && setup.asked ? { setupAsked: true } : {}),
+        ...(intent === 'setup' && setup.startOver ? { startOver: true } : {}),
       }
 
       // Streaming path. Falls back to non-stream POST on any error so the
@@ -392,7 +393,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
       const setup = readSetupMessage(text, messages)
       if (!setup) return void sendTurn(text)
       if (setup.wish === null) return offerSetup(text.trim())
-      void sendTurn(setup.wish, 'setup', setup.asked)
+      void sendTurn(setup.wish, 'setup', { asked: setup.asked })
     },
     [pending, messages, sendTurn, offerSetup],
   )
@@ -452,11 +453,10 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
   }, [input, send])
 
   /** The wish an answer belongs to, sent again: after no answer, or over the plan that waited. */
-  const sendWishAgain = useCallback(
-    (answerId: string) => {
-      const at = messages.findIndex((m) => m.id === answerId)
+  const sendAgain = useCallback(
+    (at: number, intent: AskMushiIntent, startOver = false) => {
       const wish = messages.slice(0, at).findLast((m) => m.role === 'user')?.content
-      if (wish) void sendTurn(wish, 'setup')
+      if (wish) void sendTurn(wish, intent, { startOver })
     },
     [messages, sendTurn],
   )
@@ -671,7 +671,13 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
             message={m}
             shikiTheme={shikiTheme}
             onCopy={() => navigator.clipboard?.writeText(m.content)}
-            onClarifyPick={send}
+            // Only our own question belongs to a wish. The model behind an ordinary answer read bug
+            // reports and pages, so its choices go out as a question, whatever they say.
+            onClarifyPick={(option) =>
+              void (m.setup?.status === 'ask'
+                ? sendTurn(answerToQuestion(option, messages.slice(0, i)), 'setup', { asked: true })
+                : sendTurn(option))
+            }
             disabled={pending}
             setupAnswer={m.setup ? (
               <AskMushiSetupAnswer
@@ -681,7 +687,8 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
                 disabled={pending}
                 onPlanSeen={onPlanSeen}
                 onWish={(wish) => void sendTurn(wish, 'setup')}
-                onAgain={() => sendWishAgain(m.id)}
+                onAgain={(startOver) => sendAgain(i, 'setup', startOver)}
+                onAsk={() => sendAgain(i, 'default')}
                 onLeave={() => {
                   if (window.matchMedia?.('(max-width: 639px)').matches) onClose()
                 }}

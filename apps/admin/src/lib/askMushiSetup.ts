@@ -5,7 +5,7 @@
  *
  * A wish goes out with intent `setup`. In that turn the server gives the model the person's message
  * and nothing else, and no other turn can make a plan. So this file only reads what was typed here,
- * never a page, a report or an answer. What it misses, "/setup" in front always catches.
+ * never a page, a report or an answer: the choices of an ordinary answer are not a wish either. What it misses, "/setup" in front always catches.
  */
 
 import type { AskMushiMessage } from './askMushiTypes'
@@ -64,25 +64,34 @@ const QUESTION = /^(?:what|why|how|when|where|which|who|whose|is|are|am|was|were
 const VAGUE = /^(?:set (?:it|this|everything|my app|the app|mushi(?: mushi)?) up|set up (?:my app|the app|this app|everything|mushi(?: mushi)?)|configure(?: it| this| everything| my app| the app)?)(?: for me)?[.!?\s]*$/i
 const THANKS = /^(?:thanks?|thank you|thx|ok|okay|great|good|nice|perfect|cool|hi|hello)\b[\s.!]*$/i
 
-const DO = /\b(?:make|change|set|put|move|place|turn|switch|use|rename|call|paint|colou?r|let|stop|mute|remove|reset|send|get|give|want|like|need|don'?t|do not|no more|only|never)\b/i
+// A wish starts a clause with what to do. "I never get alerts" is a problem to look into, not a wish.
+const CLAUSE = /[.,;:!]\s+|\s+(?:and|but|then|so)\s+/i
+const DO = /^(?:also\s+)?(?:(?:(?:i|we)(?: want| would like|['’]d like))\b(?! to (?:know|see|ask|understand|find|report|send|read))|(?:make|change|set|put|move|place|turn|switch|use|rename|call|paint|colou?r|stop|mute|remove|reset|don['’]?t|do not|no more|never (?:send|show|tell|alert))\b)/i
 const OURS = /\b(?:(?:bug|report|feedback|mushi) button|widget|alerts?|notifications?|weekly (?:summary|report)|screenshot (?:notice|note|text)|assistant|branch(?:es| names?))\b/i
 const LOOK = /\bbutton\b/i
 const LOOKS = /\b(?:red|green|blue|yellow|orange|purple|pink|black|white|gr[ae]y|brown|teal|colou?rs?|dark|light|theme|left|right|corner|top|bottom|text|words?|label)\b/i
-const TELL_ME = /\b(?:tell|message|ping|notify|alert|warn|write)(?: to)? (?:me|us|the team)\b/i
+const TELL_ME = /^(?:(?:also|only|never|always|stop|don['’]?t|do not)\s+)*(?:(?:tell|message|ping|notify|alert|warn|write)(?:ing)?(?: to)?|(?:send|give)) (?:me|us|the team)\b/i
 const TELL_WHEN = /\b(?:only|stop|don'?t|do not|never|no longer)\b|\b(?:when(?:ever)?|if|every time|each time) (?:a|an|any|some|somebody|someone|there|new)\b/i
 
 function isQuestion(text: string): boolean {
   const rest = text.replace(POLITE, '')
   // "Can you move it?" asks for it to be done.
-  return QUESTION.test(rest) || (rest.length === text.length && /\?\s*$/.test(text) && !DO.test(text.split(/\s+/)[0] ?? ''))
+  return QUESTION.test(rest) || (rest.length === text.length && /\?\s*$/.test(text) && !DO.test(text))
 }
 
 function isWish(text: string): boolean {
-  if (TELL_ME.test(text) && TELL_WHEN.test(text)) return true
-  return DO.test(text) && (OURS.test(text) || (LOOK.test(text) && LOOKS.test(text)))
+  const starts = (what: RegExp) => text.split(CLAUSE).some((part) => what.test(part.replace(POLITE, '')))
+  if (starts(TELL_ME) && TELL_WHEN.test(text)) return true
+  return starts(DO) && (OURS.test(text) || (LOOK.test(text) && LOOKS.test(text)))
 }
 
 const command = (text: string): string | null => /^\s*\/setup(?:\s+([\s\S]*))?$/i.exec(text)?.slice(1).map((rest) => (rest ?? '').trim())[0] ?? null
+
+/** Our one question, answered: it goes back with the wish it belongs to. */
+export function answerToQuestion(answer: string, before: readonly AskMushiMessage[]): string {
+  const wish = before.findLast((m) => m.role === 'user')?.content ?? ''
+  return `${command(wish) ?? wish}. ${answer}`
+}
 
 /**
  * A typed message as a wish; null when it is an ordinary question. `wish: null`: they want the setup but
@@ -97,10 +106,7 @@ export function readSetupMessage(text: string, before: readonly AskMushiMessage[
   if (isQuestion(typed)) return null
   const last = before.at(-1)
   const open = last?.role === 'assistant' ? last.setup?.status : undefined
-  if (open === 'ask') {
-    const wish = before.findLast((m) => m.role === 'user')?.content ?? ''
-    return { wish: `${command(wish) ?? wish}. ${typed}`, asked: true }
-  }
+  if (open === 'ask') return { wish: answerToQuestion(typed, before), asked: true }
   if (isWish(typed)) return { wish: typed, asked: false }
   return (open === 'start' || open === 'plan') && !THANKS.test(typed) ? { wish: typed, asked: false } : null
 }

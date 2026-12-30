@@ -145,6 +145,17 @@ describe('a wish becomes a plan', () => {
   })
 })
 
+describe('"Replace it with my wish"', () => {
+  it('starts over, also when the plan that waits is their own', async () => {
+    const first = (await ask(WISH)).setup.approvalId
+    h.answer = says({ changes: [change('alerts.weekly', 'off')] })
+    const { setup } = await ask('no weekly summary', { seenPlanId: first, startOver: true })
+    expect(approvals().filter((a) => a.status === 'pending')).toMatchObject([{ id: setup.approvalId, target: { wish: 'no weekly summary', rows: [{ set: 'alerts.weekly', to: false }] } }])
+    expect(approvals().find((a) => a.id === setup.approvalId)!.target).toHaveProperty('rows.length', 1)
+    expect(h.sent[1]!.at(-1)!.content).not.toContain('#2f9e44')
+  })
+})
+
 describe('only the person starts a plan', () => {
   const surrounded = {
     route: '/reports/named-1',

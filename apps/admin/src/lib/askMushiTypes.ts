@@ -101,6 +101,8 @@ export interface AskMushiSendBody {
   seenPlanId?: string
   /** Setup: this answers the one question we may ask. */
   setupAsked?: boolean
+  /** Setup: the plan on screen goes, with all its rows. Without it, a wish on top of an own plan changes that plan. */
+  startOver?: boolean
 }
 
 export interface AskMushiSendResponse {

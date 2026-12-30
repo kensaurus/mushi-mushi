@@ -739,6 +739,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
       messages?: AskMushiMessage[];
       seenPlanId?: unknown;
       setupAsked?: unknown;
+      startOver?: unknown;
     },
   ): Promise<Response> {
     const userId = c.get('userId') as string;
@@ -796,6 +797,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
           wish: lastUser.content,
           seenPlanId: typeof body.seenPlanId === 'string' ? body.seenPlanId : null,
           asked: body.setupAsked === true,
+          startOver: body.startOver === true,
         })
       : null;
     const setupPrompt = setup && 'system' in setup ? setup : null;
