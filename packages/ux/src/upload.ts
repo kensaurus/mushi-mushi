@@ -26,6 +26,7 @@ import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, 
 import { join } from 'node:path'
 import { nativeFacts, parseMaestroHierarchy, parseUiautomator, pngSize, screenPath, type NativeNode } from './native-facts.js'
 import { attemptedLink, LOOKS_LIKE_HOME_NOTE, missedScreens, notReachedNote } from './missed-screen.js'
+import { refuseLinksOut } from './links-out.js'
 import { fileScorecard, settledShotHash, type ScorecardFileOutcome } from './scorecard.js'
 import { scorecardPageKey, typicalScore, type UxCause, type UxPageFacts, type UxPageScore } from './scorecard-rubric.js'
 import { consoleBaseUrl, SCREENSHOT_PUT_HEADERS, type SyncConfig } from './sync.js'
@@ -149,6 +150,7 @@ export function changedPairKeys(screens: ReadonlyArray<{ key: string; hash: stri
 export function readScreens(dir: string, opts: { scale?: number; phone?: boolean } = {}): CapturedScreen[] {
   const root = join(dir, 'pages')
   if (!existsSync(root)) throw new Error(`There is no folder ${root}. Put each screenshot at <dir>/pages/<screen name>/settled.png. Ready-made scripts for Android and iOS: https://github.com/kensaurus/mushi-mushi/tree/master/docs/templates/ux-native`)
+  refuseLinksOut(dir)
   const out: CapturedScreen[] = []
   const nameKeys: string[] = []
   for (const name of readdirSync(root).sort()) {

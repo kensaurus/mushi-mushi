@@ -26,6 +26,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from 'playwright'
+import { refuseLinksOut } from './links-out.js'
 import { AUDIT_DEFAULT_ALLOW, auditHome } from './audit.js'
 import { gotoPatiently, openSession, PLACEHOLDERS_SOURCE, replay, settle, surfaceUrl, type BrowserSession } from './capture.js'
 import { askApi, askClaudeCode, askCursor } from './checker.js'
@@ -312,6 +313,7 @@ export function writeCapture(dir: string, c: PageCapture): string {
 export function readCaptures(dir: string): Array<{ folder: string; facts: UxPageFacts }> {
   const root = join(dir, 'pages')
   if (!existsSync(root)) return []
+  refuseLinksOut(dir)
   const out: Array<{ folder: string; facts: UxPageFacts }> = []
   for (const name of readdirSync(root).sort()) {
     const folder = join(root, name)
