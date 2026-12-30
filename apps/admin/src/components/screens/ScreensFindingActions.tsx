@@ -164,7 +164,6 @@ export function ScreensFindingActions({
     }
   }
 
-  const link = 'inline-flex min-h-8 items-center rounded-md px-2 text-xs font-medium text-brand hover:bg-surface-overlay hover:underline disabled:opacity-50 max-sm:min-h-10'
   return (
     <div className={compact ? 'contents' : 'flex flex-col gap-2'} data-testid="finding-actions">
       {mark ? (
@@ -184,9 +183,9 @@ export function ScreensFindingActions({
             </Link>
           ) : null}
           {mark.verdict !== 'bug' && canEditProject ? (
-            <button type="button" className={link} onClick={() => void undo()} disabled={busy != null}>
+            <Btn kind="quiet" glyph="undo" size="sm" variant="ghost" onClick={() => void undo()} disabled={busy != null}>
               {busy === 'undo' ? 'Taking it back…' : 'Undo'}
-            </button>
+            </Btn>
           ) : null}
         </p>
       ) : (
