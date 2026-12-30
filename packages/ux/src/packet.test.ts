@@ -52,6 +52,13 @@ describe('buildPacket', () => {
     expect(text).toContain('Do not change data fetching')
   })
 
+  it('names the small targets and what makes the page wide, so the agent need not search for them', () => {
+    const probes = { mobile: { axe: [], overflowX: true, smallTargets: 7, consoleErrors: [], cls: 0, smallTargetNames: ['button.plus "Add cake" (16×16 px)'], wideElements: ['table.hours "Day" (720×130 px)'] } }
+    const text = buildPacket({ surface, iteration: 1, shots: {}, probes, designFiles: [], skillText: null, previousRejection: null })
+    expect(text).toContain('Wider than the screen: table.hours "Day" (720×130 px).')
+    expect(text).toContain('7 tap target(s) smaller than 24×24 px: button.plus "Add cake" (16×16 px), and 6 more.')
+  })
+
   it('caps a huge skill text', () => {
     const text = buildPacket({
       surface,

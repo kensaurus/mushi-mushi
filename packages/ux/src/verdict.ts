@@ -11,7 +11,25 @@ import { CLS_GOOD, probePenalty } from './probes.js'
 import type { ProbeResult } from './types.js'
 
 /** Below this share of changed pixels an edit counts as invisible. */
-const MIN_VISIBLE_RATIO = 0.0005
+export const MIN_VISIBLE_RATIO = 0.0005
+
+type Box = { x: number; y: number; w: number; h: number }
+
+/**
+ * Pure: buttons and links that were there and are not any more, when the page
+ * has fewer of them in all (a renamed one is not gone). Ones in a place that
+ * shows something else on every load do not count.
+ * @internal Exported for tests only.
+ */
+export function goneControls(before: ProbeResult, now: ProbeResult, restless: readonly Box[] = []): string[] {
+  if (!before.controls || !now.controls) return []
+  const still = (p: ProbeResult) => p.controls!.filter((c) => !restless.some((b) => c.x >= b.x && c.x <= b.x + b.w && c.y >= b.y && c.y <= b.y + b.h))
+  const was = still(before)
+  const is = still(now)
+  if (is.length >= was.length) return []
+  const names = new Set(now.controls.map((c) => c.name))
+  return [...new Set(was.map((c) => c.name).filter((n) => !names.has(n)))]
+}
 
 export interface VerdictInput {
   filesChanged: number
@@ -19,6 +37,8 @@ export interface VerdictInput {
   /** Null when the after-capture failed (page broke, axe failed, timeout). */
   after: Record<string, ProbeResult> | null
   pixelRatios: Record<string, number>
+  /** Per viewport: places that show something else on every load. */
+  restless?: Record<string, readonly Box[]>
   /**
    * Keep an edit whose effect is not visible in a still screenshot (motion,
    * haptics, another screen) when nothing measured got worse, flagged for a
@@ -30,7 +50,7 @@ export interface VerdictInput {
 export interface Verdict {
   outcome: 'accepted' | 'rejected' | 'no_change' | 'capture_failed'
   reason: string
-  /** Kept without a visible change: a person should read the diff. */
+  /** Kept, but the measurements cannot judge it (nothing visible, or buttons went away): a person should look. */
   needsReview?: boolean
 }
 
@@ -105,6 +125,35 @@ export function steadierCls(first: Record<string, ProbeResult>, second: Record<s
   )
 }
 
+/**
+ * Pure: what an agent that ended without an edit said about it: its final
+ * message, else its last plain lines (an error on stderr). Never the raw
+ * stream, which quotes the app's own files.
+ */
+export function agentLastWords(res: { stdout: string; tail: string }): string | null {
+  const plain = res.tail
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !/^[{[]|[}\]]$/.test(l))
+  const said = agentFinalMessage(res.stdout) ?? plain.slice(-4).join(' ')
+  return said ? said.replace(/\s+/g, ' ').slice(-300) : null
+}
+
+/** Little text to begin with (a map, a canvas) says nothing when it goes. */
+const TEXT_MIN = 40
+/** Copy can be cut; a page that loses this much of its text has broken. */
+const TEXT_KEPT_MIN = 0.2
+
+/** The page itself broke: it answers an error, or its content is gone. A page with nothing on it has nothing wrong to measure. */
+function whatBroke(before: ProbeResult, now: ProbeResult): string[] {
+  const out: string[] = []
+  if ((now.httpStatus ?? 0) >= 400 && (before.httpStatus ?? 0) < 400) out.push(`the page now answers HTTP ${now.httpStatus}`)
+  if (before.textLength !== undefined && now.textLength !== undefined && before.textLength >= TEXT_MIN && now.textLength < before.textLength * TEXT_KEPT_MIN) {
+    out.push(`most of the page is gone (${before.textLength} → ${now.textLength} characters of text)`)
+  }
+  return out
+}
+
 /** Which measurements got worse, in words, so a rollback says what to fix. */
 function whatRose(before: ProbeResult, now: ProbeResult): string[] {
   const out: string[] = []
@@ -114,7 +163,8 @@ function whatRose(before: ProbeResult, now: ProbeResult): string[] {
   if (boxes(now) > boxes(before)) out.push(`overlapping or oversized boxes ${boxes(before)} → ${boxes(now)}`)
   const was = new Map(before.axe.map((v) => [v.id, v.count]))
   for (const v of now.axe) {
-    if (v.count > (was.get(v.id) ?? 0)) out.push(`${v.id} ${was.get(v.id) ?? 0} → ${v.count} element(s)`)
+    // A rule that was not there before is named as new.
+    if (was.has(v.id) && v.count > (was.get(v.id) ?? 0)) out.push(`${v.id} ${was.get(v.id) ?? 0} → ${v.count} element(s)`)
   }
   return out
 }
@@ -136,6 +186,7 @@ export function decide(input: VerdictInput): Verdict {
     const pb = probePenalty(before)
     const pa = probePenalty(now)
     summary.push(`${vp} ${pb}→${pa}`)
+    worse.push(...whatBroke(before, now).map((w) => `${vp}: ${w}`))
     if (now.consoleErrors.length > before.consoleErrors.length) {
       worse.push(`${vp}: new console error "${now.consoleErrors[now.consoleErrors.length - 1]}"`)
     }
@@ -143,10 +194,9 @@ export function decide(input: VerdictInput): Verdict {
     const beforeIds = new Set(before.axe.map((v) => v.id))
     const newRules = now.axe.filter((v) => !beforeIds.has(v.id)).map((v) => v.id)
     if (newRules.length) worse.push(`${vp}: new accessibility violations ${newRules.join(', ')}`)
-    if (pa > pb && worse.length === 0) {
-      const rose = whatRose(before, now)
-      worse.push(`${vp}: ${rose.length ? rose.join(', ') : 'measured problems rose'} (problem score ${pb} → ${pa})`)
-    }
+    // Each measurement on its own: one repaired problem never pays for a new one.
+    const rose = whatRose(before, now)
+    if (rose.length) worse.push(`${vp}: ${rose.join(', ')} (problem score ${pb} → ${pa})`)
   }
   if (worse.length) return { outcome: 'rejected', reason: `Rolled back: ${worse.join('; ')}.` }
   const maxRatio = Math.max(0, ...Object.values(input.pixelRatios))
@@ -159,6 +209,14 @@ export function decide(input: VerdictInput): Verdict {
       }
     }
     return { outcome: 'no_change', reason: `The edits changed ${input.filesChanged} file(s) but nothing visible on this screen.` }
+  }
+  const gone = [...new Set(Object.entries(input.before).flatMap(([vp, before]) => goneControls(before, after[vp]!, input.restless?.[vp])))]
+  if (gone.length) {
+    return {
+      outcome: 'accepted',
+      needsReview: true,
+      reason: `Kept, needs your review: ${gone.length === 1 ? 'a button or link is' : `${gone.length} buttons or links are`} gone (${gone.slice(0, 4).map((n) => `“${n}”`).join(', ')}${gone.length > 4 ? ', …' : ''}). Problem score ${summary.join(', ')}.`,
+    }
   }
   return {
     outcome: 'accepted',

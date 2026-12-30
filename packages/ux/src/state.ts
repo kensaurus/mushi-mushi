@@ -76,6 +76,8 @@ export interface SurfaceState {
   /** Why it is blocked / skipped / regressed, in a sentence. */
   note: string | null
   baseline: Record<string, ShotRef>
+  /** Per viewport: places that differ between two loads of the unedited page (a dealt card, a clock); a change there is not an edit's. */
+  restless?: Record<string, Array<{ x: number; y: number; w: number; h: number }>>
   iterations: IterationRecord[]
   /** Final pairwise review per viewport; advisory only. */
   judge?: JudgeVerdict[]

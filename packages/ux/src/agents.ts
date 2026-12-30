@@ -15,6 +15,8 @@
  * probes run (docs/execplans/ux-loop.md §5).
  */
 
+import { existsSync } from 'node:fs'
+import { delimiter, join } from 'node:path'
 import { cursorCloudAdapter } from './cursor-cloud.js'
 import { run, scrubbedEnv, type RunResult } from './proc.js'
 
@@ -40,6 +42,21 @@ export interface AgentAdapter {
   run(opts: AgentRunOptions): Promise<RunResult>
 }
 
+/**
+ * True when `cmd` is only there as a `.cmd` file, which Windows runs through a
+ * shell alone: `npm install -g` makes one, the native installer an `.exe`.
+ * @internal Exported for tests only.
+ */
+export function needsShell(cmd: string, path = process.env.PATH ?? '', platform: NodeJS.Platform = process.platform): boolean {
+  if (platform !== 'win32') return false
+  const dirs = path.split(delimiter).filter(Boolean)
+  for (const dir of dirs) {
+    if (existsSync(join(dir, `${cmd}.exe`))) return false
+    if (existsSync(join(dir, `${cmd}.cmd`))) return true
+  }
+  return false
+}
+
 const claudeCode: AgentAdapter = {
   name: 'claude-code',
   verified: true,
@@ -56,7 +73,7 @@ const claudeCode: AgentAdapter = {
         '--permission-mode',
         'acceptEdits',
         '--no-session-persistence',
-        ...(model ? ['--model', model] : []),
+        ...(model ? ['--model', needsShell('claude') ? quoteArg(model) : model] : []),
       ],
       {
         cwd,
@@ -64,6 +81,7 @@ const claudeCode: AgentAdapter = {
         timeoutMs,
         onLine,
         signal,
+        shell: needsShell('claude'),
         env: scrubbedEnv(['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN']),
       },
     ),

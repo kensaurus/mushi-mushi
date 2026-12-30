@@ -130,8 +130,9 @@ function describeProbes(viewport: string, p: ProbeResult): string[] {
   for (const v of p.axe) {
     lines.push(`- [${viewport}] ${v.id} (${v.impact ?? 'n/a'}, ${v.count} node${v.count === 1 ? '' : 's'}): ${v.help} — e.g. ${v.targets.slice(0, 3).join(', ')}`)
   }
-  if (p.overflowX) lines.push(`- [${viewport}] The page scrolls sideways at this width.`)
-  if (p.smallTargets > 0) lines.push(`- [${viewport}] ${p.smallTargets} tap target(s) smaller than 24×24 px.`)
+  const named = (names: string[] | undefined, total: number) => (names?.length ? `: ${names.join(', ')}${total > names.length ? `, and ${total - names.length} more` : ''}` : '')
+  if (p.overflowX) lines.push(`- [${viewport}] The page scrolls sideways at this width${p.wideElements?.length ? `. Wider than the screen: ${p.wideElements.join(', ')}` : ''}.`)
+  if (p.smallTargets > 0) lines.push(`- [${viewport}] ${p.smallTargets} tap target(s) smaller than 24×24 px${named(p.smallTargetNames, p.smallTargets)}.`)
   for (const i of p.layout ?? []) lines.push(`- [${viewport}] ${i.kind === 'overlap' ? 'Overlap' : 'Too big'}: ${i.selector} ${i.detail}.`)
   for (const e of p.consoleErrors.slice(0, 5)) lines.push(`- [${viewport}] Console error: ${e}`)
   if (p.cls > CLS_GOOD) lines.push(`- [${viewport}] Layout shift ${p.cls} while loading (aim below ${CLS_GOOD}).`)

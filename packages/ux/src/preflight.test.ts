@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AgentAdapter, AgentRunOptions } from './agents.js'
-import { preflightAdvice, preflightAgent } from './preflight.js'
+import { agentStopAdvice, preflightAdvice, preflightAgent } from './preflight.js'
 import type { RunResult } from './proc.js'
 
 const result = (stdout: string, extra: Partial<RunResult> = {}): RunResult => ({ exitCode: 0, timedOut: false, durationMs: 10, tail: stdout.slice(-4096), stdout, ...extra })
@@ -37,5 +37,22 @@ describe('preflightAgent', () => {
     expect(await preflightAgent(fake('codex', () => result('', { timedOut: true, exitCode: null })), { timeoutMs: 5000 })).toContain('did not answer within 5 s')
     const missing: AgentAdapter = { name: 'claude-code', verified: true, run: async () => Promise.reject(new Error('spawn claude ENOENT')) }
     expect(await preflightAgent(missing)).toContain('Is it installed and on PATH?')
+  })
+})
+
+describe('agentStopAdvice', () => {
+  it.each(["You've hit your session limit · resets 3pm", 'Claude AI usage limit reached|1767080000', 'Credit balance is too low', 'You exceeded your current quota'])('stops the run when the plan has no usage left: %s', (said) => {
+    expect(agentStopAdvice('claude-code', said)).toContain('no usage left')
+  })
+
+  it('stops a signed-out agent, and lets anything else go on', () => {
+    expect(agentStopAdvice('claude-code', 'Invalid API key · Please run /login')).toContain('sign in')
+    expect(agentStopAdvice('claude-code', 'TypeError: cannot read properties of undefined')).toBeNull()
+    expect(agentStopAdvice('claude-code', 'I limited the width of the table to the screen.')).toBeNull()
+  })
+
+  it('says how to install an agent the shell cannot find', () => {
+    expect(preflightAdvice('cursor', "'agent' is not recognized as an internal or external command")).toContain('Install the Cursor CLI')
+    expect(preflightAdvice('codex', '/bin/sh: 1: codex: not found')).toContain('Install Codex')
   })
 })

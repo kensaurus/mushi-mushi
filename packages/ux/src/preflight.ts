@@ -21,6 +21,20 @@ const PREFLIGHT_TIMEOUT_MS = 3 * 60_000
 
 const NOT_LOGGED_IN_RE = /not (logged|signed) in|log ?in required|please (log|sign) ?in|unauthori[sz]ed|invalid api key|authentication/i
 const HOOK_RE = /\bhooks?\b/i
+/** cmd.exe, a POSIX shell, or Node itself: there is no such program. */
+const NOT_FOUND_RE = /is not recognized as an internal or external command|command not found|: not found\b|\bENOENT\b/i
+/** The plan's usage is spent, or the account cannot pay for more. */
+const LIMIT_RE = /\b(usage|session|weekly|daily|hourly|monthly|spend(?:ing)?|rate|request)[ -]limits?\b|\bhit your\b.{0,30}\blimit\b|\blimit (?:reached|exceeded)\b|credit balance is too low|out of (?:credits|usage)|insufficient (?:credits|quota)|exceeded your current quota/i
+
+/**
+ * What to do about an agent that ended without working, when it would end the
+ * same way on every other screen: its plan's usage is spent, or it is signed
+ * out. Null for anything else.
+ */
+export function agentStopAdvice(agent: string, output: string): string | null {
+  if (LIMIT_RE.test(output)) return 'Your plan has no usage left for now. Wait until it is back, or choose another agent or model.'
+  return NOT_LOGGED_IN_RE.test(output) ? preflightAdvice(agent, output) : null
+}
 
 /**
  * Plain-English next step for a failed check, by agent and symptom.
@@ -34,6 +48,15 @@ export function preflightAdvice(agent: string, output: string, platform: NodeJS.
       codex: 'Run `codex login`, or set OPENAI_API_KEY.',
     }
     return `The agent is not signed in. ${login[agent] ?? 'Sign the agent in, then start the run again.'}`
+  }
+  if (LIMIT_RE.test(output)) return agentStopAdvice(agent, output)!
+  if (NOT_FOUND_RE.test(output)) {
+    const install: Record<string, string> = {
+      cursor: 'Install the Cursor CLI (https://cursor.com/cli) and run `agent login`',
+      'claude-code': 'Install Claude Code (https://claude.com/claude-code) and run `claude` once to sign in',
+      codex: 'Install Codex (`npm install -g @openai/codex`) and run `codex login`',
+    }
+    return `The agent is not installed, or this terminal cannot find it. ${install[agent] ?? 'Install it'}, then open a new terminal and start the run again.`
   }
   if (agent === 'cursor' && HOOK_RE.test(output)) {
     return (
@@ -78,7 +101,7 @@ export async function preflightAgent(
     const quote = said ? ` It said: “${said.replace(/\s+/g, ' ').slice(-300)}”` : ''
     return `Agent check failed: ${agent.name}${opts.model ? ` (${opts.model})` : ''} ${what}.${quote} ${preflightAdvice(String(agent.name), output)}`
   } catch (err) {
-    return `Agent check failed: could not start ${agent.name}: ${(err as Error).message}. Is it installed and on PATH?`
+    return `Agent check failed: could not start ${agent.name}: ${(err as Error).message}. Is it installed and on PATH? ${preflightAdvice(String(agent.name), (err as Error).message)}`
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

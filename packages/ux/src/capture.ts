@@ -312,13 +312,23 @@ export interface Capture {
   probes: ProbeResult
 }
 
+/** Load one surface at one viewport and screenshot it, without the measurements: enough to see whether it moved. */
+export async function photographSurface(session: BrowserSession, baseUrl: string, surface: Pick<Surface, 'path' | 'steps'>, viewport: Viewport): Promise<Buffer> {
+  return withSurface(session, baseUrl, surface, viewport, async (_page, png) => png)
+}
+
 /** Load one surface at one viewport, screenshot it, and measure it. */
-export async function captureSurface(
+export async function captureSurface(session: BrowserSession, baseUrl: string, surface: Pick<Surface, 'path' | 'steps'>, viewport: Viewport): Promise<Capture> {
+  return withSurface(session, baseUrl, surface, viewport, async (page, png, consoleErrors, status) => ({ png, probes: await runProbes(page, consoleErrors, session.ignore, status) }))
+}
+
+async function withSurface<T>(
   session: BrowserSession,
   baseUrl: string,
   surface: Pick<Surface, 'path' | 'steps'>,
   viewport: Viewport,
-): Promise<Capture> {
+  use: (page: Page, png: Buffer, consoleErrors: string[], status: number | undefined) => Promise<T>,
+): Promise<T> {
   const ctx = await session.freshContext()
   const page = await ctx.newPage()
   const consoleErrors: string[] = []
@@ -328,7 +338,7 @@ export async function captureSurface(
   page.on('pageerror', (err) => consoleErrors.push(String(err.message).slice(0, 300)))
   try {
     await page.setViewportSize({ width: viewport.width, height: viewport.height })
-    await gotoPatiently(page, surfaceUrl(baseUrl, surface.path))
+    const answer = await gotoPatiently(page, surfaceUrl(baseUrl, surface.path))
     await settle(page)
     await replay(page, surface.steps)
     const png = await page.screenshot({
@@ -337,8 +347,7 @@ export async function captureSurface(
       caret: 'hide',
       style: ignoreStyle(session.ignore) || undefined,
     })
-    const probes = await runProbes(page, consoleErrors, session.ignore)
-    return { png, probes }
+    return await use(page, png, consoleErrors, answer?.status())
   } finally {
     await ctx.close()
   }

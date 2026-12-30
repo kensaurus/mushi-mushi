@@ -16,14 +16,14 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileS
 import { dirname, join } from 'node:path'
 import { attemptLogBase, describeAgentLine, formatStep, sessionIdOf } from './agent-events.js'
 import { getAgent, type AgentAdapter, type AgentName, type AgentRunOptions } from './agents.js'
-import { captureSurface, openSession, type BrowserSession } from './capture.js'
+import { captureSurface, openSession, photographSurface, type BrowserSession } from './capture.js'
 import { discover } from './discover.js'
 import type { AllowRule } from './guard.js'
 import { checkStep, type CheckerSpec } from './checker.js'
-import { pixelDiff } from './image.js'
+import { pixelDiff, restlessRegions, type ChangeRegion, type PixelDiff } from './image.js'
 import { judgeSurface } from './judge.js'
 import { buildPacket, buildPlanPacket, findDesignFiles, MAX_PLAN_STEPS, MAX_STEP_FILES, parsePlan, PLAN_POINTER_PROMPT, POINTER_PROMPT } from './packet.js'
-import { preflightAgent } from './preflight.js'
+import { agentStopAdvice, preflightAgent } from './preflight.js'
 import { screenFiles } from './routes.js'
 import { isFrameworkNoise, probePenalty } from './probes.js'
 import { expectedHead, saveSkillFiles } from './resume.js'
@@ -44,14 +44,17 @@ import {
   type SurfaceState,
 } from './state.js'
 import { VIEWPORTS, type ProbeResult } from './types.js'
-import { agentFinalMessage, assistantText, clsNeedsSecondLook, decide, explainNoEdit, steadierCls } from './verdict.js'
+import { agentFinalMessage, agentLastWords, assistantText, clsNeedsSecondLook, decide, explainNoEdit, MIN_VISIBLE_RATIO, steadierCls, type Verdict } from './verdict.js'
 import {
-  changedFiles,
-  commitAll,
+  agentEdits,
+  checkRepo,
+  commitFiles,
   createWorktree,
   diffText,
   detectInstallCommand,
+  editsSince,
   headSha,
+  markTree,
   resetRunBranch,
   revertAll,
   SCRATCH_DIR,
@@ -79,6 +82,18 @@ const EDIT_NUDGE =
   'Time is up. Do not read any more files. Make the one change you have decided on now, touching at most 3 files, then stop.'
 /** How often a working attempt checks in (git status + state save). */
 const HEARTBEAT_MS = 30_000
+/** A dev server's time to rebuild after an edit, and to settle before a second look. */
+const REBUILD_MS = 2000
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+type Shots = Record<string, { png: Buffer; probes: ProbeResult }>
+/** One capture after an edit, compared with the screen before it. */
+interface Look {
+  shots: Shots
+  diffs: Record<string, PixelDiff>
+  ratios: Record<string, number>
+  verdict: Verdict
+}
 
 export type LoopEvent =
   | { type: 'log'; message: string }
@@ -151,16 +166,39 @@ function referenceShot(s: SurfaceState, viewport: string): ShotRef | undefined {
   return kept?.after[viewport] ?? s.baseline[viewport]
 }
 
-/**
- * Saved probes from before a noise rule existed still carry framework
- * console messages; a resumed run must not score or brief them.
- */
 /** What the next attempt is told after one ran out of time without an edit. */
 function timeoutNote(timeoutMs: number): string {
   const minutes = Math.round(timeoutMs / 60_000)
   return `It read for ${minutes} minutes without making any edit and was stopped. Start from the files under "Start here", pick one change, and make it within ${Math.max(1, Math.round(minutes / 3))} minutes.`
 }
 
+/**
+ * Pure: what the next attempt is told about the last one, or null when that
+ * one was kept or simply made no edit.
+ * @internal Exported for tests only.
+ */
+export function retryNote(last: Pick<IterationRecord, 'outcome' | 'reason' | 'timedOut'> | undefined, timeoutMs: number): string | null {
+  if (last?.outcome === 'rejected') return last.reason
+  if (last?.outcome === 'capture_failed') return `${last.reason} Your edit broke the page. Make a change that keeps it loading.`
+  return last?.outcome === 'agent_failed' && last.timedOut ? timeoutNote(timeoutMs) : null
+}
+
+/**
+ * Pure: nothing measured is wrong on this screen any more. After a kept
+ * attempt that ends the screen: the next one would only cost time and usage.
+ * @internal Exported for tests only.
+ */
+export function nothingLeft(shots: Record<string, ShotRef>): boolean {
+  const all = Object.values(shots)
+  return all.length > 0 && all.every((s) => s.penalty === 0)
+}
+
+const probesOf = (shots: Record<string, { probes: ProbeResult }>): Record<string, ProbeResult> => Object.fromEntries(Object.entries(shots).map(([vp, r]) => [vp, r.probes]))
+
+/**
+ * Saved probes from before a noise rule existed still carry framework
+ * console messages; a resumed run must not score or brief them.
+ */
 function scrubFrameworkNoise(state: RunState): void {
   const clean = (ref: ShotRef | undefined) => {
     if (!ref) return
@@ -296,6 +334,7 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
   const agent = opts.agentAdapter ?? getAgent(opts.agent)
   const iterations = opts.iterations ?? 2
   const timeoutMs = opts.agentTimeoutMs ?? 10 * 60_000
+  const maxSurfaces = opts.maxSurfaces ?? 10
 
   const state: RunState = loadState(dir) ?? {
     version: 1,
@@ -390,6 +429,15 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
   }
 
   async function runSteps(): Promise<RunState> {
+    if (!state.worktree) {
+      const unsaved = await checkRepo(opts.repoRoot, state.baseRef ?? 'HEAD')
+      if (unsaved.length) {
+        log(
+          `Not part of this run: ${unsaved.length} file(s) you changed but did not commit (${unsaved.slice(0, 3).join(', ')}${unsaved.length > 3 ? ', …' : ''}). ` +
+            'It works from your last commit; commit them first if it should see them.',
+        )
+      }
+    }
     if (opts.preflight !== false && !opts.agentAdapter && agent.name !== 'cursor-cloud') {
       log(`Checking that ${agent.name} can read files…`)
       phase('starting', 'Checking the agent can read files')
@@ -416,7 +464,9 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
       if (install) {
         log(`Installing dependencies: ${install}`)
         phase('install', install)
-        const res = await run(install, [], { cwd: state.worktree, shell: true, timeoutMs: 15 * 60_000, env: appEnv() })
+        const res = await run(install, [], { cwd: state.worktree, shell: true, timeoutMs: 15 * 60_000, env: appEnv(), signal: opts.signal })
+        if (opts.signal?.aborted) throw new Error('Stopped.')
+        if (res.timedOut) throw new Error(`The install did not finish within 15 minutes: ${install}\n${res.tail}`)
         if (res.exitCode !== 0) throw new Error(`Install failed in the worktree:\n${res.tail}`)
       }
       state.installed = true
@@ -430,18 +480,45 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
     phase('dev-server', opts.devCommand)
     // The dev server's first error line names the cause when every page fails.
     let devError: string | null = null
-    const server: DevServer = await startDevServer(wtPath, opts.devCommand, {
-      path: opts.startPaths?.[0],
-      onLine: (l) => {
-        log(`[dev] ${l.slice(0, 200)}`)
-        if (!devError && /\b(error|module not found)\b/i.test(l)) devError = l.trim().slice(0, 300)
-      },
-    })
-    state.baseUrl = server.url
-    persist()
-
-    const session: BrowserSession = await openSession({ profileDir: opts.profileDir, channel: opts.channel, allow: opts.allow, ignore: opts.ignore })
+    const startServer = (port?: number) =>
+      startDevServer(wtPath, opts.devCommand, {
+        port,
+        path: opts.startPaths?.[0],
+        signal: opts.signal,
+        onLine: (l) => {
+          log(`[dev] ${l.slice(0, 200)}`)
+          if (!devError && /\b(error|module not found)\b/i.test(l)) devError = l.trim().slice(0, 300)
+        },
+      })
+    let server: DevServer = await startServer()
+    let session: BrowserSession | null = null
+    /** The browser, once it is open: everything below runs after that. */
+    const browser = () => {
+      if (!session) throw new Error('The browser is not open.')
+      return session
+    }
     try {
+      state.baseUrl = server.url
+      persist()
+      session = await openSession({ profileDir: opts.profileDir, channel: opts.channel, allow: opts.allow, ignore: opts.ignore })
+      return await work()
+    } finally {
+      // The server first: closing a browser that crashed can fail.
+      server.stop()
+      await session?.close().catch(() => undefined)
+      persist()
+    }
+
+    /** An edit can crash the dev server (`node server.mjs` ends on a syntax error): start it again, on the port the saved storage belongs to. */
+    async function keepServerUp(): Promise<void> {
+      if (server.alive()) return
+      log('The dev server stopped; starting it again…')
+      server = await startServer(Number(new URL(server.url).port) || undefined)
+      state.baseUrl = server.url
+      persist()
+    }
+
+    async function work(): Promise<RunState> {
       if (state.surfaces.length === 0) {
         log('Mapping screens…')
         phase('mapping', null)
@@ -457,12 +534,14 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
           log(`warmed ${opts.startPaths.length} page(s) in ${Math.round((Date.now() - t0) / 1000)} s`)
         }
         const skipped: string[] = []
-        const found = await discover(session, {
+        const found = await discover(browser(), {
           baseUrl: server.url,
           startPaths: opts.startPaths,
           onlyStartPaths: Boolean(opts.startPaths?.length) && !opts.crawl,
           sourceDir: wtPath,
           signal: opts.signal,
+          // Screens past the limit are not worked on, so mapping ends there too.
+          budget: { maxStates: maxSurfaces },
           onProgress: (m) => {
             log(`found ${m}`)
             if (m.startsWith('skipped ')) skipped.push(m.slice('skipped '.length))
@@ -472,20 +551,20 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
         })
         // Nothing to work on is a failed run, not a finished one: say why.
         if (found.length === 0) throw new Error(noScreensMessage(skipped, devError))
-        state.surfaces = found.slice(0, opts.maxSurfaces ?? 10).map((surface) => ({
+        state.surfaces = found.slice(0, maxSurfaces).map((surface) => ({
           surface,
           status: 'pending',
           note: null,
           baseline: {},
           iterations: [],
         }))
-        log(`${state.surfaces.length} screen(s) on the burndown (${found.length} found).`)
+        log(`${state.surfaces.length} screen(s) to work on${found.length >= maxSurfaces ? ', as many as this run may take' : ''}.`)
         persist()
       }
 
       // Captures start from a visited app, the same for every screen (capture.ts warmUp).
       log('Opening every screen once, so each capture starts from a loaded app…')
-      await session.warmUp(server.url, [...new Set(state.surfaces.map((x) => x.surface.path))])
+      await browser().warmUp(server.url, [...new Set(state.surfaces.map((x) => x.surface.path))])
       phase('working', null)
       for (const s of state.surfaces) {
         if (opts.signal?.aborted) throw new Error('Stopped.')
@@ -502,10 +581,6 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
       phase('done', null)
       log(`Done. Branch ${state.branch} holds every kept change; open a draft PR from it when you are happy.`)
       return state
-    } finally {
-      await session.close()
-      server.stop()
-      persist()
     }
 
     /**
@@ -604,6 +679,7 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
         // The log is for reading later only.
       }
       const planFile = join(wtPath, SCRATCH_DIR, 'PLAN.md')
+      const mark = await markTree(wtPath)
       const res = await runWithNudge({
         cwd: wtPath,
         prompt: PLAN_POINTER_PROMPT,
@@ -631,7 +707,7 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
       // The file first (written early, refined later); then the reply; then anything the agent said before it was stopped.
       const fromFile = existsSync(planFile) ? readFileSync(planFile, 'utf8') : ''
       const text = parsePlan(fromFile).length ? fromFile : (agentFinalMessage(res.stdout) ?? assistantText(res.stdout))
-      await revertAll(wtPath) // planning never edits
+      await revertAll(wtPath, mark) // planning never edits
       const items = parsePlan(text, maxSteps)
       if (items.length === 0) {
         log(`  no plan came back${res.timedOut ? ' (the agent ran out of time)' : ''}; working on the whole screen instead.`)
@@ -656,13 +732,81 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
       step.reason = record.reason
     }
 
-    async function capture(s: SurfaceState): Promise<Record<string, { png: Buffer; probes: ProbeResult }>> {
-      // Each capture has its own clean browser context, so the viewports run side by side.
-      const shots = await Promise.all(VIEWPORTS.map((vp) => captureSurface(session, state.baseUrl, s.surface, vp)))
-      return Object.fromEntries(VIEWPORTS.map((vp, i) => [vp.name, shots[i]]))
+    /** Both viewports, side by side: each capture has its own clean browser context. One more try when it fails (a rebuild, a reload, a crashed server). */
+    async function capture(s: SurfaceState): Promise<Shots> {
+      const once = async () => {
+        await keepServerUp()
+        const shots = await Promise.all(VIEWPORTS.map((vp) => captureSurface(browser(), state.baseUrl, s.surface, vp)))
+        return Object.fromEntries(VIEWPORTS.map((vp, i) => [vp.name, shots[i]!]))
+      }
+      try {
+        return await once()
+      } catch (err) {
+        if (opts.signal?.aborted) throw new Error('Stopped.')
+        log(`  could not capture ${s.surface.label} (${(err as Error).message.split('\n')[0]!.slice(0, 160)}); trying once more…`)
+        await sleep(REBUILD_MS)
+        return once()
+      }
     }
 
-    function shotRefs(s: SurfaceState, label: string, shots: Record<string, { png: Buffer; probes: ProbeResult }>) {
+    /** The screen before any edit, loaded twice: what differs between the two loads is the page's own doing. */
+    async function captureBaseline(s: SurfaceState): Promise<Shots> {
+      const [shots, twins] = await Promise.all([
+        capture(s),
+        Promise.all(VIEWPORTS.map((vp) => photographSurface(browser(), state.baseUrl, s.surface, vp).catch(() => null))),
+      ])
+      const restless = Object.fromEntries(VIEWPORTS.map((vp, i) => [vp.name, twins[i] ? restlessRegions(shots[vp.name]!.png, twins[i]) : []]))
+      if (Object.values(restless).some((r) => r.length)) {
+        s.restless = restless
+        log('  part of this page shows something else on every load; changes there are not counted.')
+      }
+      return shots
+    }
+
+    /** What the capture after an edit says, against the screen before it. */
+    function compare(s: SurfaceState, current: Record<string, ShotRef>, shots: Shots, filesChanged: number): Look {
+      const diffs: Record<string, PixelDiff> = {}
+      const ratios: Record<string, number> = {}
+      for (const [vp, shot] of Object.entries(shots)) {
+        const d = pixelDiff(readFileSync(join(dir, current[vp]!.png)), shot.png, { skip: s.restless?.[vp] })
+        diffs[vp] = d
+        ratios[vp] = Math.round(d.ratio * 10_000) / 10_000
+      }
+      const verdict = decide({
+        filesChanged,
+        before: probesOf(current),
+        after: probesOf(shots),
+        pixelRatios: ratios,
+        restless: s.restless,
+        keepInvisible: opts.keepInvisible !== false,
+      })
+      return { shots, diffs, ratios, verdict }
+    }
+
+    /**
+     * Measure an edit. A first look that would roll it back, or that shows no
+     * change, is checked against a second one: right after an edit the server
+     * may still serve the old build or a half-loaded page. Only what both
+     * looks show counts against the edit.
+     */
+    async function measureEdit(s: SurfaceState, current: Record<string, ShotRef>, filesChanged: number): Promise<Look> {
+      await sleep(REBUILD_MS)
+      const first = compare(s, current, await capture(s), filesChanged)
+      const good = (l: Look) => l.verdict.outcome === 'accepted' && !l.verdict.needsReview
+      if (good(first)) return first
+      await sleep(REBUILD_MS)
+      const again = await capture(s).catch(() => null)
+      if (!again) return first
+      const looks = [compare(s, current, again, filesChanged)]
+      const [was, one] = [probesOf(current), probesOf(first.shots)]
+      if (clsNeedsSecondLook(was, one)) {
+        const steady = steadierCls(one, probesOf(again))
+        looks.unshift(compare(s, current, Object.fromEntries(Object.entries(first.shots).map(([vp, x]) => [vp, { ...x, probes: steady[vp]! }])), filesChanged))
+      }
+      return looks.find(good) ?? looks.find((l) => l.verdict.outcome === 'accepted') ?? first
+    }
+
+    function shotRefs(s: SurfaceState, label: string, shots: Shots) {
       const refs: Record<string, ShotRef> = {}
       for (const [vp, shot] of Object.entries(shots)) {
         refs[vp] = { png: savePng(dir, `shots/${s.surface.key}/${label}-${vp}.png`, shot.png), probes: shot.probes, penalty: probePenalty(shot.probes) }
@@ -674,7 +818,7 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
       log(`▶ ${s.surface.label}`)
       if (Object.keys(s.baseline).length === 0) {
         try {
-          s.baseline = shotRefs(s, 'baseline', await capture(s))
+          s.baseline = shotRefs(s, 'baseline', await captureBaseline(s))
         } catch (err) {
           s.status = 'blocked'
           s.note = `Could not capture the screen: ${(err as Error).message.slice(0, 200)}`
@@ -692,8 +836,7 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
       const lastKept = [...s.iterations].reverse().find((i) => i.outcome === 'accepted')
       let current = lastKept ? lastKept.after : s.baseline
       const last = s.iterations[s.iterations.length - 1]
-      let previousRejection: string | null =
-        last?.outcome === 'rejected' ? last.reason : last?.outcome === 'agent_failed' && last.timedOut ? timeoutNote(timeoutMs) : null
+      let previousRejection = retryNote(last, timeoutMs)
       // Steps mode: plan once (no edits), then one plan step per attempt.
       // Plan again when planning failed and nothing has come of the screen since (only failed attempts).
       if (opts.steps && (s.plan === undefined || (s.plan === null && s.iterations.every((i) => i.outcome === 'agent_failed')))) {
@@ -706,7 +849,7 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
       // Only while the files match its memory: after the plan or a kept step.
       let carrySession: string | null = plan && agent.canResume && !s.iterations.some((i) => i.outcome !== 'accepted') ? plan.session ?? null : null
       const pending = plan ? plan.steps.filter((p) => p.status === 'pending').length : 0
-      const settled = last?.outcome === 'no_change' || (last?.outcome === 'agent_failed' && !last.timedOut)
+      const settled = last?.outcome === 'no_change' || (last?.outcome === 'accepted' && nothingLeft(last.after)) || (last?.outcome === 'agent_failed' && !last.timedOut)
       const first = s.iterations.length + 1
       const lastAttempt = plan ? first + pending - 1 : settled ? 0 : iterations
       for (let n = first; n <= lastAttempt; n++) {
@@ -719,6 +862,7 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
           join(wtPath, SCRATCH_DIR, 'PROMPT.md'),
           buildPacket({ surface: s.surface, iteration: n, shots, probes, designFiles, skillText, skillDir: `${SCRATCH_DIR}/skill`, previousRejection, timeBudgetMin: Math.round(timeoutMs / 60_000), entryFiles, step: stepInfo }),
         )
+        const mark = await markTree(wtPath)
         s.status = 'iterating'
         const startedAt = new Date().toISOString()
         const live = { surface: s.surface.key, attempt: n, startedAt, timeoutMs, steps: 0, lastStep: null as string | null, files: [] as string[], heartbeatAt: startedAt }
@@ -737,7 +881,7 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
         }
         // Check in while the agent works, so a viewer can tell a slow attempt from a dead run.
         const heartbeat = setInterval(() => {
-          void changedFiles(wtPath)
+          void editsSince(wtPath, mark)
             .then((f) => {
               if (state.current !== live) return
               live.files = f.slice(0, 50)
@@ -758,7 +902,7 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
             nudge: {
               prompt: EDIT_NUDGE,
               ms: EDIT_NUDGE_MS,
-              needed: async () => (await changedFiles(wtPath).catch(() => [])).length === 0,
+              needed: async () => (await editsSince(wtPath, mark).catch(() => [])).length === 0,
             },
             onLine: (line) => {
               for (const step of describeAgentLine(line, wtPath)) {
@@ -786,7 +930,7 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
           // The raw log is for debugging only; never fail an attempt over it.
         }
         if (opts.signal?.aborted) throw new Error('Stopped.')
-        const files = await changedFiles(wtPath)
+        const files = await agentEdits(wtPath, mark)
         const record: IterationRecord = {
           n,
           agent: agent.name,
@@ -805,10 +949,20 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
         if ((res.exitCode !== 0 || res.timedOut) && files.length === 0) {
           record.outcome = 'agent_failed'
           record.timedOut = res.timedOut
+          const said = agentLastWords(res)
+          // No usage left, or signed out: every other screen would end the same way. This one stays to do.
+          const advice = !res.timedOut && said ? agentStopAdvice(String(agent.name), said) : null
+          if (advice) {
+            s.status = 'baseline'
+            throw new Error(
+              `${agent.name} stopped on "${s.surface.label}": ${said}\n${advice} What was kept so far is on the branch ${state.branch}. ` +
+                `Then continue this run: press Resume in the studio, or \`mushi-ux run --resume ${runId}\`.`,
+            )
+          }
           const minutes = Math.round(timeoutMs / 60_000)
           record.reason = res.timedOut
             ? `The agent ran out of time (${minutes} min) after ${steps.length} steps without editing anything.`
-            : `The agent exited with code ${res.exitCode}.`
+            : `The agent exited with code ${res.exitCode}.${said ? ` It said: “${said}”` : ''}`
           markStep(step, stepInfo, record, 'failed')
           s.iterations.push(record)
           persist()
@@ -821,41 +975,25 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
           continue
         }
 
-        let afterShots: Record<string, { png: Buffer; probes: ProbeResult }> | null = null
+        let look: Look | null = null
+        let captureError = ''
         if (files.length > 0) {
-          await new Promise((r) => setTimeout(r, 2000)) // let the dev server rebuild
-          afterShots = await capture(s).catch(() => null)
-          const beforeProbes = Object.fromEntries(Object.entries(current).map(([vp, r]) => [vp, r.probes]))
-          const afterProbes = afterShots ? Object.fromEntries(Object.entries(afterShots).map(([vp, r]) => [vp, r.probes])) : null
-          if (afterShots && afterProbes && clsNeedsSecondLook(beforeProbes, afterProbes)) {
-            // One more shot once the reload has settled; keep the lower layout shift.
-            await new Promise((r) => setTimeout(r, 2000))
-            const again = await capture(s).catch(() => null)
-            if (again) {
-              const steady = steadierCls(afterProbes, Object.fromEntries(Object.entries(again).map(([vp, r]) => [vp, r.probes])))
-              for (const vp of Object.keys(afterShots)) afterShots[vp] = { ...afterShots[vp]!, probes: steady[vp]! }
-            }
-          }
+          look = await measureEdit(s, current, files.length).catch((err: Error) => {
+            captureError = err.message.replace(/\s+/g, ' ').slice(0, 300)
+            return null
+          })
+          if (opts.signal?.aborted) throw new Error('Stopped.')
         }
-        const ratios: Record<string, number> = {}
-        if (afterShots) {
-          record.after = shotRefs(s, `iter${n}`, afterShots)
-          for (const [vp, shot] of Object.entries(afterShots)) {
-            const before = readFileSync(join(dir, current[vp].png))
-            const d = pixelDiff(before, shot.png)
-            ratios[vp] = Math.round(d.ratio * 10_000) / 10_000
+        if (look) {
+          record.after = shotRefs(s, `iter${n}`, look.shots)
+          for (const [vp, d] of Object.entries(look.diffs)) {
             record.diffPng[vp] = savePng(dir, `shots/${s.surface.key}/iter${n}-${vp}-diff.png`, d.diffPng)
             record.changes = { ...record.changes, [vp]: { width: d.width, height: d.height, boxes: d.regions } }
           }
+          record.pixelDiff = look.ratios
         }
-        record.pixelDiff = ratios
-        const verdict = decide({
-          filesChanged: files.length,
-          before: Object.fromEntries(Object.entries(current).map(([vp, r]) => [vp, r.probes])),
-          after: afterShots ? Object.fromEntries(Object.entries(afterShots).map(([vp, r]) => [vp, r.probes])) : null,
-          pixelRatios: ratios,
-          keepInvisible: opts.keepInvisible !== false,
-        })
+        const verdict = look?.verdict ?? decide({ filesChanged: files.length, before: probesOf(current), after: null, pixelRatios: {} })
+        if (captureError) verdict.reason += ` ${captureError}`
         record.outcome = verdict.outcome
         record.reason = verdict.reason
         // Only an attempt with no edits is explained by the agent's words; one whose
@@ -877,14 +1015,14 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
         if (record.outcome === 'accepted' && opts.checker) {
           log(`  checking with ${opts.checker.model}…`)
           phase('working', `${s.surface.label}: ${opts.checker.model} reviews the change`)
-          const vp = afterShots?.mobile ? 'mobile' : Object.keys(afterShots ?? {})[0]
-          const visible = !record.needsReview && vp && afterShots?.[vp]
+          const vp = look?.shots.mobile ? 'mobile' : Object.keys(look?.shots ?? {})[0]
+          const visible = vp && look && Object.values(look.ratios).some((r) => r >= MIN_VISIBLE_RATIO)
           const review = await checkStep({
             dir,
             name: `${s.surface.key}-iter${n}`,
             screen: s.surface.label,
             step: step?.text ?? 'Improve this screen for the person using it.',
-            visual: visible ? { before: readFileSync(join(dir, current[vp].png)), after: afterShots![vp]!.png, regions: record.changes?.[vp]?.boxes ?? [] } : null,
+            visual: visible ? { before: readFileSync(join(dir, current[vp].png)), after: look!.shots[vp]!.png, regions: record.changes?.[vp]?.boxes ?? [] } : null,
             diff: await diffText(wtPath).catch(() => ''),
             repoDir: wtPath,
             spec: opts.checker,
@@ -905,21 +1043,25 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
         log(`  attempt ${n}: ${record.reason}`)
 
         if (record.outcome === 'accepted') {
-          record.commitSha = await commitAll(wtPath, commitMessage(s.surface.path, s.surface.label, step?.text ?? null, record.reason))
+          record.commitSha = await commitFiles(wtPath, files, commitMessage(s.surface.path, s.surface.label, step?.text ?? null, record.reason))
           current = record.after
           s.status = 'accepted'
           s.iterations.push(record)
           persist()
           carrySession = agent.canResume ? sessionIdOf(res.stdout) ?? carrySession : null
+          if (!plan && n < lastAttempt && nothingLeft(current)) {
+            log('  nothing measured is left to fix here; on to the next screen.')
+            break
+          }
           continue
         }
-        await revertAll(wtPath)
+        await revertAll(wtPath, mark)
         s.iterations.push(record)
         persist()
         // Whole-screen mode stops at "no change"; steps mode moves to the next
         // step. A blocked agent (it said so) stops either way.
         if (verdict.outcome === 'no_change' && (!step || record.outcome === 'agent_failed')) break
-        previousRejection = record.outcome === 'rejected' ? record.reason : null
+        previousRejection = retryNote(record, timeoutMs)
         // A rolled-back edit is gone from the files but not from the session's memory: start fresh.
         carrySession = null
       }
@@ -976,32 +1118,38 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
       const finished = state.surfaces
         .filter((x) => x !== changed && ['accepted', 'reverted', 'skipped'].includes(x.status))
         .slice(-(opts.regressionSample ?? 5))
-      const desktop = VIEWPORTS[0]
-      for (const other of finished) {
-        const ref = referenceShot(other, desktop.name)
-        if (!ref) continue
-        const refPng = readFileSync(join(dir, ref.png))
-        const moved = (png: Buffer) => {
-          const diff = pixelDiff(refPng, png)
-          return diff.contentRatio > REGRESSION_CONTENT_RATIO && diff.changedPixels > REGRESSION_MIN_PIXELS ? diff : null
-        }
-        let now = await captureSurface(session, state.baseUrl, other.surface, desktop).catch(() => null)
-        if (!now || !moved(now.png)) continue
-        // Confirm with a second shot: right after an edit the dev server
-        // recompiles, and one shot of a half-loaded page is not a regression
-        // (glot.it /words caught as skeletons after Account was kept, 2026-10-06).
-        await new Promise((r) => setTimeout(r, 3000))
-        now = await captureSurface(session, state.baseUrl, other.surface, desktop).catch(() => null)
-        const d = now ? moved(now.png) : null
-        if (now && d) {
-          const pct = (d.contentRatio * 100).toFixed(0)
-          other.status = 'regressed'
-          other.note = `${pct}% of this screen changed after "${changed.surface.label}" was kept. Check whether a shared component or token moved.`
-          savePng(dir, `shots/${other.surface.key}/regressed-${desktop.name}.png`, now.png)
-          log(`  ⚠ ${other.surface.label}: ${pct}% of the screen moved — marked regressed`)
-        }
-      }
+      // Three at a time, as many pages as a baseline opens.
+      for (let i = 0; i < finished.length; i += 3) await Promise.all(finished.slice(i, i + 3).map((other) => checkMoved(other, changed)))
       persist()
+    }
+
+    async function checkMoved(other: SurfaceState, changed: SurfaceState): Promise<void> {
+      const desktop = VIEWPORTS[0]!
+      const ref = referenceShot(other, desktop.name)
+      if (!ref) return
+      const refPng = readFileSync(join(dir, ref.png))
+      const shoot = () => photographSurface(browser(), state.baseUrl, other.surface, desktop).catch(() => null)
+      const moved = (png: Buffer, alsoSkip: ChangeRegion[] = []) => {
+        const diff = pixelDiff(refPng, png, { skip: [...(other.restless?.[desktop.name] ?? []), ...alsoSkip] })
+        return diff.contentRatio > REGRESSION_CONTENT_RATIO && diff.changedPixels > REGRESSION_MIN_PIXELS ? diff : null
+      }
+      const first = await shoot()
+      if (!first || !moved(first)) return
+      // Confirm with later shots: right after an edit the dev server
+      // recompiles, and one shot of a half-loaded page is not a regression
+      // (glot.it /words caught as skeletons after Account was kept, 2026-10-06).
+      await sleep(3000)
+      const second = await shoot()
+      if (!second || !moved(second)) return
+      // Nor is a page that deals something new on every load: leave out where two loads of now differ.
+      const third = await shoot()
+      const d = third ? moved(third, restlessRegions(second, third)) : null
+      if (!third || !d) return
+      const pct = (d.contentRatio * 100).toFixed(0)
+      other.status = 'regressed'
+      other.note = `${pct}% of this screen changed after "${changed.surface.label}" was kept. Check whether a shared component or token moved.`
+      savePng(dir, `shots/${other.surface.key}/regressed-${desktop.name}.png`, third)
+      log(`  ⚠ ${other.surface.label}: ${pct}% of the screen moved — marked regressed`)
     }
   }
 }

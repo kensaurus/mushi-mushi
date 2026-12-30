@@ -79,7 +79,7 @@ export function prBody(state: RunState): string {
     for (const it of vetoed) lines.push(`- Rolled back by ${it.checker!.model}: ${textOnly(it.checker!.summary.replace(/\s+/g, ' ')).slice(0, 200)}`)
     lines.push('')
   }
-  if (review.length) lines.push('## Read these diffs', `Nothing visible changed in a screenshot, so the measurements could not judge them: ${review.join(', ')}.`, '')
+  if (review.length) lines.push('## Read these diffs', `The measurements could not judge these: nothing visible changed in a screenshot, or a button or link is gone. ${review.join(', ')}.`, '')
   lines.push(`Run \`${state.runId}\`, branch \`${state.branch}\`. Screenshots of every attempt are on the Mushi console's Screen repairs page.`)
   return lines.join('\n')
 }

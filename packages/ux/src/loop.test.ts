@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest'
-import { commitMessage, noScreensMessage } from './loop.js'
+import { commitMessage, noScreensMessage, nothingLeft, retryNote } from './loop.js'
 
 describe('a run that maps no screen', () => {
   it('blames the dev server when every page returned the same 5xx', () => {
@@ -69,5 +69,22 @@ describe('commit messages for kept attempts', () => {
     const lines = commitMessage('/chat/', 'Chat', 'In `a.tsx`, ' + 'make the bubble steady '.repeat(8), long).split('\n')
     for (const l of lines) expect([...l].length).toBeLessThanOrEqual(100)
     expect(lines.join(' ').replace(/\s+/g, ' ')).toContain(long)
+  })
+})
+
+describe('between attempts', () => {
+  it('tells the next attempt that the last one broke the page', () => {
+    expect(retryNote({ outcome: 'capture_failed', reason: 'The screen could not be captured. Dev server exited with code 1.' }, 600_000)).toMatch(/Dev server exited with code 1\. Your edit broke the page/)
+    expect(retryNote({ outcome: 'rejected', reason: 'Rolled back: x.' }, 600_000)).toBe('Rolled back: x.')
+    expect(retryNote({ outcome: 'agent_failed', reason: '', timedOut: true }, 600_000)).toContain('It read for 10 minutes')
+    expect(retryNote({ outcome: 'accepted', reason: 'Kept.' }, 600_000)).toBeNull()
+    expect(retryNote(undefined, 600_000)).toBeNull()
+  })
+
+  it('knows when nothing measured is left on a screen', () => {
+    const shot = (penalty: number) => ({ png: '', penalty, probes: { axe: [], overflowX: false, smallTargets: 0, consoleErrors: [], cls: 0 } })
+    expect(nothingLeft({ desktop: shot(0), mobile: shot(0) })).toBe(true)
+    expect(nothingLeft({ desktop: shot(0), mobile: shot(1) })).toBe(false)
+    expect(nothingLeft({})).toBe(false)
   })
 })
