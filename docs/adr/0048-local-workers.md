@@ -135,6 +135,11 @@ overlap. The claim also skips reports with a queued or running dispatch, so
 both sides would have to land inside the same few seconds. When it happens,
 two PRs are opened and the review gate decides as for any duplicate.
 
+**2026-12-30:** right after a claim is stored, the server looks again for a cloud
+dispatch on that report and gives the report back if there is one. Each side
+writes first and then looks, so both can never go on. Only the second and later
+reports of a combined cloud fix can still overlap.
+
 ### ADR 0032
 
 This amends ADR 0032's local follow-up decision only in who starts the

@@ -19299,6 +19299,12 @@ Cloudflare Tunnel)? Proxy to `127.0.0.1:3000` and set `MUSHI_PUBLIC_URL` and
 `SITE_URL` in `.env` to your URL: the console and the API share one origin,
 so one route is enough.
 
+### Your own name (optional)
+
+Set `MUSHI_SERVER_NAME=Acme` in `.env` and run `docker compose up -d`. The name
+stands beside Mushi Mushi on the sign-in and approval pages, in the browser tab
+and in the installed app, so your team can tell whose console it is.
+
 ### Notices on phones
 
 The installer makes this server's own keys for notices on phones and browsers,

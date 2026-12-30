@@ -1,6 +1,42 @@
 {
   "entries": [
     {
+      "id": "2026-12-30-redeem-asks-first",
+      "date": "2026-12-30",
+      "title": "Redeeming points asks first",
+      "summary": "A question names the reward, what it costs and how many points you keep."
+    },
+    {
+      "id": "2026-12-30-stay-signed-in-when-busy",
+      "date": "2026-12-30",
+      "title": "You stay signed in when the server is busy",
+      "summary": "Too many requests while your session was renewed could sign you out, together with a second account on the same device."
+    },
+    {
+      "id": "2026-12-30-rewards-for-the-open-app",
+      "date": "2026-12-30",
+      "title": "Rewards count the app you are looking at",
+      "summary": "Testers, points and activity of the last days are counted for the open app, and the titles say so. Tiers and all-time points stay for the whole team."
+    },
+    {
+      "id": "2026-12-30-screens-not-reached",
+      "date": "2026-12-30",
+      "title": "Screens says which pages were not reached",
+      "summary": "The bar could be all green while pages were missed. They now have their own part."
+    },
+    {
+      "id": "2026-12-30-failed-test-names-itself",
+      "date": "2026-12-30",
+      "title": "A failed robot test tells the agent which test it was",
+      "summary": "With the Cursor plugin, the agent now gets the name of the test and what went wrong."
+    },
+    {
+      "id": "2026-12-30-self-host-own-name",
+      "date": "2026-12-30",
+      "title": "Self-hosted: your server can show its own name",
+      "summary": "Set MUSHI_SERVER_NAME. The name stands beside Mushi Mushi on the sign-in page, in the browser tab and in the installed app. Bugs also name the model that really answered."
+    },
+    {
       "id": "2026-12-30-terminal-says-what-next",
       "date": "2026-12-30",
       "title": "The terminal says what to do next",
