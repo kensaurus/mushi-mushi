@@ -1,17 +1,10 @@
 [
   {
-    "majorMinor": "next",
-    "headline": "Unreleased",
-    "pending": true,
-    "versions": [],
-    "highlights": [],
-    "packages": []
-  },
-  {
     "majorMinor": "1.50",
     "headline": null,
     "pending": false,
     "versions": [
+      "1.50.2",
       "1.50.1",
       "1.50.0"
     ],
@@ -19,15 +12,15 @@
     "packages": [
       {
         "name": "@mushi-mushi/core",
-        "version": "1.50.1"
+        "version": "1.50.2"
       },
       {
         "name": "@mushi-mushi/web",
-        "version": "1.50.0"
+        "version": "1.50.2"
       },
       {
         "name": "mushi-mushi",
-        "version": "1.50.1"
+        "version": "1.50.2"
       }
     ]
   },
@@ -1761,6 +1754,7 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "0.55.2",
       "0.55.1",
       "0.55.0"
     ],
@@ -1768,7 +1762,7 @@
     "packages": [
       {
         "name": "@mushi-mushi/cli",
-        "version": "0.55.1"
+        "version": "0.55.2"
       }
     ]
   },
@@ -1960,6 +1954,7 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "0.42.1",
       "0.42.0"
     ],
     "highlights": [
@@ -1983,7 +1978,7 @@
       },
       {
         "name": "@mushi-mushi/mcp",
-        "version": "0.42.0"
+        "version": "0.42.1"
       }
     ]
   },
@@ -2368,6 +2363,10 @@
       {
         "name": "@mushi-mushi/mcp",
         "version": "0.30.7"
+      },
+      {
+        "name": "@mushi-mushi/react-native",
+        "version": "0.30.0"
       }
     ]
   },
