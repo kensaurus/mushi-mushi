@@ -1,5 +1,21 @@
 # @mushi-mushi/react-native
 
+## 0.30.3
+
+### Patch Changes
+
+- 2a0ccf6: When a report is kept on the device and its screenshot was too large, the receipt now says that the screenshot is not part of it. Before, only a report that was sent at once said so. In React Native, `submitReport()` returns `screenshotDropped: true` for such a kept report as well.
+- Updated dependencies [2a0ccf6]
+- Updated dependencies [2a0ccf6]
+- Updated dependencies [2a0ccf6]
+- Updated dependencies [2a0ccf6]
+- Updated dependencies [2a0ccf6]
+- Updated dependencies [2a0ccf6]
+- Updated dependencies [2a0ccf6]
+- Updated dependencies [2a0ccf6]
+  - @mushi-mushi/web@1.51.0
+  - @mushi-mushi/core@1.51.0
+
 ## 0.30.2
 
 ### Patch Changes

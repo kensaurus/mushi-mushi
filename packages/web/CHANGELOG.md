@@ -1,5 +1,25 @@
 # @mushi-mushi/web
 
+## 1.51.0
+
+### Minor Changes
+
+- 2a0ccf6: Words typed in the bug form come back after a reload, in the same tab, for up to an hour. A new tab starts empty. They stay on the device, with the rules of a report saved offline: personal data removed, encrypted, not kept at all when `offline.enabled` is `false` or the browser cannot encrypt. They are deleted once the report is sent or saved, when the form is closed, when the person signs out, when the tab is closed, and after an hour.
+
+### Patch Changes
+
+- 2a0ccf6: The slowest answer to a tap (INP) is now counted as Web Vitals counts it: one of the slowest is left out for every 50 taps, and a wait during which the page was hidden, for example a phone that slept, no longer counts. The figure of long visits gets lower; visits of under 50 taps keep theirs. Chrome before 144 does not count taps: there it stays the slowest one.
+- 2a0ccf6: When a report is kept on the device and its screenshot was too large, the receipt now says that the screenshot is not part of it. Before, only a report that was sent at once said so. In React Native, `submitReport()` returns `screenshotDropped: true` for such a kept report as well.
+- 2a0ccf6: A report that the server refuses for good (not valid, or too large even without its picture) is no longer called "saved, will be sent": the form says that it could not be sent.
+- 2a0ccf6: When the browser cannot open the key of the kept reports for a moment, those reports are no longer deleted; they go out later. The key is asked for again, so later reports of the same page can be kept too.
+- 2a0ccf6: The bug button downloads about 3 kB less (packed): the published file carried our own notes from the widget class.
+- Updated dependencies [2a0ccf6]
+- Updated dependencies [2a0ccf6]
+- Updated dependencies [2a0ccf6]
+- Updated dependencies [2a0ccf6]
+- Updated dependencies [2a0ccf6]
+  - @mushi-mushi/core@1.51.0
+
 ## 1.50.5
 
 ### Patch Changes
