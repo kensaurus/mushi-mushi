@@ -55,13 +55,16 @@ import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
 import { withPersonProof } from '../lib/personProof'
 import { PaneBody, PaneFoot } from '../components/split/PaneBody'
-import { PaneGroup } from '../components/split/PaneList'
+import { IconUndo } from '../components/icons'
+import { FixGroup } from '../components/fixes/FixGroup'
+import { StatusGlyph } from '../components/signal/StatusGlyph'
 import { StateMarks } from '../components/signal/StateMarks'
 import { SignOffDetail, SignOffPaneRow, SignOffQueueRow } from '../components/signoffs/SignOffInbox'
 import { HOLD_LABEL, HOLD_MEANS } from '../lib/holdWords'
+import { FigureWords } from '../components/signoffs/FigureWords'
 import { HelpNote } from '../components/ui/HelpNote'
 import { usePageCopy } from '../lib/copy'
-import { signOffGroups, signOffOrder, signOffProgress } from '../lib/signOffs'
+import { signOffGroups, signOffGroupWords, signOffOrder, signOffProgress } from '../lib/signOffs'
 import { factAttrs, heldReadLeast } from '../lib/facts'
 import { publishSignOffCounts } from '../lib/signOffCountsStore'
 import {
@@ -206,27 +209,36 @@ export function FixesHeldPage() {
   const highHint = (
     // How a "fine" counts is a step to take: one visible line (text walls round 3, regression fix).
     <span className="flex min-w-0 items-center gap-1 font-normal text-fg-secondary" data-testid="sign-offs-one-at-a-time">
-      <span className={wide ? 'truncate' : undefined} title="High and unknown risk: one at a time, diff open a minute or reviewed on GitHub.">One at a time, diff open a minute or reviewed on GitHub.</span>
+      <span className={wide ? 'truncate' : undefined} title="High and unknown risk: one at a time, diff open a minute or reviewed on GitHub.">{wide ? 'One at a time, with the diff open' : 'One at a time, diff open a minute or reviewed on GitHub.'}</span>
       <InfoHint content="High-risk and unknown-risk fixes are decided one at a time: open the diff in the pane for a minute, or review it on GitHub, so your &quot;fine&quot; counts as read." />
     </span>
   )
   const summary = (
-    <div className="flex flex-col gap-1 border-b border-rule-subtle px-4 py-2.5">
-      {counts ? <SignOffProgressLine counts={counts} /> : null}
-      {queueRows.some((r) => r.verdict === 'hold') ? <HelpNote label={HOLD_LABEL} data-testid="hold-note">{HOLD_MEANS}</HelpNote> : null}
-      <p className="text-xs tabular-nums text-fg-secondary">
+    <div className="flex flex-col gap-1.5 border-b border-rule-subtle px-4 py-2.5">
+      {/* The answer first: how many nobody read, as a figure. */}
+      <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-fg">
         <span data-testid="fixes-held-counts">
-          This app, last {data?.days ?? 30} days{counts?.agedOutUnread ? ', and older ones nobody read' : ''}:{' '}
           {counts ? (
             // Each fact in its own tagged span (lib/facts.ts, review 2026-12-16).
-            heldCountsLine(counts).parts.map((p, i) => (p.fact || p.repeats ? <span key={i} className={p.repeats ? 'sr-only' : undefined} {...p.fact}>{p.text}</span> : p.text))
+            heldCountsLine(counts).parts.map((p, i) => {
+              const saidBelow = counts.high > 0 && p.text === `, ${counts.highUnreviewed} of them high risk`
+              const lead = p.fact && !p.repeats
+              return p.fact || p.repeats || saidBelow
+                ? <span key={i} className={p.repeats || saidBelow ? 'sr-only' : undefined} {...p.fact}>{lead ? <FigureWords text={p.text} /> : p.text}</span>
+                : p.text
+            })
           ) : (
             'Not checked: the server sent the list without its counts'
           )}
         </span>
-        {/* What this page counts, in the (i) beside the count (text walls round 3). */}
-        {counts ? <span className="ml-1 inline-block align-middle" data-testid="fixes-held-scope"><InfoHint content={HELD_SCOPE} /></span> : null}
+        <span className="text-fg-secondary">
+          {`This app, last ${data?.days ?? 30} days${counts?.agedOutUnread ? ', and older ones nobody read' : ''}`}
+          {/* What this page counts, in the (i) beside the count (text walls round 3). */}
+          {counts ? <span className="ml-1 inline-block align-middle" data-testid="fixes-held-scope"><InfoHint content={HELD_SCOPE} /></span> : null}
+        </span>
       </p>
+      {counts ? <SignOffProgressLine counts={counts} /> : null}
+      {queueRows.some((r) => r.verdict === 'hold') ? <HelpNote label={HOLD_LABEL} data-testid="hold-note">{HOLD_MEANS}</HelpNote> : null}
       {batchMessage ? (
         <p className="text-sm text-fg-secondary" role="status" data-testid="fixes-held-batch-message">
           {batchMessage}
@@ -262,12 +274,15 @@ export function FixesHeldPage() {
       ) : wide ? (
         <div data-testid="sign-offs-queue">
           {signOffGroups(rows, focus).map((g) => (
-            <PaneGroup
+            <FixGroup
               key={g.id}
+              tone="plain"
               title={g.title}
-              count={g.rows.length}
+              count={g.id === 'first' ? null : g.rows.length}
+              words={signOffGroupWords(g.id, g.rows.length)}
+              mark={g.id === 'back' ? <IconUndo size={16} className="shrink-0 text-danger" /> : g.id === 'high' ? <StatusGlyph tone="danger" className="mx-0.5" /> : undefined}
               after={
-                <span className="ml-auto flex min-w-0 items-center gap-2">
+                <span className="ml-auto flex shrink-0 items-center gap-2 text-sm">
                   {g.id === 'high' && anyHighUnread ? highHint : null}
                   {g.id === 'rest' ? pickedBtn : null}
                 </span>
@@ -288,7 +303,7 @@ export function FixesHeldPage() {
                   />
                 ))}
               </ul>
-            </PaneGroup>
+            </FixGroup>
           ))}
         </div>
       ) : (

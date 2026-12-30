@@ -18,7 +18,7 @@ const MARK: Readonly<Record<FixGroupTone, ReactNode>> = {
   plain: null,
 }
 
-export function FixGroup({ tone, title, count, words, after, children, 'data-testid': testId }: {
+export function FixGroup({ tone, title, count, words, mark, after, children, 'data-testid': testId }: {
   tone: FixGroupTone
   /** The part's whole name, for screen readers. */
   title: string
@@ -26,6 +26,8 @@ export function FixGroup({ tone, title, count, words, after, children, 'data-tes
   count: number | string | null
   /** After the number: "need you". */
   words: string
+  /** In place of the tone's own picture. */
+  mark?: ReactNode
   after?: ReactNode
   children?: ReactNode
   'data-testid'?: string
@@ -33,7 +35,7 @@ export function FixGroup({ tone, title, count, words, after, children, 'data-tes
   return (
     <section aria-label={title} data-testid={testId}>
       <h3 className="fix-group" data-tone={count === null ? 'plain' : tone}>
-        {count === null ? null : <>{MARK[tone]}<span className="ground-figure">{count}</span></>}
+        {count === null ? null : <>{mark ?? MARK[tone]}<span className="ground-figure">{count}</span></>}
         {' '}<span className="ground-word">{words}</span>
         {after}
       </h3>

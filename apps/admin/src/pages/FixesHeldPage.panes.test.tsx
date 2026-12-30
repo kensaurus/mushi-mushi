@@ -63,7 +63,7 @@ afterEach(() => { act(() => root.unmount()); host.remove() })
 describe('Changes to read, two panes', () => {
   it('reads in order under its headings, and opens on the first fix', async () => {
     await draw()
-    expect([...host.querySelectorAll('[data-testid="sign-offs-queue"] h3')].map((h) => h.textContent)).toEqual([expect.stringContaining('The bug came back1'), expect.stringContaining('High or unknown risk1'), expect.stringContaining('Low and medium risk2')])
+    expect([...host.querySelectorAll('[data-testid="sign-offs-queue"] h3')].map((h) => h.textContent)).toEqual([expect.stringContaining('1 bug came back'), expect.stringContaining('1 high or unknown risk'), expect.stringContaining('2 low or medium risk')])
     expect(shown()).toBe('Fix 4')
     expect(marked()).toEqual([id(4)])
   })
