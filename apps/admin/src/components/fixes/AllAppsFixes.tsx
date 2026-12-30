@@ -30,7 +30,7 @@ export function AllAppsFixes() {
           strip="hub"
           helpTitle="About fixes"
           helpWhatIsIt="Every bug with a fix on the way in all your apps, in one list: what needs you first, then what a coding agent is writing, then what shipped."
-          helpHowToUse="Tap a bug to open it. After you decide, the next one comes, whichever app it is in. Choose one app in the header to see only its fixes."
+          helpHowToUse="Tap a bug to open it. After you decide, the next one comes, whichever app it is in. Choose one app in the app list to see only its fixes."
         >
           <FreshnessPill at={lastFetchedAt} isValidating={isValidating} />
         </PageHeaderBar>

@@ -50,7 +50,7 @@ describe('selectionCrossesPinnedApp', () => {
 
   it('is false when every selected bug is the pinned app', () => {
     expect(selectionCrossesPinnedApp(rows, new Set(['a']), PINNED)).toBe(false)
-    expect(OTHER_APP_BULK_REASON).toMatch(/header/)
+    expect(OTHER_APP_BULK_REASON).toMatch(/the app you have open/)
   })
 
   it('is true when the selection includes another app', () => {

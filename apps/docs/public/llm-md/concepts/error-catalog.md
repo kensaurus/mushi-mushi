@@ -41,7 +41,7 @@ and is published as the OpenAPI `Error.code` enum. The generated table is
 | --- | --- | --- |
 | `MISSING_AUTH` | No Bearer token / API key | Sign in again or mint a key |
 | `INVALID_TOKEN` | Expired or revoked JWT | Refresh the session |
-| `NO_ORG` / `NO_ORGANIZATION` | Console call without `X-Mushi-Org-Id` | Pick a team in the org switcher |
+| `NO_ORG` / `NO_ORGANIZATION` | Console call without `X-Mushi-Org-Id` | Pick a team at the top of the menu |
 | `NO_PROJECT` / `PROJECT_NOT_FOUND` | Missing or inaccessible project | Switch project or reconnect |
 | `VALIDATION_ERROR` | Body / field failed Zod or validators | Fix the highlighted fields |
 | `RATE_LIMITED` | Too many requests | Wait and retry |

@@ -1080,8 +1080,8 @@ export function OrganizationSettingsPage() {
       <SettingsList id="team-rules" title="Team rules">
         <SettingsRow
           title="Team name"
-          tag="In the header, in invites and on receipts"
-          purpose={`${canRename ? '' : 'Only owners and admins can rename the team. '}The name shows in the header, in invites and on receipts. Links use the link name${data?.organization?.slug ? ` ${data.organization.slug}` : ''}, which never changes.`}
+          tag="In the menu, in invites and on receipts"
+          purpose={`${canRename ? '' : 'Only owners and admins can rename the team. '}The name shows at the top of the menu, in invites and on receipts. Links use the link name${data?.organization?.slug ? ` ${data.organization.slug}` : ''}, which never changes.`}
           action={canRename ? undefined : <SettingValue>{orgName || 'Not set'}</SettingValue>}
         >
           {canRename ? (

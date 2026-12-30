@@ -30,7 +30,7 @@ describe('Sudden jumps tabs', () => {
   // 2026-11-18: "No numbers yet" three times, two "Add metrics" buttons and an enabled Check now.
   it('disables Check now with its reason when there is nothing to check', () => {
     expect(checkNowBlocker('p1', false)).toBe('No numbers to check yet: add metrics first.')
-    expect(checkNowBlocker('', true)).toBe('Pick an app in the header first.')
+    expect(checkNowBlocker('', true)).toBe('Pick an app first.')
     expect(checkNowBlocker('p1', true)).toBeNull()
   })
 

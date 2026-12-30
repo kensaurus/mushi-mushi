@@ -37,7 +37,7 @@ import type { Variables } from '../types.ts'
 // `ok: false` matters: the console's envelope reader treats a body without it
 // as a success and showed the raw JSON (`403: {"error":...} (HTTP_ERROR)`).
 const FORBIDDEN_MESSAGE =
-  'You do not have access to this project. Pick another project in the header switcher, or ask a team admin to add you.'
+  'You do not have access to this app. Pick another app in the app list, or ask a team admin to add you.'
 
 function namedProjectId(c: Context<{ Variables: Variables }>): string | null {
   return (

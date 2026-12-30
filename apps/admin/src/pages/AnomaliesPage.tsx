@@ -543,7 +543,7 @@ function MetricsTab({ metrics, loading, error, errorCode, onRetry, projectId, on
  * can. It stayed enabled with no numbers to check, under an amber box (2026-11-18).
  */
 export function checkNowBlocker(projectId: string, hasMetrics: boolean): string | null {
-  if (!projectId) return 'Pick an app in the header first.'
+  if (!projectId) return 'Pick an app first.'
   if (!hasMetrics) return 'No numbers to check yet: add metrics first.'
   return null
 }

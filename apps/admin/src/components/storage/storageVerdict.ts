@@ -28,7 +28,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 export function storageVerdict(stats: StorageStats, now: number = Date.now()): StorageVerdict {
   const app = stats.projectName ?? 'This app'
   if (!stats.projectId) {
-    return { tone: 'warn', sentence: 'Pick an app in the header to see where its screenshots are stored.', action: null }
+    return { tone: 'warn', sentence: 'Pick an app in the app list to see where its screenshots are stored.', action: null }
   }
   if (!stats.activeProjectConfigured) {
     return {

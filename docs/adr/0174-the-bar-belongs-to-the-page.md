@@ -33,6 +33,19 @@ line and the version. A tablet's menu gains Activity, Ask and New, which it had 
   900.
 - Activity and Ask are at the bottom left instead of the top right. Who knew the old place has to look once.
 
-## Not measured
+## Tried with a newcomer
 
-No person new to the console has been tried.
+On 2026-12-30 two AI readers who knew nothing of the console each got one version as pictures and nine jobs. How sure they
+were of the right place, 1 to 5:
+
+| Job | Before | After |
+| --- | --- | --- |
+| Which plan you pay for | 1 | 4 |
+| The version of the console | 2 (not shown) | 4 |
+| Ask the assistant | 2 | 4 |
+| Change the team | 3 | 4 |
+| The same with the menu closed | 3 | 2, "it has no arrow and looks like a label" |
+
+The bar was "crowded" before and "mostly calm" after. The name in the closed menu got its arrow back for the last line of
+the table. Still unclear to both: "Report" in the bar beside "Report a bug" in the menu. One reader each, and no person:
+this finds confusing places, it does not measure how many people are helped.

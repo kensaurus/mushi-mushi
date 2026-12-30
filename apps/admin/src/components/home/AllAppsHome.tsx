@@ -42,7 +42,7 @@ export function AllAppsHome() {
         title="Home"
         helpTitle="About Home"
         helpWhatIsIt="What needs you in all your apps, in one list, then what is being worked on and what shipped today."
-        helpHowToUse="Tap a bug to open it. After you decide, the next one comes. Choose one app in the header to see how that app is doing."
+        helpHowToUse="Tap a bug to open it. After you decide, the next one comes. Choose one app in the app list to see how that app is doing."
       >
         <FreshnessPill at={lastFetchedAt} isValidating={isValidating} />
         <RefreshIconButton onClick={() => void reload()} loading={isValidating} label="Refresh Home" showWord />

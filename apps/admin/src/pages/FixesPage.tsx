@@ -535,7 +535,7 @@ export function FixesPage() {
     if (!target) {
       toast.info(
         "That fix is not in this project's recent fixes.",
-        'It may belong to another project. Switch project in the top bar, or open it from its report.',
+        'It may belong to another app. Pick that app in the app list, or open it from its report.',
       )
       return
     }

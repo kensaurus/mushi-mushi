@@ -155,7 +155,7 @@ export function humanizeApiError(
     case 'NO_ORGANIZATION':
       return {
         title: 'No team selected.',
-        hint: 'Pick a team in the org switcher (top bar), or create one if you have not joined a team yet.',
+        hint: 'Pick a team at the top of the menu, or create one if you have not joined a team yet.',
         severity: 'hard',
         action: { label: 'Open teams', target: { kind: 'route', to: '/settings?tab=general' } },
         code,
