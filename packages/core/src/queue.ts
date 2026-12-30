@@ -427,7 +427,14 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
         continue;
       }
 
-      const result = await client.submitReport(report, true);
+      let result = await client.submitReport(report, true);
+      // Too large with its picture or recording: the words alone. One saved offline was never measured.
+      if (
+        (report.screenshotDataUrl || report.replayEvents) &&
+        (result.error?.status === 413 || /HTTP_413|TOO_LARGE/.test(result.error?.code ?? ''))
+      ) {
+        result = await client.submitReport({ ...report, screenshotDataUrl: undefined, replayEvents: undefined }, true);
+      }
 
       if (result.ok) {
         keyWait = 0;
@@ -462,19 +469,16 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
         break;
       }
 
-      // Not accepted on the way (ADR 0155): the report is fine and so is the key. Not
-      // charged as a try, and the other reports go on; only MAX_QUEUE_AGE_MS ends it.
-      if (result.error?.code === 'HOST_REFUSED') {
+      // Not accepted on the way (ADR 0155), or a key that may not send reports (403): the report
+      // is fine, and both can be put right. Not charged as a try, and the other reports go on;
+      // only MAX_QUEUE_AGE_MS ends it.
+      if (result.error?.code === 'HOST_REFUSED' || result.error?.status === 403 || result.error?.code === 'HTTP_403') {
         (row as { waitUntil?: number }).waitUntil = Date.now() + HOST_REFUSED_WAIT_MS;
         await persistRow(backend, row);
         continue;
       }
 
       // Permanent failures are dropped, never retried:
-      // - 403: a mis-scoped key never succeeds on retry
-      //   (api-client and the live submit paths already drop these instead of
-      //   queueing). The server's code (INVALID_API_KEY, INSUFFICIENT_SCOPE, …)
-      //   replaces HTTP_4xx, so match the status as well.
       // - PAYLOAD_TOO_LARGE: a payload over the size guard never shrinks on its
       //   own; retrying re-serialises the multi-MB body every sync tick and
       //   wedges the queue (it matches neither permanent nor transient
@@ -483,8 +487,6 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
       // unminified bundle keeps in-expression comments and ships them (size-limit).
       const permanent =
         result.error?.code === 'HTTP_400' ||
-        result.error?.status === 403 ||
-        result.error?.code === 'HTTP_403' ||
         result.error?.code === 'HTTP_413' ||
         result.error?.code === 'HTTP_422' ||
         result.error?.code === 'INGEST_ERROR' ||

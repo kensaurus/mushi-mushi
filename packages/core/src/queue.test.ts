@@ -84,7 +84,7 @@ describe('offline queue give-up gates', () => {
     // …and for a 403 whose body carries no code.
     { code: 'HTTP_403', status: undefined },
   ])(
-    'drops a report immediately on a mis-scoped key ($code)',
+    'keeps a report when the key may not send ($code): that can be put right',
     async ({ code, status }) => {
       const queue = createOfflineQueue({ encryptAtRest: false, syncOnReconnect: false });
       await queue.enqueue(makeReport(`cred-${code}`));
@@ -94,11 +94,33 @@ describe('offline queue give-up gates', () => {
         error: { code, message: 'credentials rejected', ...(status ? { status } : {}) },
       });
       await queue.flush(client);
+      await queue.flush(client);
 
+      // Once: the next try waits. It used to be deleted after the person was told it would be sent.
       expect(calls()).toBe(1);
-      expect(await queue.size()).toBe(0);
+      expect(await queue.size()).toBe(1);
     },
   );
+
+  it.each([
+    { code: 'PAYLOAD_TOO_LARGE', status: undefined },
+    { code: 'HTTP_413', status: 413 },
+  ])('sends the words alone when a kept report is too large with its picture ($code)', async ({ code, status }) => {
+    const queue = createOfflineQueue({ encryptAtRest: false, syncOnReconnect: false });
+    await queue.enqueue({ ...makeReport('large'), screenshotDataUrl: 'data:image/png;base64,AAAA' });
+    const sent: MushiReport[] = [];
+    const client = {
+      submitReport: async (r: MushiReport) => {
+        if (r.screenshotDataUrl) return { ok: false, error: { code, message: 'too large', status } };
+        sent.push(r);
+        return { ok: true, data: { reportId: r.id } };
+      },
+    } as unknown as MushiApiClient;
+
+    expect(await queue.flush(client)).toEqual({ sent: 1, failed: 0 });
+    expect(sent.map((r) => r.description)).toEqual([makeReport('large').description]);
+    expect(await queue.size()).toBe(0);
+  });
 
   // ADR 0155: refused on the way, not by Mushi Mushi.
   it('keeps a report that did not get through, lets the others pass, and tries again after a wait', async () => {
