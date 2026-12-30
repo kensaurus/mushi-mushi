@@ -11906,7 +11906,7 @@ Parameters marked `*` are required. A write tool needs an `mcp:write` key. Hints
 | `remove_byok_key` | `mcp:write` | Permanently remove one pooled BYOK credential by key id from the authenticated project, including its Vault secret. Write; destructive; idempotent. | `projectId*`, `keyId*` | destructive, idempotent, open world |
 | `set_byok_spend_down` | `mcp:write` | Turn spend-down mode on or off for one of this project's own Cursor keys and set when its credits expire (YYYY-MM-DD), the Cursor model (id?param=value), fixes per day (1-200) and how many days before expiry to start (1-90). While on, Mushi Mushi dispatches the project's best open reports to Cursor on its own, inside the auto-fix caps; each fix opens a draft PR. A key shared by the organization can only be changed by an org owner or admin in the console. Write; spends Cursor credits once on; idempotent. Confirm with the user before turning it on. | `projectId*`, `keyId*`, `enabled`, `creditsExpireAt`, `model`, `dailyLimit`, `windowDays` | idempotent, open world |
 | `set_widget_settings` | `mcp:write` | Change how the in-app bug widget looks for one project; installed SDKs pick it up at their next start, with no redeploy. Send any of accent (a hex colour like #3b5bdb, or "auto" to match the site; Mushi Mushi picks black or white text with at least 3:1 contrast), position (top-left \| top-right \| bottom-left \| bottom-right), theme (auto \| light \| dark \| inherit), triggerText (up to 24 characters; "" restores the default icon) and launcher (auto \| banner \| edge-tab \| attach \| manual \| hidden). A value the app's own code sets wins over the console, so if nothing changes in the app, check Mushi.init. To set up several things at once and let the person look first, use setup_options and propose_setup. Project owners and admins only (403 otherwise); 60 changes an hour per app. Optional projectId. Returns \{ before, after, changed }. Write. | `projectId`, `accent`, `position`, `theme`, `triggerText`, `launcher` | idempotent, open world |
-| `setup_options` **core** | `mcp:read` | List everything one plan may change in a project: \{ settings: [\{ id, group (button \| screenshot \| assistant \| alerts), what, does, type (switch \| choice \| text \| list), choices, max, items, now }], staysWithThePerson }. Read it before propose_setup: a setting that is not listed cannot be proposed, and what stays with the person (keys, spending, connecting channels, members) is theirs to do in the console. Optional projectId. Read-only. | `projectId` | read-only, idempotent, open world |
+| `setup_options` **core** | `mcp:read` | List everything one plan may change in a project: \{ settings: [\{ id, group (button \| screenshot \| assistant \| alerts \| fixes), what, does, type (switch \| choice \| text \| list), choices, max, items, now }], staysWithThePerson }. Read it before propose_setup: a setting that is not listed cannot be proposed, and what stays with the person (keys, spending, connecting channels, members) is theirs to do in the console. Optional projectId. Read-only. | `projectId` | read-only, idempotent, open world |
 | `test_byok_key` | `mcp:write` | Re-test one pooled BYOK credential by key id. A successful provider probe activates the key; auth, quota, and network failures keep it out of the runtime pool. Returns the sanitized validation result and updated key metadata. Write; idempotent. | `projectId*`, `keyId*` | idempotent, open world |
 
 ## `qa` toolset
@@ -20170,8 +20170,9 @@ Add one step to a CI job you already have, after the checkout. It needs no key:
 - run: npx mushi-mushi security scan
 ```
 
-The job fails on a high finding: a planted script, or a skill that ships packed
-code. Notes and guesses are printed and do not fail it.
+The job fails on a high finding: a planted script, a skill that ships packed
+code, or an AI agent that a workflow lets anyone start in a job that may be
+able to write ([the levels](/admin/security#run-it)). Notes and guesses are printed and do not fail it.
 
 ## What Mushi Mushi does
 
@@ -36083,6 +36084,20 @@ A static scan proves nothing live, so nothing here is ever **Critical**.
   `--push` needs a project key with the `mcp:write` scope (the public SDK key is
   refused). It never sends your code or a tool description. Exit code 1 when a
   finding to fix is high (`--fail-on medium` or `none` to change that).
+  When a GitHub workflow lets anyone start an AI agent (its check on who may start it is switched off), the finding
+  also says what the job can do. An agent where the scan only finds no check stays under **Worth a look**.
+
+  | The job | Level | What a stranger could do |
+  | --- | --- | --- |
+  | can write (`contents: write`, `write-all`, …) | High | make the agent change your code, or whatever the job may write |
+  | has read-only permissions and only a model key, such as `ANTHROPIC_API_KEY` | Medium, so it does not fail CI by default | spend your model budget or try to get the key |
+  | has read-only permissions and any other secret | High | perhaps write with that secret; the scan cannot see what it allows |
+  | has no `permissions:` line | High | depends on the repository's default |
+
+  The default is in GitHub under **Settings › Actions › General › Workflow permissions**. The CLI does not
+  ask GitHub for it, so it says that it does not know. The scan from the console asks, and gets an answer when
+  the connected token has **Administration: read**. The fix is the same either way: add
+  `permissions: { contents: read }` to the job.
 - **From the console:** with a GitHub repo connected, the page's one **Scan
   now** also scans the repo (with only GitHub connected, it runs this scan
   alone). It reads the default branch at one commit. It reads every agent and MCP file, and up to

@@ -112,3 +112,8 @@ Measured on 2026-12-23 with the same code: 0 of the 176 skills of the curated pa
 in three public packs. The largest of those skills has 90 scripts and 588 KB. A sync of the curated pack
 after a new commit reads 26 more files from GitHub, on top of the 176 SKILL.md files; a sync without a new
 commit reads no file when the last one was clean, and all of them again when it was not.
+
+## Amendment (2026-12-30): not every open agent is high
+
+The level in point 5 now follows what the job can do. See the amendment of the same day in
+[0101](0101-ai-and-agents-scan.md).

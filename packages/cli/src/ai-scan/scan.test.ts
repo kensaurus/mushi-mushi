@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   listHttpTools,
   listStdioTools,
@@ -81,6 +81,18 @@ ${'x'.repeat(1024 * 1024)}`
     expect(s.scanned.agent_rules).toBe(1)
     expect(s.findings.filter((f) => f.file === 'CLAUDE.md')).toEqual([])
     expect(s.findings.filter((f) => f.file === 'AGENTS.md').map((f) => f.ruleId)).toEqual(['injection_text'])
+  })
+
+  it('says that it does not know the repository default for a workflow, and asks nobody', () => {
+    const net = vi.spyOn(globalThis, 'fetch')
+    const step = "    steps:\n      - uses: anthropics/claude-code-action@v1\n        with:\n          allowed_non_write_users: '*'\n          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}\n"
+    const scan = (permissions: string) => scanRepo(tree({ '.github/workflows/t.yml': `on: issues\n${permissions}jobs:\n  t:\n    runs-on: ubuntu-latest\n${step}` }))
+    const [f] = scan('').findings
+    expect(f).toMatchObject({ ruleId: 'workflow_agent_open', severity: 'high' })
+    expect(f.message).toContain('this scan does not know it')
+    expect(scan('permissions:\n  contents: read\n').findings[0].severity).toBe('medium')
+    expect(net).not.toHaveBeenCalled()
+    net.mockRestore()
   })
 
   it('refuses a folder that does not exist', () => {

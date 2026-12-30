@@ -81,8 +81,9 @@ Add one step to a CI job you already have, after the checkout. It needs no key:
 - run: npx mushi-mushi security scan
 ```
 
-The job fails on a high finding: a planted script, or a skill that ships packed
-code. Notes and guesses are printed and do not fail it.
+The job fails on a high finding: a planted script, a skill that ships packed
+code, or an AI agent that a workflow lets anyone start in a job that may be
+able to write ([the levels](/admin/security#run-it)). Notes and guesses are printed and do not fail it.
 
 ## What Mushi Mushi does
 

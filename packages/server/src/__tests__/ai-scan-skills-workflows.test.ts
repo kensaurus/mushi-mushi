@@ -3,7 +3,7 @@
  * PURPOSE: The scan reads what a skill ships and starts, keys saved in agent settings, and AI agents in
  *          GitHub workflows that strangers can start (ADR 0101, amended 2026-12-23).
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { AI_RULES, aiPathKind, scanAiFiles } from '../../supabase/functions/_shared/ai-scan/core.ts'
 
 const rules = (path: string, text: string) => scanAiFiles([{ path, text }]).findings.map((f) => f.ruleId)
@@ -110,12 +110,12 @@ ${o.step ?? "      - uses: anthropics/claude-code-action@v1\n        with:\n    
   const bots = (value: string, o: Parameters<typeof flow>[0] = {}) =>
     flow({ step: `      - uses: anthropics/claude-code-action@v1\n        with:\n          anthropic_api_key: \${{ secrets.ANTHROPIC_API_KEY }}\n          allowed_bots: ${value}\n`, ...o })
 
-  it.each([['with a key', bots('"*"', { perms: 'permissions:\n  contents: read' })], ['with write rights only', bots("'*'").replace(/ +anthropic_api_key.*\n/, '')]])(
+  it.each([['with a key', 'medium', bots('"*"', { perms: 'permissions:\n  contents: read' })], ['with write rights only', 'high', bots("'*'").replace(/ +anthropic_api_key.*\n/, '')]])(
     'every bot may start the agent, %s: filed',
-    (_what, text) => {
+    (_what, severity, text) => {
       const [f, ...more] = scanAiFiles([{ path: W, text }]).findings
       expect(more).toEqual([])
-      expect(f).toMatchObject({ ruleId: 'workflow_agent_open', severity: 'high', subject: 'triage' })
+      expect(f).toMatchObject({ ruleId: 'workflow_agent_open', severity, subject: 'triage' })
       expect(f.message).toContain('any GitHub App or bot')
     },
   )
@@ -179,5 +179,209 @@ ${o.job ?? ''}    uses: ${uses}
     ['no agent at all', flow({ step: '      - run: npm test\n' })],
   ])('%s: nothing is said', (_what, text) => {
     expect(rules(W, text)).toEqual([])
+  })
+})
+
+describe('what a stranger could do with the job that runs the agent', () => {
+  const W = '.github/workflows/triage.yml'
+  const KEY = '${{ secrets.ANTHROPIC_API_KEY }}'
+  /** `top` and `end`: before and after the jobs. `job`: lines of the job. `agent`: the step. */
+  const flow = (o: { top?: string; job?: string; end?: string; key?: string; agent?: string; more?: string } = {}) => `on: issues
+${o.top ?? ''}jobs:
+  triage:
+    runs-on: ubuntu-latest
+${o.job ?? ''}    steps:
+${o.agent ?? `      - uses: anthropics/claude-code-action@v1\n        with:\n          allowed_non_write_users: '*'\n          anthropic_api_key: ${o.key ?? KEY}\n`}${o.more ?? ''}${o.end ?? ''}`
+  const READ = 'permissions:\n  contents: read\n'
+  const one = (text: string, byDefault: 'read' | 'write' | null = null) => {
+    const found = scanAiFiles([{ path: W, text }], byDefault).findings
+    expect(found).toHaveLength(1)
+    return found[0]
+  }
+
+  it.each([
+    ['the workflow says write', flow({ top: 'permissions:\n  contents: write\n  issues: write\n' }), '(contents, issues)', 'change your code'],
+    ['write-all', flow({ top: 'permissions: write-all\n' }), '(write-all)', 'change your code'],
+    ['the job block replaces a read-only workflow', flow({ top: READ, job: '    permissions:\n      pull-requests: write\n' }), '(pull-requests)', 'make changes there'],
+    ['on one line, in quotes', flow({ job: '    permissions: { contents: "write", issues: read }\n' }), '(contents)', 'change your code'],
+    ['below the jobs', flow({ end: 'permissions:\n  packages: write\n' }), '(packages)', 'make changes there'],
+    ['runs of other workflows', flow({ top: 'permissions:\n  actions: write\n' }), '(actions)', 'make changes there'],
+    ['id-token, which the Claude action trades for a token that can write', flow({ top: 'permissions:\n  contents: read\n  id-token: write\n' }), '(id-token)', 'change your code'],
+    ['id-token with a token of its own', flow({ top: 'permissions:\n  id-token: write\n', more: '          github_token: ${{ secrets.GITHUB_TOKEN }}\n' }), '(id-token)', 'sign in to other services'],
+  ])('%s: high, and the sentence says what it can write', (_what, text, scopes, harm) => {
+    const f = one(text)
+    expect(f.severity).toBe('high')
+    expect(f.message).toContain(`The job can write ${scopes}`)
+    expect(f.message).toContain(harm)
+  })
+
+  it.each([
+    ['the workflow says read', flow({ top: READ })],
+    ['read-all', flow({ top: 'permissions: read-all\n' })],
+    ['none at all', flow({ top: 'permissions: {}\n' })],
+    ['the job block replaces a workflow that can write', flow({ top: 'permissions: write-all\n', job: '    permissions:\n      contents: read # only this\n' })],
+    ['the key comes from the workflow env', flow({ top: `${READ}env:\n  ANTHROPIC_API_KEY: ${KEY}\n`, key: '${{ env.ANTHROPIC_API_KEY }}' })],
+    ['a sign-in token of Claude Code', flow({ top: READ, key: '${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}' })],
+    ['the job token, which can do what the permissions say', flow({ top: READ, more: '          github_token: ${{ secrets.GITHUB_TOKEN }}\n' })],
+    ['another secret in a comment', flow({ top: READ, more: '          # github_token: ${{ secrets.MY_PAT }}\n' })],
+  ])('only a model key, %s: one level lower, and the sentence says so', (_what, text) => {
+    const f = one(text)
+    expect(f.severity).toBe('medium')
+    expect(f.message).toMatch(/it holds only a model key \((ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN)\): a stranger could spend your model budget or try to get the key, but not change your repo\.$/)
+  })
+
+  it.each([
+    ['a personal token', { more: '          github_token: ${{ secrets.MY_PAT }}\n' }, 'MY_PAT'],
+    ['a name nobody knows', { key: '${{ secrets.KEY }}' }, 'KEY'],
+    ['a name that only starts like a model key', { key: '${{ secrets.ANTHROPIC_API_KEY_AND_DEPLOY }}' }, 'ANTHROPIC_API_KEY_AND_DEPLOY'],
+    ['a Cursor key, which can start agents that push', { key: '${{ secrets.CURSOR_API_KEY }}' }, 'CURSOR_API_KEY'],
+    ['in brackets', { key: "${{ secrets['DEPLOY_KEY'] }}" }, 'DEPLOY_KEY'],
+    ['picked while it runs', { key: '${{ secrets[matrix.key] }}' }, 'all your secrets'],
+    ['all of them', { more: '      - run: ./x\n        env:\n          ALL: ${{ toJSON(secrets) }}\n' }, 'all your secrets'],
+    ['in the workflow env below the jobs', { end: 'env:\n  NPM: ${{ secrets.NPM_TOKEN }}\n' }, 'NPM_TOKEN'],
+    ['in a block of another job that this one repeats', { job: '    env: *shared\n', end: '  other:\n    runs-on: ubuntu-latest\n    env: &shared\n      PAT: ${{ secrets.MY_PAT }}\n    steps:\n      - run: echo ok\n' }, 'MY_PAT'],
+    ['behind a # in a script, where GitHub still fills it in', { more: '      - run: |\n          # ${{ secrets.DEPLOY_KEY }}\n          echo ok\n' }, 'DEPLOY_KEY'],
+  ])('another secret, %s: not lower', (_what, o, named) => {
+    const f = one(flow({ top: READ, ...o }))
+    expect(f.severity).toBe('high')
+    expect(f.message).toContain(`it also reads ${named}, and this scan cannot see what that allows`)
+  })
+
+  it('permissions the scan cannot read are not lower', () => {
+    for (const value of [' ${{ inputs.level }}', '\n  contents: ${{ inputs.level }}', ' *shared', '']) {
+      const f = one(flow({ top: `permissions:${value}\n` }))
+      expect(f.severity).toBe('high')
+      expect(f.message).toContain('could not read its permissions')
+    }
+  })
+
+  it('no permissions line: the sentence says that it does not know, where to look and what to add', () => {
+    const f = one(flow())
+    expect(f.severity).toBe('high')
+    expect(f.message).toContain("no permissions line; the repository's default decides, and this scan does not know it")
+    expect(f.message).toContain('GitHub > Settings > Actions > General > Workflow permissions')
+    expect(f.message).toContain('"permissions: { contents: read }"')
+  })
+
+  it('no permissions line and a known default: the sentence names it, the level stays', () => {
+    const [write, read] = [one(flow(), 'write'), one(flow(), 'read')]
+    expect([write.severity, read.severity]).toEqual(['high', 'high'])
+    expect(write.message).toContain("the repository's default lets it write")
+    expect(read.message).toContain("the repository's default is read-only today")
+    for (const by of ['read', 'write', null] as const) expect(one(flow({ key: '${{ secrets.MY_PAT }}' }), by).message).toContain('It also reads MY_PAT, which may be able to write already.')
+    // A permissions line wins over the default.
+    expect(one(flow({ top: READ }), 'write').severity).toBe('medium')
+  })
+
+  it('an agent without a check of its own: still only listed, and lower with only a model key', () => {
+    const agent = '      - uses: google-github-actions/run-gemini-cli@v0\n        with:\n          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}\n'
+    const [can, cannot, unknown] = [one(flow({ agent, top: 'permissions: write-all\n' })), one(flow({ agent, top: READ })), one(flow({ agent }))]
+    expect([can, cannot, unknown].map((f) => [f.ruleId, f.severity])).toEqual([['workflow_agent_unchecked', 'low'], ['workflow_agent_unchecked', 'info'], ['workflow_agent_unchecked', 'low']])
+  })
+
+  it('a job that may write nothing and reads no secret stays unsaid, also when the workflow could write', () => {
+    const agent = "      - uses: anthropics/claude-code-action@v1\n        with:\n          allowed_non_write_users: '*'\n"
+    expect(rules(W, flow({ agent, top: 'permissions: write-all\n', job: '    permissions:\n      contents: read\n' }))).toEqual([])
+  })
+
+  it('every sentence fits what the server takes, with long names too', () => {
+    const path = `.github/workflows/${'a'.repeat(200)}.yml`
+    const more = [1, 2, 3, 4].map((n) => `          s${n}: \${{ secrets.${'S'.repeat(90)}${n} }}\n`).join('')
+    for (const by of ['read', 'write', null] as const) {
+      for (const top of ['', READ]) expect(scanAiFiles([{ path, text: flow({ top, more }) }], by).findings[0].message.length).toBeLessThanOrEqual(600)
+    }
+  })
+
+  describe('stored', () => {
+    let rec: typeof import('../../supabase/functions/_shared/ai-scan/record.ts')
+    let gh: typeof import('../../supabase/functions/_shared/ai-scan/github.ts')
+    let makeFakeDb: typeof import('./__stubs__/fake-supabase.ts').makeFakeDb
+    beforeAll(async () => {
+      ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
+      rec = await import('../../supabase/functions/_shared/ai-scan/record.ts')
+      gh = await import('../../supabase/functions/_shared/ai-scan/github.ts')
+      makeFakeDb = (await import('./__stubs__/fake-supabase.ts')).makeFakeDb
+    })
+    afterEach(() => vi.unstubAllGlobals())
+    const P = '2000000c-0000-4000-8000-000000000000'
+    const now = () => new Date('2026-12-30T05:00:00Z')
+    const database = () => makeFakeDb({ reports: [], ai_scan_runs: [], ai_scan_settings: [], project_repos: [] } as never, { autoId: true })
+    const push = (db: ReturnType<typeof database>, text: string) =>
+      rec.recordPush(db as never, P, {
+        commitSha: null, scanned: { agent_rules: 1, mcp_config: 0, llm_calls: 0 }, complete: { agent_rules: true, mcp_config: true, llm_calls: true }, modelCallFiles: 0, toolHashes: null, notChecked: [],
+        findings: scanAiFiles([{ path: W, text }]).findings.map(({ ruleId, file, line, subject, message }) => ({ ruleId, file, line, subject, message })),
+      }, { now })
+    const [KEY_ONLY, WRITES] = [flow({ top: READ }), flow({ top: 'permissions: write-all\n' })]
+
+    it('a push from the CLI keeps the level and the whole sentence', async () => {
+      const db = database()
+      await push(db, KEY_ONLY)
+      expect(db.table('reports')[0].severity).toBe('medium')
+      expect(db.table('reports')[0].description).toContain('but not change your repo.')
+      const other = rec.canonicalFinding({ ruleId: 'mcp_literal_secret', file: 'a', line: 1, subject: 's', message: 'x, but not change your repo.' })
+      expect(other?.severity).toBe('high')
+    })
+
+    it('a changed level moves the same report: nothing closes, reopens or is filed twice', async () => {
+      const db = database()
+      await push(db, WRITES)
+      const { id } = db.table('reports')[0]
+      for (const [text, level] of [[KEY_ONLY, 'medium'], [WRITES, 'high']] as const) {
+        expect(await push(db, text)).toMatchObject({ filed: 0, reopened: 0, closed: 0 })
+        expect(db.table('reports')).toHaveLength(1)
+        expect(db.table('reports')[0]).toMatchObject({ id, status: 'classified', severity: level })
+      }
+    })
+
+    it('a report from before the scan kept its level moves too, and a level a person set stays while the job is the same', async () => {
+      const db = database()
+      await push(db, WRITES)
+      const report = db.table('reports')[0]
+      delete (report.environment as { aiScan: { severity?: string } }).aiScan.severity
+      report.severity = 'low'
+      await push(db, WRITES)
+      expect(db.table('reports')[0].severity).toBe('low')
+      delete (db.table('reports')[0].environment as { aiScan: { severity?: string } }).aiScan.severity
+      await push(db, KEY_ONLY)
+      expect(db.table('reports')[0].severity).toBe('medium')
+    })
+
+    async function hosted(files: Record<string, string>, answer: () => Promise<Response>) {
+      const asked: Array<[string, string | null]> = []
+      vi.stubGlobal('fetch', async (url: string | URL | Request, init?: RequestInit) => {
+        asked.push([String(url), new Headers(init?.headers).get('authorization')])
+        return answer()
+      })
+      const out = await gh.runGithubAiScan(database() as never, P, 'manual', {
+        now,
+        resolveRepo: async () => ({ ok: true, repo: { ref: { owner: 'acme', repo: 'shop' }, token: 't0' } as never }),
+        getDefaultHead: async () => ({ branch: 'main', sha: 'f'.repeat(40) }),
+        listTree: async () => ({ entries: Object.keys(files).map((path) => ({ path, size: 50 })), truncated: false }),
+        readBlobs: async (_r, _s, paths) => new Map(paths.map((p) => [p, files[p] ?? null])),
+      })
+      if (out.status !== 'done') throw new Error(out.status)
+      return { asked, findings: out.summary.findings, complete: out.summary.complete.agent_rules }
+    }
+    const json = (body: unknown, status = 200) => async () => new Response(JSON.stringify(body), { status })
+
+    it.each([
+      ['write', json({ default_workflow_permissions: 'write' }), 'default lets it write'],
+      ['read', json({ default_workflow_permissions: 'read' }), 'default is read-only today'],
+      ['refused', json({ message: 'Resource not accessible' }, 403), 'this scan does not know it'],
+      ['not found', json({ message: 'Not Found' }, 404), 'this scan does not know it'],
+      ['a word it does not know', json({ default_workflow_permissions: 'admin' }), 'this scan does not know it'],
+      ['no JSON', async () => new Response('<html>'), 'this scan does not know it'],
+      ['no connection', async () => { throw new Error('offline') }, 'this scan does not know it'],
+    ])('the connected repo, GitHub answers %s', async (_what, answer, said) => {
+      const r = await hosted({ [W]: flow() }, answer)
+      expect(r.asked).toEqual([['https://api.github.com/repos/acme/shop/actions/permissions/workflow', 'Bearer t0']])
+      expect(r.findings.map((f) => [f.severity, f.state])).toEqual([['high', 'filed']])
+      expect(r.findings[0].message).toContain(said)
+      expect(r.complete).toBe(true)
+    })
+
+    it('a repo without a workflow asks GitHub nothing', async () => {
+      expect((await hosted({ 'AGENTS.md': 'Be kind.' }, json({}))).asked).toEqual([])
+    })
   })
 })

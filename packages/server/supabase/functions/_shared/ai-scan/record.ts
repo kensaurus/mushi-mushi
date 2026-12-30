@@ -30,6 +30,7 @@ import {
   AI_RULES,
   AI_SCANNERS,
   aiSeverityFiles,
+  aiSeverityOf,
   diffToolPins,
   normalizeAiPath,
   type AiFinding,
@@ -114,7 +115,8 @@ export interface AiRunSummary {
 
 /**
  * A finding as pushed by a caller, rebuilt from the rule table: severity,
- * scanner and key are ours; the caller's message is clipped. Null when the
+ * scanner and key are ours; the caller's message is clipped, and only its fixed
+ * ending can lower a level (aiSeverityOf). Null when the
  * rule is unknown.
  */
 export function canonicalFinding(raw: { ruleId: string; file: string; line: number; subject: string; message: string }): AiFinding | null {
@@ -126,11 +128,11 @@ export function canonicalFinding(raw: { ruleId: string; file: string; line: numb
   return {
     ruleId,
     scanner: rule.scanner,
-    severity: rule.severity,
+    severity: aiSeverityOf(ruleId, raw.message),
     file,
     line: Number.isFinite(raw.line) && raw.line > 0 ? Math.floor(raw.line) : 0,
     subject,
-    message: raw.message.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 300),
+    message: raw.message.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 600),
     key: `ai_scan:${ruleId}:${file}:${subject}`.slice(0, 300),
   }
 }
@@ -144,7 +146,7 @@ function reportFields(f: AiFinding, input: AiRunInput): { summary: string; descr
     description: `${f.message}\n\nWhy it matters: ${rule.why}\n\nFix: ${rule.fix}\n\nFound by the AI and agents scan (${where}${at}). It closes when a full re-scan no longer finds it.`,
     severity: f.severity,
     component: f.file,
-    environment: { aiScan: { ruleId: f.ruleId, scanner: f.scanner, file: f.file, line: f.line, subject: f.subject, owasp: [...rule.owasp], title: rule.title, why: rule.why, fix: rule.fix } },
+    environment: { aiScan: { ruleId: f.ruleId, scanner: f.scanner, file: f.file, line: f.line, subject: f.subject, severity: f.severity, owasp: [...rule.owasp], title: rule.title, why: rule.why, fix: rule.fix } },
   }
 }
 
@@ -154,6 +156,15 @@ interface ExistingRow {
   pattern_key: string | null
   environment: Record<string, unknown> | null
   custom_metadata: Record<string, unknown> | null
+}
+
+/**
+ * The level of a stored report moves only when the scan's own level moved (a job lost or gained write access), so a level
+ * a person set stays until then. Reports from before the scan kept its level were filed at the rule's.
+ */
+function movedSeverity(prev: ExistingRow, f: AiFinding): { severity?: string } {
+  const last = (prev.environment as { aiScan?: { severity?: string } } | null)?.aiScan?.severity ?? AI_RULES[f.ruleId].severity
+  return last === f.severity ? {} : { severity: f.severity }
 }
 
 export interface RecordDeps {
@@ -217,7 +228,7 @@ export async function recordAiScan(db: Db, projectId: string, input: AiRunInput,
       // ADR 0129 §4: a fix merged or shipped while the report stayed open: this scan still finds it.
       const merged = mergedFixOf(prev.custom_metadata)
       await db.from('reports').update({
-        description: r.description, environment: r.environment, updated_at: nowIso,
+        description: r.description, environment: r.environment, ...movedSeverity(prev, f), updated_at: nowIso,
         ...(merged ? { custom_metadata: { ...(prev.custom_metadata ?? {}), ai_scan: { live: 'still_open', checkedAt: nowIso, origin: input.origin, commitSha: input.commitSha } } } : {}),
       }).eq('id', prev.id).eq('status', prev.status)
       out.push({ ...base, state: merged ? 'merged_still_open' : 'open' })
@@ -235,7 +246,7 @@ export async function recordAiScan(db: Db, projectId: string, input: AiRunInput,
     if (prev && PROVEN_STATUSES.includes(prev.status)) {
       const { data: moved } = await db
         .from('reports')
-        .update({ status: 'reopened', description: r.description, environment: r.environment, updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), regressed: { at: nowIso, from_status: prev.status, origin: input.origin } } })
+        .update({ status: 'reopened', description: r.description, environment: r.environment, ...movedSeverity(prev, f), updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), regressed: { at: nowIso, from_status: prev.status, origin: input.origin } } })
         .eq('id', prev.id)
         .eq('status', prev.status)
         .select('id')

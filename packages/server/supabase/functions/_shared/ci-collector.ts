@@ -63,7 +63,6 @@ import {
 import { evaluateWatch, type WatchJob } from './ci-placement.ts'
 import { markDefaultBranch } from './release-branch.ts'
 import type { TimeboxSummary } from './ci-placement-timebox.ts'
-import type { CiLookResult } from './ci-upkeep-look.ts'
 import { billingRowsFromUsage, fetchBillingUsage, isGithubLogin, monthsToSync, nextCoveredFrom, type BillingOwnerType } from './ci-billing.ts'
 
 // deno-lint-ignore no-explicit-any
@@ -125,6 +124,16 @@ export interface CollectorDeps {
   timedReverts?: (db: Db, now: Date) => Promise<TimeboxSummary>
   /** Upkeep's look at the CI of one app (ADR 0162); unset = not this tick. */
   look?: (db: Db, now: Date) => Promise<CiLookResult | null>
+}
+
+/**
+ * What upkeep's look at one app came to (ci-upkeep-look.ts). It stands here because an upload follows
+ * type imports too: from there it added 40 KB to every function that reads this file.
+ */
+export interface CiLookResult {
+  projectId: string
+  finds: number
+  error: string | null
 }
 
 interface RepoBinding {

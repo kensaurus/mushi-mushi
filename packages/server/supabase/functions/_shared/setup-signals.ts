@@ -133,6 +133,23 @@ function envFlags(): IntegrationSignalInput['env'] {
   }
 }
 
+/** A read behind the signals. `counts` is console_project_counts, or the head counts in its place. */
+export type SetupRead =
+  | 'projects'
+  | 'project_settings'
+  | 'project_repos'
+  | 'organization_integration_settings'
+  | 'project_api_keys'
+  | 'qa_stories'
+  | 'counts'
+
+interface SetupReadOptions {
+  /** The caller's rows for these projects (MB-089): then they are not read again. */
+  projects?: ReadonlyArray<{ id: string; organization_id: string | null; owner_id: string | null }>
+  /** Filled with the reads that failed, for a caller that must tell "not set up" from "not known". */
+  failed?: Set<SetupRead>
+}
+
 /**
  * Load and derive integration signals for many projects in one batch.
  * A failed read degrades that input to "absent" — it can only make a step
@@ -141,14 +158,13 @@ function envFlags(): IntegrationSignalInput['env'] {
 export async function loadIntegrationSignals(
   db: Db,
   projectIds: string[],
-  /** The caller's rows for these projects (MB-089): then they are not read again. */
-  opts: { projects?: ReadonlyArray<{ id: string; organization_id: string | null; owner_id: string | null }> } = {},
+  opts: SetupReadOptions = {},
 ): Promise<Map<string, IntegrationSignals>> {
   const out = new Map<string, IntegrationSignals>()
   if (projectIds.length === 0) return out
 
   const [projectsRes, settingsRes, reposRes] = await Promise.all([
-    opts.projects ? { data: opts.projects } : db.from('projects').select('id, organization_id, owner_id').in('id', projectIds),
+    opts.projects ? { data: opts.projects, error: null } : db.from('projects').select('id, organization_id, owner_id').in('id', projectIds),
     db
       .from('project_settings')
       .select(
@@ -158,6 +174,10 @@ export async function loadIntegrationSignals(
     db.from('project_repos').select('project_id, github_app_installation_id').in('project_id', projectIds),
   ])
 
+  if (projectsRes.error) opts.failed?.add('projects')
+  if (settingsRes.error) opts.failed?.add('project_settings')
+  if (reposRes.error) opts.failed?.add('project_repos')
+
   const projects = (projectsRes.data ?? []) as Array<{ id: string; organization_id: string | null; owner_id: string | null }>
   const orgIds = [...new Set(projects.map((p) => p.organization_id).filter((v): v is string => Boolean(v)))]
   const [orgRes, keys] = await Promise.all([
@@ -166,12 +186,13 @@ export async function loadIntegrationSignals(
           .from('organization_integration_settings')
           .select('organization_id, github_repo_url, github_installation_token_ref, sentry_org_slug, sentry_auth_token_ref')
           .in('organization_id', orgIds)
-      : Promise.resolve({ data: [] }),
+      : Promise.resolve({ data: [], error: null }),
     // The app's own keys, its organization's shared keys (ADR 0023) and its
     // organization owners' universal keys (ADR 0031), every provider: the same
     // reads loadReportFixTruths makes, so a nav-meta fan-out shares them.
     keyStatusRows(db as never, projectIds, orgIds),
   ])
+  if (orgRes.error) opts.failed?.add('organization_integration_settings')
   const anthropic = (rows: readonly KeyStatusRow[] | undefined) => (rows ?? []).filter((k) => k.provider_slug === 'anthropic')
 
   const settingsBy = new Map<string, ProjectIntegrationRow>()
@@ -397,7 +418,7 @@ export function freshestHeartbeat(
 export async function loadProjectSetupSignals(
   db: Db,
   projectIds: string[],
-  opts: { projects?: ReadonlyArray<{ id: string; organization_id: string | null; owner_id: string | null }> } = {},
+  opts: SetupReadOptions = {},
 ): Promise<Map<string, ProjectSetupSignals>> {
   const out = new Map<string, ProjectSetupSignals>()
   if (projectIds.length === 0) return out
@@ -409,8 +430,12 @@ export async function loadProjectSetupSignals(
   const keysRead = async (): Promise<{ data: unknown[] | null; revokedKnown: boolean }> => {
     const all = await db.from('project_api_keys').select(`${KEY_COLUMNS}, is_active, revoked_seen_at`).in('project_id', projectIds)
     if (!all.error) return { data: all.data as unknown[] | null, revokedKnown: true }
-    if (!/42703|PGRST204/.test((all.error as { code?: string }).code ?? '')) return { data: null, revokedKnown: false }
+    if (!/42703|PGRST204/.test((all.error as { code?: string }).code ?? '')) {
+      opts.failed?.add('project_api_keys')
+      return { data: null, revokedKnown: false }
+    }
     const active = await db.from('project_api_keys').select(KEY_COLUMNS).in('project_id', projectIds).eq('is_active', true)
+    if (active.error) opts.failed?.add('project_api_keys')
     return { data: ((active.data ?? []) as Array<Record<string, unknown>>).map((k) => ({ ...k, is_active: true })), revokedKnown: false }
   }
   const [
@@ -426,8 +451,14 @@ export async function loadProjectSetupSignals(
       .in('project_id', projectIds)
       .eq('last_run_status', 'passed'),
     loadIntegrationSignals(db, projectIds, opts),
-    loadProjectCounts(db, projectIds),
+    // A caller that asks which reads failed gets "not known" instead of a 0.
+    loadProjectCounts(db, projectIds, { strict: Boolean(opts.failed) }).catch((err: unknown) => {
+      if (!opts.failed) throw err
+      opts.failed.add('counts')
+      return new Map<string, ProjectCounts>()
+    }),
   ])
+  if (qaRes.error) opts.failed?.add('qa_stories')
   const allKeys = (keysAll.data ?? []) as Array<{ project_id: string; is_active?: boolean; scopes?: string[] | null; revoked_seen_at?: string | null }>
   const keysRes = { data: allKeys.filter((k) => k.is_active === true) }
   const revokedRows = keysAll.revokedKnown ? allKeys.filter((k) => k.is_active === false && k.revoked_seen_at != null) : []

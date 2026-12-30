@@ -11,7 +11,7 @@
  * token may not read is something else. Then the rules that need it say so (`unjudged`), and the rest counts.
  */
 
-import { boundRepos, keepOrigins, keepTrees } from './ci-collector.ts'
+import { boundRepos, keepOrigins, keepTrees, type CiLookResult } from './ci-collector.ts'
 import { runFromFork, type GhRun } from './ci-jobs.ts'
 import { githubIsBusy } from './github-required-checks.ts'
 import { readWorkflow, type ReadWorkflow } from './ci-cost-rules.ts'
@@ -76,12 +76,6 @@ export interface CiLookSummary {
   unjudged: Array<CiUnjudged & { repo: string }>
   /** More jobs than one look reads, so nothing was judged. */
   tooManyJobs?: boolean
-}
-
-export interface CiLookResult {
-  projectId: string
-  finds: number
-  error: string | null
 }
 
 /** Why a look does not count, as the console says it: the words of the error itself stay in the logs. */

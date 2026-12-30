@@ -8,6 +8,7 @@ regenerating it.** Plans stay the source of truth for their own detail
 parked work is visible in one place.
 
 - **Last regenerated:** 2026-11-19 (seventh run; delta against 2026-11-01 below). The rows named in the 2026-12-14 delta below were re-verified that day; that pass was not a full rescan of code markers, skips and plans.
+- **Delta 2026-12-30 (what a stranger could do with a workflow):** 2 closed (BL-396, BL-397).
 - **Delta 2026-12-30 (keyboard over the report form):** 1 new (BL-433: the keyboard was up before the form opened).
 - **Delta 2026-12-30 (two people at once):** 2 closed (BL-431, BL-432) · 6 new (BL-434: the approval page cannot say that this account may not use the app; BL-435: a reopening from CloudWatch is still unguarded and silent; BL-436: the list and the feed count unread updates differently; BL-437: identify() after another person's signed sign-in, without reset(); BL-438: a restart loses what was typed in the report form; BL-439: Capacitor in a browser sends a report before the sign-in is confirmed).
 - **Delta 2026-12-29 (numbers that are not a fault):** 3 new (BL-428: the web SDK keeps the slowest tap, not INP; BL-429: a thumbs-up counts as an open bug; BL-430: a summing-up CI job is counted as one more failure).
@@ -117,13 +118,13 @@ parked work is visible in one place.
 - **Added 2026-10-23 (site audit, ADR 0040):** BL-116, a parked part of the site audit. Closed BL-117 on 2026-10-23.
 - **Added 2026-10-24 (local fix worker, `mushi work`):** BL-118..BL-119, parked parts of the local worker.
 - **Delta 2026-10-17:** 7 new (BL-080, BL-081, BL-082, BL-083; BL-084..BL-086 from the dead-code pass) · 3 closed (BL-018 by owner decision, BL-075, BL-078) · 0 newly stale · 1 row moved to verify-done (BL-003) · 6 rows re-scoped with new evidence (BL-004, BL-006, BL-009, BL-067, BL-068, BL-074)
-- **Open items:** 171 · **Not planned:** 36 · **Recently closed:** 161
+- **Open items:** 169 · **Not planned:** 36 · **Recently closed:** 163
 
 | Class | Open |
 |---|---|
 | deferred-plan-phase | 19 |
 | test-gap | 10 |
-| tech-debt | 49 |
+| tech-debt | 48 |
 | known-bug | 29 |
 | decision-needed | 15 |
 | unfinished-feature | 21 |
@@ -132,11 +133,11 @@ parked work is visible in one place.
 | perf | 2 |
 | dependency | 2 |
 | finding | 1 |
-| feature | 7 |
+| feature | 6 |
 
 | Status | Open |
 |---|---|
-| relevant | 167 |
+| relevant | 165 |
 | verify-done | 4 |
 | stale (propose removal) | 0 |
 
@@ -331,8 +332,6 @@ parked work is visible in one place.
 | BL-393 | product | Choose the sources Mushi Mushi drafts fixes for. Sentry, library upgrades, AI scans and skill runs are held for a person in every app, and a team cannot change it (relates to BL-391). **Done when:** it is decided who may switch a source on, Settings lists the sources with their state, and a test covers one that is switched on (lead, 2026-12-24) | relevant | low | `packages/server/supabase/functions/_shared/autofix-brakes.ts`; `apps/admin/src/components/settings/AutofixModePanel.tsx` | — |
 | BL-394 | product | The real last use of editor, command-line and worker keys. The key list knows when an app last sent something, but not when an editor, the command line or a worker last used its key (from BL-178). **Done when:** a new column holds that time, written at most once per hour and key, and the list shows it (lead, 2026-12-24) | relevant | low | `packages/server/supabase/functions/_shared/auth.ts` | — |
 | BL-395 | tech-debt | One helper for errors in the server's log lines. 546 lines in 281 files put an error into the log each in its own way. **Done when:** they go through one helper that writes the kind of error and a short, cleaned text, and a check refuses a new line without it (found 2026-12-24) | relevant | medium | `packages/server/supabase/functions/` | — |
-| BL-396 | tech-debt | The workflow scan ranks an AI agent by what its job can do. Today a finding about an AI agent that strangers can start has one fixed level per rule, whatever the job holds. A job that only holds a secret ranks lower than one that can also write (`contents`, `pull-requests`, `actions`, `packages` or `id-token`). A finding marked CHECK stays listed only and never files a report, at any level. **Done when:** tests cover a secret only, each of the five write permissions, `write-all`, and a job block that replaces the workflow's block. After 1.50.0 (found 2026-12-24) | relevant | medium | `packages/cli/src/ai-scan/` | — |
-| BL-397 | feature | The workflow scan can ask GitHub for a repo's default token permissions. When a workflow has no `permissions:` line, a default on GitHub decides what its token may do. With a GitHub token already set up, the scan reads `default_workflow_permissions` from `GET /repos/{owner}/{repo}/actions/permissions/workflow`; it never asks for a token, and without an answer it says "unknown", never "safe". The call needs the repository permission "Administration" (read), or `repo` on a classic token. **Done when:** tests cover `read`, `write`, no token, a refused call and a failed call. After 1.50.0 (found 2026-12-24) | relevant | low | `packages/cli/src/ai-scan/` | — |
 | BL-398 | tech-debt | Setup emails from a self-hosted server are signed by the maintainer of Mushi Mushi and carry the maintainer's legal footer. They are off by default (`lifecycle_emails_enabled`). **Done when:** a self-hosted server signs with its own name and footer, or does not send them (found 2026-12-24) | relevant | low | `packages/server/supabase/functions/_shared/lifecycle-emails.ts` | — |
 | BL-399 | tech-debt | The scheduled ops sweep still goes through `api-loop`. `api-more` serves `POST /v1/internal/ops/sweep` now, but the job `mushi-ops-sweep` posts to `api-loop`, which checks its sign-in and passes the call on (relates to BL-295). **Done when:** a migration points the job at `api-more/v1/internal/ops/sweep`, and after that the pass-through in `api-loop`, its entry in `FORWARDERS` and its test are gone (lead, 2026-12-24) | relevant | low | `scripts/edge-fns-affected.mjs`; `packages/server/src/__tests__/ops-sweep-pass-through.test.ts`; `packages/server/supabase/functions/api-loop/index.ts` | — |
 | BL-405 | unfinished-feature | Upkeep: a list of backlog rows that are really done. Closing finished rows is switched off (`UPKEEP_LIMITS.backlog.offered`; ADR 0161, "Why backlog rows wait"). The reader lists open rows that name a file changed since. In a comparison with three backlogs it listed 475 rows; 7 of them are known to be done, and all 4 rows that only look done were in the list. **Done when:** on at least three projects, at least half of the listed rows are done after a check, and no row that only looks done is offered. To weigh: an agent reads the rows first, with proof for each thing a row asks for and a second reading against it, and a person confirms the list before any job (lead, 2026-12-25) | relevant | low | `docs/adr/0161-upkeep-runs-make-one-measured-change-at-a-time.md`; `packages/server/supabase/functions/_shared/upkeep-backlog.ts`; `packages/cli/src/upkeep/repo.ts` | — |
@@ -409,6 +408,8 @@ would bring it back.
 
 | ID | Title | Closed | Evidence |
 |---|---|---|---|
+| BL-397 | The workflow scan did not ask GitHub what a job without a `permissions:` line may do | 2026-12-30 | The hosted scan asks once per repo that has workflows; no answer is "does not know", never "safe". The CLI asks nobody and says so; `ai-scan-skills-workflows.test.ts` |
+| BL-396 | The workflow scan gave an AI agent the same level whatever its job could do | 2026-12-30 | Medium when the job surely cannot write and holds only a model key, high otherwise. Narrower than planned: any other secret stays high, as the scan cannot see what it opens; `ai-scan-skills-workflows.test.ts` |
 | BL-386 | Similar bugs did not say when it shows only a part | 2026-12-29 | Already done in #1630: the page says so when the answer is cut; `GraphPage.test.tsx` |
 | BL-294 | A long proposed fix was read several times to turn it into plain text | 2026-12-29 | Already done in #1630: `proposedFix.ts` reads it once; `proposedFix.test.ts` covers 100,000 characters |
 | BL-219 | A cloud run could not say whether its workflow file is in the repo | 2026-12-29 | Already done in #1630: the start card says Found, Missing or Could not check (`UxWorkflowFile.tsx`, `api/routes/ux-cloud.ts`); `ux-cloud.test.ts`, `UxRunsPage.test.tsx` |

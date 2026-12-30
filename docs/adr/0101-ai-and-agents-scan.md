@@ -229,6 +229,17 @@ Readers of two articles about this scan asked for three things.
 The extra scopes of a stored GitHub token are not a scan finding: Set up names them (`tokenScopesGap`,
 `_shared/setup-gaps.ts`), under an id of their own that pauses nothing.
 
+## Amendment 2026-12-30: the level of a workflow finding follows what the job can do
+
+`workflow_agent_open` is no longer always high. It is medium when the job's permissions are plainly read or none and its
+only secret pays for a model; `workflow_agent_unchecked` is then info. Any other secret, permissions the scan cannot
+read, and a job without a `permissions:` line stay high. For that last case the hosted scan asks GitHub for the
+repository's default; the answer changes the sentence, never the level, because the setting can change without a
+commit. No answer means "does not know". `mushi security scan` asks nobody.
+
+A medium finding does not fail CI by default; `--fail-on medium` does. A level that a person set on a report stays
+until the scan's own level changes.
+
 ## Consequences
 
 - New report source `ai_scan`, tables `ai_scan_runs` and `ai_scan_settings` (service

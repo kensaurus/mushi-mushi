@@ -441,9 +441,21 @@ function keyOf(ruleId: AiRuleId, file: string, subject: string): string {
   return clip(`ai_scan:${ruleId}:${file}:${subject}`, 300)
 }
 
+/** How the sentence about a workflow job ends when the job cannot write. The CLI sends sentences, not levels, so the level is read from here on both sides. */
+const CANNOT_WRITE = ', but not change your repo.'
+
+/** The rule's level; one lower for an AI agent in a workflow job that cannot write. @public Used by the server copy. */
+export function aiSeverityOf(ruleId: AiRuleId, message: string): AiScanSeverity {
+  if (message.endsWith(CANNOT_WRITE)) {
+    if (ruleId === 'workflow_agent_open') return 'medium'
+    if (ruleId === 'workflow_agent_unchecked') return 'info'
+  }
+  return AI_RULES[ruleId].severity
+}
+
 function finding(ruleId: AiRuleId, file: string, line: number, subject: string, message: string): AiFinding {
   const rule = AI_RULES[ruleId]
-  return { ruleId, scanner: rule.scanner, severity: rule.severity, file, line, subject: clip(subject), message, key: keyOf(ruleId, file, subject) }
+  return { ruleId, scanner: rule.scanner, severity: aiSeverityOf(ruleId, message), file, line, subject: clip(subject), message, key: keyOf(ruleId, file, subject) }
 }
 
 /** Per line: inside a fenced code block, and the fence's info string. */
@@ -923,7 +935,14 @@ const GIVES_ALL_SECRETS = /^\s*secrets:\s*['"]?inherit\b/m
 /** Agents with no check of their own. */
 const UNCHECKED_AGENT = /\buses:\s*['"]?google-github-actions\/run-gemini-cli@|(?:^|[\s;&|"'])(?:claude\s+(?:-p|--print)|codex\s+exec|gemini\s+(?:-p|--prompt|-y|--yolo)|cursor-agent\s+(?:-p|--print))\b/m
 const CHECKS_PERSON = /author_association|getCollaboratorPermissionLevel|collaborators\/|check-user-permission|\b(?:github\.actor|github\.triggering_actor|user\.login|sender\.login)\s*(?:==|!=)|contains\(\s*fromJSON|github\.event\.label\.name/
-const HOLDS_POWER = /\$\{\{\s*secrets\.|:\s*write\b|\bwrite-all\b/
+/** Keys that only pay for a model. CURSOR_API_KEY is not one: it can start agents that push to your repos. */
+const MODEL_KEY = /^((ANTHROPIC|CLAUDE|OPENAI|AZURE_OPENAI|GEMINI|GOOGLE_AI|GOOGLE_GENERATIVE_AI|MISTRAL|GROQ|XAI|DEEPSEEK|OPENROUTER|COHERE)_API_KEY|CLAUDE_CODE_OAUTH_TOKEN)$/
+
+/** `*name` repeats a block written elsewhere in the file (a YAML alias), so its secrets count too. */
+const YAML_ALIAS = /(^|[\s:[,])\*[\w-]+/m
+
+/** What GitHub gives a job without a `permissions:` line (the repository's setting). Null: not known. @public Used by the server copy. */
+export type WorkflowDefault = 'read' | 'write' | null
 
 /** The lines under one key, up to the next key at the same depth. */
 function yamlBlock(lines: readonly string[], start: number): string[] {
@@ -933,14 +952,82 @@ function yamlBlock(lines: readonly string[], start: number): string[] {
   return lines.slice(start, end)
 }
 
-function workflowFindings(path: string, text: string): AiFinding[] {
-  const lines = text.split(/\r?\n/).map((l) => l.replace(/(^|\s)#.*$/, ''))
+const indentOf = (line: string) => /^\s*/.exec(line)![0].length
+
+/** The `permissions:` key at this depth: what it lets the job write. Anything not plainly read or none is "unclear", never "no". */
+function permissionsAt(lines: readonly string[], depth: number): string[] | 'absent' | 'unclear' {
+  const key = /^\s*(['"]?)permissions\1\s*:/
+  const at = lines.findIndex((l) => indentOf(l) === depth && key.test(l))
+  if (at < 0) return 'absent'
+  const value = yamlBlock(lines, at).join('\n').replace(key, '').trim()
+  if (/^(['"]?)write-all\1$/.test(value)) return ['write-all']
+  if (/^((['"]?)read-all\2|\{\s*\})$/.test(value)) return []
+  const entries = value.replace(/^\{|\}$/g, '').split(/[\n,]/).map((e) => e.trim()).filter(Boolean)
+  const read = entries.map((e) => /^(['"]?)([\w-]+)\1\s*:\s*(['"]?)(read|write|none)\3$/.exec(e))
+  const writes = read.flatMap((m) => (m?.[4] === 'write' ? [m[2]] : []))
+  return writes.length > 0 || (read.length > 0 && read.every(Boolean)) ? writes : 'unclear'
+}
+
+/** The lines without YAML comments. A "#" inside a script or a quoted text stays: GitHub fills in a secret there too. */
+function withoutYamlComments(lines: readonly string[]): string[] {
+  let script = -1
+  return lines.map((l) => {
+    if (script >= 0 && (l.trim() === '' || indentOf(l) > script)) return l
+    script = /[:-]\s+[|>][-+\d]*\s*(#.*)?$/.test(l) ? /^[\s-]*/.exec(l)![0].length : -1
+    const at = l.search(/(^|\s)#/)
+    return at >= 0 && (l.slice(0, at).match(/['"]/g)?.length ?? 0) % 2 === 0 ? l.slice(0, at) : l
+  })
+}
+
+/** Names of the secrets a text reads; "*" when it reads them all or picks one while it runs. */
+function secretNames(text: string): string[] {
+  const names = new Set<string>(GIVES_ALL_SECRETS.test(text) ? ['*'] : [])
+  for (const part of text.split('${{').slice(1)) {
+    const end = part.indexOf('}}')
+    for (const m of (end < 0 ? part : part.slice(0, end)).matchAll(/(?<![\w.-])secrets(?![\w-])(?:\s*\.\s*([\w-]+)|\s*\[\s*'([\w-]+)'\s*\])?/gi)) names.add((m[1] ?? m[2] ?? '*').toUpperCase())
+  }
+  return [...names]
+}
+
+const ADD_PERMISSIONS = 'Add "permissions: { contents: read }" to the job.'
+const DEFAULT_SETTING = 'GitHub > Settings > Actions > General > Workflow permissions'
+
+/** What a stranger could do with the job: one or two sentences. Only a job that surely cannot write ends in CANNOT_WRITE. */
+function jobReach(permissions: string[] | 'absent' | 'unclear', secrets: readonly string[], byDefault: WorkflowDefault, tradesIdToken: boolean): string {
+  const list = (names: readonly string[], max = 3) => names.slice(0, max).map((n) => clip(n, 30)).join(', ') + (names.length > max ? ' and more' : '')
+  // GITHUB_TOKEN can do what the permissions say, so it is no secret of its own here.
+  const keys = secrets.filter((n) => MODEL_KEY.test(n))
+  const others = secrets.filter((n) => n !== 'GITHUB_TOKEN' && !MODEL_KEY.test(n))
+  const otherNames = others.includes('*') ? 'all your secrets' : list(others, 2)
+  if (permissions === 'unclear') return 'This scan could not read its permissions, so expect that a stranger could make the agent change your code.'
+  if (permissions === 'absent') {
+    const also = others.length > 0 ? ` It also reads ${otherNames}, which may be able to write already.` : ''
+    if (byDefault === 'write') return `It has no permissions line, and the repository's default lets it write, so a stranger could make the agent change your code.${also} ${ADD_PERMISSIONS}`
+    if (byDefault === 'read') return `It has no permissions line; the repository's default is read-only today, and a change of that setting (${DEFAULT_SETTING}) would let a stranger write.${also} ${ADD_PERMISSIONS}`
+    return `It has no permissions line; the repository's default decides, and this scan does not know it. If the default can write, a stranger could make the agent change your code. Look in ${DEFAULT_SETTING}.${also} ${ADD_PERMISSIONS}`
+  }
+  if (permissions.length > 0) {
+    if (tradesIdToken && permissions.includes('id-token')) return `The job can write (${list(permissions)}), and this action trades id-token for a GitHub token that can write, so a stranger could make the agent change your code.`
+    const what = permissions.some((p) => p === 'contents' || p === 'write-all') ? 'change your code' : permissions.every((p) => p === 'id-token') ? 'sign in to other services as this workflow' : 'make changes there'
+    return `The job can write (${list(permissions)}), so a stranger could make the agent ${what}.`
+  }
+  if (others.length > 0) return `Its permissions are read-only, but it also reads ${otherNames}, and this scan cannot see what that allows: a stranger may be able to write with it.`
+  return keys.length > 0
+    ? `Its permissions are read-only and it holds only a model key (${list(keys)}): a stranger could spend your model budget or try to get the key${CANNOT_WRITE}`
+    : `Its permissions are read-only and it reads no other secret: a stranger could make the agent run${CANNOT_WRITE}`
+}
+
+function workflowFindings(path: string, text: string, byDefault: WorkflowDefault): AiFinding[] {
+  const raw = text.split(/\r?\n/)
+  const lines = raw.map((l) => l.replace(/(^|\s)#.*$/, ''))
   const on = lines.findIndex((l) => /^['"]?on['"]?\s*:/.test(l))
   const jobsAt = lines.findIndex((l) => /^jobs\s*:/.test(l))
   if (on < 0 || jobsAt < 0 || !STRANGER_EVENTS.test(yamlBlock(lines, on).join('\n'))) return []
-  const head = lines.slice(0, jobsAt).join('\n')
   const jobs = new Map<string, { line: number; text: string }>()
   const inside = yamlBlock(lines, jobsAt)
+  const said = withoutYamlComments(raw)
+  // What every job gets: the workflow's own `env:`, before or after the jobs.
+  const shared = [...said.slice(0, jobsAt), ...said.slice(jobsAt + inside.length)]
   const depth = /^\s*/.exec(inside.find((l, i) => i > 0 && l.trim() !== '') ?? '')![0].length
   inside.forEach((l, i) => {
     const m = /^(\s*)([\w-]+)\s*:\s*$/.exec(l)
@@ -951,7 +1038,14 @@ function workflowFindings(path: string, text: string): AiFinding[] {
     const checked = CHECKED_AGENT.test(job.text)
     const own = UNCHECKED_AGENT.test(job.text)
     const elsewhere = GIVES_ALL_SECRETS.test(job.text) && CALLS_ELSEWHERE.test(job.text)
-    if (!elsewhere && ((!checked && !own) || !HOLDS_POWER.test(`${head}\n${job.text}`))) continue
+    if (!elsewhere && !checked && !own) continue
+    const rows = job.text.split('\n')
+    // The job's own block replaces the workflow's.
+    const jobPermissions = permissionsAt(rows, indentOf(rows.find((l, i) => i > 0 && l.trim() !== '') ?? ''))
+    const permissions = jobPermissions === 'absent' ? permissionsAt(lines, 0) : jobPermissions
+    const reads = [...shared, ...said.slice(job.line, job.line + rows.length)].join('\n')
+    const secrets = secretNames(YAML_ALIAS.test(reads) ? said.join('\n') : reads)
+    if (!elsewhere && secrets.length === 0 && (permissions === 'absent' || permissions.length === 0)) continue
     // A check in the job, or in a job it waits for, decides who gets here.
     const needs = /^\s*needs\s*:\s*(.*(?:\n\s*-\s*[\w-]+)*)/m.exec(job.text)?.[1] ?? ''
     const before = [...needs.matchAll(/[\w-]+/g)].map((m) => jobs.get(m[0])?.text ?? '').join('\n')
@@ -961,12 +1055,15 @@ function workflowFindings(path: string, text: string): AiFinding[] {
       out.push(finding('workflow_secrets_elsewhere', path, at, name, `${path}:${at} hands all its secrets to a workflow in another repository (job ${clip(name, 40)}); read that one too.`))
       continue
     }
+    const where = `${clip(path, 100)}:${at}`
+    // Without a github_token, claude-code-action asks for one with "contents: write" (src/github/token.ts, read 2026-12-30).
+    const reach = jobReach(permissions, secrets, byDefault, BOT_CHECKED_AGENT.test(job.text) && !/^\s*github_token\s*:/m.test(job.text))
     if (checked && OPEN_TO_ALL.test(job.text)) {
-      out.push(finding('workflow_agent_open', path, at, name, `${path}:${at} lets anyone who can open an issue or comment start an AI agent (job ${clip(name, 40)}).`))
+      out.push(finding('workflow_agent_open', path, at, name, `${where} lets anyone who can open an issue or comment start an AI agent (job ${clip(name, 40)}). ${reach}`))
     } else if (BOT_CHECKED_AGENT.test(job.text) && OPEN_TO_BOTS.test(job.text) && !KEEPS_BOTS_OUT.test(job.text)) {
-      out.push(finding('workflow_agent_open', path, at, name, `${path}:${at} lets any GitHub App or bot start an AI agent (job ${clip(name, 40)}).`))
+      out.push(finding('workflow_agent_open', path, at, name, `${where} lets any GitHub App or bot start an AI agent (job ${clip(name, 40)}). ${reach}`))
     } else if (own) {
-      out.push(finding('workflow_agent_unchecked', path, at, name, `${path}:${at} runs an AI agent on issues or comments, and nothing in job ${clip(name, 40)} checks who wrote them.`))
+      out.push(finding('workflow_agent_unchecked', path, at, name, `${where} runs an AI agent on issues or comments, and nothing in job ${clip(name, 40)} checks who wrote them. ${reach}`))
     }
   }
   return out
@@ -1516,8 +1613,8 @@ export interface AiScanResult {
   modelCallFiles: number
 }
 
-/** Scan repo files (path → text). Files no scanner reads are ignored. */
-export function scanAiFiles(files: readonly AiScanFile[]): AiScanResult {
+/** Scan repo files (path → text). Files no scanner reads are ignored. `workflowDefault`: the repository's setting, when the caller could read it. */
+export function scanAiFiles(files: readonly AiScanFile[], workflowDefault: WorkflowDefault = null): AiScanResult {
   const norm = files.map((f) => ({ path: normalizeAiPath(f.path), text: f.text }))
   const findings: AiFinding[] = []
   const scanned: Record<AiScanner, number> = { agent_rules: 0, mcp_config: 0, llm_calls: 0 }
@@ -1540,7 +1637,7 @@ export function scanAiFiles(files: readonly AiScanFile[]): AiScanResult {
       findings.push(...skillCodeFindings(f.path, f.text), ...(SOURCE_EXT.test(f.path) && !SKIP_SOURCE.test(f.path) ? llmFindings(f.path, f.text) : []))
     } else if (kind === 'workflow') {
       scanned.agent_rules++
-      findings.push(...workflowFindings(f.path, f.text))
+      findings.push(...workflowFindings(f.path, f.text, workflowDefault))
     } else if (kind === 'mcp_config') {
       scanned.mcp_config++
       findings.push(...scanMcpConfig(f.path, f.text), ...hookDownloadFindings(f.path, f.text))
