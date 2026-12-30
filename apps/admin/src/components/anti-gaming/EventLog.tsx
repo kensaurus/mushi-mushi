@@ -6,7 +6,7 @@
 
 import { useMemo, useState, type ReactNode } from 'react'
 import { consoleDate } from '../../lib/format'
-import { flagReason } from '../../lib/flagReason'
+import { flagReason, flagReasonLine } from '../../lib/flagReason'
 import { shortReporterKey } from '../../lib/reporterKey'
 import { ConfigHelp } from '../ConfigHelp'
 import { IconChevronDown } from '../icons'
@@ -87,15 +87,16 @@ export function groupEvents(events: readonly AntiGamingEvent[], identical = true
 
 function EventLine({ group: g, open, onToggle }: { group: EventGroup; open: boolean; onToggle: () => void }) {
   const many = g.events.length > 1
-  const why = flagReason(g.reason)
+  // The label says the kind already; a flag set by hand gives the reason in full.
+  const why = g.event_type === 'velocity_anomaly' || g.event_type === 'multi_account' ? flagReason(g.reason)?.alone : flagReasonLine(g.reason)
   const line: ReactNode = (
     <>
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm">
         <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-fg">
           <StatusGlyph tone={EVENT_TONE[g.event_type] ?? 'off'} /> {eventLabel(g.event_type)}
         </span>
-        {many ? <span className="shrink-0 tabular-nums text-fg-secondary">{g.events.length} times</span> : null}
-        <span className="min-w-0 text-fg-secondary wrap-break-word">{why ? why.detail ?? why.what : 'No reason given'}</span>
+        <span className="min-w-0 text-fg-secondary wrap-break-word">{why ?? 'No reason given'}</span>
+        {many ? <span className="ml-auto shrink-0 font-semibold tabular-nums text-fg"><span aria-hidden="true">× {g.events.length}</span><span className="sr-only">{g.events.length} times</span></span> : null}
       </span>
       <span className="flex flex-wrap items-center gap-x-3 text-xs text-fg-secondary">
         <span title={many ? `First: ${consoleDate(g.first_at, { time: true })}\nLast: ${consoleDate(g.last_at, { time: true })}` : undefined}>

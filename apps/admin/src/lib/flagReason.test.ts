@@ -14,7 +14,7 @@ describe('flagReason', () => {
 
   it('leaves a reason it does not know as it was written', () => {
     const script = 'Multi-account: 48 reporter tokens from one scripted client (curl). A server sending reports for many users looks like this.'
-    expect(flagReason(script)).toEqual({ what: script, detail: null })
+    expect(flagReason(script)).toEqual({ what: script, detail: null, alone: script })
     expect(flagReasonLine('  Seen on two shared tablets ')).toBe('Seen on two shared tablets')
     expect(flagReason('  ')).toBeNull()
     expect(flagReasonLine(null)).toBeNull()

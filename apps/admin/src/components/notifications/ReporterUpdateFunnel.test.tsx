@@ -45,9 +45,15 @@ describe('funnel helpers', () => {
 describe('ReporterUpdateFunnel', () => {
   it('says the answer over the picture, in the reports it counts', () => {
     expect(funnelTitle({ told: 45, opened: 0, replied: 0 })).toBe('Nobody has opened an answer yet')
-    expect(funnelTitle({ told: 40, opened: 10, replied: 2 })).toBe('10 of 40 answers were opened')
-    expect(funnelTitle({ told: 4, opened: 4, replied: 0 })).toBe('Every answer was opened')
+    expect(funnelTitle({ told: 40, opened: 10, replied: 2 })).toBe('An answer was opened on 10 of 40 reports')
+    expect(funnelTitle({ told: 4, opened: 4, replied: 0 })).toBe('An answer was opened on all 4 reports')
     expect(funnelTitle({ told: 0, opened: 0, replied: 0 })).toBe('Nobody has been answered yet')
+  })
+
+  it('does not call every answer opened when only one of a report\'s updates was', () => {
+    act(() => root.render(createElement(MemoryRouter, null, createElement(ReporterUpdateFunnel, { funnel: { told: 4, opened: 4, replied: 0 }, unopenedShownAbove: true, sent: { total: 9, unread: 5, last24h: 0 } }))))
+    expect(host.textContent).toContain('An answer was opened on all 4 reports')
+    expect(host.textContent).toContain('5 not opened')
   })
 
   it('keeps the counts of updates apart from the reports in the picture, each opening its list', () => {

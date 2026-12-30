@@ -36,12 +36,12 @@ export function funnelSentence(f: ReporterFunnel): string {
   return `${notOpened} of ${f.told} reporters have not opened their update yet. They see it the next time they open the widget.`
 }
 
-/** @internal Exported for tests. The answer over the picture. */
+/** @internal Exported for tests. The answer over the picture, in reports: one report can get several updates, some of them unopened. */
 export function funnelTitle(f: ReporterFunnel): string {
   if (f.told === 0) return 'Nobody has been answered yet'
   if (f.opened <= 0) return 'Nobody has opened an answer yet'
-  if (f.opened >= f.told) return 'Every answer was opened'
-  return `${f.opened.toLocaleString('en-US')} of ${f.told.toLocaleString('en-US')} answers were opened`
+  if (f.opened >= f.told) return f.told === 1 ? 'An answer was opened on the one report' : `An answer was opened on all ${f.told.toLocaleString('en-US')} reports`
+  return `An answer was opened on ${f.opened.toLocaleString('en-US')} of ${f.told.toLocaleString('en-US')} reports`
 }
 
 /**

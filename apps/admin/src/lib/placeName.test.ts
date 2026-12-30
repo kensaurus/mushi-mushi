@@ -16,6 +16,6 @@ describe('placeName', () => {
   })
 
   it('leaves pages, addresses and written names alone', () => {
-    for (const name of ['/', '/settings/team', 'Save / Cancel / Close.now', 'https://example.com/a/b.html', 'Checkout button', 'App.tsx']) expect(placeName(name)).toEqual({ short: name, folder: null })
+    for (const name of ['/', '/settings/team', '/docs/guide/intro.html', 'Save / Cancel / Close.now', 'https://example.com/a/b.html', 'Checkout button', 'App.tsx']) expect(placeName(name)).toEqual({ short: name, folder: null })
   })
 })
