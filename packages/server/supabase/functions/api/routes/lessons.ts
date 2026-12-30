@@ -757,7 +757,7 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
     // project_id is caller-chosen, so both must resolve to a project the
     // caller can reach.
     if (!project_id) {
-      return c.json({ ok: false, error: { code: 'PROJECT_REQUIRED', message: 'Pick a project in the header switcher, then query again.' } }, 400)
+      return c.json({ ok: false, error: { code: 'PROJECT_REQUIRED', message: 'Pick an app in the app list, then ask again.' } }, 400)
     }
     const allowed = await callerReachableProjectIds(c, db, c.get('userId') as string)
     if (!allowed.includes(project_id)) {

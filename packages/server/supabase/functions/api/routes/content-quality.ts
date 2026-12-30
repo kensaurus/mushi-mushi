@@ -540,7 +540,7 @@ export function registerContentQualityRoutes(app: Hono<{ Variables: Variables }>
     const access = await callerCanAccessProject(c, db, userId, projectId);
     if (!access.allowed) {
       return c.json(
-        { ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this project. Pick another project in the header switcher.' } },
+        { ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this app. Pick another app in the app list.' } },
         403,
       );
     }

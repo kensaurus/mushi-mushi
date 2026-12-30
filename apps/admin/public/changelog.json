@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "id": "2026-12-30-calmer-header",
+      "date": "2026-12-30",
+      "title": "Team, Activity and Ask Mushi are in the menu now",
+      "summary": "The bar over a page is about that page. Your team stands at the top of the menu; Activity, Ask Mushi, Help, your plan and the version at its foot."
+    },
+    {
+      "id": "2026-12-30-one-run-per-bug",
+      "date": "2026-12-30",
+      "title": "Fixing several bugs together: one agent run per bug",
+      "summary": "\"Fix selected together\" now gives each bug its own run when a Cursor cloud agent does the work. You still get one pull request.",
+      "upgrade": {
+        "change": "Several bugs fixed together by a Cursor cloud agent use one run each, so more of your Cursor credit.",
+        "default": "applies",
+        "turnOff": "Fix the bugs one at a time, or send them to your own worker, which still does them in one run."
+      }
+    },
+    {
       "id": "2026-12-30-did-this-ship-it",
       "date": "2026-12-30",
       "title": "A bug asks whether another pull request fixed it",

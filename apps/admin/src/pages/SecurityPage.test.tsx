@@ -36,6 +36,8 @@ vi.mock('../lib/supabase', async (importOriginal) => ({
     return state.respond ? state.respond(path, init?.body) : { ok: true, data: {} }
   },
 }))
+// A list longer than one request: a hundred whole findings took over 30 s on a busy CI machine.
+vi.mock('../lib/securityCheckView', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), DECIDE_AT_ONCE: 3 }))
 vi.mock('../lib/usePageData', () => ({
   usePageData: (path: string | null) => {
     if (path) state.paths.push(path)
@@ -672,23 +674,26 @@ describe('accepting a finding', () => {
     expect(body.until).toBe(dayAfter(90))
   })
 
-  // 2026-12-24: the second hundred failing said only "Nothing changed." and cleared every tick.
-  it('a second hundred that fails: says how far it came and keeps the rest ticked', async () => {
-    state.data = response({ findings: Array.from({ length: 103 }, (_, i) => finding({ reportId: `f${i}` })) })
+  // 2026-12-24: the second request failing said only "Nothing changed." and cleared every tick.
+  it('a second request that fails: says how far it came and keeps the rest ticked', async () => {
+    state.data = response({ findings: Array.from({ length: 5 }, (_, i) => finding({ reportId: `f${i}` })) })
     decideAnswers('later')
-    const firstHundred = state.respond
-    state.respond = (path, body) => (state.mutations.length > 1 ? { ok: false, error: { code: 'INTERNAL', message: 'The database did not answer.' } } : firstHundred!(path, body))
+    const firstRequest = state.respond
+    state.respond = (path, body) => (state.mutations.length > 1 ? { ok: false, error: { code: 'INTERNAL', message: 'The database did not answer.' } } : firstRequest!(path, body))
     act(() => root.render(createElement(MemoryRouter, { initialEntries: ['/security'] }, createElement(ToastProvider, null, createElement(SecurityPage)))))
-    // All 103 in one go: one render per tick took over 30 s on a busy CI machine.
     await act(async () => host.querySelectorAll<HTMLInputElement>('[data-testid="security-pick"]').forEach((p) => p.click()))
     await act(async () => button(host.querySelector('[data-testid="security-bulk"]')!, 'Decide…')!.click())
     const decideDrawer = document.body.querySelector('[data-testid="security-bulk-drawer"]')!
     await type(decideDrawer.querySelector('input')!, 'After users move to the new version')
-    await act(async () => button(decideDrawer, 'Fix 103 later')!.click())
-    expect(state.mutations.map((m) => JSON.parse(m.body!).reportIds.length)).toEqual([100, 3])
-    expect(document.body.textContent).toContain('Stopped after 100 of 103')
-    expect(document.body.textContent).toContain('The database did not answer. 3 more are still ticked.')
-    expect(host.querySelector('[data-testid="security-bulk"]')!.textContent).toContain('3 selected')
+    await act(async () => button(decideDrawer, 'Fix 5 later')!.click())
+    expect(state.mutations.map((m) => JSON.parse(m.body!).reportIds.length)).toEqual([3, 2])
+    expect(document.body.textContent).toContain('Stopped after 3 of 5')
+    expect(document.body.textContent).toContain('The database did not answer. 2 more are still ticked.')
+    expect(host.querySelector('[data-testid="security-bulk"]')!.textContent).toContain('2 selected')
+  })
+
+  it('sends as many at a time as the server takes', async () => {
+    expect((await vi.importActual<{ DECIDE_AT_ONCE: number }>('../lib/securityCheckView')).DECIDE_AT_ONCE).toBe(100)
   })
 
   it('an accepted finding can be reopened from Closed', async () => {

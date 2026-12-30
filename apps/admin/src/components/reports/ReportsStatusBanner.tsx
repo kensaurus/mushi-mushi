@@ -65,7 +65,7 @@ export function ReportsStatusBanner({
         // critical14d also counted fixed and dismissed reports.
         title={
           stats.criticalUntriaged14d != null
-            ? `${stats.criticalUntriaged14d} critical bug${stats.criticalUntriaged14d === 1 ? '' : 's'} need review`
+            ? `${stats.criticalUntriaged14d} critical bug${stats.criticalUntriaged14d === 1 ? ' needs' : 's need'} review`
             : 'Critical bugs need review'
         }
         subtitle={

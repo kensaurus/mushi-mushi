@@ -10,7 +10,7 @@
 import type { PreflightState } from '../../lib/useDispatchPreflight'
 
 export const OTHER_APP_BULK_REASON =
-  'Bulk actions apply to the app in the header. Deselect bugs from other apps.'
+  'Bulk actions apply to the app you have open. Deselect bugs from other apps.'
 
 export function otherAppDispatchNote(projectName: string | null | undefined): string {
   const app = projectName?.trim()

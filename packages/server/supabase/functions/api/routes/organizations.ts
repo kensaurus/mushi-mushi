@@ -557,7 +557,7 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
     const role = await loadMembership(db, orgId, userId);
     if (!role) {
       return c.json(
-        { ok: false, error: { code: 'NOT_A_MEMBER', message: 'You are not a member of this team. Pick another team in the header switcher.' } },
+        { ok: false, error: { code: 'NOT_A_MEMBER', message: 'You are not a member of this team. Pick another team at the top of the menu.' } },
         404,
       );
     }

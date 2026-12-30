@@ -10,6 +10,9 @@
 
 import type { BadgeTone } from '../components/ui'
 
+/** The server takes this many findings in one decision (POST …/security-check/decide). */
+export const DECIDE_AT_ONCE = 100
+
 export type SecSeverity = 'critical' | 'high' | 'medium' | 'low'
 export type SecFindingState = 'open' | 'fixing' | 'merged_retest_pending' | 'merged_not_live' | 'later' | 'closed_proven' | 'accepted' | 'dismissed' | 'closed'
 

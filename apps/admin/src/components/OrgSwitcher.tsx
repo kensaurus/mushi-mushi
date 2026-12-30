@@ -334,7 +334,7 @@ export function OrgSwitcher({ menu }: OrgSwitcherProps = {}) {
         // The name starts with the words on the chip, plan included (WCAG 2.5.3): "Team: …" with
         // no plan was the serious axe finding on every page of the 2026-12-10 Screens run.
         aria-label={headerChipName(active.role === GUEST_ROLE ? [active.name, orgPillLabel(active)] : [active.name], 'switch team')}
-        trailing={menu === 'rail' ? null : (
+        trailing={(
           <svg
             width="9"
             height="9"
