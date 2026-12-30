@@ -461,6 +461,9 @@ export function startSync(
     return { arrived, problem: failed ? new Error(`${lead} (${reason})`) : new FinalError(`${lead}: the files are not on this computer any more`) }
   }
 
+  /** For the studio's page: the terminal's lines are not on it. Never 'state' or 'phase', which would sync again. */
+  const tell = (problem: string | null) => events.emit('event', { type: 'sync', problem } satisfies LoopEvent)
+
   async function syncOnce(finished: boolean): Promise<void> {
     try {
       const state = loadState(dir)
@@ -470,9 +473,13 @@ export function startSync(
       if (arrived) await putState(loadState(dir) ?? state, finished)
       if (problem) throw problem
       lastError = null
-      if (warned) log('Console sync works again.')
+      if (warned) {
+        log('Console sync works again.')
+        tell(null)
+      }
       warned = false
     } catch (err) {
+      if (lastError?.message !== (err as Error).message) tell((err as Error).message)
       lastError = err as Error
       if (!warned) {
         if (err instanceof KeyRefusedError) log(`Console sync stopped: ${lastError.message}. The run itself goes on.`)

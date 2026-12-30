@@ -263,7 +263,7 @@ function ValueWords({ words }: { words: string }) {
   )
 }
 
-/** On a phone a number without a value has no line: its state, just above, says that and why. */
+/** On a phone a number without a value has no line: its state, just above, says that and why. Everyone keeps its line while Your users has a value: the state speaks for Your users only. */
 const NO_LINE = 'max-sm:hidden'
 
 /**

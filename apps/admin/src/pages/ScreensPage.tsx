@@ -499,6 +499,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
           label={again ? `This check in numbers, from ${screensDate(run.started_at)}` : 'This check in numbers'}
           scored={summary.screens}
           notScored={overviewGroups(screens, 'worst').find((g) => g.id === 'unscored')?.count ?? 0}
+          notReached={overviewGroups(screens, 'worst').find((g) => g.id === 'unreached')?.count ?? 0}
           ofWords={`${smaller ? `(${smaller.before} last time)` : `of ${screens.length} in this check`}${again ? `, from ${screensDate(run.started_at)}` : ''}`}
           help={[summary.duplicates ? `${summary.duplicates} ${summary.duplicates === 1 ? 'duplicate' : 'duplicates'} set aside` : 'No duplicates', summary.notReached ? `${summary.notReached} didn't reach` : null, 'Scores run from 1 to 10: 1–4 need work, 5–6 OK with problems, 7–10 good'].filter(Boolean).join('. ')}
           bands={bands}

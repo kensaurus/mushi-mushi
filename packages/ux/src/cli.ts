@@ -1130,6 +1130,7 @@ program
       if (syncCfg && !mismatch) {
         const err = await startSync(dir, syncCfg, new EventEmitter(), (m) => console.warn(m)).finish()
         if (err) console.warn(`The pull request is open, but the console did not get it: ${err}`)
+        return { ...pr, syncProblem: err }
       }
       return pr
     }

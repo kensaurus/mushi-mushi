@@ -155,6 +155,21 @@ describe('a synced run at its end', () => {
     expect(asked).toBe(2)
   })
 
+  it('tells the studio what did not arrive, and that it arrived after all', async () => {
+    writeRun(runState({ phase: 'working', finishedAt: null }))
+    let away = true
+    answer = () => (away ? { status: 503, code: 'BUSY' } : null)
+    const events = new EventEmitter()
+    const told: Array<string | null> = []
+    events.on('event', (e) => e.type === 'sync' && told.push(e.problem))
+    const handle = sync(events)
+    events.emit('event', { type: 'state' })
+    await vi.waitFor(() => expect(told).toEqual(['BUSY']), { timeout: 10_000 })
+    away = false
+    expect(await handle.finish()).toBeNull()
+    expect(told).toEqual(['BUSY', null])
+  })
+
   it('calls a run that was killed midway stopped, not done', async () => {
     writeRun(runState({ phase: 'working', finishedAt: null, pr: { url: 'https://github.com/a/b/pull/1', number: 1, added: false } }))
     expect(await sync().finish()).toBeNull()

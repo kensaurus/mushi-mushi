@@ -24,6 +24,7 @@ import { isSafeSelector } from './ignore.js'
 import type { AgentAccount } from './launcher.js'
 import type { LoopEvent } from './loop.js'
 import type { ModelList } from './models.js'
+import { prIsBehind } from './pr.js'
 import type { SkillListItem } from './skills.js'
 import { loadState, type RunPhase, type RunState } from './state.js'
 import { STUDIO_PAGE } from './studio-page.js'
@@ -85,7 +86,7 @@ export interface StudioOptions {
   /** Stops a run this studio started; false when it is not running here. */
   stop?: (runId: string) => boolean
   /** Opens the finished run's PR (or adds it to its base branch's PR); rejects with the reason it cannot. */
-  openPr?: (runId: string) => Promise<{ url: string; number: number; added: boolean }>
+  openPr?: (runId: string) => Promise<{ url: string; number: number; added: boolean; /** Why the console did not get it; null when it did, absent when it was not told. */ syncProblem?: string | null }>
   /** Continues a stopped run with its saved settings; rejects with the reason it cannot. */
   resume?: (runId: string) => Promise<{ runId: string; events: EventEmitter }>
   listModels?: (agent: string) => Promise<ModelList>
@@ -211,8 +212,14 @@ export async function startStudio(opts: StudioOptions): Promise<Dashboard> {
     const data = `data: ${JSON.stringify(payload)}\n\n`
     for (const res of clients) res.write(data)
   }
+  /** Why a run is not all in the console, by run; known only to the studio that sent it. */
+  const syncProblems = new Map<string, string | null>()
   const subscribe = (runId: string, events: EventEmitter) => {
-    const onEvent = (e: LoopEvent) => send({ ...e, runId })
+    syncProblems.delete(runId)
+    const onEvent = (e: LoopEvent) => {
+      if (e.type === 'sync') syncProblems.set(runId, e.problem)
+      send({ ...e, runId })
+    }
     events.on('event', onEvent)
     return () => events.off('event', onEvent)
   }
@@ -257,7 +264,7 @@ export async function startStudio(opts: StudioOptions): Promise<Dashboard> {
         if (!dir || !state) return json(res, 200, null)
         const log = join(dir, 'run.log')
         const setup = state.phase !== 'done' && existsSync(log) ? setupTimes(readFileSync(log, 'utf8').split('\n'), new Date(state.finishedAt ?? state.updatedAt)) : {}
-        return json(res, 200, { ...state, setup })
+        return json(res, 200, { ...state, setup, prBehind: prIsBehind(state), syncProblem: syncProblems.get(state.runId) ?? null })
       }
       if (req.method === 'GET' && url.pathname === '/api/log') {
         const dir = runDirOf(url.searchParams.get('run'))
@@ -350,6 +357,7 @@ export async function startStudio(opts: StudioOptions): Promise<Dashboard> {
         if (origin && origin !== `http://127.0.0.1:${(server.address() as AddressInfo).port}`) return json(res, 403, { error: 'Wrong origin' })
         const pr = await opts.openPr(prMatch[1]).catch((err: Error) => err)
         if (pr instanceof Error) return json(res, 409, { error: pr.message })
+        if (pr.syncProblem !== undefined) syncProblems.set(prMatch[1], pr.syncProblem)
         return json(res, 201, pr)
       }
       const resumeMatch = url.pathname.match(/^\/api\/runs\/([0-9]{8}-[0-9]{6}-[a-z0-9]{4})\/resume$/)
