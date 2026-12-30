@@ -419,7 +419,7 @@ mushi work --repo-dir ~/code/my-app --followups --model grok-4.7-xhigh
 ### `mushi worker`
 
 `mushi work --daemon` runs `mushi work` for you, all the time, as a local
-worker the console can see and steer (Pipeline → Workers). One process serves
+worker the console can see and steer (Fixes → Progress → Workers). One process serves
 every lane on the machine. A lane is one app and one clone of its repo.
 
 Every minute it sends a heartbeat. The answer holds each lane's settings, set
@@ -577,7 +577,7 @@ file:
   allow it in the console. Without `"meter": true`, an account's usage is
   unknown.
 
-The machine's card on Pipeline > Workers shows **Who pays**: each account's
+The machine's card on Fixes → Progress → Workers shows **Who pays**: each account's
 meters, its reset date and its state, which account pays now, and which one
 is next. There the machine's owner sets the order and the percent at which
 each account stops. They can also stop one account, or all of them. Each

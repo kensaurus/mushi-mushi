@@ -36,7 +36,7 @@ const MODE_WORDS: Record<FreshEyesRunMode, string> = {
 export function NewTestDrawer({ projectId, data, askedPersonaId, onStarted, onClose }: {
   projectId: string
   data: FreshEyesListData
-  /** `?persona=<id>`: "Test with this persona" on Personas. */
+  /** `?persona=<id>`: "Test with this person" on Test people. */
   askedPersonaId: string | null
   /** The new test, and the AI budget it holds. */
   onStarted: (runId: string | null, reservedUsd: number | null) => void
