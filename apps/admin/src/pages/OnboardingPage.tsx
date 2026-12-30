@@ -636,13 +636,13 @@ export function OnboardingPage() {
         />
       )}
       {project ? <IsItLiveCard key={`live-${project.project_id}`} projectId={project.project_id} quietUntilSeen /> : null}
-      <p className="text-xs text-fg-faint">
+      <p className="text-sm text-fg-secondary phone:px-4">
         Prefer the full checklist (keys, integrations, every optional step)?{' '}
         <Btn
           variant="ghost"
           size="sm"
           onClick={() => setView('all')}
-          className="inline border-0 bg-transparent shadow-none px-0 py-0 text-xs text-fg underline underline-offset-2"
+          className="inline border-0! bg-transparent! shadow-none! px-0! py-0! text-sm text-fg underline underline-offset-2"
         >
           Show all steps
         </Btn>
@@ -803,7 +803,7 @@ export function OnboardingPage() {
         variant="ghost"
         size="sm"
         onClick={() => navigate('/dashboard')}
-        className="border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 text-sm text-fg-secondary hover:text-fg"
+        className="border-0! bg-transparent! shadow-none! px-0! py-0! text-sm text-fg-secondary hover:text-fg"
       >
         {wiredUp ? 'Go to Home' : 'Skip setup, go to Home'}
       </Btn>
@@ -818,7 +818,7 @@ export function OnboardingPage() {
               restartFirstRunTour()
               navigate('/dashboard')
             }}
-            className="border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 text-sm text-fg-secondary hover:text-fg"
+            className="border-0! bg-transparent! shadow-none! px-0! py-0! text-sm text-fg-secondary hover:text-fg"
           >
             {tourFooterLabel()}
           </Btn>

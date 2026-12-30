@@ -27,6 +27,23 @@ import { Badge, Btn, Card, ListRow, ListRows, RefreshIconButton } from './ui'
 import { SdkHealthPanel } from './SdkHealthPanel'
 import { Sign } from './signal/Sign'
 import { StatusPill } from './signal/StatusMark'
+import { BrandIcon, type BrandId } from './ui/BrandIcon'
+import { IconFixes, IconKey, IconQaCoverage } from './icons'
+
+/** What each optional tool looks like: the real logo where it has one. */
+const EXTRA_BRAND: Readonly<Record<string, BrandId>> = { github_connected: 'github', sentry_connected: 'sentry', slack_connected: 'slack' }
+const EXTRA_ICON: Readonly<Record<string, typeof IconKey>> = {
+  byok_anthropic: IconKey,
+  first_fix_dispatched: IconFixes,
+  first_qa_story_passing: IconQaCoverage,
+}
+
+function ExtraSign({ id }: { id: string }) {
+  const brand = EXTRA_BRAND[id]
+  if (brand) return <BrandIcon brand={brand} size={20} decorative />
+  const Icon = EXTRA_ICON[id]
+  return Icon ? <Icon className="size-5 text-fg-secondary" /> : null
+}
 
 interface SetupChecklistProps {
   project: SetupProject
@@ -268,8 +285,13 @@ function WizardChecklist({ project, requiredDone, pct, nextRequiredId, adminEndp
             key={step.id}
             data-testid={`setup-extra-${step.id}`}
             data={{ 'step-done': step.complete ? 'true' : undefined }}
-            mark={<StatusPill status={step.complete ? 'passed' : 'idle'} label={step.complete ? 'On' : 'Off'} />}
-            title={stepLabel(step)}
+            mark={<span aria-hidden="true" className="flex size-6 items-center justify-center"><ExtraSign id={step.id} /></span>}
+            title={
+              <span className="flex flex-wrap items-center gap-x-2 font-semibold">
+                {stepLabel(step)}
+                <StatusPill status={step.complete ? 'passed' : 'idle'} label={step.complete ? 'On' : 'Off'} />
+              </span>
+            }
             sub={<span className="block whitespace-normal">{step.description}</span>}
             actions={
               canEditProject && !step.complete && step.cta_label ? (
