@@ -29,6 +29,23 @@ export const REPORT_LIMITS = {
 
 /** What a report says when a person sent a picture and wrote nothing. Two of them have nothing in common. */
 export const PICTURE_ONLY = 'A picture, sent without any words.'
+const PICTURE_ONLY_IN: Record<string, string> = {
+  ja: '画像のみ（文章なし）',
+  th: 'รูปภาพ ส่งมาโดยไม่มีข้อความ',
+  es: 'Una imagen, enviada sin texto.',
+  zh: '一张图片，没有附文字。',
+}
+
+/**
+ * A report's text as its reporter reads it: without the note an older server
+ * put behind a short one, and our own words in the language of their device.
+ */
+export function wordsForReporter(description: string | null | undefined, environment?: unknown): string {
+  const text = (description ?? '').replace(/ — SDK自動記録\s*$/, '')
+  if (text !== PICTURE_ONLY) return text
+  const language = (environment as { language?: unknown } | null | undefined)?.language
+  return (typeof language === 'string' && PICTURE_ONLY_IN[language.slice(0, 2).toLowerCase()]) || PICTURE_ONLY
+}
 
 /** Deeper than any real report; a value past it is left out. */
 const MAX_DEPTH = 8

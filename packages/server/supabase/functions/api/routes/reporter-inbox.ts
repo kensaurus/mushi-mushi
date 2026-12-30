@@ -43,6 +43,7 @@ import type { Variables } from '../types.ts';
 import { apiKeyAuth } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
+import { wordsForReporter } from '../../_shared/report-limits.ts';
 import { groupPeople } from '../../_shared/report-groups.ts';
 import { signStoredObject } from '../../_shared/report-objects.ts';
 import {
@@ -305,7 +306,7 @@ async function shapeRow(
     title_ai_generated: reporterTitleByAi(own),
     // Kept for SDKs up to 1.28, which title rows from these.
     summary: own.summary,
-    description: own.description,
+    description: wordsForReporter(own.description, own.environment),
     user_category: own.user_category,
     page: reporterPagePath(own.environment),
     app_version: own.app_version,

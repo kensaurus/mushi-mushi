@@ -3,6 +3,8 @@
  * real ingest: server-only metadata, the Sentry link, page addresses, and whose
  * report it is.
  */
+import { PICTURE_ONLY, wordsForReporter } from '../../supabase/functions/_shared/report-limits.ts'
+import { reporterTitle } from '../../supabase/functions/_shared/reporter-copy.ts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import { expectNoPerson } from './__stubs__/person-in-text.ts'
@@ -79,6 +81,25 @@ describe('the source in the metadata', () => {
   })
   it.each(['cli_wizard', 'captureException', 'upkeep-app'])('%s stays as sent', async (source) => {
     expect((await ingest({ metadata: { source } })).custom_metadata.source).toBe(source)
+  })
+})
+
+describe('a report of a few words', () => {
+  it.each([['TEST large text'], ['地図が動かない'], ['x']])('%s is stored as written, with nothing added', async (description) => {
+    expect((await ingest({ description: ` ${description} ` })).description).toBe(description)
+  })
+})
+
+describe('what the reporter reads in their own list', () => {
+  it('leaves out the note an older server put behind a short text', () => {
+    expect(reporterTitle({ description: '地図が動かない — SDK自動記録      ' })).toBe('地図が動かない')
+    expect(wordsForReporter('TEST large text — SDK自動記録')).toBe('TEST large text')
+  })
+  it.each([['ja-JP', '画像のみ（文章なし）'], ['zh-Hans-CN', '一张图片，没有附文字。'], ['en-US', PICTURE_ONLY], ['fr', PICTURE_ONLY], [undefined, PICTURE_ONLY]])('a picture without words says so in the language of the device: %s', (language, text) => {
+    expect(reporterTitle({ description: PICTURE_ONLY, environment: { language } })).toBe(text)
+  })
+  it('leaves everything else a person wrote alone', () => {
+    expect(wordsForReporter('A picture, sent without any words. And then?', { language: 'ja' })).toBe('A picture, sent without any words. And then?')
   })
 })
 

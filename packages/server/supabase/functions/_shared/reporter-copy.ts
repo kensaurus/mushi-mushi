@@ -14,6 +14,8 @@
  * - Pure module: no Deno globals, no I/O, safe to import from deno test.
  */
 
+import { wordsForReporter } from './report-limits.ts'
+
 export type ReporterTimelineKind =
   | 'received'
   | 'reviewing'
@@ -201,14 +203,14 @@ export function groupBucket(reportCount: number | null | undefined): 'none' | 'f
   return 'none'
 }
 
-type TitleSource = { title?: string | null; summary?: string | null; description?: string | null }
+type TitleSource = { title?: string | null; summary?: string | null; description?: string | null; environment?: unknown }
 
 /** Text an app filed by itself ("TypeError: …", "[feedback-pulse] vote: …"), not a person's sentence. */
 const FILED_BY_CODE = /^\[|^[\w. ]*(?:Error|Exception|failure)\b/
 
 /** The first line of what the reporter wrote, or '' when there is none or code wrote it. */
 function ownWords(report: TitleSource): string {
-  const line = report.description?.trim().split('\n')[0].trim() ?? ''
+  const line = wordsForReporter(report.description, report.environment).trim().split('\n')[0].trim()
   return FILED_BY_CODE.test(line) ? '' : line
 }
 

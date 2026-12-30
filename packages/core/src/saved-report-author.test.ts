@@ -45,6 +45,24 @@ describe('who a saved report goes out as', () => {
     await clientFor('p1', 'a').submitReport(report('r1', 'p1'));
     expect(sent[0].identity).toBe('token-of-a');
   });
+
+  it.each([
+    ['a visitor wrote it and someone signs in', null, 'b', null],
+    ['its author signs out', 'a', null, 'token-of-a'],
+    ['another person signs in', 'a', 'b', 'token-of-a'],
+  ])('a second try keeps the identity of the first when %s in between', async (_name, first, then, identity) => {
+    let person: string | null = first;
+    const tries: Array<string | null> = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      tries.push(new Headers(init.headers).get('X-Mushi-User-Token'));
+      person = then;
+      if (tries.length === 1) throw new TypeError('Failed to fetch');
+      return new Response(JSON.stringify({ ok: true, data: { reportId: 'r' } }), { status: 200 });
+    });
+    const client = createApiClient({ projectId: 'p1', apiKey: 'k', getUserId: () => person, getUserToken: () => (person ? `token-of-${person}` : null) });
+    await client.submitReport(report('r1', 'p1', first ?? undefined));
+    expect(tries).toEqual([identity, identity]);
+  });
 });
 
 describe('two apps on one origin', () => {

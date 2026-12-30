@@ -353,11 +353,8 @@ export async function ingestReport(
   }
   if (typeof normalizedBody.description === 'string') {
     const trimmed = normalizedBody.description.trim();
-    if (trimmed.length > 0 && trimmed.length < 20) {
-      const annotated = `${trimmed} — SDK自動記録`;
-      // Pad to schema minimum (20 chars) in case trimmed was very short
-      normalizedBody.description = annotated.length >= 20 ? annotated : annotated.padEnd(20, ' ');
-    }
+    // A few words are a report too. Spaces take it past the schema's minimum and are cut again below.
+    if (trimmed) normalizedBody.description = trimmed.padEnd(20, ' ');
     // The phone form lets a person send a picture alone, with an empty text. The picture says it.
     if (!trimmed && normalizedBody.screenshotDataUrl) normalizedBody.description = PICTURE_ONLY;
   }
@@ -381,6 +378,7 @@ export async function ingestReport(
   }
 
   const report = scrubHostFields(parsed.data);
+  report.description = report.description.trimEnd();
   // custom_metadata also holds the server's own notes (a replay's path, a hold): never the sender's.
   // Its text is scrubbed like the description; who the report is about stays as sent.
   if (report.metadata) report.metadata = scrubSenderMetadata(cleanSenderMetadata(report.metadata), scrubText);

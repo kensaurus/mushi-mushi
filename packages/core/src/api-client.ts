@@ -205,7 +205,8 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
     internalKind?: MushiInternalRequestKind,
     extraHeaders?: Record<string, string>,
     cache?: RequestCache,
-    saved?: boolean,
+    /** Whose request this is, read once: a second try never takes the person who signed in since. */
+    userToken: string | null = getUserToken?.() ?? null,
     /** Send the body encoded, and why: the plain try was refused on the way, or got no answer. */
     encoded?: 'refused' | 'lost',
   ): Promise<MushiApiResponse<T>> {
@@ -222,7 +223,6 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
     const url = `${baseUrl}${path}`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeout);
-    const userToken = saved && reportAuthorId(body) !== (getUserId?.() ?? null) ? null : getUserToken?.() ?? null;
     const headers = {
       ...buildSdkIngestHeaders({
         apiKey,
@@ -265,7 +265,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
           const targetBase = target.replace(/\/v1\/.*$/, '').replace(/\/$/, '');
           if (targetBase !== baseUrl) {
             baseUrl = targetBase;
-            return request<T>(method, path, body, retries - 1, internalKind, extraHeaders, cache, saved, encoded);
+            return request<T>(method, path, body, retries - 1, internalKind, extraHeaders, cache, userToken, encoded);
           }
         }
       }
@@ -274,11 +274,11 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
       // again later, plain first.
       const hostRefused = refusedByHost(response);
       if (hostRefused && json && !encoded && mayEncode(path)) {
-        return request<T>(method, path, body, retries, internalKind, extraHeaders, undefined, saved, 'refused');
+        return request<T>(method, path, body, retries, internalKind, extraHeaders, undefined, userToken, 'refused');
       }
       // Maybe a server too old to read the form, after a connection that was only lost.
       if (encoded === 'lost' && notUnderstood(response)) {
-        if (retries > 0) return request<T>(method, path, body, retries - 1, internalKind, extraHeaders, undefined, saved);
+        if (retries > 0) return request<T>(method, path, body, retries - 1, internalKind, extraHeaders, undefined, userToken);
         if (tracked) cbRecordReachable();
         return { ok: false, error: { code: 'NETWORK_ERROR', message: 'The connection failed; retrying later.' } };
       }
@@ -340,7 +340,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
         const canWaitInline = retryAfterMs === null || retryAfterMs <= MAX_INLINE_RETRY_WAIT_MS;
         if (unusable && retries > 0 && canWaitInline) {
           await sleep(retryAfterMs ?? getBackoffDelay(maxRetries - retries));
-          return request<T>(method, path, body, retries - 1, internalKind, extraHeaders, undefined, saved, encoded);
+          return request<T>(method, path, body, retries - 1, internalKind, extraHeaders, undefined, userToken, encoded);
         }
         // A 5xx or 429 that survived all retries means the endpoint is
         // effectively unusable; any other 4xx means it's reachable (app-level
@@ -381,7 +381,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
         // connection failed. So there the next try sends the other form.
         const inPage = json && typeof document !== 'undefined' && error instanceof TypeError;
         const other = inPage ? (encoded || !mayEncode(path) ? undefined : 'lost') : encoded;
-        return request<T>(method, path, body, retries - 1, internalKind, extraHeaders, undefined, saved, other);
+        return request<T>(method, path, body, retries - 1, internalKind, extraHeaders, undefined, userToken, other);
       }
 
       // Network error (timeout / DNS / refused) that exhausted retries —
@@ -449,7 +449,8 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
           },
         };
       }
-      return request<{ reportId: string }>('POST', '/v1/reports', report, maxRetries, 'report-submit', undefined, undefined, saved);
+      return request<{ reportId: string }>('POST', '/v1/reports', report, maxRetries, 'report-submit', undefined, undefined,
+        saved && reportAuthorId(report) !== (getUserId?.() ?? null) ? null : undefined);
     },
 
     async getReportStatus(reportId: string) {
