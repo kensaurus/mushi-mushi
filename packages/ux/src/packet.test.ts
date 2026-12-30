@@ -118,15 +118,28 @@ describe('scrubbedEnv', () => {
       'DATABASE_URL', 'SHADOW_DATABASE_URL', 'DATABASE_URL_UNPOOLED', 'DIRECT_URL', 'POSTGRES_PRISMA_URL', 'POSTGRES_URL_NON_POOLING',
       'MONGODB_URI', 'REDIS_URL', 'SENTRY_DSN', 'AZURE_STORAGE_CONNECTION_STRING', 'AWS_ACCESS_KEY_ID', 'JWT_SECRET_CURRENT',
       'SMTP_PASS', 'MYSQL_PWD', 'GOOGLE_CREDENTIALS', 'SLACK_WEBHOOK_URL', 'STRIPE_APIKEY', 'TOKEN',
+      'API_KEY_2', 'OPENAI_API_KEY_PROD', 'SLACK_BOT_TOKEN_PROD', 'PRIVATE_KEY_PEM', 'GITLAB_PAT', 'AZURE_DEVOPS_EXT_PAT', 'NPM_AUTH',
     ]
     expect(scrubbedEnv([], Object.fromEntries(names.map((n) => [n, 'x'])))).toEqual({})
+  })
+
+  it('drops an address with a password in it under any name, but not a proxy or a plain address', () => {
+    const kept = {
+      HTTPS_PROXY: 'http://me:pw@proxy.local:8080',
+      npm_config_proxy: 'http://me:pw@proxy.local:8080',
+      ANTHROPIC_BASE_URL: 'https://gateway.local:8443/v1',
+      APP_URL: 'http://localhost:3000',
+      PATH: '/usr/bin:/opt/me@home/bin',
+    }
+    const dropped = { SEARCH_URL: 'https://elastic:pw@search.local:9200', QUEUE_URI: 'amqp://me:p/w@queue.local', CACHE_URL: 'redis://:pw@cache.local' }
+    expect(scrubbedEnv([], { ...kept, ...dropped })).toEqual(kept)
   })
 
   it('keeps what an agent needs to start', () => {
     const env = Object.fromEntries(
       [
         'Path', 'PWD', 'OLDPWD', 'HOME', 'APPDATA', 'SystemRoot', 'HTTPS_PROXY', 'NODE_EXTRA_CA_CERTS', 'GIT_ASKPASS', 'SSH_AUTH_SOCK', 'ANTHROPIC_BASE_URL',
-        'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_MAX_OUTPUT_TOKENS', 'GOOGLE_APPLICATION_CREDENTIALS', 'AWS_PROFILE', 'CURSOR_API_KEY',
+        'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_MAX_OUTPUT_TOKENS', 'CLAUDE_CODE_API_KEY_HELPER_TTL_MS', 'GOOGLE_APPLICATION_CREDENTIALS', 'AWS_BEARER_TOKEN_BEDROCK', 'AWS_WEB_IDENTITY_TOKEN_FILE', 'AWS_PROFILE', 'CURSOR_API_KEY',
       ].map((n) => [n, 'x']),
     )
     expect(scrubbedEnv(['CURSOR_API_KEY'], env)).toEqual(env)
