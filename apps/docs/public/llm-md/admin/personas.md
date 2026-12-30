@@ -19,7 +19,7 @@ With none added, every test plays a plain first-time visitor.
 
 ## Add one
 
-1. Press **Add a persona**. With an empty list the page opens on the choice by itself.
+1. Press **Add a test person**. With an empty list the page opens on the choice by itself.
 2. Pick a ready-made one, or press **Make your own**.
 3. Change what does not fit, with **Edit**. The preview shows the words the visitor reads
    before it starts.
@@ -49,7 +49,7 @@ An app keeps up to 24. A Viewer can read the list but not change it.
 
 ## Test with one
 
-Pick a person in the list and press **Test with this persona**. The first visit test opens with
+Pick a person in the list and press **Test with this person**. The first visit test opens with
 them picked. The test runs on your own computer: [what it needs](/admin/ux-runs#first-time-user-test).
 
 The dots beside each person are their tests. Deleting a person keeps their past tests.

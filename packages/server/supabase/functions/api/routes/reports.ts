@@ -599,7 +599,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     const projectIds = await scopedOwnedProjectIds(c, db, userId);
     if (projectIds.length === 0) return c.json({ ok: true, data: { reports: [], total: 0 } });
 
-    const status = c.req.query('status');
+    // `resolved` is what people and agents call a fixed bug; one filter, also for the chip counts.
+    const statusParam = c.req.query('status');
+    const status = statusParam === 'resolved' ? 'fixed' : statusParam;
     const category = c.req.query('category');
     const userCategory = c.req.query('user_category');
     const severity = c.req.query('severity');

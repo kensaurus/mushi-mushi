@@ -158,6 +158,37 @@ describe('costs/stats', () => {
     ])
   })
 
+  it('counts a call logged between two pages once, and reads the later pages side by side', async () => {
+    const calls = Array.from({ length: 4500 }, (_, i) => invocation(i, { id: `inv-${String(i).padStart(5, '0')}`, created_at: iso(2 * HOUR) }))
+    db = makeFakeDb(
+      { projects: [{ id: P, name: 'glot.it' }], project_settings: [{ project_id: P }], llm_invocations: calls, llm_cost_usd: [] },
+      { maxRows: 1000 },
+    )
+    const from = db.from.bind(db)
+    let pages = 0
+    let open = 0
+    let most = 0
+    ;(db as unknown as { from: unknown }).from = (table: string) => {
+      const q = from(table) as unknown as { range: (a: number, b: number) => PromiseLike<unknown> }
+      if (table !== 'llm_invocations') return q
+      const range = q.range.bind(q)
+      q.range = async (a, b) => {
+        most = Math.max(most, ++open)
+        const page = await range(a, b)
+        // A new call lands right after the first page was read.
+        if (++pages === 1) db.tables.llm_invocations!.push(invocation(0, { id: 'new', cost_usd: 5, created_at: iso(0) }))
+        await new Promise((r) => setTimeout(r, 0))
+        open--
+        return page
+      }
+      return q
+    }
+    const { body } = await get(`/v1/admin/costs/stats?project_id=${P}`)
+    expect(body.data.calls30d).toBe(4501)
+    expect(body.data.spend30dUsd).toBeCloseTo(50, 4)
+    expect(most).toBeGreaterThan(1)
+  })
+
   it('answers a failed read with an error instead of $0', async () => {
     db = makeFakeDb(
       { projects: [{ id: P, name: 'glot.it' }], llm_invocations: [invocation(1)] },

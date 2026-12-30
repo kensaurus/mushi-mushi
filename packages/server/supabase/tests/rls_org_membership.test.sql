@@ -30,6 +30,11 @@ BEGIN
   INSERT INTO public.projects(id, slug, name, owner_id, organization_id)
   VALUES (v_project, 'rls-test-project', 'RLS Test Project', v_owner, v_org);
 
+  -- Signed-in people have no USAGE on schema private: they reach these helpers
+  -- through the policies, never by name. The test calls them by name, so it
+  -- lends itself the schema until the ROLLBACK.
+  GRANT USAGE ON SCHEMA private TO authenticated;
+
   PERFORM set_config('request.jwt.claim.sub', v_viewer::text, true);
   PERFORM set_config('role', 'authenticated', true);
 

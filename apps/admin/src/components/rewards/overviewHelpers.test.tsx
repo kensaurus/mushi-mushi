@@ -30,6 +30,13 @@ describe('tierEmptyMessage', () => {
     expect(tierEmptyMessage(1).description).toContain('1 tester has earned points')
     expect(tierEmptyMessage(0).title).toBe('No testers yet')
   })
+
+  it('says "in this app" when only the open app was counted', () => {
+    expect(tierEmptyMessage(3, 'app-1').description).toBe('3 testers earned points in this app in the last 30 days, none enough for the first tier.')
+    expect(tierEmptyMessage(0, 'app-1').title).toBe('No testers in this app in the last 30 days')
+    expect(tierEmptyMessage(3, null)).toEqual(tierEmptyMessage(3))
+    expect(tierEmptyMessage(3).description).not.toContain('app')
+  })
 })
 
 describe('eventsInLast24h', () => {
@@ -125,6 +132,9 @@ describe('rewards overview fresh-eyes fixes (2026-11-18)', () => {
     const say = (over: object) => rewardsLead({ stats: { ...EMPTY_REWARDS_STATS, organizationId: 'o', projectId: 'p', topPriority: 'healthy', ...over }, entitled: true }).sentence
     expect(say({ projectRewardsEnabled: true, activeContributors30d: 92, pointsAwarded30d: 1017 })).toBe('Rewards are on: 92 testers earned 1,017 points in 30 days, in all your apps.')
     expect(say({ projectRewardsEnabled: true, activeContributors30d: 1, pointsAwarded30d: 20, pendingPayoutLiabilityUsd: 12.5 })).toContain('1 tester earned 20 points in 30 days, in all your apps. $12.50 waits to be paid.')
+    // Counted for the open app: the line says so, and payouts stay the team's (BL-217).
+    expect(say({ projectRewardsEnabled: true, countedProjectId: 'p', activeContributors30d: 2, pointsAwarded30d: 14, pendingPayoutLiabilityUsd: 5 })).toBe('Rewards are on: 2 testers earned 14 points in 30 days, in this app. $5.00 waits to be paid, in all your apps.')
+    expect(say({ projectRewardsEnabled: true, countedProjectId: 'p', topPriority: 'no_contributors' })).toBe('Set up, but nobody earned points in this app in the last 30 days.')
     // Off is about this app's new activity, and its line carries no counts of other apps.
     expect(say({ projectRewardsEnabled: false, activeContributors30d: 92 })).toBe('Rewards are off for this app, so its new activity earns no points.')
     expect(say({ projectRewardsEnabled: false, projectName: 'Harbour shop' })).toContain('Rewards are off for Harbour shop')

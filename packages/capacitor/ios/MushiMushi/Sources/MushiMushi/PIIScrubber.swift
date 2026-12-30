@@ -75,11 +75,18 @@ private let orderedPatterns: [PiiPattern] = [
     PiiPattern(enabled: { $0.secretTokens }, pattern: "\\bAIza[0-9A-Za-z_-]{35}\\b",                       replacement: "[REDACTED_GOOGLE_KEY]"),
     PiiPattern(enabled: { $0.secretTokens }, pattern: "\\beyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\b", replacement: "[REDACTED_JWT]"),
 
-    PiiPattern(enabled: { $0.emails },       pattern: "\\b[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}\\b", replacement: "[REDACTED_EMAIL]"),
-    PiiPattern(enabled: { $0.phones },       pattern: "(?:\\+\\d{1,3}[\\s.-])?\\(?\\d{2,4}\\)?[\\s.-]\\d{3,4}[\\s.-]\\d{3,4}\\b", replacement: "[REDACTED_PHONE]"),
+    PiiPattern(enabled: { $0.emails },       pattern: "\\b[A-Za-z0-9._%+\\-]+(?:@|%40)[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}\\b", replacement: "[REDACTED_EMAIL]"),
+    // Not the end of a full ISO time, `…T12:30:45.123-0500` (ISO_HEAD, ISO_TAIL and ISO_JOINED in core).
+    PiiPattern(enabled: { $0.phones },       pattern: "(?!(?<=\\b\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:)\\d\\d\\.\\d{3,4}-(?:0\\d|1[0-2])[0-5]\\d(?![\\w@:/+-]|\\.\\w|\\s\\d{3}))(?:\\+\\d{1,3}[\\s.-])?\\(?\\d{2,4}\\)?[\\s.-]\\d{3,4}[\\s.-]\\d{3,4}\\b", replacement: "[REDACTED_PHONE]"),
     PiiPattern(enabled: { $0.ipAddresses },  pattern: "\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b",                  replacement: "[REDACTED_IP]"),
     PiiPattern(enabled: { $0.ipv6 },         pattern: "\\b(?:[A-Fa-f0-9]{1,4}:){2,7}[A-Fa-f0-9]{0,4}\\b", replacement: "[REDACTED_IPV6]"),
+
+    // In an address, the value of a sign-in code, a token or an email goes and its name stays (core's scrubUrl).
+    PiiPattern(enabled: { $0.secretTokens }, pattern: "([?&#](?:[^=&?#\\s\"'<>]{0,80}(?:token|jwt|passw|pwd|secret|api[-_]?key|auth|session|signature|email|phone|ssn)[^=&?#\\s\"'<>]{0,80}|key|code|sig)=)[^&#\\s\"'<>]+", replacement: "$1[Scrubbed]", caseInsensitive: true),
 ]
+
+/// The whole text is one ID. The phone pattern takes some UUIDs for a number, so such a text stays, as in core.
+private let idOnly = "^(https://\\w+\\.posthog\\.com/project/phc_\\w+/replay/)?[\\da-f]{8}(-[\\da-f]{4}){3}-[\\da-f]{12}(\\?t=\\d+)?$"
 
 /// A compiled PII scrubber. Create once; call `scrub(_:)` on every string
 /// that might leave the device.
@@ -97,7 +104,7 @@ public final class PIIScrubber {
 
     /// Replace all recognised PII patterns in `text` with redaction tokens.
     public func scrub(_ text: String) -> String {
-        guard !text.isEmpty else { return text }
+        guard !text.isEmpty, text.range(of: idOnly, options: [.regularExpression, .caseInsensitive]) == nil else { return text }
         var result = text
         for (re, replacement) in active {
             result = re.stringByReplacingMatches(

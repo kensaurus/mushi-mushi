@@ -32,6 +32,7 @@ import { parseUuidParam, dbError, callerCanAccessProject } from '../shared.ts'
 import { cancelCloudAgentAttempt } from '../../_shared/cloud-agent-stop.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { log } from '../../_shared/logger.ts'
+import { FIXED_REPORT_STATUSES } from '../../_shared/open-bugs.ts'
 import { closesReport, stopWorkOnClose } from '../../_shared/report-close-runs.ts'
 import { withCloseNotice, type CloseNoticeRecord } from '../../_shared/close-notice.ts'
 import { closeNoticeFor, readReporterUpdateSettings } from '../../_shared/close-notice-db.ts'
@@ -272,7 +273,9 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1)
 
-    if (status) query = query.eq('status', status)
+    // One bug, three stored words: both filters find them all, as on /v1/admin/reports.
+    if (status === 'fixed' || status === 'resolved') query = query.in('status', [...FIXED_REPORT_STATUSES])
+    else if (status) query = query.eq('status', status)
     if (severity) query = query.eq('severity', severity)
     if (search) {
       // Bilateral ILIKE search across summary and description fields.
@@ -331,20 +334,17 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
       return c.json({ ok: false, error: { code: 'NOT_FOUND', message: `Report ${id} not found` } }, 404)
     }
 
-    // Attach linked fix ID if present, via the report_groups table.
-    // Scope to project_id to prevent cross-project data leakage if a
-    // report_group_id is ever corrupted or guessed.
+    // The linked fix is the newest attempt at this report, as in the timeline.
     const row = data as unknown as Record<string, unknown>
-    let fix_id: string | null = null
-    if (row.report_group_id) {
-      const { data: group } = await db
-        .from('report_groups')
-        .select('fix_id')
-        .eq('id', row.report_group_id as string)
-        .eq('project_id', projectId)
-        .maybeSingle()
-      fix_id = group?.fix_id ?? null
-    }
+    const { data: fix } = await db
+      .from('fix_attempts')
+      .select('id')
+      .eq('report_id', id)
+      .eq('project_id', projectId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    const fix_id: string | null = fix?.id ?? null
 
     const { screenshot_path, console_logs: _console, network_logs: _network, ...rest } = row
     const screenshot_url = await signStoredObject(db, projectId, screenshot_path as string | null)

@@ -122,7 +122,10 @@ type ThreadStatus = 'idle' | 'loading' | 'ready' | 'error'
 type ReplyState = 'idle' | 'sending' | 'failed'
 
 export interface MushiBottomSheetProps {
-  /** The last person on this device has not signed in again: their reports stay closed. */
+  /**
+   * The last person on this device has not signed in again: their reports stay closed. The provider
+   * passes it. Left out, the form is emptied each time the person closes it.
+   */
   closedReports?: boolean
   visible: boolean
   onClose: () => void
@@ -175,7 +178,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   theme,
   minDescriptionLength,
   emailOptIn = true,
-  closedReports = false,
+  closedReports,
   locale: appLocale,
 }) => {
   const mushi = useMushiContext()
@@ -446,6 +449,11 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
     setScreenshotAttached(true)
   }, [visible])
 
+  // Closed before Send, the form keeps its words, in memory only. A sign-out drops them once it is closed.
+  useEffect(() => {
+    if (closedReports && !visible) resetForm()
+  }, [closedReports, visible])
+
   const animateIn = useCallback(() => {
     if (reduceMotion) {
       translateY.setValue(0)
@@ -467,34 +475,30 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
     ]).start()
   }, [translateY, backdropOpacity, reduceMotion])
 
-  const animateOut = useCallback(
-    (cb?: () => void) => {
-      Animated.parallel([
-        Animated.timing(translateY, {
-          toValue: windowHeight,
-          duration: reduceMotion ? 0 : 220,
-          useNativeDriver: true,
-        }),
-        Animated.timing(backdropOpacity, {
-          toValue: 0,
-          duration: reduceMotion ? 0 : 200,
-          useNativeDriver: true,
-        }),
-      ]).start(() => {
-        resetForm()
-        cb?.()
-      })
-    },
-    [translateY, backdropOpacity, resetForm, reduceMotion, windowHeight],
-  )
+  const animateOut = (reset: boolean) => {
+    Animated.parallel([
+      Animated.timing(translateY, {
+        toValue: windowHeight,
+        duration: reduceMotion ? 0 : 220,
+        useNativeDriver: true,
+      }),
+      Animated.timing(backdropOpacity, {
+        toValue: 0,
+        duration: reduceMotion ? 0 : 200,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      if (reset) resetForm()
+      onClose()
+    })
+  }
 
   useEffect(() => {
     if (visible) animateIn()
   }, [visible, animateIn])
 
-  const handleClose = useCallback(() => {
-    animateOut(onClose)
-  }, [animateOut, onClose])
+  // Without the provider the sheet hears of no sign-out, so it keeps nothing.
+  const handleClose = () => animateOut(closedReports === undefined)
 
   const panResponder = useRef(
     PanResponder.create({
@@ -1025,7 +1029,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
                 )}
                 <TouchableOpacity
                   style={[s.verifyBtn, { backgroundColor: colors.border, borderRadius: radius }]}
-                  onPress={handleClose}
+                  onPress={() => animateOut(true)}
                   accessibilityRole="button"
                 >
                   <Text style={[s.submitText, { color: colors.fg }, font]}>{rc.ui.done}</Text>

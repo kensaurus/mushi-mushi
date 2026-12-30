@@ -1,6 +1,7 @@
 import { generateObject, zodSchema } from 'npm:ai@4'
 import { createAnthropic } from 'npm:@ai-sdk/anthropic@1'
 import { openAiProvider } from '../_shared/openai-compat.ts'
+import { servedModelName } from '../_shared/openai-model-id.ts'
 import { getServiceClient } from '../_shared/db.ts'
 import { reportForModel } from '../_shared/report-for-model.ts'
 import { sendSlackNotification, sendReportNotification } from '../_shared/slack.ts'
@@ -416,7 +417,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
         evidence,
       },
       stage1_classification: classification,
-      stage1_model: usedModel,
+      stage1_model: servedModelName(usedModel),
       stage1_prompt_version: promptSelection.promptVersion,
       // The immutable row that served (ADR 0089): judge scores key on it.
       stage1_prompt_version_id: promptSelection.promptVersionId,

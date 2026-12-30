@@ -9,6 +9,7 @@ import { executeNaturalLanguageQuery, sanitizeSql } from '../../_shared/nl-query
 import { callerProjectIds, callerReachableProjectIds, dbError, requestedProjectId, resolveOwnedProject } from '../shared.ts';
 import { asRead } from '../../_shared/request-write-scope.ts';
 import { questionTooLong } from '../../_shared/question-limit.ts';
+import { readAllPages } from '../../_shared/paged-read.ts';
 
 /** Canvas fetch caps. The console says "showing N of total" when a cap bites. */
 export const GRAPH_CANVAS_NODE_LIMIT = 200;
@@ -48,7 +49,7 @@ export function reportGroupDisplayLabel(input: {
   return n > 1 ? `${short} (${n} reports)` : short;
 }
 
-type ReportGroupRow = { id: string; title: string | null; report_count: number | null; canonical_report_id: string | null };
+type ReportGroupRow = { id: string; title: string | null; canonical_report_id: string | null };
 type ReportNameRow = { id: string; title: string | null; summary: string | null; description: string | null; report_group_id: string | null };
 
 /**
@@ -63,6 +64,26 @@ function metaReportId(metadata: unknown): string | null {
   return null;
 }
 
+/**
+ * How many reports each group holds, counted from the reports: the stored `report_count` is the size
+ * of one match, not of the group. A count that failed or was cut off leaves the number out of the name, never a wrong one.
+ */
+async function reportGroupSizes(db: ReturnType<typeof getServiceClient>, groupIds: string[]): Promise<Map<string, number>> {
+  const sizes = new Map<string, number>();
+  if (groupIds.length === 0) return sizes;
+  try {
+    const { rows, truncated } = await readAllPages<{ report_group_id: string }>(
+      (from, to, count) => db.from('reports').select('report_group_id', { count }).in('report_group_id', groupIds).order('id').range(from, to),
+      { what: 'grouped reports', maxRows: 20_000 },
+    );
+    if (truncated) return sizes;
+    for (const r of rows) sizes.set(r.report_group_id, (sizes.get(r.report_group_id) ?? 0) + 1);
+  } catch (err) {
+    log.warn('report group sizes read failed', { err: err instanceof Error ? err.message : String(err) });
+  }
+  return sizes;
+}
+
 /** Names for the report_group nodes among `nodes`, keyed by node id. The stored label is not changed. @internal Exported for tests. */
 export async function reportGroupNames(
   db: ReturnType<typeof getServiceClient>,
@@ -73,7 +94,7 @@ export async function reportGroupNames(
   if (groups.length === 0) return out;
   const { data: groupRows, error } = await db
     .from('report_groups')
-    .select('id, title, report_count, canonical_report_id')
+    .select('id, title, canonical_report_id')
     .in('id', groups.map((g) => g.label));
   if (error) {
     log.warn('report group names read failed', { err: error.message });
@@ -97,17 +118,18 @@ export async function reportGroupNames(
   if (missingGroupIds.length > 0) {
     const { data: more, error: moreErr } = await db
       .from('report_groups')
-      .select('id, title, report_count, canonical_report_id')
+      .select('id, title, canonical_report_id')
       .in('id', missingGroupIds);
     if (moreErr) log.warn('report group names read failed', { err: moreErr.message });
     else for (const g of (more ?? []) as ReportGroupRow[]) byId.set(g.id, g);
   }
+  const sizes = await reportGroupSizes(db, [...byId.keys()]);
   for (const n of groups) {
     const direct = byId.get(n.label);
     const rid = reportIdOf(n);
     const report = rid ? reports.get(rid) : null;
     const g = direct ?? (report?.report_group_id ? byId.get(report.report_group_id) : undefined);
-    const name = reportGroupDisplayLabel({ groupTitle: g?.title, report, reportCount: g?.report_count });
+    const name = reportGroupDisplayLabel({ groupTitle: g?.title, report, reportCount: g && sizes.get(g.id) });
     if (name) out.set(n.id, name);
   }
   return out;

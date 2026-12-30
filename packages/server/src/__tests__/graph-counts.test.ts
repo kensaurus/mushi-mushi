@@ -104,15 +104,29 @@ describe('reportGroupNames', () => {
     }
     const db = makeFakeDb({
       report_groups: [
-        { id: GROUP_ID, title: 'Login button does nothing', report_count: 3, canonical_report_id: REPORT_ID },
-        { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', title: null, report_count: 1, canonical_report_id: null },
+        // The stored size is the size of one match, not of the group: it is never shown.
+        { id: GROUP_ID, title: 'Login button does nothing', report_count: 9, canonical_report_id: REPORT_ID },
+        { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', title: null, report_count: 9, canonical_report_id: null },
       ],
-      reports: [{ id: REPORT_ID, title: 'Crash on start', summary: 'unused', description: null, report_group_id: GROUP_ID }],
+      reports: [
+        { id: REPORT_ID, title: 'Crash on start', summary: 'unused', description: null, report_group_id: GROUP_ID },
+        { id: 'r2', report_group_id: GROUP_ID },
+        { id: 'r3', report_group_id: GROUP_ID },
+      ],
     })
     const names = await graph.reportGroupNames(db as never, [node, untitled])
     expect(names.get('n-group')).toBe('Login button does nothing (3 reports)')
     expect(names.get('n-untitled')).toBe('Crash on start')
     expect(node.label).toBe(GROUP_ID)
+  })
+
+  it('says no number when there are more reports than it reads', async () => {
+    const db = makeFakeDb({
+      report_groups: [{ id: GROUP_ID, title: 'Checkout crashes', canonical_report_id: null }],
+      reports: Array.from({ length: 20_001 }, (_, i) => ({ id: `r${i}`, report_group_id: GROUP_ID })),
+    })
+    const names = await graph.reportGroupNames(db as never, [{ id: 'n', node_type: 'report_group', label: GROUP_ID, metadata: null }])
+    expect(names.get('n')).toBe('Checkout crashes')
   })
 
   it('names a report-id node (metadata.report_id) from its group, else the report', async () => {
@@ -129,14 +143,15 @@ describe('reportGroupNames', () => {
       metadata: { kind: 'report', report_id: REPORT_ID },
     }
     const db = makeFakeDb({
-      report_groups: [{ id: GROUP_ID, title: 'Checkout crashes', report_count: 4, canonical_report_id: REPORT_NODE }],
+      report_groups: [{ id: GROUP_ID, title: 'Checkout crashes', report_count: 9, canonical_report_id: REPORT_NODE }],
       reports: [
         { id: REPORT_NODE, title: null, summary: 'Receipt upload fails', description: null, report_group_id: GROUP_ID },
         { id: REPORT_ID, title: null, summary: 'Crash on start', description: null, report_group_id: null },
+        { id: 'r2', report_group_id: GROUP_ID },
       ],
     })
     const names = await graph.reportGroupNames(db as never, [linked, orphan, { id: 'n-page', node_type: 'page', label: '/checkout', metadata: null }])
-    expect(names.get('n-report')).toBe('Checkout crashes (4 reports)')
+    expect(names.get('n-report')).toBe('Checkout crashes (2 reports)')
     expect(names.get('n-orphan')).toBe('Crash on start')
     expect(names.has('n-page')).toBe(false)
     expect(linked.label).toBe(REPORT_NODE)

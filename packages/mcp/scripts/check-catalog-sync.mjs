@@ -248,8 +248,8 @@ console.log(`\n── Check 3: Untrusted-output wrapping ───────�
   if (/\bUNTRUSTED_TOOLS\b/.test(hostedContent)) {
     fail('The hosted server still has an UNTRUSTED_TOOLS list: wrapping is decided by UNWRAPPED_TOOLS (wrap unless listed)')
   }
-  if (!/UNWRAPPED_TOOLS\.has\([^)]*\)\s*\?\s*JSON\.stringify\(data, null, 2\)\s*:\s*wrapUntrustedJson\(/.test(hostedContent)) {
-    fail('The hosted dispatcher does not wrap by default (expected `UNWRAPPED_TOOLS.has(…) ? JSON.stringify(data, null, 2) : wrapUntrustedJson(…)`)')
+  if (!/UNWRAPPED_TOOLS\.has\([^)]*\)\s*\?\s*agentJson\(data\)\s*:\s*wrapUntrustedJson\(/.test(hostedContent)) {
+    fail('The hosted dispatcher does not wrap by default (expected `UNWRAPPED_TOOLS.has(…) ? agentJson(data) : wrapUntrustedJson(…)`)')
   }
   if (canonicalListSource && hostedSetSource) {
     const listed = new Set([...canonicalListSource.matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]))

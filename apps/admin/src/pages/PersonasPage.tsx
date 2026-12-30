@@ -36,6 +36,7 @@ import { PersonaEditor, type TypedPersona } from '../components/personas/Persona
 import { PresetGallery } from '../components/personas/PresetGallery'
 import { TestDots } from '../components/personas/TestDots'
 import { TestAccountsCard, testAccountsNow } from '../components/personas/TestAccountsCard'
+import { docsUrl } from '../lib/docsUrl'
 import { usePageData } from '../lib/usePageData'
 import { usePaneList, withParam } from '../lib/usePaneList'
 import { useWideBody } from '../lib/useWideBody'
@@ -68,6 +69,11 @@ function Frame({ action, dialogs, children }: { action?: ReactNode; /** Beside t
           helpWhatIsIt="A test person is somebody your first visit test plays: someone on a phone who reads Japanese, a screen-reader user, someone who leaves after a few taps. Each one sets the browser the visitor gets (screen size, zoom, language), how it moves (mouse, touch, keyboard only), how patient it is and the most one test may spend on AI. The short text the visitor model reads is shown as you edit."
           helpHowToUse="Press Add a test person to add a preset or make your own. Pick one in the list to see it: the window its visitor gets, how its tests went and the words the visitor model reads. Press Test with this person to open the first visit test with them picked. Test accounts, at the foot of the list, let a test get past your sign-up page."
           helpFlowPath="/personas"
+          helpExtra={
+            <a className="text-xs font-medium text-fg underline underline-offset-2" href={docsUrl('/admin/personas')} target="_blank" rel="noopener noreferrer">
+              Read more about test people in the docs
+            </a>
+          }
         >
           {action ? <PhoneLead>{action}</PhoneLead> : null}
         </PageHeaderBar>
@@ -98,7 +104,7 @@ function blankStart(data: PersonasData): PersonaFields {
   }
 }
 
-/** What Add a persona opens: the presets not in use yet, one line each, and an empty form. */
+/** What Add a test person opens: the presets not in use yet, one line each, and an empty form. */
 function NewPersona({ first, presets, canEdit, canAdd, adding, onAdd, onOwn, onCancel }: { /** The app has none yet. */ first: boolean; presets: PersonasData['presets']; canEdit: boolean; canAdd: boolean; adding: PersonaPresetId | null; onAdd: (id: PersonaPresetId) => void; onOwn: () => void; onCancel?: () => void }) {
   return (
     <section aria-labelledby="persona-presets" className="flex flex-col gap-2" data-testid="persona-new">
@@ -281,7 +287,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
   ) : null
 
   const persona = inHand.row
-  // One filled button: Add a persona, except where a form is open, the app has all it may keep, or a persona has the phone's page.
+  // One filled button: Add a test person, except where a form is open, the app has all it may keep, or a persona has the phone's page.
   const addLeads = canAdd && at === null && !alone
   const choose = (first: boolean) => (
     <NewPersona
@@ -379,7 +385,7 @@ function PersonaStudio({ projectId }: { projectId: string }) {
       action={
         data.canEdit && n > 0 ? (
           <Btn kind="save" glyph="plus" size="sm" variant={addLeads ? 'primary' : 'ghost'} onClick={() => leaving(() => openPanel({ kind: 'choose' }))} disabled={atLimit || at?.kind === 'choose'}>
-            Add a persona
+            Add a test person
           </Btn>
         ) : undefined
       }

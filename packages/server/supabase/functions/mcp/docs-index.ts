@@ -2388,7 +2388,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/self-hosting/docker-compose",
     markdown: "self-hosting/docker-compose.md",
     keywords: ["self-hosting", "self", "hosting", "docker-compose", "docker", "compose", "one-command", "install"],
-    headings: ["One-command install", "Run the installer", "Open the console", "Add an AI key (optional)", "HTTPS on your own domain", "Notices on phones", "Any model: your own server or a hosted one", "Day to day"],
+    headings: ["One-command install", "Run the installer", "Open the console", "Add an AI key (optional)", "HTTPS on your own domain", "Your own name (optional)", "Notices on phones", "Any model: your own server or a hosted one"],
     excerpt: "Run all of Mushi Mushi on your own server with one command, no Supabase account. Closed sign-up, HTTPS, backups and updates included.",
   },
   {

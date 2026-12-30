@@ -32,6 +32,7 @@
 
 
 import type { PrRuleHit, PrRuleId } from './pr-check-types.ts'
+import { isTestPath } from './quality-gate-risk.ts'
 import { RAW_ID_PATTERNS, sentenceKey, STATUS_SYNONYMS } from './comprehension-rules.ts'
 export type { PrRuleHit, PrRuleId }
 
@@ -66,10 +67,6 @@ export interface PrCheckFile {
 // Which files
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** A test folder anywhere in the path, or a test/spec/story file name. */
-const TEST_DIR = /(?:^|\/)(?:__tests__|__mocks__|tests?|e2e|fixtures|stories)\//i
-const TEST_FILE = /\.(?:test|spec|stories)\.[cm]?[jt]sx?$/i
-const TEST_PATH = { test: (path: string): boolean => TEST_DIR.test(path) || TEST_FILE.test(path) }
 /** Screen code the JSX/HTML scanner can read. */
 const SCREEN_CODE = /\.(tsx|jsx|vue|svelte|astro|html|mdx)$/i
 /** Source code that can run against a database at runtime (migrations excluded). */
@@ -77,11 +74,11 @@ const RUNTIME_CODE = /\.([cm]?[jt]sx?|py|go|rb|php)$/i
 const MIGRATION_PATH = /(^|\/)(migrations?|migrate|seeds?|db\/schema)(\/|$)|\.sql$/i
 
 export function isScreenCode(path: string): boolean {
-  return SCREEN_CODE.test(path) && !TEST_PATH.test(path)
+  return SCREEN_CODE.test(path) && !isTestPath(path)
 }
 
 export function isRuntimeCode(path: string): boolean {
-  return RUNTIME_CODE.test(path) && !TEST_PATH.test(path) && !MIGRATION_PATH.test(path)
+  return RUNTIME_CODE.test(path) && !isTestPath(path) && !MIGRATION_PATH.test(path)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1068,7 +1065,7 @@ function pairKeys(line: string): string[] {
 
 /** Whether a file is one the content facts are read from: legal, plan and copy files, and screens. */
 export function carriesFacts(path: string): boolean {
-  return !TEST_PATH.test(path) && !VENDORED_PATH.test(path) && (LEGAL_PATH.test(path) || PLAN_PATH.test(path) || COPY_PATH.test(path) || isScreenCode(path))
+  return !isTestPath(path) && !VENDORED_PATH.test(path) && (LEGAL_PATH.test(path) || PLAN_PATH.test(path) || COPY_PATH.test(path) || isScreenCode(path))
 }
 
 /**
@@ -1118,7 +1115,7 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
     return byMask
   }
   for (const f of files) {
-    if (!f.patch || TEST_PATH.test(f.filename)) continue
+    if (!f.patch || isTestPath(f.filename)) continue
     for (const raw of f.patch.split('\n')) {
       if (raw.startsWith('+++') || raw.startsWith('---')) continue
       const text = raw.slice(1)
@@ -1148,7 +1145,7 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
   }
   const keyOf = (l: string) => /^\s*["']?([\w$.-]+)["']?\s*:/.exec(l)?.[1] ?? null
   for (const f of files) {
-    if (!f.patch || TEST_PATH.test(f.filename) || vendoredFile(f)) continue
+    if (!f.patch || isTestPath(f.filename) || vendoredFile(f)) continue
     // Deleted whole: GitHub says so, or every hunk leaves nothing on the new side.
     const deletedWhole = f.status === 'removed' || (/^@@ -\d+(?:,\d+)? \+0,0 @@/m.test(f.patch) && !/^\+(?!\+\+)/m.test(f.patch))
     // Legal wording lives in content files. A component or module whose name says "legal"

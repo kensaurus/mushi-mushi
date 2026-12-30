@@ -64,6 +64,23 @@ describe('Promises table on a phone', () => {
     expect(labels).toEqual(expect.arrayContaining(['Target: ', 'Counted over: ', 'Newest data: ', 'State: ']))
   })
 
+  it('keeps "Everyone" on a phone when it says why there is no number, and only then', () => {
+    const row = data.promises[0]!
+    type Row = PromiseHealthData['promises'][number]
+    const own: Row = { ...row, metrics: [{ ...row.metrics[0]!, audience: 'users', population: 'your_users' }] }
+    const cell = (everyone?: Row[]) => {
+      act(() => root.render(createElement(MemoryRouter, null, createElement(PromisesTable, { data: { ...data, promises: [own], everyone }, now: NOW }))))
+      return container.querySelector('[data-testid="promises-everyone"]')!
+    }
+    const without = cell([{ ...own, metrics: [{ ...own.metrics[0]!, value: null, of: 0, state: 'not_checked', notMeasuredReason: 'empty_window' }] }])
+    expect(without.textContent).toMatch(/^Not measured: [a-z].{8,}/)
+    expect(without.className).not.toContain('max-sm:hidden')
+    // What it does not count is said there too.
+    expect(cell().textContent).toBe('Counts your users only')
+    expect(cell().className).not.toContain('max-sm:hidden')
+    expect(cell([own]).className).not.toContain('max-sm:hidden')
+  })
+
   it("says Can't tell yet for 12 of 15 against 80%, with the range in words", () => {
     act(() => root.render(createElement(MemoryRouter, null, createElement(PromisesTable, { data, now: NOW }))))
     const row = container.querySelector('[data-testid="promises-row"]')!
@@ -90,6 +107,27 @@ describe('Promises table on a phone', () => {
     expect(rows()).toHaveLength(2)
     const hidden = rows()[1]!.getAttribute('data-number-state') === 'needs_you'
     expect(container.querySelector('[data-testid="promises-also-need-you"]') != null).toBe(hidden)
+  })
+})
+
+describe('Everyone on a phone', () => {
+  const cell = (everyone: object, users: object = {}) => {
+    const base = data.promises[0]!.metrics[0]!
+    const mine = { ...base, audience: 'your_users', population: 'your_users', ...users }
+    const both = { ...data, promises: [{ ...data.promises[0]!, metrics: [mine] }], everyone: [{ ...data.promises[0]!, metrics: [{ ...mine, population: 'everyone', ...everyone }] }] } as unknown as PromiseHealthData
+    act(() => root.render(createElement(MemoryRouter, null, createElement(PromisesTable, { data: both, now: NOW }))))
+    return container.querySelector('[data-testid="promises-everyone"]')!
+  }
+  const none = { value: null, of: null, state: 'no_data', reason: 'No answers from your team yet' }
+
+  it('keeps the line and its reason when only Everyone has no value', () => {
+    const td = cell(none)
+    expect(td.textContent).toContain('Not measured: ')
+    expect(td.className).not.toContain('max-sm:hidden')
+  })
+
+  it('has no line when neither number has a value: the state above says why', () => {
+    expect(cell(none, none).className).toContain('max-sm:hidden')
   })
 })
 

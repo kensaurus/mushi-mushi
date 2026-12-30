@@ -263,7 +263,7 @@ function ValueWords({ words }: { words: string }) {
   )
 }
 
-/** On a phone a number without a value has no line: its state, just above, says that and why. */
+/** On a phone a number without a value has no line: its state, just above, says that and why. Everyone keeps its line while Your users has a value: the state speaks for Your users only. */
 const NO_LINE = 'max-sm:hidden'
 
 /**
@@ -448,6 +448,8 @@ function NumberCells({ n, trend = null }: { n: NumberRow; trend?: ReactNode }) {
   const { users, everyone } = n
   const isDebt = users.scope != null
   const fact = users.fact ? factAttrs(users.fact.id, users.fact.value) : {}
+  // A reason the State column gives already is not said twice on a phone.
+  const everyoneSaysWhy = !everyone || (everyone.state !== 'planned' && !!everyone.reason && !(users.value == null && everyone.reason === users.reason))
   // "9 of 21": what the others are. Home draws only the confirmed ones, so this is the one place that says it.
   const rest = users.rest ? <span className="block text-xs text-fg-secondary">{users.rest}</span> : null
   return (
@@ -459,7 +461,7 @@ function NumberCells({ n, trend = null }: { n: NumberRow; trend?: ReactNode }) {
             {rest}
             {trend}
           </td>
-          <td className={`${CELL} tabular-nums text-fg ${everyone?.value == null ? NO_LINE : ''}`} data-label="Everyone: " data-testid="promises-everyone">
+          <td className={`${CELL} tabular-nums text-fg ${everyone?.value == null && !everyoneSaysWhy ? NO_LINE : ''}`} data-label="Everyone: " data-testid="promises-everyone">
             {everyone?.value != null || everyone?.state === 'planned' ? (
               <ValueWords words={valueCell(everyone)} />
             ) : (

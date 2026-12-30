@@ -109,3 +109,16 @@ describe('GET /v1/admin/reports over two pages', () => {
     expect([...new Set(mild.map((r) => r.severity))]).toEqual(['low', 'medium', 'high', 'critical', null])
   })
 })
+
+describe('GET /v1/admin/reports by status', () => {
+  it.each(['resolved', 'fixed'])('%s finds every bug that is fixed, whatever word is stored', async (status) => {
+    store(0)
+    db.table('reports').push(...['fixed', 'resolved', 'completed', 'verified'].map((s, i) => ({ ...bug(301 + i, 'high'), status: s })))
+    const res = await app.request(`/v1/admin/reports?status=${status}&facets=1`, { headers: { 'X-Mushi-Project-Id': P } })
+    const { data } = (await res.json()) as { data: { reports: Array<{ status: string }>; total: number; facets: { bySourceKind: Record<string, number> } } }
+    expect(data.reports.map((r) => r.status).sort()).toEqual(['completed', 'fixed', 'resolved'])
+    expect(data.total).toBe(3)
+    // The chip counts read the same filter.
+    expect(Object.values(data.facets.bySourceKind).reduce((a, b) => a + b, 0)).toBe(3)
+  })
+})

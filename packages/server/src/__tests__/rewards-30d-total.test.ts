@@ -28,8 +28,11 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   return { log: noop }
 })
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
+/** The app whose public SDK key asks; unset for a signed-in person. */
+const sdkKeyFor: { project?: string } = {}
 vi.mock('../../supabase/functions/_shared/auth.ts', () => {
   const pass = async (c: { set: (k: string, v: string) => void }, next: () => Promise<void>) => {
+    if (sdkKeyFor.project) c.set('projectId', sdkKeyFor.project)
     c.set('userId', USER)
     c.set('authMethod', 'jwt')
     await next()
@@ -37,6 +40,10 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => {
   return { jwtAuth: pass, apiKeyAuth: pass, adminOrApiKey: () => pass }
 })
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
+vi.mock('../../supabase/functions/_shared/entitlements.ts', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  organizationHasPlanFeature: async () => true,
+}))
 
 let app: Hono
 
@@ -215,5 +222,153 @@ describe('rewards overview: how many people hold each tier', () => {
   it.each(['reward_tiers', 'end_user_points'])('a gateway that is down while %s is read, with no message, answers 503', async (table) => {
     overviewDb(table, { code: '', message: '', status: 503 })
     expect((await get('/v1/admin/rewards/overview')).status).toBe(503)
+  })
+})
+
+describe('one app chosen: its own testers, points and events (BL-217)', () => {
+  const OTHER_APP = 'b0000000-0000-4000-8000-000000000002'
+  const OTHER_ORG = 'a0000000-0000-4000-8000-000000000009'
+  const FOREIGN = 'b0000000-0000-4000-8000-000000000009'
+  const today = new Date(Date.now() - 60 * 60 * 1000).toISOString()
+  const award = (id: string, project: string | null, user: string, points: number, org = ORG): Row => ({
+    id, organization_id: org, project_id: project, end_user_id: user, action: 'session_minute', points_awarded: points, rejected_reason: null, created_at: today,
+  })
+  const as = async (path: string, project?: string) => {
+    const res = await app.request(path, { headers: { 'X-Mushi-Org-Id': ORG, ...(project ? { 'X-Mushi-Project-Id': project } : {}) } })
+    return { status: res.status, data: ((await res.json()) as { data: Record<string, any> }).data }
+  }
+  const setup = () => {
+    const tiered = (row: Row, external: string): Row => ({ ...row, current_tier_id: 't1', end_users: { ...(row.end_users as Row), external_user_id: external } })
+    db = makeFakeDb({
+      organizations: [{ id: ORG, name: 'Team' }, { id: OTHER_ORG, name: 'Strangers' }],
+      organization_members: [{ organization_id: ORG, user_id: USER, role: 'owner' }],
+      projects: [{ id: PROJECT, organization_id: ORG, name: 'App' }, { id: OTHER_APP, organization_id: ORG, name: 'Second' }, { id: FOREIGN, organization_id: OTHER_ORG, name: 'Theirs' }],
+      project_settings: [{ project_id: PROJECT, rewards_enabled: true }],
+      reward_tiers: [{ id: 't1', slug: 'explorer', organization_id: ORG, enabled: true }],
+      end_user_activity: [
+        award('a1', PROJECT, TESTER, 10), award('a2', PROJECT, CROWD, 4), award('a3', OTHER_APP, CROWD, 100),
+        award('a4', OTHER_APP, WHALE, 7), award('a5', null, TESTER, 1), award('a6', FOREIGN, 'stranger', 999, OTHER_ORG),
+      ],
+      end_user_points: [tiered(pointsRow(TESTER, 11, '23ba'), 'x-1'), tiered(pointsRow(CROWD, 104, 'crowd'), 'x-2'), tiered(pointsRow(WHALE, 7, 'whale'), 'x-3')],
+    }, { maxRows: 1000 })
+  }
+  const board = (d: Record<string, any>) => (d.data as Array<{ end_user_id: string; points_30d: number }>).map((r) => [r.end_user_id, r.points_30d])
+
+  it('counts the chosen app in every number, and says so', async () => {
+    setup()
+    expect((await as('/v1/admin/rewards/stats', PROJECT)).data).toMatchObject({ countedProjectId: PROJECT, activeContributors30d: 2, pointsAwarded30d: 14, activity24hTotal: 2 })
+    expect((await as('/v1/admin/rewards/overview', PROJECT)).data).toMatchObject({ project_id: PROJECT, active_contributors_30d: 2, points_awarded_30d: 14, tier_distribution: { explorer: 3 } })
+    const feed = (await as('/v1/admin/rewards/activity', PROJECT)).data
+    expect(feed.project_id).toBe(PROJECT)
+    expect(feed.stats_24h).toMatchObject({ total: 2, points_awarded: 14 })
+    expect((feed.events as Row[]).map((e) => e.id).sort()).toEqual(['a1', 'a2'])
+    const top = (await as('/v1/admin/rewards/leaderboard?range=30d', PROJECT)).data
+    expect(top.meta).toMatchObject({ total: 2, project_id: PROJECT })
+    expect(board(top)).toEqual([[TESTER, 10], [CROWD, 4]])
+  })
+
+  it("a tier keeps to the app's testers, page by page", async () => {
+    setup()
+    const first = (await as('/v1/admin/rewards/leaderboard?range=30d&tier=explorer&limit=1', PROJECT)).data
+    expect(first.meta).toMatchObject({ total: 2, project_id: PROJECT })
+    expect(board(first)).toEqual([[TESTER, 10]])
+    expect(board((await as('/v1/admin/rewards/leaderboard?range=30d&tier=explorer&limit=1&offset=1', PROJECT)).data)).toEqual([[CROWD, 4]])
+  })
+
+  it('all time is the team, since stored points know no app', async () => {
+    setup()
+    const all = (await as('/v1/admin/rewards/leaderboard?range=all', PROJECT)).data
+    expect(all.meta).toMatchObject({ total: 3, project_id: null })
+  })
+
+  it('counts the whole team with no app chosen', async () => {
+    setup()
+    expect((await as('/v1/admin/rewards/stats')).data).toMatchObject({ countedProjectId: null, activeContributors30d: 3, pointsAwarded30d: 122, activity24hTotal: 5 })
+    expect((await as('/v1/admin/rewards/activity')).data).toMatchObject({ project_id: null, stats_24h: { total: 5 } })
+    expect((await as('/v1/admin/rewards/leaderboard?range=30d')).data.meta).toMatchObject({ total: 3, project_id: null })
+  })
+
+  it("shows nothing of another team's app, whoever asks", async () => {
+    setup()
+    // The status line names an app of the team, so it counts the team, never an app it cannot name.
+    expect((await as('/v1/admin/rewards/stats', FOREIGN)).data).toMatchObject({ projectName: 'App', countedProjectId: null, activeContributors30d: 3, pointsAwarded30d: 122, activity24hTotal: 5 })
+    expect((await as('/v1/admin/rewards/activity', FOREIGN)).data.events).toEqual([])
+    expect((await as('/v1/admin/rewards/leaderboard?range=30d', FOREIGN)).data.data).toEqual([])
+    const res = await app.request('/v1/admin/rewards/activity', { headers: { 'X-Mushi-Org-Id': OTHER_ORG, 'X-Mushi-Project-Id': FOREIGN } })
+    expect(res.status).toBe(403)
+  })
+
+  it('names the app it counts, by header or by query', async () => {
+    setup()
+    expect((await as('/v1/admin/rewards/stats', OTHER_APP)).data).toMatchObject({ projectName: 'Second', countedProjectId: OTHER_APP, pointsAwarded30d: 107 })
+    expect((await as(`/v1/admin/rewards/stats?project_id=${OTHER_APP}`)).data).toMatchObject({ projectName: 'Second', countedProjectId: OTHER_APP, pointsAwarded30d: 107 })
+  })
+
+  describe('a bonus given by hand', () => {
+    const bonus = async (project?: string, person = TESTER) => {
+      const res = await app.request('/v1/admin/rewards/bonus-points', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Mushi-Org-Id': ORG, ...(project ? { 'X-Mushi-Project-Id': project } : {}) },
+        body: JSON.stringify({ end_user_id: person, points: 500, reason: 'private note' }),
+      })
+      return { status: res.status, row: db.table('end_user_activity').find((r) => r.action === 'bonus_manual') }
+    }
+    const withPeople = () => {
+      setup()
+      db.table('end_users').push(...[TESTER, CROWD, WHALE].map((id) => ({ id, organization_id: ORG, external_user_id: `ext-${id.slice(-2)}`, opted_in_to_rewards: true })))
+    }
+
+    it('counts for the open app: status line, board and feed', async () => {
+      withPeople()
+      const given = await bonus(PROJECT)
+      expect([given.status, given.row?.project_id]).toEqual([200, PROJECT])
+      given.row!.created_at = today
+      expect((await as('/v1/admin/rewards/stats', PROJECT)).data).toMatchObject({ pointsAwarded30d: 514, activity24hTotal: 3 })
+      expect(board((await as('/v1/admin/rewards/leaderboard?range=30d', PROJECT)).data)).toEqual([[TESTER, 510], [CROWD, 4]])
+      expect(((await as('/v1/admin/rewards/activity', PROJECT)).data.events as Row[]).map((e) => e.action)).toContain('bonus_manual')
+      expect((await as('/v1/admin/rewards/stats', OTHER_APP)).data).toMatchObject({ pointsAwarded30d: 107 })
+    })
+
+    it("is the team's with no app open, or with an app of another team", async () => {
+      for (const project of [undefined, FOREIGN]) {
+        withPeople()
+        const given = await bonus(project)
+        expect([given.status, given.row?.project_id]).toEqual([200, null])
+      }
+    })
+
+    it('is not given when the app cannot be read', async () => {
+      withPeople()
+      const from = db.from.bind(db)
+      vi.spyOn(db, 'from').mockImplementation(((table: string) => {
+        const read = from(table)
+        if (table !== 'projects') return read
+        const failed = { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } }
+        return Object.assign(read, { maybeSingle: async () => failed })
+      }) as never)
+      const given = await bonus(PROJECT)
+      expect(given.status).toBeGreaterThanOrEqual(500)
+      expect(given.row).toBeUndefined()
+    })
+
+    it('does not make an app know a person it has never seen', async () => {
+      withPeople()
+      const { projectHasSeenEndUser } = await import('../../supabase/functions/_shared/end-user-footprint.ts')
+      expect((await bonus(PROJECT, WHALE)).row?.project_id).toBe(PROJECT)
+      expect(await projectHasSeenEndUser(db as never, PROJECT, WHALE)).toBe(false)
+      expect(await projectHasSeenEndUser(db as never, OTHER_APP, WHALE)).toBe(true)
+    })
+
+    it("keeps the owner's note out of the history the public key reads", async () => {
+      withPeople()
+      await bonus(PROJECT)
+      sdkKeyFor.project = PROJECT
+      const res = await app.request('/v1/sdk/me/history?userId=ext-3b')
+      sdkKeyFor.project = undefined
+      const text = await res.text()
+      expect(res.status).toBe(200)
+      expect((JSON.parse(text) as { data: { items: Row[] } }).data.items.map((i) => i.points_awarded)).toEqual([10])
+      expect(text).not.toContain('private note')
+    })
   })
 })

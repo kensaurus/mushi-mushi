@@ -48,6 +48,70 @@ final class PIIScrubberTests: XCTestCase {
         XCTAssertTrue(s.scrub("IP is 192.168.1.1").contains("[REDACTED_IP]"))
     }
 
+    private func client(pii: PIIScrubberConfig = PIIScrubberConfig()) -> ApiClient {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mushi-scrub-\(UUID().uuidString)")
+        return ApiClient(
+            config: MushiConfig(projectId: "p", apiKey: "k", endpoint: "https://api.test", pii: pii),
+            queue: OfflineQueue(maxBytes: 100_000, directory: directory))
+    }
+
+    private func sentLines(_ lines: [String], pii: PIIScrubberConfig = PIIScrubberConfig()) -> [String]? {
+        let metadata: [String: Any] = ["lines": lines]
+        let report = client(pii: pii).scrubReport(["metadata": metadata])
+        return (report["metadata"] as? [String: Any])?["lines"] as? [String]
+    }
+
+    /// The same lines as in the Android and Flutter tests.
+    func testEncodedEmailsGoAndFullIsoTimesStay() {
+        let lines = [
+            ("https://app.example/cb?next=jake%40example.com", "https://app.example/cb?next=[REDACTED_EMAIL]"),
+            ("https://app.example/u/jake%40example.com", "https://app.example/u/[REDACTED_EMAIL]"),
+            ("2026-12-30T12:30:45.123-0500", "2026-12-30T12:30:45.123-0500"),
+            ("2026-12-30T12:30:45.090-1234-5678", "2026-12-30T12:30:[REDACTED_PHONE]-5678"),
+            ("2026-12-30T12:30:45.123-0500 4567", "2026-12-30T12:30:[REDACTED_PHONE] 4567"),
+            ("45.123-0500", "[REDACTED_PHONE]"),
+        ]
+        XCTAssertEqual(sentLines(lines.map { $0.0 }), lines.map { $0.1 })
+    }
+
+    func testWhatTheHostSwitchedOffStays() {
+        XCTAssertEqual(
+            sentLines(["jake@example.com", "090-1234-5678"], pii: PIIScrubberConfig(emails: false)),
+            ["jake@example.com", "[REDACTED_PHONE]"])
+    }
+
+    /// The sentence and the values of packages/core/src/report-scrub.test.ts.
+    func testAReportLeavesWithoutPersonalDataInAnyField() throws {
+        let email = "jake@example.com"
+        // In pieces, so that secret scanners do not take it for a real token.
+        let jwt = ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxIn0", "c2lnbmF0dXJl"].joined(separator: ".")
+        let code = "4f9c2a71e8"
+        let text = "Mail \(email), token \(jwt), back from https://app.example/callback?code=\(code)&state=x"
+        // The phone pattern matches inside this one.
+        let id = "01a64ca8-1709-7093-8471-a1546dcc0001"
+        let page: [String: Any] = ["titles": [text]]
+        let user: [String: Any] = ["id": "u1", "email": email]
+        let given: [String: Any] = ["note": text, "page": page, "order": id, "count": 3, "user": user, "userEmail": email]
+        let crumb: [String: Any] = ["message": text, "data": ["note": text]]
+
+        var report = client().scrubReport([
+            "description": text, "summary": text, "breadcrumbs": [crumb], "metadata": given,
+        ])
+
+        var metadata = try XCTUnwrap(report["metadata"] as? [String: Any])
+        XCTAssertEqual((metadata["user"] as? [String: Any])?["email"] as? String, email)
+        XCTAssertEqual(metadata["userEmail"] as? String, email)
+        XCTAssertEqual(metadata["order"] as? String, id)
+        XCTAssertEqual(metadata["count"] as? Int, 3)
+        XCTAssertEqual((report["description"] as? String)?.hasSuffix("/callback?code=[Scrubbed]&state=x"), true)
+        metadata["user"] = nil
+        metadata["userEmail"] = nil
+        report["metadata"] = metadata
+        for secret in [email, jwt, code] {
+            XCTAssertFalse("\(report)".contains(secret), secret)
+        }
+    }
+
     func testScrubKeysInDict() {
         let d: [String: Any] = ["description": "email alice@example.com", "count": 5]
         let out = scrubber.scrubKeys(["description"], in: d)

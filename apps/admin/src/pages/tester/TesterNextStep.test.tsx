@@ -121,4 +121,38 @@ describe('the wallet', () => {
     await open(TesterWalletPage, '/tester/wallet', '3,000 earned')
     expect(host.querySelector('[data-testid="stacked-share-bar"]')).toBeNull()
   })
+
+  it('asks before points are redeemed, and sends only on the answer', async () => {
+    const reward = { id: 'gc10', name: '$10 gift card', description: '', pointsCost: 1000, valueUsd: 10, category: 'giftcard', icon: '', isAvailable: true, etaHours: null, conversionPreview: '' }
+    state.answers['/v1/tester/wallet'] = { ...wallet, catalog: [reward] }
+    state.answers['/v1/tester/wallet/redeem'] = {}
+    const sent = () => state.asked.filter((path) => path.includes('/redeem')).length
+    const press = async (name: string) => {
+      await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!.click() })
+    }
+    await open(TesterWalletPage, '/tester/wallet', '$10 gift card')
+
+    await press('Redeem')
+    const question = document.querySelector('[role="dialog"]')?.textContent ?? ''
+    expect(question).toContain('Redeem $10 gift card?')
+    expect(question).toContain('This spends 1,000 points. You keep 240.')
+    expect(sent()).toBe(0)
+    await press('Cancel')
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(sent()).toBe(0)
+
+    // Enter presses the button that has the focus: pressed twice on Redeem, it spends nothing.
+    const enter = () => act(async () => { (document.activeElement as HTMLElement).click() })
+    button('Redeem')!.focus()
+    await enter()
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    expect(document.activeElement?.textContent?.trim()).toBe('Cancel')
+    await enter()
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(sent()).toBe(0)
+
+    await press('Redeem')
+    await press('Spend 1,000 points')
+    await vi.waitFor(() => expect(sent()).toBe(1))
+  })
 })

@@ -3,10 +3,15 @@ package dev.mushimushi.sdk.network
 import android.content.Context
 import android.util.Base64
 import androidx.test.core.app.ApplicationProvider
+import com.google.gson.Gson
 import dev.mushimushi.sdk.config.MushiConfig
+import dev.mushimushi.sdk.config.PIIConfig
 import dev.mushimushi.sdk.storage.OfflineQueue
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -16,6 +21,8 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 @RunWith(RobolectricTestRunner::class)
@@ -80,6 +87,88 @@ class FlushQueueTest {
     }
 
     private fun openQueue() = OfflineQueue(ApplicationProvider.getApplicationContext<Context>(), maxBytes = 100_000)
+
+    /** Submits [report] and returns the body that reached the server. */
+    private fun submitted(report: Map<String, Any?>, pii: PIIConfig = PIIConfig()): String {
+        val sent = CountDownLatch(1)
+        requests.clear()
+        ApiClient(MushiConfig("p", "k", "http://127.0.0.1:${server.localPort}", pii = pii), openQueue()) { sent.countDown() }
+            .submitReport(report)
+        assertTrue(sent.await(10, TimeUnit.SECONDS))
+        return requests.single().second
+    }
+
+    private fun sentLines(lines: Collection<String>, pii: PIIConfig = PIIConfig()): Any? {
+        val body = Gson().fromJson(submitted(mapOf("metadata" to mapOf("lines" to lines)), pii), Map::class.java)
+        return (body["metadata"] as Map<*, *>)["lines"]
+    }
+
+    /** The same lines as in the iOS and Flutter tests. */
+    @Test
+    fun encodedEmailsGoAndFullIsoTimesStay() {
+        val lines = mapOf(
+            "https://app.example/cb?next=jake%40example.com" to "https://app.example/cb?next=[REDACTED_EMAIL]",
+            "https://app.example/u/jake%40example.com" to "https://app.example/u/[REDACTED_EMAIL]",
+            "2026-12-30T12:30:45.123-0500" to "2026-12-30T12:30:45.123-0500",
+            "2026-12-30T12:30:45.090-1234-5678" to "2026-12-30T12:30:[REDACTED_PHONE]-5678",
+            "2026-12-30T12:30:45.123-0500 4567" to "2026-12-30T12:30:[REDACTED_PHONE] 4567",
+            "45.123-0500" to "[REDACTED_PHONE]",
+        )
+        assertEquals(lines.values.toList(), sentLines(lines.keys))
+    }
+
+    @Test
+    fun whatTheHostSwitchedOffStays() {
+        val lines = listOf("jake@example.com", "090-1234-5678")
+        assertEquals(listOf("jake@example.com", "[REDACTED_PHONE]"), sentLines(lines, PIIConfig(emails = false)))
+    }
+
+    private data class Cart(val items: Int, val total: Double)
+
+    @Test
+    fun wholeNumbersInObjectsAndArraysStayWhole() {
+        val body = submitted(mapOf("metadata" to mapOf("cart" to Cart(42, 1.5), "ids" to intArrayOf(42))))
+        assertTrue(body, body.contains("\"items\":42,") && body.contains("\"total\":1.5") && body.contains("\"ids\":[42]"))
+    }
+
+    /** The sentence and the values of packages/core/src/report-scrub.test.ts. */
+    @Test
+    fun aReportLeavesWithoutPersonalDataInAnyField() {
+        val email = "jake@example.com"
+        // In pieces, so that secret scanners do not take it for a real token.
+        val jwt = listOf("eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxIn0", "c2lnbmF0dXJl").joinToString(".")
+        val code = "4f9c2a71e8"
+        val text = "Mail $email, token $jwt, back from https://app.example/callback?code=$code&state=x"
+        // The phone pattern matches inside this one.
+        val id = "01a64ca8-1709-7093-8471-a1546dcc0001"
+        val user = mapOf("id" to "u1", "email" to email)
+        val received = submitted(
+            mapOf(
+                "description" to text,
+                "summary" to text,
+                "breadcrumbs" to listOf(mapOf("message" to text, "data" to mapOf("note" to text))),
+                "metadata" to mapOf(
+                    "note" to text,
+                    "page" to mapOf("titles" to listOf(text)),
+                    "fromCapacitor" to JSONObject().put("list", JSONArray().put(text)),
+                    "order" to id,
+                    "count" to 3,
+                    "user" to user,
+                    "userEmail" to email,
+                ),
+            ),
+        )
+
+        val body = Gson().fromJson(received, Map::class.java)
+        val metadata = body["metadata"] as Map<*, *>
+        val rest = body.filterKeys { it != "metadata" }.toString() + metadata.filterKeys { it != "user" && it != "userEmail" }
+        for (secret in listOf(email, jwt, code)) assertFalse("$secret in $rest", rest.contains(secret))
+        assertTrue("$body", (body["description"] as String).endsWith("/callback?code=[Scrubbed]&state=x"))
+        assertEquals(user, metadata["user"])
+        assertEquals(email, metadata["userEmail"])
+        assertEquals(id, metadata["order"])
+        assertEquals(3.0, metadata["count"])
+    }
 
     @Test
     fun a403ThatIsNotOursSendsTheSameReportEncoded() {

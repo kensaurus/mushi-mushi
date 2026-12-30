@@ -170,6 +170,13 @@ describe('GET /v1/sync/reports', () => {
     expect(res.json.data.reports).toHaveLength(6)
   })
 
+  it.each(['resolved', 'fixed'])('status=%s finds every fixed report, whatever word is stored', async (status) => {
+    db.table('reports').push({ id: 'r-resolved', project_id: P, status: 'resolved' }, { id: 'r-completed', project_id: P, status: 'completed' })
+    const res = await get(`/v1/sync/reports?status=${status}`)
+    expect(res.json.data.reports.map((r: { id: string }) => r.id).sort()).toEqual(['r-completed', 'r-resolved', 'r5'])
+    expect((await get('/v1/sync/reports?status=verified')).json.data.reports).toHaveLength(1)
+  })
+
   it('keeps PostgREST or() syntax in a search out of the filter', async () => {
     // The fake cannot evaluate ilike inside or(), so record the filter string.
     const proto = Object.getPrototypeOf(db.from('reports')) as { or: (f: string) => unknown }
@@ -211,6 +218,18 @@ describe('GET /v1/sync/lessons/:id (mushi lessons show)', () => {
   it('answers 404 for a lesson waiting for approval', async () => {
     const r = await get('/v1/sync/lessons/3b000000-0000-4000-8000-000000000001')
     expect(r.status).toBe(404)
+  })
+})
+
+describe('GET /v1/sync/reports/:id (mushi reports show)', () => {
+  it('names the newest fix of the report', async () => {
+    const id = '2000000a-0000-4000-8000-000000000000'
+    const fix = (n: string, more = {}) => ({ id: n, project_id: P, report_id: id, created_at: '2026-12-01', ...more })
+    db = makeFakeDb({
+      reports: [{ id, project_id: P, status: 'fixing', created_at: '2026-12-01' }],
+      fix_attempts: [fix('first'), fix('newest', { created_at: '2026-12-02' }), fix('of another report', { report_id: 'x', created_at: '2026-12-03' })],
+    })
+    expect((await get(`/v1/sync/reports/${id}`)).json.data.fix_id).toBe('newest')
   })
 })
 

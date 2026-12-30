@@ -55,6 +55,7 @@ vi.mock('../../supabase/functions/api/shared.ts', () => ({
   jsonError: (c: { json: (b: unknown, s: number) => Response }, code: string, message: string, status: number) =>
     c.json({ ok: false, error: { code, message } }, status),
   resolveAccessibleOrg: async () => ({ ok: true, organizationId: 'org-1', role: writerAllowed ? 'owner' : 'member' }),
+  requestedProjectId: (c: { req: { header: (n: string) => string | undefined } }) => c.req.header('x-mushi-project-id') ?? null,
 }))
 vi.mock('../../supabase/functions/_shared/entitlements.ts', () => ({
   organizationHasPlanFeature: async () => true,

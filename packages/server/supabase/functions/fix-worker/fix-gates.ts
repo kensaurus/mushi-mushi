@@ -16,7 +16,7 @@
 import { getServiceClient } from '../_shared/db.ts';
 import { log as rootLog, type Logger } from '../_shared/logger.ts';
 import { dispatchTrigger, isSiblingDispatch } from '../_shared/autofix-budget.ts';
-import { localWorkClaims, reportHasActiveWorkClaim } from '../_shared/work-claims.ts';
+import { activeWorkClaims, localWorkClaims } from '../_shared/work-claims.ts';
 import { askForDispatch, type DispatchedAsk } from '../_shared/person-changes-db.ts';
 import { safetyCheck } from '../_shared/safety-stops.ts';
 import { loadFixOutcomeStrata, spendDownPurposeFor } from '../_shared/fix-outcome-strata-db.ts';
@@ -45,6 +45,9 @@ export type FixGateVerdict =
   | { run: true; ask: DispatchedAsk | null }
   | { run: false; outcome: 'skipped' | 'requeued'; reason: string };
 
+/** A lane that stored its claim a moment too late gives it back within this time (claimYieldsToCloudFix). */
+const LANE_GIVES_BACK_MS = 1000;
+
 /** Steps 1b–1d, in order. The first gate that stops the job has already written why. */
 export async function runFixGates(
   db: ReturnType<typeof getServiceClient>,
@@ -59,12 +62,19 @@ export async function runFixGates(
   // worker's claim stops it; an ask that ended meanwhile does not run.
   const asked = await askForDispatch(db, dispatch);
   const ask = asked?.ok ? asked.ask : null;
-  const held = ask ? await hasLocalClaim(db, dispatch.report_id) : await reportHasActiveWorkClaim(db, dispatch.report_id);
+  // Every report of a combined fix (ADR 0111) counts, not only the job's own.
+  const reportIds = [dispatch.report_id, ...togetherReportIdsOf(dispatch.dispatch_metadata, dispatch.report_id)];
+  let held = await anyClaimed(db, reportIds, !!ask);
+  // The lane may have seen this job and be giving its claim back right now: look once more, or both would stop.
+  if (held && asked?.ok !== false) {
+    await new Promise((resolve) => setTimeout(resolve, LANE_GIVES_BACK_MS));
+    held = await anyClaimed(db, reportIds, !!ask);
+  }
   if (held !== false || asked?.ok === false) {
     const reason = asked?.ok === false
       ? asked.reason
       : held
-      ? 'Skipped: an agent is working on this report right now (a local worker, or changes a person asked for).'
+      ? `Skipped: an agent is working on ${reportIds.length > 1 ? 'one of these reports' : 'this report'} right now (a local worker, or changes a person asked for).`
       : 'Skipped: could not read the local worker lease; the next dispatch tries again.';
     await db
       .from('fix_dispatch_jobs')
@@ -76,7 +86,7 @@ export async function runFixGates(
 
   // ---- The report of an upkeep run (ADR 0161) -----------------------------
   // The routes refuse it before a job is written; this is the last check, for every way a job comes about.
-  if ((await upkeepReports(db, [dispatch.report_id, ...togetherReportIdsOf(dispatch.dispatch_metadata, dispatch.report_id)])).size) {
+  if ((await upkeepReports(db, reportIds)).size) {
     const reason = `Skipped: ${UPKEEP_NO_CHANGES.charAt(0).toLowerCase()}${UPKEEP_NO_CHANGES.slice(1)}`;
     await db
       .from('fix_dispatch_jobs')
@@ -388,10 +398,10 @@ async function autofixBrakeVerdict(
   return decideBaseBranchRed(runs as unknown as CiRunRow[], defaultBranch, { prWorkflowPaths });
 }
 
-/** A local worker's own claim on the report, an active ask for changes left out; null when unreadable. */
-async function hasLocalClaim(db: ReturnType<typeof getServiceClient>, reportId: string): Promise<boolean | null> {
-  const res = await localWorkClaims(db, [reportId]);
-  return 'error' in res ? null : res.ids.has(reportId);
+/** Whether a local worker's claim, or (not for an ask's own job) an active ask for changes, holds one of the reports; null when unreadable. */
+async function anyClaimed(db: ReturnType<typeof getServiceClient>, reportIds: string[], isAsk: boolean): Promise<boolean | null> {
+  const res = isAsk ? await localWorkClaims(db, reportIds) : await activeWorkClaims(db, reportIds);
+  return 'error' in res ? null : res.ids.size > 0;
 }
 
 /** project_settings.github_default_branch when it is a plausible ref name. */

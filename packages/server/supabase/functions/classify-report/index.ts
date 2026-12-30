@@ -1,6 +1,7 @@
 import { withPlainWriting } from '../_shared/plain-writing.ts';
 import { generateObject, zodSchema } from 'npm:ai@4';
 import { openAiProvider } from '../_shared/openai-compat.ts';
+import { servedModelName } from '../_shared/openai-model-id.ts';
 import { z } from 'npm:zod@3';
 import { getServiceClient } from '../_shared/db.ts';
 import { reportForModel } from '../_shared/report-for-model.ts';
@@ -45,7 +46,7 @@ import { LlmPrivacyUnavailableError } from '../_shared/openrouter-privacy.ts';
 import { QuotaCheckUnavailableError, quotaDeferralBody } from '../_shared/quota-deferral.ts';
 import { awardTriagedPoints } from '../_shared/triage-points.ts';
 import { dispatchPluginEventDetached } from '../_shared/plugins.ts';
-import { openIssuesForNewReport } from '../_shared/integrations.ts';
+import { openIssuesForNewReport, shareGroupedLinearIssue } from '../_shared/integrations.ts';
 import { buildReportGraph } from '../_shared/knowledge-graph.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
 import { parseBody, ClassifyReportBodySchema } from '../_shared/validate.ts';
@@ -241,6 +242,8 @@ Deno.serve(
             groupId: report.report_group_id,
           });
 
+          // A feature request grouped under a bug head keeps 'other'.
+          const category = isFeatureRequest(report) ? 'other' : groupHead.category;
           const { error: cloneErr } = await db.from('reports').update({
             stage2_analysis: groupHead.stage2_analysis,
             stage2_model: groupHead.stage2_model ?? null,
@@ -248,8 +251,7 @@ Deno.serve(
             stage2_prompt_version_id: groupHead.stage2_prompt_version_id ?? null,
             stage2_latency_ms: 0,
             stage2_partial: null,
-            // A feature request grouped under a bug head keeps 'other'.
-            category: isFeatureRequest(report) ? 'other' : groupHead.category,
+            category,
             severity: groupHead.severity,
             summary: groupHead.summary,
             title: groupHead.title ?? null,
@@ -271,12 +273,20 @@ Deno.serve(
             if (await experienceFlagOn(db, projectId)) {
               await copyExperienceFromHead(db, groupHead.id, report, (m, meta) => log.warn(m, meta));
             }
+            const held = await reportHeld(db, reportId, report.custom_metadata);
+            // The repeat shares the open Linear issue of its group. With none open it stays without
+            // one: a repeat never opens an issue (BL-299). A feature request is left out: completing the
+            // bug's issue would mark the request fixed.
+            if (!held && !isFeatureRequest(report) && (category === 'bug' || groupHead.severity === 'critical' || groupHead.severity === 'high')) {
+              void keepAlive(shareGroupedLinearIssue(db, projectId, reportId)).catch((e: unknown) =>
+                log.warn('Could not link the repeat to the Linear issue of its group', { reportId, err: String(e) }));
+            }
             // This is the only place that knows "a repeat of an existing
             // group just arrived", so escalation posts belong here. The
             // first sighting was already announced further down; this
             // re-announces only when the blast radius crosses a threshold
             // (evaluateTriageDedupe returns notify=false otherwise).
-            if (isTriageConfigured() && !(await reportHeld(db, reportId, report.custom_metadata))) {
+            if (isTriageConfigured() && !held) {
               detachTriage((async () => {
                 const { data: proj } = await db
                   .from('projects')
@@ -724,7 +734,7 @@ Deno.serve(
             code_context: codeContextStatus,
           },
           processing_error: null,
-          stage2_model: usedModel,
+          stage2_model: servedModelName(usedModel),
           stage2_prompt_version: promptSelection.promptVersion,
           // The immutable row that served (ADR 0089): judge scores key on it.
           stage2_prompt_version_id: promptSelection.promptVersionId,

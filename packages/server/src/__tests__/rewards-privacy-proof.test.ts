@@ -21,7 +21,7 @@ const marked: unknown[] = []
 function fakeDb() {
   const chain: Record<string, unknown> = {}
   let table = ''
-  for (const m of ['select', 'eq', 'limit', 'in', 'order']) chain[m] = () => chain
+  for (const m of ['select', 'eq', 'neq', 'limit', 'in', 'order']) chain[m] = () => chain
   chain.maybeSingle = async () => (lookupFails ? { data: null, error: { message: 'connection lost' } } : { data: known && table === 'end_users' ? { id: 'eu-1' } : null, error: null })
   chain.then = (resolve: (v: unknown) => unknown) =>
     Promise.resolve({

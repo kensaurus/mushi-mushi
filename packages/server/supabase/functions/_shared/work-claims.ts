@@ -99,6 +99,52 @@ export async function activeWorkClaims(db: Db, reportIds: readonly string[], now
   return held
 }
 
+/** dispatch_metadata.together.report_ids (fix-together.ts), read here without that module's weight. */
+function togetherIds(meta: unknown): string[] {
+  const t = meta && typeof meta === 'object' ? (meta as Record<string, unknown>).together : null
+  const ids = t && typeof t === 'object' ? (t as Record<string, unknown>).report_ids : null
+  return Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : []
+}
+
+/**
+ * Every report of the app a cloud fix job is queued or running for: the job's
+ * own report, and the other reports of a combined fix (ADR 0111), which are
+ * only in its metadata. `{ error }` on a failed read.
+ */
+export async function cloudFixesInFlight(db: Db, projectId: string): Promise<{ ids: Set<string> } | { error: string }> {
+  const { data, error } = await db.from('fix_dispatch_jobs').select('report_id, dispatch_metadata').eq('project_id', projectId).in('status', ['queued', 'running'])
+  if (error) return { error: error.message }
+  const ids = new Set<string>()
+  for (const j of (data ?? []) as Array<{ report_id: string | null; dispatch_metadata: unknown }>) {
+    for (const id of [j.report_id, ...togetherIds(j.dispatch_metadata)]) if (id) ids.add(id)
+  }
+  return { ids }
+}
+
+/**
+ * The second look that closes the race of ADR 0048, right after a report's
+ * claim is stored: did a cloud fix start on it since the candidates were read?
+ * fix-worker marks its job running before it reads the lease, so whichever
+ * side writes last sees the other. When one did, the claim ends as `stopped`:
+ * that frees the report at once (`skipped` would keep it from every lane for
+ * hours) and writes the run's end in the audit trail (ADR 0090). A combined
+ * fix's child also leaves its lead, so nothing that later happens to the lead
+ * is written on it. A failed read gives the claim back too, and throws.
+ */
+export async function claimYieldsToCloudFix(db: Db, claim: { id: string; reportId: string; projectId: string; child?: boolean }, now: Date): Promise<boolean> {
+  const jobs = await cloudFixesInFlight(db, claim.projectId)
+  if ('ids' in jobs && !jobs.ids.has(claim.reportId)) return false
+  const at = now.toISOString()
+  const detail = 'error' in jobs ? 'Not started: could not read whether a cloud fix works on this report.' : 'Not started: a cloud fix already works on this report.'
+  const { error } = await db
+    .from('work_claims')
+    .update({ status: 'done', outcome: 'stopped', finished_at: at, updated_at: at, detail, ...(claim.child ? { combined_into: null } : {}) })
+    .eq('id', claim.id)
+  if (error) throw new Error(`claim not given back: ${error.message}`)
+  if ('error' in jobs) throw new Error(`dispatch jobs read failed: ${jobs.error}`)
+  return true
+}
+
 /** A queue holds its reports for its lane only while the lane's machine has sent a heartbeat this recently. */
 export const QUEUE_HOLD_MS = 24 * 3_600_000
 

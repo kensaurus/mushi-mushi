@@ -125,7 +125,7 @@ header{padding:8px 14px}header select{flex:1 1 150px;max-width:none}header .grow
 <div id="lost" role="alert" hidden></div>
 <div class="status" id="status" hidden>
   <div class="top"><span id="phase" class="chip"></span><h2 id="headline"></h2><span class="grow"></span><span id="clock" class="sub"></span></div>
-  <div class="mid"><div><p id="phaseDetail" role="status"></p><div class="cmd" id="nextCmd" hidden></div><div class="err" id="pressError" role="alert"></div></div>
+  <div class="mid"><div><p id="phaseDetail" role="status"></p><div class="cmd" id="nextCmd" hidden></div><div class="err" id="pressError" role="alert"></div><p class="warn" id="syncProblem" role="status" hidden></p></div>
   <div class="actions"><button class="btn" id="stopBtn" type="button" hidden>■ Stop</button><button class="btn primary" id="resumeBtn" type="button" hidden>▶ Resume</button><button class="btn primary" id="changeBtn" type="button" hidden>Change and start again</button><button class="btn primary" id="prBtn" type="button" hidden>Open draft pull request</button><a class="btn primary" id="prLink" hidden target="_blank" rel="noopener"></a><a class="btn" id="consoleLink" hidden target="_blank" rel="noopener" title="The run, its screens and the merge button in the Mushi Mushi console">Review in console ↗</a></div></div>
   <div class="meter" id="meter" role="img"></div>
   <div class="sub" id="who"></div>
@@ -353,10 +353,14 @@ function renderStatus() {
   $('resumeBtn').hidden = !(advice && advice.action === 'resume' && resumable())
   $('changeBtn').hidden = !(advice && advice.action === 'change' && meta && meta.launcher)
   const prBtn = $('prBtn'), prLink = $('prLink')
-  prBtn.hidden = !(meta && meta.canOpenPr && phase === 'done' && kept && !state.pr)
-  if (!prBtn.disabled) prBtn.textContent = (state.baseRef || '').startsWith('origin/mushi-ux/') ? 'Add to its pull request' : 'Open draft pull request'
+  prBtn.hidden = !(meta && meta.canOpenPr && phase === 'done' && kept && (!state.pr || state.prBehind))
+  if (!prBtn.disabled) prBtn.textContent = state.pr ? 'Send the newer changes' : (state.baseRef || '').startsWith('origin/mushi-ux/') ? 'Add to its pull request' : 'Open draft pull request'
   prLink.hidden = !state.pr
+  prLink.className = prBtn.hidden ? 'btn primary' : 'btn'
   if (state.pr) { prLink.href = state.pr.url; prLink.textContent = 'Pull request #' + state.pr.number + (state.pr.added ? ' (added) ↗' : ' ↗') }
+  const unsent = $('syncProblem')
+  unsent.hidden = !state.syncProblem
+  unsent.textContent = state.syncProblem ? 'Not all of this run is in the Mushi Mushi console: ' + state.syncProblem : ''
   // A mirrored run is reviewed and merged in the console; link straight to it.
   const consoleLink = $('consoleLink')
   consoleLink.hidden = !(meta && meta.consoleUrl && state.options && state.options.sync)
@@ -883,6 +887,7 @@ es.onmessage = (m) => {
     if (lines.length > 1500) lines.splice(0, 700)
     if (e.runId === runId) agentOut(e.surface)
   }
+  if (e.type === 'sync' && e.runId === runId) loadState()
   if ((e.type === 'state' || e.type === 'phase') && e.runId === runId) { clearTimeout(stateTimer); stateTimer = setTimeout(() => { loadState(); if (e.type === 'phase') loadRuns() }, 150) }
 }
 

@@ -13,6 +13,7 @@ import { useToast } from '../../lib/toast'
 import { refreshTesterStatus } from '../../lib/useTesterStatus'
 import { plainApiError } from '../../lib/humanizeApiError'
 import { Badge, Btn, ListRow, ListRows, PageColumns, Section } from '../../components/ui'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { PageLoadError } from '../../components/PageLoadError'
 import { PanelSkeleton } from '../../components/skeletons/PanelSkeleton'
 import { PAGE_CONTENT_STACK } from '../../lib/pageLayout'
@@ -128,13 +129,15 @@ export function TesterWalletPage() {
     TESTER_API_OPTS,
   )
   const [redeeming, setRedeeming] = useState<string | null>(null)
+  /** The reward the question on screen is about: points are spent only on its answer. */
+  const [asking, setAsking] = useState<CatalogItem | null>(null)
 
   // Normalise nested .data wrapper
   const wallet: WalletData | null = raw
     ? ('data' in raw && raw.data ? (raw as WalletResponse).data : raw as unknown as WalletData)
     : null
 
-  async function handleRedeem(item: CatalogItem) {
+  function askToRedeem(item: CatalogItem) {
     if (!wallet) return
     if (wallet.balance < item.pointsCost) {
       toast.error(`You need ${item.pointsCost.toLocaleString()} pts but only have ${wallet.balance.toLocaleString()}.`)
@@ -147,6 +150,10 @@ export function TesterWalletPage() {
       navigate(KYC_SETTINGS)
       return
     }
+    setAsking(item)
+  }
+
+  async function handleRedeem(item: CatalogItem) {
     setRedeeming(item.id)
     try {
       const res = await apiFetch('/v1/tester/wallet/redeem', {
@@ -178,6 +185,7 @@ export function TesterWalletPage() {
       }
     } finally {
       setRedeeming(null)
+      setAsking(null)
     }
   }
 
@@ -213,7 +221,7 @@ export function TesterWalletPage() {
                   aria-label={`Redeem ${item.name}`}
                   disabled={!item.isAvailable || missing > 0}
                   loading={redeeming === item.id}
-                  onClick={() => handleRedeem(item)}
+                  onClick={() => askToRedeem(item)}
                 >
                   Redeem
                 </Btn>
@@ -327,6 +335,18 @@ export function TesterWalletPage() {
             {anyOpen ? redeem : recent}
             {anyOpen ? recent : redeem}
           </PageColumns>
+          {asking ? (
+            <ConfirmDialog
+              title={`Redeem ${asking.name}?`}
+              body={`This spends ${asking.pointsCost.toLocaleString()} points. You keep ${(wallet.balance - asking.pointsCost).toLocaleString()}.`}
+              confirmLabel={`Spend ${asking.pointsCost.toLocaleString()} points`}
+              confirmKind="send"
+              focusCancel
+              loading={redeeming === asking.id}
+              onConfirm={() => handleRedeem(asking)}
+              onCancel={() => setAsking(null)}
+            />
+          ) : null}
         </>
       ) : null}
     </div>

@@ -11,7 +11,8 @@ const P = 'proj-1'
 const R = 'report-1'
 
 const safety = { verdict: { allowed: true } as Record<string, unknown> }
-const held = { value: false as boolean | null }
+/** What the lease reads answer; `asked` keeps the reports of each read. */
+const held = { value: false as boolean | null, asked: [] as string[][] }
 const dial = vi.fn((_input: { purpose?: string }) => ({ allowed: false, brake: 'autonomy', reason: 'Skipped: the dial is off.' }))
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
@@ -19,7 +20,10 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   return { log: noop }
 })
 vi.mock('../../supabase/functions/_shared/work-claims.ts', () => ({
-  reportHasActiveWorkClaim: async () => held.value,
+  activeWorkClaims: async (_db: unknown, ids: string[]) => {
+    held.asked.push(ids)
+    return held.value === null ? { error: 'timeout' } : { ids: new Set(held.value ? ids.slice(-1) : []) }
+  },
   localWorkClaims: async () => ({ ids: new Set<string>() }),
 }))
 vi.mock('../../supabase/functions/_shared/person-changes-db.ts', () => ({ askForDispatch: async () => null }))
@@ -52,6 +56,7 @@ const job = (meta: Record<string, unknown>, over: Record<string, unknown> = {}) 
 beforeEach(() => {
   safety.verdict = { allowed: true }
   held.value = false
+  held.asked = []
   dial.mockClear()
   db = makeFakeDb({
     fix_dispatch_jobs: [{ id: 'job-1', project_id: P, status: 'running', error: null }],
@@ -142,6 +147,19 @@ describe('runFixGates', () => {
     const v = await runFixGates(db as never, job({ trigger: 'manual' }), log)
     expect(v).toMatchObject({ run: false, outcome: 'skipped' })
     expect(db.tables.fix_dispatch_jobs[0].error).toMatch(/could not read the local worker lease/)
+  })
+
+  it('a combined fix waits for a claim on any of its reports, and looks a second time before it is skipped', async () => {
+    vi.useFakeTimers()
+    try {
+      held.value = true
+      const gate = runFixGates(db as never, job({ trigger: 'manual', together: { report_ids: [R, 'report-2'] } }), log)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(await gate).toMatchObject({ run: false, outcome: 'skipped', reason: expect.stringMatching(/working on one of these reports right now/) })
+      expect(held.asked).toEqual([[R, 'report-2'], [R, 'report-2']])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('a job on the report of an upkeep run starts nothing, whoever wrote the job and also as one of several', async () => {

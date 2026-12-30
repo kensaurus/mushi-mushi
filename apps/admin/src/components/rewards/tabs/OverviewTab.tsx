@@ -13,11 +13,13 @@ import { PointsGround } from '../../ground/places/PointsGround'
 import { tierSteps } from '../tierLadder'
 import { RewardsOverviewHighlights } from '../RewardsOverviewHighlights'
 import { eventsInLast24h, groupActivityEvents, tierEmptyMessage } from '../overviewHelpers'
-import { flagLabel, tierHoldersLabel } from '../rewardsView'
+import { countedFor, flagLabel, tierHoldersLabel } from '../rewardsView'
 import { activityActionLabel, metadataPairs, readablePairs, reportOfActivity } from './activityMetadata'
 import type { ActivityFeed, RewardTier } from './panelShared'
 
 interface OverviewData {
+  /** The app that testers and points were counted for; null = the whole team. */
+  project_id?: string | null
   active_contributors_30d: number
   points_awarded_30d: number
   tier_distribution: Record<string, number>
@@ -33,7 +35,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
     `/v1/admin/rewards/overview`,
   )
   // One "Updated" stamp per tab: the page status line carries it (2026-11-18: 2-3 per tab).
-  const { data: feedData, reload: reloadFeed } = usePageData<ActivityFeed>(
+  const { data: feedData, loading: feedLoading, error: feedError, reload: reloadFeed } = usePageData<ActivityFeed>(
     `/v1/admin/rewards/activity`,
   )
   const { data: tierList, loading: tiersLoading, error: tiersError, reload: reloadTiers } = usePageData<RewardTier[]>('/v1/admin/rewards/tiers')
@@ -53,7 +55,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
   // A tier the ladder does not know (any more) has no place on it, so nobody climbed to it.
   const climbed = steps.slice(1).reduce((sum, t) => sum + (t.points == null ? 0 : t.people), 0)
   const ladderKnown = steps[0]?.points != null
-  const nobody = tierEmptyMessage(data?.active_contributors_30d ?? 0)
+  const nobody = tierEmptyMessage(data?.active_contributors_30d ?? 0, data?.project_id)
   const pendingLiability = data?.pending_payout_liability_usd ?? 0
   // The server's feed can reach past a day; the section promises the last 24 h.
   const recentEvents = eventsInLast24h(feedData?.events ?? [])
@@ -65,7 +67,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
       {tiersError && !tierList ? (
         <ErrorAlert title="The steps could not be read" message={tiersError} onRetry={reloadTiers} />
       ) : steps.length > 0 ? (
-        <PointsGround steps={steps} title={totalHolders === 0 ? nobody.title : !ladderKnown ? 'These steps are no longer set' : climbed === 0 ? 'Everybody is still on the first step' : `${climbed.toLocaleString('en-US')} ${climbed === 1 ? 'person has' : 'people have'} climbed`} facts={totalHolders > 0 ? tierHoldersLabel(totalHolders) : nobody.description} />
+        <PointsGround steps={steps} title={totalHolders === 0 ? nobody.title : !ladderKnown ? 'These steps are no longer set' : climbed === 0 ? 'Everybody is still on the first step' : `${climbed.toLocaleString('en-US')} ${climbed === 1 ? 'person has' : 'people have'} climbed`} facts={totalHolders > 0 ? `${tierHoldersLabel(totalHolders)} · all apps` : nobody.description} />
       ) : (
         <p className="text-sm text-fg-secondary"><span className="font-semibold text-fg">{nobody.title}.</span> {nobody.description}</p>
       )}
@@ -74,8 +76,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
       <RewardsOverviewHighlights pendingPayoutUsd={pendingLiability} projectId={projectId} />
 
       {/* ── Debug: 24h activity feed ── */}
-      {/* Every app in the team: the open app's rewards switch does not scope this feed. */}
-      <Section title="What earned points in the last 24 hours, all apps">
+      <Section title={`What earned points in the last 24 hours${countedFor(feedData)}`}>
         {/* One inline strip (2026-11-18): four grey boxes sat inside this card. */}
         {feedData && feedData.stats_24h.total > 0 && (
           <p className="figure-row mb-2" data-testid="rewards-feed-strip">
@@ -89,7 +90,12 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
           </p>
         )}
 
-        {recentEvents.length === 0 ? (
+        {/* "Nothing came in" is an answer: only a feed that was read may give it (BL-443). */}
+        {feedError && recentEvents.length === 0 ? (
+          <ErrorAlert title="What earned points could not be read" message={feedError} onRetry={reloadFeed} />
+        ) : !feedData && feedLoading ? (
+          <TableSkeleton rows={3} />
+        ) : recentEvents.length === 0 ? (
           <p className="text-sm text-fg-secondary">Nothing came in. What your app sends through the SDK shows here.</p>
         ) : (
           <>

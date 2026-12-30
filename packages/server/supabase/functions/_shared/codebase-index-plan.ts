@@ -11,8 +11,8 @@
  *    hashed it afterwards, so unchanged code was paid for again on every
  *    sweep (blocker 5). Chunks are now hashed first and compared with what is
  *    stored; only new or changed text is embedded. A chunk whose text is
- *    unchanged but whose row needs touching (tombstoned, imports changed) is
- *    refreshed without an embedding.
+ *    unchanged but whose row needs touching (tombstoned, imports changed, moved
+ *    to other lines of its file) is refreshed without an embedding.
  *
  * Pure: no Deno globals, no I/O.
  */
@@ -59,6 +59,8 @@ export interface PlannedChunk {
   hash: string
   /** Import specifiers (relative and bare) of the whole file this chunk belongs to. */
   imports: string[]
+  lineStart?: number
+  lineEnd?: number
 }
 
 /** What is stored for a chunk that already has an embedding. */
@@ -66,6 +68,8 @@ export interface StoredChunk {
   content_hash: string | null
   imports: string[] | null
   tombstoned_at: string | null
+  line_start?: number | null
+  line_end?: number | null
 }
 
 export function chunkKey(path: string, symbolName: string | null): string {
@@ -93,7 +97,7 @@ export function planChunkWrites<T extends PlannedChunk>(
   for (const c of chunks) {
     const row = stored.get(chunkKey(c.path, c.symbolName))
     if (!row || row.content_hash !== c.hash) embed.push(c)
-    else if (row.tombstoned_at || !sameImports(row.imports, c.imports)) refresh.push(c)
+    else if (row.tombstoned_at || !sameImports(row.imports, c.imports) || row.line_start !== c.lineStart || row.line_end !== c.lineEnd) refresh.push(c)
     else unchanged++
   }
   return { embed, refresh, unchanged }

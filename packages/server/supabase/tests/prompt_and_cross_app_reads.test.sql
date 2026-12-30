@@ -56,9 +56,12 @@ BEGIN
      OR has_table_privilege('anon', 'public.prompt_versions', 'SELECT') THEN
     RAISE EXCEPTION 'prompt_versions must not be selectable by anon or authenticated';
   END IF;
+  -- Every table has the restrictive second_step_required policy (20261218350000).
+  -- It can only take rows away, so only a permissive policy opens the table.
   IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'prompt_versions'
+             AND permissive = 'PERMISSIVE'
              AND (roles && ARRAY['anon','authenticated','public']::name[])) THEN
-    RAISE EXCEPTION 'prompt_versions must have no anon/authenticated policy';
+    RAISE EXCEPTION 'prompt_versions must have no permissive anon/authenticated policy';
   END IF;
 
   -- ── A signed-in user with no project cannot read prompts ───────────────

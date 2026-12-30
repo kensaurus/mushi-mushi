@@ -73,6 +73,15 @@ export function wrapUntrusted(content: string, role: UntrustedContentRole, resto
   ].join('\n')
 }
 
+/**
+ * JSON for an agent to read: one field per line, without the indentation (the
+ * same function as in packages/mcp/src/wrap-untrusted.ts). A line break inside
+ * a text is written \\n, so only indentation follows a real one.
+ */
+export function agentJson(value: unknown): string {
+  return (JSON.stringify(value, null, 1) ?? 'null').replace(/\n +/g, '\n')
+}
+
 export function wrapUntrustedJson(value: unknown, role: UntrustedContentRole, opts: { storageOrigin?: StorageOrigin; clean?: Cleaner } = {}): string {
   let data = value
   if (typeof value === 'string') {
@@ -85,11 +94,11 @@ export function wrapUntrustedJson(value: unknown, role: UntrustedContentRole, op
   const storageOrigins = originsOf(opts.storageOrigin)
   // Each string is cleaned by itself first, then the JSON text as a whole.
   const cleaned = cleanResultData(data, { clean: opts.clean ?? cleanerForAnswer(), storageOrigins })
-  if (!cleaned || typeof cleaned !== 'object') return wrapUntrusted(typeof data === 'string' || typeof value !== 'string' ? JSON.stringify(cleaned, null, 2) : value, role)
+  if (!cleaned || typeof cleaned !== 'object') return wrapUntrusted(typeof data === 'string' || typeof value !== 'string' ? agentJson(cleaned) : value, role)
   // Signed links in API-filled URL fields stay whole; everything else is fenced as usual.
   const kept: string[] = []
   const tag = `MUSHISIGNEDURL${Math.random().toString(36).slice(2, 10)}N`
-  const text = JSON.stringify(maskSignedFields(cleaned, kept, tag, storageOrigins), null, 2)
+  const text = agentJson(maskSignedFields(cleaned, kept, tag, storageOrigins))
   return wrapUntrusted(text, role, (fenced) =>
     kept.length === 0 ? fenced : fenced.replace(new RegExp(`${tag}(\\d+)Z`, 'g'), (_m, i: string) => kept[Number(i)] ?? ''),
   )

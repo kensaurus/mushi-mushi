@@ -87,9 +87,29 @@ describe('what a report says about itself', () => {
   it("a tracker's address, a file path and nothing are no page of the app", () => {
     expect(appPageOf('https://acme.sentry.io/issues/123')).toBeNull()
     expect(appPageOf('https://github.com/acme/app/pull/1')).toBeNull()
+    for (const host of ['app.rollbar.com', 'us5.datadoghq.com', 'app.datadoghq.eu', 'console.firebase.google.com']) expect(appPageOf(`https://${host}/a/1`), host).toBeNull()
     expect(appPageOf('src/App.tsx')).toBeNull()
     expect(appPageOf(null)).toBeNull()
     expect(appPageOf('https://app.example/')).toBe('/')
+  })
+
+  it('a self-hosted tracker is no page of the app, but the page its report names is', () => {
+    const tracker = 'https://errors.acme.example/organizations/acme/issues/12/'
+    expect(appPageOf(tracker, tracker)).toBeNull()
+    expect(appPageOf('https://errors.acme.example/organizations/acme/issues/12/events/9/', tracker)).toBeNull()
+    expect(appPageOf('https://app.example/checkout', tracker)).toBe('/checkout')
+    expect(appPageOf('https://app.example/checkout', 'not an address')).toBe('/checkout')
+    const view = groupsView([group('g')], [report('g', 'new', { url: tracker, sentry_issue_url: tracker }), report('g', 'new')])
+    expect(view.groups[0]!.reports.some((r) => 'page' in r)).toBe(false)
+  })
+
+  it('an app that routes behind # shows its pages, not / for all of them', () => {
+    expect(appPageOf('https://app.example/#/settings/team?tab=2')).toBe('/settings/team')
+    expect(appPageOf('https://app.example/shop/#/cart/')).toBe('/shop/cart')
+    expect(appPageOf('capacitor://localhost/index.html#/cart')).toBe('/cart')
+    expect(appPageOf('https://app.example/#/')).toBe('/')
+    expect(appPageOf('https://app.example/help#prices')).toBe('/help')
+    expect(basePathOf('https://app.example/#/home')).toBe('')
   })
 
   it('an address without a path has no base', () => {

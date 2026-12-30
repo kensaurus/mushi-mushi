@@ -9,11 +9,13 @@ import { StatusGlyph } from '../signal/StatusGlyph'
 import { InfoHint } from '../ui'
 import type { ScoreBands } from '../../lib/uxScorecardRun'
 
-export function ScreensNumbers({ label, scored, notScored, ofWords, help, bands, notGrouped }: {
+export function ScreensNumbers({ label, scored, notScored, notReached, ofWords, help, bands, notGrouped }: {
   label: string
   scored: number
   /** The "Not scored" group below: without it, one good screen of 76 drew a bar that is all green. */
   notScored: number
+  /** The "Didn't reach" group below: a bar of the reached screens alone could be all green too. */
+  notReached: number
   /** "of 18 in this check, from 22 Dec". */
   ofWords: string
   help: string
@@ -37,6 +39,7 @@ export function ScreensNumbers({ label, scored, notScored, ofWords, help, bands,
             { key: 'ok', label: 'OK with problems', value: bands.ok, barClass: 'bg-warn', textClass: 'text-warn', glyph: '◆' },
             { key: 'good', label: 'good', value: bands.good, barClass: 'bg-ok', textClass: 'text-ok', glyph: '●' },
             ...(notScored > 0 ? [{ key: 'notScored', label: 'not scored', value: notScored, barClass: 'bg-part-grey-3', textClass: 'text-fg-secondary', glyph: '○' }] : []),
+            ...(notReached > 0 ? [{ key: 'notReached', label: 'not reached', value: notReached, barClass: 'bg-part-grey-2', textClass: 'text-fg-secondary', glyph: '–' }] : []),
           ]}
         />
       </div>

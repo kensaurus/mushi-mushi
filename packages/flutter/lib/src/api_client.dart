@@ -7,7 +7,7 @@ import 'config.dart';
 import 'offline_queue.dart';
 import 'pii_patterns.g.dart';
 
-/// HTTP client for submitting reports. Scrubs PII from description before
+/// HTTP client for submitting reports. Scrubs PII from every text field before
 /// sending. On any non-2xx (or transport error), the payload is enqueued to
 /// [OfflineQueue] for later flushing with retry+jitter — mirrors the JS core
 /// SDK behaviour for cross-platform parity.
@@ -33,32 +33,11 @@ class ApiClient {
 
   Future<void> submitReport(Map<String, dynamic> report) async {
     final payload = <String, dynamic>{
-      ...report,
+      ..._scrubReport(report),
       'projectId': config.projectId,
       'sdkName': MushiInfo.sdkName,
       'sdkVersion': MushiInfo.sdkVersion,
     };
-
-    // PII scrubbing — applied to every free-text vector that can pick up
-    // user-pasted secrets. Mirrors packages/core/src/pii-scrubber.ts so
-    // server-side and SDK-side redaction stay in lockstep.
-    if (payload['description'] is String) {
-      payload['description'] = _scrubPii(payload['description'] as String);
-    }
-    if (payload['summary'] is String) {
-      payload['summary'] = _scrubPii(payload['summary'] as String);
-    }
-    if (payload['breadcrumbs'] is List) {
-      payload['breadcrumbs'] = (payload['breadcrumbs'] as List).map((c) {
-        if (c is Map && c['message'] is String) {
-          return <String, dynamic>{
-            ...Map<String, dynamic>.from(c),
-            'message': _scrubPii(c['message'] as String),
-          };
-        }
-        return c;
-      }).toList();
-    }
 
     // Added: retry+jitter (Phase 2.4)
     try {
@@ -170,7 +149,78 @@ class ApiClient {
   // drift. Order matters: high-entropy / high-cost tokens first so generic
   // email/phone regex never wins a tie. IPv4/IPv6 are omitted by default
   // (too noisy: `192.168.1.1` is rarely PII).
-  String _scrubPii(String text) => scrubPiiText(text);
+  String _scrubPii(String text) {
+    if (_idOnly.hasMatch(text)) return text;
+    return text
+        .splitMapJoin(_isoTail, onNonMatch: scrubPiiText)
+        .replaceAll(_encodedEmail, '[REDACTED_EMAIL]')
+        .replaceAllMapped(_secretInUrl, (m) => '${m[1]}[Scrubbed]');
+  }
+
+  /// The end of a full ISO time, `…T12:30:45.123-0500`, which the phone pattern
+  /// takes for a number (ISO_HEAD, ISO_TAIL and ISO_JOINED in core).
+  static final _isoTail = RegExp(
+    r'(?<=\b\d{4}-\d\d-\d\dT\d\d:\d\d:)\d\d\.\d{3,4}-(?:0\d|1[0-2])[0-5]\d(?![\w@:/+-]|\.\w|\s\d{3})',
+  );
+
+  /// An email in an address, its `@` written as `%40`.
+  static final _encodedEmail = RegExp(
+    r'\b[A-Za-z0-9._%+\-]{1,64}%40[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b',
+  );
+
+  /// The whole text is one ID. The phone pattern takes some UUIDs for a
+  /// number, so such a text stays, as in core.
+  static final _idOnly = RegExp(
+    r'^(https://\w+\.posthog\.com/project/phc_\w+/replay/)?[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}(\?t=\d+)?$',
+    caseSensitive: false,
+  );
+
+  /// In an address, the value of a sign-in code, a token or an email goes and
+  /// its name stays (core's scrubUrl).
+  static final _secretInUrl = RegExp(
+    r'''([?&#](?:[^=&?#\s"'<>]{0,80}(?:token|jwt|passw|pwd|secret|api[-_]?key|auth|session|signature|email|phone|ssn)[^=&?#\s"'<>]{0,80}|key|code|sig)=)[^&#\s"'<>]+''',
+    caseSensitive: false,
+  );
+
+  static const _identity = {'user', 'userId', 'userEmail', 'userName'};
+
+  /// The last scrub before a report is sent or queued: the same fields as
+  /// `scrubReport` in packages/core/src/report-scrub.ts. Who the report is
+  /// about stays as the host sent it.
+  Map<String, dynamic> _scrubReport(Map<String, dynamic> report) {
+    final metadata = report['metadata'];
+    return <String, dynamic>{
+      ...report,
+      for (final key in ['description', 'summary', 'breadcrumbs'])
+        if (report[key] != null) key: _deep(report[key]),
+      if (metadata is Map)
+        'metadata': <String, dynamic>{
+          for (final e in metadata.entries)
+            '${e.key}': _identity.contains(e.key) ? e.value : _deep(e.value, 1),
+        },
+    };
+  }
+
+  /// [value] with its text scrubbed. Past 8 levels a value is dropped, never
+  /// sent unscrubbed; one that JSON cannot hold is lost alone, not the report.
+  Object? _deep(Object? value, [int depth = 0]) {
+    if (value is String) return _scrubPii(value);
+    if (value == null || value is num || value is bool) return value;
+    if (depth > 7) return null;
+    if (value is Map) {
+      return <String, dynamic>{
+        for (final e in value.entries) '${e.key}': _deep(e.value, depth + 1),
+      };
+    }
+    if (value is Iterable) {
+      return <dynamic>[for (final item in value) _deep(item, depth + 1)];
+    }
+    try {
+      return _deep((value as dynamic).toJson(), depth + 1);
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Reporter inbox — list reports filed from this device's reporter token.
   /// Requires HMAC reporter auth (wired via core SDK in web/Capacitor builds).

@@ -12,14 +12,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   pages: {} as Record<string, unknown>,
+  /** Reads that failed, and reads still on the way, by path. */
+  errors: {} as Record<string, string>,
+  loading: new Set<string>(),
+  reload: vi.fn(),
 }))
 
 vi.mock('../../../lib/usePageData', () => ({
   usePageData: (path: string | null) => ({
     data: path ? (mocks.pages[path] ?? null) : null,
-    loading: false,
-    error: null,
-    reload: vi.fn(),
+    loading: !!path && mocks.loading.has(path),
+    error: path ? (mocks.errors[path] ?? null) : null,
+    reload: () => mocks.reload(path),
     lastFetchedAt: null,
     isValidating: false,
   }),
@@ -37,6 +41,9 @@ let container: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
+  mocks.errors = {}
+  mocks.loading.clear()
+  mocks.reload.mockClear()
   mocks.pages = {
     '/v1/admin/rewards/overview': {
       active_contributors_30d: 0,
@@ -81,6 +88,65 @@ afterEach(() => {
 function classes(el: Element): string[] {
   return (el.getAttribute('class') ?? '').split(/\s+/).filter(Boolean)
 }
+
+const FEED = '/v1/admin/rewards/activity'
+const NOTHING = 'Nothing came in'
+
+describe('the 24 h feed says what it knows (BL-443)', () => {
+  const show = () => act(async () => {
+    root.render(createElement(MemoryRouter, null, createElement(OverviewTab)))
+  })
+
+  it('names the app when the testers were counted for one app', async () => {
+    const overview = mocks.pages['/v1/admin/rewards/overview'] as Record<string, unknown>
+    mocks.pages['/v1/admin/rewards/overview'] = { ...overview, project_id: 'app-1', active_contributors_30d: 2 }
+    await show()
+    expect(container.textContent).toContain('2 testers earned points in this app')
+  })
+
+  it('says a failed read failed and offers to try again, never "Nothing came in"', async () => {
+    delete mocks.pages[FEED]
+    mocks.errors[FEED] = 'The server did not answer. (HTTP_500)'
+    await show()
+    expect(container.textContent).not.toContain(NOTHING)
+    const alert = container.querySelector('[role="alert"]')!
+    expect(alert.textContent).toContain('What earned points could not be read')
+    const retry = Array.from(alert.querySelectorAll('button')).find((b) => /try again|retry/i.test(b.textContent ?? ''))!
+    act(() => retry.click())
+    expect(mocks.reload).toHaveBeenCalledWith(FEED)
+  })
+
+  it('does not say "Nothing came in" while the feed is still being read', async () => {
+    delete mocks.pages[FEED]
+    mocks.loading.add(FEED)
+    await show()
+    expect(container.textContent).not.toContain(NOTHING)
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it('keeps the rows it has when a later read fails', async () => {
+    mocks.errors[FEED] = 'The server did not answer. (HTTP_500)'
+    await show()
+    expect(container.querySelector('[aria-label="Activity in the last 24 hours"]')!.textContent).toContain('Ada')
+  })
+
+  it.each([
+    ['empty', []],
+    ['older than a day', [{ id: 'old', action: 'session_minute', points_awarded: 1, rejected_reason: null, metadata: null, created_at: new Date(Date.now() - 30 * 3_600_000).toISOString(), end_users: null }]],
+  ])('says a later read failed when the feed it has is %s', async (_name, events) => {
+    ;(mocks.pages[FEED] as { events: unknown[] }).events = events
+    mocks.errors[FEED] = 'The server did not answer. (HTTP_500)'
+    await show()
+    expect(container.textContent).not.toContain(NOTHING)
+    expect(container.querySelector('[role="alert"]')!.textContent).toContain('What earned points could not be read')
+  })
+
+  it('still says "Nothing came in" for a feed that was read and is empty', async () => {
+    ;(mocks.pages[FEED] as { events: unknown[] }).events = []
+    await show()
+    expect(container.textContent).toContain(NOTHING)
+  })
+})
 
 describe('rewards overview accessibility', () => {
   it('shows the 24 h counts as one inline strip in readable ink, not grey boxes or text-ok', async () => {
@@ -137,5 +203,16 @@ describe('rewards overview accessibility', () => {
     expect(chip!.getAttribute('title')).toBe('session_minute')
     expect(chip!.className).not.toContain('ok-')
     expect(container.textContent).toContain('all apps')
+  })
+
+  it('names the open app only for what was counted for it', async () => {
+    Object.assign(mocks.pages['/v1/admin/rewards/activity'] as object, { project_id: 'p1' })
+    mocks.pages['/v1/admin/rewards/leaderboard?range=30d&limit=25&offset=0'] = { data: [], meta: { project_id: 'p1' } }
+    await act(async () => {
+      root.render(createElement(MemoryRouter, null, createElement(OverviewTab)))
+    })
+    expect(container.textContent).toContain('What earned points in the last 24 hours, this app')
+    expect(container.textContent).toContain('Top testers in 30 days, this app')
+    expect(container.textContent).not.toContain('24 hours, all apps')
   })
 })

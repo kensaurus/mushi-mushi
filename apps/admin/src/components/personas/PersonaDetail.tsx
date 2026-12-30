@@ -89,7 +89,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-export function PersonaDetail({ persona, gone = false, canEdit, leads, onEdit, onDelete }: { persona: Persona; /** Deleted elsewhere while it was read here. */ gone?: boolean; canEdit: boolean; /** Testing is the page's filled button: Add a persona is not shown, or is off. */ leads: boolean; onEdit: () => void; onDelete: () => void }) {
+export function PersonaDetail({ persona, gone = false, canEdit, leads, onEdit, onDelete }: { persona: Persona; /** Deleted elsewhere while it was read here. */ gone?: boolean; canEdit: boolean; /** Testing is the page's filled button: Add a test person is not shown, or is off. */ leads: boolean; onEdit: () => void; onDelete: () => void }) {
   const runs = persona.runs ?? []
   const series = ttfvSeries(runs)
   const needs = sortNeeds(persona.accessibility)
@@ -110,7 +110,7 @@ export function PersonaDetail({ persona, gone = false, canEdit, leads, onEdit, o
         ) : canEdit ? (
         <div className="flex flex-wrap items-center gap-2">
           <Btn kind="open" variant={leads ? 'primary' : 'ghost'} className="max-sm:w-full" to={`/first-user-test?persona=${encodeURIComponent(persona.id)}`}>
-            Test with this persona
+            Test with this person
           </Btn>
           <Btn kind="save" glyph="edit" variant="ghost" onClick={onEdit} aria-label={`Edit ${persona.name}`}>
             Edit

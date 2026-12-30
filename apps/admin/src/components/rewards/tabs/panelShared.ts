@@ -48,6 +48,8 @@ interface ActivityEvent24h {
 }
 
 export interface ActivityFeed {
+  /** The app it was counted for; absent or null = every app of the team. */
+  project_id?: string | null
   events: ActivityEvent24h[]
   stats_24h: {
     total: number

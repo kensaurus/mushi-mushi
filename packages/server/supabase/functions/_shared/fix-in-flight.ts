@@ -13,19 +13,10 @@
  *          report status, as before. It never marks a report fixing wrongly.
  */
 
-import { activeWorkClaims, queuedForLocalLanes } from './work-claims.ts'
+import { activeWorkClaims, cloudFixesInFlight, queuedForLocalLanes } from './work-claims.ts'
 
 // deno-lint-ignore no-explicit-any
 type Db = any
-
-const IN_FLIGHT_JOB_STATUSES = ['queued', 'running'] as const
-
-/** dispatch_metadata.together.report_ids (fix-together.ts), read here without that module's weight. */
-function togetherIds(meta: unknown): string[] {
-  const t = meta && typeof meta === 'object' ? (meta as Record<string, unknown>).together : null
-  const ids = t && typeof t === 'object' ? (t as Record<string, unknown>).report_ids : null
-  return Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : []
-}
 
 export async function reportsBeingFixed(db: Db, projectId: string, reportIds: readonly string[], now: Date = new Date()): Promise<Set<string>> {
   const wanted = new Set(reportIds)
@@ -34,13 +25,8 @@ export async function reportsBeingFixed(db: Db, projectId: string, reportIds: re
   const [claims, queued, jobs] = await Promise.all([
     activeWorkClaims(db, [...wanted], now).catch(() => ({ error: 'read failed' })),
     queuedForLocalLanes(db, [...wanted], undefined, now).catch(() => ({ error: 'read failed' })),
-    (async () => await db.from('fix_dispatch_jobs').select('report_id, dispatch_metadata').eq('project_id', projectId).in('status', [...IN_FLIGHT_JOB_STATUSES]).limit(500))().catch(() => ({ data: null, error: { message: 'read failed' } })),
+    cloudFixesInFlight(db, projectId).catch(() => ({ error: 'read failed' })),
   ])
-  for (const r of [claims, queued]) if ('ids' in r) for (const id of r.ids) out.add(id)
-  const rows = ((jobs as { data?: unknown }).data ?? []) as Array<{ report_id: string | null; dispatch_metadata: unknown }>
-  for (const j of rows) {
-    if (j.report_id && wanted.has(j.report_id)) out.add(j.report_id)
-    for (const id of togetherIds(j.dispatch_metadata)) if (wanted.has(id)) out.add(id)
-  }
+  for (const r of [claims, queued, jobs]) if ('ids' in r) for (const id of r.ids) if (wanted.has(id)) out.add(id)
   return out
 }

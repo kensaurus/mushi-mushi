@@ -110,6 +110,17 @@ describe('the score chart', () => {
   })
 })
 
+describe('a check that did not reach every screen', () => {
+  it('shows the screens it did not reach as their own part of the bar', () => {
+    state.data = scorecard({ unscored: [{ key: '/cam', label: 'Camera', status: 'blocked', note: null, notReached: true, deepLink: 'app://camera' }] })
+    mount()
+    const bar = byTest('screens-bands')!.querySelector('[role="img"]')!
+    expect(bar.getAttribute('aria-label')).toContain('not reached 1')
+    expect(bar.getAttribute('aria-label')).not.toContain('not scored')
+    expect(bar.querySelector('[data-segment="notReached"]')).toBeTruthy()
+  })
+})
+
 describe('Screens with an out-of-date check', () => {
   it('dates its numbers, then says the age and the fixes since, and "Check again" is the one main button', () => {
     state.data = scorecard()

@@ -28,8 +28,8 @@ afterEach(() => {
   host.remove()
 })
 
-const show = (openAnomalies: number, countBelow: boolean) => {
-  const stats = { ...EMPTY_ANOMALIES_STATS, metricPointCount: 90, distinctMetrics: 12, openAnomalies }
+const show = (openAnomalies: number, countBelow: boolean, answered: Partial<typeof EMPTY_ANOMALIES_STATS> = {}) => {
+  const stats = { ...EMPTY_ANOMALIES_STATS, metricPointCount: 90, distinctMetrics: 12, openAnomalies, ...answered }
   act(() => root.render(createElement(MemoryRouter, null, createElement(AnomaliesSnapshotStrip, { stats, statsFetchedAt: null, countBelow, onReview: () => {} }))))
   return host.textContent ?? ''
 }
@@ -46,4 +46,11 @@ it.each([0, 3])('leaves the count of %i to the heading below, and keeps the othe
 
 it('says the count itself on a tab without that heading', () => {
   expect(show(3, false)).toContain('Spikes to review')
+})
+
+it.each([{ confirmedAnomalies: 1 }, { dismissedAnomalies: 2 }])('does not say there were no jumps once some were answered: %o', (answered) => {
+  expect(show(0, false)).toContain('No sudden jumps across 12 metrics.')
+  const text = show(0, false, answered)
+  expect(text).toContain('No sudden jumps left to check across 12 metrics.')
+  expect(text).not.toContain('No sudden jumps across')
 })

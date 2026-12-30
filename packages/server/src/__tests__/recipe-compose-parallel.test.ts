@@ -97,6 +97,48 @@ describe('composeRecipe: the GitHub reads run side by side', () => {
     }
   })
 
+  it('reads the deploy checks while GitHub has not answered', async () => {
+    const pid = '30000001-0000-4000-8000-000000000005'
+    let answerHead!: (h: { branch: string; sha: string }) => void
+    const { deps } = setup(pid, { head: () => new Promise((r) => (answerHead = r)) })
+    const log: string[] = []
+    const db = makeFakeDb(
+      {
+        projects: [{ id: pid, slug: 'app', organization_id: null }],
+        project_settings: [{ project_id: pid }],
+        app_recipe_snapshots: [{ id: `s-${pid}`, project_id: pid, is_current: true, captured_at: NOW.toISOString(), manifest: { version: 1, deploy: { targets: [{ id: 'web' }] } }, validation_errors: [] }],
+        deploy_observations: [{ project_id: pid, target_id: 'web', ok: true, error: null, observed_at: '2026-12-03T03:30:00Z', observed_version: '1.0.0', observed_commit: 'h1', source: 'probe' }],
+      },
+      { readDelayMs: (table) => (log.push(table), 0) },
+    )
+    const composed = compose.composeRecipe(db as never, deps as never, pid)
+    await vi.waitFor(() => expect(log).toContain('deploy_observations'))
+    answerHead({ branch: 'main', sha: 'h1' })
+    const { response, details } = await composed
+    expect(response.elements.deploy.lastCheckedAt).toBe('2026-12-03T03:30:00Z')
+    expect(details.deploy.targets).toEqual([expect.objectContaining({ targetId: 'web', ok: true, version: '1.0.0' })])
+  })
+
+  it('counts the open findings of a busy app after one page, the runs side by side, and exactly', async () => {
+    const runIds = Array.from({ length: 12 }, (_, i) => `run-${i}`)
+    const findings = Array.from({ length: 5_400 }, (_, i) => ({ id: `f${String(i).padStart(5, '0')}`, gate_run_id: runIds[i % 9], severity: i % 2 ? 'warn' : 'error', allowlisted: false }))
+    let reads = 0
+    const db = makeFakeDb({ gate_findings: findings }, { maxRows: 1000, readDelayMs: () => (reads++, 0) })
+    const from = db.from.bind(db)
+    let open = 0
+    let most = 0
+    ;(db as unknown as { from: unknown }).from = (table: string) => {
+      most = Math.max(most, ++open)
+      setTimeout(() => open--, 0)
+      return from(table)
+    }
+    const counts = await compose.openFindingCounts(db as never, runIds)
+    expect(Object.fromEntries(counts)).toEqual(Object.fromEntries(runIds.slice(0, 9).map((id) => [id, 600])))
+    // One page, then one count per run: five pages came first before 2026-12-30.
+    expect(reads).toBe(1 + runIds.length)
+    expect(most).toBeGreaterThan(1)
+  })
+
   it('a failed CI read does not stop the env names, and each card names its own failure', async () => {
     const pid = '30000001-0000-4000-8000-000000000003'
     const { db, deps } = setup(pid, { head: () => Promise.reject(new Error('GitHub 502')) })
