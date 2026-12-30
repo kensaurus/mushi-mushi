@@ -59,7 +59,7 @@ export function RewardsOverviewHighlights({ pendingPayoutUsd, projectId = null }
               <li key={r.end_user_id} className="flex min-w-0 items-center gap-2 text-sm">
                 <span className="w-4 shrink-0 text-right tabular-nums text-fg-secondary">{i + 1}</span>
                 <span className="min-w-0 flex-1 truncate text-fg">{testerLabel(r.end_users)}</span>
-                <BarCell value={r.points_30d} max={top[0]!.points_30d} text={`${r.points_30d.toLocaleString()} pts`} widthClass="w-16" />
+                <BarCell value={r.points_30d} max={top[0]!.points_30d} text={<span className="text-sm">{r.points_30d.toLocaleString('en-US')} pts</span>} widthClass="w-24" />
               </li>
             ))}
           </ol>
@@ -93,7 +93,7 @@ export function RewardsOverviewHighlights({ pendingPayoutUsd, projectId = null }
             {live.map((q) => (
               <li key={q.id} className="flex min-w-0 items-center gap-2 text-sm">
                 <span className="min-w-0 flex-1 truncate text-fg">{q.name}</span>
-                <span className="shrink-0 tabular-nums text-fg-secondary">+{q.completion_points} pts</span>
+                <span className="shrink-0 font-semibold tabular-nums text-fg">+{q.completion_points} pts</span>
               </li>
             ))}
           </ul>

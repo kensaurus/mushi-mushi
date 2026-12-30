@@ -92,6 +92,17 @@ export function activityActionLabel(
   return known ? ACTION_LABELS[known]! : humanizeAction(withoutId)
 }
 
+/** The bug report an activity is about, to open it; an id is no use to read. */
+export function reportOfActivity(metadata: Record<string, unknown> | null | undefined): string | null {
+  const id = metadata?.report_id ?? metadata?.reportId
+  return typeof id === 'string' && isBareUuid(id) ? id.trim() : null
+}
+
+/** What a person can read in a feed row: no bare ids and not the channel it came by. The row's tooltip keeps both. */
+export function readablePairs(metadata: Record<string, unknown> | null | undefined): MetadataPair[] {
+  return metadataPairs(metadata).filter((p) => p.key !== 'source' && !isBareUuid(p.value))
+}
+
 export function metadataPairs(
   metadata: Record<string, unknown> | null | undefined,
 ): MetadataPair[] {

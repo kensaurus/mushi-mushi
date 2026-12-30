@@ -45,7 +45,7 @@ export function PointsGround({ steps, title, facts }: { steps: readonly TierStep
           <ul className="ground-numbers" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }} data-place="">
             {steps.map((s) => (
               <li key={s.slug} className="min-w-0" data-testid="rewards-tier-step">
-                <span className="ground-count"><span className="ground-n tabular-nums">{s.people}</span> <span className="font-semibold">{s.name}</span></span>
+                <span className="ground-count"><span className="ground-n tabular-nums">{s.people.toLocaleString('en-US')}</span> <span className="font-semibold">{s.name}</span></span>
                 <span className="ground-under block">{s.points == null ? 'no longer set' : `from ${s.points.toLocaleString('en-US')} points`}</span>
               </li>
             ))}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityActionLabel, metadataPairs } from './activityMetadata'
+import { activityActionLabel, metadataPairs, readablePairs, reportOfActivity } from './activityMetadata'
 
 const QUEST_ID = '6c0135e2-bc87-4a83-bfe1-7eb8481c1b79'
 
@@ -60,5 +60,19 @@ describe('activityActionLabel', () => {
     expect(activityActionLabel(`quest_completed:${QUEST_ID}`, { quest_id: QUEST_ID, quest_name: 'Try checkout' })).toBe('Quest: Try checkout')
     expect(activityActionLabel(`quest_completed:${QUEST_ID}`)).toBe('Quest completed')
     expect(activityActionLabel(`quest_completed:${QUEST_ID}`)).not.toContain(QUEST_ID)
+  })
+})
+
+describe('what a feed row says about an activity', () => {
+  const id = '3b8c6c1e-4a9a-4a52-952f-ca45991b2abe'
+
+  it('leaves ids and the channel out of the words, and opens the report by its id', () => {
+    expect(readablePairs({ report_id: id, source: 'sdk_report', minutes_today: 4 })).toEqual([{ key: 'minutes_today', label: 'minutes today', value: '4' }])
+    expect(reportOfActivity({ report_id: id })).toBe(id)
+  })
+
+  it('opens nothing when the id is not one of a report', () => {
+    expect(reportOfActivity({ report_id: '../settings' })).toBeNull()
+    expect(reportOfActivity(null)).toBeNull()
   })
 })
