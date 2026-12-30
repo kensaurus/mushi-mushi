@@ -94,7 +94,6 @@ vi.mock('./SidebarUserCard', async () => {
   }
 })
 vi.mock('./PrivacyPostureBadge', () => ({ PrivacyPostureBadge: () => null }))
-vi.mock('./AskMushiLauncherButton', () => ({ AskMushiLauncherButton: () => null }))
 vi.mock('./AskMushiSidebar', () => ({ AskMushiSidebar: () => null }))
 vi.mock('./RouteProgress', () => ({ RouteProgress: () => null }))
 
@@ -289,7 +288,7 @@ describe('the brand mark links home', () => {
     return [...container!.querySelectorAll<HTMLAnchorElement>('[data-testid="brand-home-link"]')]
   }
 
-  it('links the full sidebar brand to the landing page, with the Beta chip beside it', () => {
+  it('links the full sidebar brand to the landing page, with a plain Beta tag beside it', () => {
     renderAt('/reports')
     const [link] = brandLinks()
     expect(link).toBeDefined()
@@ -301,9 +300,10 @@ describe('the brand mark links home', () => {
     expect(link.textContent).toBe('mushi mushi')
     expect(labelInNameProblems(link)).toEqual([])
     expect(link.querySelector('a')).toBeNull()
-    const beta = container!.querySelector('a[href="/feedback"][aria-label="Beta: send feedback"]')
-    expect(beta).not.toBeNull()
-    expect(link.contains(beta)).toBe(false)
+    // Help at the foot is the one way to /feedback (ADR 0174): Beta was a second link to it.
+    const beta = [...container!.querySelectorAll('aside#desktop-sidebar span')].find((el) => el.textContent === 'Beta')!
+    expect(beta.closest('a')).toBeNull()
+    expect(container!.querySelectorAll('aside#desktop-sidebar a[href="/feedback"]')).toHaveLength(1)
   })
 
   it('leaves the mark to the menu on a phone, whose one header line has the page title (ADR 0158)', () => {

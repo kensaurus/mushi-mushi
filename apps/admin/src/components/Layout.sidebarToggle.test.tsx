@@ -74,7 +74,6 @@ vi.mock('./HotkeysModal', () => ({ HotkeysModal: () => null }))
 vi.mock('./ActivityDrawer', () => ({ ActivityDrawer: () => null }))
 vi.mock('./PlanBadge', () => ({ PlanBadge: () => null }))
 vi.mock('./PrivacyPostureBadge', () => ({ PrivacyPostureBadge: () => null }))
-vi.mock('./AskMushiLauncherButton', () => ({ AskMushiLauncherButton: () => null }))
 vi.mock('./AskMushiSidebar', () => ({ AskMushiSidebar: () => null }))
 vi.mock('./RouteProgress', () => ({ RouteProgress: () => null }))
 

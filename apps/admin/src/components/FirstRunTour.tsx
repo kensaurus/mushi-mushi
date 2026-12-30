@@ -71,7 +71,7 @@ const STOPS: Stop[] = [
     match: 'prefix',
     anchor: '[data-tour-id="ask-mushi-launcher"]',
     title: 'Ask Mushi — your AI guide',
-    body: 'The glowing chat icon opens Ask Mushi. Ask how any page works, run /explain on the current route, or press Cmd/Ctrl+J from anywhere in the console.',
+    body: 'Ask Mushi stands at the foot of the menu. Ask how any page works, run /explain on the current route, or press Cmd/Ctrl+J from anywhere in the console.',
   },
   {
     id: 'report-diagnosis',

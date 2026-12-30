@@ -68,6 +68,7 @@ import {
 } from '../lib/projectScope'
 import { Sign } from './signal/Sign'
 import { invalidateApiCache } from '../lib/supabase'
+import { isPublicDemo } from '../lib/publicDemo'
 import { markOpenable, markUnopenable } from '../lib/unopenableApp'
 
 /** Four tiles: "every app". Shared by the header chip and the dropdown row. */
@@ -521,7 +522,10 @@ export function ProjectSwitcher({ pictureOnly = false, teamSlot, menu }: Project
   const active = projects.find((p) => p.project_id === activeId) ?? projects[0]
   const groupList = groups.data?.groups ?? []
   const activeGroup = groupList.find((g) => g.slug === groupFilter) ?? null
-  const shownProjects = activeGroup ? projects.filter((p) => activeGroup.project_ids.includes(p.project_id)) : projects
+  // The public demo is not an app of yours: it is listed only while it is the one you look at (Manage apps has it).
+  const listed = (p: { id: string; name: string; slug: string | null }) => p.id === activeId || !isPublicDemo(p)
+  const ownProjects = projects.filter((p) => listed({ id: p.project_id, name: p.project_name, slug: p.project_slug }))
+  const shownProjects = activeGroup ? ownProjects.filter((p) => activeGroup.project_ids.includes(p.project_id)) : ownProjects
 
   /** Pick a project in another team: switch team first, then project. */
   function pickInTeam(projectId: string, orgId: string) {
@@ -540,11 +544,12 @@ export function ProjectSwitcher({ pictureOnly = false, teamSlot, menu }: Project
   const activeOrgId = getActiveOrgIdSnapshot()
   const currentTeamName =
     directory.data?.teams.find((t) => t.id === activeOrgId)?.name ?? null
+  const directoryProjects = (directory.data?.projects ?? []).filter((p) => listed({ ...p, slug: null }))
   const otherTeams = (directory.data?.teams ?? [])
     .filter((t) => t.id !== activeOrgId)
     .map((team) => ({
       team,
-      projects: (directory.data?.projects ?? []).filter((p) => p.organizationId === team.id),
+      projects: directoryProjects.filter((p) => p.organizationId === team.id),
     }))
     .filter((g) => g.projects.length > 0)
 
@@ -579,7 +584,7 @@ export function ProjectSwitcher({ pictureOnly = false, teamSlot, menu }: Project
   const { name: chipName, title: chipTitle } = notListed ? { name: 'Choose an app', title: 'Choose one of your apps' } : scopeChipTitle(pageSupport, allApps, active.project_name)
   // Every app the caller can open, across teams once the directory is read
   // (the combined pages read all of them), else this team's.
-  const appCount = Math.max(projects.length, directory.data?.projects.length ?? 0)
+  const appCount = Math.max(ownProjects.length, directoryProjects.length)
 
   const snapshot = snapshots.byId.get(active.project_id)
   // Search once the list is longer than SEARCH_FROM apps (this team and the others).

@@ -359,7 +359,7 @@ export function SidebarUserCard({ user, signOut, menuTop, className = '' }: Side
 
   return (
     <>
-      <div ref={containerRef} className="relative space-y-1 pt-0.5">
+      <div ref={containerRef} className="relative pt-0.5">
         {open && (
           <div
             role="menu"
@@ -462,9 +462,9 @@ export function SidebarUserCard({ user, signOut, menuTop, className = '' }: Side
               className={`shrink-0 text-fg-faint motion-safe:transition-transform ${open ? '' : 'rotate-180'}`}
             />
           </button>
-          {/* The plan's one place in the frame. */}
-          <span className="max-w-28 min-w-0 shrink-0"><PlanBadge /></span>
         </div>
+        {/* The plan's one place in the frame: under the name it belongs to, so both can be read whole. */}
+        <div className={`-mt-1.5 pl-9 pr-1 ${className}`}><PlanBadge /></div>
       </div>
       {confirmOpen && <SignOutAllDialog signOut={signOut} onClose={() => setConfirmOpen(false)} />}
     </>

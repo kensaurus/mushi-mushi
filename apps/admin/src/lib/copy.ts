@@ -758,7 +758,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
   },
   '/organization/members': {
     title: 'Team members',
-    description: 'Invite colleagues, assign roles, and audit seat activity — scoped to the team in the header org switcher.',
+    description: 'Invite colleagues, assign roles, and audit seat activity — for the team named at the top of the menu.',
     help: {
       title: 'About team management',
       whatIsIt: 'Invite teammates, set what each person can see or change, and remove access when someone leaves the team.',

@@ -57,7 +57,7 @@ import { PrivacyPostureBadge } from './PrivacyPostureBadge'
 import { DemoProjectHint } from './DemoProjectHint'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { WhatsNewModal, useWhatsNew } from './WhatsNew'
-import { AskMushiLauncherButton } from './AskMushiLauncherButton'
+import { MenuDoors } from './MenuDoors'
 import { useCommandPalette } from '../lib/useCommandPalette'
 import { AskMushiSidebar } from './AskMushiSidebar'
 import { useAskMushiPanel } from '../lib/useAskMushiPanel'
@@ -614,17 +614,9 @@ export function Layout({ children }: { children: ReactNode }) {
                 </span>
               </a>
             </h1>
-            {/* Mushi Mushi is in beta (owner, 2026-11-07). The chip says so and
-                asks for feedback in the same click: Help & support sends a bug
-                to the dogfood widget and an idea to the team. */}
-            <Link
-              to="/feedback"
-              title="Mushi Mushi is in beta. Tell us what broke or what's missing."
-              aria-label="Beta: send feedback"
-              className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-            >
-              <Badge tone="brand" className="hover:brightness-110">Beta</Badge>
-            </Link>
+            {/* Mushi Mushi is in beta (owner, 2026-11-07). A plain tag: Help & support at the foot is the way to say
+                what broke (ADR 0174). */}
+            <Badge tone="brand" title="Mushi Mushi is in beta. Tell us what broke or what is missing under Help & support.">Beta</Badge>
             {desktop && renderSidebarToggle(false)}
           </div>
         )}
@@ -643,8 +635,13 @@ export function Layout({ children }: { children: ReactNode }) {
       {renderBrand(compact, desktop)}
       {/* The rail has no room beside the mark, so Expand is its first tile. */}
       {desktop && compact ? <div className="on-pine shrink-0 px-1 pt-1">{renderSidebarToggle(true)}</div> : null}
-      {/* The app stands over the menu: everything under it is about that app. A phone has it in its one header line. */}
-      {desktop && isDesktopHeader ? <ProjectSwitcher menu={compact ? 'rail' : 'wide'} /> : null}
+      {/* The team and its app stand over the menu: everything under them is about that app. A phone has the app in its one header line. */}
+      {desktop && isDesktopHeader ? (
+        <>
+          <OrgSwitcher menu={compact ? 'rail' : 'wide'} />
+          <ProjectSwitcher menu={compact ? 'rail' : 'wide'} />
+        </>
+      ) : null}
       {/* The phone's header line shows no team, so the menu says which one this is. */}
       {phone && !desktop ? <div ref={setMenuTeamSlot} className="shrink-0 bg-surface-raised px-2 py-1" data-testid="menu-team" /> : null}
       {/* Navigation — ghost scrollbar at rest; thin bar on hover/focus only. */}
@@ -745,8 +742,8 @@ export function Layout({ children }: { children: ReactNode }) {
             <span>Set up · {setupOpen.required_complete}/{setupOpen.required_total}</span>
           </Link>
         )}
-        {/* The desktop header's bell, chat and release notes: a phone's one line has no room for them. */}
-        {phone && !desktop ? (
+        {/* Activity, Ask and release notes where the menu is a drawer: its header has no room for them. */}
+        {!desktop ? (
           <div className="on-pine flex justify-between gap-1 border-b border-rule-subtle pb-1.5" data-testid="menu-utilities">
             {([
               { word: 'Activity', name: activityUnread > 0 ? `Activity, ${activityUnread} new` : 'Activity', Icon: IconBell, open: () => setActivityOpen(true), mark: activityUnread > 0 },
@@ -770,7 +767,15 @@ export function Layout({ children }: { children: ReactNode }) {
             ))}
           </div>
         ) : null}
-        {!compact && (
+        {desktop ? (
+          <MenuDoors
+            rail={compact}
+            unread={activityUnread}
+            activityOpen={activityOpen}
+            onActivity={() => setActivityOpen(true)}
+            ask={appNotOpen ? null : { open: askPanel.isOpen, onOpen: () => askPanel.open() }}
+          />
+        ) : (
           // Two rows: on one line the two read as one long label.
           <div className="on-pine flex min-w-0 flex-col items-start whitespace-nowrap px-1 text-xs font-medium">
             <Link to="/feedback" className="inline-flex min-h-7 items-center gap-1.5 rounded-sm text-fg-secondary hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" title="Report a console bug, ask a question or request a feature">
@@ -788,7 +793,6 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
         )}
         {compact ? <PrivacyPostureBadge compact /> : null}
-        {compact ? <SidebarBuildStamp compact /> : null}
         {compact && (
           <Tooltip
             side="right"
@@ -835,7 +839,6 @@ export function Layout({ children }: { children: ReactNode }) {
                     {activeProjectSnapshot?.sdk_version ? <span className="ml-auto font-normal tabular-nums text-fg-secondary">SDK {activeProjectSnapshot.sdk_version}</span> : null}
                   </button>
                   <PrivacyPostureBadge compact={false} />
-                  <SidebarBuildStamp compact={false} />
                 </div>
                 <div className="flex items-center justify-between gap-2 px-2 pb-1 pt-1.5 text-2xs">
                   <Link to="/settings?tab=display" className="text-fg-muted underline-offset-2 hover:text-fg hover:underline">
@@ -883,6 +886,10 @@ export function Layout({ children }: { children: ReactNode }) {
         {railSignOutOpen && (
           <SignOutAllDialog signOut={signOut} onClose={() => setRailSignOutOpen(false)} />
         )}
+        {/* The last line of the menu, as a program says its version (owner, 2026-12-30). */}
+        <div className={compact ? 'text-center' : 'on-pine'}>
+          <SidebarBuildStamp compact={compact} />
+        </div>
       </div>
     </>
   )
@@ -994,34 +1001,6 @@ export function Layout({ children }: { children: ReactNode }) {
           <div ref={setPageHeadEl} className={HEAD_PLACE[headLines.mode]} data-page-head-slot="" data-tight={headLines.tight ? '' : undefined} />
           <div className="ml-auto flex min-w-0 max-w-full shrink items-center justify-end gap-1 xl:gap-1.5 flex-wrap lg:pl-3">
             <SearchButton />
-            {/* Header utilities (owner 2026-12-06: "rounded container outline at the header bar ... looks so
-                clunky ... AI slop"): borderless icon buttons, no box around them, no words. Each keeps its
-                name and shortcut in the tooltip and shows its open state while its panel is open. Shortcuts
-                stays on "?", the command palette and Help; it is not a header item. */}
-            <Tooltip content={activityUnread > 0 ? `Live activity, ${activityUnread} new` : 'Live activity'} side="bottom">
-              <Btn
-                type="button"
-                variant="invisible"
-                size="sm"
-                onClick={() => setActivityOpen(true)}
-                aria-label={activityUnread > 0 ? `Activity, ${activityUnread} unread` : 'Activity'}
-                aria-expanded={activityOpen}
-                className="relative h-8 w-8 shrink-0 p-0"
-                data-testid="header-activity"
-              >
-                <IconBell className="size-4 shrink-0" />
-                {activityUnread > 0 && (
-                  <span aria-hidden className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-brand" />
-                )}
-              </Btn>
-            </Tooltip>
-            {appNotOpen ? null : (
-              <AskMushiLauncherButton
-                panelOpen={askPanel.isOpen}
-                onClick={() => askPanel.open()}
-              />
-            )}
-            {isDesktopHeader ? <OrgSwitcher /> : null}
           </div>
         </header>
         )}

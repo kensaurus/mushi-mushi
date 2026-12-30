@@ -7,8 +7,8 @@
  * PURPOSE: Owner, 2026-12-06, on the header: "rounded container outline at the header bar ...
  *          looks so clunky and weird ... these kind of uiux make it look ai slop". The top row
  *          has no boxes: no bordered or rounded container, no bordered or solid button, no words
- *          on the utility icons, and no Shortcuts item (it stays on "?", the palette and Help).
- *          Each utility keeps its name for screen readers and shows its open state.
+ *          and no Shortcuts item (it stays on "?", the palette and Help). Since ADR 0174 the bar holds the
+ *          page alone; activity, Ask, the team, help and the version stand in the menu.
  */
 
 import { act, createElement, useState } from 'react'
@@ -65,7 +65,7 @@ vi.mock('./WhatsNew', () => ({
 }))
 
 const Null = () => null
-vi.mock('./OrgSwitcher', () => ({ OrgSwitcher: () => null }))
+vi.mock('./OrgSwitcher', () => ({ OrgSwitcher: ({ menu }: { menu?: string }) => createElement('i', { 'data-testid': 'team-switch', 'data-menu': menu }) }))
 vi.mock('./NextStep', () => ({ NextStep: () => null }))
 vi.mock('./ChromeBreadcrumb', () => ({ ChromeBreadcrumb: () => null }))
 vi.mock('./FirstRunTour', () => ({ FirstRunTour: () => null }))
@@ -137,21 +137,45 @@ describe('the header top row has no boxes (owner, 2026-12-06)', () => {
     expect(boxedElements(row)).toEqual([])
   })
 
-  it('utilities are icons with names and no visible words; Shortcuts is not a header item', () => {
+  // ADR 0174: the bar belongs to the page. Of the frame's own controls only search stands in it.
+  it('of the frame only search stands in the bar; activity, Ask, team and help are in the menu, once each', () => {
     act(() => {
       root!.render(createElement(MemoryRouter, { initialEntries: ['/reports'] }, createElement(Layout, null, createElement(Null))))
     })
-    const row = desktopHeader()
-    const activity = row.querySelector('[data-testid="header-activity"]')!
-    const ask = row.querySelector('[data-testid="header-ask-mushi"]')!
-    expect(activity.getAttribute('aria-label')).toBe('Activity')
-    expect(ask.getAttribute('aria-label')).toBe('Ask Mushi')
-    expect((activity.textContent ?? '').trim()).toBe('')
-    expect((ask.textContent ?? '').trim()).toBe('')
-    expect(row.querySelector('[aria-label="Shortcuts"]')).toBeNull()
-    // Open state: the panel's own state, not a box.
-    expect(activity.getAttribute('aria-expanded')).toBe('false')
-    expect(ask.getAttribute('aria-expanded')).toBe('false')
+    expect([...desktopHeader().querySelectorAll('button, a')].map((b) => b.getAttribute('aria-label'))).toEqual(['Search Ctrl K'])
+    const menu = container!.querySelector('aside#desktop-sidebar')!
+    const doors = menu.querySelector('[data-testid="menu-doors"]')!
+    expect([...doors.children].map((d) => (d.textContent ?? '').trim()).slice(0, 3)).toEqual(['Activity', 'Ask Mushi', 'Help'])
+    for (const id of ['menu-activity', 'menu-ask-mushi']) {
+      const door = container!.querySelectorAll(`[data-testid="${id}"]`)
+      expect(door).toHaveLength(1)
+      expect(door[0]!.getAttribute('aria-expanded')).toBe('false')
+    }
+    expect(container!.querySelectorAll('[data-testid="team-switch"]')).toHaveLength(1)
+    expect(menu.querySelector('[data-testid="team-switch"]')!.getAttribute('data-menu')).toBe('wide')
+  })
+
+  it('the icon rail keeps the team, Activity and Ask, and ends in the version', () => {
+    state.initialCollapsed = true
+    act(() => {
+      root!.render(createElement(MemoryRouter, { initialEntries: ['/reports'] }, createElement(Layout, null, createElement(Null))))
+    })
+    const rail = container!.querySelector('aside#desktop-sidebar')!
+    expect(rail.querySelector('[data-testid="team-switch"]')!.getAttribute('data-menu')).toBe('rail')
+    expect(rail.querySelector('[data-testid="menu-activity"]')!.textContent).toBe('Activity')
+    expect(rail.querySelector('[data-testid="menu-ask-mushi"]')!.textContent).toBe('Ask')
+    expect(rail.querySelector('[data-testid="menu-ask-mushi"]')!.getAttribute('aria-label')).toBe('Ask Mushi')
+    const last = rail.lastElementChild!.lastElementChild!.querySelector('[data-testid="sidebar-build-stamp"]')
+    expect(last?.textContent).toMatch(/^v\S+$/)
+  })
+
+  it('the menu ends in the console version, wide and on a phone', () => {
+    act(() => {
+      root!.render(createElement(MemoryRouter, { initialEntries: ['/reports'] }, createElement(Layout, null, createElement(Null))))
+    })
+    const stamps = container!.querySelectorAll('aside#desktop-sidebar [data-testid="sidebar-build-stamp"]')
+    expect(stamps).toHaveLength(1)
+    expect(container!.querySelector('aside#desktop-sidebar')!.textContent!.trimEnd().endsWith(stamps[0]!.textContent!.trimEnd())).toBe(true)
   })
 
   // Lead 2026-12-06: grey skeleton pills sat after Home, Fixes, Connect, Settings... while counts
@@ -163,9 +187,12 @@ describe('the header top row has no boxes (owner, 2026-12-06)', () => {
     act(() => {
       root!.render(createElement(MemoryRouter, { initialEntries: ['/reports'] }, createElement(Layout, null, createElement(Null))))
     })
-    const dots = [...desktopHeader().querySelectorAll('span.rounded-full')].filter((el) => (el.getAttribute('class') ?? '').split(/\s+/).includes('h-1.5'))
+    const dots = [...container!.querySelectorAll('[data-testid="menu-doors"] span.rounded-full')]
     expect(dots.length).toBeGreaterThan(0)
-    for (const d of dots) expect(d.getAttribute('class')).not.toMatch(/(^|\s)-(top|right)-/)
+    for (const d of dots) {
+      expect(d.closest('button')).not.toBeNull()
+      expect(d.getAttribute('class')).not.toMatch(/(^|\s)-(top|right)-/)
+    }
   })
 
   // A phone's one header line has no bell, chat or release notes: the menu has them, and closes when one opens.
