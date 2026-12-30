@@ -37,6 +37,7 @@ import {
   runDir,
   saveState,
   savePng,
+  thisRunner,
   type IterationRecord,
   type PlanStep,
   type RunPhase,
@@ -354,6 +355,7 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
     surfaces: [],
   }
   scrubFrameworkNoise(state)
+  state.runner = thisRunner()
   const resuming = Boolean(state.updatedAt)
   if (resuming) {
     // A resumed run starts clean: the old stop or error is history, kept in run.log.
@@ -737,7 +739,11 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
     async function capture(s: SurfaceState): Promise<Shots> {
       const once = async () => {
         await keepServerUp()
-        const shots = await Promise.all(VIEWPORTS.map((vp) => captureSurface(browser(), state.baseUrl, s.surface, vp)))
+        const shots = await Promise.all(VIEWPORTS.map((vp) => captureSurface(browser(), state.baseUrl, s.surface, vp))).catch(async (err: Error) => {
+          // The browser only sees a closed connection; the server's last lines say why.
+          await sleep(300)
+          throw server.alive() ? err : new Error(`Opening the page stopped the dev server: ${server.tail().replace(/\s+/g, ' ').slice(0, 240)}`)
+        })
         return Object.fromEntries(VIEWPORTS.map((vp, i) => [vp.name, shots[i]!]))
       }
       try {

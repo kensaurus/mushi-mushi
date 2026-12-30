@@ -6,6 +6,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { CheckerVerdict } from './checker.js'
 import type { JudgeVerdict } from './judge.js'
@@ -207,6 +208,8 @@ export interface RunState {
   judgeModel?: string | null
   /** What the final review spent (ADR 0072): model calls, reused verdicts and tokens. */
   judgeUsage?: JudgeUsageTotals | null
+  /** The process that works on the run, so a killed one can be resumed at once (resume.ts isRunAlive). */
+  runner?: { pid: number; host: string }
   /** Settings to resume with; absent on runs from before 2026-10-06. */
   options?: SavedRunOptions
   /** The worktree's install finished; a run killed mid-install installs again. */
@@ -218,6 +221,11 @@ export interface RunState {
   /** The PR the studio opened from the branch, or the existing PR the run was added to. */
   pr?: RunPullRequest | null
   surfaces: SurfaceState[]
+}
+
+/** This process, as a run's `runner`. The platform too: Windows and its WSL share a name but not their process numbers. */
+export function thisRunner(): { pid: number; host: string } {
+  return { pid: process.pid, host: `${hostname()}/${process.platform}` }
 }
 
 export function runDir(repoRoot: string, runId: string): string {

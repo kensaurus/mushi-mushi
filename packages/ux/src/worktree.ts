@@ -167,7 +167,7 @@ export function statusPaths(out: string): string[] {
 }
 
 /** Files that differ from the last commit, ignoring the scratch dir. */
-export async function changedFiles(wt: string): Promise<string[]> {
+async function changedFiles(wt: string): Promise<string[]> {
   // Not git(): its trim() would eat the leading status column of line one.
   const res = await run('git', [...LONG_PATHS, 'status', '--porcelain', '-z', '--untracked-files=all'], {
     cwd: wt,
@@ -178,7 +178,7 @@ export async function changedFiles(wt: string): Promise<string[]> {
 }
 
 /** What an attempt starts from: the commit, and the files that already differ from it, with their content. */
-export interface TreeMark {
+interface TreeMark {
   head: string
   files: Map<string, string>
 }
