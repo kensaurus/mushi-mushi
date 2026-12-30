@@ -18,7 +18,10 @@ robots:
 > your app overnight and want to see, screen by screen, what it changed and whether
 > anything got worse.
 
-`mushi ux run` (from the Mushi Mushi `@mushi-mushi/ux` package) runs on your machine. It maps your running app, gives one screen at a
+New here? Start with [Repair your app's screens](/sdks/ux): it walks you through a
+first run. You need no console page for it; this page shows runs you chose to mirror.
+
+`mushi ux` (the `@mushi-mushi/ux` package) runs on your machine. It maps your running app, gives one screen at a
 time to the agent you choose (Claude Code, Cursor (now Grok Build), Codex) in a separate git branch, and
 keeps an edit only when accessibility, layout and console measurements did not get
 worse. With `--sync` it mirrors the run here as it goes.
@@ -50,7 +53,7 @@ stops.
 
 ## Run in the cloud
 
-No machine to leave running? **Run in the cloud** starts the same pass on your repo's
+No machine to leave running? The card **Run in the cloud** has a button, **Start a cloud run**. It starts the same pass on your repo's
 GitHub Actions, with a [Cursor Cloud](https://cursor.com/docs/cloud-agent/api/endpoints)
 agent making the edits. It appears on this page like a local run and ends with one
 draft PR. You need, in the app's front end repo:
@@ -84,8 +87,8 @@ GitHub refused), the card shows the `gh workflow run` command to start it yourse
 | Status | Meaning | What to do |
 |--------|---------|------------|
 | **Moved by another fix** | A change kept on another screen (often a shared component or token) changed this one. | Check it first. |
-| **Rolled back** | Every attempt made a measured problem worse, so it was undone. | File it as a bug, or run again with a different model. |
-| **No result** | The screen did not render for capture, or the agent never finished an attempt. | Run `mushi ux login` for signed-in screens, or allow the reads your app makes with POST (`--allow`). |
+| **Rolled back** | Every attempt was undone: it made a measured problem worse, changed too much for one step, or the checker refused it. | File it as a bug, or run again with a different model. |
+| **No result** | The screen did not render for capture, or the agent never finished an attempt. | If the page needs a sign-in, see [My pages are behind a sign-in](/sdks/ux#signed-in-pages). Or allow the reads your app makes with POST (`--allow`). |
 | **Improved** | An edit was kept. | Review it on the run's branch. |
 | **No change needed** | The agent made no edit, or nothing visible changed. | Nothing. |
 
@@ -100,21 +103,9 @@ measurements and the review's notes. It makes no AI call.
 
 ## Audit signed-in screens
 
-`mushi-ux audit` finds UI bugs on the screens behind your sign-in and files them as
-reports, without editing code. It reuses a browser profile you are already signed in
-with, so it never asks you to sign in again:
-
-```bash
-mushi-ux audit --url https://example.com/admin \
-  --profile-dir ~/.playwright-cli-profiles/example --file --dry-run
-```
-
-It maps the screens under that URL read-only, captures each on desktop and phone, and
-files what it measures: serious accessibility rules, a page that scrolls sideways,
-console errors, and content that jumps while loading. Add `--review claude-code` for a
-model to point out concrete visual defects on whole pages. `--file` files at most 15
-reports a run and skips one still open or filed in the last 14 days; `--dry-run` lists
-them instead.
+`mushi ux audit` lists what is wrong on the screens behind your sign-in, without
+editing code, and can file it as reports. See
+[Check your running app](/sdks/ux-checks#pages-behind-a-sign-in).
 
 ## First visit test [#first-time-user-test]
 
@@ -178,4 +169,4 @@ with **Open draft PR** in the studio (`mushi ux ui`). Once a run has a pull requ
 this page shows it with its required checks and a **Merge to &lt;base&gt;** button that asks
 you to confirm first. Screenshots are kept for the project's retention window (30 days by default).
 
-See also: [CLI reference](/sdks/cli#ux-pass-over-every-screen).
+See also: [Command reference](/sdks/ux-reference).

@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 277 pages, generated from llms.txt. @internal Exported for tests. */
+/** 279 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -2167,13 +2167,31 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "Match the Mushi Mushi bug widget to your app: accent, theme, corner, language and hidden pages from a script tag, code or the console, plus 13 CSS tokens.",
   },
   {
-    title: "@mushi-mushi/ux",
+    title: "Repair your app's screens",
     url: docUrl("/sdks/ux"),
     route: "/sdks/ux",
     markdown: "sdks/ux.md",
-    keywords: ["sdks", "ux", "@mushi-mushi/ux"],
-    headings: ["Quick start", "From studio to merge", "What a run does", "Safety", "Agents", "Commands", "Audit and explore signed-in screens", "Screens captures from a local worker"],
-    excerpt: "@mushi-mushi/ux, the Mushi Mushi UX tool, runs your coding agent over each screen, measures every change and keeps only what helps, on a branch you review.",
+    keywords: ["sdks", "ux", "repair", "app", "screens"],
+    headings: ["Your first run [#quick-start]", "What the results mean", "From studio to merge", "What a run does", "Safety", "What it costs", "Problems and answers", "\"The agent is not signed in\""],
+    excerpt: "Let your coding agent repair your app's screens one at a time. Each change is measured, and only the ones that make nothing worse are kept, on a branch you review.",
+  },
+  {
+    title: "Check your running app",
+    url: docUrl("/sdks/ux-checks"),
+    route: "/sdks/ux-checks",
+    markdown: "sdks/ux-checks.md",
+    keywords: ["sdks", "ux-checks", "checks", "check", "running", "app"],
+    headings: ["What is wrong on my screens? [#audit]", "Did my last change make a screen worse?", "Can a stranger understand my sign-up? [#fresh-eyes]", "Which page is the weakest? [#scorecard]", "Does it break when somebody clicks carelessly? [#explore]", "Pages behind a sign-in", "Send the faults to Mushi Mushi"],
+    excerpt: "Find what is wrong on your app's screens without changing any code. List the faults, test sign-up with an AI that has never seen your app, or score every page.",
+  },
+  {
+    title: "Screen repair command reference",
+    url: docUrl("/sdks/ux-reference"),
+    route: "/sdks/ux-reference",
+    markdown: "sdks/ux-reference.md",
+    keywords: ["sdks", "ux-reference", "reference", "screen", "repair", "command"],
+    headings: ["Commands", "Options many commands share", "run", "Limits of the checks", "Agents, models and skills", "Files a run writes", "Variables", "clips"],
+    excerpt: "Every command and option of @mushi-mushi/ux, with defaults, exit codes, files, agents, skills, GitHub Actions and the commands a local worker runs.",
   },
   {
     title: "mushi-mushi/vue",
