@@ -348,6 +348,29 @@ describe('deriveRecommendation', () => {
   })
 
   describe('GitHub failure_category branches', () => {
+    // A fix from before 2026-12-30 has GitHub's limit under the AI provider's category.
+    it.each([
+      ['github_other_error', 'GitHub PUT https://api.github.com/repos/acme/app/contents/a.ts → 403: {"message":"API rate limit exceeded for installation ID 1."}'],
+      ['github_other_error', 'GitHub GET https://api.github.com/repos/acme/app → 429: {"message":"Too many requests"}'],
+      ['github_other_error', 'GitHub Agent Tasks 429: Too many requests'],
+      ['llm_rate_limit', 'GitHub POST https://api.github.com/repos/acme/app/git/refs → 403: {"message":"You have exceeded a secondary rate limit."}'],
+    ] as Array<[FixAttemptFailureCategory, string]>)('a GitHub limit (%s, %s) → wait, with Retry as the main button', (failure_category, error) => {
+      const onRetry = vi.fn()
+      const rec = deriveRecommendation(makeReport({ fix_attempts: [makeFixAttempt({ status: 'failed', failure_category, error })] }), makeDispatchState(), 0, onRetry)
+      expect(rec.title).toBe('Fix stopped: GitHub is limiting requests')
+      expect(rec.description).toBe('Try again in a few minutes.')
+      expect(rec.actions?.filter((a) => a.tone === 'primary').map((a) => a.label)).toEqual(['Retry'])
+      rec.actions?.[0]?.onClick?.()
+      expect(onRetry).toHaveBeenCalledTimes(1)
+      expect(JSON.stringify(rec)).not.toMatch(/Anthropic|Re-connect/)
+    })
+
+    it('another GitHub error keeps the way to reconnect', () => {
+      const error = 'GitHub GET https://api.github.com/repos/acme/app/pulls/429 → 500: {"message":"Server Error"}'
+      const rec = deriveRecommendation(makeReport({ fix_attempts: [makeFixAttempt({ status: 'failed', failure_category: 'github_other_error', error })] }), makeDispatchState(), 0, noOp)
+      expect(rec.title).toBe('Fix failed — GitHub integration error')
+    })
+
     it('github_403 → reconnect GitHub action', () => {
       const report = makeReport({
         fix_attempts: [makeFixAttempt({ failure_category: 'github_403' })],
