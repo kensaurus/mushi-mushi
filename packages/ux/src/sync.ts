@@ -26,7 +26,7 @@ import { join } from 'node:path'
 import { cropTop } from './image.js'
 import { trimTrailingSlashes } from './routes.js'
 import type { LoopEvent } from './loop.js'
-import { loadState, type RunState, type ShotRef, type SurfaceState } from './state.js'
+import { loadState, withoutAgentWords, type RunState, type ShotRef, type SurfaceState } from './state.js'
 import type { ProbeResult } from './types.js'
 
 /**
@@ -213,7 +213,7 @@ export function toSnapshot(state: RunState, finished: boolean, uploaded: Readonl
     skill: state.skill?.name?.slice(0, 120) ?? null,
     base_ref: state.baseRef?.slice(0, 200) ?? null,
     phase: state.phase ?? null,
-    phase_detail: state.phaseDetail?.slice(0, 300) ?? null,
+    phase_detail: state.phaseDetail ? withoutAgentWords(state.phaseDetail).slice(0, 300) : null,
     current_surface: state.current?.surface ?? null,
     current_attempt: state.current?.attempt ?? null,
     current_progress: state.current
@@ -225,7 +225,7 @@ export function toSnapshot(state: RunState, finished: boolean, uploaded: Readonl
           timeout_ms: state.current.timeoutMs ?? null,
         }
       : null,
-    error: state.error?.slice(0, 1000) ?? null,
+    error: state.error ? withoutAgentWords(state.error).slice(0, 1000) : null,
     branch: state.branch,
     base_sha: state.baseSha,
     cli_version: null,
@@ -251,7 +251,7 @@ export function toSnapshot(state: RunState, finished: boolean, uploaded: Readonl
         path: s.surface.path.slice(0, 500),
         label: s.surface.label.slice(0, 300),
         status: s.status,
-        note: s.note?.slice(0, 1000) ?? null,
+        note: s.note ? withoutAgentWords(s.note).slice(0, 1000) : null,
         // Small-steps mode: the plan as a checklist (the step texts are the agent's own plan, file names included).
         plan: s.plan?.steps.length
           ? s.plan.steps.slice(0, 8).map((p) => ({ text: p.text.slice(0, 300), status: p.status, attempt: p.attempt ?? null }))
@@ -288,7 +288,7 @@ export function toSnapshot(state: RunState, finished: boolean, uploaded: Readonl
             model: it.model,
             duration_ms: it.durationMs,
             outcome: it.outcome,
-            reason: it.reason.slice(0, 1000),
+            reason: withoutAgentWords(it.reason).slice(0, 1000),
             commit_sha: it.commitSha,
             pixel_diff: it.pixelDiff,
             penalty_after: worstPenalty(it.after),

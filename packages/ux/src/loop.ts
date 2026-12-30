@@ -31,6 +31,7 @@ import { appEnv, run, type RunResult } from './proc.js'
 import type { ResolvedSkill } from './skills.js'
 import {
   addJudgeUsage,
+  agentWords,
   loadState,
   newRunId,
   runDir,
@@ -955,14 +956,14 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
           if (advice) {
             s.status = 'baseline'
             throw new Error(
-              `${agent.name} stopped on "${s.surface.label}": ${said}\n${advice} What was kept so far is on the branch ${state.branch}. ` +
+              `${agent.name} stopped on "${s.surface.label}".${agentWords(said)}\n${advice} What was kept so far is on the branch ${state.branch}. ` +
                 `Then continue this run: press Resume in the studio, or \`mushi-ux run --resume ${runId}\`.`,
             )
           }
           const minutes = Math.round(timeoutMs / 60_000)
           record.reason = res.timedOut
             ? `The agent ran out of time (${minutes} min) after ${steps.length} steps without editing anything.`
-            : `The agent exited with code ${res.exitCode}.${said ? ` It said: “${said}”` : ''}`
+            : `The agent exited with code ${res.exitCode}.${agentWords(said)}`
           markStep(step, stepInfo, record, 'failed')
           s.iterations.push(record)
           persist()

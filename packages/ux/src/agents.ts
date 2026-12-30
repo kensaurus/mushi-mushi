@@ -69,6 +69,9 @@ const claudeCode: AgentAdapter = {
         'stream-json',
         '--verbose',
         '--restricted',
+        // Files only. Without this list a restricted session still has web search, messages to other sessions and more.
+        '--tools',
+        'Read,Edit,Write,Glob,Grep',
         '--strict-mcp-config',
         '--permission-mode',
         'acceptEdits',

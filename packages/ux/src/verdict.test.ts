@@ -131,7 +131,7 @@ describe('an attempt with no edits', () => {
     expect(explainNoEdit(final)).toMatchObject({ outcome: 'agent_failed' })
     expect(explainNoEdit('The screen already meets the checklist; nothing to change.')).toEqual({
       outcome: 'no_change',
-      reason: 'The agent made no edits: The screen already meets the checklist; nothing to change.',
+      reason: 'The agent made no edits. It said: “The screen already meets the checklist; nothing to change.”',
     })
     expect(explainNoEdit(null)).toEqual({ outcome: 'no_change', reason: 'The agent made no edits.' })
     expect(agentFinalMessage('plain text, no json')).toBeNull()

@@ -60,4 +60,50 @@ describe('screenFiles', () => {
       rmSync(root, { recursive: true, force: true })
     }
   })
+
+  const inRepo = (files: Record<string, string>, check: (root: string) => void) => {
+    const root = mkdtempSync(join(tmpdir(), 'mushi-ux-screen-'))
+    try {
+      for (const [rel, text] of Object.entries(files)) {
+        mkdirSync(join(root, ...rel.split('/').slice(0, -1)), { recursive: true })
+        writeFileSync(join(root, ...rel.split('/')), text)
+      }
+      check(root)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+
+  it('names a plain HTML page and the stylesheet and script it links', () => {
+    const html = '<link rel="stylesheet" href="/style.css"><script src="https://cdn.example.com/x.js"></script><script src="/app.js"></script>'
+    inRepo({ 'site/index.html': html, 'site/menu.html': html, 'site/style.css': '', 'site/app.js': '', 'docs/deep/index.html': '' }, (root) => {
+      expect(screenFiles(root, '/')).toEqual(['site/index.html', 'site/style.css', 'site/app.js'])
+      expect(screenFiles(root, '/menu')).toEqual(['site/menu.html', 'site/style.css', 'site/app.js'])
+    })
+  })
+
+  it('follows a React Router path to its component, past a wrapper and through lazy()', () => {
+    const app = `import { Menu } from './pages/Menu'
+import { RequireAuth } from '@/auth'
+const Account = lazy(() => import('@/pages/Account'))
+export const App = () => <Routes>
+  <Route path="/menu" element={<Menu />} />
+  <Route path="/account" element={<RequireAuth><Account /></RequireAuth>} />
+  <Route path="/old" />
+  <Route path="/help" element={<Missing />} />
+</Routes>`
+    inRepo({ 'index.html': '<script type="module" src="/src/main.tsx"></script>', 'src/App.tsx': app, 'src/main.tsx': '', 'src/auth.ts': '', 'src/pages/Menu.tsx': '', 'src/pages/Account/index.tsx': '' }, (root) => {
+      expect(screenFiles(root, '/menu')).toEqual(['src/pages/Menu.tsx'])
+      expect(screenFiles(root, '/account')).toEqual(['src/pages/Account/index.tsx'])
+      expect(screenFiles(root, '/old')).toEqual([])
+      expect(screenFiles(root, '/')).toEqual(['index.html', 'src/main.tsx'])
+    })
+  })
+
+  it('finds pages of SvelteKit and a Next.js page with a parameter', () => {
+    inRepo({ 'src/routes/menu/+page.svelte': '', 'app/learn/[slug]/page.tsx': '' }, (root) => {
+      expect(screenFiles(root, '/menu')).toEqual(['src/routes/menu/+page.svelte'])
+      expect(screenFiles(root, '/learn/letters')).toEqual(['app/learn/[slug]/page.tsx'])
+    })
+  })
 })

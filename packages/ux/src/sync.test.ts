@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest'
-import type { RunState } from './state.js'
+import { agentWords, type RunState } from './state.js'
 import { consoleBaseUrl, syncConfigFromEnv, syncableStep, toSnapshot } from './sync.js'
 
 const probes = { axe: [{ id: 'color-contrast', impact: 'serious', help: 'Contrast', count: 3, targets: ['.a'] }], overflowX: false, smallTargets: 1, consoleErrors: ['boom'], cls: 0 }
@@ -44,6 +44,19 @@ describe('toSnapshot judge usage (ADR 0072)', () => {
 })
 
 describe('toSnapshot', () => {
+  it('keeps the agent’s own words on this computer, also in reasons, notes and errors', () => {
+    const words = agentWords('The key in “config.ts” is\nsk-live-123')
+    const it0 = state.surfaces[0]!.iterations[0]!
+    const snap = toSnapshot(
+      { ...state, error: `claude-code stopped on "Home".${words}\nPress Resume.`, surfaces: [{ ...state.surfaces[0]!, note: `No edits.${words}`, iterations: [{ ...it0, outcome: 'no_change', reason: `The agent made no edits.${words}` }] }] },
+      false,
+      new Map(),
+    )
+    expect(JSON.stringify(snap)).not.toMatch(/sk-live|config\.ts/)
+    expect(snap.error).toBe('claude-code stopped on "Home".\nPress Resume.')
+    expect(snap.surfaces[0]!.iterations[0]!.reason).toBe('The agent made no edits.')
+  })
+
   it('sends scores, probe counts and attempts, but not console text or agent output', () => {
     const snap = toSnapshot(state, true, new Map([['root-42099b/before-desktop.png', 'shots/b.png']]))
     expect(snap).toMatchObject({ status: 'done', agent: 'claude-code', judge_model: 'claude-opus-5-5', base_sha: '57cd809c' })

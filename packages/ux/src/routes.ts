@@ -26,8 +26,8 @@
  *   (`[[...mdxPath]]`) matches everything, so it never counts as a match.
  */
 
-import { closeSync, fstatSync, openSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, posix, relative } from 'node:path'
 
 const SKIP_DIRS = new Set(['node_modules', '.git', '.next', 'dist', 'build', '.turbo', '.worktrees', '.mushi', '.mushi-ux', 'coverage', '__tests__'])
 const SOURCE_RE = /\.(tsx|ts|jsx|js|mjs)$/
@@ -360,9 +360,88 @@ export function trimTrailingSlashes(s: string): string {
   return s.slice(0, end)
 }
 
+/** Pages by file name: plain HTML, Astro, Nuxt and SvelteKit. `/menu` is `menu.html`, `menu/index.html` or `menu/+page.svelte`, in whatever folder the site is served from. */
+function isPageFileFor(rel: string, want: string): boolean {
+  const name = want === '/' ? '' : want
+  const ends = [`${name}/index.html`, `${name}/index.astro`, `${name}/index.vue`, `${name}/+page.svelte`]
+  if (name) ends.push(`${name}.html`, `${name}.astro`, `${name}.vue`)
+  return ends.some((end) => `/${rel}`.endsWith(end))
+}
+
+/** `/learn/[slug]` serves `/learn/abc`. */
+function patternServes(pattern: string, want: string): boolean {
+  const a = pattern.split('/')
+  const b = want.split('/')
+  return pattern.includes('[') && !pattern.includes('...') && a.length === b.length && a.every((seg, i) => /^\[[^\]]+\]$/.test(seg) || seg === b[i])
+}
+
+/** Folders `@/x` and `~/x` stand for, and what an import may leave out. */
+const ALIAS_DIRS = ['src/', '', 'app/']
+const IMPORT_ENDS = ['', '.tsx', '.jsx', '.ts', '.js', '.vue', '.svelte', '/index.tsx', '/index.jsx', '/index.ts', '/index.js']
+
+function importedFile(root: string, from: string, spec: string): string | null {
+  const dir = from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : ''
+  const bases = spec.startsWith('.') ? [posix.join(dir, spec)] : /^[@~]\//.test(spec) ? ALIAS_DIRS.map((d) => d + spec.slice(2)) : []
+  for (const base of bases) {
+    if (base.startsWith('..')) continue
+    for (const end of IMPORT_ENDS) {
+      try {
+        if (statSync(join(root, base + end)).isFile()) return base + end
+      } catch {
+        // Not this one.
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * The file of the component a React Router (or Vue Router) source names for
+ * `want`: `<Route path="/menu" element={<Menu />}>` or `{ path: '/menu',
+ * component: Menu }`, followed through its import or `lazy(() => import())`.
+ */
+function routedComponent(root: string, rel: string, source: string, want: string): string | null {
+  const at = [`"${want}"`, `'${want}'`].map((q) => source.search(new RegExp(`\\bpath\\s{0,3}[=:]\\s{0,3}(?:\\{\\s{0,3})?${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`))).find((i) => i >= 0)
+  if (at === undefined) return null
+  const rest = source.slice(at, at + 400)
+  // Only up to the next route, so a neighbour's component is never taken.
+  const next = rest.slice(5).search(/\bpath\s{0,3}[=:]/)
+  const own = next >= 0 ? rest.slice(0, next + 5) : rest
+  const direct = own.match(/\bimport\(\s{0,3}["']([^"']{1,200})["']/)
+  if (direct) return importedFile(root, rel, direct[1]!)
+  const names = [...own.matchAll(/<([A-Z]\w{0,80})|\b(?:[Cc]omponent|element)\s{0,3}[:=]\s{0,3}\{?\s{0,3}([A-Z]\w{0,80})/g)].map((m) => m[1] ?? m[2]!)
+  // The innermost wrapped component is the page: <RequireAuth><Menu /></RequireAuth>.
+  for (const name of names.reverse()) {
+    const line = source.split('\n').find((l) => new RegExp(`\\b${name}\\b`).test(l) && /\bfrom\s|\bimport\(/.test(l))
+    const spec = line?.match(/(?:\bfrom\s{0,3}|\bimport\(\s{0,3})["']([^"']{1,200})["']/)?.[1]
+    const file = spec ? importedFile(root, rel, spec) : null
+    if (file) return file
+  }
+  return null
+}
+
+/** The page's own stylesheets and scripts, for a page in plain HTML. */
+function linkedFiles(root: string, rel: string): string[] {
+  let html = ''
+  try {
+    html = readFileSync(join(root, rel), 'utf8')
+  } catch {
+    return []
+  }
+  const dir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : ''
+  const out: string[] = []
+  for (const m of html.matchAll(/\b(?:href|src)="([^":?#]{1,200}\.(?:css|js|mjs|tsx?|jsx))"/g)) {
+    const tries = m[1]!.startsWith('/') ? [m[1]!.slice(1), posix.join(dir, m[1]!.slice(1)), `public${m[1]}`] : [posix.join(dir, m[1]!)]
+    const hit = tries.find((t) => !t.startsWith('..') && existsSync(join(root, t)))
+    if (hit && !out.includes(hit)) out.push(hit)
+  }
+  return out
+}
+
 /**
  * The source files that render one URL path, so the agent starts editing
- * instead of searching: the Next.js page file, the layout beside it, and
+ * instead of searching: the page file (Next.js, plain HTML, Astro, Nuxt,
+ * SvelteKit, or the component React Router names), the layout beside it, and
  * the components kept next to it. Empty when the router is not one we read
  * (the agent then finds the files itself). On glot.it an attempt spent its
  * whole 15 minutes searching for /practice's files (2026-10-06).
@@ -371,6 +450,10 @@ export function screenFiles(root: string, urlPath: string): string[] {
   const want = trimTrailingSlashes(urlPath.split(/[?#]/)[0]!) || '/'
   let page: string | null = null
   let files = 0
+  // Weaker matches, used when no Next.js page has exactly this address.
+  const byName: string[] = []
+  const byPattern: string[] = []
+  const routers: string[] = []
   const walk = (dir: string, depth: number) => {
     if (page || depth > 8 || files > MAX_FILES) return
     let names: string[]
@@ -396,9 +479,25 @@ export function screenFiles(root: string, urlPath: string): string[] {
       files++
       const rel = relative(root, abs).replace(/\\/g, '/')
       if (nextRoutePath(rel) === want) page = rel
+      else if (isPageFileFor(rel, want)) byName.push(rel)
+      else if (patternServes(nextRoutePattern(rel) ?? '', want)) byPattern.push(rel)
+      else if (SOURCE_RE.test(name) && st.size < 200_000 && /rout|app|main/i.test(name)) routers.push(rel)
     }
   }
   walk(root, 0)
+  if (!page) {
+    for (const rel of routers) {
+      try {
+        page = routedComponent(root, rel, readFileSync(join(root, rel), 'utf8'), want)
+      } catch {
+        // Unreadable: the next one.
+      }
+      if (page) break
+    }
+    const depth = (p: string) => p.split('/').length
+    page ??= byPattern[0] ?? byName.sort((a, b) => depth(a) - depth(b))[0] ?? null
+    if (page && /\.html$/.test(page)) return [page as string, ...linkedFiles(root, page)].slice(0, MAX_SCREEN_FILES)
+  }
   // Set inside walk(), which TypeScript's narrowing does not follow.
   const found = page as string | null
   if (!found) return []

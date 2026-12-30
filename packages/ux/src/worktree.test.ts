@@ -29,7 +29,10 @@ function repo(files: Record<string, string> = { 'page.html': '<h1>Hello</h1>\n' 
   return { root, git, write: (name: string, text: string) => writeFileSync(join(root, name), text), read: (name: string) => readFileSync(join(root, name), 'utf8') }
 }
 
-describe('checkRepo: said before anything slow starts', () => {
+// These start git and node processes, which take seconds on a busy Windows computer.
+const PROCESSES = { timeout: 20_000 }
+
+describe('checkRepo: said before anything slow starts', PROCESSES, () => {
   it('says what to do in a repository without a commit, and outside of one', async () => {
     const empty = folder()
     execFileSync('git', ['init', '-q'], { cwd: empty })
@@ -54,7 +57,7 @@ describe('checkRepo: said before anything slow starts', () => {
   })
 })
 
-describe('what counts as the agent’s edit', () => {
+describe('what counts as the agent’s edit', PROCESSES, () => {
   it('leaves out files the dev server wrote before the agent started, in the commit too', async () => {
     const r = repo()
     r.write('next-env.d.ts', 'generated')
@@ -125,7 +128,7 @@ describe('detectInstallCommand', () => {
   })
 })
 
-describe('startDevServer', () => {
+describe('startDevServer', PROCESSES, () => {
   const server = (body: string) => {
     const dir = folder()
     writeFileSync(join(dir, 's.mjs'), `import { createServer } from 'node:http'\n${body}`)
@@ -135,6 +138,19 @@ describe('startDevServer', () => {
   it('gives up on a server that takes the request and never answers, and says so', async () => {
     const dir = server(`createServer(() => {}).listen(Number(process.env.PORT), '127.0.0.1')`)
     await expect(startDevServer(dir, 'node s.mjs', { timeoutMs: 1500 })).rejects.toThrow(/took the request for .* but never answered it/)
+  })
+
+  const own = (type: string) => server(`const s = createServer((q, r) => { r.setHeader('content-type', '${type}'); r.end('x') }).listen(0, '127.0.0.1', () => console.log('  Local:   http://localhost:' + s.address().port + '/'))`)
+
+  it('follows a server that ignores the port to the page it prints', async () => {
+    const said: string[] = []
+    const s = await startDevServer(own('text/html'), 'node s.mjs', { timeoutMs: 20_000, otherPortAfterMs: 0, onLine: (l) => said.push(l) })
+    s.stop()
+    expect(said.join('\n')).toContain(`answers on ${s.url}`)
+  })
+
+  it('does not take an API that prints its address for the app, and says how to pass the port', async () => {
+    await expect(startDevServer(own('application/json'), 'node s.mjs', { timeoutMs: 1500, otherPortAfterMs: 0 })).rejects.toThrow(/did not answer on[\s\S]*has no \{port\}/)
   })
 
   it('ends at once when the run is stopped', async () => {

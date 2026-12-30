@@ -15,6 +15,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AgentAdapter } from './agents.js'
+import { agentWords } from './state.js'
 import { agentFinalMessage } from './verdict.js'
 
 const PREFLIGHT_TIMEOUT_MS = 3 * 60_000
@@ -98,7 +99,7 @@ export async function preflightAgent(
       : res.exitCode !== 0
         ? `exited with code ${res.exitCode}`
         : 'answered without reading the file'
-    const quote = said ? ` It said: “${said.replace(/\s+/g, ' ').slice(-300)}”` : ''
+    const quote = agentWords(said.slice(-300))
     return `Agent check failed: ${agent.name}${opts.model ? ` (${opts.model})` : ''} ${what}.${quote} ${preflightAdvice(String(agent.name), output)}`
   } catch (err) {
     return `Agent check failed: could not start ${agent.name}: ${(err as Error).message}. Is it installed and on PATH? ${preflightAdvice(String(agent.name), (err as Error).message)}`

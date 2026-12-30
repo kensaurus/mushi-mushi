@@ -12,6 +12,20 @@ import type { JudgeVerdict } from './judge.js'
 import type { RunPullRequest } from './pr.js'
 import type { ProbeResult, Surface } from './types.js'
 
+/**
+ * The agent's own words at the end of a reason or an error. For this computer
+ * only: they can quote the app's files, so the sync cuts them (withoutAgentWords).
+ */
+export function agentWords(said: string | null | undefined): string {
+  const text = said?.replace(/\s+/g, ' ').replace(/[“”]/g, '"').trim()
+  return text ? ` It said: “${text}”` : ''
+}
+
+/** Pure: a reason, note or error as it may leave the computer. */
+export function withoutAgentWords(text: string): string {
+  return text.replace(/\s*It said: “[^”]*”?/g, '').trim()
+}
+
 export type SurfaceStatus =
   | 'pending'
   | 'baseline'

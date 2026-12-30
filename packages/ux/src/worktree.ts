@@ -341,7 +341,7 @@ const OTHER_PORT_AFTER_MS = { noPort: 4000, port: 15_000 }
 export async function startDevServer(
   wt: string,
   command: string,
-  opts: { port?: number; path?: string; timeoutMs?: number; onLine?: (l: string) => void; signal?: AbortSignal } = {},
+  opts: { port?: number; path?: string; timeoutMs?: number; onLine?: (l: string) => void; signal?: AbortSignal; otherPortAfterMs?: number } = {},
 ): Promise<DevServer> {
   const port = opts.port ?? (await freePort())
   const cmd = command.replace(/\{port\}/g, String(port))
@@ -358,6 +358,7 @@ export async function startDevServer(
   })
   let url = `http://localhost:${port}`
   const startedAt = Date.now()
+  const otherAfter = opts.otherPortAfterMs ?? (command.includes('{port}') ? OTHER_PORT_AFTER_MS.port : OTHER_PORT_AFTER_MS.noPort)
   const timeoutMs = opts.timeoutMs ?? 180_000
   const deadline = Date.now() + timeoutMs
   const tail = () => {
@@ -388,7 +389,7 @@ export async function startDevServer(
     }
     if (!server.alive()) throw new Error(`Dev server exited with code ${server.child.exitCode}: ${cmd}\n${tail()}`)
     lastStatus = (await ask(url))?.status ?? lastStatus
-    if (lastStatus === null && Date.now() - startedAt > (command.includes('{port}') ? OTHER_PORT_AFTER_MS.port : OTHER_PORT_AFTER_MS.noPort)) {
+    if (lastStatus === null && Date.now() - startedAt > otherAfter) {
       const other = printedAddress(recent, port)
       const answer = other ? await ask(other) : null
       // Only a page: an API beside the app prints its address too.

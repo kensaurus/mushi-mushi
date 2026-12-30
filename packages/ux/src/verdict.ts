@@ -8,6 +8,7 @@
  */
 
 import { CLS_GOOD, probePenalty } from './probes.js'
+import { agentWords } from './state.js'
 import type { ProbeResult } from './types.js'
 
 /** Below this share of changed pixels an edit counts as invisible. */
@@ -105,8 +106,8 @@ const AGENT_BLOCKED_RE = /\b(could ?n[o'’]t|can ?not|cannot|unable to) (read|o
 export function explainNoEdit(final: string | null): { outcome: 'no_change' | 'agent_failed'; reason: string } {
   if (!final) return { outcome: 'no_change', reason: 'The agent made no edits.' }
   const said = final.length > 400 ? `…${final.slice(-400)}` : final
-  if (AGENT_BLOCKED_RE.test(final)) return { outcome: 'agent_failed', reason: `The agent could not work on the screen: ${said}` }
-  return { outcome: 'no_change', reason: `The agent made no edits: ${said}` }
+  if (AGENT_BLOCKED_RE.test(final)) return { outcome: 'agent_failed', reason: `The agent could not work on the screen.${agentWords(said)}` }
+  return { outcome: 'no_change', reason: `The agent made no edits.${agentWords(said)}` }
 }
 
 /**
