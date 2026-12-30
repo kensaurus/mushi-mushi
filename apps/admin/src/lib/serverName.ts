@@ -7,8 +7,7 @@
  *          a server without a name: nothing changes there.
  */
 
-/** @internal Exported for tests only. */
-export function readServerName(config: unknown): string {
+function readServerName(config: unknown): string {
   const name = config && typeof config === 'object' ? (config as { serverName?: unknown }).serverName : null
   return typeof name === 'string' ? [...name.trim()].slice(0, 40).join('') : ''
 }
