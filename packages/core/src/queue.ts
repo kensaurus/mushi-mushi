@@ -63,7 +63,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
 
   let syncCleanup: (() => void) | null = null;
   let flushInterval: ReturnType<typeof setInterval> | null = null;
-  // A rejected key (401): wait this long before the next pass, doubling to 30 min (UW-KEY).
+  // A rejected key (401, 403): wait this long before the next pass, doubling to 30 min (UW-KEY).
   let keyWait = 0;
   let keyRetryAt = 0;
   let backendType: StorageBackend | null = null;
@@ -443,22 +443,25 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
         break;
       }
 
-      // A revoked or changed key (401): every row fails the same way until the page has a valid
-      // key, so keep them all (no attempt charged), stop the pass and wait longer each time. It
-      // used to drop them: a key rotation silently lost every report sent meanwhile (UW-KEY).
-      if (status === 401 || code === 'HTTP_401') {
+      // Not accepted on the way (ADR 0155), or a key that may not send reports (403): the report
+      // is fine, and both can be put right. Not charged as a try, and this one waits, also on the
+      // next page; only MAX_QUEUE_AGE_MS ends it.
+      const mayNotSend = status === 403 || code === 'HTTP_403';
+      if (mayNotSend || code === 'HOST_REFUSED') {
+        (row as { waitUntil?: number }).waitUntil = Date.now() + HOST_REFUSED_WAIT_MS;
+        await persistRow(backend, row);
+        // Refused on the way: that may be about this report alone, so the others go on.
+        if (!mayNotSend) continue;
+      }
+
+      // A revoked or changed key (401), or one that may not send (403): every row fails the same
+      // way until that is put right, and each try uploads the whole report. So keep them all (no
+      // attempt charged), stop the pass and wait longer each time. It used to drop them: a key
+      // rotation silently lost every report sent meanwhile (UW-KEY).
+      if (mayNotSend || status === 401 || code === 'HTTP_401') {
         keyWait = Math.min(keyWait * 2 || 60_000, 1_800_000);
         keyRetryAt = Date.now() + keyWait;
         break;
-      }
-
-      // Not accepted on the way (ADR 0155), or a key that may not send reports (403): the report
-      // is fine, and both can be put right. Not charged as a try, and the other reports go on;
-      // only MAX_QUEUE_AGE_MS ends it.
-      if (code === 'HOST_REFUSED' || status === 403 || code === 'HTTP_403') {
-        (row as { waitUntil?: number }).waitUntil = Date.now() + HOST_REFUSED_WAIT_MS;
-        await persistRow(backend, row);
-        continue;
       }
 
       // Permanent failures are dropped, never retried:

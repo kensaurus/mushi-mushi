@@ -102,6 +102,27 @@ describe('offline queue give-up gates', () => {
     },
   );
 
+  // Each try uploads the whole report, picture included, before the key is looked at.
+  it('a key that may not send: one try for the whole queue, then a wait that grows, and all of them go once it may', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const queue = createOfflineQueue({ encryptAtRest: false, syncOnReconnect: false });
+      for (const id of ['a', 'b', 'c']) await queue.enqueue(makeReport(id));
+      const refused = makeClient({ ok: false, error: { code: 'INSUFFICIENT_SCOPE', message: 'scope', status: 403 } });
+      await queue.flush(refused.client);
+      expect(refused.calls()).toBe(1);
+      vi.setSystemTime(Date.now() + 61_000);
+      await queue.flush(refused.client);
+      vi.setSystemTime(Date.now() + 61_000);
+      await queue.flush(refused.client);
+      expect(refused.calls()).toBe(2);
+      vi.setSystemTime(Date.now() + 11 * 60_000);
+      expect(await queue.flush(makeClient({ ok: true, data: { reportId: 'r' } }).client)).toEqual({ sent: 3, failed: 0 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each([
     { code: 'PAYLOAD_TOO_LARGE', status: undefined },
     { code: 'HTTP_413', status: 413 },
