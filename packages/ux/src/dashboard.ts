@@ -12,7 +12,7 @@
 
 import { randomBytes } from 'node:crypto'
 import type { EventEmitter } from 'node:events'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { basename, dirname, join, normalize, sep } from 'node:path'
@@ -25,7 +25,7 @@ import type { AgentAccount } from './launcher.js'
 import type { LoopEvent } from './loop.js'
 import type { ModelList } from './models.js'
 import type { SkillListItem } from './skills.js'
-import { loadState, type RunState } from './state.js'
+import { loadState, type RunPhase, type RunState } from './state.js'
 import { STUDIO_PAGE } from './studio-page.js'
 
 export interface Dashboard {
@@ -101,6 +101,49 @@ export interface StudioOptions {
   port?: number
 }
 
+/** Lines the loop writes when a setup phase begins. */
+const SETUP_LINES: Array<[RunPhase, RegExp]> = [
+  ['starting', /^Checking that /],
+  ['worktree', /^Creating a worktree/],
+  ['install', /^Installing dependencies/],
+  ['dev-server', /^Starting the dev server/],
+  ['mapping', /^Mapping screens/],
+  ['working', /^Opening every screen once/],
+]
+
+/**
+ * Pure: when each setup phase began, from run.log. The log has the time of day
+ * only (UTC), so the lines are dated backwards from `end`: the run's last
+ * check-in. Only the newest start counts for a run that was resumed.
+ */
+export function setupTimes(lines: string[], end: Date): Partial<Record<RunPhase, string>> {
+  const DAY = 86_400_000
+  const out: Partial<Record<RunPhase, string>> = {}
+  // A minute of slack: the last line can be a moment newer than the saved state.
+  let next = end.getTime() + 60_000
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const m = lines[i].match(/^(\d\d):(\d\d):(\d\d) (.*)$/)
+    if (!m) continue
+    const time = (Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) * 1000
+    let at = Math.floor(next / DAY) * DAY + time
+    if (at > next) at -= DAY
+    next = at
+    const hit = SETUP_LINES.find(([, re]) => re.test(m[4]))
+    if (hit && !out[hit[0]]) out[hit[0]] = new Date(at).toISOString()
+    if (hit?.[0] === 'starting') break
+  }
+  return out
+}
+
+/** One unreadable state file (a half-copied run, an older version) must not take the whole page down. */
+function tryLoadState(dir: string): RunState | null {
+  try {
+    return loadState(dir)
+  } catch {
+    return null
+  }
+}
+
 interface RunSummary {
   runId: string
   createdAt: string
@@ -140,6 +183,24 @@ async function readBody(req: IncomingMessage, limit = 64_000): Promise<unknown> 
 export async function startStudio(opts: StudioOptions): Promise<Dashboard> {
   const token = randomBytes(16).toString('hex')
   const uxDir = join(opts.repoRoot, '.mushi', 'ux')
+  // Last choices live beside the runs: the studio takes a new port each time, so the browser would forget them.
+  const choicesFile = join(uxDir, 'launcher.json')
+  const readChoices = (): LaunchInput | null => {
+    try {
+      const parsed = LaunchInput.safeParse(JSON.parse(readFileSync(choicesFile, 'utf8')))
+      return parsed.success ? parsed.data : null
+    } catch {
+      return null
+    }
+  }
+  const saveChoices = (input: LaunchInput) => {
+    try {
+      mkdirSync(uxDir, { recursive: true })
+      writeFileSync(choicesFile, JSON.stringify(input, null, 2))
+    } catch {
+      // Only the next visit's defaults need it.
+    }
+  }
   const clients = new Set<ServerResponse>()
   let active: { runId: string; events: EventEmitter } | null = null
   const send = (payload: unknown) => {
@@ -180,7 +241,7 @@ export async function startStudio(opts: StudioOptions): Promise<Dashboard> {
       if (req.method === 'GET' && url.pathname === '/api/runs') {
         const ids = existsSync(uxDir) ? readdirSync(uxDir).filter((d) => RUN_ID_RE.test(d)) : []
         const runs = ids
-          .map((id) => loadState(join(uxDir, id)))
+          .map((id) => tryLoadState(join(uxDir, id)))
           .filter((s): s is RunState => s !== null)
           .map(summarize)
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -188,7 +249,11 @@ export async function startStudio(opts: StudioOptions): Promise<Dashboard> {
       }
       if (req.method === 'GET' && url.pathname === '/api/state') {
         const dir = runDirOf(url.searchParams.get('run'))
-        return json(res, 200, dir ? loadState(dir) : null)
+        const state = dir ? loadState(dir) : null
+        if (!dir || !state) return json(res, 200, null)
+        const log = join(dir, 'run.log')
+        const setup = state.phase !== 'done' && existsSync(log) ? setupTimes(readFileSync(log, 'utf8').split('\n'), new Date(state.finishedAt ?? state.updatedAt)) : {}
+        return json(res, 200, { ...state, setup })
       }
       if (req.method === 'GET' && url.pathname === '/api/log') {
         const dir = runDirOf(url.searchParams.get('run'))
@@ -241,7 +306,7 @@ export async function startStudio(opts: StudioOptions): Promise<Dashboard> {
         return json(res, 200, { width: png.width, height: png.height, boxes: changeRegions(png) })
       }
       if (req.method === 'GET' && url.pathname === '/api/options') {
-        return json(res, 200, opts.options ? await opts.options() : {})
+        return json(res, 200, { ...(opts.options ? await opts.options() : {}), last: readChoices() })
       }
       if (req.method === 'GET' && url.pathname === '/api/models') {
         const agent = url.searchParams.get('agent') ?? ''
@@ -314,6 +379,7 @@ export async function startStudio(opts: StudioOptions): Promise<Dashboard> {
         const parsed = LaunchInput.safeParse(await readBody(req))
         if (!parsed.success) return json(res, 400, { error: parsed.error.issues[0]?.message ?? 'Invalid settings' })
         const started = await opts.launch(parsed.data)
+        saveChoices(parsed.data)
         active = started
         unsubscribers.push(subscribe(started.runId, started.events))
         send({ type: 'started', runId: started.runId })

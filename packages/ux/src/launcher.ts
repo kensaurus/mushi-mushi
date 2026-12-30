@@ -25,23 +25,87 @@ const AGENT_LABELS: Record<string, string> = {
 /** The binary each local agent needs; cursor-cloud needs a key instead. */
 const AGENT_BINARY: Record<string, string | null> = { 'claude-code': 'claude', cursor: 'agent', codex: 'codex', 'cursor-cloud': null }
 
-interface AgentAvailability {
+/** What a person types when an agent is missing or signed out. Cursor's installer differs per system, so it is a page. */
+const AGENT_INSTALL: Record<string, string> = {
+  'claude-code': 'npm install -g @anthropic-ai/claude-code',
+  codex: 'npm install -g @openai/codex',
+  cursor: 'https://cursor.com/cli',
+}
+const AGENT_LOGIN: Record<string, string> = { 'claude-code': 'claude auth login', cursor: 'agent login', codex: 'codex login' }
+/** A key in this terminal is used instead of the plan, so it decides who pays. */
+const AGENT_KEYS: Record<string, string[]> = {
+  'claude-code': ['ANTHROPIC_API_KEY'],
+  cursor: ['CURSOR_API_KEY'],
+  codex: ['OPENAI_API_KEY', 'CODEX_API_KEY'],
+  'cursor-cloud': ['CURSOR_API_KEY'],
+}
+
+export interface AgentAvailability {
   name: string
   label: string
   installed: boolean
   note?: string
+  /** false only when the agent itself says so; absent = it did not say. */
+  signedIn?: boolean
+  /** The API key variable the agent would use instead of a plan, when one is set. */
+  key?: string
+  install?: string
+  login?: string
 }
 
-async function agentAvailability(env: NodeJS.ProcessEnv = process.env): Promise<AgentAvailability[]> {
+type Exec = (bin: string, args: readonly string[]) => Promise<{ exitCode: number | null; stdout: string; tail: string } | null>
+
+const execAgent: Exec = (bin, args) => run(bin, args, { cwd: process.cwd(), shell: true, timeoutMs: 20_000 }).catch(() => null)
+
+/** `claude auth` came with 2.1.41; an older one would take the words as a prompt and spend usage. */
+function hasClaudeAuth(version: string): boolean {
+  const m = version.match(/(\d+)\.(\d+)\.(\d+)/)
+  if (!m) return false
+  const [major, minor, patch] = m.slice(1).map(Number) as [number, number, number]
+  return major > 2 || (major === 2 && (minor > 1 || (minor === 1 && patch >= 41)))
+}
+
+/**
+ * Pure: is the agent signed in, by its own status output? undefined when it
+ * does not say clearly, so a changed output never locks anybody out.
+ * @internal Exported for tests only.
+ */
+export function readSignedIn(agent: string, out: string): boolean | undefined {
+  const json = (() => {
+    try {
+      return JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1)) as Record<string, unknown>
+    } catch {
+      return null
+    }
+  })()
+  if (agent === 'claude-code') return typeof json?.loggedIn === 'boolean' ? json.loggedIn : undefined
+  if (agent === 'cursor') {
+    if (!json || !('userEmail' in json)) return undefined
+    return typeof json.userEmail === 'string' && json.userEmail !== '' && !/not (logged|signed) in/i.test(json.userEmail)
+  }
+  if (agent === 'codex') return /not logged in/i.test(out) ? false : /logged in/i.test(out) ? true : undefined
+  return undefined
+}
+
+const STATUS_ARGS: Record<string, string[]> = { 'claude-code': ['auth', 'status'], cursor: ['about', '--format', 'json'], codex: ['login', 'status'] }
+
+/** @internal Exported for tests only. */
+export async function agentAvailability(env: NodeJS.ProcessEnv = process.env, exec: Exec = execAgent): Promise<AgentAvailability[]> {
   return Promise.all(
-    Object.keys(AGENTS).map(async (name) => {
+    Object.keys(AGENTS).map(async (name): Promise<AgentAvailability> => {
       const label = AGENT_LABELS[name] ?? name
       const bin = AGENT_BINARY[name]
-      if (bin === null) {
-        return env.CURSOR_API_KEY ? { name, label, installed: true } : { name, label, installed: false, note: 'set CURSOR_API_KEY' }
-      }
-      const res = await run(bin ?? name, ['--version'], { cwd: process.cwd(), shell: true, timeoutMs: 20_000 }).catch(() => null)
-      return res && res.exitCode === 0 ? { name, label, installed: true } : { name, label, installed: false, note: `\`${bin}\` not found` }
+      const key = AGENT_KEYS[name]?.find((k) => env[k])
+      const base = { name, label, ...(key ? { key } : {}), install: AGENT_INSTALL[name], login: AGENT_LOGIN[name] }
+      if (bin === null) return key ? { ...base, installed: true } : { ...base, installed: false, note: 'set CURSOR_API_KEY' }
+      const command = bin ?? name
+      const res = await exec(command, ['--version'])
+      if (!res || res.exitCode !== 0) return { ...base, installed: false, note: `\`${bin}\` not found` }
+      // With a key set, the plan's sign-in does not matter.
+      if (key || !STATUS_ARGS[name] || (name === 'claude-code' && !hasClaudeAuth(res.stdout))) return { ...base, installed: true }
+      const status = await exec(command, STATUS_ARGS[name])
+      const signedIn = status ? readSignedIn(name, `${status.stdout}\n${status.stdout ? '' : status.tail}`) : undefined
+      return { ...base, installed: true, ...(signedIn === undefined ? {} : { signedIn }) }
     }),
   )
 }
@@ -60,8 +124,13 @@ interface PackageJson {
  */
 export function devCommandGuesses(repoRoot: string): { commands: string[]; warning: string | null } {
   const file = join(repoRoot, 'package.json')
-  if (!existsSync(file)) return { commands: [], warning: null }
-  const pkg = JSON.parse(readFileSync(file, 'utf8')) as PackageJson
+  if (!existsSync(file)) return { commands: [], warning: 'There is no package.json in this folder, so no start command was found.' }
+  let pkg: PackageJson
+  try {
+    pkg = JSON.parse(readFileSync(file, 'utf8')) as PackageJson
+  } catch (err) {
+    return { commands: [], warning: `package.json could not be read: ${(err as Error).message}` }
+  }
   const deps = { ...pkg.dependencies, ...pkg.devDependencies }
   const scripts = pkg.scripts ?? {}
   const pm = existsSync(join(repoRoot, 'pnpm-lock.yaml')) ? 'pnpm' : existsSync(join(repoRoot, 'yarn.lock')) ? 'yarn' : existsSync(join(repoRoot, 'bun.lock')) || existsSync(join(repoRoot, 'bun.lockb')) ? 'bun' : 'npm'
@@ -108,7 +177,12 @@ export function lastWorkingRun(repoRoot: string): { runId: string; devCommand: s
     return null
   }
   for (const runId of ids.slice(0, 30)) {
-    const state = loadState(join(dir, runId))
+    let state: ReturnType<typeof loadState> = null
+    try {
+      state = loadState(join(dir, runId))
+    } catch {
+      continue // One unreadable run must not take the launcher down.
+    }
     if (state?.options?.devCommand && state.surfaces.length > 0) {
       return { runId, devCommand: state.options.devCommand, startPaths: state.options.startPaths ?? [] }
     }
@@ -158,7 +232,7 @@ async function git(repoRoot: string, args: string[]): Promise<string | null> {
  * Refs to branch from: the remote's default branch (and how far the checkout is behind it), then HEAD.
  * @internal Exported for tests only.
  */
-export async function baseRefs(repoRoot: string): Promise<{ refs: Array<{ ref: string; label: string }>; defaultRef: string }> {
+export async function baseRefs(repoRoot: string): Promise<{ refs: Array<{ ref: string; label: string }>; defaultRef: string; dirty: number; head: string }> {
   const head = (await git(repoRoot, ['rev-parse', '--abbrev-ref', 'HEAD'])) ?? 'HEAD'
   const remoteHead = (await git(repoRoot, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])) ?? ((await git(repoRoot, ['rev-parse', '--verify', 'origin/main'])) ? 'origin/main' : null)
   const dirty = ((await git(repoRoot, ['status', '--porcelain'])) ?? '').split('\n').filter(Boolean).length
@@ -177,7 +251,7 @@ export async function baseRefs(repoRoot: string): Promise<{ refs: Array<{ ref: s
   }
   // The remote tip is the safer default when the checkout is behind or dirty.
   const defaultRef = remoteHead && (dirty > 0 || head !== remoteHead.replace(/^origin\//, '')) ? remoteHead : 'HEAD'
-  return { refs, defaultRef }
+  return { refs, defaultRef, dirty, head }
 }
 
 /**
@@ -205,7 +279,10 @@ export async function studioOptions(i: StudioOptionInputs): Promise<Record<strin
   const [agents, refs] = await Promise.all([agentAvailability(env), baseRefs(i.repoRoot)])
   const dev = devCommandGuesses(i.repoRoot)
   const lastRun = lastWorkingRun(i.repoRoot)
-  const preferred = ['cursor', 'claude-code', 'codex', 'cursor-cloud'].find((n) => agents.some((a) => a.name === n && a.installed))
+  // An agent that says it is signed out is only offered first when there is no other.
+  const order = ['cursor', 'claude-code', 'codex', 'cursor-cloud']
+  const usable = (signedOutToo: boolean) => order.find((n) => agents.some((a) => a.name === n && a.installed && (signedOutToo || a.signedIn !== false)))
+  const preferred = usable(false) ?? usable(true)
   return {
     agents,
     defaultAgent: preferred ?? 'claude-code',
@@ -215,6 +292,8 @@ export async function studioOptions(i: StudioOptionInputs): Promise<Record<strin
     devWarning: dev.warning,
     refs: refs.refs,
     defaultRef: refs.defaultRef,
+    uncommitted: refs.dirty,
+    head: refs.head,
     routes: pageSuggestions(routesFromSource(i.repoRoot)),
     skillsRepo: i.skillsRepo ?? DEFAULT_SKILLS_REPO,
     judgeAvailable: Boolean(env.ANTHROPIC_API_KEY),

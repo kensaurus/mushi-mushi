@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: MIT
+/**
+ * What the studio's page says, run from the page itself: the part of its script between
+ * "pure:start" and "pure:end" touches no page and no network.
+ */
+import { describe, expect, it } from 'vitest'
+import { STUDIO_PAGE } from './studio-page.js'
+
+const pure = STUDIO_PAGE.slice(STUDIO_PAGE.indexOf('/* pure:start */'), STUDIO_PAGE.indexOf('/* pure:end */'))
+// eslint-disable-next-line @typescript-eslint/no-implied-eval
+const page = new Function(`${pure}\nreturn { esc, rich, dur, differences, picturesOf, attemptWords, stopAdvice, doneWords, costOf, payer, checkerWanted, sentence }`)() as Record<string, (...args: unknown[]) => any>
+
+const probes = (x: object = {}) => ({ axe: [], overflowX: false, smallTargets: 0, consoleErrors: [], cls: 0, ...x })
+const shot = (png: string, x: object = {}) => ({ png, penalty: 0, probes: probes(x) })
+const attempt = (n: number, outcome: string, x: object = {}) => ({ n, outcome, reason: '', pixelDiff: {}, after: { mobile: shot(`iter${n}-mobile.png`), desktop: shot(`iter${n}-desktop.png`) }, ...x })
+const screen = (iterations: object[], x: object = {}) => ({ surface: { key: 'home-1', label: 'Home' }, status: 'accepted', baseline: { mobile: shot('base-mobile.png'), desktop: shot('base-desktop.png') }, iterations, ...x })
+const run = (x: object = {}) => ({ phase: 'failed', agent: 'claude-code', error: null, surfaces: [], options: { devCommand: 'npm run dev -- --port {port}' }, ...x })
+
+describe('which pictures a screen shows', () => {
+  // The last attempt's picture was shown even when it had been taken back, under a chip that said "Improved".
+  it('shows the first picture against the last kept one, not against an attempt taken back later', () => {
+    const p = page.picturesOf(screen([attempt(1, 'accepted'), attempt(2, 'accepted'), attempt(3, 'rejected')]), 'mobile', null)
+    expect([p.kind, p.before.png, p.after.png]).toEqual(['kept', 'base-mobile.png', 'iter2-mobile.png'])
+  })
+
+  it('shows one attempt against the state it started from when it is picked', () => {
+    const p = page.picturesOf(screen([attempt(1, 'accepted'), attempt(2, 'rejected'), attempt(3, 'rejected')]), 'mobile', 3)
+    expect([p.kind, p.before.png, p.after.png]).toEqual(['back', 'iter1-mobile.png', 'iter3-mobile.png'])
+  })
+
+  it('shows what was tried when nothing was kept, and the first picture alone before any attempt', () => {
+    expect(page.picturesOf(screen([attempt(1, 'rejected')], { status: 'reverted' }), 'desktop', null)).toMatchObject({ kind: 'back', after: { png: 'iter1-desktop.png' } })
+    expect(page.picturesOf(screen([], { status: 'pending' }), 'mobile', null)).toMatchObject({ kind: 'before', after: null })
+  })
+
+  it('shows a screen that another change moved as it was kept and as it is now', () => {
+    const p = page.picturesOf(screen([attempt(1, 'accepted')], { status: 'regressed' }), 'mobile', null)
+    expect([p.kind, p.before.png, p.after.png]).toEqual(['moved', 'iter1-desktop.png', 'shots/home-1/regressed-desktop.png'])
+  })
+})
+
+describe('the measured difference in words', () => {
+  it('names what got worse first, then what was fixed, then what is still there', () => {
+    const contrast = { id: 'color-contrast', impact: 'serious', help: 'Elements must meet…', count: 3, targets: [] }
+    const before = probes({ axe: [{ ...contrast, id: 'label', count: 2 }, contrast], overflowX: true })
+    const after = probes({ axe: [contrast], smallTargets: 4 })
+    expect(page.differences(before, after).map((d: { text: string }) => d.text)).toEqual([
+      'Buttons or links too small to tap (under 24 px): 4 new',
+      'Fields without a name: 2 → 0',
+      'The page scrolls sideways: fixed',
+      'Text too faint against its background: still 3',
+    ])
+    expect(page.differences(probes(), probes())).toEqual([])
+  })
+
+  it('says why an attempt was taken back without scores or rule names', () => {
+    const worse = attempt(1, 'rejected', { reason: 'Rolled back: mobile: tap targets under 24 px 0 → 2 (problem score 0 → 4).', after: { mobile: shot('m.png', { smallTargets: 2 }), desktop: shot('d.png') } })
+    expect(page.attemptWords(screen([worse]), worse)).toBe('Got worse: Buttons or links too small to tap (under 24 px): 2 new (phone).')
+    const noPicture = attempt(1, 'agent_failed', { after: {}, reason: 'Step 1/3: The agent exited with code 1.' })
+    expect(page.attemptWords(screen([noPicture]), noPicture)).toBe('The agent exited with code 1.')
+  })
+})
+
+describe('what to do next when a run ends early', () => {
+  const next = (x: object, interrupted = false) => page.stopAdvice(run(x), interrupted)
+  it('gives each failure its own next step', () => {
+    expect(next({ stopped: true, error: 'Stopped from the studio.' })).toMatchObject({ tone: 'stopped', action: 'resume' })
+    expect(next({ phase: 'install' }, true)).toMatchObject({ tone: 'stopped', action: 'resume' })
+    expect(next({ error: 'Agent check failed: claude-code exited with code 1. The agent is not signed in.' })).toMatchObject({ title: 'Your coding agent is not signed in', command: 'claude auth login', action: 'resume' })
+    // Resume would run the same broken command again.
+    expect(next({ error: 'Dev server did not answer on http://localhost:59496 within 180s' })).toMatchObject({ title: 'Your app did not start', command: 'npm run dev -- --port {port}', action: 'change' })
+    expect(next({ error: 'No screen to work on: mapping found no page.' })).toMatchObject({ title: 'No page was found in your app', action: 'change' })
+    expect(next({ error: 'Install failed in the worktree:\nnpm error' })).toMatchObject({ action: 'change' })
+    expect(next({ error: "The run's worktree C:/x is gone, so this run cannot continue." })).toMatchObject({ action: 'change' })
+    expect(next({ error: 'page.evaluate: Execution context was destroyed' })).toMatchObject({ title: 'The run stopped with an error', action: 'resume' })
+  })
+
+  it('treats a finished run without screens as one that found no page', () => {
+    expect(next({ phase: 'done' })).toMatchObject({ title: 'No page was found in your app' })
+  })
+
+  it('counts a finished run by what was kept', () => {
+    expect(page.doneWords(run({ phase: 'done', surfaces: [screen([attempt(1, 'accepted')]), screen([attempt(1, 'rejected')])] })).title).toBe('Finished: changes kept on 1 of 2 screens')
+    expect(page.doneWords(run({ phase: 'done', surfaces: [screen([attempt(1, 'rejected')])] })).title).toBe('Finished: nothing was changed')
+  })
+})
+
+describe('what a run uses', () => {
+  it('counts attempts, the longest time, and the second look', () => {
+    expect(page.costOf({ screens: 3, tries: 3, minutes: 8, steps: true, checker: 'claude-opus-5-5' })).toMatchObject({ tries: 9, worst: 89, money: [expect.closeTo(1.8), 4.5] })
+    expect(page.costOf({ screens: 1, tries: 1, minutes: 5, steps: false, checker: null }).money).toBeNull()
+  })
+
+  it('says whose usage it is: a key in the terminal goes before the plan', () => {
+    expect(page.payer({ name: 'claude-code', label: 'Claude Code' })).toBe('your own Claude plan')
+    expect(page.payer({ name: 'claude-code', label: 'Claude Code', key: 'ANTHROPIC_API_KEY' })).toBe('the API key in this terminal (ANTHROPIC_API_KEY), billed per use')
+  })
+
+  // "None" was saved as null and read back as "not chosen", so the paid second look came back on.
+  it('keeps the second look off once it was switched off', () => {
+    expect(page.checkerWanted({ checkerModel: null }, true)).toBe('')
+    expect(page.checkerWanted({}, true)).toBe('claude-code|claude-opus-5-5')
+    expect(page.checkerWanted({}, false)).toBe('')
+  })
+})
+
+describe('texts from outside', () => {
+  it('never become markup', () => {
+    expect(page.rich('<img src=x onerror=alert(1)> `a<b`')).toBe('&lt;img src=x onerror=alert(1)&gt; <code>a&lt;b</code>')
+  })
+})
