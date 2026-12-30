@@ -91,7 +91,7 @@ const STORED: readonly Stored[] = [
   },
   {
     id: 'assistant.questions', group: 'assistant', type: 'list', items: 6, max: 120, what: 'Questions to start with',
-    does: 'Up to six questions people can press instead of typing. The whole list.',
+    does: 'Up to six questions people can press instead of typing. The whole list, with the ones to keep.',
     column: 'assistant_suggestions',
     read: (r) => (Array.isArray(r.assistant_suggestions) ? r.assistant_suggestions.filter((x): x is string => typeof x === 'string') : []),
     write: (v) => v,

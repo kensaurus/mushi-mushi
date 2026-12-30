@@ -40,7 +40,8 @@ export const AskSetupLlmSchema = z.object({
   changes: z.array(z.object({
     set: z.string().describe('The id of a setting on the list'),
     to: z.string().describe('The new value. A switch: on or off. A list setting: empty, use list.'),
-    list: z.array(z.string()).describe('Only for a list setting: the whole new list. Otherwise empty.'),
+    list: z.array(z.string()).describe('Only for a list setting: the entries to add, to take away, or the whole new list. Otherwise empty.'),
+    how: z.enum(['set', 'add', 'remove']).describe('add: to what a list or an own text has now. remove: take these words or entries away. set: replace it whole; always for the other kinds.'),
     why: z.string().describe('The reason in one short sentence, from what the person asked'),
   })).describe('One entry per setting the person wants changed. Empty when none.'),
   stays: z.array(z.enum(Object.keys(STAYS) as [Stay, ...Stay[]])).describe('What the person asked for that only they can do. Empty when none.'),
@@ -89,6 +90,9 @@ function systemPrompt(asked: boolean): string {
       ? '6. You asked a question already. Do not ask again: choose what fits best, or leave everything empty.'
       : '6. If you cannot tell what to change, ask one short question with 2 to 4 short answers. Otherwise do not ask.',
     '7. If the message is no request for a change, leave everything empty.',
+    '8. What the person does not name stays. You do not see own texts and lists, so never write them again: for one more',
+    '   thing use how=add with only the new words, for one thing less how=remove with the words they gave. A swap is both,',
+    '   as two entries. how=set only when they want all of it new, or empty.',
   ].join('\n')
 }
 
@@ -105,6 +109,46 @@ function valueOf(id: string, to: string, list: string[]): unknown {
   if (type === 'list') return list
   const word = to.trim().toLowerCase()
   return type === 'switch' && (word === 'on' || word === 'off') ? word === 'on' : to
+}
+
+type Said = z.infer<typeof AskSetupLlmSchema>['changes'][number]
+type Asked = { set: string; to: unknown; why: string }
+
+/**
+ * What the person asked for, on top of what is there. Added and taken away here and not by the model, which
+ * never sees those texts: it would leave them out. A string is why it cannot be done.
+ */
+function askedChanges(changes: Said[], base: Record<string, SetupValue | undefined>): Asked[] | string {
+  const out: Asked[] = []
+  const has = (text: string, words: string) => text.toLowerCase().includes(words.trim().toLowerCase())
+  for (const c of changes) {
+    const s = settingById(c.set)
+    const own = s?.type === 'list' || (s?.type === 'text' && !s.tidy)
+    if (!s || !own || c.how === 'set') {
+      out.push({ set: c.set, to: valueOf(c.set, c.to, c.list), why: c.why })
+      continue
+    }
+    const before = out.find((o) => o.set === c.set)
+    const is = before ? before.to : base[c.set]
+    let to: unknown
+    if (s.type === 'list') {
+      const items = Array.isArray(is) ? (is as string[]) : []
+      const words = (c.list.length > 0 ? c.list : [c.to]).filter((w) => w.trim())
+      to = c.how === 'add'
+        ? [...items, ...words.filter((w) => !items.some((i) => i.trim().toLowerCase() === w.trim().toLowerCase()))]
+        : items.filter((i) => !words.some((w) => has(i, w)))
+      if (c.how === 'remove' && (to as string[]).length === items.length) return `${s.what}: none of them has these words.`
+    } else {
+      const text = typeof is === 'string' ? is : ''
+      const words = c.to.trim()
+      const at = words ? text.toLowerCase().indexOf(words.toLowerCase()) : -1
+      if (c.how === 'remove' && at < 0) return `${s.what}: these words are not in it.`
+      to = (c.how === 'add' ? `${text} ${words}` : text.slice(0, at) + text.slice(at + words.length)).replace(/ {2,}/g, ' ').trim()
+    }
+    if (before) before.to = to
+    else out.push({ set: c.set, to, why: c.why })
+  }
+  return out
 }
 
 /** Why a plan was refused, with the setting's name instead of its id. */
@@ -158,7 +202,8 @@ export async function beginSetupTurn(
 
   const finish = async (raw: unknown): Promise<SetupAnswer> => {
     const said = AskSetupLlmSchema.parse(raw)
-    const asked = said.changes.map((c) => ({ set: c.set, to: valueOf(c.set, c.to, c.list), why: c.why }))
+    const asked = askedChanges(said.changes, { ...now, ...Object.fromEntries((mine?.rows ?? []).map((r) => [r.set, r.to])) })
+    if (typeof asked === 'string') return answer('refused', `I made no plan, and nothing changed. ${asked}`)
     const noChat = channels.length === 0 && asked.some((c) => settingById(c.set)?.group === 'alerts')
     const stays = [...new Set<Stay>([...said.stays, ...(noChat ? (['chats'] as const) : [])])]
     const more = stays.length > 0 ? { stays } : {}

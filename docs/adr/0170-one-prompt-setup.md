@@ -123,3 +123,7 @@ The owner asked for the setup in Ask Mushi. A person says what they want in the 
 - Both tools are in the `core` and `vibe` starting sets, which grow from 12 to 14 tools. The hosted server cannot turn a
   toolset on mid-session, so on the ordinary address the copied request ended in "change the address and reconnect"
   (live test, 2026-12-29).
+
+On an app that is set up already, words are a change to what is there: what the person does not name stays. The model
+never sees the texts and lists somebody wrote, so it says only what to add or take away, and the server puts that
+together with the present value. Words to take away that are not there make no plan.
