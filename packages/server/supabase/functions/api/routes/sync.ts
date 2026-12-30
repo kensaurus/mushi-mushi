@@ -331,20 +331,17 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
       return c.json({ ok: false, error: { code: 'NOT_FOUND', message: `Report ${id} not found` } }, 404)
     }
 
-    // Attach linked fix ID if present, via the report_groups table.
-    // Scope to project_id to prevent cross-project data leakage if a
-    // report_group_id is ever corrupted or guessed.
+    // The linked fix is the newest attempt at this report, as in the timeline.
     const row = data as unknown as Record<string, unknown>
-    let fix_id: string | null = null
-    if (row.report_group_id) {
-      const { data: group } = await db
-        .from('report_groups')
-        .select('fix_id')
-        .eq('id', row.report_group_id as string)
-        .eq('project_id', projectId)
-        .maybeSingle()
-      fix_id = group?.fix_id ?? null
-    }
+    const { data: fix } = await db
+      .from('fix_attempts')
+      .select('id')
+      .eq('report_id', id)
+      .eq('project_id', projectId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    const fix_id: string | null = fix?.id ?? null
 
     const { screenshot_path, console_logs: _console, network_logs: _network, ...rest } = row
     const screenshot_url = await signStoredObject(db, projectId, screenshot_path as string | null)

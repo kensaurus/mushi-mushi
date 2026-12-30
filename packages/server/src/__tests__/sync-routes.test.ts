@@ -214,6 +214,18 @@ describe('GET /v1/sync/lessons/:id (mushi lessons show)', () => {
   })
 })
 
+describe('GET /v1/sync/reports/:id (mushi reports show)', () => {
+  it('names the newest fix of the report', async () => {
+    const id = '2000000a-0000-4000-8000-000000000000'
+    const fix = (n: string, more = {}) => ({ id: n, project_id: P, report_id: id, created_at: '2026-12-01', ...more })
+    db = makeFakeDb({
+      reports: [{ id, project_id: P, status: 'fixing', created_at: '2026-12-01' }],
+      fix_attempts: [fix('first'), fix('newest', { created_at: '2026-12-02' }), fix('of another report', { report_id: 'x', created_at: '2026-12-03' })],
+    })
+    expect((await get(`/v1/sync/reports/${id}`)).json.data.fix_id).toBe('newest')
+  })
+})
+
 describe('PATCH /v1/sync/reports/:id', () => {
   const FIXED = '5a000000-0000-4000-8000-000000000001'
   beforeEach(() => {
