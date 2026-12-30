@@ -56,14 +56,52 @@ describe('a finished run’s pull request', () => {
       return ''
     }
     const state = run([screen('Review', '/review', [kept('abc1234', 's')])], { baseRef: 'origin/mushi-ux/review-2026-10-06' })
-    expect(await openRunPullRequest(state, exec(true))).toEqual({ url: 'https://github.com/kensaurus/glot.it/pull/146', number: 146, added: true })
+    expect(await openRunPullRequest(state, exec(true))).toEqual({ url: 'https://github.com/kensaurus/glot.it/pull/146', number: 146, added: true, sha: 'abc1234' })
     expect(calls).toContain('git push origin mushi-ux/20261007-115031-7po3:mushi-ux/review-2026-10-06')
     expect(calls.some((c) => c.includes('--force'))).toBe(false)
 
     calls.length = 0
     const pr = await openRunPullRequest({ ...state, baseRef: 'origin/main' }, exec(false))
-    expect(pr).toEqual({ url: 'https://github.com/kensaurus/glot.it/pull/150', number: 150, added: false })
+    expect(pr).toEqual({ url: 'https://github.com/kensaurus/glot.it/pull/150', number: 150, added: false, sha: 'abc1234' })
     expect(calls.find((c) => c.startsWith('gh pr create'))).toContain('--draft --base main --head mushi-ux/20261007-115031-7po3')
+  })
+
+  describe('with changes kept after its pull request', () => {
+    const one = { ...kept('abc1234', 's'), startedAt: '2026-12-30T01:00:00Z' }
+    const two = { ...kept('def5678', 't'), startedAt: '2026-12-30T02:00:00Z' }
+    const pr = { url: 'https://github.com/a/b/pull/150', number: 150, added: false, sha: 'abc1234' }
+    const branch = 'mushi-ux/20261007-115031-7po3'
+    const send = async (state: RunState, open: string[] = []) => {
+      const calls: string[] = []
+      const got = await openRunPullRequest(state, async (cmd, args) => {
+        calls.push(`${cmd} ${args.join(' ')}`)
+        if (args[0] === 'repo') return 'main\n'
+        if (args[1] === 'list') return open.includes(args[3]!) ? '[{"number":150,"url":"https://github.com/a/b/pull/150"}]' : '[]'
+        if (args[1] === 'create') return 'https://github.com/a/b/pull/151\n'
+        return ''
+      })
+      return { got, calls }
+    }
+
+    it('opens a second one once the first is merged', async () => {
+      const { got, calls } = await send(run([screen('Review', '/review', [one, two])], { pr }))
+      expect(got).toEqual({ url: 'https://github.com/a/b/pull/151', number: 151, added: false, sha: 'def5678' })
+      expect(calls).toContain(`git push -u origin ${branch}`)
+      expect(calls.find((c) => c.startsWith('gh pr create'))).toContain('Carries on after https://github.com/a/b/pull/150.')
+    })
+
+    it('adds them to the first one while that is open', async () => {
+      const { got, calls } = await send(run([screen('Review', '/review', [one, two])], { pr }), [branch])
+      expect(got).toEqual({ ...pr, sha: 'def5678' })
+      expect(calls).toContain(`git push origin ${branch}:${branch}`)
+      expect(calls.some((c) => c.startsWith('gh pr create'))).toBe(false)
+    })
+
+    it('asks nothing when the pull request has every kept change, or does not say what it has', async () => {
+      expect(await send(run([screen('Review', '/review', [one])], { pr }))).toEqual({ got: pr, calls: [] })
+      const old = { url: pr.url, number: 150, added: false }
+      expect(await send(run([screen('Review', '/review', [one, two])], { pr: old }))).toEqual({ got: old, calls: [] })
+    })
   })
 
   it('refuses a run that kept nothing', async () => {

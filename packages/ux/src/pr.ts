@@ -12,12 +12,15 @@
 
 import type { IterationRecord, RunState } from './state.js'
 import { textOnly } from './outbound-text.js'
+import { expectedHead } from './resume.js'
 
 export interface RunPullRequest {
   url: string
   number: number
   /** true: the run's commits went onto an existing PR instead of a new one. */
   added: boolean
+  /** The newest kept commit it was given; absent on pull requests from before 2026-12-30. */
+  sha?: string
 }
 
 /** Runs a command in the repo; rejects with its output when it exits non-zero. */
@@ -84,27 +87,35 @@ export function prBody(state: RunState): string {
   return lines.join('\n')
 }
 
+/** True when the run kept changes after the last ones its pull request was given. */
+export function prIsBehind(state: RunState): boolean {
+  return Boolean(state.pr?.sha) && state.pr!.sha !== expectedHead(state)
+}
+
 /**
  * Opens the run's PR or adds the run to the PR its base branch already has.
+ * Changes kept later go to that PR while it is open, and to a new one after it is merged or closed.
  * `exec` runs git and gh in the repo root.
  */
 export async function openRunPullRequest(state: RunState, exec: Exec): Promise<RunPullRequest> {
   if (!state.branch) throw new Error('This run has no branch yet.')
   if (!state.surfaces.some((s) => keptOf(s.iterations).length > 0)) throw new Error('This run kept no change, so there is nothing to open a pull request for.')
-  if (state.pr) return state.pr
+  if (state.pr && !prIsBehind(state)) return state.pr
+  const sha = expectedHead(state)!
   const defaultBranch = (await exec('gh', ['repo', 'view', '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name'])).trim() || 'main'
   const onto = continuedBranch(state.baseRef, defaultBranch)
-  if (onto) {
-    const open = JSON.parse((await exec('gh', ['pr', 'list', '--head', onto, '--state', 'open', '--json', 'number,url', '--limit', '1'])) || '[]') as Array<{ number: number; url: string }>
+  for (const head of [state.pr && !state.pr.added ? state.branch : null, onto]) {
+    if (!head) continue
+    const open = JSON.parse((await exec('gh', ['pr', 'list', '--head', head, '--state', 'open', '--json', 'number,url', '--limit', '1'])) || '[]') as Array<{ number: number; url: string }>
     if (open[0]) {
-      // Fast-forward only: the run branched from this PR's head, so a plain push adds its commits.
-      await exec('git', ['push', 'origin', `${state.branch}:${onto}`])
-      return { url: open[0].url, number: open[0].number, added: true }
+      // Fast-forward only: this PR's head is the run's own branch or what it branched from, so a plain push adds its commits.
+      await exec('git', ['push', 'origin', `${state.branch}:${head}`])
+      return { url: open[0].url, number: open[0].number, added: head !== state.branch, sha }
     }
   }
   await exec('git', ['push', '-u', 'origin', state.branch])
-  const out = await exec('gh', ['pr', 'create', '--draft', '--base', defaultBranch, '--head', state.branch, '--title', prTitle(state), '--body', prBody(state)])
+  const out = await exec('gh', ['pr', 'create', '--draft', '--base', defaultBranch, '--head', state.branch, '--title', prTitle(state), '--body', state.pr ? `Carries on after ${state.pr.url}.\n\n${prBody(state)}` : prBody(state)])
   const m = out.match(PR_URL_RE)
   if (!m) throw new Error(`gh did not print the new pull request's URL: ${out.trim().slice(0, 200)}`)
-  return { url: m[0], number: Number(m[1]), added: false }
+  return { url: m[0], number: Number(m[1]), added: false, sha }
 }

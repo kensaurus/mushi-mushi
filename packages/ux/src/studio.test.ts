@@ -217,6 +217,31 @@ describe('studio start page', () => {
     expect((await options()).last).toMatchObject({ agent: 'codex', devCommand: 'npx vite --port {port}', checkerModel: null })
   })
 
+  it('says on the page what did not reach the console, and which kept changes are not in the pull request', async () => {
+    root = mkdtempSync(join(tmpdir(), 'mushi-ux-unsent-'))
+    const id = '20261230-120000-good'
+    const iterations = [{ n: 1, outcome: 'accepted', commitSha: 'def5678', startedAt: '2026-12-30T12:00:00Z' }]
+    mkdirSync(join(root, '.mushi', 'ux', id), { recursive: true })
+    writeFileSync(join(root, '.mushi', 'ux', id, 'state.json'), JSON.stringify({ version: 1, runId: id, phase: 'done', createdAt: '2026-12-30T12:00:00Z', agent: 'codex', surfaces: [{ surface: {}, iterations }], pr: { url: 'https://github.com/a/b/pull/1', number: 1, added: false, sha: 'abc1234' } }))
+    const events = new EventEmitter()
+    let syncProblem: string | null = 'HTTP 503'
+    studio = await startStudio({ repoRoot: root, events, runId: id, openPr: async () => ({ url: 'https://github.com/a/b/pull/2', number: 2, added: false, syncProblem }) })
+    const u = new URL(studio.url)
+    const t = u.searchParams.get('t')
+    const state = async () => (await fetch(`${u.origin}/api/state?run=${id}&t=${t}`)).json()
+    const send = () => fetch(`${u.origin}/api/runs/${id}/pr?t=${t}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+    expect(await state()).toMatchObject({ syncProblem: null, prBehind: true })
+    events.emit('event', { type: 'sync', problem: 'your Mushi key has expired' })
+    expect((await state()).syncProblem).toBe('your Mushi key has expired')
+    events.emit('event', { type: 'sync', problem: null })
+    expect((await state()).syncProblem).toBeNull()
+    await send()
+    expect((await state()).syncProblem).toBe('HTTP 503')
+    syncProblem = null
+    await send()
+    expect((await state()).syncProblem).toBeNull()
+  })
+
   it('opens with the other runs when one run’s saved state cannot be read', async () => {
     root = mkdtempSync(join(tmpdir(), 'mushi-ux-broken-'))
     for (const [id, text] of [['20261006-120000-good', JSON.stringify({ version: 1, runId: '20261006-120000-good', createdAt: '2026-10-06T12:00:00Z', agent: 'codex', surfaces: [] })], ['20261006-130000-half', '{"version":1,']]) {

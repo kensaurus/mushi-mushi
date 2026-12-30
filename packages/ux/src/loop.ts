@@ -104,6 +104,8 @@ export type LoopEvent =
   | { type: 'agent'; surface: string; line: string; kind?: string }
   | { type: 'state' }
   | { type: 'phase'; phase: RunPhase; detail: string | null }
+  /** Why part of the run is not in the console, or null once it is (sync.ts). */
+  | { type: 'sync'; problem: string | null }
 
 export interface LoopOptions {
   repoRoot: string
