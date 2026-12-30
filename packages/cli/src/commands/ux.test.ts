@@ -21,7 +21,7 @@ vi.mock('node:child_process', () => ({
 }))
 
 import { readFileSync } from 'node:fs'
-import { registerUxCommands, UX_PACKAGE } from './ux.js'
+import { registerUxCommands, uxLogin, UX_PACKAGE } from './ux.js'
 
 async function run(args: string[]) {
   const program = new Command().exitOverride()
@@ -77,6 +77,29 @@ describe('mushi ux', () => {
     const without = await run(['ui'])
     expect(without?.argv.slice(-1)).toEqual(['ui'])
     expect(without?.env?.MUSHI_PROJECT_ID).toBe(process.env.MUSHI_PROJECT_ID)
+  })
+
+  it('passes the login to the commands that send something to the console, and to no other', async () => {
+    login.config = { apiKey: 'mushi_k', projectId: '542b34e0-019e-41fe-b900-7b637717bb86', endpoint: 'https://api.test' }
+    const sent = await run(['upload', './captures', '--platform', 'android'])
+    expect(sent?.env).toMatchObject({ MUSHI_API_KEY: 'mushi_k', MUSHI_PROJECT_ID: '542b34e0-019e-41fe-b900-7b637717bb86' })
+    // The server scores by default, so a plain scorecard needs it; a local score does not.
+    expect(uxLogin(['scorecard', '--url', 'https://app.test'])).toBe('offered')
+    expect(uxLogin(['scorecard', '--url', 'https://app.test', '--score-via', 'claude-code'])).toBe('none')
+    expect(uxLogin(['scorecard', '--score-via=cursor', '--file'])).toBe('offered')
+    expect(uxLogin(['clips', '--url', 'https://app.test', '--release', 'r1'])).toBe('offered')
+    expect(uxLogin(['clips', '--url', 'https://app.test', '--release', 'r1', '--no-upload'])).toBe('none')
+    for (const local of ['audit', 'discover', 'login', 'models', 'open', 'run']) expect(uxLogin([local, '--url', 'https://app.test']), local).toBe('none')
+    expect(uxLogin(['run', '--sync'])).toBe('required')
+    expect(uxLogin(['run', '--sync', '--help'])).toBe('none')
+  })
+
+  it('tells mushi-ux how it was typed, so the commands it prints can be copied', async () => {
+    vi.stubEnv('npm_command', '')
+    expect((await run(['audit']))?.env?.MUSHI_UX_TYPED_AS).toBe('mushi ux')
+    vi.stubEnv('npm_command', 'exec')
+    expect((await run(['audit']))?.env?.MUSHI_UX_TYPED_AS).toBe('npx mushi-mushi ux')
+    vi.unstubAllEnvs()
   })
 
   it('passes the login to a fresh-eyes run that files, and not to a dry run', async () => {

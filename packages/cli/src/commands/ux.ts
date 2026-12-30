@@ -64,18 +64,40 @@ export function uxFolder(home = homedir()): string {
   return dir
 }
 
+/**
+ * Pure: whether this `mushi ux` command gets the CLI login. 'required' stops without one
+ * (`mushi login` says how); 'offered' passes it when there is one. `upload`, `scorecard` and
+ * `clips` used to be told "not signed in" by a tool whose own advice was to run it through here.
+ */
+export function uxLogin(args: readonly string[]): 'required' | 'offered' | 'none' {
+  if (args.some((a) => a === '--help' || a === '-h')) return 'none'
+  const has = (flag: string) => args.some((a) => a === flag || a.startsWith(`${flag}=`))
+  if (has('--sync') || has('--mint-account')) return 'required'
+  if (args[0] === 'ui' || has('--file')) return 'offered'
+  if (args[0] === 'upload') return 'offered'
+  if (args[0] === 'clips') return has('--release') && !has('--no-upload') ? 'offered' : 'none'
+  if (args[0] === 'scorecard') {
+    const at = args.indexOf('--score-via')
+    const via = at >= 0 ? args[at + 1] : args.find((a) => a.startsWith('--score-via='))?.split('=')[1]
+    return via === undefined || via === 'server' ? 'offered' : 'none'
+  }
+  return 'none'
+}
+
 export function registerUxCommands(program: Command): void {
   program
     .command('ux')
-    .description('Run your coding agent over every screen of your app and keep only measured UX improvements (local, uses @mushi-mushi/ux)')
-    .argument('[args...]', 'Passed to mushi-ux: ui | run | discover | audit | explore | fresh-eyes | login | models | skills | open')
+    .description('Find what is wrong on the screens of your app, and let your coding agent repair them (runs on this computer, uses @mushi-mushi/ux)')
+    .argument('[args...]', 'What to do: ui, audit, login and more; `mushi ux` alone lists them all')
     .allowUnknownOption()
     .helpOption(false)
     .addHelpText(
       'after',
       `
 Examples:
-  mushi ux ui                                   # studio: pick agent, model, skill; watch every attempt
+  mushi ux                                      # everything it can do, with an example each
+  mushi ux ui                                   # the studio: pick agent and pages, watch each repair
+  mushi ux audit --url http://localhost:5173    # what is wrong with your running app; no AI, files nothing
   mushi ux models --agent cursor                # models your Cursor account can use
   mushi ux discover --url http://localhost:5173
   mushi ux run --dev "pnpm dev --port {port}" --agent claude-code
@@ -86,24 +108,23 @@ Examples:
     )
     .action((args: string[]) => {
       const { cmd, argv, shell } = uxCommandLine(args)
+      // How the person typed it, so the commands mushi-ux prints can be copied as they are.
+      let env: NodeJS.ProcessEnv = { ...process.env, MUSHI_UX_TYPED_AS: process.env.npm_command === 'exec' ? 'npx mushi-mushi ux' : 'mushi ux' }
       // The CLI login rides in the child's env; mushi-ux strips MUSHI_* before any agent runs.
-      // --sync needs it; the studio (ui) uses it when present and offers sync then.
-      let env = process.env
-      // --sync and --mint-account need the login; --file and the studio use it when there is one.
-      if (args.includes('--sync') || args.includes('--mint-account')) {
-        const config = requireConfig({ needsProject: true })
-        env = { ...process.env, MUSHI_API_KEY: config.apiKey, MUSHI_PROJECT_ID: config.projectId, MUSHI_API_ENDPOINT: config.endpoint }
-      } else if (args[0] === 'ui' || args.includes('--file')) {
-        const config = loadConfig()
-        if (config.apiKey && config.projectId) {
-          env = { ...process.env, MUSHI_API_KEY: config.apiKey, MUSHI_PROJECT_ID: config.projectId, ...(config.endpoint ? { MUSHI_API_ENDPOINT: config.endpoint } : {}) }
-        }
+      const login = uxLogin(args)
+      const config = login === 'required' ? requireConfig({ needsProject: true }) : login === 'offered' ? loadConfig() : null
+      if (config?.apiKey && config.projectId) {
+        env = { ...env, MUSHI_API_KEY: config.apiKey, MUSHI_PROJECT_ID: config.projectId, ...(config.endpoint ? { MUSHI_API_ENDPOINT: config.endpoint } : {}) }
       }
       const child = spawn(cmd, argv, { stdio: 'inherit', shell, env })
       child.on('error', (err) => {
         printErrText(`error: could not start mushi-ux (${err.message}). Install it with: npm i -g @mushi-mushi/ux\n`)
         process.exit(1)
       })
-      child.on('exit', (code) => process.exit(code ?? 1))
+      // Ctrl+C reaches mushi-ux too, and it stops its agent and dev server first: wait for it
+      // instead of handing the prompt back while it still prints.
+      process.removeAllListeners('SIGINT')
+      process.on('SIGINT', () => undefined)
+      child.on('exit', (code, signal) => process.exit(code ?? (signal === 'SIGINT' ? 130 : signal === 'SIGTERM' ? 143 : 1)))
     })
 }
