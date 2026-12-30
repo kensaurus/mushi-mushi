@@ -6803,6 +6803,26 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     }
   }
 
+  /**
+   * Why a tool of ours cannot be called on this connection, and what turns it
+   * on; null when it can. Descriptions name tools that start switched off, and
+   * the SDK answers those with "Tool x disabled" or "Tool x not found" only.
+   */
+  const whyToolIsOff = (name: string): string | null => {
+    const registry = toolRegistryOf();
+    if (Object.prototype.hasOwnProperty.call(registry, name)) {
+      if (registry[name]!.enabled) return null;
+      const group = TOOL_FEATURE_MAP[name];
+      const toolset = group && ENABLEABLE_TOOLSETS.includes(group) ? group : 'all';
+      return `Tool ${name} disabled: it is switched off on this connection. Call enable_toolset with "${toolset}", then call ${name} again.`;
+    }
+    const spec = ALL_TOOL_CATALOG.find((t) => t.name === name);
+    if (!spec || !grantedScopes || (grantedScopes as readonly string[]).includes(spec.scope)) return null;
+    return (config.scopes as readonly string[] | undefined)?.includes(spec.scope)
+      ? `Tool ${name} not found: this connection only reads (MUSHI_FEATURES), and ${name} needs ${spec.scope}.`
+      : `Tool ${name} not found: this key does not have ${spec.scope}. The user can make one that has it with \`npx mushi-mushi login --upgrade-scope\` (approve in the browser), then restart this MCP server.`;
+  };
+
   // ── Untrusted-output wrapping, by default ─────────────────────────────────
   // Every tool's text content is wrapped in data delimiters here, and its
   // structuredContent is cleaned the same way and starts with a notice, after
@@ -6818,8 +6838,11 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     const sdkToolsCallHandler = llUntrustedServer?._requestHandlers?.get('tools/call');
     if (typeof sdkToolsCallHandler === 'function') {
       llUntrustedServer._requestHandlers.set('tools/call', async (...args: unknown[]) => {
-        const result = await sdkToolsCallHandler(...args);
         const name = (args[0] as { params?: { name?: string } } | undefined)?.params?.name;
+        const off = name ? whyToolIsOff(name) : null;
+        // The error the SDK would throw (-32602, invalid params), with the way out.
+        if (off) throw Object.assign(new Error(off), { code: -32602 });
+        const result = await sdkToolsCallHandler(...args);
         if (!name || unwrappedTools.has(name) || result === null || typeof result !== 'object') {
           return result;
         }
