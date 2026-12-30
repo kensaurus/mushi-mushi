@@ -8,12 +8,15 @@
  *          The Security page's pre-ticked drift choice (2026-12-05) is a fixture.
  */
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   addedLines,
   factChanges,
   factsIn,
   isBox,
+  isRuntimeCode,
   prRuleHits,
   scanMarkup,
   startsChosen,
@@ -36,6 +39,19 @@ function editedFile(filename: string, src: string, addedAt: number[]): PrCheckFi
 }
 
 const rules = (files: PrCheckFile[]) => prRuleHits(files).hits.map((h) => h.rule)
+
+describe('which files are tests (BL-315)', () => {
+  it('is the rule of the risk check, not a copy of it', () => {
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/_shared/pr-check-rules.ts'), 'utf8')
+    expect(src).toContain("import { isTestPath } from './quality-gate-risk.ts'")
+    expect(src).not.toContain('__tests__|')
+  })
+
+  it('names the same files as the copy did', () => {
+    for (const p of ['src/__tests__/a.tsx', 'src/__mocks__/a.ts', 'test/a.ts', 'tests/a.ts', 'E2E/a.ts', 'fixtures/a.ts', 'src/stories/A.tsx', 'src/A.test.tsx', 'src/a.spec.mjs', 'src/A.stories.tsx']) expect(isRuntimeCode(p), p).toBe(false)
+    for (const p of ['src/A.tsx', 'src/contest/a.ts', 'src/a.unit.ts', 'src/a.e2e.ts', 'src/latest.ts']) expect(isRuntimeCode(p), p).toBe(true)
+  })
+})
 
 describe('addedLines', () => {
   it('numbers added lines on the head side across hunks', () => {
