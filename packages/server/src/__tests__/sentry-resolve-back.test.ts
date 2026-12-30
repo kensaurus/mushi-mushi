@@ -479,11 +479,11 @@ describe('reopening a report reopens its Sentry links (2D, 2026-10-09)', () => {
 
   it('a Sentry alert that reopens a fixed report also reopens its links', () => {
     const ingest = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../supabase/functions/_shared/sentry-ingest.ts'), 'utf-8')
-    const reopenBlock = ingest.slice(ingest.indexOf("status: 'reopened'"), ingest.indexOf("outcome: 'reopened'"))
+    const reopenBlock = ingest.slice(ingest.indexOf('await claimReopening(db, linked'), ingest.indexOf("outcome: 'reopened'"))
     // Through the shared steps of a status change (BL-431). Sentry reported the regression, so the issue is
     // already open there; report-two-at-once.test.ts proves the call itself.
     expect(reopenBlock).toContain('runStatusTransitionSideEffects(db, {')
-    expect(reopenBlock).toContain('seenAgainInSentry: {')
+    expect(reopenBlock).toContain('seenAgain: {')
   })
 })
 

@@ -93,17 +93,18 @@ export function runStatusTransitionSideEffects(
     /** False when the caller sends its own reporter message (release publish). */
     notifyReporter?: boolean;
     /**
-     * Sentry saw the bug again and reopened the report (sentry-ingest.ts): the issue is open there already,
-     * and the reporter hears it only when they were told of a fix since the reopening before this one.
+     * A monitor saw the bug again and reopened the report (report-reopen.ts): the reporter hears it only
+     * when they were told of a fix since the reopening before this one. `openInSentry`: Sentry was the
+     * one that saw it, so its issue is open there already.
      */
-    seenAgainInSentry?: { previousReopenedAt: string | null };
+    seenAgain?: { previousReopenedAt: string | null; openInSentry: boolean };
   },
 ): void {
   // A reopened report's Sentry links count as open again, so a later "fixed"
   // resolves the issue in Sentry instead of skipping an old resolved_at.
   if (reopensReport(input.previousStatus, input.newStatus)) {
     keepAlive(
-      reopenSentryLinks(db, input.projectId, input.reportId, ...(input.seenAgainInSentry ? ([{ inSentry: false }] as const) : ([] as const))).catch((e: unknown) =>
+      reopenSentryLinks(db, input.projectId, input.reportId, ...(input.seenAgain?.openInSentry ? ([{ inSentry: false }] as const) : ([] as const))).catch((e: unknown) =>
         transitionLog.error('Reopening Sentry links failed', { reportId: input.reportId, err: String(e) }),
       ),
     );
@@ -209,7 +210,7 @@ export function runStatusTransitionSideEffects(
         closedReason: input.closedReason ?? null,
         closeNotice: input.closeNotice ?? null,
         byReporter: input.actor.id === REPORTER_REPLY_ACTOR,
-        ...(input.seenAgainInSentry ? { onlyIfToldFixedSince: input.seenAgainInSentry.previousReopenedAt } : {}),
+        ...(input.seenAgain ? { onlyIfToldFixedSince: input.seenAgain.previousReopenedAt } : {}),
       }).catch((e) =>
         transitionLog.error('Notification failed', { reportId: input.reportId, err: String(e) }),
       ),

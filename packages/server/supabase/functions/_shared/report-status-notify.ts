@@ -65,7 +65,7 @@ export interface ReportStatusTransitionNotifyInput {
   /** The reporter's own reply caused the move: its notice answers them and never waits in the Outbox. */
   byReporter?: boolean;
   /**
-   * For `reopened`, when Sentry did it: the reporter hears it only when word of a fix has reached them
+   * For `reopened`, when a monitor (Sentry, CloudWatch) did it: the reporter hears it only when word of a fix has reached them
    * since this moment, the reopening before this one (null: the report was never reopened before).
    */
   onlyIfToldFixedSince?: string | null;
