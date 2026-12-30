@@ -64,6 +64,8 @@ async function chunksForFile(path: string, rawSource: string): Promise<IndexChun
       symbolName: ch.symbolName,
       hash: await sha256Hex(ch.body),
       imports,
+      lineStart: ch.lineStart,
+      lineEnd: ch.lineEnd,
       chunk: ch,
       text: `${path}::${ch.symbolName ?? 'whole'}\n${ch.body}`,
     })
@@ -94,7 +96,7 @@ async function loadStoredRows(
     for (let from = 0; ; from += PAGE) {
       let q = db
         .from('project_codebase_files')
-        .select('id, file_path, symbol_name, content_hash, imports, tombstoned_at')
+        .select('id, file_path, symbol_name, content_hash, imports, tombstoned_at, line_start, line_end')
         .eq('project_id', projectId)
         .in('file_path', paths as string[])
       q = vector ? q.not('embedding_768', 'is', null) : q.is('embedding_768', null)

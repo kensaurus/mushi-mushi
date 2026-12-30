@@ -176,6 +176,13 @@ describe('reposThisWeek', () => {
     expect(three[0]).toHaveLength(SWEEP_MAX)
     expect(new Set(three.flat()).size).toBe(many.length)
   })
+
+  it('comes round to each repo when a sweep has time for a few of those it takes', () => {
+    for (const n of [SWEEP_MAX * 2, SWEEP_MAX + 12, SWEEP_MAX * 2 + 5]) {
+      const many = Array.from({ length: n }, (_, i) => id(i))
+      expect(new Set(sweeps(many, 24).flatMap((s) => s.slice(0, 5))).size).toBe(n)
+    }
+  })
 })
 
 describe('stepCaller', () => {

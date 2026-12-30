@@ -111,6 +111,19 @@ describe('indexFiles', () => {
     expect(embedded.some((t) => t.includes('::one'))).toBe(false)
   })
 
+  it('a function that only moved in its file gets its new lines without a new embedding', async () => {
+    source = { 'src/a.ts': TWO }
+    await run()
+    const linesOf = (name: string) => live('src/a.ts').filter((r) => r.symbol_name === name).map((r) => [r.line_start, r.line_end, r.embedding_768])
+    const [[start, end, vector]] = linesOf('two') as [[number, number, unknown]]
+    source = { 'src/a.ts': `// one\n// two\n// three\n${TWO}` }
+    embedded = []
+    const res = await run()
+    expect(linesOf('two')).toEqual([[start + 3, end + 3, vector]])
+    expect(embedded.some((t) => t.includes('::two'))).toBe(false)
+    expect(res.written).toEqual(['src/a.ts'])
+  })
+
   it('a function that comes back is live again without a new embedding', async () => {
     source = { 'src/a.ts': TWO }
     await run()
