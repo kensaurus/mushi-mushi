@@ -63,7 +63,7 @@ function MeterCard({ meter }: { meter: UsageMeter }) {
   return (
     <li className="min-w-0 py-0.5" data-testid={`billing-meter-${meter.id}`}>
       <p className="text-xs font-medium text-fg-secondary">{label}</p>
-      <p className={`mt-0.5 text-base font-semibold tabular-nums leading-tight ${VALUE[meter.tone]}`}>{meter.value}</p>
+      <p className={`ground-figure mt-0.5 leading-tight ${VALUE[meter.tone]}`}>{meter.value}</p>
       {meter.pct != null ? (
         <div
           role="meter"

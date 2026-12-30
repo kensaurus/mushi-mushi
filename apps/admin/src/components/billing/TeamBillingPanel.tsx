@@ -215,7 +215,7 @@ export function TeamBillingPanel({
         <div className="@container">
           <div className="grid gap-x-10 gap-y-4 @3xl:grid-cols-2">
             <div className="min-w-0 space-y-2">
-              <h4 className="text-xs font-semibold text-fg">Used this period</h4>
+              <h4 className="section-title">Used this period</h4>
               <AllowanceRuler
                 used={project.limit_diagnoses != null ? (project.diagnoses_used ?? null) : teamReports}
                 limit={project.limit_diagnoses ?? project.limit_reports}
@@ -245,7 +245,7 @@ export function TeamBillingPanel({
             </div>
             {reportDays.some((n) => n > 0) ? (
               <div className="min-w-0 space-y-3">
-                <h4 className="text-xs font-semibold text-fg">Reports each day, last {reportDays.length} days</h4>
+                <h4 className="section-title">Reports each day, last {reportDays.length} days</h4>
                 <DayColumns values={reportDays} label="Counted reports" />
               </div>
             ) : null}

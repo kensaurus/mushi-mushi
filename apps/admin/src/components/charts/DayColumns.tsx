@@ -77,11 +77,12 @@ export function DayColumns({ values, label, now = Date.now(), parts, format }: {
           ))}
         </div>
       </div>
-      <div aria-hidden="true" className={`mt-2 flex gap-1 text-2xs text-fg-faint ${inset.margin}`}>
+      <div aria-hidden="true" className={`@container mt-2 flex gap-1 text-2xs text-fg-faint ${inset.margin}`}>
         {days.map((d, i) => (
           <span key={d} className="relative h-4 min-w-0 flex-1">
             {ticks.has(i) ? (
-              <span className={`absolute whitespace-nowrap ${i === values.length - 1 ? 'right-0' : 'left-0'}`}>{formatChartDayLabel(d)}</span>
+              // Over two weeks the last seven days are too narrow for both words on a phone: the week's start gives way.
+              <span className={`absolute whitespace-nowrap ${i === values.length - 1 ? 'right-0' : 'left-0'} ${i === split && i > 0 && i < values.length - 1 && values.length > 14 ? '@max-md:hidden' : ''}`}>{formatChartDayLabel(d)}</span>
             ) : null}
           </span>
         ))}
