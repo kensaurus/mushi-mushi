@@ -45,14 +45,21 @@ interface SweepResult {
 
 /**
  * The repos of this week's sweep. The first one changes every week, so a repo that a sweep had no
- * time for is not the last one again.
+ * time for is not the last one again. With more repos than one sweep takes, the weekly step shares
+ * no divisor with their number: 24 of 48 would start at the same two repos for ever, and those a
+ * short sweep never reached would never be checked.
  */
 export function reposThisWeek(repoIds: readonly string[], now: number): string[] {
   const ids = [...repoIds].sort()
   if (ids.length === 0) return ids
-  const week = Math.floor(now / WEEK_MS)
-  const start = (ids.length <= SWEEP_MAX ? week : week * SWEEP_MAX) % ids.length
+  let step = ids.length <= SWEEP_MAX ? 1 : SWEEP_MAX
+  while (commonDivisor(step, ids.length) > 1) step--
+  const start = (Math.floor(now / WEEK_MS) * step) % ids.length
   return [...ids.slice(start), ...ids.slice(0, start)].slice(0, SWEEP_MAX)
+}
+
+function commonDivisor(a: number, b: number): number {
+  return b === 0 ? a : commonDivisor(b, a % b)
 }
 
 export async function runSweep(repoIds: readonly string[], call: CallStep, clock: () => number = Date.now): Promise<SweepResult> {
