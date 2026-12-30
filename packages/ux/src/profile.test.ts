@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cachedProfile, loginProfile, parseChannel, profileDirFor, signedInProfile } from './profile.js'
+import { cachedProfile, loginProfile, parseChannel, profileDirFor, sendingProfile, signedInProfile } from './profile.js'
 
 describe('cachedProfile', () => {
   it('opens a cached profile with the installed Chrome by default, expanding ~', () => {
@@ -49,6 +49,17 @@ describe('the sign-in `login` saved', () => {
     expect(() => signedInProfile('http://localhost:3000/x', { profileDir: join(home, 'my app') })).toThrow('mushi-ux login --url http://localhost:3000')
     mkdirSync(join(home, 'my app'))
     expect(signedInProfile('http://localhost:3000/x', { profileDir: join(home, 'my app') })).toMatchObject({ channel: 'chrome', saved: false })
+  })
+
+  it('is not used by itself where pictures leave the computer (scorecard, explore)', () => {
+    const url = 'http://localhost:3000/admin'
+    expect(sendingProfile(url, {}).say).toContain('mushi-ux login --url http://localhost:3000')
+    expect(() => sendingProfile(url, { signedIn: true })).toThrow('no saved sign-in')
+    mkdirSync(profileDirFor(url), { recursive: true })
+    expect(sendingProfile(url, {})).toEqual({ browser: null, say: expect.stringContaining('add --signed-in to use it') })
+    expect(sendingProfile(url, { signedIn: true }).browser).toMatchObject({ saved: true, profileDir: profileDirFor(url) })
+    mkdirSync(join(home, 'mine'))
+    expect(sendingProfile(url, { profileDir: join(home, 'mine') })).toMatchObject({ browser: { saved: false }, say: null })
   })
 
   it('names the login command when --login-url has no saved sign-in', () => {

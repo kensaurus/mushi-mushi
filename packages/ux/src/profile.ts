@@ -62,6 +62,21 @@ export function signedInProfile(url: string, o: ProfileFlags): { profileDir: str
   return existsSync(dir) ? { profileDir: dir, channel: 'chromium', saved: true } : null
 }
 
+/**
+ * For `scorecard` and `explore`, which send what they see to a model: signed out, unless
+ * `--profile-dir` or `--signed-in` asks for more. `say` is the line the terminal shows.
+ */
+export function sendingProfile(url: string, o: ProfileFlags & { signedIn?: boolean }): { browser: ReturnType<typeof signedInProfile>; say: string | null } {
+  const browser = signedInProfile(url, { ...o, profile: o.signedIn === true })
+  if (browser) return { browser, say: browser.saved ? `Using the sign-in you saved for ${new URL(url).origin}.` : null }
+  const { origin } = new URL(url)
+  if (existsSync(profileDirFor(url))) {
+    return { browser, say: `Looking at ${origin} signed out. You saved a sign-in for it: add --signed-in to use it. Pictures and words of those pages then leave this computer.` }
+  }
+  if (o.signedIn) throw new Error(`There is no saved sign-in for ${origin}. Make it first: \`mushi-ux login --url ${origin}\`.`)
+  return { browser, say: `Looking at ${origin} signed out. To check the pages behind a sign-in: mushi-ux login --url ${origin}, then the same command with --signed-in.` }
+}
+
 /** The session `--login-url` names; an address nobody signed in to is refused, else the run would see the app signed out. */
 export function loginProfile(url: string): string {
   const dir = profileDirFor(url)

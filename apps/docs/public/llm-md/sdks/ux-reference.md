@@ -27,7 +27,7 @@ command.
 | [`scorecard`](/sdks/ux-checks#scorecard) | Marks every page from 1 to 10 |
 | [`explore`](/sdks/ux-checks#explore) | An AI uses the app carelessly and reports what breaks |
 | `discover --url <url>` | Lists the screens a run would find |
-| `login --url <url>` | Opens a window to sign in to your app once. `audit`, `scorecard`, `explore` and `discover` reuse it for the same address; `ui` and `run` with `--login-url` |
+| `login --url <url>` | Opens a window to sign in to your app once. `audit` and `discover` reuse it for the same address; `scorecard` and `explore` with `--signed-in`; `ui` and `run` with `--login-url` |
 | `models --agent <name>` | Lists the models your account can use (default agent: `cursor`) |
 | `skills` | Lists the names `--skill` accepts |
 | `open [run]` | Shows an old run again. Without a name, the newest |
@@ -43,7 +43,8 @@ command.
 | `--allow <rule>` | Let through a request that is not a GET but only reads, such as `"POST /rest/v1/rpc/*"`. Can be repeated |
 | `--ignore <selector>` | An element that is not part of your app, such as a badge from a browser tool. It is hidden in pictures and skipped by the checks. `data-mushi-ux-ignore` on the element does the same |
 | `--profile-dir <dir>` | Another signed-in browser profile than the one `login` saved. See [Pages behind a sign-in](/sdks/ux-checks#pages-behind-a-sign-in) |
-| `--no-profile` | For `audit`, `scorecard`, `explore` and `discover`: look at your app signed out, without the sign-in saved by `login` |
+| `--no-profile` | For `audit` and `discover`: look at your app signed out, without the sign-in saved by `login` |
+| `--signed-in` | For `scorecard` and `explore`: use the sign-in saved by `login`. Pictures and words of those pages then go to a model |
 | `--channel <name>` | The browser that profile was made with: `chrome` (default) or `chromium` |
 | `--file` | File what was found as Mushi Mushi reports |
 | `--dry-run` | With `--file`: show what would be filed and file nothing |

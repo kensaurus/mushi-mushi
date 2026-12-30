@@ -14,6 +14,7 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, read
 import { createServer } from 'node:net'
 import { dirname, isAbsolute, join, relative } from 'node:path'
 import { appEnv, run, start } from './proc.js'
+import { printed } from './state.js'
 
 export const SCRATCH_DIR = '.mushi-ux'
 
@@ -387,7 +388,7 @@ export async function startDevServer(
       server.stop()
       throw new Error('Stopped.')
     }
-    if (!server.alive()) throw new Error(`Dev server exited with code ${server.child.exitCode}: ${cmd}\n${tail()}`)
+    if (!server.alive()) throw new Error(`Dev server exited with code ${server.child.exitCode}: ${cmd}${printed(tail())}`)
     lastStatus = (await ask(url))?.status ?? lastStatus
     if (lastStatus === null && Date.now() - startedAt > otherAfter) {
       const other = printedAddress(recent, port)
@@ -409,5 +410,5 @@ export async function startDevServer(
       ? `took the request for ${url}${opts.path ?? '/'} but never answered it`
       : `did not answer on ${url}`
   const hint = lastStatus === null && !hung && !command.includes('{port}') ? '\nThe command has no {port}, so it may listen on another port. Add it the way your dev server takes one, for example `vite --port {port}`.' : ''
-  throw new Error(`The dev server ${why} for ${Math.round(timeoutMs / 1000)}s: ${cmd}\n${tail()}${hint}`)
+  throw new Error(`The dev server ${why} for ${Math.round(timeoutMs / 1000)}s: ${cmd}${hint}${printed(tail())}`)
 }

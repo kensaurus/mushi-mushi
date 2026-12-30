@@ -44,6 +44,7 @@ import {
   type RunState,
   type ShotRef,
   type SurfaceState,
+  printed,
 } from './state.js'
 import { VIEWPORTS, type ProbeResult } from './types.js'
 import { agentFinalMessage, agentLastWords, assistantText, clsNeedsSecondLook, decide, explainNoEdit, keptWords, MIN_VISIBLE_RATIO, steadierCls, type Verdict } from './verdict.js'
@@ -469,8 +470,8 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
         phase('install', install)
         const res = await run(install, [], { cwd: state.worktree, shell: true, timeoutMs: 15 * 60_000, env: appEnv(), signal: opts.signal })
         if (opts.signal?.aborted) throw new Error('Stopped.')
-        if (res.timedOut) throw new Error(`The install did not finish within 15 minutes: ${install}\n${res.tail}`)
-        if (res.exitCode !== 0) throw new Error(`Install failed in the worktree:\n${res.tail}`)
+        if (res.timedOut) throw new Error(`The install did not finish within 15 minutes: ${install}${printed(res.tail)}`)
+        if (res.exitCode !== 0) throw new Error(`Install failed in the worktree: ${install}${printed(res.tail)}`)
       }
       state.installed = true
       persist()

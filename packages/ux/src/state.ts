@@ -22,9 +22,15 @@ export function agentWords(said: string | null | undefined): string {
   return text ? ` It said: “${text}”` : ''
 }
 
+const LAST_LINES = '\nThe last lines it printed:\n'
+/** What a command printed, always at the very end of an error. For this computer only as well: an app can print its settings. */
+export function printed(tail: string): string {
+  return tail.trim() ? LAST_LINES + tail.trim() : ''
+}
+
 /** Pure: a reason, note or error as it may leave the computer. */
 export function withoutAgentWords(text: string): string {
-  return text.replace(/\s*It said: “[^”]*”?/g, '').trim()
+  return text.split(LAST_LINES)[0]!.replace(/\s*It said: “[^”]*”?/g, '').trim()
 }
 
 export type SurfaceStatus =

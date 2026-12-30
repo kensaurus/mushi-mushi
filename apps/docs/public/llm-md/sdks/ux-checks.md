@@ -157,9 +157,10 @@ npx @mushi-mushi/ux login --url http://localhost:3000
 npx @mushi-mushi/ux audit --url http://localhost:3000
 ```
 
-`audit`, `scorecard`, `explore` and `discover` then use that sign-in for the same
-address by themselves. Add `--no-profile` to look at your app signed out. The
-sign-in stays on your computer. The address must be the same, with the same port.
+`audit` and `discover` then use that sign-in for the same address by themselves.
+Add `--no-profile` to look at your app signed out. `scorecard` and `explore` send
+pictures and words of your pages to a model, so they stay signed out until you
+add `--signed-in`. The sign-in itself stays on your computer. The address must be the same, with the same port.
 Use a test account.
 
 If you already keep a signed-in Chrome profile for tests, name its folder with

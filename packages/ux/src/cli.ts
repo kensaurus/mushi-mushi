@@ -67,7 +67,7 @@ import {
 import { topCauses, typicalScore } from './scorecard-rubric.js'
 import { UPLOAD_PLATFORMS, UPLOAD_SOURCES, uploadCaptures, type UploadPlatform, type UploadSource } from './upload.js'
 import { inTyped, moreThanZero, mustAnswer, plainError, typedAs, viewportNames, webAddress, wholeNumber } from './plain-errors.js'
-import { loginProfile, parseChannel, profileDirFor, signedInProfile } from './profile.js'
+import { loginProfile, parseChannel, profileDirFor, sendingProfile, signedInProfile } from './profile.js'
 import { agentAccount, studioOptions } from './launcher.js'
 import { listModels } from './models.js'
 import { DEFAULT_SKILLS_REPO, listSkills, resolveSkill, resolveSkillChain } from './skills.js'
@@ -103,12 +103,19 @@ const progress = (m: string) => void process.stderr.write(`  ${inTyped(m, AS)}\n
 const SET_KEYS = `make a key in the console (${consoleBaseUrl()}) and set MUSHI_API_KEY and MUSHI_PROJECT_ID in this terminal`
 const NOT_FILING = 'You are not signed in to Mushi Mushi, so the findings are kept in a file, not filed. To file them: `npx mushi-mushi login`, then the same command with `npx mushi-mushi ux`.'
 
-/** The signed-in browser for a command, or a warning that the app is seen signed out. */
+/** The signed-in browser for a command, or a line that says the app is seen signed out. */
 function browserFor(o: { url: string; profile?: boolean; profileDir?: string; channel?: string }): ReturnType<typeof signedInProfile> {
   const found = signedInProfile(o.url, o)
   if (found?.saved) console.error(`Using the sign-in you saved for ${new URL(o.url).origin} (--no-profile looks at it signed out).`)
   else if (!found && o.profile !== false) console.error(inTyped(`Looking at ${new URL(o.url).origin} signed out. To check the pages behind a sign-in, sign in once first: mushi-ux login --url ${new URL(o.url).origin}`, AS))
   return found
+}
+
+/** The same for a command whose pictures or words leave this computer: a saved sign-in is used only when asked for. */
+function browserForSending(o: { url: string; signedIn?: boolean; profileDir?: string; channel?: string }): ReturnType<typeof signedInProfile> {
+  const { browser, say } = sendingProfile(o.url, o)
+  if (say) console.error(inTyped(say, AS))
+  return browser
 }
 
 /** One command at a time: Windows PowerShell knows no `&&`. */
@@ -513,7 +520,7 @@ program
   .option('--app <name>', 'What to call the app in the prompts and the scorecard', 'this app')
   .option('--about <text>', 'One line on what the app is and who uses it')
   .option('--profile-dir <dir>', 'Another signed-in browser profile to use instead of the one `login` saved')
-  .option('--no-profile', 'Look at the app signed out, without the session from `login`')
+  .option('--signed-in', 'Use the sign-in that `login` saved; pictures and words of those pages then go to the scoring service')
   .option('--channel <name>', 'Browser build for --profile-dir: chrome (default) or chromium', parseChannel)
   .option('--path <path>', 'A page to score, with its view query (repeatable; default: the routes in --routes-from, else a crawl)', collect, [])
   .option('--paths-file <file>', 'A file with one page path per line')
@@ -539,6 +546,7 @@ program
       app: string
       about?: string
       profile: boolean
+      signedIn?: boolean
       profileDir?: string
       channel?: string
       path: string[]
@@ -567,7 +575,7 @@ program
         )
       }
       if (!o.fromCaptures) await mustAnswer(o.url)
-      const cached = o.fromCaptures ? null : browserFor(o)
+      const cached = o.fromCaptures ? null : browserForSending(o)
       const context = cfg ? await scorecardContext(cfg) : { viewport: null, history: [], priorKeys: [] }
       const vp = o.viewport ?? context.viewport ?? `${DEFAULT_SCORECARD_VIEWPORT.width}x${DEFAULT_SCORECARD_VIEWPORT.height}`
       const m = /^([0-9]{3,4})x([0-9]{3,4})$/.exec(vp)
@@ -805,7 +813,7 @@ program
   .description('Let a model use the signed-in app like a careless user, read-only; file only the errors that happen again when its steps are replayed.')
   .requiredOption('--url <url>', 'The app to check, e.g. http://localhost:5173 or https://example.com/admin; only pages under this address', webAddress)
   .option('--profile-dir <dir>', 'Another signed-in browser profile to use instead of the one `login` saved')
-  .option('--no-profile', 'Look at the app signed out, without the session from `login`')
+  .option('--signed-in', 'Use the sign-in that `login` saved; pictures and words of those pages then go to the model')
   .option('--channel <name>', 'Browser build for --profile-dir: chrome (default) or chromium', parseChannel)
   .option('--path <path>', 'Start sessions from this path too (repeatable; default: the url)', collect, [])
   .option('--charter <name>', `What a session tries: ${Object.keys(CHARTERS).join(', ')} (repeatable; default: all)`, collect, [])
@@ -820,6 +828,7 @@ program
     async (o: {
       url: string
       profile: boolean
+      signedIn?: boolean
       profileDir?: string
       channel?: string
       path: string[]
@@ -835,7 +844,7 @@ program
       const unknown = o.charter.filter((c) => !(c in CHARTERS))
       if (unknown.length) throw new InvalidArgumentError(`Unknown --charter ${unknown.join(', ')}: use ${Object.keys(CHARTERS).join(', ')}.`)
       await mustAnswer(o.url)
-      const cached = browserFor(o)
+      const cached = browserForSending(o)
       const cfg = o.file ? syncConfigFromEnv() : null
       if (o.file && !cfg && !o.dryRun) console.error(NOT_FILING)
       for (const k of ['MUSHI_API_KEY', 'MUSHI_PROJECT_ID', 'MUSHI_API_ENDPOINT']) delete process.env[k]

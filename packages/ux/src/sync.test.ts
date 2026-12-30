@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest'
-import { agentWords, type RunState } from './state.js'
+import { agentWords, printed, type RunState } from './state.js'
 import { consoleBaseUrl, syncConfigFromEnv, syncableStep, toSnapshot } from './sync.js'
 
 const probes = { axe: [{ id: 'color-contrast', impact: 'serious', help: 'Contrast', count: 3, targets: ['.a'] }], overflowX: false, smallTargets: 1, consoleErrors: ['boom'], cls: 0 }
@@ -55,6 +55,12 @@ describe('toSnapshot', () => {
     expect(JSON.stringify(snap)).not.toMatch(/sk-live|config\.ts/)
     expect(snap.error).toBe('claude-code stopped on "Home".\nPress Resume.')
     expect(snap.surfaces[0]!.iterations[0]!.reason).toBe('The agent made no edits.')
+  })
+
+  it('keeps the last lines of an install or a dev server on this computer', () => {
+    const error = `Install failed in the worktree: npm ci${printed('npm error\nDATABASE_URL=postgres://x')}`
+    expect(error).toContain('DATABASE_URL')
+    expect(toSnapshot({ ...state, error }, false, new Map()).error).toBe('Install failed in the worktree: npm ci')
   })
 
   it('keeps what a crashed dev server printed on this computer too', () => {
