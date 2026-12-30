@@ -453,13 +453,6 @@ export function CommandPalette() {
       onSelect: () => handleSelect('action:health:open', () => navigate('/health')),
     },
     {
-      id: 'action:stores:versions',
-      label: 'App store versions',
-      hint: 'What is released, in review or rejected in the App Store and Google Play',
-      keywords: ['app store version', 'app store', 'google play', 'play store', 'review status', 'app review', 'store release', 'rollout'],
-      onSelect: () => handleSelect('action:stores:versions', () => navigate('/portfolio?tab=releases')),
-    },
-    {
       id: 'action:connect:install',
       label: 'Install SDK & MCP',
       hint: 'Connect your app and editor',

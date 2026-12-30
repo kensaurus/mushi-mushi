@@ -124,10 +124,6 @@ describe('CommandPalette search', () => {
     ['testers', 'Thank-you points'],
     ['fresh eyes', 'First visit test'],
     ['delete project', 'Manage apps'],
-    // The owner, 2026-12-30: "how do i check the versions of all apps on appstore and google play".
-    ['app store version', 'App store versions'],
-    ['google play', 'App store versions'],
-    ['review status', 'App store versions'],
   ])('finds what "%s" means', async (query, label) => {
     await render()
     await act(async () => typeInto(input(), query))
