@@ -126,7 +126,16 @@ async function comeBack() {
   h.foreground.forEach((cb) => cb('active'))
   await settle()
 }
-const settle = () => new Promise((r) => setTimeout(r, 50))
+/** Signatures being worked out now: the only step here that runs outside the event loop, so a busy machine can take any time over one. */
+let signing = 0
+for (const step of ['digest', 'importKey', 'sign'] as const) {
+  const real = (crypto.subtle[step] as (...args: unknown[]) => Promise<unknown>).bind(crypto.subtle)
+  Object.defineProperty(crypto.subtle, step, { configurable: true, value: (...args: unknown[]) => { signing++; return real(...args).finally(() => { signing-- }) } })
+}
+/** Until everything has been done that does not wait for the test: 50 turns of the event loop in a row with nothing being signed. No clock: a fixed 50 ms was too short on a busy machine (2026-12-30). */
+async function settle(): Promise<void> {
+  for (let quiet = 0; quiet < 50; quiet = signing > 0 ? 0 : quiet + 1) await new Promise((r) => setImmediate(r))
+}
 /** The server: the updates, the answer to "read", and nothing else to say. */
 async function server(url: string): Promise<Response> {
   const path = new URL(String(url)).pathname
