@@ -82,6 +82,10 @@ many settings and filing methods and repo styles right?"
   report button" step after the check-in. First setup is unchanged.
 - **One place, more than one door.** Its address is `/onboarding?tab=prompt`. A line on Set up and a button on every Settings
   tab lead there. Only owners and admins see them. The menu search (Ctrl K) gets its entry with the work on that search.
+- **Somebody who is stuck, too** (the owner, the same day: it "should not be only for the first time users - it should also
+  help existing users who are fumbling in the console"). The request for a running app starts with `diagnose_setup`: the
+  agent says what works, what does not and what to do first, and only then suggests settings. One name for both,
+  "Set up or fix with one prompt", and one more door: a quiet line under "Fix these first" on Home.
 - **A connected app gets the request for a connected agent**, not the one that installs. It names the app, because one agent
   may reach several, and says how an agent without Mushi Mushi's tools gets connected.
 - **A plan that waits still comes first**, in place of the request, and is never replaced unseen.

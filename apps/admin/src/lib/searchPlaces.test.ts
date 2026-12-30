@@ -53,7 +53,7 @@ const READS_A_TAB: Readonly<Record<string, readonly string[] | string>> = {
   'pages/LessonsPage.tsx': ['/lessons'],
   'pages/McpPage.tsx': ['/mcp'],
   'pages/NotificationsPage.tsx': ['/notifications'],
-  'pages/OnboardingPage.tsx': 'steps of one page; the jobs "Set up with one prompt" and "Change the bug button" open them',
+  'pages/OnboardingPage.tsx': 'steps of one page; the jobs "Set up or fix with one prompt" and "Change the bug button" open them',
   'pages/OrganizationSettingsPage.tsx': 'one page; the job "Invite someone" opens its invites',
   'pages/PipelinePage.tsx': ['/fixes?view=pipeline'],
   'pages/PortfolioPage.tsx': ['/portfolio'],
@@ -211,6 +211,8 @@ describe('searches written by somebody who never saw this list', () => {
     ['stats', '/portfolio?view=funnels'],
     ['spend limit', '/settings?tab=general#spend-limits'],
     ['one click configuration', '/onboarding?tab=prompt'],
+    ['i am stuck', '/onboarding?tab=prompt'],
+    ['fix my setup', '/onboarding?tab=prompt'],
     ['app store versions', '/portfolio?tab=releases'],
   ])('"%s" opens %s', (words, path) => {
     const places = visibleTo({ isSuperAdmin: false, isOperator: false, canEditProject: true, isSelfHosted: false }, SEARCH_PLACES)

@@ -93,19 +93,23 @@ export async function undoSetup(id: string): Promise<{ ok: boolean; message: str
 
 /** The one address of the one prompt setup: Set up, open at the request and the five questions. */
 export const ONE_PROMPT_PATH = '/onboarding?tab=prompt'
-export const ONE_PROMPT_LABEL = 'Set up with one prompt'
+/** For somebody new and for somebody who is stuck: one name, one place. */
+export const ONE_PROMPT_LABEL = 'Set up or fix with one prompt'
 
 /**
- * What to paste to an AI agent for an app that is set up. It names the app, because one agent may reach several, and
- * says what to do for an agent that is not connected over MCP yet.
+ * What to paste to an AI agent for an app that is set up. Its owner may be stuck rather than new (owner, 2026-12-30), so
+ * the agent first looks for what is broken and says so, and only then suggests settings. It names the app, because one
+ * agent may reach several, and says what to do for an agent that is not connected over MCP yet.
  */
 export function setupRequest(projectId?: string): string {
-  return `Set up Mushi Mushi for this app with the Mushi Mushi tools you are connected to.${projectId ? ` In Mushi Mushi this app is project ${projectId}: give that id to both tools below.` : ''}
-1. Call setup_options to see what can be set and how it is set now. If you do not have that tool, call enable_toolset with "setup" first.
+  return `Help me with Mushi Mushi in this app, with the Mushi Mushi tools you are connected to.${projectId ? ` In Mushi Mushi this app is project ${projectId}: give that id to each tool below.` : ''}
+1. Call diagnose_setup. Tell me in plain words what works, what does not, and what to do first. If only I can do it, tell me which page to open.
+   If you do not have the tools below, call enable_toolset with "setup" first.
    If you have no Mushi Mushi tools at all, run: ${cliCommand('npx mushi-mushi setup --ide claude')}
    In Cursor, use --ide cursor. Then ask me to restart you, sign in to Mushi Mushi, choose this app, tick "Also allow changes", and paste this request again. Stop there.
-2. Look at this app's colours, words and layout, and at how its repo names branches. Then ask me at most three short questions.
-3. Send everything as one plan with propose_setup, with a short reason for each change, and give me the link.
+2. Ask me what I am stuck on or want to change, in at most three short questions. If I want nothing changed, stop there.
+3. Call setup_options to see what can be set and how it is set now. Look at this app's colours, words and layout, and at how its repo names branches, where that matters for what I said.
+4. Send everything as one plan with propose_setup, with a short reason for each change, and give me the link.
 I look at it there and press once. Never ask me for a key or a password.`
 }
 

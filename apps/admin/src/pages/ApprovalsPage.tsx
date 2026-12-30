@@ -118,7 +118,7 @@ export function ApprovalsPage() {
       {!error && !loading && approvals.length === 0 && !noApps && (
         <EmptyState
           title="Nothing is waiting"
-          description="When a coding agent or the CLI asks Mushi Mushi to merge a fix, start one or change your settings, the request shows up here. To set your app up in one go, copy this request, paste it to your agent and add what you want."
+          description="When a coding agent or the CLI asks Mushi Mushi to merge a fix, start one or change your settings, the request shows up here. To set up or fix your app in one go, copy this request and paste it to your agent."
           action={<CopyPromptButton text={setupRequest()} label="Copy the request" testId="approvals-copy-setup-request" />}
         />
       )}

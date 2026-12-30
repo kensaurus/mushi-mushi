@@ -210,7 +210,7 @@ describe('SetupProgressRail', () => {
       state.ttfd = { keyMintedAt: null, firstDiagnosisAt: new Date().toISOString(), ms: 60_000, firstReportId: 'r-123' }
       render(project(true, true, true))
       expect(openSteps()).toEqual([])
-      expect(door()?.textContent).toBe('Set up with one prompt')
+      expect(door()?.textContent).toBe('Set up or fix with one prompt')
       expect(door()?.getAttribute('href')).toBe('/onboarding?tab=prompt')
     })
 
@@ -226,7 +226,9 @@ describe('SetupProgressRail', () => {
       expect(guide!.getAttribute('data-offer-above')).toBe('true')
       act(() => button('Copy the request')!.click())
       const copied = vi.mocked(navigator.clipboard.writeText).mock.calls[0]![0]
-      expect(copied).toContain('setup_options')
+      // Somebody who is stuck gets the check first, then the settings.
+      expect(copied.indexOf('diagnose_setup')).toBeGreaterThan(0)
+      expect(copied.indexOf('setup_options')).toBeGreaterThan(copied.indexOf('diagnose_setup'))
       expect(copied).toContain('p1')
       expect(copied).not.toContain('It puts a bug report button in the app')
     })

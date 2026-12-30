@@ -2,7 +2,7 @@
  * FILE: apps/admin/src/components/onboarding/AgentSetupOffer.tsx
  * PURPOSE: One request for the coding agent a person already has open (ADR 0170). For an app that is not
  *          set up yet the agent installs the button, connects itself, and suggests the look and the alerts;
- *          for an app that has checked in (amended 2026-12-30) it only suggests settings. Either way it is
+ *          for an app that has checked in (amended 2026-12-30) it finds what is broken and suggests settings. Either way it is
  *          one plan the person approves. The code, or the five questions, stay below for everybody else.
  */
 
@@ -43,8 +43,8 @@ export function AgentSetupOffer({ projectId, connected, byHand, codeId, quiet = 
         <li>Paste the request into Claude Code or Cursor, in your app&apos;s folder.</li>
         {connected ? (
           <>
-            <li>It looks at your app and asks what you want.</li>
-            <li>It suggests the button, the alerts and the branch names. You approve them here.</li>
+            <li>It checks your setup and tells you what is wrong.</li>
+            <li>It asks what you want and suggests the settings. You approve them here.</li>
           </>
         ) : (
           <>

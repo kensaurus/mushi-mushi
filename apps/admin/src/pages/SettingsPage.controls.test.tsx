@@ -303,7 +303,7 @@ describe('Settings control budget (ADR 0069)', () => {
     }
     for (const tab of Object.keys(SETTINGS_TAB_LABELS)) {
       await fresh(`/settings?tab=${tab}`)
-      expect(door()?.textContent, tab).toBe('Set up with one prompt')
+      expect(door()?.textContent, tab).toBe('Set up or fix with one prompt')
       expect(door()?.getAttribute('href'), tab).toBe('/onboarding?tab=prompt')
       // Never the page's filled button (ADR 0099).
       expect(door()?.getAttribute('data-button-strength'), tab).not.toBe('main')

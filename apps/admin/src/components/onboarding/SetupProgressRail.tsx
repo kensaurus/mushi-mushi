@@ -164,7 +164,7 @@ export function SetupProgressRail({ project, apiKey, asked, nameApp, onMintKey, 
       ) : rail.heartbeat && mayManage && openStep !== 'sdk' ? (
         // Its step is done and closed by now, and nobody looks for settings in there.
         <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm text-fg" data-testid="setup-one-prompt-line">
-          Change the button, the alerts or the branch names:
+          Stuck, or want to change something?
           <Link to={ONE_PROMPT_PATH} className={LINK_ACCENT}>{ONE_PROMPT_LABEL}</Link>
         </p>
       ) : null}

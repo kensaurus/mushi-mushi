@@ -28,6 +28,7 @@ import { Mascot } from '../mascot/Mascot'
 import { HOME_ALL_CLEAR } from '../../lib/fieldGuide'
 import { useMarkPageEmpty } from '../../lib/pageHelpContext'
 import { useActiveProjectId } from '../ProjectSwitcher'
+import { OnePromptLine } from '../settings/OnePromptDoor'
 import { consoleDate } from '../../lib/format'
 import { NEEDS_YOU_LIMIT, homeFirst, waitingLine } from '../../lib/homeFirst'
 import { getStoredProjectScopeMode, openAppOnly } from '../../lib/projectScope'
@@ -181,6 +182,7 @@ function FixFirst({ items, primary, titled }: { items: readonly FixFirstItem[]; 
           <FixFirstRow key={item.key} item={item} quiet={!(primary && i === 0)} />
         ))}
       </ol>
+      <OnePromptLine />
     </div>
   )
 }
