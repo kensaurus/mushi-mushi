@@ -65,7 +65,7 @@ Put `npx @mushi-mushi/ux` in front of each. If you have the Mushi Mushi CLI, `mu
 
 ## Is it safe
 
-- **It does not change your app's data while it looks around.** Requests that write are blocked, forms are not sent, and buttons such as Delete, Pay and Send are not pressed. (One exception: `fresh-eyes` with a test account signs in and uses your app for real.)
+- **It does not change your app's data while it looks around.** Requests that write are blocked and forms are not sent. Buttons such as Delete, Pay and Send are not pressed either, when their label is in English. (One exception: `fresh-eyes` with a test account signs in and uses your app for real.)
 - **Your files stay as they are.** The agent works in the copy.
 - **Secrets:** your `.env` files that git ignores are copied into that copy so your app can start, and the agent can read files there. Use test keys. Keys, tokens and passwords in your terminal's environment (names such as `*_KEY` and `*_TOKEN`) are taken out before the agent starts, except the agent's own.
 - **Claude Code gets file tools only** (no shell, no web), inside the copy. **Cursor may run commands without asking.**

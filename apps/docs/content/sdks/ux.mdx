@@ -65,11 +65,16 @@ You need:
 
 The studio remembers your choices for the next run.
 
-From the terminal, without the page:
+The same from the terminal, without the form:
 
 ```bash
-npx @mushi-mushi/ux run --dev "npx vite --port {port}" --path /
+npx @mushi-mushi/ux run --dev "npx vite --port {port}" --path / --no-judge
 ```
+
+It uses Claude Code unless you add `--agent cursor`. The page with the results
+stays open until you press Ctrl+C. `--no-judge` skips the
+[written review](#second-look); without an Anthropic key that review only reports
+that it failed, and the run still counts.
 
 ## What the results mean
 
@@ -147,8 +152,8 @@ git branch -D mushi-ux/<run>
 ## Safety
 
 - **Looking around does not change your app's data.** Every request that is not
-  a read is blocked, forms are never sent, and buttons such as Delete, Pay, Send
-  and Log out are never pressed.
+  a read is blocked, and forms are never sent, in any language. Buttons such as Delete,
+  Pay, Send and Log out are not pressed either, when their label is in English.
 - **Your own files stay as they are.** The run adds three lines to
   `.git/info/exclude`, so its folders do not show in `git status`.
 - **Your `.env` files:** the ones git ignores are copied into the run's folder,

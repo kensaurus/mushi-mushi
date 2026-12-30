@@ -98,8 +98,9 @@ After the first run, the studio starts with the choices you made last.
 one you are signed in to.
 
 **Exit codes.** `0`: it finished, also when nothing was kept or nothing was wrong.
-`1`: it failed, or it could look at nothing. `2`: a mistyped command or option, or
-a run that could not start. `130`: you stopped it with Ctrl+C twice.
+`1`: it failed, could look at nothing, or the folder has no git commit yet.
+`2`: a mistyped command or option, a `run` without `--dev`, or `--sync` without a
+sign-in. `130`: you stopped it with Ctrl+C twice.
 
 ## Limits of the checks
 

@@ -21,7 +21,7 @@ A release kit holds what a product video and fresh store media need for one rele
 - **Before and after screenshots** of the screens that changed, copied from your UX runs
   so they are kept with the release. With no before and after yet, **Bring in screenshots**
   copies the screens your scorecard last captured.
-- **Clips** of your top flows (web apps, recorded with `mushi-ux clips`), or **device
+- **Clips** of your top flows (web apps, recorded with `mushi ux clips`), or **device
   recordings** you upload (native apps).
 - **Changelog lines** from the release notes, and your **brand** (name, accent colour,
   theme) from the widget settings. Both are editable.
@@ -38,7 +38,7 @@ Mushi Mushi never renders video.
 Turn on **Record clips for release kits** in the **Video** tab, then:
 
 ```bash
-mushi-ux clips --url https://staging.example.com --release <release id> \
+mushi ux clips --url https://staging.example.com --release <release id> \
   --flow "signup:/,/signup" --flow "pricing:/pricing"
 ```
 
