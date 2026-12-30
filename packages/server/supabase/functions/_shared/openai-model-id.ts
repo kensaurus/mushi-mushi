@@ -93,3 +93,14 @@ export function openAiCompatibleModelId(
   if (!isOpenRouterBaseUrl(baseUrl) || modelId.includes('/')) return modelId
   return `openai/${modelId}`
 }
+
+/**
+ * The model name to store on a report or a judge's score: on a server with the
+ * operator's own model, the one that answered, not the OpenAI id Mushi asked
+ * for. Claude ids and the rule-based sort are kept, and so is every id without
+ * an operator's choice. `llm_invocations` does not use this: its trigger looks
+ * the asked id up in `local_model_aliases` and renames the row itself.
+ */
+export function servedModelName(modelId: string): string {
+  return /^(gpt-|o\d)/i.test(modelId) ? openAiCompatibleModelId(modelId, null) : modelId
+}
