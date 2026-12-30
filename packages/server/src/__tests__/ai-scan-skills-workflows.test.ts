@@ -205,7 +205,9 @@ ${o.agent ?? `      - uses: anthropics/claude-code-action@v1\n        with:\n   
     ['the job block replaces a read-only workflow', flow({ top: READ, job: '    permissions:\n      pull-requests: write\n' }), '(pull-requests)', 'make changes there'],
     ['on one line, in quotes', flow({ job: '    permissions: { contents: "write", issues: read }\n' }), '(contents)', 'change your code'],
     ['below the jobs', flow({ end: 'permissions:\n  packages: write\n' }), '(packages)', 'make changes there'],
-    ['a sign-in token for other services', flow({ top: 'permissions:\n  contents: read\n  id-token: write\n' }), '(id-token)', 'sign in to other services'],
+    ['runs of other workflows', flow({ top: 'permissions:\n  actions: write\n' }), '(actions)', 'make changes there'],
+    ['id-token, which the Claude action trades for a token that can write', flow({ top: 'permissions:\n  contents: read\n  id-token: write\n' }), '(id-token)', 'change your code'],
+    ['id-token with a token of its own', flow({ top: 'permissions:\n  id-token: write\n', more: '          github_token: ${{ secrets.GITHUB_TOKEN }}\n' }), '(id-token)', 'sign in to other services'],
   ])('%s: high, and the sentence says what it can write', (_what, text, scopes, harm) => {
     const f = one(text)
     expect(f.severity).toBe('high')
@@ -237,6 +239,7 @@ ${o.agent ?? `      - uses: anthropics/claude-code-action@v1\n        with:\n   
     ['picked while it runs', { key: '${{ secrets[matrix.key] }}' }, 'all your secrets'],
     ['all of them', { more: '      - run: ./x\n        env:\n          ALL: ${{ toJSON(secrets) }}\n' }, 'all your secrets'],
     ['in the workflow env below the jobs', { end: 'env:\n  NPM: ${{ secrets.NPM_TOKEN }}\n' }, 'NPM_TOKEN'],
+    ['in a block of another job that this one repeats', { job: '    env: *shared\n', end: '  other:\n    runs-on: ubuntu-latest\n    env: &shared\n      PAT: ${{ secrets.MY_PAT }}\n    steps:\n      - run: echo ok\n' }, 'MY_PAT'],
     ['behind a # in a script, where GitHub still fills it in', { more: '      - run: |\n          # ${{ secrets.DEPLOY_KEY }}\n          echo ok\n' }, 'DEPLOY_KEY'],
   ])('another secret, %s: not lower', (_what, o, named) => {
     const f = one(flow({ top: READ, ...o }))
@@ -265,6 +268,7 @@ ${o.agent ?? `      - uses: anthropics/claude-code-action@v1\n        with:\n   
     expect([write.severity, read.severity]).toEqual(['high', 'high'])
     expect(write.message).toContain("the repository's default lets it write")
     expect(read.message).toContain("the repository's default is read-only today")
+    for (const by of ['read', 'write', null] as const) expect(one(flow({ key: '${{ secrets.MY_PAT }}' }), by).message).toContain('It also reads MY_PAT, which may be able to write already.')
     // A permissions line wins over the default.
     expect(one(flow({ top: READ }), 'write').severity).toBe('medium')
   })

@@ -938,6 +938,9 @@ const CHECKS_PERSON = /author_association|getCollaboratorPermissionLevel|collabo
 /** Keys that only pay for a model. CURSOR_API_KEY is not one: it can start agents that push to your repos. */
 const MODEL_KEY = /^((ANTHROPIC|CLAUDE|OPENAI|AZURE_OPENAI|GEMINI|GOOGLE_AI|GOOGLE_GENERATIVE_AI|MISTRAL|GROQ|XAI|DEEPSEEK|OPENROUTER|COHERE)_API_KEY|CLAUDE_CODE_OAUTH_TOKEN)$/
 
+/** `*name` repeats a block written elsewhere in the file (a YAML alias), so its secrets count too. */
+const YAML_ALIAS = /(^|[\s:[,])\*[\w-]+/m
+
 /** What GitHub gives a job without a `permissions:` line (the repository's setting). Null: not known. @public Used by the server copy. */
 export type WorkflowDefault = 'read' | 'write' | null
 
@@ -990,19 +993,21 @@ const ADD_PERMISSIONS = 'Add "permissions: { contents: read }" to the job.'
 const DEFAULT_SETTING = 'GitHub > Settings > Actions > General > Workflow permissions'
 
 /** What a stranger could do with the job: one or two sentences. Only a job that surely cannot write ends in CANNOT_WRITE. */
-function jobReach(permissions: string[] | 'absent' | 'unclear', secrets: readonly string[], byDefault: WorkflowDefault): string {
-  const list = (names: readonly string[]) => names.slice(0, 3).map((n) => clip(n, 30)).join(', ') + (names.length > 3 ? ' and more' : '')
+function jobReach(permissions: string[] | 'absent' | 'unclear', secrets: readonly string[], byDefault: WorkflowDefault, tradesIdToken: boolean): string {
+  const list = (names: readonly string[], max = 3) => names.slice(0, max).map((n) => clip(n, 30)).join(', ') + (names.length > max ? ' and more' : '')
   // GITHUB_TOKEN can do what the permissions say, so it is no secret of its own here.
   const keys = secrets.filter((n) => MODEL_KEY.test(n))
   const others = secrets.filter((n) => n !== 'GITHUB_TOKEN' && !MODEL_KEY.test(n))
-  const otherNames = others.includes('*') ? 'all your secrets' : list(others)
+  const otherNames = others.includes('*') ? 'all your secrets' : list(others, 2)
   if (permissions === 'unclear') return 'This scan could not read its permissions, so expect that a stranger could make the agent change your code.'
   if (permissions === 'absent') {
-    if (byDefault === 'write') return `It has no permissions line, and the repository's default lets it write, so a stranger could make the agent change your code. ${ADD_PERMISSIONS}`
-    if (byDefault === 'read') return `It has no permissions line; the repository's default is read-only today, and a change of that setting (${DEFAULT_SETTING}) would let a stranger write.${others.length > 0 ? ` It also reads ${otherNames}, which may be able to write already.` : ''} ${ADD_PERMISSIONS}`
-    return `It has no permissions line; the repository's default decides, and this scan does not know it. If the default can write, a stranger could make the agent change your code. Look in ${DEFAULT_SETTING}. ${ADD_PERMISSIONS}`
+    const also = others.length > 0 ? ` It also reads ${otherNames}, which may be able to write already.` : ''
+    if (byDefault === 'write') return `It has no permissions line, and the repository's default lets it write, so a stranger could make the agent change your code.${also} ${ADD_PERMISSIONS}`
+    if (byDefault === 'read') return `It has no permissions line; the repository's default is read-only today, and a change of that setting (${DEFAULT_SETTING}) would let a stranger write.${also} ${ADD_PERMISSIONS}`
+    return `It has no permissions line; the repository's default decides, and this scan does not know it. If the default can write, a stranger could make the agent change your code. Look in ${DEFAULT_SETTING}.${also} ${ADD_PERMISSIONS}`
   }
   if (permissions.length > 0) {
+    if (tradesIdToken && permissions.includes('id-token')) return `The job can write (${list(permissions)}), and this action trades id-token for a GitHub token that can write, so a stranger could make the agent change your code.`
     const what = permissions.some((p) => p === 'contents' || p === 'write-all') ? 'change your code' : permissions.every((p) => p === 'id-token') ? 'sign in to other services as this workflow' : 'make changes there'
     return `The job can write (${list(permissions)}), so a stranger could make the agent ${what}.`
   }
@@ -1038,7 +1043,8 @@ function workflowFindings(path: string, text: string, byDefault: WorkflowDefault
     // The job's own block replaces the workflow's.
     const jobPermissions = permissionsAt(rows, indentOf(rows.find((l, i) => i > 0 && l.trim() !== '') ?? ''))
     const permissions = jobPermissions === 'absent' ? permissionsAt(lines, 0) : jobPermissions
-    const secrets = secretNames([...shared, ...said.slice(job.line, job.line + rows.length)].join('\n'))
+    const reads = [...shared, ...said.slice(job.line, job.line + rows.length)].join('\n')
+    const secrets = secretNames(YAML_ALIAS.test(reads) ? said.join('\n') : reads)
     if (!elsewhere && secrets.length === 0 && (permissions === 'absent' || permissions.length === 0)) continue
     // A check in the job, or in a job it waits for, decides who gets here.
     const needs = /^\s*needs\s*:\s*(.*(?:\n\s*-\s*[\w-]+)*)/m.exec(job.text)?.[1] ?? ''
@@ -1050,7 +1056,8 @@ function workflowFindings(path: string, text: string, byDefault: WorkflowDefault
       continue
     }
     const where = `${clip(path, 100)}:${at}`
-    const reach = jobReach(permissions, secrets, byDefault)
+    // Without a github_token, claude-code-action asks for one with "contents: write" (src/github/token.ts, read 2026-12-30).
+    const reach = jobReach(permissions, secrets, byDefault, BOT_CHECKED_AGENT.test(job.text) && !/^\s*github_token\s*:/m.test(job.text))
     if (checked && OPEN_TO_ALL.test(job.text)) {
       out.push(finding('workflow_agent_open', path, at, name, `${where} lets anyone who can open an issue or comment start an AI agent (job ${clip(name, 40)}). ${reach}`))
     } else if (BOT_CHECKED_AGENT.test(job.text) && OPEN_TO_BOTS.test(job.text) && !KEEPS_BOTS_OUT.test(job.text)) {

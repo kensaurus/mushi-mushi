@@ -50,8 +50,6 @@ export interface GithubScanDeps extends RecordDeps {
   getDefaultHead: (repo: RecipeRepo) => Promise<{ branch: string; sha: string }>
   listTree: (repo: RecipeRepo, sha: string) => Promise<{ entries: Array<{ path: string; size: number }>; truncated: boolean }>
   readBlobs: (repo: RecipeRepo, sha: string, paths: readonly string[]) => Promise<Map<string, string | null>>
-  /** What the repository gives a workflow without a `permissions:` line; omitted = readWorkflowDefault. */
-  workflowDefault?: (repo: RecipeRepo) => Promise<WorkflowDefault>
   /** How much file text one read may hold (G-2); omitted = AI_SCAN_BATCH. */
   batch?: { files: number; bytes: number }
 }
@@ -60,9 +58,8 @@ export interface GithubScanDeps extends RecordDeps {
  * GET /repos/{owner}/{repo}/actions/permissions/workflow
  * (https://docs.github.com/en/rest/actions/permissions, read 2026-12-30). It needs "Administration" (read), which many
  * connected tokens do not have. No answer is "not known": never read-only, and never an error for the scan.
- * @internal Exported for tests.
  */
-export async function readWorkflowDefault(repo: RecipeRepo): Promise<WorkflowDefault> {
+async function readWorkflowDefault(repo: RecipeRepo): Promise<WorkflowDefault> {
   try {
     const res = await fetchWithTimeout(`https://api.github.com/repos/${encodeURIComponent(repo.ref.owner)}/${encodeURIComponent(repo.ref.repo)}/actions/permissions/workflow`, {
       headers: { Authorization: `Bearer ${repo.token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'mushi-mushi' },
@@ -218,7 +215,7 @@ export async function runGithubAiScan(db: Db, projectId: string, trigger: AiScan
   const sizes = new Map(tree.entries.map((e) => [e.path, e.size]))
   const batches = scanBatches(paths, (p) => sizes.get(p) ?? 0, deps.batch ?? AI_SCAN_BATCH)
   // One question to GitHub, and only when the repo has a workflow.
-  const workflowDefault = pick.agent.some((p) => aiPathKind(p) === 'workflow') ? await (deps.workflowDefault ?? readWorkflowDefault)(repo.repo) : null
+  const workflowDefault = pick.agent.some((p) => aiPathKind(p) === 'workflow') ? await readWorkflowDefault(repo.repo) : null
   const scan = await scanInBatches(batches, (batch) => deps.readBlobs(repo.repo, head.sha, batch), workflowDefault)
   const unreadable = { agent: 0, source: 0 }
   for (const p of scan.unreadablePaths) {
