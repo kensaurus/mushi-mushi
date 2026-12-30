@@ -93,11 +93,9 @@ export function createPerformanceCapture(): PerformanceCapture {
   // in web-vitals): the slowest answer to a tap or key, but one of the slowest is left out for every
   // 50 interactions, so the figure does not grow with the length of a visit. Ten are enough for that.
   const slowest: Array<{ id?: number; ms: number; why: NonNullable<MushiPerformanceMetrics['inpAttribution']> }> = [];
-  let lowId = Infinity;
-  let highId = 0;
 
   // The last time the page went out of sight. Some browsers count that time as part of an answer.
-  let hiddenAt = performance.getEntriesByType?.('visibility-state')?.filter((e) => e.name === 'hidden').pop()?.startTime ?? -1;
+  let hiddenAt = -1;
   const onVisibility = () => {
     if (document.visibilityState === 'hidden') hiddenAt = performance.now();
   };
@@ -105,15 +103,11 @@ export function createPerformanceCapture(): PerformanceCapture {
 
   function answered(entry: PerformanceEventTiming): void {
     const { interactionId: id, startTime, duration: ms, processingStart, processingEnd } = entry;
-    if (id) {
-      lowId = Math.min(lowId, id);
-      highId = Math.max(highId, id);
-    }
     if (startTime <= hiddenAt && hiddenAt <= startTime + ms) return;
     // The events of one tap (pointerdown, click) have one id: the longest counts.
-    const known = slowest.find((s) => s.id === id);
-    if (known && ms <= known.ms) return;
-    if (known) slowest.splice(slowest.indexOf(known), 1);
+    const known = slowest.findIndex((s) => s.id === id);
+    if (ms <= slowest[known]?.ms!) return;
+    if (known >= 0) slowest.splice(known, 1);
     slowest.push({
       id,
       ms,
@@ -152,10 +146,11 @@ export function createPerformanceCapture(): PerformanceCapture {
 
   return {
     getMetrics() {
-      // Read now, not when a slow one came in: the fast ones count as well. Without a count, the ids tell.
-      const count = (performance as { interactionCount?: number }).interactionCount ?? (highId && (highId - lowId) / 7 + 1);
-      const inp = slowest[Math.min(slowest.length - 1, Math.floor(count / 50))];
-      return inp ? { ...metrics, inp: inp.ms, inpAttribution: inp.why } : { ...metrics };
+      // Read now, not when a slow one came in: the fast ones count as well. Chrome before 144 does not
+      // count them: there it stays the slowest.
+      const { interactionCount = 0 } = performance as { interactionCount?: number };
+      const inp = slowest[Math.min(slowest.length - 1, Math.floor(interactionCount / 50))];
+      return { ...metrics, inp: inp?.ms, inpAttribution: inp?.why };
     },
     destroy() {
       document.removeEventListener('visibilitychange', onVisibility);

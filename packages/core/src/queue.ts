@@ -431,10 +431,11 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
       // Too large with its picture or recording: the words alone. One saved offline was never measured.
       if (
         (report.screenshotDataUrl || report.replayEvents) &&
-        (result.error?.status === 413 || /HTTP_413|TOO_LARGE/.test(result.error?.code ?? ''))
+        (result.error?.status === 413 || /413|TOO_LARGE/.test(result.error?.code ?? ''))
       ) {
         result = await client.submitReport({ ...report, screenshotDataUrl: undefined, replayEvents: undefined }, true);
       }
+      const { code = '', status, message } = result.error ?? {};
 
       if (result.ok) {
         keyWait = 0;
@@ -452,7 +453,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
       // Stop the pass too: every remaining row would fast-fail identically,
       // and walking them only burns backoff sleeps against a known-down
       // endpoint.
-      if (result.error?.code === 'CIRCUIT_OPEN') {
+      if (code === 'CIRCUIT_OPEN') {
         queueLog.debug('Offline queue: circuit open, deferring the rest of the batch', {
           id: rowId,
           remaining: batch.length - i,
@@ -463,7 +464,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
       // A revoked or changed key (401): every row fails the same way until the page has a valid
       // key, so keep them all (no attempt charged), stop the pass and wait longer each time. It
       // used to drop them: a key rotation silently lost every report sent meanwhile (UW-KEY).
-      if (result.error?.status === 401 || result.error?.code === 'HTTP_401') {
+      if (status === 401 || code === 'HTTP_401') {
         keyWait = Math.min(keyWait * 2 || 60_000, 1_800_000);
         keyRetryAt = Date.now() + keyWait;
         break;
@@ -472,7 +473,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
       // Not accepted on the way (ADR 0155), or a key that may not send reports (403): the report
       // is fine, and both can be put right. Not charged as a try, and the other reports go on;
       // only MAX_QUEUE_AGE_MS ends it.
-      if (result.error?.code === 'HOST_REFUSED' || result.error?.status === 403 || result.error?.code === 'HTTP_403') {
+      if (code === 'HOST_REFUSED' || status === 403 || code === 'HTTP_403') {
         (row as { waitUntil?: number }).waitUntil = Date.now() + HOST_REFUSED_WAIT_MS;
         await persistRow(backend, row);
         continue;
@@ -486,17 +487,8 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
       // These notes sit above the statement, not inside the expression: the
       // unminified bundle keeps in-expression comments and ships them (size-limit).
       const permanent =
-        result.error?.code === 'HTTP_400' ||
-        result.error?.code === 'HTTP_413' ||
-        result.error?.code === 'HTTP_422' ||
-        result.error?.code === 'INGEST_ERROR' ||
-        result.error?.code === 'VALIDATION_ERROR' ||
-        result.error?.code === 'PAYLOAD_TOO_LARGE' ||
-        result.error?.code === 'SERIALIZE_FAILED' ||
-        (typeof result.error?.message === 'string' &&
-          /invalid payload|description must be at least|validation/i.test(
-            result.error.message,
-          ));
+        /^(HTTP_4(00|13|22)|(INGEST|VALIDATION)_ERROR|PAYLOAD_TOO_LARGE|SERIALIZE_FAILED)$/.test(code) ||
+        /invalid payload|description must be at least|validation/i.test(message ?? '');
       if (permanent) {
         await removeRow(backend, rowId);
       } else {
@@ -508,35 +500,16 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
         //
         // Bump the per-row counter and give up once it crosses the ceiling,
         // so a report the network keeps rejecting eventually leaves the
-        // queue instead of retrying on every flush + page load.
-        const nextAttempts = rowAttempts(row) + 1;
-        if (nextAttempts >= MAX_DELIVERY_ATTEMPTS) {
+        // queue instead of retrying on every flush + page load. The same when
+        // the bumped counter cannot be saved (e.g. an IndexedDB write failure):
+        // the row would re-flush forever with a counter that never advances.
+        const attempts = rowAttempts(row) + 1;
+        (row as { attempts?: number }).attempts = attempts;
+        if (attempts >= MAX_DELIVERY_ATTEMPTS || !(await persistRow(backend, row))) {
           await removeRow(backend, rowId);
-          queueLog.warn('Offline queue: giving up on report after repeated failures', {
-            id: rowId,
-            attempts: nextAttempts,
-            code: result.error?.code,
-          });
+          queueLog.warn('Offline queue: giving up on report after repeated failures', { id: rowId, attempts, code });
         } else {
-          (row as { attempts?: number }).attempts = nextAttempts;
-          const persisted = await persistRow(backend, row);
-          if (persisted) {
-            queueLog.debug('Offline queue: delivery failed, will retry', {
-              id: rowId,
-              attempts: nextAttempts,
-              code: result.error?.code,
-            });
-          } else {
-            // The bumped counter could not be saved (e.g. an IndexedDB write
-            // failure). Leaving the row would re-flush it forever with a
-            // counter that never advances, defeating MAX_DELIVERY_ATTEMPTS —
-            // so drop it now rather than wait 24h for the age sweep.
-            await removeRow(backend, rowId);
-            queueLog.warn('Offline queue: dropping report (attempt counter unpersistable)', {
-              id: rowId,
-              code: result.error?.code,
-            });
-          }
+          queueLog.debug('Offline queue: delivery failed, will retry', { id: rowId, attempts, code });
         }
       }
 

@@ -137,13 +137,10 @@ describe('createPerformanceCapture — INP', () => {
       expect(cap.getMetrics()).toMatchObject({ inp, inpAttribution: { eventType: `tap-${inp}` } });
     });
 
-    it('a browser that does not count the taps: their ids tell, seven apart', () => {
+    it('a browser that does not count the taps (Chrome before 144): the slowest', () => {
       const cap = createPerformanceCapture();
-      const evt = findObserverFor('event');
-      evt.emit([makeEventTiming({ interactionId: 1_000, duration: 900 }), makeEventTiming({ interactionId: 1_000 + 7 * 48, duration: 100 })]);
+      findObserverFor('event').emit(taps);
       expect(cap.getMetrics().inp).toBe(900);
-      evt.emit([makeEventTiming({ interactionId: 1_000 + 7 * 49, duration: 50 })]);
-      expect(cap.getMetrics().inp).toBe(100);
     });
 
     it('the parts of one tap count once, and only the ten longest are kept', () => {
