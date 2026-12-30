@@ -5,6 +5,7 @@
  *          value before and after and the reason, a tick box to leave one out,
  *          one button that sets them, and one undo afterwards. Nothing is set
  *          until the press; the server takes it only from an owner or admin.
+ *          Ask Mushi shows the same row in its answer (AskMushiSetup.tsx).
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -42,7 +43,8 @@ function Change({ row, ticked, onTick }: { row: SetupRow; ticked: boolean | null
       <span className="min-w-0 text-xs text-fg-secondary wrap-break-word">{state ?? row.why}</span>
     </>
   )
-  const grid = 'grid min-w-0 flex-1 gap-x-4 gap-y-0.5 sm:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1fr)] sm:items-baseline'
+  // By the list's own width: in the Ask Mushi drawer the screen is wide and the list is not.
+  const grid = 'grid min-w-0 flex-1 gap-x-4 gap-y-0.5 @xl:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1fr)] @xl:items-baseline'
   return (
     <li className="py-1.5" data-testid={`setup-row-${row.set}`}>
       {ticked === null ? (
@@ -62,7 +64,7 @@ function Change({ row, ticked, onTick }: { row: SetupRow; ticked: boolean | null
   )
 }
 
-export function SetupPlanRow({ approval, focused, onPressed, onDecided }: { approval: Approval; focused: boolean; onPressed: () => void; onDecided: (after: Approval | null) => void }) {
+export function SetupPlanRow({ approval, wishAbove = false, focused, onPressed, onDecided }: { approval: Approval; /** Their own words stand right above: not said twice. */ wishAbove?: boolean; focused: boolean; /** The list this row is in keeps it after the press. */ onPressed?: () => void; onDecided: (after: Approval | null) => void }) {
   const activeProjectId = useActiveProjectId()
   const { projectRole } = useEntitlements()
   // The role is known only for the app that is open; for another one the server decides (lib/fixGate).
@@ -93,7 +95,7 @@ export function SetupPlanRow({ approval, focused, onPressed, onDecided }: { appr
     if (res.ok) toast.success(decision === 'approve' ? 'Settings changed' : 'Nothing changed')
     else if (!res.approval || res.approval.status === 'pending') setFailure(res.message)
     // The undo stays in reach: a pressed plan leaves the list of what waits.
-    if (res.ok && decision === 'approve') onPressed()
+    if (res.ok && decision === 'approve') onPressed?.()
     onDecided(after)
   }
 
@@ -117,7 +119,7 @@ export function SetupPlanRow({ approval, focused, onPressed, onDecided }: { appr
       className={`flex scroll-mt-16 flex-col gap-1.5 py-2.5 ${focused ? 'row-chosen px-3' : ''}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="min-w-0 text-sm font-medium text-fg wrap-break-word">{setupWish(shown)}</p>
+        <p className={wishAbove ? 'sr-only' : 'min-w-0 text-sm font-medium text-fg wrap-break-word'}>{setupWish(shown)}</p>
         <Badge tone={waiting ? 'warn' : shown.status === 'failed' ? 'danger' : shown.status === 'approved' && !shown.result?.undoneAt ? 'ok' : 'neutral'}>
           {waiting ? 'Waiting' : shown.status === 'failed' ? 'Not done' : shown.status === 'approved' ? (shown.result?.undoneAt ? 'Undone' : 'Set') : shown.status === 'declined' ? 'Declined' : 'Expired'}
         </Badge>
@@ -137,7 +139,7 @@ export function SetupPlanRow({ approval, focused, onPressed, onDecided }: { appr
           )}
         </div>
       )}
-      <ul className="flex flex-col divide-y divide-rule-subtle" aria-label="Changes in this plan">
+      <ul className="@container flex flex-col divide-y divide-rule-subtle" aria-label="Changes in this plan">
         {rows.map((r) => (
           <Change
             key={r.set}

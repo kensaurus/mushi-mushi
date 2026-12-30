@@ -30,6 +30,8 @@ const FUNCTIONS = join(__dirname, '../../supabase/functions')
 const LLM_OUTPUT_ONLY: Record<string, { sites: number; why: string }> = {
   // AskMushiReplyLlmSchema: steps, navTargets, options of the model's reply (generateObject).
   'api/routes/ask-mushi.ts': { sites: 3, why: 'Ask Mushi reply schema passed to generateObject' },
+  // AskSetupLlmSchema: changes (and a list setting's items), stays, options of the model's reply.
+  'api/routes/ask-mushi-setup.ts': { sites: 4, why: 'Ask Mushi setup schema passed to generateObject' },
   // DomainsSchema: parsed from the model's text reply in the domains pass.
   'api/routes/codebase-understand.ts': { sites: 4, why: 'domain/flow/step map from the model reply' },
   // DiagramLlmSchema: groups, nodes, edges of the generated diagram.

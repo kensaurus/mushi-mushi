@@ -20,7 +20,7 @@
  *          actions and `@`-mentionables.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { SafeMarkdown } from './ui/SafeMarkdown'
 import { AI_ATTR, AiPanelNotice } from '../lib/aiTextMark'
@@ -36,6 +36,8 @@ import { Sentry } from '../lib/sentry'
 import { AskMushiComposer } from './AskMushiComposer'
 import { SLASH_COMMANDS, pageActionCommands, type SlashCommand } from '../lib/askMushiCommands'
 import { ClarifyChips } from './ClarifyChips'
+import { AskMushiSetupAnswer } from './AskMushiSetup'
+import { useActiveProjectId } from './ProjectSwitcher'
 import { InlineProof } from './report-detail/ReportSurface'
 import { EmptySectionMessage } from './report-detail/ReportClassification'
 import {
@@ -50,6 +52,8 @@ import type {
   AskMushiThreadSummary,
   AskMushiIntent,
 } from '../lib/askMushiTypes'
+import { SETUP_SUGGESTION, readSetupMessage, setupOf, type AskMushiSetup } from '../lib/askMushiSetup'
+import { useEntitlements } from '../lib/useEntitlements'
 import { useTheme } from '../lib/useTheme'
 import { reportDetailPath } from '../lib/reportUrl'
 import { fixDeepLinkPath } from '../lib/fixDeepLink'
@@ -108,6 +112,13 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
   const inflightRef = useRef<AbortController | null>(null)
   const streamRef = useRef<AskMushiStreamHandle | null>(null)
   const paletteHandoffRef = useRef<string | null>(null)
+  // The setup plan on screen that waits: the only one a new wish may replace.
+  const seenPlanRef = useRef<string | null>(null)
+  const onPlanSeen = useCallback((id: string, waits: boolean) => {
+    if (waits) seenPlanRef.current = id
+    // An older plan that ran out says nothing about the newer one.
+    else if (seenPlanRef.current === id) seenPlanRef.current = null
+  }, [])
 
   useEffect(() => {
     if (!open) {
@@ -147,6 +158,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
     inflightRef.current?.abort()
     streamRef.current?.cancel()
     setMessages([])
+    seenPlanRef.current = null
     setInput('')
     setRefused(null)
     setThreadId(uuid())
@@ -154,9 +166,10 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
   }, [])
 
   const sendTurn = useCallback(
-    async (text: string, intent: AskMushiIntent = 'default') => {
+    async (text: string, given: AskMushiIntent = 'default', setupAsked = false) => {
       const trimmed = text.trim()
       if (!trimmed || pending) return
+      const intent = given === 'setup' ? given : (intentOverride ?? given)
       // Not sent, so the text stays in the composer.
       const tooLong = questionTooLong(trimmed)
       setRefused(tooLong)
@@ -181,17 +194,20 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
         route,
         mode: 'chat',
         context: ctxPayload,
-        intent: intentOverride ?? intent,
+        intent,
         messages: next.map((m) => ({ role: m.role, content: m.content })),
+        ...(intent === 'setup' && seenPlanRef.current ? { seenPlanId: seenPlanRef.current } : {}),
+        ...(intent === 'setup' && setupAsked ? { setupAsked } : {}),
       }
 
       // Streaming path. Falls back to non-stream POST on any error so the
       // UX is identical when the SSE flag is off or the backend isn't
       // ready yet — only the typewriter effect drops.
-      const useStream = isAskMushiStreamingEnabled()
+      // A plan comes whole, never word by word.
+      const useStream = intent !== 'setup' && isAskMushiStreamingEnabled()
       debugLog('ask-mushi', `Sending turn (${useStream ? 'stream' : 'POST'})`, {
         endpoint: `${RESOLVED_API_URL}/v1/admin/ask-mushi/messages${useStream ? '/stream' : ''}`,
-        intent: intentOverride ?? intent,
+        intent,
         route,
         threadId,
         messageCount: next.length,
@@ -205,7 +221,8 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
           id: uuid(),
           role: 'assistant',
           content: data.message.content,
-          aiGenerated: true,
+          aiGenerated: data.model !== null,
+          setup: setupOf(data.meta),
           model: data.model,
           fallbackUsed: data.fallbackUsed,
           inputTokens: data.inputTokens,
@@ -213,7 +230,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
           cacheReadTokens: data.cacheReadTokens,
           cacheCreateTokens: data.cacheCreateTokens,
           costUsd: data.costUsd,
-          latencyMs: data.latencyMs,
+          latencyMs: data.model === null ? null : data.latencyMs,
           clarify:
             reply.kind === 'clarify'
               ? { question: reply.question, options: reply.options }
@@ -233,6 +250,17 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
           })
           if (ctrl.signal.aborted) return
           if (!res.ok || !res.data) {
+            if (intent === 'setup') {
+              if (res.error?.code === 'SECRET_DETECTED') {
+                // Not sent on with the next question either: it goes back to the composer.
+                setMessages(messages)
+                setInput(trimmed)
+                setRefused(res.error.message)
+              } else {
+                setMessages((prev) => [...prev, setupFailure(res.error?.code, res.error?.message)])
+              }
+              return
+            }
             setMessages((prev) => [
               ...prev,
               {
@@ -246,6 +274,10 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
           appendPostAssistant(res.data)
         } catch (e) {
           if (ctrl.signal.aborted) return
+          if (intent === 'setup') {
+            setMessages((prev) => [...prev, setupFailure()])
+            return
+          }
           setMessages((prev) => [
             ...prev,
             {
@@ -342,6 +374,29 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
     [messages, pending, route, activeCtx, threadId, intentOverride],
   )
 
+  /** The choices, before anything is sent: `typed` is what they wrote, if they did. */
+  const offerSetup = useCallback((typed?: string) => {
+    setInput('')
+    setMessages((prev) => [
+      ...prev,
+      ...(typed ? [{ id: uuid(), role: 'user' as const, content: typed }] : []),
+      { id: uuid(), role: 'assistant', content: 'What should change? Say it in your own words, or press one:', setup: { status: 'start' } },
+    ])
+    inputRef.current?.focus()
+  }, [])
+
+  /** What was typed: a wish for the app's settings goes out as one, everything else as a question. */
+  const send = useCallback(
+    (text: string) => {
+      if (pending) return
+      const setup = readSetupMessage(text, messages)
+      if (!setup) return void sendTurn(text)
+      if (setup.wish === null) return offerSetup(text.trim())
+      void sendTurn(setup.wish, 'setup', setup.asked)
+    },
+    [pending, messages, sendTurn, offerSetup],
+  )
+
   // Slash-command handler. Two shapes: prepend (rewrite + send) and local
   // (clear / help). There is no model override: the server picks the model.
   //
@@ -378,24 +433,32 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
         eff.run()
         return
       }
+      if (eff.kind === 'setup') {
+        if (strippedInput.trim()) void sendTurn(strippedInput, 'setup')
+        else offerSetup()
+        return
+      }
       if (eff.kind === 'prepend') {
         const composed = `${eff.text}\n\n${strippedInput.trim()}`.trim()
         if (eff.intent) setIntentOverride(eff.intent)
         void sendTurn(composed, eff.intent ?? 'default')
       }
     },
-    [sendTurn, startNewThread, pageCommands],
+    [sendTurn, startNewThread, pageCommands, offerSetup],
   )
 
   const onSubmit = useCallback(() => {
-    void sendTurn(input)
-  }, [input, sendTurn])
+    send(input)
+  }, [input, send])
 
-  const pickClarify = useCallback(
-    (option: string) => {
-      void sendTurn(option)
+  /** The wish an answer belongs to, sent again: after no answer, or over the plan that waited. */
+  const sendWishAgain = useCallback(
+    (answerId: string) => {
+      const at = messages.findIndex((m) => m.id === answerId)
+      const wish = messages.slice(0, at).findLast((m) => m.role === 'user')?.content
+      if (wish) void sendTurn(wish, 'setup')
     },
-    [sendTurn],
+    [messages, sendTurn],
   )
 
   // Thread totals — derived from the local message list. Reload-from-history
@@ -417,6 +480,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
     setHistoryOpen(false)
     inflightRef.current?.abort()
     streamRef.current?.cancel()
+    seenPlanRef.current = null
     setInput('')
     setRefused(null)
     setPending(true)
@@ -464,7 +528,9 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
         role: m.role,
         content:
           m.role === 'assistant' ? formatAssistantMarkdown(m.content) : m.content,
-        aiGenerated: m.role === 'assistant',
+        // A setup answer that needed no model is our own text.
+        aiGenerated: m.role === 'assistant' && (m.model !== null || setupOf(m.meta) === null),
+        setup: setupOf(m.meta),
         model: m.model,
         fallbackUsed: m.fallback_used,
         inputTokens: m.input_tokens,
@@ -596,17 +662,31 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
         )}
 
         {messages.length === 0 && (
-          <EmptyPrompt route={route} ctx={activeCtx} onSend={(t) => { void sendTurn(t) }} />
+          <EmptyPrompt route={route} ctx={activeCtx} onSend={(t) => { void sendTurn(t) }} onSetup={() => offerSetup()} />
         )}
 
-        {messages.map((m) => (
+        {messages.map((m, i) => (
           <MessageRow
             key={m.id}
             message={m}
             shikiTheme={shikiTheme}
             onCopy={() => navigator.clipboard?.writeText(m.content)}
-            onClarifyPick={pickClarify}
+            onClarifyPick={send}
             disabled={pending}
+            setupAnswer={m.setup ? (
+              <AskMushiSetupAnswer
+                setup={m.setup}
+                planBelow={messages.slice(i + 1).some((x) => x.setup?.approvalId === m.setup?.approvalId)}
+                newerPlans={messages.slice(i + 1).filter((x) => x.setup?.approvalId).length}
+                disabled={pending}
+                onPlanSeen={onPlanSeen}
+                onWish={(wish) => void sendTurn(wish, 'setup')}
+                onAgain={() => sendWishAgain(m.id)}
+                onLeave={() => {
+                  if (window.matchMedia?.('(max-width: 639px)').matches) onClose()
+                }}
+              />
+            ) : null}
           />
         ))}
 
@@ -625,14 +705,21 @@ interface EmptyPromptProps {
   ctx: PageContext | null
   /** Send a suggested question at once. */
   onSend: (t: string) => void
+  /** Show what can be set up; nothing is sent. */
+  onSetup: () => void
 }
 
 /**
  * One short line and three questions as text buttons (owner 2026-12-06). Commands are found by
  * typing "/", past chats with /history; what goes with each question is in the line's tooltip.
  */
-function EmptyPrompt({ route, ctx, onSend }: EmptyPromptProps) {
-  const suggestions = (ctx?.questions && ctx.questions.length > 0 ? ctx.questions : suggestionsFor(route)).slice(0, 3)
+function EmptyPrompt({ route, ctx, onSend, onSetup }: EmptyPromptProps) {
+  const appId = useActiveProjectId()
+  const { projectRole } = useEntitlements()
+  const questions = (ctx?.questions && ctx.questions.length > 0 ? ctx.questions : suggestionsFor(route)).slice(0, 3)
+  // Owners and admins of the open app; first where a person comes to set things up.
+  const setup = appId && (projectRole === 'owner' || projectRole === 'admin') ? [SETUP_SUGGESTION] : []
+  const suggestions = /^\/(settings|onboarding)\b/.test(route) ? [...setup, ...questions] : [...questions, ...setup]
   const sent = [
     ctx?.summary ?? ctx?.about,
     ...contextFilterChips(ctx?.filters).map((c) => `${c.key}: ${c.value}`),
@@ -652,7 +739,7 @@ function EmptyPrompt({ route, ctx, onSend }: EmptyPromptProps) {
             {/* Clickable at rest (lead 2026-12-06): an arrow, a pointer, a hover fill; no box. */}
             <button
               type="button"
-              onClick={() => onSend(q)}
+              onClick={() => (q === SETUP_SUGGESTION ? onSetup() : onSend(q))}
               data-testid="ask-mushi-suggestion"
               className="flex w-full max-sm:min-h-10 cursor-pointer items-start gap-2 rounded-sm px-2 py-1.5 text-left text-xs text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
             >
@@ -672,9 +759,22 @@ interface MessageRowProps {
   onCopy: () => void
   onClarifyPick: (option: string) => void
   disabled?: boolean
+  /** The plan, the links or the choices of a setup turn. */
+  setupAnswer?: ReactNode
 }
 
-function MessageRow({ message, shikiTheme, onCopy, onClarifyPick, disabled }: MessageRowProps) {
+/** Two texts for a setup that brought nothing: refused with its reason, or no answer at all. */
+function setupFailure(code?: string, message?: string): AskMushiMessage {
+  const refused = Boolean(message && (code === 'RATE_LIMITED' || code === 'RATE_LIMIT_UNAVAILABLE' || code === 'QUESTION_TOO_LONG'))
+  return {
+    id: uuid(),
+    role: 'assistant',
+    content: refused ? `I made no plan, and nothing changed. ${message}` : 'No answer came. Nothing changed.',
+    setup: { status: refused ? 'refused' : 'no_answer' } satisfies AskMushiSetup,
+  }
+}
+
+function MessageRow({ message, shikiTheme, onCopy, onClarifyPick, disabled, setupAnswer }: MessageRowProps) {
   const isUser = message.role === 'user'
   const isSystem = message.role === 'system'
   const assistantBody = useMemo(
@@ -710,14 +810,16 @@ function MessageRow({ message, shikiTheme, onCopy, onClarifyPick, disabled }: Me
 
       {!isUser && message.clarify && (
         <ClarifyChips
-          question={message.clarify.question}
+          question={message.clarify.question === message.content ? undefined : message.clarify.question}
           options={message.clarify.options}
           onPick={onClarifyPick}
           disabled={disabled}
         />
       )}
 
-      {!isUser && !message.streaming && (
+      {setupAnswer}
+
+      {!isUser && !message.streaming && !message.setup && (
         <MessageActions message={message} onCopy={onCopy} />
       )}
 

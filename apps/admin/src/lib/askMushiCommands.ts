@@ -19,6 +19,8 @@ type SlashEffect =
   | { kind: 'prepend'; text: string; intent?: AskMushiIntent }
   /** A local action: start a new thread, list the commands, or open past threads. */
   | { kind: 'local'; action: 'clear' | 'help' | 'history' }
+  /** What is typed beside it is a wish for the app's settings (lib/askMushiSetup.ts). */
+  | { kind: 'setup' }
   /** One of the page's own actions (reload, export…), offered in the "/" menu (owner 2026-12-06). */
   | { kind: 'page'; run: () => void }
 
@@ -36,6 +38,13 @@ export interface SlashCommand {
 }
 
 export const SLASH_COMMANDS: readonly SlashCommand[] = [
+  {
+    command: '/setup',
+    label: 'Set up the app',
+    hint: 'Say how the bug button looks and when you get alerts.',
+    aliases: ['configure', 'settings', 'colour', 'color', 'alerts'],
+    effect: { kind: 'setup' },
+  },
   {
     command: '/explain',
     label: 'Explain',
