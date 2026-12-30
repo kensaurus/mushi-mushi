@@ -1,5 +1,47 @@
 # @mushi-mushi/ux
 
+## 0.9.0
+
+### Minor Changes
+
+- 2a0ccf6: The studio (`mushi ux ui`) is made for somebody who opens it for the first time. The first page says what it does, what it uses and that your files are not touched, with your coding agent and start command filled in and one Start button; everything else is under More choices. A first run works on 3 screens. Each screen shows the picture before the run beside what was kept, with the measured difference in words, and a run that stops says what to do next. Your last choices are remembered, and one unreadable run no longer empties the page.
+- 2a0ccf6: The terminal commands say what is wrong and what to type next.
+
+  - `mushi-ux` alone, and `--help`, start with the three commands most people need and group the rest by what you want to do, each with an example. `--version` works.
+  - `audit` uses the sign-in that `mushi-ux login` saved for the same address; `--no-profile` looks at the app signed out. `scorecard`, `explore` and `audit --review` send what they see to a model, so they stay signed out until you add `--signed-in`. `--profile-dir` still wins, and one that does not exist is refused.
+  - `--url` takes `localhost:5173` or `example.com` without `http://`. An app that is not running is named at once, before a browser opens.
+  - A check that looked at nothing no longer ends as "0 findings": a wrong number or page size is refused, and an address with no page that opens ends with exit code 1.
+  - `audit` prints the worst findings in the terminal. `discover` starts at the path of the address. `open` without a run id opens the newest run.
+  - `explore` stops after three questions when the model does not answer, and says why.
+  - The first download of the browser shows its progress.
+  - A mistyped command or option ends with exit code 2 (it was 1); `capture` keeps 1.
+  - `upload` also takes `--score`, which it does anyway unless you add `--no-score`; the iOS workflow Mushi Mushi writes for you passes it.
+
+- 2a0ccf6: A repair run keeps fewer bad edits, loses fewer good ones, and says why it stops.
+
+  - An edit that empties a page, makes it answer an error, or adds one problem while repairing another is rolled back. One that removes a button or link is marked for your review.
+  - A second look saves an edit that was measured while the dev server was still rebuilding.
+  - The agent is told which elements are too small to tap and which ones make the page scroll sideways.
+  - A page that shows something else on every load (a dealt card, a clock) is no longer called changed.
+  - The run moves on when nothing measured is left on a screen, and stops mapping once it has as many screens as it may take.
+  - The agent is told which files make the page, now also for plain HTML, React Router, SvelteKit, Astro and Nuxt.
+  - A run that was killed can be resumed at once.
+  - Under a kept edit the run log shows what the agent wrote about it, such as a button that still does nothing.
+  - When your plan has no usage left, the run stops, says so and can be resumed. A crashed dev server is started again.
+  - `npm run dev` without `{port}` works: the run follows the address the server prints. An app without a lockfile gets its packages installed.
+  - Uncommitted changes are listed as not part of the run, and a repository without a commit gets a plain sentence.
+  - Files the dev server writes no longer end up in the run's commits. Stop also ends an install, and nothing is left running.
+  - Claude Code gets file tools only, and its own words no longer reach the console inside a reason.
+
+### Patch Changes
+
+- 2a0ccf6: Uploading a folder of screenshots no longer follows a link that leads out of that folder. Before, a `facts.json` or a screen folder that was a link to another place on the computer was read and sent to your own project; a downloaded folder could contain such a link. Now nothing is sent and the message names the link (issue 1660).
+- 2a0ccf6: The studio (`mushi ux ui`): Ctrl+C now stops the run that is going, with its agent and app, before the program ends. Pressing Start in two tabs at once starts one run. The estimate counts again when you let the run follow links and names the written review that is billed to your Anthropic API key, "Check again" after signing in keeps what you typed, and a run whose agent never finished says so instead of saying that every attempt made something worse.
+- 2a0ccf6: What an install, a dev server or a reviewing agent printed stays on your computer. Before, it was sent to the console with the error of a run when you show runs there. The terminal and the local page still show it.
+- 2a0ccf6: The README now starts with what the tool is for, who it is not for, and one first run from start to finish. It says which command answers which question, what each one costs, and what to do when something goes wrong. The full list of options moved to the docs.
+- 2a0ccf6: Ctrl+C in `mushi-ux run` ends the run at once, also while a page loads or a review runs, and an edit nobody reviewed is taken back. It ends with one line that says how to carry on, and with exit code 130. Before, the browser's own Ctrl+C handling could end the program first: the console then said "Running" for good.
+- 2a0ccf6: A run mirrored to the console now ends there the way it ended on your computer. A run that failed or that you stopped with Ctrl+C no longer stays "Running". One picture that does not upload no longer holds back the result and the other pictures. Resume and "Open draft PR" keep the pictures that are already there and upload only new ones, each once. The list of problems on a screen covers phone and desktop, like its score. An expired key says how to get a new one.
+
 ## 0.8.2
 
 ### Patch Changes
