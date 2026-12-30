@@ -320,7 +320,8 @@ sequenceDiagram
 
 **Draft PRs:** fix-worker opens PRs as drafts. The PR is marked ready (GitHub's
 GraphQL `markPullRequestReadyForReview`, the same as `gh pr ready`) only when the
-Opus review says merge on its head, so your CI runs only on an approved commit. A
+Opus review says merge on its head. If your repo skips CI on drafts, CI then runs only
+on an approved commit; otherwise it already ran on the draft. A
 console merge of a PR that is still a draft marks it ready first.
 A draft from a local worker (or another agent Mushi did not start) is marked
 ready only when an owner or admin turns on **Ready worker drafts** in the merge
