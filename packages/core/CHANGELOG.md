@@ -1,5 +1,11 @@
 # @mushi-mushi/core
 
+## 1.50.5
+
+### Patch Changes
+
+- 3353135: A report keeps the person who wrote it when the first try gets no answer. The second try used to look up who is signed in once more, so a visitor's report could be listed under somebody who signed in a few seconds later.
+
 ## 1.50.4
 
 ### Patch Changes
