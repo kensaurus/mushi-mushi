@@ -32,6 +32,7 @@ import { parseUuidParam, dbError, callerCanAccessProject } from '../shared.ts'
 import { cancelCloudAgentAttempt } from '../../_shared/cloud-agent-stop.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { log } from '../../_shared/logger.ts'
+import { FIXED_REPORT_STATUSES } from '../../_shared/open-bugs.ts'
 import { closesReport, stopWorkOnClose } from '../../_shared/report-close-runs.ts'
 import { withCloseNotice, type CloseNoticeRecord } from '../../_shared/close-notice.ts'
 import { closeNoticeFor, readReporterUpdateSettings } from '../../_shared/close-notice-db.ts'
@@ -272,7 +273,9 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1)
 
-    if (status) query = query.eq('status', status)
+    // One bug, three stored words: both filters find them all, as on /v1/admin/reports.
+    if (status === 'fixed' || status === 'resolved') query = query.in('status', [...FIXED_REPORT_STATUSES])
+    else if (status) query = query.eq('status', status)
     if (severity) query = query.eq('severity', severity)
     if (search) {
       // Bilateral ILIKE search across summary and description fields.

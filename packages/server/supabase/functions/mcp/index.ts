@@ -168,7 +168,7 @@ import {
   type FeatureFilter,
 } from './feature-groups.ts'
 import { chatDescription, chatStep } from './chat-descriptions.ts'
-import { cleanerForAnswer, storageOriginOverride, structuredUntrusted, wrapUntrustedJson } from './wrap-untrusted.ts'
+import { agentJson, cleanerForAnswer, storageOriginOverride, structuredUntrusted, wrapUntrustedJson } from './wrap-untrusted.ts'
 import { pinnedProjectRefusal } from './pinned-project.ts'
 import { fenceUntrustedText } from '../_shared/untrusted-fence.ts'
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.ts'
@@ -192,8 +192,10 @@ import {
 import { readOAuthParams } from '../_shared/mcp-oauth-helpers.ts'
 import { CLIENT_IP_HEADER, CLIENT_IP_SIG_HEADER, signClientIp } from '../_shared/edge-proxy.ts'
 import {
+  ACCOUNT_TOOLS,
   applyPinnedProject,
   instructionsForConnection,
+  ORG_WIDE_TOOLS,
   parsePinnedProject,
   toolEnabledForConnection,
   withAccountModeHint,
@@ -539,7 +541,8 @@ const BASE_TOOLS: Record<string, HostedTool> = {
     scope: 'mcp:read',
     handler: async (args, ctx) => {
       const params = new URLSearchParams()
-      if (typeof args.status === 'string') params.set('status', args.status)
+      // The API stores `fixed`; `resolved` is the word the filter also takes (as on the stdio server).
+      if (typeof args.status === 'string') params.set('status', args.status === 'resolved' ? 'fixed' : args.status)
       if (typeof args.category === 'string') params.set('category', args.category)
       if (typeof args.severity === 'string') params.set('severity', args.severity)
       // How the experience broke (ADR 0131): a code or a family letter; the list route refuses others.
@@ -2437,7 +2440,7 @@ async function applyPersonGate(
       const data = structuredUntrusted(tool, outcome.result, { storageOrigin: ownStorageOrigins(), notice: false })
       return {
         respond: {
-          content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+          content: [{ type: 'text', text: agentJson(data) }],
           ...(TOOLS[tool]?.outputSchema ? { structuredContent: data } : {}),
         },
         ctx: tagged,
@@ -2533,6 +2536,30 @@ function isToolGrantedToScope(
   return caller === 'mcp:write' // only write scope can write
 }
 
+/**
+ * Why a tool of ours cannot be called on this connection, and what the user
+ * changes to get it (the stdio server's whyToolIsOff, for a server whose
+ * tools are chosen by its URL). Text only: handleToolsCall decides.
+ */
+function whyToolIsOff(name: string, scope: 'mcp:read' | 'mcp:write', ctx: CallContext): string {
+  if (ctx.scope && !isToolGrantedToScope(scope, effectiveScope(ctx))) {
+    return isToolGrantedToScope(scope, ctx.scope)
+      ? `Tool ${name} not found: this connection only reads (/read-only, read_only=1 or features=chat in its server URL), and ${name} requires ${scope} scope.`
+      : `Tool ${name} not found: this key does not have ${scope}. The user can connect this server again with a sign-in or a key that has it.`
+  }
+  const target = DEPRECATED_TOOL_ALIASES[name] ?? name
+  if (ctx.pinnedProjectId && (ACCOUNT_TOOLS.has(target) || ORG_WIDE_TOOLS.has(target))) {
+    return `Tool ${name} disabled: it is not enabled for this connection. It covers all projects, and ?project= in this server's URL limits the connection to one.`
+  }
+  if (ctx.limitedToProjects && ORG_WIDE_TOOLS.has(target)) {
+    return `Tool ${name} disabled: it is not enabled for this connection. It covers all projects, and this key is limited to some of them.`
+  }
+  const group = TOOL_FEATURE_MAP[target]
+  const features = group && ENABLEABLE_TOOLSETS.includes(group) && ctx.features !== 'all' ? [...ctx.features, group].join(',') : 'all'
+  // A read-only connection stays one: a group beside `chat` would let a write key write.
+  return `Tool ${name} disabled: it is not enabled for this connection. The user can put ?features=${features}${ctx.readOnlyMode ? '&read_only=1' : ''} in this server's URL (keep any ?project= already there) and reconnect.`
+}
+
 async function handleToolsCall(
   params: Record<string, unknown>,
   ctx: CallContext,
@@ -2544,20 +2571,14 @@ async function handleToolsCall(
   if (!def) throw new McpError(ERR_METHOD_NOT_FOUND, `tool not found: ${name}`)
   // An alias is callable wherever its successor is, listed or not.
   if (!toolEnabledForConnection(DEPRECATED_TOOL_ALIASES[name] ?? name, ctx, (n) => toolMatchesFeatures(n, ctx.features))) {
-    throw new McpError(
-      ERR_METHOD_NOT_FOUND,
-      `tool "${name}" is not enabled for this connection — add its feature group to ?features= or use features=all`,
-    )
+    throw new McpError(ERR_METHOD_NOT_FOUND, whyToolIsOff(name, def.scope, ctx))
   }
   // Scope gate. Anonymous clients (somehow past auth — shouldn't be
   // possible but defence in depth) get nothing. mcp:write implies read.
   const callerScope = effectiveScope(ctx)
   if (!callerScope) throw new McpError(ERR_INVALID_REQUEST, 'caller has no scope')
   if (!isToolGrantedToScope(def.scope, callerScope)) {
-    throw new McpError(
-      ERR_INVALID_REQUEST,
-      `tool "${name}" requires ${def.scope} scope; caller holds ${callerScope}${ctx.readOnlyMode ? ' (read_only mode)' : ''}`,
-    )
+    throw new McpError(ERR_INVALID_REQUEST, whyToolIsOff(name, def.scope, ctx))
   }
 
   // Per-actor tools/call budget (production-readiness audit item #11): a
@@ -2704,7 +2725,7 @@ async function invokeToolAsResult(
     // A deprecated alias inherits its successor's treatment.
     const clean = cleanerForAnswer()
     const rendered = UNWRAPPED_TOOLS.has(DEPRECATED_TOOL_ALIASES[name] ?? name)
-      ? JSON.stringify(data, null, 2)
+      ? agentJson(data)
       : wrapUntrustedJson(data, name as string, { storageOrigin: ownStorageOrigins(), clean })
     // use_mushi answers in prose, which goes out as it is, not as a JSON string.
     // Only for the tools that are not wrapped above.
@@ -2746,7 +2767,7 @@ async function invokeToolAsResult(
       const tool = DEPRECATED_TOOL_ALIASES[name] ?? name
       const data = structuredUntrusted(tool, approvalRequiredData(tool, pending), { storageOrigin: ownStorageOrigins(), notice: false })
       return {
-        content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+        content: [{ type: 'text', text: agentJson(data) }],
         ...(def.outputSchema ? { structuredContent: data } : {}),
       }
     }
@@ -2778,7 +2799,7 @@ async function invokeToolAsResult(
       if (err.data !== undefined) errorPayload.data = err.data
     }
     return {
-      content: [{ type: 'text', text: JSON.stringify(errorPayload, null, 2) }],
+      content: [{ type: 'text', text: agentJson(errorPayload) }],
       isError: true,
     }
   }
@@ -2808,7 +2829,7 @@ async function handleResourcesRead(params: Record<string, unknown>, ctx: CallCon
   return {
     contents: [
       UNWRAPPED_RESOURCES.has(uri)
-        ? { uri, mimeType: 'application/json', text: JSON.stringify(data, null, 2) }
+        ? { uri, mimeType: 'application/json', text: agentJson(data) }
         : { uri, mimeType: 'text/plain', text: wrapUntrustedJson(data, uri, { storageOrigin: ownStorageOrigins() }) },
     ],
   }

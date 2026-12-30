@@ -404,13 +404,27 @@ export function humanizeFixError(
   }
 
   // LLM: rate limit / all keys exhausted
+  // Mushi's own keys (withPlatformRoute lists each vendor/model it tried): nothing the user can set up helps.
+  if (/all_keys_exhausted for provider \S+ after \d+ attempt\(s\)\. last error: [\w.-]+\/[^\s;]+: (?:payment|quota|auth|transient_exhausted|fatal)[;.]/.test(m)) {
+    return {
+      title: "Mushi Mushi's own AI could not answer.",
+      hint: 'The problem is on our side, and there is nothing to change in your settings. Retry in a few minutes.',
+      severity: 'soft',
+      action: { label: 'Retry', target: { kind: 'retry' } },
+      raw,
+    };
+  }
+  // The app's own keys. The same code is thrown when they were refused or the vendor is down,
+  // so only the last key's error says whether it was the quota (llm-quota.ts and isPaymentMessage).
+  const allExhausted = m.includes('all_keys_exhausted') &&
+    /\b(?:429|402)\b|rate limit|quota|usage limit|credit balance is too low|billing_hard_limit|insufficient credits|payment required/
+      .test(m.slice(m.lastIndexOf('last error:')));
   if (
-    m.includes('ALL_KEYS_EXHAUSTED') ||
+    allExhausted ||
     m.includes('rate limit') ||
     m.includes('429') ||
     category === 'llm_rate_limit'
   ) {
-    const allExhausted = m.includes('ALL_KEYS_EXHAUSTED');
     return {
       title: allExhausted
         ? 'All configured API keys have hit their quota.'

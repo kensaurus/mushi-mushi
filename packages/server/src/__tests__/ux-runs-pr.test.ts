@@ -165,6 +165,19 @@ describe('a UX run pull request', () => {
     expect(db.table('ux_runs')[0]).toMatchObject({ pr_state: 'merged', pr_merged_at: '2026-10-08T07:00:00Z' })
   })
 
+  it('forgets the merge when the run names another PR, and only then', async () => {
+    const { db, app } = setup()
+    await app.call('PUT', BASE, snapshot({ url: PR, number: 147 }))
+    Object.assign(db.table('ux_runs')[0], { pr_state: 'merged', pr_merged_at: '2026-10-08T07:00:00Z' })
+    for (const same of [snapshot({ url: PR, number: 147 }), snapshot()]) {
+      expect((await app.call('PUT', BASE, same)).status).toBe(200)
+      expect(db.table('ux_runs')[0]).toMatchObject({ pr_number: 147, pr_state: 'merged', pr_merged_at: '2026-10-08T07:00:00Z' })
+    }
+    expect((await app.call('PUT', BASE, snapshot({ url: PR.replace('147', '148'), number: 148 }))).status).toBe(200)
+    expect(db.table('ux_runs')).toHaveLength(1)
+    expect(db.table('ux_runs')[0]).toMatchObject({ pr_number: 148, pr_state: null, pr_merged_at: null })
+  })
+
   it('does not call a closed PR merged', async () => {
     const { db, app } = setup()
     await app.call('PUT', BASE, snapshot({ url: PR, number: 147 }))

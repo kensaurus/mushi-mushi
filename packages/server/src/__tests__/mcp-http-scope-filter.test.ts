@@ -171,7 +171,7 @@ describe('mcp http edge function — tool-execution error shape (production-read
   // this for free from the official MCP SDK's registerTool; the hosted
   // transport's hand-rolled dispatcher has to do it explicitly.
   it('handleToolsCall catch block returns isError: true instead of re-throwing', () => {
-    expect(SOURCE).toMatch(/content: \[\{ type: 'text', text: JSON\.stringify\(errorPayload, null, 2\) \}\],\s*\n\s*isError: true,/);
+    expect(SOURCE).toMatch(/content: \[\{ type: 'text', text: agentJson\(errorPayload\) \}\],\s*\n\s*isError: true,/);
   });
 
   it('handleToolsCall catch block no longer re-throws the caught error', () => {
