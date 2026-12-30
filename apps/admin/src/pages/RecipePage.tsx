@@ -48,11 +48,11 @@ import { useFollowRun } from '../lib/useFollowRun'
 import { usePageData } from '../lib/usePageData'
 import { usePaneList, withParam } from '../lib/usePaneList'
 import { useWideBody } from '../lib/useWideBody'
+import { RECIPE_VIEWS as VIEWS } from '../lib/pageTabs'
 
 const RecipeFlow = lazy(() => import('../components/recipe/RecipeFlow').then((m) => ({ default: m.RecipeFlow })))
 
 type View = 'list' | 'diagram'
-const VIEWS = [{ id: 'list', label: 'List' }, { id: 'diagram', label: 'Diagram' }] as const
 
 type GroupId = 'risk' | 'parts' | 'unchecked' | 'fine' | 'passing'
 const GROUPS: ReadonlyArray<{ id: GroupId; title: string; folds: boolean }> = [

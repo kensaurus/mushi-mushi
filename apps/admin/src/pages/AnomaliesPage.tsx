@@ -47,6 +47,7 @@ import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { BarSparkline } from '../components/charts'
 import { HelpNote } from '../components/ui/HelpNote'
 import { CHIP_TONE, chipToneKeyOf } from '../lib/chipTone'
+import { ANOMALIES_TABS as TABS } from '../lib/pageTabs'
 
 interface AnomalyDetection {
   id: string
@@ -87,12 +88,6 @@ function plainNumber(v: number): string {
 function methodBadge(m: string) {
   return <Badge tone={chipToneKeyOf(METHOD_CLS[m])}>{spikeKind(m)}</Badge>
 }
-
-const TABS: Array<{ id: AnomaliesTabId; label: string; description: string }> = [
-  { id: 'overview', label: 'Overview', description: 'Status and how your metrics feed spike detection.' },
-  { id: 'anomalies', label: 'Spikes', description: 'Spikes to confirm or dismiss, and the reports filed for them.' },
-  { id: 'metrics', label: 'Metrics', description: 'Send metric values and see each metric over time.' },
-]
 
 /** "Check now" was a tab of its own; it is an action on Spikes now, so old `?tab=detect` links land there. */
 function resolveAnomaliesTab(value: string | null): AnomaliesTabId {

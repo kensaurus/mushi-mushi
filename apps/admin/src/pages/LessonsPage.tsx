@@ -66,6 +66,7 @@ import { CHIP_TONE } from '../lib/chipTone'
 import { PageLoadError } from '../components/PageLoadError'
 import { HelpNote } from '../components/ui/HelpNote'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
+import { LESSONS_TABS as TABS } from '../lib/pageTabs'
 
 // ─── Types ────────────────────────────────────────────────────
 
@@ -116,15 +117,6 @@ function SeverityBadge({ severity }: { severity: string }) {
 }
 
 // ─── Tab bar (URL-driven) ─────────────────────────────────────
-
-// No Overview tab: the banner states the posture and the readout sits at the page foot.
-// Recurring patterns first: they are what the page asks you to act on.
-// Ids are unchanged (?tab=clusters, ?tab=lessons, ?tab=query keep working).
-const TABS: Array<{ id: LessonsTabId; label: string; description: string }> = [
-  { id: 'clusters', label: 'Recurring patterns', description: 'Bugs that keep coming back with the same cause, each with a suggested rule.' },
-  { id: 'lessons',  label: 'Rules in use', description: 'Rules Mushi Mushi follows when it diagnoses and fixes a new report.' },
-  { id: 'query',    label: 'Try a change', description: 'Paste a change and see which rules would apply to it.' },
-]
 
 /** The tab named in the URL, or null so quickstart can pick one. */
 function explicitLessonsTab(value: string | null): LessonsTabId | null {

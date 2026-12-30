@@ -45,29 +45,7 @@ import {
   type ReporterNotification,
 } from '../components/notifications/types'
 import { pageSaysNoApp } from '../lib/noAppCopy'
-
-const TABS: Array<{ id: NotificationTabId; label: string; description: string }> = [
-  {
-    id: 'overview',
-    label: 'Overview',
-    description: 'Messages your bug reporters see in the widget: how many, how recent, and whether updates are on.',
-  },
-  {
-    id: 'inbox',
-    label: 'Sent',
-    description: 'Every update sent to a reporter, newest first; open one to see exactly what the widget received.',
-  },
-  {
-    id: 'outbox',
-    label: 'How they hear back',
-    description: 'Email and push switches, message wording, and updates waiting for your review.',
-  },
-  {
-    id: 'setup',
-    label: 'Setup',
-    description: 'Whether reporter notifications are enabled and how messages reach the widget.',
-  },
-]
+import { NOTIFICATIONS_TABS as TABS } from '../lib/pageTabs'
 
 function resolveNotificationTab(value: string | null): NotificationTabId {
   if (value === 'inbox' || value === 'outbox' || value === 'setup') return value

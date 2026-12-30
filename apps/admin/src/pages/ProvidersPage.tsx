@@ -73,7 +73,6 @@ import {
   type RouteChain,
 } from '../lib/routeChains'
 import {
-  PROVIDERS_TABS,
   ageLabel,
   applyOptimistic,
   buildAlerts,
@@ -89,6 +88,7 @@ import {
   makeAppProjectFinder,
   providersLead,
 } from '../lib/providersView'
+import { PROVIDERS_TABS } from '../lib/pageTabs'
 
 /** The first action for a provider that is down: give the stranded app a next step, or stop trying it first. */
 function LeadAction({ act, appName, onOrder, onAsk }: { act: FallbackLead['act']; appName: (a: string) => string; onOrder: (chainId: string) => void; onAsk: (provider: string) => void }) {

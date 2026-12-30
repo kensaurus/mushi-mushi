@@ -91,13 +91,9 @@ import {
   newerPartialCheck,
   type UxScorecardCause,
 } from '../lib/uxScorecard'
+import { SCREENS_VIEWS as VIEWS } from '../lib/pageTabs'
 
 type View = 'overview' | 'checks' | 'add'
-const VIEWS: Array<{ id: View; label: string }> = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'checks', label: 'Past checks' },
-  { id: 'add', label: 'Add screens' },
-]
 
 type ProjectsList = { projects?: Array<{ id: string; name: string }> } | Array<{ id: string; name: string }>
 

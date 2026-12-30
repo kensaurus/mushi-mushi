@@ -62,6 +62,7 @@ import { consoleDate } from '../lib/format'
 import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { HelpNote } from '../components/ui/HelpNote'
 import { ListRow, ListRows, PanelGroup } from '../components/ui/page-layout'
+import { COMPLIANCE_TABS } from '../lib/pageTabs'
 
 interface RetentionPolicy {
   project_id: string
@@ -169,34 +170,6 @@ const FILTER_HINTS: Record<ComplianceFilter, string> = {
   warn: 'Controls with a warning. Look at them before they fail.',
   legal_hold: 'Projects on legal hold: automatic deletion is paused.',
 }
-
-const COMPLIANCE_TABS: Array<{ id: ComplianceTabId; label: string; description: string }> = [
-  {
-    id: 'overview',
-    label: 'Overview',
-    description: 'Posture summary, severity filters, and cross-section audit trail.',
-  },
-  {
-    id: 'evidence',
-    label: 'Evidence',
-    description: 'Latest SOC 2 control snapshots — expand payload JSON for auditors.',
-  },
-  {
-    id: 'retention',
-    label: 'Retention',
-    description: 'Per-project retention windows and legal-hold toggles.',
-  },
-  {
-    id: 'dsars',
-    label: 'Data requests',
-    description: 'GDPR / CCPA subject requests — file, fulfil, or reject within 30 days.',
-  },
-  {
-    id: 'residency',
-    label: 'Residency',
-    description: 'Where Mushi Mushi Cloud keeps your data: Tokyo, Japan.',
-  },
-]
 
 function isComplianceTab(value: string | null): value is ComplianceTabId {
   return COMPLIANCE_TABS.some((t) => t.id === value)

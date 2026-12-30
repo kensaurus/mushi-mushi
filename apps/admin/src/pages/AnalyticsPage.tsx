@@ -66,6 +66,7 @@ import {
 } from '../lib/funnelBuilder'
 import { distinctEventsLabel, eventCatalogue, eventLabel, mergePeoplePage, peopleListTitle, peopleWindowDetail, retentionTitle } from '../lib/analyticsLists'
 import { PEOPLE_HINTS } from '../lib/numberNames'
+import { ANALYTICS_TABS as TABS } from '../lib/pageTabs'
 
 // ─── Types (server contract) ─────────────────────────────────────────────────
 
@@ -115,14 +116,6 @@ interface RetentionResult {
 }
 
 type TabId = 'overview' | 'funnels' | 'paths' | 'people' | 'retention'
-
-const TABS: ReadonlyArray<{ id: TabId; label: string }> = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'funnels', label: 'Funnels' },
-  { id: 'paths', label: 'Paths' },
-  { id: 'people', label: 'People' },
-  { id: 'retention', label: 'Retention' },
-]
 
 function isTab(value: string | null): value is TabId {
   return TABS.some((t) => t.id === value)

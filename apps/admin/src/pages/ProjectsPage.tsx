@@ -84,26 +84,9 @@ import { useScrollToHash } from '../lib/useScrollToHash'
 import { projectsHeaderStatus } from '../lib/newApps'
 import { PROJECTS_HELP_HOW_TO_USE, projectsAllClearCopy } from '../components/projects/ingestClaim'
 import { newKeyLabel } from '../lib/keyLabel'
+import { PROJECTS_TABS as TABS } from '../lib/pageTabs'
 
 const UNDO_WINDOW_MS = 8000
-
-const TABS: Array<{ id: ProjectsTabId; label: string; description: string }> = [
-  {
-    id: 'overview',
-    label: 'Overview',
-    description: 'Workspace posture — app count, ingest coverage, SDK heartbeats, and recommended next steps.',
-  },
-  {
-    id: 'list',
-    label: 'Your apps',
-    description: 'Switch context, mint keys, send test reports, and inspect per-app SDK health.',
-  },
-  {
-    id: 'create',
-    label: 'New app',
-    description: 'Add an app or environment — API keys and its inbox follow on the list tab.',
-  },
-]
 
 function resolveProjectsTab(value: string | null): ProjectsTabId {
   if (value === 'list' || value === 'create') return value

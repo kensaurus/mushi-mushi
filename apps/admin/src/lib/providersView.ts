@@ -22,6 +22,7 @@ import type {
 import { KENSAURUS_APPS } from '@mushi-mushi/marketing-ui'
 import { codeName, modelName } from './displayName'
 import { providerName } from './routeChains'
+import { PROVIDERS_TABS } from './pageTabs'
 export { buildHistory, groupHistory, plainChanges } from './providersHistory'
 export type { HistoryRow } from './providersHistory'
 
@@ -634,13 +635,6 @@ export function paramChips(params: RouteParams | null | undefined): string[] {
 // ── tabs and errors ─────────────────────────────────────────────────────────
 
 export type ProvidersTab = 'providers' | 'spend' | 'routes' | 'history'
-/** Routes first and the default (2026-11-21): the overview and the switches are what the page is for. */
-export const PROVIDERS_TABS: ReadonlyArray<{ id: ProvidersTab; label: string }> = [
-  { id: 'routes', label: 'Routes' },
-  { id: 'providers', label: 'Providers' },
-  { id: 'spend', label: 'Spend' },
-  { id: 'history', label: 'History' },
-]
 
 export function resolveProvidersTab(raw: string | null): ProvidersTab {
   return PROVIDERS_TABS.some((t) => t.id === raw) ? (raw as ProvidersTab) : 'routes'

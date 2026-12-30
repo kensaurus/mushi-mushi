@@ -46,6 +46,7 @@ import { Drawer } from '../components/Drawer'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { runStatusChipTone } from '../lib/chipTone'
+import { DRIFT_TABS as TABS } from '../lib/pageTabs'
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -91,13 +92,6 @@ const SURFACE_LABEL: Record<string, string> = { db: 'Database', openapi: 'API', 
 function severityBadge(s: DriftFinding['severity']) {
   return <Badge className={SEVERITY_CLS[s]}>{SEVERITY_LABEL[s]}</Badge>
 }
-
-const TABS: Array<{ id: DriftTabId; label: string; description: string }> = [
-  { id: 'overview', label: 'Overview', description: 'Status and how schema scans work.' },
-  { id: 'findings', label: 'Changes', description: 'Routes and tables that changed since the baseline, worst first.' },
-  { id: 'snapshots', label: 'Scans', description: 'Every scan so far and how many routes and tables each one saw.' },
-  { id: 'scanner', label: 'Run a scan', description: 'Scan your API and database now.' },
-]
 
 /**
  * Exported for tests; page modules are knip entries. Before the first scan, Changes and Scans are

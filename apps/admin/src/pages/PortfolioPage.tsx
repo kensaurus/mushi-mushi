@@ -78,6 +78,7 @@ import { usePhone } from '../lib/phone'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { withoutApps } from '../lib/groupAppFindings'
 import { isPublicDemo } from '../lib/publicDemo'
+import { PORTFOLIO_TABS } from '../lib/pageTabs'
 
 /** Table (the heat grid) or Cards: remembered per browser. */
 type PortfolioView = 'table' | 'cards'
@@ -91,22 +92,12 @@ function readView(): PortfolioView {
   }
 }
 
+/** More groups than this keep a row of their own. */
+const CHIPS_BESIDE_TABS = 3
 /**
  * The page's sections are real tabs on `?tab=` (2026-11-18; they used to be anchor links over
  * one endless scroll). Apps is the default and drops the param; an unknown value is Apps.
  */
-const PORTFOLIO_TABS = [
-  { id: 'apps', label: 'Each app' }, // Not 'Apps' again under the Apps view row (Screens check 2026-12-05).
-  { id: 'releases', label: 'Releases' },
-  { id: 'payments', label: 'Payments' },
-  // "Spend", not "Spend & accounts": all five tabs fit a 390 px phone (round 2: Digest was off-screen).
-  { id: 'spend', label: 'Spend' },
-  // Each app's paying-customer target (ADR 0098).
-  { id: 'break-even', label: 'Break-even' },
-  { id: 'digest', label: 'Digest' },
-] as const
-/** More groups than this keep a row of their own. */
-const CHIPS_BESIDE_TABS = 3
 type PortfolioTab = (typeof PORTFOLIO_TABS)[number]['id']
 
 function resolvePortfolioTab(param: string | null): PortfolioTab {

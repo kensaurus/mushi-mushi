@@ -7,6 +7,7 @@
 
 import type { RunStatus } from '../signal/StatusMark'
 import { ownServerAddress } from '../../lib/ownServer'
+import { INVENTORY_TABS } from '../../lib/pageTabs'
 
 /** Where an app without a map starts: its live site, crawled and drafted. */
 export const MAP_LIVE = '/inventory?tab=discovery&map=1#map-live'
@@ -118,14 +119,6 @@ export function gateRunState(status: string): { mark: RunStatus; word: string } 
 }
 
 export type InventoryTab = 'stories' | 'tree' | 'gates' | 'discovery' | 'yaml'
-
-export const INVENTORY_TABS: Array<{ id: InventoryTab; label: string }> = [
-  { id: 'stories', label: 'Stories' },
-  { id: 'tree', label: 'All actions' },
-  { id: 'gates', label: 'Code checks' },
-  { id: 'discovery', label: 'Discovery' },
-  { id: 'yaml', label: 'Map file' },
-]
 
 /**
  * The tab an address opens. The live probes are in each action and the crawl's differences are one of the

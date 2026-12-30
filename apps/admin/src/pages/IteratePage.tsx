@@ -39,19 +39,7 @@ import {
 } from '../components/iterate/IterateStatsTypes'
 import { MIN_BACKGROUND_REFRESH_MS, tabVisible } from '../lib/useFocusRefresh'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
-
-const TABS: Array<{ id: IterateTabId; label: string; description: string }> = [
-  {
-    id: 'runs',
-    label: 'Runs',
-    description: 'All producer/critic loops — Trigger queued runs, abort active ones, open detail drawer.',
-  },
-  {
-    id: 'new',
-    label: 'New Run',
-    description: 'Queue a target URL with critic persona, score target, and iteration cap.',
-  },
-]
+import { ITERATE_TABS as TABS } from '../lib/pageTabs'
 
 /** Runs per page on the Runs tab (the list route allows up to 100). */
 const RUNS_PAGE_SIZE = 50
