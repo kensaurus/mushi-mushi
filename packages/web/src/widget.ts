@@ -576,6 +576,11 @@ export class MushiWidget {
     window.setTimeout(() => trigger.classList.remove('mushi-trigger-pulse'), 2400);
   }
 
+  /** The person is looking at "Your reports" or at one of them. */
+  showsReports(): boolean {
+    return this.isOpen && (this.step === 'reports' || this.step === 'report-detail');
+  }
+
   getIsOpen(): boolean {
     return this.isOpen;
   }

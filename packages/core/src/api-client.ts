@@ -197,6 +197,12 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
    */
   const mayEncode = (path: string) => canEncode() && (serverReadsEncoded ?? path === '/v1/reports');
 
+  /**
+   * The signed identity can hold a name and an email address, so it goes only where the server reads
+   * it: reports, the person's own reports, notices and rewards, the assistant, and counted visits.
+   */
+  const identityFor = (path: string) => (/v1.(rep|not|sdk.(me|a|se))/.test(path) && getUserToken?.()) || null;
+
   async function request<T>(
     method: string,
     path: string,
@@ -206,7 +212,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
     extraHeaders?: Record<string, string>,
     cache?: RequestCache,
     /** Whose request this is, read once: a second try never takes the person who signed in since. */
-    userToken: string | null = getUserToken?.() ?? null,
+    userToken: string | null = identityFor(path),
     /** Send the body encoded, and why: the plain try was refused on the way, or got no answer. */
     encoded?: 'refused' | 'lost',
   ): Promise<MushiApiResponse<T>> {
@@ -585,6 +591,10 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
         payload,
         1,
         'discovery',
+        undefined,
+        undefined,
+        // Only these two can tie a visit to its person.
+        /start|view/.test(payload.kind) ? getUserToken?.() : null,
       );
     },
 

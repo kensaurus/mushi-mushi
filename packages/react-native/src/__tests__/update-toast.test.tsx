@@ -376,109 +376,59 @@ describe('the reports of the person here', () => {
   })
 
   describe('this phone does not know of their reports yet', () => {
-    const DAY = 24 * 60 * 60 * 1000
     beforeEach(() => void h.reports.mockReset().mockReturnValue({ reports: [{ id: 'r1' }] }))
     const asked = () => [h.reports.mock.calls.length, h.getUpdates.mock.calls.length]
 
     it.each([
-      ['a sign-out', async () => { byToken('person-a'); await settle(); sdk().reset(); await settle(); h.reports.mockClear(); h.getUpdates.mockClear(); await openApp(); h.toasts.length = 0 }],
-      ['another phone', async () => {}],
-      ['their name only, at first', async () => { byId('person-a'); await settle() }],
-    ])('signed in with a token after %s: asked for once, and the answer shows', async (_, before) => {
+      ['a token', async () => byToken('person-a')],
+      ['their name', async () => byId('person-a')],
+      ['a token, after a sign-out', async () => { byToken('person-a'); await settle(); sdk().reset(); await settle(); byToken('person-a') }],
+      ['a token, with a mark from a version that asked once a day', async () => { h.store.set('has_reports', '1700000000000'); byToken('person-a') }],
+    ])('signed in with %s: Mushi is asked for nothing', async (_, signIn) => {
       await openApp()
-      await before()
+      await signIn()
+      await settle()
+      await comeBack()
       expect(asked()).toEqual([0, 0])
+      expect(shown()).toEqual([])
+    })
+
+    it('the list has a report from another phone: from then on this one asks for news', async () => {
+      await openApp()
       byToken('person-a')
       await settle()
+      await sdk().loadMyReports()
+      expect(h.store.get('has_reports')).toBe('1')
+      await comeBack()
       expect(shown().map((t) => t.reportId)).toEqual(['r1'])
       expect(asked()).toEqual([1, 1])
-      expect(h.store.get('has_reports')).toBe('1')
-      byToken('person-a')
-      await comeBack()
-      expect(asked()).toEqual([1, 2])
     })
 
-    it('named both ways at once: still one request', async () => {
-      await openApp()
-      byId('person-a')
-      byToken('person-a')
-      byToken('person-a')
-      await settle()
-      expect(shown()).toHaveLength(1)
-      expect(asked()).toEqual([1, 1])
-    })
-
-    it('no reports: not asked again before 24 hours have passed', async () => {
+    it('the list is empty: nothing is asked for afterwards', async () => {
       h.reports.mockReturnValue({ reports: [] })
       await openApp()
       byToken('person-a')
       await settle()
+      await sdk().loadMyReports()
+      await comeBack()
       expect(asked()).toEqual([1, 0])
-      await comeBack()
-      await openApp()
-      byToken('person-a')
-      await settle()
-      expect(asked()).toEqual([1, 0])
-      h.store.set('has_reports', String(Date.now() - DAY))
-      await openApp()
-      byToken('person-a')
-      await settle()
-      expect(asked()).toEqual([2, 0])
+      expect(h.store.get('has_reports')).toBeFalsy()
     })
 
-    it('a request that failed does not count as asked', async () => {
-      h.reports.mockReturnValueOnce(null)
-      await openApp()
-      byToken('person-a')
-      await settle()
-      await openApp()
-      byToken('person-a')
-      await settle()
-      expect(shown()).toHaveLength(1)
-    })
-
-    it('a guest, a person who is only named, and toast: false: nothing is asked for', async () => {
-      await openApp()
-      byId('person-a')
-      await settle()
-      await comeBack()
-      await openApp({ toast: false })
-      byToken('person-a')
-      await settle()
-      expect(asked()).toEqual([0, 0])
-    })
-
-    it.each([['has reports', [{ id: 'r9' }]], ['has none', []]])('the next person signs in after a sign-out: they are asked for themselves, also when the last one %s', async (_, reports) => {
-      h.reports.mockReturnValue({ reports })
-      news()
-      await openApp()
-      byToken('person-b')
-      await settle()
-      sdk().reset()
-      await settle()
-      h.reports.mockClear().mockReturnValue({ reports: [{ id: 'r1' }] })
-      h.getUpdates.mockClear()
-      await comeBack()
-      expect(asked(), 'a guest now').toEqual([0, 0])
-      news(answer)
-      byToken('person-a')
-      await settle()
-      expect(shown()).toHaveLength(1)
-      expect(asked()).toEqual([1, 1])
-    })
-
-    it('signed out while the request is on its way: nothing of the last person is shown or kept', async () => {
+    it('signed out while the list is on its way: nothing of the last person is kept', async () => {
       let answerNow = () => {}
       h.reports.mockImplementationOnce(() => new Promise((r) => { answerNow = () => r({ reports: [{ id: 'r1' }] }) }))
       await openApp()
       byToken('person-a')
       await settle()
+      const list = sdk().loadMyReports()
+      await settle()
       expect(asked()).toEqual([1, 0])
       sdk().reset()
       answerNow()
+      await list
       await settle()
       expect(shown()).toEqual([])
-      expect(asked()).toEqual([1, 0])
       expect(h.store.get('has_reports')).toBeFalsy()
     })
   })
