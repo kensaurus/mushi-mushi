@@ -290,7 +290,8 @@ describe('UxRunsPage, live progress and choices', () => {
   })
 
   it('shows where a running run is and each attempt’s screenshot', () => {
-    const live = { ...RUN, status: 'running', phase: 'working', current_surface: 'home', current_attempt: 2, skill: 'enhance-mobile-native-feel', base_ref: 'origin/main' }
+    // A run at work checks in every 30 s.
+    const live = { ...RUN, status: 'running', phase: 'working', current_surface: 'home', current_attempt: 2, skill: 'enhance-mobile-native-feel', base_ref: 'origin/main', updated_at: new Date().toISOString() }
     const home = {
       ...surface('home', 'Home', 'iterating'),
       thumb_urls: { 'before-mobile': 'https://img.test/before-mobile.png' },
@@ -343,6 +344,44 @@ describe('UxRunsPage, live progress and choices', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('shows a run that died as one without news, its screens as not finished, and offers a new run', () => {
+    const dead = { ...RUN, status: 'running', phase: 'working', current_surface: 'home', current_attempt: 1, finished_at: null, counts: { iterating: 1, pending: 1 } }
+    render({ runs: [dead] }, { run: dead, surfaces: [surface('home', 'Home', 'iterating'), surface('about', 'About', 'pending')], iterations: [] })
+    const row = host.querySelector('[data-testid="ux-run-row"]')!
+    expect(row.textContent).toContain('No news')
+    expect(row.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Its screens: 2 Not finished')
+    expect(host.querySelector('[data-testid="ux-run-lead"] h2')?.textContent).toBe('0 of 2 screens improved. 2 not finished.')
+    for (const wrong of ['Running', 'Agent working', 'Queued', 'in progress']) expect(host.textContent).not.toContain(wrong)
+    const start = [...host.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent?.trim())
+    expect(start).toEqual(['Start another run'])
+  })
+
+  it('never says a screen is fine when nobody measured it', () => {
+    const never = { ...surface('home', 'Home', 'blocked'), probe_after: null, penalty_before: null, penalty_after: null }
+    render({ runs: [RUN] }, { run: RUN, surfaces: [never], iterations: [] })
+    expect(host.textContent).toContain('Not measured')
+    expect(host.textContent).not.toContain('No accessibility, layout or console problems measured')
+    // Nothing was kept, so there is no draft PR to open.
+    expect(host.textContent).not.toContain('How to open a draft PR')
+  })
+
+  it('says that the pictures could not be read, and reads them again on a click', () => {
+    const { reload } = render({ runs: [RUN] }, { run: RUN, surfaces: [surface('home', 'Home', 'accepted')], iterations: [], pictures_unread: true })
+    expect(host.textContent).toContain('The pictures could not be read just now')
+    expect(host.textContent).not.toContain('No screenshots synced')
+    act(() => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Try again')?.click())
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the run again, once, when picture links ran out while the page was open', () => {
+    const home = { ...surface('home', 'Home', 'accepted'), thumb_urls: { 'before-desktop': 'https://s.test/home/before-desktop.png?t=1', 'after-desktop': 'https://s.test/home/iter1-after-desktop.png?t=1' } }
+    const { reload } = render({ runs: [RUN] }, { run: RUN, surfaces: [home], iterations: [] })
+    const imgs = [...host.querySelectorAll('img')]
+    expect(imgs).toHaveLength(2)
+    for (const img of imgs) act(() => void img.dispatchEvent(new Event('error')))
+    expect(reload).toHaveBeenCalledTimes(1)
   })
 
   it('in the cloud, never asks to run a command it does not show, nor repeats the model (round-2 sweep)', () => {

@@ -4,7 +4,7 @@
  *          of screens and on the screen itself. The same for the run as a whole.
  */
 
-import { UX_RUN_STATUS_LABEL, UX_STATUS_META, type UxRunListItem, type UxSurfaceStatus } from '../../lib/uxRuns'
+import { UX_RUN_STATUS_LABEL, UX_STATUS_META, type UxShownRun, type UxSurfaceStatus } from '../../lib/uxRuns'
 import type { StateMark } from '../signal/StateMarks'
 import { StatusGlyph } from '../signal/StatusGlyph'
 import { StatusMark, StatusPill, type RunStatus } from '../signal/StatusMark'
@@ -20,11 +20,12 @@ const SIGN: Record<UxSurfaceStatus, { status: RunStatus } | { tone: 'warn' }> = 
   baseline: { status: 'running' },
   // Not reached yet: nothing is wrong, so no amber.
   pending: { status: 'idle' },
+  unfinished: { status: 'idle' },
 }
 
-const RUN: Record<UxRunListItem['status'], RunStatus> = { running: 'running', done: 'passed', failed: 'failed', stopped: 'cancelled' }
+const RUN: Record<UxShownRun, RunStatus> = { running: 'running', quiet: 'waiting', done: 'passed', failed: 'failed', stopped: 'cancelled' }
 
-export function UxRunState({ status, label }: { status: UxRunListItem['status']; /** Its phase, while it runs. */ label?: string }) {
+export function UxRunState({ status, label }: { status: UxShownRun; /** Its phase, while it runs. */ label?: string }) {
   return <StatusPill status={RUN[status]} label={label ?? UX_RUN_STATUS_LABEL[status]} strike={false} />
 }
 

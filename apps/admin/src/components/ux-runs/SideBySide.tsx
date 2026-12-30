@@ -17,10 +17,10 @@ export interface ScreenShot {
 
 const FRAME = 'block w-full rounded-md border border-edge-subtle bg-surface'
 
-function Shot({ shot, openFull }: { shot: ScreenShot; openFull: boolean }) {
+function Shot({ shot, openFull, onBroken }: { shot: ScreenShot; openFull: boolean; onBroken?: () => void }) {
   const [failed, setFailed] = useState<string | null>(null)
-  const none = !shot.url ? shot.missing ?? 'No picture.' : failed === shot.url ? 'The picture did not load. Close this and open it again.' : null
-  const img = <img src={shot.url ?? undefined} alt={shot.alt} className={`${FRAME} h-auto`} onError={() => setFailed(shot.url)} />
+  const none = !shot.url ? shot.missing ?? 'No picture.' : failed === shot.url ? onBroken ? 'The picture did not load. Reload the page to try again.' : 'The picture did not load. Close this and open it again.' : null
+  const img = <img src={shot.url ?? undefined} alt={shot.alt} className={`${FRAME} h-auto`} onError={() => { setFailed(shot.url); onBroken?.() }} />
   return (
     <figure className="m-0 min-w-0">
       <figcaption className="mb-1 text-xs text-fg-secondary">{shot.caption}</figcaption>
@@ -37,12 +37,15 @@ function Shot({ shot, openFull }: { shot: ScreenShot; openFull: boolean }) {
   )
 }
 
-/** `stack`: one under the other on a phone, for desktop pictures that are unreadable at half its width. */
-export function SideBySide({ before, after, stack = false, openFull = false, className = '' }: { before: ScreenShot; after: ScreenShot; stack?: boolean; openFull?: boolean; className?: string }) {
+/**
+ * `stack`: one under the other on a phone, for desktop pictures that are unreadable at half its width.
+ * `onBroken`: a picture did not load (its link lives an hour); the page can read a new link.
+ */
+export function SideBySide({ before, after, stack = false, openFull = false, className = '', onBroken }: { before: ScreenShot; after: ScreenShot; stack?: boolean; openFull?: boolean; className?: string; onBroken?: () => void }) {
   return (
     <div className={`grid gap-2 ${stack ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2'} ${className}`}>
-      <Shot shot={before} openFull={openFull} />
-      <Shot shot={after} openFull={openFull} />
+      <Shot shot={before} openFull={openFull} onBroken={onBroken} />
+      <Shot shot={after} openFull={openFull} onBroken={onBroken} />
     </div>
   )
 }

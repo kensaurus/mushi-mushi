@@ -15,6 +15,8 @@ export type UxSurfaceStatus =
   | 'skipped'
   | 'regressed'
   | 'blocked'
+  /** Never synced: a screen its run left behind when it ended (`uxShownStatus`). */
+  | 'unfinished'
 
 export interface UxRunListItem {
   id: string
@@ -124,6 +126,32 @@ export function uxRunQuietMinutes(run: Pick<UxRunListItem, 'status' | 'updated_a
   return Number.isFinite(gap) && gap > UX_QUIET_AFTER_MS ? Math.floor(gap / 60_000) : 0
 }
 
+/** A run as a person should read it: "running" only while it still checks in. */
+export type UxShownRun = UxRunListItem['status'] | 'quiet'
+export function uxShownRun(run: Pick<UxRunListItem, 'status' | 'updated_at'>, now: number): UxShownRun {
+  return uxRunQuietMinutes(run, now) > 0 ? 'quiet' : run.status
+}
+
+/** "10 min", "5 hours", "12 days". */
+export function uxQuietWords(minutes: number): string {
+  if (minutes < 120) return `${minutes} min`
+  return minutes < 48 * 60 ? `${Math.floor(minutes / 60)} hours` : `${Math.floor(minutes / 1440)} days`
+}
+
+const NOT_OVER = new Set<UxSurfaceStatus>(['pending', 'baseline', 'iterating'])
+/** Nobody works on a screen, and none waits for its turn, once the run is over. */
+export function uxShownStatus(status: UxSurfaceStatus, run: UxShownRun): UxSurfaceStatus {
+  return run !== 'running' && NOT_OVER.has(status) ? 'unfinished' : status
+}
+export function uxShownCounts(counts: UxRunListItem['counts'], run: UxShownRun): UxRunListItem['counts'] {
+  const out: UxRunListItem['counts'] = {}
+  for (const [status, n] of Object.entries(counts ?? {}) as Array<[UxSurfaceStatus, number]>) {
+    const shown = uxShownStatus(status, run)
+    out[shown] = (out[shown] ?? 0) + n
+  }
+  return out
+}
+
 /** "4m 05s" / "45s". */
 export function uxDuration(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000))
@@ -153,6 +181,8 @@ export interface UxProbe {
   smallTargets: number
   consoleErrors: number
   cls: number
+  /** Parts that overlap or run out of their box (absent on runs before 2026-12-30). */
+  layout?: number
 }
 
 interface UxJudge {
@@ -202,8 +232,9 @@ export const UX_PLAN_STEP_META: Record<UxPlanStep['status'], { mark: string; lab
   pending: { mark: '○', label: 'to do' },
 }
 
-export const UX_RUN_STATUS_LABEL: Record<UxRunListItem['status'], string> = {
+export const UX_RUN_STATUS_LABEL: Record<UxShownRun, string> = {
   running: 'Running',
+  quiet: 'No news',
   done: 'Done',
   failed: 'Failed',
   stopped: 'Stopped',
@@ -257,6 +288,8 @@ export interface UxRunDetail {
   run: UxRunListItem
   surfaces: UxSurfaceRow[]
   iterations: UxIterationRow[]
+  /** The server could not get the pictures just now; not the same as a run without any. */
+  pictures_unread?: boolean
 }
 
 type Tone = keyof typeof CHIP_TONE
@@ -270,6 +303,7 @@ export const UX_STATUS_META: Record<UxSurfaceStatus, { label: string; tone: Tone
   iterating: { label: 'Agent working', tone: 'info', hint: 'The agent is editing this screen now.' },
   baseline: { label: 'Measuring', tone: 'info', hint: 'Taking the before screenshots and measurements.' },
   pending: { label: 'Queued', tone: 'neutral', hint: 'Waiting for its turn.' },
+  unfinished: { label: 'Not finished', tone: 'neutral', hint: 'The run ended before this screen was done. Resume the run to carry on with it.' },
 }
 
 /** Order for the burndown: what needs a human first. */
@@ -281,25 +315,72 @@ const UX_STATUS_ORDER: UxSurfaceStatus[] = [
   'baseline',
   'accepted',
   'skipped',
+  'unfinished',
   'pending',
 ]
 
 /** The screens of a run nobody opened yet: only how many ended in each state, the ones to look at first. */
 export const statusesOf = (counts: UxRunListItem['counts']): UxSurfaceStatus[] => UX_STATUS_ORDER.flatMap((s) => Array.from({ length: counts?.[s] ?? 0 }, () => s))
 
-/** What a run did, in one line: how many screens it improved, and how many need a person. */
-export function uxRunSentence(run: Pick<UxRunListItem, 'status' | 'counts'>): string {
+/** What a run did, in one line: how many screens it improved, how many need a person, and how many it never got to. */
+export function uxRunSentence(run: { status: UxShownRun; counts: UxRunListItem['counts'] }): string {
   const n = (s: UxSurfaceStatus) => run.counts?.[s] ?? 0
   const total = statusesOf(run.counts).length
   const running = run.status === 'running'
-  if (total === 0) return running ? 'The run is starting.' : run.status === 'failed' ? 'The run stopped before any screen.' : 'The run had no screen to work on.'
+  if (total === 0) return running ? 'The run is starting.' : run.status === 'done' ? 'The run had no screen to work on.' : 'The run stopped before any screen.'
   const look = n('regressed') + n('reverted') + n('blocked')
   const improved = `${n('accepted')} of ${total} ${total === 1 ? 'screen' : 'screens'} improved${running ? ' so far' : ''}.`
-  return look === 0 ? improved : `${improved} ${look} ${look === 1 ? 'needs' : 'need'} a look.`
+  const left = n('unfinished')
+  return [improved, look > 0 ? `${look} ${look === 1 ? 'needs' : 'need'} a look.` : null, left > 0 ? `${left} not finished.` : null].filter(Boolean).join(' ')
 }
 
+/** What needs a person first; then by page, the page itself before its tabs and dialogs, so a reload never shuffles the list. */
 export function sortSurfaces(rows: readonly UxSurfaceRow[]): UxSurfaceRow[] {
-  return [...rows].sort((a, b) => UX_STATUS_ORDER.indexOf(a.status) - UX_STATUS_ORDER.indexOf(b.status))
+  const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+  return [...rows].sort(
+    (a, b) =>
+      UX_STATUS_ORDER.indexOf(a.status) - UX_STATUS_ORDER.indexOf(b.status) ||
+      byText(a.path, b.path) ||
+      Number(a.kind !== 'page') - Number(b.kind !== 'page') ||
+      byText(a.label, b.label) ||
+      byText(a.surface_key, b.surface_key),
+  )
+}
+
+/** Signed picture links live an hour; one this old is let go. */
+const PICTURE_LINK_MS = 50 * 60_000
+/** Pictures that never change under their name. `after-` and `diff-` did, before 2026-12-30. */
+const LASTING_PICTURE = /\/(?:before|iter\d+-(?:after|diff))-(?:desktop|mobile)\.png$/
+export type UxPictureLinks = Map<string, { url: string; at: number }>
+
+/**
+ * Every read signs the pictures again, and a new link is a new download: a run that checks in every 30 s
+ * made the open screen load its pictures again each time. Keep the link of a picture already shown.
+ */
+export function keepPictureLinks(links: UxPictureLinks, detail: UxRunDetail, now: number): UxRunDetail {
+  const keep = <T extends string | null>(url: T): T => {
+    const file = url?.split('?')[0]
+    if (!url || !file || !LASTING_PICTURE.test(file)) return url
+    const seen = links.get(file)
+    if (seen && now - seen.at < PICTURE_LINK_MS) return seen.url as T
+    links.set(file, { url, at: now })
+    return url
+  }
+  const all = (urls: Record<string, string> | undefined) => urls && Object.fromEntries(Object.entries(urls).map(([slot, url]) => [slot, keep(url)]))
+  return {
+    ...detail,
+    surfaces: detail.surfaces.map((s) => ({ ...s, thumb_before_url: keep(s.thumb_before_url), thumb_after_url: keep(s.thumb_after_url), thumb_diff_url: keep(s.thumb_diff_url), thumb_urls: all(s.thumb_urls) })),
+    iterations: detail.iterations.map((i) => ({ ...i, thumb_urls: all(i.thumb_urls) })),
+  }
+}
+
+/** What was measured on a screen last. No measurement is not "no problem", and neither is a score without its reasons. */
+export function uxMeasured(s: Pick<UxSurfaceRow, 'probe_before' | 'probe_after' | 'penalty_before' | 'penalty_after'>): { state: 'none' | 'clean' | 'problems' | 'unlisted'; lines: string[]; score: number | null } {
+  const probe = s.probe_after ?? s.probe_before
+  const score = s.probe_after ? s.penalty_after : s.penalty_before
+  if (!probe) return { state: 'none', lines: [], score }
+  const lines = problemLines(probe)
+  return { state: lines.length ? 'problems' : (score ?? 0) > 0 ? 'unlisted' : 'clean', lines, score }
 }
 
 /** Problems still present on the current version of a screen, one line each. */
@@ -307,6 +388,7 @@ export function problemLines(p: UxProbe | null): string[] {
   if (!p) return []
   const lines = p.axe.map((v) => `${v.help} (${v.count})`)
   if (p.overflowX) lines.push('Scrolls sideways')
+  if (p.layout) lines.push(`${p.layout} part(s) overlap or run out of their box`)
   if (p.smallTargets) lines.push(`${p.smallTargets} tap target(s) under 24 px`)
   if (p.consoleErrors) lines.push(`${p.consoleErrors} console error(s)`)
   // "CLS 0.23" so the screen shows it as a graded vital badge (components/reports/VitalText).
