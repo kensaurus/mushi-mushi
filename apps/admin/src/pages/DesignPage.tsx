@@ -261,23 +261,25 @@ function ProjectDesign({ projectId }: { projectId: string }) {
   }
 
   const empty = design !== null && designNotSetUp(design)
-  const blocked = empty && design ? readProblem(design) ?? design.lastError?.message ?? null : null
+  // What stands in the way is the first step itself; a failed read is said under it.
+  const problem = empty && design ? readProblem(design) : null
+  const failed = empty && design && !problem ? design.lastError?.message ?? null : null
   const instead = !read.current || !design ? (
     error && !design ? <ErrorAlert title="The design system could not be read" message={error} onRetry={reload} /> : <PanelSkeleton rows={5} label="Loading your design system" inCard={false} />
   ) : empty ? (
     <>
       <PageFirstStep
         title="No design files yet"
-        sentence="List your token files (such as tokens.json) in mushi.recipe.json. Mushi Mushi shows the colours, spacing and fonts in them here, and tells you when code drifts. A CSS file alone is not enough."
+        sentence={`${problem ?? 'List your token files (such as tokens.json) in mushi.recipe.json.'} The colours, spacing and fonts in your token files then show here. A CSS file alone is not enough.`}
         action={{ label: 'Show me how', href: docsUrl('/concepts/app-recipe#mushirecipejson') }}
         learnMore={{ label: 'What the design page shows', href: docsUrl('/concepts/app-recipe#the-design-system-page') }}
         placement="page"
         data-testid="design-first-step"
       />
       {/* Why nothing was read: "no files yet" alone would hide a repo or a file that could not be read. */}
-      {blocked || design.issues.length > 0 ? (
+      {failed || design.issues.length > 0 ? (
         <div className="mx-auto flex w-full max-w-reading flex-col gap-2 text-sm text-fg" data-testid="design-not-read">
-          {blocked ? <p>Nothing was read: {blocked}</p> : null}
+          {failed ? <p className="text-center">Nothing was read: {failed}</p> : null}
           {design.issues.length > 0 ? <RecipeIssueList issues={design.issues} /> : null}
         </div>
       ) : null}

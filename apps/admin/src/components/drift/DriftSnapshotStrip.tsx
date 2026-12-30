@@ -31,6 +31,8 @@ export function driftFirstStep(dailyRead: DailySchemaRead | null | undefined, on
       title: 'No baseline scan yet',
       sentence: 'Run one scan of your API and database; later scans tell you what changed since.',
       action: firstScan,
+      // Nothing else stands on the page yet: the step takes the middle, never the top left corner.
+      placement: 'page',
     }
   }
   const when = dailyRead.ranAt ? ` (last read ${formatRelative(dailyRead.ranAt)})` : ''
@@ -68,7 +70,7 @@ function driftSentence(stats: DriftStats): string {
 export function DriftSnapshotStrip({ stats, statsFetchedAt, statsValidating, statLabels, onFirstScan, onReview, dailyRead }: Props) {
   // Without the scan, the daily read is still a step; with neither, the status line says it.
   const empty = onFirstScan ? driftFirstStep(dailyRead, onFirstScan) : dailyRead ? { ...driftFirstStep(dailyRead), learnMore: undefined } : undefined
-  return (
+  const status = (
     <PageStatus
       ariaLabel="Database changes status"
       tone={stats.criticalOpen > 0 ? 'danger' : stats.openFindings > 0 ? 'warn' : 'ok'}
@@ -106,4 +108,6 @@ export function DriftSnapshotStrip({ stats, statsFetchedAt, statsValidating, sta
       empty={empty}
     />
   )
+  // The step that takes the whole page stands right under the top line, which draws its own rule.
+  return empty?.placement === 'page' ? <div data-first-section="">{status}</div> : status
 }
