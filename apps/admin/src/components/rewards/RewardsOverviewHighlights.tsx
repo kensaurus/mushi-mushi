@@ -11,7 +11,7 @@ import { Link } from 'react-router-dom'
 import { BarCell } from '../signal/BarCell'
 import { usePageData } from '../../lib/usePageData'
 import { testerLabel } from './overviewHelpers'
-import { questsForApp, topTesters } from './rewardsView'
+import { countedFor, questsForApp, topTesters } from './rewardsView'
 
 interface LeaderRow {
   end_user_id: string
@@ -37,7 +37,7 @@ function CardTitle({ children }: { children: string }) {
 }
 
 export function RewardsOverviewHighlights({ pendingPayoutUsd, projectId = null }: { pendingPayoutUsd: number; projectId?: string | null }) {
-  const leaders = usePageData<{ data: LeaderRow[] }>(`/v1/admin/rewards/leaderboard?range=30d&limit=${LEADER_FETCH}&offset=0`)
+  const leaders = usePageData<{ data: LeaderRow[]; meta?: { project_id?: string | null } }>(`/v1/admin/rewards/leaderboard?range=30d&limit=${LEADER_FETCH}&offset=0`)
   const quests = usePageData<QuestRow[]>('/v1/admin/rewards/quests')
   // Same stale rule as Contributors, so the two tabs rank the same testers.
   const top = topTesters(leaders.data?.data ?? [])
@@ -47,8 +47,7 @@ export function RewardsOverviewHighlights({ pendingPayoutUsd, projectId = null }
     // $0.00 waiting is already in the status line above: the Payouts card shows only when money is owed (2026-11-18).
     <div className={`grid grid-cols-1 gap-x-8 gap-y-4 ${pendingPayoutUsd > 0 ? 'md:grid-cols-3' : 'md:grid-cols-2'}`} data-testid="rewards-overview-highlights">
       <section className="min-w-0">
-        {/* Testers and points are counted across every app in the team; the open app's switch doesn't scope them. */}
-        <CardTitle>Top testers in 30 days, all apps</CardTitle>
+        <CardTitle>{`Top testers in 30 days${countedFor(leaders.data && (leaders.data.meta ?? {}))}`}</CardTitle>
         {leaders.loading && !leaders.data ? (
           <p className="mt-2 text-sm text-fg-secondary">Loading…</p>
         ) : top.length === 0 ? (
@@ -71,7 +70,7 @@ export function RewardsOverviewHighlights({ pendingPayoutUsd, projectId = null }
 
       {pendingPayoutUsd > 0 && (
       <section className="min-w-0" data-testid="rewards-payouts-card">
-        <CardTitle>Payouts waiting</CardTitle>
+        <CardTitle>Payouts waiting, all apps</CardTitle>
         <p className={`mt-2 text-base font-semibold tabular-nums ${pendingPayoutUsd > 0 ? 'text-warn-foreground' : 'text-fg'}`}>${pendingPayoutUsd.toFixed(2)}</p>
         <p className="mt-1 text-sm text-fg-secondary">
           A monthly run pays these after Stripe’s identity check. It is switched off in the hosted service.

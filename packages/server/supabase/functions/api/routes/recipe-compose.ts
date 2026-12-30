@@ -9,6 +9,7 @@
  * the portfolio rollup (Phase P1) can loop over it.
  */
 
+import { mapWithConcurrency } from '../../_shared/concurrency.ts'
 import type { getServiceClient } from '../../_shared/db.ts'
 import { cadenceDays, deriveElementState, ELEMENT_META, guardNeverChecked, isStale, worstState, type ElementInput } from '../../_shared/recipe-state.ts'
 import { judgingSet, toSetSummary, type StoredTokens } from '../../_shared/design-sets.ts'
@@ -164,14 +165,15 @@ async function readGithub(deps: ComposeDeps, projectId: string, repo: RecipeRepo
   return { stack: s, ci: c, names: n }
 }
 
-/** Rows read before switching to one exact count per run. */
-const MAX_OPEN_FINDING_ROWS = 5_000
+/** Rows read before switching to one exact count per run: one page, whose count already says if it was all. */
+const MAX_OPEN_FINDING_ROWS = 1_000
+/** Runs counted side by side past that. */
+const RUN_COUNTS_IN_FLIGHT = 6
 
 /**
  * Open (not allowlisted) error and warn findings per run. A failed read
- * throws: it must not count as "no open findings" (Plan 020 P-1). The rows
- * are paged past the server's row cap; when there are more than
- * MAX_OPEN_FINDING_ROWS, each run is counted exactly instead, so a busy
+ * throws: it must not count as "no open findings" (Plan 020 P-1). When there
+ * are more than MAX_OPEN_FINDING_ROWS (the server's row cap), each run is counted exactly instead, so a busy
  * project never reads low.
  */
 export async function openFindingCounts(db: Db, runIds: string[]): Promise<Map<string, number>> {
@@ -193,7 +195,7 @@ export async function openFindingCounts(db: Db, runIds: string[]): Promise<Map<s
     for (const f of read.rows) out.set(f.gate_run_id, (out.get(f.gate_run_id) ?? 0) + 1)
     return out
   }
-  for (const runId of runIds) {
+  await mapWithConcurrency(runIds, RUN_COUNTS_IN_FLIGHT, async (runId) => {
     const { count, error } = await db
       .from('gate_findings')
       .select('id', { count: 'exact', head: true })
@@ -203,7 +205,7 @@ export async function openFindingCounts(db: Db, runIds: string[]): Promise<Map<s
     if (error) throw new Error(`gate_findings: ${error.message}`)
     if (typeof count !== 'number') throw new Error('gate_findings: no count returned')
     if (count > 0) out.set(runId, count)
-  }
+  })
   return out
 }
 
@@ -453,7 +455,12 @@ export async function composeRecipe(db: Db, deps: ComposeDeps, projectId: string
   const releasesP = recent<Read>(() => db.from('releases').select('version, status, published_at, created_at').eq('project_id', projectId).order('created_at', { ascending: false }).limit(10), (r) => ({ data: r.releases }))
   const reportEnvsP = recent<Read>(() => db.from('reports').select('environment, created_at').eq('project_id', projectId).gte('created_at', reportEnvsSince(now)).order('created_at', { ascending: false }).limit(500), (r) => ({ data: r.reportEnvs }))
   const healthP = recent<Read>(() => db.from('integration_health_history').select('kind, status, checked_at').eq('project_id', projectId).order('checked_at', { ascending: false }).limit(100), (r) => ({ data: r.health }))
-  void timed('reads', Promise.allSettled([schemaSnapP, supaSnapP, designP, invP, nodesP, metricP, releasesP, reportEnvsP, healthP]))
+  const rawTargets = (manifest as { deploy?: { targets?: unknown } } | null)?.deploy?.targets
+  const declaredTargets = Array.isArray(rawTargets) ? (rawTargets as Array<{ id?: unknown }>).filter((t) => typeof t?.id === 'string') : []
+  const obsP = early(declaredTargets.length
+    ? latestDeployObservations(db, projectId, declaredTargets.slice(0, MAX_DECLARED_READS).map((t) => t.id as string))
+    : Promise.resolve([]))
+  void timed('reads', Promise.allSettled([obsP, schemaSnapP, supaSnapP, designP, invP, nodesP, metricP, releasesP, reportEnvsP, healthP]))
 
   // Newest finished run per gate, read per gate (P-1). design_drift is read on
   // its own, latest SCAN only, so refreshes, CI pushes of other branches and
@@ -576,11 +583,7 @@ export async function composeRecipe(db: Db, deps: ComposeDeps, projectId: string
     }
   }
   const releaseRows = (releases ?? []) as Array<{ version: string; status: string; published_at: string | null }>
-  const rawTargets = (manifest as { deploy?: { targets?: unknown } } | null)?.deploy?.targets
-  const declaredTargets = Array.isArray(rawTargets) ? (rawTargets as Array<{ id?: unknown }>).filter((t) => typeof t?.id === 'string') : []
-  const obsRows = declaredTargets.length
-    ? await latestDeployObservations(db, projectId, declaredTargets.slice(0, MAX_DECLARED_READS).map((t) => t.id as string))
-    : []
+  const obsRows = await obsP
   const latestObs = new Map<string, { targetId: string; ok: boolean; observedAt: string; error: string | null; version: string | null; commit: string | null }>()
   for (const o of obsRows) {
     if (!latestObs.has(o.target_id)) latestObs.set(o.target_id, { targetId: o.target_id, ok: o.ok, observedAt: o.observed_at, error: o.error, version: o.observed_version, commit: o.observed_commit })

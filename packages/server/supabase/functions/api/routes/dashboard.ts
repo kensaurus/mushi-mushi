@@ -141,6 +141,11 @@ function ungradedReportCount(db: DashDb, projectIds: string[]): Promise<number> 
   );
 }
 
+/** One report of the app, if it has any: the setup step asks only that, on every console page, so it never counts them all (BL-175). */
+function firstReport(db: DashDb, projectId: string): Promise<Array<{ id: string }>> {
+  return rowsOf('first report', db.from('reports').select('id').or(SAMPLE_REPORT_OR_FILTER).eq('project_id', projectId).limit(1));
+}
+
 async function newestCreatedAt(
   what: string,
   query: PromiseLike<{ data: Array<{ created_at: string | null }> | null; error: ReadError | null }>,
@@ -373,7 +378,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
         lastEvalAt,
         keyRows,
         heartbeatRows,
-        reportCount,
+        firstReports,
         lastReport,
         lastFix,
         health,
@@ -433,10 +438,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
             .not('last_seen_at', 'is', null)
             .limit(50),
         ),
-        exactCount(
-          'report count',
-          db.from('reports').select('id', { count: 'exact', head: true }).or(SAMPLE_REPORT_OR_FILTER).eq('project_id', activeProject.id),
-        ),
+        firstReport(db, activeProject.id),
         newestCreatedAt(
           'latest report',
           db
@@ -475,7 +477,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
         hasKey: keyRows.length > 0,
         // SDK keys only: a CLI or MCP key's calls are not the app's SDK.
         hasSdk: (heartbeatRows as Array<{ scopes?: string[] | null }>).some((k) => isSdkKey(k.scopes)),
-        reportCount,
+        reportCount: firstReports.length,
         lastReport,
         lastFix,
         integrationRed: healthCounts.red,
@@ -721,7 +723,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
         llmOk14d,
         keyRows,
         heartbeatRows,
-        reportCount,
+        firstReports,
         lastReport,
         lastFix,
         health,
@@ -768,10 +770,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
             .not('last_seen_at', 'is', null)
             .limit(50),
         ),
-        exactCount(
-          'report count',
-          db.from('reports').select('id', { count: 'exact', head: true }).or(SAMPLE_REPORT_OR_FILTER).eq('project_id', activeProject.id),
-        ),
+        firstReport(db, activeProject.id),
         countsOnly ? null : newestCreatedAt(
           'latest report',
           db
@@ -807,7 +806,7 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
         hasKey: keyRows.length > 0,
         // SDK keys only: a CLI or MCP key's calls are not the app's SDK.
         hasSdk: (heartbeatRows as Array<{ scopes?: string[] | null }>).some((k) => isSdkKey(k.scopes)),
-        reportCount,
+        reportCount: firstReports.length,
         lastReport,
         lastFix,
         integrationIssues: countHealthIssues(summarizeHealthByKind(health.rows)).issues,

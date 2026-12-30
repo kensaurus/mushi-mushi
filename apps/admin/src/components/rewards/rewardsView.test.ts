@@ -17,6 +17,7 @@ import {
   retentionLift,
   reviewEmptyCopy,
   rewardsPaused,
+  countedFor,
   tierHoldersLabel,
   topTesters,
 } from './rewardsView'
@@ -62,6 +63,12 @@ describe('labels and states', () => {
     expect(tierHoldersLabel(1043)).toBe('1,043 tier holders · all time')
     expect(tierHoldersLabel(12)).toBe('12 tier holders · all time')
     expect(tierHoldersLabel(1)).toBe('1 tier holder · all time')
+  })
+
+  it('says what a title was counted for once there is an answer', () => {
+    expect(countedFor(null)).toBe('')
+    expect(countedFor({})).toBe(', all apps')
+    expect(countedFor({ project_id: 'p1' }, ' · ')).toBe(' · this app')
   })
 
   it('humanises anti-fraud flags', () => {

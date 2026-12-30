@@ -111,6 +111,13 @@ describe('Contributors tab', () => {
     }
   })
 
+  it('says "this app" when the list was counted for the open app', async () => {
+    Object.assign((mocks.pages['/v1/admin/rewards/leaderboard'] as { meta: object }).meta, { project_id: 'p1' })
+    await render(createElement(ContributorsTab, { canEdit: false }))
+    expect(container.textContent).toContain('Testers · last 30 days · this app')
+    expect(container.textContent).not.toContain('all apps')
+  })
+
   it('names its scope, marks the stale 30-day total and shows flags as warnings', async () => {
     await render(createElement(ContributorsTab, { canEdit: false }))
     const text = container.textContent ?? ''

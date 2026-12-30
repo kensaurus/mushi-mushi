@@ -199,6 +199,45 @@ describe('dashboard/stats', () => {
   })
 })
 
+// Both run on every console page (the sidebar), and only ask whether a first report came in.
+describe('the first-report setup step', () => {
+  for (const path of ['/v1/admin/dashboard/stats', '/v1/admin/inbox/stats']) {
+    it(`${path} looks for one report instead of counting every report of the app`, async () => {
+      const step = async (rows: Row[]) => {
+        seed(rows)
+        const from = db.from.bind(db)
+        let countedAll = 0
+        ;(db as unknown as { from: unknown }).from = (table: string) => {
+          const q = from(table) as unknown as Record<string, (...a: unknown[]) => unknown>
+          if (table !== 'reports') return q
+          let count = false
+          let narrowed = false
+          for (const m of ['select', 'in', 'eq', 'gte']) {
+            const own = q[m]!.bind(q)
+            q[m] = (...args: unknown[]) => {
+              if (m === 'select') count = Boolean((args[1] as { count?: string } | undefined)?.count)
+              else if (args[0] !== 'project_id') narrowed = true
+              return own(...args)
+            }
+          }
+          const then = q.then!.bind(q)
+          q.then = (...args: unknown[]) => {
+            if (count && !narrowed) countedAll++
+            return then(...args)
+          }
+          return q
+        }
+        const { body } = await get(path)
+        expect(body.ok).toBe(true)
+        expect(countedAll).toBe(0)
+        return body.data.requiredComplete as number
+      }
+      const none = await step([])
+      expect(await step([report(1, { created_at: iso(40 * DAY) })])).toBe(none + 1)
+    })
+  }
+})
+
 describe('inbox/stats', () => {
   it('raises the Act flag for a down probe and keeps critical intake apart from critical triage', async () => {
     seed(

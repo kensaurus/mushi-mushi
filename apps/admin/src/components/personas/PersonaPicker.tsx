@@ -49,7 +49,7 @@ export function PersonaPicker({ personas, value, onChange }: { personas: readonl
       </div>
       {chosen ? (
         <p className="max-w-prose text-sm text-fg-secondary" data-testid="persona-picker-brief">
-          {personaBrief(chosen)} A test with this persona uses at most {formatUsd(chosen.costCapUsd)} of AI budget.
+          {personaBrief(chosen)} A test with this person uses at most {formatUsd(chosen.costCapUsd)} of AI budget.
         </p>
       ) : (
         <p className="text-sm text-fg-secondary">Someone who has never seen the app before.</p>

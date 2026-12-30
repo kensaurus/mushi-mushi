@@ -26,7 +26,7 @@ import { IconUser, IconGauge, IconChevronRight, IconChevronDown, IconChevronUp }
 import { Drawer } from '../../Drawer'
 import { TableSkeleton } from '../../skeletons/TableSkeleton'
 import { testerLabel } from '../overviewHelpers'
-import { flagLabel, points30dCell } from '../rewardsView'
+import { countedFor, flagLabel, points30dCell } from '../rewardsView'
 import { useMediaQuery } from '../../../lib/useMediaQuery'
 import { CHIP_TONE } from '../../../lib/chipTone'
 import { plainApiError } from '../../../lib/humanizeApiError'
@@ -404,7 +404,7 @@ function ActivityEventRow({
 type ContributorRange = '30d' | 'all'
 type ContributorView  = 'ranked' | 'grouped'
 
-interface LeaderboardMeta { range: string; limit: number; offset: number; total: number }
+interface LeaderboardMeta { range: string; limit: number; offset: number; total: number; project_id?: string | null }
 interface LeaderboardPage { data: Contributor[]; meta: LeaderboardMeta }
 
 const PAGE_SIZE = 25
@@ -677,7 +677,7 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
           "30 days"). The 30-day head count is the status line's; this list ranks every tester
           with points, so its count is said as "with points" only on All time. */}
       <Section
-        title={range === '30d' ? 'Testers · last 30 days · all apps' : total > 0 ? `${total.toLocaleString()} testers with points · all time` : 'Testers'}
+        title={range === '30d' ? `Testers · last 30 days${countedFor(page_data?.meta, ' · ')}` : total > 0 ? `${total.toLocaleString()} testers with points · all time · all apps` : 'Testers'}
         icon={<IconUser />}
       >
         {range === '30d' && total > 0 && (

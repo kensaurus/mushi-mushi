@@ -83,6 +83,11 @@ export function topTesters<T extends { points_30d: number; end_users: { last_see
     .slice(0, max)
 }
 
+/** The end of a title: what its numbers were counted for, as the answer says. Nothing before there is an answer. */
+export function countedFor(answer: { project_id?: string | null } | null | undefined, sep: ', ' | ' · ' = ', '): string {
+  return answer ? `${sep}${answer.project_id ? 'this app' : 'all apps'}` : ''
+}
+
 export function tierHoldersLabel(totalHolders: number): string {
   return `${totalHolders.toLocaleString()} tier holder${totalHolders === 1 ? '' : 's'} · all time`
 }

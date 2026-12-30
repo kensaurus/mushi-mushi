@@ -217,3 +217,76 @@ describe('rewards overview: how many people hold each tier', () => {
     expect((await get('/v1/admin/rewards/overview')).status).toBe(503)
   })
 })
+
+describe('one app chosen: its own testers, points and events (BL-217)', () => {
+  const OTHER_APP = 'b0000000-0000-4000-8000-000000000002'
+  const OTHER_ORG = 'a0000000-0000-4000-8000-000000000009'
+  const FOREIGN = 'b0000000-0000-4000-8000-000000000009'
+  const today = new Date(Date.now() - 60 * 60 * 1000).toISOString()
+  const award = (id: string, project: string | null, user: string, points: number, org = ORG): Row => ({
+    id, organization_id: org, project_id: project, end_user_id: user, action: 'session_minute', points_awarded: points, rejected_reason: null, created_at: today,
+  })
+  const as = async (path: string, project?: string) => {
+    const res = await app.request(path, { headers: { 'X-Mushi-Org-Id': ORG, ...(project ? { 'X-Mushi-Project-Id': project } : {}) } })
+    return { status: res.status, data: ((await res.json()) as { data: Record<string, any> }).data }
+  }
+  const setup = () => {
+    const tiered = (row: Row, external: string): Row => ({ ...row, current_tier_id: 't1', end_users: { ...(row.end_users as Row), external_user_id: external } })
+    db = makeFakeDb({
+      organizations: [{ id: ORG, name: 'Team' }, { id: OTHER_ORG, name: 'Strangers' }],
+      organization_members: [{ organization_id: ORG, user_id: USER, role: 'owner' }],
+      projects: [{ id: PROJECT, organization_id: ORG, name: 'App' }, { id: OTHER_APP, organization_id: ORG, name: 'Second' }, { id: FOREIGN, organization_id: OTHER_ORG, name: 'Theirs' }],
+      project_settings: [{ project_id: PROJECT, rewards_enabled: true }],
+      reward_tiers: [{ id: 't1', slug: 'explorer', organization_id: ORG, enabled: true }],
+      end_user_activity: [
+        award('a1', PROJECT, TESTER, 10), award('a2', PROJECT, CROWD, 4), award('a3', OTHER_APP, CROWD, 100),
+        award('a4', OTHER_APP, WHALE, 7), award('a5', null, TESTER, 1), award('a6', FOREIGN, 'stranger', 999, OTHER_ORG),
+      ],
+      end_user_points: [tiered(pointsRow(TESTER, 11, '23ba'), 'x-1'), tiered(pointsRow(CROWD, 104, 'crowd'), 'x-2'), tiered(pointsRow(WHALE, 7, 'whale'), 'x-3')],
+    }, { maxRows: 1000 })
+  }
+  const board = (d: Record<string, any>) => (d.data as Array<{ end_user_id: string; points_30d: number }>).map((r) => [r.end_user_id, r.points_30d])
+
+  it('counts the chosen app in every number, and says so', async () => {
+    setup()
+    expect((await as('/v1/admin/rewards/stats', PROJECT)).data).toMatchObject({ countedProjectId: PROJECT, activeContributors30d: 2, pointsAwarded30d: 14, activity24hTotal: 2 })
+    expect((await as('/v1/admin/rewards/overview', PROJECT)).data).toMatchObject({ project_id: PROJECT, active_contributors_30d: 2, points_awarded_30d: 14, tier_distribution: { explorer: 3 } })
+    const feed = (await as('/v1/admin/rewards/activity', PROJECT)).data
+    expect(feed.project_id).toBe(PROJECT)
+    expect(feed.stats_24h).toMatchObject({ total: 2, points_awarded: 14 })
+    expect((feed.events as Row[]).map((e) => e.id).sort()).toEqual(['a1', 'a2'])
+    const top = (await as('/v1/admin/rewards/leaderboard?range=30d', PROJECT)).data
+    expect(top.meta).toMatchObject({ total: 2, project_id: PROJECT })
+    expect(board(top)).toEqual([[TESTER, 10], [CROWD, 4]])
+  })
+
+  it("a tier keeps to the app's testers, page by page", async () => {
+    setup()
+    const first = (await as('/v1/admin/rewards/leaderboard?range=30d&tier=explorer&limit=1', PROJECT)).data
+    expect(first.meta).toMatchObject({ total: 2, project_id: PROJECT })
+    expect(board(first)).toEqual([[TESTER, 10]])
+    expect(board((await as('/v1/admin/rewards/leaderboard?range=30d&tier=explorer&limit=1&offset=1', PROJECT)).data)).toEqual([[CROWD, 4]])
+  })
+
+  it('all time is the team, since stored points know no app', async () => {
+    setup()
+    const all = (await as('/v1/admin/rewards/leaderboard?range=all', PROJECT)).data
+    expect(all.meta).toMatchObject({ total: 3, project_id: null })
+  })
+
+  it('counts the whole team with no app chosen', async () => {
+    setup()
+    expect((await as('/v1/admin/rewards/stats')).data).toMatchObject({ countedProjectId: null, activeContributors30d: 3, pointsAwarded30d: 122, activity24hTotal: 5 })
+    expect((await as('/v1/admin/rewards/activity')).data).toMatchObject({ project_id: null, stats_24h: { total: 5 } })
+    expect((await as('/v1/admin/rewards/leaderboard?range=30d')).data.meta).toMatchObject({ total: 3, project_id: null })
+  })
+
+  it("shows nothing of another team's app, whoever asks", async () => {
+    setup()
+    expect((await as('/v1/admin/rewards/stats', FOREIGN)).data).toMatchObject({ activeContributors30d: 0, pointsAwarded30d: 0, activity24hTotal: 0 })
+    expect((await as('/v1/admin/rewards/activity', FOREIGN)).data.events).toEqual([])
+    expect((await as('/v1/admin/rewards/leaderboard?range=30d', FOREIGN)).data.data).toEqual([])
+    const res = await app.request('/v1/admin/rewards/activity', { headers: { 'X-Mushi-Org-Id': OTHER_ORG, 'X-Mushi-Project-Id': FOREIGN } })
+    expect(res.status).toBe(403)
+  })
+})
