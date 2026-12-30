@@ -1,5 +1,11 @@
 # @mushi-mushi/mcp
 
+## 0.43.2
+
+### Patch Changes
+
+- 7337582: `triage_next_steps` tells you when a merged pull request may already have shipped a fix, instead of asking you to shepherd the old one.
+
 ## 0.43.1
 
 ### Patch Changes
