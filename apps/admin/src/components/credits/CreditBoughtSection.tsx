@@ -42,7 +42,7 @@ function Funnel({ a }: { a: AccountBought }) {
         {STEPS.map((s) => (
           <div key={s.key} className="flex min-w-0 flex-col justify-end" data-step={s.key}>
             <div className="flex items-baseline gap-1.5">
-              <dd className="order-first text-lg font-semibold tabular-nums text-fg">{f[s.key]}</dd>
+              <dd className="order-first ground-figure text-fg">{f[s.key]}</dd>
               <dt className="truncate text-sm text-fg-secondary">{s.label}</dt>
             </div>
             <div className="h-2.5 bg-surface-overlay" aria-hidden="true">
@@ -114,7 +114,9 @@ function Account({ a }: { a: AccountBought }) {
                   <BrandRow brands={CURSOR_POOL_BRANDS[k]} size={14} />
                   {POOL_NAME[k]}
                 </span>
-                <span className="tabular-nums text-fg-secondary">{p.meter === null ? 'meter not read' : `${Math.round(p.meter)}% of the plan used`}</span>
+                <span className="tabular-nums text-fg-secondary">
+                  {p.meter === null ? 'meter not read' : <><span className="ground-figure text-fg">{Math.round(p.meter)}%</span> of the plan used</>}
+                </span>
                 {p.perShipped !== null && !p.notMeasured ? <span className="text-xs tabular-nums text-fg-secondary">{`at most ${points(p.perShipped)} of the plan per shipped fix`}</span> : null}
               </p>
               {p.notMeasured ? (
@@ -123,7 +125,7 @@ function Account({ a }: { a: AccountBought }) {
                 </p>
               ) : (
                 <div className="flex items-center gap-1">
-                  <StackedShareBar className="min-w-0 flex-1" segments={poolSegments(p)} ariaLabel={`${POOL_NAME[k]}: what the credit went to, in points of the plan`} />
+                  <StackedShareBar className="min-w-0 flex-1" segments={poolSegments(p)} of={p.meter === null ? undefined : 100} ariaLabel={`${POOL_NAME[k]}: what the credit went to, in points of the plan`} />
                   <InfoHint content={UNLINKED_HINT} />
                 </div>
               )}
