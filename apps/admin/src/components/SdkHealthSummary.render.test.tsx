@@ -69,3 +69,34 @@ describe('SdkHealthSummary on a never-installed app (fe489587)', () => {
     expect(red?.[0] ?? null).toBeNull()
   })
 })
+
+// BL-222: under "Feedback widget is connected", every spare key told the reader to add env vars and rebuild.
+describe('SdkHealthSummary with one key in use and spare keys', () => {
+  const card = (apiKeys: SdkHealthApiKey[]) => {
+    act(() => {
+      root.render(createElement(MemoryRouter, null, createElement(SdkHealthSummary, { projectId: 'p1', projectName: 'glot.it', apiKeys, lastReportAt: null, adminHost: null, reportCount: 3, compact: true })))
+    })
+    return host.textContent ?? ''
+  }
+  const key = (id: string, label: string, seen: boolean): SdkHealthApiKey => ({ id, key_prefix: `mushi_${id}`, label, scopes: ['report:write'], is_active: true, created_at: new Date(Date.now() - 60 * DAYS).toISOString(), last_seen_at: seen ? new Date().toISOString() : null })
+
+  it('names the spare keys in one line, without advice to repair them', () => {
+    const text = card([key('a', 'Web app', true), key('b', 'Old laptop', false), key('c', 'Second try', false)])
+    expect(text).toContain('Feedback widget is connected')
+    expect(host.querySelector('[data-testid="sdk-health-spare-keys"]')!.textContent).toBe('2 keys never used: Old laptop, Second try.')
+    expect(text).not.toContain('add SDK env vars')
+  })
+
+  it('keeps the advice while no key has ever been used', () => {
+    expect(card([key('b', 'Old laptop', false)])).toContain('add SDK env vars')
+    expect(host.querySelector('[data-testid="sdk-health-spare-keys"]')).toBeNull()
+  })
+
+  it('shows every key as a row in the technical details', () => {
+    card([key('a', 'Web app', true), key('b', 'Old laptop', false)])
+    const more = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Technical details'))!
+    act(() => more.click())
+    expect(host.querySelector('[data-testid="sdk-health-spare-keys"]')).toBeNull()
+    expect(host.textContent).toContain('Old laptop')
+  })
+})

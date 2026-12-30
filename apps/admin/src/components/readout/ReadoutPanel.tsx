@@ -46,7 +46,9 @@ export function ReadoutPanel({
         <span className="text-xs font-medium text-fg-secondary">
           Developer details{' '}
           <span className="font-normal text-fg-muted">
-            · {title.replace(/\s*readout$/i, '')} endpoints and raw signals
+            · {title.replace(/\s*readout$/i, '')}
+            {/* On a phone these words made it two lines, or three (BL-222). */}
+            <span className="max-sm:hidden"> endpoints and raw signals</span>
           </span>
         </span>
       }

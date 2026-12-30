@@ -399,7 +399,7 @@ function SdkKeyHumanRow({
             {/* A key's name is words ("self-funnel-web (docs + admin builds)"), not code: sans.
                 Only the bare prefix, when it has no name, is an id. */}
             {k.label?.trim() ? (
-              <span className="truncate text-xs font-medium text-fg" title={k.key_prefix}>
+              <span className="min-w-0 text-xs font-medium text-fg wrap-break-word" title={k.key_prefix}>
                 {k.label.trim()}
               </span>
             ) : (
@@ -712,6 +712,8 @@ export function SdkHealthSummary({
   const playbook = buildPlaybook(envVars)[status]
   const activeKeys = activeSdkKeys(apiKeys)
   const freshest = freshestHeartbeatKey(activeKeys)
+  // Once one key works, a key never used is a spare, not a fault: one line, not a row of repair advice each.
+  const spareKeys = compact && !showTechnical && freshest ? activeKeys.filter((k) => !k.last_seen_at) : []
   // Editor, CI and ops keys are left out on purpose (not the app's SDK); say
   // so, or the list reads one short of Connect's "Active API keys".
   const otherKeyCount = apiKeys.filter((k) => k.is_active).length - activeKeys.length
@@ -812,7 +814,7 @@ export function SdkHealthSummary({
             </div>
           ) : (
             <div>
-              {activeKeys.map((k) => (
+              {activeKeys.filter((k) => !spareKeys.includes(k)).map((k) => (
                 <SdkKeyHumanRow
                   key={k.id}
                   apiKey={k}
@@ -848,6 +850,11 @@ export function SdkHealthSummary({
             </table>
           </div>
         )
+      )}
+      {spareKeys.length > 0 && (
+        <p className={`border-t border-rule-subtle py-2 text-xs text-fg-secondary ${inset}`} data-testid="sdk-health-spare-keys">
+          {spareKeys.length} {spareKeys.length === 1 ? 'key' : 'keys'} never used: {spareKeys.map((k) => k.label?.trim() || `${k.key_prefix}…`).join(', ')}.
+        </p>
       )}
       {otherKeyCount > 0 && (
         <p className={`py-1.5 text-xs text-fg-muted ${inset}`} data-testid="sdk-health-other-keys">
