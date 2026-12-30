@@ -140,6 +140,17 @@ export function agentLastWords(res: { stdout: string; tail: string }): string | 
   return said ? said.replace(/\s+/g, ' ').slice(-300) : null
 }
 
+/**
+ * Pure: the line under a kept edit with what the agent wrote about it. It often
+ * names what an edit cannot repair ("the button still does nothing"), which no
+ * measurement shows. For the run log on this computer only.
+ */
+export function keptWords(stdout: string): string | null {
+  const said = agentFinalMessage(stdout)?.replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim()
+  if (!said) return null
+  return `  the agent wrote: ${said.length > 400 ? `${said.slice(0, 400).replace(/\s\S*$/, '')} …` : said}`
+}
+
 /** Little text to begin with (a map, a canvas) says nothing when it goes. */
 const TEXT_MIN = 40
 /** Copy can be cut; a page that loses this much of its text has broken. */

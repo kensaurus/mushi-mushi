@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest'
 import type { ProbeResult } from './types.js'
-import { agentLastWords, clsNeedsSecondLook, decide, goneControls, steadierCls } from './verdict.js'
+import { agentLastWords, clsNeedsSecondLook, decide, goneControls, keptWords, steadierCls } from './verdict.js'
 
 const clean = (over: Partial<ProbeResult> = {}): ProbeResult => ({
   axe: [],
@@ -194,4 +194,15 @@ describe('agentLastWords', () => {
     expect(agentLastWords({ stdout: '', tail: '{"type":"user","content":"const secret = 1"}\nError: no such model\n' })).toBe('Error: no such model')
     expect(agentLastWords({ stdout: '', tail: '' })).toBeNull()
   })
+})
+
+it('passes on what the agent wrote about a kept edit, cut at a word', () => {
+  const says = (result: string) => JSON.stringify({ type: 'result', result })
+  expect(keptWords(says('Fixed the contrast.\n\nThe **letter buttons** still do nothing when tapped.'))).toBe(
+    '  the agent wrote: Fixed the contrast. The letter buttons still do nothing when tapped.',
+  )
+  const long = keptWords(says('word '.repeat(200)))!
+  expect(long.length).toBeLessThan(425)
+  expect(long).toMatch(/ word …$/)
+  expect(keptWords('no json')).toBeNull()
 })

@@ -46,7 +46,7 @@ import {
   type SurfaceState,
 } from './state.js'
 import { VIEWPORTS, type ProbeResult } from './types.js'
-import { agentFinalMessage, agentLastWords, assistantText, clsNeedsSecondLook, decide, explainNoEdit, MIN_VISIBLE_RATIO, steadierCls, type Verdict } from './verdict.js'
+import { agentFinalMessage, agentLastWords, assistantText, clsNeedsSecondLook, decide, explainNoEdit, keptWords, MIN_VISIBLE_RATIO, steadierCls, type Verdict } from './verdict.js'
 import {
   agentEdits,
   checkRepo,
@@ -1049,6 +1049,8 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
         }
         markStep(step, stepInfo, record, record.outcome === 'accepted' ? 'done' : record.outcome === 'no_change' ? 'skipped' : 'failed')
         log(`  attempt ${n}: ${record.reason}`)
+        const words = record.outcome === 'accepted' ? keptWords(res.stdout) : null
+        if (words) log(words)
 
         if (record.outcome === 'accepted') {
           record.commitSha = await commitFiles(wtPath, files, commitMessage(s.surface.path, s.surface.label, step?.text ?? null, record.reason))
