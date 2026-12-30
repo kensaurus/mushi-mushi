@@ -95,6 +95,7 @@ const START = {
   assistant_suggestions: null,
   notification_prefs: { 'fix.merged': false, 'fix.pr_opened': true, report_severity_min: 'low' },
   slack_channel_id: 'C1',
+  fix_branch_template: null,
 }
 
 let db: FakeDb
@@ -155,6 +156,7 @@ describe('an agent proposes', () => {
     ['an unknown setting', [{ set: 'assistant.enabled', to: true }], 'assistant.enabled'],
     ['a value outside its choices', [CHANGES[0], { set: 'button.corner', to: 'middle' }], 'button.corner'],
     ['a colour that is not one', [{ set: 'button.colour', to: 'red; }' }], 'button.colour'],
+    ['a branch pattern the Settings page refuses too', [CHANGES[0], { set: 'fixes.branch', to: 'my-fixes/{date}' }], 'fixes.branch'],
     ['a text that is too long', [{ set: 'button.label', to: 'x'.repeat(25) }], 'button.label'],
     ['hiding the screenshot notice', [{ set: 'screenshot.notice', to: false }], 'screenshot.notice'],
     ['a setting twice', [CHANGES[0], CHANGES[0]], 'twice'],
@@ -307,6 +309,26 @@ describe('a person presses', () => {
   })
 })
 
+describe('fix branch names', () => {
+  const PATTERN = 'hotfix/MUSHI-{reportId}-{category}'
+
+  it('shows the standard pattern as it is, sets the new one, and the undo empties the column again', async () => {
+    const plan = (await propose([{ set: 'fixes.branch', to: PATTERN, why: 'your repo names branches like this' }])).json.data.plan
+    expect(plan.rows).toMatchObject([{ what: 'Fix branch names', was: 'mushi/fix-{id6}', to: PATTERN }])
+    // Only Mushi Mushi's own agent reads the pattern (fix-worker); the others name their branches themselves.
+    expect(plan.notes.join(' ')).toMatch(/Cursor.*keep their own branch names/)
+    expect((await press(plan.id)).status).toBe(200)
+    expect(settings().fix_branch_template).toBe(PATTERN)
+    expect((await undo(plan.id)).status).toBe(200)
+    expect(settings()).toEqual({ ...START, sdk_config_updated_at: expect.any(String) })
+  })
+
+  it('an empty text means the standard pattern, so it is no change', async () => {
+    const res = await propose([{ set: 'fixes.branch', to: '' }])
+    expect(res.json.data).toMatchObject({ status: 'no_change', plan: { already: ['fixes.branch'] } })
+  })
+})
+
 describe('one undo', () => {
   const pressed = async (only?: string[]) => {
     const { id } = (await propose()).json.data.plan as { id: string }
@@ -369,7 +391,13 @@ describe('the list and the shared core', () => {
       'button.colour', 'button.corner', 'button.theme', 'button.label', 'screenshot.notice',
       'assistant.name', 'assistant.greeting', 'assistant.questions',
       'alerts.from', 'alerts.bug', 'alerts.fixStarted', 'alerts.fixReady', 'alerts.weekly',
+      'fixes.branch',
     ])
+  })
+
+  it('says that connecting GitHub, Linear and the chats stays with the person', async () => {
+    const { SETUP_YOURS } = await import('../../supabase/functions/_shared/setup-settings.ts')
+    expect(SETUP_YOURS.join(' ')).toMatch(/Connecting GitHub, Linear, Slack, Discord or Teams/)
   })
 
   it('every setting reads back what was written, and its old value too', async () => {

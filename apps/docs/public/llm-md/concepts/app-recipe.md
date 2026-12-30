@@ -316,7 +316,7 @@ the connection each app already has. Others are added once per team on the
 | Source | What Mushi Mushi reads | Credential |
 |--------|------------------|------------|
 | App Store Connect | App versions, review state, the latest build | A team API key. Apple keys cannot be limited to one app. |
-| Google Play Console | Tracks, releases and rollout % | A service account with "View app information". |
+| Google Play Console | Tracks, releases, rollout % and review state | A service account with "View app information". |
 | AI provider spend | 30 days of OpenAI or Anthropic cost, per app | An admin key that can read the cost report. |
 | RevenueCat | Entitlements, offerings and apps | A read-only v2 key. |
 | Your own endpoint | Whatever your endpoint returns, signed by Mushi Mushi | A signing secret, not a key to your system. |

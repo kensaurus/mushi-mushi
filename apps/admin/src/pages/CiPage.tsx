@@ -84,6 +84,7 @@ import { appRunsOn, buildCiQueue, buildFixLinks, ciNowTitle, cleanCiOverview, fo
 import { useScrollToHash } from '../lib/useScrollToHash'
 import { useMayChangeApp } from '../lib/fixGate'
 import { ReadOnlyLine } from '../components/ReadOnlyLine'
+import { CI_VIEWS } from '../lib/pageTabs'
 
 const CiRunnerMap = lazy(() => import('../components/ci/CiRunnerMap').then((m) => ({ default: m.CiRunnerMap })))
 
@@ -108,12 +109,6 @@ const SCOPE_OPTIONS = [
 ] as const
 
 export type CiView = 'now' | 'machines' | 'cost' | 'settings'
-const CI_VIEWS: ReadonlyArray<{ id: CiView; label: string }> = [
-  { id: 'now', label: 'Now' },
-  { id: 'machines', label: 'Machines' },
-  { id: 'cost', label: 'Speed and cost' },
-  { id: 'settings', label: 'Settings' },
-]
 /** Which view holds each section, so `/ci#ci-placement` and friends still land. */
 const SECTION_VIEW: Record<string, CiView> = {
   'ci-summary': 'now',

@@ -19,7 +19,7 @@ import { useFixGate } from '../lib/fixGate'
 import { NoAppState, useAppPresence } from '../components/NoAppState'
 import { SetupPlanRow } from '../components/SetupPlanRow'
 import { CopyPromptButton } from '../components/gates/CopyFixPromptButton'
-import { SETUP_REQUEST } from '../lib/setupPlan'
+import { setupRequest } from '../lib/setupPlan'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
@@ -118,8 +118,8 @@ export function ApprovalsPage() {
       {!error && !loading && approvals.length === 0 && !noApps && (
         <EmptyState
           title="Nothing is waiting"
-          description="When a coding agent or the CLI asks Mushi Mushi to merge a fix, start one or change your settings, the request shows up here. To set your app up in one go, copy this request, paste it to your agent and add what you want."
-          action={<CopyPromptButton text={SETUP_REQUEST} label="Copy the request" testId="approvals-copy-setup-request" />}
+          description="When a coding agent or the CLI asks Mushi Mushi to merge a fix, start one or change your settings, the request shows up here. To set up or fix your app in one go, copy this request and paste it to your agent."
+          action={<CopyPromptButton text={setupRequest()} label="Copy the request" testId="approvals-copy-setup-request" />}
         />
       )}
 

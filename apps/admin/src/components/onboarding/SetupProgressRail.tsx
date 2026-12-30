@@ -20,10 +20,12 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { Stations } from '../signal/Stations'
 import { Btn, PageStatus } from '../ui'
 import { buildSetupRail, type SetupRailStepId } from '../../lib/setupRail'
 import { LINK_ACCENT } from '../../lib/chipTone'
+import { ONE_PROMPT_LABEL, ONE_PROMPT_PATH } from '../../lib/setupPlan'
 import { useWaitingSetupPlan } from '../../lib/useWaitingSetupPlan'
 import { useTimeToFirstDiagnosis } from '../../lib/useTimeToFirstDiagnosis'
 import type { SetupProject } from '../../lib/useSetupStatus'
@@ -158,6 +160,12 @@ export function SetupProgressRail({ project, apiKey, asked, nameApp, onMintKey, 
         <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm text-fg" data-testid="setup-plan-line">
           New settings wait for your press.
           <button type="button" className={LINK_ACCENT} onClick={() => open('sdk')}>Look at them</button>
+        </p>
+      ) : rail.heartbeat && mayManage && openStep !== 'sdk' ? (
+        // Its step is done and closed by now, and nobody looks for settings in there.
+        <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm text-fg" data-testid="setup-one-prompt-line">
+          Stuck, or want to change something?
+          <Link to={ONE_PROMPT_PATH} className={LINK_ACCENT}>{ONE_PROMPT_LABEL}</Link>
         </p>
       ) : null}
       <div className="mt-3">

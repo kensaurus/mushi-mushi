@@ -37,7 +37,6 @@ import { McpCatalogPanel } from '../components/mcp/McpCatalogPanel'
 import { McpSetupPanel } from '../components/mcp/McpSetupPanel'
 import type { McpQuickstartStepProps } from '../components/mcp/McpQuickstartStep'
 import {
-  MCP_PAGE_TABS,
   buildCursorJson,
   buildEnvBlock,
   buildHttpCursorJson,
@@ -54,6 +53,7 @@ import { mayManageActiveOrg } from '../lib/orgPermissions'
 import { useEntitlements } from '../lib/useEntitlements'
 import { useScrollToHash } from '../lib/useScrollToHash'
 import { StartingPointHint } from '../components/onboarding/StartingPointHint'
+import { MCP_PAGE_TABS } from '../lib/pageTabs'
 
 export function McpPage() {
   const activeProjectId = useActiveProjectId()

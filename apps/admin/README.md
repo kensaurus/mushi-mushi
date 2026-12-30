@@ -401,12 +401,13 @@ Auto-launches once when `localStorage:'mushi:tour-v1-completed' !== 'true'` AND 
 
 ### Global search (⌘K / Ctrl+K)
 
-The header (desktop + mobile) mounts a **`<SearchButton>`** that advertises the shortcut and opens a **`<CommandPalette>`** (`src/components/CommandPalette.tsx`, built on [`cmdk`](https://cmdk.paco.me)). The palette blends four result groups into a single list:
+The header (desktop + mobile) mounts a **`<SearchButton>`** that shows the shortcut and opens **Search** (`src/components/CommandPalette.tsx`, built on [`cmdk`](https://cmdk.paco.me)):
 
-- **On this page** (**new, context-aware**) — promoted above everything else when the current page has published actions via `usePublishPageContext`. Labelled `On this page — <page title>` so the first thing the user sees on Reports is "Triage next new report / Clear all filters / Select all on this page", and the first thing on Fixes is "Retry failed fixes" — before they scroll past generic navigation options.
-- **Static routes** — all 24 admin pages with keyword aliases (`src/lib/searchIndex.ts`): type `bugs` → Reports, `pr` → Fixes, `spam` → Anti-Gaming.
-- **Quick actions** — jump to a filtered view (e.g. "reports — new only", "reports — critical only") or flip admin mode (Quickstart / Beginner / Advanced) without touching the sidebar pill.
-- **Live API search** — debounced (~250 ms) queries against `/v1/admin/reports?q=` and `/v1/admin/fixes?q=` so real report summaries and fix-branch names surface as results.
+- **Pages and settings** come first and at once: every page, every tab with its own address, every Settings part and the common jobs (`src/lib/searchPlaces.ts`). Page tabs come from the lists the pages use (`src/lib/pageTabs.ts`); a test fails when a tab with an address is missing.
+- **Ranking** is `src/lib/searchIndex.ts`: name before search word before description, any word order, singular or plural, one wrong letter in words of five letters or more. A person's own words for a page are `paletteKeywords` in `navRegistry.ts`; for a tab, `WORDS` in `searchPlaces.ts`.
+- **Bugs and Fixes** come below, about 250 ms later, from `/v1/admin/reports?q=` and `/v1/admin/fixes?q=`. They never move the rows above.
+- **Ask Mushi** is a row. It costs money, so it runs only when somebody picks it.
+- **Nothing typed**: what was opened last, what this page offers (`usePublishPageContext`), then what people do most.
 
 State is a Zustand-free singleton: `useCommandPalette()` (`src/lib/useCommandPalette.ts`) exposes open/close via `useSyncExternalStore` so the palette can be opened from anywhere (header, hotkey, a page deep-link) without threading a context provider. Recently-picked items persist in `localStorage:'mushi:palette:recent:v1'` and surface first on re-open. The global hotkey is wired through `useHotkeys` in `Layout.tsx`.
 

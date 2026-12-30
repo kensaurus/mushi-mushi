@@ -6,6 +6,8 @@
  *          `AskMushiIntent` union without dragging in React.
  */
 
+import type { AskMushiSetup } from './askMushiSetup'
+
 type Role = 'user' | 'assistant' | 'system'
 
 export type AskMushiIntent =
@@ -16,6 +18,8 @@ export type AskMushiIntent =
   | 'sql'
   | 'cite'
   | 'why-failed'
+  /** A wish for the app's settings: the answer is a plan to press (ADR 0170). */
+  | 'setup'
 
 type AskMushiMode = 'chat' | 'navigate'
 
@@ -61,6 +65,8 @@ export interface AskMushiMessage extends AskMushiMessageMeta {
   /** When set, the assistant message is a clarify turn; chips come from
    *  `meta.options`. The composer pre-fills with the option label on click. */
   clarify?: { question: string; options: string[] } | null
+  /** What a setup turn came to: the plan to press, or why there is none. */
+  setup?: AskMushiSetup | null
   /** Citations / mentions returned by the backend, so the per-message
    *  action row can render `Open ↗` deeplinks. */
   citations?: Array<{ kind: string; id: string; label?: string }>
@@ -91,13 +97,20 @@ export interface AskMushiSendBody {
   /** Backend caps to last 20; the client sends the full local thread so
    *  the backend can choose its own summarisation strategy if it grows. */
   messages: Array<{ role: Role; content: string }>
+  /** Setup: the waiting plan the person has on screen, the only one a new plan may replace. */
+  seenPlanId?: string
+  /** Setup: this answers the one question we may ask. */
+  setupAsked?: boolean
+  /** Setup: the plan on screen goes, with all its rows. Without it, a wish on top of an own plan changes that plan. */
+  startOver?: boolean
 }
 
 export interface AskMushiSendResponse {
   threadId: string
   message: { role: 'assistant'; content: string }
   reply: AskMushiReply
-  model: string
+  /** Null when no model was asked. */
+  model: string | null
   fallbackUsed: boolean
   latencyMs: number
   inputTokens: number | null

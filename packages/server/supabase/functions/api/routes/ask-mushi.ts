@@ -41,6 +41,9 @@ import { orFilterTerm } from '../../_shared/postgrest-filter.ts';
 import { reportRestricted } from '../../_shared/restricted-reports.ts';
 import { asRead } from '../../_shared/request-write-scope.ts';
 import { questionTooLong } from '../../_shared/question-limit.ts';
+import { scanForSecrets } from '../../_shared/secret-scan.ts';
+import { SETUP_SETTINGS } from '../../_shared/setup-settings.ts';
+import { AskSetupLlmSchema, beginSetupTurn } from './ask-mushi-setup.ts';
 
 // ============================================================
 // ASK MUSHI — scoped chat sidebar (Cmd/Ctrl+J)
@@ -185,6 +188,8 @@ const AskMushiIntentSchema = z.enum([
   'sql',
   'cite',
   'why-failed',
+  // A wish for the app's settings: the answer is a plan (ask-mushi-setup.ts).
+  'setup',
 ]);
 type AskMushiIntent = z.infer<typeof AskMushiIntentSchema>;
 
@@ -398,6 +403,9 @@ function buildAskMushiSystemPrompt({
     '5. If the request is ambiguous (multiple plausible interpretations,',
     '   missing required scope, or no signal in the page context), do NOT',
     ...form.ambiguous,
+    '6. You cannot change settings in this answer, and never say that you did.',
+    '   If the user asks to change one of these, tell them to type /setup and',
+    `   their wish, which makes a plan: ${SETUP_SETTINGS.map((s) => s.what).join(', ')}.`,
     '',
     activeProjectName && activeProjectId
       ? `Active project: ${activeProjectName} (${activeProjectId.slice(0, 8)})`
@@ -527,7 +535,7 @@ async function appThatPays(
 type AskMushiMode = 'chat' | 'navigate';
 
 interface LlmTurnResult {
-  reply: AskMushiReply;
+  object: unknown;
   usedModel: string;
   fallbackUsed: boolean;
   fallbackReason: string | null;
@@ -545,10 +553,11 @@ async function runAskMushiLlmTurn(args: {
   systemPrompt: string;
   messages: AskMushiMessage[];
   maxTokens: number;
+  schema: z.ZodTypeAny;
   traceName: string;
   traceMeta: Record<string, unknown>;
 }): Promise<LlmTurnResult> {
-  const { db, projectId, systemPrompt, messages, maxTokens, traceName, traceMeta } = args;
+  const { db, projectId, systemPrompt, messages, maxTokens, schema, traceName, traceMeta } = args;
   const trace = createTrace(traceName, traceMeta);
   const llmSpan = trace.span('generate');
   const primaryModel = ASSIST_MODEL;
@@ -567,7 +576,7 @@ async function runAskMushiLlmTurn(args: {
       const { openAiProvider } = await import('../../_shared/openai-compat.ts');
       const routed = await withPlatformRoute(db, null, { feature: 'ask-mushi', tier: 'fast' }, {
         openai: (key) =>
-          generateValidatedObject(AskMushiReplyLlmSchema, {
+          generateValidatedObject(schema, {
             model: openAiProvider({ apiKey: key.key, baseURL: key.baseUrl })(key.model ?? ASSIST_FALLBACK),
             system: systemPrompt,
             messages: messages.map((m) => ({ role: m.role, content: m.content })),
@@ -585,12 +594,9 @@ async function runAskMushiLlmTurn(args: {
         outputTokens: result.usage?.completionTokens,
       });
       await trace.end();
-      const reply = validateNavReply(
-        normalizeAskMushiReply(result.object as z.infer<typeof AskMushiReplyLlmSchema>),
-      ) as AskMushiReply;
       const cache = extractAnthropicCacheUsage(result.experimental_providerMetadata);
       return {
-        reply,
+        object: result.object,
         usedModel,
         fallbackUsed,
         fallbackReason,
@@ -611,7 +617,7 @@ async function runAskMushiLlmTurn(args: {
         return claudeGenerateObject({
           apiKey: key.key,
           model: key.model ?? primaryModel,
-          schema: AskMushiReplyLlmSchema,
+          schema,
           effort: ASSIST_EFFORT,
           messages: [
             {
@@ -630,7 +636,7 @@ async function runAskMushiLlmTurn(args: {
         keySource = key.source;
         const { openAiProvider } = await import('../../_shared/openai-compat.ts');
         const openai = openAiProvider({ apiKey: key.key, baseURL: key.baseUrl });
-        return generateValidatedObject(AskMushiReplyLlmSchema, {
+        return generateValidatedObject(schema, {
           model: openai(key.model ?? ASSIST_FALLBACK),
           system: systemPrompt,
           messages: messages.map((m) => ({ role: m.role, content: m.content })),
@@ -652,12 +658,8 @@ async function runAskMushiLlmTurn(args: {
     });
     await trace.end();
 
-    let reply = validateNavReply(
-      normalizeAskMushiReply(result.object as z.infer<typeof AskMushiReplyLlmSchema>),
-    ) as AskMushiReply;
-
     return {
-      reply,
+      object: result.object,
       usedModel,
       fallbackUsed,
       fallbackReason,
@@ -735,6 +737,9 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
       mode?: string;
       context?: AskMushiContext;
       messages?: AskMushiMessage[];
+      seenPlanId?: unknown;
+      setupAsked?: unknown;
+      startOver?: unknown;
     },
   ): Promise<Response> {
     const userId = c.get('userId') as string;
@@ -769,32 +774,43 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
         ? body.threadId
         : crypto.randomUUID();
 
+    const lastUser = [...typed].reverse().find((m) => m.role === 'user');
     const db = getServiceClient();
-    const loaded = await loadAskMushiContextData(
-      c,
-      db,
-      userId,
-      c.req.header('x-mushi-project-id') ?? c.req.query('project_id') ?? null,
-    );
+    const openAppId = c.req.header('x-mushi-project-id') ?? c.req.query('project_id') ?? null;
+    const loaded = await loadAskMushiContextData(c, db, userId, openAppId);
     const { activeProject, noAppYet, userProjectIds, recentReportsBlock } = loaded;
 
-    // Resolve @ mentions in the latest user message into context blocks.
-    const lastUser = [...typed].reverse().find((m) => m.role === 'user');
-    const resolvedMentions = lastUser
+    // Resolve @ mentions in the latest user message into context blocks. A setup turn reads none.
+    const resolvedMentions = lastUser && intent !== 'setup'
       ? await resolveMentions(db, userProjectIds, lastUser.content)
       : [];
     const paid = await appThatPays(c, db, loaded, resolvedMentions);
     if ('refused' in paid) return paid.refused;
     const { payer } = paid;
 
+    // A setup turn is about the app on screen and no other: `activeProject` falls back to the team's first one.
+    const setup = intent === 'setup' && lastUser
+      ? await beginSetupTurn(db, {
+          projectId: openAppId,
+          canSee: openAppId !== null && (activeProject?.id === openAppId || loaded.openAppId === openAppId),
+          userId,
+          wish: lastUser.content,
+          seenPlanId: typeof body.seenPlanId === 'string' ? body.seenPlanId : null,
+          asked: body.setupAsked === true,
+          startOver: body.startOver === true,
+        })
+      : null;
+    const setupPrompt = setup && 'system' in setup ? setup : null;
+
     const explicitMode = body.mode === 'navigate' || body.mode === 'chat' ? body.mode : undefined;
     const navigateMode =
-      explicitMode === 'navigate' ||
-      (explicitMode !== 'chat' &&
-        lastUser &&
-        detectNavigateMode(lastUser.content, explicitMode));
+      !setup &&
+      (explicitMode === 'navigate' ||
+        (explicitMode !== 'chat' &&
+          lastUser &&
+          detectNavigateMode(lastUser.content, explicitMode)));
     // The console guide answers from the page and the help texts: it gets no reports.
-    const messages = withContextData(typed, navigateMode
+    const messages = setupPrompt ? [{ role: 'user' as const, content: setupPrompt.message }] : withContextData(typed, navigateMode
       ? { route, ctx, recentReportsBlock: '', resolvedMentions: [] }
       : { route, ctx, recentReportsBlock, resolvedMentions });
 
@@ -804,7 +820,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
       consoleChunks = retrieved.chunks;
     }
 
-    const systemPrompt = withNoAppNote(withPlainWriting(navigateMode
+    const systemPrompt = setupPrompt ? withPlainWriting(setupPrompt.system) : withNoAppNote(withPlainWriting(navigateMode
       ? buildConsoleAssistSystemPrompt({
           corpusChunks: consoleChunks,
           activeProjectName: activeProject?.name ?? null,
@@ -844,52 +860,54 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
 
     const started = Date.now();
     const maxTokens =
-      intent === 'tldr' ? 250 : intent === 'long' ? 1200 : intent === 'pr-summary' ? 1200 : navigateMode ? 900 : 600;
+      intent === 'tldr' ? 250 : intent === 'long' ? 1200 : intent === 'pr-summary' ? 1200 : setup ? 1500 : navigateMode ? 900 : 600;
 
     try {
-      const llmResult = await runAskMushiLlmTurn({
+      // Some setup answers need no model: who may, which app, a plan that waits.
+      const llm = setup && 'answer' in setup ? null : await runAskMushiLlmTurn({
         db,
         projectId: payer,
         systemPrompt,
         messages,
         maxTokens,
-        traceName: navigateMode ? 'console-assist' : 'ask-mushi',
+        schema: setupPrompt ? AskSetupLlmSchema : AskMushiReplyLlmSchema,
+        traceName: setup ? 'ask-mushi-setup' : navigateMode ? 'console-assist' : 'ask-mushi',
         traceMeta: { route, mode: navigateMode ? 'navigate' : 'chat', projectId: activeProject?.id },
       });
-
-      const {
-        reply,
-        usedModel,
-        fallbackUsed,
-        fallbackReason,
-        inputTokens,
-        outputTokens,
-        cacheCreate,
-        cacheRead,
-        langfuseTraceId,
-        keySource,
-      } = llmResult;
+      const { inputTokens, outputTokens } = llm ?? {};
+      const usedModel = llm?.usedModel ?? null;
+      const fallbackUsed = llm?.fallbackUsed ?? false;
+      const cacheCreate = llm?.cacheCreate ?? null;
+      const cacheRead = llm?.cacheRead ?? null;
+      const langfuseTraceId = llm?.langfuseTraceId ?? null;
 
       const latencyMs = Date.now() - started;
-      const costUsd = (await priceLlmCall({ model: usedModel, inputTokens, outputTokens, cacheReadTokens: cacheRead, cacheWriteTokens: cacheCreate })).costUsd;
+      const costUsd = llm ? (await priceLlmCall({ model: llm.usedModel, inputTokens, outputTokens, cacheReadTokens: cacheRead, cacheWriteTokens: cacheCreate })).costUsd : null;
 
-      void logLlmInvocation(db, {
-        projectId: payer,
-        functionName: 'ask-mushi',
-        stage: navigateMode ? 'console-assist' : 'ask-mushi',
-        primaryModel: ASSIST_MODEL,
-        usedModel,
-        fallbackUsed,
-        fallbackReason,
-        status: 'success',
-        latencyMs,
-        inputTokens,
-        outputTokens,
-        cacheCreationInputTokens: cacheCreate,
-        cacheReadInputTokens: cacheRead,
-        keySource,
-        langfuseTraceId,
-      });
+      if (llm) {
+        void logLlmInvocation(db, {
+          projectId: payer,
+          functionName: 'ask-mushi',
+          stage: navigateMode ? 'console-assist' : 'ask-mushi',
+          primaryModel: ASSIST_MODEL,
+          usedModel: llm.usedModel,
+          fallbackUsed,
+          fallbackReason: llm.fallbackReason,
+          status: 'success',
+          latencyMs,
+          inputTokens,
+          outputTokens,
+          cacheCreationInputTokens: cacheCreate,
+          cacheReadInputTokens: cacheRead,
+          keySource: llm.keySource,
+          langfuseTraceId: llm.langfuseTraceId,
+        });
+      }
+
+      const planned = !setup ? null : 'answer' in setup ? setup.answer : await setup.finish(llm?.object);
+      const reply: AskMushiReply = planned
+        ? planned.ask ? { kind: 'clarify', ...planned.ask } : { kind: 'answer', text: planned.text }
+        : (validateNavReply(normalizeAskMushiReply(llm?.object as z.infer<typeof AskMushiReplyLlmSchema>)) as AskMushiReply);
 
       const assistantContent = reply.kind === 'answer' ? reply.text : reply.question;
       const meta: Record<string, unknown> = {
@@ -905,6 +923,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
       if (resolvedMentions.length > 0) {
         meta.mentions = resolvedMentions.map((m) => ({ kind: m.kind, id: m.id }));
       }
+      if (planned) meta.setup = planned.setup;
       meta.langfuseTraceId = langfuseTraceId;
 
       void db
@@ -990,6 +1009,10 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
     }
     const tooLong = questionTooLong(lastQuestion(body.messages));
     if (tooLong) return c.json({ ok: false, error: tooLong }, 400);
+    // A wish becomes a stored plan, so a key in it is neither sent nor stored.
+    if (body.intent === 'setup' && scanForSecrets(lastQuestion(body.messages))) {
+      return c.json({ ok: false, error: { code: 'SECRET_DETECTED', message: 'This looks like it holds a key or a password, so it was not sent. Take it out and try again.' } }, 422);
+    }
     const rateBlocked = await claimAskMushiRateLimit(userId);
     if (rateBlocked) return rateBlocked;
     return handleAskMushiMessageBody(c, body);
@@ -1040,7 +1063,8 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
     // palette uses mode: 'navigate'. Never redirect this SSE handler to JSON.
 
     const intentParse = AskMushiIntentSchema.safeParse(body.intent ?? 'default');
-    const intent: AskMushiIntent = intentParse.success ? intentParse.data : 'default';
+    // A plan is made on POST /messages only: here a setup turn is an ordinary question.
+    const intent: AskMushiIntent = intentParse.success && intentParse.data !== 'setup' ? intentParse.data : 'default';
     const threadId =
       typeof body.threadId === 'string' && /^[0-9a-f-]{36}$/i.test(body.threadId)
         ? body.threadId

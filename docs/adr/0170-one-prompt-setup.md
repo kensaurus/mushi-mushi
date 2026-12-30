@@ -34,7 +34,7 @@ changed afterwards.
    changed since the plan was made is left alone, and the row says so.
 5. **One undo** puts back what the press set, except what was changed since.
 6. **The list is short and fixed in code**: the feedback button's look, the screenshot notice's text, the assistant's
-   texts, and which alerts are sent. Never on it: signing in, keys, addresses, channels, members, spending (so not the
+   texts, which alerts are sent, and since 2026-12-30 how fix branches are named. Never on it: signing in, keys, addresses, channels, members, spending (so not the
    assistant's switch either), approving, deleting, and hiding the bug button or the screenshot notice. A test holds the
    list.
 7. **The rules live in one file that imports nothing** (`setup-core.ts`), so another app can use it as it is. It becomes a
@@ -50,7 +50,7 @@ The owner decided that new users meet one-prompt setup as the second step, after
   names the line to paste after the restart an editor needs before it sees new tools. It holds no key.
 - It is part of the existing step. The count stays at four, and "connect GitHub" still waits for the first real report.
 - Only owners and admins see it: making the app's key and pressing the plan are theirs.
-- An app that has checked in no longer sees it.
+- An app that has checked in no longer sees it. (Reversed on 2026-12-30, see the amendment.)
 
 ## Amendment 2026-12-29 (second): a person's own answers are a plan too
 
@@ -58,7 +58,7 @@ The owner approved a page with a drawing of this ("build it now, as you recommen
 
 - **Five fixed questions in the same step**: the button's words, its colour, its corner, the note under a screenshot, and
   which bugs send a message. Each has a suggested answer with its reason, "Skip this" and "Choose the rest for me" (2026-12-30: it was "Choose for me", which did the same as the suggested answer). There is no AI in
-  it. They fill 10 of the 13 settings; the assistant's three texts are left out, because it is off and turning it on costs money.
+  it. They fill 10 of the 14 settings. The assistant's three texts are left out, because it is off and turning it on costs money; the branch names are an agent's to suggest, because it can read the repo.
 - **A drawing of the app** shows every setting as it is now (dashed) and as answered (solid). It draws only what is
   known: the app's name, today's settings and the connected chats.
 - **The same plan, press and undo.** The answers become one approval of kind `settings_setup`. A plan with no key prefix came
@@ -72,6 +72,48 @@ The owner approved a page with a drawing of this ("build it now, as you recommen
   person reads it first, or chooses to answer the questions instead.
 - Left for later: a plan that grows during an agent's chat, and the older tool in the first point below.
 
+## Amendment 2026-12-30: an app that is set up can find it too
+
+The owner opened Settings of a connected app and wrote: "how do i access the one prompt configurator and installer from
+mushi console? i dont see it anywhere ... settings could have a prompt configurator to help users configure since there are
+many settings and filing methods and repo styles right?"
+
+- **Reversed:** "An app that has checked in no longer sees it". The request and the five questions stay in the "add the
+  report button" step after the check-in. First setup is unchanged.
+- **One place, more than one door.** Its address is `/onboarding?tab=prompt`. A line on Set up and a button on every Settings
+  tab lead there. Only owners and admins see them. The menu search (Ctrl K) gets its entry with the work on that search.
+- **Somebody who is stuck, too** (the owner, the same day: it "should not be only for the first time users - it should also
+  help existing users who are fumbling in the console"). The request for a running app starts with `diagnose_setup`: the
+  agent says what works, what does not and what to do first, and only then suggests settings. One name for both,
+  "Set up or fix with one prompt", and one more door: a quiet line under "Fix these first" on Home.
+- **A connected app gets the request for a connected agent**, not the one that installs. It names the app, because one agent
+  may reach several, and says how an agent without Mushi Mushi's tools gets connected.
+- **A plan that waits still comes first**, in place of the request, and is never replaced unseen.
+- **One setting joins the list: `fixes.branch`**, the pattern for fix branch names, checked by the rule Settings uses. Only
+  Mushi Mushi's own fix agent reads it, and the plan says so.
+- **Turned down:** the language of answers about the code (stored, but nothing reads it), the shortest report text (the web
+  button ignores it and the phone kit does not apply it), and holding messages to reporters (a plan could take a person's
+  look away).
+- **Connecting GitHub, Linear, Slack, Discord or Teams stays with the person.** The block links each one's page.
+
+## Amendment 2026-12-30: Ask Mushi makes the plan too
+
+The owner asked for the setup in Ask Mushi. A person says what they want in the chat and gets the plan in the answer.
+
+- **A setup turn is its own kind of turn** (intent `setup`, on `POST /v1/admin/ask-mushi/messages` only). The console sends
+  it when the person types a wish, `/setup`, or presses a suggestion. No other turn has a field for a plan.
+- **Text from elsewhere cannot start one.** In that turn the model reads the person's message, the list of settings and how
+  they are set. It gets no report, page, mention or earlier answer. Texts somebody wrote into a setting are only named.
+  The choices under an ordinary answer come from a model that did read reports, so pressing one never sends a wish.
+- **The same path** (`setup-propose.ts`): the check of every value, the key scan, the hourly limit, one approval of kind
+  `settings_setup`, the press and the undo. The chat shows the row of the approval page. Asking makes no change.
+- **Who may is checked before the model is asked**: an owner or admin of the app on screen, and no agent account.
+- **A plan that waits is shown first.** The console names the plan the person has on screen, and only that one is replaced.
+  A second wish on top of their own plan keeps its other rows. "Replace it with my wish" keeps none.
+- **One short question at most.** What stays with the person (keys, spending, members, merging, automatic fixes, sign-in)
+  is named with a link to its page.
+- A wish the console does not recognise gets an ordinary answer that points to `/setup`. The search window makes no plan.
+
 ## Consequences
 
 - `set_widget_settings` stays: an agent with a write key can still change the button's look directly, without a plan. Its
@@ -81,3 +123,7 @@ The owner approved a page with a drawing of this ("build it now, as you recommen
 - Both tools are in the `core` and `vibe` starting sets, which grow from 12 to 14 tools. The hosted server cannot turn a
   toolset on mid-session, so on the ordinary address the copied request ended in "change the address and reconnect"
   (live test, 2026-12-29).
+
+On an app that is set up already, words are a change to what is there: what the person does not name stays. The model
+never sees the texts and lists somebody wrote, so it says only what to add or take away, and the server puts that
+together with the present value. Words to take away that are not there make no plan.

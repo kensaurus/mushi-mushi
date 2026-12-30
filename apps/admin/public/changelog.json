@@ -1,6 +1,50 @@
 {
   "entries": [
     {
+      "id": "2026-12-30-set-up-by-asking",
+      "date": "2026-12-30",
+      "title": "Set up your app by asking for it",
+      "summary": "Tell Ask Mushi how the bug button should look and when you want a message. It answers with a plan: each setting before and after, with a box to leave one out. Nothing changes until you press, and one press undoes it. Type /setup, or choose the suggestion in an empty chat.",
+      "upgrade": {
+        "change": "Owners and admins see one more suggestion in Ask Mushi. Keys, spending, members and merging stay with you, and it links to those pages.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off. Ask Mushi only suggests."
+      }
+    },
+    {
+      "id": "2026-12-30-search-finds-everything",
+      "date": "2026-12-30",
+      "title": "Search finds tabs, settings and jobs",
+      "summary": "Search in the header only knew whole pages, so \"app stores\" found nothing. Now it finds every tab, every setting and common jobs like inviting someone. Small typing mistakes are fine. Each result says where it leads, and bugs show their app and state.",
+      "upgrade": {
+        "change": "Search asks the AI only when you choose the Ask Mushi row.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off."
+      }
+    },
+    {
+      "id": "2026-12-30-false-alarm-archives",
+      "date": "2026-12-30",
+      "title": "A false alarm also leaves your Sentry list",
+      "summary": "Close a report that came from Sentry as \"Test or false alarm\", and Mushi Mushi now archives its Sentry issue too. Sentry shows it again if it gets worse. One outage that every app reports now gives you one alarm, not one per app.",
+      "upgrade": {
+        "change": "\"Test or false alarm\" used to leave the Sentry issue open. It now archives it, as \"Works as intended\" and \"Won't fix\" already did.",
+        "default": "applies",
+        "turnOff": "Pick \"Couldn't reproduce\" to leave the Sentry issue open."
+      }
+    },
+    {
+      "id": "2026-12-30-one-prompt-in-settings",
+      "date": "2026-12-30",
+      "title": "Set up or fix with one prompt, for apps that are already running",
+      "summary": "Copy one request to your coding agent. It checks your setup, tells you what is wrong, and suggests settings as one plan that you approve once. This was hidden as soon as your app was connected. Now it is on every Settings tab, on Set up, and under \"Fix these first\" on Home. The plan can also name fix branches the way your repo does.",
+      "upgrade": {
+        "change": "Owners and admins see \"Set up or fix with one prompt\" in Settings, on Set up and on Home. The request you copy now names your app and starts with a check.",
+        "default": "applies",
+        "turnOff": "Nothing changes until you approve a plan, so there is nothing to turn off."
+      }
+    },
+    {
       "id": "2026-12-30-chosen-looks-chosen",
       "date": "2026-12-30",
       "title": "Set up: what you chose looks chosen",
@@ -20,6 +64,17 @@
         "change": "A page that failed because of our server fills in without a press. A refusal, such as no access, still stays.",
         "default": "applies",
         "turnOff": "There is nothing to turn off."
+      }
+    },
+    {
+      "id": "2026-12-30-store-versions",
+      "date": "2026-12-30",
+      "title": "See which version each store has",
+      "summary": "All apps, then Releases, now starts with your phone apps. For the App Store and Google Play you see the version on sale. A newer version shows its state, such as in review, rejected or rolling out. Each line says how old its reading is. A store that could not be read says \"Not checked\". The App stores tab of one app shows the same.",
+      "upgrade": {
+        "change": "Connected stores are now read once a day for every app. The Live column is now called Website, because it always showed your last website deploy.",
+        "default": "applies",
+        "turnOff": "Remove a store connection to stop its reading."
       }
     },
     {

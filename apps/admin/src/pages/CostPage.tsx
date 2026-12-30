@@ -44,29 +44,7 @@ import {
 } from '../components/cost/types'
 import { SpendList, TaskName } from '../components/cost/SpendList'
 import { formatSpendUsd, usesPlatformKeysOnly } from '../lib/costView'
-
-const TABS: Array<{ id: CostTabId; label: string; description: string }> = [
-  {
-    id: 'overview',
-    label: 'Overview',
-    description: 'Daily trend, month-to-date spend, and quick health signals.',
-  },
-  {
-    id: 'breakdown',
-    label: 'Breakdown',
-    description: 'Roll up spend by edge function (operation) and provider model.',
-  },
-  {
-    id: 'stages',
-    label: 'AI stages',
-    description: 'Which model runs each AI task, where, and at what cost and speed.',
-  },
-  {
-    id: 'log',
-    label: 'Raw log',
-    description: 'Every AI call, one per row: search, sort and check each one.',
-  },
-]
+import { AI_SPEND_TABS as TABS } from '../lib/pageTabs'
 
 function isTabId(value: string | null): value is CostTabId {
   return TABS.some((t) => t.id === value)

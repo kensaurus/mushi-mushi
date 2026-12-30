@@ -59,24 +59,7 @@ import { NumbersUnread } from '../components/ui/numbers-unread'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { PlanComparisonTable } from '../components/billing/PlanComparisonTable'
 import { PageLoadError } from '../components/PageLoadError'
-
-const BILLING_TABS: Array<{ id: BillingTabId; label: string; description: string }> = [
-  {
-    id: 'overview',
-    label: 'Overview',
-    description: 'Active project plan, usage bar, invoices, and quota health for this period.',
-  },
-  {
-    id: 'plans',
-    label: 'Plans',
-    description: 'Compare Free, Builder, Studio and Enterprise side by side: apps, diagnoses and what each includes.',
-  },
-  {
-    id: 'support',
-    label: 'Support',
-    description: 'Open a billing ticket or email the team — how soon we reply depends on the plan.',
-  },
-]
+import { BILLING_TABS } from '../lib/pageTabs'
 
 function isBillingTabId(value: string | null): value is BillingTabId {
   return BILLING_TABS.some((t) => t.id === value)

@@ -12,29 +12,6 @@ import { describeActionError } from './actionError'
 import { cliCommand } from './cliSetupCommands'
 import type { CatalogTabId, McpTabId } from '../components/mcp/types'
 
-export const MCP_PAGE_TABS: Array<{ id: McpTabId; label: string; description: string }> = [
-  {
-    id: 'overview',
-    label: 'Overview',
-    description: 'Whether your editor is connected, which keys it has, and what to do next.',
-  },
-  {
-    id: 'setup',
-    label: 'Setup',
-    description: 'Make a key, copy the snippet, and check that your editor sees the Mushi Mushi tools.',
-  },
-  {
-    id: 'catalog',
-    label: 'Catalog',
-    description: 'Every tool, resource and prompt your editor can use, and which are on by default.',
-  },
-  {
-    id: 'examples',
-    label: 'Examples',
-    description: 'Real agent asks you can paste into Cursor or Claude Desktop today.',
-  },
-]
-
 const MCP_CATALOG_TABS: Array<{ id: CatalogTabId; label: string }> = [
   { id: 'tools', label: 'Tools' },
   { id: 'resources', label: 'Resources' },

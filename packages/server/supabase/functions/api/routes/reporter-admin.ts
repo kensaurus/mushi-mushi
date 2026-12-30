@@ -46,7 +46,7 @@ import { REPORTER_COPY_EN } from '../../_shared/reporter-copy.ts';
 import { parseReporterSettingsUpdate, summarizeDeliveries } from '../../_shared/reporter-settings.ts';
 import { groupPeople } from '../../_shared/report-groups.ts';
 import { canManageProjectSdkConfig } from '../helpers.ts';
-import { fixRollout, phoneRollout, reporterFacingStatus } from '../../_shared/reporter-fix-notice.ts';
+import { fixRollout, markedFixed, phoneRollout, reporterFacingStatus } from '../../_shared/reporter-fix-notice.ts';
 import { callerProjectIds, callerReachableProjectIds, canAccessReportProject, dbError, jsonError, parseUuidParam } from '../shared.ts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -305,7 +305,7 @@ export function registerReporterAdminRoutes(app: Hono<{ Variables: Variables }>)
           // The reporter's own view (reporter-inbox.ts): an automatic confirmation reads fixed until they confirm,
           // and a fixed report says whether its fix is live (ADR 0131 N4, ADR 0139).
           status: reporterFacingStatus({ status: String(r.status), custom_metadata: r.custom_metadata, verified_at: (r.verified_at as string | null | undefined) ?? null, reopened_at: (r.reopened_at as string | null | undefined) ?? null }),
-          fix_rollout: shippedRes.error ? null : fixRollout((shippedRes.data ?? []) as Array<{ shipped_at: string | null; live_at: string | null }>, new Date(), phoneRollout(r.environment, sent)),
+          fix_rollout: shippedRes.error ? null : fixRollout((shippedRes.data ?? []) as Array<{ shipped_at: string | null; live_at: string | null }>, new Date(), phoneRollout(r.environment, sent), markedFixed(sent)),
           awaiting_reporter: Boolean(r.awaiting_reporter_at),
           fixed_in_version: r.fixed_in_version ?? null,
           closed_reason: r.closed_reason ?? null,

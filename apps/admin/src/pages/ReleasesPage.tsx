@@ -80,15 +80,7 @@ import { StorePanel } from '../components/portfolio/StorePanel'
 import { StoreReviewsPanel } from '../components/portfolio/StoreReviewsPanel'
 import { PageLoadError } from '../components/PageLoadError'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
-
-// No Overview tab: the banner states the posture and the readout sits at the page foot.
-const TABS: Array<{ id: ReleasesTabId; label: string; description: string }> = [
-  { id: 'drafts', label: 'Drafts', description: 'Edit changelog Markdown, link feedback tickets, then publish to notify credited reporters.' },
-  { id: 'published', label: 'Published', description: 'Shipped changelogs with fix counts, contributor credits, and notification stamps.' },
-  { id: 'draft', label: 'Draft', description: 'Generate a new AI changelog from fixed reports in a time window.' },
-  { id: 'batch', label: 'Next to ship', description: 'The approved fixes that merge together now or next: their review and tests, database changes, and the deploy after them.' },
-  { id: 'store', label: 'App stores', description: 'Store listing checks, the pre-submission checklist, and store reviews filed as reports.' },
-]
+import { RELEASES_TABS as TABS } from '../lib/pageTabs'
 
 /**
  * A release id from the URL (`?release=`), or null for anything that is not a uuid.

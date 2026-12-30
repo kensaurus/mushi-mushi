@@ -62,7 +62,7 @@ export function validateFixBranchName(name: string): void {
 }
 
 /** The short default as a template: `{id6}` is the first 6 hex characters of the report id. */
-const SHORT_FIX_BRANCH_TEMPLATE = 'mushi/fix-{id6}'
+export const SHORT_FIX_BRANCH_TEMPLATE = 'mushi/fix-{id6}'
 
 export function validateFixBranchTemplate(template: string): void {
   // replaceAll: a template may repeat a token (`{shortId}-{shortId}`).

@@ -275,10 +275,13 @@ describe('release calendar', () => {
     const { app } = harness(db)
     const ok = await app.call('GET', `/v1/admin/orgs/${ORG}/releases`)
     expect(ok.status).toBe(200)
-    expect(ok.body.data.rows.find((r: { projectId: string }) => r.projectId === P1)).toMatchObject({ mergedNotBuilt: 1, builtNotSubmitted: null })
-    const { app: broken } = harness(failingTable(db, 'fix_attempts'))
-    const r = await broken.call('GET', `/v1/admin/orgs/${ORG}/releases`)
-    expect(r.status).toBe(500)
-    expect(r.body.error.code).toBe('DB_ERROR')
+    expect(ok.body.data.rows.find((r: { projectId: string }) => r.projectId === P1)).toMatchObject({ mergedNotBuilt: 1, builtNotSubmitted: null, stores: [] })
+    // A failed store read is an error too, never "not connected".
+    for (const table of ['fix_attempts', 'connector_snapshots', 'connector_bindings']) {
+      const { app: broken } = harness(failingTable(db, table))
+      const r = await broken.call('GET', `/v1/admin/orgs/${ORG}/releases`)
+      expect(r.status, table).toBe(500)
+      expect(r.body.error.code).toBe('DB_ERROR')
+    }
   })
 })

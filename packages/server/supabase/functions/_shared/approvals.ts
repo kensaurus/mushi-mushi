@@ -205,14 +205,15 @@ async function markExpired(db: SupabaseClient, id: string): Promise<void> {
   await db.from('approvals').update({ status: 'expired' }).eq('id', id).eq('status', 'pending')
 }
 
-/** The app's waiting setup plan gives way to a newer one: it can no longer be pressed. */
-export async function replaceWaitingSetup(db: SupabaseClient, projectId: string): Promise<void> {
-  const { error } = await db
+/** The app's waiting setup plan gives way to a newer one: it can no longer be pressed. `only`: that plan and no other. */
+export async function replaceWaitingSetup(db: SupabaseClient, projectId: string, only?: string): Promise<void> {
+  const waiting = db
     .from('approvals')
     .update({ status: 'expired', result: { replaced: true } })
     .eq('project_id', projectId)
     .eq('kind', 'settings_setup')
     .eq('status', 'pending')
+  const { error } = await (only ? waiting.eq('id', only) : waiting)
   if (error) throw new ApprovalsUnavailable(error.message)
 }
 

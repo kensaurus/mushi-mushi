@@ -62,8 +62,8 @@ function baseCtx(db: Db, deps: RuntimeDeps, organizationId: string, projectId: s
   return { db, organizationId, projectId, fetch: deps.fetch, now: deps.now }
 }
 
-/** Every connector that serves a project: legacy-backed kinds plus bound connector_instances. */
-export async function loadConnectorEntries(db: Db, projectId: string, deps: RuntimeDeps, manifest: unknown): Promise<ConnectorEntry[]> {
+/** Every connector that serves a project: legacy-backed kinds plus bound connector_instances. With `kinds`, only instances of those. */
+export async function loadConnectorEntries(db: Db, projectId: string, deps: RuntimeDeps, manifest: unknown, kinds?: readonly string[]): Promise<ConnectorEntry[]> {
   const { data: project } = await projectOrgRow(db, projectId)
   const organizationId = (project as { organization_id?: string } | null)?.organization_id
   if (!organizationId) return []
@@ -71,24 +71,26 @@ export async function loadConnectorEntries(db: Db, projectId: string, deps: Runt
   const out: ConnectorEntry[] = []
 
   // Legacy-backed: the existing project settings, no credential migrated.
-  const repo = await resolveRecipeRepo(db, projectId).catch(() => null)
-  out.push({
-    connector: getConnector('github'), instanceId: null, bindings: [],
-    ctx: { ...base, readCredential: repo?.ok ? repo.repo.token : null, writeCredential: null, config: repo?.ok ? { owner: repo.repo.ref.owner, repo: repo.repo.ref.repo, defaultBranchHint: repo.repo.defaultBranchHint, migrationsDir: (manifest as { data?: { migrationsDir?: unknown } } | null)?.data?.migrationsDir ?? null, billingCatalogPath: catalogPathOf(manifest) } : {} },
-  })
-  const { data: settings } = await db.from('project_settings').select('supabase_project_ref').eq('project_id', projectId).maybeSingle()
-  const ref = (settings as { supabase_project_ref?: string | null } | null)?.supabase_project_ref ?? null
-  out.push({
-    connector: getConnector('supabase'), instanceId: null, bindings: [],
-    ctx: { ...base, readCredential: ref ? await resolveSupabasePat(db as never, projectId).catch(() => null) : null, writeCredential: null, config: { projectRef: ref } },
-  })
-  const platform = await resolveEffectivePlatformSettings(db as never, projectId).catch(() => null)
-  const ps = (platform?.settings ?? {}) as Record<string, string | null>
-  out.push({
-    connector: getConnector('sentry'), instanceId: null, bindings: [],
-    ctx: { ...base, readCredential: await dereferenceMaybeVault(db as never, ps.sentry_auth_token_ref ?? null).catch(() => null), writeCredential: null, config: { orgSlug: ps.sentry_org_slug ?? null, projectSlug: ps.sentry_project_slug ?? null } },
-  })
-  out.push({ connector: getConnector('public_probe'), instanceId: null, bindings: [], ctx: { ...base, readCredential: null, writeCredential: null, config: { manifest } } })
+  if (!kinds) {
+    const repo = await resolveRecipeRepo(db, projectId).catch(() => null)
+    out.push({
+      connector: getConnector('github'), instanceId: null, bindings: [],
+      ctx: { ...base, readCredential: repo?.ok ? repo.repo.token : null, writeCredential: null, config: repo?.ok ? { owner: repo.repo.ref.owner, repo: repo.repo.ref.repo, defaultBranchHint: repo.repo.defaultBranchHint, migrationsDir: (manifest as { data?: { migrationsDir?: unknown } } | null)?.data?.migrationsDir ?? null, billingCatalogPath: catalogPathOf(manifest) } : {} },
+    })
+    const { data: settings } = await db.from('project_settings').select('supabase_project_ref').eq('project_id', projectId).maybeSingle()
+    const ref = (settings as { supabase_project_ref?: string | null } | null)?.supabase_project_ref ?? null
+    out.push({
+      connector: getConnector('supabase'), instanceId: null, bindings: [],
+      ctx: { ...base, readCredential: ref ? await resolveSupabasePat(db as never, projectId).catch(() => null) : null, writeCredential: null, config: { projectRef: ref } },
+    })
+    const platform = await resolveEffectivePlatformSettings(db as never, projectId).catch(() => null)
+    const ps = (platform?.settings ?? {}) as Record<string, string | null>
+    out.push({
+      connector: getConnector('sentry'), instanceId: null, bindings: [],
+      ctx: { ...base, readCredential: await dereferenceMaybeVault(db as never, ps.sentry_auth_token_ref ?? null).catch(() => null), writeCredential: null, config: { orgSlug: ps.sentry_org_slug ?? null, projectSlug: ps.sentry_project_slug ?? null } },
+    })
+    out.push({ connector: getConnector('public_probe'), instanceId: null, bindings: [], ctx: { ...base, readCredential: null, writeCredential: null, config: { manifest } } })
+  }
 
   // Instances bound to this project (or owned by it).
   const { data: binds } = await db.from('connector_bindings').select('connector_instance_id, project_id, external_id, role').eq('project_id', projectId)
@@ -102,7 +104,7 @@ export async function loadConnectorEntries(db: Db, projectId: string, deps: Runt
       .select('id, kind, organization_id, read_credential_ref, write_credential_ref, enabled_capabilities, config')
       .in('id', ids)
       .eq('organization_id', organizationId)
-    for (const r of ((rows ?? []) as Array<{ id: string; kind: string; read_credential_ref: string | null; write_credential_ref: string | null; enabled_capabilities: string[]; config: Record<string, unknown> }>).slice(0, MAX_CONNECTORS_PER_PROJECT)) {
+    for (const r of ((rows ?? []) as Array<{ id: string; kind: string; read_credential_ref: string | null; write_credential_ref: string | null; enabled_capabilities: string[]; config: Record<string, unknown> }>).filter((r) => !kinds || kinds.includes(r.kind)).slice(0, MAX_CONNECTORS_PER_PROJECT)) {
       if ((LEGACY_BACKED as readonly string[]).includes(r.kind) && r.kind !== 'public_probe') continue
       let connector: RecipeConnector
       try {

@@ -17,7 +17,7 @@ import { ActionsView } from '../components/inventory/ActionsView'
 import { APP_MAP_GATES, CodeChecksView, type GateRun } from '../components/inventory/CodeChecksView'
 import { DiscoveryTab } from '../components/inventory/DiscoveryTab'
 import { INVENTORY_HELP } from '../components/inventory/inventoryCopy'
-import { gateRunState, INVENTORY_TABS, inventoryTab, MAP_LIVE, tabSearch, type InventoryTab, type MapFinding } from '../components/inventory/inventoryView'
+import { gateRunState, inventoryTab, MAP_LIVE, tabSearch, type InventoryTab, type MapFinding } from '../components/inventory/inventoryView'
 import { joinMap, stateCounts, type StoryNode } from '../components/inventory/mapActions'
 import { MapFilePanel } from '../components/inventory/MapFilePanel'
 import { StoriesView } from '../components/inventory/StoriesView'
@@ -46,6 +46,7 @@ import { useFollowRun } from '../lib/useFollowRun'
 import { usePageData } from '../lib/usePageData'
 import { useScrollToHash } from '../lib/useScrollToHash'
 import { useSetupStatus } from '../lib/useSetupStatus'
+import { INVENTORY_TABS } from '../lib/pageTabs'
 
 interface InventoryPayload {
   snapshot: { id: string; raw_yaml?: string; parsed?: Record<string, unknown>; validation_errors?: unknown } | null

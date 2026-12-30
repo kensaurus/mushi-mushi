@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/SearchButton.tsx
- * PURPOSE: Compact header trigger for the command palette. The visible
+ * PURPOSE: Compact header button that opens Search. The visible
  *          word is "Search" (from xl, where the header has room) and the
  *          accessible name is the same word, so a voice command for the
  *          label on screen hits this button. Cmd/Ctrl+K stays beside it.

@@ -133,6 +133,14 @@ describe('a report without words', () => {
     expect(db.table('reports')).toMatchObject([{ description: 'A picture, sent without any words.' }])
   })
 
+  it('two in a row are two reports: they only read the same', async () => {
+    await send(without({ screenshotDataUrl: PICTURE, id: '7c000000-0000-4000-8000-000000000002' }), false)
+    // Postgres stamps the row; the one-minute check for a second press reads that time.
+    Object.assign(db.table('reports')[0]!, { created_at: new Date().toISOString() })
+    await send(without({ screenshotDataUrl: PICTURE }), false)
+    expect(db.table('reports')).toHaveLength(2)
+  })
+
   it('is refused when nothing came with it', async () => {
     const { status } = await send(without({}), false)
     expect(status).toBe(400)

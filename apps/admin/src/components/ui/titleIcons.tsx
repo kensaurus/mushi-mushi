@@ -116,7 +116,7 @@ const PANELS: Record<string, Icon> = {
   'stuck reports': IconAlertTriangle, 'open reports': IconReports, 'set for later': IconClock, 'shared between apps': IconProjects,
   'how often the grader agrees': IconJudge, 'score distribution': IconGraph, 'prompt versions by step': IconChat,
   // Apps, stores and reporters
-  'store review': IconMobile, 'listing details': IconMobile, 'reporter inbox': IconInbox, 'how reporters hear back': IconBell,
+  'store review': IconMobile, 'versions in the stores': IconMobile, 'listing details': IconMobile, 'reporter inbox': IconInbox, 'how reporters hear back': IconBell,
   'daily digest': IconInbox, 'what mushi mushi heard': IconMic, 'early access to mushi mushi changes': IconFlag, everyone: IconMembers,
   'mushi mushi bounties': IconRewards, 'bounty schedule': IconClock, 'tester targeting': IconMembers,
   // Rewards

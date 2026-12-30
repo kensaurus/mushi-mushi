@@ -473,7 +473,7 @@ export function FirstDiagnosisScreen({
                 Add the report button to your live app, and every bug your users report gets the same explanation.
               </HelpNote>
             </div>
-            {mayManage && !setupView.agentPlan && <AgentSetupOffer projectId={projectId} byHand="In Lovable or Bolt, copy the code under Script tag and paste it into the chat." codeId="setup-code" quiet={setupView.main} />}
+            {mayManage && !setupView.agentPlan && <AgentSetupOffer projectId={projectId} connected={hasRealReport} byHand="In Lovable or Bolt, copy the code under Script tag and paste it into the chat." codeId="setup-code" quiet={setupView.main} />}
             <SetupQuestions key={projectId} projectId={projectId} appName={projectName} mayManage={mayManage} offer waiting={waiting} onView={setSetupView} />
             <div id="setup-code" tabIndex={-1} className="scroll-mt-16 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
             <SdkInstallCard

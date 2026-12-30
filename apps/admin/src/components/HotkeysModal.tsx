@@ -44,7 +44,7 @@ const GROUPS: ShortcutGroup[] = [
     title: 'Find · open',
     hint: 'Reach any page or surface from anywhere — including while typing.',
     items: [
-      { keys: [MOD, 'K'], desc: 'Open command palette', hint: 'Jump to any page or action by name. Works inside inputs.', tags: ['navigation', 'palette'] },
+      { keys: [MOD, 'K'], desc: 'Search', hint: 'Find any page, setting, bug or action. Works inside inputs.', tags: ['navigation', 'palette'] },
       { keys: [MOD, 'J'], desc: 'Open Ask Mushi', hint: 'Scoped to the current page — filters + focus are sent with each question. Use /commands or @mentions in the composer.', tags: ['ai', 'navigation'] },
       { keys: [MOD, 'Shift', 'I'], desc: 'Open Fixes', hint: 'Jumps straight to the Fixes queue from anywhere — works even while typing in a search field.', tags: ['inbox', 'navigation'] },
       { keys: ['?'], desc: 'Toggle this cheatsheet', tags: ['help'] },

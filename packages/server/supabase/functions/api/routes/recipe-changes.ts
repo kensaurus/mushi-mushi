@@ -48,6 +48,7 @@ import { runInBackground } from '../../_shared/background.ts'
 import { sanitizeSseString, sseHeartbeat, toSseEvent } from '../../_shared/sse.ts'
 import { approveConnectorAction, executeConnectorAction, rejectConnectorAction, requestConnectorAction, type ExecuteDeps } from '../../_shared/connector-actions.ts'
 import { calendarAppsFrom, releaseCalendar } from '../../_shared/store-review.ts'
+import { loadStoreLines } from '../../_shared/store-versions.ts'
 import { HOUSEKEEPING_ACTIONS } from '../../_shared/repo-housekeeping-acts.ts'
 import { callerCanAccessProject, dbError, jsonError, memberTeams } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
@@ -287,21 +288,22 @@ export function registerRecipeChangeRoutes(app: Hono<{ Variables: Variables }>, 
     if (!access.ok) return access.response
     const ids = access.projectIds.slice(0, 50)
     if (ids.length === 0) return c.json({ ok: true, data: { rows: [], batchSuggestion: null } })
+    const stores = loadStoreLines(db, ids)
     const reads = await Promise.all([
       db.from('projects').select('id, name').in('id', ids),
       db.from('deploy_observations').select('project_id, observed_version, observed_at, ok').in('project_id', ids).order('observed_at', { ascending: false }).limit(500),
       db.from('fix_attempts').select('project_id, merged_at:shipped_at, files_changed').in('project_id', ids).or(NO_UPKEEP_FIXES).order('shipped_at', { ascending: false, nullsFirst: false }).limit(500),
       db.from('ci_workflow_runs').select('project_id, est_billable_minutes').in('project_id', ids).limit(5000),
-      db.from('connector_snapshots').select('project_id, kind, snapshot').in('project_id', ids).in('kind', ['app_store_connect', 'play_console']).eq('is_current', true).eq('ok', true),
     ])
+    const { lines, error: storeError } = await stores
     // A failed read must not turn into "nothing is waiting to ship".
-    if (reads.some((r) => r.error)) return jsonError(c, 'DB_ERROR', 'The release calendar could not be read. Try again in a minute.', 500)
-    const [{ data: projects }, { data: obs }, { data: fixes }, { data: runs }, { data: snaps }] = reads
+    if (storeError || reads.some((r) => r.error)) return jsonError(c, 'DB_ERROR', 'The release calendar could not be read. Try again in a minute.', 500)
+    const [{ data: projects }, { data: obs }, { data: fixes }, { data: runs }] = reads
     const apps = calendarAppsFrom(
       (projects ?? []) as Array<{ id: string; name: string | null }>,
       (obs ?? []) as Array<{ project_id: string; observed_version: string | null; observed_at: string; ok: boolean }>,
       (fixes ?? []) as Array<{ project_id: string; merged_at: string | null; files_changed?: unknown }>,
-      (snaps ?? []) as unknown as Parameters<typeof calendarAppsFrom>[3],
+      lines,
     )
     const minutes: Record<string, number> = {}
     for (const id of ids) {

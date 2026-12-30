@@ -37,12 +37,7 @@ import {
 } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
-
-const FEEDBACK_TABS: Array<{ id: FeedbackTabId; label: string }> = [
-  { id: 'all', label: 'All' },
-  { id: 'active', label: 'Active' },
-  { id: 'shipped', label: 'Shipped' },
-]
+import { FEEDBACK_TABS } from '../lib/pageTabs'
 
 function isFeedbackTab(value: string | null): value is FeedbackTabId {
   return FEEDBACK_TABS.some((t) => t.id === value)

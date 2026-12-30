@@ -98,7 +98,7 @@ const ARCHIVES_IN_SENTRY = new Set(['working_as_intended', 'wont_fix', 'false_al
 export function closeReasonSentryNotice(reason: string): string {
   return ARCHIVES_IN_SENTRY.has(reason)
     ? 'Sentry: the linked issue is archived until it gets worse.'
-    : 'Sentry: the linked issue stays open. Pick "Works as intended" or "Won\'t fix" to archive it there too.'
+    : 'Sentry: the linked issue stays open. To archive it there too, pick "Works as intended", "Won\'t fix" or "Test or false alarm".'
 }
 
 /**

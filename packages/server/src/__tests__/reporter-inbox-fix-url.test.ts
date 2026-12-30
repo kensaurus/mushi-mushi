@@ -109,6 +109,16 @@ describe('GET /v1/reporter/reports: fix_url (plan A2, §I.5)', () => {
     expect(byId.get('r-elsewhere')!.fix_url).toBeNull()
   })
 
+  it('a report a person marked fixed is in the app, not "coming in the next update" (53a50bb4)', async () => {
+    const id = '2c000000-0000-4000-8000-000000000001'
+    db = makeFakeDb({
+      reports: [report(id, 'fixed')], fix_attempts: [], project_repos: [], project_settings: [], reporter_report_follows: [],
+      reporter_notifications: [{ id: 'n1', project_id: P, report_id: id, reporter_token_hash: TOKEN, notification_type: 'fixed', status: 'sent', payload: { message: 'm' }, read_at: null, created_at: '2026-12-30T00:59:17Z' }],
+    })
+    const res = await get('/v1/reporter/reports')
+    expect(res.json.data.reports).toMatchObject([{ id, status: 'fixed', fix_rollout: 'live' }])
+  })
+
   it('returns no PR number, branch, commit or fix id', async () => {
     seed()
     const res = await get('/v1/reporter/reports')

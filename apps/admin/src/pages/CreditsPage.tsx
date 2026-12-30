@@ -46,6 +46,7 @@ import { AlertCards } from '../components/signal/AlertCards'
 import { HighlightProvider } from '../components/signal/linkedHighlight'
 import type { SpendDownResponse } from '../components/settings/spendDown'
 import type { ReviewFollowupsResponse } from '../components/settings/reviewFollowups'
+import { CREDITS_TABS as TABS } from '../lib/pageTabs'
 
 interface CreditsResponse {
   keys: Array<{
@@ -68,10 +69,6 @@ export function firecrawlBalance(data: CreditsResponse | null | undefined): Fire
 }
 
 type CreditsTab = 'bought' | 'pays'
-const TABS: Array<{ id: CreditsTab; label: string }> = [
-  { id: 'bought', label: 'Your credits' },
-  { id: 'pays', label: 'Who fixes and who pays' },
-]
 /** The sections of the second tab that pages link to. */
 const PAYS_ANCHORS: ReadonlySet<string> = new Set(['#who-fixes', '#cursor-fix-bugs', '#local-worker-models', '#improve-with-skills', '#firecrawl-live-sites'])
 

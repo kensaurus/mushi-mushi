@@ -74,7 +74,7 @@ test.describe('Command Palette (Round 9)', () => {
     // Open via keyboard shortcut
     await page.keyboard.press('Meta+k')
     // Palette should appear with an input
-    const input = page.locator('[aria-label="Command palette"] input, [cmdk-input]')
+    const input = page.locator('[role="dialog"][aria-label="Search"] input')
     await expect(input.first()).toBeVisible({ timeout: 3000 })
 
     // Close with Escape
@@ -84,11 +84,11 @@ test.describe('Command Palette (Round 9)', () => {
 
   test('typing in default mode filters navigation routes', async ({ page }) => {
     await page.keyboard.press('Meta+k')
-    const input = page.locator('[aria-label="Command palette"] input, [cmdk-input]').first()
+    const input = page.locator('[role="dialog"][aria-label="Search"] input').first()
     await expect(input).toBeVisible({ timeout: 3000 })
     await input.fill('reports')
-    // Should show "Reports" route
-    await expect(page.getByText('Reports', { exact: false }).first()).toBeVisible({ timeout: 2000 })
+    // An older name for the page still finds it.
+    await expect(page.locator('[cmdk-item]').first()).toContainText('Bugs', { timeout: 2000 })
   })
 
   // The Cmd+Shift+K "global search" test is gone: its endpoint (/v1/admin/search/global) never

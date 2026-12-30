@@ -71,6 +71,7 @@ import {
   type AuditGroup,
 } from '../lib/auditView'
 import { consoleDate, consoleTimeSpan } from '../lib/format'
+import { AUDIT_TABS } from '../lib/pageTabs'
 
 interface AuditEntry {
   id: string
@@ -147,29 +148,6 @@ const ACTOR_TYPE_OPTIONS = [
   { value: 'human', label: 'Human' },
   { value: 'agent', label: 'Agent (LLM)' },
   { value: 'system', label: 'System (cron / webhook)' },
-]
-
-const AUDIT_TABS: Array<{ id: AuditTabId; label: string; description: string }> = [
-  {
-    id: 'overview',
-    label: 'Overview',
-    description: 'Posture summary, KPI snapshot strip, and the live event log.',
-  },
-  {
-    id: 'log',
-    label: 'Log',
-    description: 'Filter by action, actor, resource, or time — expand rows for metadata JSON.',
-  },
-  {
-    id: 'breakdown',
-    label: 'Breakdown',
-    description: '24h actor mix and 7-day top actions across your owned projects.',
-  },
-  {
-    id: 'mcp',
-    label: 'MCP calls',
-    description: 'Every MCP tool call on this project: tool, result and time taken.',
-  },
 ]
 
 const PAGE_SIZE = 50

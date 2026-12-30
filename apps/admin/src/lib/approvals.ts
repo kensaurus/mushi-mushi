@@ -53,8 +53,9 @@ export function approvalRequester(a: Approval): string {
   return a.requestedBy.via ? `${key} (${a.requestedBy.via})` : key
 }
 
-/** A setup plan: an agent's, or a signed-in person's own answers in Set up (no key asked). */
+/** A setup plan: an agent's, or a signed-in person's own (no key asked), from Ask Mushi or the questions in Set up. */
 export function setupAskedBy(a: Approval): string {
+  if (a.requestedBy.keyPrefix === null && a.requestedBy.via === 'ask-mushi') return 'From Ask Mushi'
   return a.requestedBy.keyPrefix === null ? 'From the questions in Set up' : `Settings your agent suggests · asked by ${approvalRequester(a)}`
 }
 

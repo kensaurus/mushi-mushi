@@ -338,8 +338,9 @@ export async function sweepReporterFixNotices(deps: FixNoticeDeps): Promise<FixN
  *   'checking'  shipped less than 7 days ago, not seen live yet;
  *   'unproven'  shipped 7 or more days ago, never seen live (the 7-day notice
  *               went: the widget shows plain "Fixed" and asks);
- *   null        no shipped attempt (fixed by hand or by a release): the widget
- *               keeps its old wording.
+ *   null        no shipped attempt and nobody marked it fixed (a release did): the widget keeps its
+ *               old wording. A person who closes it as fixed is asked to check the app first, so
+ *               theirs reads 'live', never "coming in the next update" for good (2026-12-30).
  */
 export type FixRollout = 'live' | 'checking' | 'unproven'
 
@@ -348,9 +349,10 @@ export function fixRollout(
   now: Date,
   /** A report from a phone app: `live_at` is the web deploy, so only a "now in the app" notice sent since the fix shipped says it is there. */
   phone?: { toldInAppAt: string | null } | null,
+  byPerson = false,
 ): FixRollout | null {
   const newest = newestShipped(attempts)
-  if (!newest) return null
+  if (!newest) return byPerson ? 'live' : null
   if (phone ? ms(phone.toldInAppAt) >= ms(newest.shipped_at) : Number.isFinite(ms(newest.live_at))) return 'live'
   return now.getTime() - ms(newest.shipped_at) < UNPROVEN_NOTICE_AFTER_MS ? 'checking' : 'unproven'
 }
@@ -363,6 +365,11 @@ export function phoneRollout(environment: unknown, sent: ReadonlyArray<{ notific
   if (!reportPhonePlatform(environment)) return null
   const told = sent.filter((n) => n.notification_type === 'fixed' && (n.payload as { fixReason?: unknown } | null)?.fixReason === 'live').map((n) => n.created_at)
   return { toldInAppAt: told.sort().at(-1) ?? null }
+}
+
+/** A person marked it fixed: their `fixed` notice names no reason ('live' and 'unproven' are worked out here). */
+export function markedFixed(sent: ReadonlyArray<{ notification_type: string; payload?: unknown }>): boolean {
+  return sent.some((n) => n.notification_type === 'fixed' && !(n.payload as { fixReason?: unknown } | null)?.fixReason)
 }
 
 /** The attempt with the latest `shipped_at`, or null when none shipped. */

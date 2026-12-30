@@ -55,24 +55,7 @@ import type {
 } from '../components/intelligence/types'
 import { tabVisible } from '../lib/useFocusRefresh'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
-
-const TABS: Array<{ id: IntelligenceTabId; label: string; description: string }> = [
-  {
-    id: 'overview',
-    label: 'Overview',
-    description: 'Posture banner, this week\'s narrative, benchmarking opt-in, and generation status.',
-  },
-  {
-    id: 'reports',
-    label: 'Digests',
-    description: 'Archived weekly digests with stats and exportable HTML summaries.',
-  },
-  {
-    id: 'pipeline',
-    label: 'Pipeline',
-    description: 'Past runs of this report, and library updates that wait for you.',
-  },
-]
+import { INTELLIGENCE_TABS as TABS } from '../lib/pageTabs'
 
 function resolveIntelligenceTab(value: string | null): IntelligenceTabId {
   if (value === 'reports' || value === 'pipeline') return value

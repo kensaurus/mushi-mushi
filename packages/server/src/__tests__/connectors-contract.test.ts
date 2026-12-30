@@ -105,6 +105,7 @@ function recorded(url: string, init?: RequestInit): Response {
   }
   if (url.includes('androidpublisher.googleapis.com')) {
     if (init?.method === 'POST' && url.endsWith('/edits')) return json(200, { id: 'edit-1' })
+    if (/\/applications\/[^/]+\/tracks\/production\/releases$/.test(url)) return json(200, { releases: [{ releaseName: '1.102.0', track: 'production', releaseLifecycleState: 'RELEASE_LIFECYCLE_STATE_IN_REVIEW', activeArtifacts: [{ versionCode: 412 }] }] })
     if (url.endsWith('/tracks')) return json(200, { tracks: [{ track: 'production', releases: [{ name: '1.102.0', versionCodes: ['412'], status: 'completed' }] }] })
     return json(200, {})
   }
@@ -271,6 +272,17 @@ describe('connector specifics', () => {
     const r = await c.probe({ ...ctx('http', f), config: { endpoint: 'https://169.254.169.254/latest' } } as never)
     expect(r.ok).toBe(false)
     expect(f).not.toHaveBeenCalled()
+  })
+
+  it('Google Play reads the review state of the production releases, and a refusal never fails the snapshot', async () => {
+    const play = registry.getConnector('play_console')
+    const bindings = [{ projectId: 'p1', externalId: 'com.example.app', role: 'android' }]
+    const facts = async (fetchImpl: (u: string, i?: RequestInit) => Promise<Response>) => ((await play.snapshot(ctx('play_console', fetchImpl as never) as never, bindings)).facts.apps as Array<{ review: unknown; tracks: unknown[] }>)[0]
+    expect((await facts(async (u, i) => recorded(u, i))).review).toEqual({ state: 'read', releases: [{ name: '1.102.0', versionCodes: ['412'], state: 'IN_REVIEW' }] })
+    const refused = await facts(async (u, i) => (u.endsWith('/releases') ? json(403, {}) : recorded(u, i)))
+    expect(refused).toMatchObject({ review: { state: 'unknown' }, tracks: [{ track: 'production' }] })
+    const offlineReview = await facts(async (u, i) => { if (u.endsWith('/releases')) throw new TypeError('fetch failed'); return recorded(u, i) })
+    expect(offlineReview.review).toMatchObject({ state: 'unknown' })
   })
 
   it('Play act commits only with the exact approved payload, through one edit', async () => {

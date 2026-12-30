@@ -67,6 +67,7 @@ import {
 import { consoleDate } from '../lib/format'
 import { Sign } from '../components/signal/Sign'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
+import { JUDGE_TABS } from '../lib/pageTabs'
 
 interface WeekData {
   week_start: string
@@ -150,29 +151,6 @@ interface Distribution {
   buckets: number[]
   total: number
 }
-
-const JUDGE_TABS: Array<{ id: JudgeTabId; label: string; description: string }> = [
-  {
-    id: 'overview',
-    label: 'Overview',
-    description: 'Posture banner, workflow, and run-judge CTA.',
-  },
-  {
-    id: 'trend',
-    label: 'Trend',
-    description: '12-week score sparkline, dimension bars, and distribution histogram.',
-  },
-  {
-    id: 'evaluations',
-    label: 'Evaluations',
-    description: 'Per-report judge grades — filter disagreements or lowest scores.',
-  },
-  {
-    id: 'prompts',
-    label: 'Prompts',
-    description: 'Prompt-version leaderboard ranked by mean judge score.',
-  },
-]
 
 function resolveJudgeTab(value: string | null): JudgeTabId {
   if (value === 'trend' || value === 'evaluations' || value === 'prompts') return value
