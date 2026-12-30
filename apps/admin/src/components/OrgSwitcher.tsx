@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/OrgSwitcher.tsx
- * PURPOSE: Header dropdown for the active organization/team context.
+ * PURPOSE: The team you are in, and the list to change it: over the app in the menu, in the header of a tablet.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -23,7 +23,7 @@ import { GUEST_ROLE } from '../lib/orgPermissions'
 import { checkEnv, type InstanceMode } from '../lib/env'
 import { COMPLIMENTARY_NOTE } from '../lib/useActivePlan'
 import { useCreateOrganization } from '../lib/useCreateOrganization'
-import { headerDropdownPanelClass } from '../lib/appChrome'
+import { headerDropdownPanelClass, menuDropdownPanelClass } from '../lib/appChrome'
 import { HeaderContextChip, HeaderContextChipSkeleton, headerChipName } from './ui/chrome'
 import { IconMembers } from './icons'
 import { asUserRetry } from '../lib/userRetry'
@@ -93,7 +93,14 @@ function roleWord(role: string): string {
   return role.charAt(0).toUpperCase() + role.slice(1)
 }
 
-export function OrgSwitcher() {
+interface OrgSwitcherProps {
+  /** The thin line over the app in the console's menu (ADR 0174); in the icon rail the name alone. */
+  menu?: 'wide' | 'rail'
+}
+
+export function OrgSwitcher({ menu }: OrgSwitcherProps = {}) {
+  // On the chips alone, never around the panel: `on-pine` turns its words light.
+  const chipLook = menu ? `on-pine menu-team ${menu === 'rail' ? 'menu-team-rail' : ''}` : undefined
   const orgsQuery = usePageData<{ organizations: OrganizationSummary[] }>('/v1/org', {
     scope: 'none',
   })
@@ -197,20 +204,21 @@ export function OrgSwitcher() {
   }, [creating])
 
   if (loading) {
-    return <HeaderContextChipSkeleton label="Loading team" />
+    return <HeaderContextChipSkeleton label="Loading team" className={chipLook} />
   }
   if (!data) {
     // No answer and nothing cached: a failed `/v1/org` must not read as
     // "you have no team" (B1, 2026-10-20) — offer a retry instead.
     return orgsQuery.error ? (
       <HeaderContextChip
+        className={chipLook}
         label="Teams unavailable"
         trailing={<span className="text-fg-faint">Retry</span>}
         onClick={() => asUserRetry(orgsQuery.reload)}
         title={`Could not load your teams: ${orgsQuery.error}. Click to retry.`}
       />
     ) : (
-      <HeaderContextChipSkeleton label="Loading team" />
+      <HeaderContextChipSkeleton label="Loading team" className={chipLook} />
     )
   }
   const orgs = data.organizations ?? []
@@ -227,7 +235,7 @@ export function OrgSwitcher() {
   // never silently dead-ends the user again.
   if (orgs.length === 0) {
     return (
-      <div ref={containerRef} className="relative">
+      <div ref={containerRef} className={`relative ${menu ? 'shrink-0' : ''}`}>
         {creating ? (
           <form
             onSubmit={(e) => {
@@ -263,6 +271,7 @@ export function OrgSwitcher() {
           </form>
         ) : (
           <HeaderContextChip
+            className={chipLook}
             variant="accent"
             label={
               <>
@@ -303,8 +312,9 @@ export function OrgSwitcher() {
   }
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className={`relative ${menu ? 'shrink-0' : ''}`}>
       <HeaderContextChip
+        className={chipLook}
         kicker="Team"
         // Icon instead of the uppercase TEAM word — same meaning, ~55px less
         // header spend, and the word still reaches screen readers via title.
@@ -324,7 +334,7 @@ export function OrgSwitcher() {
         // The name starts with the words on the chip, plan included (WCAG 2.5.3): "Team: …" with
         // no plan was the serious axe finding on every page of the 2026-12-10 Screens run.
         aria-label={headerChipName(active.role === GUEST_ROLE ? [active.name, orgPillLabel(active)] : [active.name], 'switch team')}
-        trailing={
+        trailing={menu === 'rail' ? null : (
           <svg
             width="9"
             height="9"
@@ -337,7 +347,7 @@ export function OrgSwitcher() {
           >
             <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-        }
+        )}
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -347,7 +357,7 @@ export function OrgSwitcher() {
         // ordinary muted text, the footer links are not a tinted band.
         <div
           // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
-          className={`${headerDropdownPanelClass} w-72 max-h-[min(30rem,calc(100dvh-5rem))] overflow-y-auto max-sm:static max-sm:w-full max-sm:max-h-none max-sm:border-0 max-sm:shadow-none`}
+          className={`${menu ? menuDropdownPanelClass : headerDropdownPanelClass} w-72 max-h-[min(30rem,calc(100dvh-5rem))] overflow-y-auto max-sm:static max-sm:w-full max-sm:max-h-none max-sm:border-0 max-sm:shadow-none`}
           data-testid="org-switcher-panel"
         >
           <ul role="listbox" aria-label="Your teams">

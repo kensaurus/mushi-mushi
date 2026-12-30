@@ -5,7 +5,7 @@
  *          free-tier quota percentage so hobby users can see how close they
  *          are to upgrading without opening /billing first.
  *
- *          Clickable: it opens /billing. It stands in the menu's account row, and says "plan", so a person who looks
+ *          Clickable: it opens /billing. It stands under the name in the menu's account row, and says "plan", so a person who looks
  *          for what they pay finds it (newcomer test, 2026-12-27).
  */
 
@@ -30,9 +30,9 @@ export function planGlyph(planId: string): string {
   return GLYPH[planId] ?? GLYPH.free_cloud
 }
 
-const SHAPE = 'inline-flex w-full min-w-0 shrink-0 items-center justify-center gap-1 border-0 bg-transparent text-2xs font-medium'
+const SHAPE = 'inline-flex min-h-6 max-w-full min-w-0 items-center gap-1 border-0 bg-transparent text-2xs font-medium'
 
-/** The plan's name in the account row; the rest (used, free of charge) is in its name and title. */
+/** The plan's name under the account's; the rest (used, free of charge) is in its name and title. */
 export function PlanBadge() {
   const { plan, loading } = useActivePlan()
 

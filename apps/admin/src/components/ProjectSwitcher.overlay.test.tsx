@@ -75,8 +75,9 @@ afterEach(() => {
   host.remove()
 })
 
-async function open(apps: number, unconnected: readonly number[] = []) {
+async function open(apps: number, unconnected: readonly number[] = [], demo?: number) {
   const projects = Array.from({ length: apps }, (_, i) => app(i + 1, !unconnected.includes(i + 1)))
+  if (demo) Object.assign(projects[demo - 1]!, { project_name: 'Mushi demo (sample data)', project_slug: 'mushi-demo' })
   setup.value = { loading: false, error: null, reload: vi.fn(), data: { projects, admin_endpoint_host: null } }
   await act(async () => {
     root.render(createElement(MemoryRouter, { initialEntries: [`/reports?project=${uuid(1)}`] }, createElement(ProjectSwitcher)))
@@ -112,6 +113,18 @@ describe('app switcher overlay', () => {
     expect(status(rows[0]!)).toEqual(['3 need you'])
     expect(status(rows[1]!)).toEqual(['SDK not connected'])
     expect(status(rows[2]!)).toEqual([])
+  })
+
+  // Owner 2026-12-30: "what is the mushi-demo about?" It stood among the owner's apps with a warning.
+  it('leaves the public demo out of your apps and their count, unless it is the one you look at', async () => {
+    const names = (panel: HTMLElement) => [...panel.querySelectorAll('[data-testid="project-switcher-row"]')].map((r) => r.querySelector('.truncate')!.textContent)
+    let { panel } = await open(3, [2], 2)
+    expect(names(panel)).toEqual(['app-1', 'app-3'])
+    expect(panel.querySelector('[data-testid="project-switcher-all-apps"]')!.textContent).toContain('2 apps')
+    act(() => root.unmount())
+    root = createRoot(host)
+    ;({ panel } = await open(3, [], 1))
+    expect(names(panel)).toEqual(['Mushi demo (sample data)', 'app-2', 'app-3'])
   })
 
   it('offers a search from 7 apps, not at 6, and it filters the rows', async () => {

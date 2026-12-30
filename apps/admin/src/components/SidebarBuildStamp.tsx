@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/SidebarBuildStamp.tsx
- * PURPOSE: One dense line in the sidebar footer: which Mushi Mushi this is,
+ * PURPOSE: The last line of the menu: which Mushi Mushi this is,
  *          when the console was built (to the minute, viewer's zone) and
  *          whether it runs on Mushi Cloud or a self-hosted backend
  *          (owner, 2026-11-19).
@@ -10,7 +10,7 @@
  *          The mode is what the server's GET /health says (lib/buildInfo.ts);
  *          until it answers, the console's build-time guess is shown dimmed.
  *          Hover: console build (commit, full stamp) and server deploy
- *          (commit, deploy time). The rail variant is the mark alone.
+ *          (commit, deploy time). The rail variant is the version alone.
  */
 
 import { Tooltip } from './ui'
@@ -18,11 +18,8 @@ import { NavRailFlyout } from './sidebar/NavRailFlyout'
 import { buildTimeMode, consoleBuild, formatStamp, modeLabel, useServerInstance, type DeploymentMode } from '../lib/buildInfo'
 import { Sign } from './signal/Sign'
 
-const MODE_MARK: Record<DeploymentMode, { glyph: string; ink: string }> = {
-  // Shape + colour, never colour alone (console status language, 2026-11-18).
-  hosted: { glyph: '■', ink: 'text-info' },
-  'self-hosted': { glyph: '◆', ink: 'text-accent' },
-}
+// The shape and the word tell them apart; no colour, because the menu is dark in every theme.
+const MODE_MARK: Record<DeploymentMode, string> = { hosted: '■', 'self-hosted': '◆' }
 
 export function SidebarBuildStamp({ compact = false }: { compact?: boolean }) {
   const build = consoleBuild()
@@ -71,8 +68,8 @@ export function SidebarBuildStamp({ compact = false }: { compact?: boolean }) {
         portal
         content={<NavRailFlyout title={`Mushi Mushi v${build.version}`} description={railText} />}
       >
-        <span className="nav-rail-item" role="img" aria-label={`${modeLabel(mode)}, console v${build.version}${builtFull ? `, built ${builtFull}` : ''}`}>
-          <Sign char={mark.glyph} className={`text-xs ${mark.ink}`} />
+        <span className="nav-rail-word block truncate py-1 tabular-nums" role="img" aria-label={`v${build.version}, ${modeLabel(mode)} console${builtFull ? `, built ${builtFull}` : ''}`} data-testid="sidebar-build-stamp">
+          v{build.version}
         </span>
       </Tooltip>
     )
@@ -81,20 +78,18 @@ export function SidebarBuildStamp({ compact = false }: { compact?: boolean }) {
   return (
     <Tooltip content={detail} side="right" portal>
       <div
-        className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 px-2 text-2xs leading-none text-fg-muted"
+        className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 px-1 py-0.5 text-2xs leading-none text-fg-muted"
         data-testid="sidebar-build-stamp"
         aria-label={`${modeLabel(mode)}. Mushi Mushi console v${build.version}${builtFull ? `, built ${builtFull}` : ''}`}
       >
-        <Sign char={mark.glyph} className={`${mark.ink} ${confirmed ? '' : 'opacity-60'}`} />
+        <Sign char={mark} className={confirmed ? '' : 'opacity-60'} />
         {/* Mixed case, no letter-spacing: "HOSTED" in caps pushed the version
             out of the 240px sidebar ("v0.…", preview 2026-11-19). */}
         <span className={`shrink-0 font-semibold ${confirmed ? 'text-fg-secondary' : 'text-fg-muted'}`}>
           {modeLabel(mode)}
         </span>
-        <span aria-hidden className="text-fg-faint">·</span>
         <span className="shrink-0 tabular-nums text-fg-secondary">v{build.version}</span>
         {builtShort ? (
-          // No dot before it: where the date takes the next line, the dot hung alone at the end of this one.
           <span className="shrink-0 tabular-nums">{builtShort}</span>
         ) : null}
       </div>
