@@ -30,6 +30,7 @@ import { DEFAULT_CURSOR_REVIEW_MODEL, firstJson } from './checker.js'
 import { blank, describeAction, normalizeMessage, onSite, parseAction, perform, REFUSED_VALUE, signalKey, snapshotOf, watch, type ExploreAction, type Signal } from './explore.js'
 import { heldSubmits, isCaptchaUrl, isFreshEyesRefusedLabel, requestRefusal, type AllowRule } from './guard.js'
 import { pagePath, type AuditFinding } from './audit.js'
+import { agentMissing, agentSignIn } from './plain-errors.js'
 import { run } from './proc.js'
 import { newRunId } from './state.js'
 
@@ -533,10 +534,13 @@ function cursorFileAsk(model: string, signal?: AbortSignal): FreshAsk {
     let last = 'The Cursor CLI did not run.'
     for (let attempt = 1; attempt <= 2; attempt++) {
       if (signal?.aborted) break
-      const res = await run('cursor-agent', cursorAskArgs(dir, model, win), { cwd: dir, shell: win, timeoutMs: 240_000, signal })
+      const res = await run('cursor-agent', cursorAskArgs(dir, model, win), { cwd: dir, shell: win, timeoutMs: 240_000, signal }).catch((err: NodeJS.ErrnoException) => agentMissing('cursor-agent', '', err.code) ?? Promise.reject(err))
+      if (typeof res === 'string') return { text: null, error: res }
       if (res.timedOut) return { text: null, error: 'The Cursor CLI did not answer within 4 minutes.' }
       if (res.exitCode === 0 && res.stdout.trim()) return { text: res.stdout }
-      last = `Cursor CLI exited ${res.exitCode}: ${`${res.stdout.trim().slice(0, 200)} ${res.tail.trim().slice(-200)}`.trim() || 'no output'}`
+      const missing = agentMissing('cursor-agent', res.tail)
+      if (missing) return { text: null, error: missing }
+      last = `Cursor CLI exited ${res.exitCode}: ${`${res.stdout.trim().slice(0, 200)} ${res.tail.trim().slice(-200)}`.trim() || 'no output'}${agentSignIn('cursor-agent', res.tail)}`
     }
     return { text: null, error: last }
   }
@@ -1155,7 +1159,7 @@ async function runSession(x: SessionCtx): Promise<FreshEyesSession> {
         session.modelSeconds += modelMs / 1000
         if (++unusable >= 3) {
           // The model, not the app: never a finding, and the run says so.
-          stall(n, 'model_unavailable', `The model gave no usable action three times: ${(answer.error ?? '').slice(0, 120)}`)
+          stall(n, 'model_unavailable', `The model gave no usable action three times: ${(answer.error ?? '').slice(0, 220)}`)
           break
         }
         continue

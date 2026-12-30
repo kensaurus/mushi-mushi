@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { installFailure, isMissingBrowser, withBrowserInstall } from './browser-install.js'
+import { downloadProgress, installFailure, isMissingBrowser, withBrowserInstall } from './browser-install.js'
 
 // The message Playwright gave on the overseas-ci worker after an upgrade (2026-12-12).
 const MISSING = new Error(
@@ -75,5 +75,20 @@ describe('installFailure', () => {
   it("falls back to Node's error, and says when it took too long", () => {
     expect(installFailure(new Error('spawn ENOENT'), ['node']).message).toContain('spawn ENOENT')
     expect(installFailure(Object.assign(new Error('Command failed'), { killed: true }), ['node']).message).toContain('it took too long')
+  })
+})
+
+describe('what a first run shows while the browser downloads', () => {
+  it('one line at each quarter, not every tick', () => {
+    const lines: string[] = []
+    const feed = downloadProgress((l) => lines.push(l))
+    for (const n of [0, 10, 20, 30, 40, 50, 60, 100]) feed(`|■■  | ${n}% of 130.4 MiB\n`)
+    expect(lines).toEqual([25, 50, 100].map((n) => `  downloading the browser: ${n}% of 130.4 MiB`))
+  })
+
+  it('names the connection, not the socket fields, when the download address does not answer', () => {
+    const err = Object.assign(new Error('Command failed'), { stderr: "Error: connect ECONNREFUSED 127.0.0.1:1\n  syscall: 'connect',\n  port: 1\n}" })
+    expect(installFailure(err, ['node', 'cli.js']).message).toContain('did not answer (check the internet connection')
+    expect(installFailure({ stdout: '\u001b[2mno space\u001b[22m' }, ['node']).message).toContain('installed: no space.')
   })
 })

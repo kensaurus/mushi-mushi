@@ -24,6 +24,26 @@ export function isMissingBrowser(err: unknown): boolean {
   return /Executable doesn't exist/.test(message)
 }
 
+/** Terminal colours in the installer's output. */
+const ANSI_RE = new RegExp(String.raw`\u001b\[[0-9;]*m`, 'g')
+
+/**
+ * @internal Exported for tests. Turns the installer's progress bars into a line at each quarter of a
+ * download, so a first run that fetches 130 MB does not look stuck. Feed it the output as it comes.
+ */
+export function downloadProgress(say: (line: string) => void): (chunk: string) => void {
+  let last = ''
+  return (chunk) => {
+    for (const m of chunk.replace(ANSI_RE, '').matchAll(/(\d{1,3})% of ([\d.]+ \w+)/g)) {
+      const quarter = Math.floor(Number(m[1]) / 25) * 25
+      const line = `  downloading the browser: ${quarter}% of ${m[2]}`
+      if (quarter === 0 || line === last) continue
+      last = line
+      say(line)
+    }
+  }
+}
+
 /**
  * @internal Exported for tests. Why an install failed: the last lines of the installer's own output
  * (Node's error names only the command), then the one command that installs it by hand.
@@ -31,6 +51,7 @@ export function isMissingBrowser(err: unknown): boolean {
 export function installFailure(err: unknown, command: readonly string[]): Error {
   const e = err as { message?: string; stdout?: string; stderr?: string; killed?: boolean }
   const said = `${e?.stdout ?? ''}\n${e?.stderr ?? ''}`
+    .replace(ANSI_RE, '')
     .split(/[\r\n]+/)
     .map((l) => l.trim())
     // Progress bars and stack lines say nothing about the cause.
@@ -38,7 +59,8 @@ export function installFailure(err: unknown, command: readonly string[]): Error 
     .slice(-4)
     .join(' / ')
     .slice(-400)
-  const why = e?.killed ? `it took too long${said ? ` (${said})` : ''}` : said || e?.message || String(err)
+  const offline = /ENOTFOUND|ECONNREFUSED|ECONNRESET|EAI_AGAIN|ENETUNREACH/.test(`${e?.stdout ?? ''}\n${e?.stderr ?? ''}`)
+  const why = offline ? 'its download address did not answer (check the internet connection, a firewall or a proxy)' : e?.killed ? `it took too long${said ? ` (${said})` : ''}` : said || e?.message || String(err)
   const byHand = command.map((a) => (/^[\w./:\\=@-]+$/.test(a) ? a : `"${a}"`)).join(' ')
   return new Error(`The browser this Playwright needs could not be installed: ${why}. Install it by hand as the same user, outside any sandbox: ${byHand}`, { cause: err })
 }
@@ -50,7 +72,10 @@ export async function installPlaywrightBrowsers(): Promise<void> {
   const cli = join(dirname(require.resolve('playwright/package.json')), 'cli.js')
   const args = [cli, 'install', 'chromium', 'chromium-headless-shell']
   try {
-    await promisify(execFile)(process.execPath, args, { timeout: 15 * 60_000, maxBuffer: 1 << 24 })
+    const installing = promisify(execFile)(process.execPath, args, { timeout: 15 * 60_000, maxBuffer: 1 << 24 })
+    const show = downloadProgress((line) => process.stderr.write(`${line}\n`))
+    installing.child.stdout?.on('data', (d: Buffer | string) => show(String(d)))
+    await installing
   } catch (err) {
     throw installFailure(err, [process.execPath, ...args])
   }
@@ -71,7 +96,7 @@ export async function withBrowserInstall<T>(
     return await launch()
   } catch (err) {
     if (!isMissingBrowser(err)) throw err
-    log('mushi-ux: this Playwright has no browser installed yet; installing it once (about 130 MB).')
+    log('The browser for the pictures is not on this computer yet. Downloading it once (about 130 MB, a few minutes).')
     installing ??= install().finally(() => {
       installing = null
     })

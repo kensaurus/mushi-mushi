@@ -8,8 +8,11 @@
  * The path is never shown to a coding agent (ADR 0006).
  */
 
+import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
+import { InvalidArgumentError } from 'commander'
 
 export type BrowserChannel = 'chrome' | 'chromium'
 
@@ -22,12 +25,43 @@ export interface ProfileFlags {
 export function cachedProfile(o: ProfileFlags, home: string = homedir()): { profileDir: string; channel: BrowserChannel } | null {
   if (!o.profileDir?.trim()) return null
   const raw = o.profileDir.trim()
-  const dir = raw === '~' ? home : raw.startsWith('~/') ? resolve(home, raw.slice(2)) : resolve(raw)
+  const dir = raw === '~' ? home : /^~[\\/]/.test(raw) ? resolve(home, raw.slice(2)) : resolve(raw)
   return { profileDir: dir, channel: o.channel === 'chromium' ? 'chromium' : 'chrome' }
 }
 
 /** Pure: a `--channel` value, checked. */
 export function parseChannel(v: string): BrowserChannel {
-  if (v !== 'chrome' && v !== 'chromium') throw new Error('--channel is chrome or chromium')
+  if (v !== 'chrome' && v !== 'chromium') throw new InvalidArgumentError('Use chrome or chromium.')
   return v
+}
+
+/** The folder `login` keeps an address's session in: one per origin, outside every repo, never named to an agent. */
+export function profileDirFor(url: string): string {
+  const origin = new URL(url).origin
+  const base = process.env.LOCALAPPDATA ?? join(homedir(), '.cache')
+  return join(base, 'mushi', 'ux-profiles', createHash('sha1').update(origin).digest('hex').slice(0, 12))
+}
+
+/**
+ * The signed-in browser a command on `url` uses: `--profile-dir`, else the session `login`
+ * saved for this address, else null (signed out). A `--profile-dir` that is not there is refused:
+ * the browser would make an empty, signed-out profile at the mistyped place.
+ */
+export function signedInProfile(url: string, o: ProfileFlags): { profileDir: string; channel: BrowserChannel; saved: boolean } | null {
+  const given = cachedProfile(o)
+  if (given) {
+    if (!existsSync(given.profileDir)) {
+      throw new Error(`There is no browser profile at ${given.profileDir}. Check --profile-dir, or leave it out and sign in with \`mushi-ux login --url ${new URL(url).origin}\`.`)
+    }
+    return { ...given, saved: false }
+  }
+  const dir = profileDirFor(url)
+  return existsSync(dir) ? { profileDir: dir, channel: 'chromium', saved: true } : null
+}
+
+/** The session `--login-url` names; an address nobody signed in to is refused, else the run would see the app signed out. */
+export function loginProfile(url: string): string {
+  const dir = profileDirFor(url)
+  if (!existsSync(dir)) throw new Error(`There is no saved sign-in for ${new URL(url).origin}. Make it first: \`mushi-ux login --url ${url}\`.`)
+  return dir
 }

@@ -32,6 +32,7 @@ import { askApi, askClaudeCode, askCursor } from './checker.js'
 import { discover } from './discover.js'
 import { isGuardNoise, type AllowRule } from './guard.js'
 import { dHash } from './image.js'
+import { SignedOutError } from './plain-errors.js'
 import { isFrameworkNoise, runProbes } from './probes.js'
 import { routesFromSource, trimTrailingSlashes } from './routes.js'
 import {
@@ -546,7 +547,7 @@ async function captureAll(opts: ScorecardOptions, dir: string, progress: (m: str
       await probe.goto(opts.url, { waitUntil: 'domcontentloaded', timeout: 60_000 })
       await probe.waitForTimeout(2500)
       if (SIGN_IN_PATH_RE.test(new URL(probe.url()).pathname) || (await probe.locator('input[type="password"]').count()) > 0) {
-        throw new Error('The browser profile is signed out of this app. Ask the owner to sign the cached profile in once; never type credentials.')
+        throw new SignedOutError(opts.url)
       }
       // Which build these pages show, when the app publishes it (a version meta tag, /version.json, /__version).
       if (found) found.build = await readWebBuild(probe, opts.url).catch(() => webBuild({ url: opts.url }))

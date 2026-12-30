@@ -25,6 +25,7 @@ import { askApi, askClaudeCode, askCursor } from './checker.js'
 import { discover } from './discover.js'
 import type { AllowRule } from './guard.js'
 import { contentShare, cropTop } from './image.js'
+import { SignedOutError } from './plain-errors.js'
 import { CLS_GOOD, isFrameworkNoise } from './probes.js'
 import { trimTrailingSlashes } from './routes.js'
 import type { SyncConfig } from './sync.js'
@@ -459,6 +460,8 @@ export interface AuditResult {
   findings: AuditFinding[]
   blockedWrites: number
   reviewErrors: string[]
+  /** Page views ("/about on phone: why") no picture could be taken of, so nothing in them was checked. */
+  notCaptured: string[]
 }
 
 const DEFAULT_MAX_SCREENS = 30
@@ -508,6 +511,9 @@ export async function runAudit(opts: AuditOptions): Promise<AuditResult> {
   })
   const findings: AuditFinding[] = []
   const reviewErrors: string[] = []
+  const notCaptured: string[] = []
+  let captured = 0
+  const skipped: string[] = []
   try {
     await session.warmUp(opts.url, [base.pathname])
     const probe = await session.context.newPage()
@@ -515,7 +521,7 @@ export async function runAudit(opts: AuditOptions): Promise<AuditResult> {
       await probe.goto(opts.url, { waitUntil: 'domcontentloaded', timeout: 60_000 })
       await probe.waitForTimeout(2500)
       const signedOut = SIGN_IN_PATH_RE.test(new URL(probe.url()).pathname) || (await probe.locator('input[type="password"]').count()) > 0
-      if (signedOut) throw new Error('The browser profile is signed out of this app. Ask the owner to sign the cached profile in once; never type credentials.')
+      if (signedOut) throw new SignedOutError(opts.url)
     } finally {
       await probe.close()
     }
@@ -530,8 +536,13 @@ export async function runAudit(opts: AuditOptions): Promise<AuditResult> {
       // Every route is its own page to an audit; the loop's shape dedupe
       // folds an app shell's pages into one.
       dedupe: 'route',
-      onProgress: (m) => progress(m),
+      onProgress: (m) => {
+        if (m.startsWith('skipped ')) skipped.push(m)
+        progress(m)
+      },
     })
+    // "0 findings" must mean pages were looked at, never that none opened.
+    if (!found.length) throw new Error(`No page could be opened under ${opts.url}, so nothing was checked.${skipped.length ? ` First: ${skipped[0]}.` : ''}`)
     const surfaces = pickScreens(found, opts.maxScreens ?? DEFAULT_MAX_SCREENS)
     progress(`${surfaces.length} of ${found.length} screen(s) to audit`)
     for (const s of surfaces) {
@@ -542,10 +553,13 @@ export async function runAudit(opts: AuditOptions): Promise<AuditResult> {
           const cap = await captureSurface(session, opts.url, s, vp)
           shots[vp.name] = cap.png
           writeFileSync(join(dir, 'shots', `${s.key}-${vp.name}.png`), cap.png)
+          captured++
           const probes = dropGuardErrors(cap.probes, session.guard.blocked.length > blockedBefore)
           findings.push(...findingsFromProbes(s, vp, probes), ...blankScreenFinding(s, vp, contentShare(cap.png)))
         } catch (err) {
-          progress(`could not capture ${s.path} at ${vp.name}: ${(err as Error).message.split('\n')[0].slice(0, 160)}`)
+          const why = (err as Error).message.split('\n')[0].slice(0, 160)
+          notCaptured.push(`${s.path} on ${vp.name === 'mobile' ? 'phone' : vp.name}: ${why}`)
+          progress(`could not capture ${s.path} at ${vp.name}: ${why}`)
         }
       }
       // The model sees whole pages; a tab or dialog is measured, not reviewed (one call a page keeps a run's cost bounded).
@@ -556,20 +570,22 @@ export async function runAudit(opts: AuditOptions): Promise<AuditResult> {
       }
       progress(`audited ${s.label}`)
     }
+    if (!captured) throw new Error(`No picture could be taken of any page, so nothing was checked. First: ${notCaptured[0] ?? 'no page size was chosen'}`)
     const merged = groupSharedCauses(mergeFindings(findings))
     const blocked = blockedSummary(session.guard.blocked)
     writeFileSync(join(dir, 'findings.json'), JSON.stringify({ runId, url: opts.url, screens: surfaces.length, blocked, findings: merged }, null, 2))
-    writeFileSync(join(dir, 'summary.md'), summaryMarkdown(opts.url, surfaces.length, merged, blocked))
-    return { runId, dir, screens: surfaces.length, findings: merged, blockedWrites: session.guard.blocked.length, reviewErrors }
+    writeFileSync(join(dir, 'summary.md'), summaryMarkdown(opts.url, surfaces.length, merged, blocked, notCaptured))
+    return { runId, dir, screens: surfaces.length, findings: merged, blockedWrites: session.guard.blocked.length, reviewErrors, notCaptured }
   } finally {
     await session.close()
   }
 }
 
 /** Pure: the run's summary as Markdown. */
-function summaryMarkdown(url: string, screens: number, findings: readonly AuditFinding[], blocked: ReadonlyArray<{ request: string; count: number }>): string {
+function summaryMarkdown(url: string, screens: number, findings: readonly AuditFinding[], blocked: ReadonlyArray<{ request: string; count: number }>, notCaptured: readonly string[] = []): string {
   const total = blocked.reduce((n, b) => n + b.count, 0)
   const lines = [`# UX audit of ${url}`, '', `${screens} screen(s), ${findings.length} finding(s), ${total} write request(s) blocked.`, '']
+  if (notCaptured.length) lines.push('Not checked, because no picture could be taken:', '', ...notCaptured.map((n) => `- ${n}`), '')
   if (blocked.length) {
     lines.push('Blocked requests (pass reads among them with `--allow "METHOD /path*"`):', '', ...blocked.slice(0, 20).map((b) => `- ${b.request} ×${b.count}`), '')
   }
@@ -667,6 +683,16 @@ export async function fileFindings(input: {
     writeFileSync(input.ledgerPath, JSON.stringify(ledger, null, 2))
   }
   return out
+}
+
+const SEVERITY_ORDER: Record<FindingSeverity, number> = { high: 0, medium: 1, low: 2 }
+
+/** Pure: the findings as terminal lines, worst first, so nobody has to open a file to see what is wrong. */
+export function findingLines(findings: readonly AuditFinding[], max = 10): string[] {
+  const sorted = [...findings].sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity])
+  const lines = sorted.slice(0, max).map((f) => `  ${f.severity.padEnd(6)} ${f.path}  ${f.summary}`)
+  if (sorted.length > max) lines.push(`  and ${sorted.length - max} more in the summary`)
+  return lines
 }
 
 /** Bodies left to file (no credentials, or --dry-run), next to the run's summary. */
