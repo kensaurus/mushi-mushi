@@ -64,6 +64,14 @@ describe('the Android plugin', () => {
     expect(kotlin).toMatch(/activity\.runOnUiThread \{\s+Mushi\.showWidget\(/)
   })
 
+  // configure() finishes on the main thread. A page that does not wait for it sent its report too early, and it was refused.
+  it('takes a report that the page sends right after configure()', () => {
+    const report = kotlin.split('    fun report(')[1].split('\n    }\n')[0]
+    const [before, after] = report.split('activity.runOnUiThread {')
+    expect(before).not.toContain('configured')
+    expect(after).toMatch(/if \(!configured\)[\s\S]+Mushi\.report\(/)
+  })
+
   it('sends a report without a screen', () => {
     const report = sdk.split('    fun report(')[1].split('\n    }\n')[0]
     expect(report).not.toMatch(/currentActivity\S* \?: return/)

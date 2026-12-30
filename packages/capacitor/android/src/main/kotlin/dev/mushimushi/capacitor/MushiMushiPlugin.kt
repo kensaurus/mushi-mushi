@@ -81,7 +81,6 @@ class MushiMushiPlugin : Plugin() {
 
     @PluginMethod
     fun report(call: PluginCall) {
-        if (!configured) { call.reject("Not configured"); return }
         val description = call.getString("description")
             ?: return call.reject("description is required")
         val category = call.getString("category", "bug") ?: "bug"
@@ -93,15 +92,22 @@ class MushiMushiPlugin : Plugin() {
         }
         // The app's own form calls this: send only a screenshot it already
         // showed the reporter (from captureScreenshot()), never an unseen one.
-        Mushi.report(
-            description = description,
-            category = category,
-            metadata = metadata,
-            screenshot = call.getString("screenshot"),
-            captureScreenshot = false
-        )
-        val res = JSObject().apply { put("accepted", true) }
-        call.resolve(res)
+        val screenshot = call.getString("screenshot")
+        // On the main thread, so after a configure() that the page did not wait for.
+        activity.runOnUiThread {
+            if (!configured) {
+                call.reject("Not configured")
+            } else {
+                Mushi.report(
+                    description = description,
+                    category = category,
+                    metadata = metadata,
+                    screenshot = screenshot,
+                    captureScreenshot = false
+                )
+                call.resolve(JSObject().apply { put("accepted", true) })
+            }
+        }
     }
 
     @PluginMethod
