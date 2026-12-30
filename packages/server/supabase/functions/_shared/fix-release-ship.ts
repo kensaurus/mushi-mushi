@@ -14,7 +14,9 @@
  *   - ci-sync's sweep, every tick: reconcileReleaseShips revisits closed
  *     fixes of the last 30 days, oldest visit first, every 6 hours, because
  *     the release usually merges after the fix PRs close and PR webhooks do
- *     not reach Mushi today. Its 60-day backfill is a dry run unless asked.
+ *     not reach Mushi today. A fix whose recorded batch merged since its last
+ *     visit does not wait for that (foldsMergedSinceVisit). Its 60-day
+ *     backfill is a dry run unless asked.
  *
  * A match runs finalizeFixMerge with source 'release_train': the attempt is
  * shipped (shipped_at = the release's merge time, merged_via_pr_*; its own
@@ -442,6 +444,57 @@ async function checkClosedFix(
   }
 }
 
+/** Batches asked per run whether they merged: one GitHub read each. */
+const MAX_BATCHES_ASKED = 6
+
+/**
+ * Closed fixes whose recorded batch (reports.custom_metadata.folded_into) merged after their last visit.
+ * They were last looked at when their pull request closed, before the batch merged, and stood neither
+ * under a deploy nor under "Merged, not live yet" until the next visit, up to 6 hours later (BL-321).
+ * One visit each: it stamps the row, so one that does not ship waits for its turn like the others.
+ */
+async function foldsMergedSinceVisit(db: Db, since: string, limit: number, client: (a: ShipAttemptRow) => Promise<ShipGithub | null>): Promise<ShipAttemptRow[]> {
+  const { data: reps, error } = await db
+    .from('reports')
+    .select('id, custom_metadata')
+    .eq('status', 'fixing')
+    .not('custom_metadata->folded_into', 'is', null)
+    .is('custom_metadata->folded_into->>merged_at', null)
+    .order('updated_at', { ascending: false })
+    .limit(200)
+  if (error || !Array.isArray(reps)) return []
+  const folds = new Map((reps as Array<{ id: string; custom_metadata: unknown }>).map((r) => [r.id, foldedIntoOf(r.custom_metadata)] as const))
+  if (folds.size === 0) return []
+  const { data, error: readErr } = await db
+    .from('fix_attempts')
+    .select(SHIP_ATTEMPT_COLUMNS)
+    .in('report_id', [...folds.keys()])
+    .eq('pr_state', 'closed')
+    .is('merged_at', null)
+    .is('shipped_at', null)
+    .is('combined_into', null)
+    .gte('created_at', since)
+    .order('updated_at', { ascending: true })
+    .limit(200)
+  if (readErr || !Array.isArray(data)) return []
+  const byBatch = new Map<string, { repo: string; number: number; fixes: ShipAttemptRow[] }>()
+  for (const a of data as ShipAttemptRow[]) {
+    const fold = folds.get(a.report_id)
+    const repo = repoOfPrUrl(a.pr_url)
+    if (!fold || !repo || repoOfPrUrl(fold.pr_url) !== repo) continue
+    const key = `${a.project_id}|${repo}#${fold.pr_number}`
+    const batch = byBatch.get(key) ?? { repo, number: fold.pr_number, fixes: [] }
+    batch.fixes.push(a)
+    byBatch.set(key, batch)
+  }
+  const ready: ShipAttemptRow[] = []
+  for (const b of [...byBatch.values()].slice(0, MAX_BATCHES_ASKED)) {
+    const mergedAt = Date.parse((await (await client(b.fixes[0]!))?.pull(b.repo, b.number))?.mergedAt ?? '')
+    ready.push(...b.fixes.filter((a) => Date.parse(a.updated_at ?? '') < mergedAt))
+  }
+  return ready.slice(0, limit)
+}
+
 export interface ReleaseShipSummary {
   scanned: number
   shipped: Array<{ fixAttemptId: string; prNumber: number | null; releaseNumber: number; releaseUrl: string; evidence: string; promoted: boolean }>
@@ -455,7 +508,8 @@ export interface ReleaseShipSummary {
 
 /**
  * The sweep phase and the backfill: closed, unmerged fixes created in the
- * last `days`, not visited for `revisitMs`, oldest visit first. A visit
+ * last `days`, not visited for `revisitMs`, oldest visit first; before them,
+ * in the sweep, the ones whose batch merged since their visit. A visit
  * stamps updated_at so the next tick moves on. Stops when a token's GitHub
  * budget runs out (those rows are not stamped and come first next time). A visit that ran out in the
  * middle found nothing because it did not look, so it does not count as one either.
@@ -498,29 +552,39 @@ export async function reconcileReleaseShips(
       // A combined fix's children ship with its lead (ADR 0111).
       .is('combined_into', null)
       .gte('created_at', new Date(openedSince).toISOString())
-      .lt('updated_at', new Date(nowMs - (deps.revisitMs ?? SHIP_REVISIT_MS)).toISOString())
       .order('updated_at', { ascending: true })
       .limit(n)
-    return deps.step?.only ? q.eq('id', deps.step.only) : q
+    // One that was sent on for a step of its own is due, whatever its last visit was.
+    return deps.step?.only ? q.eq('id', deps.step.only) : q.lt('updated_at', new Date(nowMs - (deps.revisitMs ?? SHIP_REVISIT_MS)).toISOString())
   }
   const [recent, { data, error }] = await Promise.all([due(Math.max(windowStart, nowMs - RECENT_FIX_MS), Math.min(RECENT_FIX_SHARE, limit)), due(windowStart, limit)])
   if (error) {
     log.warn('closed-fix scan failed', { err: error.message })
     return summary
   }
-  // Recent fixes first (a failed read of them only loses the order), then the oldest visits.
+  const clients = new Map<string, ShipGithub | null>()
+  const keyOf = (a: ShipAttemptRow) => `${a.project_id}|${repoOfPrUrl(a.pr_url) ?? ''}`
+  const clientOf = async (a: ShipAttemptRow): Promise<ShipGithub | null> => {
+    const key = keyOf(a)
+    if (!clients.has(key)) {
+      const token = await deps.token(a).catch(() => null)
+      clients.set(key, token ? new ShipGithub(deps.fetch ?? ((u, i) => fetch(u, i)), token, deps.budget ?? 60) : null)
+    }
+    return clients.get(key) ?? null
+  }
+  const shippable = dryRun || deps.revisitMs !== undefined || deps.step?.only ? [] : await foldsMergedSinceVisit(db, new Date(windowStart).toISOString(), limit, clientOf)
+  // Then recent fixes (a failed read of them only loses the order), then the oldest visits.
   const rows: ShipAttemptRow[] = []
   const picked = new Set<string>()
-  for (const r of [...((recent.error ? [] : recent.data ?? []) as ShipAttemptRow[]), ...((data ?? []) as ShipAttemptRow[])]) {
+  for (const r of [...shippable, ...((recent.error ? [] : recent.data ?? []) as ShipAttemptRow[]), ...((data ?? []) as ShipAttemptRow[])]) {
     if (rows.length >= limit) break
     if (picked.has(r.id)) continue
     picked.add(r.id)
     rows.push(r)
   }
-  const clients = new Map<string, ShipGithub | null>()
   let stepKey: string | null = null
   for (const attempt of rows) {
-    const key = `${attempt.project_id}|${repoOfPrUrl(attempt.pr_url) ?? ''}`
+    const key = keyOf(attempt)
     if (deps.step && ((stepKey !== null && stepKey !== key) || summary.scanned >= deps.step.visits)) {
       summary.more = true
       continue
@@ -530,11 +594,7 @@ export async function reconcileReleaseShips(
       await db.from('fix_attempts').update({ updated_at: deps.now.toISOString() }).eq('id', attempt.id)
       continue
     }
-    if (!clients.has(key)) {
-      const token = await deps.token(attempt).catch(() => null)
-      clients.set(key, token ? new ShipGithub(deps.fetch ?? ((u, i) => fetch(u, i)), token, deps.budget ?? 60) : null)
-    }
-    const gh = clients.get(key) ?? null
+    const gh = await clientOf(attempt)
     if (gh?.exhausted) {
       summary.skipped++
       if (!gh.low) summary.more = true

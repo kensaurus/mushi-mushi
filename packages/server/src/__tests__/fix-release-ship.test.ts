@@ -9,6 +9,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeDb, findQueries, type FakeQuery } from './__stubs__/fake-query-recorder.ts'
+import { makeFakeDb, type Row } from './__stubs__/fake-supabase.ts'
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
@@ -406,6 +407,57 @@ describe('reconcileReleaseShips visit order', () => {
     expect(out.scanned).toBe(3)
     const stamped = findQueries(queries, 'fix_attempts', 'update').map((u) => u.filters.find((f) => f.method === 'eq' && f.args[0] === 'id')?.args[1])
     expect(stamped).toEqual(['recent', 'old-1', 'old-2'])
+  })
+})
+
+// BL-321: a fix is looked at when its pull request closes (the batch is still open then), and again only
+// 6 hours later, so a batch that merged in between was missing from Releases for hours.
+describe('a batch that merged since the last visit (BL-321)', () => {
+  const now = new Date('2026-11-22T10:05:00Z')
+  /** Closed and folded into #1217, visited an hour before #1217 merged at 10:00. */
+  const seed = (fold: Row | null, over: Row = {}, report: Row = {}) =>
+    makeFakeDb({
+      reports: [{ id: 'rep-1', project_id: 'proj-1', status: 'fixing', reporter_token_hash: null, custom_metadata: fold ? { folded_into: { pr_url: `https://github.com/${REPO}/pull/1217`, pr_number: 1217, from_pr_number: 1214, at: '2026-11-22T08:59:00Z', ...fold } } : {}, ...report }],
+      fix_attempts: [{ ...ATTEMPT, shipped_at: null, combined_into: null, updated_at: '2026-11-22T09:00:00Z', ...over }],
+    }, { autoId: true })
+  const sweep = async (db: ReturnType<typeof seed>, open = false) => {
+    const g = github({ patches: LANDED })
+    const fetchImpl = (async (url: string) => {
+      const res = await (g.fetchImpl as (u: string) => Promise<Response>)(url)
+      return open && url.endsWith('/pulls/1217') ? new Response(JSON.stringify({ ...RELEASE, state: 'open', merged_at: null }), { status: 200 }) : res
+    }) as never
+    return { out: await reconcileReleaseShips(db as never, { now, token: async () => 'ghs_token', fetch: fetchImpl, step: { visits: 3 } }), calls: g.calls }
+  }
+
+  it('links the fix in the next run of the sweep, not 6 hours after the last visit', async () => {
+    const db = seed({})
+    const { out } = await sweep(db)
+    expect(out.shipped).toMatchObject([{ fixAttemptId: 'fa-1214', releaseNumber: 1217, promoted: true }])
+    expect(db.table('fix_attempts')[0]).toMatchObject({ merged_via_pr_number: 1217, shipped_at: '2026-11-22T10:00:00.000Z' })
+  })
+
+  it('one that needs a step of its own gets it, though its last visit is less than 6 hours old', async () => {
+    const db = seed({})
+    const out = await reconcileReleaseShips(db as never, { now, token: async () => 'ghs_token', fetch: github({ patches: LANDED }).fetchImpl, step: { visits: 1, only: 'fa-1214' } })
+    expect(out.shipped).toMatchObject([{ fixAttemptId: 'fa-1214', promoted: true }])
+  })
+
+  it('a batch that is still open costs one read, and the fix keeps its place', async () => {
+    const db = seed({})
+    const { out, calls } = await sweep(db, true)
+    expect(calls).toEqual([`/repos/${REPO}/pulls/1217`])
+    expect(out.scanned).toBe(0)
+    expect(db.table('fix_attempts')[0]!.updated_at).toBe('2026-11-22T09:00:00Z')
+  })
+
+  it.each([
+    ['visited since the merge', seed({}, { updated_at: '2026-11-22T10:02:00Z' })],
+    ['folded into nothing', seed(null)],
+    ['a person is asked already', seed({ merged_at: '2026-11-22T10:00:00Z' })],
+    ['its bug is closed', seed({}, {}, { status: 'dismissed' })],
+    ['folded into a batch of another repo', seed({ pr_url: 'https://github.com/acme/shop/pull/1217' })],
+  ])('waits for its turn: %s', async (_name, db) => {
+    expect((await sweep(db)).out.scanned).toBe(0)
   })
 })
 
