@@ -79,7 +79,7 @@ export async function closeFixPullRequest(
      * (fix-release-ship.ts findFoldingPr), as the webhook asks. A fold is recorded as folded
      * (ADR 0124), not rejected, and the report stays in Fixing behind it.
      */
-    findFold?: () => Promise<{ number: number; url: string } | null>
+    findFold?: () => Promise<{ number: number; url: string; replaces?: true } | null>
   },
   closePull: () => Promise<boolean>,
 ): Promise<{ ok: boolean; message: string }> {

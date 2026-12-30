@@ -115,7 +115,7 @@ describe('a GitHub limit during a fix (BL-404)', () => {
 
   it('the fix worker asks this before its rule for the AI provider', () => {
     const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf8')
-    const own = src.indexOf("if (isGithubLimitText(msg)) return 'github_other_error'")
+    const own = src.indexOf("if (isGithubLimitText(msg)) return 'github_rate_limit'")
     expect(own).toBeGreaterThan(0)
     expect(own).toBeLessThan(src.indexOf("return 'llm_rate_limit'"))
   })

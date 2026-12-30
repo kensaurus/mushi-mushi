@@ -114,6 +114,8 @@ export interface CiJob {
   memPeakMb: number | null
   /** The first step that failed ("Dead code (production)"); older servers omit it. */
   failedStep?: string | null
+  /** It failed only because another job of its run did (a "CI Gate"): shown, not counted. */
+  repeats?: true
 }
 
 export interface CiAdvice {

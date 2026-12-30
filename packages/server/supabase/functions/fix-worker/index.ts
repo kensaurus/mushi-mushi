@@ -1990,6 +1990,7 @@ Deno.serve(
  *   - spec_violation      — token-shaped string / inventory-contract violation.
  *   - no_relevant_code    — RAG + Firecrawl produced no grounding context.
  *   - llm_rate_limit      — transient provider quota / 429.
+ *   - github_rate_limit   — GitHub's own request limit; a later try works.
  *
  * Each is already persisted on `fix_attempts.failure_category`, surfaced on the
  * admin Fixes page, and fanned out via the `fix.failed` plugin event. They must
@@ -2005,6 +2006,7 @@ const EXPECTED_FAILURE_CATEGORIES = new Set<string>([
   'spec_violation',
   'no_relevant_code',
   'llm_rate_limit',
+  'github_rate_limit',
   'branch_naming',
   // Model returned unparseable JSON or failed Zod validation (e.g. literal
   // "placeholder" stubs). Guardrail working as designed — not a server bug.
@@ -2033,7 +2035,7 @@ function categorizeFailure(err: unknown, msg: string): string {
   if (m.includes('noobjectgeneratederror') || m.includes('no_object')) return 'llm_no_object';
   if (m.includes('aijsonparseerror') || m.includes('jsonparseerror')) return 'llm_invalid_json';
   // GitHub's own limit, before the AI provider's. Not github_403: no access is missing.
-  if (isGithubLimitText(msg)) return 'github_other_error';
+  if (isGithubLimitText(msg)) return 'github_rate_limit';
   if (m.includes('rate limit') || m.includes('rate_limit') || m.includes('429')) return 'llm_rate_limit';
   // Validation gates — thrown by us, not the model.
   if (m.startsWith('validation failed:')) {

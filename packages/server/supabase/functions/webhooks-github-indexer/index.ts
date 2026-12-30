@@ -31,6 +31,7 @@ import { log as rootLog } from '../_shared/logger.ts';
 import { deliveryLogFields } from '../_shared/github-delivery-log.ts';
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
+import { askAboutReplacedFixes } from '../_shared/fix-replaced.ts';
 import { finalizeFixClosedUnmerged, finalizeFixMerge, holdReportsFoldedLate } from '../_shared/fix-merge.ts';
 import { deciderFromGithub, mushiAppSlug, type GithubActor } from '../_shared/fix-decisions.ts';
 import {
@@ -44,7 +45,7 @@ import {
 } from '../_shared/fix-attention.ts';
 import { isReadRow } from '../_shared/diff-read-gate.ts';
 import { requeueAfterRead } from '../_shared/diff-read-db.ts';
-import { mushiReportIds } from '../_shared/release-ship.ts';
+import { mushiReportIds, saysItReplaces } from '../_shared/release-ship.ts';
 import { adoptOutsideFixPr, type OutsidePrPayload } from '../_shared/outside-fix-pr.ts';
 import { findFoldingPr, shipCheckClosedFix, shipScanMergedPr, type ShipAttemptRow } from '../_shared/fix-release-ship.ts';
 import { ShipGithub, toPullFacts } from '../_shared/release-ship-github.ts';
@@ -408,6 +409,15 @@ async function scanMergedPrForShippedFixes(db: ReturnType<typeof getDb>, payload
   if (promoted > 0) log.info('release PR shipped closed fixes', { repo, pr: release.number, promoted });
 }
 
+/** A merged PR that says it replaces a fix PR: the bug asks whether it did (_shared/fix-replaced.ts). */
+async function askAboutReplaced(db: ReturnType<typeof getDb>, payload: PullRequestStatePayload, foreign: ReadonlySet<string>): Promise<void> {
+  const repo = repoFullName(payload.repository?.full_name ?? null)?.toLowerCase() ?? null;
+  const release = toPullFacts(payload.pull_request);
+  if (!repo || !release?.merged || !saysItReplaces(release.title, release.body)) return;
+  const projectIds = await projectIdsForRepo(db, repo, foreign).catch(() => [] as string[]);
+  await askAboutReplacedFixes(db, { repo, release, projectIds, defaultBranch: payload.repository?.default_branch ?? null, now: new Date() });
+}
+
 /**
  * A merged pull request that changed a lockfile or a dependency manifest on the
  * default branch runs the vulnerability watch again for the repo's apps, once
@@ -591,7 +601,11 @@ async function handlePullRequestState(
   if (payload.action === 'closed' && payload.pull_request?.merged && payload.repository?.full_name && payload.pull_request.number && payload.pull_request.head?.sha) {
     runInBackground(applyGuardMergeForPr(db as never, { repo: payload.repository.full_name, prNumber: payload.pull_request.number, headSha: payload.pull_request.head.sha, foreign }), 'bug-guards-merge');
   }
-  if (payload.action === 'closed' && payload.pull_request?.merged) runInBackground(rescanDependencyPr(db, payload, foreign), 'dep-pr-rescan');
+  if (payload.action === 'closed' && payload.pull_request?.merged) {
+    runInBackground(rescanDependencyPr(db, payload, foreign), 'dep-pr-rescan');
+    // A Mushi fix too: it may say it did another fix's work ("Supersedes #N").
+    runInBackground(askAboutReplaced(db, payload, foreign), 'fix-replaced');
+  }
   if (!attempt && payload.action === 'closed' && payload.pull_request?.merged) {
     // Not a fix, merged: a release PR may have shipped closed fixes.
     runInBackground(scanMergedPrForShippedFixes(db, payload, foreign), 'release-ship-scan');

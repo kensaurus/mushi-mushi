@@ -26,6 +26,7 @@ import {
   type OpsEventRow,
   type SalesRange,
 } from './ops-format.ts'
+import { repeatedFailureIds } from './ci-repeats.ts'
 import { muteProject } from './ops-events.ts'
 
 // deno-lint-ignore no-explicit-any
@@ -364,14 +365,18 @@ async function loadMutes(db: Db, orgId: string): Promise<Array<{ project_id: str
 
 async function loadCiToday(db: Db, projectIds: string[], now: Date): Promise<CiDayRow[]> {
   if (projectIds.length === 0) return []
+  const from = rangeStart('today', now).toISOString()
+  const repeats = repeatedFailureIds(db, projectIds, from)
   const { data, error } = await db
     .from('ci_jobs')
-    .select('project_id, ci_kind')
+    .select('id, project_id, ci_kind')
     .in('project_id', projectIds)
-    .gte('gh_created_at', rangeStart('today', now).toISOString())
+    .gte('gh_created_at', from)
     .limit(5000)
   throwIf(error, 'ci_jobs')
-  return (data as CiDayRow[] | null) ?? []
+  // A gate that only sums up the failed jobs is not one more failure (BL-430).
+  const again = await repeats
+  return ((data as Array<CiDayRow & { id: string }> | null) ?? []).filter((j) => !again.has(j.id))
 }
 
 async function loadOpenBugCounts(db: Db, projectIds: string[]): Promise<Map<string, { people: number; automated: number }>> {

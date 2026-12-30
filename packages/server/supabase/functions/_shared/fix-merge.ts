@@ -26,6 +26,7 @@ import {
   type FixingAttemptView,
   type FoldedInto,
   FOLD_HOLD_MS,
+  foldedIntoOf,
 } from './fix-loop-status.ts';
 import { resolveLinkedSentryIssues } from './sentry-resolve-back.ts';
 import { keepAlive } from './background.ts';
@@ -601,7 +602,7 @@ const LATE_FOLD_MAX = 100;
  */
 export async function holdReportsFoldedLate(
   db: Db,
-  o: { repo: string; batch: { number: number; url: string }; reportIds: string[]; projectIds: string[]; now: Date },
+  o: { repo: string; batch: { number: number; url: string }; reportIds: string[]; projectIds: string[]; now: Date; replaces?: true },
 ): Promise<string[]> {
   const ids = [...new Set(o.reportIds)].slice(0, LATE_FOLD_MAX);
   if (ids.length === 0 || o.projectIds.length === 0) return [];
@@ -645,8 +646,12 @@ export async function holdReportsFoldedLate(
     const closedAt = Date.parse(fix.updated_at ?? '');
     if (!Number.isFinite(closedAt) || o.now.getTime() - closedAt > FOLD_HOLD_MS) continue;
 
+    // A person already answered about this PR: a second delivery of its merge asks nothing.
+    const before = foldedIntoOf(report.custom_metadata);
+    if (o.replaces && before?.merged_at && before.pr_number === o.batch.number) continue;
+
     const at = o.now.toISOString();
-    const foldedInto: FoldedInto = { pr_number: o.batch.number, pr_url: o.batch.url, from_pr_number: fix.pr_number, at };
+    const foldedInto: FoldedInto = { pr_number: o.batch.number, pr_url: o.batch.url, from_pr_number: fix.pr_number, at, ...(o.replaces ? { replaces: true as const } : {}) };
     const meta: Record<string, unknown> = { ...(report.custom_metadata ?? {}), folded_into: foldedInto };
     // The close counted this PR as a rejected fix (ADR 0063); it was not one.
     const rejected = meta.fix_rejected as { count?: number; pr_url?: string | null } | undefined;
@@ -677,7 +682,7 @@ export async function holdReportsFoldedLate(
       project_id: report.project_id,
       kind: 'pr_state_changed',
       status: 'pending',
-      label: `Folded into #${o.batch.number}`,
+      label: o.replaces ? `#${o.batch.number} says it replaces this` : `Folded into #${o.batch.number}`,
       detail: fix.pr_number ? `#${fix.pr_number} closed; the bug is back in Fixing until #${o.batch.number} ships` : `The bug is back in Fixing until #${o.batch.number} ships`,
       at,
       dedupe_key: `pr_folded:${fix.id}:${o.batch.number}`,

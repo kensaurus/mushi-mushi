@@ -47,6 +47,11 @@ describe('hourlySeries', () => {
     expect(hourly.reduce((n, h) => n + h.jobs, 0)).toBe(4)
   })
 
+  it('a gate that only sums up a failed job is one more job, not one more failure (BL-430)', () => {
+    const { hourly } = hourlySeries([job('2026-11-10T01:05:00Z', 'code_failure'), { ...job('2026-11-10T01:09:00Z', 'code_failure'), repeats: true }], from, now, from)
+    expect(hourly[1]).toMatchObject({ jobs: 2, codeFailures: 1 })
+  })
+
   it('marks hours before a capped read as partial', () => {
     // The window starts 00:30, so the 00:00 hour is half outside it: 01:00 is the first full hour.
     expect(hourlySeries([], from, now, from).hourlyFrom).toBe('2026-11-10T01:00:00.000Z')

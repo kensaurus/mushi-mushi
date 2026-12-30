@@ -582,10 +582,10 @@ export function ciActivity(jobs: CiJob[], now: number, days = 7, coveredFrom: nu
     finished++
     const b = buckets[idx]
     if (outcome === 'passed') b.passed++
-    else if (outcome === 'code_failure') b.failed++
+    else if (outcome === 'code_failure' && !j.repeats) b.failed++
     else if (outcome === 'infra') b.infra++
     else b.other++
-    if (outcome === 'passed' || outcome === 'code_failure') {
+    if (outcome === 'passed' || (outcome === 'code_failure' && !j.repeats)) {
       judged++
       if (outcome === 'passed') passed++
     }

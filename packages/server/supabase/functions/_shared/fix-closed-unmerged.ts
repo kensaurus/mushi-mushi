@@ -103,7 +103,7 @@ export interface CloseUnmergedMeta {
    * findFoldingPr: an open or merged PR whose body lists the report as
    * `Mushi report: <uuid>`). Asked only when the report would leave Fixing.
    */
-  findFold?: () => Promise<{ number: number; url: string } | null>;
+  findFold?: () => Promise<{ number: number; url: string; replaces?: true } | null>;
   /** Set on the call for a child of a combined fix (ADR 0111): the trigger already closed it, so "just closed" is the lead's. */
   combinedLead?: { justClosed: boolean };
   /** Who closed it, when the caller knows (the webhook's sender, the console user). ADR 0124. */
@@ -183,7 +183,7 @@ async function closeUnmergedBookkeeping(
   if (fold) {
     const at = new Date().toISOString();
     const prNumber = meta.prNumber ?? attempt.pr_number ?? null;
-    const foldedInto: FoldedInto = { pr_number: fold.number, pr_url: fold.url, from_pr_number: prNumber, at };
+    const foldedInto: FoldedInto = { pr_number: fold.number, pr_url: fold.url, from_pr_number: prNumber, at, ...(fold.replaces ? { replaces: true as const } : {}) };
     const { data: kept, error: keepErr } = await db
       .from('reports')
       .update({ custom_metadata: { ...((report.custom_metadata as Record<string, unknown> | null) ?? {}), folded_into: foldedInto }, updated_at: at })

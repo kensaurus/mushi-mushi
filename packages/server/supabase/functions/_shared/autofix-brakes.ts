@@ -480,7 +480,7 @@ export function isFailedFixTry(a: PriorFixAttemptRow): boolean {
   if (a.merged_at || a.shipped_at) return false
   if (a.pr_url && a.pr_state === 'closed') return true
   if ((a.status ?? '').toLowerCase() !== 'failed' || !a.failure_category) return false
-  if (a.failure_category === 'llm_rate_limit') return false
+  if (a.failure_category === 'llm_rate_limit' || a.failure_category === 'github_rate_limit') return false
   return !NOT_ABOUT_THE_BUG.test(a.error ?? '') && !isAgentOutOfUsageError(a.error)
 }
 

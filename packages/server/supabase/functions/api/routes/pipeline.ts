@@ -159,7 +159,7 @@ export interface PipelineRouteDeps {
    * The PR a closed fix PR was folded into, as GitHub tells it (fix-release-ship.ts findFoldingPr,
    * the same question the webhook asks). Optional: without it a close never looks.
    */
-  findFold?: (token: string, attempt: AttemptForAction, now: Date) => Promise<{ number: number; url: string } | null>;
+  findFold?: (token: string, attempt: AttemptForAction, now: Date) => Promise<{ number: number; url: string; replaces?: true } | null>;
 }
 
 export const defaultPipelineDeps: PipelineRouteDeps = {
@@ -1408,7 +1408,7 @@ async function runAction(
   // close (the repo clean-up's close_prs runs the same helper, ADR 0051)
   // Folded into another PR: the person's answer, checked on GitHub first; else GitHub is asked
   // (as the webhook does), so a fold is recorded as folded, not rejected (ADR 0124).
-  let findFold: (() => Promise<{ number: number; url: string } | null>) | undefined;
+  let findFold: (() => Promise<{ number: number; url: string; replaces?: true } | null>) | undefined;
   if (foldedInto) {
     const repo = `${pr.ref.owner}/${pr.ref.repo}`.toLowerCase();
     if (foldedInto.repo && foldedInto.repo !== repo) return { id: a.id, ok: false, message: `Folded into: that pull request is not in ${repo}.`, url };

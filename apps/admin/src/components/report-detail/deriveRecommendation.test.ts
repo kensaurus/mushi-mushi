@@ -353,6 +353,7 @@ describe('deriveRecommendation', () => {
       ['github_other_error', 'GitHub PUT https://api.github.com/repos/acme/app/contents/a.ts → 403: {"message":"API rate limit exceeded for installation ID 1."}'],
       ['github_other_error', 'GitHub GET https://api.github.com/repos/acme/app → 429: {"message":"Too many requests"}'],
       ['github_other_error', 'GitHub Agent Tasks 429: Too many requests'],
+      ['github_rate_limit', 'API rate limit exceeded'],
       ['llm_rate_limit', 'GitHub POST https://api.github.com/repos/acme/app/git/refs → 403: {"message":"You have exceeded a secondary rate limit."}'],
     ] as Array<[FixAttemptFailureCategory, string]>)('a GitHub limit (%s, %s) → wait, with Retry as the main button', (failure_category, error) => {
       const onRetry = vi.fn()

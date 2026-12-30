@@ -40,7 +40,7 @@ import { AGENT_OUT_OF_USAGE_BUCKET } from './agent-out-of-usage.ts'
 import { REPEATED_VERDICT_NOTE, repeatedAgentVerdict } from './repeated-verdict.ts'
 import { readFixCiInfra } from './ci-infra.ts'
 import { reportSourceKindOf } from './report-source-kind.ts'
-import { reportLane } from './report-signal.ts'
+import { PRAISE_REPORT, reportLane } from './report-signal.ts'
 import { serverPartsNote } from './fix-parts.ts'
 import { SAMPLE_REPORT_METADATA_SOURCE } from './sample-report-source.ts'
 import type { AskStatus } from './person-changes-status.ts'
@@ -200,6 +200,8 @@ interface FixOfferInput {
   stage2_confidence?: number | null
   /** An unpromoted machine guess (report-signal.ts): never offered a fix. */
   signal?: boolean
+  /** A thumbs-up an app sent as a report; known only where the row has its text. */
+  praise?: boolean
 }
 
 /**
@@ -284,6 +286,8 @@ export interface BugStateReport extends FixOfferInput {
    * carried this fix (fix-release-ship.ts noteFoldMergedWithoutProof, R11).
    */
   folded_into_merged?: boolean
+  /** custom_metadata.folded_into.replaces: that PR only says it replaces the fix (fix-replaced.ts). */
+  folded_into_replaces?: boolean
   /**
    * custom_metadata.folded_into.from_pr_number: the fix PR the fold note is about. The note stays
    * on the report after that fix, so it never describes a later fix's PR (review r3 P1-1:
@@ -322,6 +326,7 @@ export const BUG_STATE_LIST_COLUMNS = [
   'metadata_source:custom_metadata->>source',
   'folded_into_pr:custom_metadata->folded_into->>pr_number',
   'folded_into_merged_at:custom_metadata->folded_into->>merged_at',
+  'folded_into_replaces:custom_metadata->folded_into->>replaces',
   'folded_from_pr:custom_metadata->folded_into->>from_pr_number',
   'folded_at:custom_metadata->folded_into->>at',
   'reopened_at',
@@ -393,12 +398,14 @@ export function bugStateReportInput(row: Record<string, unknown>): BugStateRepor
     ...(stage1Only ? { stage1_only: true } : {}),
     folded_into_pr: num(row.folded_into_pr) ?? num(obj(meta?.folded_into)?.pr_number),
     folded_into_merged: typeof (row.folded_into_merged_at ?? obj(meta?.folded_into)?.merged_at) === 'string',
+    folded_into_replaces: String(row.folded_into_replaces ?? obj(meta?.folded_into)?.replaces) === 'true',
     folded_from_pr: num(row.folded_from_pr) ?? num(obj(meta?.folded_into)?.from_pr_number),
     folded_at: typeof row.folded_at === 'string' ? row.folded_at : typeof obj(meta?.folded_into)?.at === 'string' ? (obj(meta?.folded_into)!.at as string) : null,
     reopened_at: typeof row.reopened_at === 'string' ? row.reopened_at : null,
     // A stop from before the last reopen no longer applies (a reopen starts a fresh budget).
     auto_paused: activeAutoPause(row.auto_paused ?? meta?.auto_paused ?? null, typeof row.reopened_at === 'string' ? row.reopened_at : null),
     not_drafted: notDraftedOf(row.not_drafted ?? meta?.not_drafted, typeof row.reopened_at === 'string' ? row.reopened_at : null),
+    ...(typeof row.description === 'string' && PRAISE_REPORT.test(row.description) ? { praise: true } : {}),
     signal:
       reportLane({
         lane: typeof row.lane === 'string' ? row.lane : null,
@@ -712,7 +719,9 @@ function deriveBugStateCore(input: DeriveBugStateInput): BugState {
   if (report.signal) {
     return make(
       'new',
-      'No person reported this. Mushi Mushi guessed it on its own. Promote it to a bug if it is real, or dismiss it.',
+      report.praise
+        ? 'A person sent a thumbs-up. There is nothing to fix. Promote it to a bug if it is one, or dismiss it.'
+        : 'No person reported this. Mushi Mushi guessed it on its own. Promote it to a bug if it is real, or dismiss it.',
       { kind: 'promote', label: 'Promote to bug' },
       false,
     )
@@ -739,23 +748,25 @@ function deriveBugStateCore(input: DeriveBugStateInput): BugState {
     if (pr && report.auto_paused?.why === 'maybe_fixed') {
       return { ...make('needs_you', autoPauseLine(report.auto_paused), { kind: 'review_pr', label: prLabel('Open', pr), url: pr.pr_url ?? null }, fixOffered), close_offered: true }
     }
+    // Another PR merged and says it did this work (BL-254): closing this one makes the bug ask about it.
+    const instead = pr && report.folded_into_replaces && report.folded_into_merged && foldIsAbout(report, pr) ? `PR #${report.folded_into_pr} merged and says it replaces ${prName(pr)}. If it does, close ${prName(pr)}. ` : ''
     // The AI review said not to merge it: a decision for a person, not a PR to merge.
     const verdict = pr ? (input.reviewVerdicts?.get(pr.id) ?? '').toLowerCase() : ''
     const scope = pr && verdict === 'fix_first' ? input.scopeNotes?.get(pr.id) : null
-    if (pr && scope) return make('needs_you', `${prName(pr)} fixes it. ${scope}`, { kind: 'review_pr', label: prLabel('Open', pr), url: pr.pr_url ?? null }, fixOffered)
+    if (pr && scope) return make('needs_you', `${instead}${prName(pr)} fixes it. ${scope}`, { kind: 'review_pr', label: prLabel('Open', pr), url: pr.pr_url ?? null }, fixOffered)
     if (pr && REVIEW_BLOCKS.has(verdict)) {
       return make(
         'needs_you',
         verdict === 'hold'
-          ? `The review says not to merge ${prName(pr)}. Read why, then decide.`
-          : `The review asked for changes to ${prName(pr)}. Read them, then decide.`,
+          ? `${instead}The review says not to merge ${prName(pr)}. Read why, then decide.`
+          : `${instead}The review asked for changes to ${prName(pr)}. Read them, then decide.`,
         { kind: 'review_pr', label: prLabel('Open', pr), url: pr.pr_url ?? null },
         fixOffered,
       )
     }
     return make(
       'ready_to_review',
-      ask?.state === 'changed' ? ask.line : `A fix is ready in ${prName(pr)}. Review it, and merge it if it looks right.`,
+      ask?.state === 'changed' ? ask.line : `${instead}A fix is ready in ${prName(pr)}. Review it, and merge it if it looks right.`,
       { kind: 'review_pr', label: prLabel('Review', pr), url: pr?.pr_url ?? null },
       fixOffered,
     )
@@ -862,7 +873,7 @@ function failedState(
       return {
         ...make(
           'needs_you',
-          `PR #${n} merged, but Mushi Mushi can't find the lines of ${prName(latest)} in it. Did #${n} ship this fix? Say so, close the bug, or try the fix again.`,
+          `PR #${n} merged${report.folded_into_replaces ? ` and says it replaces ${prName(latest)}` : `, but Mushi Mushi can't find the lines of ${prName(latest)} in it`}. Did #${n} ship this fix? Say so, close the bug, or try the fix again.`,
           { kind: 'link_shipped', label: `Say if #${n} shipped it` },
           fixOffered,
         ),
@@ -872,7 +883,7 @@ function failedState(
     return {
       ...make(
         'drafting',
-        `${prName(latest).replace(/^the/, 'The')} closed, folded into PR #${report.folded_into_pr}. The bug stays in Fixing until #${report.folded_into_pr} ships.`,
+        `${prName(latest).replace(/^the/, 'The')} closed, ${report.folded_into_replaces ? 'replaced by' : 'folded into'} PR #${report.folded_into_pr}. The bug stays in Fixing until #${report.folded_into_pr} ships.`,
         NONE,
         fixOffered,
       ),
