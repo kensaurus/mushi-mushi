@@ -1,5 +1,11 @@
 # @mushi-mushi/mcp
 
+## 0.42.2
+
+### Patch Changes
+
+- 67da438: `setup_options` now says that a plan can also change how fixes are filed (the `fixes` group), so an agent offers it.
+
 ## 0.42.1
 
 ### Patch Changes
