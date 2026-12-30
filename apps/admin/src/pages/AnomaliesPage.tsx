@@ -265,6 +265,7 @@ export function AnomaliesPage() {
                 statLabels={copy?.statLabels}
                 onAddMetrics={() => setActiveTab('metrics')}
                 onReview={() => setActiveTab('anomalies')}
+                countBelow={activeTab === 'overview' && Boolean(projectId) && stats.metricPointCount > 0}
               />
             ),
           },
@@ -303,8 +304,8 @@ export function AnomaliesPage() {
 
       {activeTab === 'overview' && (
         <div className="space-y-4">
-          {/* The metrics themselves, with releases and spikes on them: the
-              status sentence above already says how many spikes wait. */}
+          {/* The metrics themselves, with releases and spikes on them. Its heading says how many
+              jumps wait, so the strip above does not (countBelow). */}
           {projectId && stats.metricPointCount > 0 && (
             <SpikesOverview
               projectId={projectId}
