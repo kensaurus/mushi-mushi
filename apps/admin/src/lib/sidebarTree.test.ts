@@ -23,6 +23,7 @@ import {
   OPERATOR_NAV_PATHS,
   activeParent,
   activePlace,
+  stepOf,
   isNavPathActive,
   isSidebarRowCurrent,
   sidebarChildPaths,
@@ -298,6 +299,14 @@ describe('which page is open', () => {
     expect(activePlace('/nowhere', '')).toBeNull()
     // A super-admin page looks like a 404 to everyone else.
     expect(activePlace('/users', '')).toBeNull()
+  })
+
+  it('gives a step only to the pages of the five steps', () => {
+    expect(stepOf('/reports/abc', '')).toBe('catch')
+    expect(stepOf('/health', '?view=code')).toBe('improve')
+    expect(stepOf('/health', '')).toBeNull()
+    expect(stepOf('/dashboard', '')).toBeNull()
+    expect(stepOf('/settings', '')).toBeNull()
   })
 
   it('finds the top-level page a sub-page belongs to', () => {

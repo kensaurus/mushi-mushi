@@ -6,6 +6,7 @@
  *
  *          - Beside the page a step is a link to its first page. In the phone's menu it folds open and
  *            shut, because a link there would close the menu.
+ *          - Each step has its own colour (tokens `--color-step-*`), the same one the page's bar wears.
  *          - The names come from the tree (lib/sidebarTree.ts), never from a list written here.
  *          - A count is only ever one the menu already read (lib/navBadges). Not read: nothing.
  */
@@ -64,19 +65,16 @@ export function namedPages(place: MenuPlace, status: StatusOf): Array<{ item: Bu
     .sort((a, b) => weight(a.status) - weight(b.status))
 }
 
-const TONE: Partial<Record<NavBadgeStatus['tone'], string>> = {
-  danger: 'font-semibold text-danger-foreground',
-  warn: 'font-semibold text-warn-foreground',
-}
+const needsYou = (status: NavBadgeStatus | null) => status?.tone === 'danger' || status?.tone === 'warn'
 
 function PageNames({ place, status }: { place: MenuPlace; status: StatusOf }) {
   return (
     <span className={`menu-names text-xs text-fg-secondary ${place.id === 'settings' ? 'menu-names-two' : ''}`} data-testid="nav-place-names">
       {namedPages(place, status).map(({ item, status: s }, i) => (
         <span key={item.path}>
-          {i > 0 ? ' · ' : ''}
-          <span className={s ? TONE[s.tone] : undefined} title={s?.label}>
-            {s && s.count == null && TONE[s.tone] ? '! ' : ''}
+          {i > 0 ? <span className="sr-only"> · </span> : null}
+          <span className={needsYou(s) ? 'menu-need' : undefined} data-tone={needsYou(s) ? s?.tone : undefined} title={s?.label}>
+            {s && s.count == null && needsYou(s) ? '! ' : ''}
             {item.label}
             {s?.count != null ? ` ${s.count > 99 ? '99+' : s.count}` : ''}
             {s ? <span className="sr-only"> ({s.label})</span> : null}
@@ -133,7 +131,7 @@ export function PlaceMenu({ places, here, status, foot, folds = false, ...rows }
           const head = (
             <>
               {step ? (
-                <span aria-hidden="true" className={`relative z-1 mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 border-fg text-xs font-bold leading-none ${here === place.id ? 'bg-fg text-surface-raised' : 'bg-surface-root text-fg'}`}>{step}</span>
+                <span aria-hidden="true" className="step-number relative z-1">{step}</span>
               ) : null}
               <span className="min-w-0 flex-1">
                 <span className="block text-base leading-snug font-semibold text-fg">{title}</span>
@@ -144,7 +142,7 @@ export function PlaceMenu({ places, here, status, foot, folds = false, ...rows }
           )
           const look = 'tap flex w-full items-start gap-2.5 rounded-sm px-2.5 py-1 text-left hover:bg-surface-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand'
           return (
-            <li key={place.id} data-place-row={place.id} className={step ? 'menu-step relative' : 'mt-1.5 border-t border-rule-subtle pt-1.5'}>
+            <li key={place.id} data-place-row={place.id} data-menu-step={step ? place.id : undefined} data-here={here === place.id ? '' : undefined} className={step ? 'menu-step relative' : 'mt-1.5 border-t border-rule-subtle pt-1.5'}>
               {folds ? (
                 <button type="button" aria-expanded={isOpen} aria-controls={listId} onClick={() => setByHand(isOpen ? 'none' : place.id)} data-testid={`nav-place-toggle-${place.id}`} className={`${look} min-h-11`}>
                   {head}
@@ -155,7 +153,7 @@ export function PlaceMenu({ places, here, status, foot, folds = false, ...rows }
                 </Link>
               )}
               {isOpen ? (
-                <div id={listId} className={`pb-1.5 ${step ? 'pl-7.5' : ''}`}>
+                <div id={listId} className={`pb-1.5 ${step ? 'pl-8' : ''}`}>
                   <Rows groups={place.groups} inStep {...rows} />
                   {foot?.(place)}
                 </div>

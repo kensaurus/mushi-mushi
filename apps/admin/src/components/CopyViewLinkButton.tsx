@@ -55,12 +55,12 @@ export function CopyViewLinkButton({ worded = false }: { worded?: boolean } = {}
         aria-label={copied ? 'View link copied' : label}
         data-testid="copy-view-link"
         className={`inline-flex shrink-0 items-center rounded-md ${worded ? 'gap-2 text-sm' : 'h-7 w-7 justify-center max-sm:h-10 max-sm:w-10'} motion-safe:transition-opacity hover:bg-surface-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
-          copied ? 'text-ok hover:text-ok' : 'text-fg-muted hover:text-fg'
+          copied ? 'text-ok hover:text-ok' : 'text-fg-secondary hover:text-fg'
         }`}
       >
         <svg
-          width="13"
-          height="13"
+          width="16"
+          height="16"
           viewBox="0 0 16 16"
           fill="none"
           stroke="currentColor"

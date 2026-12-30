@@ -77,6 +77,18 @@
   --color-pine-here-fg: #13201b;
   --color-pine-here-danger: #a8261a;
 
+  /* ── The five steps ─────────────────────────────────────────────────
+     One fill per step (Catch, Fix, Check, Ship, Improve), the same in every theme: it stands on the pine and under
+     dark ink. Blue and green mean what they mean on a bug (being fixed, shipped). Never a state: red and amber stay
+     free for trouble. Neighbours can be told apart with any colour vision, and the number stands on the fill.
+     Measured in packages/server/src/__tests__/menu-ground-contrast.test.ts. */
+  --color-step-catch: #fb78b0;
+  --color-step-fix: #54b3fd;
+  --color-step-check: #76fbec;
+  --color-step-ship: #93bc2d;
+  --color-step-improve: #b99bde;
+  --color-on-step: #13201b;
+
   /* ── The ground (ADR 0168) ──────────────────────────────────────────
      The picture over Home, Fixes and All apps (components/ground): sky, two rows of hills, soil, and what stands
      on it. `deep` is the brown under it that carries the numbers, in every theme; a bug has the colour of its

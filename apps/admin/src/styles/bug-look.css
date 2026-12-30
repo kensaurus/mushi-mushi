@@ -479,7 +479,7 @@
 .ground-tabs [role='tab'] {
   margin: 0;
   border: 0;
-  border-right: 1px solid color-mix(in oklab, var(--color-ground-sky), var(--color-fg) 25%);
+  border-right: 1px solid color-mix(in oklab, transparent, var(--color-fg) 28%);
   border-radius: 0;
   padding: 0 0.875rem 0 0.75rem;
   min-height: 2.5rem;
@@ -504,11 +504,11 @@
   font-variant-numeric: lining-nums tabular-nums;
   line-height: 1;
 }
-/* The bar over such a page is the sky they stand on. */
+/* The bar over such a page has its step's colour; without a step it is the sky they stand on. */
 :is(header, .ground-line):has(.ground-tabs) {
   --color-fg-muted: var(--color-fg-secondary);
   border-bottom: 2px solid var(--color-fg);
-  background: var(--color-ground-sky);
+  background: var(--step-ground, var(--color-ground-sky));
 }
 /* As wide as its words, so the pane's corner stays free for the report launcher. */
 @media (min-width: 640px) {

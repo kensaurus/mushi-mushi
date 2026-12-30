@@ -40,14 +40,14 @@ export function SearchButton() {
       aria-keyshortcuts="Control+K Meta+K"
       // max-sm: 40 px on phones (28 px at 390 CSS px, live walk 2026-12-01). No box (owner 2026-12-06):
       // a borderless trigger like the rest of the header; the keycaps say it is search.
-      className="inline-flex items-center justify-center gap-1.5 h-7 w-8 max-sm:h-10 max-sm:w-10 2xl:w-auto 2xl:min-w-36 2xl:justify-start rounded-sm px-0 2xl:px-2 text-xs text-fg-muted hover:bg-surface-overlay hover:text-fg motion-safe:transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 shrink-0"
+      className="inline-flex items-center justify-center gap-1.5 h-7 w-8 max-sm:h-10 max-sm:w-10 2xl:w-auto 2xl:min-w-36 2xl:justify-start rounded-sm px-0 2xl:px-2 text-xs text-fg-secondary hover:bg-surface-overlay hover:text-fg motion-safe:transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 shrink-0"
     >
       <svg
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
         strokeWidth="2"
-        className="h-3.5 w-3.5 text-fg-faint"
+        className="size-4"
         aria-hidden="true"
       >
         <circle cx="11" cy="11" r="7" />

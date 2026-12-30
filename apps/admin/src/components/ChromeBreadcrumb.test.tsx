@@ -62,6 +62,18 @@ describe('ChromeBreadcrumb', () => {
     expect(await trailAt('/health?view=code')).toBe('App weight')
   })
 
+  // ADR 0173: colour alone never says where you are, the menu's number stands before the name.
+  it("starts with the step's number, and with none where there is no step", async () => {
+    const numberAt = async (path: string) => (await trailAt(path), container.querySelector('[data-number]')?.getAttribute('data-number') ?? null)
+    expect(await numberAt('/reports')).toBe('1')
+    expect(await numberAt('/fixes')).toBe('2')
+    expect(await numberAt('/security')).toBe('3')
+    expect(await numberAt('/releases')).toBe('4')
+    expect(await numberAt('/screens')).toBe('5')
+    expect(await numberAt('/dashboard')).toBeNull()
+    expect(await numberAt('/settings')).toBeNull()
+  })
+
   it('puts a page of Home or Settings, which are no steps, under its place', async () => {
     expect(await trailAt('/portfolio?view=apps')).toBe('All apps›Overview')
     expect(await trailAt('/portfolio?view=users')).toBe('All apps›User activity')

@@ -12,6 +12,8 @@ import { useLocation } from 'react-router-dom'
 import { appChromeHeaderClass } from '../../lib/appChrome'
 import { isMushiSelfEnabled } from '../../lib/mushi-self'
 import { AT_REST, slide, usePhone, type SlideState } from '../../lib/phone'
+import { JOURNEY_STEPS } from '../../lib/navRegistry'
+import { stepOf } from '../../lib/sidebarTree'
 import { IconMenu } from '../icons'
 import { OrgSwitcher } from '../OrgSwitcher'
 import { ProjectSwitcher } from '../ProjectSwitcher'
@@ -136,7 +138,8 @@ const parked = typeof document === 'undefined' ? null : document.createElement('
 
 export function PhoneBar({ onMenu, fallbackTitle, menuTeamSlot }: { onMenu: () => void; fallbackTitle: string; menuTeamSlot: HTMLElement | null }) {
   const bar = useContext(PhoneBarContext)
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  const step = stepOf(pathname, search)
   const [moreOpen, setMoreOpen] = useState(false)
   const [teamSlot, setTeamSlot] = useState<HTMLElement | null>(null)
   const box = useRef<HTMLDivElement | null>(null)
@@ -175,7 +178,7 @@ export function PhoneBar({ onMenu, fallbackTitle, menuTeamSlot }: { onMenu: () =
   const team = <OrgSwitcher />
   const at = menuTeamSlot ?? teamSlot ?? parked
   return (
-    <header ref={line} data-phone-bar="" data-report-in-frame={isMushiSelfEnabled() ? '' : undefined} data-away={away || undefined} className={`no-print pt-[var(--safe-top)] border-b border-edge/60 ${appChromeHeaderClass}`}>
+    <header ref={line} data-phone-bar="" data-report-in-frame={isMushiSelfEnabled() ? '' : undefined} data-away={away || undefined} className={`step-bar no-print pt-[var(--safe-top)] border-b border-edge/60 ${appChromeHeaderClass}`}>
       {at ? createPortal(team, at) : null}
       <div className="phone-bar-row flex h-12 items-center px-1">
         <div className={alone ? 'hidden' : 'contents'}>
@@ -184,7 +187,8 @@ export function PhoneBar({ onMenu, fallbackTitle, menuTeamSlot }: { onMenu: () =
           </Btn>
         </div>
         <div className={alone ? 'flex min-w-0 flex-1 items-center' : 'hidden'} ref={bar?.setOwn} data-testid="phone-own-line" />
-        <h1 className={alone ? 'sr-only' : 'min-w-0 flex-1 truncate pl-1 text-base font-semibold tracking-tight text-fg'} data-testid="phone-title">
+        {step && !alone ? <span className="step-number" data-number={JOURNEY_STEPS.indexOf(step) + 1} aria-hidden="true" /> : null}
+        <h1 className={alone ? 'sr-only' : 'min-w-0 flex-1 truncate pl-2 text-base font-semibold tracking-tight text-fg'} data-testid="phone-title">
           {titled ? null : fallbackTitle}
           <span ref={bar?.setTitle} />
         </h1>
