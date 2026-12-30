@@ -93,6 +93,27 @@ describe('Promises table on a phone', () => {
   })
 })
 
+describe('Everyone on a phone', () => {
+  const cell = (everyone: object, users: object = {}) => {
+    const base = data.promises[0]!.metrics[0]!
+    const mine = { ...base, audience: 'your_users', population: 'your_users', ...users }
+    const both = { ...data, promises: [{ ...data.promises[0]!, metrics: [mine] }], everyone: [{ ...data.promises[0]!, metrics: [{ ...mine, population: 'everyone', ...everyone }] }] } as unknown as PromiseHealthData
+    act(() => root.render(createElement(MemoryRouter, null, createElement(PromisesTable, { data: both, now: NOW }))))
+    return container.querySelector('[data-testid="promises-everyone"]')!
+  }
+  const none = { value: null, of: null, state: 'no_data', reason: 'No answers from your team yet' }
+
+  it('keeps the line and its reason when only Everyone has no value', () => {
+    const td = cell(none)
+    expect(td.textContent).toContain('Not measured: ')
+    expect(td.className).not.toContain('max-sm:hidden')
+  })
+
+  it('has no line when neither number has a value: the state above says why', () => {
+    expect(cell(none, none).className).toContain('max-sm:hidden')
+  })
+})
+
 // Console review 2026-12-18 G1: each number's last 30 days, and every day as a table.
 describe('Promises trend', () => {
   it('draws the kept days ending on today, and opens every day as a list', () => {

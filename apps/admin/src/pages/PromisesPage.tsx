@@ -263,7 +263,7 @@ function ValueWords({ words }: { words: string }) {
   )
 }
 
-/** On a phone a number without a value has no line: its state, just above, says that and why. */
+/** On a phone a number without a value has no line: its state, just above, says that and why. Everyone keeps its line while Your users has a value: the state speaks for Your users only. */
 const NO_LINE = 'max-sm:hidden'
 
 /**
@@ -459,7 +459,7 @@ function NumberCells({ n, trend = null }: { n: NumberRow; trend?: ReactNode }) {
             {rest}
             {trend}
           </td>
-          <td className={`${CELL} tabular-nums text-fg ${everyone?.value == null ? NO_LINE : ''}`} data-label="Everyone: " data-testid="promises-everyone">
+          <td className={`${CELL} tabular-nums text-fg ${everyone?.value == null && users.value == null ? NO_LINE : ''}`} data-label="Everyone: " data-testid="promises-everyone">
             {everyone?.value != null || everyone?.state === 'planned' ? (
               <ValueWords words={valueCell(everyone)} />
             ) : (

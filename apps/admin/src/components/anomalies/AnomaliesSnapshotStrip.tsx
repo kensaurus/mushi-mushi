@@ -27,7 +27,7 @@ interface Props {
 
 function spikesSentence(stats: AnomaliesStats): string {
   if (stats.metricPointCount === 0) return 'No metric data yet.'
-  if (stats.openAnomalies === 0) return `No sudden jumps across ${pluralizeWithCount(stats.distinctMetrics, 'metric')}.`
+  if (stats.openAnomalies === 0) return `No sudden jump to check across ${pluralizeWithCount(stats.distinctMetrics, 'metric')}.`
   const release = stats.releaseRegressionOpen > 0 ? `; ${stats.releaseRegressionOpen} started right after a release` : ''
   return `${pluralizeWithCount(stats.openAnomalies, 'sudden jump')} to confirm or dismiss${release}.`
 }

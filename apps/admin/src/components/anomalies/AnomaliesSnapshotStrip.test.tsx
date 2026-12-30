@@ -47,3 +47,9 @@ it.each([0, 3])('leaves the count of %i to the heading below, and keeps the othe
 it('says the count itself on a tab without that heading', () => {
   expect(show(3, false)).toContain('Spikes to review')
 })
+
+it('does not say that there were no jumps when none is left to check', () => {
+  const text = show(0, false)
+  expect(text).toContain('No sudden jump to check across 12 metrics.')
+  expect(text).not.toContain('No sudden jumps')
+})
