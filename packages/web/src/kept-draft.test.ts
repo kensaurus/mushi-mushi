@@ -134,6 +134,28 @@ describe('words typed in the form and not sent', { timeout: 15_000 }, () => {
     }
   });
 
+  // reset() is the sign-out (web.mdx). identifyWithToken(null) is not: apps call it while they look up the session.
+  it.each([
+    ['reset() with the form open', false, (sdk: ReturnType<typeof Mushi.init>) => sdk.reset(), false],
+    ['reset() on the next page, the form never opened', true, (sdk: ReturnType<typeof Mushi.init>) => sdk.reset(), false],
+    ['identifyWithToken(null)', false, (sdk: ReturnType<typeof Mushi.init>) => sdk.identifyWithToken(null), true],
+  ])('of ann, after %s', async (_how, nextPage, signOut, stay) => {
+    let sdk = start();
+    sdk.identify('ann');
+    await reporterSettled(PID);
+    type('The button does nothing');
+    expect(localStorage.getItem(KEY)).toContain('The button');
+    if (nextPage) {
+      Mushi.destroy();
+      endReporterRun(PID);
+      sdk = Mushi.init(CONFIG);
+    }
+    signOut(sdk);
+    expect(localStorage.getItem(KEY) !== null).toBe(stay);
+    // Either way nobody else can read them.
+    expect(await createKeptDraft(PID, PLAIN).read()).toBeNull();
+  });
+
   it('are forgotten after a day, also when the form is never opened', async () => {
     await createKeptDraft(PID, PLAIN).keep({ description: 'The button does nothing' });
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 86_400_001);
