@@ -61,7 +61,7 @@ export function MenuDoors({ rail, unread, activityOpen, onActivity, ask }: MenuD
   )
   if (rail) return doors
   return (
-    <div className="on-pine grid grid-cols-[5fr_6fr] gap-x-1" data-testid="menu-doors">
+    <div className="on-pine menu-doors" data-testid="menu-doors">
       {doors}
       <Link to="/feedback" aria-label="Help & support" className={ROW} title="Help & support: ask a question or request a feature">
         <IconInfo className={icon} />

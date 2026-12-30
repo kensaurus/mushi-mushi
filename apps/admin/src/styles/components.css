@@ -161,6 +161,8 @@
   padding: 0.125rem 0.25rem 0;
   text-align: center;
 }
+/* Two and two at the foot; "Report a bug" needs the wider half. */
+.menu-doors { display: grid; grid-template-columns: 5fr 6fr; column-gap: 0.25rem; }
 .menu-team-rail > span[aria-hidden] { display: none; }
 .menu-team-rail > span:not([aria-hidden]) { display: block; }
 

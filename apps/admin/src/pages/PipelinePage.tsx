@@ -395,6 +395,16 @@ export function PipelinePage() {
     topGroupId: top?.group.id ?? null,
   })
 
+  // How fresh the page's numbers are. On the page, not in the bar: it came with the data and pushed the views to a second line.
+  const updated = tab === 'workers' ? null : page.isValidating && !page.loading ? (
+    <span className="text-2xs text-fg-muted">Updating…</span>
+  ) : data ? (
+    <span className="text-2xs tabular-nums text-fg-muted" data-testid="pipeline-updated">
+      {/* Under a minute reads "just now", never "0 min ago" (2026-11-18). */}
+      {now - Date.parse(data.generatedAt) < 60_000 ? 'Updated just now' : `Updated ${ageLabel(data.generatedAt, now)} ago`}
+    </span>
+  ) : null
+
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-pipeline">
       <PageHeaderBar
@@ -403,14 +413,7 @@ export function PipelinePage() {
         helpWhatIsIt="Every bug from report to deploy, where it is stuck, and the one button that moves it. Each bug moves from a report to a fix PR, an AI review, CI, a release batch, a merge and a deploy. This page shows how many are in each step now, which are stuck, and why."
         helpHowToUse="Start with the red stop on the line (▲): most of the stopped work waits there. What's stuck lists every reason once, the first to do on top, each with its count, its longest wait and its button. Open a reason to see its PRs with the failing checks or review findings, and the other things you can do. When one fix clears several reasons, the open row has one button for all of them. The age bar shows how long stuck work has waited. Press a stop on the line to list everything in it. Every action asks first."
       >
-        {tab === 'workers' ? null : page.isValidating && !page.loading ? (
-          <span className="text-2xs text-fg-muted">Updating…</span>
-        ) : data ? (
-          <span className="text-2xs tabular-nums text-fg-muted" data-testid="pipeline-updated">
-            {/* Under a minute reads "just now", never "0 min ago" (2026-11-18). */}
-            {now - Date.parse(data.generatedAt) < 60_000 ? 'Updated just now' : `Updated ${ageLabel(data.generatedAt, now)} ago`}
-          </span>
-        ) : null}
+        {phone ? updated : null}
         {tab === 'pipeline' && (
           <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reload} disabled={page.isValidating} data-testid="pipeline-refresh">
             Refresh
@@ -432,7 +435,12 @@ export function PipelinePage() {
       {/* A local worker that stopped doing useful work is loud here too: the Workers tab is not the default. */}
       {tab === 'pipeline' && <WorkerFlagsStrip flags={workerFlags} workersHref={workersHref} />}
 
-      {phone ? null : <SegmentedControl<Tab> appearance="tabs" value={tab} options={tabOptions} onChange={setTab} ariaLabel="Fix progress or workers" size="sm" />}
+      {phone ? null : (
+        <div className="relative">
+          <SegmentedControl<Tab> appearance="tabs" value={tab} options={tabOptions} onChange={setTab} ariaLabel="Fix progress or workers" size="sm" />
+          <span className="absolute right-0 top-2">{updated}</span>
+        </div>
+      )}
 
       {tab === 'workers' && readOnly && <ReadOnlyLine />}
       {tab === 'workers' && <WorkersPanel projectId={scope === 'project' ? projectId : null} now={now} />}
