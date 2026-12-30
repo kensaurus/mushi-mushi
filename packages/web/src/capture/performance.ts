@@ -148,7 +148,7 @@ export function createPerformanceCapture(): PerformanceCapture {
     getMetrics() {
       // Read now, not when a slow one came in: the fast ones count as well. Chrome before 144 does not
       // count them: there it stays the slowest.
-      const { interactionCount = 0 } = performance as { interactionCount?: number };
+      const { interactionCount = 0 } = (globalThis.performance ?? {}) as { interactionCount?: number };
       const inp = slowest[Math.min(slowest.length - 1, Math.floor(interactionCount / 50))];
       return { ...metrics, inp: inp?.ms, inpAttribution: inp?.why };
     },

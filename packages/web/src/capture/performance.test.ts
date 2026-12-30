@@ -155,6 +155,17 @@ describe('createPerformanceCapture — INP', () => {
     });
   });
 
+  it('a browser without the performance API: nothing is measured, and nothing throws', () => {
+    vi.stubGlobal('performance', undefined);
+    try {
+      const cap = createPerformanceCapture();
+      expect(cap.getMetrics()).toEqual({});
+      cap.destroy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   // A phone that slept, or another tab in front: that wait is not the page's.
   it.each(['event', 'first-input'])('leaves out an answer during which the page was hidden (%s)', (type) => {
     const cap = createPerformanceCapture();
