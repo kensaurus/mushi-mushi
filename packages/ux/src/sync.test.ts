@@ -158,12 +158,13 @@ describe('startSync', () => {
       expect(final.status).toBe('done')
       expect(final.surfaces[0].thumbs).toEqual({
         before: 'root-42099b/before-desktop.png',
-        after: 'root-42099b/after-desktop.png',
-        diff: 'root-42099b/diff-desktop.png',
+        // The kept version is the kept attempt's own picture, not a second copy of it.
+        after: 'root-42099b/iter1-after-desktop.png',
+        diff: 'root-42099b/iter1-diff-desktop.png',
       })
       expect(final.surfaces[0].iterations[0].shots).toEqual({ 'after-desktop': 'root-42099b/iter1-after-desktop.png', 'diff-desktop': 'root-42099b/iter1-diff-desktop.png' })
-      // baseline, kept after + diff, and attempt 1's after + diff: each uploaded once
-      expect(calls.filter((c) => c.url.startsWith('/upload/'))).toHaveLength(5)
+      // baseline, and attempt 1's after + diff: each uploaded once
+      expect(calls.filter((c) => c.url.startsWith('/upload/'))).toHaveLength(3)
     } finally {
       server.close()
       rmSync(dir, { recursive: true, force: true })

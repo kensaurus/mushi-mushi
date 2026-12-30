@@ -323,7 +323,12 @@ program
       if (dash) console.log(`Live view: ${dash.url}`)
       console.log(`Run ${handle.runId} — state in ${handle.dir}`)
       try {
-        const state = await handle.done
+        const state = await handle.done.catch(async (err: unknown) => {
+          // A run that failed or was stopped (Ctrl+C) ends in the console too; without this last sync it says "Running" for good.
+          const left = await sync?.finish()
+          if (left) console.error(`Console sync did not finish: ${left}.`)
+          throw err
+        })
         const by = (st: string) => state.surfaces.filter((s) => s.status === st).length
         console.log(
           `\nImproved ${by('accepted')}, rolled back ${by('reverted')}, unchanged ${by('skipped')}, moved by another change ${by('regressed')}, not finished ${by('blocked')}.`,
