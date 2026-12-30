@@ -60,14 +60,17 @@ export interface AsyncStorageQueueConfig {
 export class AsyncStorageQueue {
   constructor(private config: AsyncStorageQueueConfig) {}
 
-  enqueue(report: object): Promise<boolean> {
+  async enqueue(report: object): Promise<boolean> {
     // False when nothing was stored: no AsyncStorage, a list that can not be read now, or encryption is installed and failed.
+    // A picture that found no room is taken out of `report` as well, so that the caller can say so.
     // Core's last scrub, as for a report sent at once (report-scrub.ts).
     const scrubbedReport = scrubReport(report as MushiReport) as unknown as Record<string, unknown>
-    return this.change((queue) => [
+    const kept = await this.change((queue) => [
       ...queue.slice(queue.length < (this.config.maxSize ?? 50) ? 0 : 1),
       { report: scrubbedReport, enqueuedAt: Date.now() },
     ])
+    if (!scrubbedReport.screenshotDataUrl) (report as Partial<MushiReport>).screenshotDataUrl = undefined
+    return kept
   }
 
   private change(edit: (queue: QueueItem[]) => QueueItem[]): Promise<boolean> {

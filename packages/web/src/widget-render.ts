@@ -561,6 +561,7 @@ function submitFailureLabel(ctx: WidgetRenderCtx): string | null {
 function receipt(ctx: WidgetRenderCtx): string {
   const s = ctx.locale.flows.success;
   const kind = ctx.lastSubmitFailureKind;
+  const noPicture = ctx.lastSubmitScreenshotDropped ? `<p class="mushi-note mushi-warn">${esc(s.screenshotDropped)}</p>` : '';
   if (submitFailureLabel(ctx)) {
     const hint = kind === 'rate_limited' ? s.rateLimitedHint
       : kind === 'quota' ? s.quotaBlockedHint
@@ -568,7 +569,7 @@ function receipt(ctx: WidgetRenderCtx): string {
       : kind === 'permanent' ? s.permanentFailedHint
       : kind === 'retrying' ? s.retryingHint
       : s.queuedHint;
-    return `<p class="mushi-note mushi-success-receipt mushi-warn" role="status">${esc(hint)}</p>`;
+    return `<p class="mushi-note mushi-success-receipt mushi-warn" role="status">${esc(hint)}</p>${noPicture}`;
   }
   // Sent before the last person on this device signed in again: the replies open once they do.
   const sla = ctx.callbacks.isReporterConfirmed?.() === false
@@ -579,7 +580,7 @@ function receipt(ctx: WidgetRenderCtx): string {
   }
   const id = esc(ctx.lastReportId);
   const dashboard = (ctx.config.dashboardUrl ?? '').replace(/\/$/, '');
-  return `<div class="mushi-success-receipt" role="status"><p class="mushi-success-sla">${icon('clock')}<span>${sla}</span></p><p class="mushi-note">${esc(s.receipt)} <button type="button" class="mushi-success-receipt-id" data-action="copy-report-id" data-copy-id="${id}" aria-label="Copy report id ${id}">#${esc(ctx.lastReportId.slice(0, 8))}</button>${dashboard ? ` · <a class="mushi-link-btn" href="${esc(`${dashboard}/reports/${encodeURIComponent(ctx.lastReportId)}`)}" target="_blank" rel="noopener noreferrer">${esc(s.trackOnMushi)} ↗</a>` : ''}</p>${ctx.lastSubmitScreenshotDropped ? `<p class="mushi-note mushi-warn">${esc(s.screenshotDropped)}</p>` : ''}</div>`;
+  return `<div class="mushi-success-receipt" role="status"><p class="mushi-success-sla">${icon('clock')}<span>${sla}</span></p><p class="mushi-note">${esc(s.receipt)} <button type="button" class="mushi-success-receipt-id" data-action="copy-report-id" data-copy-id="${id}" aria-label="Copy report id ${id}">#${esc(ctx.lastReportId.slice(0, 8))}</button>${dashboard ? ` · <a class="mushi-link-btn" href="${esc(`${dashboard}/reports/${encodeURIComponent(ctx.lastReportId)}`)}" target="_blank" rel="noopener noreferrer">${esc(s.trackOnMushi)} ↗</a>` : ''}</p>${noPicture}</div>`;
 }
 
 /**

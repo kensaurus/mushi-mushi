@@ -175,7 +175,7 @@ export const ja: MushiLocale = {
       trackOnMushi: 'Mushi Mushi で確認',
       slaDefault: '進展があれば、ここでお知らせします。',
       signInToFollow: '送信しました。サインインすると進み具合を確認できます。',
-      screenshotDropped: 'スクリーンショットはサイズが大きすぎるため添付できませんでした。報告の文章のみ送信しました。',
+      screenshotDropped: 'スクリーンショットは、サイズが大きすぎるため添付していません。',
     },
     featureRequest: {},
     betaStrip: {

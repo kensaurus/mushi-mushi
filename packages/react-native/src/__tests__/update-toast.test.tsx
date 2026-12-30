@@ -602,7 +602,7 @@ describe('a report that did not go through', () => {
   })
 
   it('too large, and no connection for the rest: kept without the picture', async () => {
-    expect(await submit(503, 'HTTP_503', LARGE)).toEqual({ ok: false, queued: true, failureKind: 'retrying' })
+    expect(await submit(503, 'HTTP_503', LARGE)).toEqual({ ok: false, queued: true, failureKind: 'retrying', screenshotDropped: true })
     expect(h.enqueue.mock.calls[0]![0].screenshotDataUrl).toBeUndefined()
   })
 

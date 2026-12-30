@@ -574,8 +574,8 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
       const slow = outcome.failureKind === 'rate_limited'
       setKept(outcome.ok ? '' : slow ? t.flows.success.rateLimited : t.flows.success.queuedOffline)
       setSentNote(
-        !outcome.ok ? (slow ? t.flows.success.rateLimitedHint : t.flows.success.queuedHint)
-        : outcome.screenshotDropped ? t.flows.success.screenshotDropped : '',
+        [!outcome.ok && (slow ? t.flows.success.rateLimitedHint : t.flows.success.queuedHint), outcome.screenshotDropped && t.flows.success.screenshotDropped]
+          .filter(Boolean).join(' '),
       )
       setPhase('sent')
       setScreenshotAttached(false) // sent once

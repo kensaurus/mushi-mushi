@@ -1616,7 +1616,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   async function sendWithinLimit(report: MushiReport, nobodys?: boolean) {
     let result = await apiClient.submitReport(report, nobodys);
     let screenshotDropped = false;
-    const tooLarge = () => !result.ok && result.error?.code === 'PAYLOAD_TOO_LARGE';
+    const tooLarge = () => !result.ok && (result.error?.code === 'PAYLOAD_TOO_LARGE' || result.error?.status === 413);
     if (tooLarge() && Array.isArray(report.replayEvents) && report.replayEvents.length > 0) {
       log.warn('Report too large — dropping replay buffer and retrying', { reportId: report.id });
       report = { ...report, replayEvents: undefined };
@@ -1847,7 +1847,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       emit('report:queued', { reportId: finalReport.id });
       // Propagates back to the widget so the success step renders
       // "Queued offline" rather than implying the report already landed.
-      return { reportId: null, queuedOffline: true, failureKind: 'offline' };
+      return { reportId: null, queuedOffline: true, failureKind: 'offline', screenshotDropped };
     }
 
     const sent = await sendWithinLimit(finalReport, nobodys);
@@ -1949,7 +1949,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         level: 'warning',
         message: `Mushi report queued for retry (${finalReport.id})`,
       });
-      return { reportId: null, queuedOffline: true, failureKind };
+      return { reportId: null, queuedOffline: true, failureKind, screenshotDropped };
     }
 
     letGo();
