@@ -5,7 +5,16 @@
  */
 import type { Context } from 'npm:hono@4'
 import { keyHasAgentScope, mcpKeyBrowserExposure } from './auth.ts'
-import type { CiKeyExposure } from './design-ci-push.ts'
+
+/**
+ * Why a CI push's key is public, so the push may not set the design state or
+ * dispatch: a web page sent this request, a web page has sent this key, or the
+ * key is an SDK key (report:write only, shipped inside the app).
+ */
+export type UntrustedKeyReason = 'browser_request' | 'key_seen_in_browser' | 'sdk_key'
+
+/** The reason, or null for a private agent key. Kept here: an upload follows type imports too, and the design scan would come along. */
+export type CiKeyExposure = UntrustedKeyReason | null
 
 /**
  * Why the key apiKeyAuth resolved is public, or null for a private agent key:

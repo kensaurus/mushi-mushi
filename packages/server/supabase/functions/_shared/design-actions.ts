@@ -25,6 +25,7 @@
  * agent "fixing" them would break the design system.
  */
 
+import type { UntrustedKeyReason } from './key-exposure.ts'
 import type { getServiceClient } from './db.ts'
 import { dispatchFixForReport, type DispatchResult } from './dispatch.ts'
 import { checkAutofixBudget } from './autofix-budget.ts'
@@ -176,13 +177,6 @@ export interface ActInput {
   /** The recipe, for its token-definition list; defaults apply without it. */
   manifest?: DesignScanManifest | null
 }
-
-/**
- * Why a CI push's key is public, so the push may not set the design state or
- * dispatch: a web page sent this request, a web page has sent this key, or the
- * key is an SDK key (report:write only, shipped inside the app).
- */
-export type UntrustedKeyReason = 'browser_request' | 'key_seen_in_browser' | 'sdk_key'
 
 export type ActOutcome =
   | { action: 'off' | 'below_threshold' | 'baseline' | 'no_new_findings' | 'not_default_branch' }

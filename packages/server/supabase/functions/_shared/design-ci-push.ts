@@ -34,13 +34,14 @@
  */
 
 import type { getServiceClient } from './db.ts'
-import { actOnDesignDeviance, DESIGN_SCAN_PHASE, devianceGate, loadDesignActionSettings, type ActOutcome, type DevianceGate, type UntrustedKeyReason } from './design-actions.ts'
+import { actOnDesignDeviance, DESIGN_SCAN_PHASE, devianceGate, loadDesignActionSettings, type ActOutcome, type DevianceGate } from './design-actions.ts'
 import { buildDevianceContext, devianceStatus, LITERAL_RULES, rejudgeLiteral, sortFindings } from './design-deviance.ts'
 import type { DesignRuleId, DevianceFinding, DevianceSuggestion } from './design-engine-types.ts'
 import { CI_BRANCH_SCAN_PHASE, CI_UNTRUSTED_SCAN_PHASE, DESIGN_GATE, loadCurrentSnapshot, recordDevianceMetric, storeScanFindings, type SnapshotRow } from './design-plane.ts'
 import { effectiveDesignRules } from './design-rules.ts'
 import { SCAN_LIMITS, scoreDeviance } from './design-scan.ts'
 import { judgingSet } from './design-set-plan.ts'
+import type { CiKeyExposure, UntrustedKeyReason } from './key-exposure.ts'
 import { normalizeRepoPath } from './recipe-glob.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -56,9 +57,6 @@ export interface CiDeviancePush {
   /** `message` and `suggestion` are accepted for older CLIs and never stored: the server rebuilds both. */
   findings: Array<{ ruleId: string; filePath: string; line: number; col: number | null; value: string; message: string; suggestion: DevianceSuggestion | null }>
 }
-
-/** Why the pushing key is public (a web page sent it, or it is an SDK key), or null for a private agent key. */
-export type CiKeyExposure = UntrustedKeyReason | null
 
 export interface CiDevianceInput {
   commitSha: string
