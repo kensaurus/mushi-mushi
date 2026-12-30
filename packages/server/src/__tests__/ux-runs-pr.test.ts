@@ -24,6 +24,8 @@ const state = vi.hoisted(() => ({
   merge: vi.fn(),
   audit: vi.fn(async () => null),
   token: 'tok' as string | null,
+  /** What GitHub says about the PR beyond the open draft below. */
+  pr: {} as Record<string, unknown>,
   /** The head's checks and the PR's files: the gates every merge gets (ADR 0088). */
   checks: { runs: [{ name: 'test', status: 'completed', conclusion: 'success' }], statuses: [] } as unknown,
   files: { files: [{ filename: 'src/tone.ts', status: 'modified', additions: 3, deletions: 1, patch: '@@ -1 +1 @@\n+a' }], complete: true } as unknown,
@@ -59,6 +61,7 @@ vi.mock('../../supabase/functions/_shared/github.ts', () => ({
   fetchPullRequestDetails: async () => ({
     number: 147, draft: true, state: 'open', merged: false, htmlUrl: PR, headRef: `mushi-ux/${RUN}`,
     headSha: 'abc1234', baseRef: 'main', mergeable: true, mergeableState: 'blocked',
+    ...state.pr,
   }),
 }))
 vi.mock('../../supabase/functions/api/shared.ts', () => ({
@@ -114,6 +117,7 @@ function setup(repo = 'https://github.com/kensaurus/glot.it'): { db: FakeDb; app
   state.db = db
   state.role = null
   state.token = 'tok'
+  state.pr = {}
   state.merge.mockReset()
   state.audit.mockClear()
   // No test reaches GitHub; stubGithub() replaces this where a test needs answers.
@@ -150,6 +154,23 @@ describe('a UX run pull request', () => {
     expect(res.status).toBe(200)
     expect(res.body.data).toMatchObject({ number: 147, state: 'draft', baseRef: 'main', title: 'fix(ux): steadier tone training' })
     expect(res.body.data?.checks).toMatchObject({ required: ['gate'], passing: false, pending: 1, failing: 0 })
+  })
+
+  it('keeps on the run that its PR was merged on GitHub, with the time GitHub gives', async () => {
+    const { db, app } = setup()
+    await app.call('PUT', BASE, snapshot({ url: PR, number: 147 }))
+    state.pr = { state: 'closed', draft: false, merged: true, mergedAt: '2026-10-08T07:00:00Z' }
+    const res = await app.call('GET', `${BASE}/pull-request`)
+    expect(res.body.data).toMatchObject({ state: 'merged', mergedAt: '2026-10-08T07:00:00Z' })
+    expect(db.table('ux_runs')[0]).toMatchObject({ pr_state: 'merged', pr_merged_at: '2026-10-08T07:00:00Z' })
+  })
+
+  it('does not call a closed PR merged', async () => {
+    const { db, app } = setup()
+    await app.call('PUT', BASE, snapshot({ url: PR, number: 147 }))
+    state.pr = { state: 'closed', draft: false }
+    expect((await app.call('GET', `${BASE}/pull-request`)).body.data?.state).toBe('closed')
+    expect(db.table('ux_runs')[0].pr_state ?? null).toBeNull()
   })
 
   it('refuses a PR in a repo that is not connected to the project', async () => {
