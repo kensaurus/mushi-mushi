@@ -208,6 +208,23 @@ async function toldFixedSince(db: SupabaseClient, reportId: string, reporterToke
   return reads.some(({ data }) => ((data ?? []) as Array<{ created_at?: string | null }>).some((row) => !fromEarlierRound(row.created_at, since)));
 }
 
+/**
+ * The key of a duplicate notice: the canonical report's id, as the reports_follow_canonical trigger writes
+ * it. When that notice is from before the last reopening, the trigger adds none for this close (its key is
+ * taken), so the notice of this round gets a key of its own (BL-306).
+ */
+async function duplicateNoticeKey(db: SupabaseClient, reportId: string, canonical: string): Promise<string> {
+  const [notice, report] = await Promise.all([
+    db.from('reporter_notifications').select('created_at').eq('report_id', reportId).eq('notification_type', 'duplicate_linked').eq('dedupe_key', canonical).maybeSingle(),
+    db.from('reports').select('reopened_at').eq('id', reportId).maybeSingle(),
+  ]);
+  const error = notice.error ?? report.error;
+  if (error) notifyLog.warn('duplicate_round_read_failed', { reportId, err: error.message });
+  const reopenedAt = (report.data as { reopened_at?: string | null } | null)?.reopened_at;
+  const told = notice.data as { created_at?: string | null } | null;
+  return (told && fromEarlierRound(told.created_at, reopenedAt) && roundKey(canonical, reopenedAt)) || canonical;
+}
+
 async function notifyDuplicateClose(
   db: SupabaseClient,
   projectId: string,
@@ -227,7 +244,7 @@ async function notifyDuplicateClose(
     reporterTokenHash,
     'duplicate_linked',
     { message: buildNotificationMessage('duplicate_linked', {}), reportId, canonicalReportId: canonical },
-    { dedupeKey: canonical },
+    { dedupeKey: await duplicateNoticeKey(db, reportId, canonical) },
   );
 }
 
