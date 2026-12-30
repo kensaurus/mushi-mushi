@@ -685,11 +685,9 @@ export async function fileFindings(input: {
   return out
 }
 
-const SEVERITY_ORDER: Record<FindingSeverity, number> = { high: 0, medium: 1, low: 2 }
-
 /** Pure: the findings as terminal lines, worst first, so nobody has to open a file to see what is wrong. */
 export function findingLines(findings: readonly AuditFinding[], max = 10): string[] {
-  const sorted = [...findings].sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity])
+  const sorted = [...findings].sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity])
   const lines = sorted.slice(0, max).map((f) => `  ${f.severity.padEnd(6)} ${f.path}  ${f.summary}`)
   if (sorted.length > max) lines.push(`  and ${sorted.length - max} more in the summary`)
   return lines
