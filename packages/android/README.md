@@ -89,6 +89,10 @@ class App : Application() {
 }
 ```
 
+Starting the SDK later, while a screen is already up? Pass that screen, on the main
+thread: `Mushi.init(application, config, activity)`. Without it, the button and the
+form wait until the app comes back from the background. Reports go out either way.
+
 The shake gesture is auto-installed when `triggerMode` includes `SHAKE`. To
 present the widget programmatically:
 
