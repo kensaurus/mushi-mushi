@@ -53,7 +53,7 @@ import {
 } from './project-resolution.js';
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.js';
 import { DATA_NOTICE_DESCRIPTION, DATA_NOTICE_FIELD } from './tool-result-data.js';
-import { cleanerForAnswer, storageOriginOverride, structuredUntrusted, wrapUntrustedJson, type UntrustedContentRole } from './wrap-untrusted.js';
+import { agentJson, cleanerForAnswer, storageOriginOverride, structuredUntrusted, wrapUntrustedJson, type UntrustedContentRole } from './wrap-untrusted.js';
 import { fenceUntrustedText } from './untrusted-fence.js';
 import { installStdoutGuard } from './stdout-guard.js';
 import { readCaptureBuild, readCapturePages, scoreSummary } from './ux-captures.js';
@@ -913,7 +913,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
   /** Format any value as an MCP text block containing pretty-printed JSON. */
   function jsonText(value: unknown) {
     return {
-      content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }],
+      content: [{ type: 'text' as const, text: agentJson(value) }],
     };
   }
 
@@ -925,7 +925,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
    */
   function jsonResult(value: unknown) {
     return {
-      content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }],
+      content: [{ type: 'text' as const, text: agentJson(value) }],
       structuredContent: value as Record<string, unknown>,
     };
   }
@@ -4719,7 +4719,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         {
           uri: 'project://stats',
           mimeType: 'application/json',
-          text: JSON.stringify(await apiCall('/v1/admin/stats'), null, 2),
+          text: agentJson(await apiCall('/v1/admin/stats')),
         },
       ],
     }),
@@ -4736,7 +4736,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         {
           uri: 'project://settings',
           mimeType: 'application/json',
-          text: JSON.stringify(await apiCall('/v1/admin/settings'), null, 2),
+          text: agentJson(await apiCall('/v1/admin/settings')),
         },
       ],
     }),
@@ -4754,7 +4754,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         {
           uri: 'project://dashboard',
           mimeType: 'application/json',
-          text: JSON.stringify(await apiCall('/v1/admin/dashboard'), null, 2),
+          text: agentJson(await apiCall('/v1/admin/dashboard')),
         },
       ],
     }),
@@ -4878,7 +4878,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         {
           uri: 'privacy://status',
           mimeType: 'application/json',
-          text: JSON.stringify(await apiCall('/v1/admin/privacy-status'), null, 2),
+          text: agentJson(await apiCall('/v1/admin/privacy-status')),
         },
       ],
     }),
@@ -4925,7 +4925,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         {
           uri: 'project://integration-health',
           mimeType: 'application/json',
-          text: JSON.stringify(await apiCall('/v1/admin/integrations/health'), null, 2),
+          text: agentJson(await apiCall('/v1/admin/integrations/health')),
         },
       ],
     }),
@@ -4952,7 +4952,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           {
             uri: 'inventory://current',
             mimeType: 'application/json',
-            text: JSON.stringify(await apiCall(`/v1/admin/inventory/${encodeURIComponent(pid)}`), null, 2),
+            text: agentJson(await apiCall(`/v1/admin/inventory/${encodeURIComponent(pid)}`)),
           },
         ],
       };
@@ -5347,7 +5347,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           {
             uri: 'mushi://activation',
             mimeType: 'application/json',
-            text: JSON.stringify(await apiCall(`/v1/admin/activation${qs}`), null, 2),
+            text: agentJson(await apiCall(`/v1/admin/activation${qs}`)),
           },
         ],
       };
@@ -5527,7 +5527,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           }),
         },
       );
-      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+      return { content: [{ type: 'text', text: agentJson(data) }] };
     },
   );
 
@@ -5543,7 +5543,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     },
     async ({ projectId }) => {
       const data = await apiCall<{ runs: unknown[] }>(`/v1/admin/inventory/${projectId}/map-runs`);
-      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+      return { content: [{ type: 'text', text: agentJson(data) }] };
     },
   );
 
@@ -5635,7 +5635,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         method: 'POST',
         body: JSON.stringify({ project_id: pid }),
       });
-      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+      return { content: [{ type: 'text', text: agentJson(data) }] };
     },
   );
 
@@ -5655,7 +5655,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         `/v1/admin/projects/${projectId}/qa-stories/${qaStoryId}/run`,
         { method: 'POST' },
       );
-      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+      return { content: [{ type: 'text', text: agentJson(data) }] };
     },
   );
 
@@ -5673,7 +5673,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const data = await apiCall<unknown>(
         `/v1/admin/byok/keys?project_id=${encodeURIComponent(projectId)}`,
       );
-      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+      return { content: [{ type: 'text', text: agentJson(data) }] };
     },
   );
 
@@ -5717,7 +5717,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           base_url: baseUrl,
         }),
       });
-      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+      return { content: [{ type: 'text', text: agentJson(data) }] };
     },
   );
 
@@ -5736,7 +5736,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const data = await apiCall<unknown>(`/v1/admin/byok/keys/${encodeURIComponent(keyId)}/test`, {
         method: 'POST',
       });
-      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+      return { content: [{ type: 'text', text: agentJson(data) }] };
     },
   );
 
@@ -5755,7 +5755,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const data = await apiCall<unknown>(`/v1/admin/byok/keys/${encodeURIComponent(keyId)}`, {
         method: 'DELETE',
       });
-      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+      return { content: [{ type: 'text', text: agentJson(data) }] };
     },
   );
 
@@ -5771,7 +5771,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     },
     async ({ projectId }) => {
       const data = await apiCall<unknown>(`/v1/admin/byok/spend-down?project_id=${encodeURIComponent(projectId)}`);
-      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+      return { content: [{ type: 'text', text: agentJson(data) }] };
     },
   );
 
@@ -5796,7 +5796,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         method: 'PATCH',
         body: JSON.stringify({ enabled, creditsExpireAt, model, dailyLimit, windowDays }),
       });
-      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+      return { content: [{ type: 'text', text: agentJson(data) }] };
     },
   );
 
@@ -5814,7 +5814,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const data = await apiCall<unknown>(
         `/v1/admin/inventory/${projectId}/stories/pending-review`,
       );
-      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+      return { content: [{ type: 'text', text: agentJson(data) }] };
     },
   );
 
@@ -5835,7 +5835,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         `/v1/admin/inventory/${projectId}/stories/${qaStoryId}/approval`,
         { method: 'PATCH', body: JSON.stringify({ status }) },
       );
-      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+      return { content: [{ type: 'text', text: agentJson(data) }] };
     },
   );
 
@@ -5859,7 +5859,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         method: 'POST',
         body: JSON.stringify({ message, author_name: authorName }),
       });
-      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+      return { content: [{ type: 'text', text: agentJson(data) }] };
     },
   );
 
@@ -5880,7 +5880,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         method: 'POST',
         body: JSON.stringify({ question, author_name: authorName }),
       });
-      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+      return { content: [{ type: 'text', text: agentJson(data) }] };
     },
   );
 
@@ -5899,7 +5899,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const data = await apiCall<unknown>(
         `/v1/admin/reporter-outbox${scoped ? `?project_id=${encodeURIComponent(scoped)}` : ''}`,
       );
-      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+      return { content: [{ type: 'text', text: agentJson(data) }] };
     },
   );
 
@@ -5921,7 +5921,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         method: 'POST',
         body: JSON.stringify(verb === 'release' && bodyOverride ? { body_override: bodyOverride } : {}),
       });
-      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+      return { content: [{ type: 'text', text: agentJson(data) }] };
     },
   );
 
@@ -5959,7 +5959,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         `/v1/admin/projects/${pid}/qa-stories/${storyId}/runs?limit=${limit ?? 10}`,
         { headers },
       );
-      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+      return { content: [{ type: 'text', text: agentJson(data) }] };
     },
   );
 
@@ -6002,7 +6002,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           `Run ${runId} not found in the 50 most recent runs for story ${storyId}`,
         );
       }
-      return { content: [{ type: 'text', text: JSON.stringify(run, null, 2) }] };
+      return { content: [{ type: 'text', text: agentJson(run) }] };
     },
   );
 
@@ -6021,7 +6021,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         `/v1/admin/projects/${config.projectId}/integrations/${kind}/test`,
         { method: 'POST' },
       );
-      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+      return { content: [{ type: 'text', text: agentJson(data) }] };
     },
   );
 
@@ -6047,7 +6047,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         method: 'POST',
         body: '{}',
       });
-      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+      return { content: [{ type: 'text', text: agentJson(data) }] };
     },
   );
 
@@ -7167,7 +7167,7 @@ export function createSetupModeServer(config: SetupModeServerConfig): McpServer 
         alternative: `No local key at all: connect the hosted server over OAuth instead — ${MUSHI_MCP_QUICKSTART_URL}`,
         details: config.missingKeyReport.trim(),
       };
-      return { content: [{ type: 'text' as const, text: JSON.stringify(diagnosis, null, 2) }] };
+      return { content: [{ type: 'text' as const, text: agentJson(diagnosis) }] };
     },
   );
   return server;

@@ -270,7 +270,7 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
 
   let deviceData: Awaited<ReturnType<typeof startDeviceAuth>>
   try {
-    deviceData = await startDeviceAuth(endpoint, ensureClientId())
+    deviceData = await startDeviceAuth(endpoint, ensureClientId(), projectId)
   } catch (err) {
     printErrText(`\nerror: Could not start login session: ${err instanceof Error ? err.message : String(err)}\n`)
     printErrText(`  Fallback: mushi login --api-key <key> --project-id <uuid>\n`)
@@ -285,7 +285,7 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
       /* best-effort — URL is shown in banner */
     }
   }
-  printAuthBanner(deviceData.user_code, verifyUrl)
+  printAuthBanner(deviceData.user_code, verifyUrl, opts.browser !== false)
 
   const pollResult = await pollUntilApproved(endpoint, deviceData, {
     poll: pollDeviceToken,

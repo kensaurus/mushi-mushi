@@ -1,8 +1,11 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   buildSetupServerBlock,
   deriveHostedMcpUrl,
+  guessIde,
   resolveLoginEndpoint,
   resolveMcpConfigTarget,
 } from './setup.js'
@@ -31,6 +34,24 @@ describe('resolveLoginEndpoint', () => {
 
   it('returns undefined when nothing is set, letting runLogin use the default cloud endpoint', () => {
     expect(resolveLoginEndpoint(undefined, undefined, undefined)).toBeUndefined()
+  })
+})
+
+describe('the editor when nobody names one', () => {
+  let dir: string
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'mushi-ide-')) })
+  afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+  it('is Claude Code in its own terminal or folder', () => {
+    expect(guessIde(dir, { CLAUDECODE: '1' })).toBe('claude')
+    writeFileSync(join(dir, 'CLAUDE.md'), '')
+    expect(guessIde(dir, {})).toBe('claude')
+  })
+
+  it('is Cursor when the folder says so, and when nothing says anything', () => {
+    expect(guessIde(dir, {})).toBe('cursor')
+    mkdirSync(join(dir, '.cursor'))
+    expect(guessIde(dir, { CLAUDECODE: '1' })).toBe('cursor')
   })
 })
 

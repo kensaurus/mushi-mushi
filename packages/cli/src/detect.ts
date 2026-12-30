@@ -307,19 +307,7 @@ export const appConfig: ApplicationConfig = {
     packageName: '@mushi-mushi/react-native',
     importPath: '@mushi-mushi/react-native',
     needsWebPackage: false,
-    snippet: (ownServer) => `// App.tsx
-import { MushiProvider } from '@mushi-mushi/react-native'
-
-export default function App() {
-  return (
-    <MushiProvider
-      projectId={process.env.EXPO_PUBLIC_MUSHI_PROJECT_ID!}
-      apiKey={process.env.EXPO_PUBLIC_MUSHI_API_KEY!}${ownServer ? `\n      apiEndpoint={process.env.EXPO_PUBLIC_MUSHI_API_ENDPOINT}` : ''}
-    >
-      <YourApp />
-    </MushiProvider>
-  )
-}`,
+    snippet: (ownServer) => expoSnippet(null, ownServer),
   },
   'react-native': {
     id: 'react-native',
@@ -474,6 +462,35 @@ export function isMushiSdkPackage(name: string): boolean {
 }
 
 /**
+ * The provider for an Expo app. With Expo Router (`layout` is its root layout
+ * file) there is no App.tsx that runs: the screens start in that layout.
+ */
+function expoSnippet(layout: string | null, ownServer?: boolean): string {
+  return `// ${layout ? `${layout} (keep what it returns now, inside MushiProvider)` : 'App.tsx'}
+import { MushiProvider } from '@mushi-mushi/react-native'${layout ? `\nimport { Stack } from 'expo-router'` : ''}
+
+export default function ${layout ? 'RootLayout' : 'App'}() {
+  return (
+    <MushiProvider
+      projectId={process.env.EXPO_PUBLIC_MUSHI_PROJECT_ID!}
+      apiKey={process.env.EXPO_PUBLIC_MUSHI_API_KEY!}${ownServer ? `\n      apiEndpoint={process.env.EXPO_PUBLIC_MUSHI_API_ENDPOINT}` : ''}
+    >
+      ${layout ? '<Stack />' : '<YourApp />'}
+    </MushiProvider>
+  )
+}`
+}
+
+/** The Expo entry for this app: its root layout when it uses Expo Router, App.tsx otherwise. */
+function expoFor(cwd: string, deps: ReadonlySet<string>): Framework {
+  if (!deps.has('expo-router')) return FRAMEWORKS.expo
+  // Expo Router takes `src/app` when there is no `app` at the root.
+  const dir = !existsSync(join(cwd, 'app')) && existsSync(join(cwd, 'src', 'app')) ? 'src/app' : 'app'
+  const ext = ['tsx', 'jsx', 'js', 'ts'].find((x) => existsSync(join(cwd, dir, `_layout.${x}`))) ?? 'tsx'
+  return { ...FRAMEWORKS.expo, snippet: (ownServer) => expoSnippet(`${dir}/_layout.${ext}`, ownServer) }
+}
+
+/**
  * True for `mushi-mushi` pinned below 1.0. Before ADR 0060 that package was
  * only the `npx mushi-mushi` setup command; the SDK ships in it from 1.x. A
  * project that keeps `mushi-mushi@^0.8` to run the wizard has no SDK from it,
@@ -503,7 +520,7 @@ export function detectFramework(cwd: string, pkg: PackageJson | null): Framework
   if (deps.has('nuxt')) return FRAMEWORKS.nuxt
   if (deps.has('@sveltejs/kit')) return FRAMEWORKS.sveltekit
   if (deps.has('@angular/core')) return FRAMEWORKS.angular
-  if (deps.has('expo')) return FRAMEWORKS.expo
+  if (deps.has('expo')) return expoFor(cwd, deps)
   if (deps.has('react-native')) return FRAMEWORKS['react-native']
   // Meta-frameworks that bundle React/Vue/Solid islands — detect before the
   // bare react/vue/solid deps they ship with.

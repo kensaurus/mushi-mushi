@@ -686,7 +686,7 @@ async function runBrowserSignIn(
   startSpin.start('Starting secure browser sign-in…');
   let session;
   try {
-    session = await startDeviceAuth(endpoint, ensureClientId());
+    session = await startDeviceAuth(endpoint, ensureClientId(), preset?.projectId ?? options.projectId);
   } catch (err) {
     startSpin.stop('Could not start browser sign-in.');
     p.log.warn(err instanceof Error ? err.message : String(err));
@@ -1783,7 +1783,7 @@ async function ensureEditorKey(
 async function mintEditorKey(endpoint: string, projectId: string): Promise<string | null> {
   let session;
   try {
-    session = await startDeviceAuth(endpoint, ensureClientId());
+    session = await startDeviceAuth(endpoint, ensureClientId(), projectId);
   } catch (err) {
     p.log.warn(err instanceof Error ? err.message : String(err));
     return null;

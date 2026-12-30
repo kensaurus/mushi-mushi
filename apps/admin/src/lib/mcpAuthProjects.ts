@@ -24,6 +24,23 @@ function canConnect(p: McpAuthProjectRow): boolean {
 }
 
 /**
+ * Whether the signed-in account can make a key for `appId`, the app a terminal
+ * asked for (/cli-auth?app=…). Null when it can, and when nobody knows: the
+ * list did not load. An app the account cannot see is never named: the id
+ * comes from the address, which anyone can write.
+ */
+export function terminalAppProblem(
+  res: { ok: boolean; data?: { projects?: McpAuthProjectRow[] } | null } | null,
+  appId: string,
+): { kind: 'not-yours' } | { kind: 'not-admin'; name: string } | null {
+  const all = res?.ok ? res.data?.projects : null
+  if (!Array.isArray(all)) return null
+  const app = all.find((p) => p.id === appId)
+  if (!app) return { kind: 'not-yours' }
+  return canConnect(app) ? null : { kind: 'not-admin', name: app.name }
+}
+
+/**
  * What one MCP connection reaches (ADR 0026):
  *   - 'account'  — every project the user can reach, now and later;
  *   - 'selected' — only the projects ticked on the consent page;

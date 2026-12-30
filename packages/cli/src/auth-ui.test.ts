@@ -54,6 +54,12 @@ describe('printAuthBanner', () => {
     expect(all.toLowerCase()).toMatch(/waiting/i)
   })
 
+  it('fits 80 columns and does not promise a browser that was not opened', () => {
+    printAuthBanner(CODE, URL, false)
+    for (const line of logs) expect(line.length).toBeLessThanOrEqual(80)
+    expect(logs.join('\n')).not.toContain('tab opens')
+  })
+
   it('includes the 3-step guide', () => {
     printAuthBanner(CODE, URL)
     const all = logs.join('\n')
