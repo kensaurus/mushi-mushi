@@ -105,3 +105,10 @@ Answers to ADR 0069's 2026-12-14 questions:
   without warning. Use counts can retire pages one by one, as before.
 - **A heading per band on the rail.** Nine rows read in four bands from a rule alone, and headings would add
   four rows.
+
+## Amendment 2026-12-30: the empty search shows your own places first
+
+Decided by the lead, on the owner's request that the header search finds everything. The empty search box no longer
+lists every page by sidebar group. It shows what you opened last, then what people do most; the sidebar beside it
+already lists the pages. Typing finds every tab and setting too: matches stand in one group, "Pages and settings",
+above bugs and fixes. So decision 2 no longer sets the ⌘K group.
