@@ -63,7 +63,7 @@ export function signedInProfile(url: string, o: ProfileFlags): { profileDir: str
 }
 
 /**
- * For `scorecard` and `explore`, which send what they see to a model: signed out, unless
+ * For `scorecard`, `explore` and `audit --review`, which send what they see to a model: signed out, unless
  * `--profile-dir` or `--signed-in` asks for more. `say` is the line the terminal shows.
  */
 export function sendingProfile(url: string, o: ProfileFlags & { signedIn?: boolean }): { browser: ReturnType<typeof signedInProfile>; say: string | null } {

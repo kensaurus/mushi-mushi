@@ -415,7 +415,10 @@ program
           // A run that failed or was stopped (Ctrl+C) ends in the console too; without this last sync it says "Running" for good.
           const left = await sync?.finish()
           if (left) console.error(`Console sync did not finish: ${left}.`)
-          throw err
+          if (!abort.signal.aborted) throw err
+          // Whatever the stop interrupted (a browser that closed) is not a fault to read about.
+          console.log(inTyped(`Stopped. What was kept so far is saved. Carry on with: mushi-ux run --resume ${handle.runId}`, AS))
+          return process.exit(130)
         })
         const by = (st: string) => state.surfaces.filter((s) => s.status === st).length
         console.log(
@@ -442,6 +445,7 @@ program
   .requiredOption('--url <url>', 'The app to check, e.g. http://localhost:5173 or https://example.com/admin; only pages under this address', webAddress)
   .option('--profile-dir <dir>', 'Another signed-in browser profile to use instead of the one `login` saved')
   .option('--no-profile', 'Look at the app signed out, without the session from `login`')
+  .option('--signed-in', 'With --review: use the sign-in that `login` saved; pictures of those pages then go to the model')
   .option('--channel <name>', 'Browser build for --profile-dir: chrome (default) or chromium', parseChannel)
   .option('--path <path>', 'Also start from this path (repeatable)', collect, [])
   .option('--max-pages <n>', 'Stop mapping after this many pages', wholeNumber(1), '15')
@@ -462,6 +466,7 @@ program
     async (o: {
       url: string
       profile: boolean
+      signedIn?: boolean
       profileDir?: string
       channel?: string
       path: string[]
@@ -477,7 +482,7 @@ program
       dryRun?: boolean
     }) => {
       await mustAnswer(o.url)
-      const cached = browserFor(o)
+      const cached = o.review === 'none' ? browserFor(o) : browserForSending(o)
       const viewports = o.viewports.split(',').map((v) => v.trim()).map((v) => (v === 'phone' ? 'mobile' : v)).filter((v): v is 'desktop' | 'mobile' => v === 'desktop' || v === 'mobile')
       const cfg = o.file ? syncConfigFromEnv() : null
       if (o.file && !cfg && !o.dryRun) console.error(NOT_FILING)
@@ -810,7 +815,7 @@ program
 
 program
   .command('explore')
-  .description('Let a model use the signed-in app like a careless user, read-only; file only the errors that happen again when its steps are replayed.')
+  .description('Let a model use the app like a careless user, read-only; file only the errors that happen again when its steps are replayed.')
   .requiredOption('--url <url>', 'The app to check, e.g. http://localhost:5173 or https://example.com/admin; only pages under this address', webAddress)
   .option('--profile-dir <dir>', 'Another signed-in browser profile to use instead of the one `login` saved')
   .option('--signed-in', 'Use the sign-in that `login` saved; pictures and words of those pages then go to the model')

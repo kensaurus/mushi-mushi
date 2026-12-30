@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest'
+import { noScreensMessage } from './loop.js'
 import { agentWords, printed, type RunState } from './state.js'
 import { consoleBaseUrl, syncConfigFromEnv, syncableStep, toSnapshot } from './sync.js'
 
@@ -61,6 +62,17 @@ describe('toSnapshot', () => {
     const error = `Install failed in the worktree: npm ci${printed('npm error\nDATABASE_URL=postgres://x')}`
     expect(error).toContain('DATABASE_URL')
     expect(toSnapshot({ ...state, error }, false, new Map()).error).toBe('Install failed in the worktree: npm ci')
+  })
+
+  it('keeps what a failing app or reviewer printed on this computer', () => {
+    const error = noScreensMessage(['/: HTTP 500'], 'Error: connect\n postgres://x')
+    expect(error).toContain('postgres://x')
+    const verdict = { ...state.surfaces[0]!.judge?.[0], viewport: 'desktop', model: 'm', preferred: 'same', confidence: 'low', summary: '', better: [], worse: [], error: `Claude Code exited 1.${agentWords('postgres://x')}` } as never
+    const snap = toSnapshot({ ...state, error, surfaces: [{ ...state.surfaces[0]!, judge: [verdict] }] }, false, new Map())
+    expect(JSON.stringify(snap)).not.toContain('postgres')
+    expect(snap.error).toContain('every page returned HTTP 500')
+    expect(snap.error).toContain('The full output is in run.log.')
+    expect(snap.surfaces[0]!.judge![0]!.error).toBe('Claude Code exited 1.')
   })
 
   it('keeps what a crashed dev server printed on this computer too', () => {

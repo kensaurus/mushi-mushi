@@ -30,7 +30,7 @@ export function printed(tail: string): string {
 
 /** Pure: a reason, note or error as it may leave the computer. */
 export function withoutAgentWords(text: string): string {
-  return text.split(LAST_LINES)[0]!.replace(/\s*It said: “[^”]*”?/g, '').trim()
+  return text.split(LAST_LINES)[0]!.replace(/\s*It said: “[^”]*”?/g, '').replace(/^The dev server said: .*\n?/m, '').trim()
 }
 
 export type SurfaceStatus =

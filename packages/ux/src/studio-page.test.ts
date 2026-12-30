@@ -94,7 +94,7 @@ describe('what to do next when a run ends early', () => {
     // Resume would run the same broken command again.
     expect(next({ error: 'Dev server did not answer on http://localhost:59496 within 180s' })).toMatchObject({ title: 'Your app did not start', command: 'npm run dev -- --port {port}', action: 'change' })
     expect(next({ error: 'No screen to work on: mapping found no page.' })).toMatchObject({ title: 'No page was found in your app', action: 'change' })
-    expect(next({ error: 'Install failed in the worktree:\nnpm error' })).toMatchObject({ action: 'change' })
+    expect(next({ error: 'Install failed in the worktree: npm ci\nThe last lines it printed:\nnpm error' })).toMatchObject({ action: 'change' })
     expect(next({ error: "The run's worktree C:/x is gone, so this run cannot continue." })).toMatchObject({ action: 'change' })
     expect(next({ error: 'page.evaluate: Execution context was destroyed' })).toMatchObject({ title: 'The run stopped with an error', action: 'resume' })
   })
@@ -117,7 +117,7 @@ describe('what to do next when a run ends early', () => {
 
   it('does not take the app’s own words for the agent’s', () => {
     expect(next({ error: 'No screen to work on: all 2 page(s) were skipped (HTTP 401).\nThe dev server said: Unauthorized' })).toMatchObject({ title: 'No page was found in your app' })
-    expect(next({ error: 'Install failed in the worktree:\nnpm error Disk quota exceeded' })).toMatchObject({ title: 'Your app’s packages did not install' })
+    expect(next({ error: 'Install failed in the worktree: npm ci\nThe last lines it printed:\nnpm error Disk quota exceeded' })).toMatchObject({ title: 'Your app’s packages did not install' })
   })
 
   it('treats a finished run without screens as one that found no page', () => {

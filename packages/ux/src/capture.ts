@@ -61,6 +61,11 @@ export interface SessionOptions {
    */
   channel?: 'chrome' | 'chromium'
   headless?: boolean
+  /**
+   * The caller ends its own work on Ctrl+C and closes this session. Without it Playwright's own handler closes
+   * the browser and ends the process, before the run could tell the console that it stopped.
+   */
+  ownsCtrlC?: boolean
   allow?: readonly AllowRule[]
   /** Extra selectors to ignore on top of DEFAULT_IGNORE. */
   ignore?: readonly string[]
@@ -99,7 +104,7 @@ export async function openSession(opts: SessionOptions = {}): Promise<BrowserSes
   // Playwright's docs say requests a Service Worker handles can bypass
   // context.route. Chromium on 1.61 routed them in a probe (Plan 021 §5), but
   // the guard must not depend on that: block Service Workers outright.
-  const channel = opts.channel === 'chrome' ? { channel: 'chrome' as const } : {}
+  const channel = { ...(opts.channel === 'chrome' ? { channel: 'chrome' as const } : {}), handleSIGINT: !opts.ownsCtrlC }
   if (opts.profileDir) {
     const profileDir = opts.profileDir
     context = await withBrowserInstall(() => chromium.launchPersistentContext(profileDir, { headless, serviceWorkers: 'block', ...channel }))

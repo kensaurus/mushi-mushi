@@ -93,7 +93,7 @@ No agent tells the tool how much of your plan is left. When it runs out, the run
 
 **My app does not start in the run.** Try the command in a terminal first. Write `{port}` where the port number goes, such as `npx vite --port {port}`. In a repository with several apps, name the app: `pnpm --filter web dev --port {port}`. **Everything the run printed**, at the bottom of the page, shows what your app said. Correct the command with **Change and start again**.
 
-**My pages are behind a sign-in.** Sign in once with `npx @mushi-mushi/ux login --url http://localhost:3000`, then close the window. `audit` and `discover` use that sign-in for the same address by themselves. `scorecard` and `explore` send what they see to a model, so they need `--signed-in`. For repairs, start with `npx @mushi-mushi/ux ui --login-url http://localhost:3000`. That works when your app keeps its session in a cookie, not in the browser's local storage (the default of Supabase in a browser-only app), because the copy runs on another port.
+**My pages are behind a sign-in.** Sign in once with `npx @mushi-mushi/ux login --url http://localhost:3000`, then close the window. `audit` and `discover` use that sign-in for the same address by themselves. `scorecard`, `explore` and `audit --review` send what they see to a model, so they need `--signed-in`. For repairs, start with `npx @mushi-mushi/ux ui --login-url http://localhost:3000`. That works when your app keeps its session in a cookie, not in the browser's local storage (the default of Supabase in a browser-only app), because the copy runs on another port.
 
 **My newest changes are missing.** Commit them, and choose your branch under **More choices**, **Start from**.
 

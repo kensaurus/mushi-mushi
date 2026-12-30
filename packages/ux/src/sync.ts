@@ -269,7 +269,7 @@ export function toSnapshot(state: RunState, finished: boolean, uploaded: Readonl
               summary: j.summary.slice(0, 2000),
               better: j.better.slice(0, 20).map((c) => ({ what: c.what.slice(0, 500), why: c.why.slice(0, 500) })),
               worse: j.worse.slice(0, 20).map((c) => ({ what: c.what.slice(0, 500), why: c.why.slice(0, 500) })),
-              ...(j.error ? { error: j.error.slice(0, 500) } : {}),
+              ...(j.error ? { error: withoutAgentWords(j.error).slice(0, 500) } : {}),
             }))
           : null,
         thumbs: { before: shots['before-desktop'] ?? null, after: shots['after-desktop'] ?? null, diff: shots['diff-desktop'] ?? null },

@@ -38,6 +38,7 @@ import {
   saveState,
   savePng,
   thisRunner,
+  withoutAgentWords,
   type IterationRecord,
   type PlanStep,
   type RunPhase,
@@ -233,7 +234,7 @@ export function noScreensMessage(skipped: string[], devError: string | null): st
   } else {
     lines.push('No screen to work on: mapping found no page. Name the pages to work on, or check that the home page loads.')
   }
-  if (devError) lines.push(`The dev server said: ${devError}`)
+  if (devError) lines.push(`The dev server said: ${devError.replace(/\s+/g, ' ')}`) // This whole line stays here: withoutAgentWords.
   lines.push('Fix the app or the dev command (for example a different bundler flag), then start a new run. The full output is in run.log.')
   return lines.join('\n')
 }
@@ -504,7 +505,7 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
     try {
       state.baseUrl = server.url
       persist()
-      session = await openSession({ profileDir: opts.profileDir, channel: opts.channel, allow: opts.allow, ignore: opts.ignore })
+      session = await openSession({ profileDir: opts.profileDir, channel: opts.channel, allow: opts.allow, ignore: opts.ignore, ownsCtrlC: Boolean(opts.signal) })
       return await work()
     } finally {
       // The server first: closing a browser that crashed can fail.
@@ -1043,7 +1044,7 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
             record.reason = `Rolled back by ${review.model}: ${review.summary}`.slice(0, 600)
           } else if (review.error) {
             log(`  ${review.model} review failed: ${review.error}`)
-            record.reason += ` The ${review.model} review could not run (${review.error.slice(0, 160)}), so the measurements decided.`
+            record.reason += ` The ${review.model} review could not run (${withoutAgentWords(review.error).slice(0, 160)}), so the measurements decided.`
           } else {
             record.reason += ` ${review.model}: ${review.verdict === 'keep' ? 'agrees' : 'unsure, kept on the measurements'}.`
           }

@@ -8,14 +8,30 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+// Loaded with the file, so the test's own time is only the command's.
+import './clips.js'
+import './dashboard.js'
+import './explore.js'
+import './fresh-eyes.js'
+import './loop.js'
+import './scorecard.js'
+import './upload.js'
 import type * as Loop from './loop.js'
 import type * as Sync from './sync.js'
 import type * as Worktree from './worktree.js'
 
 const calls = vi.hoisted(() => [] as string[])
+const run = vi.hoisted(() => ({ endsWith: 'a failure' as 'a failure' | 'Ctrl+C' }))
 vi.mock('./loop.js', async (real) => ({
   ...(await real<typeof Loop>()),
-  startLoop: () => ({ runId: '20261230-011207-qafu', dir: 'nowhere', done: Promise.reject(new Error('Install failed in the worktree')) }),
+  startLoop: ({ signal }: { signal: AbortSignal }) => ({
+    runId: '20261230-011207-qafu',
+    dir: 'nowhere',
+    done:
+      run.endsWith === 'a failure'
+        ? Promise.reject(new Error('Install failed in the worktree'))
+        : new Promise((_, no) => signal.addEventListener('abort', () => no(new Error('page.goto: Target page, context or browser has been closed')))),
+  }),
 }))
 vi.mock('./worktree.js', async (real) => ({ ...(await real<typeof Worktree>()), repoRootOf: async (d: string) => d }))
 vi.mock('./sync.js', async (real) => ({
@@ -34,12 +50,14 @@ let dir = ''
 afterEach(() => {
   process.argv = argv
   process.chdir(cwd)
+  calls.length = 0
+  vi.resetModules()
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
   if (dir) rmSync(dir, { recursive: true, force: true })
 })
 
-it('syncs the end of a failed run before it exits with the failure', async () => {
+async function typeRun() {
   dir = mkdtempSync(join(tmpdir(), 'mushi-ux-cli-'))
   // A run starts from a commit, and the command says so before anything else.
   execFileSync('git', ['init', '-q'], { cwd: dir })
@@ -47,12 +65,35 @@ it('syncs the end of a failed run before it exits with the failure', async () =>
   process.chdir(dir)
   vi.stubEnv('MUSHI_API_KEY', 'k')
   vi.stubEnv('MUSHI_PROJECT_ID', 'p1')
-  vi.spyOn(console, 'log').mockImplementation(() => {})
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
   const said = vi.spyOn(console, 'error').mockImplementation(() => {})
-  vi.spyOn(process, 'exit').mockImplementation(((code: number) => void calls.push(`exit ${code}`)) as never)
+  // The real one never comes back.
+  vi.spyOn(process, 'exit').mockImplementation(((code: number) => {
+    calls.push(`exit ${code}`)
+    return new Promise(() => {})
+  }) as never)
   process.argv = ['node', 'mushi-ux', 'run', '--dev', 'npm run dev', '--agent', 'claude-code', '--sync', '--no-dashboard']
   await import('./cli.js')
-  await vi.waitFor(() => expect(calls).toContain('exit 1'), { timeout: 10_000 })
+  return { log, said }
+}
+
+it('syncs the end of a failed run before it exits with the failure', async () => {
+  const { said } = await typeRun()
+  await vi.waitFor(() => expect(calls).toContain('exit 1'), { timeout: 4_000 })
   expect(calls).toEqual(['synced the end', 'exit 1'])
   expect(said).toHaveBeenCalledWith('Install failed in the worktree')
+})
+
+it('syncs the end of a run stopped with Ctrl+C, names the way back and shows no browser error', async () => {
+  run.endsWith = 'Ctrl+C'
+  const before = process.listeners('SIGINT')
+  const { log, said } = await typeRun()
+  await vi.waitFor(() => expect(log.mock.calls.flat().join('\n')).toContain('Run 20261230-011207-qafu'), { timeout: 4_000 })
+  const added = process.listeners('SIGINT').filter((l) => !before.includes(l))
+  for (const l of added) l('SIGINT')
+  await vi.waitFor(() => expect(calls).toContain('exit 130'), { timeout: 4_000 })
+  expect(calls).toEqual(['synced the end', 'exit 130'])
+  expect(log.mock.calls.flat().join('\n')).toContain('run --resume 20261230-011207-qafu')
+  expect(said.mock.calls.flat().join('\n')).not.toContain('has been closed')
+  for (const l of process.listeners('SIGINT')) if (!before.includes(l)) process.removeListener('SIGINT', l)
 })

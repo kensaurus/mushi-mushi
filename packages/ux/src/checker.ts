@@ -24,6 +24,7 @@ import { PNG } from 'pngjs'
 import type { ChangeRegion } from './image.js'
 import { agentMissing, agentSignIn } from './plain-errors.js'
 import { run } from './proc.js'
+import { agentWords } from './state.js'
 
 type CheckerVia = 'claude-code' | 'anthropic-api' | 'cursor'
 
@@ -161,7 +162,7 @@ export async function askClaudeCode(prompt: string, cwd: string, model: string, 
       const said = `${res.stdout.trim().slice(0, 200)} ${res.tail.trim().slice(-300)}`.trim()
       const missing = agentMissing('claude', res.tail)
       if (missing) return { text: null, costUsd: null, error: missing }
-      last = { text: null, costUsd: null, error: `Claude Code exited ${res.exitCode}: ${said || 'no output on stdout or stderr'}${agentSignIn('claude', said)}` }
+      last = { text: null, costUsd: null, error: `Claude Code exited ${res.exitCode}${said ? `.${agentWords(said)}` : ': no output on stdout or stderr'}${agentSignIn('claude', said)}` }
     }
     if (attempt === 1) await new Promise((r) => setTimeout(r, 5000))
   }
@@ -193,7 +194,7 @@ export async function askCursor(prompt: string, cwd: string, model: string, sign
     const said = `${res.stdout.trim().slice(0, 200)} ${res.tail.trim().slice(-300)}`.trim()
     const missing = agentMissing('cursor-agent', res.tail)
     if (missing) return { text: null, costUsd: null, error: missing }
-    last = { text: null, costUsd: null, error: `Cursor CLI exited ${res.exitCode}: ${said || 'no output'}${agentSignIn('cursor-agent', said)}` }
+    last = { text: null, costUsd: null, error: `Cursor CLI exited ${res.exitCode}${said ? `.${agentWords(said)}` : ': no output'}${agentSignIn('cursor-agent', said)}` }
     if (attempt === 1) await new Promise((r) => setTimeout(r, 5000))
   }
   return last

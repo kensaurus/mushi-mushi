@@ -55,6 +55,7 @@ import { SCREENSHOT_PUT_HEADERS, type SyncConfig } from './sync.js'
 import type { ReplayStep } from './types.js'
 import { linkTargets } from './link-targets.js'
 import { webBuild, type UploadBuild } from './build-info.js'
+import { withoutAgentWords } from './state.js'
 
 export type ScoreVia = 'server' | 'claude-code' | 'cursor' | 'anthropic-api'
 
@@ -651,7 +652,7 @@ export async function syncScorecard(
     started_at: input.startedAt,
     finished_at: input.finished ? new Date().toISOString() : null,
     error: input.error ?? null,
-    pages: input.pages.map((p) => ({ facts: p.facts, score: p.score ?? null, shots: input.uploaded?.get(p.facts.key) ?? [], ...(p.error && !p.score ? { error: p.error } : {}) })),
+    pages: input.pages.map((p) => ({ facts: p.facts, score: p.score ?? null, shots: input.uploaded?.get(p.facts.key) ?? [], ...(p.error && !p.score ? { error: withoutAgentWords(p.error) } : {}) })),
     ...(input.causes ? { causes: input.causes } : {}),
     // Which build the pages show; capturedAt is when this run began capturing.
     ...(input.build ?? {}),
