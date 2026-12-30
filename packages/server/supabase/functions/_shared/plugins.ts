@@ -8,6 +8,7 @@ import { safetyCheck, type SafetyVerdict } from './safety-stops.ts'
 import { selfPickBlock } from './autofix-brakes.ts'
 import { loadFixOutcomeStrata } from './fix-outcome-strata-db.ts'
 import { reportHeld } from './team-card-gate.ts'
+import { untrustedBlock, untrustedNote } from './untrusted-fence.ts'
 import {
   CursorApiError,
   cancelCursorRun,
@@ -499,6 +500,40 @@ async function logCursorNotStarted(db: SupabaseClient, projectId: string, event:
   } catch { /* dispatch log is best-effort */ }
 }
 
+/**
+ * What a plugin agent works on: a report, or for `qa_story.failed` the story. The id goes into the agent
+ * id, so one story gets one agent: the event comes with every failed run, by default every hour. Before
+ * 2026-12-30 every QA failure of an app was report "unknown" and shared one agent. Null: nothing to fix
+ * yet, because the run ended without a result (`error`: no key, no page, a service was down) or names no story.
+ */
+function cursorPluginTask(projectId: string, event: string, data: unknown): { id: string; prompt: string } | null {
+  const d = (data ?? {}) as { report?: { id?: string }; story_id?: unknown; story_name?: unknown; summary?: unknown; status?: unknown }
+  if (event === 'qa_story.failed') {
+    if (typeof d.story_id !== 'string' || !d.story_id || d.status === 'error') return null
+    return {
+      id: d.story_id,
+      prompt: [
+        `A robot test (QA story) failed in Mushi Mushi project ${projectId}.`,
+        `Story ID: ${d.story_id}`,
+        untrustedNote(['content']),
+        untrustedBlock('content', [d.story_name, d.summary].filter((t) => typeof t === 'string' && t).join('\n'), { max: 1_000 }),
+        `Please find out why the test fails, identify the root cause in this repository, and open the pull request as a DRAFT with a minimal fix.`,
+        `Do not change the test to make it pass, do not refactor unrelated code and never merge.`,
+      ].join('\n'),
+    }
+  }
+  const reportId = d.report?.id ?? 'unknown'
+  return {
+    id: reportId,
+    prompt: [
+      `Mushi Mushi dispatched a ${event} event for project ${projectId}.`,
+      `Report ID: ${reportId}`,
+      `Please investigate the reported issue, identify the root cause in this repository, and open the pull request as a DRAFT with a minimal fix.`,
+      `Title the PR "fix: <short summary> (MUSHI-${reportId})" and include "Mushi report: ${reportId}" in the description. Do not refactor unrelated code and never merge.`,
+    ].join('\n'),
+  }
+}
+
 async function deliverCursorAgent(
   db: SupabaseClient,
   projectId: string,
@@ -572,6 +607,13 @@ async function deliverCursorAgent(
     if (rank < minRank) return
   }
 
+  const task = cursorPluginTask(projectId, event, data)
+  if (!task) {
+    // No row in the delivery log: the Marketplace page would count one failed delivery an hour.
+    pluginLog.info('Cursor plugin did not start an agent: the test ended without a result', { projectId, event })
+    return
+  }
+
   const refusal = await cursorPluginRefusal(db, projectId, event, data, model)
   if (refusal) {
     pluginLog.info('Cursor plugin did not start an agent', { projectId, event, refusal })
@@ -585,28 +627,20 @@ async function deliverCursorAgent(
     return
   }
 
-  // Build a minimal prompt from the event data
-  const dataObj = data as Record<string, unknown>
-  const reportId = (dataObj?.report as { id?: string })?.id ?? 'unknown'
-  const prompt = [
-    `Mushi Mushi dispatched a ${event} event for project ${projectId}.`,
-    `Report ID: ${reportId}`,
-    `Please investigate the reported issue, identify the root cause in this repository, and open the pull request as a DRAFT with a minimal fix.`,
-    `Title the PR "fix: <short summary> (MUSHI-${reportId})" and include "Mushi report: ${reportId}" in the description. Do not refactor unrelated code and never merge.`,
-  ].join('\n')
-
+  const { id: subjectId, prompt } = task
   const deliveryId = crypto.randomUUID()
   const start = Date.now()
   let dispatchStatus: 'ok' | 'error' = 'error'
   let httpStatus: number | null = null
   let agentId: string | null = null
+  let alreadyStarted = false
   let excerpt = ''
 
   try {
-    // Idempotent per (project, event, report): a retried delivery of the same
+    // Idempotent per (project, event, report or story): a retried delivery of the same
     // event re-uses the agent id and gets Cursor's 409 agent_id_conflict
     // instead of a second agent burning credit.
-    const agentIdSeed = `plugin:${projectId}:${event}:${reportId}`
+    const agentIdSeed = `plugin:${projectId}:${event}:${subjectId}`
     const agentIdFor = await deterministicCursorAgentId(agentIdSeed)
     const { value: created } = await createOnPluginCursorKey(db, projectId, { apiKey: resolvedApiKey, fromPlugin, repoUrl }, (key) =>
       createCursorAgentV1(
@@ -615,13 +649,13 @@ async function deliverCursorAgent(
           prompt,
           repoUrl,
           agentId: agentIdFor,
-          name: `Mushi Mushi ${event} ${reportId.slice(0, 8)}`,
+          name: `Mushi Mushi ${event} ${subjectId.slice(0, 8)}`,
           model,
           autoCreatePR,
           skipReviewerRequest: true,
           envVars: {
             MUSHI_PROJECT_ID: projectId,
-            MUSHI_REPORT_ID: reportId,
+            [event === 'qa_story.failed' ? 'MUSHI_STORY_ID' : 'MUSHI_REPORT_ID']: subjectId,
             MUSHI_EVENT: event,
           },
         },
@@ -635,9 +669,10 @@ async function deliverCursorAgent(
     if (err instanceof CursorApiError) {
       httpStatus = err.status
       if (err.status === 409 && err.code === 'agent_id_conflict') {
-        // Already dispatched for this exact event — treat as success.
-        agentId = await deterministicCursorAgentId(`plugin:${projectId}:${event}:${reportId}`)
+        // Already dispatched for this report or story: a success, and the log says that nothing new started.
+        agentId = await deterministicCursorAgentId(`plugin:${projectId}:${event}:${subjectId}`)
         dispatchStatus = 'ok'
+        alreadyStarted = true
       }
     }
     excerpt = String(err).slice(0, 512)
@@ -654,10 +689,10 @@ async function deliverCursorAgent(
       attempt: 1,
       status: dispatchStatus,
       http_status: httpStatus,
-      response_excerpt: agentId ? `agentId=${agentId}` : (excerpt || null),
+      response_excerpt: agentId ? `agentId=${agentId}${alreadyStarted ? ' (started earlier, no new agent)' : ''}` : (excerpt || null),
       duration_ms: durationMs,
       next_retry_at: null,
-      payload_digest: await sha256Hex(JSON.stringify({ event, projectId, reportId })),
+      payload_digest: await sha256Hex(JSON.stringify({ event, projectId, reportId: subjectId })),
     })
   } catch { /* dispatch log is best-effort */ }
 

@@ -5,7 +5,8 @@
 // `next_retry_at` has elapsed and replays them against the original
 // plugin webhook through the SAME signing path as the first dispatch
 // (`postSignedWebhook` in _shared/plugins.ts). Schedule (exponential
-// backoff ±20% jitter): 30s, 2m, 10m, 1h, 6h — after attempt=5 the row
+// backoff ±20% jitter): 30s, 2m, 10m, 1h — after attempt=5 (the first
+// dispatch counts as attempt 1, so about 73 minutes in all) the row
 // is marked permanently 'error' and the installed plugin's
 // last_delivery_status becomes 'error'.
 //
@@ -62,17 +63,16 @@ const DISPATCH_TIMEOUT_MS = 8_000;
 const RESPONSE_EXCERPT_MAX = 512;
 const MAX_ATTEMPTS = 5;
 
-/** Backoff minutes-from-original-attempt for attempts 1..5. Index 0 maps to
- *  the very first retry (after a failed initial dispatch). After attempt 5
- *  the row is finalised as 'error'. */
-const BACKOFF_MS = [30_000, 120_000, 600_000, 3_600_000, 21_600_000];
+/** The wait after failed attempt 1..4. The first one is scheduled by the first
+ *  dispatch (_shared/plugins.ts). After attempt 5 the row is finalised as 'error'. */
+const BACKOFF_MS = [30_000, 120_000, 600_000, 3_600_000];
 
 /** Fraction of the backoff to spread each retry over, ± (2026-08-16 audit H5).
  *  One receiver outage fails many deliveries within the same second; a fixed
  *  schedule then re-fires all of them at the same instant, so the receiver is
  *  hit by the full herd the moment it comes back and fails them again in
  *  lockstep. ±20% decorrelates the wave without meaningfully changing the
- *  advertised 30s/2m/10m/1h/6h cadence. */
+ *  advertised 30s/2m/10m/1h cadence. */
 const JITTER_RATIO = 0.2;
 
 function withJitter(ms: number): number {
@@ -154,7 +154,7 @@ async function retryOne(db: SupabaseClient, row: ClaimedRow): Promise<RetryOutco
   // Replay the ORIGINAL bytes: same webhook-id (receiver-side dedupe still
   // recognises the delivery it may already have accepted) but a fresh
   // timestamp + signature, because Standard Webhooks receivers reject
-  // timestamps outside a ±5 minute window and a 6h-backoff retry would
+  // timestamps outside a ±5 minute window and a 1h-backoff retry would
   // otherwise always fail verification.
   const result = await postSignedWebhook({
     url: plugin.webhook_url,
@@ -254,7 +254,7 @@ async function handler(req: Request): Promise<Response> {
             : willRetry
               ? 'pending'
               : 'error';
-        // BACKOFF_MS is indexed 0..MAX_ATTEMPTS-1, lookup uses newAttempt-1
+        // BACKOFF_MS is indexed 0..MAX_ATTEMPTS-2, lookup uses newAttempt-1
         // since attempt=1 was the original dispatch and attempt=2 is the
         // first retry.
         const nextRetryAt = willRetry
@@ -336,7 +336,7 @@ async function handler(req: Request): Promise<Response> {
           await notifyOperator({
             category: 'alerts',
             title: `${pair.pluginSlug} stopped receiving events`,
-            body: `Mushi Mushi tried ${MAX_ATTEMPTS} times over about 7 hours and could not reach it, so new events for this project are not reaching ${pair.pluginSlug}. Check its webhook URL or token in Integrations, then send a test.`,
+            body: `Mushi Mushi tried ${MAX_ATTEMPTS} times over a little more than an hour and could not reach it, so new events for this project are not reaching ${pair.pluginSlug}. Check its webhook URL or token in Integrations, then send a test.`,
             level: 'urgent',
             fields: [
               { label: 'Project', value: pair.projectId.slice(0, 8) },
