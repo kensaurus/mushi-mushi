@@ -13944,11 +13944,21 @@ model is used. At the end it prints how many faults it found and where the list
 is:
 
 ```text
-<n> screen(s), <n> finding(s), <n> write request(s) blocked. Summary: <folder>/summary.md
+2 screen(s), 2 finding(s), 0 write request(s) blocked. Summary: …/ux-audits/audit-2026-12-30T06-24-06/summary.md
 ```
 
-Open `summary.md` to read the faults, with the screen and what is wrong. The
-pictures are in the same folder.
+Open `summary.md` to read them. This is one fault from a small sample app:
+
+```text
+## MEDIUM · Plant Diary: The page scrolls sideways at 390px wide
+
+- Page: / (mobile)
+- document scrollWidth exceeds the 390px viewport (mobile)
+- Done when: Plant Diary at 390px has no horizontal page scroll.
+```
+
+You can paste a fault into your coding agent as it is. The pictures are in the
+same folder.
 
 It lists serious accessibility faults, pages that scroll sideways, boxes that
 overlap or stick out, console errors, and content that jumps while loading.

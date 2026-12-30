@@ -26,6 +26,10 @@ Full guide: [Repair your app's screens](https://kensaur.us/mushi-mushi/docs/sdks
 4. Your agent gets the pictures and that list, and changes the code.
 5. It measures again. Worse: the change is undone. Not worse: it becomes a commit.
 
+<img src="https://raw.githubusercontent.com/kensaurus/mushi-mushi/master/docs/media/ux-sample-run.png" alt="The page of a finished run. One screen, four attempts: three were kept, and one was undone because the page then scrolled sideways on a phone. The last change is shown before and after.">
+
+*The result page for a small sample app. For this picture, a script made the edits instead of an agent; the measuring, keeping and undoing are real.*
+
 ## Your first run
 
 **Before you start:** Node 20.19 or newer, your app in a git repository with at least one commit, and one agent signed in: [Claude Code](https://claude.com/claude-code) (`claude`) or the [Cursor CLI](https://cursor.com/cli) (`agent login`). Commit your work first: changes you have not committed are not part of the run.
