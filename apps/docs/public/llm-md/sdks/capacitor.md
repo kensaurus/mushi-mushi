@@ -83,6 +83,13 @@ const sub = await Mushi.addListener('reportSubmitted', (e) => {
 })
 ```
 
+## Calls that work only in the browser
+
+`identifyWithToken()`, `listMyReports()`, `listMyComments()`, `replyToReport()` and
+`reopenReport()` exist only in the web fallback. On iOS and Android they reject, so
+check `Capacitor.isNativePlatform()` before you call them. To name the person on a
+phone, use `setUser()`.
+
 ## Position the trigger above your tab bar / dock
 
 Use a preset (`triggerInsetPreset: 'tabBarSafe'` for a 72 dp lift, or

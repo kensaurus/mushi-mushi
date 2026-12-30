@@ -219,15 +219,15 @@ Decide how a fix gets from a draft pull request to your main branch.
    it on later, if you want, once you trust the gates.
 3. Choose **Batch** (release trains) or **Each PR** in the **Merge when ready**
    panel on **Fixes**.
-4. Decide how much CI a fix pull request runs. Open **CI runners → CI
-   settings**. Where your workflows read `vars.CI_PROFILE`, **Checks on fix
+4. Decide how much CI a fix pull request runs. On **Connect**, in the
+   GitHub step, press **CI settings**. Where your workflows read `vars.CI_PROFILE`, **Checks on fix
    pull requests** offers **Economy** (the default: fix pull requests may skip
    slow, billed checks, which still run before a deploy) or **Thorough**
    (every check on every pull request). A move to GitHub-hosted runners
    switches back on its own after the time you pick. See
    [CI runners](/operating/ci-runners).
 
-**Check it worked:** open **Pipeline**. Each stage shows a count, and nothing
+**Check it worked:** open **Fixes** and pick **Progress**. Each stage shows a count, and nothing
 is stuck without a reason. See [Agent PR review](/concepts/agent-pr-review),
 [Verified merge](/admin/verified-merge), [Fixes](/admin/fixes) and
 [Pipeline](/admin/pipeline).
@@ -236,14 +236,14 @@ is stuck without a reason. See [Agent PR review](/concepts/agent-pr-review),
 
 Run one bug through every step before you rely on it.
 
-1. **Test report.** On **Set up**, click **Send test report** (or **Submit
-   test report** in the **Send a test report** step of Set up). A diagnosis appears on the same
-   screen.
+1. **Test report.** On **Set up**, click **Send test report** (once the app has
+   reports: the step **Send a test report**, then **Send another test report**). It proves that
+   reports arrive. The sample bug has an answer written in advance.
 2. **Real report.** Open your deployed app and file a bug with the report
    button. Check the screenshot preview before you send it.
 3. **Diagnosis.** Open **Bugs**. The report is there with a plain-English
    diagnosis.
-4. **Fix.** On the report, click **Dispatch fix**. Follow it on **Fixes**
+4. **Fix.** On the report, click **Fix it**. Follow it on **Fixes**
    until a draft pull request opens.
 5. **Review.** Read the AI review and the diff. Fix or hold if needed.
 6. **Merge.** Merge from the console, or let the release train take it. The
@@ -267,11 +267,11 @@ events. If no deploy has been seen in 14 days, it says so. See
 **Name one owner for the Bugs queue each week.** Rotate it. The owner does a
 15-minute pass, once or twice a week:
 
-1. **To-do**: clear what needs a person.
+1. **Home**: clear what needs a person.
 2. **Bugs**: dismiss noise and duplicates, dispatch fixes for real bugs.
-3. **Pipeline**: open stuck groups. Re-run CI, send to follow-up, or decide on
+3. **Fixes → Progress**: open stuck groups. Re-run CI, send to follow-up, or decide on
    holds.
-4. **Checks**: look at anything red or amber.
+4. **All checks in one list** (under **Check**): look at anything red or amber.
 5. **Team → AI spend**: compare spend with the budget.
 
 **Privacy and data:**

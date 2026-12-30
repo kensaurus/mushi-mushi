@@ -4,12 +4,12 @@ Source: https://kensaur.us/mushi-mushi/docs/concepts/fix-orchestrator
 
 ---
 title: Fix drafts & PRs
-description: Fix dispatch in Mushi Mushi. A coding agent drafts the change, a draft pull request opens with a rationale, and an Opus review decides if it is ready for CI.
+description: Fix dispatch in Mushi Mushi. A coding agent drafts the change, a draft pull request opens with a rationale, and an Opus review decides if it is ready to merge.
 ---
 
 # Fix drafts & PRs
 
-When you click **Dispatch fix** in the admin console, Mushi Mushi has a coding
+When you press **Fix it** on a bug in the console, Mushi Mushi has a coding
 agent (Mushi Mushi's own fix-worker, Cursor (now Grok Build), or GitHub's agent) open a draft pull
 request on your repo, with a rationale and CI status you can review before
 merge.
@@ -84,7 +84,7 @@ organization. The token is not narrowed to one repository or revoked when the
 PR opens.
 
 The PR stays a **draft**. `agent-pr-review` reviews it with Claude Opus on your
-own Anthropic key and marks it ready (so your CI runs) when the verdict is merge
+own Anthropic key and marks it ready (repos that skip CI on drafts then run their checks) when the verdict is merge
 on that exact commit. When no review is possible (no Anthropic key, or the
 review is turned off), a draft Mushi Mushi's own fix-worker opened falls back to its
 model's own self-check instead. See [Agent PR review](/concepts/agent-pr-review).

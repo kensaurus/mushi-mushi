@@ -1,13 +1,16 @@
-# Apps (all apps)
+# All apps: every app you run, on one page
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/portfolio
 
 ---
-title: Apps (all apps)
-description: The Apps page in Mushi Mushi shows every app in a team, with each app's worst recipe state, hole checks and SDK version, plus fixes that apply across apps.
+title: "All apps: every app you run, on one page"
+description: Run several apps? The All apps page in Mushi Mushi shows which one needs you first, with its open bugs and risks, and fixes that apply to many apps.
 ---
 
-# Apps (all apps)
+# All apps
+
+You run several apps and want to know which one needs you today. This page names the
+one to start with, then the others that need you, worst first.
 
 **Route:** `/portfolio` (sidebar: **Home › All apps**, always listed; formerly Apps, and before that Portfolio. Also from the team switcher: **All this team's apps**)
 

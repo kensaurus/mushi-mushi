@@ -416,7 +416,7 @@ export function CliAuthPage() {
                     : 'This account does not have the app your terminal asked for'}
                 </p>
                 <p className="mt-1 text-sm text-fg-secondary">
-                  Your terminal would get no key for it. Use the account that has the app, or ask an owner to {appProblem.kind === 'not-admin' ? 'make this one an admin' : 'add this one as an admin'}.
+                  The terminal gets no key. Use the account that has the app, or ask an owner to {appProblem.kind === 'not-admin' ? 'make this one an admin' : 'add this one as an admin'}.
                 </p>
               </Callout>
             ) : null}

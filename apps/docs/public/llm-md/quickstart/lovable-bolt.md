@@ -12,53 +12,59 @@ description: Add a Mushi Mushi report button to a Lovable or Bolt app with one p
 You add Mushi Mushi the way you change anything else in Lovable or Bolt: with
 a prompt. There is nothing to download. It takes about five minutes.
 
-- Sign up free and copy one line.
-- Ask Lovable or Bolt to add it to your app.
-- Your app gets a report button. When a user reports a bug, Mushi Mushi tells you what probably broke and gives you a prompt for the fix.
+- Sign up free and copy one ready-made message.
+- Paste it into Lovable or Bolt, then publish. Your app now has a report button.
+- When a user reports a bug, Mushi Mushi tells you what probably broke and gives you a prompt for the fix. The user can hear when the fix is in the app.
 
-### Copy your line
+### Copy your message
 
-1. [Sign up free](https://mushi.kensaur.us/signup?src=quickstart-lovable-bolt) and create a project. Name it after your app.
-2. Click **Set up** in the sidebar.
-3. Open the **Install widget** tab.
-4. Pick the **Script tag** tab.
-5. Copy the line it shows.
+1. [Sign up free](https://mushi.kensaur.us/signup?src=quickstart-lovable-bolt). The **Set up** page opens. If it first asks what you came for, pick the answer about your users' bug reports.
+2. Type your app's name and press **Create**.
+3. The page offers to show you a sample. Press **Install the SDK first instead** to go straight to the code. (An SDK is the piece of code that shows the report button.)
+4. Under the code, find **Where does your app run?** and choose **Lovable** or **Bolt**.
+5. Copy the message it shows. Your app's ID and key are already in it.
 
-**You'll see:** a line that starts with `<script async`. If it has `YOUR_SDK_KEY` in it, the key is not filled in yet: see [If nothing shows up](#if-nothing-shows-up).
+**You'll see:** a message that contains a line starting with `<script async`. If the line has `YOUR_SDK_KEY` in it, the key is not filled in yet: see [If nothing shows up](#if-nothing-shows-up).
 
 ### Paste it into Lovable or Bolt
 
-Send this prompt in your project's chat. Put the line you just copied in place
-of the example line.
+Send the message in your project's chat. It looks like this:
 
 ```text
 Add this script tag inside the <head> of index.html exactly as written, and change nothing else:
 <script async src="https://cdn.jsdelivr.net/npm/@mushi-mushi/web@1/dist/mushi.loader.global.js" data-project="YOUR_PROJECT_ID" data-key="YOUR_SDK_KEY"></script>
 ```
 
-The line above is an example. Yours has your own project ID and key where
+This one is an example. Yours has your own project ID and key where
 the capital letters are.
 
 **You'll see:** a small report button in the corner of your app after it rebuilds.
 
-### Publish and send a test report
+### Publish and send your first report
 
 1. Publish your app.
 2. Open the live site.
 3. Tap the report button.
-4. Type one sentence, for example "Testing Mushi Mushi", and send it.
+4. Type one sentence about something that is really wrong, and send it. Nothing wrong? Write "Testing Mushi Mushi". It proves that reports arrive, but there is no cause to find.
 
 **You'll see:** the report in your [Mushi Mushi console](https://mushi.kensaur.us/reports) within seconds, with a title, how serious it is and the likely cause.
 
 ### Fix a real bug
 
-1. When a user reports something, open the report in the console.
+1. When a user reports something, open it in the console under **Bugs**.
 2. Click **Copy fix prompt**.
 3. Paste it into Lovable or Bolt.
 
 The prompt says what broke, why, where, and how to check the fix.
 
 **You'll see:** Lovable or Bolt make a change aimed at the cause. Check it in the preview before you publish.
+
+### Tell the person who reported it
+
+1. Publish the fix and try it on your live site.
+2. On the bug's page, open the **⋯** menu and choose **It is fixed: close**.
+
+**You'll see:** the bug closed. The person who reported it gets a message inside your app that asks whether it works for them now. Their answer comes back to the bug: [what happens after the fix](/quickstart/live-to-confirmed).
 
 Want to see one first? [Read a sample](/demo/diagnosis): what a user wrote, what
 came with it, the cause and the fix prompt.
@@ -107,7 +113,7 @@ This app uses Mushi Mushi to collect bug reports. When you send a report, it inc
 
 1. Ask Lovable or Bolt: "Remove the Mushi Mushi script tag from index.html."
 2. Publish your app. The report button is gone and nothing more is sent.
-3. To delete what was already collected, open **Manage apps** in the console's sidebar and click the bin icon next to your project. You type the project's short name to confirm, and you have 8 seconds to undo. This deletes its reports and keys.
+3. To delete what was already collected, open **Settings → Manage apps** in the console, open the **⋯** menu next to your app and choose **Delete app**. You type the app's short name to confirm, and you have 8 seconds to undo. This deletes its reports and keys.
 4. To delete your whole account, email [kensaurus@gmail.com](mailto:kensaurus@gmail.com) from the address you signed up with.
 
 ## Read reports inside Lovable
@@ -122,13 +128,13 @@ Yes. The key in your line can only send reports to your project. It cannot
 read reports, change settings or see other projects. That is why it can sit
 in your page, like the key of any chat or analytics tool.
 
-  Paste only the line from the **Script tag** tab. Every Mushi Mushi key starts with
+  Paste only the line from the **Script tag** tab or the message for Lovable or Bolt. Every Mushi Mushi key starts with
   `mushi_`, so the start does not tell them apart. Never put a key you made
   for an editor into your app, because those keys can read your reports.
 
 ## Change how the button looks
 
-Change it in the Mushi Mushi console: **Connect → Report button → Customize the report button**, then Save. Your
+Change it in the Mushi Mushi console: **Settings → Connect → Report button → Customize the report button**, then **Save config**. Your
 app picks up the corner, theme, label and colour the next time someone opens or
 reloads it, so you do not paste a new line or redeploy. You can also ask your editor's agent (MCP
 `set_widget_settings`) or run `mushi widget set`.
@@ -140,16 +146,17 @@ The full list is on the [script-tag reference](/quickstart/web#no-bundler-script
 
 ## If nothing shows up
 
-- **Your line says `YOUR_SDK_KEY`:** the key is not filled in yet. On the
-  **Script tag** tab, click **Generate API key** in the **Mint your API key**
-  box above the line. If there is no such box, click **Rotate** next to your
-  key in the same card. The real key fills in. Copy the line again, and replace it
-  everywhere you pasted the old one: **Rotate** turns the old key off.
+- **You left the page and want the message again:** open **Settings → Set up**
+  and the step **Add the report button**. A key is shown only once, so press
+  **Make a key and fill it in** (or **Make a key and show the code**). Your
+  older keys keep working.
+- **Your line says `YOUR_SDK_KEY`:** the key is not filled in yet. Make one as
+  above, then copy the line again and replace the old one in your app.
 - **No button:** ask Lovable or Bolt to show you the `<head>` of
   `index.html` and check the line is there, unchanged. Then publish again.
 - **Your project has no `index.html`** (a Next.js app, for example): ask it to
   add the same line to the page `<head>` of the root layout instead.
 - **Button, but no report in the console:** check that `data-project` and
-  `data-key` in your app match the Script tag tab exactly, with no spaces.
+  `data-key` in your app match the line in the console exactly, with no spaces.
 - **Still stuck:** the [troubleshooting list](/quickstart#troubleshooting)
   covers the other cases.

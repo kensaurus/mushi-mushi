@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 279 pages, generated from llms.txt. @internal Exported for tests. */
+/** 280 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -457,6 +457,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "The Overview view on Apps in the Mushi Mushi console shows seven-day activity and open bugs for every connected app in a team at a glance.",
   },
   {
+    title: "Test people",
+    url: docUrl("/admin/personas"),
+    route: "/admin/personas",
+    markdown: "admin/personas.md",
+    keywords: ["admin", "personas", "test", "people"],
+    headings: ["Add one", "What you can set", "Test with one", "Get past your sign-up page", "Related pages"],
+    excerpt: "Test people are the made-up visitors that try your app in a first visit test. How to add one, what each setting does, and how a test gets past your sign-up.",
+  },
+  {
     title: "Fix progress",
     url: docUrl("/admin/pipeline"),
     route: "/admin/pipeline",
@@ -466,13 +475,13 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "The Pipeline page in the Mushi Mushi console shows every bug from report to deploy, where it is stuck and why, with one-click fixes.",
   },
   {
-    title: "Apps (all apps)",
+    title: "All apps: every app you run, on one page",
     url: docUrl("/admin/portfolio"),
     route: "/admin/portfolio",
     markdown: "admin/portfolio.md",
-    keywords: ["admin", "portfolio", "apps", "all"],
+    keywords: ["admin", "portfolio", "all", "apps", "every", "app", "run", "one", "page"],
     headings: ["What you see", "When something could not be read", "Spend per app", "Break-even per app", "Where the cost comes from", "Price per payer", "Calibration", "A Supabase project shared by several apps"],
-    excerpt: "The Apps page in Mushi Mushi shows every app in a team, with each app's worst recipe state, hole checks and SDK version, plus fixes that apply across apps.",
+    excerpt: "Run several apps? The All apps page in Mushi Mushi shows which one needs you first, with its open bugs and risks, and fixes that apply to many apps.",
   },
   {
     title: "Manage apps",
@@ -1039,7 +1048,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "concepts/fix-orchestrator.md",
     keywords: ["concepts", "fix-orchestrator", "fix", "orchestrator", "drafts", "prs"],
     headings: ["Flow", "Where a fix is written", "Agents in your own process", "Credential scoping", "Spec traceability — inventoryAction end-to-end", "What the worker now does", "expectedoutcome shape", "Carrying the anchor through external surfaces"],
-    excerpt: "Fix dispatch in Mushi Mushi. A coding agent drafts the change, a draft pull request opens with a rationale, and an Opus review decides if it is ready for CI.",
+    excerpt: "Fix dispatch in Mushi Mushi. A coding agent drafts the change, a draft pull request opens with a rationale, and an Opus review decides if it is ready to merge.",
   },
   {
     title: "How an experience broke",
@@ -1056,8 +1065,8 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/concepts/inventory-and-gates",
     markdown: "concepts/inventory-and-gates.md",
     keywords: ["concepts", "inventory-and-gates", "inventory", "gates", "v2"],
-    headings: ["The model", "Five gates", "Discovery — the SDK proposes the inventory", "Synthetic monitor", "Spec traceability — read AND write side", "Where each link lives", "Related packages"],
-    excerpt: "The Mushi Mushi inventory.yaml lists every page, story and action in your app, and five composite gates fail the build when a change breaks that contract.",
+    headings: ["The model", "Six gates [#five-gates]", "Discovery — the SDK proposes the inventory", "Synthetic monitor", "Spec traceability — read AND write side", "Where each link lives", "Related packages"],
+    excerpt: "The Mushi Mushi inventory.yaml lists every page, story and action in your app, and six gates in your CI find where the app and that list disagree.",
   },
   {
     title: "Judge & self-improvement",
@@ -1623,7 +1632,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/plugins/sentry",
     markdown: "plugins/sentry.md",
     keywords: ["plugins", "sentry"],
-    headings: ["Route Sentry errors into Mushi Mushi (inbound)", "Only your app's issues", "Noise: guesses, filters and minimums [#noise-signals-filters-and-minim…", "When a fix agent opens no pull request", "Copy Mushi Mushi reports into Sentry (outbound plugin)", "Package", "Events"],
+    headings: ["Route Sentry errors into Mushi Mushi (inbound)", "How it behaves", "How the two stay in step", "Only your app's issues", "Noise: guesses, filters and minimums [#noise-signals-filters-and-minim…", "When a fix agent opens no pull request", "Copy Mushi Mushi reports into Sentry (outbound plugin)", "Package"],
     excerpt: "Two-way Sentry integration. Sentry errors land in the Mushi Mushi queue, merging a fix resolves the issue, and an optional plugin copies triaged reports back.",
   },
   {
@@ -1668,7 +1677,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/quickstart",
     markdown: "quickstart/index.md",
     keywords: ["quickstart", "install", "first", "diagnosis", "choose", "stack"],
-    headings: ["Install", "Send your first report", "Read the cause in your editor", "Add your keys where your site is hosted", "Rather let your AI editor do it?", "Pick your framework", "Where to start", "Good to know"],
+    headings: ["Install", "Send your first report", "Read the cause in your editor", "Add your keys where your site is hosted", "What comes next", "Rather let your AI editor do it?", "Pick your framework", "Your situation"],
     excerpt: "Install Mushi Mushi with npx mushi-mushi, connect Cursor or Claude Code over MCP, and turn user bug reports into plain-English diagnoses with ready fixes.",
   },
   {
@@ -1744,13 +1753,13 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "Send a bug report to Mushi Mushi with one HTTP call, no SDK. How to get a key, the scopes, the rate limits, and the OpenAPI 3.1 spec for code generators.",
   },
   {
-    title: "Incident loop: from bug report to fix prompt",
+    title: "From a user's bug report to a fix in your editor",
     url: docUrl("/quickstart/incident-loop"),
     route: "/quickstart/incident-loop",
     markdown: "quickstart/incident-loop.md",
-    keywords: ["quickstart", "incident-loop", "incident", "loop", "bug", "report", "fix", "prompt"],
-    headings: ["No MCP? Copy the fix prompt", "Before you start", "The loop", "Capture or pick a report", "Pull the fix context", "Get a deeper fix plan (optional)", "Paste and ship", "Watch it go Live, then Confirmed"],
-    excerpt: "Run npx mushi-mushi, ship, and let Mushi Mushi turn your first user-reported bug into a plain-English diagnosis and a paste-ready fix for Cursor or Claude Code.",
+    keywords: ["quickstart", "incident-loop", "incident", "loop", "user", "bug", "report", "fix", "editor"],
+    headings: ["The short way: copy the fix prompt", "The connected way: your editor reads the report", "Pick a report", "Pull the fix context", "Get a deeper fix plan (optional)", "Paste and ship", "Watch it go Live, then Confirmed", "Troubleshooting"],
+    excerpt: "A user reported a bug in your live app. Read the likely cause in plain English and let Cursor or Claude Code fix it, by copy and paste or over MCP.",
   },
   {
     title: "iOS (Swift) quickstart",
@@ -1762,13 +1771,13 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "Add the Mushi Mushi Swift SDK to an iOS app with Swift Package Manager. Shake-to-report, offline queue and device context. A preview, not on CocoaPods yet.",
   },
   {
-    title: "From a fix to Confirmed: Live, then Confirmed",
+    title: "After the fix: is it live, and does it work?",
     url: docUrl("/quickstart/live-to-confirmed"),
     route: "/quickstart/live-to-confirmed",
     markdown: "quickstart/live-to-confirmed.md",
-    keywords: ["quickstart", "live-to-confirmed", "live", "confirmed", "fix", "then"],
-    headings: ["Before you start", "The loop", "Read the diagnosis", "Fix it", "Wait for Live", "Confirmed", "When a bug stays Live", "See also"],
-    excerpt: "Follow one bug from report to diagnosis, fix, Live and Confirmed in Mushi Mushi, and what to do when a fix stays Live.",
+    keywords: ["quickstart", "live-to-confirmed", "live", "confirmed", "after", "fix", "does", "work"],
+    headings: ["If you publish by hand", "If your fixes go through GitHub", "Read the diagnosis", "Fix it", "Wait for Live", "Confirmed", "When a bug stays Live", "See also"],
+    excerpt: "What the person who reported a bug hears once you fix it, how you know the fix works for them, and what to do when nobody has confirmed it.",
   },
   {
     title: "Lovable or Bolt quickstart (no terminal)",
@@ -1776,7 +1785,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/quickstart/lovable-bolt",
     markdown: "quickstart/lovable-bolt.md",
     keywords: ["quickstart", "lovable-bolt", "lovable", "bolt", "no", "terminal"],
-    headings: ["Copy your line", "Paste it into Lovable or Bolt", "Publish and send a test report", "Fix a real bug", "What your users will see", "What it collects from your users", "How to remove it", "Read reports inside Lovable"],
+    headings: ["Copy your message", "Paste it into Lovable or Bolt", "Publish and send your first report", "Fix a real bug", "Tell the person who reported it", "What your users will see", "What it collects from your users", "How to remove it"],
     excerpt: "Add a Mushi Mushi report button to a Lovable or Bolt app with one prompt and no terminal. What your users see, what it collects from them, and how to remove it.",
   },
   {
@@ -1947,7 +1956,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/sdks/capacitor",
     markdown: "sdks/capacitor.md",
     keywords: ["sdks", "capacitor", "@mushi-mushi/capacitor"],
-    headings: ["Install", "Configure", "Submit a report", "Programmatic widget + listeners", "Position the trigger above your tab bar / dock"],
+    headings: ["Install", "Configure", "Submit a report", "Programmatic widget + listeners", "Calls that work only in the browser", "Position the trigger above your tab bar / dock"],
     excerpt: "Reference for @mushi-mushi/capacitor, Mushi Mushi for Ionic and Capacitor on iOS, Android and web. configure, report, listeners, setUser and widget options.",
   },
   {
@@ -2428,11 +2437,11 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "Set up Supabase for self-hosted Mushi Mushi by hand: link, push migrations, set secrets, point cron at your project, deploy the functions.",
   },
   {
-    title: "Use cases & comparisons",
+    title: "What brought you here?",
     url: docUrl("/use-cases"),
     route: "/use-cases",
     markdown: "use-cases/index.md",
-    keywords: ["use-cases", "use", "cases", "comparisons"],
+    keywords: ["use-cases", "use", "cases", "brought", "here"],
     headings: [],
     excerpt: "Where Mushi Mushi fits. An open-source Sentry alternative, a debugger for Cursor and Claude Code apps, and an MCP bug-fixing server for your editor.",
   },

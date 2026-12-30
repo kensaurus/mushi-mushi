@@ -26,7 +26,7 @@ use the CLI often, install it once and type `mushi` instead:
 npm install -g @mushi-mushi/cli
 
 mushi login
-mushi connect --project-id <uuid> --endpoint <url> --wait
+mushi connect --wait
 mushi doctor --qa-stories
 mushi reports list --status new
 mushi fix <reportId> --agent cursor_cloud --wait
@@ -61,11 +61,11 @@ Console URL resolution: `MUSHI_CONSOLE_URL` → saved config → localhost `:646
 | Command | Purpose |
 | ------- | ------- |
 | `mushi init` | Wizard: framework detect, key check, install SDK, write `.env.local` (`.env` for a Node server), from version 0.54.0 the question whether to count visits (its answer goes into the snippet), the question what is wrong in your app right now (your answer goes in as a report and its likely cause is printed; Enter sends a test report), and a checklist of what is proven. Exits 1 when the install fails. With `--yes` it replaces Mushi Mushi settings already there without asking |
-| `mushi connect` | Non-interactive: config + env (default) + Cursor MCP (default) + optional `--wait` heartbeat |
+| `mushi connect` | Non-interactive: config + env (default) + Cursor MCP (default) + optional `--wait` heartbeat. It uses the project and server you signed in to; `--project-id <uuid>` and `--endpoint <url>` name another one |
 | `mushi login` | Save credentials to the CLI config file: `~/.config/mushi/config.json`, or `%APPDATA%\mushi\config.json` on Windows ([full order](#config-file); legacy `~/.mushirc` auto-migrates) |
-| `mushi setup` | Connect Cursor, Claude Code, Continue or Zed to your project, and sign you in first if needed; **not** SDK install. `--project-id <uuid>` picks the project; Cursor and Claude Code ask you to choose it again when the editor signs in. Without a terminal (an agent, CI) it never makes a new one: it uses the configured project or the one named like your app, and otherwise stops and lists yours |
+| `mushi setup` | Connect Cursor, Claude Code, Continue or Zed to your project, and sign you in first if needed; **not** SDK install. `--ide cursor`, `claude`, `continue` or `zed` names the editor; without it a folder or terminal of Claude Code gets Claude Code, any other one Cursor. `--project-id <uuid>` picks the project; Cursor and Claude Code ask you to choose it again when the editor signs in. Without a terminal (an agent, CI) it never makes a new one: it uses the configured project or the one named like your app, and otherwise stops and lists yours |
 | `mushi whoami` | Verify API key and show project info |
-| `mushi ping` | Backend connectivity probe |
+| `mushi ping` | Shows which server is used and whether it answers. Exits 1 when it does not |
 | `mushi config` | View or update CLI config |
 | `mushi upgrade` | Bump installed `@mushi-mushi/*` packages to latest stable |
 | `mushi migrate` | Suggest migration guides based on `package.json` |
@@ -136,6 +136,9 @@ mushi lessons list
 mushi lessons show <id>
 mushi sync-lessons              # pull approved rules → .mushi/lessons.json (fenced as data)
 ```
+
+`reports list` shows two lines per bug in a narrow terminal and a table in a wide one or a pipe. Without `--status`
+it lists every status. `resolved` finds the same reports as `fixed`.
 
 A status you change here does the same as one changed in the console:
 
