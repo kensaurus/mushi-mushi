@@ -53,6 +53,19 @@ describe('classify-report dedup clone', () => {
   })
 })
 
+describe('a repeat and the issue of its group (BL-299)', () => {
+  const branch = SOURCE.slice(SOURCE.indexOf('if (cloneErr) {'), SOURCE.indexOf('deduped: true'))
+
+  it('is linked to it after the copy is saved, with the rules of a report that gets its own diagnosis', () => {
+    expect(branch).toMatch(/if \(!held && \(category === 'bug' \|\| groupHead\.severity === 'critical' \|\| groupHead\.severity === 'high'\)\) \{\s*void keepAlive\(shareGroupedLinearIssue\(db, projectId, reportId\)\)\.catch\(/)
+    expect(SOURCE).toMatch(/const category = isFeatureRequest\(report\) \? 'other' : groupHead\.category;/)
+  })
+
+  it('never opens an issue for a repeat', () => {
+    expect(branch).not.toMatch(/openIssuesForNewReport|createExternalIssue/)
+  })
+})
+
 describe('classify-report JSON responses', () => {
   const calls = jsonResponseCalls(SOURCE)
 

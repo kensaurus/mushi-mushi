@@ -12,7 +12,7 @@ import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
 const PROJECT = '1000000a-0000-4000-8000-000000000000'
 const REPORT = '2000000b-0000-4000-8000-000000000000'
 ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
-const { createExternalIssue, listSyncDestinations, openIssuesForNewReport, resolveExternalIssue } = await import('../../supabase/functions/_shared/integrations.ts')
+const { createExternalIssue, listSyncDestinations, openIssuesForNewReport, resolveExternalIssue, shareGroupedLinearIssue } = await import('../../supabase/functions/_shared/integrations.ts')
 
 // ── Linear's schema ─────────────────────────────────────────────────────────
 type Field = { args: Record<string, string>; type: string }
@@ -454,6 +454,19 @@ describe('a new report and the issue of a report like it', () => {
     db.options.failRead = (table) => (table === 'project_integrations' ? 'connection lost' : null)
     await expect(file()).rejects.toThrow('connection lost')
     expect(sent).toEqual([])
+  })
+
+  it('a repeat that takes over its diagnosis (BL-299) is linked to the open issue, and never opens one', async () => {
+    db.tables.project_integrations = [{ id: 'i-1', project_id: PROJECT, integration_type: 'github', config: { owner: 'acme', repo: 'shop' }, is_active: true }]
+    seed(grouped(REPORT, 'group-1'), grouped(NEW, 'group-1'))
+    expect(await shareGroupedLinearIssue(db as never, PROJECT, NEW)).toBe(true)
+    expect(linksOf(NEW)).toEqual(['ENG-5'])
+
+    db.tables.report_external_issues!.pop()
+    stateNow = 'completed'
+    expect(await shareGroupedLinearIssue(db as never, PROJECT, NEW)).toBe(false)
+    expect(linksOf(NEW)).toEqual([])
+    expect(sent.filter((r) => r.query.includes('issueCreate'))).toEqual([])
   })
 
   it('never asks Linear for an issue with similar words', async () => {
