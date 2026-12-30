@@ -26,6 +26,7 @@ import { Chip } from '../components/signal/Chip'
 import { barPct } from '../components/signal/BarCell'
 import { StatusGlyph } from '../components/signal/StatusGlyph'
 import { StatusMark, StatusPill } from '../components/signal/StatusMark'
+import { BrandIcon, type BrandId } from '../components/ui/BrandIcon'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { usePageCopy } from '../lib/copy'
 import { formatMoney } from '../lib/opsView'
@@ -76,6 +77,18 @@ function useRevenue() {
 
 type AppNamer = (app: string) => string
 
+const RAIL_BRAND: Readonly<Record<keyof typeof RAIL_NAME, BrandId>> = { stripe: 'stripe', app_store: 'apple', play_store: 'googleplay' }
+
+/** The shop's logo and name: the three shops are told apart without reading. */
+function Shop({ rail }: { rail: keyof typeof RAIL_NAME }) {
+  return (
+    <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap text-fg-secondary">
+      <BrandIcon brand={RAIL_BRAND[rail]} size={14} decorative className="self-center" />
+      {RAIL_NAME[rail]}
+    </span>
+  )
+}
+
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Tokyo' })
 
 /** What each app kept and gave back this month, one drawing per currency: yen and dollars never share a scale. */
@@ -93,7 +106,7 @@ function Kept({ data, appName }: { data: RevenueData; appName: AppNamer }) {
           return (
             <div key={s.currency} data-testid={`revenue-month-${s.currency}`}>
               <p className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                <span className="text-2xl leading-none font-semibold tabular-nums text-fg">{formatMoney(s.month.kept, s.currency)}</span>
+                <span className="font-ground text-3xl leading-none font-bold tabular-nums text-fg">{formatMoney(s.month.kept, s.currency)}</span>
                 <span className="text-sm text-fg-secondary tabular-nums" data-testid={`revenue-all-${s.currency}`}>
                   {s.month.count === 0 ? 'no sales yet' : `${s.month.count} ${s.month.count === 1 ? 'payment' : 'payments'}${s.month.refunded > 0 ? `, ${formatMoney(s.month.refunded, s.currency)} given back` : ''}`} · {formatMoney(s.all.kept, s.currency)} kept in all
                 </span>
@@ -102,9 +115,9 @@ function Kept({ data, appName }: { data: RevenueData; appName: AppNamer }) {
                 {rows.map((t) => (
                   // mushi-mushi-allowlist: app, its bar on the shared scale, this month and all time: columns that line up
                   <li key={`${t.app}-${t.rail}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 py-1.5 text-sm sm:grid-cols-[11rem_minmax(0,1fr)_7rem_9rem] lg:grid-cols-[15rem_minmax(0,1fr)_7rem_9rem] sm:items-center" data-testid="revenue-app-row">
-                    <span className="min-w-0"><span className="font-semibold text-fg">{appName(t.app)}</span> <span className="text-fg-secondary">{RAIL_NAME[t.rail]}</span></span>
+                    <span className="min-w-0"><span className="font-semibold text-fg">{appName(t.app)}</span> <Shop rail={t.rail} /></span>
                     <span className="order-3 col-span-2 flex h-3 min-w-0 sm:order-none sm:col-span-1" role="img" aria-label={`${formatMoney(t.month.kept, t.currency)} kept${t.month.refunded > 0 ? `, ${formatMoney(t.month.refunded, t.currency)} given back` : ''}`}>
-                      <span className="bg-fg" style={{ width: `${barPct(t.month.kept, top)}%` }} />
+                      <span className="bg-ok" style={{ width: `${barPct(t.month.kept, top)}%` }} />
                       <span className="ci-nodata border-y border-r border-fg-secondary" hidden={t.month.refunded <= 0} style={{ width: `${barPct(t.month.refunded, top)}%` }} />
                     </span>
                     <span className="text-right font-semibold whitespace-nowrap tabular-nums text-fg">{formatMoney(t.month.kept, t.currency)}</span>
@@ -114,7 +127,7 @@ function Kept({ data, appName }: { data: RevenueData; appName: AppNamer }) {
               </ul>
               {back ? (
                 <p className="mt-1.5 flex flex-wrap gap-x-4 text-xs text-fg-secondary">
-                  <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-2.5 bg-fg" />kept</span>
+                  <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-2.5 bg-ok" />kept</span>
                   <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="ci-nodata size-2.5 border border-fg-secondary" />given back</span>
                 </p>
               ) : null}
@@ -178,11 +191,11 @@ function Subscriptions({ data, appName }: { data: RevenueData; appName: AppNamer
             // With room, the states stand beside the app, from where the bars above start.
             <li key={`${s.app}-${s.rail}`} className="flex flex-col gap-x-4 gap-y-0.5 py-1.5 text-sm lg:flex-row lg:items-baseline">
               <span className="lg:w-60 lg:shrink-0">
-                <span className="font-bold text-fg">{appName(s.app)}</span> <span className="text-fg-secondary">{RAIL_NAME[s.rail]}</span>
+                <span className="font-bold text-fg">{appName(s.app)}</span> <Shop rail={s.rail} />
               </span>
               <span className="flex flex-wrap gap-x-4 gap-y-0.5 text-fg-secondary tabular-nums">
                 {SUB_STATES.filter(([k]) => s[k] > 0).map(([k, label, status]) => (
-                  <span key={k} className="inline-flex items-center gap-1.5"><StatusMark status={status} /> {label} <b className="text-fg">{s[k]}</b></span>
+                  <span key={k} className="inline-flex items-center gap-1.5"><StatusMark status={status} /> {label} <b className="text-base text-fg">{s[k]}</b></span>
                 ))}
               </span>
             </li>
@@ -223,7 +236,7 @@ function Payments({ data, appName }: { data: RevenueData; appName: AppNamer }) {
                 <span className="min-w-0 flex-1 basis-1/2 lg:basis-0 xl:flex xl:items-center xl:gap-3">
                   <span className="block truncate font-bold text-fg xl:flex-1" title={p.product}>{p.product}</span>
                   <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-fg-secondary xl:flex-1">
-                    {appName(p.app)}, {RAIL_NAME[p.rail]}
+                    {appName(p.app)} <Shop rail={p.rail} />
                     {p.test && <Chip>test</Chip>}
                   </span>
                 </span>
@@ -263,7 +276,7 @@ function Footer({ data, now }: { data: RevenueData; now: number }) {
             const age = ageLabel(w.last_at, now)
             return (
               <li key={w.rail} className="flex items-baseline justify-between gap-3 py-1.5">
-                <span className="text-fg">{RAIL_NAME[w.rail]}</span>
+                <Shop rail={w.rail} />
                 <span className="text-fg-secondary tabular-nums" title={w.last_type ?? undefined}>
                   {age ? `${age} ago` : 'Never'}
                 </span>
@@ -352,7 +365,8 @@ export function RevenuePage() {
         <>
           <div data-first-section="">
           <PanelGroup>
-          <PagePosture
+          {/* A good month is said by the figures below, once; a line above them repeated both amounts. */}
+          {lead.tone === 'ok' ? null : <PagePosture
             slots={[{
               priority: POSTURE_PRIORITY.status,
               children: (
@@ -364,7 +378,7 @@ export function RevenuePage() {
                 />
               ),
             }]}
-          />
+          />}
           <Exceptions data={revenue} appName={appName} />
           <Kept data={revenue} appName={appName} />
           <Subscriptions data={revenue} appName={appName} />
