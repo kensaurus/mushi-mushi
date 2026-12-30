@@ -131,7 +131,7 @@ export function FixRow({ fix, words, onSelect }: { fix: LiveFix; words: readonly
 export function TokenRow({ value, label, about, onSelect }: { value: string; label: string; about?: string; onSelect: () => void }) {
   return (
     <Command.Item value={value} onSelect={onSelect} className={ROW}>
-      <span className="search-words"><span className="shrink-0 font-medium text-fg">{label}</span>{' '}{about && <span className="search-about">{about}</span>}</span>
+      <span className="search-words search-token"><span className="shrink-0 font-medium text-fg">{label}</span>{' '}{about && <span className="search-about">{about}</span>}</span>
     </Command.Item>
   )
 }
