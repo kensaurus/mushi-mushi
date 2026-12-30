@@ -473,7 +473,7 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
               <section id="portfolio-releases" aria-label="Releases" className="flex min-w-0 flex-col gap-[var(--page-gap,1rem)]" data-testid="portfolio-tab-releases">
                 <PanelGroup>
                 <PanelErrorBoundary label="Releases">
-                  <ReleasesCard orgId={orgId} />
+                  <ReleasesCard orgId={orgId} iconFor={iconFor} />
                 </PanelErrorBoundary>
                 <PanelErrorBoundary label="Funnel across apps">
                   <FunnelCard orgId={orgId} />

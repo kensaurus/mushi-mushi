@@ -19,6 +19,7 @@
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StorePanel } from './StorePanel'
 
@@ -41,8 +42,9 @@ const STORE_STATUS = {
   note: '',
 }
 
+const extra = vi.hoisted(() => ({ stores: undefined as unknown }))
 vi.mock('../../lib/usePageData', () => ({
-  usePageData: () => ({ data: STORE_STATUS, loading: false, error: null, reload: vi.fn(), isValidating: false, lastFetchedAt: null }),
+  usePageData: () => ({ data: { ...STORE_STATUS, stores: extra.stores }, loading: false, error: null, reload: vi.fn(), isValidating: false, lastFetchedAt: null }),
 }))
 vi.mock('../../lib/supabase', () => ({
   apiFetchMutate: vi.fn(async () => ({ ok: true, data: null })),
@@ -68,6 +70,23 @@ afterEach(() => {
   host.remove()
   Object.assign(navigator, { clipboard: originalClipboard })
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = originalActFlag
+})
+
+describe('StorePanel versions', () => {
+  afterEach(() => { extra.stores = undefined })
+
+  it('puts the version in each store above the review, and says when they could not be read', async () => {
+    const show = () => act(async () => root.render(createElement(MemoryRouter, null, createElement(StorePanel, { projectId: 'p1' }))))
+    extra.stores = [{ store: 'app_store', status: 'read', readAt: new Date().toISOString(), reason: null, reviewKnown: true, live: { version: '2.0.0', state: 'released', rolloutPct: null }, next: null }]
+    await show()
+    const text = host.textContent ?? ''
+    expect(text.indexOf('2.0.0')).toBeGreaterThan(-1)
+    expect(text.indexOf('2.0.0')).toBeLessThan(text.indexOf('Store review'))
+    extra.stores = null
+    await show()
+    expect(host.textContent).toContain('the versions could not be read')
+    expect(host.textContent).not.toContain('Connect a store')
+  })
 })
 
 describe('StorePanel finding copy control', () => {

@@ -1,5 +1,6 @@
 /**
- * StorePanel — the store review for one app (Plan 020 §5): the listing in
+ * StorePanel — one app in the stores: the version each store has (StoreVersions.tsx), then
+ * the store review (Plan 020 §5): the listing in
  * the repo against what is live, listing claims against the code, iOS
  * screenshots, and the pre-submission checklist. Read-only; a listing change
  * goes out as a draft PR that your own CI publishes.
@@ -16,9 +17,12 @@ import { PageLoadError } from '../PageLoadError'
 import { usePageData } from '../../lib/usePageData'
 import { apiFetchMutate } from '../../lib/supabase'
 import { radarStateMeta } from './portfolioView'
+import { StoreVersions, type StoreLine } from './StoreVersions'
 import { HelpNote } from '../ui/HelpNote'
 
 interface StoreStatus {
+  /** null: the versions could not be read. Absent from an older server. */
+  stores?: StoreLine[] | null
   checkedAt: string | null
   status: string
   results: Array<{ ruleId: string; state: string; reason: string; findings: number }>
@@ -63,6 +67,16 @@ export function StorePanel({ projectId, mayRun = true }: { projectId: string; /*
   }
 
   return (
+    <>
+    {data?.stores !== undefined && (
+      <Section title="Versions in the stores">
+        {data.stores === null ? (
+          <p className="text-xs text-fg-muted">Not checked: the versions could not be read. Try again in a minute.</p>
+        ) : (
+          <StoreVersions apps={[{ projectId, name: '', stores: data.stores }]} />
+        )}
+      </Section>
+    )}
     <Section title="Store review" action={mayRun ? <Btn kind="run" size="sm" variant="ghost" onClick={run} loading={running} disabled={running}>Run store review</Btn> : undefined}>
       <HelpNote className="mb-3">Checks your store listing against your code and against what is live, before a reviewer does. A check against the code, not legal advice.</HelpNote>
       {notice && (
@@ -121,5 +135,6 @@ export function StorePanel({ projectId, mayRun = true }: { projectId: string; /*
         </div>
       )}
     </Section>
+    </>
   )
 }

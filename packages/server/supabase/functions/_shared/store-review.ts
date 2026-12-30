@@ -13,6 +13,7 @@
 
 import { z } from 'npm:zod@3'
 import type { DetectorState, RadarSeverity } from './radar/types.ts'
+import { storeStage, type StoreLine } from './store-versions.ts'
 
 export type StoreReviewRuleId =
   | 'listing_claim_contradicts_code'
@@ -342,6 +343,12 @@ export interface CalendarApp {
   inReview: boolean | null
   live: { version: string; rolloutPct: number | null } | null
   otaPending: number
+  /** Google Play's staged rollout, also for an app with no website deploy. */
+  rolloutPct?: number | null
+  /** When the store reading behind `in_review` or `rolling_out` was made. */
+  stageReadAt?: string | null
+  /** The version in each store. */
+  stores?: StoreLine[]
 }
 
 export interface CalendarRow extends CalendarApp {
@@ -359,9 +366,10 @@ export interface BatchSuggestion {
 }
 
 function stageOf(a: CalendarApp): CalendarRow['stage'] {
-  if (a.inReview === null && a.live === null) return 'unknown'
+  const rollout = a.rolloutPct ?? a.live?.rolloutPct ?? null
+  if (a.inReview === null && a.live === null && rollout === null) return 'unknown'
   if (a.inReview) return 'in_review'
-  if (a.live && a.live.rolloutPct !== null && a.live.rolloutPct < 100) return 'rolling_out'
+  if (rollout !== null && rollout < 100) return 'rolling_out'
   if ((a.builtNotSubmitted ?? 0) > 0) return 'ready_to_submit'
   if (a.mergedNotBuilt > 0) return 'waiting_for_build'
   if (a.otaPending > 0) return 'ota_ready'
@@ -376,35 +384,35 @@ export function isNativeChange(files: unknown): boolean {
   return Array.isArray(files) && files.some((f) => NATIVE_PATH.test(String(f)) || NATIVE_CONFIG.test(String(f)))
 }
 
-interface StoreDeploySnapshot { project_id: string; kind: string; snapshot: { elements?: { deploy?: { summary?: Record<string, unknown> } } } }
-
 /**
  * Build calendar rows from what Mushi has read: live deploys, fixes merged
- * since the last live deploy (split into native and JS-only), and the App
- * Store / Google Play connector snapshots. Nothing is guessed: a value with
+ * since the last live deploy (split into native and JS-only), and the store
+ * lines the console shows (store-versions.ts). Nothing is guessed: a value with
  * no source stays null.
  */
 export function calendarAppsFrom(
   projects: ReadonlyArray<{ id: string; name: string | null }>,
   observations: ReadonlyArray<{ project_id: string; observed_version: string | null; observed_at: string; ok: boolean }>,
   fixes: ReadonlyArray<{ project_id: string; merged_at: string | null; files_changed?: unknown }>,
-  snapshots: ReadonlyArray<StoreDeploySnapshot>,
+  storeLines: ReadonlyMap<string, StoreLine[]>,
 ): CalendarApp[] {
   return projects.map((p) => {
     const lastDeploy = observations.filter((o) => o.project_id === p.id && o.ok).sort((a, b) => b.observed_at.localeCompare(a.observed_at))[0]
     const merged = fixes.filter((f) => f.project_id === p.id && f.merged_at && (!lastDeploy || f.merged_at > lastDeploy.observed_at))
     const native = merged.filter((f) => isNativeChange(f.files_changed)).length
-    const asc = snapshots.find((s) => s.project_id === p.id && s.kind === 'app_store_connect')?.snapshot?.elements?.deploy?.summary
-    const play = snapshots.find((s) => s.project_id === p.id && s.kind === 'play_console')?.snapshot?.elements?.deploy?.summary
-    const rollout = play?.rolloutPct
+    const stores = storeLines.get(p.id) ?? []
+    const stage = storeStage(stores)
     return {
       projectId: p.id,
       name: p.name ?? p.id.slice(0, 8),
       mergedNotBuilt: native,
       builtNotSubmitted: null,
-      inReview: typeof asc?.iosInReview === 'boolean' ? asc.iosInReview : null,
-      live: lastDeploy ? { version: lastDeploy.observed_version ?? 'unknown', rolloutPct: typeof rollout === 'number' ? rollout : null } : null,
+      inReview: stage.inReview,
+      live: lastDeploy ? { version: lastDeploy.observed_version ?? 'unknown', rolloutPct: stage.rolloutPct } : null,
       otaPending: merged.length - native,
+      rolloutPct: stage.rolloutPct,
+      stageReadAt: stage.readAt,
+      stores,
     }
   })
 }

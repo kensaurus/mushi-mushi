@@ -17,6 +17,7 @@ import {
   type ClaimEvidence,
   type ReviewRiskFacts,
 } from '../../supabase/functions/_shared/store-review.ts'
+import type { StoreLine } from '../../supabase/functions/_shared/store-versions.ts'
 
 const EVIDENCE: ClaimEvidence = {
   networkUploadPaths: ['lib/upload.ts:42'],
@@ -136,6 +137,8 @@ describe('releaseCalendar', () => {
   })
 })
 
+const storeLine = (store: StoreLine['store'], next: StoreLine['next']): StoreLine => ({ store, status: 'read', readAt: '2026-09-25T03:35:00Z', reason: null, reviewKnown: true, live: { version: '1.2.0', state: 'released', rolloutPct: null }, next })
+
 describe('calendarAppsFrom', () => {
   it('splits fixes merged since the last live deploy into native and JS-only, and leaves unknowns null', () => {
     const [glot, quiet] = calendarAppsFrom(
@@ -151,16 +154,26 @@ describe('calendarAppsFrom', () => {
         { project_id: 'g', merged_at: '2026-09-10T00:00:00Z', files_changed: ['ios/App/Podfile'] },
         { project_id: 'g', merged_at: null, files_changed: ['ios/x'] },
       ],
-      [
-        { project_id: 'g', kind: 'play_console', snapshot: { elements: { deploy: { summary: { rolloutPct: 20 } } } } },
-        { project_id: 'g', kind: 'app_store_connect', snapshot: { elements: { deploy: { summary: { iosInReview: false } } } } },
-      ],
+      new Map([['g', [
+        storeLine('app_store', null),
+        storeLine('google_play', { version: '1.3.0', state: 'rolling_out', rolloutPct: 20 }),
+      ]]]),
     )
-    expect(glot).toMatchObject({ mergedNotBuilt: 2, otaPending: 1, builtNotSubmitted: null, inReview: false, live: { version: '1.2.0', rolloutPct: 20 } })
+    expect(glot).toMatchObject({ mergedNotBuilt: 2, otaPending: 1, builtNotSubmitted: null, inReview: false, live: { version: '1.2.0', rolloutPct: 20 }, stageReadAt: '2026-09-25T03:35:00Z' })
     expect(quiet).toMatchObject({ name: 'q', mergedNotBuilt: 0, otaPending: 0, inReview: null, live: null })
     const { rows, batchSuggestion } = releaseCalendar([glot, quiet], { g: 12 })
     expect(rows.map((r) => r.stage)).toEqual(['rolling_out', 'unknown'])
     expect(batchSuggestion).toMatchObject({ otaNow: ['g'], nextStoreBatch: ['g'], ciMinutesNow: 24, ciMinutesBatched: 12 })
+  })
+
+  it('stages an app that only a store knows, and says how old the reading behind "in review" is', () => {
+    const apps = calendarAppsFrom([{ id: 'r', name: 'r' }, { id: 'o', name: 'o' }], [], [], new Map([
+      ['r', [storeLine('app_store', { version: '1.3.0', state: 'in_review', rolloutPct: null })]],
+      ['o', [storeLine('google_play', { version: '1.3.0', state: 'rolling_out', rolloutPct: 50 })]],
+    ]))
+    const { rows } = releaseCalendar(apps, {})
+    expect(rows.map((r) => [r.stage, r.stageReadAt])).toEqual([['in_review', '2026-09-25T03:35:00Z'], ['rolling_out', '2026-09-25T03:35:00Z']])
+    expect(rows[0].stores).toHaveLength(1)
   })
 
   it('treats only native code and native app config as needing a store build', () => {

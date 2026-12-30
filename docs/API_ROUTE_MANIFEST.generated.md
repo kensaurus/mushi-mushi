@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-29 · **1167** routes, 30 middleware, 541 forwarders.
+> Generated: 2026-12-30 · **1167** routes, 30 middleware, 541 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -462,7 +462,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | PATCH | `/v1/admin/orgs/:orgId/project-groups/:gid` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-more | `packages/server/supabase/functions/api/routes/project-groups.ts` |
 | PUT | `/v1/admin/orgs/:orgId/project-groups/:gid/projects` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-more | `packages/server/supabase/functions/api/routes/project-groups.ts` |
 | GET | `/v1/admin/orgs/:orgId/radar` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-more | `packages/server/supabase/functions/api/routes/radar.ts` |
-| GET | `/v1/admin/orgs/:orgId/releases` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/recipe-changes.ts` |
+| GET | `/v1/admin/orgs/:orgId/releases` | `adminOrApiKey` | adminOrApiKey | checked | loadStoreLines, portfolioAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/recipe-changes.ts` |
 | GET | `/v1/admin/orgs/:orgId/spend` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/spend-ledger.ts` |
 | POST | `/v1/admin/orgs/:orgId/spend/imports` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/spend-ledger.ts` |
 | DELETE | `/v1/admin/orgs/:orgId/spend/imports/:importId` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/spend-ledger.ts` |
@@ -700,7 +700,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/admin/projects/:id/site-watch/run` | `jwtAuth` | jwt | checked | access, allowed, userCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/site-watch.ts` |
 | POST | `/v1/admin/projects/:id/skill-runs` | `jwtAuth` | jwt | checked | allowed, userCanAccessProject, writable | internal | api-repo | `packages/server/supabase/functions/api/routes/skill-runs.ts` |
 | POST | `/v1/admin/projects/:id/skill-runs/:runId/stop` | `jwtAuth` | jwt | checked | allowed, userCanAccessProject, writable | internal | api-repo | `packages/server/supabase/functions/api/routes/skill-runs.ts` |
-| GET | `/v1/admin/projects/:id/store` | `adminOrApiKey` | adminOrApiKey | checked | access, allowed, callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/store-ops.ts` |
+| GET | `/v1/admin/projects/:id/store` | `adminOrApiKey` | adminOrApiKey | checked | access, allowed, callerCanAccessProject, loadStoreLines | internal | api-loop | `packages/server/supabase/functions/api/routes/store-ops.ts` |
 | POST | `/v1/admin/projects/:id/store/review` | `adminOrApiKey` | adminOrApiKey | checked | access, allowed, callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/store-ops.ts` |
 | GET | `/v1/admin/projects/:id/store/reviews` | `adminOrApiKey` | adminOrApiKey | checked | access, allowed, callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/store-review-intake.ts` |
 | POST | `/v1/admin/projects/:id/store/reviews/pull` | `adminOrApiKey` | adminOrApiKey | checked | access, allowed, callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/store-review-intake.ts` |

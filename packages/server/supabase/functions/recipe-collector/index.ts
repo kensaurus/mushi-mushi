@@ -6,6 +6,9 @@
 //          POST {"projectId": "<uuid>"} from an internal caller.
 // Auth:    requireServiceRoleAuth (internal only).
 //
+// First both app stores of every connected app (store-snapshots.ts): the project
+// loop below reaches only some apps a day, and a review state must not be days old.
+//
 // For each project with a primary GitHub repo (at most MAX_PROJECTS a run,
 // least-recently refreshed first, and no new project after START_BUDGET_MS):
 //   1. refreshRecipeSnapshot: read mushi.recipe.json + DTCG token files at the
@@ -26,6 +29,7 @@ import { designScanDue, refreshRecipeSnapshot, runDesignDeviance } from '../_sha
 import { collectOrgPortfolio, collectProjectPhase2 } from '../_shared/recipe-phase2.ts'
 import { GAP_ALERT_PCT, reconcileLlmCosts, repriceTransientInvocations } from '../_shared/llm-cost-reconcile.ts'
 import { emitOpsEvent } from '../_shared/ops-events.ts'
+import { readStores } from '../_shared/store-snapshots.ts'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void
@@ -86,8 +90,10 @@ async function handler(req: Request): Promise<Response> {
   const last = new Map((snaps ?? []).map((s: { project_id: string; captured_at: string }) => [s.project_id, Date.parse(s.captured_at)]))
   const batch = ids.sort((a, b) => (last.get(a) ?? 0) - (last.get(b) ?? 0)).slice(0, MAX_PROJECTS)
 
-  const results: Array<{ projectId: string; refresh: string; scan: string; phase2?: string }> = []
+  // The store pass counts in the budgets below: the platform answers 504 after 150 s.
   const t0 = Date.now()
+  const stores = only ? null : await readStores(db)
+  const results: Array<{ projectId: string; refresh: string; scan: string; phase2?: string }> = []
   for (const projectId of batch) {
     if (Date.now() - t0 > START_BUDGET_MS) {
       clog.info('recipe collection budget reached; the rest rotate to the next run', { done: results.length, left: batch.length - results.length })
@@ -169,8 +175,8 @@ async function handler(req: Request): Promise<Response> {
       clog.error('llm cost reconciliation failed', { err: String(err) })
     }
   }
-  clog.info('recipe collection complete', { total: ids.length, collected: batch.length })
-  return json({ ok: true, data: { total: ids.length, collected: batch.length, results, reconcile, repriced } })
+  clog.info('recipe collection complete', { total: ids.length, collected: batch.length, stores })
+  return json({ ok: true, data: { total: ids.length, collected: batch.length, stores, results, reconcile, repriced } })
 }
 
 if (typeof Deno !== 'undefined') {

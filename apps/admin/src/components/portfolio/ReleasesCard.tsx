@@ -14,16 +14,21 @@
  * a pill for an app alone in its stage (the group rows carry the rest), so with every stage
  * grouped it is gone; Native changes at 0 on every checked app becomes one line instead.
  *
+ * 2026-12-30: the version in each store comes first (StoreVersions.tsx), with Google's rollout;
+ * the stage carries the age of the store reading it comes from, and "Live", which was the last
+ * website deploy, says so.
+ *
  * Data: GET /v1/admin/orgs/:orgId/releases
  */
 
-import { ErrorAlert, Section } from '../ui'
+import { ErrorAlert, RelativeTime, Section } from '../ui'
 import { TimedLoading } from './TimedLoading'
 import { usePageData } from '../../lib/usePageData'
 import { StatusPill, type RunStatus } from '../signal/StatusMark'
 import { StatusGlyph } from '../signal/StatusGlyph'
-import { BarCell } from '../signal/BarCell'
 import { isPublicDemo } from '../../lib/publicDemo'
+import { StoreVersions, type StoreLine } from './StoreVersions'
+import type { IconFor } from './AppIconChips'
 
 interface ReleaseRow {
   projectId: string
@@ -34,6 +39,9 @@ interface ReleaseRow {
   live: { version: string; rolloutPct: number | null } | null
   otaPending: number
   stage: string
+  /** When the store reading behind the stage was made; the stages from other sources have none. */
+  stageReadAt?: string | null
+  stores?: StoreLine[]
 }
 
 interface ReleasesResponse {
@@ -74,6 +82,17 @@ export function groupReleaseRows(rows: readonly ReleaseRow[]): Array<{ stage: st
   return out
 }
 
+/** "read 2 days ago" beside a stage that comes from a store: the oldest reading of its rows. */
+function StageAge({ rows }: { rows: readonly ReleaseRow[] }) {
+  const oldest = rows.flatMap((r) => r.stageReadAt ?? []).sort()[0]
+  return oldest ? <span className="whitespace-nowrap text-2xs text-fg-muted">read <RelativeTime value={oldest} /></span> : null
+}
+
+/** The last website deploy; one that named no version says so instead of "unknown". */
+function Deploy({ version }: { version: string }) {
+  return version === 'unknown' ? <span className="text-fg-faint">no version given</span> : <span className="text-fg-secondary">{version}</span>
+}
+
 function Count({ n, unknown }: { n: number; unknown: boolean }) {
   // Not checked is not zero: hatched "—", like every other cell with no data.
   if (unknown) return <span className="text-fg-muted" title="Not checked">—</span>
@@ -94,7 +113,7 @@ export function releaseColumns(rows: readonly ReleaseRow[]): { stage: boolean; n
   }
 }
 
-export function ReleasesCard({ orgId }: { orgId: string }) {
+export function ReleasesCard({ orgId, iconFor }: { orgId: string; iconFor: IconFor }) {
   const path = `/v1/admin/orgs/${orgId}/releases`
   const { data, loading, error, reload } = usePageData<ReleasesResponse>(path)
   return (
@@ -109,6 +128,14 @@ export function ReleasesCard({ orgId }: { orgId: string }) {
         const span = 3 + (cols.stage ? 1 : 0) + (cols.native ? 1 : 0)
         return (
         <div className="flex flex-col gap-2">
+          {/* An older server sends no stores: say nothing rather than "connect a store". */}
+          {appRows.some((r) => r.stores) && (
+            <>
+              <h3 className="section-title">In the app stores</h3>
+              <StoreVersions apps={appRows} iconFor={iconFor} />
+              <h3 className="section-title mt-2">Waiting to ship</h3>
+            </>
+          )}
           {data.batchSuggestion && (
             <p className="flex items-start gap-1.5 text-sm font-medium text-fg" data-testid="releases-batch">
               <StatusGlyph tone="info" className="mt-1" />
@@ -124,14 +151,14 @@ export function ReleasesCard({ orgId }: { orgId: string }) {
                 <li key={id} className="flex flex-col gap-1 py-1.5">
                   <span className="flex items-center gap-2">
                     <StatusPill status={stage.status} label={stage.label} />
+                    <StageAge rows={rows} />
                     {rows.length > 1 && <span className="text-xs font-semibold text-fg-secondary">{rows.length} apps</span>}
                   </span>
                   <ul className="flex flex-col gap-0.5 pl-2">
                     {rows.map((r) => (
                       <li key={r.projectId} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
                         <span className="min-w-0 font-semibold wrap-break-word text-fg">{r.name}</span>
-                        {r.live && <span className="text-xs text-fg-secondary">{r.live.version}</span>}
-                        {r.live?.rolloutPct != null && r.live.rolloutPct < 100 && <span className="text-xs text-fg-secondary tabular-nums">{r.live.rolloutPct}%</span>}
+                        {r.live && r.live.version !== 'unknown' && <span title="The last website deploy">web {r.live.version}</span>}
                         {!unknown && (
                           <span className="ml-auto flex gap-2 text-xs text-fg-secondary tabular-nums">
                             {cols.native && <span title="Native changes since the live build">native {r.mergedNotBuilt}</span>}
@@ -152,7 +179,7 @@ export function ReleasesCard({ orgId }: { orgId: string }) {
                 <tr>
                   <th scope="col">App</th>
                   {cols.stage && <th scope="col">Stage</th>}
-                  <th scope="col">Live</th>
+                  <th scope="col" title="The version of the last deploy Mushi Mushi saw on your website">Website</th>
                   {cols.native && (
                     <th scope="col" className="text-right" title="Native changes merged since the live build: they need a store build">Native changes</th>
                   )}
@@ -170,6 +197,7 @@ export function ReleasesCard({ orgId }: { orgId: string }) {
                       <th scope="colgroup" colSpan={span} className="font-normal">
                         <span className="flex items-center gap-2">
                           <StatusPill status={stage.status} label={stage.label} />
+                          <StageAge rows={rows} />
                           <span className="whitespace-nowrap text-xs font-semibold text-fg-secondary">{rows.length} apps</span>
                         </span>
                       </th>
@@ -178,15 +206,10 @@ export function ReleasesCard({ orgId }: { orgId: string }) {
                   const body = rows.map((r) => (
                     <tr key={r.projectId} data-stage={r.stage}>
                       <td className={`max-w-48 truncate font-semibold text-fg ${grouped ? 'pl-5' : ''}`}>{r.name}</td>
-                      {cols.stage && <td>{!grouped && <StatusPill status={stage.status} label={stage.label} />}</td>}
+                      {cols.stage && <td>{!grouped && <span className="flex items-center gap-2"><StatusPill status={stage.status} label={stage.label} /><StageAge rows={rows} /></span>}</td>}
                       <td>
                         {r.live ? (
-                          <span className="flex items-center gap-2">
-                            <span className="text-fg-secondary">{r.live.version}</span>
-                            {r.live.rolloutPct !== null && (
-                              <BarCell value={r.live.rolloutPct} max={100} tone={r.live.rolloutPct >= 100 ? 'ok' : 'info'} text={`${r.live.rolloutPct}%`} widthClass="w-12" />
-                            )}
-                          </span>
+                          <Deploy version={r.live.version} />
                         ) : unknown && grouped ? null : (
                           // Under a "Not checked · N apps" header the rows say nothing more (round 3).
                           <span className="text-fg-faint">not checked</span>

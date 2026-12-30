@@ -1,7 +1,7 @@
 /**
  * store-ops.ts — store ops, read side (Plan 020 §5, Phase 2).
  *
- *   GET  /v1/admin/projects/:id/store          adminOrApiKey(mcp:read)   the latest store review (never runs anything)
+ *   GET  /v1/admin/projects/:id/store          adminOrApiKey(mcp:read)   the version in each store and the latest store review (never runs anything)
  *   POST /v1/admin/projects/:id/store/review   adminOrApiKey(mcp:write)  run it now (1 per 30 min; may call the project's AI key)
  *
  * Read-only toward the stores: listings change only through draft PRs the
@@ -15,6 +15,7 @@ import { log } from '../../_shared/logger.ts'
 import { runStoreReview, STORE_REVIEW_GATE, type StoreOpsDeps } from '../../_shared/store-ops.ts'
 import { liveStoreOpsDeps } from '../../_shared/store-ops-live.ts'
 import { NOT_LEGAL_ADVICE } from '../../_shared/store-review.ts'
+import { loadStoreLines } from '../../_shared/store-versions.ts'
 import { retryAfter } from '../../_shared/retry-after.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import type { Variables } from '../types.ts'
@@ -51,13 +52,18 @@ export function registerStoreOpsRoutes(app: Hono<{ Variables: Variables }>, deps
     const db = deps.getServiceClient()
     const a = await access(c, db)
     if (!a.ok) return a.response
-    const { data: run } = await db.from('gate_runs').select('id, status, summary, completed_at').eq('project_id', a.projectId).eq('gate', STORE_REVIEW_GATE).order('started_at', { ascending: false }).limit(1).maybeSingle()
+    const [{ data: run }, { lines, error }] = await Promise.all([
+      db.from('gate_runs').select('id, status, summary, completed_at').eq('project_id', a.projectId).eq('gate', STORE_REVIEW_GATE).order('started_at', { ascending: false }).limit(1).maybeSingle(),
+      loadStoreLines(db, [a.projectId]),
+    ])
+    // null: the versions could not be read, which is not "no store connected".
+    const stores = error ? null : lines.get(a.projectId)
     if (!run) {
-      return c.json({ ok: true, data: { projectId: a.projectId, checkedAt: null, status: 'never_run', results: [], checklist: null, findings: [], note: 'Not checked yet. Run the store review to check the listing against the code and the stores.' } })
+      return c.json({ ok: true, data: { projectId: a.projectId, stores, checkedAt: null, status: 'never_run', results: [], checklist: null, findings: [], note: 'Not checked yet. Run the store review to check the listing against the code and the stores.' } })
     }
     const r = run as { id: string; status: string; summary: Record<string, unknown> | null; completed_at: string | null }
     const { data: findings } = await db.from('gate_findings').select('id, severity, rule_id, message, suggested_fix').eq('gate_run_id', r.id).eq('allowlisted', false).limit(200)
-    return c.json({ ok: true, data: { projectId: a.projectId, checkedAt: r.completed_at, status: r.status, results: r.summary?.results ?? [], checklist: r.summary?.checklist ?? null, liveRead: r.summary?.liveRead ?? null, findings: findings ?? [], note: NOT_LEGAL_ADVICE } })
+    return c.json({ ok: true, data: { projectId: a.projectId, stores, checkedAt: r.completed_at, status: r.status, results: r.summary?.results ?? [], checklist: r.summary?.checklist ?? null, liveRead: r.summary?.liveRead ?? null, findings: findings ?? [], note: NOT_LEGAL_ADVICE } })
   })
 
   app.post('/v1/admin/projects/:id/store/review', deps.adminOrApiKeyWrite, async (c) => {

@@ -133,9 +133,9 @@ export const appStoreConnectConnector: RecipeConnector = {
     const key = parseKey(ctx.readCredential)
     if (!key) throw new ConnectorError('App Store Connect is not connected.', 'not_connected')
     const apps = bindings.filter((b) => /^\d{6,12}$/.test(b.externalId)).slice(0, 10)
-    const out: Array<{ projectId: string; appleId: string; versions: Array<{ version: string; state: string; createdDate: string | null }>; latestBuild: { version: string; processingState: string; uploadedDate: string | null } | null; products: StoreRead }> = []
+    const out: Array<{ projectId: string; appleId: string; versions: Array<{ version: string; state: string; createdDate: string | null; platform: string | null }>; latestBuild: { version: string; processingState: string; uploadedDate: string | null } | null; products: StoreRead }> = []
     for (const b of apps) {
-      const v = await asc(ctx, key, `/v1/apps/${b.externalId}/appStoreVersions?limit=5&fields[appStoreVersions]=versionString,appVersionState,appStoreState,createdDate`)
+      const v = await asc(ctx, key, `/v1/apps/${b.externalId}/appStoreVersions?limit=5&fields[appStoreVersions]=platform,versionString,appVersionState,appStoreState,createdDate`)
       if (isAgreementBlock(v.status, v.body)) throw new ConnectorError(AGREEMENT_BLOCKED_REASON, 'blocked')
       if (v.status !== 200) throw vendorError('App Store Connect', v.status)
       const builds = await asc(ctx, key, `/v1/builds?filter[app]=${b.externalId}&sort=-uploadedDate&limit=1&fields[builds]=version,processingState,uploadedDate`)
@@ -143,7 +143,7 @@ export const appStoreConnectConnector: RecipeConnector = {
       out.push({
         projectId: b.projectId,
         appleId: b.externalId,
-        versions: ((v.body?.data ?? []) as Array<{ attributes?: Record<string, string> }>).map((x) => ({ version: x.attributes?.versionString ?? '', state: x.attributes?.appVersionState ?? x.attributes?.appStoreState ?? 'UNKNOWN', createdDate: x.attributes?.createdDate ?? null })),
+        versions: ((v.body?.data ?? []) as Array<{ attributes?: Record<string, string> }>).map((x) => ({ version: x.attributes?.versionString ?? '', state: x.attributes?.appVersionState ?? x.attributes?.appStoreState ?? 'UNKNOWN', createdDate: x.attributes?.createdDate ?? null, platform: x.attributes?.platform ?? null })),
         latestBuild: lb ? { version: String(lb.version ?? ''), processingState: String(lb.processingState ?? ''), uploadedDate: lb.uploadedDate ?? null } : null,
         products: await iosProducts(ctx, key, b.externalId),
       })

@@ -4,8 +4,9 @@
  *          A service account signs an RS256 assertion for an OAuth token
  *          (scope androidpublisher). Snapshot: tracks, releases, version
  *          codes and rollout %, read through a temporary edit that is
- *          deleted, never committed; subscription base plans and one-time
- *          products with their state.
+ *          deleted, never committed; the review state of the production
+ *          releases; subscription base plans and one-time products with
+ *          their state.
  *
  * Act (Plan 020 Phase 4, ADR 0017): `set_rollout` and `promote_track`; and
  * (Plan 025 P6, ADR 0074) `upload_listing_images` (release-kit images to
@@ -90,6 +91,25 @@ async function readTracks(ctx: ConnectorContext, tokenValue: string, pkg: string
   }
 }
 
+/** Google's review state per production release; `unknown` when it could not be read. */
+export type PlayReview =
+  | { state: 'read'; releases: Array<{ name: string | null; versionCodes: string[]; state: string }> }
+  | { state: 'unknown'; reason: string }
+
+/** Optional, like the products: a refusal is `unknown` with the reason, never a failed snapshot. */
+async function productionReview(ctx: ConnectorContext, tokenValue: string, pkg: string): Promise<PlayReview> {
+  const r = await api(ctx, tokenValue, 'GET', `/${pkg}/tracks/production/releases`).catch(() => null)
+  if (r?.status !== 200) return { state: 'unknown', reason: r ? statusReason('Google Play', r.status) : 'Google Play did not answer.' }
+  return {
+    state: 'read',
+    releases: ((r.body?.releases ?? []) as Array<Record<string, any>>).map((x) => ({
+      name: x.releaseName ?? null,
+      versionCodes: ((x.activeArtifacts ?? []) as Array<{ versionCode?: number }>).map((a) => String(a.versionCode)),
+      state: String(x.releaseLifecycleState ?? '').replace('RELEASE_LIFECYCLE_STATE_', ''),
+    })),
+  }
+}
+
 /**
  * Subscription base plans and one-time products with their state, for
  * monetization_store_product_unready, named as RevenueCat names them
@@ -165,9 +185,9 @@ export const playConsoleConnector: RecipeConnector = {
     const sa = parseSa(ctx.readCredential)
     if (!sa) throw new ConnectorError('Google Play is not connected.', 'not_connected')
     const t = await accessToken(ctx, sa)
-    const apps: Array<{ projectId: string; package: string; tracks: PlayTrack[]; products: StoreRead }> = []
+    const apps: Array<{ projectId: string; package: string; tracks: PlayTrack[]; review: PlayReview; products: StoreRead }> = []
     for (const b of bindings.filter((x) => PKG.test(x.externalId)).slice(0, 10)) {
-      apps.push({ projectId: b.projectId, package: b.externalId, tracks: await readTracks(ctx, t, b.externalId), products: await playProducts(ctx, t, b.externalId) })
+      apps.push({ projectId: b.projectId, package: b.externalId, tracks: await readTracks(ctx, t, b.externalId), review: await productionReview(ctx, t, b.externalId), products: await playProducts(ctx, t, b.externalId) })
     }
     const prod = apps[0]?.tracks.find((x) => x.track === 'production')?.releases[0] ?? null
     return {
