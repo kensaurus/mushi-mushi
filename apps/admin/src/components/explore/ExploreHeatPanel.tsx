@@ -180,7 +180,7 @@ export function ExploreHeatPanel({ projectId, repoUrl = null }: Props) {
     <div className="space-y-2" data-testid="explore-heat">
       {heat ? (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2" data-testid="explore-heat-lead">
-          <p className="min-w-0 text-base text-fg">
+          <p className="ground-word min-w-0 text-fg wrap-anywhere">
             {selected ? <><b>{nameOf(selected)}</b> has {plural(fileReports.length, 'open bug')}.</> : lead?.words ?? 'No open bug points at a file here.'}
           </p>
           {lead ? <Btn kind="open" variant="primary" onClick={lead.go}>{lead.action}</Btn> : null}
@@ -289,7 +289,7 @@ export function ExploreHeatPanel({ projectId, repoUrl = null }: Props) {
             </section>
           ) : (
             <section className="space-y-1">
-              <h3 className="font-semibold text-fg">Files with the most bugs</h3>
+              <h3 className="ground-word text-fg">Files with the most bugs</h3>
               {hot.length === 0 ? (
                 <p className="text-fg-secondary">
                   {heat ? 'No open reports, fixes or findings point at a file in this folder.' : '…'}

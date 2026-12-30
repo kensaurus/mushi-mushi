@@ -82,16 +82,16 @@ export function UxStartRunCard({ hasRuns, projectId, newestRun, onRead }: { hasR
   const [where, setWhere] = useState<UxRunWhere>('local')
   return (
     <section aria-labelledby="ux-start-title" className="layout-section" data-testid="ux-start">
-      <h2 id="ux-start-title" className="text-lg leading-7 font-semibold text-fg">{hasRuns ? 'Start another run' : 'Start your first run'}</h2>
+      <h2 id="ux-start-title" className="section-title text-fg">{hasRuns ? 'Start another run' : 'Start your first run'}</h2>
       <div className="mt-3 flex flex-col gap-3 text-sm">
         <ol className="grid gap-3 sm:grid-cols-3" aria-label="Where each step happens">
           {uxRunSteps(where, projectId).map((w, i) => (
             <li key={w.where} className="flex min-w-0 gap-2">
-              <span aria-hidden className={`mt-px inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${CHIP_TONE.neutral} text-2xs font-semibold tabular-nums`}>
+              <span aria-hidden className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${CHIP_TONE.neutral} text-sm font-semibold tabular-nums`}>
                 {i + 1}
               </span>
               <div className="min-w-0">
-                <p className="font-medium text-fg">
+                <p className="leading-6 font-semibold text-fg">
                   <span className="sr-only">{i + 1}. </span>
                   {w.where}
                 </p>
