@@ -110,7 +110,7 @@ export function PersonaDetail({ persona, gone = false, canEdit, leads, onEdit, o
         ) : canEdit ? (
         <div className="flex flex-wrap items-center gap-2">
           <Btn kind="open" variant={leads ? 'primary' : 'ghost'} className="max-sm:w-full" to={`/first-user-test?persona=${encodeURIComponent(persona.id)}`}>
-            Test with this persona
+            Test with this person
           </Btn>
           <Btn kind="save" glyph="edit" variant="ghost" onClick={onEdit} aria-label={`Edit ${persona.name}`}>
             Edit
