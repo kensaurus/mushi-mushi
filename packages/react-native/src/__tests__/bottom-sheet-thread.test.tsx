@@ -18,13 +18,13 @@
  *   the test settles by hand, so each state is observed, not just the end.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import type * as ReactModule from 'react'
 import type { ReactElement } from 'react'
-import { reporterCopy } from '@mushi-mushi/core/reporter-ui'
+import { reporterCategoryLabel, reporterCopy } from '@mushi-mushi/core/reporter-ui'
 import type { MushiReporterReport } from '@mushi-mushi/core'
 import type { MushiReporterReportDetail, MushiReporterTimelineItem } from '@mushi-mushi/core/reporter-channels'
-import { getLocale } from '@mushi-mushi/web/i18n'
+import { getAvailableLocales, getLocale } from '@mushi-mushi/web/i18n'
 
 // ── Hook runtime ─────────────────────────────────────────────────────────────
 
@@ -108,6 +108,9 @@ vi.mock('react', async (importOriginal) => {
 
 // ── react-native host primitives ─────────────────────────────────────────────
 
+// The phone's language, as React Native's own modules give it.
+const phone = vi.hoisted(() => ({ language: undefined as string | undefined }))
+
 vi.mock('react-native', () => {
   const animation = () => ({ start: (cb?: () => void) => cb?.() })
   return {
@@ -135,6 +138,7 @@ vi.mock('react-native', () => {
     StyleSheet: { create: <T,>(styles: T) => styles },
     useWindowDimensions: () => ({ width: 375, height: 812 }),
     Platform: { OS: 'ios' },
+    Settings: { get: (key: string) => (key === 'AppleLanguages' && phone.language ? [phone.language] : undefined) },
     AccessibilityInfo: {
       isReduceMotionEnabled: () => Promise.resolve(true),
       addEventListener: () => ({ remove: () => undefined }),
@@ -181,6 +185,8 @@ function makeClient() {
     }),
     markReportRead: vi.fn(async () => 1),
     replyToReport: vi.fn(),
+    submitReport: vi.fn(),
+    getNotificationPrefs: vi.fn(async () => ({ available: { email: true }, email_verified: false, email_pending: false })),
   }
 }
 let mushi = makeClient()
@@ -188,6 +194,9 @@ let mushi = makeClient()
 vi.mock('../provider', () => ({ useMushiContext: () => mushi }))
 
 import { MushiBottomSheet, type MushiBottomSheetProps } from '../components/MushiBottomSheet'
+
+// No Node types in this package (React Native). Vitest runs from the package folder.
+const fs = (await import('node:fs' as string)) as { readdirSync: (p: string) => string[]; readFileSync: (p: string, enc: 'utf8') => string }
 
 // ── Tree helpers ─────────────────────────────────────────────────────────────
 
@@ -294,6 +303,258 @@ describe('MushiBottomSheet on any screen', () => {
   })
 })
 
+// Since web 1.42 Send was a bar without a word: the locales had dropped it as unused.
+describe('MushiBottomSheet says what every control does', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each(getAvailableLocales())('in "%s": the title, Send, and a name on every control', (language) => {
+    vi.stubGlobal('navigator', { language })
+    props = { visible: true, onClose: () => undefined }
+    renderOnce()
+    const { panel } = getLocale(language)
+    const send = [...walk(tree)].find((el) => el.props.accessibilityRole === 'button' && textOf(el) === panel.send)
+    expect(send?.props.accessibilityLabel).toBe(panel.send)
+    expect(screenText()).toContain(panel.title)
+    const nameless = [...walk(tree)].filter(
+      (el) => typeof el.props.onPress === 'function' && !el.props.accessibilityLabel && !textOf(el).trim(),
+    )
+    expect(nameless).toEqual([])
+  })
+
+  // The compiler lets an optional text through, and a screen shows it only when it is drawn.
+  it('every text a component takes from the languages is there in each of them', () => {
+    const dir = 'src/components/'
+    const missing: string[] = []
+    let read = 0
+    for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.tsx'))) {
+      // `t.a.b` or `getLocale(…).a.b`, unless a fallback stands right behind it.
+      const uses = fs.readFileSync(dir + file, 'utf8').matchAll(/(?:\bt|getLocale\([^)]*\))((?:\.\w+)+)(?!\w|\.\w)(?!\s*(?:\|\||\?\?))/g)
+      for (const [, path] of uses) {
+        read++
+        for (const language of getAvailableLocales()) {
+          let text: unknown = getLocale(language)
+          for (const key of path.slice(1).split('.')) {
+            if (typeof text === 'string') break // a method of the text, such as .replace
+            text = (text as Record<string, unknown> | undefined)?.[key]
+          }
+          if (typeof text !== 'string' || !text.trim()) missing.push(`${file} ${language}${path}`)
+        }
+      }
+    }
+    expect(read).toBeGreaterThan(30)
+    expect(missing).toEqual([])
+  })
+})
+
+describe('MushiBottomSheet speaks one language', () => {
+  afterEach(() => { phone.language = undefined })
+
+  const formIn = (locale: string | undefined, phoneLanguage: string | undefined) => {
+    phone.language = phoneLanguage
+    props = { visible: true, onClose: () => undefined, locale }
+    renderOnce()
+    return screenText()
+  }
+
+  it.each([
+    ['the app says Thai', 'th', 'ja-JP', 'th'],
+    ['the app says nothing, the phone is Japanese', undefined, 'ja-JP', 'ja'],
+    ["the app says 'auto', the phone is Japanese", 'auto', 'ja-JP', 'ja'],
+    ['the app says English on a Thai phone', 'en', 'th-TH', 'en'],
+    ['the phone speaks a language the widget has not', undefined, 'fi-FI', 'en'],
+    ['the app says a language the widget has not', 'fi', 'th-TH', 'en'],
+  ])('%s', (_, app, phoneLanguage, expected) => {
+    const text = formIn(app, phoneLanguage)
+    const { panel } = getLocale(expected)
+    expect(text).toContain(panel.title)
+    expect(text).toContain(panel.send)
+    // The category chips come from another table: they must agree.
+    expect(text).toContain(reporterCategoryLabel('slow', expected))
+  })
+
+  it('shows a change of the app language at the next opening', () => {
+    expect(formIn('en', undefined)).toContain(getLocale('en').panel.title)
+    props = { ...props, visible: false, locale: 'th' }
+    renderOnce()
+    props = { ...props, visible: true }
+    renderOnce()
+    expect(screenText()).toContain(getLocale('th').panel.title)
+  })
+
+  it('a change while the form is open keeps what the person did in it', () => {
+    props = { visible: true, onClose: () => undefined, locale: 'en', screenshotDataUrl: 'data:image/png;base64,AA' }
+    renderOnce()
+    const pictures = () => [...walk(tree)].filter((el) => el.type === 'Image').length
+    expect(pictures()).toBe(1)
+    // The last ✕ is the picture's; the first closes the form.
+    const remove = [...walk(tree)].filter((el) => typeof el.props.onPress === 'function' && textOf(el) === '✕').at(-1)!
+    ;(remove.props.onPress as () => void)()
+    renderOnce()
+    expect(pictures()).toBe(0)
+    props = { ...props, locale: 'th' }
+    renderOnce()
+    renderOnce()
+    expect(pictures()).toBe(0)
+    expect(screenText()).toContain(getLocale('th').panel.title)
+  })
+})
+
+describe('MushiBottomSheet after Send', () => {
+  const TEXT = 'The pay button does nothing when I tap it'
+  const field = () => [...walk(tree)].find((el) => el.type === 'TextInput')
+  const buttons = () => [...walk(tree)].filter((el) => el.type === 'TouchableOpacity' && el.props.accessibilityRole === 'button').map(textOf).filter(Boolean)
+  async function send(outcome: () => Promise<unknown>, label = t.panel.send) {
+    mushi.submitReport.mockImplementation(outcome)
+    props = { visible: true, onClose: () => undefined }
+    renderOnce()
+    await flush()
+    ;(field()!.props.onChangeText as (v: string) => void)(TEXT)
+    await flush()
+    pressByText(label)
+    await flush()
+  }
+  afterEach(() => { phone.language = undefined })
+
+  it.each(getAvailableLocales().flatMap((language) => [
+    [language, 'retrying', 'queuedOffline', 'queuedHint'] as const,
+    [language, 'rate_limited', 'rateLimited', 'rateLimitedHint'] as const,
+  ]))('in "%s", kept on the phone (%s): a receipt that says so, and no second Send', async (language, failureKind, title, hint) => {
+    phone.language = language
+    const { flows, panel } = getLocale(language)
+    const { ui } = reporterCopy(language)
+    await send(async () => ({ ok: false, queued: true, failureKind }), panel.send)
+
+    expect(screenText()).toContain(flows.success[title])
+    expect(screenText()).toContain(flows.success[hint])
+    for (const word of ['✅', ui.receipt, ui.emailOptIn, ui.trackIt]) expect(screenText()).not.toContain(word)
+    expect(field(), 'the form is gone').toBeUndefined()
+    expect(buttons()).toEqual([ui.done])
+    expect(mushi.submitReport).toHaveBeenCalledTimes(1)
+    expect(mushi.getNotificationPrefs).not.toHaveBeenCalled()
+
+    // The next report starts with an empty form.
+    pressByText(ui.done)
+    await flush()
+    expect(field()!.props.value).toBe('')
+  })
+
+  it('Send pressed again while it is being sent: one report', async () => {
+    let arrive = (_: object) => {}
+    await send(() => new Promise((r) => { arrive = r }))
+    const key = () => [...walk(tree)].find((el) => el.type === 'TouchableOpacity' && textOf(el) === t.widget.submitting)
+    expect(key()!.props.disabled).toBe(true)
+    arrive({ ok: true })
+    await flush()
+    expect(mushi.submitReport).toHaveBeenCalledTimes(1)
+    expect(screenText()).toContain(rc.ui.receipt)
+  })
+
+  it('kept, and gone out while the receipt is still open: it turns into the normal one', async () => {
+    await send(async () => ({ ok: false, queued: true, failureKind: 'retrying' }))
+    expect(screenText()).toContain(t.flows.success.queuedOffline)
+    props = { ...props, sentLater: 'report-1' }
+    renderOnce()
+    await flush()
+    for (const word of ['✅', rc.ui.receipt, rc.ui.emailOptIn, rc.ui.trackIt]) expect(screenText()).toContain(word)
+    for (const word of ['⏳', t.flows.success.queuedOffline, t.flows.success.queuedHint]) expect(screenText()).not.toContain(word)
+  })
+
+  it.each(getAvailableLocales())('in "%s", "sending too fast" names no time: nothing sends it after a minute', (language) => {
+    expect(getLocale(language).flows.success.rateLimitedHint).not.toMatch(/\d|minut|分|นาที/i)
+  })
+
+  it.each([
+    ['not kept', async () => ({ ok: false, failureKind: 'permanent' })],
+    ['a wrong key', async () => ({ ok: false, failureKind: 'credentials' })],
+    ['a throw', async () => { throw new Error('boom') }],
+  ])('%s: says it was not sent, and the text is still there to send again', async (_, outcome) => {
+    await send(outcome)
+    expect(screenText()).toContain(t.flows.success.permanentFailed)
+    expect(field()!.props.value).toBe(TEXT)
+    mushi.submitReport.mockResolvedValue({ ok: true })
+    pressByText(t.panel.send)
+    await flush()
+    expect(mushi.submitReport).toHaveBeenCalledTimes(2)
+    expect(screenText()).not.toContain(t.flows.success.permanentFailed)
+  })
+
+  it('sent: the receipt with Track it and the email offer, as before', async () => {
+    await send(async () => ({ ok: true }))
+    for (const word of ['✅', rc.ui.receipt, rc.ui.emailOptIn, rc.ui.trackIt]) expect(screenText()).toContain(word)
+    expect(screenText()).not.toContain(t.flows.success.screenshotDropped)
+  })
+
+  // One press must not send it twice (seen in the web form on a phone, 2026-12-29).
+  const PICTURE = 'data:image/png;base64,AAAA'
+  const tab = (word: string) => [...walk(tree)].find((el) => el.props.accessibilityRole === 'tab' && textOf(el).includes(word))!
+  /** The box for the words; the receipt has one for an email address. */
+  const words = () => findByA11yLabel(t.step3.descriptionPlaceholder)
+  const sendButton = () => findByA11yLabel(t.panel.send)
+  async function sendWithPicture(outcome: () => Promise<unknown>) {
+    await send(outcome)
+    // Written again with a picture: `send` renders the sheet without one.
+    rt.slots = []
+    props = { visible: true, onClose: () => undefined, screenshotDataUrl: PICTURE }
+    renderOnce()
+    await flush()
+    ;(words()!.props.onChangeText as (v: string) => void)(TEXT)
+    await flush()
+    pressByText(t.panel.send)
+    await flush()
+    mushi.submitReport.mockClear()
+  }
+  const pictures = () => [...walk(tree)].filter((el) => el.type === 'Image').length
+
+  it('sent, Track it, back to the form: no words, no picture, nothing to send', async () => {
+    await sendWithPicture(async () => ({ ok: true }))
+    pressByText(rc.ui.trackIt)
+    await flush()
+    ;(tab(t.widget.trigger).props.onPress as () => void)()
+    await flush()
+    expect(words()!.props.value).toBe('')
+    expect(pictures()).toBe(0)
+    expect(sendButton()!.props.disabled).toBe(true)
+  })
+
+  it.each([['sent', async () => ({ ok: true })], ['kept', async () => ({ ok: false, queued: true, failureKind: 'retrying' })]])(
+    '%s, Your reports, back: still the receipt, no form', async (_, outcome) => {
+      await sendWithPicture(outcome)
+      ;(tab(t.flows.reports.title).props.onPress as () => void)()
+      await flush()
+      ;(tab(t.widget.trigger).props.onPress as () => void)()
+      await flush()
+      expect(words()).toBeUndefined()
+      expect(buttons()).toContain(rc.ui.done)
+    })
+
+  it('the app closes the sheet on the receipt: the next opening has an empty form', async () => {
+    await send(async () => ({ ok: true }))
+    props = { ...props, visible: false }
+    renderOnce()
+    await flush()
+    props = { ...props, visible: true }
+    renderOnce()
+    await flush()
+    expect(words()?.props.value).toBe('')
+  })
+
+  it('the app closes the sheet while something is being written: it is still there', async () => {
+    await send(async () => ({ ok: false, failureKind: 'permanent' }))
+    props = { ...props, visible: false }
+    renderOnce()
+    await flush()
+    props = { ...props, visible: true }
+    renderOnce()
+    await flush()
+    expect(words()!.props.value).toBe(TEXT)
+  })
+
+  it('sent without its picture: the receipt says so', async () => {
+    await send(async () => ({ ok: true, screenshotDropped: true }))
+    for (const word of ['✅', rc.ui.receipt, t.flows.success.screenshotDropped]) expect(screenText()).toContain(word)
+  })
+})
+
 describe('MushiBottomSheet thread', () => {
   it('shows a loading skeleton while the thread loads, then the timeline', async () => {
     await openThread()
@@ -369,6 +630,87 @@ describe('MushiBottomSheet thread', () => {
     await flush()
     expect(screenText()).not.toContain(rc.ui.loadError)
     expect(screenText()).toContain(REPORT.title as string)
+  })
+})
+
+// "View" on the notice of an answer.
+describe('MushiBottomSheet opened at an answer', () => {
+  const OLDER: MushiReporterReport = { id: 'rep-2', status: 'classified', title: 'The map stays grey', created_at: '2026-09-01T10:00:00Z', unread_count: 1 }
+  const ANSWER = { report: { id: 'rep-2', status: 'classified' }, timeline: [{ kind: 'comment', at: '2026-10-02T10:00:00Z', text: 'Which phone?', custom: true, comment_id: 'c1' }] }
+  const both = (text = screenText()) => [OLDER, REPORT].map((r) => text.indexOf(r.title as string))
+  async function openAt(openReportId: string | null | undefined) {
+    mushi.listMyReports.mockResolvedValue([REPORT, OLDER])
+    props = { visible: true, onClose: () => undefined, preferredTab: 'inbox', openReportId }
+    renderOnce()
+    await flush()
+  }
+  const step = async (press: () => void) => { press(); await flush() }
+
+  it('one report: its thread, and Back leads to the list and stays there', async () => {
+    await openAt('rep-2')
+    expect(client.detailCalls.map((c) => c.reportId)).toEqual(['rep-2'])
+    client.detailCalls[0].settle.resolve(ANSWER)
+    await flush()
+    expect(screenText()).toContain('Which phone?')
+    expect(screenText()).toContain(OLDER.title)
+    expect(mushi.markReportRead).toHaveBeenCalledWith('rep-2')
+
+    await step(() => pressByText(t.widget.back))
+    expect(Math.min(...both())).toBeGreaterThan(-1)
+    // The host renders again with a new client object: still the list.
+    mushi = { ...mushi }
+    renderOnce()
+    await flush()
+    expect(Math.min(...both())).toBeGreaterThan(-1)
+    expect(client.detailCalls).toHaveLength(1)
+  })
+
+  it('several reports: the list, the one with news on top though it is older', async () => {
+    await openAt(null)
+    const [older, newer] = both()
+    expect(older).toBeGreaterThan(-1)
+    expect(newer).toBeGreaterThan(older)
+    expect(client.detailCalls).toEqual([])
+  })
+
+  it.each([
+    ['the thread does not load', async () => { await openAt('rep-2'); client.detailCalls[0].settle.reject(new Error('down')) }],
+    ['the report is not in the list', async () => { await openAt('rep-9') }],
+  ])('%s: the list', async (_, open) => {
+    await open()
+    await flush()
+    expect(Math.min(...both())).toBeGreaterThan(-1)
+    expect(screenText()).not.toContain(rc.ui.loadError)
+  })
+
+  it('the list does not load: says so, with Retry', async () => {
+    mushi = { ...mushi, loadMyReports: async () => null } as typeof mushi
+    await openAt('rep-2')
+    expect(screenText()).toContain(rc.ui.loadError)
+    expect(() => pressByText(rc.ui.retry)).not.toThrow()
+    expect(client.detailCalls).toEqual([])
+  })
+
+  it('replaces the thread that was left open', async () => {
+    await openThread()
+    client.detailCalls[0].settle.resolve({ ...ANSWER, timeline: [] })
+    await flush()
+    props = { ...props, visible: false }
+    renderOnce()
+    await openAt('rep-2')
+    expect(client.detailCalls.map((c) => c.reportId)).toEqual(['rep-1', 'rep-2'])
+  })
+
+  it('the person went to another tab before the list came: no thread, nothing marked read', async () => {
+    const list = deferred<MushiReporterReport[]>()
+    mushi.listMyReports.mockReturnValue(list.promise)
+    props = { visible: true, onClose: () => undefined, preferredTab: 'inbox', openReportId: 'rep-2' }
+    renderOnce()
+    await flush()
+    await step(() => pressByText(t.widget.trigger))
+    list.resolve([REPORT, OLDER])
+    await flush()
+    expect(client.detailCalls).toEqual([])
   })
 })
 

@@ -15,6 +15,7 @@ import {
   reporterShouldShowToast,
   reporterTimelineEntryText,
   reporterToastMessage,
+  reporterToastNews,
 } from './reporter-ui';
 
 describe('sending a report', () => {
@@ -73,6 +74,20 @@ describe('next-visit toast', () => {
     expect(reporterShouldShowToast({ ...base, enabled: false })).toBe(false);
     expect(reporterShouldShowToast({ ...base, lastShownAt: now - REPORTER_TOAST_INTERVAL_MS + 1 })).toBe(false);
     expect(reporterShouldShowToast({ ...base, lastShownAt: now - REPORTER_TOAST_INTERVAL_MS })).toBe(true);
+  });
+
+  it('gives every answer from a person its own toast, once, whatever the limit says', () => {
+    const at = (h: number) => `2026-12-30T0${h}:00:00+00:00`;
+    const fix = { kind: 'fixed', at: at(5) };
+    const reply = { kind: 'comment', at: at(3) };
+    const question = { kind: 'info_requested', at: at(4) };
+    const feed = { unread_total: 3, latest: [fix, question, reply] };
+    expect(reporterToastNews(feed, '', false)).toEqual({ unread_total: 2, latest: [question, reply], answerAt: at(4) });
+    expect(reporterToastNews(feed, at(3), false)).toEqual({ unread_total: 1, latest: [question], answerAt: at(4) });
+    // Both answers had their toast: only the fix is news, when the limit allows it.
+    expect(reporterToastNews(feed, at(4), false)).toBeNull();
+    expect(reporterToastNews(feed, at(4), true)).toEqual({ unread_total: 1, latest: [fix] });
+    expect(reporterToastNews({ unread_total: 1, latest: [reply] }, at(3), true)).toBeNull();
   });
 
   it('says what happened, or collapses several updates', () => {

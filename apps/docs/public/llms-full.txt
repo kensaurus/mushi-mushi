@@ -9525,7 +9525,7 @@ Console URL resolution: `MUSHI_CONSOLE_URL` → saved config → localhost `:646
 | `mushi init` | Wizard: framework detect, key check, install SDK, write `.env.local` (`.env` for a Node server), from version 0.54.0 the question whether to count visits (its answer goes into the snippet), the question what is wrong in your app right now (your answer goes in as a report and its likely cause is printed; Enter sends a test report), and a checklist of what is proven. Exits 1 when the install fails. With `--yes` it replaces Mushi Mushi settings already there without asking |
 | `mushi connect` | Non-interactive: config + env (default) + Cursor MCP (default) + optional `--wait` heartbeat |
 | `mushi login` | Save credentials to the CLI config file: `~/.config/mushi/config.json`, or `%APPDATA%\mushi\config.json` on Windows ([full order](#config-file); legacy `~/.mushirc` auto-migrates) |
-| `mushi setup` | Wire Cursor/Claude MCP from saved config; **not** SDK install (run `login` first) |
+| `mushi setup` | Connect Cursor, Claude Code, Continue or Zed to your project, and sign you in first if needed; **not** SDK install. `--project-id <uuid>` picks the project; Cursor and Claude Code ask you to choose it again when the editor signs in. Without a terminal (an agent, CI) it never makes a new one: it uses the configured project or the one named like your app, and otherwise stops and lists yours |
 | `mushi whoami` | Verify API key and show project info |
 | `mushi ping` | Backend connectivity probe |
 | `mushi config` | View or update CLI config |
@@ -10591,6 +10591,8 @@ web). The input is `MushiCaptureEventInput`:
 interface MushiCaptureEventInput {
   description: string
   category?: 'bug' | 'slow' | 'visual' | 'confusing' | 'other'
+  userCategory?: string        // what the person picked in your own form
+  screenshotDataUrl?: string   // left out when it is too large
   severity?: 'critical' | 'high' | 'medium' | 'low'
   component?: string
   tags?: Record<string, string | number | boolean>
@@ -12789,6 +12791,7 @@ export default function App() {
 ```
 
 A floating bug button is rendered automatically for `trigger: 'button' | 'both' | 'auto'`.
+Set `widget.inset.bottom` so it clears your tab bar: the update notice uses the same distance (96 without one) and sits above the button.
 Set `trigger: 'manual'` if you want to drive the widget yourself.
 
 ## Submit a report from a screen
@@ -12823,8 +12826,8 @@ queue is encrypted (AES-GCM, key in the keychain/keystore) only when both
 them it is kept unencrypted on the device. When they are installed and
 encryption still fails, the report is not kept and the reporter is told it
 was not sent. `storage.secureStorage: false` keeps the queue unencrypted on
-purpose. They are replayed on the next
-provider mount and, with `@react-native-community/netinfo` installed, as soon
+purpose. They are sent on the next
+provider mount, when the app comes back to the front and, with `@react-native-community/netinfo` installed, as soon
 as the connection returns. There is no manual flush method.
 
   For **pure-native** projects with no JS bundle, use the
@@ -12912,6 +12915,10 @@ can **Remove** it, the privacy caption reminds them to, and
 
 Console operators can override the caption via **Connect → Report button →
 Customize the report button → Privacy caption on screenshot preview** (runtime config, no app rebuild).
+
+### Language
+
+The form, "Your reports" and the update notice follow the phone's language: English, Japanese, Thai, Spanish or Chinese, else English. If people pick a language inside your app, pass it: `widget: { locale: 'th' }`.
 
 ### Theming the report sheet
 
@@ -13055,6 +13062,27 @@ function MyReportsScreen() {
 
 One feedback screen can hold it all: your own inbox first, then the points and the
 **My reports** list below it.
+
+### A mark for unread answers
+
+A small mark next to your own "Your reports" button tells people that an answer is waiting. `onReporterUpdate` gives you the number:
+
+```tsx
+const sdk = useMushi()
+const [unread, setUnread] = useState(0)
+useEffect(() => sdk?.onReporterUpdate((news) => setUnread(news.unread_total)), [sdk])
+
+return <Button title={unread ? `Your reports (${unread})` : 'Your reports'} onPress={() => sdk?.openMyReports()} />
+```
+
+It is called:
+
+- when you subscribe, and when somebody signs in and their reports open;
+- each time the app comes back to the front;
+- after an answer was read, with the new number;
+- with 0 at once on a sign-out, or when another person signs in.
+
+When a request fails, nothing comes: keep the last number. `latest` holds up to three of the newest unread updates.
 
 ---
 
@@ -14308,6 +14336,35 @@ All four methods fail soft: they return `[]` / `null` (never throw) when the
 network is down or no reporter token exists yet, so they're safe to call on
 first render.
 
+### Your own form
+
+To keep your own form, send what people wrote with `captureEvent`. Pass their choice as `userCategory` (any word of yours, such as `'feature'`) and a picture as `screenshotDataUrl`. A picture that is too large stays behind and the words still go. `userCategory` also says that a person wrote the report, so this browser looks for a reply and shows the notice. Leave it out for reports your code sends by itself.
+
+```typescript
+await mushi.captureEvent({ description: text, userCategory: 'feature', screenshotDataUrl })
+```
+
+### A mark for unread answers
+
+A small mark next to your own "Your reports" button tells people that an answer is waiting. `onReporterUpdate` gives you the number:
+
+```typescript
+const mark = document.querySelector('#reports-mark')
+const stop = mushi.onReporterUpdate(({ unread_total }) => {
+  mark.textContent = unread_total ? String(unread_total) : ''
+})
+// stop() when the button goes away
+```
+
+It is called:
+
+- when you subscribe, and when somebody signs in and their reports open;
+- when the person comes back to the tab, and every 5 minutes while the page is visible, if this browser has sent a report or knows that the person has one;
+- after an answer was read, with the new number;
+- with 0 at once on a sign-out, or when another person signs in.
+
+When a request fails, nothing comes: keep the last number. `latest` holds up to three of the newest unread updates.
+
 ### React
 
 The same methods are exposed on the `useMushi()` hook, memoised so they're
@@ -14584,7 +14641,7 @@ the Capacitor build and the React Native build land in the same inbox.
 | `Mushi.showWidget()` | `useMushiWidget().open()` | Same effect |
 | `Mushi.setUser({ user: { id, email } })` | `useMushi().setUser({ id, email })` | RN takes the user object directly |
 | `Mushi.setMetadata({ key, value })` | `useMushi().setMetadata(key, value)` | Two arguments |
-| `Mushi.flushQueue()` | _Automatic_ | The provider flushes its offline queue on mount and when the network comes back; there is no manual flush |
+| `Mushi.flushQueue()` | _Automatic_ | The provider flushes its offline queue on mount, when the app comes back to the front and when the network comes back; there is no manual flush |
 | `triggerMode: 'shake'` | `config.widget.trigger: 'shake'` | Same vocabulary; needs the `expo-sensors` peer |
 | `captureScreenshot: boolean` | `config.capture.screenshot: boolean` | Needs the `react-native-view-shot` peer |
 
@@ -21530,7 +21587,7 @@ Or without a release: in the console, open **Manage apps**, then the app, and sw
 | **Rewards activity** (`/v1/sdk/activity`) | No | The user ID, email and name from `identify()`, and what they did: minutes on the page and, with `trackActivity`, pages opened and `[data-testid]` elements clicked | Every 5 minutes, only after the person's yes | No yes, or leave `rewards` off. The `analytics` settings, **Count visits** and the browser's signals do **not** stop it |
 | **Rewards answer** (`/v1/sdk/me/consent`) | No | The user ID, yes or no, and the version of the text they answered | Once per answer, and only with proof of who the person is | Leave `rewards` off |
 
-The SDK also asks for its settings and its latest version when a page loads. Where someone has sent a report before, it checks for replies.
+The SDK also asks for its settings and its latest version when a page loads. Where someone has sent a report before, it checks for replies. When you sign somebody in with a signed token on a browser that knows of no report, it asks once whether they have any. If they have none, it does not ask again for 24 hours.
 
 - **Consent.** With `analytics: { consent: 'required' }` no visit, event or page inventory is sent until you call `setConsent('granted')`. `setConsent('denied')` stops them at once.
 - **identify().** The user ID and traits go to the Mushi Mushi server as you wrote them; they do not pass the pattern scrubber. It keeps the ID, the name, a hash of the email, and other plain traits. Pass only what you need.

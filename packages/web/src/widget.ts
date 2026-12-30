@@ -10,7 +10,7 @@ import type {
   MushiTesterReputation,
   MushiWidgetConfig,
 } from '@mushi-mushi/core';
-import { isPlausibleReporterEmail, reporterToastMessage, type ReporterCopy } from '@mushi-mushi/core/reporter-ui';
+import { isPlausibleReporterEmail, reporterToastMessage, reporterToastReportId, type ReporterCopy } from '@mushi-mushi/core/reporter-ui';
 import { getLocale, type MushiLocale } from './i18n';
 import type * as Views from './widget-views';
 import { getWidgetStyles } from './styles';
@@ -437,33 +437,16 @@ export class MushiWidget {
     this.isOpen = true;
     this.viewsFailed = false;
     this.openCount++;
-    this.screenshotAttached = false;
-    this.screenshotCapturing = false;
-    this.screenshotError = false;
-    this.screenshotErrorReason = null;
-    this.screenshotPreview = null;
-    this.screenshotByUser = false;
-    this.previewOpen = false;
-    this.screenshotReview = false;
-    this.elementSelected = false;
-    this.elementCapturing = false;
-    this.elementError = false;
+    this.freshForm();
     this.focusBeforeHide = null;
-    this.submitting = false;
     this.submittedAt = null;
     this.removeSelectorHint();
     this.lastReportId = null;
     this.lastSubmitQueuedOffline = false;
     this.lastSubmitFailureKind = undefined;
     this.lastSubmitScreenshotDropped = false;
-    this.submitNotSent = null;
     this.emailOptInOpen = false;
     this.emailState = 'idle';
-    // Drafts only survive patches WITHIN a session.
-    this.drafts = {};
-    this.intent = null;
-    this.feeling = null;
-    this.lengthNudge = false;
     this.betaOpen = false;
     this.step = 'report';
     const cat = options?.category;
@@ -474,6 +457,14 @@ export class MushiWidget {
     this.barClearance = this.measureFixedBars();
     this.render();
     this.callbacks.onOpen();
+  }
+
+  /** An empty form: on opening (what was typed lasts one opening) and after a report that went out. */
+  private freshForm(): void {
+    this.screenshotAttached = this.screenshotCapturing = this.screenshotError = this.screenshotByUser = this.previewOpen
+      = this.screenshotReview = this.elementSelected = this.elementCapturing = this.elementError = this.submitting = this.lengthNudge = false;
+    this.screenshotErrorReason = this.screenshotPreview = this.submitNotSent = this.chip = this.intent = this.feeling = null;
+    this.drafts = {};
   }
 
   close(): void {
@@ -505,6 +496,7 @@ export class MushiWidget {
     this.isOpen = true;
     this.viewsFailed = false;
     this.openCount++;
+    this.freshForm();
     this.callbacks.onOpen();
   }
 
@@ -641,8 +633,8 @@ export class MushiWidget {
     if (this.isOpen) this.render();
   }
 
-  /** Privacy caption beside the preview: `false` hides it, a string replaces it, else the localized default. */
   private resolveScreenshotHint(): string | null {
+    // Privacy caption beside the preview: `false` hides it, a string replaces it, else the localized default.
     const v = this.config.screenshotSensitiveHint;
     if (v === false) return null;
     if (typeof v === 'string') return v.trim() ? v : null;
@@ -925,8 +917,8 @@ export class MushiWidget {
     s.setProperty('background', 'none');
   }
 
-  /** True when an element matching `hideOnSelector` is in the host document (invalid selectors are ignored). */
   private isSuppressedByHost(): boolean {
+    // True when an element matching `hideOnSelector` is in the host document (invalid selectors are ignored).
     if (!this.config.hideOnSelector || typeof document === 'undefined') return false;
     try {
       return Boolean(document.querySelector(this.config.hideOnSelector));
@@ -996,8 +988,8 @@ export class MushiWidget {
     this.smartHideCleanup = () => window.removeEventListener('scroll', onScroll);
   }
 
-  /** Tuck the launcher while anything scrolls (capture: inner scrollers count). A class toggle, not a rebuild, so focus and drag survive. */
   private syncScrollTuck(): void {
+    // Tuck the launcher while anything scrolls (capture: inner scrollers count). A class toggle, not a rebuild, so focus and drag survive.
     this.tuckCleanup?.();
     this.tuckCleanup = null;
     const smart = this.config.smartHide;
@@ -1027,11 +1019,9 @@ export class MushiWidget {
     };
   }
 
-  /**
-   * px that clears a bar docked at the viewport bottom, + 8px: a short fixed/sticky
-   * element, or a flow child of a fixed full-height shell. Scroller content never counts.
-   */
   private measureFixedBars(): number {
+    // px that clears a bar docked at the viewport bottom, + 8px: a short fixed/sticky
+    // element, or a flow child of a fixed full-height shell. Scroller content never counts.
     if (!this.config.avoidFixedBars || typeof document === 'undefined' || typeof document.elementsFromPoint !== 'function') return 0;
     const H = window.innerHeight;
     const W = window.innerWidth;
@@ -1108,8 +1098,8 @@ export class MushiWidget {
     }
   }
 
-  /** Track the real banner height (safe-area insets, wrapped text) into --mushi-banner-offset. */
   private trackBannerHeight(banner: HTMLElement, position: 'top' | 'bottom'): void {
+    // Track the real banner height (safe-area insets, wrapped text) into --mushi-banner-offset.
     const update = () => {
       const h = banner.getBoundingClientRect().height;
       if (h > 0) this.applyBodyNudge(position, h);
@@ -1381,13 +1371,11 @@ export class MushiWidget {
     return safeCssColor(this.hostCssVar(name));
   }
 
-  /**
-   * Accent (Plan 018 §1.4, first wins): host `--mushi-accent` → `widget.accent`
-   * → <html> `accent-color` → theme-color meta (these two need 3:1 on the
-   * panel) → ink. The accent is never changed; text on it under 3:1 becomes
-   * black/white (`lockFg` beats `--mushi-accent-fg`) with a warning.
-   */
   private resolveAccent(dark: boolean): { accent: string; accentFg: string; lockFg?: boolean } {
+    // Accent (Plan 018 §1.4, first wins): host `--mushi-accent` → `widget.accent`
+    // → <html> `accent-color` → theme-color meta (these two need 3:1 on the
+    // panel) → ink. The accent is never changed; text on it under 3:1 becomes
+    // black/white (`lockFg` beats `--mushi-accent-fg`) with a warning.
     this.themeWarnings = [];
     let accent = this.hostColorVar('--mushi-accent') || safeCssColor(this.config.accent ?? '');
     const candidates: string[] = [];
@@ -1451,6 +1439,8 @@ export class MushiWidget {
       }
       this.clampedForClearance = this.barClearance;
     }
+    // A bar that mounts late lifts an open toast with the launcher.
+    if (this.toastEl) this.applyInsetVars(this.toastEl);
   }
 
   private buildTrigger(effective: string): HTMLButtonElement {
@@ -1508,8 +1498,8 @@ export class MushiWidget {
     this.moveFab(trigger, savedPos.x, savedPos.y, 'restore');
   }
 
-  /** Drag options, or null when fixed. The tab drags along its edge unless `draggable: false`. */
   private dragOptions(trigger: HTMLElement): { axis: 'both' | 'x' | 'y'; persist: boolean; snap: boolean } | null {
+    // Drag options, or null when fixed. The tab drags along its edge unless `draggable: false`.
     const tab = trigger.classList.contains('edge-tab');
     const d = this.config.draggable;
     if (!d && (this.draggableSet || !tab)) return null;
@@ -1566,10 +1556,10 @@ export class MushiWidget {
     };
     const viewChanged = this.renderedStep !== this.step;
     const opening = this.renderedStep === null;
-    // Snapshot what the reporter is doing before any node goes away.
+    // Snapshot what the reporter is doing before any node goes away; on the way to the receipt the form is done with.
     const active = this.shadow.activeElement as HTMLElement | null;
     const activeKey = active ? focusKey(active) : null;
-    this.captureFormDrafts();
+    if (!viewChanged || this.step !== 'success') this.captureFormDrafts();
     let patched = false;
     for (const r of REGIONS) {
       if (this.regionHtml[r] === next[r]) continue;
@@ -1605,12 +1595,10 @@ export class MushiWidget {
     }
   }
 
-  /**
-   * On a new surface: the report screen's first step (the checked or first
-   * type tile; the textarea when a type was preset or text is drafted), else
-   * the textarea, else the title, so screen readers announce where they are.
-   */
   private focusView(): void {
+    // On a new surface: the report screen's first step (the checked or first
+    // type tile; the textarea when a type was preset or text is drafted), else
+    // the textarea, else the title, so screen readers announce where they are.
     // ① first on a fresh report screen; the free text once something is written or an idea is picked.
     const firstStep = this.step === 'report' && !this.chip && !(this.drafts.description ?? '').trim()
       ? this.panel.querySelector<HTMLElement>('[data-role="trying"]')
@@ -1623,8 +1611,8 @@ export class MushiWidget {
     target.focus({ preventScroll: true });
   }
 
-  /** Snapshot field values + caret from the live DOM before a patch. */
   private captureFormDrafts(): void {
+    // Snapshot field values + caret from the live DOM before a patch.
     for (const role of FIELDS) {
       const el = this.panel.querySelector<HTMLTextAreaElement | HTMLInputElement>(`[data-role="${role}"]`);
       if (el) this.drafts[role] = el.value;
@@ -1639,8 +1627,8 @@ export class MushiWidget {
     }
   }
 
-  /** Replay values (and focus + caret) into fields a patch just created. */
   private restoreFormDrafts(): void {
+    // Replay values (and focus + caret) into fields a patch just created.
     for (const role of FIELDS) {
       const el = this.panel.querySelector<HTMLTextAreaElement | HTMLInputElement>(`[data-role="${role}"]`);
       const value = this.drafts[role];
@@ -1654,12 +1642,10 @@ export class MushiWidget {
     }
   }
 
-  /**
-   * Queries `avoidSelectors` and returns a top offset clearing the ones in the
-   * top half of the viewport, or null. A bottom tab bar is ignored here: clearing
-   * it from the top edge would push the widget off-screen.
-   */
   private computeAvoidTopPx(gap = 8): number | null {
+    // Queries `avoidSelectors` and returns a top offset clearing the ones in the
+    // top half of the viewport, or null. A bottom tab bar is ignored here: clearing
+    // it from the top edge would push the widget off-screen.
     const sels = this.config.avoidSelectors;
     if (!sels?.length) return null;
     const mid = window.innerHeight / 2;
@@ -1676,12 +1662,10 @@ export class MushiWidget {
     return maxBottom > 0 ? Math.ceil(maxBottom) + gap : null;
   }
 
-  /**
-   * Bottom offset so a bottom-anchored trigger clears avoided elements in the
-   * bottom half of the viewport (tab bars, fixed CTAs). A top header is ignored
-   * here: clearing it from the bottom edge would push the widget off-screen.
-   */
   private computeAvoidBottomPx(gap = 8): number | null {
+    // Bottom offset so a bottom-anchored trigger clears avoided elements in the
+    // bottom half of the viewport (tab bars, fixed CTAs). A top header is ignored
+    // here: clearing it from the bottom edge would push the widget off-screen.
     const sels = this.config.avoidSelectors;
     if (!sels?.length) return null;
     const mid = window.innerHeight / 2;
@@ -1784,12 +1768,10 @@ export class MushiWidget {
     return `${shape}${id ? `_${id}` : ''}`;
   }
 
-  /**
-   * Move the launcher to a translated offset (relative to its CSS anchor),
-   * clamped inside the safe area and above host bars. `end` snaps and persists.
-   * The base position is derived by subtracting the applied drag offset.
-   */
   private moveFab(trigger: HTMLElement, x: number, y: number, phase: 'move' | 'end' | 'restore'): void {
+    // Move the launcher to a translated offset (relative to its CSS anchor),
+    // clamped inside the safe area and above host bars. `end` snaps and persists.
+    // The base position is derived by subtracting the applied drag offset.
     const drag = this.dragOptions(trigger);
     if (!drag) return;
     const { axis } = drag;
@@ -1902,21 +1884,37 @@ export class MushiWidget {
 
   // ─── Keyboard / visualViewport ──────────────────────────────────────────────
 
-  /** Lift the panel above the software keyboard using visualViewport. */
   private attachViewportHandlers(panel: HTMLElement): void {
+    // Lift the panel above the software keyboard. visualViewport says how much of
+    // the page is covered; an Android app that draws edge to edge keeps it at full
+    // height, and there only Capacitor's Keyboard plugin knows. It sends its events
+    // on `window`, the height in CSS px; without the plugin they never come.
+    // (In here, not above: a comment above a method ships in the bundle.)
     this.teardownViewportHandlers();
-    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    const vv = window.visualViewport;
     if (!vv) return;
     let last = 0;
+    let keyboard = 0;
+    // The page with the keyboard down. A lower page means Android already made
+    // room, so only the rest of the keyboard covers it. A turned phone starts anew.
+    let pageWidth = 0;
+    let pageHeight = 0;
     const update = () => {
+      const { innerWidth, innerHeight } = window;
+      if (innerWidth !== pageWidth || innerHeight > pageHeight) pageHeight = innerHeight;
+      pageWidth = innerWidth;
       // Pinch zoom shrinks the visual viewport too, and that is no keyboard: measure it unzoomed.
       const height = vv.height * vv.scale;
-      const gap = Math.round(window.innerHeight - height - (vv.scale > 1 ? 0 : vv.offsetTop));
+      const gap = Math.round(Math.max(
+        innerHeight - height - (vv.scale > 1 ? 0 : vv.offsetTop),
+        keyboard - (pageHeight - innerHeight),
+      ));
       const inset = gap > 50 ? gap : 0;
       panel.style.setProperty('--mushi-keyboard-inset', `${inset}px`);
+      const room = Math.min(height, innerHeight - inset);
       // Attributes, not classes: every render rewrites the class list.
-      panel.toggleAttribute('data-tight', height < 700 || window.innerWidth < 361);
-      panel.toggleAttribute('data-lift', inset > 0 || height < 500);
+      panel.toggleAttribute('data-tight', room < 700 || innerWidth < 361);
+      panel.toggleAttribute('data-lift', inset > 0 || room < 500);
       // The keyboard took the room under the field being typed in.
       if (inset > last) this.shadow.activeElement?.scrollIntoView?.({ block: 'nearest' });
       last = inset;
@@ -1926,7 +1924,16 @@ export class MushiWidget {
     vv.addEventListener('scroll', update, { passive: true });
     const onFocus = () => requestAnimationFrame(update);
     panel.addEventListener('focusin', onFocus);
+    const onKeyboard = (e: Event) => {
+      // The hide event carries no height.
+      keyboard = (e as Event & { keyboardHeight?: number }).keyboardHeight ?? 0;
+      update();
+    };
+    window.addEventListener('keyboardWillShow', onKeyboard);
+    window.addEventListener('keyboardWillHide', onKeyboard);
     this.vvCleanup = () => {
+      window.removeEventListener('keyboardWillShow', onKeyboard);
+      window.removeEventListener('keyboardWillHide', onKeyboard);
       vv.removeEventListener('resize', update);
       vv.removeEventListener('scroll', update);
       panel.removeEventListener('focusin', onFocus);
@@ -1938,12 +1945,10 @@ export class MushiWidget {
     this.vvCleanup = null;
   }
 
-  /**
-   * Any one thing the reporter said or showed: a line in either box, a "What happened?" answer,
-   * a quick pick, a pointed-at element or a screenshot they took. No minimum length (owner's
-   * console audit, 2026-12-16); `minDescriptionLength` is ignored.
-   */
   private canSend(): boolean {
+    // Any one thing the reporter said or showed: a line in either box, a "What happened?" answer,
+    // a quick pick, a pointed-at element or a screenshot they took. No minimum length (owner's
+    // console audit, 2026-12-16); `minDescriptionLength` is ignored.
     return Boolean((this.drafts.description ?? '').trim())
       || (this.chip !== 'idea' && Boolean((this.drafts.trying ?? '').trim()))
       || (this.feeling !== null && feelingShown(this.feelingCtx()))
@@ -1952,18 +1957,18 @@ export class MushiWidget {
       || (this.screenshotAttached && this.screenshotByUser);
   }
 
-  /** The few fields `feelingShown` reads, without building a render context (which calls `canSend`). */
   private feelingCtx(): FeelingCtx {
+    // The few fields `feelingShown` reads, without building a render context (which calls `canSend`).
     return { config: this.config, chip: this.chip, locale: this.locale, resolveCustomCategory: (id) => this.resolveCustomCategory(id) };
   }
 
-  /** 0 once `canSend()`, else 1: the meter says what is enough, never a count of characters. */
   private charsNeeded(): number {
+    // 0 once `canSend()`, else 1: the meter says what is enough, never a count of characters.
     return this.canSend() ? 0 : 1;
   }
 
-  /** Clears the "say something" nudge the moment Send would go through, and says so once. */
   private noteReady(wasReady: boolean): void {
+    // Clears the "say something" nudge the moment Send would go through, and says so once.
     if (wasReady || !this.canSend()) return;
     this.lengthNudge = false;
     this.announce(this.locale.panel.ready ?? 'Ready to send');
@@ -2158,8 +2163,21 @@ export class MushiWidget {
         const id = el.dataset.category ?? '';
         const wasReady = this.canSend();
         // A second tap on the picked chip clears it: the type is optional.
+        const wasIdea = this.chip === 'idea';
         this.chip = this.chip === id ? null : id;
         this.intent = null;
+        // An idea has no ① box: its text goes in front of the words. It stays in `trying` as well, so that
+        // the way back can take it out again. Changed or removed since, it stays as it is, and ① is empty.
+        const { trying = '', description = '' } = this.drafts;
+        if (trying.trim()) {
+          const box = this.panel.querySelector<HTMLTextAreaElement>('[data-role="description"]')!;
+          if (this.chip === 'idea') box.value = trying + (description.trim() ? `\n${description}` : '');
+          else if (wasIdea) {
+            if (`${description}\n`.startsWith(`${trying}\n`)) box.value = description.slice(trying.length + 1);
+            else this.drafts.trying = '';
+          }
+          this.drafts.description = box.value;
+        }
         this.noteReady(wasReady);
         this.render();
         return;
@@ -2326,14 +2344,21 @@ export class MushiWidget {
     const intent = idea ? FEATURE_REQUEST_INTENT : this.intent ?? (trying || intentFromFeeling(ctx, feeling));
 
     this.submitting = true;
-    this.submittedAt = new Date();
+    const at = this.submittedAt = new Date();
     this.lastReportId = null;
     this.lastSubmitQueuedOffline = false;
     this.lastSubmitFailureKind = undefined;
     this.lastSubmitScreenshotDropped = false;
     this.submitNotSent = null;
-    // Restored if the report never leaves the device (blocked / throttled).
-    const keptDrafts = { ...this.drafts };
+    // Back in the form when the report is neither sent nor kept.
+    const said = { drafts: { ...this.drafts }, chip, intent: this.intent, feeling: this.feeling };
+    const shown = { screenshotAttached: this.screenshotAttached, screenshotPreview: this.screenshotPreview, screenshotByUser: this.screenshotByUser, elementSelected: this.elementSelected };
+    const settleForm = (outcome?: WidgetSubmitOutcome | null) => {
+      this.freshForm();
+      const notSent = isNotSentOutcome(outcome);
+      // The server refused it: the host has let go of the picture, the words can be sent again.
+      if (notSent || outcome?.failureKind === 'permanent' || outcome?.failureKind === 'quota') Object.assign(this, said, notSent && shown);
+    };
     this.render();
 
     // Both sync-void (legacy) and async-outcome host handlers are supported.
@@ -2370,24 +2395,28 @@ export class MushiWidget {
       // reopened within 500 ms landed on the old receipt with their new text gone.
       if (sentFrom !== this.openCount || !this.isOpen) return;
       if (isNotSentOutcome(settled)) {
-        this.showNotSent(settled.failureKind, keptDrafts);
+        this.showNotSent(settled.failureKind);
         return;
       }
-      this.submitting = false;
       this.step = 'success';
-      this.drafts = {};
-      this.feeling = null;
+      settleForm(settled);
       // An outcome already known (e.g. a revoked key) shows at once: never "Sent" first (UW-KEY).
       this.lastSubmitFailureKind = settled?.failureKind;
       this.render();
       if (!settled?.failureKind) this.announce(this.rc.ui.sent);
       void outcomeP.then((outcome) => {
-        if (this.step !== 'success' || !outcome) return;
+        // Another report or another opening since: this answer is not about what is on screen.
+        if (!outcome || !this.isOpen || at !== this.submittedAt) return;
+        const receipt = this.step === 'success';
+        // Already writing the next one: that stays, also an idea that still needs its words.
+        if (!receipt && (this.chip || this.canSend())) return;
+        settleForm(outcome);
         // A slow on-device check (e.g. a WASM classifier) can block after the receipt showed.
         if (isNotSentOutcome(outcome)) {
-          this.showNotSent(outcome.failureKind, keptDrafts);
+          this.showNotSent(outcome.failureKind);
           return;
         }
+        if (!receipt) return;
         this.lastReportId = outcome.reportId ?? null;
         this.lastSubmitQueuedOffline = Boolean(outcome.queuedOffline);
         this.lastSubmitFailureKind = outcome.failureKind;
@@ -2397,11 +2426,10 @@ export class MushiWidget {
     }, 500);
   }
 
-  /** Back to the report step with the reporter's text, saying the report was not sent. */
-  private showNotSent(kind: NotSentKind, keptDrafts: Record<string, string>): void {
+  /** From the receipt back to the form with the reporter's text, saying the report was not sent. */
+  private showNotSent(kind: NotSentKind): void {
     this.submitting = false;
-    this.step = 'report';
-    this.drafts = keptDrafts;
+    if (this.step === 'success') this.step = 'report';
     this.submitNotSent = kind;
     this.render();
     const s3 = this.locale.step3;
@@ -2440,11 +2468,9 @@ export class MushiWidget {
     }
   }
 
-  /**
-   * Run a thread action (feedback / reopen) without leaving or blanking the
-   * thread: the action buttons disable, then status + timeline refresh in place.
-   */
   private async runThreadAction(fallbackError: string, action: (reportId: string) => Promise<unknown>): Promise<boolean> {
+    // Run a thread action (feedback / reopen) without leaving or blanking the
+    // thread: the action buttons disable, then status + timeline refresh in place.
     const reportId = this.selectedReportId;
     if (!reportId || this.actionPending) return false;
     this.actionPending = true;
@@ -2511,11 +2537,9 @@ export class MushiWidget {
     if (this.isOpen && this.step === 'reports') await this.openThread(reportId);
   }
 
-  /**
-   * Open (or refresh) a thread. The card paints at once from the list row;
-   * only the timeline shows a skeleton. `quiet` keeps what is on screen.
-   */
   private async openThread(reportId: string, quiet = false): Promise<void> {
+    // Open (or refresh) a thread. The card paints at once from the list row;
+    // only the timeline shows a skeleton. `quiet` keeps what is on screen.
     if (this.selectedReportId !== reportId) {
       // A different thread: drop the other thread's draft, replies and errors.
       delete this.drafts['reporter-reply'];
@@ -2660,17 +2684,15 @@ export class MushiWidget {
     }
   }
 
-  /** The toast from GET /v1/reporter/updates (core's wording), naming the report when there is one. */
-  showUpdatesFeedToast(updates: MushiReporterUpdates, reports: MushiReporterReport[]): boolean {
-    if (!(updates.unread_total > 0)) return false;
-    const ids = new Set(updates.latest.map((u) => u.report_id));
-    const reportId = ids.size === 1 ? [...ids][0]! : null;
+  showUpdatesFeedToast(updates: MushiReporterUpdates, reports: MushiReporterReport[], onSeen: () => void): boolean {
+    // The toast from GET /v1/reporter/updates (core's wording), naming the report when there is one.
+    const reportId = reporterToastReportId(updates);
     const row = reportId ? reports.find((r) => r.id === reportId) : undefined;
     const detail = row?.title ?? row?.summary ?? (reportId ? updates.latest[0]?.preview : undefined);
-    return this.showUpdateToast({ text: reporterToastMessage(updates, this.lang), reportId, ...(detail ? { detail } : {}) });
+    return this.showUpdateToast({ text: reporterToastMessage(updates, this.lang), reportId, detail, onSeen });
   }
 
-  showUpdateToast(update: { text: string; reportId?: string | null; detail?: string }): boolean {
+  showUpdateToast(update: { text: string; reportId?: string | null; detail?: string; onSeen?: () => void }): boolean {
     if (this.isOpen || !this.triggerVisible || this.triggerHiddenByScroll || this.isMobileSmartHidden() || this.isRouteHidden() || this.isSuppressedByHost()) return false;
     this.removeToast();
     const toast = document.createElement('div');
@@ -2686,12 +2708,17 @@ export class MushiWidget {
       small.textContent = update.detail;
       text.append(small);
     }
+    // Opened or closed by the person. Leaving the page or opening the widget another way is neither.
+    const close = () => {
+      this.removeToast();
+      update.onSeen?.();
+    };
     const view = document.createElement('button');
     view.type = 'button';
     view.className = 'mushi-btn';
     view.textContent = this.rc.ui.view;
     view.addEventListener('click', () => {
-      this.removeToast();
+      close();
       const id = update.reportId;
       if (id) void this.loadReporterReports().then(() => { if (this.isOpen && this.step === 'reports') void this.openThread(id); });
       else this.openReporter();
@@ -2701,7 +2728,7 @@ export class MushiWidget {
     dismiss.className = 'mushi-icon-btn';
     dismiss.textContent = '✕';
     dismiss.setAttribute('aria-label', this.locale.widget.close);
-    dismiss.addEventListener('click', () => this.removeToast());
+    dismiss.addEventListener('click', close);
     toast.append(text, view, dismiss);
     this.applyInsetVars(toast);
     this.shadow.insertBefore(toast, this.panel);
@@ -2709,7 +2736,7 @@ export class MushiWidget {
     return true;
   }
 
-  private removeToast(): void {
+  removeToast(): void {
     this.toastEl?.remove();
     this.toastEl = null;
   }
@@ -2721,8 +2748,8 @@ export class MushiWidget {
     this.opener = active === this.host ? (this.shadow.activeElement as HTMLElement | null) : active;
   }
 
-  /** Return focus to whatever opened the dialog; the trigger may have been rebuilt meanwhile. */
   private restoreOpenerFocus(): void {
+    // Return focus to whatever opened the dialog; the trigger may have been rebuilt meanwhile.
     const target = this.opener?.isConnected ? this.opener : this.opener?.classList.contains('mushi-trigger') ? this.triggerEl : null;
     this.opener = null;
     if (target && target !== document.body) target.focus({ preventScroll: true });

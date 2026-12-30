@@ -22,6 +22,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vite
 import { MushiWidget, type WidgetCallbacks } from './widget';
 import { formatReceiptTime, shouldShowSdkFreshness, submitShortcutKey } from './widget-helpers';
 import { ja } from './i18n/ja';
+import { getWidgetStyles } from './styles';
 
 const DEFAULT_TRIGGER = '\uD83D\uDC1B'; // 🐛
 
@@ -1178,6 +1179,17 @@ describe('MushiWidget — live-QA polish', () => {
     w.destroy();
   });
 
+  it('names no keys on a phone: there the meter says the report can go', () => {
+    vi.mocked(window.matchMedia).mockImplementation((query) => ({ matches: query === '(pointer: coarse)', addEventListener: vi.fn(), removeEventListener: vi.fn() }) as never);
+    const w = new MushiWidget({}, noopCallbacks);
+    w.mount();
+    w.open();
+    typeDescription(w, LONG);
+    expect(q(w, '#mushi-hint')!.textContent).toBe('Ready to send');
+    expect(q(w, '#mushi-hint')!.classList.contains('ok')).toBe(true);
+    w.destroy();
+  });
+
   // Item 4 (owner's console audit, 2026-12-16: no minimum length; any one thing the reporter chose)
   it('Send needs any one thing the reporter said or chose — an auto-capture is not enough', () => {
     const onSubmit = vi.fn();
@@ -1609,6 +1621,60 @@ describe('MushiWidget — live-QA polish', () => {
     w.destroy();
   });
 
+  // Seen on an Android phone (2026-12-30): holding Send selected its word and opened the Copy menu.
+  // Here only our side: that a real phone then selects nothing is for a look on the phone.
+  it.each([1_000, 2_500])('holding Send for %i ms and letting go sends once', async (held) => {
+    vi.useFakeTimers();
+    const onSubmit = vi.fn();
+    const w = new MushiWidget({}, { ...noopCallbacks, onSubmit });
+    w.mount();
+    w.open();
+    typeDescription(w, LONG);
+    const send = q<HTMLButtonElement>(w, '[data-action="submit"]')!;
+    send.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(held);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(send.isConnected).toBe(true);
+    send.dispatchEvent(new Event('pointerup', { bubbles: true, composed: true }));
+    send.click();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    w.destroy();
+  });
+
+  it('no button can be selected by holding it, but a report\'s title, its number, text and links can', async () => {
+    const css = getWidgetStyles('light');
+    const rule = css.match(/([^{}]+)\{([^{}]*[^-]user-select: none[^{}]*)\}/)!;
+    const [selector, body] = [rule[1]!.replace(/\/\*.*?\*\//gs, '').trim(), rule[2]!];
+    expect(body).toContain('-webkit-user-select: none');
+    expect(body).toContain('-webkit-touch-callout: none');
+
+    vi.useFakeTimers();
+    const w = new MushiWidget({}, {
+      ...noopCallbacks,
+      onSubmit: () => Promise.resolve({ reportId: REPORT_ID, queuedOffline: false }),
+      onReporterReportsRequest: async () => [{ id: REPORT_ID, status: 'new', title: 'Pay does nothing', created_at: '2026-12-30T00:00:00Z' }] as never,
+    });
+    const held = (sel: string) => q(w, sel)!.matches(selector);
+    w.mount();
+    w.open();
+    const root = (w as unknown as { shadow: ShadowRoot }).shadow;
+    const buttons = Array.from(root.querySelectorAll('.mushi-panel button'));
+    expect(buttons.length).toBeGreaterThan(5);
+    expect(buttons.filter((b) => !b.matches(selector))).toEqual([]);
+    expect(held('textarea')).toBe(false);
+    typeDescription(w, LONG);
+    submit(w);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(held('[data-action="done"]')).toBe(true);
+    expect(held('.mushi-success-receipt-id')).toBe(false);
+    q<HTMLButtonElement>(w, '[data-action="reports"]')!.click();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(held('button[data-report-id]')).toBe(false);
+    expect(Array.from(root.querySelectorAll('a, p, h2')).some((el) => el.matches(selector))).toBe(false);
+    w.destroy();
+  });
+
   it('omits "Track it" when there is no reporter inbox to open', async () => {
     vi.useFakeTimers();
     const w = new MushiWidget({}, {
@@ -1681,6 +1747,21 @@ describe('MushiWidget — reporter loop v2 (Phase 1)', () => {
     expect(getShadow(w).activeElement).toBe(ta);
     expect(q(w, '[data-region="body"]')!.innerHTML).toBe(body);
     expect(q(w, '[data-action="reports"] .mushi-badge')!.textContent).toBe('2 new');
+    w.destroy();
+  });
+
+  it.each([
+    ['a reply, which the server sends as a finished line', { last_event_preview: 'Developer replied: “Try $& again”' }, 'en', 'Developer replied: “Try $& again”'],
+    ['the same reply in the language of the widget', { last_event_preview: 'Developer replied: “Try again”' }, 'ja', '開発者からの返信:「Try again」'],
+    ['a question, which it sends bare', { last_event_preview: 'Which browser?', awaiting_reporter: true }, 'en', 'Developer replied: “Which browser?”'],
+    ['news that nobody wrote', { last_event_preview: 'Fixed in v1.4' }, 'en', 'Fixed in v1.4'],
+  ])('says once who wrote: %s', async (_what, over, locale, line) => {
+    const row = { id: 'r1', status: 'classified', title: 'One', unread_count: 1, created_at: '2026-10-01T00:00:00Z', ...over };
+    const w = new MushiWidget({ locale }, { ...noopCallbacks, onReporterReportsRequest: () => Promise.resolve([row] as never) });
+    w.mount();
+    w.open();
+    q<HTMLButtonElement>(w, '[data-action="reports"]')!.click();
+    await vi.waitFor(() => expect(q(w, '.mushi-row-news')?.textContent).toBe(line));
     w.destroy();
   });
 
@@ -2255,25 +2336,104 @@ describe('MushiWidget — intent-first report screen and inline validation (ADR 
     w.destroy();
   });
 
-  it('an idea hides ①, and what was typed there does not ride along; a second tap goes back', () => {
-    const onSubmit = vi.fn();
-    const w = open({}, { onSubmit });
-    typeTrying(w, 'Pay for my order');
-    q<HTMLButtonElement>(w, '[data-category="idea"]')!.click();
-    expect(q(w, '[data-role="trying"]')).toBeNull();
-    // ① alone is not enough for an idea: the idea needs its words.
-    expect(q<HTMLElement>(w, '[data-action="submit"]')!.dataset.ready).toBe('false');
-    type(w, 'Please add a CSV export');
-    send(w);
-    expect(onSubmit.mock.calls[0][0]).toEqual({ category: 'other', userCategory: 'feature', description: 'Please add a CSV export', intent: 'Feature request' });
-    w.destroy();
+  describe('text typed into ①, then "It\'s an idea"', () => {
+    const TYPED = 'Pay for my order';
+    const words = (w: MushiWidget) => q<HTMLTextAreaElement>(w, 'textarea.mushi-textarea')!.value;
+    const trying = (w: MushiWidget) => q<HTMLInputElement>(w, '[data-role="trying"]')?.value;
+    const flip = (w: MushiWidget) => q<HTMLButtonElement>(w, '[data-category="idea"]')!.click();
 
-    const back = open();
-    q<HTMLButtonElement>(back, '[data-category="idea"]')!.click();
-    q<HTMLButtonElement>(back, '[data-category="idea"]')!.click();
-    expect(q(back, '[data-category="idea"]')!.getAttribute('aria-pressed')).toBe('false');
-    expect(q(back, '[data-role="trying"]')).not.toBeNull();
-    back.destroy();
+    it('moves into the empty idea box and is sent', () => {
+      const onSubmit = vi.fn();
+      const w = open({}, { onSubmit });
+      typeTrying(w, TYPED);
+      flip(w);
+      expect(trying(w)).toBeUndefined();
+      expect(words(w)).toBe(TYPED);
+      expect(q<HTMLElement>(w, '[data-action="submit"]')!.dataset.ready).toBe('true');
+      send(w);
+      expect(onSubmit.mock.calls[0][0]).toEqual({ category: 'other', userCategory: 'feature', description: TYPED, intent: 'Feature request' });
+      w.destroy();
+    });
+
+    it('goes in front, on its own line, when the idea box has text', () => {
+      const onSubmit = vi.fn();
+      const w = open({}, { onSubmit });
+      typeTrying(w, TYPED);
+      type(w, 'Let me split it');
+      flip(w);
+      expect(words(w)).toBe(`${TYPED}\nLet me split it`);
+      send(w);
+      expect(onSubmit.mock.calls[0][0].description).toBe(`${TYPED}\nLet me split it`);
+      w.destroy();
+    });
+
+    it.each(['', 'Let me split it'])('there and back twice: both boxes as they were (idea box: "%s")', (text) => {
+      const onSubmit = vi.fn();
+      const w = open({}, { onSubmit });
+      typeTrying(w, TYPED);
+      type(w, text);
+      for (let i = 0; i < 2; i++) {
+        flip(w);
+        expect(words(w)).toBe(text ? `${TYPED}\n${text}` : TYPED);
+        flip(w);
+        expect([trying(w), words(w)]).toEqual([TYPED, text]);
+      }
+      send(w);
+      expect(onSubmit.mock.calls[0][0]).toEqual(expect.objectContaining({ description: text || TYPED, intent: TYPED }));
+      w.destroy();
+    });
+
+    it('text added to the idea stays in the words on the way back', () => {
+      const w = open();
+      typeTrying(w, TYPED);
+      flip(w);
+      type(w, `${TYPED}\nwith one tap`);
+      flip(w);
+      expect([trying(w), words(w)]).toEqual([TYPED, 'with one tap']);
+      w.destroy();
+    });
+
+    it.each([`${TYPED} with one tap`, 'Something else', ''])('changed there to "%s": it stays so, and never comes back twice', (changed) => {
+      const w = open();
+      typeTrying(w, TYPED);
+      flip(w);
+      type(w, changed);
+      flip(w);
+      expect([trying(w), words(w)]).toEqual(['', changed]);
+      flip(w);
+      expect(words(w)).toBe(changed);
+      w.destroy();
+    });
+
+    it("from and to a host's own type: the same", () => {
+      const w = open({ categories: [{ id: 'billing', label: 'Billing', baseCategory: 'bug' }] });
+      const billing = () => q<HTMLButtonElement>(w, '[data-category="billing"]')!.click();
+      billing();
+      typeTrying(w, TYPED);
+      flip(w);
+      expect(words(w)).toBe(TYPED);
+      billing();
+      expect([trying(w), words(w)]).toEqual([TYPED, '']);
+      w.destroy();
+    });
+
+    it('a second tap goes back, and an idea with no words can not be sent', () => {
+      const w = open();
+      flip(w);
+      expect(q<HTMLElement>(w, '[data-action="submit"]')!.dataset.ready).toBe('false');
+      flip(w);
+      expect(q(w, '[data-category="idea"]')!.getAttribute('aria-pressed')).toBe('false');
+      expect(trying(w)).toBe('');
+      w.destroy();
+    });
+
+    it('open({ featureRequest: true }) on the open form changes nothing in it', () => {
+      const w = open();
+      typeTrying(w, TYPED);
+      w.open({ featureRequest: true });
+      expect([trying(w), words(w)]).toEqual([TYPED, '']);
+      w.destroy();
+    });
   });
 
   it('featureRequestCard: false removes the idea link', () => {
@@ -2619,16 +2779,20 @@ describe('What happened? step', () => {
     loose.w.destroy();
   });
 
-  it('speaks Japanese, and a locale without the copy falls back to English', () => {
-    const ja = open({ locale: 'ja' });
-    expect(q(ja.w, '#mushi-feeling-q')!.textContent).toBe('何が起きましたか？（任意）');
-    expect(q(ja.w, '[data-value="numbers_dont_add_up"]')!.textContent).toBe('表示や数字が合わない');
-    ja.w.destroy();
-
-    const es = open({ locale: 'es' });
-    expect(q(es.w, '#mushi-feeling-q')!.textContent).toBe('What happened? (optional)');
-    expect(qa(es.w, '[data-action="feeling"]')).toHaveLength(7);
-    es.w.destroy();
+  it.each([
+    ['ja', '何が起きましたか？（任意）', '表示や数字が合わない'],
+    ['zh', '发生了什么？（可选）', '数字或状态对不上'],
+    ['th', 'เกิดอะไรขึ้น (ไม่บังคับ)', 'ตัวเลขหรือสถานะไม่ตรงกัน'],
+    ['es', '¿Qué pasó? (opcional)', 'Los números o el estado no cuadran'],
+  ])('speaks the language of the form: %s', (locale, question, last) => {
+    const { w } = open({ locale } as never);
+    expect(q(w, '#mushi-feeling-q')!.textContent).toBe(question);
+    const choices = qa(w, '[data-action="feeling"]').map((el) => el.textContent!);
+    expect(choices).toHaveLength(7);
+    expect(choices.at(-1)).toBe(last);
+    // No English in the middle of the form.
+    expect(choices.filter((text) => /\b(the|something|what|not|after)\b/i.test(text))).toEqual([]);
+    w.destroy();
   });
 
   it('starts fresh on the next open', () => {
@@ -2637,6 +2801,194 @@ describe('What happened? step', () => {
     w.close();
     w.open();
     expect(qa(w, '[data-action="feeling"][aria-checked="true"]')).toHaveLength(0);
+    w.destroy();
+  });
+});
+
+describe('a report that went out leaves an empty form (seen on a phone, 2026-12-29)', () => {
+  type Outcome = Awaited<ReturnType<WidgetCallbacks['onSubmit']>>;
+  const TRYING = 'pay for my order';
+  const WORDS = 'The pay button does nothing';
+  const PICTURE = 'data:image/png;base64,AAAA';
+  const root = (w: MushiWidget) => (w as unknown as { shadow: ShadowRoot }).shadow;
+  const q = <T extends Element = HTMLElement>(w: MushiWidget, sel: string): T | null => root(w).querySelector<T>(sel);
+  const click = (w: MushiWidget, sel: string) => q(w, sel)!.click();
+  const act = (w: MushiWidget, action: string) => click(w, `[data-action="${action}"]`);
+  const type = (w: MushiWidget, role: string, text: string) => {
+    const box = q<HTMLTextAreaElement>(w, `[data-role="${role}"]`)!;
+    box.value = text;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const field = (w: MushiWidget, role: string) => q<HTMLTextAreaElement>(w, `[data-role="${role}"]`)?.value;
+  /** What stands in the form, and whether Send would take it. */
+  const form = (w: MushiWidget) => ({
+    trying: field(w, 'trying'),
+    words: field(w, 'description'),
+    picked: Array.from(root(w).querySelectorAll('[aria-checked="true"]')).map((el) => el.textContent),
+    picture: q(w, 'img[src^="data:"]') !== null,
+    element: q(w, '[data-action="element"]')?.classList.contains('active') === true,
+  });
+  const EMPTY = { trying: '', words: '', picked: [], picture: false, element: false };
+
+  let sent: ReturnType<typeof vi.fn>;
+  async function send(outcome: () => Promise<Outcome>, wait = 500) {
+    vi.useFakeTimers();
+    sent = vi.fn(outcome);
+    const w = new MushiWidget({}, { ...noopCallbacks, onSubmit: sent as never, onReporterReportsRequest: async () => [], onElementSelectorRequest: () => {} });
+    w.mount();
+    w.open();
+    type(w, 'trying', TRYING);
+    type(w, 'description', WORDS);
+    click(w, '[data-value="not_expected"]');
+    w.setScreenshotAttached(true);
+    w.setScreenshotPreview(PICTURE);
+    w.setElementSelected(true);
+    act(w, 'submit');
+    await vi.advanceTimersByTimeAsync(wait);
+    return w;
+  }
+  const settle = () => vi.advanceTimersByTimeAsync(1);
+  afterEach(() => { vi.useRealTimers(); document.body.innerHTML = ''; });
+
+  const received = async () => ({ reportId: 'abcdef12-0000-4000-8000-000000000001', queuedOffline: false });
+  const keptHere = async () => ({ reportId: null, queuedOffline: true, failureKind: 'retrying' as const });
+
+  it.each([
+    ['sent', received],
+    ['kept for later', keptHere],
+    ['an app that answers nothing', async () => undefined],
+  ])('%s: Your reports, then the arrow: the form is empty, and Send sends nothing twice', async (_name, outcome) => {
+    const w = await send(outcome as never);
+    act(w, 'reports');
+    await settle();
+    act(w, 'back');
+    expect(form(w)).toEqual(EMPTY);
+    act(w, 'submit');
+    await vi.advanceTimersByTimeAsync(600);
+    expect(sent).toHaveBeenCalledTimes(1);
+    w.destroy();
+  });
+
+  it('Track it, the thread, the list, the form: empty as well', async () => {
+    const w = await send(received);
+    act(w, 'track-report');
+    await settle();
+    while (q(w, '[data-action="back"]')) { act(w, 'back'); await settle(); }
+    expect(form(w)).toEqual(EMPTY);
+    w.destroy();
+  });
+
+  it('a finger that is down when the receipt comes does not bring the words back', async () => {
+    const w = await send(received, 0);
+    root(w).querySelector('.mushi-panel')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(500);
+    window.dispatchEvent(new Event('pointerup'));
+    await vi.advanceTimersByTimeAsync(2_000);
+    act(w, 'reports');
+    await settle();
+    act(w, 'back');
+    expect(form(w)).toEqual(EMPTY);
+    w.destroy();
+  });
+
+  it.each([
+    ['Done', (w: MushiWidget) => act(w, 'done')],
+    ['X', (w: MushiWidget) => act(w, 'close')],
+    ['Esc', (w: MushiWidget) => root(w).querySelector('.mushi-panel')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))],
+  ])('%s, then the list the app opens, then the arrow: empty', async (_name, leave) => {
+    const w = await send(received);
+    leave(w);
+    expect(w.getIsOpen()).toBe(false);
+    w.recorderOpenMyReports();
+    await settle();
+    act(w, 'back');
+    expect(form(w)).toEqual(EMPTY);
+    w.destroy();
+  });
+
+  it('closed right after Send: the list the app opens leads to an empty form that can send', async () => {
+    const w = await send(received, 0);
+    w.close();
+    w.recorderOpenMyReports();
+    await vi.advanceTimersByTimeAsync(600);
+    act(w, 'back');
+    expect(form(w)).toEqual(EMPTY);
+    type(w, 'description', 'Another one');
+    act(w, 'submit');
+    await vi.advanceTimersByTimeAsync(600);
+    expect(sent).toHaveBeenCalledTimes(2);
+    w.destroy();
+  });
+
+  const ALL = { trying: TRYING, words: WORDS, picked: ['Not what I expected'], picture: true, element: true };
+
+  it('not sent: everything stays, as before', async () => {
+    const w = await send(async () => ({ reportId: null, queuedOffline: false, failureKind: 'blocked' as const }));
+    expect(q(w, '[data-role="not-sent"]')).not.toBeNull();
+    expect(form(w)).toEqual(ALL);
+    w.destroy();
+  });
+
+  const slowly = (failureKind: 'blocked' | 'permanent') => () =>
+    new Promise<Outcome>((done) => setTimeout(() => done({ reportId: null, queuedOffline: false, failureKind }), 3_000));
+
+  it('not sent, known only after the receipt: everything is back', async () => {
+    const w = await send(slowly('blocked'));
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(q(w, '[data-role="not-sent"]')).not.toBeNull();
+    expect(form(w)).toEqual(ALL);
+    w.destroy();
+  });
+
+  it('not sent, known only when the person reads the list: the words wait in the form', async () => {
+    const w = await send(slowly('blocked'));
+    act(w, 'reports');
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(q(w, '#mushi-title')!.textContent).toBe('Your reports');
+    act(w, 'back');
+    expect(q(w, '[data-role="not-sent"]')).not.toBeNull();
+    expect(form(w)).toEqual(ALL);
+    w.destroy();
+  });
+
+  it('not sent, known only when a new report is being written: that one stays', async () => {
+    const w = await send(slowly('blocked'));
+    act(w, 'reports');
+    await settle();
+    act(w, 'back');
+    type(w, 'description', 'Another one');
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(form(w)).toEqual({ ...EMPTY, words: 'Another one' });
+    w.destroy();
+  });
+
+  it.each([['sent', undefined], ['kept', 'retrying']])('%s, known only when the next report is begun: its pick stays', async (_name, kind) => {
+    const w = await send(slowly(kind as never));
+    act(w, 'reports');
+    await settle();
+    act(w, 'back');
+    // An idea needs its words before it can be sent.
+    click(w, '[data-category="idea"]');
+    await vi.advanceTimersByTimeAsync(3_000);
+    // Opening the list and coming back draws the form again.
+    act(w, 'reports');
+    await settle();
+    act(w, 'back');
+    expect(q(w, '[data-category="idea"]')!.getAttribute('aria-pressed')).toBe('true');
+    w.destroy();
+  });
+
+  it.each([
+    ['at once', async () => ({ reportId: null, queuedOffline: false, failureKind: 'permanent' as const })],
+    ['after the receipt', slowly('permanent')],
+  ])('refused by the server %s ("try again with a shorter note"): the words are still there', async (_name, outcome) => {
+    const w = await send(outcome as never);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(q(w, '#mushi-title')!.textContent).toBe('Could not send this report');
+    act(w, 'reports');
+    await settle();
+    act(w, 'back');
+    expect(form(w)).toMatchObject({ trying: TRYING, words: WORDS, picked: ['Not what I expected'] });
     w.destroy();
   });
 });

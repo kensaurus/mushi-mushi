@@ -99,14 +99,14 @@ export function createRNRewards({ projectId, person, client, hostToken }: RNRewa
       save({ who: id ? personMark(id) : '', v: yes ? v : undefined, u: 1 })
       if (id) void send(id).catch(() => {})
     },
-    /** Their no, or one given before anybody signed in: it goes with each report, which then earns nothing. */
     async saidNo() {
+      // Their no, or one given before anybody signed in: it goes with each report, which then earns nothing.
       const answer = await load()
       const id = person()?.id
       return !!answer && !answer.v && (!answer.who || (!!id && answer.who === personMark(id)))
     },
-    /** The timer: an answer the server missed, then the activity. */
     async flush(activity: boolean) {
+      // The timer: an answer the server missed, then the activity.
       const who = person()
       if (!who) return
       await send(who.id).catch(() => {})
@@ -128,8 +128,8 @@ export function createRNRewards({ projectId, person, client, hostToken }: RNRewa
         save({ who: answer.who })
       }
     },
-    /** They signed out: what waited and a yes go, a no stays. */
     forget() {
+      // They signed out: what waited and a yes go, a no stays.
       queue = []
       signedOut = true
       // At once when it is loaded: the next person may answer in the same moment.

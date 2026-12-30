@@ -308,6 +308,35 @@ All four methods fail soft: they return `[]` / `null` (never throw) when the
 network is down or no reporter token exists yet, so they're safe to call on
 first render.
 
+### Your own form
+
+To keep your own form, send what people wrote with `captureEvent`. Pass their choice as `userCategory` (any word of yours, such as `'feature'`) and a picture as `screenshotDataUrl`. A picture that is too large stays behind and the words still go. `userCategory` also says that a person wrote the report, so this browser looks for a reply and shows the notice. Leave it out for reports your code sends by itself.
+
+```typescript
+await mushi.captureEvent({ description: text, userCategory: 'feature', screenshotDataUrl })
+```
+
+### A mark for unread answers
+
+A small mark next to your own "Your reports" button tells people that an answer is waiting. `onReporterUpdate` gives you the number:
+
+```typescript
+const mark = document.querySelector('#reports-mark')
+const stop = mushi.onReporterUpdate(({ unread_total }) => {
+  mark.textContent = unread_total ? String(unread_total) : ''
+})
+// stop() when the button goes away
+```
+
+It is called:
+
+- when you subscribe, and when somebody signs in and their reports open;
+- when the person comes back to the tab, and every 5 minutes while the page is visible, if this browser has sent a report or knows that the person has one;
+- after an answer was read, with the new number;
+- with 0 at once on a sign-out, or when another person signs in.
+
+When a request fails, nothing comes: keep the last number. `latest` holds up to three of the newest unread updates.
+
 ### React
 
 The same methods are exposed on the `useMushi()` hook, memoised so they're

@@ -73,6 +73,81 @@ describe('the panel fits the room it has', () => {
     expect(room()).toEqual({ tight: false, lift: false, inset: '0px' });
   });
 
+  describe('in an app whose page keeps its height, the Keyboard plugin tells it', () => {
+    // As Capacitor's native bridge sends them: a plain event on window with the height on it.
+    const plugin = (name: string, keyboardHeight?: number) =>
+      window.dispatchEvent(Object.assign(new Event(name), keyboardHeight === undefined ? {} : { keyboardHeight }));
+    const page = (innerHeight: number, innerWidth = 390) => {
+      vi.stubGlobal('innerHeight', innerHeight);
+      vi.stubGlobal('innerWidth', innerWidth);
+      resize({ height: innerHeight });
+    };
+
+    it('lifts the panel above the keyboard, keeps the field in view, and goes back down', () => {
+      widget.open();
+      const field = panel().querySelector<HTMLElement>('[data-role="description"]')!;
+      field.focus();
+      field.scrollIntoView = vi.fn();
+      plugin('keyboardWillShow', 336);
+      expect(room()).toEqual({ tight: true, lift: true, inset: '336px' });
+      expect(field.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+      plugin('keyboardDidShow', 336);
+      expect(room().inset).toBe('336px');
+      plugin('keyboardWillHide');
+      expect(room()).toEqual({ tight: false, lift: false, inset: '0px' });
+    });
+
+    it.each([
+      ['before', () => { page(508); plugin('keyboardWillShow', 336); }],
+      ['after', () => { plugin('keyboardWillShow', 336); page(508); }],
+      ['in part before', () => { page(556); plugin('keyboardWillShow', 336); }],
+    ])('counts the keyboard once when Android makes the page lower %s the event', (_when, show) => {
+      widget.open();
+      show();
+      expect(room()).toMatchObject({ lift: false, inset: '0px' });
+      plugin('keyboardDidShow', 336);
+      expect(room()).toMatchObject({ lift: false, inset: '0px' });
+      plugin('keyboardWillHide');
+      plugin('keyboardDidHide');
+      page(844);
+      expect(room()).toEqual({ tight: false, lift: false, inset: '0px' });
+    });
+
+    it('lifts by the rest when the page got only part of the room', () => {
+      widget.open();
+      page(744);
+      plugin('keyboardWillShow', 336);
+      expect(room().inset).toBe('236px');
+    });
+
+    it('counts it once when visualViewport sees the same keyboard', () => {
+      widget.open();
+      resize({ height: 508 });
+      plugin('keyboardWillShow', 336);
+      expect(room().inset).toBe('336px');
+    });
+
+    it('a turned phone is measured anew', () => {
+      widget.open();
+      page(390, 844);
+      plugin('keyboardWillShow', 200);
+      expect(room().inset).toBe('200px');
+    });
+
+    it('stops listening when the panel closes', () => {
+      const add = vi.spyOn(window, 'addEventListener');
+      const remove = vi.spyOn(window, 'removeEventListener');
+      const keyboard = (spy: typeof add | typeof remove) =>
+        spy.mock.calls.filter(([name]) => String(name).startsWith('keyboard')).map(([name, fn]) => [name, fn]);
+      widget.open();
+      expect(keyboard(add).map(([name]) => name)).toEqual(['keyboardWillShow', 'keyboardWillHide']);
+      widget.close();
+      expect(keyboard(remove)).toEqual(keyboard(add));
+      add.mockRestore();
+      remove.mockRestore();
+    });
+  });
+
   it('pinch zoom is not a keyboard', () => {
     widget.open();
     resize({ height: 422, scale: 2, offsetTop: 200 });

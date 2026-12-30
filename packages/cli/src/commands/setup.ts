@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { join } from 'node:path';
-import { requireConfig } from '../cli-shared.js';
+import { apiCall, requireConfig, requireUuid } from '../cli-shared.js';
+import type { IngestSetupPayload } from '../heartbeat-wait.js';
 import { CONFIG_PATH, loadConfig } from '../config.js';
 import { CLOUD_API_ENDPOINT, CLOUD_MCP_OAUTH_URL, resolveCloudEndpoint } from '../endpoint.js';
 import { runLogin } from '../login.js';
@@ -169,6 +170,7 @@ program
   .command('setup')
   .description(`Wire the Mushi MCP server into Cursor, Claude Code, Continue or Zed (reads ${CONFIG_PATH} — signs you in first if needed)`)
   .option('--ide <ide>', `Target IDE: ${MCP_CLIENTS.join(' | ')}`, 'cursor')
+  .option('--project-id <id>', 'Project ID (defaults to the configured project)')
   .option('--project-slug <slug>', 'Override the project slug in the server name (default: fetched from API or ID prefix)')
   .option('--all-projects', 'Write a separate mushi-<name> server entry for every accessible project')
   .option('--with-rules', 'Also write the .cursorrules / .claude/rules/mushi.md lesson-library hook')
@@ -183,6 +185,7 @@ program
 Examples:
   mushi setup                         # wire Cursor (default: hosted OAuth — sign in from the IDE, no key on disk)
   mushi setup --ide claude            # wire Claude Code (.mcp.json at the repo root)
+  mushi setup --project-id <uuid>     # this project (cursor/claude: choose it again when the editor signs in)
   mushi setup --stdio                 # local stdio entry that reads your saved CLI key
   mushi setup --ci                    # same as --stdio, for headless/CI environments
   mushi setup --all-projects          # one server entry per accessible project (stdio)
@@ -203,8 +206,10 @@ unless you pass --inline-key.
 
 Credentials are read from the CLI config at:
   ${CONFIG_PATH}
-If you are not signed in yet, setup runs browser sign-in first, then writes the MCP config.`)
-  .action(async (opts: { ide: string; projectSlug?: string; allProjects?: boolean; withRules?: boolean; dryRun?: boolean; verify?: boolean; endpoint?: string; stdio?: boolean; ci?: boolean; inlineKey?: boolean }) => {
+If you are not signed in yet, setup runs browser sign-in first, then writes the MCP config.
+Without a terminal it never makes a new project: it uses --project-id, the configured
+project or the one named like this app, and otherwise stops and lists your projects.`)
+  .action(async (opts: { ide: string; projectId?: string; projectSlug?: string; allProjects?: boolean; withRules?: boolean; dryRun?: boolean; verify?: boolean; endpoint?: string; stdio?: boolean; ci?: boolean; inlineKey?: boolean }) => {
     const { writeFile, mkdir, readFile } = await import('node:fs/promises')
     const nodePath = await import('node:path')
     const os = await import('node:os')
@@ -220,6 +225,7 @@ If you are not signed in yet, setup runs browser sign-in first, then writes the 
     const configPath = target.path
     const inlineKey = Boolean(opts.inlineKey)
     const useStdio = Boolean(opts.stdio || opts.ci)
+    const flagProjectId = opts.projectId === undefined ? undefined : requireUuid(opts.projectId, 'project id')
 
     // First-run: no credentials yet — trigger the same device-auth flow as
     // `mushi login` inline instead of erroring out, so `npx mushi-mushi setup`
@@ -237,7 +243,7 @@ If you are not signed in yet, setup runs browser sign-in first, then writes the 
         const { block } = buildSetupServerBlock({
           ide,
           endpoint: resolveCloudEndpoint(endpoint),
-          projectId: '<project-id>',
+          projectId: flagProjectId ?? '<project-id>',
           apiKey: 'mushi_…',
           stdio: useStdio,
           allProjects: Boolean(opts.allProjects),
@@ -245,19 +251,27 @@ If you are not signed in yet, setup runs browser sign-in first, then writes the 
         })
         const name = `mushi-${opts.projectSlug ?? '<project>'}`
         const preview = target.format === 'zed'
-          ? { context_servers: { [name]: buildZedServerBlock({ endpoint: resolveCloudEndpoint(endpoint), projectId: '<project-id>', apiKey: 'mushi_…', inlineKey }) } }
+          ? { context_servers: { [name]: buildZedServerBlock({ endpoint: resolveCloudEndpoint(endpoint), projectId: flagProjectId ?? '<project-id>', apiKey: 'mushi_…', inlineKey }) } }
           : { mcpServers: { [name]: block } }
         printLine('[dry-run] Not signed in — a real run starts browser sign-in first. Nothing was sent or saved.')
         printLine(`[dry-run] Would merge into ${configPath}:`)
         console.log(JSON.stringify(preview, null, 2))
         return
       }
-      await runLogin({ endpoint, suppressPostLoginBanner: true })
+      await runLogin({
+        endpoint,
+        // Nobody can be asked without a terminal: the configured project, or stop. Never a new one.
+        projectId: flagProjectId ?? (process.stdin.isTTY ? undefined : existingConfig.projectId),
+        neverCreateUnasked: true,
+        suppressPostLoginBanner: true,
+      })
       printLine('  Continuing MCP setup…')
       printLine('')
     }
 
-    const config = requireConfig({ needsProject: true })
+    const config = requireConfig({ needsProject: !flagProjectId })
+    const configuredProjectId = config.projectId
+    if (flagProjectId) config.projectId = flagProjectId
 
     // Mask the API key when echoing config to the terminal (dry-run preview) so
     // the secret never lands in shell history or CI logs. The file written in a
@@ -341,6 +355,27 @@ If you are not signed in yet, setup runs browser sign-in first, then writes the 
       inlineKey,
     })
     if (note) printLine(note)
+
+    // A local entry reads the saved key, and a key belongs to one project: never
+    // write an entry that names one project and reads the reports of another.
+    const oneEntryEach = target.format === 'mcp-json' && allProjectsList !== null && allProjectsList.length > 0
+    if (flagProjectId && !useHostedOauth && !oneEntryEach) {
+      // Not whoami: the server counts most calls with an app's key as a check-in from the app.
+      const key = await apiCall<IngestSetupPayload>('/v1/sync/ingest-setup', config)
+      // An account key belongs to no single project; this route refuses it by name.
+      const accountKey = !key.ok && key.error?.code === 'ORG_KEY_NOT_ALLOWED'
+      const wrong = key.ok
+        ? key.data.project_id && key.data.project_id !== flagProjectId
+          ? `Your saved key is for ${key.data.project_name ?? 'another project'} (${key.data.project_id}), not for ${flagProjectId}.`
+          : null
+        : !accountKey && configuredProjectId !== flagProjectId
+          ? `Could not check which project your saved key is for (${key.error?.message ?? 'no answer'}).`
+          : null
+      if (wrong) {
+        printErrText(`error: ${wrong} Nothing was written.\n  Run: mushi login --project-id ${flagProjectId}   then this command again.\n`)
+        process.exit(2)
+      }
+    }
 
     if (target.format === 'mcp-json') {
       if (allProjectsList && allProjectsList.length > 0) {

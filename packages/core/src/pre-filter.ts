@@ -11,14 +11,14 @@ const DEFAULT_MIN_LENGTH = 1;
 const DEFAULT_MAX_LENGTH = 2000;
 
 /**
- * In order: one character repeated, all caps shouting, numbers only, no real letters, keyboard-mash
- * or a placeholder. "test" is not here: people write "I was testing…" in real reports.
+ * In order: one character repeated, numbers only, no letters of any alphabet, or a placeholder.
+ * "test" is not here: people write "I was testing…" in real reports. Neither is capitals: a person
+ * asked for their account to be deleted in capitals (2026-08-04), and that has to arrive.
  */
 const SPAM_PATTERNS: RegExp[] = [
   /^(.)\1{10,}$/,
-  /^[A-Z\s!?]{20,}$/,
   /^[\d\s]+$/,
-  /^[^a-zA-Z\u00C0-\u024F\u4E00-\u9FFF\u3040-\u309F\u30A0-\u30FF]{10,}$/,
+  /^[^\p{L}]{10,}$/u,
   /^(asdf|qwerty|lorem ipsum)[.,!?\s]*$/i,
 ];
 
@@ -58,8 +58,9 @@ export function createPreFilter(config: MushiPreFilterConfig = {}) {
         return { passed: false, reason: 'Detected as gibberish' };
       }
 
+      // Only for text whose letters are all Latin: Chinese, Japanese and Thai put no spaces between words.
       const words = trimmed.split(/\s+/).filter((w) => w.length > 1);
-      if (words.length < 2) {
+      if (/^[\p{sc=Latin}\P{L}]+$/u.test(trimmed) && words.length < 2) {
         return { passed: false, reason: 'Description needs at least 2 words' };
       }
     }

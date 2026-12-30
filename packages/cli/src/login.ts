@@ -30,6 +30,8 @@ export type RunLoginOptions = {
   upgradeScope?: boolean
   /** Skip default next-step hints — use when login is a step inside another command (e.g. setup). */
   suppressPostLoginBanner?: boolean
+  /** Without a terminal, stop and ask for --project-id instead of making a new project (`mushi setup`). */
+  neverCreateUnasked?: boolean
 }
 
 /** @internal Exported for tests only. */
@@ -150,6 +152,7 @@ export async function resolveProjectChoice(
   }
 
   printLine('')
+  printLine('  This makes a new project. Press Ctrl+C to stop.')
   const newName = (await ask('  Project name: ')).trim()
   if (!newName) return { kind: 'empty_name' }
   return { kind: 'create', name: newName }
@@ -334,6 +337,17 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
         defaultProjectName(pkg?.name, cwd),
         Boolean(pkg) || existsSync(join(cwd, '.git')),
       )
+      if (nonInteractive.kind === 'new' && opts.neverCreateUnasked) {
+        printErrText(
+          `\nerror: No project of this account matches "${nonInteractive.name}", so none was picked and none was made.\n` +
+            (projectsList.length > 0
+              ? `  Run the same command again with one of these:\n` +
+                projectsList.map((p) => `    --project-id ${p.id}   # ${p.name}\n`).join('')
+              : `  This account has no project it can set up. Run npx mushi-mushi in your app's folder to make one,\n` +
+                `  or run the same command again with --project-id <uuid> and approve with the account that has the project.\n`),
+        )
+        process.exit(2)
+      }
       if (nonInteractive.kind === 'ask') {
         printErrText(
           `\nerror: This folder is not an app (no package.json or .git), so no project was picked or created.\n` +
@@ -377,11 +391,13 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
   // A failed mint used to be swallowed, and the run still printed "Key
   // upgraded!" with the old key in place (a member, not owner/admin, gets 403).
   let mintError: string | null = null
+  let mintStatus: number | undefined
   if (!apiKey && chosenProjectId) {
     try {
       apiKey = (await mintProjectKey(endpoint, cliToken, chosenProjectId, { scopes: mintScopes })) ?? undefined
     } catch (err) {
       mintError = err instanceof Error ? err.message : String(err)
+      mintStatus = (err as { status?: number }).status
     }
   }
 
@@ -390,7 +406,7 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
     // chosen project would make every later command act on the wrong app.
     printErrText(`\n  ✗ No key was created for ${chosenProjectName ?? chosenProjectId}.\n    ${mintError}\n`)
     // Older servers answer only "Owner or admin access required": say what it means.
-    if (/owner or admin|forbidden|403/i.test(mintError) && !/approved as/i.test(mintError)) {
+    if (mintStatus === 403 && !/approved as/i.test(mintError)) {
       printErrText('    The account that approved in the browser is not an owner or admin of this app. Ask an owner to make it an admin on Team, or approve with an owner or admin account.\n')
     }
     printErrText(`    Then run again: mushi login${opts.upgradeScope ? ' --upgrade-scope' : ''}${chosenProjectId ? ` --project-id ${chosenProjectId}` : ''}\n`)

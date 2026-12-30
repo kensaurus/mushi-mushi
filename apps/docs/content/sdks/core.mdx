@@ -68,6 +68,8 @@ web). The input is `MushiCaptureEventInput`:
 interface MushiCaptureEventInput {
   description: string
   category?: 'bug' | 'slow' | 'visual' | 'confusing' | 'other'
+  userCategory?: string        // what the person picked in your own form
+  screenshotDataUrl?: string   // left out when it is too large
   severity?: 'critical' | 'high' | 'medium' | 'low'
   component?: string
   tags?: Record<string, string | number | boolean>

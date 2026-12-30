@@ -39,7 +39,7 @@ import {
   useMemo,
   type ReactNode,
 } from 'react'
-import { AppState, Platform, type NativeEventSubscription } from 'react-native'
+import { AppState, Platform } from 'react-native'
 import {
   createApiClient,
   createBreadcrumbBuffer,
@@ -65,13 +65,14 @@ import {
 } from '@mushi-mushi/core'
 import { collectDiagnostics, type MushiDiagnosticsProvider } from '@mushi-mushi/core/diagnostics'
 import {
+  createReporterUpdateHub,
   reporterChannels,
   type MushiReporterNotificationPrefs,
   type MushiReporterPrefsUpdate,
   type MushiReporterReportDetail,
   type MushiReporterUpdates,
 } from '@mushi-mushi/core/reporter-channels'
-import { reporterShouldShowToast, reporterToastMessage, resolveReporterLocale } from '@mushi-mushi/core/reporter-ui'
+import { reporterShouldShowToast, reporterToastMessage, reporterToastNews, reporterToastReportId } from '@mushi-mushi/core/reporter-ui'
 import { readReporterFlag, writeReporterFlag } from './storage/reporter-flags'
 import { registerRNInstance } from './instance'
 import { MushiUpdateToast } from './components/MushiUpdateToast'
@@ -93,8 +94,9 @@ import { createRecordingCheck } from './analytics/visit-recording'
 import { MUSHI_SDK_PACKAGE, MUSHI_SDK_VERSION } from './version'
 import type { MushiRNTheme } from './theme'
 import { mergeRuntimeWidget } from './runtime-widget'
+import { getLocale } from '@mushi-mushi/web/i18n'
+import { widgetLocale } from './locale'
 import type { MushiRuntimeSdkConfig } from '@mushi-mushi/core'
-import { createReporterUpdateHub, markReporterReportRead } from './reporter-thread'
 
 export interface MushiRNConfig {
   projectId: string
@@ -118,9 +120,21 @@ export interface MushiRNConfig {
     onFixStatusChanged?: (reportId: string, status: string) => void
   }
   widget?: {
+    /**
+     * Language of the form, "Your reports" and the update toast: 'en', 'ja',
+     * 'th', 'es' or 'zh' (a tag such as 'ja-JP' works too). Pass your app's own
+     * language when it has a setting for it. 'auto' (default) follows the phone;
+     * a language not listed here shows English.
+     */
+    locale?: string
     trigger?: 'shake' | 'button' | 'both' | 'manual' | 'auto' | 'banner' | 'edge-tab' | 'hidden' | 'attach'
     shakeThreshold?: number
     buttonPosition?: 'bottom-right' | 'bottom-left'
+    /**
+     * Distance of the floating button to the edges, so it clears your tab bar.
+     * The update notice starts at the same `bottom` (96 without one), or right
+     * above the button where that is shown.
+     */
     inset?: { bottom?: number; left?: number; right?: number }
     /**
      * Privacy nudge shown beneath the attached-screenshot preview, reminding
@@ -173,7 +187,7 @@ export interface MushiRNConfig {
   expoSensors?: unknown
   /** How reporters hear back outside the sheet (Plan 018 §4). No native push. */
   notifications?: {
-    /** One "the developer replied" / "a fix for your bug is ready" toast when the app returns to the foreground. Default true. */
+    /** A toast when the app opens or returns to the foreground and a report has news: each answer from a person until it is opened or closed, other news at most once a day. Default true. */
     toast?: boolean
     /** Offer "Get updates by email" after sending, when the project offers email. Default true. */
     email?: boolean
@@ -251,6 +265,8 @@ export interface MushiRNInstance {
     ok: boolean
     queued?: boolean
     failureKind?: 'offline' | 'retrying' | 'rate_limited' | 'quota' | 'permanent' | 'credentials'
+    /** Sent without its picture, which made it too large. */
+    screenshotDropped?: boolean
   }>
   getDeviceInfo(): ReturnType<typeof getDeviceInfo>
   getConsoleEntries(): ReturnType<ReturnType<typeof setupConsoleCapture>['getEntries']>
@@ -313,9 +329,12 @@ export interface MushiRNInstance {
   /** Unread count and the newest unread updates on this device's reports (null on failure). */
   getReporterUpdates(): Promise<MushiReporterUpdates | null>
   /**
-   * Fires with the unread count and newest updates when you subscribe and
-   * each time the app comes back to the foreground, so the host can draw its
-   * own badge (a feedback band, a tab dot). Returns an unsubscribe function.
+   * Fires with the unread count and newest updates, so the host can draw its
+   * own badge (a feedback band, a tab dot): when you subscribe, when this
+   * person's reports open, each time the app comes back to the foreground and
+   * after an answer is read; with 0 at once on a sign-out or a change of
+   * person. Nothing comes on a failure: keep the last number. Returns an
+   * unsubscribe function.
    */
   onReporterUpdate(cb: (updates: MushiReporterUpdates) => void): () => void
   /** This reporter's email choices; the address comes back masked (null on failure). */
@@ -389,20 +408,30 @@ function nativeUserAgent(): string {
   return `${MUSHI_SDK_PACKAGE}/${MUSHI_SDK_VERSION} (${version != null ? `${os} ${String(version)}` : os})`
 }
 
-/** Default privacy caption shown beneath the screenshot preview. */
-const DEFAULT_SCREENSHOT_HINT =
-  'Check the preview — remove it if any private info (balances, personal details) is visible.'
-
 /**
  * Resolve the `widget.screenshotSensitiveHint` config into the caption string
  * the sheet renders: `false` → hidden (null), a non-empty string → that copy,
- * anything else (`true`/unset) → the default.
+ * anything else (`true`/unset) → the default, in the widget's language.
  */
-function resolveScreenshotHint(v: boolean | string | undefined): string | null {
+function resolveScreenshotHint(v: boolean | string | undefined, locale: string): string | null {
   if (v === false) return null
   if (typeof v === 'string') return v.trim() ? v : null
-  return DEFAULT_SCREENSHOT_HINT
+  return getLocale(locale).step3.screenshotSensitiveHint
 }
+
+/** Listens to the app going to the background and coming back. Returns how to stop. */
+function onAppState(cb: (state: string) => void): () => void {
+  let sub: { remove(): void } | undefined
+  try {
+    sub = AppState?.addEventListener?.('change', cb)
+  } catch {
+    /* AppState unavailable (tests, web) */
+  }
+  return () => sub?.remove()
+}
+
+/** Only the values that are there. */
+const filled = (values: object): Record<string, unknown> => Object.fromEntries(Object.entries(values).filter(([, v]) => v))
 
 /** Map a breadcrumb category to the repro-timeline `kind` enum.
  *  Lifecycle/console crumbs carry a human `message`, so they render as `log`
@@ -466,6 +495,11 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
   )
 
   const [sheetVisible, setSheetVisible] = useState(false)
+  /** What View on the toast opens: a report, or null for the list. Undefined: opened another way. */
+  const [sheetReportId, setSheetReportId] = useState<string | null>()
+  // The newest report kept on the phone, and its id again once it has gone out: its receipt says so.
+  const keptIdRef = useRef('')
+  const [sentLater, setSentLater] = useState('')
   const [sheetPreferredTab, setSheetPreferredTab] = useState<'report' | 'inbox' | 'assistant'>('report')
   const [bannerDismissed, setBannerDismissed] = useState(false)
   // Screenshot captured just before the sheet opens (captured while app content is still visible)
@@ -495,8 +529,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
   if (rawEndpoint !== undefined && rawEndpoint.trim() === '') {
     throw new Error(
       '[MushiProvider] apiEndpoint is set to an empty string. ' +
-        'Set apiEndpoint to your Supabase edge function URL, ' +
-        'e.g. https://xyz.supabase.co/functions/v1/api, or omit it to use the cloud default.',
+        'Set your API address, or omit it to use the cloud default.',
     )
   }
   if (config.endpoint && !config.apiEndpoint && __DEV__) {
@@ -517,6 +550,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       apiKey: config.apiKey,
       apiEndpoint,
       getUserToken: () => userTokenRef.current,
+      getUserId: () => userRef.current?.id,
       sdkPackage: MUSHI_SDK_PACKAGE,
       sdkVersion: MUSHI_SDK_VERSION,
     })
@@ -533,10 +567,14 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       getUserToken: () => userTokenRef.current,
       getUserId: () => userRef.current?.id,
       secureStorage: config.storage?.secureStorage,
-      onSynced: (reportId) => config.callbacks?.onReportSynced?.(reportId),
+      onSynced: (reportId) => {
+        void writeReporterFlag(config.projectId, 'has_reports', '1')
+        if (reportId === keptIdRef.current) setSentLater(reportId)
+        config.callbacks?.onReportSynced?.(reportId)
+      },
     })
 
-    queueRef.current.flush().catch(() => {})
+    void queueRef.current.flush()
 
     // Console widget settings (ADR 0068: what this config sets still wins).
     // Best effort: a failed read leaves the widget exactly as configured.
@@ -595,7 +633,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
     try {
       unsubscribe = resolveNetInfo(config.netInfo)?.addEventListener((state) => {
         if (state.isConnected && state.isInternetReachable) {
-          queueRef.current?.flush().catch(() => {})
+          void queueRef.current?.flush()
         }
       })
     } catch {
@@ -684,8 +722,6 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
 
   const submitReport = useCallback(
     async (data: { description: string; category: string; userCategory?: string; screenshotDataUrl?: string }) => {
-      const reporterToken = await tok()
-
       const deviceInfo = getDeviceInfo()
 
       breadcrumbsRef.current.add({
@@ -695,34 +731,13 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         data: { category: data.category },
       })
 
-      // Build rich contextual metadata from identity + screen state so the
-      // admin console shows who reported and from which screen without parsing
-      // the description text. Identity is emitted BOTH nested (`metadata.user`,
-      // the canonical shape the web SDK + server `resolveEndUser()` read) AND
-      // flat (`userId`/`userEmail`/`userName`) for back-compat with older
-      // server builds. Merges explicit setMetadata() calls last so the host
-      // app can override anything.
-      const contextMeta: Record<string, unknown> = {}
-      if (userRef.current?.id) {
-        contextMeta.user = {
-          id: userRef.current.id,
-          ...(userRef.current.email ? { email: userRef.current.email } : {}),
-          ...(userRef.current.name ? { name: userRef.current.name } : {}),
-          ...(userRef.current.provider ? { provider: userRef.current.provider } : {}),
-        }
-        contextMeta.userId = userRef.current.id
-      }
-      if (userRef.current?.email) contextMeta.userEmail = userRef.current.email
-      if (userRef.current?.name) contextMeta.userName = userRef.current.name
-      if (screenRef.current?.name) contextMeta.screenName = screenRef.current.name
-      if (screenRef.current?.route) contextMeta.screenRoute = screenRef.current.route
-      if (screenRef.current?.feature) contextMeta.screenFeature = screenRef.current.feature
+      // Whose report this is, decided from now on; a person this phone remembers may still be
+      // confirmed. All else is read as it is when Send is pressed.
+      const owned = ownerRef.current!.forReport(!!userRef.current, onAppState).then((o) => ({ ...o, user: o.nobodys ? null : userRef.current }))
+      const screen = screenRef.current
       // The host's diagnostics, read now (setDiagnosticsProvider): fresher than
       // anything pushed earlier with setMetadata, so they win on a shared key.
-      const hostDiagnostics = await collectDiagnostics(diagnosticsProviderRef.current)
-      const saidNo = await rewardsRef.current?.saidNo()
-      const mergedAll = { ...contextMeta, ...metadataRef.current, ...(hostDiagnostics ?? {}), ...(saidNo ? { rewardsAnswer: 'no' } : {}) }
-      const merged = Object.keys(mergedAll).length > 0 ? mergedAll : undefined
+      const known = { ...metadataRef.current, ...((await collectDiagnostics(diagnosticsProviderRef.current)) ?? {}) }
 
       // Snapshot the breadcrumb ring and derive a chronological repro timeline
       // so the admin console's "Repro timeline" renders instead of nudging
@@ -737,7 +752,38 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         payload: { message: c.message, level: c.level, ...(c.data ?? {}) },
       }))
 
+      const consoleLogs = (consoleRef.current?.getEntries() ?? []).map((entry) => ({
+        ...entry,
+        message: scrubPii(entry.message),
+      }))
+      const networkLogs =
+        networkRef.current?.getEntries().map((entry) => ({
+          ...entry,
+          status: entry.status ?? 0,
+        })) ?? []
+
       const fingerprintHash = getDeviceFingerprintHash(deviceInfo)
+
+      const { reporterToken, nobodys, user } = await owned
+      // Build rich contextual metadata from identity + screen state so the
+      // admin console shows who reported and from which screen without parsing
+      // the description text. Identity is emitted BOTH nested (`metadata.user`,
+      // the canonical shape the web SDK + server `resolveEndUser()` read) AND
+      // flat (`userId`/`userEmail`/`userName`) for back-compat with older
+      // server builds. Merges explicit setMetadata() calls last so the host
+      // app can override anything.
+      const about = filled({
+        user: user?.id && filled(user),
+        userId: user?.id,
+        userEmail: user?.email,
+        userName: user?.name,
+        screenName: screen?.name,
+        screenRoute: screen?.route,
+        screenFeature: screen?.feature,
+      })
+      const saidNo = !nobodys && await rewardsRef.current?.saidNo()
+      const mergedAll = { ...about, ...known, ...(saidNo ? { rewardsAnswer: 'no' } : {}) }
+      const merged = Object.keys(mergedAll).length > 0 ? mergedAll : undefined
 
       const report: MushiReport = {
         id: newUuid(),
@@ -750,20 +796,13 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
           platform: deviceInfo.platform ?? 'mobile',
           language: deviceInfo.locale ?? 'en',
           viewport: { width: deviceInfo.screenWidth ?? 0, height: deviceInfo.screenHeight ?? 0 },
-          url: screenRef.current?.route ?? '',
+          url: screen?.route ?? '',
           referrer: '',
           timestamp: new Date().toISOString(),
           timezone: deviceInfo.timezone ?? 'UTC',
         },
-        consoleLogs: (consoleRef.current?.getEntries() ?? []).map((entry) => ({
-          ...entry,
-          message: scrubPii(entry.message),
-        })),
-        networkLogs:
-          networkRef.current?.getEntries().map((entry) => ({
-            ...entry,
-            status: entry.status ?? 0,
-          })) ?? [],
+        consoleLogs,
+        networkLogs,
         screenshotDataUrl: data.screenshotDataUrl,
         metadata: merged,
         sessionId: sessionIdRef.current,
@@ -783,17 +822,21 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         // succeed on retry — return a defined failure so callers awaiting
         // submitReport() get a typed result instead of `undefined`.
         console.error(
-          '[Mushi] submitReport called before the SDK finished initializing. ' +
-          'Ensure <MushiProvider> is mounted with a valid projectId and apiKey.',
+          '[Mushi] submitReport called before <MushiProvider> is mounted with a projectId and apiKey.',
         )
         return { ok: false, failureKind: 'permanent' as const }
       }
 
-      const result = await client.submitReport(report)
+      let result = await client.submitReport(report, nobodys)
+      // As on web: a picture that makes the report too large stays behind, and the words go.
+      const screenshotDropped = !!report.screenshotDataUrl && (result.error?.code === 'PAYLOAD_TOO_LARGE' || result.error?.status === 413)
+      if (screenshotDropped) {
+        report.screenshotDataUrl = undefined
+        result = await client.submitReport(report, nobodys)
+      }
       if (!result.ok) {
         // Credential failures (401/403) will never succeed on retry — skip the
-        // offline queue and surface a clear error so the developer can fix their
-        // Project ID / API key before reports are silently dropped.
+        // offline queue. Core's client has said so in the console, with where to fix it.
         const code = result.error?.code ?? ''
         const isCredentialError =
           code === 'HTTP_401' ||
@@ -802,24 +845,16 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
           code.includes('FORBIDDEN') ||
           code.includes('INVALID_API_KEY')
         if (isCredentialError) {
-          // Only link to the hosted console when running against Cloud; a
-          // self-hosted app (custom apiEndpoint) has its own console address.
-          // Strip a trailing slash first so a copy-pasted Cloud URL ending in
-          // "/" still matches (DEFAULT_API_ENDPOINT has none).
-          const where =
-            apiEndpoint.replace(/\/$/, '') === DEFAULT_API_ENDPOINT
-              ? 'Get the correct values at: https://mushi.kensaur.us/projects'
-              : "Get the correct values from your Mushi console's Manage apps page."
-          console.error(
-            '[Mushi] Credentials rejected. Check your projectId and apiKey (must have "report:write" scope). ' +
-            where,
-          )
           return { ok: false, failureKind: 'credentials' as const }
         }
         const isRateLimited = code === 'HTTP_429' || code.includes('RATE_LIMIT')
+        // The server never takes these, however often they are sent (as in core's queue.ts).
+        // Kept, such a report would also hold back every later one.
+        const refused = [400, 403, 413, 422].includes(result.error?.status ?? 0) || /TOO_LARGE|SERIALIZE/.test(code)
         // Fire `onReportQueued` only after the report is actually persisted —
         // `enqueue` can no-op (AsyncStorage unavailable) or evict under cap.
-        if (!(await queueRef.current?.enqueue(report))) return { ok: false, failureKind: 'permanent' as const }
+        if (refused || !(await queueRef.current?.enqueue(report))) return { ok: false, failureKind: 'permanent' as const }
+        keptIdRef.current = report.id
         config.callbacks?.onReportQueued?.(report.id)
         return {
           ok: false,
@@ -830,7 +865,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         config.callbacks?.onReportSubmitted?.(report.id)
         // From now on this device has reports worth checking for updates.
         void writeReporterFlag(config.projectId, 'has_reports', '1')
-        return { ok: true }
+        return screenshotDropped ? { ok: true, screenshotDropped } : { ok: true }
       }
     },
     [config.projectId, config.callbacks, apiEndpoint],
@@ -909,19 +944,12 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
     sessionTrackerRef.current = sessions
     // Flush when the app leaves the foreground — the interval may never fire
     // again if the OS suspends the JS thread.
-    let sub: NativeEventSubscription | undefined
-    try {
-      if (typeof AppState?.addEventListener === 'function') {
-        sub = AppState.addEventListener('change', (state) => {
-          sessions?.onAppStateChange(state)
-          if (state !== 'active') tracker.flush().catch(() => {})
-        })
-      }
-    } catch {
-      /* AppState unavailable (tests, web) */
-    }
+    const stop = onAppState((state) => {
+      sessions?.onAppStateChange(state)
+      if (state !== 'active') tracker.flush().catch(() => {})
+    })
     return () => {
-      sub?.remove()
+      stop()
       sessions?.destroy()
       sessionTrackerRef.current = null
       eventTrackerRef.current = null
@@ -935,75 +963,87 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
     config.trackSessions,
   ])
 
-  // Host badges (onReporterUpdate): refreshed on subscribe and each time the
-  // app returns to the foreground; no listener means no request.
-  const reporterUpdatesRef = useRef(
-    createReporterUpdateHub(async () => {
-      const client = apiClientRef.current
-      if (!client) return null
-      const res = await reporterChannels(client).getUpdates((await tok()))
-      return res.ok ? res.data ?? null : null
-    }),
-  )
+  // onReporterUpdate and the notice share this: asked on subscribe, when this person's reports
+  // open and each time the app returns to the foreground. No listener and no notice: no request.
+  const reporterUpdates = useRef(
+    createReporterUpdateHub(
+      async () => {
+        const token = await tok()
+        return ownerRef.current!.confirmed() ? token : null
+      },
+      () => apiClientRef.current,
+    ),
+  ).current
 
-  useEffect(() => {
-    let sub: NativeEventSubscription | undefined
-    try {
-      if (typeof AppState?.addEventListener === 'function') {
-        sub = AppState.addEventListener('change', (state) => {
-          if (state === 'active' && reporterUpdatesRef.current.listenerCount() > 0) void reporterUpdatesRef.current.emit()
-        })
-      }
-    } catch {
-      /* AppState unavailable (tests, web) */
-    }
-    return () => sub?.remove()
-  }, [])
-
-  // Next-visit toast (Plan 018 §4.2): at most one per app session and one a
-  // day, only for a device that has sent a report, never with toast: false.
-  const [toast, setToast] = useState<{ message: string; reportId: string | null } | null>(null)
+  // Next-visit toast (Plan 018 §4.2): each answer from a person until it is opened or closed, other
+  // news at most once per app session and once a day; only for a device that
+  // has sent a report, never with toast: false.
+  const [toast, setToast] = useState<{ message: string; latest: Array<{ report_id: string }>; answerAt?: string } | null>(null)
+  const locale = widgetLocale(config.widget?.locale)
+  const localeRef = useRef(locale)
+  localeRef.current = locale
   const toastShownRef = useRef(false)
+  // Newest answer shown in this run. The phone keeps it only once the person opened or closed the toast.
+  const answerShownAtRef = useRef('')
+  // The open sheet would cover the toast: it waits for the next return to the foreground.
+  const sheetOpenRef = useRef(false)
+  sheetOpenRef.current = sheetVisible
   const toastEnabled = config.notifications?.toast !== false
-  const maybeShowToast = useCallback(async () => {
-    if (!toastEnabled || toastShownRef.current) return
-    if ((await readReporterFlag(config.projectId, 'has_reports')) !== '1') return
-    const updates = await reporterUpdatesRef.current.emit()
-    if (!updates) return
+  const maybeShowToast = async () => {
+    const flag = (name: Parameters<typeof readReporterFlag>[1]) => readReporterFlag(config.projectId, name)
+    const wanted = toastEnabled && (await flag('has_reports')) === '1'
+    if (!wanted && !reporterUpdates.listenerCount()) return
+    const lastShownAt = Number(await flag('toast_shown_at')) || null
+    const answerSeenAt = await flag('toast_answer_at')
+    const updates = await reporterUpdates.emit()
+    // No await from here on: two asks can overlap, and the person can change.
+    if (!wanted || !updates) return
     const now = Date.now()
-    const show = reporterShouldShowToast({
+    const allowed = reporterShouldShowToast({
       enabled: toastEnabled,
       unreadTotal: updates.unread_total,
       shownThisSession: toastShownRef.current,
-      lastShownAt: Number(await readReporterFlag(config.projectId, 'toast_shown_at')) || null,
+      lastShownAt,
       now,
     })
-    if (!show) return
+    const news = reporterToastNews(updates, answerShownAtRef.current || answerSeenAt || '', allowed)
+    if (!news || sheetOpenRef.current) return
     toastShownRef.current = true
     void writeReporterFlag(config.projectId, 'toast_shown_at', String(now))
-    const locale = resolveReporterLocale(
-      typeof navigator !== 'undefined' ? (navigator as { language?: string }).language : undefined,
-    )
-    setToast({ message: reporterToastMessage(updates, locale), reportId: updates.latest[0]?.report_id ?? null })
-  }, [toastEnabled, config.projectId])
+    answerShownAtRef.current = news.answerAt ?? answerShownAtRef.current
+    setToast({ message: reporterToastMessage(news, localeRef.current), latest: news.latest, answerAt: news.answerAt })
+  }
+  const maybeShowToastRef = useRef(maybeShowToast)
+  maybeShowToastRef.current = maybeShowToast
+  // Signed in with a token: they may have reports from another phone, or from before a sign-out.
+  const askedForRef = useRef('')
+  const askForReports = async () => {
+    const token = await tok()
+    const seen = Number(await readReporterFlag(config.projectId, 'has_reports'))
+    if (!toastEnabled || !userTokenRef.current || !ownerRef.current!.confirmed() || askedForRef.current === token
+      || seen === 1 || !(Date.now() - seen >= 864e5)) return
+    askedForRef.current = token
+    const rows = await instance.loadMyReports()
+    if ((await tok()) !== token || !rows) return void (askedForRef.current = '')
+    await writeReporterFlag(config.projectId, 'has_reports', rows.length ? '1' : String(Date.now()))
+    if (rows.length) void maybeShowToastRef.current()
+  }
+  const closeToast = () => {
+    if (toast?.answerAt) void writeReporterFlag(config.projectId, 'toast_answer_at', toast.answerAt)
+    setToast(null)
+  }
 
   useEffect(() => {
-    void reporterTokenReadyRef.current.then(() => maybeShowToast())
-    let sub: NativeEventSubscription | undefined
-    try {
-      if (typeof AppState?.addEventListener === 'function') {
-        sub = AppState.addEventListener('change', (state) => {
-          if (state === 'active') void maybeShowToast()
-        })
-      }
-    } catch {
-      /* AppState unavailable (tests, web) */
-    }
-    return () => sub?.remove()
-  }, [maybeShowToast])
+    return onAppState((state) => {
+      if (state !== 'active') return
+      void queueRef.current?.flush()
+      void maybeShowToastRef.current()
+    })
+  }, [])
 
   const openMyReports = useCallback(() => {
     setToast(null)
+    setSheetReportId(undefined)
     setSheetScreenshot(null)
     setSheetPreferredTab('inbox')
     setSheetVisible(true)
@@ -1019,12 +1059,17 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
     ready: reporterTokenReadyRef,
     newToken: () => `mushi_${newUuid()}`,
     onChange: (confirmed) => setReportsClosed(!confirmed),
+    onOpen: () => void maybeShowToastRef.current(),
+    onClose: () => {
+      setToast(null)
+      answerShownAtRef.current = ''
+      reporterUpdates.clear()
+    },
     onForget: () => {
       userTokenRef.current = null
       userRef.current = null
       rewardsRef.current?.forget()
       eventTrackerRef.current?.setIdentity(null, null)
-      setToast(null)
       setSheetVisible(false)
       setSheetScreenshot(null)
       // A new sheet: the old one holds the last person's list, threads and Ask conversation.
@@ -1057,16 +1102,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         }
         eventTrackerRef.current?.setIdentity(userId, traits ?? null)
       },
-      setUser(user) {
-        ownerRef.current?.claim('i', user.id)
-        userRef.current = {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          provider: user.provider,
-        }
-        eventTrackerRef.current?.setIdentity(user.id, { email: user.email, name: user.name, provider: user.provider })
-      },
+      setUser: ({ id, email, name, provider }) => instance.identify(id, { email, name, provider }),
       identifyWithToken(token) {
         if (token && typeof token === 'string') {
           const claims = parseIdentityToken(token)
@@ -1079,13 +1115,13 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
               ...(claims.name ? { name: claims.name } : {}),
             }
             eventTrackerRef.current?.setIdentity(claims.sub, null)
+            void askForReports()
           }
         } else {
           // A failed refresh or a sign-out: the reports close until this person signs in again.
           ownerRef.current?.unconfirm()
           userTokenRef.current = userRef.current = null
           eventTrackerRef.current?.setIdentity(null, null)
-          setToast(null)
         }
       },
       reset() {
@@ -1157,14 +1193,14 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         }
       },
       async markReportRead(reportId: string) {
-        // One call to the v2 mark-read route (legacy per-notification routes
-        // on an older server). Best effort — a failure only leaves the badge
-        // as it was.
-        const client = apiClientRef.current
-        if (!client) return 0
-        return markReporterReportRead(client, (await tok()), reportId)
+        // Read here: the toast has nothing more to say about it, and goes when that was all.
+        setToast((t) => {
+          const latest = t?.latest.filter((u) => u.report_id !== reportId)
+          return t && latest?.length ? { ...t, latest } : null
+        })
+        return (await reporterUpdates.read(reportId))?.marked_read ?? 0
       },
-      getReporterUpdates: () => reporterUpdatesRef.current.emit(),
+      getReporterUpdates: reporterUpdates.emit,
       async loadMyReportDetail(reportId: string) {
         const client = apiClientRef.current
         if (!client) return null
@@ -1180,7 +1216,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         return config.notifications?.emailFromIdentity ? userRef.current?.email ?? null : null
       },
       openMyReports,
-      onReporterUpdate: (cb) => reporterUpdatesRef.current.subscribe(cb),
+      onReporterUpdate: reporterUpdates.subscribe,
       async getNotificationPrefs() {
         const client = apiClientRef.current
         if (!client) return null
@@ -1279,6 +1315,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
   const showFab =
     !showBanner &&
     (trigger === 'button' || trigger === 'both' || trigger === 'auto' || trigger === 'edge-tab')
+  const bottom = config.widget?.inset?.bottom
 
   return (
     <MushiContext.Provider value={instance}>
@@ -1295,18 +1332,22 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         <MushiFloatingButton
           onPress={open}
           position={look.buttonPosition}
+          locale={locale}
           inset={config.widget?.inset}
         />
       )}
       <MushiBottomSheet
         key={personKey}
         visible={sheetVisible}
+        locale={locale}
         closedReports={reportsClosed}
         onClose={close}
         preferredTab={sheetPreferredTab}
+        openReportId={sheetReportId}
+        sentLater={sentLater}
         screenshotDataUrl={sheetScreenshot ?? undefined}
         onClearScreenshot={() => setSheetScreenshot(null)}
-        screenshotSensitiveHint={resolveScreenshotHint(config.widget?.screenshotSensitiveHint)}
+        screenshotSensitiveHint={resolveScreenshotHint(config.widget?.screenshotSensitiveHint, locale)}
         assistantEnabled={Boolean(config.assistant?.enabled)}
         assistantLabel={config.assistant?.label}
         assistantGreeting={config.assistant?.greeting}
@@ -1319,8 +1360,16 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       {toast ? (
         <MushiUpdateToast
           message={toast.message}
-          onView={openMyReports}
-          onDismiss={() => setToast(null)}
+          locale={locale}
+          stays={Boolean(toast.answerAt)}
+          // The button is 52 high and, without an inset, 50 (Android: 28) from the edge.
+          bottom={showFab ? (bottom ?? 50) + 64 : bottom ?? 96}
+          onView={() => {
+            closeToast()
+            openMyReports()
+            setSheetReportId(reporterToastReportId(toast))
+          }}
+          onDismiss={closeToast}
           theme={look.theme}
         />
       ) : null}

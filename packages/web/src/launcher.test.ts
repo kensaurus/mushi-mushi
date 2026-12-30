@@ -186,6 +186,21 @@ describe('fixed bottom bars', () => {
     inset.destroy();
   });
 
+  it('an open update toast clears a bar that mounts after it', async () => {
+    const w = new MushiWidget({}, noopCallbacks);
+    w.mount();
+    await nextFrame();
+    expect(w.showUpdateToast({ text: 'The developer replied to your report' })).toBe(true);
+    const toast = trigger(w)!.getRootNode() as ShadowRoot;
+    const bottom = () => toast.querySelector<HTMLElement>('.mushi-toast')!.style.getPropertyValue('--mushi-bottom');
+    expect(bottom()).toBe('');
+    mountBottomBar(64);
+    window.dispatchEvent(new Event('resize'));
+    await nextFrame();
+    expect(bottom()).toContain('72px');
+    w.destroy();
+  });
+
   it('sticky bars count; full-height layers, static elements and avoidFixedBars: false do not', async () => {
     mountBottomBar(56, 'sticky');
     const sticky = new MushiWidget({}, noopCallbacks);

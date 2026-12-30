@@ -38,10 +38,8 @@ export interface MushiExpoSensorsModule {
 
 /** An ES module namespace or its default export — accept either shape. */
 function unwrap<T>(mod: unknown, key: keyof T): T | null {
-  if (!mod || (typeof mod !== 'object' && typeof mod !== 'function')) return null
-  if (key in (mod as object)) return mod as T
-  const def = (mod as { default?: unknown }).default
-  return def && (typeof def === 'object' || typeof def === 'function') && key in (def as object) ? (def as T) : null
+  const [own, inner] = [mod as T | undefined, (mod as { default?: T } | undefined)?.default]
+  return own?.[key] ? own : inner?.[key] ? inner : null
 }
 
 export function resolveNetInfo(injected?: unknown): MushiNetInfoModule | null {

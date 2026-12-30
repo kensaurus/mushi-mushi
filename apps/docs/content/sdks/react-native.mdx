@@ -61,6 +61,7 @@ export default function App() {
 ```
 
 A floating bug button is rendered automatically for `trigger: 'button' | 'both' | 'auto'`.
+Set `widget.inset.bottom` so it clears your tab bar: the update notice uses the same distance (96 without one) and sits above the button.
 Set `trigger: 'manual'` if you want to drive the widget yourself.
 
 ## Submit a report from a screen
@@ -95,8 +96,8 @@ queue is encrypted (AES-GCM, key in the keychain/keystore) only when both
 them it is kept unencrypted on the device. When they are installed and
 encryption still fails, the report is not kept and the reporter is told it
 was not sent. `storage.secureStorage: false` keeps the queue unencrypted on
-purpose. They are replayed on the next
-provider mount and, with `@react-native-community/netinfo` installed, as soon
+purpose. They are sent on the next
+provider mount, when the app comes back to the front and, with `@react-native-community/netinfo` installed, as soon
 as the connection returns. There is no manual flush method.
 
 import { Callout } from 'nextra/components'
@@ -188,6 +189,10 @@ can **Remove** it, the privacy caption reminds them to, and
 
 Console operators can override the caption via **Connect → Report button →
 Customize the report button → Privacy caption on screenshot preview** (runtime config, no app rebuild).
+
+### Language
+
+The form, "Your reports" and the update notice follow the phone's language: English, Japanese, Thai, Spanish or Chinese, else English. If people pick a language inside your app, pass it: `widget: { locale: 'th' }`.
 
 ### Theming the report sheet
 
@@ -331,6 +336,27 @@ function MyReportsScreen() {
 
 One feedback screen can hold it all: your own inbox first, then the points and the
 **My reports** list below it.
+
+### A mark for unread answers
+
+A small mark next to your own "Your reports" button tells people that an answer is waiting. `onReporterUpdate` gives you the number:
+
+```tsx
+const sdk = useMushi()
+const [unread, setUnread] = useState(0)
+useEffect(() => sdk?.onReporterUpdate((news) => setUnread(news.unread_total)), [sdk])
+
+return <Button title={unread ? `Your reports (${unread})` : 'Your reports'} onPress={() => sdk?.openMyReports()} />
+```
+
+It is called:
+
+- when you subscribe, and when somebody signs in and their reports open;
+- each time the app comes back to the front;
+- after an answer was read, with the new number;
+- with 0 at once on a sign-out, or when another person signs in.
+
+When a request fails, nothing comes: keep the last number. `latest` holds up to three of the newest unread updates.
 
 ---
 
