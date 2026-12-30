@@ -122,6 +122,8 @@ export async function getOfflineQueueKey(): Promise<CryptoKey> {
     cachedKey = key;
     return key;
   })();
+  // A failure is not remembered: one bad moment would keep every later report of this page unsaved.
+  cachedKeyPromise.catch(() => { cachedKeyPromise = null; });
   return cachedKeyPromise;
 }
 

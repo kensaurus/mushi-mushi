@@ -4,6 +4,7 @@ import { scrubReport } from './report-scrub';
 import {
   encryptJson,
   decryptJson,
+  getOfflineQueueKey,
   isEncryptedPayload,
   type EncryptedPayload,
 } from './queue-crypto';
@@ -389,6 +390,9 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
       .slice(0, BATCH_SIZE);
     let sent = 0;
     let failed = 0;
+
+    // The key cannot be read just now: every row would look broken and be deleted. Next time.
+    if (batch.some(isEncryptedRecord) && !(await getOfflineQueueKey().catch(() => null))) return { sent, failed };
 
     for (let i = 0; i < batch.length; i++) {
       const row = batch[i];
