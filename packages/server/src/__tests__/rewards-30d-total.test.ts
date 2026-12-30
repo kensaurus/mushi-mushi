@@ -131,6 +131,54 @@ describe('rewards 30-day total vs top tester', () => {
   })
 })
 
+describe('rewards activity feed: the last 24 hours', () => {
+  const today = new Date(Date.now() - 60 * 60 * 1000).toISOString()
+  const feedDb = (failure?: { code: string; message: string; status: number }) => {
+    const activity: Row[] = Array.from({ length: 1230 }, (_, i) => ({
+      id: `a${String(i).padStart(6, '0')}`,
+      organization_id: ORG,
+      project_id: PROJECT,
+      end_user_id: CROWD,
+      action: i < 30 ? 'unknown_step' : 'session_minute',
+      points_awarded: i < 30 ? 0 : 1,
+      rejected_reason: i < 30 ? 'unknown_action' : null,
+      created_at: today,
+    }))
+    activity.push({ id: 'old', organization_id: ORG, project_id: PROJECT, end_user_id: CROWD, action: 'session_minute', points_awarded: 1, rejected_reason: null, created_at: inWindow })
+    db = makeFakeDb(
+      {
+        organizations: [{ id: ORG, name: 'Team' }],
+        organization_members: [{ organization_id: ORG, user_id: USER, role: 'owner' }],
+        projects: [{ id: PROJECT, organization_id: ORG, name: 'App' }],
+        project_settings: [{ project_id: PROJECT, rewards_enabled: true }],
+        reward_rules: [{ id: 'r1', organization_id: ORG, enabled: true }],
+        end_user_activity: activity,
+      },
+      { maxRows: 1000, failRead: (table) => (failure && table === 'end_user_activity' ? failure : null) },
+    )
+  }
+
+  it('counts every event of the day, past the first 1,000, and says which app each came from', async () => {
+    feedDb()
+    const { status, body } = await get('/v1/admin/rewards/activity')
+    expect(status).toBe(200)
+    expect(body.data.stats_24h).toEqual({ total: 1230, accepted: 1200, rejected: 30, points_awarded: 1200, rejection_rate_pct: 2, top_actions: [{ action: 'session_minute', count: 1200 }] })
+    expect(body.data.events).toHaveLength(50)
+    expect(body.data.events[0]).toMatchObject({ project_id: PROJECT })
+    // The status line above the feed counts the same day.
+    expect((await get('/v1/admin/rewards/stats')).body.data).toMatchObject({ activity24hTotal: 1230, activity24hRejected: 30 })
+  })
+
+  it('a feed that could not be read is an error, never "nothing came in"', async () => {
+    feedDb({ code: 'XX000', message: 'connection lost', status: 500 })
+    const { status, body } = await get('/v1/admin/rewards/activity')
+    expect(status).toBeGreaterThanOrEqual(500)
+    expect(body.ok).toBe(false)
+    feedDb({ code: '', message: '', status: 503 })
+    expect((await get('/v1/admin/rewards/activity')).status).toBe(503)
+  })
+})
+
 describe('rewards overview: how many people hold each tier', () => {
   const tier = (id: string, slug: string): Row => ({ id, slug, organization_id: ORG })
   const holder = (i: number, id: string, slug: string): Row => ({

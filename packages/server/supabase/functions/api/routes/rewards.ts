@@ -542,6 +542,24 @@ async function loadAwardWindow(
   return tallyAwards(read.rows)
 }
 
+interface DayActivity { action: string; points_awarded: number | null; rejected_reason: string | null }
+
+/** Every activity event since `sinceIso`: one request stops at PostgREST max_rows (1,000). */
+async function loadActivitySince(db: ReturnType<typeof getServiceClient>, orgId: string, sinceIso: string): Promise<DayActivity[]> {
+  const read = await readAllPages<DayActivity>(
+    (from, to, count) =>
+      db
+        .from('end_user_activity')
+        .select('id, action, points_awarded, rejected_reason', count ? { count } : undefined)
+        .eq('organization_id', orgId)
+        .gte('created_at', sinceIso)
+        .order('id', { ascending: true })
+        .range(from, to) as PromiseLike<{ data: DayActivity[] | null; error: { message: string } | null; count?: number | null }>,
+    { what: 'rewards activity of a day', maxRows: AWARD_WINDOW_MAX_ROWS, pageSize: 1000 },
+  )
+  return read.rows
+}
+
 const LEADERBOARD_COLUMNS = `
   end_user_id, total_points, points_30d, points_lifetime, current_tier_id,
   end_users!inner(id, external_user_id, display_name, anti_fraud_flags, last_seen_at, first_seen_at),
@@ -1248,7 +1266,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       { count: rulesCount },
       { count: tiersCount },
       window30,
-      { data: agg24h },
+      rows24h,
       { data: webhooks },
       { data: projects },
       payoutLiabilityRes,
@@ -1268,11 +1286,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
         .eq('organization_id', orgId)
         .eq('enabled', true),
       loadAwardWindow(db, orgId, since30d),
-      db
-        .from('end_user_activity')
-        .select('rejected_reason')
-        .eq('organization_id', orgId)
-        .gte('created_at', since24h),
+      loadActivitySince(db, orgId, since24h),
       db
         .from('reward_webhooks')
         .select('enabled, last_status')
@@ -1303,7 +1317,6 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
         .maybeSingle(),
     ])
 
-    const rows24h = (agg24h ?? []) as Array<{ rejected_reason: string | null }>
     const activity24hTotal = rows24h.length
     const activity24hRejected = rows24h.filter((r) => r.rejected_reason).length
     const rejectionRatePct24h =
@@ -1754,8 +1767,8 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     const db = getServiceClient()
     const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
 
-    const [recentRes, statsRes] = await Promise.all([
-      // Last 50 events with user display name
+    // Last 50 events with user display name. An unread feed is an error, never "nothing came in".
+    const [recentRes, statsRows] = await Promise.all([
       db.from('end_user_activity')
         .select(`
           id,
@@ -1764,19 +1777,17 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
           rejected_reason,
           metadata,
           created_at,
+          project_id,
           end_users(external_user_id, display_name)
         `)
         .eq('organization_id', orgId)
         .order('created_at', { ascending: false })
         .limit(50),
-      // 24h aggregates
-      db.from('end_user_activity')
-        .select('action, points_awarded, rejected_reason')
-        .eq('organization_id', orgId)
-        .gte('created_at', since24h),
+      loadActivitySince(db, orgId, since24h).catch((err: unknown) => err as Error),
     ])
+    if (recentRes.error) return dbError(c, recentRes.error, recentRes)
+    if (statsRows instanceof Error) return dbError(c, statsRows)
 
-    const statsRows = statsRes.data ?? []
     const totalToday = statsRows.length
     const rejectedToday = statsRows.filter((r) => r.rejected_reason).length
     const acceptedToday = totalToday - rejectedToday
