@@ -64,26 +64,6 @@ export function uxFolder(home = homedir()): string {
   return dir
 }
 
-/**
- * @internal Exported for tests only. Pure: whether this `mushi ux` command gets the CLI login. 'required' stops without one
- * (`mushi login` says how); 'offered' passes it when there is one. `upload`, `scorecard` and
- * `clips` used to be told "not signed in" by a tool whose own advice was to run it through here.
- */
-export function uxLogin(args: readonly string[]): 'required' | 'offered' | 'none' {
-  if (args.some((a) => a === '--help' || a === '-h')) return 'none'
-  const has = (flag: string) => args.some((a) => a === flag || a.startsWith(`${flag}=`))
-  if (has('--sync') || has('--mint-account')) return 'required'
-  if (args[0] === 'ui' || has('--file')) return 'offered'
-  if (args[0] === 'upload') return 'offered'
-  if (args[0] === 'clips') return has('--release') && !has('--no-upload') ? 'offered' : 'none'
-  if (args[0] === 'scorecard') {
-    const at = args.indexOf('--score-via')
-    const via = at >= 0 ? args[at + 1] : args.find((a) => a.startsWith('--score-via='))?.split('=')[1]
-    return via === undefined || via === 'server' ? 'offered' : 'none'
-  }
-  return 'none'
-}
-
 export function registerUxCommands(program: Command): void {
   program
     .command('ux')
@@ -111,8 +91,9 @@ Examples:
       // How the person typed it, so the commands mushi-ux prints can be copied as they are.
       let env: NodeJS.ProcessEnv = { ...process.env, MUSHI_UX_TYPED_AS: process.env.npm_command === 'exec' ? 'npx mushi-mushi ux' : 'mushi ux' }
       // The CLI login rides in the child's env; mushi-ux strips MUSHI_* before any agent runs.
-      const login = uxLogin(args)
-      const config = login === 'required' ? requireConfig({ needsProject: true }) : login === 'offered' ? loadConfig() : null
+      // --sync and --mint-account need the login; --file and the studio use it when there is one.
+      const needed = args.includes('--sync') || args.includes('--mint-account')
+      const config = needed ? requireConfig({ needsProject: true }) : args[0] === 'ui' || args.includes('--file') ? loadConfig() : null
       if (config?.apiKey && config.projectId) {
         env = { ...env, MUSHI_API_KEY: config.apiKey, MUSHI_PROJECT_ID: config.projectId, ...(config.endpoint ? { MUSHI_API_ENDPOINT: config.endpoint } : {}) }
       }

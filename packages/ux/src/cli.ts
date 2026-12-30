@@ -98,6 +98,8 @@ const AS = typedAs()
 /** Progress on stderr, with the commands in it as the person types them. */
 const progress = (m: string) => void process.stderr.write(`  ${inTyped(m, AS)}\n`)
 
+/** `mushi ux` hands its login on for --sync, --file and the studio only; the rest reads these two. */
+const SET_KEYS = `make a key in the console (${consoleBaseUrl()}) and set MUSHI_API_KEY and MUSHI_PROJECT_ID in this terminal`
 const NOT_FILING = 'You are not signed in to Mushi Mushi, so the findings are kept in a file, not filed. To file them: `npx mushi-mushi login`, then the same command with `npx mushi-mushi ux`.'
 
 /** The signed-in browser for a command, or a warning that the app is seen signed out. */
@@ -555,8 +557,8 @@ program
       if (wantSync && !cfg) {
         throw new Error(
           o.scoreVia === 'server'
-            ? 'Mushi Mushi scores the pages, and you are not signed in there. Sign in with `npx mushi-mushi login`, then use `npx mushi-mushi ux scorecard …`. Or let your own Claude Code score them: add --score-via claude-code.'
-            : '--sync and --file send the scores to Mushi Mushi, and you are not signed in there. Sign in with `npx mushi-mushi login`, then use `npx mushi-mushi ux scorecard …`, or leave them out.',
+            ? 'Mushi Mushi scores the pages, and you are not signed in there. Sign in with `npx mushi-mushi login`, then use `npx mushi-mushi ux scorecard … --sync`. Or let your own Claude Code score them: add --score-via claude-code.'
+            : '--sync and --file send the scores to Mushi Mushi, and you are not signed in there. Sign in with `npx mushi-mushi login`, then use `npx mushi-mushi ux scorecard …` with the same options, or leave them out.',
         )
       }
       if (!o.fromCaptures) await mustAnswer(o.url)
@@ -660,7 +662,7 @@ program
       const cfg = o.upload ? syncConfigFromEnv() : null
       for (const k of ['MUSHI_API_KEY', 'MUSHI_PROJECT_ID', 'MUSHI_API_ENDPOINT']) delete process.env[k]
       if (o.upload && (!cfg || !o.release)) {
-        console.warn(!cfg ? 'Recording only: you are not signed in to Mushi Mushi. To send the clips, sign in with `npx mushi-mushi login`, then use `npx mushi-mushi ux clips … --release <id>`.' : "No --release: recording only. Pass --release <id> to upload into that release's kit.")
+        console.warn(!cfg ? `Recording only: no Mushi Mushi key was given. To send the clips, ${SET_KEYS}, then add --release <id>.` : "No --release: recording only. Pass --release <id> to upload into that release's kit.")
       }
       // Read the app's caps first, so nothing is recorded that the server would refuse on upload.
       let caps = { maxSeconds: Number(o.maxSeconds), maxBytes: Number(o.maxMb) * 1024 * 1024 }
@@ -675,7 +677,8 @@ program
         caps = { maxSeconds: eff.maxSeconds, maxBytes: eff.maxBytes }
       }
       await mustAnswer(o.url)
-      const cached = signedInProfile(o.url, o)
+      // A clip can end up in public, so a saved sign-in is used only when it is named.
+      const cached = o.profileDir ? signedInProfile(o.url, o) : null
       const result = await recordClips({
         baseUrl: o.url,
         flows: o.flow,
@@ -721,7 +724,7 @@ program
     async (dir: string, o: { platform: UploadPlatform; device?: string; source?: UploadSource; app?: string; about?: string; scale?: string; viewport?: string; maxCost?: string; score: boolean; confirmChanged?: boolean; file?: boolean; dryRun?: boolean; appVersion?: string; build?: string; ota?: string; commit?: string }) => {
       const cfg = syncConfigFromEnv()
       for (const k of ['MUSHI_API_KEY', 'MUSHI_PROJECT_ID', 'MUSHI_API_ENDPOINT']) delete process.env[k]
-      if (!cfg) throw new Error('The screenshots go to Mushi Mushi, and you are not signed in there. Sign in with `npx mushi-mushi login`, then use `npx mushi-mushi ux upload …`.')
+      if (!cfg) throw new Error(`The screenshots go to Mushi Mushi, and no key for it was given. To send them, ${SET_KEYS}, then run the same command again.`)
       const num = (raw: string | undefined, name: string) => {
         if (raw === undefined) return undefined
         const n = Number(raw)

@@ -5,7 +5,7 @@
 The terminal commands say what is wrong and what to type next.
 
 - `mushi-ux` alone, and `--help`, start with the three commands most people need and group the rest by what you want to do, each with an example. `--version` works.
-- `audit`, `scorecard`, `explore` and `clips` use the sign-in that `mushi-ux login` saved for the same address. `--profile-dir` still wins, and one that does not exist is refused.
+- `audit`, `scorecard` and `explore` use the sign-in that `mushi-ux login` saved for the same address. `--profile-dir` still wins, and one that does not exist is refused.
 - `--url` takes `localhost:5173` or `example.com` without `http://`. An app that is not running is named at once, before a browser opens.
 - A check that looked at nothing no longer ends as "0 findings": a wrong number or page size is refused, and an address with no page that opens ends with exit code 1.
 - `audit` prints the worst findings in the terminal. `discover` starts at the path of the address. `open` without a run id opens the newest run.
