@@ -4,7 +4,6 @@
     "headline": null,
     "pending": false,
     "versions": [
-      "1.50.5",
       "1.50.4",
       "1.50.3",
       "1.50.2",
@@ -15,11 +14,11 @@
     "packages": [
       {
         "name": "@mushi-mushi/core",
-        "version": "1.50.5"
+        "version": "1.50.4"
       },
       {
         "name": "@mushi-mushi/web",
-        "version": "1.50.5"
+        "version": "1.50.4"
       },
       {
         "name": "mushi-mushi",
@@ -2371,7 +2370,7 @@
       },
       {
         "name": "@mushi-mushi/react-native",
-        "version": "0.30.2"
+        "version": "0.30.1"
       }
     ]
   },

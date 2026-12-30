@@ -1,14 +1,5 @@
 # @mushi-mushi/react-native
 
-## 0.30.2
-
-### Patch Changes
-
-- 3353135: A report keeps the person who wrote it when the first try gets no answer. The second try used to look up who is signed in once more, so a visitor's report could be listed under somebody who signed in a few seconds later.
-- Updated dependencies [3353135]
-  - @mushi-mushi/core@1.50.5
-  - @mushi-mushi/web@1.50.5
-
 ## 0.30.1
 
 ### Patch Changes
