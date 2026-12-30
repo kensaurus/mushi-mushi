@@ -362,7 +362,7 @@ function publicOrigin(origin: string | null): string | null {
   }
 }
 
-export interface JourneyStartStep {
+interface JourneyStartStep {
   id: 'visits' | 'scan'
   done: boolean
   title: string
