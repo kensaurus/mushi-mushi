@@ -1902,14 +1902,16 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       }
     } else if (
       result.error?.code === 'PAYLOAD_TOO_LARGE' ||
-      result.error?.code === 'SERIALIZE_FAILED'
+      result.error?.code === 'SERIALIZE_FAILED' ||
+      // The server will never take these, and the queue deletes them at its first try (queue.ts).
+      [400, 413, 422].includes(result.error?.status ?? 0)
     ) {
       // Unshrinkable even after shedding replay + screenshot (or unserialisable
       // entirely — e.g. circular ref). Drop it rather than enqueue: a
       // re-measured multi-MB body would wedge the offline queue on every sync
       // tick (the queue classifier also treats these codes as permanent as a
       // second line of defence).
-      log.warn('Report exceeds size limit after degradation — dropping', {
+      log.warn('Report too large or not valid — dropping', {
         reportId: finalReport.id,
         error: result.error,
       });
@@ -1917,7 +1919,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       breadcrumbs.add({
         category: 'lifecycle',
         level: 'error',
-        message: `Mushi report dropped — payload too large (${finalReport.id})`,
+        message: `Mushi report dropped — too large or not valid (${finalReport.id})`,
       });
       return { reportId: null, queuedOffline: false, failureKind: 'permanent', screenshotDropped };
     } else {

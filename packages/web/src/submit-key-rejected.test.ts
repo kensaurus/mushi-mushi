@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { MushiConfig } from '@mushi-mushi/core';
+import { getLocale } from './i18n';
 import { Mushi } from './mushi';
 
 const CONFIG: MushiConfig = {
@@ -86,5 +87,22 @@ describe('a revoked key', { timeout: 15_000 }, () => {
     expect((shadow().querySelector('textarea.mushi-textarea') as HTMLTextAreaElement).value).toContain('The checkout button does nothing');
     expect(queuedRows()).toBe(0);
     expect(localStorage.getItem('mushi_offline_queue') ?? '').not.toContain('jane@example.com');
+  });
+
+  // The queue deletes these at its first try, so "saved, will be sent" would be untrue.
+  it.each([
+    [400, 'INGEST_ERROR'],
+    [413, 'HTTP_413'],
+    [422, 'HTTP_422'],
+  ])('a report the server will never take (%i %s) is not called saved', async (status, code) => {
+    vi.mocked(globalThis.fetch).mockImplementation(async (input) => String(input).endsWith('/v1/reports')
+      ? new Response(JSON.stringify({ ok: false, error: { code, message: 'no' } }), { status })
+      : new Response(JSON.stringify({ ok: true, data: {} }), { status: 200 }));
+    Mushi.init(CONFIG).report();
+    typeAndSend('The checkout button does nothing');
+    await vi.waitFor(() => {
+      expect(shadow().querySelector('.mushi-success-receipt')?.textContent).toContain(getLocale('en').flows.success.permanentFailedHint);
+    }, WAIT);
+    expect(queuedRows()).toBe(0);
   });
 });
