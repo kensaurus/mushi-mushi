@@ -195,17 +195,25 @@ export function appEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv
   return out
 }
 
-const SECRET_NAME_RE = /(^MUSHI_|^SUPABASE_|_TOKEN$|_KEY$|_SECRET$|PASSWORD|^GH_|^GITHUB_)/i
+/**
+ * Names of credentials. GOOGLE_APPLICATION_CREDENTIALS stays: it is a path,
+ * and Claude Code on Vertex cannot start without it.
+ */
+const SECRET_NAME_RE =
+  /(^MUSHI_|^SUPABASE_|^GH_|^GITHUB_|(^|_|AUTH)TOKEN$|(^|_|API)KEY(S|_ID|_JSON|_BASE64)?$|SECRET|PASSWORD|PASSWD|PASSPHRASE|_PASS$|(?<!APPLICATION_)CREDENTIALS?$|WEBHOOK)/i
+/** Names of connection strings, which carry a user and a password: DATABASE_URL, POSTGRES_URL_NON_POOLING, MONGODB_URI, SENTRY_DSN. */
+const CONNECTION_NAME_RE =
+  /((^|_)(DATABASE|DB|DIRECT|POSTGRES|POSTGRESQL|PG|MYSQL|MARIADB|MONGO|MONGODB|REDIS|KV|AMQP|RABBITMQ|CLICKHOUSE)(_[A-Z0-9]+)*_?(URL|URI)(_|$)|(^|_)DSN$|CONN(ECTION)?_?(STR|STRING|URL|URI)$)/i
 
 /**
- * The environment an agent runs with: everything except credentials, plus
+ * The environment an agent runs with: everything except credentials and connection strings, plus
  * the one credential that agent itself needs to talk to its model.
  */
 export function scrubbedEnv(keep: readonly string[], base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = {}
   for (const [k, v] of Object.entries(base)) {
     if (v === undefined) continue
-    if (SECRET_NAME_RE.test(k) && !keep.includes(k)) continue
+    if ((SECRET_NAME_RE.test(k) || CONNECTION_NAME_RE.test(k)) && !keep.includes(k)) continue
     out[k] = v
   }
   return out
