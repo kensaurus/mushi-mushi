@@ -89,7 +89,7 @@ const command = (text: string): string | null => /^\s*\/setup(?:\s+([\s\S]*))?$/
 
 /** Our one question, answered: it goes back with the wish it belongs to. */
 export function answerToQuestion(answer: string, before: readonly AskMushiMessage[]): string {
-  const wish = before.findLast((m) => m.role === 'user')?.content ?? ''
+  const wish = [...before].reverse().find((m) => m.role === 'user')?.content ?? ''
   return `${command(wish) ?? wish}. ${answer}`
 }
 

@@ -94,12 +94,24 @@ describe('a reporter says the fix does not work', () => {
     expect(db.table('notification_deliveries')[0].status).toBe('skipped')
     // "Reopened" is about the new report that carries their words on.
     expect(createNotification.mock.calls.map((c) => (c as unknown[]).slice(2, 5))).toEqual([['1f000000-0000-4000-8000-000000000002', TOKEN, 'reopened']])
+    // Their own answer must not come back to them as something unread.
+    expect((createNotification.mock.calls[0] as unknown[])[5]).toMatchObject({ byReporter: true })
   })
 })
 
 const verifiedNotices = () => createNotification.mock.calls.filter((c) => (c as unknown[])[4] === 'verified')
 
 beforeEach(() => createNotification.mockClear())
+
+describe('an answer given with one press', () => {
+  it('is stored as its code and read as words in the language of their device', async () => {
+    seed({ status: 'verified', verified_at: null, custom_metadata: AUTO, environment: { language: 'ja-JP' } })
+    expect((await (await confirm()).json()).data.comment.body).toBe('はい、直りました。')
+    expect(db.table('report_comments')[0]).toMatchObject({ body: '[confirms]', feedback_signal: 'confirms' })
+    const read = await app.request(`/v1/reporter/reports/${REPORT}/comments`)
+    expect((await read.json()).data.comments.map((c: { body: string }) => c.body)).toEqual(['はい、直りました。'])
+  })
+})
 
 describe('a reporter confirms a report Mushi Mushi already confirmed', () => {
   it('stamps verified_at once and thanks them', async () => {
@@ -108,6 +120,7 @@ describe('a reporter confirms a report Mushi Mushi already confirmed', () => {
     expect(res.status).toBeLessThan(300)
     expect(db.table('reports')[0].verified_at).toEqual(expect.any(String))
     expect(verifiedNotices()).toHaveLength(1)
+    expect((verifiedNotices()[0] as unknown[])[5]).toMatchObject({ byReporter: true })
     // A second tap changes nothing and thanks nobody again.
     const stamped = db.table('reports')[0].verified_at
     await confirm()

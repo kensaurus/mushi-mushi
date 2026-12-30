@@ -93,6 +93,18 @@ async function type(value: string) {
   })
 }
 
+describe('a one-press answer', () => {
+  it('shows its chip once, and typed words stay', async () => {
+    await render(thread({ comments: [
+      comment(1, { author_kind: 'reporter', feedback_signal: 'confirms', body: '[confirms]' }),
+      comment(2, { author_kind: 'reporter', feedback_signal: 'not_fixed', body: 'Still broken on my phone' }),
+    ] }))
+    expect(container.textContent).not.toContain('[confirms]')
+    expect(container.textContent).toContain('confirms')
+    expect(container.textContent).toContain('Still broken on my phone')
+  })
+})
+
 describe('ReportComments delete (#82)', () => {
   it('offers delete only on comments you wrote', async () => {
     await render(thread())

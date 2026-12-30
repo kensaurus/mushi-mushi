@@ -103,6 +103,20 @@ describe('ReportDetailHeader deploy chip', () => {
   })
 })
 
+describe('a name the signed identity does not hold', () => {
+  const identity = { id: 'eu-1', display_name: null, email_hash: null, jwt_verified_at: '2026-12-30T00:00:00Z', external_user_id: 'b850e61a-1d1c-4b2e-9a8e-2f0c5de9d7a1', jwt_provider: 'yenyen' }
+  const shown = (over: object) => {
+    render(report({ reporter_display_name: 'Aoi', reporter_identity: { ...identity, ...over }, end_user_id: 'eu-1', status: 'classified' } as never))
+    return container.querySelector('[data-testid="bug-reporter"]')?.parentElement?.textContent
+  }
+
+  it('is shown without "verified", which stays for a signed name', () => {
+    expect(shown({})).toContain('Aoi')
+    expect(shown({})).not.toContain('verified')
+    expect(shown({ display_name: 'Aoi' })).toContain('verified')
+  })
+})
+
 describe('reporter chip spacing', () => {
   // Walk r8 #39: the owner, an operator, read "Signed-in user b850e61a". Ids go to the title.
   it('separates the label and "view all", with the app user id on hover, for an operator too', () => {

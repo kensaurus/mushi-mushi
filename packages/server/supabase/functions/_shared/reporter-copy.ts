@@ -14,6 +14,8 @@
  * - Pure module: no Deno globals, no I/O, safe to import from deno test.
  */
 
+import { wordsForReporter } from './report-limits.ts'
+
 export type ReporterTimelineKind =
   | 'received'
   | 'reviewing'
@@ -120,8 +122,30 @@ export function timelineKindForNotification(type: string): ReporterTimelineKind 
  */
 const NOT_NEWS = new Set(['classified', 'reviewing', 'points_awarded', 'duplicate_linked'])
 
-export function isReporterNews(row: { notification_type: string }): boolean {
-  return !NOT_NEWS.has(row.notification_type)
+/** `byReporter`: they did it themselves ("it works", "not yet"). Someone else reopening their report is news. */
+export function isReporterNews(row: { notification_type: string; payload?: Record<string, unknown> | null }): boolean {
+  return !NOT_NEWS.has(row.notification_type) && row.payload?.byReporter !== true
+}
+
+const WORKS = { en: 'Yes, it works.', ja: 'はい、直りました。', th: 'ใช่ ใช้ได้แล้ว', es: 'Sí, ya funciona.', zh: '是的，已经好了。' }
+const OTHER_PROBLEM = { en: 'I meant a different problem.', ja: '別の問題のことです。', th: 'ฉันหมายถึงปัญหาอื่น', es: 'Me refería a otro problema.', zh: '我说的是另一个问题。' }
+/** An answer given with one press is stored as "[confirms]"; people read a sentence. */
+const ANSWER_WORDS: Record<string, Record<string, string>> = {
+  confirms: WORKS,
+  already_fixed: WORKS,
+  not_fixed: { en: 'Not yet.', ja: 'まだ直っていません。', th: 'ยังไม่หาย', es: 'Todavía no.', zh: '还没有好。' },
+  wrong_target: OTHER_PROBLEM,
+  agent_fixed_wrong_thing: OTHER_PROBLEM,
+  noise: { en: 'This is not a bug.', ja: '不具合ではありません。', th: 'นี่ไม่ใช่ข้อผิดพลาด', es: 'Esto no es un error.', zh: '这不是问题。' },
+}
+
+/** A comment's text as a person reads it, a one-press answer in the language of the reporter's device. */
+export function commentWords(body: string, environment?: unknown): string {
+  const code = /^\[(\w+)\]$/.exec(body)?.[1] ?? ''
+  if (!Object.hasOwn(ANSWER_WORDS, code)) return body
+  const words = ANSWER_WORDS[code]
+  const language = (environment as { language?: unknown } | null | undefined)?.language
+  return (typeof language === 'string' && words[language.slice(0, 2).toLowerCase()]) || words.en
 }
 
 /** Render one event. `text` is the developer's verbatim words where the kind carries them. */
@@ -201,14 +225,14 @@ export function groupBucket(reportCount: number | null | undefined): 'none' | 'f
   return 'none'
 }
 
-type TitleSource = { title?: string | null; summary?: string | null; description?: string | null }
+type TitleSource = { title?: string | null; summary?: string | null; description?: string | null; environment?: unknown }
 
 /** Text an app filed by itself ("TypeError: …", "[feedback-pulse] vote: …"), not a person's sentence. */
 const FILED_BY_CODE = /^\[|^[\w. ]*(?:Error|Exception|failure)\b/
 
 /** The first line of what the reporter wrote, or '' when there is none or code wrote it. */
 function ownWords(report: TitleSource): string {
-  const line = report.description?.trim().split('\n')[0].trim() ?? ''
+  const line = wordsForReporter(report.description, report.environment).trim().split('\n')[0].trim()
   return FILED_BY_CODE.test(line) ? '' : line
 }
 

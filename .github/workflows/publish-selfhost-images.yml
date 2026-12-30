@@ -122,7 +122,7 @@ jobs:
           prefix="ghcr.io/${OWNER,,}/mushi-mushi"
           echo "MUSHI_IMAGE_PREFIX=$prefix" >> "$GITHUB_ENV"
           for image in edge admin migrate; do
-            docker build -q -f "deploy/Dockerfile.${image}" -t "${prefix}-${image}:ci" .
+            docker build --progress=plain -f "deploy/Dockerfile.${image}" -t "${prefix}-${image}:ci" .
           done
 
       - name: Install

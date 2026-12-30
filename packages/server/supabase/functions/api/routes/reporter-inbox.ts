@@ -43,11 +43,13 @@ import type { Variables } from '../types.ts';
 import { apiKeyAuth } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
+import { wordsForReporter } from '../../_shared/report-limits.ts';
 import { groupPeople } from '../../_shared/report-groups.ts';
 import { signStoredObject } from '../../_shared/report-objects.ts';
 import {
   buildReporterTimeline,
   groupBucket,
+  commentWords,
   isReporterNews,
   reporterEventPreview,
   reporterPagePath,
@@ -305,7 +307,7 @@ async function shapeRow(
     title_ai_generated: reporterTitleByAi(own),
     // Kept for SDKs up to 1.28, which title rows from these.
     summary: own.summary,
-    description: own.description,
+    description: wordsForReporter(own.description, own.environment),
     user_category: own.user_category,
     page: reporterPagePath(own.environment),
     app_version: own.app_version,
@@ -412,7 +414,8 @@ export function registerReporterInboxRoutes(
     const timeline = buildReporterTimeline({
       reportCreatedAt: entry.own.created_at,
       notifications: [...notifications].reverse(),
-      comments: (comments ?? []) as Array<{ id: number; author_kind: string; body: string; created_at: string }>,
+      comments: ((comments ?? []) as Array<{ id: number; author_kind: string; body: string; created_at: string }>)
+        .map((row) => ({ ...row, body: commentWords(row.body, entry.own.environment) })),
     });
     const status = report.status as string;
 
@@ -449,7 +452,7 @@ export function registerReporterInboxRoutes(
       .in('report_id', notificationReportIds(entry));
     if (updErr) return dbError(c, updErr);
 
-    const unread = await ownNotifications<OwnNotification & { notification_type: string }>(db, caller, projectId, 'id, report_id, notification_type, created_at');
+    const unread = await ownNotifications<OwnNotification & { notification_type: string; payload: Record<string, unknown> | null }>(db, caller, projectId, 'id, report_id, notification_type, payload, created_at');
     if (unread.error) inboxLog.error('unread_total_failed', { error: unread.error.message });
 
     return c.json({

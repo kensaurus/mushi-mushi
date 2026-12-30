@@ -153,3 +153,23 @@ describe('reporter reply limiter', () => {
     expect(signals.REPORTER_REPLY_MAX_CHARS).toBe(2000)
   })
 })
+
+describe('what a person did themselves', () => {
+  it('is not unread, but someone else reopening their report is', () => {
+    expect(copy.isReporterNews({ notification_type: 'reopened', payload: { byReporter: true } })).toBe(false)
+    expect(copy.isReporterNews({ notification_type: 'verified', payload: { byReporter: true } })).toBe(false)
+    expect(copy.isReporterNews({ notification_type: 'reopened', payload: {} })).toBe(true)
+    expect(copy.isReporterNews({ notification_type: 'verified', payload: null })).toBe(true)
+  })
+
+  it('has words for every one-press answer, and leaves typed text alone', () => {
+    for (const signal of ['confirms', 'wrong_target', 'agent_fixed_wrong_thing', 'already_fixed', 'noise', 'not_fixed']) {
+      const said = ['en', 'ja-JP', 'th', 'es-MX', 'zh-CN'].map((language) => copy.commentWords(`[${signal}]`, { language }))
+      expect(new Set(said).size, signal).toBe(5)
+      expect(said.join('')).not.toContain('[')
+    }
+    expect(copy.commentWords('[confirms]', { language: 'de' })).toBe('Yes, it works.')
+    expect(copy.commentWords('[confirms]')).toBe('Yes, it works.')
+    for (const typed of ['It works [confirms]', '[hello]', '[constructor]', '']) expect(copy.commentWords(typed, { language: 'ja' })).toBe(typed)
+  })
+})

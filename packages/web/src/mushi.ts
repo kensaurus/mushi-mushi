@@ -59,7 +59,7 @@ import { collectDiagnostics, type MushiDiagnosticsProvider } from '@mushi-mushi/
 
 import { MushiWidget } from './widget';
 import { getLocale } from './i18n';
-import { answerToastAt, deviceHasReports, markDeviceHasReports, recordAnswerSeen, recordToastShown, reportsAskDue, toastAllowed } from './reporter-inbox';
+import { answerToastAt, deviceHasReports, markDeviceHasReports, recordAnswerSeen, recordToastShown, toastAllowed } from './reporter-inbox';
 import { reporterChannels, createReporterUpdateHub, subscribeBrowserPush } from '@mushi-mushi/core/reporter-channels';
 import { reporterToastNews } from '@mushi-mushi/core/reporter-ui';
 import { mergeRuntimeConfig } from './runtime-merge';
@@ -1258,7 +1258,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       if (!result.ok) throw new Error(result.error?.message ?? 'Could not load reports');
       lastReporterReports = result.data?.reports ?? [];
       if (lastReporterReports.length) markDeviceHasReports(projectId);
-      else if (userToken && !deviceHasReports(projectId)) markDeviceHasReports(projectId, Date.now());
       return lastReporterReports;
     },
     onReporterMarkRead: async (reportId) => void (await updates.read(reportId)),
@@ -2005,14 +2004,14 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         // This person's rewards start again, asking first.
         if (userInfo) wireRewardsForIdentifiedUser(userInfo.id, { email: userInfo.email, name: userInfo.name });
       }
-      reportsOpened(kind);
+      reportsOpened();
     });
     if (token) forgetPerson(token);
     // Closed until the check names this person: heartbeats carry this page's own token meanwhile.
     else updateSessionIdentity(undefined, getReporterToken(projectId));
   }
   /** This person's reports opened: their token, community session and inbox come back. */
-  function reportsOpened(named: 'i' | 't'): void {
+  function reportsOpened(): void {
     if (!reporterConfirmed(projectId)) return;
     updateSessionIdentity(undefined, getReporterToken(projectId));
     const jwt = testerHeldBack ? readTesterJwt() : null;
@@ -2020,11 +2019,10 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     if (jwt) void loadTesterSession(jwt).catch(() => clearTesterJwt());
     const opened = shut;
     if (shut) shut = askAtIdle = false;
-    // Signed in with a token: they may have reports from another device, or from before a sign-out.
-    // Never after identify(): the token here can still be the last person's.
-    if (deviceHasReports(projectId) ? opened : named === 't' && !latestInboxRead && reportsAskDue(projectId)) return syncReporterInboxQuiet('opened');
+    // A device that knows of no report asks nothing: reports sent elsewhere show once the list is opened.
+    if (opened && deviceHasReports(projectId)) return syncReporterInboxQuiet('opened');
     if (opened && updates.listenerCount()) void updates.emit();
-    if (widget.getIsOpen()) void widget.refreshReporterInboxQuiet();
+    if (deviceHasReports(projectId) ? widget.getIsOpen() : widget.showsReports()) void widget.refreshReporterInboxQuiet();
   }
 
   // The SDK's methods include: captureEvent (Wave G4), the unified API for programmatic and
