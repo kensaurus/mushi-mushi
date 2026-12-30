@@ -176,7 +176,7 @@ describe('jobs after the publish', () => {
   })
 })
 
-describe('staged npm release (ADR 0062 amendment 2026-12-05)', () => {
+describe('npm previews on next (ADR 0062)', () => {
   const step = (name) => {
     const at = release.indexOf(`- name: ${name}`)
     assert.ok(at > 0, `step "${name}" not found`)
@@ -191,35 +191,32 @@ describe('staged npm release (ADR 0062 amendment 2026-12-05)', () => {
     assert.doesNotMatch(release, /NPM_PUBLISH_TAG/)
   })
 
-  it('a soak build is X.Y.Z-next.<datetime> on the next dist-tag, never committed or tagged', () => {
+  it('a preview is X.Y.Z-next.<datetime> on the next dist-tag, never committed or tagged', () => {
     assert.deepEqual(config.snapshot, { useCalculatedVersion: true, prereleaseTemplate: '{tag}.{datetime}' })
     assert.match(pkg.scripts['release:next'], /^changeset version --snapshot next && .*&& node scripts\/publish-in-order\.mjs --tag next --no-git-tag$/)
-    const s = step('Publish the soak build to next')
+    const s = step('Publish a preview to next')
     assert.match(s, /\n {8}if: steps\.changesets\.outputs\.hasChangesets == 'true'\n/)
     assert.match(s, /git checkout --force "\$GITHUB_SHA"/)
-    assert.match(s, /node scripts\/npm-soak\.mjs --changed "\$BEFORE"/)
+    assert.match(s, /node scripts\/npm-next\.mjs --changed "\$BEFORE"/)
     assert.match(s, /pnpm release:next/)
-    assert.ok(release.indexOf('- name: Publish the soak build to next') > release.indexOf('publish: pnpm release'))
+    assert.ok(release.indexOf('- name: Publish a preview to next') > release.indexOf('publish: pnpm release'))
   })
 
-  it('the soak step returns to the version branch, so the changelog commit can push', () => {
-    const s = step('Publish the soak build to next')
+  it('the preview step returns to the version branch, so the changelog commit can push', () => {
+    const s = step('Publish a preview to next')
     assert.match(s, /version_branch=\$\(git rev-parse --abbrev-ref HEAD\)/)
     assert.match(s, /trap 'git checkout --force "\$version_branch"[^']*' EXIT/)
     assert.ok(s.indexOf('trap ') < s.indexOf('git checkout --force "$GITHUB_SHA"'), 'the trap is set before leaving the branch')
-    assert.ok(release.indexOf('- name: Publish the soak build to next') < release.indexOf('- name: Commit aggregated changelog'))
+    assert.ok(release.indexOf('- name: Publish a preview to next') < release.indexOf('- name: Commit aggregated changelog'))
   })
 
-  it('a soak publish is verified on npm, not taken from the publisher\'s word', () => {
-    const s = step('Publish the soak build to next')
-    assert.match(s, /node scripts\/npm-soak\.mjs --published/)
-    assert.ok(s.indexOf('pnpm release:next') < s.indexOf('npm-soak.mjs --published'))
+  it('a preview is verified on npm, not taken from the publisher\'s word', () => {
+    const s = step('Publish a preview to next')
+    assert.match(s, /node scripts\/npm-next\.mjs --published/)
+    assert.ok(s.indexOf('pnpm release:next') < s.indexOf('npm-next.mjs --published'))
   })
 
-  it('latest waits for the 48 h soak, checked before anything publishes', () => {
-    const s = step('Refuse latest before the 48 h soak')
-    assert.match(s, /node scripts\/npm-soak\.mjs --check/)
-    assert.match(s, /NPM_SOAK_OVERRIDE: \$\{\{ vars\.NPM_SOAK_OVERRIDE \}\}/)
-    assert.ok(release.indexOf('- name: Refuse latest before the 48 h soak') < release.indexOf('publish: pnpm release'))
+  it('nothing makes latest wait: a merged version publishes at once (ADR 0062 amendment 2026-12-30)', () => {
+    assert.doesNotMatch(release, /soak|NPM_SOAK_OVERRIDE/i)
   })
 })

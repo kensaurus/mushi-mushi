@@ -22,7 +22,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { npmHasVersion, publishablePackages, waitPublished } from './npm-soak.mjs'
+import { npmHasVersion, publishablePackages, waitPublished } from './npm-next.mjs'
 
 /** The package that starts others of the same release. */
 export const LAST = '@mushi-mushi/cli'

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, beforeEach, describe, it } from 'node:test'
-import { publishablePackages } from './npm-soak.mjs'
+import { publishablePackages } from './npm-next.mjs'
 import { leftPrivate, publishInOrder, rounds } from './publish-in-order.mjs'
 
 const read = (path) => JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'))

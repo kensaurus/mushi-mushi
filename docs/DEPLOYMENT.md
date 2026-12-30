@@ -31,13 +31,10 @@ of a brand-new package (see §1.3).
 
 ### 1.1 Routine release
 
-> **Release cadence ([ADR 0062](./adr/0062-release-npm-packages-once-a-week.md), accepted 2026-11-14):**
-> merge the version PR once a week, on Thursday (JST), not
-> after each batch of fixes. `@mushi-mushi/cli` was published 26 times from
-> 2026-10-15 to 2026-11-13. Between release days the version PR stays open and
-> keeps collecting changesets. Release out of band only for a security fix, a
-> version that breaks installs or setup, or a bug that stops reports from being
-> sent; say which in the version PR body. `release.yml` is unchanged.
+> **Release cadence ([ADR 0062](./adr/0062-release-npm-packages-once-a-week.md), amended 2026-12-30):**
+> on demand. When something useful for users is merged, merge the version PR the
+> same day, on any day. No weekly release day and no waiting time. Fixes that are
+> ready together still go out together.
 
 1. **On the feature PR**, add a changeset for every modified published package:
    ```bash
@@ -52,9 +49,8 @@ of a brand-new package (see §1.3).
    suppression), push an empty commit to `changeset-release/master`. If
    `check:sdk-version-matrix` fails, run `pnpm gen:sdk-version-matrix` on that
    branch and commit `apps/docs/content/sdks/index.mdx`.
-4. **Merge the version PR** (on Thursday JST, see the cadence note above), and only after its
-   `-next` builds soaked 48 h with the lead's sign-off ("Staged npm release" below). This is what
-   publishes to `latest`.
+4. **Merge the version PR** once its checks are green. This is what publishes to
+   `latest`.
 5. **Dispatch the release if it does not auto-start within ~2 minutes** — squash
    merges attributed to `github-actions[bot]` usually suppress the `push` trigger;
    version-PR squash commits that include `[skip ci]` suppress it too:
@@ -65,50 +61,24 @@ of a brand-new package (see §1.3).
    push an empty commit to `changeset-release/master` with a user/PAT token (the
    bot branch does not trigger CI), wait for green, then merge.
 
-#### Staged npm release (2026-12-05, ADR 0062 amendment)
+#### Previews on `next`
 
-Mushi's packages reach public users, so a version runs on Mushi's own machines
-before anyone else gets it.
-
-1. **Soak build.** Each push to `master` that changes a published package or a
-   changeset (while the version PR is open) publishes what that PR would release
-   as `X.Y.Z-next.<datetime>` on the `next` dist-tag (`pnpm release:next`, the
-   "Publish the soak build to next" step). Nothing is committed. `latest`, `^`
-   ranges and the `@1` script tag on jsDelivr never pick a prerelease, so public
-   users keep the stable version. A docs-only or server-only push publishes
-   nothing and does not restart the clock.
-2. **Ring 0 runs it.** The release integrator installs the soak build on Mushi's
-   own workers (`npm i -g @mushi-mushi/cli@next`, then restart the worker) and
-   checks the console's Workers page shows that version. The console itself
-   builds the SDK from the workspace, so it runs the new `core`/`web` code on
-   every console deploy.
-3. **Promote after 48 h**, with the lead's sign-off, only if over the soak: no
-   new Sentry issue in the Mushi projects or the apps the workers serve, and no
-   fix Mushi held or reverted because of the new version (Fixes > quality gate,
-   Health). Promotion is merging the version PR: `release.yml` checks first that
-   the newest `-next` build of every version it would publish is 48 h old
-   (`scripts/npm-soak.mjs --check`) and fails before anything publishes if not.
-   A new soak build pushed during the wait restarts the 48 h.
-4. **Urgent fix** (a security fix, a broken install, reports not sent): set the
-   repo variable `NPM_SOAK_OVERRIDE` to the reason, merge, then delete the
-   variable. Say which applies in the version PR body.
-5. **Roll back** a stable version by pointing `latest` at the previous one. Trusted
-   publishing gives CI no dist-tag access, so a maintainer logged in to npm runs:
-   `npm dist-tag add @mushi-mushi/<package>@<previous> latest`
-   (`npm view @mushi-mushi/<package> dist-tags` shows both). A bad `-next`
-   build needs no rollback; the next soak build replaces it.
-6. **No changeset merges while a merged version waits for its soak.** `release.yml`
-   publishes `latest` only when `.changeset/` holds no pending `.md` file. If the
-   version PR was merged before its 48 h (the publish step refuses, as it should),
-   and any changeset then lands on `master`, even an empty one, the next run
-   refreshes the version PR to the following version instead, and the waiting
-   version never reaches `latest`. Users who were promised that version (an
-   upgrade note that names it) never get it. Until `npm view mushi-mushi
-   dist-tags` shows it as `latest`, merge only changes that need no changeset,
-   and keep the rest on a branch. At the end of the soak, dispatch
-   `gh workflow run release.yml --ref master` and check `latest`. Do not set
-   `NPM_SOAK_OVERRIDE` to get around this (2026-12-08: 1.43.0, whose note
-   promises a 1.43.x before 1.44.0 drops the Experiments tables).
+- **What it is.** Each push to `master` that changes a published package or a
+  changeset (while the version PR is open) publishes what that PR would release
+  as `X.Y.Z-next.<datetime>` on the `next` dist-tag (`pnpm release:next`). Nothing
+  is committed. `latest`, `^` ranges and the `@1` script tag on jsDelivr never pick
+  a prerelease. Use it to try a risky change in a real app
+  (`npm i -g @mushi-mushi/cli@next`). Nothing waits for it.
+- **What a release still has to pass.** The version PR's checks, then
+  `release.yml`'s own build, type check, lint, tests and package checks. After
+  publishing, look at `npm view mushi-mushi dist-tags`.
+- **Pending changesets hold `latest` back.** `release.yml` publishes `latest` only
+  when `.changeset/` holds no pending `.md` file. If a changeset lands between the
+  merge of the version PR and the publish, merge the next version PR as well.
+- **Roll back** a version by pointing `latest` at the previous one. Trusted
+  publishing gives CI no dist-tag access, so a maintainer logged in to npm runs:
+  `npm dist-tag add @mushi-mushi/<package>@<previous> latest`
+  (`npm view @mushi-mushi/<package> dist-tags` shows both).
 
 > **Post-release incident log (Jun 2026):** Critical SDK fixes shipped after the
 > pipeline release (`cli@0.22.1`, `web@1.21.1`, `react-native@0.20.1`) — env merge,

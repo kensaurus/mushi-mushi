@@ -40,7 +40,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { holdsPins, stalePins, uxWithoutCli } from './lib/own-package-pins.mjs'
-import { publishablePackages } from './npm-soak.mjs'
+import { publishablePackages } from './npm-next.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
