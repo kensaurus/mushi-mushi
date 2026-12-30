@@ -308,6 +308,7 @@ export function DriftPage() {
                 onFirstScan={canEditProject ? () => setActiveTab('scanner') : undefined}
                 onReview={() => setActiveTab('findings')}
                 dailyRead={dailyRead}
+                alone={activeTab === 'overview'}
               />
             ),
           },

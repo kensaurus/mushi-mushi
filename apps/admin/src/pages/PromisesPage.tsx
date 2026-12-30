@@ -161,6 +161,14 @@ function Ruler({ n }: { n: TileNumber }) {
   return <TargetMeter value={n.meter.value} target={n.meter.target} barClass={RULER_FILL[n.state] ?? 'bg-part-grey-2'} label={`${n.value}, target ${n.target}`} />
 }
 
+/** The value and the reason, without where they count when the number's name has said it ("across your 11 apps"). */
+function saidOnce(n: TileNumber | null | undefined, reason: string | null | undefined): { value: string | null; reason: string | null } {
+  const value = n?.value ?? null
+  const where = n?.brief && value ? value.slice(n.brief.length).trim() : ''
+  if (!where || !n?.short.includes(where)) return { value, reason: reason ?? null }
+  return { value: n.brief ?? value, reason: reason?.replace(`, ${where}`, '') ?? null }
+}
+
 /** The first promise that needs you: the page's answer, with its one filled button. Nothing when all are kept. */
 function BrokenPromise({ data, now, onOpen }: { data: PromiseHealthData; now: number; onOpen: (promise: string) => void }) {
   const row = data.promises.find((r) => promiseTile(r, now, undefined, data.attention).state === 'needs_you')
@@ -170,10 +178,8 @@ function BrokenPromise({ data, now, onOpen }: { data: PromiseHealthData; now: nu
   // When the miss is in a number this card does not show, the reason names it, and another number's
   // value and target do not belong beside it ("Target: 2.5 s" stood over missing rage taps).
   const missed = n?.state === 'needs_you' ? n : null
-  const title = missed?.value ? `${missed.short}: ${missed.brief ?? missed.value}` : tile.name
-  // Its name has said where it counts ("across your 11 apps"): neither the value nor the reason says it again.
-  const where = missed?.brief && missed.value ? missed.value.slice(missed.brief.length).trim() : ''
-  const reason = where && tile.reason ? tile.reason.replace(`, ${where}`, '') : tile.reason
+  const title = missed?.value ? `${missed.short}: ${saidOnce(missed, null).value}` : tile.name
+  const { reason } = saidOnce(missed, tile.reason)
   const metric = row.metrics.find((m) => m.id === n?.id)
   const points = metric && data.trends && anyKeptDay(data.trends, now) ? trendPoints(data.trends[metric.id], metric.value, now) : []
   return (
@@ -347,7 +353,7 @@ function PromiseGroup({ row, data, now, everyoneById, asked }: { asked: object |
   const lead = numbers.find((n) => n.id === leadId) ?? numbers[0] ?? null
   const rest = numbers.filter((n) => n !== lead)
   const alsoNeedYou = rest.filter((n) => n.users.state === 'needs_you').length
-  const why = tile.reason ?? lead?.users.reason ?? null
+  const why = saidOnce(lead?.users, tile.reason ?? lead?.users.reason).reason
   // Beside "Can't tell yet" and "Measured, no target": what is missing, and what to do. Nothing for the rest.
   const leadHelp = lead && lead.users.state === tile.state ? goalStateHelp(lead.users) : null
   return (
@@ -465,7 +471,7 @@ function NumberCells({ n, trend = null }: { n: NumberRow; trend?: ReactNode }) {
         </>
       ) : (
         <td colSpan={2} className={`${CELL} tabular-nums text-fg ${users.value == null ? NO_LINE : ''}`} data-label="Number: " data-testid="promises-all-activity" {...fact}>
-          <ValueWords words={isDebt ? (users.value ?? '—') : valueCell(users)} />
+          <ValueWords words={isDebt ? (saidOnce(users, null).value ?? '—') : valueCell(users)} />
           {/* Both columns in one cell already says "all activity in this app"; any other scope is drawn. */}
           {users.state !== 'planned' ? (
             <span className={!isDebt && users.population === populationWords('all_activity') ? 'sr-only' : 'text-2xs text-fg-faint'} data-meta> · {users.scope?.short ?? users.population}</span>

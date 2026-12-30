@@ -21,11 +21,11 @@ import { avatarAccent, avatarInitials, avatarLabel, DEVICE_LABEL, EXPERTISE_LABE
 
 type AvatarPersona = Pick<PersonaFields, 'name' | 'device' | 'locale' | 'accessibility'>
 
-/** Tile ground + ink for each hue: AA chip recipes (CHIP_TONE), and teal where the brand's own is a grey. */
+/** Tile ground + ink for each hue: the design system's AA chip recipes (CHIP_TONE) only. */
 const ACCENT_TONE: Record<AvatarAccent, string> = {
   accent: CHIP_TONE.accent,
   info: CHIP_TONE.info,
-  brand: 'bg-part-teal-3 text-fg',
+  brand: CHIP_TONE.brand,
 }
 
 const SIZE = {

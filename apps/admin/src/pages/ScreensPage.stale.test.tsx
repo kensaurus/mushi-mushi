@@ -104,6 +104,8 @@ describe('the score chart', () => {
     expect(bar).toContain('need work 2')
     expect(bar).toContain('OK with problems 0')
     expect(bar).toContain('good 0')
+    // Both screens are scored, so the bar has no grey part.
+    expect(bar).not.toContain('not scored')
     expect(byTest('screens-score-spread')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toContain('Screens by score')
   })
 })
@@ -201,12 +203,13 @@ describe('Screens with a phone capture that opened screens by their links (ADR 0
     mount()
     expect(byTest('screens-coverage')!.textContent).toBe('3 of 3 screens · 1 not checked')
     expect(byTest('screens-launch-only')).toBeNull()
+    expect(byTest('screens-bands')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toContain('not scored 1')
     const card = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Settings data'))!
     expect(card.textContent).toContain('Not checked')
     // jsdom has no scrollIntoView; the review scrolls itself into view when it opens.
     Element.prototype.scrollIntoView = () => {}
     act(() => card.click())
-    expect(byTest('screen-not-ready')!.textContent).toBe(`Not checked: ${why} It has no score and is not counted in the numbers above.`)
+    expect(byTest('screen-not-ready')!.textContent).toBe(`Not checked: ${why} It has no score and is not counted in the scores above.`)
   })
 })
 

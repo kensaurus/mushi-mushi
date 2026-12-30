@@ -31,8 +31,6 @@ export function driftFirstStep(dailyRead: DailySchemaRead | null | undefined, on
       title: 'No baseline scan yet',
       sentence: 'Run one scan of your API and database; later scans tell you what changed since.',
       action: firstScan,
-      // Nothing else stands on the page yet: the step takes the middle, never the top left corner.
-      placement: 'page',
     }
   }
   const when = dailyRead.ranAt ? ` (last read ${formatRelative(dailyRead.ranAt)})` : ''
@@ -58,6 +56,8 @@ interface Props {
   onReview?: () => void
   /** Full-stack audit's daily schema read, shown before this page's own first scan. */
   dailyRead?: DailySchemaRead | null
+  /** The overview tab: nothing stands under the strip, so a first scan's step takes the middle of the page. */
+  alone?: boolean
 }
 
 function driftSentence(stats: DriftStats): string {
@@ -67,9 +67,11 @@ function driftSentence(stats: DriftStats): string {
   return `${pluralizeWithCount(stats.openFindings, 'change')} to your API or database since the baseline${critical}.`
 }
 
-export function DriftSnapshotStrip({ stats, statsFetchedAt, statsValidating, statLabels, onFirstScan, onReview, dailyRead }: Props) {
+export function DriftSnapshotStrip({ stats, statsFetchedAt, statsValidating, statLabels, onFirstScan, onReview, dailyRead, alone = false }: Props) {
   // Without the scan, the daily read is still a step; with neither, the status line says it.
-  const empty = onFirstScan ? driftFirstStep(dailyRead, onFirstScan) : dailyRead ? { ...driftFirstStep(dailyRead), learnMore: undefined } : undefined
+  const step = onFirstScan ? driftFirstStep(dailyRead, onFirstScan) : dailyRead ? { ...driftFirstStep(dailyRead), learnMore: undefined } : undefined
+  const wholePage = alone && !dailyRead && step !== undefined && stats.snapshotCount === 0 && stats.openFindings === 0 && stats.criticalOpen === 0
+  const empty = wholePage ? { ...step, placement: 'page' as const } : step
   const status = (
     <PageStatus
       ariaLabel="Database changes status"
@@ -109,5 +111,5 @@ export function DriftSnapshotStrip({ stats, statsFetchedAt, statsValidating, sta
     />
   )
   // The step that takes the whole page stands right under the top line, which draws its own rule.
-  return empty?.placement === 'page' ? <div data-first-section="">{status}</div> : status
+  return wholePage ? <div data-first-section="">{status}</div> : status
 }
