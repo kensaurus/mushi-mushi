@@ -77,7 +77,7 @@ import { reportForModel, textForModel } from '../../_shared/report-for-model.ts'
 import { composeTogetherPacket, FIX_TOGETHER_TAKE, TOGETHER_MAX_PER_PR, togetherSkip } from '../../_shared/fix-together.ts'
 import { CONTINUE_PR_TAKE, PERSON_ANSWER_TAKE, personAnswerForDaemon, personAnswerOf } from '../../_shared/person-answer.ts'
 import { nativePlaybookForReport, playbookSource } from '../../_shared/native-playbook.ts'
-import { activeWorkClaims, enqueueReports, queuedForLocalLanes, QUEUE_MODES, queuePosition, WORK_LEASE_MS, type QueueLane } from '../../_shared/work-claims.ts'
+import { activeWorkClaims, claimYieldsToCloudFix, enqueueReports, queuedForLocalLanes, QUEUE_MODES, queuePosition, WORK_LEASE_MS, type QueueLane } from '../../_shared/work-claims.ts'
 import { AUDIT_FINDINGS_PER_HOUR, auditRecheckDue, outcomeKindRefusal, parseAuditFinding } from '../../_shared/work-modes.ts'
 import { registerCodeAuditCollapseRoutes } from './work-collapse.ts'
 import { applyRecheck, auditFiledLastHour, codeAuditBacklog, fileAuditFinding, parseRecheckBody, recheckList } from './work-audit.ts'
@@ -745,11 +745,16 @@ async function claimCombinedChildren(
     if (togetherSkip(byId.get(id), id, facts)) continue
     // Each child names the lead's model too (ADR 0102): the same run wrote all of them.
     const base = { kind: 'fix', lane_id: lead.laneId, host_id: lead.hostId, project_id: lead.projectId, report_id: id, status: 'active', from_queue: true, lease_until: lead.leaseUntil, claimed_at: lead.now.toISOString(), combined_into: lead.claimId }
-    let { error } = await db.from('work_claims').insert({ ...base, ...lead.madeBy }).select('id').single()
-    if (error?.code === '42703' || error?.code === 'PGRST204') ({ error } = await db.from('work_claims').insert(base).select('id').single())
-    // 23505: another lane or worker holds it now; it drops out of this fix.
-    if (!error) went.push(id)
-    else if (error.code !== '23505') wlog.warn('combined fix: a child claim was not stored', { claimId: lead.claimId, reportId: id, err: error.message })
+    let { data, error } = await db.from('work_claims').insert({ ...base, ...lead.madeBy }).select('id').single()
+    if (error?.code === '42703' || error?.code === 'PGRST204') ({ data, error } = await db.from('work_claims').insert(base).select('id').single())
+    // 23505: another lane or worker holds it now; it drops out of this fix. So does one a cloud fix just started on.
+    if (!error) {
+      const yields = await claimYieldsToCloudFix(db, (data as { id: string }).id, id).catch((e: unknown) => {
+        wlog.warn('combined fix: a child claim could not be checked', { claimId: lead.claimId, reportId: id, err: e instanceof Error ? e.message : String(e) })
+        return true
+      })
+      if (!yields) went.push(id)
+    } else if (error.code !== '23505') wlog.warn('combined fix: a child claim was not stored', { claimId: lead.claimId, reportId: id, err: error.message })
   }
   return went
 }
@@ -1001,7 +1006,8 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     if (error?.code === '42703' || error?.code === 'PGRST204') ({ data, error } = await db.from('work_claims').insert(base).select('id').single())
     if (error?.code === '23505') return { won: false as const }
     if (error || !data) throw new Error(`claim insert failed: ${error?.message ?? 'no row'}`)
-    return { won: true as const, claimId: (data as { id: string }).id }
+    const claimId = (data as { id: string }).id
+    return (await claimYieldsToCloudFix(db, claimId, r.id)) ? { won: false as const } : { won: true as const, claimId }
   }).catch((e: unknown) => e as Error)
   if (won instanceof Error) {
     wlog.error('claim failed', { laneId: lane.id, err: won.message })

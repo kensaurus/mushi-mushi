@@ -99,6 +99,23 @@ export async function activeWorkClaims(db: Db, reportIds: readonly string[], now
   return held
 }
 
+/**
+ * The second look that closes the race of ADR 0048, right after a report's
+ * claim is stored: did a cloud fix start on it since the candidates were read?
+ * fix-worker marks its job running before it reads the lease, so whichever
+ * side writes last sees the other. When one did, the claim is deleted, not
+ * ended: a `skipped` ending would keep the report from every lane for hours.
+ * A failed read gives the claim back too, and throws.
+ */
+export async function claimYieldsToCloudFix(db: Db, claimId: string, reportId: string): Promise<boolean> {
+  const { data, error } = await db.from('fix_dispatch_jobs').select('id').eq('report_id', reportId).in('status', ['queued', 'running']).limit(1)
+  if (!error && ((data ?? []) as unknown[]).length === 0) return false
+  const { error: undo } = await db.from('work_claims').delete().eq('id', claimId)
+  if (undo) throw new Error(`claim not given back: ${undo.message}`)
+  if (error) throw new Error(`dispatch jobs read failed: ${error.message}`)
+  return true
+}
+
 /** A queue holds its reports for its lane only while the lane's machine has sent a heartbeat this recently. */
 export const QUEUE_HOLD_MS = 24 * 3_600_000
 

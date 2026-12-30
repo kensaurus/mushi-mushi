@@ -44,6 +44,23 @@ function ctx(vars: Record<string, unknown>) {
   } as never
 }
 
+describe('claimYieldsToCloudFix', () => {
+  it('keeps the claim while no cloud fix runs, and gives it back when one does', async () => {
+    const db = makeFakeDb({ work_claims: [claim('r1', '2026-10-27T12:30:00Z')], fix_dispatch_jobs: [{ id: 'j1', report_id: 'r1', status: 'completed' }, { id: 'j2', report_id: 'r2', status: 'running' }] })
+    expect(await claims.claimYieldsToCloudFix(db as never, 'c-r1', 'r1')).toBe(false)
+    expect(db.table('work_claims')).toHaveLength(1)
+    db.table('fix_dispatch_jobs')[0]!.status = 'running'
+    expect(await claims.claimYieldsToCloudFix(db as never, 'c-r1', 'r1')).toBe(true)
+    expect(db.table('work_claims')).toEqual([])
+  })
+
+  it('a failed read is not "free": the claim goes back and the caller hears it', async () => {
+    const db = makeFakeDb({ work_claims: [claim('r1', '2026-10-27T12:30:00Z')] }, { failRead: (t) => (t === 'fix_dispatch_jobs' ? 'timeout' : null) })
+    await expect(claims.claimYieldsToCloudFix(db as never, 'c-r1', 'r1')).rejects.toThrow(/timeout/)
+    expect(db.table('work_claims')).toEqual([])
+  })
+})
+
 describe('activeWorkClaims', () => {
   it('counts active, unexpired claims only', async () => {
     const db = makeFakeDb({ work_claims: [claim('r1', '2026-10-27T12:30:00Z'), claim('r2', '2026-10-27T11:00:00Z'), claim('r3', '2026-10-27T12:30:00Z', { status: 'done' })] })
