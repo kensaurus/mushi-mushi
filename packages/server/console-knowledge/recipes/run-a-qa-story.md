@@ -21,5 +21,5 @@ Execute scheduled Playwright user-story tests against your live app.
 
 ## Tips
 
-- Generate tests from reports via "Generate test from report" on the Reports page.
+- Get a test out of a bug: open the bug, then press **Generate test**.
 - The stories of your app are listed on the page "What people can do" (`/inventory`).

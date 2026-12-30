@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-30T00:33:19.889Z",
+  "generatedAt": "2026-12-30T15:54:19.051Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -24,10 +24,10 @@
       "doc_path": "recipes/connect-github-and-sdk.md",
       "section": "main",
       "title": "Connect GitHub and install SDK",
-      "body": "# Connect GitHub and install SDK\n\nWire your repository and capture widget so Mushi can index code and receive reports.\n\n## Steps\n\n1. Open **Connect** (`/connect`).\n2. Click **Connect GitHub** and authorize the Mushi GitHub App for your org/repo.\n3. Copy the **SDK install** snippet (`@mushi-mushi/web`) and add it to your app bootstrap.\n4. Click **Add to Cursor** (MCP) to install the Mushi MCP server for agent tooling.\n5. Optional: run **Create Upgrade PR** to bump `@mushi-mushi/*` packages in your repo.\n6. Verify indexing on **Explore** (`/explore`) → Index tab → **Rebuild the code map**.\n\n## Tips\n\n- MCP setup details also live on `/mcp`.\n- If embeddings fail, add an OpenAI BYOK key under Settings → AI keys.",
+      "body": "# Connect GitHub and install SDK\n\nWire your repository and capture widget so Mushi can index code and receive reports.\n\n## Steps\n\n1. Open **Connect** (`/connect`).\n2. Click **Connect GitHub** and authorize the Mushi GitHub App for your org/repo.\n3. Copy the **SDK install** snippet (`@mushi-mushi/web`) and add it to your app bootstrap.\n4. Click **Add to Cursor** (MCP) to install the Mushi MCP server for agent tooling.\n5. Optional: run **Create Upgrade PR** to bump `@mushi-mushi/*` packages in your repo.\n6. Verify indexing on **Code map** (`/explore`) → Index tab → **Rebuild the code map**.\n\n## Tips\n\n- MCP setup details also live on `/mcp`.\n- If embeddings fail, add an OpenAI BYOK key under Settings → AI keys.",
       "route_path": null,
       "kind": "recipe",
-      "content_hash": "522e8f6a5a1d2eebbc41e41fb663e41dc78abc4548404a61f7b6e715a7b25f67"
+      "content_hash": "f39f0732c4ab30f653de273a7ded0ece754d13c09dc1357905868458e8bb1b76"
     },
     {
       "doc_path": "recipes/review-and-merge-a-fix.md",
@@ -42,37 +42,37 @@
       "doc_path": "recipes/run-a-qa-story.md",
       "section": "main",
       "title": "Run a QA story",
-      "body": "# Run a QA story\n\nExecute scheduled Playwright user-story tests against your live app.\n\n## Steps\n\n1. Open **Robot tests** (`/qa-coverage`).\n2. Browse existing **qa_stories** or create one with a natural-language prompt or Playwright script.\n3. Set **approval_status** to approved before scheduled runs execute.\n4. Click **Run now** on a story for a manual trigger.\n5. Review run evidence (screenshots, console logs) in the run detail drawer.\n6. Failures notify Slack/Discord per your notification rules on `/notifications`.\n\n## Tips\n\n- Generate tests from reports via \"Generate test from report\" on the Reports page.\n- The stories of your app are listed on the page \"What people can do\" (`/inventory`).",
+      "body": "# Run a QA story\n\nExecute scheduled Playwright user-story tests against your live app.\n\n## Steps\n\n1. Open **Robot tests** (`/qa-coverage`).\n2. Browse existing **qa_stories** or create one with a natural-language prompt or Playwright script.\n3. Set **approval_status** to approved before scheduled runs execute.\n4. Click **Run now** on a story for a manual trigger.\n5. Review run evidence (screenshots, console logs) in the run detail drawer.\n6. Failures notify Slack/Discord per your notification rules on `/notifications`.\n\n## Tips\n\n- Get a test out of a bug: open the bug, then press **Generate test**.\n- The stories of your app are listed on the page \"What people can do\" (`/inventory`).",
       "route_path": null,
       "kind": "recipe",
-      "content_hash": "8d5b501c287315df4808e2d809a1863c2699054b55fb56b0f7906c36ed3c4e31"
+      "content_hash": "9e0a5503a4404ded0971548084a97a1d39ce1a349b6d1f14c3e2751d467a56f0"
     },
     {
       "doc_path": "recipes/set-up-a-project.md",
       "section": "main",
       "title": "Set up a project",
-      "body": "# Set up a project\n\nGet from zero to capturing your first bug report.\n\n## Steps\n\n1. Open **Get started** (`/onboarding`) for the guided three-step wizard.\n2. Create a **project** on `/projects` if you skipped onboarding — name it after your app.\n3. Go to **Connect** (`/connect`) to connect GitHub, install the SDK snippet, and add MCP to Cursor.\n4. Copy the SDK install command and paste it into your app's entry point.\n5. Send a **test report** from the Connect page or your running app.\n6. Confirm the report appears on **Dashboard** (`/dashboard`) and **Reports** (`/reports`).\n\n## Tips\n\n- API keys and BYOK LLM keys live under **Settings** (`/settings`).\n- Switch projects with the project switcher in the top bar — Ask Mushi scopes answers to the active project.",
+      "body": "# Set up a project\n\nGet from zero to capturing your first bug report.\n\n## Steps\n\n1. Open **Set up** (`/onboarding`) for the guided three-step wizard.\n2. Add your app on **Manage apps** (`/projects`) if you skipped that.\n3. Go to **Connect** (`/connect`) to connect GitHub, install the SDK snippet, and add MCP to Cursor.\n4. Copy the SDK install command and paste it into your app's entry point.\n5. Send a **test report** from the Connect page or your running app.\n6. Confirm the report appears on **Home** (`/dashboard`) and **Bugs** (`/reports`).\n\n## Tips\n\n- API keys and BYOK LLM keys live under **Settings** (`/settings`).\n- Switch to another app in the app list at the top of the menu. On a phone it is in the line at the top of the screen. Ask Mushi answers for the app you have open.",
       "route_path": null,
       "kind": "recipe",
-      "content_hash": "6f2ede4bd9c726c587f200f01ddc48e8d2cefb19e561d6e5e04188ce8883c2cb"
+      "content_hash": "2ec8adf27dacca42c19fc1ce0c85d6df4c10630a53e5188131b9e63cb60a5ef7"
     },
     {
       "doc_path": "recipes/triage-and-dispatch-a-fix.md",
       "section": "main",
       "title": "Triage and dispatch a fix",
-      "body": "# Triage and dispatch a fix\n\nUse this flow when a user reports a bug and you want Mushi to open a draft pull request.\n\n## Steps\n\n1. Open **Reports** (`/reports`) — the inbox of inbound bug reports from your app.\n2. Filter by **status=new** or **severity=critical** to find urgent items (or use Cmd+K → \"Open critical bugs\").\n3. Click a report to open **Report detail** (`/reports/:id`). Review the screenshot, console log, and classification.\n4. Set **status** and **severity** in the triage bar if the auto-classification needs correction.\n5. Click **Dispatch fix** to start the fix-worker agent. Watch the progress stream for branch + PR creation.\n6. Open **Fixes** (`/fixes`) to review drafted PRs, CI status, and merge when ready.\n7. Optionally open **Repo** (`/repo`) for a branch-level view across all auto-fix activity.\n\n## Tips\n\n- Use `@report:<id>` in Ask Mushi to ask questions about a specific report.\n- **Agent skills** (`/skills`) can attach a kenji skills workflow to a report for guided handoff.",
+      "body": "# Triage and dispatch a fix\n\nUse this flow when a user reports a bug and you want Mushi to open a draft pull request.\n\n## Steps\n\n1. Open **Bugs** (`/reports`) — the inbox of inbound bug reports from your app.\n2. Filter by **status=new** or **severity=critical** to find urgent items (or use Cmd+K → \"Open critical bugs\").\n3. Click a bug to open its page (`/reports/:id`). Review the screenshot, console log, and classification.\n4. Set **status** and **severity** in the triage bar if the auto-classification needs correction.\n5. Click **Fix it** to start the fix-worker agent. Watch the progress stream for branch + PR creation.\n6. Open **Fixes** (`/fixes`) to review drafted PRs, CI status, and merge when ready.\n7. Optionally open **Repo** (`/repo`) for a branch-level view across all auto-fix activity.\n\n## Tips\n\n- Use `@report:<id>` in Ask Mushi to ask questions about a specific report.\n- **Agent skills** (`/skills`) can attach a kenji skills workflow to a report for guided handoff.",
       "route_path": null,
       "kind": "recipe",
-      "content_hash": "137f424b256e01c29b9dd0762f7935533f4c026dc20f55c369bc442407633a2e"
+      "content_hash": "e12cbe0594eff407dbf31aede20306a73a202c09b91d268d3b5fbbe0739a6e4a"
     },
     {
       "doc_path": "recipes/understand-your-codebase.md",
       "section": "main",
       "title": "Understand your codebase",
-      "body": "# Understand your codebase (Codebase Atlas)\n\nAsk natural-language questions about your indexed repository with file citations.\n\n## Steps\n\n1. Ensure GitHub is connected and code is indexed — **Explore** (`/explore`) → **Index** tab.\n2. Open the **Ask** tab and type a question like \"How does authentication work?\"\n3. Click citation chips to jump to files in the graph or symbol panel.\n4. Use **Tour** for a guided walkthrough of key modules.\n5. Use **Search** tab for semantic or symbol-name lookup without chat.\n\n## Tips\n\n- Scope indexing to subdirectories in Index → scope paths.\n- Add wiki/knowledge sources in the Knowledge panel for doc merge (when indexed).",
+      "body": "# Understand your codebase (Codebase Atlas)\n\nAsk natural-language questions about your indexed repository with file citations.\n\n## Steps\n\n1. Ensure GitHub is connected and code is indexed — **Code map** (`/explore`) → **Index** tab.\n2. Open the **Ask** tab and type a question like \"How does authentication work?\"\n3. Click citation chips to jump to files in the graph or symbol panel.\n4. Use **Tour** for a guided walkthrough of key modules.\n5. Use **Search** tab for semantic or symbol-name lookup without chat.\n\n## Tips\n\n- Scope indexing to subdirectories in Index → scope paths.\n- Add wiki/knowledge sources in the Knowledge panel for doc merge (when indexed).",
       "route_path": null,
       "kind": "recipe",
-      "content_hash": "c7dec43ab0096d3dbb8ad06111882307e5a0861499d4d501334404ae50a880df"
+      "content_hash": "dfa8b8dad608dbcc39904e0b6aca7e15b62bf5c8c48d2c3cb4734a808aec569d"
     },
     {
       "doc_path": "pages/onboarding.md",

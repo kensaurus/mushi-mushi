@@ -13,14 +13,14 @@ Get from zero to capturing your first bug report.
 
 ## Steps
 
-1. Open **Get started** (`/onboarding`) for the guided three-step wizard.
-2. Create a **project** on `/projects` if you skipped onboarding — name it after your app.
+1. Open **Set up** (`/onboarding`) for the guided three-step wizard.
+2. Add your app on **Manage apps** (`/projects`) if you skipped that.
 3. Go to **Connect** (`/connect`) to connect GitHub, install the SDK snippet, and add MCP to Cursor.
 4. Copy the SDK install command and paste it into your app's entry point.
 5. Send a **test report** from the Connect page or your running app.
-6. Confirm the report appears on **Dashboard** (`/dashboard`) and **Reports** (`/reports`).
+6. Confirm the report appears on **Home** (`/dashboard`) and **Bugs** (`/reports`).
 
 ## Tips
 
 - API keys and BYOK LLM keys live under **Settings** (`/settings`).
-- Switch projects with the project switcher in the top bar — Ask Mushi scopes answers to the active project.
+- Switch to another app in the app list at the top of the menu. On a phone it is in the line at the top of the screen. Ask Mushi answers for the app you have open.
