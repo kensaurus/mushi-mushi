@@ -117,18 +117,15 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
   // `queuedAt`), so it can be read and bumped for an encrypted record without
   // decrypting the payload.
   function rowAttempts(row: StoredRow): number {
-    const n = (row as { attempts?: number }).attempts;
-    return typeof n === 'number' && Number.isFinite(n) ? n : 0;
+    const { attempts = 0 } = row as { attempts?: number };
+    return Number.isFinite(attempts) ? attempts : 0;
   }
 
   // True when a row has outlived MAX_QUEUE_AGE_MS. Rows without a parseable
   // `queuedAt` are never age-evicted here — the attempt counter is their gate.
   function isExpired(row: StoredRow, now: number): boolean {
-    const queuedAt = (row as { queuedAt?: string }).queuedAt;
-    if (!queuedAt) return false;
-    const ts = Date.parse(queuedAt);
-    if (Number.isNaN(ts)) return false;
-    return now - ts > MAX_QUEUE_AGE_MS;
+    // Not a date: NaN, and nothing is greater than that.
+    return now - Date.parse((row as { queuedAt?: string }).queuedAt ?? '') > MAX_QUEUE_AGE_MS;
   }
 
   function detectBackend(): StorageBackend {
@@ -246,8 +243,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
   }
 
   function lsDelete(id: string): void {
-    const rows = lsRead().filter((r) => r.id !== id);
-    lsWrite(rows);
+    lsWrite(lsRead().filter((r) => r.id !== id));
   }
 
   // Replace an existing row in place (matched by `id`) — used to persist the
@@ -279,10 +275,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
       if (backend === 'indexeddb') await idbWrite((store) => store.delete(rowId));
       else lsDelete(rowId);
     } catch (err) {
-      queueLog.debug('Offline queue: row removal failed (will age out)', {
-        id: rowId,
-        err: String(err),
-      });
+      queueLog.debug('Offline queue: row removal failed (will age out)', { id: rowId, err: String(err) });
     }
   }
 
@@ -296,10 +289,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
       else lsUpdateRow(row);
       return true;
     } catch (err) {
-      queueLog.debug('Offline queue: row persist failed', {
-        id: (row as { id: string }).id,
-        err: String(err),
-      });
+      queueLog.debug('Offline queue: row persist failed', { id: row.id, err: String(err) });
       return false;
     }
   }
@@ -359,8 +349,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
   async function enqueue(report: MushiReport): Promise<boolean> {
     if (!enabled) return false;
 
-    const currentSize = await size();
-    if (currentSize >= maxQueueSize) {
+    if ((await size()) >= maxQueueSize) {
       queueLog.warn('Offline queue full — dropping report', { maxQueueSize });
       return false;
     }
@@ -381,8 +370,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
   // serialises passes so two of them can't drain the same rows (C5).
   async function runFlush(client: MushiApiClient): Promise<{ sent: number; failed: number }> {
     if (Date.now() < keyRetryAt) return { sent: 0, failed: 0 };
-    const { backend, rows: storedRows } = await readRows();
-    let rows = storedRows;
+    const { backend, rows } = await readRows();
 
     // Backstop: evict any row that has outlived MAX_QUEUE_AGE_MS before we
     // spend a network attempt on it. This sweeps the whole queue (IndexedDB
@@ -390,20 +378,14 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
     // batch window) and clears legacy rows that predate the attempt counter so
     // they can't re-flush forever on every page load.
     const now = Date.now();
-    const fresh: StoredRow[] = [];
-    for (const row of rows) {
-      if (isExpired(row, now)) {
-        const rowId = (row as { id: string }).id;
-        await removeRow(backend, rowId);
-        queueLog.debug('Offline queue: evicting stale report', { id: rowId });
-      } else {
-        fresh.push(row);
-      }
+    for (const row of rows.filter((row) => isExpired(row, now))) {
+      const { id } = row as { id: string };
+      await removeRow(backend, id);
+      queueLog.debug('Offline queue: evicting stale report', { id });
     }
-    rows = fresh;
 
     const batch = rows
-      .filter((row) => isOwn(row) && !((row as { waitUntil?: number }).waitUntil! > now))
+      .filter((row) => isOwn(row) && !isExpired(row, now) && !((row as { waitUntil?: number }).waitUntil! > now))
       .slice(0, BATCH_SIZE);
     let sent = 0;
     let failed = 0;
@@ -431,7 +413,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
       // Too large with its picture or recording: the words alone. One saved offline was never measured.
       if (
         (report.screenshotDataUrl || report.replayEvents) &&
-        (result.error?.status === 413 || /413|TOO_LARGE/.test(result.error?.code ?? ''))
+        /413|TOO_LARGE/.test(`${result.error?.status} ${result.error?.code}`)
       ) {
         result = await client.submitReport({ ...report, screenshotDataUrl: undefined, replayEvents: undefined }, true);
       }

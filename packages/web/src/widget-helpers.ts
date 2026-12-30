@@ -38,6 +38,7 @@ import {
   resolveProjectDomain,
 } from '@mushi-mushi/core';
 import type { ScreenshotFailureReason } from './capture/screenshot';
+import type { KeptDraft } from './kept-draft';
 
 /** One rendered turn in the in-widget assistant thread. */
 export interface AssistantTurn {
@@ -374,6 +375,8 @@ export interface WidgetCallbacks {
   onBeforeSubmit?(): boolean | Promise<boolean>;
   onOpen(): void;
   onClose(): void;
+  /** Keeps typed words on the device until they are sent (kept-draft.ts). */
+  draft?: KeptDraft;
   /** A setup problem the widget worked around (e.g. unreadable accent text); logged with `debug: true`. */
   onWarning?(message: string): void;
   /** "Bug reports by Mushi Mushi" mark: impression once per widget instance, click per activation → loop_* events. */

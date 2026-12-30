@@ -58,6 +58,7 @@ import {
 import { collectDiagnostics, type MushiDiagnosticsProvider } from '@mushi-mushi/core/diagnostics';
 
 import { MushiWidget } from './widget';
+import { createKeptDraft } from './kept-draft';
 import { getLocale } from './i18n';
 import { answerToastAt, deviceHasReports, markDeviceHasReports, recordAnswerSeen, recordToastShown, toastAllowed } from './reporter-inbox';
 import { reporterChannels, createReporterUpdateHub, subscribeBrowserPush } from '@mushi-mushi/core/reporter-channels';
@@ -1015,6 +1016,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   // already honours DNT/consent/enabled), community sign-in, and the Assistant tab (P5).
   widget = new MushiWidget(bootstrapConfig.widget, {
     onWarning: (message) => log.warn(message),
+    draft: createKeptDraft(projectId, bootstrapConfig.offline),
     onSubmit: async ({ category, userCategory, description, intent, feeling }) => {
       log.info('Report submitted', { category, userCategory, intent, feeling });
       // Only a submit from a proactive prompt resets the dismissal streak; a
@@ -2013,6 +2015,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   /** This person's reports opened: their token, community session and inbox come back. */
   function reportsOpened(): void {
     if (!reporterConfirmed(projectId)) return;
+    widget.restoreDraft();
     updateSessionIdentity(undefined, getReporterToken(projectId));
     const jwt = testerHeldBack ? readTesterJwt() : null;
     testerHeldBack = false;

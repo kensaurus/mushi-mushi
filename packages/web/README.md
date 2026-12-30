@@ -40,7 +40,7 @@ Building in Lovable or Bolt with no terminal? A script tag works too: [Mushi Mus
 | --- | --- |
 | **Report screen** | A free-text note, an optional type, a screenshot the reporter can mark up or remove. Reporters see your replies and fix status under **Your reports**. |
 | **Capture** | Screenshot, console, network, Web Vitals, and a timeline of routes and clicks before the report. |
-| **Offline** | Reports queue in IndexedDB and send when the connection is back. An on-device spam filter and rate limit run first. |
+| **Offline** | Reports queue in IndexedDB and send when the connection is back. An on-device spam filter and rate limit run first. Words typed but not sent come back after a reload; they stay on the device, for a day at most. |
 | **Privacy** | A built-in PII scrubber, selector masking for screenshots, and opt-in session replay. |
 | **Stays out of the way** | Zero-size host with `pointer-events: none`, keyboard-first, respects reduced motion. |
 | **Runtime config** | Change the widget from the console without a deploy. Values you set in code win. |

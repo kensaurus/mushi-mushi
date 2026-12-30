@@ -1,0 +1,120 @@
+/**
+ * Typed words outlive a reload: kept on the device by the rules of a kept report, and gone once
+ * the report is sent, the form is closed, somebody else signs in, or a day has passed.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetReporterToken, type MushiConfig } from '@mushi-mushi/core';
+import { createKeptDraft } from './kept-draft';
+import { Mushi } from './mushi';
+
+const PID = '00000000-0000-0000-0000-0000000000d4';
+const KEY = `mushi:draft:${PID}`;
+// The test DOM has no IndexedDB, so words can only be kept without encryption.
+const PLAIN = { encryptAtRest: false };
+const CONFIG: MushiConfig = { projectId: PID, apiKey: 'mushi_test_key_abcdefghijklmnop', runtimeConfig: false, offline: PLAIN };
+
+describe('words typed in the form and not sent', { timeout: 15_000 }, () => {
+  let status: number;
+  let sent: number;
+
+  beforeEach(() => {
+    try { Mushi.destroy(); } catch { /* no instance */ }
+    document.body.innerHTML = '';
+    localStorage.clear();
+    sessionStorage.clear();
+    resetReporterToken(PID);
+    status = 200;
+    sent = 0;
+    vi.stubGlobal('indexedDB', undefined);
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true, configurable: true,
+      value: vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const report = new URL(String(input)).pathname.endsWith('/v1/reports');
+      if (report) sent++;
+      return new Response(JSON.stringify(report && status !== 200
+        ? { ok: false, error: { code: 'QUOTA_EXCEEDED', message: 'no' } }
+        : { ok: true, data: { reportId: 'r1', reports: [] } }), { status: report ? status : 200 });
+    });
+  });
+  afterEach(() => {
+    try { Mushi.destroy(); } catch { /* no instance */ }
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const box = (role = 'description') =>
+    document.querySelector('#mushi-mushi-widget')!.shadowRoot!.querySelector<HTMLTextAreaElement>(`[data-role="${role}"]`)!;
+  function type(text: string, role?: string) {
+    const el = box(role);
+    el.value = text;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  function start(config: Partial<MushiConfig> = {}) {
+    const sdk = Mushi.init({ ...CONFIG, ...config });
+    sdk.open();
+    return sdk;
+  }
+  /** The page goes away without a close, and comes back. */
+  function reload(config?: Partial<MushiConfig>) {
+    Mushi.destroy();
+    return start(config);
+  }
+
+  it('are in the form again after a reload', async () => {
+    start();
+    type('Pay with my card', 'trying');
+    type('The button does nothing');
+    reload();
+    await vi.waitFor(() => expect(box().value).toBe('The button does nothing'));
+    expect(box('trying').value).toBe('Pay with my card');
+  });
+
+  it('are kept scrubbed, like a report', () => {
+    start();
+    type('My mail is ann@example.com, nothing works');
+    expect(localStorage.getItem(KEY)).toContain('nothing works');
+    expect(localStorage.getItem(KEY)).not.toContain('ann@example.com');
+  });
+
+  it.each([['cannot be encrypted', {}], ['the host keeps nothing offline', { ...PLAIN, enabled: false }]])('are not kept when: %s', async (_why, offline) => {
+    const draft = createKeptDraft(PID, offline);
+    await draft.keep({ description: 'The button does nothing' });
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('are gone after closing the form', () => {
+    const sdk = start();
+    type('The button does nothing');
+    expect(localStorage.getItem(KEY)).not.toBeNull();
+    sdk.close();
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it.each([[200, null], [402, 'The button does nothing']])('after Send with answer %i: %s', async (answer, left) => {
+    status = answer;
+    start();
+    type('The button does nothing');
+    document.querySelector('#mushi-mushi-widget')!.shadowRoot!.querySelector<HTMLElement>('[data-action="submit"]')!.click();
+    await vi.waitFor(() => expect(sent).toBeGreaterThan(0));
+    // The answer is on screen in place of the form.
+    await vi.waitFor(() => expect(box()).toBeNull(), { timeout: 3_000 });
+    expect(localStorage.getItem(KEY)).toEqual(left && expect.stringContaining(left));
+  });
+
+  it('do not show to the next person of this browser', async () => {
+    const draft = createKeptDraft(PID, PLAIN);
+    await draft.keep({ description: 'The button does nothing' });
+    expect(await draft.read()).toMatchObject({ description: 'The button does nothing' });
+    resetReporterToken(PID);
+    expect(await draft.read()).toBeNull();
+  });
+
+  it('are forgotten after a day, also when the form is never opened', async () => {
+    await createKeptDraft(PID, PLAIN).keep({ description: 'The button does nothing' });
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 86_400_001);
+    createKeptDraft(PID, PLAIN);
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+});
