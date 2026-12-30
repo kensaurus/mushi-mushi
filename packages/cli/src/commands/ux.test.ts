@@ -95,6 +95,8 @@ describe('mushi ux', () => {
     exits.forEach((fn) => fn(0))
     await stopping
     expect(done).toHaveBeenCalledWith(130)
+    // The end of mushi-ux must not end this command first, as a success: a script reads 130 (143 for SIGTERM).
+    expect(ended).not.toHaveBeenCalled()
     expect(kills).toEqual([])
     __resetSignalHandlersForTesting()
     exits.length = 0
@@ -103,6 +105,8 @@ describe('mushi ux', () => {
     await vi.waitFor(() => expect(kills).toEqual(['SIGTERM']))
     exits.forEach((fn) => fn(null))
     await terminated
+    expect(done).toHaveBeenLastCalledWith(143)
+    expect(ended).not.toHaveBeenCalled()
     ended.mockRestore()
   })
 

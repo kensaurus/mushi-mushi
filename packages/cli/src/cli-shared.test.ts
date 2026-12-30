@@ -189,4 +189,10 @@ describe('what an error says to do next', () => {
     const r = await apiCall('/x', config)
     expect(r.ok ? '' : r.error.message).toBe('the server answered 502 with a web page instead of data')
   })
+
+  it('does not call an empty answer a web page', async () => {
+    vi.stubGlobal('fetch', async () => new Response('', { status: 502 }))
+    const r = await apiCall('/x', config)
+    expect(r.ok ? '' : r.error.message).toBe('the server answered 502 with nothing in it')
+  })
 })

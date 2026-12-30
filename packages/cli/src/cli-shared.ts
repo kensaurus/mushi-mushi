@@ -197,7 +197,7 @@ export async function apiCall<T = unknown>(
           error: {
             code: `HTTP_${res.status}`,
             // A gateway answers with a web page; its markup says nothing to a person.
-            message: (/^\s*<(?:!doctype|html)/i.test(text) ? '' : text.trim().slice(0, 300)) || `the server answered ${res.status} with a web page instead of data`,
+            message: (/^\s*<(?:!doctype|html)/i.test(text) ? '' : text.trim().slice(0, 300)) || `the server answered ${res.status} with ${text.trim() ? 'a web page instead of data' : 'nothing in it'}`,
           },
         }
       }

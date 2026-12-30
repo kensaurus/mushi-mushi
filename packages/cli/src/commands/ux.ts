@@ -6,7 +6,7 @@ import type { Command } from 'commander'
 import { requireConfig } from '../cli-shared.js'
 import { loadConfig } from '../config.js'
 import { printErrText } from '../print.js'
-import { onInterrupt } from '../signals.js'
+import { interruptedBy, onInterrupt } from '../signals.js'
 
 /** `mushi ux …` runs the `mushi-ux` bin of @mushi-mushi/ux (kept out of this CLI: it ships Playwright). MUSHI_UX_BIN = local build. */
 // The tool starts in the version named here. scripts/sync-ux-pin.mjs writes it with each release, so do
@@ -109,6 +109,9 @@ Examples:
         if (signal === 'SIGTERM') child.kill(signal)
         return new Promise<void>((resolve) => child.on('exit', () => resolve()))
       })
-      child.on('exit', (code) => process.exit(code ?? 1))
+      child.on('exit', (code) => {
+        // After Ctrl+C or SIGTERM the signal handler ends this command, with 130 or 143.
+        if (!interruptedBy()) process.exit(code ?? 1)
+      })
     })
 }

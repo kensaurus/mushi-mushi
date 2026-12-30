@@ -103,9 +103,9 @@ Environment variables:
 
 Exit codes:
   0  success
-  1  the server refused the request, or something else failed
+  1  the server refused the request or could not be reached, or something else failed
   2  configuration or input error (not signed in, no project, a wrong value)
-  3  not found, or the server could not be reached or timed out
+  3  not found; init, work and a few others also end with it when the server fails
 
 Console: https://mushi.kensaur.us
 Docs:    https://github.com/kensaurus/mushi-mushi`)
