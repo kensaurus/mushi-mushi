@@ -257,7 +257,8 @@ export function fixPacketNotice(row: Record<string, unknown>, notices = agentNot
   const path = timelineSteps(row.repro_timeline)
   const inPath = path.length > 0 && Object.values(agentNoticesOf({ description: path.join('\n') })).some(Boolean)
   const shows: readonly AiTextPlace[] = inPath ? ['description', 'page address', 'steps before the bug', 'network'] : ['description']
-  return agentNoticeText(notices, shows)
+  const description = typeof row.description === 'string' ? textForModel(row.description).trim() : ''
+  return agentNoticeText(notices, shows, description.length > DESCRIPTION_MAX ? { description: description.slice(0, DESCRIPTION_MAX) } : {})
 }
 
 /**

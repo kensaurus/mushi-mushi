@@ -5,7 +5,7 @@
  * without booting the edge function.
  */
 
-import { agentNoticeForReports } from './ai-addressed-text.ts';
+import { agentNoticeForReports, type PartsLeft, spacedAddress } from './ai-addressed-text.ts';
 import type { FirecrawlSearchResult } from './firecrawl.ts';
 import { sanitizeForLLM } from './sanitize.ts';
 import { reportForModel } from './report-for-model.ts';
@@ -14,6 +14,10 @@ import { fenceUntrustedText, untrustedBlock, untrustedNote } from './untrusted-f
 
 /** Characters of the fenced report block; the field caps below keep it under. */
 const REPORT_MAX = 30_000;
+const DESCRIPTION_MAX = 8000;
+const URL_MAX = 1000;
+/** Console lines, and failed requests. */
+const LINES_MAX = 10;
 
 const scrub = (t: string) => sanitizeForLLM(t).text;
 
@@ -79,7 +83,38 @@ function formatInventoryAnchor(anchor: FixPromptInventoryAnchor): string {
  * the bug. Of the other reports of a combined fix it has the description only (togetherReportView).
  */
 export const fixPromptNotice = (rows: ReadonlyArray<Record<string, unknown>>): string =>
-  agentNoticeForReports(rows, (i) => (i === 0 ? ['description', 'page address', 'console', 'network'] : ['description']));
+  agentNoticeForReports(rows, (i) => (i === 0 ? ['description', 'page address', 'console', 'network'] : ['description']), (i) => (i === 0 ? partsLeft(rows[0]!) : {}));
+
+/** A shortened address as the checks read it. A character cut in half goes, or nothing in it could be decoded. */
+const decoded = (address: string): string => spacedAddress(address.replace(/(?:%[89a-f][0-9a-f])*(?:%[0-9a-f]?)? \[cut\]/gi, ''));
+
+/** The parts buildUserPrompt shortens, as they stand in it. */
+function partsLeft(row: Record<string, unknown>): PartsLeft {
+  const report = reportForModel(row);
+  const url = (report.environment as Record<string, unknown> | null)?.url;
+  const errors = errorLines(report.console_logs);
+  const failed = failedRequestLines(report.network_logs);
+  return {
+    ...(String(report.description ?? '').length > DESCRIPTION_MAX ? { description: one(report.description, DESCRIPTION_MAX) } : {}),
+    ...(String(url ?? '').length > URL_MAX ? { 'page address': decoded(one(url, URL_MAX)) } : {}),
+    ...(errors.cut ? { console: errors.text } : {}),
+    ...(failed.cut ? { network: failed.text.split('\n').map(decoded).join('\n') } : {}),
+  };
+}
+
+/** The first errors and warnings of the console; `cut` when a line or the end of one is left out. */
+function errorLines(logs: unknown): { text: string; cut: boolean } {
+  const rows = (Array.isArray(logs) ? (logs as Array<{ level: string; message: string }>) : []).filter((l) => l.level === 'error' || l.level === 'warn');
+  const text = rows.slice(0, LINES_MAX).map((l) => `[${one(l.level, 10)}] ${one(l.message, 1000)}`).join('\n');
+  return { text, cut: rows.length > LINES_MAX || rows.some((l) => String(l.message ?? '').length > 1000) };
+}
+
+/** The first failed requests; `cut` as in errorLines. */
+function failedRequestLines(logs: unknown): { text: string; cut: boolean } {
+  const rows = (Array.isArray(logs) ? (logs as Array<{ method: string; url: string; status: number }>) : []).filter((l) => l.status >= 400);
+  const text = rows.slice(0, LINES_MAX).map((l) => `${one(l.method, 10)} ${one(l.url, 500)} → ${one(l.status, 10)}`).join('\n');
+  return { text, cut: rows.length > LINES_MAX || rows.some((l) => String(l.url ?? '').length > 500) };
+}
 
 export function buildUserPrompt(
   report: Record<string, unknown>,
@@ -99,19 +134,8 @@ export function buildUserPrompt(
 ): string {
   report = reportForModel(report);
   const env = (report.environment ?? {}) as Record<string, unknown>;
-  const consoleErrors = (Array.isArray(report.console_logs) ? (report.console_logs as Array<{ level: string; message: string }>) : [])
-    .filter((l) => l.level === 'error' || l.level === 'warn')
-    .slice(0, 10)
-    .map((l) => `[${one(l.level, 10)}] ${one(l.message, 1000)}`)
-    .join('\n');
-
-  const failedRequests = (
-    (Array.isArray(report.network_logs) ? report.network_logs : []) as Array<{ method: string; url: string; status: number }>
-  )
-    .filter((l) => l.status >= 400)
-    .slice(0, 10)
-    .map((l) => `${one(l.method, 10)} ${one(l.url, 500)} → ${one(l.status, 10)}`)
-    .join('\n');
+  const consoleErrors = errorLines(report.console_logs).text;
+  const failedRequests = failedRequestLines(report.network_logs).text;
 
   const reproSteps = (Array.isArray(report.reproduction_steps) ? report.reproduction_steps : []) as string[];
   const stage2 = (report.stage2_analysis as Record<string, unknown> | null) ?? null;
@@ -129,7 +153,7 @@ export function buildUserPrompt(
   // filed it (the SDK key is public): one fence, cut from the inside.
   const reportText = [
     `Summary: ${one(report.summary, 500) || '(none, see description)'}`,
-    `User description: ${one(report.description, 8000) || '(none)'}`,
+    `User description: ${one(report.description, DESCRIPTION_MAX) || '(none)'}`,
     `Category: ${one(report.category, 60) || 'unknown'} | Severity: ${one(report.severity, 30) || 'unknown'}`,
     `Component: ${one(report.component, 200) || 'unknown'}`,
     `Confidence: ${one(report.confidence, 10) || 'n/a'}`,
@@ -144,7 +168,7 @@ export function buildUserPrompt(
     "Mushi Mushi's suggested fix direction (Stage 2):",
     one(stage2?.suggestedFix, 3000) || '(no suggestion)',
     '',
-    `Page URL: ${one(env.url, 1000) || 'unknown'}`,
+    `Page URL: ${one(env.url, URL_MAX) || 'unknown'}`,
     `Browser: ${one(env.userAgent, 300) || 'unknown'}`,
     `Viewport: ${num(viewport.width)}×${num(viewport.height)}`,
     consoleErrors ? `\nConsole errors:\n${consoleErrors}` : '',

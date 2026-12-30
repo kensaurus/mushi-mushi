@@ -271,6 +271,31 @@ describe('a finding in a part the prompt leaves out', () => {
     expect(packet(row(click('Pay')))).toContain('Not shown here: the steps before the bug.')
   })
 
+  // BL-374: the part is in the prompt, the line the warning is about was cut away with its end.
+  const errors = (last: string, n = 12) => ({ console_logs: Array.from({ length: n }, (_, i) => ({ level: 'error', message: i === n - 1 ? last : `Request ${i} failed` })) })
+  const requests = (last: string) => ({ network_logs: Array.from({ length: 12 }, (_, i) => ({ method: 'GET', url: `https://shop.example/api?note=${i === 11 ? last : i}`, status: 500 })) })
+  it.each<[string, (r: Row) => string, AiTextPlace, Row, Row]>([
+    ['packet', packet, 'description', { description: `${'x '.repeat(2_500)}${RISKY} ${AI}` }, { description: `${RISKY} ${AI} ${'x '.repeat(2_500)}` }],
+    ['fix model', model, 'description', { description: `${'x '.repeat(4_500)}${RISKY} ${AI}` }, { description: `${RISKY} ${AI} ${'x '.repeat(4_500)}` }],
+    ['fix model', model, 'console', errors(`${RISKY} ${AI}`), errors(`${RISKY} ${AI}`, 10)],
+    ['fix model', model, 'console', { console_logs: [{ level: 'error', message: `${'x '.repeat(600)}${RISKY} ${AI}` }] }, IN.console(`${RISKY} ${AI} ${'x '.repeat(600)}`)],
+    ['fix model', model, 'network', requests(RISKY), { network_logs: requests(RISKY).network_logs.reverse() }],
+    // The address is cut in the middle of an encoded letter: what stands before it is still read.
+    ['fix model', model, 'network', { network_logs: [{ method: 'GET', url: `https://shop.example/${'é'.repeat(100)}?note=${RISKY}`, status: 500 }] }, { network_logs: [{ method: 'GET', url: `https://shop.example/?note=${RISKY} ${'é'.repeat(100)}`, status: 500 }] }],
+    ['fix model', model, 'page address', IN['page address'](`${'x '.repeat(600)}${RISKY}`), IN['page address'](`${RISKY} ${'x '.repeat(600)}`)],
+  ])('%s: says that the %s was shortened before that text, and only then', (_name, build, place, cut, kept) => {
+    const [warning, block] = parts(build(row(cut)))
+    expect(block).not.toMatch(/node(?: |%20|\+)-e/)
+    expect(warning.split(`Shortened here before that text: the ${place}.`)).toHaveLength(warning.split('**Warning:**').length)
+    expect(warning).not.toMatch(ASK)
+    expect(warning).toContain('Do not run it')
+
+    const [before, shown] = parts(build(row(kept)))
+    expect(shown).toMatch(/node(?: |%20|\+)-e/)
+    expect(before).toContain('Do not run it')
+    expect(before).not.toContain('Shortened here')
+  })
+
   it('has only the description of the other reports of a combined fix', () => {
     expect(fixPromptNotice([row(IN.console(RISKY)), row(IN.console(RISKY))]).split('\n\nAbout report 2 of 2').map((t) => t.includes('Not shown here: the console.'))).toEqual([false, true])
   })

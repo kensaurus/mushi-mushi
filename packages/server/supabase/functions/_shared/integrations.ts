@@ -149,8 +149,8 @@ export async function openIssuesForNewReport(
   return createExternalIssue(db, projectId, report, traceparent, { exceptLinear: shared })
 }
 
-/** Links the report to an open Linear issue of its group. False: it needs its own. */
-async function shareGroupedLinearIssue(db: SupabaseClient, projectId: string, reportId: string): Promise<boolean> {
+/** Links the report to an open Linear issue of its group. False: there is none to share. */
+export async function shareGroupedLinearIssue(db: SupabaseClient, projectId: string, reportId: string): Promise<boolean> {
   if (!(await listSyncDestinations(db, projectId)).includes('linear')) return false
   // Read now: the grouping runs beside the triage, so the row the triage started with can be older.
   const { data: self, error: selfError } = await db.from('reports').select('report_group_id').eq('id', reportId).eq('project_id', projectId).maybeSingle()

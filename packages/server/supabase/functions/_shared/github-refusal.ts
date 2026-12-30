@@ -43,6 +43,11 @@ export function isPermissionRefusal(r: GithubRefusal): boolean {
   return r.code === 'GITHUB_PERMISSION_MISSING' || r.code === 'GITHUB_WORKFLOWS_WRITE_MISSING'
 }
 
+/** The stored text of a GitHub call says GitHub limited it. Every such text starts with "GitHub"; an AI provider's never does. */
+export function isGithubLimitText(text: string): boolean {
+  return text.startsWith('GitHub ') && (/rate limit/i.test(text) || /(?:→|Agent Tasks) 429\b/.test(text))
+}
+
 const WORKFLOWS_MISSING =
   'The GitHub access Mushi Mushi uses cannot change workflow files. Give the GitHub App "Workflows: Read and write" (or use a token with the workflow scope), then try again.'
 
