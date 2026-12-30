@@ -239,3 +239,48 @@ describe('the candidate filter', () => {
     expect(own.ownReportsOrFilter({ tokenHash: 'x,end_user_id.neq.0', endUserId: A })).toBeNull()
   })
 })
+
+describe('"Your reports" and the feed count the same unread updates (BL-436)', () => {
+  const REPORT_2 = '0a000000-0000-4000-8000-000000000002'
+  const STRANGERS = '0b000000-0000-4000-8000-000000000001'
+  const follow = (source: string, token: string, reportId: string): Row => ({ project_id: P, report_id: reportId, source_report_id: source, reporter_token_hash: token })
+  /** The rows with a number, and the feed's total: published SDKs add the rows up themselves. */
+  const counts = async () => {
+    const rows = (await call('/v1/reporter/reports', `ok:${A}`)).json.data.reports as Array<{ id: string; unread_count: number; last_event_preview: string | null }>
+    const feed = (await call('/v1/reporter/updates', `ok:${A}`)).json.data as { unread_total: number }
+    return { rows: Object.fromEntries(rows.filter((r) => r.unread_count).map((r) => [r.id, r.unread_count])), sum: rows.reduce((n, r) => n + r.unread_count, 0), feed: feed.unread_total, all: rows }
+  }
+  const seed = (reports: Row[], follows: Row[], notes: Row[]) => {
+    db.table('reports').splice(0, Infinity, ...reports)
+    db.table('reporter_report_follows').push(...follows)
+    db.table('reporter_notifications').splice(0, Infinity, ...notes)
+  }
+
+  it('a phone and a laptop report follow the same report: each update on the row of its own device', async () => {
+    seed(
+      [report(REPORT_A, T, A), report(REPORT_2, T_NEW, A), report(STRANGERS, T_OTHER, B)],
+      [follow(REPORT_A, T, STRANGERS), follow(REPORT_2, T_NEW, STRANGERS)],
+      [note('n-1', STRANGERS, T), note('n-2', STRANGERS, T_NEW)],
+    )
+    const { rows, sum, feed, all } = await counts()
+    expect(rows).toEqual({ [REPORT_A]: 1, [REPORT_2]: 1 })
+    expect([sum, feed]).toEqual([2, 2])
+    expect(all.every((r) => r.last_event_preview)).toBe(true)
+    // Opening one takes its number away, and only its own.
+    expect((await call(`/v1/reporter/reports/${REPORT_A}/read`, `ok:${A}`, 'POST')).json.data.unread_total).toBe(1)
+    expect((await counts()).rows).toEqual({ [REPORT_2]: 1 })
+  })
+
+  it('one report of the person follows another one of theirs', async () => {
+    seed([report(REPORT_A, T, A), report(REPORT_2, T_NEW, A)], [follow(REPORT_2, T_NEW, REPORT_A)], [note('n-1', REPORT_A, T), note('n-2', REPORT_A, T_NEW)])
+    const { rows, sum, feed } = await counts()
+    expect(rows).toEqual({ [REPORT_A]: 1, [REPORT_2]: 1 })
+    expect([sum, feed]).toEqual([2, 2])
+  })
+
+  it('two reports from one device follow the same report: one of them has the number', async () => {
+    seed([report(REPORT_A, T, A), report(REPORT_2, T, A), report(STRANGERS, T_OTHER, B)], [follow(REPORT_A, T, STRANGERS), follow(REPORT_2, T, STRANGERS)], [note('n-1', STRANGERS, T)])
+    const { sum, feed } = await counts()
+    expect([sum, feed]).toEqual([1, 1])
+  })
+})
