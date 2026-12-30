@@ -308,6 +308,7 @@ export function AnomaliesPage() {
           {projectId && stats.metricPointCount > 0 && (
             <SpikesOverview
               projectId={projectId}
+              openCount={stats.openAnomalies}
               onConfirm={canEditProject ? confirm : undefined}
               onDismiss={canEditProject ? dismiss : undefined}
               // No points to draw for any metric, but spikes wait: list them here, not behind a tab.

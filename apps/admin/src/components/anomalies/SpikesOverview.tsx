@@ -116,12 +116,15 @@ export function SpikesOverview({
   projectId,
   onConfirm,
   onDismiss,
+  openCount = 0,
   otherwise = null,
 }: {
   projectId: string
   /** Left out for someone who may only look: then no buttons. */
   onConfirm?: (id: string) => Promise<void>
   onDismiss?: (id: string) => Promise<void>
+  /** Every open jump of the app, as the page counted them: the charts hold only the newest values. */
+  openCount?: number
   /** Shown when no metric has points to draw. */
   otherwise?: ReactNode
 }) {
@@ -141,11 +144,14 @@ export function SpikesOverview({
   const markers = listRows(releases.data)
     .filter((r) => r.project_id === projectId && r.published_at)
     .map((r) => ({ ts: r.published_at as string, label: r.version ?? r.title ?? 'Release' }))
-  const waiting = views.reduce((n, v) => n + v.open.length, 0)
   const charts = views.filter((v) => v.open.length > 0).slice(0, MAX_CHARTS)
   const lines = views.filter((v) => !charts.includes(v)).slice(0, MAX_LINES)
   const drawn = new Set([...charts, ...lines].map((v) => v.metric))
   const moreMetrics = new Set(views.map((v) => v.metric).filter((m) => !drawn.has(m))).size
+  const openIn = (list: readonly MetricView[]) => list.reduce((n, v) => n + v.open.length, 0)
+  // A jump also waits when its number has no value among the newest 500, or is not drawn: the heading counts it all the same.
+  const waiting = Math.max(openCount, listRows(anomalies.data).filter((s) => s.status === 'open').length)
+  const elsewhere = waiting - openIn([...charts, ...lines])
   // "None" is said only after the jumps were read; a failed read is never good news.
   const read = Boolean(anomalies.data) && !anomalies.error
   const times = lines.flatMap((v) => v.points.map((p) => Date.parse(p.ts))).filter(Number.isFinite)
@@ -168,8 +174,13 @@ export function SpikesOverview({
       {anomalies.error ? <PageLoadError error={anomalies.error} resource="the sudden jumps" onRetry={anomalies.reload} /> : null}
       <h2 id="spikes-overview" className="section-title flex items-center gap-2">
         {read ? <StatusGlyph tone={waiting > 0 ? 'danger' : 'ok'} className="size-4!" /> : null}
-        {!read ? 'Your numbers' : waiting > 0 ? `${pluralizeWithCount(waiting, 'sudden jump')} to check` : 'No number jumped'}
+        {!read ? 'Your numbers' : waiting > 0 ? `${pluralizeWithCount(waiting, 'sudden jump')} to check` : 'No sudden jump to check'}
       </h2>
+      {read && elsewhere > 0 ? (
+        <p className="text-sm text-fg-secondary" data-testid="spikes-elsewhere">
+          {pluralizeWithCount(elsewhere, 'jump')} to check {elsewhere === 1 ? 'is on a number' : 'are on numbers'} not drawn here. See the Spikes tab.
+        </p>
+      ) : null}
       {charts.map((v) => (
         <Card key={v.name} className="space-y-2 p-3">
           {chartOf(v)}
