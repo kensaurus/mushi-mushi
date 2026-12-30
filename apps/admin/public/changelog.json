@@ -1,6 +1,28 @@
 {
   "entries": [
     {
+      "id": "2026-12-30-ask-mushi-knows-your-setup",
+      "date": "2026-12-30",
+      "title": "Ask Mushi knows how your app is set up",
+      "summary": "Ask \"Why do I get no alerts?\" and the answer comes from your own settings: which chat is connected, which alerts are off, when your app last checked in. It names what is missing and links to the page that fixes it. What it could not read, it says it does not know.",
+      "upgrade": {
+        "change": "Each question also sends the state of the setup of the app you are looking at to the AI. No keys, addresses or names of repos.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off. Open Ask Mushi only when you want it."
+      }
+    },
+    {
+      "id": "2026-12-30-scan-says-what-a-stranger-could-do",
+      "date": "2026-12-30",
+      "title": "The security scan says what a stranger could do",
+      "summary": "When anyone can start an AI agent in your GitHub workflow, the finding now says what that agent could do: change your code, or only spend your AI budget. The second is medium instead of high.",
+      "upgrade": {
+        "change": "Open findings of this kind move to the new level with the next scan. A level you set yourself stays until the scan's own level changes.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off."
+      }
+    },
+    {
       "id": "2026-12-30-set-up-by-asking",
       "date": "2026-12-30",
       "title": "Set up your app by asking for it",
