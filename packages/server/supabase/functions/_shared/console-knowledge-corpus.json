@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-30T15:53:12.047Z",
+  "generatedAt": "2026-12-30T15:54:19.051Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -42,10 +42,10 @@
       "doc_path": "recipes/run-a-qa-story.md",
       "section": "main",
       "title": "Run a QA story",
-      "body": "# Run a QA story\n\nExecute scheduled Playwright user-story tests against your live app.\n\n## Steps\n\n1. Open **Robot tests** (`/qa-coverage`).\n2. Browse existing **qa_stories** or create one with a natural-language prompt or Playwright script.\n3. Set **approval_status** to approved before scheduled runs execute.\n4. Click **Run now** on a story for a manual trigger.\n5. Review run evidence (screenshots, console logs) in the run detail drawer.\n6. Failures notify Slack/Discord per your notification rules on `/notifications`.\n\n## Tips\n\n- Generate tests from reports via \"Generate test from report\" on the Bugs page.\n- The stories of your app are listed on the page \"What people can do\" (`/inventory`).",
+      "body": "# Run a QA story\n\nExecute scheduled Playwright user-story tests against your live app.\n\n## Steps\n\n1. Open **Robot tests** (`/qa-coverage`).\n2. Browse existing **qa_stories** or create one with a natural-language prompt or Playwright script.\n3. Set **approval_status** to approved before scheduled runs execute.\n4. Click **Run now** on a story for a manual trigger.\n5. Review run evidence (screenshots, console logs) in the run detail drawer.\n6. Failures notify Slack/Discord per your notification rules on `/notifications`.\n\n## Tips\n\n- Get a test out of a bug: open the bug, then press **Generate test**.\n- The stories of your app are listed on the page \"What people can do\" (`/inventory`).",
       "route_path": null,
       "kind": "recipe",
-      "content_hash": "1d00c5a063455c0edf6453f9a21c0ab7c638a66c69281bac8c9bf677b3b2a106"
+      "content_hash": "9e0a5503a4404ded0971548084a97a1d39ce1a349b6d1f14c3e2751d467a56f0"
     },
     {
       "doc_path": "recipes/set-up-a-project.md",
