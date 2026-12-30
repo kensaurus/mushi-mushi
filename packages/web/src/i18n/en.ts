@@ -164,7 +164,7 @@ export const en: MushiLocale = {
       queuedOffline: 'Queued offline',
       queuedHint: 'We\'ll send it the moment you\'re back online.',
       rateLimited: 'Sending too fast',
-      rateLimitedHint: 'Wait about a minute — we queued this report and will retry automatically.',
+      rateLimitedHint: 'We kept this report and will send it again by itself.',
       quotaBlocked: 'Could not accept this report',
       quotaBlockedHint: 'This project\'s quota or plan blocked the send. Ask the app owner to check Billing.',
       keyRejectedHint: 'This app\'s Mushi key was revoked or changed; your report is saved and will be sent when it\'s fixed.',

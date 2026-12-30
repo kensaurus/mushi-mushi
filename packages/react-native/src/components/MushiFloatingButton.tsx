@@ -21,16 +21,15 @@ import {
   useWindowDimensions,
 } from 'react-native'
 import { getLocale } from '@mushi-mushi/web/i18n'
+import { widgetLocale } from '../locale'
+import { loadAsyncStorageModule } from '../storage/secure-storage'
 import { mushiPalette, MUSHI_COPY, MUSHI_GEOMETRY } from '@mushi-mushi/core'
 
 /** Shared footprint with web widget; RN keeps a circle for native FAB ergonomics. */
 const FAB_SIZE = MUSHI_GEOMETRY.fabSize
 const EDGE_PADDING = 12
 
-function getScreenBounds() {
-  const { width, height } = Dimensions.get('window')
-  return { width, height }
-}
+const getScreenBounds = () => Dimensions.get('window')
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
@@ -59,18 +58,16 @@ export interface MushiFloatingButtonProps {
   config?: MushiFloatingButtonConfig
   /** Accent color (hex) — falls back to platform blue */
   accent?: string
+  /** Language of the spoken label (`widget.locale`); unset follows the phone. */
+  locale?: string
 }
 
 const STORAGE_KEY = 'mushi:fab-pos'
 
 async function loadStoredPos(): Promise<{ x: number; y: number } | null> {
   try {
-    const AsyncStorage = (
-      await import('@react-native-async-storage/async-storage')
-    ).default
-    const raw = await AsyncStorage.getItem(STORAGE_KEY)
-    if (!raw) return null
-    return JSON.parse(raw) as { x: number; y: number }
+    const raw = await (await loadAsyncStorageModule())?.getItem(STORAGE_KEY)
+    return raw ? (JSON.parse(raw) as { x: number; y: number }) : null
   } catch {
     return null
   }
@@ -78,10 +75,7 @@ async function loadStoredPos(): Promise<{ x: number; y: number } | null> {
 
 async function storePos(pos: { x: number; y: number }): Promise<void> {
   try {
-    const AsyncStorage = (
-      await import('@react-native-async-storage/async-storage')
-    ).default
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(pos))
+    await (await loadAsyncStorageModule())?.setItem(STORAGE_KEY, JSON.stringify(pos))
   } catch {
     // AsyncStorage unavailable — silently skip
   }
@@ -93,12 +87,13 @@ export const MushiFloatingButton: FC<MushiFloatingButtonProps> = ({
   inset,
   config,
   accent,
+  locale,
 }) => {
   const scheme = useColorScheme()
   const dark = scheme === 'dark'
-  const draggable = config?.draggable ?? false
+  const draggable = config?.draggable
   const snapToEdge = config?.snapToEdge ?? true
-  const persist = config?.persist ?? false
+  const persist = config?.persist
 
   const baseBottom = inset?.bottom ?? (Platform.OS === 'ios' ? 50 : 28)
   const baseX =
@@ -249,7 +244,7 @@ export const MushiFloatingButton: FC<MushiFloatingButtonProps> = ({
         : { onStartShouldSetResponder: () => true, onResponderGrant: pressIn, onResponderRelease: handlePressOut })}
       accessible
       accessibilityRole="button"
-      accessibilityLabel={getLocale().widget.trigger}
+      accessibilityLabel={getLocale(widgetLocale(locale)).widget.trigger}
       accessibilityActions={[{ name: 'activate' }]}
       onAccessibilityAction={onPress}
       style={[

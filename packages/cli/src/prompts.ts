@@ -6,7 +6,7 @@
  */
 import { createInterface } from 'node:readline'
 import * as p from '@clack/prompts'
-import { safeText } from './print.js'
+import { printLine, safeText } from './print.js'
 
 const clean = (text: string | undefined): string | undefined => (text === undefined ? undefined : safeText(text))
 
@@ -48,7 +48,17 @@ export function lineReader(): { ask: (question: string) => Promise<string>; clos
   }
 }
 
+/**
+ * A spinner in a terminal. Without one (a file, a pipe, an agent's shell) the
+ * frames would be written one after the other, so each step is one plain line
+ * there: how it ended.
+ */
 export function spinner(): { start: (m?: string) => void; stop: (m?: string) => void; message: (m?: string) => void } {
+  if (!process.stdout.isTTY) {
+    let step = ''
+    const remember = (m?: string): void => { if (m) step = m }
+    return { start: remember, message: remember, stop: (m) => { remember(m); if (step) printLine(step) } }
+  }
   const s = p.spinner()
   return { start: (m) => s.start(clean(m)), stop: (m) => s.stop(clean(m)), message: (m) => s.message(clean(m)) }
 }

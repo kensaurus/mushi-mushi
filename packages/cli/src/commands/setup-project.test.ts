@@ -1,0 +1,212 @@
+/**
+ * FILE: packages/cli/src/commands/setup-project.test.ts
+ * PURPOSE: which project `mushi setup` connects, and what the wizard and the
+ *          login say when the approval worked but the project did not.
+ *          The config, the keychain, the browser and the network are all
+ *          replaced, and every file goes to a temporary folder.
+ */
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as OsModule from 'node:os'
+import type * as ConfigModule from '../config.js'
+import type { CliConfig } from '../config.js'
+import type * as ConsoleUrlModule from '../console-url.js'
+import type * as KeychainModule from '../keychain.js'
+import { runInit } from '../init.js'
+import { errorReply, okReply, runCli, TEST_CONFIG, TEST_ENDPOINT, TEST_PROJECT_ID, type Responder } from '../test-harness.js'
+import { registerSetupCommands } from './setup.js'
+
+const OTHER = '22222222-3333-4444-8555-666666666666'
+const saved = vi.hoisted(() => ({ config: {} as Record<string, unknown>, home: '' }))
+
+// Zed's settings are in the home folder: never the real one.
+vi.mock('node:os', async (importOriginal) => ({ ...(await importOriginal<typeof OsModule>()), homedir: () => saved.home }))
+
+vi.mock('../config.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof ConfigModule>()),
+  loadConfig: () => ({ ...saved.config }),
+  saveConfig: (config: CliConfig) => { saved.config = { ...config } },
+  updateSavedConfig: (patch: Partial<CliConfig>) => { saved.config = { ...saved.config, ...patch } },
+  ensureClientId: () => 'client-1',
+  maybeShowTelemetryNotice: () => undefined,
+  activeProfileName: () => 'default',
+}))
+vi.mock('../keychain.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof KeychainModule>()),
+  trySaveKeyToKeychain: () => false,
+  tryLoadKeyFromKeychain: () => null,
+}))
+vi.mock('../console-url.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof ConsoleUrlModule>()),
+  openInBrowser: async () => undefined,
+  resolveConsoleUrl: async () => 'https://console.test',
+}))
+
+let dir: string
+const tty = { stdin: process.stdin.isTTY, stdout: process.stdout.isTTY }
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'mushi-setup-'))
+  saved.home = join(dir, 'home')
+  mkdirSync(saved.home)
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'shop' }))
+  vi.spyOn(process, 'cwd').mockReturnValue(dir)
+  process.stdin.isTTY = false
+  process.stdout.isTTY = false
+  for (const name of ['MUSHI_API_KEY', 'MUSHI_PROJECT_ID', 'MUSHI_API_ENDPOINT', 'MUSHI_ENDPOINT']) vi.stubEnv(name, '')
+  vi.stubEnv('MUSHI_NO_TELEMETRY', '1')
+  vi.stubEnv('MUSHI_NO_UPDATE_CHECK', '1')
+  saved.config = { endpoint: TEST_ENDPOINT }
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+  process.stdin.isTTY = tty.stdin
+  process.stdout.isTTY = tty.stdout
+  rmSync(dir, { recursive: true, force: true })
+})
+
+/** A server where the approval always works, for an account with `projects`. */
+function server(projects: Array<{ id: string; name: string }>, keyFor = TEST_PROJECT_ID): Responder {
+  return ({ path, method }) => {
+    if (path === '/v1/cli/auth/device/start') {
+      return okReply({ device_code: 'dc', user_code: 'AAAA-BBBB', verification_uri: 'https://console.test/cli-auth', expires_in: 600, interval: 1 })
+    }
+    if (path === '/v1/cli/auth/device/token') return okReply({ cli_token: 'tok' })
+    if (path === '/v1/cli/projects' && method === 'POST') return okReply({ id: OTHER, name: 'made', slug: 'made', apiKey: 'mushi_made' })
+    if (path === '/v1/cli/projects') return okReply({ projects: projects.map((p) => ({ ...p, slug: p.name })) })
+    const mint = /^\/v1\/cli\/projects\/([^/]+)\/keys$/.exec(path)
+    if (mint) return projects.some((p) => p.id === mint[1]) ? okReply({ key: 'mushi_minted_key' }) : errorReply(404, 'NOT_FOUND', 'Project not found')
+    if (path === '/v1/sync/ingest-setup') return okReply({ project_id: keyFor, project_name: 'Blog' })
+    if (path === '/v1/admin/mcp/projects') return okReply({ projects })
+    return okReply({})
+  }
+}
+const setup = (args: string[], respond: Responder) => runCli(registerSetupCommands, ['setup', '--ide', 'claude', ...args], respond)
+const made = (calls: Array<{ path: string; method: string }>) => calls.filter((c) => c.path === '/v1/cli/projects' && c.method === 'POST')
+const entryFile = () => join(dir, '.mcp.json')
+
+describe('mushi setup: which project', () => {
+  it('without a terminal and without a project it makes none, and lists the ones to name', async () => {
+    const run = await setup([], server([{ id: TEST_PROJECT_ID, name: 'Blog' }]))
+    expect(made(run.calls)).toEqual([])
+    expect(run.exitCode).toBe(2)
+    expect(run.stderr).toContain(`--project-id ${TEST_PROJECT_ID}   # Blog`)
+    expect(existsSync(entryFile())).toBe(false)
+  })
+
+  it('an account without a project gets none made either', async () => {
+    const run = await setup([], server([]))
+    expect(made(run.calls)).toEqual([])
+    expect(run.exitCode).toBe(2)
+    expect(run.stderr).toContain('--project-id <uuid>')
+  })
+
+  it('--project-id is the project it signs in for', async () => {
+    const run = await setup(['--project-id', TEST_PROJECT_ID], server([{ id: TEST_PROJECT_ID, name: 'Blog' }]))
+    expect(run.exitCode).toBe(0)
+    expect(made(run.calls)).toEqual([])
+    expect(saved.config).toMatchObject({ projectId: TEST_PROJECT_ID, apiKey: 'mushi_minted_key' })
+    expect(readFileSync(entryFile(), 'utf8')).toContain('mushi-blog')
+  })
+
+  it('without a terminal it uses the configured project', async () => {
+    saved.config.projectId = TEST_PROJECT_ID
+    const run = await setup([], server([{ id: TEST_PROJECT_ID, name: 'Blog' }]))
+    expect(run.exitCode).toBe(0)
+    expect(made(run.calls)).toEqual([])
+    expect(saved.config.projectId).toBe(TEST_PROJECT_ID)
+  })
+
+  it('still picks the project named like the app', async () => {
+    const run = await setup([], server([{ id: OTHER, name: 'Blog' }, { id: TEST_PROJECT_ID, name: 'Shop' }]))
+    expect(run.exitCode).toBe(0)
+    expect(saved.config.projectId).toBe(TEST_PROJECT_ID)
+  })
+
+  // The console's copied request (ADR 0170) runs the wizard first, then this.
+  it('a saved sign-in is used as it is: no new approval, no question', async () => {
+    saved.config = { ...TEST_CONFIG }
+    const run = await setup([], server([{ id: TEST_PROJECT_ID, name: 'Blog' }]))
+    expect(run.exitCode).toBe(0)
+    expect(run.calls.filter((c) => c.path.startsWith('/v1/cli/'))).toEqual([])
+    expect(readFileSync(entryFile(), 'utf8')).toContain('mushi-blog')
+  })
+
+  it('never writes a local entry for one project with the key of another', async () => {
+    saved.config = { ...TEST_CONFIG }
+    const run = await setup(['--stdio', '--project-id', OTHER], server([{ id: TEST_PROJECT_ID, name: 'Blog' }]))
+    expect(run.exitCode).toBe(2)
+    expect(run.stderr).toContain(`mushi login --project-id ${OTHER}`)
+    expect(existsSync(entryFile())).toBe(false)
+    expect(saved.config).toEqual(TEST_CONFIG)
+  })
+
+  it('Zed gets one entry also with --all-projects, so the same holds there', async () => {
+    saved.config = { ...TEST_CONFIG }
+    const run = await setup(['--ide', 'zed', '--all-projects', '--project-id', OTHER], server([{ id: TEST_PROJECT_ID, name: 'Blog' }]))
+    expect(run.exitCode).toBe(2)
+    expect(existsSync(join(saved.home, '.config'))).toBe(false)
+  })
+
+  it('stops when it cannot check the key, but not for an account key', async () => {
+    saved.config = { ...TEST_CONFIG }
+    const ok = server([{ id: TEST_PROJECT_ID, name: 'Blog' }])
+    const answer = (status: number, code: string): Responder => (call) => (call.path === '/v1/sync/ingest-setup' ? errorReply(status, code, 'refused') : ok(call))
+    const down = await setup(['--stdio', '--project-id', OTHER], answer(400, 'BROKEN'))
+    expect(down.exitCode).toBe(2)
+    expect(down.stderr).toContain('Could not check which project your saved key is for')
+    expect(existsSync(entryFile())).toBe(false)
+    const account = await setup(['--stdio', '--project-id', OTHER], answer(403, 'ORG_KEY_NOT_ALLOWED'))
+    expect(account.exitCode).toBe(0)
+    expect(readFileSync(entryFile(), 'utf8')).toContain(OTHER)
+  })
+
+  it('a mistyped project id stops before the sign-in', async () => {
+    const run = await setup(['--project-id', 'shop'], server([]))
+    expect(run.error?.message).toContain('project id must be a valid UUID')
+    expect(run.calls).toEqual([])
+  })
+})
+
+describe('approved, but the project belongs to another account', () => {
+  const mine = [{ id: OTHER, name: 'Blog' }]
+
+  it('setup says which projects the account has and how to change it', async () => {
+    const run = await setup(['--project-id', TEST_PROJECT_ID], server(mine))
+    expect(run.exitCode).toBe(1)
+    expect(run.stderr).toContain(`The account that approved in the browser has no project ${TEST_PROJECT_ID}. It can set up: Blog.`)
+    expect(run.stderr).toContain('sign in with the other account')
+    expect(run.stderr).not.toContain('is not an owner or admin of this app')
+  })
+
+  async function wizard(respond: Responder): Promise<{ out: string; error: string }> {
+    let error = ''
+    const run = await runCli(
+      (program) => {
+        program.command('wizard').action(async () => {
+          await runInit({ cwd: dir, yes: true, projectId: TEST_PROJECT_ID, endpoint: TEST_ENDPOINT }).catch((err: Error) => { error = err.message })
+        })
+      },
+      ['wizard'],
+      respond,
+    )
+    return { out: run.stdout + run.stderr, error }
+  }
+
+  it('the wizard says Approved, and never that the sign-in did not complete', async () => {
+    const { out, error } = await wizard(server(mine))
+    expect(out).toContain('Approved.')
+    expect(out).toContain('It can set up: Blog.')
+    expect(out + error).not.toContain("didn't complete")
+    expect(error).toContain('You are signed in, but this app got no key')
+  })
+
+  it('a sign-in that was denied still says that it did not complete', async () => {
+    const ok = server(mine)
+    const { out, error } = await wizard((call) => (call.path === '/v1/cli/auth/device/token' ? { status: 400, body: { error: 'access_denied' } } : ok(call)))
+    expect(out).not.toContain('Approved.')
+    expect(error).toContain("Browser sign-in didn't complete")
+  })
+})

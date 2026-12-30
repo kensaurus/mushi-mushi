@@ -46,6 +46,8 @@ function ev(fix: string, kind: string, minAgo: number, extra: Record<string, unk
 }
 
 beforeEach(() => {
+  // At noon: "PRs today" counts from midnight, so a run just after midnight put these minutes-old events on yesterday.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 15, 12) })
   window.localStorage.clear()
   events.value = [
     ev(FIX_A, 'pr_opened', 2, { pr_url: 'https://github.com/o/r/pull/7', pr_number: 7 }),
@@ -62,6 +64,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  vi.useRealTimers()
 })
 
 async function openDrawer() {

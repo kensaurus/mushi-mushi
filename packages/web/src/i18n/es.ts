@@ -85,6 +85,18 @@ export const es: MushiLocale = {
     reportTitle: 'Tu reporte',
     notifyMe: 'Avisarme',
     notifyOn: 'Las notificaciones están activadas.',
+    feeling: {
+      question: '¿Qué pasó? (opcional)',
+      choices: {
+        nothing_happened: 'No pasa nada o tarda muchísimo',
+        lost_or_reverted: 'Algo desapareció, volvió atrás o pasó dos veces',
+        not_expected: 'No es lo que esperaba',
+        stuck_after_error: 'Un error no me deja seguir',
+        dont_know_what_to_do: 'No sé qué hacer',
+        changed_on_its_own: 'Algo cambió solo',
+        numbers_dont_add_up: 'Los números o el estado no cuadran',
+      },
+    },
   },
   assistant: {
     defaultLabel: 'Preguntar',
@@ -152,7 +164,7 @@ export const es: MushiLocale = {
       queuedOffline: 'En cola sin conexión',
       queuedHint: 'Lo enviaremos en cuanto vuelvas a estar en línea.',
       rateLimited: 'Demasiado rápido',
-      rateLimitedHint: 'Espera un minuto — encolamos el reporte y lo reintentaremos automáticamente.',
+      rateLimitedHint: 'Guardamos este reporte y lo reenviaremos automáticamente.',
       quotaBlocked: 'No se pudo aceptar este reporte',
       quotaBlockedHint: 'La cuota o el plan del proyecto bloqueó el envío. Pide al dueño que revise Billing.',
       keyRejectedHint: 'La clave de la app cambió; tu reporte está guardado y se enviará al corregirla.',

@@ -59,8 +59,9 @@ import { collectDiagnostics, type MushiDiagnosticsProvider } from '@mushi-mushi/
 
 import { MushiWidget } from './widget';
 import { getLocale } from './i18n';
-import { deviceHasReports, markDeviceHasReports, recordToastShown, toastAllowed } from './reporter-inbox';
-import { reporterChannels, subscribeBrowserPush, type MushiReporterUpdates } from '@mushi-mushi/core/reporter-channels';
+import { answerToastAt, deviceHasReports, markDeviceHasReports, recordAnswerSeen, recordToastShown, reportsAskDue, toastAllowed } from './reporter-inbox';
+import { reporterChannels, createReporterUpdateHub, subscribeBrowserPush } from '@mushi-mushi/core/reporter-channels';
+import { reporterToastNews } from '@mushi-mushi/core/reporter-ui';
 import { mergeRuntimeConfig } from './runtime-merge';
 import { exposeMarketingRecorder } from './marketing-recorder';
 import {
@@ -705,9 +706,13 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   /** Set when the host screenshotProvider was refused permission this attempt. */
   let screenshotProviderDenied = false;
 
-  // onReporterUpdate: the v2 feed on the inbox-refresh cadence; no listener, no request.
-  const reporterUpdateListeners = new Set<(u: MushiReporterUpdates) => void>();
   const rc = reporterChannels(apiClient);
+  // onReporterUpdate and the notice share this: on the inbox-refresh cadence, and when the
+  // reports of the person here open. No listener and no notice: no request.
+  const updates = createReporterUpdateHub(async () => {
+    const token = await reporterTokenForProject();
+    return reporterConfirmed(projectId) ? token : null;
+  }, () => apiClient);
   // A replaced token's push subscription would keep telling this browser about the last person's reports.
   onReporterTokenDropped(projectId, (old) => {
     void (typeof navigator !== 'undefined' && navigator.serviceWorker
@@ -716,18 +721,12 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       .then((sub) => (sub ? rc.unsubscribePush(old, sub.endpoint) : null))
       .catch(() => { /* best effort: the server also drops a subscription that stops answering */ });
   });
-  async function emitReporterUpdates(): Promise<MushiReporterUpdates | null> {
-    const res = await rc.getUpdates(await reporterTokenForProject());
-    const updates = res.ok ? res.data ?? null : null;
-    if (updates) for (const cb of reporterUpdateListeners) try { cb(updates); } catch { /* host bug */ }
-    return updates;
-  }
-
   /** The poll's latest list read; the next-visit toast, which runs once at first idle, reuses it. */
   let latestInboxRead: Promise<void> | null = null;
-  function syncReporterInboxQuiet(): void {
+  function syncReporterInboxQuiet(when?: 'opened' | 'polled'): void {
     latestInboxRead = widget.refreshReporterInboxQuiet();
-    if (reporterUpdateListeners.size) void emitReporterUpdates();
+    if (when) void showUpdateNews(when);
+    else if (updates.listenerCount()) void updates.emit();
   }
 
   function stopReporterInboxPolling(): void {
@@ -741,21 +740,21 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
 
   /**
    * Plan 018 §4.4: every 5 minutes while the page is visible, plus once when
-   * it becomes visible — and never from a device that has not filed a report.
+   * it becomes visible — and never from a device that knows of no report.
    */
   function startReporterInboxPolling(): void {
     stopReporterInboxPolling();
     if (!reporterNotificationsEnabled) return;
     const POLL_MS = 5 * 60_000;
-    const tick = () => {
+    const tick = (when?: 'polled') => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       if (!deviceHasReports(projectId)) return;
-      syncReporterInboxQuiet();
+      syncReporterInboxQuiet(when);
     };
-    reporterPollTimer = setInterval(tick, POLL_MS);
+    reporterPollTimer = setInterval(tick, POLL_MS, 'polled');
     if (typeof document !== 'undefined') {
       reporterPollVisibleHandler = () => {
-        if (document.visibilityState === 'visible') tick();
+        if (document.visibilityState === 'visible') tick('polled');
       };
       document.addEventListener('visibilitychange', reporterPollVisibleHandler);
     }
@@ -783,53 +782,78 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   /** Latest "Your reports" rows, for the next-visit toast. */
   let lastReporterReports: MushiReporterReport[] = [];
 
+  /** Newest answer shown on this page: holds when storage is full, so the poll can't repeat it. */
+  let answerShownAt = '';
+
+  /** Closed until a sign-in names the person of the stored marks: what they missed is asked for then. */
+  let shut = !reporterConfirmed(projectId);
+  /** The first-idle ask is still to do; once the reports opened later, that ask was it. */
+  let askAtIdle = !shut;
+
+  /** How often somebody else took over, or destroy() ran (waitForPerson). */
+  let others = 0;
+
+  /** The person is gone: nothing of theirs stays, and nothing already asked for them comes. `forget`: for good. */
+  function closeNews(forget?: boolean): void {
+    shut = true;
+    lastReporterReports = [];
+    latestInboxRead = null;
+    answerShownAt = '';
+    if (forget) {
+      others++;
+      recordAnswerSeen(projectId, '');
+      markDeviceHasReports(projectId, '');
+    }
+    widget.removeToast();
+    updates.clear();
+  }
+
   /**
-   * Plan 018 §4.2: once, at first idle after init, a toast near the launcher
-   * when this device's reports have unread updates. At most one per session
-   * and one per 24 hours; hosts turn it off with `notifications.toast: false`.
+   * The toast near the launcher when this device's reports have unread news
+   * (Plan 018 §4.2). A person's answer shows whenever it comes, once a page,
+   * and on the next page again until its toast was opened or closed. Other
+   * news shows only at first idle or when this person's reports open later,
+   * one per session and one per 24 hours.
+   * Hosts turn it all off with `notifications.toast: false`.
    */
+  async function showUpdateNews(when?: 'opened' | 'polled'): Promise<void> {
+    // Read again after the list: that is where a signed-in person's reports become known.
+    const on = () => bootstrapConfig.notifications?.toast !== false && deviceHasReports(projectId);
+    const polled = when === 'polled';
+    const listened = () => when && updates.listenerCount();
+    if (!when && !on()) return;
+    const allowed = () => !polled && on() && toastAllowed(projectId);
+    // A newer one may have been opened or closed in another tab.
+    const seenAt = () => [answerShownAt, answerToastAt(projectId)].sort()[1]!;
+    // Titles and statuses come from the list; it also lights the header badge.
+    // The poll read that list moments ago: wait for it instead of asking twice.
+    await (latestInboxRead ?? widget.refreshReporterInboxQuiet());
+    // Ask for the feed only when it can lead to a toast.
+    const wanted = allowed() || (on() && lastReporterReports.some((r) => r.unread_count && (!polled || (r.last_admin_reply_at ?? '') > seenAt())));
+    if (!wanted && !listened()) return;
+    const feed = await updates.emit();
+    if (!wanted) return;
+    // No feed: fall back to the list.
+    if (!feed) {
+      if (allowed() && await widget.showUpdatesToast(lastReporterReports)) recordToastShown(projectId);
+      return;
+    }
+    // No await from here on, so two runs never show the same news.
+    const news = reporterToastNews(feed, seenAt(), allowed());
+    if (!news || !widget.showUpdatesFeedToast({ ...feed, ...news }, lastReporterReports, () => recordAnswerSeen(projectId, seenAt()))) return;
+    answerShownAt = news.answerAt ?? answerShownAt;
+    recordToastShown(projectId);
+  }
+
   function scheduleUpdateToast(): void {
     if (!deviceHasReports(projectId)) return;
     // This device has reports: warm the Your reports chunk at idle.
     const idleWarm = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
     if (idleWarm) idleWarm(() => void widget.preloadViews(), { timeout: 8000 });
     else setTimeout(() => void widget.preloadViews(), 3000);
-    if (bootstrapConfig.notifications?.toast === false || !toastAllowed(projectId)) return;
-    const run = async () => {
-      // A malformed feed counts as no feed: fall back to the list.
-      const feed = await emitReporterUpdates();
-      const updates = feed && typeof feed.unread_total === 'number' && Array.isArray(feed.latest) ? feed : null;
-      if (updates && !updates.unread_total) return;
-      // Titles and statuses come from the list; it also lights the header badge.
-      // The poll read that list moments ago: wait for it instead of asking twice.
-      await (latestInboxRead ?? widget.refreshReporterInboxQuiet());
-      const shown = updates
-        ? widget.showUpdatesFeedToast(updates, lastReporterReports)
-        : await widget.showUpdatesToast(lastReporterReports);
-      if (shown) recordToastShown(projectId);
-    };
-    const idle = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
-    if (idle) idle(() => void run(), { timeout: 5000 });
-    else setTimeout(() => void run(), 2000);
-  }
-
-  /**
-   * Mark a report's updates read (§2.3) with POST /v1/reporter/reports/:id/read.
-   * A server without that route gets the old path: match the in-app rows on
-   * `payload.reportId` and mark each one read.
-   */
-  async function markReporterReportRead(reportId: string): Promise<number | null> {
-    const token = await reporterTokenForProject();
-    const v2 = await rc.markReportRead(reportId, token);
-    if (v2.ok) return v2.data?.unread_total ?? null;
-    const list = await apiClient.listNotifications(token, { limit: 50 });
-    if (!list.ok) return null;
-    const rows = (list.data?.notifications ?? []).filter((n) => {
-      const payload = (n.payload ?? {}) as Record<string, unknown>;
-      return !n.read_at && (payload.reportId === reportId || n.report_id === reportId);
-    });
-    await Promise.all(rows.map((n) => apiClient.markNotificationRead(String(n.id), token)));
-    return null;
+    const ask = () => { if (askAtIdle && !shut) void showUpdateNews(); };
+    if (idleWarm) idleWarm(ask, { timeout: 5000 });
+    else setTimeout(ask, 2000);
   }
 
   function wireRewardsForIdentifiedUser(
@@ -941,7 +965,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
 
   function captureOnOpen(): void {
     if (activeConfig.capture?.screenshot !== 'auto' || !automaticScreenshotWanted()) return;
-    log.debug('Auto-capturing screenshot on open');
     const session = panelSession;
     widget.setScreenshotCapturing(true);
     const run = (async () => {
@@ -973,7 +996,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       if (pendingScreenshot) return true;
     }
     if (!automaticScreenshotWanted()) return false;
-    log.debug('Capturing screenshot for review before send', { mode: activeConfig.capture?.screenshot });
     const session = panelSession;
     const shot = await takePageScreenshot().catch(() => null);
     // Closed while it was being taken: the reporter never saw it, so drop it.
@@ -1011,7 +1033,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     },
     onBeforeSubmit: () => screenshotBeforeSubmit(),
     onOpen: () => {
-      log.debug('Widget opened');
       panelSession++;
       // The panel opens with no screenshot shown, so none may be pending:
       // anything left here was never seen by this reporter.
@@ -1036,7 +1057,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       });
     },
     onClose: () => {
-      log.debug('Widget closed');
       // Deliberately do NOT stop the rolling buffer here — it must keep
       // recording so the next report still has the lead-up context. Teardown
       // happens in destroy(). The ring buffer stays bounded by MAX_EVENTS/maxMs.
@@ -1062,7 +1082,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       }
       // A second click while a capture runs is not a failure — ignore it.
       if (screenshotRun) return;
-      log.debug('Taking screenshot');
       widget.setScreenshotCapturing(true);
       const session = panelSession;
       let shot: string | null = null;
@@ -1127,7 +1146,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         }
       : undefined,
     onScreenshotRemove: () => {
-      log.debug('Screenshot attachment removed');
       pendingScreenshot = null;
       screenshotDeclined = true;
       widget.setScreenshotAttached(false);
@@ -1206,7 +1224,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         widget.setElementError(true);
         return;
       }
-      log.debug('Element selector activated');
       widget.setElementCapturing(true);
       widget.hidePanel();
       try {
@@ -1214,7 +1231,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         if (el) {
           pendingElement = el;
           widget.setElementSelected(true);
-          log.debug('Element selected', { tagName: el.tagName, xpath: el.xpath });
         } else {
           // activate() only resolves null on an explicit Escape-press — a
           // deliberate cancel, not a failure, so this is NOT setElementError.
@@ -1234,13 +1250,18 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     },
     isReporterConfirmed: () => reporterConfirmed(projectId),
     async onReporterReportsRequest() {
-      const result = await apiClient.listReporterReports(await reporterTokenForProject());
+      const token = await reporterTokenForProject();
+      const result = await apiClient.listReporterReports(token);
+      // Asked for the last person: the one here now has their own list. Not asked again from here:
+      // a browser that can't store the token has a new one on every read.
+      if (token !== await reporterTokenForProject()) return lastReporterReports;
       if (!result.ok) throw new Error(result.error?.message ?? 'Could not load reports');
       lastReporterReports = result.data?.reports ?? [];
       if (lastReporterReports.length) markDeviceHasReports(projectId);
+      else if (userToken && !deviceHasReports(projectId)) markDeviceHasReports(projectId, Date.now());
       return lastReporterReports;
     },
-    onReporterMarkRead: (reportId) => markReporterReportRead(reportId),
+    onReporterMarkRead: async (reportId) => void (await updates.read(reportId)),
     async onReporterReportRequest(reportId) {
       const res = await rc.getReport(reportId, await reporterTokenForProject());
       // null → the widget falls back to the comments call (servers before Plan 018 Phase 2).
@@ -1511,8 +1532,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     }).catch((err) => {
       log.debug('Runtime SDK config fetch failed', { error: err instanceof Error ? err.message : String(err) });
     });
-  } else {
-    log.debug('Runtime SDK config disabled via runtimeConfig:false; using static bootstrap config');
   }
 
   void checkSdkFreshness();
@@ -1582,6 +1601,68 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       });
       return report;
     }
+  }
+
+  /** The picture as it is sent: small enough, or null when it can't be made so. */
+  const pictureForWire = async (dataUrl: string | null | undefined): Promise<string | null> =>
+    dataUrl ? compressScreenshotDataUrl(dataUrl).catch(() => null) : null;
+
+  /**
+   * Progressive degradation for an oversized payload. The size guard rejects
+   * before any network call, so a `PAYLOAD_TOO_LARGE` result never shrinks on
+   * a plain retry — shed the heaviest optional evidence (replay buffer first,
+   * then the screenshot) and try once more before giving up. Enqueuing an
+   * unshrinkable report would poison the offline queue forever.
+   */
+  async function sendWithinLimit(report: MushiReport, nobodys?: boolean) {
+    let result = await apiClient.submitReport(report, nobodys);
+    let screenshotDropped = false;
+    const tooLarge = () => !result.ok && result.error?.code === 'PAYLOAD_TOO_LARGE';
+    if (tooLarge() && Array.isArray(report.replayEvents) && report.replayEvents.length > 0) {
+      log.warn('Report too large — dropping replay buffer and retrying', { reportId: report.id });
+      report = { ...report, replayEvents: undefined };
+      result = await apiClient.submitReport(report, nobodys);
+    }
+    if (tooLarge() && report.screenshotDataUrl) {
+      log.warn('Report still too large — dropping screenshot and retrying', { reportId: report.id });
+      screenshotDropped = true;
+      report = { ...report, screenshotDataUrl: undefined };
+      result = await apiClient.submitReport(report, nobodys);
+    }
+    return { result, report, screenshotDropped };
+  }
+
+  /**
+   * This browser remembers a person who is not confirmed yet: wait for the sign-in, 3 s at most,
+   * then the report gets the key and the person of that moment. True: somebody else is here now,
+   * so it stays nobody's and goes without their proof. A page that is left or hidden sends it at once: it may not come back.
+   */
+  async function waitForPerson(report: MushiReport): Promise<boolean> {
+    const before = others;
+    for (let i = 0; i < 30 && !userInfo && before === others && !reporterConfirmed(projectId) && !document.hidden; i++) {
+      await new Promise((r) => {
+        setTimeout(r, 100);
+        document.addEventListener('visibilitychange', r, { once: true });
+      });
+    }
+    await reporterSettled(projectId);
+    if (before !== others) return true;
+    report.reporterToken = getReporterToken(projectId);
+    if (userInfo) Object.assign(report.metadata!, { user: userInfo }, noWithReport(projectId, userInfo.id));
+    return false;
+  }
+
+  /** Keep a report for later. One a person wrote is worth asking for news about once it has gone out, maybe on a later page. */
+  async function keepReport(report: MushiReport, byPerson: boolean): Promise<boolean> {
+    const kept = await offlineQueue.enqueue(report);
+    if (kept && byPerson) markDeviceHasReports(projectId);
+    return kept;
+  }
+
+  /** A report a person wrote was sent: from now on this device asks for news. */
+  function personReportSent(): void {
+    markDeviceHasReports(projectId);
+    syncReporterInboxQuiet();
   }
 
   async function submitReport(
@@ -1665,9 +1746,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     );
     const sentryCtxScrubbed = scrubSentryForWire(sentryCtx);
 
-    const screenshotForWire = pendingScreenshot
-      ? (await compressScreenshotDataUrl(pendingScreenshot).catch(() => null))
-      : null;
+    const screenshotForWire = await pictureForWire(pendingScreenshot);
     // Surfaced on the success receipt — a report that quietly lost its
     // screenshot must not look identical to one that kept it.
     let screenshotDropped = false;
@@ -1727,6 +1806,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       createdAt: new Date().toISOString(),
     };
 
+    const nobodys = await waitForPerson(report);
+
     breadcrumbs.add({
       category: 'lifecycle',
       level: 'info',
@@ -1762,7 +1843,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       return notSent('not_saved');
     };
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      if (!(await offlineQueue.enqueue(finalReport))) return notSaved();
+      if (!(await keepReport(finalReport, true))) return notSaved();
       log.info('Offline — report queued', { reportId: finalReport.id });
       emit('report:queued', { reportId: finalReport.id });
       // Propagates back to the widget so the success step renders
@@ -1770,35 +1851,20 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       return { reportId: null, queuedOffline: true, failureKind: 'offline' };
     }
 
-    let result = await apiClient.submitReport(finalReport);
-    let queued = true;
-    // Progressive degradation for an oversized payload. The size guard rejects
-    // before any network call, so a `PAYLOAD_TOO_LARGE` result never shrinks on
-    // a plain retry — shed the heaviest optional evidence (replay buffer first,
-    // then the screenshot) and try once more before giving up. Enqueuing an
-    // unshrinkable report would poison the offline queue forever.
-    if (!result.ok && result.error?.code === 'PAYLOAD_TOO_LARGE') {
-      if (Array.isArray(finalReport.replayEvents) && finalReport.replayEvents.length > 0) {
-        log.warn('Report too large — dropping replay buffer and retrying', {
-          reportId: finalReport.id,
-        });
-        finalReport = { ...finalReport, replayEvents: undefined };
-        result = await apiClient.submitReport(finalReport);
-      }
-      if (!result.ok && result.error?.code === 'PAYLOAD_TOO_LARGE' && finalReport.screenshotDataUrl) {
-        log.warn('Report still too large — dropping screenshot and retrying', {
-          reportId: finalReport.id,
-        });
-        screenshotDropped = true;
-        finalReport = { ...finalReport, screenshotDataUrl: undefined };
-        result = await apiClient.submitReport(finalReport);
-      }
-    }
+    const sent = await sendWithinLimit(finalReport, nobodys);
+    const { result } = sent;
+    finalReport = sent.report;
+    screenshotDropped ||= sent.screenshotDropped;
+    // What was picked for this report is not the next one's.
+    const letGo = () => { pendingScreenshot = pendingElement = pendingProactiveTrigger = null; };
+    const failed = () => {
+      emit('report:failed', { reportId: finalReport.id, error: result.error });
+      letGo();
+    };
     if (result.ok) {
       log.info('Report sent', { reportId: result.data?.reportId });
       emit('report:sent', { reportId: result.data?.reportId });
-      markDeviceHasReports(projectId);
-      syncReporterInboxQuiet();
+      personReportSent();
       // If the server response includes a Cursor agent dispatch (classify-report
       // triggered a cursor_cloud fix via the autofix_agent setting), emit
       // `report:dispatched` so the host page can show a toast notification.
@@ -1815,7 +1881,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       // the activity batch is flushed on the next tick with the correct
       // user_id already set via identify(). The server awards 50 pts by
       // default (configurable via the rewards rules dashboard).
-      enqueueActivity({
+      if (!nobodys) enqueueActivity({
         action: 'report_submit',
         metadata: { category, reportId: result.data?.reportId ?? report.id },
       });
@@ -1846,15 +1912,12 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         reportId: finalReport.id,
         error: result.error,
       });
-      emit('report:failed', { reportId: finalReport.id, error: result.error });
+      failed();
       breadcrumbs.add({
         category: 'lifecycle',
         level: 'error',
         message: `Mushi report dropped — payload too large (${finalReport.id})`,
       });
-      pendingScreenshot = null;
-      pendingElement = null;
-      pendingProactiveTrigger = null;
       return { reportId: null, queuedOffline: false, failureKind: 'permanent', screenshotDropped };
     } else {
       const code = result.error?.code ?? '';
@@ -1872,46 +1935,29 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         code.includes('QUOTA') ||
         code.includes('FORBIDDEN') ||
         code === 'feature_not_in_plan';
-      if (isKeyRejected || (isRateLimited && !isQuota)) {
-        log.warn('Report failed, queuing for retry', { reportId: finalReport.id, error: result.error });
-        queued = await offlineQueue.enqueue(finalReport);
-        emit('report:failed', { reportId: finalReport.id, error: result.error });
-        pendingScreenshot = null;
-        pendingElement = null;
-        pendingProactiveTrigger = null;
-        if (!queued) return notSent('not_saved');
-        return { reportId: null, queuedOffline: true, failureKind: isKeyRejected ? 'key_rejected' : 'rate_limited' };
-      }
-      if (isQuota) {
+      if (isQuota && !isKeyRejected) {
         log.warn('Report rejected — credentials/quota', { reportId: finalReport.id, error: result.error });
-        emit('report:failed', { reportId: finalReport.id, error: result.error });
-        pendingScreenshot = null;
-        pendingElement = null;
-        pendingProactiveTrigger = null;
+        failed();
         return { reportId: null, queuedOffline: false, failureKind: 'quota' };
       }
       log.warn('Report failed, queuing for retry', { reportId: finalReport.id, error: result.error });
-      queued = await offlineQueue.enqueue(finalReport);
-      emit('report:failed', { reportId: finalReport.id, error: result.error });
-      if (queued) breadcrumbs.add({
+      const queued = await keepReport(finalReport, true);
+      failed();
+      if (!queued) return notSent('not_saved');
+      const failureKind = isKeyRejected ? 'key_rejected' : isRateLimited ? 'rate_limited' : 'retrying';
+      if (failureKind === 'retrying') breadcrumbs.add({
         category: 'lifecycle',
         level: 'warning',
         message: `Mushi report queued for retry (${finalReport.id})`,
       });
+      return { reportId: null, queuedOffline: true, failureKind };
     }
 
-    pendingScreenshot = null;
-    pendingElement = null;
-    pendingProactiveTrigger = null;
+    letGo();
     // Returning the server-confirmed id lets the widget render the
     // two-way receipt (Receipt #abc12345 + Track on Mushi link).
-    // When the submit failed and was queued for retry, return the
-    // queued-offline outcome so the widget can degrade gracefully.
-    if (result?.ok) {
-      const serverId = (result.data?.reportId as string | undefined) ?? report.id;
-      return { reportId: serverId, queuedOffline: false, screenshotDropped };
-    }
-    return queued ? { reportId: null, queuedOffline: true, failureKind: 'retrying' } : notSent('not_saved');
+    const serverId = (result.data?.reportId as string | undefined) ?? report.id;
+    return { reportId: serverId, queuedOffline: false, screenshotDropped };
   }
 
   /** Nothing of the last person stays on this browser. `token`: the reporter token that replaced theirs. */
@@ -1924,6 +1970,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     clearTesterJwt();
     clearRunLog();
     widget.forgetPerson();
+    closeNews(true);
   }
   /** What was done, logged and loaded on this page so far: the next report is another person's. */
   function clearRunLog(): void {
@@ -1953,23 +2000,30 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       // A check that finishes after destroy() records its mark (core) but starts nothing here.
       if (tornDown) return;
       if (changed) {
+        closeNews(true);
         if (earlier) clearRunLog();
         // This person's rewards start again, asking first.
         if (userInfo) wireRewardsForIdentifiedUser(userInfo.id, { email: userInfo.email, name: userInfo.name });
       }
-      reportsOpened();
+      reportsOpened(kind);
     });
     if (token) forgetPerson(token);
     // Closed until the check names this person: heartbeats carry this page's own token meanwhile.
     else updateSessionIdentity(undefined, getReporterToken(projectId));
   }
   /** This person's reports opened: their token, community session and inbox come back. */
-  function reportsOpened(): void {
+  function reportsOpened(named: 'i' | 't'): void {
     if (!reporterConfirmed(projectId)) return;
     updateSessionIdentity(undefined, getReporterToken(projectId));
     const jwt = testerHeldBack ? readTesterJwt() : null;
     testerHeldBack = false;
     if (jwt) void loadTesterSession(jwt).catch(() => clearTesterJwt());
+    const opened = shut;
+    if (shut) shut = askAtIdle = false;
+    // Signed in with a token: they may have reports from another device, or from before a sign-out.
+    // Never after identify(): the token here can still be the last person's.
+    if (deviceHasReports(projectId) ? opened : named === 't' && !latestInboxRead && reportsAskDue(projectId)) return syncReporterInboxQuiet('opened');
+    if (opened && updates.listenerCount()) void updates.emit();
     if (widget.getIsOpen()) void widget.refreshReporterInboxQuiet();
   }
 
@@ -2059,6 +2113,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
 
     destroy() {
       tornDown = true;
+      others++;
       endReporterRun(projectId);
       proactiveTriggers?.destroy();
       rageClickCounter?.();
@@ -2097,7 +2152,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       breadcrumbs.clear();
       listeners.clear();
       instance = null;
-      log.debug('Destroyed');
     },
 
     async captureEvent(input) {
@@ -2107,6 +2161,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       }
       const description = piiScrubber.scrub(preFilter.truncate(input.description));
       const category = input.category ?? 'bug';
+      // Only a person picks a type of their own: an automatic report never makes a device ask for news.
+      const byPerson = !!input.userCategory;
       const sentryCtx = config.sentry ? captureSentryContext(config.sentry) : undefined;
       const captureBreadcrumbs = scrubBreadcrumbsForWire(breadcrumbs.getAll());
       // Sticky tags merge with per-call `input.tags` — call-site wins
@@ -2123,15 +2179,20 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       );
       const sentryCtxScrubbed = scrubSentryForWire(sentryCtx);
       const capturedEnvironment = captureEnvironment();
+      const timeline = timelineCap.getEntries();
+      // Only now: a large picture takes a moment, and the page may have moved on by then.
+      const picture = await pictureForWire(input.screenshotDataUrl);
       // A sign-in still being checked may replace the last person's token: wait for it.
       await reporterSettled(projectId);
       const report: MushiReport = {
         id: newUuid(),
         projectId: config.projectId,
         category,
+        ...(byPerson ? { userCategory: input.userCategory } : {}),
         description,
+        ...(picture ? { screenshotDataUrl: picture } : {}),
         environment: capturedEnvironment,
-        timeline: timelineCap.getEntries(),
+        timeline,
         metadata: {
           ...(input.metadata ?? {}),
           ...(userInfo ? { user: userInfo } : {}),
@@ -2153,17 +2214,20 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         sentryReplayId: sentryCtx?.replayId,
         createdAt: new Date().toISOString(),
       };
+      // An automatic report has nobody waiting for its answer: it goes at once.
+      const nobodys = byPerson && await waitForPerson(report);
       const finalReport = await throughSendHook(activeConfig, report);
       if (!finalReport) return null;
       emit('report:submitted', { reportId: finalReport.id });
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        if (await offlineQueue.enqueue(finalReport)) emit('report:queued', { reportId: finalReport.id });
+        if (await keepReport(finalReport, byPerson)) emit('report:queued', { reportId: finalReport.id });
         else emit('report:failed', { reportId: finalReport.id, error: NOT_SAVED });
         return null;
       }
-      const res = await apiClient.submitReport(finalReport);
+      const { result: res, report: sent } = await sendWithinLimit(finalReport, nobodys);
       if (res.ok) {
         emit('report:sent', { reportId: res.data?.reportId });
+        if (byPerson) personReportSent();
         try {
           if (config.sentry && res.data?.reportId) tagSentryScope(res.data.reportId);
         } catch {
@@ -2171,7 +2235,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         }
         return res.data?.reportId ?? null;
       }
-      await offlineQueue.enqueue(finalReport);
+      await keepReport(sent, byPerson);
       emit('report:failed', { reportId: finalReport.id, error: res.error });
       return null;
     },
@@ -2321,6 +2385,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         updateEventIdentity(null);
         teardownRewards();
         widget.closePerson();
+        if (!reporterConfirmed(projectId)) closeNews();
         testerHeldBack = true;
         breadcrumbs.add({ category: 'lifecycle', level: 'info', message: 'Mushi.identifyWithToken(null)' });
       }
@@ -2452,18 +2517,14 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       widget.recorderOpenMyReports();
     },
 
-    getReporterUpdates: emitReporterUpdates,
+    getReporterUpdates: updates.emit,
 
-    async markReportRead(reportId: string) {
-      const res = await rc.markReportRead(reportId, await reporterTokenForProject());
-      return res.ok ? res.data?.unread_total ?? 0 : null;
+    async markReportRead(reportId) {
+      const read = await updates.read(reportId);
+      return read ? read.unread_total ?? 0 : null;
     },
 
-    onReporterUpdate(cb) {
-      reporterUpdateListeners.add(cb);
-      void emitReporterUpdates();
-      return () => void reporterUpdateListeners.delete(cb);
-    },
+    onReporterUpdate: updates.subscribe,
 
     async getNotificationPrefs() {
       const res = await rc.getPrefs(await reporterTokenForProject());

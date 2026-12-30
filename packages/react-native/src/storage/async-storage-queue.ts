@@ -1,7 +1,6 @@
 import {
   buildSdkIngestHeaders,
   MUSHI_INTERNAL_INIT_MARKER,
-  refusedByHost,
   reportAuthorId,
   scrubReport,
   sendJson,
@@ -13,18 +12,31 @@ import {
   encryptQueueBlob,
   ENCRYPTED_QUEUE_KEY,
   LEGACY_QUEUE_KEY,
+  loadAsyncStorageModule,
   type AsyncStorageLike,
 } from './secure-storage'
 
 const QUEUE_KEY = ENCRYPTED_QUEUE_KEY
-// As in core's queue.ts.
+// The waits of core's queue.ts.
 const REFUSED_WAIT_MS = 10 * 60 * 1000
 const REFUSED_MAX_AGE_MS = 24 * 60 * 60 * 1000
+// React Native has no limit of its own on Android, and a send that never ends would stop every later one.
+const SEND_LIMIT_MS = 60 * 1000
+// The whole list is one stored value, a third longer once encrypted. On Android the app's own data
+// shares 6 MB with it, and a value of about 2 MB can no longer be read.
+const MAX_LIST_LENGTH = 1_000_000
+
+/**
+ * Shared by every queue in the app, as they share the stored list: changes to it run one after the
+ * other, and an app's reports go out in one pass at a time, or one would arrive twice.
+ */
+let lastChange: Promise<unknown> = Promise.resolve()
+const passes: Record<string, Promise<number> | undefined> = {}
 
 interface QueueItem {
   report: Record<string, unknown>
   enqueuedAt: number
-  /** When it was first not accepted on the way to the API (ADR 0155), and when to try it again. */
+  /** When it was first answered 403, by the API or on the way to it (ADR 0155), and when to try it again. */
   refusedAt?: number
   waitUntil?: number
 }
@@ -46,137 +58,99 @@ export interface AsyncStorageQueueConfig {
 }
 
 export class AsyncStorageQueue {
-  private maxSize: number
-  private apiEndpoint: string
-  private apiKey: string
-  private projectId: string
-  private sdkPackage?: string
-  private sdkVersion?: string
-  private getUserToken?: () => string | null | undefined
-  private getUserId?: () => string | null | undefined
-  private secureStorage: boolean
-  private onSynced?: (reportId: string) => void
+  constructor(private config: AsyncStorageQueueConfig) {}
 
-  constructor(config: AsyncStorageQueueConfig) {
-    this.maxSize = config.maxSize ?? 50
-    this.apiEndpoint = config.apiEndpoint
-    this.apiKey = config.apiKey
-    this.projectId = config.projectId
-    this.sdkPackage = config.sdkPackage
-    this.sdkVersion = config.sdkVersion
-    this.getUserToken = config.getUserToken
-    this.getUserId = config.getUserId
-    this.secureStorage = config.secureStorage !== false
-    this.onSynced = config.onSynced
-  }
-
-  /** False when nothing was stored: no AsyncStorage, or encryption is installed and failed. */
-  async enqueue(report: object): Promise<boolean> {
-    const AsyncStorage = await this.getAsyncStorage()
-    if (!AsyncStorage) return false
-
-    const queue = await this.getQueue(AsyncStorage)
-    if (queue.length >= this.maxSize) queue.shift()
-
+  enqueue(report: object): Promise<boolean> {
+    // False when nothing was stored: no AsyncStorage, a list that can not be read now, or encryption is installed and failed.
     // Core's last scrub, as for a report sent at once (report-scrub.ts).
     const scrubbedReport = scrubReport(report as MushiReport) as unknown as Record<string, unknown>
-    queue.push({ report: scrubbedReport, enqueuedAt: Date.now() })
-    return this.persistQueue(AsyncStorage, queue).then(() => true, () => false)
+    return this.change((queue) => [
+      ...queue.slice(queue.length < (this.config.maxSize ?? 50) ? 0 : 1),
+      { report: scrubbedReport, enqueuedAt: Date.now() },
+    ])
   }
 
-  async flush(): Promise<number> {
-    const AsyncStorage = await this.getAsyncStorage()
+  private change(edit: (queue: QueueItem[]) => QueueItem[]): Promise<boolean> {
+    // Changes the list as it is stored now. False when that failed.
+    const done = lastChange.then(async () => {
+      const AsyncStorage = await loadAsyncStorageModule()
+      if (!AsyncStorage) return false
+      const stored = await this.getQueue(AsyncStorage)
+      const next = edit(stored)
+      // Nothing to take out, or a list that could not be read just now: writing would empty it.
+      if (!stored.length && !next.length) return false
+      let plaintext = JSON.stringify(next)
+      for (const { report } of next) {
+        // Too long: the pictures go, oldest first. The words always stay.
+        if (plaintext.length > MAX_LIST_LENGTH && report.screenshotDataUrl) {
+          report.screenshotDataUrl = undefined
+          plaintext = JSON.stringify(next)
+        }
+      }
+      await AsyncStorage.setItem(QUEUE_KEY, await encryptQueueBlob(plaintext, this.config.secureStorage !== false))
+      await AsyncStorage.removeItem(LEGACY_QUEUE_KEY)
+      return true
+    }).catch(() => false)
+    lastChange = done
+    return done
+  }
+
+  flush(): Promise<number> {
+    // Sends what is stored. Asked again meanwhile, it gives the pass that is running.
+    const { projectId } = this.config
+    return (passes[projectId] ??= this.sendAll().catch(() => 0).finally(() => {
+      passes[projectId] = undefined
+    }))
+  }
+
+  private async sendAll(): Promise<number> {
+    const AsyncStorage = await loadAsyncStorageModule()
     if (!AsyncStorage) return 0
-
-    const queue = await this.getQueue(AsyncStorage)
-    if (!queue.length) return 0
-
     let flushed = 0
-    const remaining: QueueItem[] = []
-
-    for (const [i, item] of queue.entries()) {
+    for (const item of await this.getQueue(AsyncStorage)) {
+      const { id, projectId } = item.report
       // Another project's report in the same app: its own queue sends it.
-      const project = item.report.projectId
-      if (typeof project === 'string' && project !== this.projectId) {
-        remaining.push(item)
-        continue
-      }
-      if (item.waitUntil && item.waitUntil > Date.now()) {
-        remaining.push(item)
-        continue
-      }
-      const outcome = await sendWithRetry(item, {
-        apiEndpoint: this.apiEndpoint,
-        apiKey: this.apiKey,
-        projectId: this.projectId,
-        sdkPackage: this.sdkPackage,
-        sdkVersion: this.sdkVersion,
-        getUserToken: this.getUserToken,
-        getUserId: this.getUserId,
-      })
+      if (typeof projectId === 'string' && projectId !== this.config.projectId) continue
+      const now = Date.now()
+      if (item.waitUntil && item.waitUntil > now) continue
+      const outcome = await sendWithRetry(item, this.config)
+      // Keep this one and everything after it for the next flush.
+      if (outcome === 'failed') break
+      // Keep it for a day, try it now and then, and send the others.
+      item.waitUntil = now + REFUSED_WAIT_MS
+      const keep = outcome === 'refused' && now - (item.refusedAt ??= now) < REFUSED_MAX_AGE_MS
+      // Only this one: a report saved in the meantime stays.
+      await this.change((queue) => queue.flatMap((q) => (q.report.id !== id ? q : keep ? item : [])))
       if (outcome === 'sent') {
         flushed++
-        const reportId = (item.report as { id?: unknown }).id
-        if (typeof reportId === 'string') {
-          try {
-            this.onSynced?.(reportId)
-          } catch {
-            // A host callback must never break the drain loop.
-          }
+        try {
+          this.config.onSynced?.(id as string)
+        } catch {
+          // A host callback must never break the drain loop.
         }
-      } else if (outcome === 'refused') {
-        // Keep it for a day, try it now and then, and send the others.
-        const now = Date.now()
-        item.refusedAt ??= now
-        item.waitUntil = now + REFUSED_WAIT_MS
-        if (now - item.refusedAt < REFUSED_MAX_AGE_MS) remaining.push(item)
-      } else {
-        // Keep this one and everything after it for the next flush.
-        remaining.push(...queue.slice(i))
-        break
       }
     }
-
-    await this.persistQueue(AsyncStorage, remaining)
     return flushed
   }
 
   async size(): Promise<number> {
-    const AsyncStorage = await this.getAsyncStorage()
+    const AsyncStorage = await loadAsyncStorageModule()
     if (!AsyncStorage) return 0
-    const queue = await this.getQueue(AsyncStorage)
-    return queue.length
-  }
-
-  private async persistQueue(storage: AsyncStorageLike, queue: QueueItem[]): Promise<void> {
-    const plaintext = JSON.stringify(queue)
-    const blob = await encryptQueueBlob(plaintext, this.secureStorage)
-    await storage.setItem(QUEUE_KEY, blob)
+    return this.getQueue(AsyncStorage).then((queue) => queue.length, () => 0)
   }
 
   private async getQueue(storage: AsyncStorageLike): Promise<QueueItem[]> {
+    // Throws when the storage can not be read now, so that nobody writes over what is in it. A value
+    // that will never be readable is given up, or nothing could be kept on this phone again.
+    const read = (key: string) => storage.getItem(key).catch((err: unknown) => {
+      if (/CursorWindow/.test(String(err))) return null // Android: the value is too long to read
+      throw err
+    })
+    const raw = (await read(QUEUE_KEY)) || (await read(LEGACY_QUEUE_KEY))
     try {
-      let raw = await storage.getItem(QUEUE_KEY)
-      if (!raw) {
-        raw = await storage.getItem(LEGACY_QUEUE_KEY)
-        if (raw) {
-          await storage.removeItem(LEGACY_QUEUE_KEY)
-        }
-      }
-      if (!raw) return []
-      const plaintext = await decryptQueueBlob(raw, this.secureStorage)
-      return JSON.parse(plaintext) as QueueItem[]
+      return raw ? (JSON.parse(await decryptQueueBlob(raw, this.config.secureStorage !== false)) as QueueItem[]) : []
     } catch {
       return []
-    }
-  }
-
-  private async getAsyncStorage() {
-    try {
-      const mod = await import('@react-native-async-storage/async-storage')
-      return mod.default
-    } catch {
-      return null
     }
   }
 }
@@ -196,50 +170,36 @@ function tokenFor(item: QueueItem, ctx: SendContext): string | null {
   return reportAuthorId(item.report) === (ctx.getUserId?.() ?? null) ? ctx.getUserToken?.() ?? null : null
 }
 
-async function sendWithRetry(item: QueueItem, ctx: SendContext, attempt = 0): Promise<'sent' | 'refused' | 'failed'> {
-  const delay = Math.min(1000 * Math.pow(2, attempt) + Math.random() * 500, 10000)
+async function sendWithRetry(item: QueueItem, ctx: SendContext): Promise<'sent' | 'refused' | 'never' | 'failed'> {
   const internalKind: MushiInternalRequestKind = 'report-submit'
-  const userToken = tokenFor(item, ctx)
-  try {
-    const res = await sendJson(`${ctx.apiEndpoint}/v1/reports`, {
-      method: 'POST',
-      headers: buildSdkIngestHeaders({
-        apiKey: ctx.apiKey,
-        projectId: ctx.projectId,
-        sdkPackage: ctx.sdkPackage,
-        sdkVersion: ctx.sdkVersion,
-        userToken,
-        internalKind,
-      }),
-      body: JSON.stringify(item.report),
-      [MUSHI_INTERNAL_INIT_MARKER]: internalKind,
-    } as Parameters<typeof sendJson>[1] & { [MUSHI_INTERNAL_INIT_MARKER]?: MushiInternalRequestKind })
-    if ((res.status === 429 || res.status >= 500) && attempt < 3) {
-      await sleep(delay)
-      return sendWithRetry(item, ctx, attempt + 1)
+  for (let attempt = 0; ; attempt++) {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), SEND_LIMIT_MS)
+    try {
+      const res = await sendJson(`${ctx.apiEndpoint}/v1/reports`, {
+        method: 'POST',
+        headers: buildSdkIngestHeaders({ ...ctx, userToken: tokenFor(item, ctx), internalKind }),
+        body: JSON.stringify(item.report),
+        signal: controller.signal,
+        [MUSHI_INTERNAL_INIT_MARKER]: internalKind,
+      } as Parameters<typeof sendJson>[1] & { [MUSHI_INTERNAL_INIT_MARKER]?: MushiInternalRequestKind })
+      if (res.ok) return 'sent'
+      // From something on the way, or a key without the right scope: both can be put right.
+      if (res.status === 403) return 'refused'
+      if (res.status === 413 && item.report.screenshotDataUrl) {
+        // Too large with its picture: the text alone.
+        item.report.screenshotDataUrl = undefined
+        continue
+      }
+      // These never change, however often it is sent. A key (401) and a quota (402) can be put right.
+      if ([400, 413, 422].includes(res.status)) return 'never'
+      if (res.status !== 429 && res.status < 500) return 'failed'
+    } catch {
+      // No answer: try again below.
+    } finally {
+      clearTimeout(timer)
     }
-    return res.ok ? 'sent' : refusedByHost(res) ? 'refused' : 'failed'
-  } catch {
-    if (attempt < 3) {
-      await sleep(delay)
-      return sendWithRetry(item, ctx, attempt + 1)
-    }
-    return 'failed'
+    if (attempt >= 3) return 'failed'
+    await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** attempt + Math.random() * 500))
   }
-}
-
-/** @internal Exported for unit tests — assert offline flush sends full SDK headers. */
-export function buildOfflineFlushHeaders(ctx: SendContext): Record<string, string> {
-  return buildSdkIngestHeaders({
-    apiKey: ctx.apiKey,
-    projectId: ctx.projectId,
-    sdkPackage: ctx.sdkPackage,
-    sdkVersion: ctx.sdkVersion,
-    userToken: ctx.getUserToken?.() ?? null,
-    internalKind: 'report-submit',
-  })
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
 }

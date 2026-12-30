@@ -446,7 +446,7 @@ async function acquireCredentials(
   const existing = loadConfig(undefined, { endpoint });
   // Show one-time telemetry notice before the wizard prompts begin.
   maybeShowTelemetryNotice(existing);
-  let browserTried = false;
+  let signIn: SignInStop | undefined;
   if (!options.projectId && !options.apiKey && existing.projectId && existing.apiKey) {
     const reuse = options.yes
       ? true
@@ -470,12 +470,12 @@ async function acquireCredentials(
           'Your saved sign-in key can read bug reports, so it stays in the CLI config. ' +
             "Approve one browser sign-in to mint a separate ingest-only key for the app's env vars.",
         );
-        browserTried = true;
         const creds = await runBrowserSignIn(options, endpoint, consoleBase, {
           projectId: saved.projectId,
           cliKey: saved.cliKey,
         });
-        if (creds) return creds;
+        if (typeof creds !== 'string') return creds;
+        signIn = creds;
       } else {
         p.log.warn(`Saved credentials can't be reused (${saved.reason}) — signing in again.`);
       }
@@ -486,18 +486,12 @@ async function acquireCredentials(
   //    the method chooser and go straight to it (it's lower-friction than
   //    pasting a UUID + key); otherwise we offer it as the recommended option.
   //    Any failure falls through to manual entry — the wizard never hard-fails.
-  if (browserTried) {
-    p.log.warn(
-      "Browser sign-in didn't complete — switching to manual entry. " +
-        'Run `npx mushi-mushi doctor --auth` to diagnose the sign-in path.',
-    );
+  if (signIn) {
+    // Tried above with the saved sign-in: the reason is on the screen.
   } else if (options.yes) {
     const creds = await runBrowserSignIn(options, endpoint, consoleBase);
-    if (creds) return creds;
-    p.log.warn(
-      "Browser sign-in didn't complete — switching to manual entry. " +
-        'Run `npx mushi-mushi doctor --auth` to diagnose the sign-in path.',
-    );
+    if (typeof creds !== 'string') return creds;
+    signIn = creds;
   } else {
     const method = await p.select({
       message: 'Connect this app to Mushi',
@@ -521,16 +515,21 @@ async function acquireCredentials(
     }
     if (method === 'browser') {
       const creds = await runBrowserSignIn(options, endpoint, consoleBase);
-      if (creds) return creds;
-      p.log.warn(
-        "Browser sign-in didn't complete — switching to manual entry. " +
-          'Run `npx mushi-mushi doctor --auth` to diagnose the sign-in path.',
-      );
+      if (typeof creds !== 'string') return creds;
+      signIn = creds;
     }
   }
 
   // 4. Manual paste fallback.
-  return collectCredentialsManually(options, consoleBase, endpoint, probe);
+  if (signIn && isInteractive()) {
+    p.log.warn(
+      signIn === 'no-key'
+        ? 'You are signed in, but this app has no key yet. You can paste one now.'
+        : "Browser sign-in didn't complete — switching to manual entry. " +
+            'Run `npx mushi-mushi doctor --auth` to diagnose the sign-in path.',
+    );
+  }
+  return collectCredentialsManually(options, consoleBase, endpoint, probe, signIn);
 }
 
 /**
@@ -662,13 +661,17 @@ export async function mintWizardKeys(
   return { projectId, createdName, sdkKey, cliKey, cliKeyError };
 }
 
+/** Where the browser sign-in stopped: before the approval, or after it, when no key could be made. */
+type SignInStop = 'not-approved' | 'no-key';
+
 /**
  * Zero-copy-paste browser sign-in: opens the console approval page, waits for
  * the user to click Approve, then picks or creates a project and mints the
  * keys automatically (see mintWizardKeys). Works without a TTY: the approval
  * URL is printed and polled, and the project is chosen from the app folder
- * (chooseProjectNonInteractive). Returns null on any failure so the caller can
- * fall back to manual entry (never hard-fails the wizard).
+ * (chooseProjectNonInteractive). On any failure it prints the reason and returns
+ * where it stopped, so the caller can fall back to manual entry (never hard-fails
+ * the wizard) without calling an approved sign-in incomplete.
  *
  * `preset` is set when the user already has a saved CLI key for a project and
  * only the ingest key is missing: no project pick, no second CLI key.
@@ -678,7 +681,7 @@ async function runBrowserSignIn(
   endpoint: string,
   consoleBase: string,
   preset?: { projectId: string; cliKey: string },
-): Promise<WizardCredentials | null> {
+): Promise<WizardCredentials | SignInStop> {
   const startSpin = p.spinner();
   startSpin.start('Starting secure browser sign-in…');
   let session;
@@ -687,7 +690,7 @@ async function runBrowserSignIn(
   } catch (err) {
     startSpin.stop('Could not start browser sign-in.');
     p.log.warn(err instanceof Error ? err.message : String(err));
-    return null;
+    return 'not-approved';
   }
   startSpin.stop('Browser sign-in ready.');
 
@@ -706,7 +709,7 @@ async function runBrowserSignIn(
   } catch (err) {
     waitSpin.stop("Browser sign-in didn't complete.");
     p.log.warn(err instanceof Error ? err.message : String(err));
-    return null;
+    return 'not-approved';
   }
   waitSpin.stop('Approved.');
 
@@ -732,7 +735,7 @@ async function runBrowserSignIn(
         // project, and creating one blind could duplicate it.
         fetchSpin.stop('Could not load projects.');
         p.log.warn(err instanceof Error ? err.message : String(err));
-        return null;
+        return 'no-key';
       }
       fetchSpin.stop('Could not load projects — you can still create a new one.');
       p.log.warn(err instanceof Error ? err.message : String(err));
@@ -796,13 +799,14 @@ async function runBrowserSignIn(
   } catch (err) {
     keySpin.stop(target.kind === 'new' ? 'Could not create the project.' : 'Could not mint an API key.');
     p.log.warn(err instanceof Error ? err.message : String(err));
-    if (target.kind === 'existing') {
+    // For a project of another account the reason above already says what to do.
+    if (target.kind === 'existing' && (err as { status?: number }).status !== 404) {
       p.log.warn(
         `You're signed in, but key minting failed. Generate one manually in the console Verify tab: ` +
           `${consoleUrl(consoleBase, '/onboarding?tab=verify')}`,
       );
     }
-    return null;
+    return 'no-key';
   }
   keySpin.stop(
     minted.createdName
@@ -828,12 +832,19 @@ async function collectCredentialsManually(
   consoleBase: string,
   endpoint: string,
   probe: ProbeKeyScope,
+  signIn?: SignInStop,
 ): Promise<WizardCredentials> {
   const existing = loadConfig(undefined, { endpoint });
   let savedProjectId = existing.projectId;
   let savedApiKey: string | undefined;
 
   if (!isInteractive() && !(options.projectId && options.apiKey)) {
+    if (signIn === 'no-key') {
+      throw new Error(
+        'You are signed in, but this app got no key, so setup stopped. The reason is above. ' +
+          'Fix that and re-run the same command, or pass --project-id and an ingest-only --api-key.',
+      );
+    }
     throw new Error(
       "Browser sign-in didn't complete and this terminal cannot prompt for a key. " +
         'Re-run `npx mushi-mushi --yes` and approve the sign-in in the browser, ' +
@@ -1785,16 +1796,21 @@ async function mintEditorKey(endpoint: string, projectId: string): Promise<strin
   printAuthBanner(session.user_code, session.verification_uri);
   const spin = p.spinner();
   spin.start('Waiting for you to approve in the browser…');
+  let cliToken: string;
   try {
-    const cliToken = await waitForCliToken(endpoint, session);
-    const key = await mintProjectKey(endpoint, cliToken, projectId, {
+    cliToken = await waitForCliToken(endpoint, session);
+  } catch (err) {
+    spin.stop("Browser sign-in didn't complete.");
+    p.log.warn(err instanceof Error ? err.message : String(err));
+    return null;
+  }
+  spin.stop('Approved.');
+  try {
+    return await mintProjectKey(endpoint, cliToken, projectId, {
       scopes: CLI_KEY_SCOPES,
       label: CLI_KEY_LABEL,
     });
-    spin.stop('Approved.');
-    return key;
   } catch (err) {
-    spin.stop("Browser sign-in didn't complete.");
     p.log.warn(err instanceof Error ? err.message : String(err));
     return null;
   }

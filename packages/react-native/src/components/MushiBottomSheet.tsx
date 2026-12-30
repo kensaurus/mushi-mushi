@@ -69,11 +69,9 @@ import {
 } from 'react-native'
 import {
   MUSHI_COPY,
-  MUSHI_INVERSE,
   MUSHI_RADIUS,
   MUSHI_SHADOW_INK,
   MUSHI_SPACING,
-  MUSHI_TYPE,
   type MushiReporterComment,
   type MushiReporterReport,
 } from '@mushi-mushi/core'
@@ -81,17 +79,18 @@ import {
   REPORTER_CATEGORIES,
   isPlausibleReporterEmail,
   isReporterConversation,
+  orderReporterReports,
   reporterCanSend,
   reporterCategoryLabel,
   reporterChipToReport,
   reporterCopy,
   reporterStatus,
   reporterTimelineEntryText,
-  resolveReporterLocale,
   type ReporterCategory,
 } from '@mushi-mushi/core/reporter-ui'
 import type { MushiReporterTimelineItem } from '@mushi-mushi/core/reporter-channels'
 import { getLocale } from '@mushi-mushi/web/i18n'
+import { widgetLocale } from '../locale'
 import { useMushiContext } from '../provider'
 import { resolveRNTheme, type MushiRNTheme } from '../theme'
 import { loadReporterThread, settleWithin, THREAD_LOAD_TIMEOUT_MS } from '../reporter-thread'
@@ -129,6 +128,10 @@ export interface MushiBottomSheetProps {
   onClose: () => void
   /** Tab to select when the sheet opens (controlled by MushiProvider). */
   preferredTab?: 'report' | 'inbox' | 'assistant'
+  /** With the inbox tab: the report to open, or null for the list. Undefined leaves what was open. */
+  openReportId?: string | null
+  /** Id of the kept report that has gone out since: an open receipt turns into the normal one. */
+  sentLater?: string
   /** Base64 data-URI of the screenshot captured before the sheet opened. Optional. */
   screenshotDataUrl?: string
   /** Called when the user removes the attached screenshot. */
@@ -151,12 +154,16 @@ export interface MushiBottomSheetProps {
   minDescriptionLength?: number
   /** Offer "Get updates by email" on the receipt when the project offers email (`notifications.email`). */
   emailOptIn?: boolean
+  /** Language of the sheet (`widget.locale`); unset follows the phone. */
+  locale?: string
 }
 
 export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   visible,
   onClose,
   preferredTab = 'report',
+  openReportId,
+  sentLater,
   screenshotDataUrl,
   onClearScreenshot,
   screenshotSensitiveHint,
@@ -169,12 +176,11 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   minDescriptionLength,
   emailOptIn = true,
   closedReports = false,
+  locale: appLocale,
 }) => {
   const mushi = useMushiContext()
-  const t = getLocale()
-  const locale = resolveReporterLocale(
-    typeof navigator !== 'undefined' ? (navigator as { language?: string }).language : undefined,
-  )
+  const locale = widgetLocale(appLocale)
+  const t = getLocale(locale)
   const rc = reporterCopy(locale)
   const greeting = assistantGreeting ?? t.assistant.defaultGreeting
   const scheme = useColorScheme()
@@ -187,6 +193,9 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   const [category, setCategory] = useState<ReporterCategory | null>(null)
   const [description, setDescription] = useState('')
   const [phase, setPhase] = useState<'form' | 'sending' | 'sent' | 'error'>('form')
+  /** The title of the receipt when the report waits on this phone, and the line under any receipt. */
+  const [kept, setKept] = useState('')
+  const [sentNote, setSentNote] = useState('')
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [sheetTab, setSheetTab] = useState<'report' | 'inbox' | 'assistant'>('report')
   const [inboxReports, setInboxReports] = useState<MushiReporterReport[]>([])
@@ -196,6 +205,8 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   const [inboxFailed, setInboxFailed] = useState(false)
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null)
   const selectedRef = useRef<string | null>(null)
+  // The report to open once the list is there. Any other step of the person cancels it.
+  const pendingRef = useRef<string | null | undefined>(null)
   const [threadItems, setThreadItems] = useState<MushiReporterTimelineItem[]>([])
   const [threadStatus, setThreadStatus] = useState<ThreadStatus>('idle')
   const [replyText, setReplyText] = useState('')
@@ -247,24 +258,18 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
           return
         }
         setInboxFailed(false)
-        setInboxReports(rows.filter((r) => !reporterStatus(r, locale).hidden))
+        const shown = orderReporterReports(rows.filter((r) => !reporterStatus(r).hidden)) // the same in every language
+        setInboxReports(shown)
         setInboxLoaded(true)
+        return shown
       } catch {
         // listMyReports resolves [] on API failure; a throw keeps the last list.
       } finally {
         if (!opts.silent) setInboxLoading(false)
       }
     },
-    [mushi, locale],
+    [mushi],
   )
-
-  useEffect(() => {
-    if (visible) {
-      setScreenshotAttached(true)
-      setSheetTab(preferredTab)
-      if (preferredTab === 'inbox') void loadInbox()
-    }
-  }, [visible, preferredTab, loadInbox])
 
   useEffect(() => {
     if (!visible || sheetTab !== 'inbox' || inboxPollIntervalMs <= 0) return
@@ -274,8 +279,15 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
     return () => clearInterval(timer)
   }, [visible, sheetTab, inboxPollIntervalMs, loadInbox])
 
+  const closeThread = useCallback(() => {
+    pendingRef.current = selectedRef.current = null
+    setSelectedReportId(null)
+    setThreadStatus('idle')
+  }, [])
+
   const openThread = useCallback(
-    async (reportId: string, opts: { silent?: boolean } = {}) => {
+    async (reportId: string, opts: { silent?: boolean; orList?: boolean } = {}) => {
+      pendingRef.current = null
       selectedRef.current = reportId
       setSelectedReportId(reportId)
       if (!opts.silent) {
@@ -299,6 +311,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
       // The reporter may have gone back or opened another thread meanwhile.
       if (selectedRef.current !== reportId) return
       if (items === null) {
+        if (opts.orList) return closeThread()
         // A failed background refresh keeps the thread that is already shown.
         setThreadStatus((prev) => (opts.silent && prev === 'ready' ? 'ready' : 'error'))
         return
@@ -316,14 +329,28 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
           .catch(() => undefined)
       }
     },
-    [mushi],
+    [mushi, closeThread],
   )
 
-  const closeThread = useCallback(() => {
-    selectedRef.current = null
-    setSelectedReportId(null)
-    setThreadStatus('idle')
-  }, [])
+  // Once per opening, not when the client changes: that would undo the person's Back.
+  useEffect(() => {
+    if (visible && openReportId !== undefined) closeThread()
+    pendingRef.current = visible ? openReportId : null
+  }, [visible, openReportId, closeThread])
+
+  useEffect(() => {
+    if (visible) {
+      setSheetTab(preferredTab)
+      if (preferredTab === 'inbox') {
+        // The thread takes its header from the list, and Back leads there: list first.
+        void loadInbox().then((rows) => {
+          const id = pendingRef.current
+          pendingRef.current = null
+          if (id && rows?.some((r) => r.id === id)) void openThread(id, { orList: true })
+        })
+      }
+    }
+  }, [visible, preferredTab, loadInbox, openThread])
 
   const sendReply = useCallback(async () => {
     const body = replyText.trim()
@@ -388,7 +415,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
     try {
       const reply = await mushi.askAssistant(trimmed, assistantThreadId)
       if (!reply) {
-        setAssistantError('Could not reach the assistant. Try again.')
+        setAssistantError(t.assistant.errors.generic)
         return
       }
       if (reply.threadId) setAssistantThreadId(reply.threadId)
@@ -398,7 +425,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
         { role: 'bot', text: botText, options: reply.options },
       ])
     } catch {
-      setAssistantError('Could not reach the assistant. Try again.')
+      setAssistantError(t.assistant.errors.generic)
     } finally {
       setAssistantSending(false)
     }
@@ -411,6 +438,13 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
     setEmailState('hidden')
     setEmailInput('')
   }, [])
+
+  // Once per opening. The app may have closed the sheet on a receipt: this one is for a new report.
+  useEffect(() => {
+    if (!visible) return
+    if (phase === 'sent') resetForm()
+    setScreenshotAttached(true)
+  }, [visible])
 
   const animateIn = useCallback(() => {
     if (reduceMotion) {
@@ -514,39 +548,41 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
     }
   }, [emailInput, mushi])
 
+  useEffect(() => {
+    if (!sentLater || !kept) return
+    setKept('')
+    setSentNote('')
+    void offerEmail()
+  }, [sentLater])
+
   const handleSubmit = async () => {
     const hasAttachment = Boolean(screenshotDataUrl && screenshotAttached)
     if (!mushi || !reporterCanSend(description, hasAttachment, minDescriptionLength)) return
     const trimmed = description.trim()
     setSubmitError(null)
     setPhase('sending')
-    try {
-      const outcome = await mushi.submitReport({
+    const outcome = await mushi
+      .submitReport({
         ...reporterChipToReport(category),
         description: trimmed,
         screenshotDataUrl: hasAttachment ? screenshotDataUrl : undefined,
       })
-      if (!outcome.ok) {
-        if (outcome.failureKind === 'credentials' || outcome.failureKind === 'quota') {
-          setSubmitError('Could not send — check the project API key or plan quota.')
-          setPhase('error')
-          return
-        }
-        if (outcome.failureKind === 'rate_limited') {
-          setSubmitError('Sending too fast — we queued this and will retry shortly.')
-          setPhase('error')
-          return
-        }
-        // Queued: acknowledge without claiming success. Not kept: say so.
-        setSubmitError(outcome.queued ? 'Queued for retry — we will send it when the connection is back.' : 'Could not send. Please try again.')
-        setPhase('error')
-        return
-      }
-      // The receipt replaces the form in place; nothing auto-closes.
+      .catch(() => null)
+    if (outcome?.ok || outcome?.queued) {
+      // The receipt replaces the form in place; nothing auto-closes. A report kept on the phone
+      // has one too, with its own words: the form still open would invite a second Send.
+      const slow = outcome.failureKind === 'rate_limited'
+      setKept(outcome.ok ? '' : slow ? t.flows.success.rateLimited : t.flows.success.queuedOffline)
+      setSentNote(
+        !outcome.ok ? (slow ? t.flows.success.rateLimitedHint : t.flows.success.queuedHint)
+        : outcome.screenshotDropped ? t.flows.success.screenshotDropped : '',
+      )
       setPhase('sent')
-      void offerEmail()
-    } catch {
-      setSubmitError('Something went wrong. Please try again.')
+      setScreenshotAttached(false) // sent once
+      if (outcome.ok) void offerEmail()
+    } else {
+      // Not sent and not kept: the text stays. The console names a wrong key for the developer.
+      setSubmitError(t.flows.success.permanentFailed)
       setPhase('error')
     }
   }
@@ -568,7 +604,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   const selectedReport = selectedReportId ? inboxReports.find((r) => r.id === selectedReportId) ?? null : null
   const selectedView = selectedReport ? reporterStatus(selectedReport, locale) : null
   const headerTitle =
-    sheetTab === 'assistant' ? assistantLabel : sheetTab === 'inbox' ? t.flows.reports.title : t.widget.title
+    sheetTab === 'assistant' ? assistantLabel : sheetTab === 'inbox' ? t.flows.reports.title : t.panel.title
 
   const renderThread = () => (
     <>
@@ -711,7 +747,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
           onPress={() => void sendReply()}
           disabled={!replyText.trim() || replyState === 'sending'}
           accessibilityRole="button"
-          accessibilityLabel={replyState === 'failed' ? rc.ui.retry : t.flows.thread.send}
+          accessibilityLabel={replyState === 'failed' ? rc.ui.retry : t.panel.send}
           accessibilityState={{ disabled: !replyText.trim() || replyState === 'sending', busy: replyState === 'sending' }}
         >
           <Text
@@ -721,7 +757,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
               font,
             ]}
           >
-            {replyState === 'failed' ? rc.ui.retry : t.flows.thread.send}
+            {replyState === 'failed' ? rc.ui.retry : t.panel.send}
           </Text>
         </TouchableOpacity>
       </View>
@@ -845,7 +881,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
           </View>
 
           {/* Header: host font and colours, no brand strip. */}
-          <View style={[s.header, { borderBottomColor: colors.border }]}>
+          <View style={s.header}>
             <Text accessibilityRole="header" style={[s.headerTitle, { color: colors.fg }, font]}>
               {headerTitle}
             </Text>
@@ -865,7 +901,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
                 accessibilityRole="tab"
                 accessibilityState={{ selected: sheetTab === tab }}
               >
-                <Text style={[s.tabLabel, { color: sheetTab === tab ? colors.fg : colors.muted }, font]}>
+                <Text style={[s.catLabel, { color: sheetTab === tab ? colors.fg : colors.muted }, font]}>
                   {tab === 'report'
                     ? t.widget.trigger
                     : tab === 'inbox'
@@ -937,7 +973,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
                   {assistantError}
                 </Text>
               ) : null}
-              <View style={s.assistantComposer}>
+              <View style={[s.composer, { marginTop: 12, paddingBottom: 8 }]}>
                 <TextInput
                   style={[s.input, { flex: 1, minHeight: 44, backgroundColor: colors.surface, color: colors.fg, borderColor: colors.border, borderRadius: radius }, font]}
                   placeholder={t.assistant.inputPlaceholder}
@@ -951,7 +987,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
                   onPress={() => void sendAssistant(assistantInput)}
                   disabled={!assistantInput.trim() || assistantSending}
                   accessibilityRole="button"
-                  accessibilityLabel={t.flows.thread.send}
+                  accessibilityLabel={t.panel.send}
                   accessibilityState={{ disabled: !assistantInput.trim() || assistantSending, busy: assistantSending }}
                 >
                   <Text style={[s.submitText, { color: colors.accentFg }]}>↑</Text>
@@ -966,21 +1002,27 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
           ) : phase === 'sent' ? (
             <ScrollView style={s.body} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
               <View style={s.sentWrap} accessibilityLiveRegion="polite">
-                <Text style={[s.sentEmoji]} importantForAccessibility="no">✅</Text>
-                <Text style={[s.sentText, { color: colors.fg }, font]}>{closedReports ? rc.ui.sentSignIn : rc.ui.receipt}</Text>
+                <Text style={s.sentEmoji} importantForAccessibility="no">{kept ? '⏳' : '✅'}</Text>
+                <Text style={[s.sentText, { color: colors.fg }, font]}>
+                  {kept || (closedReports ? rc.ui.sentSignIn : rc.ui.receipt)}
+                </Text>
+                {sentNote ? <Text style={[{ color: colors.fg, marginTop: 8, textAlign: 'center' }, font]}>{sentNote}</Text> : null}
               </View>
               <View style={s.verifyRow}>
-                <TouchableOpacity
-                  style={[s.verifyBtn, { backgroundColor: colors.accent, borderRadius: radius }]}
-                  onPress={() => {
-                    resetForm()
-                    setSheetTab('inbox')
-                    void loadInbox()
-                  }}
-                  accessibilityRole="button"
-                >
-                  <Text style={[s.submitText, { color: colors.accentFg }, font]}>{rc.ui.trackIt}</Text>
-                </TouchableOpacity>
+                {/* Not in the list before it is sent. */}
+                {kept ? null : (
+                  <TouchableOpacity
+                    style={[s.verifyBtn, { backgroundColor: colors.accent, borderRadius: radius }]}
+                    onPress={() => {
+                      resetForm()
+                      setSheetTab('inbox')
+                      void loadInbox()
+                    }}
+                    accessibilityRole="button"
+                  >
+                    <Text style={[s.submitText, { color: colors.accentFg }, font]}>{rc.ui.trackIt}</Text>
+                  </TouchableOpacity>
+                )}
                 <TouchableOpacity
                   style={[s.verifyBtn, { backgroundColor: colors.border, borderRadius: radius }]}
                   onPress={handleClose}
@@ -1129,9 +1171,9 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
                       {t.step3.screenshotAttached.replace(' ✓', '')}
                     </Text>
                     <Text style={[s.screenshotSub, { color: colors.muted }, font]}>
-                      {screenshotSensitiveHint && screenshotSensitiveHint.trim()
+                      {screenshotSensitiveHint?.trim()
                         ? `⚠ ${screenshotSensitiveHint}`
-                        : t.step3.screenshotSensitiveHint.split('—')[0]?.trim() ?? t.step3.screenshotSensitiveHint}
+                        : t.step3.screenshotSensitiveHint.split('—')[0]!.trim()}
                     </Text>
                   </View>
                   <TouchableOpacity
@@ -1157,7 +1199,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
                 disabled={!canSubmit}
                 activeOpacity={0.8}
                 accessibilityRole="button"
-                accessibilityLabel={phase === 'sending' ? t.widget.submitting : t.widget.submit}
+                accessibilityLabel={phase === 'sending' ? t.widget.submitting : t.panel.send}
                 accessibilityHint={submitHint}
                 accessibilityState={{ disabled: !canSubmit, busy: phase === 'sending' }}
                 style={[
@@ -1166,7 +1208,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
                 ]}
               >
                 <Text style={[s.submitText, { color: canSubmit ? colors.accentFg : colors.disabledFg }, font]}>
-                  {phase === 'sending' ? t.widget.submitting : t.widget.submit}
+                  {phase === 'sending' ? t.widget.submitting : t.panel.send}
                 </Text>
               </TouchableOpacity>
             </ScrollView>
@@ -1227,14 +1269,6 @@ const s = StyleSheet.create({
     paddingHorizontal: MUSHI_SPACING.lounge,
     paddingTop: MUSHI_SPACING.tight,
   },
-  stepLabel: {
-    fontSize: MUSHI_TYPE.sizeLabel,
-    fontWeight: '600',
-    letterSpacing: 0.2,
-    marginTop: MUSHI_SPACING.snug,
-    marginBottom: MUSHI_SPACING.comfy,
-    textTransform: 'uppercase',
-  },
   catRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1271,7 +1305,6 @@ const s = StyleSheet.create({
     minHeight: 44,
   },
   submitText: {
-    color: MUSHI_INVERSE,
     fontSize: 16,
     fontWeight: '700',
   },
@@ -1332,10 +1365,6 @@ const s = StyleSheet.create({
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
     minHeight: 44,
-  },
-  tabLabel: {
-    fontSize: 14,
-    fontWeight: '600',
   },
   inboxRow: {
     paddingVertical: 12,
@@ -1422,12 +1451,5 @@ const s = StyleSheet.create({
     paddingVertical: 8,
     marginBottom: 8,
     alignSelf: 'flex-start',
-  },
-  assistantComposer: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 8,
-    marginTop: 12,
-    paddingBottom: 8,
   },
 })

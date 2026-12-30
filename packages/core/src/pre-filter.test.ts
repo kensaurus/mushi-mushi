@@ -29,10 +29,10 @@ describe('createPreFilter', () => {
     expect(result.passed).toBe(false);
   });
 
-  it('rejects all-caps shouting', () => {
+  it('accepts a report written in capitals', () => {
     const filter = createPreFilter();
-    const result = filter.check('THIS IS ALL CAPS SHOUTING TEXT');
-    expect(result.passed).toBe(false);
+    // A real message. Refusing it as "shouting" hid an account deletion request.
+    expect(filter.check('PLEASE DELETE MY ACCOUNT').passed).toBe(true);
   });
 
   it('rejects numbers-only input', () => {
@@ -98,5 +98,24 @@ describe('createPreFilter', () => {
     const filter = createPreFilter();
     const result = filter.check('チェックアウトボタンが動かない 困っています');
     expect(result.passed).toBe(true);
+  });
+
+  // Each of these was refused on the reporter's own device before 2026-12-29, so nobody heard of it.
+  it.each([
+    ['Thai', 'เสียงไม่ทำงานเลยครับ'],
+    ['Russian', 'Звук совсем не работает'],
+    ['Korean', '소리가 전혀 나오지 않아요'],
+    ['Arabic', 'الصوت لا يعمل على الإطلاق'],
+    ['Hindi', 'आवाज़ बिल्कुल काम नहीं कर रही'],
+    ['Hebrew', 'הכפתור לא עובד בכלל'],
+    ['Greek', 'Ο ήχος δεν λειτουργεί'],
+    ['Chinese without spaces', '学习单词的时候完全没有声音'],
+    ['Japanese without spaces', '音が出ません'],
+  ])('accepts a report in %s', (_language, text) => {
+    expect(createPreFilter().check(text)).toEqual({ passed: true });
+  });
+
+  it('still rejects text with no letters at all', () => {
+    expect(createPreFilter().check('!!! ??? ... --- !!!').passed).toBe(false);
   });
 });

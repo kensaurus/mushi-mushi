@@ -112,6 +112,128 @@ export function reporterChannels(client: Pick<MushiApiClient, 'reporterRequest'>
   };
 }
 
+type NotificationClient = Pick<MushiApiClient, 'listNotifications' | 'markNotificationRead' | 'reporterRequest'>;
+
+/**
+ * Mark the reporter's unread updates for one report read, with one call to
+ * `POST /v1/reporter/reports/:id/read` (which also covers a canonical report
+ * the reporter follows). A server without that route (404) gets the
+ * per-notification routes, matched on `payload.reportId`. Null on failure.
+ */
+export async function markReporterReportRead(
+  client: NotificationClient,
+  token: string,
+  reportId: string,
+): Promise<{ marked_read: number; unread_total?: number | null } | null> {
+  try {
+    const v2 = await reporterChannels(client).markReportRead(reportId, token);
+    if (v2.ok) return v2.data ?? { marked_read: 0 };
+    if (v2.error?.status !== 404) return null;
+    const res = await client.listNotifications(token, { limit: 100 });
+    if (!res.ok) return null;
+    const rows = (res.data as { notifications?: Array<Record<string, unknown>> } | undefined)?.notifications ?? [];
+    let marked_read = 0;
+    for (const n of rows) {
+      const own = (n.payload as { reportId?: unknown } | null)?.reportId === reportId || n.report_id === reportId;
+      if (n.read_at || !own) continue;
+      const r = await client.markNotificationRead(String(n.id), token);
+      if (r.ok) marked_read++;
+    }
+    return { marked_read };
+  } catch {
+    return null;
+  }
+}
+
+export interface ReporterUpdateHub {
+  /** Add a listener; it gets the current updates right away. Returns unsubscribe. */
+  subscribe(cb: (updates: MushiReporterUpdates) => void): () => void;
+  /** Ask now and tell every listener; null on any failure, or when the person changed meanwhile. */
+  emit(): Promise<MushiReporterUpdates | null>;
+  /** Mark one report read and tell the new total; null on failure. */
+  read(reportId: string): Promise<{ marked_read: number; unread_total?: number | null } | null>;
+  /** The person is gone: tell zero at once. */
+  clear(): void;
+  listenerCount(): number;
+}
+
+/**
+ * `onReporterUpdate`, and the notice that shares its request. `person` resolves
+ * the token the reports open with now, or null while they are closed. It is
+ * read again when an answer arrives: what was asked for the last person reaches
+ * nobody. Never throws, and a listener that throws is skipped: a host bug can
+ * not break the SDK or the other listeners.
+ */
+export function createReporterUpdateHub(
+  person: () => Promise<string | null>,
+  client: () => NotificationClient | null,
+): ReporterUpdateHub {
+  const listeners = new Set<(updates: MushiReporterUpdates) => void>();
+  let last: MushiReporterUpdates | undefined;
+  let open: { token: string; answer: Promise<MushiReporterUpdates | null> } | undefined;
+
+  function tell(updates: MushiReporterUpdates): void {
+    last = updates;
+    for (const cb of listeners) {
+      try {
+        cb(updates);
+      } catch {
+        /* host bug */
+      }
+    }
+  }
+  function tellTotal(unread_total: number, latest: MushiReporterUpdates['latest']): void {
+    tell({ unread_total, latest, server_time: new Date().toISOString() });
+  }
+  async function emit(): Promise<MushiReporterUpdates | null> {
+    const token = await person();
+    if (!token) return null;
+    // Two asks at the same moment share one request.
+    if (open?.token === token) return open.answer;
+    const mine = (open = { token, answer: run() });
+    return mine.answer;
+
+    async function run(): Promise<MushiReporterUpdates | null> {
+      const api = client();
+      const res = api && (await (async () => reporterChannels(api).getUpdates(token as string))().catch(() => null));
+      const updates = res?.ok ? res.data : null;
+      const same = (await person()) === token;
+      // Replaced meanwhile: by the next person's request, or by a report that was read.
+      if (open !== mine) return null;
+      open = undefined;
+      if (!same || typeof updates?.unread_total !== 'number' || !Array.isArray(updates.latest)) return null;
+      tell(updates);
+      return updates;
+    }
+  }
+  return {
+    subscribe(cb) {
+      listeners.add(cb);
+      void emit();
+      return () => void listeners.delete(cb);
+    },
+    emit,
+    async read(reportId) {
+      const [api, token] = [client(), await person()];
+      const res = api && token ? await markReporterReportRead(api, token, reportId) : null;
+      if (res && (await person()) === token) {
+        const asking = open;
+        // An answer that is still on its way may count the report that was just read.
+        open = undefined;
+        const total = res.unread_total;
+        if (typeof total === 'number') tellTotal(total, (last?.latest ?? []).filter((u) => u.report_id !== reportId));
+        if ((asking || typeof total !== 'number') && listeners.size) void emit();
+      }
+      return res;
+    },
+    clear() {
+      open = undefined;
+      tellTotal(0, []);
+    },
+    listenerCount: () => listeners.size,
+  };
+}
+
 /**
  * Browser push for a reporter: permission prompt, service worker, push
  * subscription, then `subscribePush`. Call it from a click ("Notify me"):

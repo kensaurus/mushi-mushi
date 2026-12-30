@@ -18,6 +18,7 @@ import type {
 import {
   fillReporterTemplate,
   isReporterConversation,
+  orderReporterReports,
   reporterCopy,
   reporterFixLink,
   reporterStatus,
@@ -102,21 +103,18 @@ function typeLabel(ctx: WidgetRenderCtx, userCategory: string | null | undefined
   return chipLabel(ctx, id === 'feature_request' ? 'idea' : id);
 }
 
-/** Unread first, then newest activity. */
-function orderReports(reports: MushiReporterReport[]): MushiReporterReport[] {
-  const at = (r: MushiReporterReport) => Date.parse(r.last_event_at ?? r.created_at) || 0;
-  return [...reports].sort((a, b) => Number((b.unread_count ?? 0) > 0) - Number((a.unread_count ?? 0) > 0) || at(b) - at(a));
-}
-
 function reportRow(ctx: WidgetRenderCtx, r: MushiReporterReport): string {
   const st = reporterStatus(r, ctx.lang);
   if (st.hidden) return '';
   const unread = (r.unread_count ?? 0) > 0;
   const meta = [typeLabel(ctx, r.user_category), r.page, st.othersNote].filter(Boolean).map((x) => esc(String(x))).join(' · ');
   // Line 3 is the news itself, never a repeat of the pill: the developer's
-  // words, or what to do about a fix.
-  const news = r.last_event_preview && (unread || st.key === 'waiting')
-    ? ctx.rc.ui.developerReplied.replace('{text}', r.last_event_preview)
+  // words, or what to do about a fix. The server sends a reply as a finished
+  // English line: only the words are taken from it, for the line in this language.
+  const preview = r.last_event_preview && (unread || st.key === 'waiting') ? r.last_event_preview : '';
+  const words = /^Developer replied: “(.*)”$/s.exec(preview)?.[1] ?? (st.key === 'waiting' ? preview : '');
+  const news = preview
+    ? words ? ctx.rc.ui.developerReplied.replace('{text}', () => words) : preview
     : st.canVerify && st.key !== 'fixed_next' ? st.detail : '';
   const title = reportTitle(r);
   const aiTitle = r.title_ai_generated ? ' data-ai-generated="true"' : '';
@@ -130,7 +128,7 @@ const SIGN_IN_TO_SEE_EN = 'Sign in to see your reports.';
 
 export function reportsView(ctx: WidgetRenderCtx): ViewRegions {
   const rc = ctx.rc;
-  const rows = orderReports(ctx.reporterReports).map((r) => reportRow(ctx, r)).join('');
+  const rows = orderReporterReports(ctx.reporterReports).map((r) => reportRow(ctx, r)).join('');
   // A row whose title the classifier wrote is marked, and the list says so once.
   const aiNote = rows && ctx.reporterReports.some((r) => r.title_ai_generated && !reporterStatus(r, ctx.lang).hidden)
     ? `<p class="mushi-note" data-ai-generated="true">${esc(ctx.locale.flows.reports.aiTitlesNote || AI_TITLES_NOTE_EN)}</p>`

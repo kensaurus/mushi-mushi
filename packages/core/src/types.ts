@@ -816,7 +816,11 @@ export interface MushiCooldownConfig {
  * `/v1/sdk/config` → `reporter` says what the project offers.
  */
 export interface MushiNotificationsConfig {
-  /** Show one "the developer replied" / "fixed in vX" toast on the next visit. Default true. */
+  /**
+   * Show a toast when a report has news. A person's answer always gets one,
+   * which comes back until it is opened or closed; other news ("fixed in vX")
+   * at most one per visit and per day. Default true.
+   */
   toast?: boolean;
   /** Offer "Get updates by email" on the receipt and report detail. Default true (when the project offers email). */
   email?: boolean;
@@ -1794,11 +1798,13 @@ export interface MushiSDKInstance {
   markReportRead(reportId: string): Promise<number | null>;
 
   /**
-   * Fires with the unread count and newest updates whenever the SDK checks
-   * for updates, so a host can draw its own badge: right away on subscribe,
-   * then every 5 minutes while the page is visible and on tab focus, and
-   * only from a device that has filed a report (Plan 018 §4.4). Returns an
-   * unsubscribe function.
+   * Fires with the unread count and newest updates, so a host can draw its
+   * own badge: right away on subscribe, when this person's reports open after
+   * a sign-in, and after an answer is read; from a device that has filed a
+   * report (Plan 018 §4.4) also every 5 minutes while the page is visible and
+   * on tab focus. On a sign-out or a change of person it fires with 0 at once.
+   * Nothing comes on a failure: keep the last number. Returns an unsubscribe
+   * function.
    */
   onReporterUpdate(cb: (updates: MushiReporterUpdates) => void): () => void;
 
@@ -1850,6 +1856,14 @@ export interface MushiCaptureEventInput {
   /** Human-readable summary; becomes `reports.description`. */
   description: string;
   category?: MushiReportCategory;
+  /**
+   * What the person picked in your own form (e.g. `'feature'`). It also says
+   * that a person wrote this report: the browser then asks for news about it,
+   * so a reply shows as a notice. Leave it out for automatic reports.
+   */
+  userCategory?: string;
+  /** A picture for the report, as a data URL. When it is too large, the report goes without it. */
+  screenshotDataUrl?: string;
   severity?: 'critical' | 'high' | 'medium' | 'low';
   component?: string;
   /** Arbitrary tags merged into `reports.metadata.tags`. */
