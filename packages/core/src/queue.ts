@@ -6,6 +6,8 @@ import {
   decryptJson,
   getOfflineQueueKey,
   isEncryptedPayload,
+  inStore,
+  openStore,
   type EncryptedPayload,
 } from './queue-crypto';
 
@@ -27,7 +29,6 @@ type StoredRow = MushiReport | EncryptedRecord;
 
 const DB_NAME = 'mushi-mushi';
 const STORE_NAME = 'offline-reports';
-const DB_VERSION = 1;
 const LS_KEY = 'mushi_offline_queue';
 const BATCH_SIZE = 10;
 const MAX_BACKOFF_MS = 60_000;
@@ -131,90 +132,28 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
 
   function detectBackend(): StorageBackend {
     if (backendType) return backendType;
-    if (typeof indexedDB !== 'undefined') {
-      backendType = 'indexeddb';
-    } else if (typeof localStorage !== 'undefined') {
-      backendType = 'localstorage';
-    } else {
-      backendType = 'none';
-    }
-    return backendType;
+    return (backendType =
+      typeof indexedDB !== 'undefined' ? 'indexeddb' : typeof localStorage !== 'undefined' ? 'localstorage' : 'none');
   }
 
   // --- IndexedDB backend ---
 
   function openDb(): Promise<IDBDatabase> {
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, DB_VERSION);
-      request.onupgradeneeded = () => {
-        // Broken WebView IndexedDB (Facebook/Instagram in-app browsers on
-        // iOS) can fire upgradeneeded with a null `result`, or with a
-        // versionchange transaction that has already aborted — reading
-        // `objectStoreNames` then throws a TypeError and `createObjectStore`
-        // throws InvalidStateError, both escaping as UNCAUGHT global errors
-        // because this callback runs from IDB machinery, not our promise
-        // chain. Guard + swallow: a failed upgrade surfaces through
-        // onerror/onsuccess below and flips the backend to localStorage.
-        try {
-          const db = request.result;
-          if (!db) return;
-          if (!db.objectStoreNames.contains(STORE_NAME)) {
-            db.createObjectStore(STORE_NAME, { keyPath: 'id' });
-          }
-        } catch {
-          // fall through — handled by onerror / the onsuccess store check
-        }
-      };
-      request.onsuccess = () => {
-        const db = request.result;
-        // If the upgrade was skipped/failed, the store may be missing —
-        // using this DB later would throw NotFoundError mid-transaction.
-        if (!db || !db.objectStoreNames.contains(STORE_NAME)) {
-          backendType = 'localstorage';
-          try {
-            db?.close();
-          } catch {
-            // ignore
-          }
-          reject(new Error('queue object store unavailable'));
-          return;
-        }
-        resolve(db);
-      };
-      request.onerror = () => {
-        backendType = 'localstorage';
-        reject(request.error);
-      };
+    return openStore(DB_NAME, STORE_NAME, { keyPath: 'id' }).catch((err) => {
+      backendType = 'localstorage';
+      throw err;
     });
   }
 
-  /** One write transaction, resolved when it has committed. */
-  async function idbWrite(work: (store: IDBObjectStore) => void): Promise<void> {
-    const db = await openDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      work(tx.objectStore(STORE_NAME));
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  }
-
-  async function idbGetAll(): Promise<StoredRow[]> {
-    const db = await openDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const request = tx.objectStore(STORE_NAME).getAll();
-      request.onsuccess = () => resolve(request.result as StoredRow[]);
-      request.onerror = () => reject(request.error);
-    });
+  async function idb<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+    return inStore(await openDb(), STORE_NAME, mode, work);
   }
 
   // --- localStorage fallback ---
 
   function lsRead(): StoredRow[] {
     try {
-      const raw = localStorage.getItem(LS_KEY);
-      return raw ? (JSON.parse(raw) as StoredRow[]) : [];
+      return JSON.parse(localStorage.getItem(LS_KEY) || '[]') as StoredRow[];
     } catch {
       return [];
     }
@@ -273,7 +212,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
   // backstop. No cross-backend fallback (see note above).
   async function removeRow(backend: StorageBackend, rowId: string): Promise<void> {
     try {
-      if (backend === 'indexeddb') await idbWrite((store) => store.delete(rowId));
+      if (backend === 'indexeddb') await idb('readwrite', (store) => store.delete(rowId));
       else lsDelete(rowId);
     } catch (err) {
       queueLog.debug('Offline queue: row removal failed (will age out)', { id: rowId, err: String(err) });
@@ -286,7 +225,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
   // fallback (see note above).
   async function persistRow(backend: StorageBackend, row: StoredRow): Promise<boolean> {
     try {
-      if (backend === 'indexeddb') await idbWrite((store) => store.put(row));
+      if (backend === 'indexeddb') await idb('readwrite', (store) => store.put(row));
       else lsUpdateRow(row);
       return true;
     } catch (err) {
@@ -312,7 +251,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
     if (backend === 'none') return { backend, rows: [] };
     if (backend === 'indexeddb') {
       try {
-        return { backend, rows: await idbGetAll() };
+        return { backend, rows: await idb<StoredRow[]>('readonly', (store) => store.getAll()) };
       } catch {
         backendType = 'localstorage';
       }
@@ -336,7 +275,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
       // Not encryptable here means not encryptable in localStorage either.
       if (!row) return false;
       try {
-        await idbWrite((store) => store.put(row));
+        await idb('readwrite', (store) => store.put(row));
         return true;
       } catch {
         backendType = 'localstorage';

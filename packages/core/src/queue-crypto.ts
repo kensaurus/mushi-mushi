@@ -40,59 +40,49 @@ function hasWebCrypto(): boolean {
   );
 }
 
-function openKeyDb(): Promise<IDBDatabase> {
+/** One database with one store: the key ring here, and the kept reports (queue.ts). */
+export function openStore(name: string, store: string, options?: IDBObjectStoreParameters): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(KEY_DB, 1);
-    req.onupgradeneeded = () => {
-      // Same broken-WebView guard as queue.ts openDb(): null `result` /
-      // dead versionchange transactions in iOS in-app browsers make these
-      // calls throw as uncaught GLOBAL errors. Swallow — the store check in
-      // onsuccess rejects and callers fall back to plaintext storage.
+    const request = indexedDB.open(name, 1);
+    request.onupgradeneeded = () => {
+      // iOS in-app browsers (Instagram/Facebook WebViews) can fire this with a
+      // null `result` or a dead versionchange transaction, so touching either
+      // throws "Unable to create object store ..." as an uncaught GLOBAL error.
+      // Swallow it: the store check in onsuccess rejects instead, and the
+      // caller falls back.
       try {
-        const db = req.result;
-        if (!db) return;
-        if (!db.objectStoreNames.contains(KEY_STORE)) {
-          db.createObjectStore(KEY_STORE);
-        }
+        if (!request.result.objectStoreNames.contains(store)) request.result.createObjectStore(store, options);
       } catch {
-        // handled below
+        // onsuccess / onerror below settles the promise
       }
     };
-    req.onsuccess = () => {
-      const db = req.result;
-      if (!db || !db.objectStoreNames.contains(KEY_STORE)) {
-        try {
-          db?.close();
-        } catch {
-          // ignore
-        }
-        reject(new Error('key object store unavailable'));
-        return;
+    request.onsuccess = () => {
+      const db = request.result;
+      // The broken-upgrade path above leaves an empty or null database.
+      if (db?.objectStoreNames.contains(store)) return resolve(db);
+      try {
+        db?.close();
+      } catch {
+        // the handle may already be dead
       }
-      resolve(db);
+      reject(new Error('object store unavailable'));
     };
-    req.onerror = () => reject(req.error);
+    request.onerror = () => reject(request.error);
   });
 }
 
-async function loadKey(): Promise<CryptoKey | null> {
-  const db = await openKeyDb();
+/** One request in one transaction, answered when it has committed. */
+export function inStore<T>(db: IDBDatabase, store: string, mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(KEY_STORE, 'readonly');
-    const req = tx.objectStore(KEY_STORE).get(KEY_RECORD_ID);
-    req.onsuccess = () => resolve((req.result as CryptoKey) ?? null);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-async function storeKey(key: CryptoKey): Promise<void> {
-  const db = await openKeyDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(KEY_STORE, 'readwrite');
-    tx.objectStore(KEY_STORE).put(key, KEY_RECORD_ID);
-    tx.oncomplete = () => resolve();
+    const tx = db.transaction(store, mode);
+    const request = work(tx.objectStore(store));
+    tx.oncomplete = () => resolve(request.result);
     tx.onerror = () => reject(tx.error);
   });
+}
+
+async function keyRing<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return inStore(await openStore(KEY_DB, KEY_STORE), KEY_STORE, mode, work);
 }
 
 /**
@@ -108,7 +98,7 @@ export async function getOfflineQueueKey(): Promise<CryptoKey> {
     throw new Error('Web Crypto + IndexedDB required for offline queue encryption');
   }
   cachedKeyPromise = (async () => {
-    const existing = await loadKey();
+    const existing = await keyRing<CryptoKey | undefined>('readonly', (keys) => keys.get(KEY_RECORD_ID));
     if (existing) {
       cachedKey = existing;
       return existing;
@@ -118,7 +108,7 @@ export async function getOfflineQueueKey(): Promise<CryptoKey> {
       false,
       ['encrypt', 'decrypt'],
     );
-    await storeKey(key);
+    await keyRing('readwrite', (keys) => keys.put(key, KEY_RECORD_ID));
     cachedKey = key;
     return key;
   })();
