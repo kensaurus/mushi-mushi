@@ -154,6 +154,8 @@ const ASKS_NO_AGENT: Record<string, RegExp> = {
   'story-mapper/index.ts': /await noAgentStart\(db, project_id\)[\s\S]*?!refineSkipped\) \{[\s\S]*?api\.cursor\.com\/v0\/agents/,
   '_shared/cursor-review-db.ts': /return noAgentStart\(db, projectId\)\n\}[\s\S]*?await reviewerHold\(db, input\.projectId, deps\.safety\)\n\s*if \(hold\) return[\s\S]*?\(deps\.start \?\? startReadOnlyAgent\)\(/,
   '_shared/fix-plan-phase-db.ts': /await noAgentStart\(db, w\.projectId\)\n\s*if \(noAgent\) throw[\s\S]*?await startCloudWriter\(db, \{/,
+  // The first bug's agent starts in fix-worker after its gates; each later one asks again.
+  '_shared/fix-per-bug-db.ts': /await safetyCheck\(db, row\.project_id, 'fix', \{ tryAgain: true \}\)\n\s*const refused = safety\.allowed \? \(await noAgentStart\(db, row\.project_id\)\)\?\.reason : safety\.reason[\s\S]*?if \(!why\) \{\n\s*try \{\n\s*return \(await startStep\(/,
   '_shared/skill-audit-steps-db.ts': /await safetyCheck\(db, run\.project_id, 'fix'[\s\S]*?if \(!safety\.allowed\) return[\s\S]*?await noAgentStart\(db, run\.project_id\)\n\s*if \(noAgent\) return[\s\S]*?await deps\.start\(\{/,
   'api/routes/work.ts': /noAgentReason\(db, /,
   'api/routes/local-followups.ts': /noAgentReason\(db, attempt\.project_id\)/,
@@ -197,6 +199,11 @@ describe('every edge function path that starts a coding agent asks the safety st
     expect(fw.indexOf('const gate = await runFixGates(db, dispatch, log);')).toBeGreaterThan(-1)
     expect(fw.indexOf('await startPlanStep(db, {')).toBeGreaterThan(fw.indexOf('const gate = await runFixGates(db, dispatch, log);'))
     expect(readFileSync(join(FUNCTIONS, '_shared/fix-plan-phase-db.ts'), 'utf8')).toMatch(/const safety = await safetyCheck\(db, w\.projectId, 'fix', \{ tryAgain: true \}\)[\s\S]*?await startCloudWriter\(db, \{/)
+  })
+
+  it('ADR 0111: a combined fix starts its first agent only after the gates', () => {
+    const fw = readFileSync(join(FUNCTIONS, 'fix-worker/index.ts'), 'utf8')
+    expect(fw.indexOf('await startPerBug(db, {')).toBeGreaterThan(fw.indexOf('const gate = await runFixGates(db, dispatch, log);'))
   })
 
   it('fix-worker asks the stops, then the budget, before it hands a fix to a paid agent', () => {

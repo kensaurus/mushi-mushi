@@ -128,12 +128,14 @@ describe('runAgentStatusPoll — selection', () => {
     const { db, queries } = pollDb([])
     await runAgentStatusPoll(db, { now: NOW, adapterFor: () => fakeAdapter(async () => ({ status: 'working' })) })
     const all = findQueries(queries, 'fix_attempts', 'select')
-    // ADR 0140: the plan-step scan runs first; it reads only attempts still planning.
-    expect(all).toHaveLength(3)
-    const planScan = all.find((q) => hasFilter(q, 'eq', 'fix_plan->>status'))!
+    // The plan-step scan (ADR 0140) and the one-run-per-bug scan (ADR 0111) run first; each reads only its own attempts.
+    expect(all).toHaveLength(4)
+    const stepScans = all.filter((q) => hasFilter(q, 'eq', 'fix_plan->>status'))
+    expect(stepScans.map((q) => q.filters.find((f) => f.args[0] === 'fix_plan->>status')!.args[1]).sort()).toEqual(['per_bug', 'running'])
+    const planScan = stepScans.find((q) => q.filters.some((f) => f.args[1] === 'running'))!
     expect(planScan.filters).toContainEqual({ method: 'eq', args: ['fix_plan->>status', 'running'] })
     expect(planScan.filters).toContainEqual({ method: 'eq', args: ['agent', 'cursor_cloud'] })
-    const scans = all.filter((q) => q !== planScan)
+    const scans = all.filter((q) => !stepScans.includes(q))
     expect(scans).toHaveLength(2)
     const open = scans.find((q) => hasFilter(q, 'gte', 'started_at'))!
     expect(open.filters).toContainEqual({ method: 'in', args: ['agent', ['cursor_cloud', 'github_cloud_agent']] })

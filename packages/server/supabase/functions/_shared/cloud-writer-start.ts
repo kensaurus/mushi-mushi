@@ -13,6 +13,11 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getCloudAgentAdapter, recordCloudAgentDispatched, type CloudDispatchResult } from './agent-adapters.ts'
+import { cursorKeyForRun, OPEN_ATTEMPT_STATUSES } from './cloud-agent-stop.ts'
+import { cancelCursorRun } from './cursor-cloud.ts'
+
+/** The fix was stopped while this bug's agent was starting; the agent is cancelled. */
+export class FixStoppedError extends Error {}
 
 export interface CloudWriterStart {
   projectId: string
@@ -30,6 +35,8 @@ export interface CloudWriterStart {
   autoCreatePR: boolean
   pinnedCursorKeyId?: string
   chosenCursorKeyId?: string
+  /** One bug's run of a combined fix (fix-per-bug-db.ts): on Mushi's branch, and never on a fix that was stopped meanwhile. */
+  perBug?: { seed: string; n: number; of: number; summary: string | null }
 }
 
 export async function startCloudWriter(db: SupabaseClient, input: CloudWriterStart): Promise<{ result: CloudDispatchResult; dispatchedAt: string }> {
@@ -50,6 +57,7 @@ export async function startCloudWriter(db: SupabaseClient, input: CloudWriterSta
     autoCreatePR: input.autoCreatePR,
     ...(input.pinnedCursorKeyId ? { pinnedCursorKeyId: input.pinnedCursorKeyId } : {}),
     ...(input.chosenCursorKeyId ? { chosenCursorKeyId: input.chosenCursorKeyId } : {}),
+    ...(input.perBug ? { onBranch: { seed: input.perBug.seed } } : {}),
   })
 
   const attemptUpdate: Record<string, unknown> = {
@@ -77,7 +85,13 @@ export async function startCloudWriter(db: SupabaseClient, input: CloudWriterSta
     attemptUpdate.github_task_id = result.externalAgentId
     attemptUpdate.github_task_url = result.statusUrl ?? null
   }
-  const { error: attemptUpdateErr } = await db.from('fix_attempts').update(attemptUpdate).eq('id', input.attemptId)
+  const write = db.from('fix_attempts').update(attemptUpdate).eq('id', input.attemptId)
+  const { data: open, error: attemptUpdateErr } = input.perBug ? await write.in('status', OPEN_ATTEMPT_STATUSES).select('id') : await write
+  if (input.perBug && !attemptUpdateErr && !open?.length) {
+    const apiKey = await cursorKeyForRun(db, input.projectId, result.ref).catch(() => null)
+    if (apiKey && result.externalRunId) await cancelCursorRun({ apiKey }, result.externalAgentId, result.externalRunId).catch(() => null)
+    throw new FixStoppedError('The fix was stopped.')
+  }
   if (attemptUpdateErr) {
     // The vendor agent is already running; losing its id would orphan it.
     throw new Error(`Cloud agent dispatched (${result.externalAgentId}) but fix_attempts update failed: ${attemptUpdateErr.message}`)
@@ -107,6 +121,6 @@ export async function startCloudWriter(db: SupabaseClient, input: CloudWriterSta
     })
     .eq('id', input.dispatchId)
 
-  await recordCloudAgentDispatched(db, { attemptId: input.attemptId, projectId: input.projectId, reportId: input.reportId, agent: input.agent }, result)
+  await recordCloudAgentDispatched(db, { attemptId: input.attemptId, projectId: input.projectId, reportId: input.reportId, agent: input.agent }, result, input.perBug)
   return { result, dispatchedAt: now }
 }

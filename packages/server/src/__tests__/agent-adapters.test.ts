@@ -914,6 +914,61 @@ describe('branch-only Cursor runs (mushi fix --no-auto-pr, cursor_auto_create_pr
   })
 })
 
+// ADR 0111 amendment 2026-12-30: "Fix selected together" gives each bug its own run on one branch.
+describe('one bug\'s run of a combined fix', () => {
+  const start = async (seed: string) => {
+    mocks.resolveLlmKey.mockResolvedValue({ key: 'crsr_pool', source: 'byok', hint: 'pool', keyId: 'app-1' })
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ agent: { id: 'bc-1' }, run: { id: 'run-1', status: 'CREATING' } }), { status: 201 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { db } = createFakeDb(() => ({ data: null }))
+    const res = await getCloudAgentAdapter('cursor_cloud').dispatch({
+      db, projectId: PROJECT, reportId: REPORT, dispatchId: 'd-1', attemptId: 'fa-1',
+      repoUrl: 'https://github.com/o/r', baseRef: 'bugfix/shared', prompt: 'fix it', autoCreatePR: false, onBranch: { seed },
+    })
+    return { res, body: JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string) as Record<string, unknown> }
+  }
+
+  it('starts on the shared branch, pushes to it, opens no pull request, and has an agent of its own', async () => {
+    const one = await start('d-1:bug:1')
+    const two = await start('d-1:bug:2')
+    expect(one.body).toMatchObject({ workOnCurrentBranch: true, autoCreatePR: false, repos: [{ url: 'https://github.com/o/r', startingRef: 'bugfix/shared' }] })
+    expect(one.body.agentId).toBe(await deterministicCursorAgentId('d-1:bug:1'))
+    expect(two.body.agentId).not.toBe(one.body.agentId)
+    // Not a branch-only fix: "no commit" must never read as done.
+    expect(one.res.ref).not.toHaveProperty('auto_create_pr')
+  })
+
+  it('its prompt keeps the commits already there and leaves the pull request to Mushi Mushi', () => {
+    const ctx = { reportId: REPORT, repoOwner: 'o', repoName: 'r', baseRef: 'main', branchName: 'bugfix/shared', kind: 'cursor_cloud' as const }
+    const first = buildCloudAgentPrompt('## Bug Report\nx', { ...ctx, sharedBranch: { n: 1, of: 3 } })
+    const second = buildCloudAgentPrompt('## Bug Report\nx', { ...ctx, sharedBranch: { n: 2, of: 3 } })
+    for (const p of [first, second]) {
+      expect(p).toContain('Do not open a pull request')
+      expect(p).not.toContain('as a DRAFT')
+      expect(p).toContain(FIX_AGENT_CONTRACT)
+    }
+    expect(second).toContain('yours is run 2. The commits already on it fix the other bugs: keep them')
+    expect(first).not.toContain('The commits already on it')
+  })
+
+  it('no other path closes the fix while the runs go on; a failure still can, and so can its own last step', async () => {
+    const run = async (status: string, outcome: Parameters<typeof applyCloudAgentOutcome>[2]) => {
+      const { db, queries } = createFakeDb((q) => {
+        if (q.table === 'fix_attempts' && q.op === 'select') return { data: { fix_plan: { status } } }
+        if (q.table === 'fix_attempts' && q.op === 'update') return { data: [{ id: 'fa-1' }] }
+        return { data: null }
+      })
+      const res = await applyCloudAgentOutcome(db, TARGET, outcome)
+      return { res, writes: findQueries(queries, 'fix_attempts', 'update').length }
+    }
+    const pr = { kind: 'pr_opened' as const, prUrl: 'https://github.com/o/r/pull/12', agentFinished: true }
+    expect(await run('per_bug', pr)).toEqual({ res: { applied: false, reason: 'per_bug_running' }, writes: 0 })
+    expect(await run('per_bug', { kind: 'completed_no_pr' })).toEqual({ res: { applied: false, reason: 'per_bug_running' }, writes: 0 })
+    expect((await run('per_bug', { kind: 'failed', error: 'x' })).res).toEqual({ applied: true })
+    expect((await run('per_bug_done', pr)).res).toEqual({ applied: true })
+  })
+})
+
 describe('a refused Integrations key falls through to the pool (2026-12-02)', () => {
   /** The app has an Integrations key and the organization a shared pool key. */
   function appWithLegacyAndShared() {
@@ -1054,6 +1109,17 @@ describe('a refused Integrations key falls through to the pool (2026-12-02)', ()
     const { db } = appWithLegacyAndShared()
     expect(await resolveCursorApiKeyWithSource(db, PROJECT)).toMatchObject({ source: 'legacy', keyId: null })
     expect(await resolveCursorApiKeyWithSource(db, PROJECT, { skipLegacy: true })).toMatchObject({ source: 'pool', keyId: 'shared-1', label: 'Team key' })
+  })
+})
+
+// One agent run per bug (ADR 0111, 2026-12-30): between two runs the stored run has already ended.
+describe('Stop on a combined fix between two of its runs', () => {
+  it('cancels the fix although Cursor says the run is over, so no next agent starts', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { code: 'run_not_cancellable', message: 'done' } }), { status: 409 })))
+    const { db, queries } = createFakeDb((q) => (q.op === 'select' && q.table === 'fix_attempts' ? { data: { external_agent_ref: { key_source: 'env' }, fix_plan: { status: 'per_bug', rev: 4 } } } : { data: null }))
+    const out = await cancelCloudAgentAttempt(db, { attemptId: 'a1', projectId: PROJECT, kind: 'cursor_cloud', externalAgentId: 'bc-1', externalRunId: 'run_1' })
+    expect(out.vendorCancelled).toBe(false)
+    expect(queries.find((q) => q.op === 'update' && q.table === 'fix_attempts')?.payload).toMatchObject({ status: 'cancelled' })
   })
 })
 

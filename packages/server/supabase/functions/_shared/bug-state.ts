@@ -735,27 +735,28 @@ function deriveBugStateCore(input: DeriveBugStateInput): BugState {
   }
   if (truth?.state === 'pr_open') {
     const pr = attempts.find((a) => a.pr_url && !isAttemptMerged(a) && a.pr_state !== 'closed') ?? null
+    // Another PR merged and says it did this work (BL-254): closing this one makes the bug ask about it.
+    // Every state of an open PR below says so, whatever else it waits for.
+    const instead = pr && report.folded_into_replaces && report.folded_into_merged && foldIsAbout(report, pr) ? `PR #${report.folded_into_pr} merged and says it replaces ${prName(pr)}. If it does, close ${prName(pr)}. ` : ''
+    const replaced = instead ? { replaced_by_pr: report.folded_into_pr! } : {}
     // A person asked for changes: an agent is making them, or it could not and the person decides.
     // Either says more than a review of the commit they asked to change.
     const ask = pr ? input.asks?.get(pr.combined_into ?? pr.id) : null
     // Shortened at a sentence or a word, never mid-word or inside a code span (live test run 3, 2026-12-07).
     const askLine = ask ? clipAtBoundary(ask.line, ASK_LINE_MAX) : undefined
-    if (ask?.state === 'making') return { ...make('drafting', askLine!, NONE, fixOffered), label: 'Changing' }
+    if (ask?.state === 'making') return { ...make('drafting', `${instead}${askLine}`, NONE, fixOffered), label: 'Changing', ...replaced }
     if (ask?.state === 'needs_person') {
-      const state = make('needs_you', askLine!, { kind: 'review_pr', label: prLabel('Open', pr), url: pr?.pr_url ?? null }, fixOffered)
+      const state = { ...make('needs_you', `${instead}${askLine}`, { kind: 'review_pr', label: prLabel('Open', pr), url: pr?.pr_url ?? null }, fixOffered), ...replaced }
       // The agent's whole answer (up to 1000 characters, as stored) when the line had to be shortened.
       return askLine !== ask.line ? { ...state, answer: ask.line } : state
     }
     // The AI review thinks the bug may already be fixed (review r3 P1-3): a person checks; nothing redoes it.
     if (pr && report.auto_paused?.why === 'maybe_fixed') {
-      return { ...make('needs_you', autoPauseLine(report.auto_paused), { kind: 'review_pr', label: prLabel('Open', pr), url: pr.pr_url ?? null }, fixOffered), close_offered: true }
+      return { ...make('needs_you', `${instead}${autoPauseLine(report.auto_paused)}`, { kind: 'review_pr', label: prLabel('Open', pr), url: pr.pr_url ?? null }, fixOffered), close_offered: true, ...replaced }
     }
-    // Another PR merged and says it did this work (BL-254): closing this one makes the bug ask about it.
-    const instead = pr && report.folded_into_replaces && report.folded_into_merged && foldIsAbout(report, pr) ? `PR #${report.folded_into_pr} merged and says it replaces ${prName(pr)}. If it does, close ${prName(pr)}. ` : ''
     // The AI review said not to merge it: a decision for a person, not a PR to merge.
     const verdict = pr ? (input.reviewVerdicts?.get(pr.id) ?? '').toLowerCase() : ''
     const scope = pr && verdict === 'fix_first' ? input.scopeNotes?.get(pr.id) : null
-    const replaced = instead ? { replaced_by_pr: report.folded_into_pr! } : {}
     if (pr && scope) return { ...make('needs_you', `${instead}${prName(pr)} fixes it. ${scope}`, { kind: 'review_pr', label: prLabel('Open', pr), url: pr.pr_url ?? null }, fixOffered), ...replaced }
     if (pr && REVIEW_BLOCKS.has(verdict)) {
       return {

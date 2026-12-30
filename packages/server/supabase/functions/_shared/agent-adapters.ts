@@ -69,6 +69,7 @@ import { prGainedWork, transferFixPr, type FixPrTransferDb, type PrCommit, type 
 import { isOpenFixPr } from './autofix-brakes.ts'
 import { applyNoPrVerdict } from './no-pr-verdict.ts'
 import { FIX_AGENT_CONTRACT, stripTaskSection } from './fix-agent-contract.ts'
+import { perBugRunning } from './fix-per-bug.ts'
 import { withPlainWriting } from './plain-writing.ts'
 import { AI_GENERATED_LABEL, withAiGeneratedLine } from './ai-disclosure.ts'
 import {
@@ -169,6 +170,11 @@ export interface CloudDispatchInput {
    * Default true. Cursor only; GitHub's agent always opens a draft.
    */
   autoCreatePR?: boolean
+  /**
+   * One bug's run of a combined fix (fix-per-bug-db.ts): the agent starts on `baseRef`, a branch
+   * Mushi made, and pushes to it. `seed` gives each bug's run an agent id of its own. Cursor v1 only.
+   */
+  onBranch?: { seed: string }
 }
 
 /**
@@ -391,6 +397,8 @@ export interface CloudAgentPromptContext {
    * a pushed branch and no pull request. Default true.
    */
   autoCreatePR?: boolean
+  /** One bug's run of a combined fix (ADR 0111 amendment 2026-12-30): run `n` of `of`, all on `branchName`. */
+  sharedBranch?: { n: number; of: number }
 }
 
 /**
@@ -404,11 +412,16 @@ export interface CloudAgentPromptContext {
 export function buildCloudAgentPrompt(basePrompt: string, ctx: CloudAgentPromptContext): string {
   const agentLabel = ctx.kind === 'github_cloud_agent' ? 'GitHub Copilot cloud agent' : 'Cursor Cloud Agent'
   const pr = ctx.existingPr ?? null
-  const step1 = pr
+  const shared = ctx.sharedBranch ?? null
+  const step1 = shared
+    ? `1. You are on the branch \`${ctx.branchName}\`, which Mushi Mushi made from \`${ctx.baseRef}\`. ${shared.of} bugs get one agent run each on this branch, one after another; yours is run ${shared.n}.${shared.n > 1 ? ' The commits already on it fix the other bugs: keep them, and build on them.' : ''} Commit your fix on top and push it to \`${ctx.branchName}\`. Do not rebase, reset, or make another branch.`
+    : pr
     ? `1. This bug already has an open draft pull request: #${pr.number} (${pr.url}) on the branch \`${pr.branch}\`. Check out \`${pr.branch}\`, bring it up to date with \`${ctx.baseRef}\`, and push your commits there so they land on #${pr.number}. Do not open a second pull request for this bug. If the platform forces its own branch name, keep \`MUSHI-${ctx.reportId}\` in it.`
     : `1. Start from \`${ctx.baseRef}\`. Create the branch \`${ctx.branchName}\` and push your commits there (if the platform forces its own branch name, keep \`MUSHI-${ctx.reportId}\` in it).`
   const branchOnly = ctx.autoCreatePR === false
-  const step3 = branchOnly
+  const step3 = shared
+    ? `3. Fix only the report above; the other bugs have their own runs. Do not open a pull request: Mushi Mushi opens one after the last run. Put the line \`Mushi report: ${ctx.reportId}\` in your commit message. In your final message say what broke and what you changed, with the evidence footer.`
+    : branchOnly
     ? pr
       ? `3. Do not open a pull request and do not edit #${pr.number}: this run is branch-only. Push your commits to \`${pr.branch}\` and stop. Put the line \`Mushi report: ${ctx.reportId}\` in your last commit message, then say what broke and what you changed in your final message, with the evidence footer.`
       : `3. Do not open a pull request: this run is branch-only, and a person opens it. Push your commits to \`${ctx.branchName}\` and stop. Put the line \`Mushi report: ${ctx.reportId}\` in your last commit message, then say what broke and what you changed in your final message, with the evidence footer.`
@@ -599,8 +612,8 @@ export function cursorPayerOfError(err: unknown): CursorPayerRef | null {
 }
 
 /** Marks a branch-only run on the attempt, so its finish without a PR is read as the expected result. */
-function branchOnlyRef(input: Pick<CloudDispatchInput, 'autoCreatePR'>): { auto_create_pr?: false } {
-  return input.autoCreatePR === false ? { auto_create_pr: false } : {}
+function branchOnlyRef(input: Pick<CloudDispatchInput, 'autoCreatePR' | 'onBranch'>): { auto_create_pr?: false } {
+  return input.autoCreatePR === false && !input.onBranch ? { auto_create_pr: false } : {}
 }
 
 async function cursorDispatchWithKey(input: CloudDispatchInput, client: { apiKey: string }): Promise<CloudDispatchResult> {
@@ -625,7 +638,7 @@ async function cursorDispatchWithKey(input: CloudDispatchInput, client: { apiKey
     }
   }
 
-  const agentId = await deterministicCursorAgentId(input.dispatchId)
+  const agentId = await deterministicCursorAgentId(input.onBranch?.seed ?? input.dispatchId)
   try {
     // Cursor v1 refuses envVars together with a client-chosen agentId
     // (400 validation_error, 2026-10-03). The deterministic agentId is what
@@ -640,7 +653,8 @@ Mushi Mushi ids for this fix: project ${input.projectId}, report ${input.reportI
       agentId,
       name: input.name ?? `Mushi Mushi fix ${input.reportId.slice(0, 8)}`,
       model: input.model,
-      autoCreatePR: input.autoCreatePR ?? true,
+      autoCreatePR: input.onBranch ? false : (input.autoCreatePR ?? true),
+      ...(input.onBranch ? { workOnCurrentBranch: true } : {}),
       skipReviewerRequest: true,
     })
     return {
@@ -820,7 +834,7 @@ export interface CloudAgentOutcomeTarget {
 
 export interface CloudAgentOutcomeResult {
   applied: boolean
-  reason?: 'already_has_pr' | 'pr_url_conflict' | 'not_open' | 'update_failed' | 'invalid_pr_url' | 'pr_unread'
+  reason?: 'already_has_pr' | 'pr_url_conflict' | 'not_open' | 'update_failed' | 'invalid_pr_url' | 'pr_unread' | 'per_bug_running'
   /** The PR only adds notes (markdown / TODO comments), or the finished
    *  agent's PR changes nothing: the attempt is flagged needs-investigation
    *  and the report is NOT moved to fixing. */
@@ -1067,6 +1081,12 @@ export async function applyCloudAgentOutcome(
   }
   const outcome: CloudAgentOutcome =
     preliminary.kind === 'pr_opened' ? { ...preliminary, prUrl: canonicalUrl! } : preliminary
+  // One run per bug (ADR 0111 amendment 2026-12-30): one bug's run ending, or a pull request its agent
+  // opened against its orders, is not the fix. fix-per-bug-db.ts closes it after the last bug.
+  if (outcome.kind !== 'failed' && target.agent === 'cursor_cloud') {
+    const { data: held } = await db.from('fix_attempts').select('fix_plan').eq('id', target.attemptId).maybeSingle()
+    if (perBugRunning((held as { fix_plan?: unknown } | null)?.fix_plan)) return { applied: false, reason: 'per_bug_running' }
+  }
   // ADR 0140: the routed writer's run ended (Cursor opens its PR as it finishes). Whichever path
   // closes the attempt first (poller, webhook, GitHub indexer) records it; the first write wins.
   if (target.agent === 'cursor_cloud') await markRouterRunFinished(db, { attemptId: target.attemptId, role: 'write' }, null)
@@ -1656,15 +1676,17 @@ export async function recordCloudAgentDispatched(
   db: SupabaseClient,
   target: CloudAgentOutcomeTarget,
   result: CloudDispatchResult,
+  /** One bug's run of a combined fix: its number, for the timeline. */
+  step?: { n: number; of: number; summary: string | null },
 ): Promise<void> {
   await insertFixEvent(db, {
     fix_attempt_id: target.attemptId,
     project_id: target.projectId,
     kind: 'dispatched',
     status: 'pending',
-    label: `Dispatched to ${target.agent}`,
+    label: step ? `Bug ${step.n} of ${step.of}: agent started${step.summary ? ` (${step.summary.slice(0, 80)})` : ''}` : `Dispatched to ${target.agent}`,
     detail: result.statusUrl ?? result.externalAgentId,
-    dedupe_key: `cloud-dispatch:${target.attemptId}`,
+    dedupe_key: `cloud-dispatch:${target.attemptId}${step ? `:${step.n}` : ''}`,
     payload: { agent: target.agent, externalAgentId: result.externalAgentId, externalRunId: result.externalRunId ?? null },
   })
 }

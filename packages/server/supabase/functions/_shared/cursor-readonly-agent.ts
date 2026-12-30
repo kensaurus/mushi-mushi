@@ -21,6 +21,7 @@ import {
   CursorApiError,
   createCursorAgentV1,
   deterministicCursorAgentId,
+  extractCursorBranch,
   getCursorAgent,
   getCursorRun,
   mapCursorRunStatus,
@@ -77,6 +78,8 @@ export interface ReadOnlyRun {
   durationMs: number | null
   /** The pull request the run lists: for a review, the one it checked out; any other one means it opened a PR. */
   prUrl: string | null
+  /** The branch the run lists as its own, when Cursor names one. */
+  branch?: string | null
 }
 
 /** The run's state and, once finished, its whole reply. A missing run id is read from the agent. */
@@ -97,5 +100,6 @@ export async function readReadOnlyRun(apiKey: string, agentId: string, runId: st
     result: typeof run.result === 'string' ? run.result : null,
     durationMs: typeof run.durationMs === 'number' ? run.durationMs : null,
     prUrl: pr,
+    branch: extractCursorBranch(run),
   }
 }

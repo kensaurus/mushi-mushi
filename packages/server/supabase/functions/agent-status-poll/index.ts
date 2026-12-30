@@ -27,6 +27,9 @@
  *   - first, every fix still in its plan step (ADR 0140, fix_plan.status
  *     running) is moved on by advancePlanSteps, which starts the writer when
  *     the plan ends; the scan below skips those attempts (no writer yet);
+ *   - so is every combined fix with one agent run per bug (ADR 0111 amendment
+ *     2026-12-30, fix_plan.status per_bug): advancePerBug starts the next
+ *     bug's agent, and opens the one pull request after the last;
  *   - read-only skill-pipeline steps (audits) are started and their answers
  *     kept by advanceAuditSteps (skill-audit-steps-db.ts).
  *
@@ -50,6 +53,8 @@ import {
   type FixAttemptRow,
 } from '../_shared/agent-adapters.ts'
 import { advancePlanSteps, type PlanAdvanceSummary } from '../_shared/fix-plan-phase-db.ts'
+import { advancePerBug, type PerBugSummary } from '../_shared/fix-per-bug-db.ts'
+import { perBugRunning } from '../_shared/fix-per-bug.ts'
 import { advanceAuditSteps, type AuditAdvanceSummary } from '../_shared/skill-audit-steps-db.ts'
 import { markRouterRunFinished } from '../_shared/model-router-run.ts'
 
@@ -75,6 +80,8 @@ export interface PollSummary {
   skipped: number
   /** ADR 0140 plan steps moved on this tick. */
   plans?: PlanAdvanceSummary
+  /** Combined fixes with one agent run per bug, moved on this tick. */
+  perBug?: PerBugSummary
   /** Read-only skill-pipeline steps (skill-audit-steps-db.ts). */
   audits?: AuditAdvanceSummary
 }
@@ -85,6 +92,8 @@ export interface PollOptions {
   adapterFor?: (kind: string) => CloudAgentAdapter
   /** Override for tests (default: advancePlanSteps). */
   advancePlans?: (db: SupabaseClient, now: Date) => Promise<PlanAdvanceSummary>
+  /** Override for tests (default: advancePerBug). */
+  advancePerBug?: (db: SupabaseClient, now: Date) => Promise<PerBugSummary>
   /** Override for tests (default: advanceAuditSteps). */
   advanceAudits?: (db: SupabaseClient, now: Date) => Promise<AuditAdvanceSummary>
 }
@@ -122,6 +131,12 @@ export async function runAgentStatusPoll(db: SupabaseClient, opts: PollOptions =
     summary.plans = await (opts.advancePlans ?? ((d, n) => advancePlanSteps(d, { now: n })))(db, now)
   } catch (err) {
     log.warn('plan steps not advanced (next tick)', { err: err instanceof Error ? err.message : String(err) })
+  }
+  // One agent run per bug: read the current run, start the next bug's, or open the pull request.
+  try {
+    summary.perBug = await (opts.advancePerBug ?? ((d, n) => advancePerBug(d, { now: n })))(db, now)
+  } catch (err) {
+    log.warn('per-bug runs not advanced (next tick)', { err: err instanceof Error ? err.message : String(err) })
   }
   // Read-only skill-pipeline steps (audits): start the ones whose turn came, keep the answers of those that ended.
   try {
@@ -176,8 +191,8 @@ export async function runAgentStatusPoll(db: SupabaseClient, opts: PollOptions =
   }
 
   for (const row of (rows ?? []) as FixAttemptRow[]) {
-    // ADR 0140: still planning; advancePlanSteps owns it until the writer starts.
-    if (inPlanStep(row)) {
+    // ADR 0140: still planning; advancePlanSteps owns it until the writer starts. One run per bug: advancePerBug does.
+    if (inPlanStep(row) || perBugRunning((row as { fix_plan?: unknown }).fix_plan)) {
       summary.working++
       continue
     }

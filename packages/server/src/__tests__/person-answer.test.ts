@@ -108,8 +108,9 @@ describe('fix-worker wiring', () => {
   })
 
   it('a cloud agent gets it after the earlier tries, inside the prompt it is sent', () => {
-    expect(src).toMatch(/const withEarlier = answerBlock \? `\$\{withPrior\.trimEnd\(\)\}\\n\\n\$\{answerBlock\}` : withPrior;/)
-    expect(src).toMatch(/const core = togetherNote \? `\$\{withEarlier\.trimEnd\(\)\}/)
+    // Only the lead of a combined fix was answered; each bug's own prompt says its own earlier tries.
+    expect(src).toMatch(/const answerBlock = own\.lead \? personAnswerBlock\(dispatch\.dispatch_metadata\) : '';\s*return \[earlier, answerBlock\]\.reduce\(/)
+    expect(src).toMatch(/const core = together\.length\s*\? `\$\{alone\.trimEnd\(\)\}/)
     expect(src).toMatch(/buildCloudAgentPrompt\(planNote \? `\$\{core\.trimEnd\(\)\}\\n\\n\$\{planNote\}` : core, promptCtx\)/)
   })
 })

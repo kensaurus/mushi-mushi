@@ -139,6 +139,10 @@ export interface FixPrBodyInput {
   needsReview?: string | null
   /** The other reports one combined pull request fixes (ADR 0111), each with its summary. */
   alsoReports?: ReadonlyArray<{ id: string; summary?: string | null }>
+  /** One agent run per report (ADR 0111 amendment 2026-12-30): what each run changed and checked, instead of whatChanged and evidence. */
+  perReport?: ReadonlyArray<{ summary: string | null; whatChanged: string | null; evidence: FixEvidence | null }>
+  /** Reports picked for this pull request whose own run did not fix them. Named without a `Mushi report:` line, so a merge never closes them. */
+  leftOut?: ReadonlyArray<{ summary: string | null; reason: string }>
 }
 
 /**
@@ -159,12 +163,18 @@ export function fixPrBody(input: FixPrBodyInput): string {
   out.push(`## What broke\n${broke}`)
   const files = input.files.slice(0, 20).map((f) => `- \`${safe(f.path, 200)}\`${f.reason ? `: ${safe(f.reason, 200)}` : ''}`)
   const more = input.files.length > 20 ? [`- and ${input.files.length - 20} more`] : []
-  out.push(`## What changed\n${[safe(input.whatChanged, 1500), [...files, ...more].join('\n')].filter(Boolean).join('\n\n') || 'See the diff.'}`)
+  const each = (input.perReport ?? []).slice(0, 20)
+  const said = each.map((r, i) => `${i + 1}. ${oneLine(r.summary, 160) || 'No summary'}: ${oneLine(r.whatChanged, 800) || 'see the diff'}`).join('\n')
+  out.push(`## What changed\n${[said || safe(input.whatChanged, 1500), [...files, ...more].join('\n')].filter(Boolean).join('\n\n') || 'See the diff.'}`)
+  const left = (input.leftOut ?? []).slice(0, 20)
+  if (left.length) out.push(`## Not fixed here\n${left.map((r) => `- ${oneLine(r.summary, 160) || 'A report with no summary'}: ${oneLine(r.reason, 300)}`).join('\n')}`)
   const checks: string[] = []
-  const ev = input.evidence
-  if (ev?.test) checks.push(`- Test that fails without the fix: \`${safe(ev.test, 200)}\``)
-  if (ev?.noTest) checks.push(`- No test: ${safe(ev.noTest, 200)}`)
-  for (const c of ev?.checks ?? []) checks.push(`- \`${safe(c.command, 160)}\`: ${safe(c.result, 160)}`)
+  const evidence = each.length ? each.map((r, i) => ({ ev: r.evidence, of: `${i + 1}. ` })) : [{ ev: input.evidence, of: '' }]
+  for (const { ev, of } of evidence) {
+    if (ev?.test) checks.push(`- ${of}Test that fails without the fix: \`${safe(ev.test, 200)}\``)
+    if (ev?.noTest) checks.push(`- ${of}No test: ${safe(ev.noTest, 200)}`)
+    for (const c of ev?.checks ?? []) checks.push(`- ${of}\`${safe(c.command, 160)}\`: ${safe(c.result, 160)}`)
+  }
   for (const line of input.checkedBy ?? []) checks.push(`- ${safe(line, 300)}`)
   out.push(`## How it was checked\n${checks.join('\n') || '- Nothing was run before this pull request opened. CI checks it.'}`)
   return out.join('\n\n')
@@ -195,6 +205,11 @@ function maskTokens(text: string): string {
     if (jwtAt < at) jwt = next(JWT_RE)
   }
   return out + text.slice(at)
+}
+
+/** Agent or reporter text on one line, so it can never start a `Mushi report:` line of its own. */
+function oneLine(text: string | null | undefined, n: number): string {
+  return safe(String(text ?? '').replace(/\s+/g, ' '), n)
 }
 
 /** One line of PR text: control characters out, emails and token-shaped strings masked, pictures as words, capped. */

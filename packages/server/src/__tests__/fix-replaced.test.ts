@@ -78,10 +78,10 @@ type Db = ReturnType<typeof seed>
 const ask = (db: Db, release = merged(), over: Row = {}) => askAboutReplacedFixes(db as never, { repo: REPO, release, projectIds: ['p1'], defaultBranch: 'main', now: NOW, ...over })
 const reportOf = async (db: Db) => ((await db.from('reports').select('*').eq('id', REPORT).maybeSingle()).data ?? {}) as Row
 const attemptsOf = async (db: Db) => ((await db.from('fix_attempts').select('*')).data ?? []) as unknown as Array<typeof ATTEMPT>
-const stateOf = async (db: Db) => {
+const stateOf = async (db: Db, asks?: Parameters<typeof deriveBugState>[0]['asks']) => {
   const report = await reportOf(db)
   const attempts = (await attemptsOf(db)) as never
-  return deriveBugState({ report: bugStateReportInput({ ...report, source: 'widget', stage1_classification: {} }), truth: deriveReportFixTruth({ reportId: REPORT, report: report as never, attempts }), attempts, now: NOW.getTime() })
+  return deriveBugState({ report: bugStateReportInput({ ...report, source: 'widget', stage1_classification: {} }), truth: deriveReportFixTruth({ reportId: REPORT, report: report as never, attempts }), attempts, asks, now: NOW.getTime() })
 }
 
 describe('askAboutReplacedFixes', () => {
@@ -108,6 +108,23 @@ describe('askAboutReplacedFixes', () => {
     expect(state.line).toMatch(/^PR #1203 merged and says it replaces PR #1201\. If it does, close PR #1201\. A fix is ready in PR #1201/)
     // triage_next_steps reads this to pass the question on instead of "merge when green".
     expect(state.replaced_by_pr).toBe(1203)
+  })
+
+  // Whatever else the open PR waits for, the bug names the PR that did the work.
+  it.each([
+    ['the agent could not make the changes', 'needs_you', {}, { state: 'needs_person', line: 'The agent could not make your change.' }],
+    ['an agent is making the changes', 'drafting', {}, { state: 'making', line: 'Cursor is making your changes.' }],
+    ['the AI review thinks it may be fixed already', 'needs_you', { auto_paused: { why: 'maybe_fixed', at: '2026-12-30T10:00:00Z' } }, null],
+  ] as const)('an open fix where %s still says so', async (_case, expected, meta, asked) => {
+    const db = seed({}, { custom_metadata: { keep: 1, ...meta } })
+    const asks = asked ? new Map([[ATTEMPT.id, { ...asked }]]) : undefined
+    const before = await stateOf(db, asks)
+    expect(before).toMatchObject({ state: expected })
+    expect(before.replaced_by_pr).toBeUndefined()
+    expect(await ask(db)).toEqual([REPORT])
+    const state = await stateOf(db, asks)
+    expect(state).toMatchObject({ state: expected, replaced_by_pr: 1203 })
+    expect(state.line).toBe(`PR #1203 merged and says it replaces PR #1201. If it does, close PR #1201. ${before.line}`)
   })
 
   it('asks once: an answer already given is not asked for again when GitHub sends the merge twice', async () => {

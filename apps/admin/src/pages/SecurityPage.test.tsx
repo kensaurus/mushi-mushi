@@ -679,7 +679,8 @@ describe('accepting a finding', () => {
     const firstHundred = state.respond
     state.respond = (path, body) => (state.mutations.length > 1 ? { ok: false, error: { code: 'INTERNAL', message: 'The database did not answer.' } } : firstHundred!(path, body))
     act(() => root.render(createElement(MemoryRouter, { initialEntries: ['/security'] }, createElement(ToastProvider, null, createElement(SecurityPage)))))
-    for (const p of host.querySelectorAll<HTMLInputElement>('[data-testid="security-pick"]')) await act(async () => p.click())
+    // All 103 in one go: one render per tick took over 30 s on a busy CI machine.
+    await act(async () => host.querySelectorAll<HTMLInputElement>('[data-testid="security-pick"]').forEach((p) => p.click()))
     await act(async () => button(host.querySelector('[data-testid="security-bulk"]')!, 'Decide…')!.click())
     const decideDrawer = document.body.querySelector('[data-testid="security-bulk-drawer"]')!
     await type(decideDrawer.querySelector('input')!, 'After users move to the new version')
