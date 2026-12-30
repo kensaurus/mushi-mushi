@@ -77,7 +77,7 @@ import { reportForModel, textForModel } from '../../_shared/report-for-model.ts'
 import { composeTogetherPacket, FIX_TOGETHER_TAKE, TOGETHER_MAX_PER_PR, togetherSkip } from '../../_shared/fix-together.ts'
 import { CONTINUE_PR_TAKE, PERSON_ANSWER_TAKE, personAnswerForDaemon, personAnswerOf } from '../../_shared/person-answer.ts'
 import { nativePlaybookForReport, playbookSource } from '../../_shared/native-playbook.ts'
-import { activeWorkClaims, claimYieldsToCloudFix, enqueueReports, queuedForLocalLanes, QUEUE_MODES, queuePosition, WORK_LEASE_MS, type QueueLane } from '../../_shared/work-claims.ts'
+import { activeWorkClaims, claimYieldsToCloudFix, cloudFixesInFlight, enqueueReports, queuedForLocalLanes, QUEUE_MODES, queuePosition, WORK_LEASE_MS, type QueueLane } from '../../_shared/work-claims.ts'
 import { AUDIT_FINDINGS_PER_HOUR, auditRecheckDue, outcomeKindRefusal, parseAuditFinding } from '../../_shared/work-modes.ts'
 import { registerCodeAuditCollapseRoutes } from './work-collapse.ts'
 import { applyRecheck, auditFiledLastHour, codeAuditBacklog, fileAuditFinding, parseRecheckBody, recheckList } from './work-audit.ts'
@@ -644,21 +644,20 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
   if ('error' in claimed) throw new Error(`work claims read failed: ${claimed.error}`)
   const elsewhere = ranked.length ? await queuedForLocalLanes(db, ranked.map((r) => r.id), lane.id, now) : { ids: new Set<string>() }
   if ('error' in elsewhere) throw new Error(`work queues read failed: ${elsewhere.error}`)
-  const inflight = new Set<string>()
+  const jobs = await cloudFixesInFlight(db, lane.project_id)
+  if ('error' in jobs) throw new Error(`dispatch jobs read failed: ${jobs.error}`)
+  const inflight = jobs.ids
   const attempts = new Map<string, AttemptLite[]>()
   const endedRows: Array<{ report_id: string | null; outcome: string | null; failure_kind: string | null; finished_at: string | null; account_spent?: boolean | null }> = []
   // Skipped runs (6 h) and machine failures (24 h) in one read; each check keeps its own window.
   const endedSince = new Date(now.getTime() - REPORT_INFRA_WINDOW_MS).toISOString()
   for (const part of chunks(ids)) {
-    const [jobs, att, skips] = await Promise.all([
-      db.from('fix_dispatch_jobs').select('report_id').in('report_id', part).in('status', ['queued', 'running']),
+    const [att, skips] = await Promise.all([
       db.from('fix_attempts').select(ATTEMPT_COLUMNS).in('report_id', part),
       selectWithFallback<unknown[]>((cols) => db.from('work_claims').select(cols).in('report_id', part).or('outcome.eq.skipped,failure_kind.eq.infra').gte('finished_at', endedSince), 'report_id, outcome, failure_kind, finished_at, account_spent', 'report_id, outcome, failure_kind, finished_at'),
     ])
-    if (jobs.error) throw new Error(`dispatch jobs read failed: ${jobs.error.message}`)
     if (att.error) throw new Error(`fix attempts read failed: ${att.error.message}`)
     if (skips.error) throw new Error(`skipped claims read failed: ${skips.error.message}`)
-    for (const j of (jobs.data ?? []) as Array<{ report_id: string }>) inflight.add(j.report_id)
     for (const a of (att.data ?? []) as AttemptLite[]) attempts.set(a.report_id, [...(attempts.get(a.report_id) ?? []), a])
     endedRows.push(...((skips.data ?? []) as typeof endedRows))
   }
@@ -729,16 +728,16 @@ async function claimCombinedChildren(
   const [reps, atts, jobs, upkeep] = await Promise.all([
     db.from('reports').select('id, project_id, status, lane, category, user_category, user_intent, category_confirmed_at, stage1_classification, stage2_analysis').in('id', want),
     db.from('fix_attempts').select(ATTEMPT_COLUMNS).in('report_id', want),
-    db.from('fix_dispatch_jobs').select('report_id').in('report_id', want).in('status', ['queued', 'running']),
+    cloudFixesInFlight(db, lead.projectId),
     upkeepReports(db as never, want),
   ])
-  if (reps.error || atts.error || jobs.error) {
+  if (reps.error || atts.error || 'error' in jobs) {
     wlog.warn('combined fix: its other reports could not be read; the lead runs alone', { claimId: lead.claimId })
     return []
   }
   const attempts = new Map<string, AttemptLite[]>()
   for (const a of (atts.data ?? []) as AttemptLite[]) attempts.set(a.report_id, [...(attempts.get(a.report_id) ?? []), a])
-  const facts = { projectId: lead.projectId, attempts, inFlight: new Set(((jobs.data ?? []) as Array<{ report_id: string }>).map((j) => j.report_id)), claimed: new Set<string>(), hasRepo: true, upkeep }
+  const facts = { projectId: lead.projectId, attempts, inFlight: jobs.ids, claimed: new Set<string>(), hasRepo: true, upkeep }
   const byId = new Map(((reps.data ?? []) as Array<{ id: string; project_id: string; status: string | null }>).map((r) => [r.id, r]))
   const went: string[] = []
   for (const id of want) {
@@ -749,7 +748,7 @@ async function claimCombinedChildren(
     if (error?.code === '42703' || error?.code === 'PGRST204') ({ data, error } = await db.from('work_claims').insert(base).select('id').single())
     // 23505: another lane or worker holds it now; it drops out of this fix. So does one a cloud fix just started on.
     if (!error) {
-      const yields = await claimYieldsToCloudFix(db, (data as { id: string }).id, id).catch((e: unknown) => {
+      const yields = await claimYieldsToCloudFix(db, { id: (data as { id: string }).id, reportId: id, projectId: lead.projectId, child: true }, lead.now).catch((e: unknown) => {
         wlog.warn('combined fix: a child claim could not be checked', { claimId: lead.claimId, reportId: id, err: e instanceof Error ? e.message : String(e) })
         return true
       })
@@ -1007,7 +1006,7 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     if (error?.code === '23505') return { won: false as const }
     if (error || !data) throw new Error(`claim insert failed: ${error?.message ?? 'no row'}`)
     const claimId = (data as { id: string }).id
-    return (await claimYieldsToCloudFix(db, claimId, r.id)) ? { won: false as const } : { won: true as const, claimId }
+    return (await claimYieldsToCloudFix(db, { id: claimId, reportId: r.id, projectId: lane.project_id }, now)) ? { won: false as const } : { won: true as const, claimId }
   }).catch((e: unknown) => e as Error)
   if (won instanceof Error) {
     wlog.error('claim failed', { laneId: lane.id, err: won.message })
