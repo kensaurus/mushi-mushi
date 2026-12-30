@@ -80,6 +80,8 @@ export function ReportDetailHeader({
   // Ids are not words: the chips say who and what in plain words for everyone, and an operator
   // finds the ids on hover.
   const reporter = reporterLabel(report, reporterShort)
+  // The signed identity named no one: this name is the report's own word, so it gets no "verified".
+  const nameUnsigned = Boolean(report.reporter_identity && !report.reporter_identity.display_name && reporter.text === report.reporter_display_name)
   const reporterTitle = reporter.title ?? (showInternals && reporterShort ? `Reporter token ${reporterShort}` : null)
   // Where it came from. An alarm, a setup task or a check has no person
   // behind it: the Reporter chip says what filed it (owner's walkthrough,
@@ -172,7 +174,7 @@ export function ReportDetailHeader({
                     {reporterReportsHref(report) ? <>{' '}<span className="text-fg-muted">· view all</span></> : null}
                   </FactLink>
                 )}
-                {(report.reporter_identity?.jwt_verified_at || report.reporter_jwt_verified) && (
+                {(report.reporter_identity?.jwt_verified_at || report.reporter_jwt_verified) && !nameUnsigned && (
                   <span className="text-2xs font-semibold text-ok" title="Identity verified via signed JWT"><Sign char="✓" className="mr-1" />verified</span>
                 )}
               </span>

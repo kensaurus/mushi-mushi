@@ -150,7 +150,10 @@ export function ReportComments({
                   </Tooltip>
                 )}
               </div>
-              <div className="text-fg-secondary whitespace-pre-wrap wrap-break-word text-pretty leading-relaxed">{c.body}</div>
+              {/* A one-press answer has no words of its own: the chip above says it. */}
+              {c.feedback_signal && c.body === `[${c.feedback_signal}]` ? null : (
+                <div className="text-fg-secondary whitespace-pre-wrap wrap-break-word text-pretty leading-relaxed">{c.body}</div>
+              )}
             </div>
             {/* Only your own comments: RLS refuses the rest (reporter
                 replies, other people's notes) and the delete looked like it

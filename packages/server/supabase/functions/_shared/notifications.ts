@@ -103,6 +103,8 @@ export interface NotificationPayload {
    * 'unproven' = 7 days on with no deploy signal. Picks an honest email subject.
    */
   fixReason?: 'live' | 'unproven'
+  /** The reporter caused it with their own answer: kept in the history, never counted as unread. */
+  byReporter?: boolean
   /**
    * Accepted for older callers but never stored: internal triage labels must
    * not reach a reporter (Plan 018 §3 copy rule).

@@ -81,7 +81,7 @@ import { ownNotifications, ownReport, reporterCaller, TOKEN_HASH_RE, type OwnedR
 import { registerReporterPrefsRoutes } from './reporter-prefs.ts';
 import { emailProviderConfigured } from '../../_shared/email.ts';
 import { getVapidConfig } from '../../_shared/web-push.ts';
-import { reporterSafePayload, type ReporterNotificationRow } from '../../_shared/reporter-copy.ts';
+import { commentWords, reporterSafePayload, type ReporterNotificationRow } from '../../_shared/reporter-copy.ts';
 import {
   announceReporterReply,
   claimReporterReplySlot,
@@ -1402,7 +1402,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       );
 
     const db = getServiceClient();
-    const { report, error: reportError } = await ownReport(db, await reporterCaller(db, c, projectId, auth.tokenHash), projectId, reportId);
+    const { report, error: reportError } = await ownReport<OwnedRow & { environment: unknown }>(db, await reporterCaller(db, c, projectId, auth.tokenHash), projectId, reportId, 'environment');
     if (reportError) return dbError(c, reportError);
     if (!report) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
     const threadKey = report.reporter_token_hash ?? '';
@@ -1414,7 +1414,8 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       .or(`visible_to_reporter.eq.true${TOKEN_HASH_RE.test(threadKey) ? `,reporter_token_hash.eq.${threadKey}` : ''}`)
       .order('created_at', { ascending: true });
     if (error) return dbError(c, error);
-    return c.json({ ok: true, data: { comments: comments ?? [] } });
+    const shown = (comments ?? []).map((row) => ({ ...row, body: commentWords(row.body, report.environment) }));
+    return c.json({ ok: true, data: { comments: shown } });
   });
 
   app.post('/v1/reporter/reports/:id/reply', apiKeyAuth, limitBody('sdk'), async (c) => {
@@ -1505,8 +1506,8 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       );
     }
 
-    const { report, error: reportError } = await ownReport<OwnedRow & { status: string; verified_at: string | null; custom_metadata: unknown }>(
-      db, await reporterCaller(db, c, projectId, auth.tokenHash), projectId, reportId, 'status, verified_at, custom_metadata',
+    const { report, error: reportError } = await ownReport<OwnedRow & { status: string; verified_at: string | null; custom_metadata: unknown; environment: unknown }>(
+      db, await reporterCaller(db, c, projectId, auth.tokenHash), projectId, reportId, 'status, verified_at, custom_metadata, environment',
     );
     if (reportError) return dbError(c, reportError);
     if (!report?.reporter_token_hash) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
@@ -1550,6 +1551,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
           await createNotification(db, projectId, reportId, threadKey, 'verified', {
             message: buildNotificationMessage('verified', {}),
             reportId,
+            byReporter: true,
           });
         } else if (code === 'REOPENED') {
           const childId = typeof feedbackOutcome.child_report_id === 'string'
@@ -1560,6 +1562,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
           await createNotification(db, projectId, childId, threadKey, 'reopened', {
             message: buildNotificationMessage('reopened', {}),
             reportId: childId,
+            byReporter: true,
           });
         }
       }
@@ -1573,9 +1576,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
         author_kind: 'reporter',
         reporter_token_hash: threadKey,
         author_name: 'Reporter',
-        // Chip-only replies still need a body for the audit trail —
-        // synthesise a human-readable phrase from the signal so the
-        // admin UI doesn't render an empty bubble.
+        // A one-press answer is stored as its code; commentWords gives each reader words.
         body: text || (rawSignal ? `[${rawSignal}]` : ''),
         visible_to_reporter: true,
         feedback_signal: rawSignal,
@@ -1594,12 +1595,13 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
         projectId,
         reportId,
         commentId: (comment as { id: number }).id,
-        body: (comment as { body: string }).body,
+        body: commentWords((comment as { body: string }).body),
       }),
       'reporter_reply_signals',
     );
 
-    return c.json({ ok: true, data: { comment, feedback: feedbackOutcome } }, 201);
+    const shown = { ...comment, body: commentWords((comment as { body: string }).body, report.environment) };
+    return c.json({ ok: true, data: { comment: shown, feedback: feedbackOutcome } }, 201);
   });
 
   app.post('/v1/reporter/reports/:id/reopen', apiKeyAuth, limitBody('sdk'), async (c) => {
@@ -1666,6 +1668,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       await createNotification(db, projectId, childId, report.reporter_token_hash, 'reopened', {
         message: buildNotificationMessage('reopened', {}),
         reportId: childId,
+        byReporter: true,
       });
     }
 

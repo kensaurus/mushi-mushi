@@ -291,6 +291,7 @@ export async function notifyReportStatusTransition(
       await createNotification(db, projectId, reportId, reporterTokenHash, 'reopened', {
         message: buildNotificationMessage('reopened', {}),
         reportId,
+        ...(input.byReporter === true ? { byReporter: true } : {}),
       }, { reviewable: input.byReporter !== true, dedupeKey });
       return;
     }

@@ -851,7 +851,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         // (2026-08-16 audit P2-3). ~0.5 KB per affected row.
         // Every BUG_STATE_LIST_COLUMNS entry is in here (bug-state.test.ts
         // checks); stage2_confidence feeds bug_state's confidence fallback.
-        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_path, user_category, confidence, stage1_model, stage2_model, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, stage2_confidence:stage2_analysis->>confidence, metadata_source:custom_metadata->>source, folded_into_pr:custom_metadata->folded_into->>pr_number, folded_into_merged_at:custom_metadata->folded_into->>merged_at, folded_from_pr:custom_metadata->folded_into->>from_pr_number, folded_at:custom_metadata->folded_into->>at, reopened_at, auto_paused:custom_metadata->auto_paused, not_drafted:custom_metadata->not_drafted, category_confirmed_at, source, proactive_trigger, lane, signal_promoted_at, sentry_issue_url, env_platform:environment->>platform, security_later_until:custom_metadata->security_check->later->>until',
+        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_path, user_category, confidence, stage1_model, stage2_model, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, stage2_confidence:stage2_analysis->>confidence, metadata_source:custom_metadata->>source, reporter_name:custom_metadata->user->>name, folded_into_pr:custom_metadata->folded_into->>pr_number, folded_into_merged_at:custom_metadata->folded_into->>merged_at, folded_from_pr:custom_metadata->folded_into->>from_pr_number, folded_at:custom_metadata->folded_into->>at, reopened_at, auto_paused:custom_metadata->auto_paused, not_drafted:custom_metadata->not_drafted, category_confirmed_at, source, proactive_trigger, lane, signal_promoted_at, sentry_issue_url, env_platform:environment->>platform, security_later_until:custom_metadata->security_check->later->>until',
         { count: 'exact' },
       )
       .in('project_id', projectIds)
@@ -1023,7 +1023,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
           stage2_analysis: cats.stage2_category ? { category: cats.stage2_category } : null,
         });
       const rid = (r as { id: string }).id;
-      const src = r as { source?: string | null; metadata_source?: string | null; env_platform?: string | null };
+      const src = r as { source?: string | null; metadata_source?: string | null; env_platform?: string | null; reporter_name?: string | null };
       const backlogRow = reportSourceKindOf({ source: src.source ?? null, metadata_source: src.metadata_source ?? null, platform: src.env_platform ?? null }) === 'backlog';
       const bug_state = deriveBugState({
         report: bugStateReportInput(r as Record<string, unknown>),
@@ -1065,8 +1065,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         // anonymous key, so every one read "1 person" (re-check 2026-12-01 night).
         unique_users: backlogRow ? 0 : (stats?.users ?? 0),
         unique_sessions: backlogRow ? 0 : (stats?.sessions ?? 0),
-        reporter_display_name: identity?.display_name ?? null,
-        reporter_jwt_verified: Boolean(identity?.jwt_verified_at),
+        // A signed identity may carry only an id; the name then comes from the report itself, unsigned.
+        reporter_display_name: identity?.display_name ?? src.reporter_name ?? null,
+        reporter_jwt_verified: Boolean(identity?.jwt_verified_at && (identity.display_name || !src.reporter_name)),
       };
     });
 
@@ -1520,6 +1521,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         // end_user_id was set after classification (or is missing entirely).
         reporter_display_name:
           (endUserRes.data as { display_name?: string | null } | null)?.display_name
+          ?? ((customMeta?.user as { name?: unknown } | undefined)?.name as string | undefined)
           ?? (data as { reporter_user_id?: string | null }).reporter_user_id
           ?? null,
         child_report_ids: (childrenRes.data ?? []).map((r: { id: string }) => r.id),

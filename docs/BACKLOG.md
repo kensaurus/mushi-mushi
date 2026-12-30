@@ -8,6 +8,7 @@ regenerating it.** Plans stay the source of truth for their own detail
 parked work is visible in one place.
 
 - **Last regenerated:** 2026-11-19 (seventh run; delta against 2026-11-01 below). The rows named in the 2026-12-14 delta below were re-verified that day; that pass was not a full rescan of code markers, skips and plans.
+- **Delta 2026-12-30 (Send under a Japanese keyboard):** 1 new (BL-440: the suggestion bar hides half of Send on an Android phone).
 - **Delta 2026-12-30 (what a stranger could do with a workflow):** 2 closed (BL-396, BL-397).
 - **Delta 2026-12-30 (keyboard over the report form):** 1 new (BL-433: the keyboard was up before the form opened).
 - **Delta 2026-12-30 (two people at once):** 2 closed (BL-431, BL-432) · 6 new (BL-434: the approval page cannot say that this account may not use the app; BL-435: a reopening from CloudWatch is still unguarded and silent; BL-436: the list and the feed count unread updates differently; BL-437: identify() after another person's signed sign-in, without reset(); BL-438: a restart loses what was typed in the report form; BL-439: Capacitor in a browser sends a report before the sign-in is confirmed).
@@ -118,14 +119,14 @@ parked work is visible in one place.
 - **Added 2026-10-23 (site audit, ADR 0040):** BL-116, a parked part of the site audit. Closed BL-117 on 2026-10-23.
 - **Added 2026-10-24 (local fix worker, `mushi work`):** BL-118..BL-119, parked parts of the local worker.
 - **Delta 2026-10-17:** 7 new (BL-080, BL-081, BL-082, BL-083; BL-084..BL-086 from the dead-code pass) · 3 closed (BL-018 by owner decision, BL-075, BL-078) · 0 newly stale · 1 row moved to verify-done (BL-003) · 6 rows re-scoped with new evidence (BL-004, BL-006, BL-009, BL-067, BL-068, BL-074)
-- **Open items:** 169 · **Not planned:** 36 · **Recently closed:** 163
+- **Open items:** 170 · **Not planned:** 36 · **Recently closed:** 163
 
 | Class | Open |
 |---|---|
 | deferred-plan-phase | 19 |
 | test-gap | 10 |
 | tech-debt | 48 |
-| known-bug | 29 |
+| known-bug | 30 |
 | decision-needed | 15 |
 | unfinished-feature | 21 |
 | product | 15 |
@@ -137,7 +138,7 @@ parked work is visible in one place.
 
 | Status | Open |
 |---|---|
-| relevant | 165 |
+| relevant | 166 |
 | verify-done | 4 |
 | stale (propose removal) | 0 |
 
@@ -359,6 +360,7 @@ parked work is visible in one place.
 | BL-437 | known-bug | The SDK keeps the signed token of a sign-in when the app then names another person with `identify()` and did not call `reset()` in between. The docs ask for `reset()` there. Dropping the token whenever the two ids differ is not the way: `what-leaves-the-browser.mdx` ("On a shared browser") lets an app name one person two ways, with an id in `identify()` and another one in the token, linked within 30 seconds, and `sign-out.test.ts` and `person-change.test.ts` hold that. Of our own apps none passes two ids: they pass the same one both ways, or use no token (read 2026-12-30). The SDK's own check of who is here already knows the link and can decide; it takes a moment, so requests wait for it (found 2026-12-30). **Done when:** after a token for A and then `identify(B)` without `reset()`, no request carries A's token once the check says that B is another person, and none goes out with it while the check runs; the flow with two ids keeps working; tests cover web, React Native and the browser version of Capacitor; no size limit is raised | relevant | med | `packages/web/src/mushi.ts` (`claimReporter`); `packages/react-native/src/provider.tsx` (`identify`), `src/storage/reporter-owner.ts` (`claim`); `packages/capacitor/src/web.ts` (`claim`); `packages/core/src/reporter-token.ts` (`claimReporterToken`) | — |
 | BL-438 | known-bug | The report form keeps what was typed in memory only, on the web and in React Native. When the page reloads or the phone restarts the app before Send, the text is gone and the person has to write it again (found 2026-12-30). The same happens to a report that waits up to 3 s for the sign-in when the app is killed meanwhile. **Done when:** the draft is kept on the device until it is sent, emptied, or the person signs out; another person on a shared phone never sees it; it has an age limit; a report whose app was killed during that wait is still there at the next start; tests cover each of these on the web and in React Native; no size limit is raised | relevant | low | `packages/web/src/widget.ts` (`drafts`, `freshForm`, `forgetPerson`); `packages/react-native/src/components/MushiBottomSheet.tsx` (`description`, `resetForm`) | — |
 | BL-439 | known-bug | Capacitor in a browser (the fallback, not the native apps): a returning person who sends a report before the app has confirmed who they are sends it without themselves, so it is missing from "Your reports" and they never see the answer. The web and React Native SDKs wait for the sign-in since the batch of 2026-12-30 (found 2026-12-30). **Done when:** on a device that remembers a person, `report()` waits up to 3 s for the sign-in and takes the key and the person of that moment; nobody confirmed: it goes out after the limit as today; the page is hidden or left: at once; another person confirmed: nothing of the first, and the waiting report is nobody's; a new guest never waits; tests cover each | relevant | low | `packages/capacitor/src/web.ts` (`report`); as in `packages/web/src/mushi.ts` (`waitForPerson`) | — |
+| BL-440 | known-bug | React Native bug button, Android: with a keyboard that shows a row of suggestions (Japanese), the lower half of Send is hidden behind it. Seen on a test phone with 0.30.0-next, 2026-12-30. Cause not found: React Native 0.86.2 does report the new height again, so the old guess is wrong. The form sits in its own window (`Modal`) and the height comes from the app's main window. | relevant | low | packages/react-native/src/components/MushiBottomSheet.tsx | — |
 
 ## Not planned
 
