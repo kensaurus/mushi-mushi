@@ -29,6 +29,8 @@ export type ApiResult<T> = {
   meta?: Record<string, unknown>
   /** The server was not reached: this is the last answer, kept on the phone at this time (ms). */
   keptAt?: number
+  /** The server answered this read with a 5xx: asking again later can work. */
+  serverFailed?: true
 }
 
 /** Turns `snake_case` / `camelCase` field paths into "Snake case" words. */

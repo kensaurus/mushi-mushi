@@ -101,7 +101,7 @@ export function PageNoteBack() {
   const [hidden, setHidden] = usePageNoteHidden(entry?.id ?? null)
   if (!entry || !hidden || hasGround(pathname, search)) return null
   return (
-    <Btn kind="quiet" type="button" variant="ghost" size="sm" className="shrink-0" onClick={() => setHidden(false)} data-testid="page-note-back">
+    <Btn kind="quiet" type="button" variant="ghost" size="sm" className="shrink-0 self-center" onClick={() => setHidden(false)} data-testid="page-note-back">
       Explain this page
     </Btn>
   )

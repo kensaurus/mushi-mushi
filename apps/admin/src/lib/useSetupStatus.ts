@@ -244,7 +244,7 @@ export function invalidateSetupStatus(): void {
  * until someone clicked. One shared schedule for every mounted instance: a retry is one
  * deduplicated request (invalidateSetupStatus), never one per instance.
  */
-export const SETUP_RETRY_DELAYS_MS = [2_000, 5_000, 10_000, 20_000, 30_000] as const
+export const SETUP_RETRY_DELAYS_MS = [2_000, 5_000, 10_000, 20_000, 30_000, 65_000, 65_000, 65_000, 65_000] as const
 
 let retryAttempt = 0
 /** The setup generation the last retry was armed for: one retry per settled failure. */
@@ -308,6 +308,7 @@ export function useSetupStatus(activeProjectId?: string | null): UseSetupStatusR
     schema: SetupResponseSchema as unknown as ZodType<SetupResponse>,
     scope: 'enumeration',
     deps: [generation],
+    retryServerFailure: false,
   })
   const stalled = useSetupStall(loading && data == null && error == null)
   const settledError =

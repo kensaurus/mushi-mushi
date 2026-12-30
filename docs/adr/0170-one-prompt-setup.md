@@ -57,7 +57,7 @@ The owner decided that new users meet one-prompt setup as the second step, after
 The owner approved a page with a drawing of this ("build it now, as you recommended").
 
 - **Five fixed questions in the same step**: the button's words, its colour, its corner, the note under a screenshot, and
-  which bugs send a message. Each has a suggested answer with its reason, "Choose for me" and "Skip this". There is no AI in
+  which bugs send a message. Each has a suggested answer with its reason, "Skip this" and "Choose the rest for me" (2026-12-30: it was "Choose for me", which did the same as the suggested answer). There is no AI in
   it. They fill 10 of the 13 settings; the assistant's three texts are left out, because it is off and turning it on costs money.
 - **A drawing of the app** shows every setting as it is now (dashed) and as answered (solid). It draws only what is
   known: the app's name, today's settings and the connected chats.

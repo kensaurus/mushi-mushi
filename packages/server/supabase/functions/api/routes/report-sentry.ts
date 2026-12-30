@@ -5,8 +5,8 @@
  *          closed (owner, 2026-10-30: "everything should be done from the
  *          console"). A fixed report resolves its issues; a dismissed one
  *          archives them until they escalate, whatever the close reason
- *          (the automatic archive on close covers only "works as intended"
- *          and "won't fix", sentry-resolve-back.ts).
+ *          (the automatic archive on close covers "works as intended",
+ *          "won't fix" and "test or false alarm", sentry-resolve-back.ts).
  *
  * Served by api-ext (api size budget); `api` forwards the path.
  */
