@@ -193,18 +193,26 @@ class CostStatsReadError extends Error {
 /** PostgREST returns at most this many rows per request (Supabase `max_rows`). */
 const COST_PAGE = 1000
 
-/** Every row a query matches, read COST_PAGE rows at a time. Throws on a read error. */
+/** Pages read side by side once the first one came back full. */
+const PAGES_AT_ONCE = 4
+
+/**
+ * Every row a query matches, read COST_PAGE rows at a time. Throws on a read error. The query
+ * sorts oldest first, then by id: a call logged meanwhile lands after the last row and moves none.
+ */
 async function readAllPages<T>(
   what: string,
   page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message?: string } | null }>,
 ): Promise<T[]> {
   const out: T[] = []
-  for (let from = 0; ; from += COST_PAGE) {
-    const { data, error } = await page(from, from + COST_PAGE - 1)
-    if (error) throw new CostStatsReadError(`${what}: ${error.message ?? 'read failed'}`)
-    const rows = (data ?? []) as T[]
-    out.push(...rows)
-    if (rows.length < COST_PAGE) return out
+  for (let next = 0, width = 1; ; next += width, width = PAGES_AT_ONCE) {
+    const reads = await Promise.all(Array.from({ length: width }, (_, i) => page((next + i) * COST_PAGE, (next + i + 1) * COST_PAGE - 1)))
+    for (const { data, error } of reads) {
+      if (error) throw new CostStatsReadError(`${what}: ${error.message ?? 'read failed'}`)
+      const rows = (data ?? []) as T[]
+      out.push(...rows)
+      if (rows.length < COST_PAGE) return out
+    }
   }
 }
 
@@ -236,6 +244,7 @@ async function spendBefore(projectId: string, beforeIso: string): Promise<{ usd:
         .eq('project_id', projectId)
         .lt('created_at', beforeIso)
         .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
         .range(from, to),
     ),
     readAllPages<{ cost_usd: number | null }>('older llm_cost_usd', (from, to) =>
@@ -245,6 +254,7 @@ async function spendBefore(projectId: string, beforeIso: string): Promise<{ usd:
         .eq('project_id', projectId)
         .lt('occurred_at', beforeIso)
         .order('occurred_at', { ascending: true })
+        .order('id', { ascending: true })
         .range(from, to),
     ),
   ])
@@ -350,7 +360,8 @@ export function registerCostsRoutes(parent: Hono<{ Variables: Variables }>) {
             .select('function_name, stage, used_model, input_tokens, output_tokens, cost_usd, created_at, status, key_source, unpriced_reason')
             .eq('project_id', projectId)
             .gte('created_at', since30d)
-            .order('created_at', { ascending: false })
+            .order('created_at', { ascending: true })
+            .order('id', { ascending: true })
             .range(from, to),
         ),
         readAllPages<LedgerRow>('llm_cost_usd', (from, to) =>
@@ -359,10 +370,14 @@ export function registerCostsRoutes(parent: Hono<{ Variables: Variables }>) {
             .select('occurred_at, operation, model, cost_usd')
             .eq('project_id', projectId)
             .gte('occurred_at', since30d)
-            .order('occurred_at', { ascending: false })
+            .order('occurred_at', { ascending: true })
+            .order('id', { ascending: true })
             .range(from, to),
         ),
       ])
+      // Newest first from here: a tie for the top task or model goes to the newer one.
+      invRows.reverse()
+      ledgerRows.reverse()
       older =
         invocationCount > invRows.length || ledgerCount > ledgerRows.length
           ? await spendBefore(projectId, since30d)
