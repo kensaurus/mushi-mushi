@@ -143,6 +143,7 @@ describe('the same question to the local and the hosted MCP server', () => {
     if (here.result!.structuredContent) expect(notice).toBeTruthy()
   })
 
+  // find_tools: the same tools on top; tools with an equal score come in another order (each server's own list).
   it('an answer without data marks and a refused call have no indentation either', async () => {
     for (const ask of [askLocal, askHosted]) expect(textOf(await ask('find_tools', { query: 'qa story run' }))).toMatch(/^\{\n"tools": \[\n\{\n"name": "run_qa_story",/)
     const { result } = await askHosted('find_tools', {})

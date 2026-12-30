@@ -30,6 +30,12 @@ describe('humanizeFixError: every AI key is spent', () => {
     expect(spent(lastError)?.title ?? '').not.toContain('quota')
   })
 
+  // What fix-worker's categorizeFailure stores beside these texts.
+  it.each([['429 rate limit exceeded', 'llm_rate_limit'], ['400 Your credit balance is too low to access the Anthropic API.', 'llm_other_error']])('also with the stored category: %s (%s)', (lastError, category) => {
+    const { message } = new LlmFailoverError({ code: 'ALL_KEYS_EXHAUSTED', provider: 'anthropic', attempts: 2, lastError })
+    expect(humanizeFixError(message, { category })?.title).toBe('All configured API keys have hit their quota.')
+  })
+
   it('one rate-limited call is still only that', () => {
     expect(humanizeFixError('429 Too Many Requests')?.title).toBe('The LLM provider rate-limited this request.')
   })
