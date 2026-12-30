@@ -94,12 +94,12 @@ h3{font-size:15px;margin:20px 0 8px}
 .card h2{font-size:18px;margin:0}.card p{margin:0}[aria-invalid=true]{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end}
 label.f,.f{display:grid;gap:5px;font-size:14px;min-width:0}.f>span:first-child,.f>b{font-weight:600}
-.check{display:flex;gap:9px;align-items:flex-start;font-size:14px}
+.grid.three{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.check{display:flex;gap:9px;align-items:flex-start;font-size:14px}
 .choice{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .choice label{display:flex;gap:9px;align-items:center;border:1px solid var(--edge);border-radius:8px;padding:9px 11px;cursor:pointer;min-height:44px}.choice label:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);font-weight:600}
 .pills{display:flex;flex-wrap:wrap;gap:6px}.pill{all:unset;box-sizing:border-box;cursor:pointer;border:1px solid var(--edge);border-radius:999px;padding:4px 11px;min-height:30px;font-size:14px}
 .pill[aria-pressed=true]{background:var(--accent);color:var(--accentfg);border-color:var(--accent)}
-.note{font-size:14px;color:var(--muted);overflow-wrap:anywhere}.warn{color:var(--warn)}.err{color:var(--bad);font-weight:600}.note:empty,.pills:empty,.params:empty{display:none}
+.note{font-size:14px;color:var(--muted);overflow-wrap:anywhere}.warn,.status p.warn{color:var(--warn)}.err{color:var(--bad);font-weight:600}.err:empty,.note:empty,.pills:empty,.params:empty{display:none}
 .params{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
 .problem{border:1px solid var(--warn);background:var(--warnbg);border-radius:10px;padding:13px 15px;display:grid;gap:9px;justify-items:start}.problem h3,.problem p{margin:0}
 .uses{border-top:1px solid var(--line);padding-top:13px;display:grid;gap:5px;font-size:14.5px}
@@ -113,6 +113,7 @@ main{grid-template-columns:minmax(0,1fr)}nav{min-height:0;max-height:none;border
 .form{grid-template-columns:minmax(0,1fr);padding:16px 14px 104px}.intro h2{font-size:24px}.intro>p{margin-bottom:10px}.story{margin-bottom:12px}.story li{font-size:13px}
 .go{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:10px 14px;z-index:2}.go .btn.big{flex:1}.go .err:empty{display:none}.go .err{flex-basis:100%;order:-1}
 header{padding:8px 14px}header select{flex:1 1 150px;max-width:none}header .grow{display:none}.status{padding:12px 14px}section.detail{padding:14px}.actions{width:100%}.actions .btn{flex:1}}
+@media (max-width:620px){.desktop .pair{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:460px){.choice{grid-template-columns:1fr}}
 </style></head><body>
 <header>
@@ -124,7 +125,7 @@ header{padding:8px 14px}header select{flex:1 1 150px;max-width:none}header .grow
 <div id="lost" role="alert" hidden></div>
 <div class="status" id="status" hidden>
   <div class="top"><span id="phase" class="chip"></span><h2 id="headline"></h2><span class="grow"></span><span id="clock" class="sub"></span></div>
-  <div class="mid"><div><p id="phaseDetail" role="status"></p><div class="cmd" id="nextCmd" hidden></div></div>
+  <div class="mid"><div><p id="phaseDetail" role="status"></p><div class="cmd" id="nextCmd" hidden></div><div class="err" id="pressError" role="alert"></div></div>
   <div class="actions"><button class="btn" id="stopBtn" type="button" hidden>■ Stop</button><button class="btn primary" id="resumeBtn" type="button" hidden>▶ Resume</button><button class="btn primary" id="changeBtn" type="button" hidden>Change and start again</button><button class="btn primary" id="prBtn" type="button" hidden>Open draft pull request</button><a class="btn primary" id="prLink" hidden target="_blank" rel="noopener"></a><a class="btn" id="consoleLink" hidden target="_blank" rel="noopener" title="The run, its screens and the merge button in the Mushi Mushi console">Review in console ↗</a></div></div>
   <div class="meter" id="meter" role="img"></div>
   <div class="sub" id="who"></div>
@@ -387,7 +388,7 @@ function comparisonHtml(s, p, v) {
   const label = p.kind === 'kept' ? '✓ After (kept)' : p.kind === 'moved' ? '! After another screen’s change' : '↩ Tried, then taken back', cls = p.kind === 'kept' ? 'better' : 'worse'
   if (view === 'changes' && p.attempt && p.step) return changesHtml(p.before, p.after, p.attempt, v)
   if (view === 'slider') return '<div class="compare" id="cmp" style="--cut:' + cut + '%"><img alt="Before" src="' + shot(p.before.png) + '"><img class="after" alt="After" src="' + shot(p.after.png) + '">' + (diffOn && p.step && p.attempt.diffPng[v] ? '<img class="diff" alt="Changed pixels" src="' + shot(p.attempt.diffPng[v]) + '">' : '') + '</div><input type="range" id="cut" min="0" max="100" value="' + cut + '" aria-label="Move the line between before and after"><p class="sub">Left of the line is before, right of it is after.</p>'
-  return '<div class="pair">' + figure('', 'Before', p.before.png, s.surface.label + ' before') + figure(cls, label, p.after.png, s.surface.label + ' after') + '</div>'
+  return '<div class="pair">' + figure('', p.kind === 'moved' ? 'When it was kept' : 'Before', p.before.png, s.surface.label + ' before') + figure(cls, label, p.after.png, s.surface.label + ' after') + '</div>'
 }
 function wordsHtml(s, p, v) {
   if (!p.before) return ''
@@ -396,7 +397,7 @@ function wordsHtml(s, p, v) {
     return left.length ? '<h3>Problems measured before</h3><ul class="diffs">' + left.map(([t, n]) => '<li class="same"><span class="g" aria-hidden="true">•</span><span>' + esc(t) + (n > 1 ? ': ' + n : '') + '</span></li>').join('') + '</ul>' : ''
   }
   const list = differences(p.before.probes, p.after.probes), G = { good: '✓', worse: '✕', same: '=' }
-  if (!list.some((d) => d.tone !== 'same')) list.unshift({ tone: 'same', text: list.length ? 'No measured problem got better or worse.' : 'No measured problems, before or after.' })
+  if (!list.some((d) => d.tone !== 'same')) list.unshift({ tone: 'same', text: p.kind === 'back' ? 'No measured difference on this screen size.' : list.length ? 'No measured problem got better or worse.' : 'No measured problems, before or after.' })
   if (p.step && p.attempt.pixelDiff[v] != null) list.push({ tone: 'same', text: share(p.attempt.pixelDiff[v]) })
   return '<h3>What was measured' + (p.step ? ' for this attempt' : '') + ' (' + (v === 'mobile' ? 'phone' : 'desktop') + ')</h3><ul class="diffs">' + list.map((d) => '<li class="' + d.tone + '"><span class="g" aria-hidden="true">' + G[d.tone] + '</span><span>' + esc(d.text) + '</span></li>').join('') + '</ul>'
 }
@@ -409,7 +410,7 @@ function leadOf(s, p) {
   if (p.step && pick != null) return 'Attempt ' + p.attempt.n + ': ' + (p.attempt.step ? p.attempt.step + ' ' : '') + attemptWords(s, p.attempt)
   if (st === 'regressed') { const m = String(s.note || '').match(/^(\d+)% .* after "(.+)" was kept/); return (m ? m[1] + '% of this screen looks different since the change to “' + m[2] + '” was kept.' : 'This screen looks different since another screen’s change was kept.') + ' Compare the two pictures. If the later one is wrong, undo that change before you merge.' }
   if (st === 'accepted') { const n = s.iterations.filter((i) => i.outcome === 'accepted').length; return many(n, 'change') + ' kept. Below: the screen before the run, and with everything kept.' }
-  if (st === 'reverted') return 'Every attempt was taken back, so the screen is as it was. ' + (p.attempt ? 'The last one: ' + attemptWords(s, p.attempt) : '')
+  if (st === 'reverted') return 'Every attempt was taken back, so the screen is as it was. ' + (p.attempt ? attemptWords(s, p.attempt).replace(/^(Got worse: )?/, (g) => (g ? 'The last time, this got worse: ' : 'About the last one: ')) : '')
   return st === 'iterating' || st === 'baseline' ? '' : s.note || (st === 'pending' ? 'This screen waits for its turn.' : '')
 }
 /** Redraws keep the person's place: focus, open boxes and scroll. */
@@ -536,6 +537,7 @@ function showRun(id) {
   $('logbox').hidden = false
   $('newBtn').hidden = !(meta && meta.launcher)
   $('runPick').value = id
+  $('pressError').textContent = ''
   const logEl = $('runlog')
   logEl.textContent = ''
   history.replaceState(null, '', '?t=' + T + '&run=' + id)
@@ -606,7 +608,7 @@ async function openLauncher(keep) {
       '<div class="uses" id="f-estimate"></div>' +
       '<div class="go"><button class="btn primary big" id="f-start" type="submit">▶ Start</button><span class="err" id="f-error" role="alert"></span></div>' +
       '<details class="more" id="f-more"><summary>More choices</summary><div>' +
-        '<div class="grid"><label class="f"><span>Screens at most</span><input type="number" id="f-max" min="1" max="100" value="' + (last.maxSurfaces || (first ? 3 : 8)) + '"></label>' +
+        '<div class="grid three"><label class="f"><span>Screens at most</span><input type="number" id="f-max" min="1" max="100" value="' + (last.maxSurfaces || (first ? 3 : 8)) + '"></label>' +
         '<label class="f"><span>Changes per screen</span><input type="number" id="f-iter" min="1" max="5" value="' + (last.iterations || (first ? 3 : 4)) + '"></label>' +
         '<label class="f"><span>Minutes per change</span><input type="number" id="f-timeout" min="1" max="60" value="' + (last.timeoutMin || 8) + '"></label></div>' +
         '<div class="grid"><label class="f"><span>Model</span><select id="f-model"><option>Loading…</option></select></label>' +
@@ -691,7 +693,7 @@ function estimate() {
   $('f-estimate').innerHTML =
     '<span>Uses <b>' + esc(who) + '</b>: up to <b>' + many(c.tries, 'small change') + '</b> on ' + many(screens, 'screen') + ', at most <b>' + dur(c.worst * 60000) + '</b>. Stop any time.</span>' +
     (c.money ? '<span class="note">The second look by Claude adds about $0.20 to $0.50 of usage for each kept change, at most about $' + Math.ceil(c.money[1]) + '. Switch it off under More choices.</span>' : '') +
-    '<span class="' + (left ? 'warn' : 'note') + '">Works from ' + esc(from) + '.' + (left ? ' ' + many(left, 'file') + ' you have not committed ' + (left === 1 ? 'is' : 'are') + ' left out: commit first if the run should see ' + (left === 1 ? 'it' : 'them') + '.' : '') + '</span>'
+    '<span class="' + (left ? 'warn' : 'note') + '">Works from ' + esc(from) + '.' + (left ? ' ' + many(left, 'file') + ' you have not committed ' + (left === 1 ? 'is' : 'are') + ' left out' + (base === 'HEAD' ? ': commit first if the run should see ' + (left === 1 ? 'it' : 'them') + '.' : ', and so is every commit you have not pushed. To include your own work, commit it and choose “Your last commit” under More choices, Start from.') : '') + '</span>'
   $('i-pays').textContent = 'It runs on your computer and uses ' + who + '.'
 }
 const accounts = {}
@@ -817,8 +819,8 @@ async function start() {
 /** One press: the button says it is busy; a refusal is said in words beside it. */
 async function press(id, busy, act) {
   const b = $(id), label = b.textContent
-  b.disabled = true; b.textContent = busy
-  try { await act() } catch (e) { $('phaseDetail').textContent = e.message; $('phaseDetail').className = 'err' } finally { b.disabled = false; b.textContent = label }
+  b.disabled = true; b.textContent = busy; $('pressError').textContent = ''
+  try { await act() } catch (e) { $('pressError').textContent = e.message } finally { b.disabled = false; b.textContent = label }
 }
 $('resumeBtn').onclick = () => press('resumeBtn', 'Resuming…', async () => { await post('/api/runs/' + runId + '/resume'); if (meta) meta.active = runId; await loadRuns(); await loadState() })
 $('prBtn').onclick = () => press('prBtn', 'Sending it to GitHub…', async () => { await post('/api/runs/' + runId + '/pr'); await loadState() })

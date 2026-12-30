@@ -102,8 +102,9 @@ export async function agentAvailability(env: NodeJS.ProcessEnv = process.env, ex
       const res = await exec(command, ['--version'])
       if (!res || res.exitCode !== 0) return { ...base, installed: false, note: `\`${bin}\` not found` }
       // With a key set, the plan's sign-in does not matter.
-      if (key || !STATUS_ARGS[name] || (name === 'claude-code' && !hasClaudeAuth(res.stdout))) return { ...base, installed: true }
-      const status = await exec(command, STATUS_ARGS[name])
+      const ask = STATUS_ARGS[name]
+      if (key || !ask || (name === 'claude-code' && !hasClaudeAuth(res.stdout))) return { ...base, installed: true }
+      const status = await exec(command, ask)
       const signedIn = status ? readSignedIn(name, `${status.stdout}\n${status.stdout ? '' : status.tail}`) : undefined
       return { ...base, installed: true, ...(signedIn === undefined ? {} : { signedIn }) }
     }),
@@ -241,7 +242,7 @@ export async function baseRefs(repoRoot: string): Promise<{ refs: Array<{ ref: s
     const behind = await git(repoRoot, ['rev-list', '--count', `HEAD..${remoteHead}`])
     refs.push({ ref: remoteHead, label: `${remoteHead} (remote tip${behind && behind !== '0' ? `; your checkout is ${behind} commits behind` : ''})` })
   }
-  refs.push({ ref: 'HEAD', label: `HEAD — ${head}${dirty ? ` (${dirty} uncommitted change${dirty === 1 ? '' : 's'} not included)` : ''}` })
+  refs.push({ ref: 'HEAD', label: `Your last commit${head === 'HEAD' ? '' : ` on ${head}`}${dirty ? ` (${dirty} uncommitted change${dirty === 1 ? '' : 's'} not included)` : ''}` })
   // Earlier runs' branches and the review PRs built from them, so a new run can
   // continue one (one PR, one release) instead of starting beside it.
   const runBranches = ((await git(repoRoot, ['for-each-ref', '--sort=-committerdate', '--count=8', '--format=%(refname:short)', 'refs/remotes/origin/mushi-ux/'])) ?? '').split('\n').filter(Boolean)

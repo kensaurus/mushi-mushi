@@ -7,7 +7,6 @@ import { describe, expect, it } from 'vitest'
 import { STUDIO_PAGE } from './studio-page.js'
 
 const pure = STUDIO_PAGE.slice(STUDIO_PAGE.indexOf('/* pure:start */'), STUDIO_PAGE.indexOf('/* pure:end */'))
-// eslint-disable-next-line @typescript-eslint/no-implied-eval
 const page = new Function(`${pure}\nreturn { esc, rich, dur, differences, picturesOf, attemptWords, stopAdvice, doneWords, costOf, payer, checkerWanted, sentence }`)() as Record<string, (...args: unknown[]) => any>
 
 const probes = (x: object = {}) => ({ axe: [], overflowX: false, smallTargets: 0, consoleErrors: [], cls: 0, ...x })
