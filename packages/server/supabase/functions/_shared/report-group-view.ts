@@ -37,6 +37,8 @@ export interface GroupReportRow {
   regression_count?: number | null
   /** environment.url: a page of the app, or a tracker's address for an imported report. */
   url: string | null
+  /** The report's own address in Sentry, for one that came from there. */
+  sentry_issue_url?: string | null
 }
 
 /** Where a report stands. `guess`: a machine guess no person made a bug of (report-signal.ts); it keeps no group open. */
@@ -54,15 +56,31 @@ export function groupReportState(row: Pick<GroupReportRow, 'status' | 'lane' | '
 }
 
 /** Hosts whose address says where a report was filed, not where the bug is. */
-const NOT_THE_APP = /(^|\.)(sentry\.io|github\.com|gitlab\.com|linear\.app|atlassian\.net|console\.aws\.amazon\.com|on\.aws)$/i
+const NOT_THE_APP = /(^|\.)(sentry\.io|github\.com|gitlab\.com|linear\.app|atlassian\.net|console\.aws\.amazon\.com|on\.aws|rollbar\.com|datadoghq\.(com|eu)|ddog-gov\.com|console\.firebase\.google\.com)$/i
 
-/** @internal Exported for tests. The page of the app a report names, or null for a tracker's address, a file path or nothing. */
-export function appPageOf(url: string | null | undefined): string | null {
+function hostOf(url: string | null | undefined): string | null {
+  try {
+    return url ? new URL(url).host : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * @internal Exported for tests.
+ * The page of the app a report names, or null for a tracker's address, a file path or nothing. `tracker` is
+ * the report's address in Sentry: a self-hosted one is known by its host. An app that routes behind `#/`
+ * has its page there, as the SDK reads it (discovery.ts deriveRoute).
+ */
+export function appPageOf(url: string | null | undefined, tracker?: string | null): string | null {
   if (!url || !/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) return null
   try {
     const u = new URL(url)
-    if (NOT_THE_APP.test(u.hostname)) return null
-    return u.pathname.length > 1 ? u.pathname.replace(/\/+$/, '') : '/'
+    if (NOT_THE_APP.test(u.hostname) || u.host === hostOf(tracker)) return null
+    const path = u.hash.startsWith('#/')
+      ? u.pathname.replace(/\/(index\.html)?$/, '') + u.hash.slice(1).split('?')[0]
+      : u.pathname
+    return path.replace(/\/+$/, '') || '/'
   } catch {
     return null
   }
@@ -74,7 +92,7 @@ export function appPageOf(url: string | null | undefined): string | null {
  * none is stored. `/practice` and `/glot-it/practice` are one page, and only this says so.
  */
 export function basePathOf(address: string | null | undefined): string {
-  const path = appPageOf(address)
+  const path = appPageOf(address?.split('#')[0])
   return path && path !== '/' ? path : ''
 }
 
@@ -114,7 +132,7 @@ function groupView(group: GroupRow, rows: readonly GroupReportRow[], base: strin
     counts[state] += 1
     return {
       id: r.id, status: r.status, created_at: r.created_at, state,
-      ...filled({ title: r.title, summary: r.summary, severity: r.severity, closed_reason: r.closed_reason, part: partOf(r.component), page: withoutBase(appPageOf(r.url), base), came_back: cameBack(r) }),
+      ...filled({ title: r.title, summary: r.summary, severity: r.severity, closed_reason: r.closed_reason, part: partOf(r.component), page: withoutBase(appPageOf(r.url, r.sentry_issue_url), base), came_back: cameBack(r) }),
     }
   })
   reports.sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state] || b.created_at.localeCompare(a.created_at))
