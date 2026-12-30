@@ -291,7 +291,7 @@ function Audit({ projectId }: { projectId: string }) {
     <div className="layout-nested flex shrink-0 flex-col bg-surface-raised">
       {stats.data ? (
         <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-rule-subtle px-4 py-1.5 text-sm" data-testid="audit-status">
-          <p className="min-w-0 flex-1 basis-64 text-fg">{auditSentence(stats.data, unfinishedChecks(findings.data), everRan)}</p>
+          <p className="ground-word min-w-0 flex-1 basis-64 text-fg">{auditSentence(stats.data, unfinishedChecks(findings.data), everRan)}</p>
           {everRan ? null : runButton('primary')}
           {/* The check in hand has the filled button of its own; on a phone's list this is the only one. */}
           {top && !topInHand ? <CopyFixPromptButton finding={top} variant={row ? 'tonal' : 'primary'} label="Copy fix prompt for the top finding" /> : null}
@@ -332,7 +332,7 @@ function Audit({ projectId }: { projectId: string }) {
     if (inGroup.length === 0) return null
     const folds = g.id === 'quiet'
     return (
-      <PaneGroup key={g.id} title={g.title} count={inGroup.length} open={!folds || isOpen} onToggle={folds ? () => setQuietOpen(!isOpen) : undefined} data-testid={`audit-${g.id}`}>
+      <PaneGroup key={g.id} strong title={g.title} count={inGroup.length} open={!folds || isOpen} onToggle={folds ? () => setQuietOpen(!isOpen) : undefined} data-testid={`audit-${g.id}`}>
         <ul aria-label={g.title}>
           {inGroup.map((r) => (
             <PaneItem
@@ -345,7 +345,7 @@ function Audit({ projectId }: { projectId: string }) {
               onPick={() => inHand.pick(r.id)}
               data-testid="audit-row"
             >
-              <StatusPill status={STATUS_WORD_MARK[r.state]} label={STATUS_WORD_TEXT[r.state]} />
+              <StatusPill status={STATUS_WORD_MARK[r.state]} label={STATUS_WORD_TEXT[r.state]} className="text-sm! text-fg!" />
               <span className="min-w-0 flex-1 basis-40 truncate" title={r.words}>{r.words}</span>
             </PaneItem>
           ))}

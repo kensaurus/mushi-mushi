@@ -59,7 +59,7 @@ export function AuditResultPane({ result }: { result: AuditResult }) {
           <StatusPill status={STATUS_WORD_MARK[verdict.state]} label={STATUS_WORD_TEXT[verdict.state]} />
           <span>Audited <RelativeTime value={result.audit_at} /></span>
         </p>
-        <h3 className="text-xl leading-7 font-semibold tracking-tight text-fg">Audit result</h3>
+        <h3 className="ground-word text-xl leading-7 text-fg">Audit result</h3>
         <p className="max-w-reading text-sm text-fg">{verdict.words}.</p>
         <dl
           // mushi-mushi-allowlist: label column / value column, so the values start at one x

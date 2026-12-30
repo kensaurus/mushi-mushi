@@ -76,7 +76,7 @@ export function FindingPane({ f, gone, mayChange, primary, busy, onFix, onChoose
           {sev && <Badge tone={sev.tone} dot>{sev.label}</Badge>}
           <Badge tone={STATE_LABEL[f.state].tone}>{STATE_LABEL[f.state].label}</Badge>
         </p>
-        <h3 className="text-xl leading-7 font-semibold tracking-tight text-fg text-pretty wrap-break-word">{f.title}</h3>
+        <h3 className="ground-word text-xl leading-7 text-fg text-pretty wrap-break-word">{f.title}</h3>
         <p className="max-w-reading text-sm text-fg-secondary">{evidenceLine(f)}</p>
         {gone && <p role="status" className="text-sm text-fg-secondary">This finding is no longer on the list.</p>}
       </header>

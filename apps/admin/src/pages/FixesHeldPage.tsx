@@ -414,7 +414,7 @@ export function FixesHeldPage() {
         pane={
           sampleShown ? (
             <section aria-label="Read a sample">
-              <h3 className="mb-2 text-xl leading-7 font-semibold tracking-tight text-fg">Read a sample</h3>
+              <h3 className="mb-2 ground-word text-xl leading-7 text-fg">Read a sample</h3>
               {sampleReading}
             </section>
           ) : openRow && projectId ? (

@@ -60,7 +60,7 @@ describe('rankProblems / problemPhrase', () => {
       det({ ruleId: 's', state: 'finding', findings: [{ severity: 'high' }] }),
     ]).map((d) => d.ruleId)
     expect(order).toEqual(['s', 'w', 'e'])
-    expect(problemPhrase(det({ title: 'Store names match.', state: 'finding' }), 0)).toBe('not met: Store names match')
+    expect(problemPhrase(det({ title: 'Store names match.', state: 'finding' }), 0)).toBe('"Store names match" is not met')
     expect(problemPhrase(det({ ruleId: 'known_vulnerable_dependency', state: 'finding' }), 1)).toBe('1 dependency has known security holes')
   })
 })

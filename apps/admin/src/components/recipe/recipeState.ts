@@ -317,9 +317,10 @@ export function cardReason(reason: string, findings: number): string {
  * targets…" beside a "Not set up" chip reads the state twice).
  */
 export function reasonAfterState(reason: string, stateLabel: string): string {
-  const lead = `${stateLabel}.`
   const text = recipeReasonText(reason)
-  if (!text.toLowerCase().startsWith(lead.toLowerCase())) return text
+  // "Not checked yet." beside "Not checked" is the same words too.
+  const lead = [`${stateLabel}.`, `${stateLabel} yet.`].find((l) => text.toLowerCase().startsWith(l.toLowerCase()))
+  if (!lead) return text
   const rest = text.slice(lead.length).trim()
   return rest.length > 0 ? rest : text
 }

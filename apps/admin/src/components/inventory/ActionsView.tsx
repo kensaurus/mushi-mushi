@@ -91,7 +91,7 @@ export function ActionsView({ projectId, head, instead, actions, counted, findin
               <StatusPill status={state.mark} label={state.word} />
               {row.pagePath ? <code className="wrap-anywhere">{row.pagePath}</code> : null}
             </p>
-            <h3 className="text-xl leading-7 font-semibold tracking-tight text-fg text-pretty wrap-break-word">{row.title}</h3>
+            <h3 className="ground-word text-xl leading-7 text-fg text-pretty wrap-break-word">{row.title}</h3>
             {row.storyTitle ? <p className="text-sm text-fg-secondary">User story: {row.storyTitle}</p> : null}
           </header>
           <ActionDetail key={row.id} action={row} projectId={projectId} findings={findingsOf.get(row.id) ?? NONE} />

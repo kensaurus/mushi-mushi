@@ -64,7 +64,7 @@ export function PartPane({ projectId, element, mayChange = true }: { projectId: 
           <span title={checked.title}>{checked.text}</span>
           {judged ? <span>{problemCountText(meta.state, n)}</span> : null}
         </p>
-        <h3 className="text-xl leading-7 font-semibold tracking-tight text-fg text-pretty wrap-anywhere">{element.label}</h3>
+        <h3 className="ground-word text-xl leading-7 text-fg text-pretty wrap-anywhere">{element.label}</h3>
         <p className="max-w-reading text-sm text-fg wrap-break-word">{reasonAfterState(element.reason, meta.label)}</p>
         {judged ? null : (
           <p className="max-w-reading text-sm text-fg-secondary">
