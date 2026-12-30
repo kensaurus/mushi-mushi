@@ -63,7 +63,7 @@ export async function secondStepRefusal(db: Db, userId: string, aal: string | un
     return {
       status: 503,
       code: 'MFA_CHECK_UNAVAILABLE',
-      message: 'Could not check the sign-in rules for this account. Try again in a minute.',
+      message: 'Mushi Mushi cannot reach its database right now. Try again in a minute.',
     }
   }
   return requirement.required ? { status: 403, code: 'MFA_REQUIRED', message: MFA_REQUIRED_MESSAGE } : null

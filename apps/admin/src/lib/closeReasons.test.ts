@@ -70,7 +70,8 @@ describe('close reasons and Sentry', () => {
   it('says which reasons archive the linked Sentry issue, matching the server rule', () => {
     expect(closeReasonSentryNotice('working_as_intended')).toContain('archived')
     expect(closeReasonSentryNotice('wont_fix')).toContain('archived')
-    for (const r of ['not_reproducible', 'duplicate', 'spam', 'false_alarm', '']) {
+    expect(closeReasonSentryNotice('false_alarm')).toContain('archived')
+    for (const r of ['not_reproducible', 'duplicate', 'spam', '']) {
       expect(closeReasonSentryNotice(r)).toContain('stays open')
     }
   })

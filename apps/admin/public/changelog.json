@@ -1,6 +1,28 @@
 {
   "entries": [
     {
+      "id": "2026-12-30-chosen-looks-chosen",
+      "date": "2026-12-30",
+      "title": "Set up: what you chose looks chosen",
+      "summary": "In the five questions of Set up, the suggested answer looked as if it was already chosen. Now only your answer has the filled box and a tick. One press also answers all the questions that are left.",
+      "upgrade": {
+        "change": "\"Choose for me\" is now \"Choose the rest for me\". It keeps the answers you gave. Nothing is saved until you press at the end.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off."
+      }
+    },
+    {
+      "id": "2026-12-30-pages-recover",
+      "date": "2026-12-30",
+      "title": "Pages come back by themselves",
+      "summary": "When Mushi Mushi could not reach its database for a few minutes, an open page kept its error until you pressed Retry. Now it asks again by itself for about six minutes, and it says in plain words what is wrong.",
+      "upgrade": {
+        "change": "A page that failed because of our server fills in without a press. A refusal, such as no access, still stays.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off."
+      }
+    },
+    {
       "id": "2026-12-30-migrations-in-every-repo",
       "date": "2026-12-30",
       "title": "The migrations check reads all your repos",

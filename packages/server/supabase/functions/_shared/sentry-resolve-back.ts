@@ -497,11 +497,14 @@ export async function reopenSentryLinks(
 }
 
 /** Close reasons that mean "not a bug to fix", so Sentry should stop listing
- *  the issue. Others leave it open: "couldn't reproduce" may still be firing,
- *  a duplicate is handled through its group, spam has no Sentry issue. */
+ *  the issue. A false alarm counts since 2026-12-30: 22 alarms from one planned
+ *  database restart were closed here and stayed unresolved in Sentry. Others leave
+ *  it open: "couldn't reproduce" may still be firing, a duplicate is handled
+ *  through its group, spam has no Sentry issue. */
 const ARCHIVE_ON_CLOSE: Readonly<Record<string, string>> = {
   working_as_intended: 'works as intended',
   wont_fix: "won't fix",
+  false_alarm: 'a test or false alarm',
 };
 
 /** What closing a report with `closedReason` does to its linked Sentry issues. */

@@ -115,7 +115,8 @@ describe('AI keys table', () => {
     ]
     await render()
     expect(all('byok-alert')).toHaveLength(1)
-    expect(q('byok-alert')!.textContent).toMatch(/Cursor, kensaurus is used up until \d+ \w+ ?Another key takes over meanwhile\./)
+    // The year stands there when the day is in another one (first seen on 30 December).
+    expect(q('byok-alert')!.textContent).toMatch(/Cursor, kensaurus is used up until \d+ \w+(?: \d{4})? ?Another key takes over meanwhile\./)
     expect(q('byok-alert')!.querySelector('button')!.textContent).toContain('Add a backup key')
     expect(host.querySelector('tbody')!.id).toBe('key-cursor')
     expect(row('kensaurus').textContent).toContain('Used up')

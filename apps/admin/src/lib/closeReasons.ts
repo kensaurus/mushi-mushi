@@ -87,7 +87,7 @@ const REPORTER_SEES: Record<string, string> = {
  * escalate). Mirrors ARCHIVE_ON_CLOSE in
  * packages/server/supabase/functions/_shared/sentry-resolve-back.ts.
  */
-const ARCHIVES_IN_SENTRY = new Set(['working_as_intended', 'wont_fix'])
+const ARCHIVES_IN_SENTRY = new Set(['working_as_intended', 'wont_fix', 'false_alarm'])
 
 /**
  * What closing does to the linked Sentry issue, for a report imported from

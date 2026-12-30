@@ -601,6 +601,15 @@ function waitOutSlowDown(signal: AbortSignal | undefined): Promise<void> {
   })
 }
 
+/** Pages ask again by themselves after a server failure (usePageData): the same failure is told once in ten minutes, not at each try. */
+const toldFailures = new Map<string, number>()
+function firstTellingOf(failure: string): boolean {
+  const last = toldFailures.get(failure)
+  if (last !== undefined && Date.now() - last < 600_000) return false
+  toldFailures.set(failure, Date.now())
+  return true
+}
+
 async function doFetch<T>(
   path: string,
   options: ApiFetchOptions<T> | undefined,
@@ -619,6 +628,7 @@ async function doFetch<T>(
   const result = await doFetchOnce<T>(path, options, method, batch, (s) => {
     status = s
   })
+  if (bKey && !result.ok && status != null && status >= 500) result.serverFailed = true
   noteServerOutcome(bKey, status, result as ApiResult<unknown>)
   return result
 }
@@ -802,14 +812,16 @@ async function doFetchOnce<T>(
         },
         message: `${method} ${seenPath} → ${res.status}`,
       })
-      if (res.status >= 500) {
+      // An unreachable database answers every path the same way: one alarm, not one per path (19 on 2026-12-30).
+      const fingerprint = body.includes('"MFA_CHECK_UNAVAILABLE"') ? ['apiFetch', 'database-unreachable'] : ['apiFetch', method, seenPath, String(res.status)]
+      if (res.status >= 500 && firstTellingOf(fingerprint.join(' '))) {
         Sentry.captureMessage(`API ${res.status} ${method} ${seenPath}`, {
           level: 'error',
           // FE-API-4: fingerprint by path+status so "POST /reports 503"
           // events group as ONE issue, not one-per-user. Without this,
           // every reporter session that hit the same degraded endpoint
           // opened a fresh Sentry issue and the noise drowned the signal.
-          fingerprint: ['apiFetch', method, seenPath, String(res.status)],
+          fingerprint,
           tags: {
             source: 'apiFetch',
             http_status: String(res.status),
