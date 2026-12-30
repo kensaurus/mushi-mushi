@@ -1,6 +1,7 @@
 import { withPlainWriting } from '../_shared/plain-writing.ts';
 import { generateObject, zodSchema } from 'npm:ai@4';
 import { openAiProvider } from '../_shared/openai-compat.ts';
+import { servedModelName } from '../_shared/openai-model-id.ts';
 import { z } from 'npm:zod@3';
 import { getServiceClient } from '../_shared/db.ts';
 import { reportForModel } from '../_shared/report-for-model.ts';
@@ -732,7 +733,7 @@ Deno.serve(
             code_context: codeContextStatus,
           },
           processing_error: null,
-          stage2_model: usedModel,
+          stage2_model: servedModelName(usedModel),
           stage2_prompt_version: promptSelection.promptVersion,
           // The immutable row that served (ADR 0089): judge scores key on it.
           stage2_prompt_version_id: promptSelection.promptVersionId,

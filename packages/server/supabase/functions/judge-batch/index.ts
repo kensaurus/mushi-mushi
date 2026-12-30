@@ -1,4 +1,5 @@
 import { openAiProvider } from '../_shared/openai-compat.ts'
+import { servedModelName } from '../_shared/openai-model-id.ts'
 import { generateObject } from 'npm:ai@4'
 import { getServiceClient } from '../_shared/db.ts'
 import { createTrace } from '../_shared/observability.ts'
@@ -294,7 +295,7 @@ Deno.serve(withSentry('judge-batch', async (req) => {
           await db!.from('classification_evaluations').insert({
             project_id: project.id,
             report_id: report.id,
-            judge_model: usedJudgeModel,
+            judge_model: servedModelName(usedJudgeModel),
             judge_fallback_used: judgeFallbackUsed,
             judge_score: compositeScore,
             accuracy_score: evaluation.accuracy,
@@ -317,7 +318,7 @@ Deno.serve(withSentry('judge-batch', async (req) => {
 
           await db!.from('reports').update({
             judge_score: compositeScore,
-            judge_model: usedJudgeModel,
+            judge_model: servedModelName(usedJudgeModel),
             judge_evaluated_at: new Date().toISOString(),
           }).eq('id', report.id)
 
