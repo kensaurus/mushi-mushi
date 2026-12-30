@@ -87,7 +87,7 @@ const TABS: Array<{ id: ReleasesTabId; label: string; description: string }> = [
   { id: 'published', label: 'Published', description: 'Shipped changelogs with fix counts, contributor credits, and notification stamps.' },
   { id: 'draft', label: 'Draft', description: 'Generate a new AI changelog from fixed reports in a time window.' },
   { id: 'batch', label: 'Next to ship', description: 'The approved fixes that merge together now or next: their review and tests, database changes, and the deploy after them.' },
-  { id: 'store', label: 'App stores', description: 'The version in each store and its review state, store listing checks, the pre-submission checklist, and store reviews filed as reports.' },
+  { id: 'store', label: 'App stores', description: 'Store listing checks, the pre-submission checklist, and store reviews filed as reports.' },
 ]
 
 /**
