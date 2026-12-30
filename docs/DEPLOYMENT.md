@@ -68,7 +68,9 @@ of a brand-new package (see §1.3).
   as `X.Y.Z-next.<datetime>` on the `next` dist-tag (`pnpm release:next`). Nothing
   is committed. `latest`, `^` ranges and the `@1` script tag on jsDelivr never pick
   a prerelease. Use it to try a risky change in a real app
-  (`npm i -g @mushi-mushi/cli@next`). Nothing waits for it.
+  (`npm i -g @mushi-mushi/cli@next`). Nothing waits for it. While a finished version
+  is not on npm yet (a release that stopped), no preview is made: it would upload
+  that version as `next` too, and `latest` would stay old.
 - **What a release still has to pass.** The version PR's checks, then
   `release.yml`'s own build, type check, lint, tests and package checks. After
   publishing, look at `npm view mushi-mushi dist-tags`.

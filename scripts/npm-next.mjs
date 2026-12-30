@@ -13,7 +13,8 @@
  *   node scripts/npm-next.mjs --changed <before-sha>
  *     Prints "yes" when this push changed a publishable package or a changeset since <before-sha>
  *     (or <before-sha> is unknown), else "no". release.yml publishes a new snapshot only on "yes",
- *     so a docs or server push publishes nothing.
+ *     so a docs or server push publishes nothing. Also "no" while a finished version is not on npm
+ *     yet: `changeset publish --tag next` would upload that one too, and it would never be `latest`.
  *
  * The prerelease suffix comes from .changeset/config.json `snapshot` (`{tag}.{datetime}`).
  */
@@ -86,6 +87,17 @@ export async function waitPublished(builds, exists, { tries = 30, delayMs = 20_0
   return missing.map((b) => `${b.name}@${b.version}`)
 }
 
+/**
+ * The finished versions npm does not have yet, as name@version. On 2026-12-30 a release was stopped,
+ * the next push made a preview, and web, core and react-native went to `next` as finished versions:
+ * the real release then found them "already published" and `latest` stayed old.
+ */
+export async function unreleased(packages, exists) {
+  const previews = new Set(nextBuilds(packages))
+  const found = await Promise.all(packages.filter((p) => !previews.has(p)).map(async (p) => (await exists(p.name, p.version)) ? [] : [`${p.name}@${p.version}`]))
+  return found.flat()
+}
+
 export async function npmHasVersion(name, version) {
   try {
     const res = await fetch(`https://registry.npmjs.org/${name.replaceAll('/', '%2f')}/${encodeURIComponent(version)}`, { headers: { accept: 'application/json' }, cache: 'no-store' })
@@ -126,8 +138,11 @@ function changed(before) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const args = process.argv.slice(2)
   if (args[0] === '--published') process.exit(await published())
-  else if (args[0] === '--changed') console.log(changed(args[1]))
-  else {
+  else if (args[0] === '--changed') {
+    const waiting = changed(args[1]) === 'yes' ? await unreleased(publishablePackages(), npmHasVersion) : null
+    if (waiting?.length) console.error(`::warning::No preview: ${waiting.join(', ')} is finished and not on npm yet. Merge the version PR first.`)
+    console.log(waiting?.length === 0 ? 'yes' : 'no')
+  } else {
     console.error('usage: npm-next.mjs --published | --changed <before-sha>')
     process.exit(2)
   }
