@@ -987,7 +987,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <div data-menu-step={stepOf(pathname, search) ?? undefined} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {/* The wide frame: the page's bar stands over the page, and the menu keeps its whole height beside both. */}
         {!focusMode && !phone && (
-            <header className={`step-bar hidden md:flex chrome-top-row items-center relative z-40 min-w-0 gap-x-2 gap-y-0 px-4 xl:gap-x-3 xl:px-5 border-b border-edge/40 [&>*]:min-h-10 ${headLines.mode === 'up' ? '[&>*:last-child]:order-2 [&>*:last-child]:ml-0' : ''} ${appChromeHeaderClass}`}>
+            <header className={`hidden md:flex step-bar chrome-top-row items-center relative z-40 min-w-0 gap-x-2 gap-y-0 px-4 xl:gap-x-3 xl:px-5 border-b border-edge/40 [&>*]:min-h-10 ${headLines.mode === 'up' ? '[&>*:last-child]:order-2 [&>*:last-child]:ml-0' : ''} ${appChromeHeaderClass}`}>
           <ChromeBreadcrumb />
           {appNotOpen ? null : <PageNoteBack />}
           {/* The page's views and actions stand here (lib/pageHeadSlot.tsx): one bar over every page. */}
@@ -1032,7 +1032,7 @@ export function Layout({ children }: { children: ReactNode }) {
         {phone ? (
           <PhoneBar onMenu={() => setMobileOpen(true)} fallbackTitle={routeChromeLabel(pathname, search) ?? ''} menuTeamSlot={menuTeamSlot} />
         ) : (
-        <header className={`step-bar md:hidden flex items-center gap-1.5 px-3 py-1.5 border-b border-edge/60 ${appChromeHeaderClass}`}>
+        <header className={`md:hidden step-bar flex items-center gap-1.5 px-3 py-1.5 border-b border-edge/60 ${appChromeHeaderClass}`}>
           <Btn
             type="button"
             variant="invisible"
