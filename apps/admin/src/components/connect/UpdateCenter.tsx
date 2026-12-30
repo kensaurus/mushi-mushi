@@ -74,9 +74,10 @@ function VersionTable({ view }: { view: UpdateCenterView }) {
     ) : null
   return (
     <div className="overflow-x-auto">
-    <table className="w-full text-xs" aria-label="Installed and latest SDK versions">
+    {/* No wider than its four short columns need: the versions stand beside each other to be compared. */}
+    <table className="w-full max-w-3xl text-sm" aria-label="Installed and latest SDK versions">
       <thead>
-        <tr className="text-left text-fg-muted">
+        <tr className="text-left text-xs text-fg-muted">
           <th className="py-1 pr-3 max-sm:pr-2 font-medium">Package</th>
           <th className="py-1 pr-3 max-sm:pr-2 font-medium whitespace-nowrap">In your app</th>
           <th className="py-1 font-medium whitespace-nowrap">Latest stable</th>
@@ -87,12 +88,12 @@ function VersionTable({ view }: { view: UpdateCenterView }) {
         {view.packages.map((p) => (
           <tr key={p.package} className="border-t border-edge-subtle">
             <td className="py-1.5 pr-3 max-sm:pr-2">
-              <span className="block whitespace-nowrap">{p.package}</span>
+              <span className="block font-semibold whitespace-nowrap">{p.package}</span>
               {phone ? state(p) : null}
             </td>
-            <td className="py-1.5 pr-3 max-sm:pr-2 align-top">{p.installed ?? 'not checked yet'}</td>
-            <td className="py-1.5 align-top">{p.latest ?? 'not checked yet'}</td>
-            {phone ? null : <td className="py-1.5 align-top">{state(p)}</td>}
+            <td className="py-1.5 pr-3 max-sm:pr-2">{p.installed ? <span className={`ground-figure ${p.current === false ? 'text-fg-secondary' : 'text-fg'}`}>{p.installed}</span> : 'not checked yet'}</td>
+            <td className="py-1.5">{p.latest ? <span className="ground-figure text-fg">{p.latest}</span> : 'not checked yet'}</td>
+            {phone ? null : <td className="py-1.5">{state(p)}</td>}
           </tr>
         ))}
       </tbody>
@@ -192,7 +193,7 @@ export function UpdateCenter({ project, preflight, leads = true }: UpdateCenterP
             </HelpNote>
         </div>
       )}
-      {view.mode === 'pr_merged' && (
+      {view.mode === 'pr_merged' && !oldPrIsHistory && (
         <p className="text-xs text-fg">
           Upgrade PR {prLabel} merged
           {view.prTargetVersion ? ` (to ${view.prTargetVersion})` : ''}.{' '}
@@ -334,6 +335,13 @@ export function UpdateCenter({ project, preflight, leads = true }: UpdateCenterP
         </p>
       )}
 
+      {/* The table and the button say what is new; the last upgrade is one quiet line after them. */}
+      {oldPrIsHistory ? (
+        <p className="text-xs text-fg-secondary" data-testid="update-center-last">
+          Last upgrade{view.prTargetVersion ? ` to ${view.prTargetVersion}` : ''}: PR {prNumberFrom(state.prUrl)} is merged.
+          {view.appBehindPr ? ` Your app still runs ${view.packages[0]?.installed ?? 'an older version'}: ship a new build.` : ''}
+        </p>
+      ) : null}
       {canEditProject && hasGithubReady && <LockfileHelperDisclosure projectId={project.id} />}
     </div>
   )
