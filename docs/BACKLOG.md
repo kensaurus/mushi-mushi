@@ -8,6 +8,7 @@ regenerating it.** Plans stay the source of truth for their own detail
 parked work is visible in one place.
 
 - **Last regenerated:** 2026-11-19 (seventh run; delta against 2026-11-01 below). The rows named in the 2026-12-14 delta below were re-verified that day; that pass was not a full rescan of code markers, skips and plans.
+- **Delta 2026-12-30 (a layout check that is red by chance):** 1 new (BL-441).
 - **Delta 2026-12-30 (Send under a Japanese keyboard):** 1 new (BL-440: the suggestion bar hides half of Send on an Android phone).
 - **Delta 2026-12-30 (what a stranger could do with a workflow):** 2 closed (BL-396, BL-397).
 - **Delta 2026-12-30 (keyboard over the report form):** 1 new (BL-433: the keyboard was up before the form opened).
@@ -119,14 +120,14 @@ parked work is visible in one place.
 - **Added 2026-10-23 (site audit, ADR 0040):** BL-116, a parked part of the site audit. Closed BL-117 on 2026-10-23.
 - **Added 2026-10-24 (local fix worker, `mushi work`):** BL-118..BL-119, parked parts of the local worker.
 - **Delta 2026-10-17:** 7 new (BL-080, BL-081, BL-082, BL-083; BL-084..BL-086 from the dead-code pass) · 3 closed (BL-018 by owner decision, BL-075, BL-078) · 0 newly stale · 1 row moved to verify-done (BL-003) · 6 rows re-scoped with new evidence (BL-004, BL-006, BL-009, BL-067, BL-068, BL-074)
-- **Open items:** 170 · **Not planned:** 36 · **Recently closed:** 163
+- **Open items:** 171 · **Not planned:** 36 · **Recently closed:** 163
 
 | Class | Open |
 |---|---|
 | deferred-plan-phase | 19 |
 | test-gap | 10 |
 | tech-debt | 48 |
-| known-bug | 30 |
+| known-bug | 31 |
 | decision-needed | 15 |
 | unfinished-feature | 21 |
 | product | 15 |
@@ -138,7 +139,7 @@ parked work is visible in one place.
 
 | Status | Open |
 |---|---|
-| relevant | 166 |
+| relevant | 167 |
 | verify-done | 4 |
 | stale (propose removal) | 0 |
 
@@ -361,6 +362,7 @@ parked work is visible in one place.
 | BL-438 | known-bug | The report form keeps what was typed in memory only, on the web and in React Native. When the page reloads or the phone restarts the app before Send, the text is gone and the person has to write it again (found 2026-12-30). The same happens to a report that waits up to 3 s for the sign-in when the app is killed meanwhile. **Done when:** the draft is kept on the device until it is sent, emptied, or the person signs out; another person on a shared phone never sees it; it has an age limit; a report whose app was killed during that wait is still there at the next start; tests cover each of these on the web and in React Native; no size limit is raised | relevant | low | `packages/web/src/widget.ts` (`drafts`, `freshForm`, `forgetPerson`); `packages/react-native/src/components/MushiBottomSheet.tsx` (`description`, `resetForm`) | — |
 | BL-439 | known-bug | Capacitor in a browser (the fallback, not the native apps): a returning person who sends a report before the app has confirmed who they are sends it without themselves, so it is missing from "Your reports" and they never see the answer. The web and React Native SDKs wait for the sign-in since the batch of 2026-12-30 (found 2026-12-30). **Done when:** on a device that remembers a person, `report()` waits up to 3 s for the sign-in and takes the key and the person of that moment; nobody confirmed: it goes out after the limit as today; the page is hidden or left: at once; another person confirmed: nothing of the first, and the waiting report is nobody's; a new guest never waits; tests cover each | relevant | low | `packages/capacitor/src/web.ts` (`report`); as in `packages/web/src/mushi.ts` (`waitForPerson`) | — |
 | BL-440 | known-bug | React Native bug button, Android: with a keyboard that shows a row of suggestions (Japanese), the lower half of Send is hidden behind it. Seen on a test phone with 0.30.0-next, 2026-12-30. Cause not found: React Native 0.86.2 does report the new height again, so the old guess is wrong. The form sits in its own window (`Modal`) and the height comes from the app's main window. | relevant | low | packages/react-native/src/components/MushiBottomSheet.tsx | — |
+| BL-441 | known-bug | `check:page-layout` was red once for `/fullstack-audit` at 390 ("C13 -74 px are left on the right", PR 1668) in a change that does not touch that page; the runs before it were green with the same other figures. So one block was 464 px wide for a moment while the rest had settled. **Done when:** the finding names the block, and its cause is known. | relevant | low | scripts/page-layout/phone.mjs, scripts/check-page-layout.mjs | — |
 
 ## Not planned
 

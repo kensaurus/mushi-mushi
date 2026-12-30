@@ -145,6 +145,7 @@ async function server(url: string): Promise<Response> {
   return data ? Response.json({ ok: true, data }) : Response.json({ ok: false, error: { code: 'NO' } }, { status: 400 })
 }
 type Mushi = {
+  loadMyReports: () => Promise<unknown>
   setUser: (user: { id: string }) => void
   identify(id: string): void
   identifyWithToken(token: string | null): void
