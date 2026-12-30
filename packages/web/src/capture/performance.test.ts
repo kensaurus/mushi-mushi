@@ -160,6 +160,13 @@ describe('createPerformanceCapture — INP', () => {
     try {
       const cap = createPerformanceCapture();
       expect(cap.getMetrics()).toEqual({});
+      expect(visitVitals({ lcp: 1200 })).toMatchObject({ lcp_ms: 1200 });
+      const thrown = vi.fn((e: ErrorEvent) => e.preventDefault());
+      window.addEventListener('error', thrown);
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.removeEventListener('error', thrown);
+      expect(thrown).not.toHaveBeenCalled();
       cap.destroy();
     } finally {
       vi.unstubAllGlobals();

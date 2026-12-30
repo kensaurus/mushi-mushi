@@ -37,7 +37,7 @@ function describeElement(target: EventTarget | null | undefined): string | undef
  */
 export function visitVitals(m: MushiPerformanceMetrics): Partial<MushiSessionEventPayload> {
   const { lcp, inp, cls = globalThis.PerformanceObserver?.supportedEntryTypes?.includes('layout-shift') ? 0 : undefined } = m;
-  const hidden = performance.getEntriesByType?.('visibility-state')?.some((e) => e.name === 'hidden' && e.startTime < lcp!);
+  const hidden = globalThis.performance?.getEntriesByType?.('visibility-state')?.some((e) => e.name === 'hidden' && e.startTime < lcp!);
   return {
     lcp_ms: lcp === undefined || hidden ? undefined : Math.round(lcp),
     cls: cls === undefined ? cls : Math.round(cls * 1000) / 1000,
@@ -97,7 +97,7 @@ export function createPerformanceCapture(): PerformanceCapture {
   // The last time the page went out of sight. Some browsers count that time as part of an answer.
   let hiddenAt = -1;
   const onVisibility = () => {
-    if (document.visibilityState === 'hidden') hiddenAt = performance.now();
+    if (document.visibilityState === 'hidden') hiddenAt = globalThis.performance?.now() ?? -1;
   };
   document.addEventListener('visibilitychange', onVisibility);
 
