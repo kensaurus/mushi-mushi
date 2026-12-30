@@ -8,12 +8,16 @@ import { safetyCheck, type SafetyVerdict } from './safety-stops.ts'
 import { selfPickBlock } from './autofix-brakes.ts'
 import { loadFixOutcomeStrata } from './fix-outcome-strata-db.ts'
 import { reportHeld } from './team-card-gate.ts'
+import { untrustedBlock, untrustedNote } from './untrusted-fence.ts'
 import {
   CursorApiError,
   cancelCursorRun,
   createCursorAgentV1,
   deterministicCursorAgentId,
   extractCursorPrUrl,
+  getCursorAgent,
+  getCursorRun,
+  mapCursorRunStatus,
 } from './cursor-cloud.ts'
 
 const pluginLog = log.child('plugins')
@@ -499,6 +503,79 @@ async function logCursorNotStarted(db: SupabaseClient, projectId: string, event:
   } catch { /* dispatch log is best-effort */ }
 }
 
+/**
+ * What a plugin agent works on: a report, or for `qa_story.failed` the story (before 2026-12-30 that was
+ * report "unknown"). Null: nothing to fix yet, because the run ended without a result (`error`: no key,
+ * no page, a service was down) or names no story.
+ */
+function cursorPluginTask(projectId: string, event: string, data: unknown): { id: string; prompt: string } | null {
+  const d = (data ?? {}) as { report?: { id?: string }; story_id?: unknown; story_name?: unknown; summary?: unknown; status?: unknown }
+  if (event === 'qa_story.failed') {
+    if (typeof d.story_id !== 'string' || !d.story_id || d.status === 'error') return null
+    return {
+      id: d.story_id,
+      prompt: [
+        `A robot test (QA story) failed in Mushi Mushi project ${projectId}.`,
+        `Story ID: ${d.story_id}`,
+        untrustedNote(['content']),
+        untrustedBlock('content', [d.story_name, d.summary].filter((t) => typeof t === 'string' && t).join('\n'), { max: 1_000 }),
+        `Please find out why the test fails, identify the root cause in this repository, and open the pull request as a DRAFT with a minimal fix.`,
+        `Do not change the test to make it pass, do not refactor unrelated code and never merge.`,
+      ].join('\n'),
+    }
+  }
+  const reportId = d.report?.id ?? 'unknown'
+  return {
+    id: reportId,
+    prompt: [
+      `Mushi Mushi dispatched a ${event} event for project ${projectId}.`,
+      `Report ID: ${reportId}`,
+      `Please investigate the reported issue, identify the root cause in this repository, and open the pull request as a DRAFT with a minimal fix.`,
+      `Title the PR "fix: <short summary> (MUSHI-${reportId})" and include "Mushi report: ${reportId}" in the description. Do not refactor unrelated code and never merge.`,
+    ].join('\n'),
+  }
+}
+
+const QA_AGENT_WAIT_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Whether a failed robot test may start a paid agent. The event comes with every failed run of every story,
+ * and an outage fails them all at once, while no other limit counts these agents. So an app gets no new one
+ * while its last one still runs or started in the last 24 hours, and a story gets one once. Failures that
+ * arrive together all read the same last start, so they get the same `seed`, and Cursor accepts one agent id
+ * only once. What cannot be read starts nothing: the next failed run asks again.
+ */
+async function qaAgentTurn(db: SupabaseClient, projectId: string, digest: string, apiKey: string): Promise<{ seed: string } | { wait: string }> {
+  const { data, error } = await db
+    .from('plugin_dispatch_log')
+    .select('id, http_status, response_excerpt, payload_digest, created_at')
+    .eq('project_id', projectId)
+    .eq('plugin_slug', CURSOR_AGENT_SLUG)
+    .eq('event', 'qa_story.failed')
+    .eq('status', 'ok')
+    .order('created_at', { ascending: false })
+    .limit(200)
+  if (error) return { wait: 'the earlier agents could not be read' }
+  const rows = (data ?? []) as Array<{ id: number; http_status: number | null; response_excerpt: string | null; payload_digest: string; created_at: string }>
+  const last = rows[0]
+  if (!last) return { seed: `plugin:${projectId}:qa_story.failed:first` }
+  if (Date.now() - Date.parse(last.created_at) < QA_AGENT_WAIT_MS) return { wait: 'an agent for a robot test of this app started in the last 24 hours' }
+  if (rows.some((r) => r.http_status !== 409 && r.payload_digest === digest)) return { wait: 'this test had its agent already' }
+  const agentId = /agentId=(bc-[0-9a-f-]+)/.exec(last.response_excerpt ?? '')?.[1]
+  if (agentId) {
+    try {
+      const { latestRunId } = await getCursorAgent({ apiKey }, agentId)
+      if (latestRunId && mapCursorRunStatus((await getCursorRun({ apiKey }, agentId, latestRunId)).status) === 'working') {
+        return { wait: 'the last agent for a robot test of this app still runs' }
+      }
+    } catch (err) {
+      // Deleted, or started on another account's key: it does not hold up the next one.
+      if (!(err instanceof CursorApiError && [401, 403, 404].includes(err.status))) return { wait: 'the last agent could not be read' }
+    }
+  }
+  return { seed: `plugin:${projectId}:qa_story.failed:after:${last.id}` }
+}
+
 async function deliverCursorAgent(
   db: SupabaseClient,
   projectId: string,
@@ -572,6 +649,13 @@ async function deliverCursorAgent(
     if (rank < minRank) return
   }
 
+  const task = cursorPluginTask(projectId, event, data)
+  if (!task) {
+    // No row in the delivery log: the Marketplace page would count one failed delivery an hour.
+    pluginLog.info('Cursor plugin did not start an agent: the test ended without a result', { projectId, event })
+    return
+  }
+
   const refusal = await cursorPluginRefusal(db, projectId, event, data, model)
   if (refusal) {
     pluginLog.info('Cursor plugin did not start an agent', { projectId, event, refusal })
@@ -585,28 +669,28 @@ async function deliverCursorAgent(
     return
   }
 
-  // Build a minimal prompt from the event data
-  const dataObj = data as Record<string, unknown>
-  const reportId = (dataObj?.report as { id?: string })?.id ?? 'unknown'
-  const prompt = [
-    `Mushi Mushi dispatched a ${event} event for project ${projectId}.`,
-    `Report ID: ${reportId}`,
-    `Please investigate the reported issue, identify the root cause in this repository, and open the pull request as a DRAFT with a minimal fix.`,
-    `Title the PR "fix: <short summary> (MUSHI-${reportId})" and include "Mushi report: ${reportId}" in the description. Do not refactor unrelated code and never merge.`,
-  ].join('\n')
-
+  const { id: subjectId, prompt } = task
+  const digest = await sha256Hex(JSON.stringify({ event, projectId, reportId: subjectId }))
+  // Idempotent per (project, event, report): a retried delivery of the same
+  // event re-uses the agent id and gets Cursor's 409 agent_id_conflict
+  // instead of a second agent burning credit.
+  let agentIdSeed = `plugin:${projectId}:${event}:${subjectId}`
+  const gotNone = (why: string) =>
+    pluginLog.info('Cursor plugin: a failed robot test got no agent', { projectId, storyId: subjectId, story: (data as { story_name?: unknown }).story_name, why })
+  if (event === 'qa_story.failed') {
+    const turn = await qaAgentTurn(db, projectId, digest, resolvedApiKey)
+    if ('wait' in turn) return gotNone(turn.wait)
+    agentIdSeed = turn.seed
+  }
   const deliveryId = crypto.randomUUID()
   const start = Date.now()
   let dispatchStatus: 'ok' | 'error' = 'error'
   let httpStatus: number | null = null
   let agentId: string | null = null
+  let alreadyStarted = false
   let excerpt = ''
 
   try {
-    // Idempotent per (project, event, report): a retried delivery of the same
-    // event re-uses the agent id and gets Cursor's 409 agent_id_conflict
-    // instead of a second agent burning credit.
-    const agentIdSeed = `plugin:${projectId}:${event}:${reportId}`
     const agentIdFor = await deterministicCursorAgentId(agentIdSeed)
     const { value: created } = await createOnPluginCursorKey(db, projectId, { apiKey: resolvedApiKey, fromPlugin, repoUrl }, (key) =>
       createCursorAgentV1(
@@ -615,13 +699,13 @@ async function deliverCursorAgent(
           prompt,
           repoUrl,
           agentId: agentIdFor,
-          name: `Mushi Mushi ${event} ${reportId.slice(0, 8)}`,
+          name: `Mushi Mushi ${event} ${subjectId.slice(0, 8)}`,
           model,
           autoCreatePR,
           skipReviewerRequest: true,
           envVars: {
             MUSHI_PROJECT_ID: projectId,
-            MUSHI_REPORT_ID: reportId,
+            [event === 'qa_story.failed' ? 'MUSHI_STORY_ID' : 'MUSHI_REPORT_ID']: subjectId,
             MUSHI_EVENT: event,
           },
         },
@@ -635,9 +719,12 @@ async function deliverCursorAgent(
     if (err instanceof CursorApiError) {
       httpStatus = err.status
       if (err.status === 409 && err.code === 'agent_id_conflict') {
-        // Already dispatched for this exact event — treat as success.
-        agentId = await deterministicCursorAgentId(`plugin:${projectId}:${event}:${reportId}`)
+        // Already dispatched for this report, or for a robot test that failed at the same moment:
+        // a success, and the log says that nothing new started.
+        agentId = await deterministicCursorAgentId(agentIdSeed)
         dispatchStatus = 'ok'
+        alreadyStarted = true
+        if (event === 'qa_story.failed') gotNone('another robot test of this app got the agent')
       }
     }
     excerpt = String(err).slice(0, 512)
@@ -654,10 +741,10 @@ async function deliverCursorAgent(
       attempt: 1,
       status: dispatchStatus,
       http_status: httpStatus,
-      response_excerpt: agentId ? `agentId=${agentId}` : (excerpt || null),
+      response_excerpt: agentId ? `agentId=${agentId}${alreadyStarted ? ' (started earlier, no new agent)' : ''}` : (excerpt || null),
       duration_ms: durationMs,
       next_retry_at: null,
-      payload_digest: await sha256Hex(JSON.stringify({ event, projectId, reportId })),
+      payload_digest: digest,
     })
   } catch { /* dispatch log is best-effort */ }
 
