@@ -693,7 +693,7 @@ describe('accepting a finding', () => {
   })
 
   it('sends as many at a time as the server takes', async () => {
-    expect((await vi.importActual<typeof import('../lib/securityCheckView')>('../lib/securityCheckView')).DECIDE_AT_ONCE).toBe(100)
+    expect((await vi.importActual<{ DECIDE_AT_ONCE: number }>('../lib/securityCheckView')).DECIDE_AT_ONCE).toBe(100)
   })
 
   it('an accepted finding can be reopened from Closed', async () => {
