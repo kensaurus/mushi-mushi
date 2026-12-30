@@ -41,6 +41,15 @@ export function partialCoverageLine(label: string | null | undefined): string | 
   return first > 0 ? label.slice(0, first + 1) : label
 }
 
+/**
+ * "Partly indexed: 41 of 372 code files. Answers only see those files." → the count for the title and
+ * the sentence that is left. Null for any other wording: the banner then shows the label as it is.
+ */
+function partialParts(label: string | null | undefined): { count: string; rest: string } | null {
+  const m = label?.match(/^Partly indexed: (\S+ of \S+ (?:code )?files(?:, no front end)?)\.(?:\s+(.*))?$/s)
+  return m ? { count: m[1], rest: m[2] ?? '' } : null
+}
+
 /** The banner's line, with the server's index note under it. */
 function withNote(line: ReactNode, note: string | null | undefined): ReactNode {
   if (!note) return line
@@ -134,11 +143,14 @@ export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plain
 
   // UW-IDX: part of the repository is indexed; the line says how much ("41 of 372 code files").
   if (stats.topPriority === 'partial') {
+    // Two lines, not three: the title says how much, then the note, which says what is missing from an
+    // answer; without a note, the label's own second sentence.
+    const parts = plainBanner ? partialParts(stats.topPriorityLabel) : null
     return (
       <StatusBannerShell
         tone="warn"
-        title={plainBanner ? 'Code map is partial' : `Atlas partly indexed on ${projectLabel}`}
-        subtitle={withNote(stats.topPriorityLabel, note)}
+        title={parts ? `Code map is partial: ${parts.count}` : plainBanner ? 'Code map is partial' : `Atlas partly indexed on ${projectLabel}`}
+        subtitle={parts ? note || parts.rest || undefined : withNote(stats.topPriorityLabel, note)}
         action={
           stats.topPriorityTo ? (
             <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{exploreActionLabelFor(stats.topPriorityTo)}</Btn>
