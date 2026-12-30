@@ -7,15 +7,18 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import type * as Loop from './loop.js'
+import type * as Sync from './sync.js'
+import type * as Worktree from './worktree.js'
 
 const calls = vi.hoisted(() => [] as string[])
 vi.mock('./loop.js', async (real) => ({
-  ...(await real<typeof import('./loop.js')>()),
+  ...(await real<typeof Loop>()),
   startLoop: () => ({ runId: '20261230-011207-qafu', dir: 'nowhere', done: Promise.reject(new Error('Install failed in the worktree')) }),
 }))
-vi.mock('./worktree.js', async (real) => ({ ...(await real<typeof import('./worktree.js')>()), repoRootOf: async (d: string) => d }))
+vi.mock('./worktree.js', async (real) => ({ ...(await real<typeof Worktree>()), repoRootOf: async (d: string) => d }))
 vi.mock('./sync.js', async (real) => ({
-  ...(await real<typeof import('./sync.js')>()),
+  ...(await real<typeof Sync>()),
   startSync: () => ({
     finish: async () => {
       calls.push('synced the end')
