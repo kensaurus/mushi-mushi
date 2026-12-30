@@ -141,6 +141,16 @@ describe('the wallet', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull()
     expect(sent()).toBe(0)
 
+    // Enter presses the button that has the focus: pressed twice on Redeem, it spends nothing.
+    const enter = () => act(async () => { (document.activeElement as HTMLElement).click() })
+    button('Redeem')!.focus()
+    await enter()
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    expect(document.activeElement?.textContent?.trim()).toBe('Cancel')
+    await enter()
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(sent()).toBe(0)
+
     await press('Redeem')
     await press('Spend 1,000 points')
     await vi.waitFor(() => expect(sent()).toBe(1))

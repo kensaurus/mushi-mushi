@@ -341,6 +341,7 @@ export function TesterWalletPage() {
               body={`This spends ${asking.pointsCost.toLocaleString()} points. You keep ${(wallet.balance - asking.pointsCost).toLocaleString()}.`}
               confirmLabel={`Spend ${asking.pointsCost.toLocaleString()} points`}
               confirmKind="send"
+              focusCancel
               loading={redeeming === asking.id}
               onConfirm={() => handleRedeem(asking)}
               onCancel={() => setAsking(null)}
