@@ -188,14 +188,16 @@ function attemptWords(s, i) {
   if (i.outcome === 'accepted') return i.needsReview ? reviewWords(plain) : share(Math.max(0, ...Object.values(i.pixelDiff || {})))
   if (i.checker && i.checker.verdict === 'revert') return 'The second look preferred the version before. ' + (i.checker.summary || '')
   if (i.outcome === 'rejected') {
-    const worse = []
+    const worse = [], http = /now answers HTTP (\d+)/.exec(plain)
+    if (http) worse.push('The page shows an error (HTTP ' + http[1] + ')')
+    if (/most of the page is gone/.test(plain)) worse.push('Most of the page is gone')
     for (const [v, where] of [['mobile', 'phone'], ['desktop', 'desktop']]) {
       const b = startedFrom(s, i.n, v)
       if (b && i.after[v]) for (const d of differences(b.probes, i.after[v].probes)) if (d.tone === 'worse') worse.push(d.text + ' (' + where + ')')
     }
     if (worse.length) return 'Got worse: ' + worse.join('; ') + '.'
   }
-  return plain.replace(/^Rolled back: /, 'Got worse: ')
+  return plain.replace(/^Rolled back: /, 'Got worse: ').replace(/\bmobile: /g, 'phone: ').replace(/ \(problem score [^)]*\)/g, '')
 }
 /**
  * Which two pictures a screen shows. Without a pick: what the person gets, so the first
@@ -217,10 +219,15 @@ function stopAdvice(state, interrupted) {
   const some = state.surfaces.length > 0
   if (state.stopped) return { tone: 'stopped', title: 'You stopped this run', text: some ? 'Every change kept so far is safe on its branch. Resume carries on with the first unfinished screen.' : 'Nothing was changed yet. Resume carries on where it stopped.', action: 'resume' }
   if (interrupted) return { tone: 'stopped', title: 'This run was cut off', text: 'The program that ran it was closed, or the computer slept. Every change kept so far is safe on its branch. Resume carries on with the first unfinished screen.', action: 'resume' }
-  if (/not (signed|logged) in|please (log|sign) ?in|unauthori[sz]ed/i.test(err)) return { tone: 'bad', title: 'Your coding agent is not signed in', text: 'Sign in once in a terminal, then press Resume.', command: LOGIN[state.agent], action: 'resume' }
-  if (/no usage left|(usage|session|weekly|rate).?limit|limit reached|credit balance|out of (credit|usage)|quota|insufficient/i.test(err)) return { tone: 'bad', title: 'Your coding agent’s plan has no usage left', text: 'Everything kept so far is safe. Resume when the plan has usage again.', action: 'resume' }
+  // Only the agent's own errors: an app can print "unauthorized" or "quota" too.
+  const agentSaid = /^Agent check failed|^\S+ stopped on "/.test(err)
+  if (agentSaid && /not (signed|logged) in|please (log|sign) ?in|unauthori[sz]ed/i.test(err)) return { tone: 'bad', title: 'Your coding agent is not signed in', text: 'Sign in once in a terminal, then press Resume.', command: LOGIN[state.agent], action: 'resume' }
+  if (agentSaid && /no usage left|(usage|session|weekly|rate).?limit|limit reached|credit balance|out of (credit|usage)|quota|insufficient/i.test(err)) return { tone: 'bad', title: 'Your coding agent’s plan has no usage left', text: 'Everything kept so far is safe. Resume when the plan has usage again.', action: 'resume' }
+  if (agentSaid && /is not installed|ENOENT/.test(err)) return { tone: 'bad', title: 'Your coding agent is not installed', text: 'Install it as the message below says, start the studio again from a new terminal, then press Resume.', action: 'resume' }
   if (/^Agent check failed/i.test(err)) return { tone: 'bad', title: 'Your coding agent did not answer', text: 'Run it once by hand in this project to see what it needs, then press Resume. What it said is below.', action: 'resume' }
-  if (/install failed/i.test(err)) return { tone: 'bad', title: 'Your app’s packages did not install', text: 'The copy of your project could not install its packages. Fix what the message below says, commit the fix, then start again: the copy is made from your last commit.', action: 'change' }
+  if (/not in a git repository|^git is not installed|has no commit yet|no branch or commit called/i.test(err)) return { tone: 'bad', title: 'Your project is not ready for a run', text: 'A run needs git and a commit to start from. Do what the message below says, then press Resume.', action: 'resume' }
+  if (/no longer holds its last kept commit/i.test(err)) return { tone: 'bad', title: 'The branch of this run was changed', text: 'Somebody or something else changed it, so this run cannot carry on. Start a new one.', action: 'change' }
+  if (/install (failed|did not finish)/i.test(err)) return { tone: 'bad', title: 'Your app’s packages did not install', text: 'The copy of your project could not install its packages. Fix what the message below says, commit the fix, then start again: the copy is made from your last commit.', action: 'change' }
   if (/no screen to work on/i.test(err) || (state.phase === 'done' && !some)) return { tone: 'bad', title: 'No page was found in your app', text: 'Your app started, but no page could be opened. Check that the command below shows your app in a browser, or name the pages yourself.', command: cmd, action: 'change' }
   if (/dev server|did not answer|EADDRINUSE|HTTP 5\d\d/i.test(err)) return { tone: 'bad', title: 'Your app did not start', text: 'This command was run in a copy of your project and no page came up. Try it in a terminal (with a number such as 3100 for {port}), then correct it here.', command: cmd, action: 'change' }
   if (/worktree .* is gone/i.test(err)) return { tone: 'bad', title: 'The copy this run worked in was deleted', text: 'It cannot carry on. What was already kept is still on its branch' + (state.branch ? ' ' + state.branch : '') + '.', action: 'change' }

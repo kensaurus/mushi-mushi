@@ -55,6 +55,11 @@ describe('the measured difference in words', () => {
   it('says why an attempt was taken back without scores or rule names', () => {
     const worse = attempt(1, 'rejected', { reason: 'Rolled back: mobile: tap targets under 24 px 0 → 2 (problem score 0 → 4).', after: { mobile: shot('m.png', { smallTargets: 2 }), desktop: shot('d.png') } })
     expect(page.attemptWords(screen([worse]), worse)).toBe('Got worse: Buttons or links too small to tap (under 24 px): 2 new (phone).')
+    // A page that broke comes first: a small fault beside it must not hide it.
+    const broke = attempt(1, 'rejected', { reason: 'Rolled back: mobile: the page now answers HTTP 500; mobile: most of the page is gone (900 → 12 characters of text); mobile: tap targets under 24 px 0 → 2 (problem score 0 → 4).', after: worse.after })
+    expect(page.attemptWords(screen([broke]), broke)).toBe('Got worse: The page shows an error (HTTP 500); Most of the page is gone; Buttons or links too small to tap (under 24 px): 2 new (phone).')
+    const unmeasured = attempt(1, 'rejected', { reason: 'Rolled back: mobile: overlapping or oversized boxes 0 → 1 (problem score 0 → 2).' })
+    expect(page.attemptWords(screen([unmeasured]), unmeasured)).toBe('Got worse: phone: overlapping or oversized boxes 0 → 1.')
     const noPicture = attempt(1, 'agent_failed', { after: {}, reason: 'Step 1/3: The agent exited with code 1.' })
     expect(page.attemptWords(screen([noPicture]), noPicture)).toBe('The agent exited with code 1.')
   })
@@ -91,6 +96,21 @@ describe('what to do next when a run ends early', () => {
     const title = 'Your coding agent’s plan has no usage left'
     expect(next({ error: `Agent check failed: claude-code exited with code 1. It said: “${said}”` })).toMatchObject({ title, action: 'resume' })
     expect(next({ error: 'claude-code stopped on "Contact". Your plan has no usage left for now. Wait until it is back, or choose another agent or model.' })).toMatchObject({ title, action: 'resume' })
+  })
+
+  it('names what the project or the agent still needs, and offers Resume only where it can work', () => {
+    expect(next({ error: 'This repository has no commit yet, and a run starts from one. Commit your app once, then start again.' })).toMatchObject({ title: 'Your project is not ready for a run', action: 'resume' })
+    expect(next({ error: 'C:/x is not in a git repository. A run keeps its changes on a git branch.' })).toMatchObject({ title: 'Your project is not ready for a run' })
+    expect(next({ error: 'git is not installed, or this terminal cannot find it.' })).toMatchObject({ title: 'Your project is not ready for a run' })
+    expect(next({ error: 'There is no branch or commit called origin/x here.' })).toMatchObject({ title: 'Your project is not ready for a run' })
+    expect(next({ error: 'Agent check failed: could not start codex: spawn codex ENOENT. Is it installed and on PATH? The agent is not installed, or this terminal cannot find it.' })).toMatchObject({ title: 'Your coding agent is not installed', action: 'resume' })
+    expect(next({ error: 'The install did not finish within 15 minutes: npm ci' })).toMatchObject({ title: 'Your app’s packages did not install', action: 'change' })
+    expect(next({ error: 'The run branch mushi-ux/x no longer holds its last kept commit 12345678: it was changed outside the run. Start a new run.' })).toMatchObject({ title: 'The branch of this run was changed', action: 'change' })
+  })
+
+  it('does not take the app’s own words for the agent’s', () => {
+    expect(next({ error: 'No screen to work on: all 2 page(s) were skipped (HTTP 401).\nThe dev server said: Unauthorized' })).toMatchObject({ title: 'No page was found in your app' })
+    expect(next({ error: 'Install failed in the worktree:\nnpm error Disk quota exceeded' })).toMatchObject({ title: 'Your app’s packages did not install' })
   })
 
   it('treats a finished run without screens as one that found no page', () => {
