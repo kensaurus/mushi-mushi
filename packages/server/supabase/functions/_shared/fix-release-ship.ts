@@ -462,6 +462,8 @@ async function foldsMergedSinceVisit(db: Db, since: string, limit: number, clien
     .is('custom_metadata->folded_into->>merged_at', null)
     .order('updated_at', { ascending: false })
     .limit(200)
+  // The sweep goes on without them: they wait for their next visit, and the log says so.
+  if (error) log.warn('folded fixes not read (non-fatal)', { err: error.message })
   if (error || !Array.isArray(reps)) return []
   const folds = new Map((reps as Array<{ id: string; custom_metadata: unknown }>).map((r) => [r.id, foldedIntoOf(r.custom_metadata)] as const))
   if (folds.size === 0) return []
@@ -476,6 +478,7 @@ async function foldsMergedSinceVisit(db: Db, since: string, limit: number, clien
     .gte('created_at', since)
     .order('updated_at', { ascending: true })
     .limit(200)
+  if (readErr) log.warn('folded fixes not read (non-fatal)', { err: readErr.message })
   if (readErr || !Array.isArray(data)) return []
   const byBatch = new Map<string, { repo: string; number: number; fixes: ShipAttemptRow[] }>()
   for (const a of data as ShipAttemptRow[]) {
