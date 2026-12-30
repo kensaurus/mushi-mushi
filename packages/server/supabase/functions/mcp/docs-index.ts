@@ -2127,7 +2127,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/sdks/react-native",
     markdown: "sdks/react-native.md",
     keywords: ["sdks", "react-native", "react", "native", "@mushi-mushi/react-native"],
-    headings: ["Install", "Mount the provider", "Submit a report from a screen", "Offline queue", "What gets captured (v0.19+)", "Screenshots (react-native-view-shot)", "Theming the report sheet", "Outside React components"],
+    headings: ["Install", "Mount the provider", "Submit a report from a screen", "Offline queue", "What gets captured (v0.19+)", "Screenshots (react-native-view-shot)", "Language", "Theming the report sheet"],
     excerpt: "Reference for @mushi-mushi/react-native, Mushi Mushi for React Native and Expo. MushiProvider, hooks, shake-to-report, screenshots, identity and offline queue.",
   },
   {

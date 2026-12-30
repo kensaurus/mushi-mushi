@@ -138,10 +138,13 @@ afterAll(() => { process.exitCode = undefined })
 async function wizard(options: InitOptions = {}): Promise<string> {
   let out = ''
   const spy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => { out += String(chunk); return true })
+  // Without a terminal a finished step is one plain line; the test runner keeps those away from stdout.
+  const lines = vi.spyOn(console, 'log').mockImplementation((...args) => { out += `${args.join(' ')}\n` })
   try {
     await runInit({ ...FLAGS, cwd: dir, ...options })
   } finally {
     spy.mockRestore()
+    lines.mockRestore()
   }
   // eslint-disable-next-line no-control-regex
   return out.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, '').replace(/[│╮╯├─◇◆●▲■└┌]/g, ' ').replace(/\s+/g, ' ')
