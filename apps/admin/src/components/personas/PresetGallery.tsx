@@ -1,12 +1,12 @@
 /**
  * FILE: apps/admin/src/components/personas/PresetGallery.tsx
  * PURPOSE: The persona presets (ADR 0073), one line each, to add in one click: its picture, its
- *          name, who it is and Add. Saved, a preset is an ordinary persona the app can change.
+ *          name, who it is, what it holds and needs, and Add; two to a line where there is room. Saved, a preset is an ordinary persona the app can change.
  */
 
 import { Btn } from '../ui'
-import { DEVICE_LABEL, EXPERTISE_SHORT, NEED_LABEL, sortNeeds, type PersonaPreset, type PersonaPresetId } from '../../lib/personas'
-import { PersonaAvatar } from './PersonaAvatar'
+import type { PersonaPreset, PersonaPresetId } from '../../lib/personas'
+import { PersonaAvatar, PersonaTraits } from './PersonaAvatar'
 
 export function PresetGallery({
   presets,
@@ -22,14 +22,15 @@ export function PresetGallery({
   onAdd: (id: PersonaPresetId) => void
 }) {
   return (
-    <ul className="divide-y divide-rule-subtle" aria-label="Presets">
+    <div className="@container min-w-0">
+    <ul className="grid grid-cols-1 gap-x-10 @4xl:grid-cols-2" aria-label="Presets">
       {presets.map((p) => (
-        <li key={p.id} className="group flex min-w-0 items-center gap-3 py-2.5" data-testid="persona-preset">
-          <PersonaAvatar persona={p} size="md" decorative />
+        <li key={p.id} className="group flex min-w-0 items-center gap-3 border-b border-rule-subtle py-2.5" data-testid="persona-preset">
+          <PersonaAvatar persona={p} size="md" decorative bare />
           <div className="min-w-0 flex-1">
-            <h4 className="text-sm font-semibold text-fg">{p.name}</h4>
+            <h4 className="text-base font-semibold text-fg">{p.name}</h4>
             <p className="text-sm text-pretty text-fg-secondary">{p.blurb}</p>
-            <p className="text-xs text-fg-secondary">{[DEVICE_LABEL[p.device], p.locale, EXPERTISE_SHORT[p.expertise], ...sortNeeds(p.accessibility).map((n) => NEED_LABEL[n])].join(' · ')}</p>
+            <PersonaTraits persona={p} />
           </div>
           {canAdd && (
             <Btn
@@ -49,5 +50,6 @@ export function PresetGallery({
         </li>
       ))}
     </ul>
+    </div>
   )
 }

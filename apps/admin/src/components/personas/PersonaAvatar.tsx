@@ -17,15 +17,15 @@
  */
 
 import { CHIP_TONE } from '../../lib/chipTone'
-import { avatarAccent, avatarInitials, avatarLabel, sortNeeds, type AvatarAccent, type PersonaDevice, type PersonaFields, type PersonaNeed } from '../../lib/personas'
+import { avatarAccent, avatarInitials, avatarLabel, DEVICE_LABEL, EXPERTISE_LABEL, languageName, NEED_LABEL, sortNeeds, type AvatarAccent, type PersonaDevice, type PersonaFields, type PersonaNeed } from '../../lib/personas'
 
 type AvatarPersona = Pick<PersonaFields, 'name' | 'device' | 'locale' | 'accessibility'>
 
-/** Tile ground + ink for each hue: the design system's AA chip recipes (CHIP_TONE) only. */
+/** Tile ground + ink for each hue: AA chip recipes (CHIP_TONE), and teal where the brand's own is a grey. */
 const ACCENT_TONE: Record<AvatarAccent, string> = {
   accent: CHIP_TONE.accent,
   info: CHIP_TONE.info,
-  brand: CHIP_TONE.brand,
+  brand: 'bg-part-teal-3 text-fg',
 }
 
 const SIZE = {
@@ -113,15 +113,18 @@ export function PersonaAvatar({
   persona,
   size = 'md',
   decorative = false,
+  bare = false,
   className = '',
 }: {
   persona: AvatarPersona
   size?: keyof typeof SIZE
   /** True when the name is printed beside it: the picture adds nothing for a screen reader. */
   decorative?: boolean
+  /** Only the initials: PersonaTraits beside it says the device and the needs in words. */
+  bare?: boolean
   className?: string
 }) {
-  const s = SIZE[size]
+  const s = bare ? { ...SIZE[size], badges: false } : SIZE[size]
   const initials = avatarInitials(persona.name)
   const needs = sortNeeds(persona.accessibility)
   const shown = needs.slice(0, NEED_SLOTS.length)
@@ -184,6 +187,24 @@ export function PersonaAvatar({
         )}
       </svg>
     </span>
+  )
+}
+
+const TRAIT_GLYPH = { width: 16, height: 16, fill: 'none', stroke: 'currentColor', strokeWidth: 1.1, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, className: 'shrink-0 text-accent' } as const
+
+/** What the picture's small badges mean, each with its word: the device, the language when not English, how much they know, what they need. */
+export function PersonaTraits({ persona }: { persona: AvatarPersona & Pick<PersonaFields, 'expertise'> }) {
+  const knows = EXPERTISE_LABEL[persona.expertise]
+  return (
+    <ul className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-fg" data-testid="persona-traits">
+      <li className="inline-flex items-center gap-1"><svg viewBox="0 0 12 12" {...TRAIT_GLYPH}><DeviceGlyph device={persona.device} /></svg>{DEVICE_LABEL[persona.device]}</li>
+      {persona.locale.toLowerCase().startsWith('en') ? null : <li>{languageName(persona.locale)}</li>}
+      {/* "Power user" under the name "Power user" says nothing. */}
+      {knows === persona.name ? null : <li>{knows}</li>}
+      {sortNeeds(persona.accessibility).map((n) => (
+        <li key={n} className="inline-flex items-center gap-1"><svg viewBox="0 0 10 10" {...TRAIT_GLYPH}><NeedGlyph need={n} /></svg>{NEED_LABEL[n]}</li>
+      ))}
+    </ul>
   )
 }
 

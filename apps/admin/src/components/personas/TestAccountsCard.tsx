@@ -16,6 +16,7 @@ import { useId, useState } from 'react'
 import { Btn, Callout, CodeValue, DisclosurePanel, Input } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { HelpNote } from '../ui/HelpNote'
+import { StatusMark } from '../signal/StatusMark'
 import type { TestAccountMode, TestAccountsSetting } from '../../lib/personas'
 
 const MODE: Record<TestAccountMode, { word: string; meaning: string; now: string }> = {
@@ -89,7 +90,7 @@ export function TestAccountsCard({ projectId, setting, secret, leads = true, onS
 
   return (
     <section aria-labelledby={`${uid}-title`} className="flex min-w-0 flex-col gap-4" data-testid="test-accounts">
-      <h3 id={`${uid}-title`} className="text-xl leading-7 font-semibold tracking-tight text-fg">
+      <h3 id={`${uid}-title`} className="section-title">
         Test accounts
       </h3>
       <p className="max-w-prose text-sm text-fg-secondary">Each visitor needs an account of its own to get past your sign-up page. Who makes it?</p>
@@ -141,10 +142,14 @@ export function TestAccountsCard({ projectId, setting, secret, leads = true, onS
           </div>
         </div>
       ) : (
-        <p className="text-xs text-fg-muted">
-          Now: {MODE[setting.mode].word}
-          {setting.mode === 'hook' && setting.hookUrl ? ` (${setting.hookUrl})` : ''}. Only an owner or admin of this app can change it.
-        </p>
+        <div className="flex flex-col gap-0.5 text-sm">
+          <p className="flex items-center gap-1.5 font-medium break-words text-fg">
+            <StatusMark status={setting.mode === 'off' ? 'idle' : 'passed'} className="shrink-0" />
+            {testAccountsNow(setting)}
+            {setting.mode === 'hook' && setting.hookUrl ? ` (${setting.hookUrl})` : ''}
+          </p>
+          <p className="text-fg-secondary">Only an owner or admin of this app can change it.</p>
+        </div>
       )}
 
       {secret && (
