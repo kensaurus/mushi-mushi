@@ -33,7 +33,7 @@ import { clearActiveOrg } from './activeOrg'
 import { clearActiveProject } from './activeProject'
 import { notifyAccountSwitched } from './authBroadcast'
 import { RESOLVED_SUPABASE_ANON_KEY, RESOLVED_SUPABASE_URL } from './env'
-import { isUnreached } from './storedSession'
+import { fetchKeepingSession, isUnreached } from './storedSession'
 import { hardNavigate } from './appPath'
 import {
   detectProvider,
@@ -220,6 +220,7 @@ export function clearAllAccounts(): void {
 export async function sessionOfStoredAccount(account: StoredAccount): Promise<{ session: Session } | { error: string; signedOut: boolean }> {
   const asking = createClient(RESOLVED_SUPABASE_URL, RESOLVED_SUPABASE_ANON_KEY, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'mushi-other-account' },
+    global: { fetch: fetchKeepingSession },
   })
   const { data, error } = await asking.auth.setSession({
     access_token: account.session.access_token,
