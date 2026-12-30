@@ -120,6 +120,15 @@ describe('reportGroupNames', () => {
     expect(node.label).toBe(GROUP_ID)
   })
 
+  it('says no number when there are more reports than it reads', async () => {
+    const db = makeFakeDb({
+      report_groups: [{ id: GROUP_ID, title: 'Checkout crashes', canonical_report_id: null }],
+      reports: Array.from({ length: 20_001 }, (_, i) => ({ id: `r${i}`, report_group_id: GROUP_ID })),
+    })
+    const names = await graph.reportGroupNames(db as never, [{ id: 'n', node_type: 'report_group', label: GROUP_ID, metadata: null }])
+    expect(names.get('n')).toBe('Checkout crashes')
+  })
+
   it('names a report-id node (metadata.report_id) from its group, else the report', async () => {
     const linked = {
       id: 'n-report',

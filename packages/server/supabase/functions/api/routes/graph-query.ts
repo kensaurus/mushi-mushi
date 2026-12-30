@@ -66,16 +66,17 @@ function metaReportId(metadata: unknown): string | null {
 
 /**
  * How many reports each group holds, counted from the reports: the stored `report_count` is the size
- * of one match, not of the group. A failed count leaves the number out of the name, never a wrong one.
+ * of one match, not of the group. A count that failed or was cut off leaves the number out of the name, never a wrong one.
  */
 async function reportGroupSizes(db: ReturnType<typeof getServiceClient>, groupIds: string[]): Promise<Map<string, number>> {
   const sizes = new Map<string, number>();
   if (groupIds.length === 0) return sizes;
   try {
-    const { rows } = await readAllPages<{ report_group_id: string }>(
+    const { rows, truncated } = await readAllPages<{ report_group_id: string }>(
       (from, to, count) => db.from('reports').select('report_group_id', { count }).in('report_group_id', groupIds).order('id').range(from, to),
       { what: 'grouped reports', maxRows: 20_000 },
     );
+    if (truncated) return sizes;
     for (const r of rows) sizes.set(r.report_group_id, (sizes.get(r.report_group_id) ?? 0) + 1);
   } catch (err) {
     log.warn('report group sizes read failed', { err: err instanceof Error ? err.message : String(err) });
