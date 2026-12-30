@@ -106,6 +106,7 @@ import { readWorkerFlags } from './work-flag-reads.ts'
 import { flagsForProject, type WorkerFlag } from '../../_shared/work-flags.ts'
 import { readEndingProviderKeys } from '../../_shared/provider-key-end.ts'
 import { accessibleProjectIds } from '../../_shared/project-access.ts'
+import { projectCapabilities } from '../../_shared/project-capabilities.ts'
 import { combineOrGroups, reportWindowStartIso } from '../../_shared/report-list-filters.ts'
 import { reportSourceKindFilter } from '../../_shared/report-source-kind.ts'
 import { NON_REAL_REPORT_SOURCES } from '../../_shared/first-report.ts'
@@ -297,6 +298,8 @@ interface ProjectRow {
   icon_source: string | null
   /** J7; absent on a database before 20261207200000 (then Home reads it alone). */
   no_live_site?: boolean | null
+  /** The app's team even where `organization_id` is hidden from a guest: to work out a role, never sent. */
+  roleTeamId?: string | null
 }
 
 const latestSeen = (keys: KeyRow[]) =>
@@ -785,9 +788,10 @@ export async function readProjectHome(
   // ── Access ──
   const accessP = timed('access', settle(
     (async () => {
+      const roleTeamId = project.roleTeamId ?? project.organization_id
       const [orgMembers, projectMembers, observations, stamped, keys, repo] = await Promise.all([
-        project.organization_id
-          ? rows<{ user_id: string; role: string }>('organization_members', db.from('organization_members').select('user_id, role').eq('organization_id', project.organization_id).limit(200))
+        roleTeamId
+          ? rows<{ user_id: string; role: string }>('organization_members', db.from('organization_members').select('user_id, role').eq('organization_id', roleTeamId).limit(200))
           : Promise.resolve([]),
         rows<{ user_id: string; role: string }>('project_members', db.from('project_members').select('user_id, role').eq('project_id', id).limit(200)),
         fetchProjectSdkObservations(db, [id]),
@@ -795,9 +799,23 @@ export async function readProjectHome(
         keysP,
         repoP,
       ])
+      // What each person may do here, by the rule the pages and the access check go by: a guest on a
+      // team's app only reads, whatever role their app row stores (BL-403). A guest who looks sees the
+      // people of the app, not the rest of its team.
+      const orgRole = new Map(orgMembers.map((m) => [m.user_id, m.role]))
+      const appRole = new Map(projectMembers.map((m) => [m.user_id, m.role]))
       const roles = new Map<string, string>()
-      if (project.owner_id) roles.set(project.owner_id, 'owner')
-      for (const m of [...orgMembers, ...projectMembers]) if (!roles.has(m.user_id)) roles.set(m.user_id, m.role)
+      const team = project.organization_id ? orgRole.keys() : []
+      for (const userId of new Set([...(project.owner_id ? [project.owner_id] : []), ...team, ...appRole.keys()])) {
+        const { my_role } = projectCapabilities({
+          userId,
+          ownerId: project.owner_id,
+          organizationId: roleTeamId,
+          orgRole: orgRole.get(userId) ?? null,
+          projectRole: appRole.get(userId) ?? null,
+        })
+        if (my_role) roles.set(userId, my_role)
+      }
       const order = ['owner', 'admin', 'member', 'viewer']
       const people = [...roles.entries()].sort((a, b) => order.indexOf(a[1]) - order.indexOf(b[1])).slice(0, MEMBER_LOOKUPS)
       const shown = await Promise.all(
@@ -1052,6 +1070,7 @@ async function projectFor(c: Ctx, db: Db): Promise<{ project: ProjectRow; role: 
   if (error) return { response: dbError(c, error) }
   if (!data) return { response: c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found.' } }, 404) }
   const row = data as unknown as ProjectRow
+  row.roleTeamId = row.organization_id
   // Someone not on the app's team sees the app, not its team (members, team settings; review r5).
   if (row.organization_id && !(await memberTeams(db, c.get('userId') as string)).has(row.organization_id)) row.organization_id = null
   return { project: { ...row, no_live_site: flagRead ? (row.no_live_site ?? null) : undefined }, role: access.role ?? 'viewer' }
