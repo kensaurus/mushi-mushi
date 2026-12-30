@@ -27,10 +27,10 @@ command.
 | [`scorecard`](/sdks/ux-checks#scorecard) | Marks every page from 1 to 10 |
 | [`explore`](/sdks/ux-checks#explore) | An AI uses the app carelessly and reports what breaks |
 | `discover --url <url>` | Lists the screens a run would find |
-| `login --url <url>` | Opens a window to sign in once, for `--login-url` |
+| `login --url <url>` | Opens a window to sign in to your app once. `audit`, `scorecard`, `explore` and `clips` reuse it for the same address; `ui` and `run` with `--login-url` |
 | `models --agent <name>` | Lists the models your account can use (default agent: `cursor`) |
 | `skills` | Lists the names `--skill` accepts |
-| `open <run>` | Opens the pictures and results of an old run |
+| `open [run]` | Shows an old run again. Without a name, the newest |
 | [`clips`](#clips) | Records short videos of your app for a release |
 | `install-browser` | Installs the browser, about 130 MB. The other commands do it when it is missing |
 | [`upload`, `capture`](#commands-for-a-local-worker) | For phone captures and local workers |
@@ -42,7 +42,7 @@ command.
 | `--path <path>` | Start from this page, or work on it. Can be repeated |
 | `--allow <rule>` | Let through a request that is not a GET but only reads, such as `"POST /rest/v1/rpc/*"`. Can be repeated |
 | `--ignore <selector>` | An element that is not part of your app, such as a badge from a browser tool. It is hidden in pictures and skipped by the checks. `data-mushi-ux-ignore` on the element does the same |
-| `--profile-dir <dir>` | A browser profile you are signed in with. See [Pages behind a sign-in](/sdks/ux-checks#pages-behind-a-sign-in) |
+| `--profile-dir <dir>` | Another signed-in browser profile than the one `login` saved. See [Pages behind a sign-in](/sdks/ux-checks#pages-behind-a-sign-in) |
 | `--channel <name>` | The browser that profile was made with: `chrome` (default) or `chromium` |
 | `--file` | File what was found as Mushi Mushi reports |
 | `--dry-run` | With `--file`: show what would be filed and file nothing |
@@ -64,24 +64,27 @@ The studio and the terminal start with different values:
 
 | Setting | Studio | `run` |
 | --- | --- | --- |
-| Agent | The first one installed: Cursor, then Claude Code | `claude-code` |
-| Screens | 8 | `--max-surfaces 10` |
-| Attempts for each screen | 4 | `--iterations 2` |
-| Minutes for each attempt | 8 | `--timeout 10` |
+| Agent | One that is signed in: Cursor, then Claude Code | `claude-code` |
+| Screens | 3 on a first run, then 8 | `--max-surfaces 10` |
+| Changes to try on each screen | 3 on a first run, then 4 | `--iterations 2` |
+| Minutes for each change | 8 | `--timeout 10` |
 | Small steps | On | Off. `--steps` turns it on |
-| Checker | On when Claude Code is installed | Off. `--checker <model>` turns it on |
+| Second look | On when Claude Code is signed in | Off. `--checker <model>` turns it on |
 | Starts from | Your last commit, or the newest state on GitHub when you have uncommitted changes or are on another branch | `--base HEAD` |
+
+After the first run, the studio starts with the choices you made last.
 
 | Option | What it does |
 | --- | --- |
-| `--dev <command>` | The command that starts your app. `{port}` is replaced, and `PORT` is set too. Needed unless you use `--resume` |
+| `--dev <command>` | The command that starts your app. `{port}` is replaced, and `PORT` is set too. Without `{port}`, the run follows the address your app prints. Needed unless you use `--resume` |
 | `--agent <name>` | See [Agents](#agents-models-and-skills) |
 | `--model <id>` | The agent's model. Leave it out for the agent's own default |
 | `--path <path>` | Work only on this page and the tabs and dialogs it opens |
 | `--crawl` | With `--path`: also follow links from those pages |
 | `--skill <name>` | A skill, several with commas between them, or a path to a skill folder |
 | `--skills-repo <repo>` | `npm:@scope/pkg[@version]`, or `owner/repo[@ref]` on GitHub |
-| `--install <command>` | How to install packages in the copy. Default: chosen from your lockfile. `none` skips it |
+| `--install <command>` | How to install packages in the copy. Default: chosen from your lockfile, or from `package.json` when there is none. `none` skips it |
+| `--checker <model>` | A second model that can take a kept change back, such as `claude-opus-5-5` |
 | `--checker-via <how>` | `claude-code` (default), `anthropic-api` or `cursor` |
 | `--judge-model <id>` | The model for the review at the end. Default: `claude-opus-5-5`, with your `ANTHROPIC_API_KEY` |
 | `--no-judge` | No review at the end |
@@ -94,9 +97,9 @@ The studio and the terminal start with different values:
 `--sync` refuses a run when your app reports to another Mushi Mushi app than the
 one you are signed in to.
 
-**Exit codes of `run`:** `0` the run finished, also when nothing was kept. `1`
-it failed. `2` it could not start: no `--dev`, a run that cannot be resumed, or
-`--sync` without a login. `130` you pressed Ctrl+C twice.
+**Exit codes.** `0`: it finished, also when nothing was kept or nothing was wrong.
+`1`: it failed, or it could look at nothing. `2`: a mistyped command or option, or
+a run that could not start. `130`: you stopped it with Ctrl+C twice.
 
 ## Limits of the checks
 
@@ -139,15 +142,14 @@ another place.
 
 | Where | What |
 | --- | --- |
-| `.mushi/ux/<run>/` | State, log and pictures of a run |
-| `.mushi/ux/<run>/agent/` | What the agent said and did. Never sent to the console |
+| `.mushi/ux/<run>/` | State, log and pictures of a run, and what the agent said and did |
 | `.worktrees/mushi-ux-<run>/` | The copy of your code |
 | `.mushi-ux/clips/` | Videos from `clips` |
 | `%LOCALAPPDATA%\mushi\ux-audits\` on Windows, `~/.cache/mushi/ux-audits/` elsewhere | Results of `audit`, `explore` and `scorecard` |
 | `%LOCALAPPDATA%\mushi\fresh-eyes\`, or `~/.cache/mushi/fresh-eyes/` | Results of `fresh-eyes` |
 | `%LOCALAPPDATA%\mushi\ux-profiles\`, or `~/.cache/mushi/ux-profiles/` | Sign-ins saved by `login`. Keep them private |
 
-The first four are inside your repository. The run adds them to
+The first three are inside your repository. The run adds them to
 `.git/info/exclude`, so `git status` stays clean.
 
 ## Variables
@@ -156,7 +158,7 @@ The first four are inside your repository. The run adds them to
 | --- | --- |
 | `ANTHROPIC_API_KEY` | The review at the end of a run, and every option called `anthropic-api` |
 | `CURSOR_API_KEY` | `cursor-cloud` |
-| `MUSHI_API_KEY`, `MUSHI_PROJECT_ID` | `--sync`, `--file`, `upload`, and `scorecard` on the server. `mushi ux` fills them in from your login for `ui`, `--sync` and `--file` |
+| `MUSHI_API_KEY`, `MUSHI_PROJECT_ID` | `--sync`, `--file`, `upload`, and `scorecard` on the server. `mushi ux` fills them in from your login |
 | `MUSHI_FRESH_EYES_EMAIL`, `MUSHI_FRESH_EYES_PASSWORD` | The test account for `fresh-eyes` |
 | `MUSHI_UX_SKILLS_REPO` | Another default for `--skills-repo` |
 
@@ -199,8 +201,8 @@ sign-in failed and `1` otherwise.
 
 `upload <dir> --platform <name>` sends such a folder, or pictures from a phone,
 to Screen scores: up to 200 screens, 8 MB for each picture. The pages are scored
-unless you add `--no-score`. It needs `MUSHI_API_KEY` and `MUSHI_PROJECT_ID` in
-your terminal.
+unless you add `--no-score`. Run it as `mushi ux upload`, signed in with
+`mushi login`, or set `MUSHI_API_KEY` and `MUSHI_PROJECT_ID`.
 
 On [the operator's own apps](/admin/safety-stops#features-that-stay-with-the-operator),
 `"mode": "explore"` explores the app as a persona instead:

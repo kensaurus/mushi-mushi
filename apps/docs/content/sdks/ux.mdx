@@ -9,7 +9,8 @@ description: Let your coding agent repair your app's screens one at a time. Each
 screen at a time on a phone and a desktop size, and lets the coding agent you
 already have repair it. Every change is measured. A change that makes
 something worse is undone. The others become commits on a branch, and nothing
-is merged for you.
+is merged for you. The tool is free and needs no Mushi Mushi account; the work
+uses the plan of your coding agent.
 
 In your app's folder, run:
 
@@ -21,6 +22,10 @@ npx @mushi-mushi/ux ui
 | --- | --- |
 | Repair screens | [Your first run](#quick-start), below |
 | Only find out what is wrong, or test sign-up with a stranger's eyes | [Check your running app](/sdks/ux-checks) |
+| Work on pages behind a sign-in | [My pages are behind a sign-in](#signed-in-pages) |
+| Know what it costs, or whether it is safe | [What it costs](#what-it-costs), [Safety](#safety) |
+| Solve a problem | [Problems and answers](#problems-and-answers) |
+| Remove a run | [From studio to merge](#from-studio-to-merge) |
 | Look up an option, an agent or a file | [Command reference](/sdks/ux-reference) |
 | Run it on GitHub instead of your computer | [On GitHub Actions](/sdks/ux-reference#on-github-actions) |
 
@@ -37,30 +42,28 @@ You need:
   first: **changes you have not committed are not part of the run.**
 - One agent, signed in: Claude Code (`claude`) or the Cursor CLI (`agent login`).
 
-You need no Mushi Mushi account.
+1. **Type** `npx @mushi-mushi/ux ui` in your app's folder. Your browser opens a
+   page called the studio. Only your computer can reach it.
+2. **Check two fields.** Your agent and the command that starts your app are
+   filled in when they were found. Under *Screens to work on*, choose **Pages I
+   pick** and type `/` for the smallest first try. Otherwise a first run works
+   on 3 screens.
+3. **Read the lines above the button.** They say whose plan pays, how many
+   changes it may try and the longest it can take. With Claude Code signed in, a
+   [second look](#second-look) by Claude is on and uses more of your plan. Switch
+   it off under **More choices**.
+4. **Press Start.** You see each stage: your agent is checked, your project is
+   copied, its packages are installed, your app starts, and the screens are
+   found. The very first run also downloads a browser (about 130 MB). You can
+   keep working: your own files are not touched.
+5. **Look at the result.** Each screen shows before and after, what was measured,
+   and every attempt with the reason it was kept or taken back. **Stop** ends a
+   run early. **Resume** carries on with the first unfinished screen, also after
+   a crash or a closed laptop.
+6. **Take the changes.** They wait on a branch called `mushi-ux/<run>`, one commit
+   for each kept change. See [From studio to merge](#from-studio-to-merge).
 
-1. **Start the studio** with `npx @mushi-mushi/ux ui`. The terminal prints
-   `Studio: http://127.0.0.1:…` and your browser opens that page. Only your
-   computer can reach it.
-2. **Fill in the form.** For a first try, keep it small:
-
-   | Card | Choose |
-   | --- | --- |
-   | What to improve | **Pages I pick**, and one page such as `/` |
-   | Who does the work | Your agent, its default model, and **Checker: None** |
-   | How much | 1 screen |
-   | Your app | The command that starts your app, with `{port}` where the port goes. The page suggests one, such as `npx vite --port {port}` |
-
-3. **Press Start run.** The stages appear by name: the agent is checked, a copy
-   of your code is made, packages are installed, your app starts in the copy,
-   screens are mapped, and work begins. The first run also downloads a browser
-   once (about 130 MB).
-4. **Watch.** Each attempt shows its picture next to the one before, the areas
-   that changed, and why it was kept or undone. **Stop** ends the run.
-   **Resume** carries on from the first unfinished screen, also after a crash
-   or a closed laptop.
-5. **Take the result.** You have a branch called `mushi-ux/<run>`, with one
-   commit for each kept change. See [From studio to merge](#from-studio-to-merge).
+The studio remembers your choices for the next run.
 
 From the terminal, without the page:
 
@@ -72,15 +75,18 @@ npx @mushi-mushi/ux run --dev "npx vite --port {port}" --path /
 
 | Result | What happened | What to do |
 | --- | --- | --- |
-| Improved | A change was kept | Look at the picture and the commit |
-| Rolled back | Every attempt made something worse, was too big for one step, or was refused by the checker | Read the reason. Try another model, or repair it yourself |
-| No change needed | The agent found nothing to change | Nothing |
-| Moved by another change | A change kept on another screen also moved this one, often through a shared file | Look at this one first |
+| Kept | At least one change passed the check | Compare the pictures and read the commits |
+| Taken back | Every attempt made something worse, was too big for one step, or lost the second look | Read the reason. Try another model, or repair it yourself |
+| No change | The agent found nothing to change | Nothing |
+| Look at this | A change kept on another screen also moved this one, often through a shared file | Compare the two pictures. If the later one is wrong, undo that change before you merge |
 | Not finished | No picture could be taken, or the agent never finished an attempt | Read the note on the screen. Often the page needs a sign-in |
+
+A kept change that no picture can show, or that removes a button or a link, is
+marked for you to read before you merge.
 
 ## From studio to merge
 
-**Open draft PR** in the studio pushes the branch and opens a draft pull
+**Open draft pull request** in the studio pushes the branch and opens a draft pull
 request. It needs the [GitHub CLI](https://cli.github.com), signed in. Without
 it:
 
@@ -91,7 +97,7 @@ git merge mushi-ux/<run>          # take them all
 
 **With a Mushi Mushi account** you can also watch and review a run in the
 console. Install the [Mushi Mushi CLI](/sdks/cli), run `mushi login`, start with
-`mushi ux ui`, and tick **Mirror to the Mushi console**. **Review in console**
+`mushi ux ui`, and tick **Show the run in the Mushi Mushi console too** under **More choices**. **Review in console**
 then opens the run on [Screen repairs](/admin/ux-runs), where you can also
 merge its pull request after a confirmation.
 
@@ -104,37 +110,38 @@ git branch -D mushi-ux/<run>
 
 ## What a run does
 
-1. **Checks the agent** can start and read a file. This takes about a minute
-   and saves you from finding out later.
-2. **Makes a copy** of your code: a git worktree in `.worktrees/`, on the new
-   branch `mushi-ux/<run>`. It installs your packages and starts your app there
-   on a spare port.
-3. **Maps the app**: your pages, and the tabs, dialogs and menus each one opens.
+1. **Checks** that your repository has a commit and that the agent can start and
+   read a file. This takes under a minute and saves you from finding out later.
+2. **Makes a copy** of your last commit: a git worktree in `.worktrees/`, on the
+   new branch `mushi-ux/<run>`. It installs your packages and starts your app
+   there on a spare port. It lists the files you have not committed, because they
+   are not part of the run.
+3. **Finds the screens**: your pages, and the tabs, dialogs and menus each one
+   opens.
 4. **Measures each screen** at 1440×900 and 390×844: accessibility (axe),
    sideways scrolling, tap targets under 24×24 px, boxes that overlap or stick
    out, console errors, and content that jumps while loading.
 5. **Asks the agent for a change.** It gets the pictures, the problems and your
    design files. In small steps (on in the studio) it first plans a few small
-   changes for the screen, at most one for each attempt you allow and never more
+   changes for the screen, at most one for each change you allow and never more
    than five, then makes one at a time.
-6. **Measures again and decides.** A new accessibility fault, a new console
-   error, new sideways scrolling, a higher problem score, or a page that no
-   longer loads: the change is undone and the agent hears why. Otherwise it is
-   kept.
-7. **Looks again at the screens finished before**, the last five of them, on
+6. **Measures again and decides.** Something got worse, the page went blank or
+   the page answers an error: the change is taken back and the agent hears why.
+   Otherwise it is kept. When the first look speaks against a change, it looks a
+   second time, in case your app was still rebuilding.
+7. **Goes to the next screen** when nothing measured is left to repair, or when
+   the attempts are used up.
+8. **Looks again at the screens finished before**, the last five of them, on
    desktop, and marks any that moved.
 
-Two more reviews are possible, and they are different:
+### The second look and the written review [#second-look]
 
-- **The checker** looks at each kept change and can undo it. It never saves a
-  change the measurements refused. The studio selects one for you when it finds
-  Claude Code. Choose **None** to use less of your plan.
-- **The review at the end** compares each changed screen before and after. It is
-  advice only and undoes nothing. It needs an `ANTHROPIC_API_KEY`.
-
-A change that no picture can show, such as a movement or a vibration, is kept
-and marked for you to read. Turn that off in the form, or with
-`--no-keep-invisible`.
+- **The second look** is another model that compares each kept change before and
+  after, twice. It takes the change back when it prefers the old version both
+  times. It never saves a change the measurements refused. The studio turns it on
+  when Claude Code is signed in. In the terminal it is `--checker <model>`.
+- **The written review** at the end compares each changed screen before and
+  after. It is advice only and undoes nothing. It needs an `ANTHROPIC_API_KEY`.
 
 ## Safety
 
@@ -149,13 +156,14 @@ and marked for you to read. Turn that off in the form, or with
 - **Your terminal's keys:** variables with names such as `*_KEY`, `*_TOKEN`,
   `*_SECRET` and `*PASSWORD*` are taken out before the agent starts, except the
   agent's own key. A saved browser sign-in is never shown to the agent.
-- **What the agent may do:** Claude Code runs without a shell and inside the
-  run's folder. The Cursor CLI may run commands without asking.
+- **What the agent may do:** Claude Code gets file tools only (no shell, no web),
+  inside the run's folder. The Cursor CLI may run commands without asking.
 - **What leaves your computer:** your agent sends code and pictures to its own
   provider, as it always does. Mushi Mushi gets nothing unless you mirror a run.
   Then it gets the screens, scores, problem counts, pictures, and the names of
-  files the agent read or changed. The agent's words and commands stay in
-  `.mushi/ux/<run>/agent/`.
+  files the agent read or changed. With small steps, it also
+  gets the plan for each screen. Everything else the agent says or does stays on
+  your computer, in `.mushi/ux/<run>/`.
 
 ## What it costs
 
@@ -163,15 +171,15 @@ The tool is free. The AI model runs on the plan or key you already have.
 
 | Command | Who pays for the model |
 | --- | --- |
-| `ui`, `run` | Your agent's plan, for every attempt. The checker: your Claude plan (or an `ANTHROPIC_API_KEY`, or Cursor). The review at the end: your `ANTHROPIC_API_KEY` |
+| `ui`, `run` | Your agent's plan, for every attempt. The second look: your Claude plan (or an `ANTHROPIC_API_KEY`, or Cursor). The written review: your `ANTHROPIC_API_KEY` |
 | `fresh-eyes`, `explore` | Your Cursor plan |
 | `audit` | No model, unless you add `--review` |
 | `scorecard`, `upload` | Your Mushi Mushi app's AI budget. `scorecard --score-via claude-code` (or `cursor`, `anthropic-api`) uses your own instead. `upload --no-score` uses none |
 | `discover`, `clips`, `login`, `models`, `skills`, `open` | No model |
 
-Before a run starts, the studio shows how many attempts it may make and the
-longest it can take. No agent tells the tool how much of your plan is left. If
-it runs out in the middle, resume the run later.
+Before a run starts, the studio shows how many changes it may try and the longest
+it can take. No agent tells the tool how much of your plan is left. When it runs
+out, the run stops, says so, and can be resumed later.
 
 ## Problems and answers
 
@@ -185,11 +193,13 @@ again.
 The tool cannot find it. Install the agent, open a new terminal, and start the
 studio again.
 
-### "The dev server …" or "Dev server exited with code …" [#dev-server]
+### My app does not start in the run [#dev-server]
 
-The command must use the port it is given: write `{port}` in it. The tool waits
-three minutes. In a repository with several apps, name the app, for example
-`pnpm --filter web dev --port {port}`. The run log shows what your app printed.
+Try the command in a terminal first, with a number such as 3100 in place of
+`{port}`. Write `{port}` where the port number goes. Without it, the run follows
+the address your app prints, which can fail. In a repository with several apps,
+name the app, for example `pnpm --filter web dev --port {port}`. **Everything the
+run printed**, at the bottom of the page, shows what your app said.
 
 ### "Install failed in the worktree"
 
@@ -200,23 +210,22 @@ on `run`, not in the studio.
 
 ### My pages are behind a sign-in [#signed-in-pages]
 
-Sign in once, by hand:
+Sign in once, by hand, then name the address when you start the studio:
 
 ```bash
 npx @mushi-mushi/ux login --url http://localhost:3000
 npx @mushi-mushi/ux ui --login-url http://localhost:3000
 ```
 
-This works when your app keeps its session in a cookie. It does not work when
-the session is in the browser's local storage, which is the default of Supabase
-in a browser-only app: the run's copy of your app has another port, and a
-browser keeps local storage apart for each port. To look at such pages without
-changing them, [check your running app](/sdks/ux-checks#pages-behind-a-sign-in)
-instead.
+This works when your app keeps its session in a cookie. It does not work when the
+session is in the browser's local storage, which is the default of Supabase in a
+browser-only app: the run's copy of your app has another port, and a browser
+keeps local storage apart for each port. You can still
+[check such pages](/sdks/ux-checks#pages-behind-a-sign-in) without changing them.
 
 ### My newest changes are missing
 
-A run starts from a commit. Commit your changes, and check **Branch from**: the
+A run starts from a commit. Commit your changes, and check **Start from** under **More choices**: the
 studio may have chosen the newest state on GitHub instead of your branch.
 
 ### Pages stay empty or say "failed to load"
@@ -226,7 +235,7 @@ Your app reads data with POST, and the tool blocks that. Allow the reads: `npx
 
 ### It keeps repairing something that is not my app
 
-That can be a badge from a browser tool. Add its selector under **Advanced**, or
+That can be a badge from a browser tool. Add its selector under **More choices**, or
 mark the element with `data-mushi-ux-ignore`.
 
 ### Every file read is refused in Cursor on Windows

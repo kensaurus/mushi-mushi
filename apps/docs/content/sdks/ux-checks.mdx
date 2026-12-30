@@ -20,6 +20,8 @@ live. None of them changes your code. To have the faults repaired, see
 All of them block requests that write to your app. One exception: when you give
 `fresh-eyes` a test account, its visitors sign in and use your app for real.
 
+Your pages need a sign-in? [Sign in once](#pages-behind-a-sign-in) first.
+
 ## What is wrong on my screens? [#audit]
 
 Start your app, then:
@@ -29,14 +31,14 @@ npx @mushi-mushi/ux audit --url http://localhost:3000
 ```
 
 It opens up to 15 pages on a desktop and a phone size and measures them. No AI
-model is used. At the end it prints how many faults it found and where the list
-is:
+model is used. At the end it prints how many faults it found, the worst ones, and
+where the whole list is:
 
 ```text
 2 screen(s), 2 finding(s), 0 write request(s) blocked. Summary: …/ux-audits/audit-2026-12-30T06-24-06/summary.md
 ```
 
-Open `summary.md` to read them. This is one fault from a small sample app:
+This is one fault from that `summary.md`, for a small sample app:
 
 ```text
 ## MEDIUM · Plant Diary: The page scrolls sideways at 390px wide
@@ -56,8 +58,8 @@ overlap or stick out, console errors, and content that jumps while loading.
 - **Also let a model look at the pictures:** `--review claude-code` uses your
   Claude plan. `cursor` and `anthropic-api` work too.
 
-If the first page asks for a password, `audit` stops and says that the browser
-is signed out. See [Pages behind a sign-in](#pages-behind-a-sign-in).
+If the first page asks for a password, `audit` stops and tells you to sign in
+once. See [Pages behind a sign-in](#pages-behind-a-sign-in).
 
 ### Did my last change make a screen worse?
 
@@ -142,25 +144,19 @@ Leave out `--charter` to try all four: `forms`, `navigation`, `stress` and
 
 ## Pages behind a sign-in
 
-`audit`, `scorecard` and `explore` can use a browser profile in which you signed
-in once. A profile is a folder that keeps a browser's sign-ins.
+Sign in once. A window opens; sign in to your app there, then close it:
 
-1. Make one, with Google Chrome:
+```bash
+npx @mushi-mushi/ux login --url http://localhost:3000
+npx @mushi-mushi/ux audit --url http://localhost:3000
+```
 
-   ```bash
-   npx playwright open --channel chrome --user-data-dir ./my-app-profile https://your-app.com
-   ```
+`audit`, `scorecard`, `explore` and `clips` then use that sign-in for the same
+address by themselves. It stays on your computer. The address must be the same,
+with the same port. Use a test account.
 
-2. Sign in to your app in that window, then close the window.
-3. Give the folder to the command:
-
-   ```bash
-   npx @mushi-mushi/ux audit --url https://your-app.com/app --profile-dir ./my-app-profile
-   ```
-
-**Keep that folder out of git and share it with nobody.** Whoever has it is
-signed in as you. Use a test account. Close every window of that profile before
-you start a command.
+If you already keep a signed-in Chrome profile for tests, name its folder with
+`--profile-dir <folder>`. Close every window of that profile first.
 
 If your app reads its data with POST, as Supabase functions and GraphQL do,
 pages can stay empty. Allow the requests that only read:
@@ -174,8 +170,7 @@ bug. Add `--file --dry-run` first: it shows what would be filed and files
 nothing. Then run it again without `--dry-run`.
 
 Install the [Mushi Mushi CLI](/sdks/cli), run `mushi login`, and use `mushi ux`
-in place of `npx @mushi-mushi/ux`. It passes your sign-in on when you use
-`--file` or `--sync`.
+in place of `npx @mushi-mushi/ux`. It passes your Mushi Mushi sign-in on.
 
 `audit`, `explore` and `fresh-eyes` file at most 15 reports a run, `scorecard`
 at most 5. `audit` and `explore` skip a fault that is still open or was filed in

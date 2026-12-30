@@ -95,7 +95,7 @@ GitHub refused), the card shows the `gh workflow run` command to start it yourse
 | Status | Meaning | What to do |
 |--------|---------|------------|
 | **Moved by another fix** | A change kept on another screen (often a shared component or token) changed this one. | Check it first. |
-| **Rolled back** | Every attempt was undone: it made a measured problem worse, changed too much for one step, or the checker refused it. | File it as a bug, or run again with a different model. |
+| **Rolled back** | Every attempt was undone: it made a measured problem worse, changed too much for one step, or lost the second look. | File it as a bug, or run again with a different model. |
 | **No result** | The screen did not render for capture, or the agent never finished an attempt. | If the page needs a sign-in, see [My pages are behind a sign-in](/sdks/ux#signed-in-pages). Or allow the reads your app makes with POST (`--allow`). |
 | **Improved** | An edit was kept. | Review it on the run's branch. |
 | **No change needed** | The agent made no edit, or nothing visible changed. | Nothing. |
@@ -174,8 +174,8 @@ test (`?run=…`), so you can send the link. Once an app has a finished test, Ho
 ## Where the changes are
 
 Kept edits are commits on the branch shown above the screen list
-(`mushi-ux/<run id>`). Nothing is merged for you: review the branch and open a draft PR
-with **Open draft PR** in the studio (`mushi ux ui`). Once a run has a pull request,
+(`mushi-ux/<run id>`). Nothing is merged for you: review the branch and open a draft pull request
+with **Open draft pull request** in the studio (`mushi ux ui`). Once a run has a pull request,
 this page shows it with its required checks and a **Merge to &lt;base&gt;** button that asks
 you to confirm first. Screenshots are kept for the project's retention window (30 days by default).
 
