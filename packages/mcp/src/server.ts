@@ -1147,7 +1147,8 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     },
     async (args) => {
       const params = new URLSearchParams();
-      if (args.status) params.set('status', args.status);
+      // The server stores `resolved` as `fixed` and matches the word as it is; `fixed` finds both.
+      if (args.status) params.set('status', args.status === 'resolved' ? 'fixed' : args.status);
       if (args.category) params.set('category', args.category);
       if (args.severity) params.set('severity', args.severity);
       if (args.breakdown) params.set('breakdown', args.breakdown);

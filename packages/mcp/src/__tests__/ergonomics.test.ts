@@ -112,6 +112,13 @@ describe('get_recent_reports projection', () => {
     }
   })
 
+  it('asks for resolved reports by the word the server stores, fixed', async () => {
+    const { stub, calls } = recordingFetch(() => json({ ok: true, data: { reports: [row], total: 1 } }))
+    const c = await connect(normalServer(stub))
+    await c.callTool({ name: 'get_recent_reports', arguments: { status: 'resolved' } })
+    expect(calls.map((call) => new URL(call.url).searchParams.get('status'))).toEqual(['fixed'])
+  })
+
   it('rejects a status outside the vocabulary before calling the API', async () => {
     const { stub, calls } = recordingFetch(() => json({ ok: true, data: { reports: [], total: 0 } }))
     const c = await connect(normalServer(stub))

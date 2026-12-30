@@ -36,7 +36,7 @@ Mushi gives Cursor agents access to **user-felt bug reports** — the bugs real 
 
 - `/triage-mushi-report` — structured triage in one invocation
 - `/test-mushi-mcp` — verify the server is reachable
-- `/fix-with-mushi` — investigate → confirm → dispatch fix workflow
+- `/fix-with-mushi` — investigate, confirm, then fix it in the open project
 
 ### Skills included
 

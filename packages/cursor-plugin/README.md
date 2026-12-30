@@ -70,19 +70,19 @@ Some of the tools the plugin uses (the server has many more; see the
 | Tool | What it does |
 |------|-------------|
 | `list_projects` | The Mushi Mushi projects your sign-in or key can reach |
-| `get_project_context` | Project health: SDK heartbeat, intake, auto-fix readiness |
+| `get_project_context` (toolset `admin`) | Project health: SDK heartbeat, intake, auto-fix readiness |
 | `get_recent_reports` | The open bug queue |
-| `get_report_evidence` | Screenshot, console logs, network requests, the user's comment |
-| `triage_issue` | One triage packet: evidence, similar bugs, fix context, blast radius, next steps |
-| `get_pipeline_logs` | Recent fix-worker, pipeline and QA-runner events, filtered by level |
+| `get_report_evidence` (toolset `triage`) | Screenshot, console logs, network requests, the user's comment |
+| `triage_issue` (toolset `triage`) | One triage packet: evidence, similar bugs, fix context, blast radius, next steps |
+| `get_pipeline_logs` (toolset `admin`) | Recent fix-worker, pipeline and QA-runner events, filtered by level |
 | `get_fix_context` | Everything a fix needs for one report |
-| `dispatch_fix` | Start a fix agent on a triaged report; it opens a draft GitHub PR. Needs write access, a connected GitHub repo and an AI key on the project |
+| `dispatch_fix` (toolset `fixes`) | Start a fix agent on a triaged report; it opens a draft GitHub PR. Needs write access, a connected GitHub repo and an AI key on the project |
 
 The plugin also adds:
 
 - **`/triage-mushi-report`**: triage one report in a fixed order.
 - **`/test-mushi-mcp`**: check the server is reachable and the tools answer.
-- **`/fix-with-mushi`**: investigate, confirm with you, then dispatch a fix.
+- **`/fix-with-mushi`**: investigate, confirm with you, then fix it in your project.
 - **Seven skills**, generated from the repo's [`skills/`](../../skills) folder: `mushi-mushi` (start here), `mushi-setup`, `mushi-triage` (the safe order to triage in), `mushi-debug` (health check and debugging), `mushi-test`, `mushi-sdk-upgrade` and `mushi-check-live-app`.
 - **`mushi-mcp` rules**: least-privilege and safety rules for the write tools.
 
