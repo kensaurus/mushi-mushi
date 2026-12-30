@@ -428,9 +428,9 @@ program
 
 program
   .command('audit')
-  .description('Find UI/UX bugs on the signed-in screens of a live app, read-only, and file each one as a Mushi report.')
-  .requiredOption('--url <url>', 'The live app where your cached session is signed in, e.g. https://example.com/admin; only paths under it are visited', webAddress)
-  .option('--profile-dir <dir>', 'The cached, signed-in browser profile to reuse (e.g. ~/.playwright-cli-profiles/<app>); never a fresh browser')
+  .description('Measure every page of a running app on desktop and phone: contrast, sideways scrolling, console errors, jumping content. Read-only; reports are filed only with --file.')
+  .requiredOption('--url <url>', 'The app to check, e.g. http://localhost:5173 or https://example.com/admin; only pages under this address', webAddress)
+  .option('--profile-dir <dir>', 'Another signed-in browser profile to use instead of the one `login` saved')
   .option('--channel <name>', 'Browser build for --profile-dir: chrome (default) or chromium', parseChannel)
   .option('--path <path>', 'Also start from this path (repeatable)', collect, [])
   .option('--max-pages <n>', 'Stop mapping after this many pages', wholeNumber(1), '15')
@@ -445,7 +445,7 @@ program
   .option('--review-model <id>', `Model for the review (default: ${DEFAULT_CURSOR_REVIEW_MODEL} with --review cursor, else ${DEFAULT_JUDGE_MODEL})`)
   .option('--allow <rule>', 'Allow a non-GET request that only reads, e.g. "POST /rest/v1/rpc/*" (repeatable)', collect, [])
   .option('--ignore <selector>', 'CSS selector that is not part of the app: hidden in screenshots, skipped by checks (repeatable)', collectSelector, [])
-  .option('--file', `File the findings as Mushi reports (MUSHI_API_KEY / MUSHI_PROJECT_ID; at most ${AUDIT_FILE_CAP} a run, deduped)`)
+  .option('--file', `Send the findings to Mushi Mushi as reports (at most ${AUDIT_FILE_CAP} a run, none twice; needs \`mushi login\`)`)
   .option('--dry-run', 'With --file: show what would be filed, file nothing')
   .action(
     async (o: {
@@ -496,7 +496,7 @@ program
       for (const s of outcome.skipped) console.log(`Skipped ${s.fingerprint}: ${s.reason}`)
       const pending = writePending(result.dir, outcome.pending)
       if (pending) {
-        console.log(o.dryRun ? `Dry run: ${outcome.pending.length} report(s) would be filed: ${pending}` : `No MUSHI_API_KEY / MUSHI_PROJECT_ID: ${outcome.pending.length} report(s) left to file in ${pending}`)
+        console.log(o.dryRun ? `Dry run: ${outcome.pending.length} report(s) would be filed: ${pending}` : `Not signed in to Mushi Mushi: ${outcome.pending.length} report(s) kept in ${pending}`)
       }
     },
   )
@@ -504,10 +504,10 @@ program
 program
   .command('scorecard')
   .description('Score every page of a live app against a written UX rubric (1–10 each), group the problems into root causes, and file the top ones as Mushi reports.')
-  .requiredOption('--url <url>', 'The live app where your cached session is signed in, e.g. https://example.com/admin/; only paths under it are scored', webAddress)
+  .requiredOption('--url <url>', 'The app to check, e.g. http://localhost:5173 or https://example.com/admin; only pages under this address', webAddress)
   .option('--app <name>', 'What to call the app in the prompts and the scorecard', 'this app')
   .option('--about <text>', 'One line on what the app is and who uses it')
-  .option('--profile-dir <dir>', 'The cached, signed-in browser profile to reuse (e.g. ~/.playwright-cli-profiles/<app>); never a fresh browser')
+  .option('--profile-dir <dir>', 'Another signed-in browser profile to use instead of the one `login` saved')
   .option('--channel <name>', 'Browser build for --profile-dir: chrome (default) or chromium', parseChannel)
   .option('--path <path>', 'A page to score, with its view query (repeatable; default: the routes in --routes-from, else a crawl)', collect, [])
   .option('--paths-file <file>', 'A file with one page path per line')
@@ -794,8 +794,8 @@ program
 program
   .command('explore')
   .description('Let a model use the signed-in app like a careless user, read-only; file only the errors that happen again when its steps are replayed.')
-  .requiredOption('--url <url>', 'The live app where your cached session is signed in; sessions start here', webAddress)
-  .option('--profile-dir <dir>', 'The cached, signed-in browser profile to reuse (e.g. ~/.playwright-cli-profiles/<app>); never a fresh browser')
+  .requiredOption('--url <url>', 'The app to check, e.g. http://localhost:5173 or https://example.com/admin; only pages under this address', webAddress)
+  .option('--profile-dir <dir>', 'Another signed-in browser profile to use instead of the one `login` saved')
   .option('--channel <name>', 'Browser build for --profile-dir: chrome (default) or chromium', parseChannel)
   .option('--path <path>', 'Start sessions from this path too (repeatable; default: the url)', collect, [])
   .option('--charter <name>', `What a session tries: ${Object.keys(CHARTERS).join(', ')} (repeatable; default: all)`, collect, [])
@@ -804,7 +804,7 @@ program
   .option('--api-host <host>', "A host whose 5xx count as the app's, e.g. the API (repeatable)", collect, [])
   .option('--allow <rule>', 'Allow a non-GET request that only reads (repeatable)', collect, [])
   .option('--ignore <selector>', 'CSS selector that is not part of the app (repeatable)', collectSelector, [])
-  .option('--file', `File confirmed findings as Mushi reports (MUSHI_API_KEY / MUSHI_PROJECT_ID; at most ${AUDIT_FILE_CAP} a run, deduped)`)
+  .option('--file', `Send confirmed findings to Mushi Mushi as reports (at most ${AUDIT_FILE_CAP} a run, none twice; needs \`mushi login\`)`)
   .option('--dry-run', 'With --file: show what would be filed, file nothing')
   .action(
     async (o: {
@@ -857,7 +857,7 @@ program
       for (const s of outcome.skipped) console.log(`Skipped ${s.fingerprint}: ${s.reason}`)
       const pending = writePending(result.dir, outcome.pending)
       if (pending) {
-        console.log(o.dryRun ? `Dry run: ${outcome.pending.length} report(s) would be filed: ${pending}` : `No MUSHI_API_KEY / MUSHI_PROJECT_ID: ${outcome.pending.length} report(s) left to file in ${pending}`)
+        console.log(o.dryRun ? `Dry run: ${outcome.pending.length} report(s) would be filed: ${pending}` : `Not signed in to Mushi Mushi: ${outcome.pending.length} report(s) kept in ${pending}`)
       }
     },
   )
@@ -996,7 +996,7 @@ program
       if (outcome.pending.length) {
         const path = join(result.dir, 'to-file.json')
         writeFileSync(path, JSON.stringify(outcome.pending, null, 2))
-        console.log(dryRun ? `Dry run: ${outcome.pending.length} report(s) would be filed: ${path}` : `No MUSHI_API_KEY / MUSHI_PROJECT_ID: ${outcome.pending.length} report(s) left to file in ${path}`)
+        console.log(dryRun ? `Dry run: ${outcome.pending.length} report(s) would be filed: ${path}` : `Not signed in to Mushi Mushi: ${outcome.pending.length} report(s) kept in ${path}`)
       }
     },
   )
@@ -1168,6 +1168,7 @@ program
   .option('--skills-repo <repo>', 'npm:@scope/pkg[@version] or owner/repo[@ref]', DEFAULT_SKILLS_REPO)
   .action(async (o: { skillsRepo: string }) => {
     const skills = await listSkills({ repo: o.skillsRepo })
+    if (!skills.length) throw new Error(`No skills were found in ${o.skillsRepo}. Check the name and your internet connection, or leave out --skills-repo to use ${DEFAULT_SKILLS_REPO}.`)
     let group: string | null | undefined
     for (const s of skills) {
       if (s.group !== group) {

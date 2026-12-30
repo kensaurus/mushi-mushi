@@ -51,6 +51,21 @@ async function type(...args: string[]): Promise<{ code: number | null; err: stri
   return { code, err }
 }
 
+describe('the help of one command', () => {
+  it('ends with an example and shows defaults as a person writes them', () => {
+    const program = new Command()
+    program.command('audit').option('--path <path>', 'Start here', (v: string, p: string[]) => [...p, v], []).option('--max-pages <n>', 'Pages', '15')
+    dress(program, 'mushi ux')
+    let out = ''
+    const audit = program.commands[0]!
+    audit.configureOutput({ writeOut: (s) => (out += s) })
+    audit.outputHelp()
+    expect(out).toContain('Start here\n')
+    expect(out).toContain('Pages (default: 15)')
+    expect(out).toContain('Example:\n  mushi ux audit --url http://localhost:5173')
+  })
+})
+
 describe('a mistyped command', () => {
   it('shows a command that works and ends with 2', async () => {
     const missing = await type('audit')

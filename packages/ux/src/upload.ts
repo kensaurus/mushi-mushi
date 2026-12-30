@@ -148,7 +148,7 @@ export function changedPairKeys(screens: ReadonlyArray<{ key: string; hash: stri
 /** Read every screen under `<dir>/pages`; throws with a plain message on a screen that cannot be uploaded. */
 export function readScreens(dir: string, opts: { scale?: number; phone?: boolean } = {}): CapturedScreen[] {
   const root = join(dir, 'pages')
-  if (!existsSync(root)) throw new Error(`No ${root} folder. Put each screen in <dir>/pages/<screen>/settled.png (see docs/templates/ux-native/).`)
+  if (!existsSync(root)) throw new Error(`There is no folder ${root}. Put each screenshot at <dir>/pages/<screen name>/settled.png. Ready-made scripts for Android and iOS: https://github.com/kensaurus/mushi-mushi/tree/master/docs/templates/ux-native`)
   const out: CapturedScreen[] = []
   const nameKeys: string[] = []
   for (const name of readdirSync(root).sort()) {

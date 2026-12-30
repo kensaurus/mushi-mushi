@@ -6,7 +6,7 @@
  * every command its example, a next step after a wrong option, and exit codes.
  */
 
-import type { Command } from 'commander'
+import { Help, type Command, type Option } from 'commander'
 import { inTyped } from './plain-errors.js'
 
 interface CommandHelp {
@@ -102,12 +102,16 @@ export function usageExitCode(name: string | null): number {
   return name === 'capture' ? 1 : 2
 }
 
+/** Pure: Commander's text for an option without its `(default: [])`, which says nothing to a person. */
+const optionText = (o: Option): string => new Help().optionDescription(o).replace(/ ?\(default: \[\]\)/, '').replace(/default: "([^"]*)"/, 'default: $1')
+
 /** Give the program its help page, and every command its example, next step and exit code. Call it after the last `.command()`. */
 export function dress(program: Command, as: string, exit: (code: number) => never = (code) => process.exit(code)): void {
   program.name(as)
   program.helpInformation = () => rootHelp(as)
   const settle = (cmd: Command, name: string | null) => {
     cmd.configureOutput({ outputError: (said, write) => write(usageError(said, name, as)) })
+    cmd.configureHelp({ optionDescription: optionText })
     cmd.exitOverride((err) => exit(err.exitCode === 0 ? 0 : usageExitCode(name)))
   }
   settle(program, null)

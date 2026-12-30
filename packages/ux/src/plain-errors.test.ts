@@ -68,6 +68,11 @@ describe('plainError', () => {
     expect(plainError(new Error('page.goto: Timeout 60000ms exceeded.\nCall log:\n  - navigating to "https://slow.test/", waiting until "domcontentloaded"'))).toContain('https://slow.test/ did not open within 60 seconds')
   })
 
+  it('names the address behind "fetch failed"', () => {
+    expect(plainError(new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo'), { code: 'ENOTFOUND', hostname: 'api.test' }) }))).toMatch(/^Could not reach api\.test \(ENOTFOUND\)\./)
+    expect(plainError(new TypeError('fetch failed'))).toMatch(/^Could not reach the server\./)
+  })
+
   it('drops boxes, colours and call logs, and keeps a plain message whole', () => {
     expect(plainError(new Error('browserContext.newPage: \u001b[31mBroken\u001b[0m\n╔═══╗\n║ x ║'))).toBe('browserContext.newPage: Broken')
     expect(plainError(new Error('One line.\nAnd a second.'))).toBe('One line.\nAnd a second.')

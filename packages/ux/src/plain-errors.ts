@@ -121,6 +121,12 @@ const ANSI_RE = new RegExp(String.raw`\u001b\[[0-9;]*m`, 'g')
 /** Pure: what went wrong, without boxes, colours, call logs or a stack, and with the next step where we know it. */
 export function plainError(err: unknown): string {
   const raw = (err instanceof Error ? err.message : String(err)).replace(ANSI_RE, '')
+  if (err instanceof Error && err.message === 'fetch failed') {
+    // Node hides which address and why in the cause.
+    const c = err.cause as { code?: string; hostname?: string; address?: string; port?: number } | undefined
+    const where = c?.hostname ?? (c?.address ? `${c.address}${c.port ? `:${c.port}` : ''}` : 'the server')
+    return `Could not reach ${where}${c?.code ? ` (${c.code})` : ''}. Check your internet connection, then run the same command again.`
+  }
   const net = /net::(ERR_[A-Z_]+)(?: at (\S+))?/.exec(raw)
   if (net) {
     const at = net[2]
