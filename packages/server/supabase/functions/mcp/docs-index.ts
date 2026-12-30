@@ -2182,7 +2182,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "sdks/ux.md",
     keywords: ["sdks", "ux", "repair", "app", "screens"],
     headings: ["Your first run [#quick-start]", "What the results mean", "From studio to merge", "What a run does", "The second look and the written review [#second-look]", "Safety", "What it costs", "Problems and answers"],
-    excerpt: "Let your coding agent repair your app's screens one at a time. Each change is measured, and only the ones that make nothing worse are kept, on a branch you review.",
+    excerpt: "Let your coding agent repair your app's screens one at a time. Each change is measured, and only ones that make nothing worse are kept, on a branch for you.",
   },
   {
     title: "Check your running app",

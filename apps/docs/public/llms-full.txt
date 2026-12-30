@@ -13690,7 +13690,7 @@ Source: https://kensaur.us/mushi-mushi/docs/sdks/ux
 
 ---
 title: Repair your app's screens
-description: Let your coding agent repair your app's screens one at a time. Each change is measured, and only the ones that make nothing worse are kept, on a branch you review.
+description: Let your coding agent repair your app's screens one at a time. Each change is measured, and only ones that make nothing worse are kept, on a branch for you.
 ---
 
 # Repair your app's screens
