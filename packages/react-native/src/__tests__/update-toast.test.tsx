@@ -136,6 +136,8 @@ for (const step of ['digest', 'importKey', 'sign'] as const) {
 async function settle(): Promise<void> {
   for (let quiet = 0; quiet < 50; quiet = signing > 0 ? 0 : quiet + 1) await new Promise((r) => setImmediate(r))
 }
+/** A test that fails under a fake clock must not leave it on: every later wait would last until its 30 s limit, half an hour in all. */
+afterEach(() => void vi.useRealTimers())
 /** The server: the updates, the answer to "read", and nothing else to say. */
 async function server(url: string): Promise<Response> {
   const path = new URL(String(url)).pathname
@@ -218,8 +220,9 @@ describe('update toast', () => {
 
   it('an answer waits for a tap, other news closes itself after 8 s and is not an answer seen', async () => {
     const after8s = () => {
+      const toast = toastNow()!
       vi.useFakeTimers()
-      toastNow()!.startTimer()
+      toast.startTimer()
       vi.advanceTimersByTime(8000)
       vi.useRealTimers()
       return toastNow()
