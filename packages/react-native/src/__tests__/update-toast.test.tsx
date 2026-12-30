@@ -134,7 +134,7 @@ for (const step of ['digest', 'importKey', 'sign'] as const) {
 }
 /** Until everything has been done that does not wait for the test: 50 turns of the event loop in a row with nothing being signed. No clock: a fixed 50 ms was too short on a busy machine (2026-12-30). */
 async function settle(): Promise<void> {
-  for (let quiet = 0; quiet < 50; quiet = signing > 0 ? 0 : quiet + 1) await new Promise((r) => setImmediate(r))
+  for (let quiet = 0; quiet < 50; quiet = signing > 0 ? 0 : quiet + 1) await new Promise<void>((r) => { setImmediate(() => r()) })
 }
 /** A test that fails under a fake clock must not leave it on: every later wait would last until its 30 s limit, half an hour in all. */
 afterEach(() => void vi.useRealTimers())
