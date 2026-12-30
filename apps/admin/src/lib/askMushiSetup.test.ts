@@ -24,6 +24,7 @@ describe('a wish', () => {
     'Change the text on the report button to "Need help?"',
     'I want the alerts only from high severity',
     'call the assistant Bo',
+    'call the fix branches bugfix/number',
   ])('%s', (text) => {
     expect(readSetupMessage(text, [])).toEqual({ wish: text, asked: false })
   })

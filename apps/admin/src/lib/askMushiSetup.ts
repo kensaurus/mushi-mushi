@@ -65,7 +65,7 @@ const VAGUE = /^(?:set (?:it|this|everything|my app|the app|mushi(?: mushi)?) up
 const THANKS = /^(?:thanks?|thank you|thx|ok|okay|great|good|nice|perfect|cool|hi|hello)\b[\s.!]*$/i
 
 const DO = /\b(?:make|change|set|put|move|place|turn|switch|use|rename|call|paint|colou?r|let|stop|mute|remove|reset|send|get|give|want|like|need|don'?t|do not|no more|only|never)\b/i
-const OURS = /\b(?:(?:bug|report|feedback|mushi) button|widget|alerts?|notifications?|weekly (?:summary|report)|screenshot (?:notice|note|text)|assistant)\b/i
+const OURS = /\b(?:(?:bug|report|feedback|mushi) button|widget|alerts?|notifications?|weekly (?:summary|report)|screenshot (?:notice|note|text)|assistant|branch(?:es| names?))\b/i
 const LOOK = /\bbutton\b/i
 const LOOKS = /\b(?:red|green|blue|yellow|orange|purple|pink|black|white|gr[ae]y|brown|teal|colou?rs?|dark|light|theme|left|right|corner|top|bottom|text|words?|label)\b/i
 const TELL_ME = /\b(?:tell|message|ping|notify|alert|warn|write)(?: to)? (?:me|us|the team)\b/i
