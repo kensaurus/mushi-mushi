@@ -61,6 +61,8 @@ interface MetricView {
 }
 
 const MAX_CHARTS = 3
+/** How many jumps one read holds; fewer came back means that they are all here. */
+const JUMPS_READ = 200
 /** Calm metrics are one line each: this many before the Metrics tab takes over. */
 const MAX_LINES = 20
 
@@ -123,13 +125,13 @@ export function SpikesOverview({
   /** Left out for someone who may only look: then no buttons. */
   onConfirm?: (id: string) => Promise<void>
   onDismiss?: (id: string) => Promise<void>
-  /** Every open jump of the app, as the page counted them: the charts hold only the newest values. */
+  /** Every open jump of the app, as the page counted them: used when there are more jumps than one read holds. */
   openCount?: number
   /** Shown when no metric has points to draw. */
   otherwise?: ReactNode
 }) {
   const series = usePageData<MetricPoint[]>(`/v1/admin/metric-series?project_id=${projectId}`, { deps: [projectId] })
-  const anomalies = usePageData<{ data: Spike[] }>(`/v1/admin/anomalies?project_id=${projectId}&limit=200&status=`, { deps: [projectId] })
+  const anomalies = usePageData<{ data: Spike[] }>(`/v1/admin/anomalies?project_id=${projectId}&limit=${JUMPS_READ}&status=`, { deps: [projectId] })
   const decide = async (run: (id: string) => Promise<void>, id: string) => {
     await run(id)
     anomalies.reload()
@@ -150,7 +152,10 @@ export function SpikesOverview({
   const moreMetrics = new Set(views.map((v) => v.metric).filter((m) => !drawn.has(m))).size
   const openIn = (list: readonly MetricView[]) => list.reduce((n, v) => n + v.open.length, 0)
   // A jump also waits when its number has no value among the newest 500, or is not drawn: the heading counts it all the same.
-  const waiting = Math.max(openCount, listRows(anomalies.data).filter((s) => s.status === 'open').length)
+  // The page's own count is needed only when the list is cut: right after an answer it can still be the older one.
+  const jumps = listRows(anomalies.data)
+  const openRead = jumps.filter((s) => s.status === 'open').length
+  const waiting = jumps.length < JUMPS_READ ? openRead : Math.max(openCount, openRead)
   const elsewhere = waiting - openIn([...charts, ...lines])
   // "None" is said only after the jumps were read; a failed read is never good news.
   const read = Boolean(anomalies.data) && !anomalies.error

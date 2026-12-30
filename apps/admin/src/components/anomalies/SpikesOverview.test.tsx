@@ -71,9 +71,18 @@ describe('SpikesOverview', () => {
 
   it('counts the open jumps the page counted when the newest 200 jumps hold none of them', async () => {
     answers.points = POINTS
+    answers.spikes = { data: Array.from({ length: 200 }, (_, i) => ({ id: `s${i}`, metric_name: 'reports.count', detected_at: '2026-12-03T00:00:00Z', value: 3, status: 'dismissed', method: 'z-score' })), total: 204 }
     const host = await show(4)
     expect(host.querySelector('h2')?.textContent).toBe('4 sudden jumps to check')
     expect(host.querySelector('[data-testid="spikes-elsewhere"]')?.textContent).toBe('4 jumps to check are on numbers not drawn here. See the Spikes tab.')
+  })
+
+  it('believes a complete list over an older count: the jump was settled a moment ago', async () => {
+    answers.points = POINTS
+    answers.spikes = { data: [{ id: 's1', metric_name: 'reports.count', detected_at: '2026-12-03T00:00:00Z', value: 3, status: 'confirmed', method: 'z-score' }], total: 1 }
+    const host = await show(1)
+    expect(host.querySelector('h2')?.textContent).toBe('No sudden jump to check')
+    expect(host.querySelector('[data-testid="spikes-elsewhere"]')).toBeNull()
   })
 
   it('does not say that nothing jumped when the jumps were confirmed or dismissed', async () => {
