@@ -37,16 +37,16 @@ export function JudgeScoreBreakdown() {
 }
 
 const FINETUNE_STAGES = [
-  { label: 'exporting', sub: 'export CSV from admin' },
-  { label: 'exported', sub: 'S3 / BYO storage' },
-  { label: 'training', sub: 'provider fine-tune job' },
-  { label: 'trained', sub: 'checkpoint ready' },
-  { label: 'validating', sub: 'offline eval harness' },
-  { label: 'validated', sub: 'judge mean wins +0.05' },
-  { label: 'promoted', sub: 'replaces active prompt', accent: true },
+  { label: 'exporting', sub: 'collects past reports' },
+  { label: 'exported', sub: 'training file ready' },
+  { label: 'training', sub: 'at the AI provider' },
+  { label: 'trained', sub: 'model ready' },
+  { label: 'validating', sub: 'tested on known answers' },
+  { label: 'validated', sub: 'passed the test' },
+  { label: 'promoted', sub: 'a person puts it in use', accent: true },
 ]
 
-const REJECT = { label: 'rejected', sub: 'archived with reason' }
+const REJECT = { label: 'rejected', sub: 'reason is kept' }
 
 function PipelineNode({ label, sub, accent }: { label: string; sub: string; accent?: boolean }) {
   return (
@@ -102,17 +102,17 @@ export function FineTunePipeline() {
         </div>
       </div>
       <p style={{ margin: '10px 0 0', fontSize: 11, opacity: 0.5, fontFamily: 'var(--mushi-font-mono, monospace)' }}>
-        Validation refuses to promote if the candidate judge mean doesn't beat production by ≥ 0.05 with p &lt; 0.05.
+        A model passes with 85% right answers or more, a drift score of 0.25 or less, and no personal data in its answers.
       </p>
     </div>
   )
 }
 
 const IMPROVEMENT_LOOPS = [
-  { icon: '⚖️', title: 'Nightly judge', body: 'judge-batch samples yesterday\'s classifications. A different model family scores each component and writes judge_score back to the report.', color: VIZ.info },
-  { icon: '🔀', title: 'Prompt A/B', body: '5% traffic slice tests a candidate prompt. Auto-promotion when the candidate wins by ≥ 0.05 at 95% CI. Project-scoped — no cross-tenant leakage.', color: VIZ.warn },
-  { icon: '🔬', title: 'Fine-tune export', body: 'Export best-scoring classifications → train → validate offline → promote with one click. Candidate must beat production mean.', color: VIZ.accent },
-  { icon: '📡', title: 'Drift detection', body: 'If daily mean drops > 0.10 vs. trailing 7-day baseline, judge-batch fires a judge.drift alert so regressions surface before users notice.', color: VIZ.positive },
+  { icon: '⚖️', title: 'Nightly judge', body: 'A separate AI call grades the newest diagnoses that have no grade yet, part by part.', color: VIZ.info },
+  { icon: '🔀', title: 'Prompt A/B', body: 'A new prompt gets a share of the reports. If it scores more than 5% better over 30 grades, Mushi Mushi suggests it. A person decides.', color: VIZ.warn },
+  { icon: '🔬', title: 'Fine-tune export', body: 'Export past reports, train a model, test it on known answers. A person puts it in use.', color: VIZ.accent },
+  { icon: '📡', title: 'Drift detection', body: 'When the mean grade of a week falls by more than 10% against the week before, you get a Slack message.', color: VIZ.positive },
 ]
 
 /** 4-mechanism improvement loop cards */
