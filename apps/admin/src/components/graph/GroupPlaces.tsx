@@ -8,6 +8,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { pluralizeWithCount } from '../../lib/format'
+import { placeName } from '../../lib/placeName'
 import { componentReportsHref } from '../../lib/reportsListFilters'
 import type { GroupPlace } from '../../lib/bugGroups'
 import { IconGraph } from '../icons'
@@ -51,14 +52,15 @@ export function GroupPlaces({ places, members }: { places: readonly GroupPlace[]
 }
 
 function Place({ place: p }: { place: GroupPlace }) {
+  const { short } = placeName(p.name)
   return (
     <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 text-sm" title={`${p.name}, named by ${pluralizeWithCount(p.reports, 'report')}`}>
       <PlaceSign kind={p.kind} />
       <span className="sr-only">{PLACE_WORD[p.kind]}</span>
       {p.kind === 'part'
-        ? <Link to={componentReportsHref(p.name)} className="min-w-0 truncate rounded-xs font-medium text-accent-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">{p.name}</Link>
-        : <span className="min-w-0 truncate font-medium text-fg">{p.name}</span>}
-      {p.reports > 1 ? <span className="shrink-0 tabular-nums text-fg-muted">× {p.reports}</span> : null}
+        ? <Link to={componentReportsHref(p.name)} className="min-w-0 truncate rounded-xs font-medium text-accent-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">{short}</Link>
+        : <span className="min-w-0 truncate font-medium text-fg">{short}</span>}
+      {p.reports > 1 ? <span className="shrink-0 tabular-nums text-fg-secondary">× {p.reports}</span> : null}
     </span>
   )
 }
