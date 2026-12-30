@@ -1112,6 +1112,17 @@ describe('a refused Integrations key falls through to the pool (2026-12-02)', ()
   })
 })
 
+// One agent run per bug (ADR 0111, 2026-12-30): between two runs the stored run has already ended.
+describe('Stop on a combined fix between two of its runs', () => {
+  it('cancels the fix although Cursor says the run is over, so no next agent starts', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { code: 'run_not_cancellable', message: 'done' } }), { status: 409 })))
+    const { db, queries } = createFakeDb((q) => (q.op === 'select' && q.table === 'fix_attempts' ? { data: { external_agent_ref: { key_source: 'env' }, fix_plan: { status: 'per_bug', rev: 4 } } } : { data: null }))
+    const out = await cancelCloudAgentAttempt(db, { attemptId: 'a1', projectId: PROJECT, kind: 'cursor_cloud', externalAgentId: 'bc-1', externalRunId: 'run_1' })
+    expect(out.vendorCancelled).toBe(false)
+    expect(queries.find((q) => q.op === 'update' && q.table === 'fix_attempts')?.payload).toMatchObject({ status: 'cancelled' })
+  })
+})
+
 describe('stopCursorAgentLatestRun (skill pipeline Cancel, console QA #24)', () => {
   it('cancels the agent’s latest run', async () => {
     mocks.resolveLlmKey.mockResolvedValue({ key: 'crsr_pool', source: 'byok', hint: 'pool' })

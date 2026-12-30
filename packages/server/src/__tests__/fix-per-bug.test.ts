@@ -114,7 +114,7 @@ const working: ReadOnlyRun = { status: 'working', raw: 'RUNNING', runId: null, r
 
 /** A combined fix of `n` bugs: the lead attempt `a1` and its children, started. */
 async function begin(n: number) {
-  const rows: Row[] = Array.from({ length: n }, (_, i) => ({ id: `a${i + 1}`, project_id: 'p1', report_id: R(i + 1), agent: 'cursor_cloud', status: 'running', combined_into: i ? 'a1' : null, pr_url: null, fix_plan: null }))
+  const rows: Row[] = Array.from({ length: n }, (_, i) => ({ id: `a${i + 1}`, project_id: 'p1', report_id: R(i + 1), agent: 'cursor_cloud', status: 'running', branch: 'bugfix/MUSHI-x', branch_name: 'bugfix/MUSHI-x', combined_into: i ? 'a1' : null, pr_url: null, fix_plan: null }))
   const db = attemptsDb(rows)
   const git = fakeGithub()
   let clock = Date.parse('2026-12-30T12:00:00Z')
@@ -194,7 +194,7 @@ describe('one agent run per bug', () => {
 
     expect(f.git.prs[0]!.body).not.toContain(`Mushi report: ${R(2)}`)
     expect(f.git.prs[0]!.body).toContain('## Not fixed here\n- Bug 2 is broken: Its agent changed nothing.')
-    expect(f.rows[1]).toMatchObject({ id: 'a2', report_id: R(2), combined_into: null, cursor_agent_id: 'agent-2' })
+    expect(f.rows[1]).toMatchObject({ id: 'a2', report_id: R(2), combined_into: null, branch: null, branch_name: null, cursor_agent_id: 'agent-2' })
     expect(f.rows[2]).toMatchObject({ combined_into: 'a1' })
     expect(outcomes()).toEqual([
       { attempt: 'a2', report: R(2), kind: 'completed_no_pr', text: 'Already fixed on main.' },
@@ -251,7 +251,53 @@ describe('one agent run per bug', () => {
   })
 })
 
+describe('a bug closed while the runs go on', () => {
+  it('gets no agent, and the runs go on with the next bug', async () => {
+    const f = await begin(3)
+    f.rows[1]!.status = 'cancelled'
+    f.finish(1, 'c1')
+    expect(await f.tick()).toMatchObject({ started: 1 })
+    expect(mocks.startCloudWriter.mock.calls.map((c) => c[1].reportId)).toEqual([R(1), R(3)])
+    f.finish(3, 'c3')
+    expect(await f.tick()).toMatchObject({ prOpened: 1 })
+    expect(f.git.prs[0]!.body).toContain('Bug 2 is broken: It was closed before its agent started.')
+    expect(f.git.prs[0]!.body).not.toContain(`Mushi report: ${R(2)}`)
+    // Its cancelled attempt is left as it was.
+    expect(f.rows[1]).toMatchObject({ status: 'cancelled', report_id: R(2) })
+  })
+
+  it('never becomes the owner of the pull request, also when its fix was already in', async () => {
+    const f = await begin(3)
+    f.finish(1, null)
+    await f.tick()
+    await f.tick()
+    f.finish(2, 'c2')
+    await f.tick()
+    f.rows[1]!.status = 'cancelled'
+    f.finish(3, 'c3')
+    expect(await f.tick()).toMatchObject({ prOpened: 1 })
+    expect(f.lead().report_id).toBe(R(3))
+    expect(outcomes().at(-1)).toMatchObject({ attempt: 'a1', report: R(3), kind: 'pr_opened' })
+  })
+})
+
 describe('when something goes wrong in the middle', () => {
+  it('opens the pull request once more when its address could not be stored, and no unfixed bug keeps the branch', async () => {
+    const f = await begin(2)
+    f.finish(1, 'c1')
+    await f.tick()
+    f.finish(2, null)
+    await f.tick()
+    f.git.gh.openPr.mockImplementationOnce(async () => {
+      // Opened on GitHub, and the answer was lost.
+      expect(f.rows.filter((r) => r.branch_name === 'bugfix/MUSHI-x' && !r.combined_into).map((r) => r.id)).toEqual(['a1'])
+      throw new TypeError('fetch failed')
+    })
+    expect(await f.tick()).toMatchObject({ errors: 1 })
+    expect(await f.tick()).toMatchObject({ prOpened: 1 })
+    expect(f.lead()).toMatchObject({ pr_number: 7 })
+  })
+
   it('counts a late push for the bug whose agent made it', async () => {
     const f = await begin(2)
     f.runs.set('agent-1', done(null, { status: 'failed', raw: 'ERROR' }))

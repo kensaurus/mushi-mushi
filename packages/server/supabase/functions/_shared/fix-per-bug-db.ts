@@ -150,7 +150,8 @@ async function startStep(db: SupabaseClient, row: PerBugRow, state: PerBugState,
     ...(state.pinned_key_id ? { pinnedCursorKeyId: state.pinned_key_id } : {}),
     ...(state.chosen_key_id ? { chosenCursorKeyId: state.chosen_key_id } : {}),
   })
-  if (state.write_decision_id) {
+  // The first run only: the meter's window then spans every run of this fix, not just the last.
+  if (state.write_decision_id && !state.steps.some((s) => s.agent_id)) {
     await markRouterRunStarted(db, state.write_decision_id, result.externalAgentId, (result.ref as { key_id?: string | null } | undefined)?.key_id ?? null).catch(() => null)
   }
   const at = now.toISOString()
@@ -240,6 +241,17 @@ async function readStep(db: SupabaseClient, row: PerBugRow, state: PerBugState, 
   return endStep(state, { outcome: 'pushed', why: ended === 'completed' ? null : 'its agent stopped before it said it was done, so this change may be unfinished.', result: run?.result }, head, nowIso)
 }
 
+/** The other bugs' attempts, and the reports among them that were closed meanwhile (stopWorkOnClose cancels the attempt). */
+async function readChildren(db: SupabaseClient, leadId: string): Promise<{ childOf: Map<string, string>; closed: Set<string> }> {
+  const { data, error } = await db.from('fix_attempts').select('id, report_id, status').eq('combined_into', leadId)
+  if (error) throw new Error(`the other bugs' attempts could not be read: ${error.message}`)
+  const kids = (data ?? []) as Array<{ id: string; report_id: string; status: string }>
+  return {
+    childOf: new Map(kids.filter((k) => k.status !== 'cancelled').map((k) => [k.report_id, k.id])),
+    closed: new Set(kids.filter((k) => k.status === 'cancelled').map((k) => k.report_id)),
+  }
+}
+
 /** How a bug outside the pull request ended, for its own attempt. */
 function aloneOutcome(step: PerBugStep): CloudAgentOutcome {
   return step.outcome === 'no_change' ? { kind: 'completed_no_pr', summary: step.result ?? null } : { kind: 'failed', error: leftOutReason(step) }
@@ -247,16 +259,15 @@ function aloneOutcome(step: PerBugStep): CloudAgentOutcome {
 
 /** Every run is over: take out the bugs that were not fixed, open the pull request, close the fix. */
 async function closeFix(db: SupabaseClient, row: PerBugRow, state: PerBugState, gh: PerBugGithub, now: Date): Promise<'pr_opened' | 'no_pr' | 'lost'> {
-  const split = splitSteps(state, row.report_id)
-  const { data: kids, error } = await db.from('fix_attempts').select('id, report_id').eq('combined_into', row.id).neq('status', 'cancelled')
-  if (error) throw new Error(`the other bugs' attempts could not be read: ${error.message}`)
-  const childOf = new Map(((kids ?? []) as Array<{ id: string; report_id: string }>).map((k) => [k.report_id, k.id]))
+  const { childOf, closed } = await readChildren(db, row.id)
+  const split = splitSteps(state, row.report_id, closed)
 
   /** One bug's own attempt: it ends with its own reason, and no merge of the pull request reaches it. */
   const alone = async (attemptId: string, step: PerBugStep) => {
     const { error: err } = await db
       .from('fix_attempts')
-      .update({ combined_into: null, report_id: step.report_id, cursor_agent_id: step.agent_id ?? null, cursor_run_id: step.run_id ?? null, external_agent_ref: step.ref ?? null })
+      // No branch: the indexer looks up a new pull request's owner by branch, and this is not it.
+      .update({ combined_into: null, branch: null, branch_name: null, report_id: step.report_id, cursor_agent_id: step.agent_id ?? null, cursor_run_id: step.run_id ?? null, external_agent_ref: step.ref ?? null })
       .eq('id', attemptId)
     if (err) throw new Error(`a bug that was not fixed could not be taken out: ${err.message}`)
     await applyCloudAgentOutcome(db, { attemptId, projectId: row.project_id, reportId: step.report_id, agent: 'cursor_cloud' }, aloneOutcome(step))
@@ -319,6 +330,14 @@ async function advanceOne(db: SupabaseClient, row: PerBugRow, read: PerBugState,
   if (state.phase === 'starting') {
     const age = now.getTime() - Date.parse(state.phase_since)
     if (!mine && age < PER_BUG_START_CLAIM_MS) return 'waiting'
+    // Nobody pays for an agent on a bug that was closed since the fix began.
+    const { closed } = await readChildren(db, row.id)
+    while (state.phase === 'starting' && closed.has(state.steps[state.at]!.report_id)) {
+      if (!(await go(endStep(state, { outcome: 'not_started', why: 'It was closed before its agent started.', result: null }, state.head_sha, now.toISOString())))) return 'lost'
+    }
+  }
+  if (state.phase === 'starting') {
+    const age = now.getTime() - Date.parse(state.phase_since)
     // Minutes passed since the last agent: the app's safety stops (ADR 0121) are asked again.
     const safety = await safetyCheck(db, row.project_id, 'fix', { tryAgain: true })
     const refused = safety.allowed ? (await noAgentStart(db, row.project_id))?.reason : safety.reason

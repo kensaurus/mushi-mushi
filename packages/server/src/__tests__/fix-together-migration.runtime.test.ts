@@ -173,15 +173,16 @@ describe('migration 20261204700000_fix_together on Postgres', () => {
   it('lets a bug that was not fixed out, gives the pull request to a fixed one, and the merge reaches only the fixed ones', async () => {
     await db.exec(`
       insert into public.fix_attempts (id, report_id, project_id, agent, status) values ('${A(21)}', '${R(21)}', '${P}', 'cursor_cloud', 'running');
+      update public.fix_attempts set branch = 'bugfix/together' where id = '${A(21)}';
       insert into public.fix_attempts (id, report_id, project_id, status, combined_into) values
         ('${A(22)}', '${R(22)}', '${P}', 'pending', '${A(21)}'), ('${A(23)}', '${R(23)}', '${P}', 'pending', '${A(21)}');
-      update public.fix_attempts set combined_into = null, report_id = '${R(21)}', cursor_agent_id = 'agent-1' where id = '${A(22)}';
+      update public.fix_attempts set combined_into = null, branch = null, report_id = '${R(21)}', cursor_agent_id = 'agent-1' where id = '${A(22)}';
       update public.fix_attempts set report_id = '${R(22)}' where id = '${A(21)}';
       update public.fix_attempts set status = 'failed', error = 'nothing changed' where id = '${A(22)}';
       update public.fix_attempts set status = 'completed', pr_url = 'https://github.com/o/r/pull/21', pr_number = 21, pr_state = 'merged', merged_at = now() where id = '${A(21)}';
     `)
     const left = await attempt(A(22))
-    expect([left.report_id, left.status, left.pr_url, left.merged_at]).toEqual([R(21), 'failed', null, null])
+    expect([left.report_id, left.status, left.pr_url, left.merged_at, left.branch]).toEqual([R(21), 'failed', null, null, null])
     expect((await attempt(A(21))).report_id).toBe(R(22))
     const child = await attempt(A(23))
     expect([child.pr_number, child.pr_state]).toEqual([21, 'merged'])

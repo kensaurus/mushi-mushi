@@ -123,14 +123,15 @@ export function runEnd(step: PerBugStep, run: ReadOnlyRun | null, now: Date): 'c
 interface PerBugSplit {
   fixed: PerBugStep[]
   leftOut: PerBugStep[]
-  /** The report the pull request's own attempt stands for: the lead's, or the first bug that was fixed. Null: nothing was. */
+  /** The report the pull request's own attempt stands for: the lead's, or the first open bug that was fixed. Null: nothing was. */
   owner: string | null
 }
 
-export function splitSteps(state: PerBugState, leadReportId: string): PerBugSplit {
+/** `closed`: reports a person closed while the runs went on. They never own the pull request. */
+export function splitSteps(state: PerBugState, leadReportId: string, closed: ReadonlySet<string> = new Set()): PerBugSplit {
   const fixed = state.steps.filter((s) => s.outcome === 'pushed')
   const leftOut = state.steps.filter((s) => s.outcome !== 'pushed')
-  const owner = fixed.length === 0 ? null : fixed.some((s) => s.report_id === leadReportId) ? leadReportId : fixed[0]!.report_id
+  const owner = fixed.some((s) => s.report_id === leadReportId) ? leadReportId : (fixed.find((s) => !closed.has(s.report_id))?.report_id ?? null)
   return { fixed, leftOut, owner }
 }
 
