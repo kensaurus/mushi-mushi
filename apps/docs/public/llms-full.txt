@@ -10147,9 +10147,16 @@ agent repairs your app's screens one at a time, and only changes that measure no
 worse are kept, on a branch you review.
 
 ```bash
-mushi ux ui                                     # open the studio: start a run and watch it
-mushi ux audit --url http://localhost:3000      # only list what is wrong; changes nothing
-mushi ux run --resume <run>                     # carry on a stopped run
+mushi ux ui                                              # studio: pick agent, model and skill; start; watch every attempt
+mushi ux models --agent cursor                           # the models your account can use
+mushi ux skills                                          # skill names from kensaurus/skills
+mushi ux discover --url http://localhost:5173            # list the screens; edits nothing
+mushi ux login --url http://localhost:5173               # sign in once, by hand, for signed-in screens
+mushi ux audit --url http://localhost:5173               # what is wrong on your pages; no AI, files nothing
+mushi ux run --dev "pnpm dev --port {port}" --agent claude-code
+mushi ux run --dev "pnpm dev --port {port}" --agent cursor --model <id> --skill enhance-mobile-native-feel --base origin/main
+mushi ux run --dev "pnpm dev --port {port}" --agent cursor-cloud --model grok-4.7   # edits run in Cursor Cloud
+mushi ux open                                            # dashboard of the newest run; add a run id for an older one
 ```
 
 - [Repair your app's screens](/sdks/ux): your first run, safety, costs, problems and answers.
