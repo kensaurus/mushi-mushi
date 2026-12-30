@@ -113,6 +113,7 @@ describe('SDK health and diagnostics in the registry', () => {
     expect(bannerCheck(P, { bannerEnabled: true, launcherMode: 'hidden' }, AT)).toMatchObject({ id: 'banner_disabled', status: 'problem', blocks: ['reports'] })
     expect(bannerCheck(P, { bannerEnabled: true, launcherMode: null }, AT).status).toBe('ok')
     expect(bannerCheck(P, { bannerEnabled: true, launcherMode: 'manual' }, AT)).toMatchObject({ status: 'ok', detail: 'Your app opens the report form from its own button.' })
+    expect(bannerCheck(P, { bannerEnabled: false, launcherMode: 'hidden' }, AT)).toMatchObject({ status: 'ok', detail: "Your app's own code decides whether the button shows: the settings here are off." })
     expect(bannerCheck(P, null, AT).status).toBe('unknown')
   })
 })

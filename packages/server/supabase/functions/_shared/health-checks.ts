@@ -282,7 +282,7 @@ export function bannerCheck(projectId: string, settings: { bannerEnabled: boolea
       to: '/projects',
     }, checkedAt)
   }
-  return make('banner_disabled', projectId, 'sdk_diagnostics', 'ok', title, settings.launcherMode === 'manual' ? 'Your app opens the report form from its own button.' : 'Your users can open the report button.', null, checkedAt)
+  return make('banner_disabled', projectId, 'sdk_diagnostics', 'ok', title, !settings.bannerEnabled ? "Your app's own code decides whether the button shows: the settings here are off." : settings.launcherMode === 'manual' ? 'Your app opens the report form from its own button.' : 'Your users can open the report button.', null, checkedAt)
 }
 
 // ── Server doctor ───────────────────────────────────────────────────────────
