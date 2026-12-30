@@ -1,7 +1,7 @@
 /**
  * FILE: apps/admin/src/components/ground/placeMarks.tsx
  * PURPOSE: What stands on the ground of the inner pages: a deploy's flag, a service's pole on the wire, a skill's
- *          plant, a person, a job's lamp. Each one is something that was counted (ADR 0168). The state is in the
+ *          plant, a person, a letter, a job's lamp. Each one is something that was counted (ADR 0168). The state is in the
  *          shape as well as the colour: a failed deploy's flag lies on the ground, a lamp that is out is a ring.
  */
 
@@ -68,6 +68,31 @@ export function Person({ x, y, i }: { x: number; y: number; i: number }) {
       <g className="ground-bug" style={turn(i)}>
         <path d="M-7 0C-7-13-5-16 0-16S7-13 7 0Z" className="fill-info stroke-ground-ink" strokeWidth={1.5} />
         <circle cy={-21} r={5.6} className="fill-ground-stone stroke-ground-ink" strokeWidth={1.5} />
+      </g>
+    </g>
+  )
+}
+
+export type LetterState = 'told' | 'opened' | 'replied'
+
+/** An answer to somebody who reported a bug: shut, open with its page out, or answered back. */
+export function Letter({ x, y, state, i }: { x: number; y: number; state: LetterState; i: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`} data-letter={state}>
+      <g className="ground-up" style={turn(i)}>
+        {state === 'replied' ? (
+          <>
+            <path d="M-10-18H10V-5H-2L-7 0V-5H-10Z" className="fill-ground-flag stroke-ground-ink" strokeWidth={1.5} strokeLinejoin="round" />
+            <path d="M-5.5-13.5h11M-5.5-9.5h7" className="fill-none stroke-ground-paper" strokeWidth={1.8} strokeLinecap="round" />
+          </>
+        ) : (
+          <>
+            {state === 'opened' ? <path d="M-10-13 0-21 10-13Z" className="fill-ground-stone stroke-ground-ink" strokeWidth={1.5} strokeLinejoin="round" /> : null}
+            {state === 'opened' ? <path d="M-6.5-17.5h13V-6h-13z" className="fill-ground-paper stroke-ground-ink" strokeWidth={1.2} /> : null}
+            <path d="M-10-13H10V0H-10Z" className={`${state === 'opened' ? 'fill-ground-stone' : 'fill-ground-paper'} stroke-ground-ink`} strokeWidth={1.5} strokeLinejoin="round" />
+            <path d="M-10-13 0-5.5 10-13" className="fill-none stroke-ground-ink" strokeWidth={1.4} strokeLinejoin="round" />
+          </>
+        )}
       </g>
     </g>
   )

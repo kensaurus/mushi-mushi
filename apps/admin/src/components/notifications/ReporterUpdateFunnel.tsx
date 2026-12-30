@@ -3,7 +3,10 @@
  * PURPOSE: Did my users hear back about their bugs? (console journeys
  *          2026-10-27). Reporter updates opened on message counts and an
  *          Inbox/Outbox split; it now leads with a funnel counted in bug
- *          reports: the reporter was told, opened the update, and replied.
+ *          reports: the reporter was told, opened the update, and replied. The
+ *          answer is the heading of a picture, one letter for a report
+ *          (AnswersGround); what the updates said, and how many went out,
+ *          stand under it, because those count updates and not reports.
  *
  *          The numbers come from GET /v1/admin/notifications/stats
  *          (`funnel`, over the latest 500 updates). With no funnel (an older
@@ -12,15 +15,12 @@
  */
 
 import { Link } from 'react-router-dom'
+import { AnswersGround, type AnswerStep } from '../ground/places/AnswersGround'
+import { barPct } from '../signal/BarCell'
 import { Section } from '../ui'
 import { sentTypeWord } from '../../lib/notificationsView'
+import { notificationsLinks } from '../../lib/statCardLinks'
 import type { ReporterFunnel } from './types'
-
-interface Stage {
-  key: 'told' | 'opened' | 'replied'
-  label: string
-  value: number
-}
 
 /** @internal Exported for tests. Share of told reports, rounded; 0 when nothing was told. */
 export function funnelPct(value: number, told: number): number {
@@ -34,6 +34,14 @@ export function funnelSentence(f: ReporterFunnel): string {
   const notOpened = f.told - Math.min(f.opened, f.told)
   if (notOpened === 0) return 'Every reporter opened their update.'
   return `${notOpened} of ${f.told} reporters have not opened their update yet. They see it the next time they open the widget.`
+}
+
+/** @internal Exported for tests. The answer over the picture. */
+export function funnelTitle(f: ReporterFunnel): string {
+  if (f.told === 0) return 'Nobody has been answered yet'
+  if (f.opened <= 0) return 'Nobody has opened an answer yet'
+  if (f.opened >= f.told) return 'Every answer was opened'
+  return `${f.opened.toLocaleString('en-US')} of ${f.told.toLocaleString('en-US')} answers were opened`
 }
 
 /**
@@ -54,7 +62,7 @@ export function funnelScope(totalUpdates?: number | null, sampled?: boolean, sam
 export function leftOutSentence(leftOut?: number | null): string | null {
   if (!leftOut || leftOut <= 0) return null
   const n = leftOut === 1 ? '1 other report' : `${leftOut} other reports`
-  return `${n} also got updates, but Mushi Mushi caught ${leftOut === 1 ? 'it' : 'them'} on its own (an error or a check). Nobody wrote ${leftOut === 1 ? 'it' : 'them'}, so ${leftOut === 1 ? 'it is' : 'they are'} not counted here.`
+  return `${n} also got updates, but Mushi Mushi caught ${leftOut === 1 ? 'it' : 'them'} on its own (an error or a check). Nobody wrote ${leftOut === 1 ? 'it' : 'them'}, so ${leftOut === 1 ? 'it is' : 'they are'} not in the picture.`
 }
 
 export function ReporterUpdateFunnel({
@@ -64,6 +72,7 @@ export function ReporterUpdateFunnel({
   sampleSize,
   byType = {},
   unopenedShownAbove = false,
+  sent = null,
 }: {
   funnel: ReporterFunnel
   /** Updates sent in all (the stats total), so "latest 500" never reads over 2. */
@@ -75,59 +84,56 @@ export function ReporterUpdateFunnel({
   byType?: Record<string, number>
   /** The banner already says how many are not opened: the bars carry it, no sentence. */
   unopenedShownAbove?: boolean
+  /** The same page's counts in updates: one report can get several. */
+  sent?: { total: number; unread: number; last24h: number } | null
 }) {
-  const stages: Stage[] = [
-    { key: 'told', label: 'Told', value: funnel.told },
-    { key: 'opened', label: 'Opened', value: funnel.opened },
-    { key: 'replied', label: 'Replied', value: funnel.replied },
+  const share = (n: number) => `${funnelPct(n, funnel.told)}%`
+  const steps: AnswerStep[] = [
+    { key: 'told', label: 'Told', value: funnel.told, share: null },
+    { key: 'opened', label: 'Opened', value: funnel.opened, share: funnel.told > 0 ? share(funnel.opened) : null },
+    { key: 'replied', label: 'Replied', value: funnel.replied, share: funnel.told > 0 ? share(funnel.replied) : null },
   ]
   // One kind is the total again.
   const types = Object.entries(byType).filter(([, n]) => n > 0).sort(([, a], [, b]) => b - a)
+  const most = types[0]?.[1] ?? 0
+  const scope = funnelScope(totalUpdates, sampled, sampleSize)
+  const leftOut = leftOutSentence(funnel.leftOut)
+  const waiting = !unopenedShownAbove && funnel.opened < funnel.told
   return (
-    <Section title="Did reporters hear back?" data-testid="reporter-update-funnel">
-      <p className="mb-3 text-sm text-fg-secondary">
-        Counted in bug reports a person sent you{funnelScope(totalUpdates, sampled, sampleSize) ? `, ${funnelScope(totalUpdates, sampled, sampleSize)}` : ''}.
-      </p>
-      <dl className="space-y-2">
-        {stages.map((s) => {
-          const pct = funnelPct(s.value, funnel.told)
-          return (
-            <div
-              key={s.key}
-              // mushi-mushi-allowlist: label / bar / count columns; the label column fits the longest stage name
-              className="grid grid-cols-[4.5rem_1fr_6rem] items-center gap-2 text-sm"
-            >
-              <dt className="text-fg-secondary">{s.label}</dt>
-              <div aria-hidden="true" className="h-3 min-w-0 overflow-hidden rounded-xs bg-surface-overlay">
-                <div className="h-full rounded-xs bg-accent" style={{ width: `${s.key === 'told' ? (funnel.told > 0 ? 100 : 0) : pct}%` }} />
-              </div>
-              <dd className="m-0 text-right font-semibold tabular-nums text-fg">
-                {s.value}
-                {/* A real space: read aloud or copied, "10" and "25%" ran together as "1025%". */}
-                {s.key !== 'told' && funnel.told > 0 ? <>{' '}<span className="font-normal text-fg-secondary">{pct}%</span></> : null}
-              </dd>
+    <>
+      <AnswersGround steps={steps} title={funnelTitle(funnel)} facts={`Counted in bug reports a person sent you${scope ? `, ${scope}` : ''}.`} />
+      {types.length > 1 || sent || leftOut || waiting ? (
+        <Section title="What they were told" data-testid="reporter-update-funnel">
+          <div className="grid gap-x-10 gap-y-5 md:grid-cols-3">
+            {types.length > 1 ? (
+              <ul className="space-y-1 md:col-span-2" data-testid="reporter-update-types">
+                {types.map(([type, count]) => (
+                  <li key={type}>
+                    <Link to={`/notifications?tab=inbox&type=${encodeURIComponent(type)}`} style={{ gridTemplateColumns: `${String(most).length + 0.5}ch 9.5rem minmax(0, 1fr)` }} className="group grid min-h-8 items-center gap-x-3 text-base max-sm:min-h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">
+                      <span className="text-right font-bold tabular-nums text-fg">{count.toLocaleString('en-US')}</span>{' '}
+                      <span className="text-sm font-medium text-fg underline-offset-2 group-hover:underline">{sentTypeWord(type)}</span>
+                      <span aria-hidden="true" className="h-2.5 min-w-0 bg-surface-overlay">
+                        <span className={`ci-grow-x block h-full ${type === 'fixed' ? 'bg-ok' : 'bg-fg-secondary'}`} style={{ width: `${barPct(count, most)}%` }} />
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <div className="flex min-w-0 flex-col gap-3">
+              {sent ? (
+                <p className="figure-row" data-testid="reporter-update-sent">
+                  <Link to={notificationsLinks.total} className="underline-offset-2 hover:underline"><span className="ground-figure">{sent.total.toLocaleString('en-US')}</span> sent</Link>
+                  <Link to={notificationsLinks.unread} className="underline-offset-2 hover:underline"><span className="ground-figure">{sent.unread.toLocaleString('en-US')}</span> not opened</Link>
+                  {sent.last24h > 0 ? <Link to={notificationsLinks.last24h} className="underline-offset-2 hover:underline"><span className="ground-figure">{sent.last24h.toLocaleString('en-US')}</span> today</Link> : null}
+                </p>
+              ) : null}
+              {waiting ? <p className="text-sm text-fg-secondary">{funnelSentence(funnel)}</p> : null}
+              {leftOut ? <p className="text-sm text-fg-secondary" data-testid="reporter-update-funnel-left-out">{leftOut}</p> : null}
             </div>
-          )
-        })}
-      </dl>
-      {unopenedShownAbove && funnel.opened < funnel.told ? null : (
-        <p className="mt-3 text-sm text-fg-secondary">{funnelSentence(funnel)}</p>
-      )}
-      {leftOutSentence(funnel.leftOut) ? (
-        <p className="mt-2 text-sm text-fg-secondary" data-testid="reporter-update-funnel-left-out">
-          {leftOutSentence(funnel.leftOut)}
-        </p>
+          </div>
+        </Section>
       ) : null}
-      {types.length > 1 ? (
-        <p className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-fg-secondary" data-testid="reporter-update-types">
-          <span>What they were told:</span>
-          {types.map(([type, count]) => (
-            <Link key={type} to={`/notifications?tab=inbox&type=${encodeURIComponent(type)}`} className="tap whitespace-nowrap hover:text-fg hover:underline underline-offset-2">
-              <span className="font-semibold tabular-nums text-fg">{count}</span> {sentTypeWord(type)}
-            </Link>
-          ))}
-        </p>
-      ) : null}
-    </Section>
+    </>
   )
 }
