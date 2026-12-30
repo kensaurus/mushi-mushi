@@ -13,6 +13,7 @@
 import type { IterationRecord, RunState } from './state.js'
 import { textOnly } from './outbound-text.js'
 import { expectedHead } from './resume.js'
+import { replayOnto } from './worktree.js'
 
 export interface RunPullRequest {
   url: string
@@ -21,6 +22,9 @@ export interface RunPullRequest {
   added: boolean
   /** The newest kept commit it was given; absent on pull requests from before 2026-12-30. */
   sha?: string
+  /** Its own branch, when it carries only the commits after `after`, the last one merged before it. */
+  branch?: string
+  after?: string
 }
 
 /** Runs a command in the repo; rejects with its output when it exits non-zero. */
@@ -92,30 +96,74 @@ export function prIsBehind(state: RunState): boolean {
   return Boolean(state.pr?.sha) && state.pr!.sha !== expectedHead(state)
 }
 
+/** The run as a pull request with only `moved` shows it: what was tried after `after`, kept commits by their new names. */
+function newerPart(state: RunState, after: string, moved: ReadonlyMap<string, string>, branch: string): RunState {
+  const cut = Date.parse(state.surfaces.flatMap((s) => s.iterations).find((it) => it.commitSha === after)?.startedAt ?? '')
+  const surfaces = state.surfaces.map((s) => ({
+    ...s,
+    iterations: s.iterations
+      .filter((it) => !(Date.parse(it.startedAt) <= cut) && !(it.outcome === 'accepted' && it.commitSha && !moved.has(it.commitSha)))
+      .map((it) => ({ ...it, commitSha: (it.commitSha && moved.get(it.commitSha)) ?? it.commitSha })),
+  }))
+  return { ...state, branch, surfaces }
+}
+
 /**
  * Opens the run's PR or adds the run to the PR its base branch already has.
- * Changes kept later go to that PR while it is open, and to a new one after it is merged or closed.
- * `exec` runs git and gh in the repo root.
+ * Changes kept later go to that PR while it is open. Once it is merged they go to a new one, alone and on
+ * a branch from the newest default branch: a squash merge made one commit of the earlier ones, so the run
+ * branch would bring them again and conflict. `exec` runs git and gh in the run's worktree.
  */
 export async function openRunPullRequest(state: RunState, exec: Exec): Promise<RunPullRequest> {
-  if (!state.branch) throw new Error('This run has no branch yet.')
+  const { branch, pr } = state
+  if (!branch) throw new Error('This run has no branch yet.')
   if (!state.surfaces.some((s) => keptOf(s.iterations).length > 0)) throw new Error('This run kept no change, so there is nothing to open a pull request for.')
-  if (state.pr && !prIsBehind(state)) return state.pr
+  if (pr && !prIsBehind(state)) return pr
   const sha = expectedHead(state)!
   const defaultBranch = (await exec('gh', ['repo', 'view', '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name'])).trim() || 'main'
   const onto = continuedBranch(state.baseRef, defaultBranch)
-  for (const head of [state.pr && !state.pr.added ? state.branch : null, onto]) {
-    if (!head) continue
-    const open = JSON.parse((await exec('gh', ['pr', 'list', '--head', head, '--state', 'open', '--json', 'number,url', '--limit', '1'])) || '[]') as Array<{ number: number; url: string }>
+
+  const create = async (part: RunState): Promise<RunPullRequest> => {
+    const body = pr ? `Carries on after ${pr.url}.\n\n${prBody(part)}` : prBody(part)
+    const out = await exec('gh', ['pr', 'create', '--draft', '--base', defaultBranch, '--head', part.branch!, '--title', prTitle(part), '--body', body])
+    const m = out.match(PR_URL_RE)
+    if (!m) throw new Error(`gh did not print the new pull request's URL: ${out.trim().slice(0, 200)}`)
+    return { url: m[0], number: Number(m[1]), added: false, sha }
+  }
+  /** The commits after `after` on top of the newest `target` of GitHub, for as long as `use` runs. */
+  const onNewest = async <T>(after: string, target: string, use: (moved: ReadonlyMap<string, string>) => Promise<T>): Promise<T> => {
+    await exec('git', ['fetch', 'origin', `+refs/heads/${target}:refs/remotes/origin/${target}`])
+    return replayOnto(state.worktree, branch, after, `refs/remotes/origin/${target}`, use)
+  }
+
+  if (pr) {
+    const now = (await exec('gh', ['pr', 'view', pr.url, '--json', 'state', '--jq', '.state'])).trim()
+    if (now === 'OPEN') {
+      // Fast-forward only, so a plain push adds the commits.
+      if (pr.branch) await onNewest(pr.sha!, pr.branch, () => exec('git', ['push', 'origin', `HEAD:refs/heads/${pr.branch}`]))
+      else await exec('git', ['push', 'origin', `${branch}:${(pr.added && onto) || branch}`])
+      return { ...pr, sha }
+    }
+    const after = now === 'MERGED' ? pr.sha : pr.after
+    if (after) {
+      return onNewest(after, defaultBranch, async (moved) => {
+        const tip = [...moved.values()][0]
+        // The default branch has the same changes already.
+        if (!tip) return { ...pr, sha }
+        // Named after its commit: a second try after a failed one never meets the first one's branch.
+        const head = `${branch}-${tip.slice(0, 9)}`
+        await exec('git', ['push', 'origin', `HEAD:refs/heads/${head}`])
+        return { ...(await create(newerPart(state, after, moved, head))), branch: head, after }
+      })
+    }
+  } else if (onto) {
+    const open = JSON.parse((await exec('gh', ['pr', 'list', '--head', onto, '--state', 'open', '--json', 'number,url', '--limit', '1'])) || '[]') as Array<{ number: number; url: string }>
     if (open[0]) {
-      // Fast-forward only: this PR's head is the run's own branch or what it branched from, so a plain push adds its commits.
-      await exec('git', ['push', 'origin', `${state.branch}:${head}`])
-      return { url: open[0].url, number: open[0].number, added: head !== state.branch, sha }
+      // Fast-forward only: the run branched from this PR's head, so a plain push adds its commits.
+      await exec('git', ['push', 'origin', `${branch}:${onto}`])
+      return { url: open[0].url, number: open[0].number, added: true, sha }
     }
   }
-  await exec('git', ['push', '-u', 'origin', state.branch])
-  const out = await exec('gh', ['pr', 'create', '--draft', '--base', defaultBranch, '--head', state.branch, '--title', prTitle(state), '--body', state.pr ? `Carries on after ${state.pr.url}.\n\n${prBody(state)}` : prBody(state)])
-  const m = out.match(PR_URL_RE)
-  if (!m) throw new Error(`gh did not print the new pull request's URL: ${out.trim().slice(0, 200)}`)
-  return { url: m[0], number: Number(m[1]), added: false, sha }
+  await exec('git', ['push', '-u', 'origin', branch])
+  return create(state)
 }

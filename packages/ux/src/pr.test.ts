@@ -71,19 +71,20 @@ describe('a finished run’s pull request', () => {
     const two = { ...kept('def5678', 't'), startedAt: '2026-12-30T02:00:00Z' }
     const pr = { url: 'https://github.com/a/b/pull/150', number: 150, added: false, sha: 'abc1234' }
     const branch = 'mushi-ux/20261007-115031-7po3'
-    const send = async (state: RunState, open: string[] = []) => {
+    const send = async (state: RunState, now = 'CLOSED') => {
       const calls: string[] = []
       const got = await openRunPullRequest(state, async (cmd, args) => {
         calls.push(`${cmd} ${args.join(' ')}`)
         if (args[0] === 'repo') return 'main\n'
-        if (args[1] === 'list') return open.includes(args[3]!) ? '[{"number":150,"url":"https://github.com/a/b/pull/150"}]' : '[]'
+        if (args[1] === 'view') return `${now}\n`
         if (args[1] === 'create') return 'https://github.com/a/b/pull/151\n'
         return ''
       })
       return { got, calls }
     }
 
-    it('opens a second one once the first is merged', async () => {
+    // Merged: pr-after-merge.test.ts, with real git.
+    it('opens a second one with all of them once the first is closed without a merge', async () => {
       const { got, calls } = await send(run([screen('Review', '/review', [one, two])], { pr }))
       expect(got).toEqual({ url: 'https://github.com/a/b/pull/151', number: 151, added: false, sha: 'def5678' })
       expect(calls).toContain(`git push -u origin ${branch}`)
@@ -91,7 +92,7 @@ describe('a finished run’s pull request', () => {
     })
 
     it('adds them to the first one while that is open', async () => {
-      const { got, calls } = await send(run([screen('Review', '/review', [one, two])], { pr }), [branch])
+      const { got, calls } = await send(run([screen('Review', '/review', [one, two])], { pr }), 'OPEN')
       expect(got).toEqual({ ...pr, sha: 'def5678' })
       expect(calls).toContain(`git push origin ${branch}:${branch}`)
       expect(calls.some((c) => c.startsWith('gh pr create'))).toBe(false)
