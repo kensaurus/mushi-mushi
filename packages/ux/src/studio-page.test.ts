@@ -60,6 +60,19 @@ describe('the measured difference in words', () => {
   })
 })
 
+describe('a kept change a person should look at', () => {
+  const words = (reason: string) => {
+    const i = attempt(1, 'accepted', { needsReview: true, reason, pixelDiff: { mobile: 0.12 } })
+    return page.attemptWords(screen([i]), i)
+  }
+  it('says what to look at: code that shows nothing, or a button that is gone', () => {
+    expect(words('Kept, needs your review: the edit changed 2 file(s) but nothing visible in a still screenshot (motion, haptics or another screen). Read the diff.')).toBe('Nothing visible changed: read the code before you merge.')
+    expect(words('Kept, needs your review: a button or link is gone (“Sign in”). Problem score mobile 4→0.')).toBe('A button or link is gone (“Sign in”). Check that this is right before you merge.')
+    expect(words('Step 2/4: Kept, needs your review: 5 buttons or links are gone (“A. Problem”, “B”, “C”, “D”, …). Problem score mobile 0→0, desktop 0→0.')).toBe('5 buttons or links are gone (“A. Problem”, “B”, “C”, “D”, …). Check that this is right before you merge.')
+    expect(words('')).toBe('Look at this change before you merge.')
+  })
+})
+
 describe('what to do next when a run ends early', () => {
   const next = (x: object, interrupted = false) => page.stopAdvice(run(x), interrupted)
   it('gives each failure its own next step', () => {
@@ -72,6 +85,12 @@ describe('what to do next when a run ends early', () => {
     expect(next({ error: 'Install failed in the worktree:\nnpm error' })).toMatchObject({ action: 'change' })
     expect(next({ error: "The run's worktree C:/x is gone, so this run cannot continue." })).toMatchObject({ action: 'change' })
     expect(next({ error: 'page.evaluate: Execution context was destroyed' })).toMatchObject({ title: 'The run stopped with an error', action: 'resume' })
+  })
+
+  it.each(['You’ve hit your session limit · resets 3pm', 'Weekly limit reached', 'Credit balance is too low', 'Claude AI usage limit reached|1767080000', 'You exceeded your current quota'])('knows a spent plan by the agent’s words and by the run’s own: %s', (said) => {
+    const title = 'Your coding agent’s plan has no usage left'
+    expect(next({ error: `Agent check failed: claude-code exited with code 1. It said: “${said}”` })).toMatchObject({ title, action: 'resume' })
+    expect(next({ error: 'claude-code stopped on "Contact". Your plan has no usage left for now. Wait until it is back, or choose another agent or model.' })).toMatchObject({ title, action: 'resume' })
   })
 
   it('treats a finished run without screens as one that found no page', () => {

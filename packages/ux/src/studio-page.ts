@@ -176,10 +176,16 @@ function startedFrom(s, n, v) {
   const kept = lastOf(s.iterations.filter((i) => i.n < n && i.outcome === 'accepted' && i.after[v]))
   return (kept && kept.after[v]) || s.baseline[v] || null
 }
+/** Why a kept change still wants a person: the run says it in the attempt's reason. */
+function reviewWords(plain) {
+  if (/nothing visible/i.test(plain)) return 'Nothing visible changed: read the code before you merge.'
+  const gone = /: (.* gone \(.*\))\. Problem score/.exec(plain)
+  return gone ? gone[1][0].toUpperCase() + gone[1].slice(1) + '. Check that this is right before you merge.' : 'Look at this change before you merge.'
+}
 /** Why one attempt ended as it did, in words: what got worse on which screen size, never a score. */
 function attemptWords(s, i) {
   const plain = String(i.reason || '').replace(/^Step \d+\/\d+: /, '')
-  if (i.outcome === 'accepted') return i.needsReview ? 'Nothing visible changed: read the code before you merge.' : share(Math.max(0, ...Object.values(i.pixelDiff || {})))
+  if (i.outcome === 'accepted') return i.needsReview ? reviewWords(plain) : share(Math.max(0, ...Object.values(i.pixelDiff || {})))
   if (i.checker && i.checker.verdict === 'revert') return 'The second look preferred the version before. ' + (i.checker.summary || '')
   if (i.outcome === 'rejected') {
     const worse = []
@@ -212,7 +218,7 @@ function stopAdvice(state, interrupted) {
   if (state.stopped) return { tone: 'stopped', title: 'You stopped this run', text: some ? 'Every change kept so far is safe on its branch. Resume carries on with the first unfinished screen.' : 'Nothing was changed yet. Resume carries on where it stopped.', action: 'resume' }
   if (interrupted) return { tone: 'stopped', title: 'This run was cut off', text: 'The program that ran it was closed, or the computer slept. Every change kept so far is safe on its branch. Resume carries on with the first unfinished screen.', action: 'resume' }
   if (/not (signed|logged) in|please (log|sign) ?in|unauthori[sz]ed/i.test(err)) return { tone: 'bad', title: 'Your coding agent is not signed in', text: 'Sign in once in a terminal, then press Resume.', command: LOGIN[state.agent], action: 'resume' }
-  if (/usage limit|out of (credit|usage)|quota|rate.?limit|insufficient/i.test(err)) return { tone: 'bad', title: 'Your coding agent’s plan has no usage left', text: 'Everything kept so far is safe. Resume when the plan has usage again.', action: 'resume' }
+  if (/no usage left|(usage|session|weekly|rate).?limit|limit reached|credit balance|out of (credit|usage)|quota|insufficient/i.test(err)) return { tone: 'bad', title: 'Your coding agent’s plan has no usage left', text: 'Everything kept so far is safe. Resume when the plan has usage again.', action: 'resume' }
   if (/^Agent check failed/i.test(err)) return { tone: 'bad', title: 'Your coding agent did not answer', text: 'Run it once by hand in this project to see what it needs, then press Resume. What it said is below.', action: 'resume' }
   if (/install failed/i.test(err)) return { tone: 'bad', title: 'Your app’s packages did not install', text: 'The copy of your project could not install its packages. Fix what the message below says, commit the fix, then start again: the copy is made from your last commit.', action: 'change' }
   if (/no screen to work on/i.test(err) || (state.phase === 'done' && !some)) return { tone: 'bad', title: 'No page was found in your app', text: 'Your app started, but no page could be opened. Check that the command below shows your app in a browser, or name the pages yourself.', command: cmd, action: 'change' }
