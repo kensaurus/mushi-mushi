@@ -71,6 +71,7 @@ import { securityLinePath, securityListPath, type SecurityLineData } from '../li
 import { readyToShip, type QualityFixRow, type ShipRowId } from '../lib/readyToShip'
 import type { SecurityProofData } from '../lib/releaseShipView'
 import {
+  DECIDE_AT_ONCE,
   activeFindings,
   CHECK_LABEL,
   driftObjects,
@@ -309,12 +310,11 @@ export function SecurityPage() {
     let failed: string | null = null
     let answered = 0
     try {
-      // The server takes 100 at a time.
-      for (let i = 0; i < ids.length && !failed; i += 100) {
-        const res = await apiFetchMutate<{ results: SecResultRow[] }>(`${path}/decide`, { method: 'POST', body: JSON.stringify({ action, reportIds: ids.slice(i, i + 100), ...(reason ? { reason } : {}), ...(until ? { until } : {}) }) })
+      for (let i = 0; i < ids.length && !failed; i += DECIDE_AT_ONCE) {
+        const res = await apiFetchMutate<{ results: SecResultRow[] }>(`${path}/decide`, { method: 'POST', body: JSON.stringify({ action, reportIds: ids.slice(i, i + DECIDE_AT_ONCE), ...(reason ? { reason } : {}), ...(until ? { until } : {}) }) })
         if (res.ok) {
           rows.push(...((res.data?.results ?? []) as SecResultRow[]))
-          answered = Math.min(i + 100, ids.length)
+          answered = Math.min(i + DECIDE_AT_ONCE, ids.length)
         } else failed = res.error?.message ?? 'The request failed.'
       }
     } finally {
