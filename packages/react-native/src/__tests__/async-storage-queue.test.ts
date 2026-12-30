@@ -48,6 +48,15 @@ describe('the headers of a saved report', () => {
   })
 })
 
+// The class is public, and an app's own state is often frozen (Immer, Redux Toolkit).
+it('keeps a frozen report, says so, and does not add to it', async () => {
+  store.clear()
+  const queue = new AsyncStorageQueue({ apiEndpoint: 'https://api.example.com', apiKey: 'k', projectId: 'p' })
+  await expect(queue.enqueue(Object.freeze({ id: 'r1', projectId: 'p', description: 'x' }))).resolves.toBe(true)
+  await expect(queue.enqueue(Object.freeze({ id: 'r2', projectId: 'p', description: 'x', screenshotDataUrl: 'A'.repeat(1_100_000) }))).resolves.toBe(true)
+  expect(await queue.size()).toBe(2)
+})
+
 // ADR 0155: a report that is not accepted as plain JSON.
 describe('a report that does not get through', () => {
   const hostPage = () => new Response('<html></html>', { status: 403, headers: { 'Content-Type': 'text/html' } })

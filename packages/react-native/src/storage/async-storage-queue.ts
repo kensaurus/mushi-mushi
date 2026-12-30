@@ -69,7 +69,8 @@ export class AsyncStorageQueue {
       ...queue.slice(queue.length < (this.config.maxSize ?? 50) ? 0 : 1),
       { report: scrubbedReport, enqueuedAt: Date.now() },
     ])
-    if (!scrubbedReport.screenshotDataUrl) (report as Partial<MushiReport>).screenshotDataUrl = undefined
+    // Not by assignment: an app may hand over a frozen report, and that throws after it was stored.
+    if ((report as Partial<MushiReport>).screenshotDataUrl && !scrubbedReport.screenshotDataUrl) Reflect.set(report, 'screenshotDataUrl', undefined)
     return kept
   }
 
