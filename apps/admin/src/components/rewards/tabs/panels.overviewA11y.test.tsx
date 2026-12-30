@@ -12,14 +12,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   pages: {} as Record<string, unknown>,
+  /** Reads that failed, and reads still on the way, by path. */
+  errors: {} as Record<string, string>,
+  loading: new Set<string>(),
+  reload: vi.fn(),
 }))
 
 vi.mock('../../../lib/usePageData', () => ({
   usePageData: (path: string | null) => ({
     data: path ? (mocks.pages[path] ?? null) : null,
-    loading: false,
-    error: null,
-    reload: vi.fn(),
+    loading: !!path && mocks.loading.has(path),
+    error: path ? (mocks.errors[path] ?? null) : null,
+    reload: () => mocks.reload(path),
     lastFetchedAt: null,
     isValidating: false,
   }),
@@ -37,6 +41,9 @@ let container: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
+  mocks.errors = {}
+  mocks.loading.clear()
+  mocks.reload.mockClear()
   mocks.pages = {
     '/v1/admin/rewards/overview': {
       active_contributors_30d: 0,
@@ -81,6 +88,47 @@ afterEach(() => {
 function classes(el: Element): string[] {
   return (el.getAttribute('class') ?? '').split(/\s+/).filter(Boolean)
 }
+
+const FEED = '/v1/admin/rewards/activity'
+const NOTHING = 'Nothing came in'
+
+describe('the 24 h feed says what it knows (BL-443)', () => {
+  const show = () => act(async () => {
+    root.render(createElement(MemoryRouter, null, createElement(OverviewTab)))
+  })
+
+  it('says a failed read failed and offers to try again, never "Nothing came in"', async () => {
+    delete mocks.pages[FEED]
+    mocks.errors[FEED] = 'The server did not answer. (HTTP_500)'
+    await show()
+    expect(container.textContent).not.toContain(NOTHING)
+    const alert = container.querySelector('[role="alert"]')!
+    expect(alert.textContent).toContain('What earned points could not be read')
+    const retry = Array.from(alert.querySelectorAll('button')).find((b) => /try again|retry/i.test(b.textContent ?? ''))!
+    act(() => retry.click())
+    expect(mocks.reload).toHaveBeenCalledWith(FEED)
+  })
+
+  it('does not say "Nothing came in" while the feed is still being read', async () => {
+    delete mocks.pages[FEED]
+    mocks.loading.add(FEED)
+    await show()
+    expect(container.textContent).not.toContain(NOTHING)
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it('keeps the rows it has when a later read fails', async () => {
+    mocks.errors[FEED] = 'The server did not answer. (HTTP_500)'
+    await show()
+    expect(container.querySelector('[aria-label="Activity in the last 24 hours"]')!.textContent).toContain('Ada')
+  })
+
+  it('still says "Nothing came in" for a feed that was read and is empty', async () => {
+    ;(mocks.pages[FEED] as { events: unknown[] }).events = []
+    await show()
+    expect(container.textContent).toContain(NOTHING)
+  })
+})
 
 describe('rewards overview accessibility', () => {
   it('shows the 24 h counts as one inline strip in readable ink, not grey boxes or text-ok', async () => {

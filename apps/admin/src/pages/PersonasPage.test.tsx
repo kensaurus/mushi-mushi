@@ -46,7 +46,7 @@ vi.mock('../lib/supabase', async (importOriginal) => ({
   },
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => P }))
-vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: ({ title, strip, children }: { title: string; strip?: ReactNode; children?: ReactNode }) => createElement('div', null, createElement('h1', null, title), strip, children) }))
+vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: ({ title, strip, helpExtra, children }: { title: string; strip?: ReactNode; helpExtra?: ReactNode; children?: ReactNode }) => createElement('div', null, createElement('h1', null, title), strip, createElement('div', { 'data-testid': 'help-extra' }, helpExtra), children) }))
 
 import { PersonasPage } from './PersonasPage'
 import type { Persona, PersonaPreset, PersonaRun, PersonasData } from '../lib/personas'
@@ -214,7 +214,7 @@ describe('the chosen persona', () => {
     const history = card.querySelector('[data-testid="persona-history"]')!
     expect(history.textContent).toContain('Reached the goal 2 of 3 · 41 s to first value')
     expect(history.querySelector('svg[role="img"]')!.getAttribute('aria-label')).toBe('Time to first value over 2 tests, oldest to newest: 1 min 35 s, 41 s')
-    expect(card.querySelector(`a[href="/first-user-test?persona=${JA.id}"]`)!.textContent).toBe('Test with this persona')
+    expect(card.querySelector(`a[href="/first-user-test?persona=${JA.id}"]`)!.textContent).toBe('Test with this person')
     // The row beside it: its last test in short, the whole sentence on hover.
     expect(rows()[0]!.textContent).toContain('Goal 2 of 3')
     expect(rows()[0]!.querySelector('[title="Reached the goal 2 of 3 · 41 s to first value"]')).not.toBeNull()
@@ -222,7 +222,7 @@ describe('the chosen persona', () => {
     expect(host.querySelector('[data-testid="personas-budget"]')!.textContent).toBe('This month: $3.50 of $20 · $1 held by running tests')
     // Presets not used yet are offered behind New persona.
     expect(host.querySelector('[data-testid="persona-preset"]')).toBeNull()
-    act(() => byText('Add a persona')!.click())
+    act(() => byText('Add a test person')!.click())
     expect([...host.querySelectorAll('[data-testid="persona-preset"] h4')].map((h) => h.textContent)).toEqual(['First-time visitor'])
   })
 
@@ -250,8 +250,8 @@ describe('the chosen persona', () => {
   it('has one filled button at a time', () => {
     const filled = () => [...host.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent)
     render()
-    expect(filled()).toEqual(['Add a persona'])
-    act(() => byText('Add a persona')!.click())
+    expect(filled()).toEqual(['Add a test person'])
+    act(() => byText('Add a test person')!.click())
     expect(filled()).toEqual(['Make your own'])
     act(() => byText('Make your own')!.click())
     expect(filled()).toHaveLength(1)
@@ -260,7 +260,7 @@ describe('the chosen persona', () => {
     expect(filled()).toEqual(['Save'])
     mocks.page = ready(DATA({ limit: 1 }))
     act(() => (rows()[0]!.querySelector('a, button') as HTMLElement).click())
-    expect(filled()).toEqual(['Test with this persona'])
+    expect(filled()).toEqual(['Test with this person'])
     mocks.page = ready(DATA({ personas: [] }))
     render()
     expect(filled()).toEqual(['Make your own'])
@@ -293,6 +293,13 @@ describe('the chosen persona', () => {
   })
 })
 
+describe('the help of the page', () => {
+  it('links the docs page about test people (BL-363)', () => {
+    render()
+    expect(host.querySelector('[data-testid="help-extra"] a')!.getAttribute('href')).toMatch(/\/admin\/personas$/)
+  })
+})
+
 describe('a viewer', () => {
   it('sees the personas but cannot add, edit or delete', () => {
     mocks.page = ready(DATA({ canEdit: false, testAccounts: { mode: 'hook', hookUrl: 'https://app.example/hook', hasSecret: true, canChange: false, canUseMushi: false } }))
@@ -300,7 +307,7 @@ describe('a viewer', () => {
     expect(rows()).toHaveLength(1)
     expect(byLabel('Edit Japanese visitor')).toBeNull()
     expect(host.querySelector('[data-testid="persona-more"]')).toBeNull()
-    expect(byText('Add a persona')).toBeUndefined()
+    expect(byText('Add a test person')).toBeUndefined()
     expect(host.querySelector('[data-testid="persona-preset"]')).toBeNull()
     expect(host.textContent).toContain('You can look at this app, not change it.')
     // A test costs AI, so a viewer cannot start one either.
