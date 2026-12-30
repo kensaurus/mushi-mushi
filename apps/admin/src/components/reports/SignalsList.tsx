@@ -65,7 +65,7 @@ import { SignalHeatStrip } from './SignalHeatStrip'
 import { CountVisitsLink } from '../CountVisitsOffNotice'
 import { useActiveProjectId } from '../ProjectSwitcher'
 import { InfoHint } from '../ui/fields'
-import { IconAudit } from '../icons'
+import { IconAudit, IconGlobe } from '../icons'
 import { Sign } from '../signal/Sign'
 
 const SIGNALS_PAGE_SIZE = 50
@@ -76,8 +76,8 @@ const SIGNALS_PAGE_SIZE = 50
  */
 const TONE_CLASS: Readonly<Record<SourceTone, string>> = {
   off: 'text-fg-secondary',
-  on: 'text-ok',
-  found: 'text-brand',
+  on: 'text-ok-foreground',
+  found: 'text-ok-foreground',
   unknown: 'text-fg-secondary',
   error: 'text-fg-secondary',
 }
@@ -126,6 +126,13 @@ function shortOrigin(row: Pick<ReportRow, 'source' | 'description' | 'signal_kin
 function OriginIcon({ row }: { row: Pick<ReportRow, 'source'> }) {
   if (row.source === 'sentry') return <BrandIcon brand="sentry" size={14} decorative className="shrink-0" />
   return row.source === 'code_audit' ? <IconAudit className="h-3.5 w-3.5 shrink-0" /> : null
+}
+
+/** Who looks: Sentry by its logo, the app's own web SDK, the code audit. */
+function SourceIcon({ id }: { id: CollectionSource['id'] }) {
+  if (id === 'sdk_rage') return <IconGlobe size={18} className="text-fg-secondary" />
+  if (id === 'code_audit') return <IconAudit className="size-4.5 text-fg-secondary" />
+  return <BrandIcon brand="sentry" size={18} decorative />
 }
 
 function headline(row: ReportRow): string {
@@ -341,17 +348,19 @@ export function SignalsList({ scope, enabled, onChanged, onListed }: Props) {
   const collected = (
     <div className="flex min-w-0 flex-col gap-[var(--page-gap,1.5rem)]" data-testid="mushi-signals-collected">
       {cards.length > 0 && (
-        // Every source in one row: Collecting, or Not run yet, never "Failed" (North Star spec 2026-12-14, §3.5).
+        // A row per source, its state at the right edge: Collecting, or Not run yet, never "Failed" (North Star spec 2026-12-14, §3.5).
         <section aria-label="Where guesses come from">
-          <h2 className="mb-2 text-sm font-semibold text-fg">Where guesses come from</h2>
-          <ul className="grid gap-x-4 gap-y-3 @md:grid-cols-2 @4xl:grid-cols-4" aria-label="What is collected" data-testid="mushi-signals-sources">
+          <h2 className="section-title mb-1">Where guesses come from</h2>
+          <ul className="divide-y divide-rule-subtle" aria-label="What is collected" data-testid="mushi-signals-sources">
             {cards.map((card) => (
-              <li key={card.id} className="flex min-w-0 flex-col gap-0.5 text-sm" data-testid="mushi-signal-source" data-state={card.tone} data-outcome={card.outcome}>
-                <span className="font-medium text-fg">{card.label}</span>
-                <span className={`font-medium ${TONE_CLASS[card.tone]}`} data-testid="mushi-signal-source-state">
+              // mushi-mushi-allowlist: the icon column is one width, so every source's name starts at the same x
+              <li key={card.id} className="grid grid-cols-[1.25rem_minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 py-2.5 text-sm" data-testid="mushi-signal-source" data-state={card.tone} data-outcome={card.outcome}>
+                <span aria-hidden="true" className="row-span-2 pt-0.5"><SourceIcon id={card.id} /></span>
+                <span className="font-semibold text-fg text-pretty">{card.label}</span>
+                <span className={`font-semibold whitespace-nowrap ${TONE_CLASS[card.tone]}`} data-testid="mushi-signal-source-state">
                   <Sign char={card.glyph} /> {card.state}
                 </span>
-                <span className="text-fg-secondary">
+                <span className={`col-span-2 ${card.tone === 'found' ? 'text-fg' : 'text-fg-secondary'}`}>
                   {card.note}
                   {card.visitsLink && activeProjectId ? <> <CountVisitsLink projectId={activeProjectId} /></> : null}
                   {card.link ? <> <Link to={card.link.to} className="text-link hover:underline">{card.link.label}</Link></> : null}
@@ -364,9 +373,8 @@ export function SignalsList({ scope, enabled, onChanged, onListed }: Props) {
       <SignalHeatStrip scope={scope} enabled={enabled} visitsOff={cards.some((c) => c.visitsOff)} />
       {back.rows.length > 0 ? (
         <section aria-label="Keeps coming back" className="layout-section" data-testid="mushi-signals-coming-back">
-          <h2 className="mb-2 text-sm font-semibold text-fg">
-            Keeps coming back: the last 30 days, guesses that left the list included
-          </h2>
+          <h2 className="section-title">Keeps coming back</h2>
+          <p className="mb-2 text-sm text-fg-secondary">The last 30 days, guesses that left the list included.</p>
           <ul className="panel-bleed divide-y divide-rule-subtle border-t border-rule-subtle">
             {back.rows.map((r) => (
               <li key={`${r.group.projectId}:${r.group.leadId}`} className="px-4 py-2" data-testid="mushi-signal-coming-back-row">
@@ -399,7 +407,7 @@ export function SignalsList({ scope, enabled, onChanged, onListed }: Props) {
       ) : null}
       {trail.data?.trailError || trailLines.length > 0 ? (
         <section aria-label="Guesses that left the list" className="layout-section">
-          <h2 className="mb-2 text-sm font-semibold text-fg">Guesses that left the list</h2>
+          <h2 className="section-title mb-1">Guesses that left the list</h2>
           {trail.data?.trailError && (
             <p className="text-sm text-fg-secondary" data-testid="mushi-signals-trail-unread">
               Could not read which guesses left the list and how. Try again in a moment.

@@ -159,7 +159,7 @@ function sessionsSeen(s: CollectionSource): string {
 
 function rageNote(s: CollectionSource): { note: string; tone: SourceTone } {
   // No visit at all is no proof of an old SDK: three apps on a new one had session tracking off in their code (2026-12-29).
-  if (s.state === 'not_collected' && (s.sessions ?? 0) === 0) return { note: `No visit came in this week. ${OFF_ON_PURPOSE_HOW}`, tone: 'off' }
+  if (s.state === 'not_collected' && (s.sessions ?? 0) === 0) return { note: 'No visit this week. If this app does not track visits on purpose, switch Count visits off.', tone: 'off' }
   if (s.state === 'not_collected') return { note: `Needs Mushi Mushi web SDK ${RAGE_SDK} or later. ${sessionsSeen(s)}.`, tone: 'off' }
   if (s.state === 'collecting') return { note: `${sessionsSeen(s)}, none found.`, tone: 'on' }
   return { note: `${sessionsSeen(s)}: ${plural(s.found ?? 0, 'rage click')}. Counted, not listed here.`, tone: 'found' }
