@@ -49,7 +49,7 @@ it('says so without sending it, and the text is still in the field', async () =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), text)
     field()!.dispatchEvent(new Event('input', { bubbles: true }))
   })
-  await act(async () => [...document.querySelectorAll<HTMLElement>('[cmdk-item]')].find((i) => i.textContent?.startsWith('Ask:'))!.click())
+  await act(async () => [...document.querySelectorAll<HTMLElement>('[cmdk-item]')].find((i) => i.textContent?.startsWith('Ask Mushi:'))!.click())
   await until(() => !field())
   expect(document.body.textContent).toContain('Your question is longer than 20,000 characters. Shorten it and try again.')
   expect(sendPaletteAssist).not.toHaveBeenCalled()

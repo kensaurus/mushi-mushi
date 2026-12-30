@@ -22,6 +22,12 @@ describe('isNavigateQuery', () => {
     expect(isNavigateQuery('reports')).toBe(false)
     expect(isNavigateQuery('fix pr')).toBe(false)
   })
+
+  it('reads a job as a place to open, not a question', () => {
+    for (const q of ['connect slack', 'set up', 'install sdk', 'triage', 'setup', 'whatsapp', 'howto']) {
+      expect(isNavigateQuery(q), q).toBe(false)
+    }
+  })
 })
 
 describe('shouldRunPaletteLiveSearch', () => {
@@ -31,9 +37,10 @@ describe('shouldRunPaletteLiveSearch', () => {
 
   it('skips NL assist queries', () => {
     expect(shouldRunPaletteLiveSearch('how do I connect GitHub?')).toBe(false)
-    expect(
-      shouldRunPaletteLiveSearch('<img src=x onerror=alert(1)> how triage'),
-    ).toBe(false)
+  })
+
+  it('looks a long sentence up too: a pasted bug title found nothing before', () => {
+    expect(shouldRunPaletteLiveSearch('Checkout button does nothing on Safari')).toBe(true)
   })
 
   it('skips while composing mentions or slash commands', () => {

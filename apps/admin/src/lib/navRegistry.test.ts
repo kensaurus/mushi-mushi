@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { NAV_GROUPS, NAV_REGISTRY, buildStaticRoutes, navParentOf, routeSection } from './navRegistry'
 import { buildOperatorNav } from './buildNav'
 import { APPS_HUB } from './pageHubs'
-import { paletteRoutesFor, rankPaletteRoutes } from './searchIndex'
+import { STATIC_ROUTES, rankSearch, visibleTo } from './searchIndex'
 import { sidebarOperatorGroups } from './sidebarTree'
 
 const sidebar = NAV_REGISTRY.filter((e) => e.inSidebar !== false)
@@ -54,7 +54,7 @@ describe('navigation names', () => {
 })
 
 describe('palette ranking', () => {
-  const top = (q: string) => rankPaletteRoutes(q)[0]?.route.path
+  const top = (q: string) => rankSearch(q, STATIC_ROUTES)[0]?.item.path
 
   it('finds the first-time user test by the words people use for it (it was a tab called "Fresh eyes")', () => {
     for (const q of ['fresh eyes', 'first-time user', 'first time user', 'onboarding test', 'new user test', 'first-time user test']) {
@@ -89,7 +89,7 @@ describe('palette ranking', () => {
   })
 
   it('returns nothing for text that is not a page (reports search takes over)', () => {
-    expect(rankPaletteRoutes('checkout crash')).toEqual([])
+    expect(rankSearch('checkout crash', STATIC_ROUTES)).toEqual([])
   })
 })
 
@@ -103,8 +103,8 @@ describe('every page has a group (QA #63, ADR 0148)', () => {
 })
 
 describe('palette role gating (QA #72)', () => {
-  const paths = (viewer: Parameters<typeof paletteRoutesFor>[0]) =>
-    paletteRoutesFor(viewer).map((r) => r.path)
+  const paths = (viewer: Parameters<typeof visibleTo>[0]) =>
+    visibleTo(viewer, STATIC_ROUTES).map((r) => r.path)
 
   it('leaves operator and super-admin pages out for a normal user', () => {
     const visible = paths({ isSuperAdmin: false, isOperator: false })

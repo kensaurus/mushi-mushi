@@ -105,6 +105,21 @@ export function useTheme(): {
   return { theme, resolved, setTheme }
 }
 
+/**
+ * Light to dark or back, from what is on screen now. For a control outside the display settings: every
+ * mounted `useTheme` follows, as it does for a change in another tab.
+ */
+export function toggleTheme(): void {
+  const next: ResolvedTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'
+  try {
+    window.localStorage.setItem(STORAGE_KEY, next)
+  } catch {
+    // ignore
+  }
+  applyToDom(next)
+  window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEY, newValue: next }))
+}
+
 /** Apply the saved theme to <html> as early as possible — called from
  *  main.tsx so the first paint already reflects the preference. */
 export function hydrateTheme(): void {

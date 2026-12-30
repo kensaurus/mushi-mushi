@@ -229,7 +229,7 @@ export function Layout({ children }: { children: ReactNode }) {
     [
       {
         key: 'k',
-        description: 'Open command palette',
+        description: 'Search',
         handler: (e) => {
           e.preventDefault()
           palette.toggle()
@@ -239,7 +239,7 @@ export function Layout({ children }: { children: ReactNode }) {
       },
       {
         key: 'k',
-        description: 'Open command palette',
+        description: 'Search',
         handler: (e) => {
           e.preventDefault()
           palette.toggle()

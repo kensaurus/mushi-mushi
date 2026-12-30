@@ -328,7 +328,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'mcp',
     paletteDescription: 'Let Cursor, Claude and other coding agents read this app’s bugs.',
     when: 'You want your coding agent to find and read the bugs by itself.',
-    paletteKeywords: ['mcp', 'agent help', 'claude', 'cursor', 'agent', 'tools', 'context', 'windsurf', 'editor'],
+    paletteKeywords: ['code editor', 'vs code', 'mcp', 'agent help', 'claude', 'cursor', 'agent', 'tools', 'context', 'windsurf', 'editor'],
     navGroup: 'settings-setup',
   },
   {
@@ -382,7 +382,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'reports',
     paletteDescription: 'Everything that went wrong in your app, worst first.',
     when: 'You want to know what to fix today, or to say if a fix works.',
-    paletteKeywords: ['reports', 'bugs to fix', 'bug reports', 'triage', 'complaints', 'issues', 'incidents', 'tickets'],
+    paletteKeywords: ['reports', 'bugs to fix', 'bug reports', 'triage', 'complaints', 'issues', 'incidents', 'tickets', 'problems', 'errors', 'crashes'],
     navGroup: 'catch',
   },
   {
@@ -555,7 +555,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'releases',
     paletteDescription: 'Release by release: bugs fixed, screens improved, scores, AI cost, and a before/after of every screen.',
     when: 'You want to see if the app got better with each release.',
-    paletteKeywords: ['timeline', 'history', 'before after', 'filmstrip', 'releases', 'screenshots', 'baseline', 'compare', 'progress', 'cost'],
+    paletteKeywords: ['timeline', 'history', 'before after', 'filmstrip', 'release history', 'screenshots', 'baseline', 'compare', 'progress', 'cost'],
     navGroup: 'fix',
   },
   {
@@ -687,7 +687,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'shield-check',
     paletteDescription: 'Every automatic check on this app and its last result.',
     when: 'You want one look at everything.',
-    paletteKeywords: ['checks', 'verify', 'quality', 'health', 'app health', 'is my app ok', 'audit', 'tests', 'qa'],
+    paletteKeywords: ['health check', 'checks', 'verify', 'quality', 'health', 'app health', 'is my app ok', 'audit', 'tests', 'qa'],
     navGroup: 'check',
   },
   {
@@ -869,7 +869,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'releases',
     paletteDescription: 'Every release, what was in it and who reported the bugs it fixed.',
     when: 'You ask yourself: is my fix out yet?',
-    paletteKeywords: ['releases', 'changelog', 'ship', 'deploy', 'app videos', 'video', 'lazycow'],
+    paletteKeywords: ['releases', 'changelog', 'ship', 'deploy', 'app videos', 'video', 'lazycow', 'release notes', 'what is new', 'version history', 'shipped'],
     navGroup: 'ship',
   },
   {
@@ -898,7 +898,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'bell',
     paletteDescription: 'What the people who reported a bug were told, and whether they saw it.',
     when: 'You want people to know that their report mattered.',
-    paletteKeywords: ['notifications', 'reporter notifications', 'reporter updates', 'widget messages', 'alert routing'],
+    paletteKeywords: ['messages', 'inbox', 'replies', 'notifications', 'reporter notifications', 'reporter updates', 'widget messages', 'alert routing'],
     navGroup: 'catch-reporters',
   },
   {
@@ -937,7 +937,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'settings',
     paletteDescription: 'How this app works with Mushi Mushi: AI keys, alerts and limits.',
     when: 'You want to change an AI key, an alert or a limit.',
-    paletteKeywords: ['settings', 'config', 'api key', 'api keys', 'ai keys', 'your ai keys', 'byok', 'bring your own key', 'anthropic', 'openai', 'keys', 'preferences', 'firecrawl', 'web tools', 'web research', 'browserbase', 'cloud browser', 'voice', 'voice reports', 'sdk', 'sdk & connection', 'install widget', 'test bug', 'debug logging', 'health check', 'theme', 'dark mode', 'light mode', 'branding', 'pause fixes', 'stop fixes', 'turn off fixes', 'automatic fixes', 'autofix', 'passkey', 'two step sign in'],
+    paletteKeywords: ['settings', 'config', 'api key', 'api keys', 'ai keys', 'your ai keys', 'byok', 'bring your own key', 'anthropic', 'openai', 'keys', 'preferences', 'firecrawl', 'web tools', 'web research', 'browserbase', 'cloud browser', 'voice', 'voice reports', 'sdk', 'sdk & connection', 'install widget', 'test bug', 'debug logging', 'theme', 'dark mode', 'light mode', 'branding', 'pause fixes', 'stop fixes', 'turn off fixes', 'automatic fixes', 'autofix', 'passkey', 'two step sign in'],
     navGroup: 'settings-account',
   },
   {
@@ -1021,7 +1021,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'chat',
     paletteDescription: 'Ask the Mushi Mushi team for help and read their replies to feedback you sent.',
     when: 'You are stuck, or something in Mushi Mushi itself is broken.',
-    paletteKeywords: ['support', 'feedback', 'help', 'contact', 'bug', 'request'],
+    paletteKeywords: ['support', 'feedback', 'help', 'contact', 'bug', 'request', 'contact support', 'get help', 'talk to a person'],
     navGroup: 'settings-account',
   },
   // ── Palette-only utility routes ───────────────────────────────────────────
@@ -1066,7 +1066,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'gauge',
     paletteDescription: 'How big the app is getting, and which files are too large.',
     when: 'The app loads slowly.',
-    paletteKeywords: ['code size', 'code health', 'bundle', 'loc', 'god file', 'refactor', 'gzip', 'ci', 'budget', 'file size'],
+    paletteKeywords: ['code size', 'code health', 'bundle', 'loc', 'god file', 'refactor', 'gzip', 'ci', 'budget', 'file size', 'speed', 'app speed', 'slow app', 'performance', 'app size'],
     navGroup: 'improve-code',
   },
   {
@@ -1151,7 +1151,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'gauge',
     paletteDescription: 'Where people stop on their way through your app, and who comes back.',
     when: 'People start something in your app and do not finish it.',
-    paletteKeywords: ['users & funnels', 'funnel', 'funnels', 'events', 'track', 'analytics', 'retention', 'paths', 'people', 'conversion', 'cohort'],
+    paletteKeywords: ['users & funnels', 'funnel', 'funnels', 'events', 'track', 'analytics', 'retention', 'paths', 'people', 'conversion', 'cohort', 'visitors', 'how many users'],
     navGroup: 'home',
   },
   {
@@ -1269,7 +1269,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'audit',
     paletteDescription: 'Who changed what in this console, and when. Owners and admins.',
     when: 'Something changed and you do not know who did it.',
-    paletteKeywords: ['activity log', 'audit log', 'log', 'history', 'forensic', 'security', 'changes', 'who did what', 'mcp calls', 'export'],
+    paletteKeywords: ['activity log', 'audit log', 'log', 'history', 'forensic', 'security', 'changes', 'who did what', 'mcp calls', 'export', 'who changed', 'what changed', 'recent changes'],
     navGroup: 'settings-account',
   },
   {

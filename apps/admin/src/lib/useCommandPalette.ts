@@ -12,6 +12,8 @@ import { useSyncExternalStore } from 'react'
 type Listener = () => void
 
 let open = false
+/** What had the focus when search opened, so closing it can give the focus back. */
+let opener: HTMLElement | null = null
 const listeners = new Set<Listener>()
 
 function emit() {
@@ -23,6 +25,17 @@ function subscribe(listener: Listener): () => void {
   return () => {
     listeners.delete(listener)
   }
+}
+
+function noteOpener() {
+  opener = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null
+}
+
+/** The element that had the focus before search opened; asked once. */
+export function takeOpener(): HTMLElement | null {
+  const was = opener
+  opener = null
+  return was
 }
 
 function getSnapshot(): boolean {
@@ -38,6 +51,7 @@ function getSnapshot(): boolean {
 export const commandPalette = {
   open() {
     if (open) return
+    noteOpener()
     open = true
     emit()
   },
@@ -47,6 +61,7 @@ export const commandPalette = {
     emit()
   },
   toggle() {
+    if (!open) noteOpener()
     open = !open
     emit()
   },

@@ -40,7 +40,7 @@ export const INTELLIGENCE_TABS = tabs([
   },
   {
     id: 'pipeline',
-    label: 'Pipeline',
+    label: 'Jobs',
     description: 'Past runs of this report, and library updates that wait for you.',
   },
 ])
@@ -154,7 +154,7 @@ export const ANOMALIES_TABS = tabs([
 export const RELEASES_TABS = tabs([
   { id: 'drafts', label: 'Drafts', description: 'Edit changelog Markdown, link feedback tickets, then publish to notify credited reporters.' },
   { id: 'published', label: 'Published', description: 'Shipped changelogs with fix counts, contributor credits, and notification stamps.' },
-  { id: 'draft', label: 'Draft', description: 'Generate a new AI changelog from fixed reports in a time window.' },
+  { id: 'draft', label: 'New draft', description: 'Generate a new AI changelog from fixed reports in a time window.' },
   { id: 'batch', label: 'Next to ship', description: 'The approved fixes that merge together now or next: their review and tests, database changes, and the deploy after them.' },
   { id: 'store', label: 'App stores', description: 'Store listing checks, the pre-submission checklist, and store reviews filed as reports.' },
 ])
@@ -241,7 +241,7 @@ export const JUDGE_TABS = tabs([
   },
   {
     id: 'evaluations',
-    label: 'Evaluations',
+    label: 'Grades',
     description: 'Per-report judge grades — filter disagreements or lowest scores.',
   },
   {

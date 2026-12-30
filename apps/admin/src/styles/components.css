@@ -2823,6 +2823,31 @@
   pointer-events: none;
 }
 
+/* The rows of the header search: icon, name and what it is for, then where it is. On a phone the second
+   part goes under the name, so neither is cut to nothing. */
+.search-row { min-height: 2rem; padding-block: 0.25rem; margin: 0; border-radius: 0; border-left: 3px solid transparent; }
+.search-row[data-selected="true"] {
+  border-left-color: var(--color-brand);
+  background: color-mix(in oklch, var(--color-brand) 18%, var(--color-surface-raised));
+}
+.search-icon { display: inline-flex; flex: none; width: 1rem; justify-content: center; color: var(--color-fg-secondary); }
+.search-words { display: flex; flex: 1 1 0; min-width: 0; align-items: baseline; gap: 0.5rem; }
+.search-about { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; color: var(--color-fg-secondary); }
+.search-trail { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; color: var(--color-fg-secondary); }
+.search-facts { display: flex; flex: none; max-width: 50%; align-items: center; gap: 0.5rem; }
+.search-note { padding: 0.625rem 0.75rem; font-size: 0.75rem; color: var(--color-fg-secondary); }
+.search-hit {
+  background: color-mix(in oklch, var(--color-brand) 28%, transparent);
+  color: inherit;
+  border-radius: 0.125rem;
+}
+@media (max-width: 639.98px), (max-height: 480px) and (max-width: 1023.98px) {
+  .search-row { display: grid; grid-template-columns: 1rem minmax(0, 1fr); column-gap: 0.75rem; row-gap: 0; min-height: 2.75rem; padding-block: 0.375rem; align-content: center; }
+  .search-row .search-icon { grid-row: 1 / span 2; align-self: center; }
+  .search-row .search-about { display: none; }
+  .search-row .search-trail, .search-row .search-facts { grid-column: 2; max-width: 100%; }
+}
+
 /* ---------------------------------------------------------------------------
    ASK MUSHI — markdown prose
    Streamdown renders the assistant's reply as semantic HTML (p, ul, code,

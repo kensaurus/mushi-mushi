@@ -1,9 +1,12 @@
 /**
  * FILE: apps/admin/src/components/CommandPalette.tsx
- * PURPOSE: Global command palette (Cmd/Ctrl+K). Combines:
- *          1. Static routes + quick actions + live reports/fixes (keyword)
- *          2. Natural-language console assist (navigate mode → steps + deep links)
- *          3. @page / @project mentions and / slash commands in the input
+ * PURPOSE: The header search (Cmd/Ctrl+K). One list of what the words lead to, best first: pages, their tabs,
+ *          settings and jobs at once (lib/searchPlaces), then the bugs and fixes that match, below them, so an
+ *          answer that arrives late never moves the row somebody is about to press.
+ *
+ *          Ask Mushi is a row like the others. It costs money, so it runs only when that row is picked, and it is
+ *          first only for a question that no page answers. The @page / @project mentions and the / commands of
+ *          the field are unchanged.
  */
 
 import { Command } from 'cmdk'
@@ -15,20 +18,12 @@ import { useMotionTransition, useOverlayVariants } from '../lib/useMotionTransit
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useCommandPalette } from '../lib/useCommandPalette'
 import { apiFetch } from '../lib/supabase'
-import {
-  STRONG_PAGE_MATCH,
-  paletteMatchScore,
-  paletteRoutesFor,
-  rankPaletteRoutes,
-  type PaletteGroup,
-  type StaticRoute,
-} from '../lib/searchIndex'
-import { NAV_PARENTS, NAV_PARENT_ORDER } from '../lib/navRegistry'
+import { NAME_MATCH, closestItems, rankSearch, visibleTo } from '../lib/searchIndex'
+import { COMMON_JOB_IDS, SEARCH_PLACES, type SearchPlace } from '../lib/searchPlaces'
 import { usePageContext } from '../lib/pageContext'
 import { useRecentEntities } from '../lib/recentEntities'
 import {
   isNavigateQuery,
-  PALETTE_SAMPLE_QUERIES,
   shouldRunPaletteLiveSearch,
 } from '../lib/paletteNlDetect'
 import { sendPaletteAssist } from '../lib/paletteAssist'
@@ -46,29 +41,13 @@ import { isCloudMode } from '../lib/env'
 import { useEntitlements } from '../lib/useEntitlements'
 import { useAuth } from '../lib/auth'
 import { useActiveProjectId } from './ProjectSwitcher'
+import { toggleTheme } from '../lib/useTheme'
 import { useStartingPoint, useStartingPointOn } from '../lib/startingPoint'
 import { SignOutAllDialog } from './SidebarUserCard'
-import { consoleDate } from '../lib/format'
 import { usePhone } from '../lib/phone'
-
-interface LiveReport {
-  id: string
-  /** Short title written at triage; null until the report is classified. */
-  summary?: string | null
-  description: string
-  category: string
-  severity: string | null
-  status: string
-}
-
-interface LiveFix {
-  id: string
-  report_id: string
-  status: string
-  summary?: string
-  pr_url?: string
-  pr_number?: number
-}
+import { AskRow, BugRow, FixRow, PlaceRow, RecentRow } from './command-palette/SearchRows'
+import { useLiveSearch } from './command-palette/useLiveSearch'
+import { useAboveKeyboard, usePanelFocus } from './command-palette/useSearchPanel'
 
 interface MentionHit {
   kind: string
@@ -79,8 +58,6 @@ interface MentionHit {
 
 const RECENTS_KEY = 'mushi:palette:recent:v1'
 const MAX_RECENTS = 5
-const LIVE_DEBOUNCE_MS = 250
-const LIVE_LIMIT = 5
 const MENTION_DEBOUNCE_MS = 200
 
 function readRecents(): string[] {
@@ -102,32 +79,23 @@ function writeRecents(ids: string[]) {
   }
 }
 
-/**
- * ⌘K groups follow the sidebar's parents, in sidebar order (ADR 0148): Home, Bugs, Fixes, Health,
- * Settings, Operator. A builder's Operator group is empty, so it never shows.
- */
-const PALETTE_GROUP_ORDER: readonly PaletteGroup[] = NAV_PARENT_ORDER
+const MAX_NAME_RESULTS = 8
+/** Only a description matched: a few, and only when no name did. */
+const MAX_ABOUT_RESULTS = 4
+const MAX_OPENED_LAST = 5
+const MAX_PAGE_ACTIONS = 4
+const CLOSEST = 4
 
-const MAX_PAGE_RESULTS = 8
-
-interface PaletteAction {
-  id: string
-  label: string
-  hint: string
-  keywords: string[]
-  onSelect: () => void
-}
-
-function groupRoutes(routes: StaticRoute[]): Record<PaletteGroup, StaticRoute[]> {
-  const out = PALETTE_GROUP_ORDER.reduce(
-    (acc, g) => {
-      acc[g] = []
-      return acc
-    },
-    {} as Record<PaletteGroup, StaticRoute[]>,
-  )
-  for (const r of routes) out[r.group].push(r)
-  return out
+/** One result per address: "Connect Slack" and the Slack setting open the same place. */
+function oncePerAddress<T>(rows: readonly T[], pathOf: (row: T) => string | null): T[] {
+  const seen = new Set<string>()
+  return rows.filter((row) => {
+    const path = pathOf(row)
+    if (path === null) return true
+    if (seen.has(path)) return false
+    seen.add(path)
+    return true
+  })
 }
 
 function buildContextPayload(pageCtx: ReturnType<typeof usePageContext>) {
@@ -152,9 +120,6 @@ export function CommandPalette() {
 
   const [query, setQuery] = useState('')
   const [recents, setRecents] = useState<string[]>(() => readRecents())
-  const [liveReports, setLiveReports] = useState<LiveReport[]>([])
-  const [liveFixes, setLiveFixes] = useState<LiveFix[]>([])
-  const [liveLoading, setLiveLoading] = useState(false)
 
   const [view, setView] = useState<'search' | 'assist'>('search')
   const [assistQuery, setAssistQuery] = useState('')
@@ -173,8 +138,9 @@ export function CommandPalette() {
   const [mentionHits, setMentionHits] = useState<MentionHit[]>([])
   const [slashHits, setSlashHits] = useState<SlashCommand[]>([])
   const inputRef = useRef<HTMLInputElement | null>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
 
-  const showNavigateAffordance = query.trim().length >= 2 && isNavigateQuery(query)
+  usePanelFocus(isOpen, panelRef)
   const { backdrop, panel } = useOverlayVariants()
   const overlayTransition = useMotionTransition(overlayTween)
 
@@ -212,45 +178,6 @@ export function CommandPalette() {
     return () => document.removeEventListener('keydown', onKeyDown, true)
   }, [isOpen, close, view])
 
-  useEffect(() => {
-    if (!isOpen) return
-    const trimmed = query.trim()
-    if (!shouldRunPaletteLiveSearch(query, {
-      composingMention: detectComposerToken(query, query.length)?.kind === 'mention',
-      composingSlash: detectComposerToken(query, query.length)?.kind === 'slash',
-    })) {
-      setLiveReports([])
-      setLiveFixes([])
-      setLiveLoading(false)
-      return
-    }
-
-    const controller = new AbortController()
-    const timer = setTimeout(async () => {
-      setLiveLoading(true)
-      const q = encodeURIComponent(trimmed)
-      const [reportsRes, fixesRes] = await Promise.all([
-        apiFetch<{ reports: LiveReport[]; total: number }>(
-          `/v1/admin/reports?q=${q}&limit=${LIVE_LIMIT}&sort=created_at&dir=desc`,
-          { signal: controller.signal },
-        ),
-        apiFetch<{ fixes: LiveFix[] }>(`/v1/admin/fixes?q=${q}&limit=${LIVE_LIMIT}`, {
-          signal: controller.signal,
-        }),
-      ])
-      if (controller.signal.aborted) return
-      setLiveReports(reportsRes.ok && reportsRes.data?.reports ? reportsRes.data.reports : [])
-      setLiveFixes(fixesRes.ok && fixesRes.data?.fixes ? fixesRes.data.fixes : [])
-      setLiveLoading(false)
-    }, LIVE_DEBOUNCE_MS)
-
-    return () => {
-      controller.abort()
-      clearTimeout(timer)
-      setLiveLoading(false)
-    }
-  }, [query, isOpen])
-
   // @mention typeahead
   useEffect(() => {
     const caret = query.length
@@ -283,59 +210,90 @@ export function CommandPalette() {
     }
   }, [query])
 
-  // Only pages this viewer may open; operator and super-admin pages 403 for
+  // Only what this viewer may open; operator and super-admin pages 403 for
   // everyone else (the sidebar hides them the same way).
-  const { isSuperAdmin, isOperator } = useEntitlements()
-  const visibleRoutes = useMemo(
-    () => paletteRoutesFor({ isSuperAdmin, isOperator, isSelfHosted: !isCloudMode() }),
-    [isSuperAdmin, isOperator],
-  )
-  const routesByGroup = useMemo(() => groupRoutes(visibleRoutes), [visibleRoutes])
-  const routeIds = useMemo(() => new Set(visibleRoutes.map((r) => r.id)), [visibleRoutes])
-
-  const recentRoutes = useMemo(() => {
-    if (query.trim()) return []
-    const byId = new Map(visibleRoutes.map((r) => [r.id, r]))
-    return recents.map((id) => byId.get(id)).filter((r): r is StaticRoute => Boolean(r))
-  }, [recents, query, visibleRoutes])
+  const { isSuperAdmin, isOperator, canEditProject } = useEntitlements()
+  const startingPointApplies = startingPointOnHere || Boolean(pickedGoal)
+  // What this page itself offers ("Triage next new bug") is found by its name, like the rest.
+  const pageActions = pageCtx?.actions
+  const places = useMemo((): SearchPlace[] => {
+    const here = (pageActions ?? []).map((a): SearchPlace => ({
+      id: `page:${a.id}`, kind: 'action', label: a.label, path: null, description: a.hint ?? '', keywords: [], trail: ['This page'], page: '',
+    }))
+    const visible = visibleTo({ isSuperAdmin, isOperator, canEditProject, isSelfHosted: !isCloudMode() }, SEARCH_PLACES)
+    return [...here, ...visible.filter((p) => p.id !== 'action:starting-point' || startingPointApplies)]
+  }, [pageActions, isSuperAdmin, isOperator, canEditProject, startingPointApplies])
+  const placeById = useMemo(() => new Map(places.map((p) => [p.id, p])), [places])
+  const byIds = (ids: readonly string[]) => ids.map((id) => placeById.get(id)).filter((p): p is SearchPlace => p !== undefined)
 
   const activeToken = useMemo(
     () => detectComposerToken(query, query.length),
     [query],
   )
 
-  const runLiveSearch = shouldRunPaletteLiveSearch(query, {
-    composingMention: activeToken?.kind === 'mention',
-    composingSlash: activeToken?.kind === 'slash',
-  })
-
-  // With a query, results are ranked here (cmdk filtering is off): strong
-  // page matches first, then matching reports and fixes, then weaker pages.
   const trimmedQuery = query.trim()
   const searching = trimmedQuery.length > 0
-  const rankedPages = useMemo(
-    () => (searching ? rankPaletteRoutes(trimmedQuery, visibleRoutes) : []),
-    [searching, trimmedQuery, visibleRoutes],
-  )
-  const strongPages = rankedPages
-    .filter((r) => r.score >= STRONG_PAGE_MATCH)
-    .slice(0, MAX_PAGE_RESULTS)
-    .map((r) => r.route)
-  const weakPages = rankedPages
-    .filter((r) => r.score < STRONG_PAGE_MATCH)
-    .slice(0, Math.max(0, MAX_PAGE_RESULTS - strongPages.length))
-    .map((r) => r.route)
-  const matchesQuery = (label: string, hint: string, keywords: readonly string[]) =>
-    !searching || paletteMatchScore(trimmedQuery, { label, aliases: keywords, description: hint }) > 0
+  const live = useLiveSearch(trimmedQuery, isOpen && shouldRunPaletteLiveSearch(query, {
+    composingMention: activeToken?.kind === 'mention',
+    composingSlash: activeToken?.kind === 'slash',
+  }))
 
-  function handleSelect(id: string, action: () => void) {
-    if (routeIds.has(id)) {
-      const next = [id, ...recents.filter((x) => x !== id)].slice(0, MAX_RECENTS)
-      setRecents(next)
-      writeRecents(next)
-    }
+  const hits = useMemo(() => {
+    const ranked = oncePerAddress(rankSearch(trimmedQuery, places), (h) => h.item.path)
+    const named = ranked.filter((h) => h.score >= NAME_MATCH)
+    return named.length > 0 ? named.slice(0, MAX_NAME_RESULTS) : ranked.slice(0, MAX_ABOUT_RESULTS)
+  }, [trimmedQuery, places])
+
+  // The rows are in one order for one search: places, Ask for a question, then bugs and fixes. When no place
+  // matches, Ask waits for the bugs, so Enter never lands on it by chance.
+  const question = trimmedQuery.length >= 2 && !activeToken && isNavigateQuery(query)
+  const settled = live.state !== 'looking'
+  const foundLive = live.bugs.length + live.fixes.length > 0
+  const nothing = searching && !activeToken && hits.length === 0 && settled && !foundLive
+  const askFirst = question && (hits.length > 0 || live.state === 'off')
+  const askLast = !askFirst && searching && !activeToken && trimmedQuery.length >= 2 && hits.length === 0 && settled
+  const liveWords = trimmedQuery.toLowerCase().split(/\s+/)
+
+  const closest = nothing && !askFirst ? oncePerAddress(closestItems(trimmedQuery, places, CLOSEST * 2), (p) => p.path).slice(0, CLOSEST) : []
+
+  const openedLast = searching ? [] : byIds(recents).slice(0, MAX_OPENED_LAST)
+  const openedIds = new Set(openedLast.map((p) => p.id))
+  const common = byIds(COMMON_JOB_IDS).filter((p) => !openedIds.has(p.id))
+
+  function leaveFor(action: () => void) {
     close()
     setTimeout(action, 0)
+  }
+
+  function pick(place: SearchPlace) {
+    if (place.path) {
+      const next = [place.id, ...recents.filter((x) => x !== place.id)].slice(0, MAX_RECENTS)
+      setRecents(next)
+      writeRecents(next)
+      const to = place.path
+      leaveFor(() => navigate(to))
+      return
+    }
+    switch (place.run) {
+      case 'theme':
+        leaveFor(toggleTheme)
+        return
+      case 'sign-out':
+        close()
+        setSignOutOpen(true)
+        return
+      case 'hotkeys':
+        // The same "?" the header's shortcut button and the keyboard use.
+        leaveFor(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true })))
+        return
+      case 'explain-page':
+        void runAssist('What can I do on this page?')
+        return
+      default: {
+        const action = pageActions?.find((a) => `page:${a.id}` === place.id)
+        if (action) leaveFor(action.run)
+      }
+    }
   }
 
   const runAssist = useCallback(
@@ -415,110 +373,8 @@ export function CommandPalette() {
     }
   }
 
-  const actions: PaletteAction[] = [
-    {
-      id: 'action:ask-this-page',
-      label: 'What can I do on this page?',
-      hint: 'Ask Mushi about the current screen',
-      keywords: ['help', 'explain', 'how', 'what'],
-      onSelect: () => void runAssist('What can I do on this page?'),
-    },
-    {
-      id: 'action:filter:new-reports',
-      label: 'Open new bug reports',
-      hint: 'Bugs that nobody has looked at yet',
-      keywords: ['inbox', 'new', 'triage', 'untriaged'],
-      onSelect: () => handleSelect('action:filter:new-reports', () => navigate('/reports?status=new')),
-    },
-    {
-      id: 'action:filter:urgent-reports',
-      label: 'Open critical bugs',
-      hint: 'New bugs marked critical',
-      keywords: ['urgent', 'sev1', 'critical', 'escalation'],
-      onSelect: () =>
-        handleSelect('action:filter:urgent-reports', () => navigate('/reports?status=new&severity=critical')),
-    },
-    {
-      id: 'action:fixes:open',
-      label: 'Review drafted fixes',
-      hint: 'Pull requests waiting for your review',
-      keywords: ['pr', 'merge', 'review', 'drafts'],
-      onSelect: () => handleSelect('action:fixes:open', () => navigate('/fixes')),
-    },
-    {
-      id: 'action:health:open',
-      label: 'Check system health',
-      hint: 'Integrations, background jobs and error rate',
-      keywords: ['status', 'monitoring', 'sentry', 'health'],
-      onSelect: () => handleSelect('action:health:open', () => navigate('/health')),
-    },
-    {
-      id: 'action:connect:install',
-      label: 'Install SDK & MCP',
-      hint: 'Connect your app and editor',
-      keywords: ['install', 'sdk', 'connect', 'setup', 'mcp', 'cursor'],
-      onSelect: () => handleSelect('action:connect:install', () => navigate('/connect')),
-    },
-    {
-      id: 'action:connect:upgrade',
-      label: 'Update SDK (upgrade PR)',
-      hint: 'Bump @mushi-mushi packages via a GitHub pull request',
-      keywords: ['upgrade', 'update', 'sdk', 'npm', 'pr', 'version'],
-      onSelect: () => handleSelect('action:connect:upgrade', () => navigate('/connect')),
-    },
-    {
-      id: 'action:explore:understand',
-      label: 'Understand my codebase',
-      hint: 'Ask questions with file citations',
-      keywords: ['codebase', 'explore', 'understand', 'atlas', 'architecture', 'ask'],
-      onSelect: () => handleSelect('action:explore:understand', () => navigate('/explore?tab=ask')),
-    },
-    {
-      id: 'action:hotkeys',
-      label: 'Keyboard shortcuts',
-      hint: 'Every shortcut in the console',
-      keywords: ['keyboard', 'shortcuts', 'hotkeys', 'keys', 'cheatsheet'],
-      // The same "?" the header's shortcut button and the keyboard use.
-      onSelect: () =>
-        handleSelect('action:hotkeys', () =>
-          document.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true })),
-        ),
-    },
-    {
-      id: 'action:sign-out',
-      label: 'Sign out',
-      hint: 'Sign out of every account on this device',
-      keywords: ['sign out', 'log out', 'logout', 'sign off', 'account', 'profile', 'switch account'],
-      onSelect: () => {
-        close()
-        setSignOutOpen(true)
-      },
-    },
-    ...(startingPointOnHere || pickedGoal
-      ? [
-          {
-            id: 'action:starting-point',
-            label: 'Change starting point',
-            hint: 'What you want Mushi Mushi to do first: the steps on Home follow it',
-            keywords: ['starting point', 'goal', 'use case', 'onboarding', 'first steps', 'getting started', 'setup'],
-            onSelect: () => handleSelect('action:starting-point', () => navigate('/settings?tab=display#starting-point')),
-          },
-        ]
-      : []),
-    {
-      id: 'action:labs',
-      label: 'Choose sidebar pages',
-      hint: 'Show or hide pages in the sidebar; theme, density and focus mode are there too',
-      keywords: ['labs', 'keep pages in the sidebar', 'pin', 'hide', 'show', 'mode', 'advanced', 'sidebar', 'menu', 'more pages', 'all pages', 'display & sidebar settings', 'theme', 'dark', 'light', 'density', 'compact', 'comfortable', 'focus', 'display', 'appearance'],
-      onSelect: () => handleSelect('action:labs', () => navigate('/settings?tab=display#sidebar-pages')),
-    },
-  ]
-  const visibleActions = actions.filter((a) => matchesQuery(a.label, a.hint, a.keywords))
-  const pageActions = (pageCtx?.actions ?? []).filter((a) =>
-    matchesQuery(a.label, a.hint ?? '', ['page', 'here', 'current']),
-  )
-
   const phone = usePhone()
+  const aboveKeyboard = useAboveKeyboard(isOpen && phone)
   const paletteBackdropClass =
     'fixed inset-0 z-50 flex items-start justify-center pt-[10dvh] bg-overlay backdrop-blur-sm px-3 phone:p-0'
   const palettePanelClass =
@@ -590,6 +446,11 @@ export function CommandPalette() {
           transition={overlayTransition}
         >
           <motion.div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Search"
+            style={aboveKeyboard}
             className={palettePanelClass}
             onClick={(e) => e.stopPropagation()}
             initial="hidden"
@@ -599,7 +460,7 @@ export function CommandPalette() {
             transition={overlayTransition}
           >
       <Command
-        label="Command palette"
+        label="Search"
         className="flex flex-col flex-1 min-h-0"
         loop
         shouldFilter={false}
@@ -621,15 +482,9 @@ export function CommandPalette() {
             ref={inputRef}
             value={query}
             onValueChange={setQuery}
-            placeholder={phone ? 'Search or ask a question' : 'Search or ask: how do I triage fixes… (@page /reports)'}
+            placeholder={phone ? 'Search or ask' : 'Search pages, settings and bugs, or ask a question'}
             className="min-w-0 flex-1 bg-transparent text-base text-fg placeholder:text-fg-muted focus-visible:!outline-none sm:text-sm"
             autoFocus
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && showNavigateAffordance && !activeToken) {
-                e.preventDefault()
-                void runAssist(query)
-              }
-            }}
           />
           {phone ? (
             <button type="button" onClick={close} className="tap -my-1 -mr-1 shrink-0 rounded-sm px-2 text-sm font-medium text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
@@ -676,175 +531,75 @@ export function CommandPalette() {
         )}
 
         <Command.List className="overflow-y-auto flex-1 min-h-0 py-1 cmdk-list">
-          <Command.Empty className="px-4 py-4 text-center text-xs text-fg-muted space-y-2">
-            <p>Nothing matches. Try a page name or words from a bug report.</p>
-            <p className="text-xs text-fg-faint">
-              Try asking: {PALETTE_SAMPLE_QUERIES.map((s) => `"${s}"`).join(' · ')}
-            </p>
-          </Command.Empty>
-
-          {showNavigateAffordance && (
-            <Command.Group heading="Ask Mushi" className="cmdk-group">
-              <Command.Item
-                value={`ask-mushi ${query}`}
-                onSelect={() => void runAssist(query)}
-                className="cmdk-item"
-              >
-                <span className="text-fg font-medium">Ask:</span>
-                <span className="ml-2 truncate text-fg-muted">{query}</span>
-                <span className="ml-auto text-3xs text-fg-faint shrink-0">↵</span>
-              </Command.Item>
-            </Command.Group>
-          )}
-
-          {pageActions.length > 0 && pageCtx && (
-            <Command.Group heading={`On this page — ${pageCtx.title}`} className="cmdk-group">
-              {pageActions.map((a) => (
-                <PaletteActionItem
-                  key={`page:${a.id}`}
-                  id={`page:${a.id}`}
-                  label={a.label}
-                  hint={a.hint ?? pageCtx.summary ?? ''}
-                  keywords={['page', 'here', 'current', pageCtx.title.toLowerCase()]}
-                  onSelect={() => handleSelect(`page:${a.id}`, a.run)}
-                />
-              ))}
-            </Command.Group>
-          )}
-
-          {!searching && recentEntities.length > 0 && (
-            <Command.Group heading="Recently viewed" className="cmdk-group">
-              {recentEntities.slice(0, 8).map((entity) => (
-                <PaletteActionItem
-                  key={`entity:${entity.kind}:${entity.id}`}
-                  id={`entity:${entity.kind}:${entity.id}`}
-                  label={entity.label}
-                  hint={`${entity.kind} · ${consoleDate(entity.at, { time: true })}`}
-                  keywords={[entity.kind, entity.id, entity.label]}
-                  onSelect={() =>
-                    handleSelect(`entity:${entity.kind}:${entity.id}`, () => navigate(entity.url))
-                  }
-                />
-              ))}
-            </Command.Group>
-          )}
-
-          {recentRoutes.length > 0 && (
-            <Command.Group heading="Recent pages" className="cmdk-group">
-              {recentRoutes.map((r) => (
-                <PaletteRouteItem
-                  key={`recent-${r.id}`}
-                  route={r}
-                  onSelect={() => handleSelect(r.id, () => navigate(r.path))}
-                />
-              ))}
-            </Command.Group>
-          )}
-
-          {searching && strongPages.length > 0 && (
-            <Command.Group heading="Pages" className="cmdk-group">
-              {strongPages.map((r) => (
-                <PaletteRouteItem
-                  key={r.id}
-                  route={r}
-                  onSelect={() => handleSelect(r.id, () => navigate(r.path))}
-                />
-              ))}
-            </Command.Group>
-          )}
-
-          {runLiveSearch && (
+          {searching ? (
             <>
-              <Command.Group heading={liveLoading ? 'Bug reports — searching…' : 'Bug reports'} className="cmdk-group">
-                {liveReports.length === 0 && !liveLoading && (
-                  <div className="px-3 py-2 text-xs text-fg-muted">No bug reports match.</div>
-                )}
-                {liveReports.map((r) => (
-                  <Command.Item
-                    key={`report:${r.id}`}
-                    value={`report:${r.id}`}
-                    onSelect={() =>
-                      handleSelect(`report:${r.id}`, () => navigate(`/reports/${r.id}`))
-                    }
-                    className="cmdk-item"
-                  >
-                    <span className="truncate flex-1">{reportTitle(r)}</span>
-                    <span className="ml-2 shrink-0 text-xs text-fg-muted">
-                      {r.severity ?? 'not triaged'} · {r.status}
-                    </span>
-                  </Command.Item>
-                ))}
-              </Command.Group>
-
-              <Command.Group heading={liveLoading ? 'Fixes — searching…' : 'Fixes'} className="cmdk-group">
-                {liveFixes.length === 0 && !liveLoading && (
-                  <div className="px-3 py-2 text-xs text-fg-muted">No fixes match.</div>
-                )}
-                {liveFixes.map((f) => (
-                  <Command.Item
-                    key={`fix:${f.id}`}
-                    value={`fix:${f.id}`}
-                    onSelect={() => handleSelect(`fix:${f.id}`, () => navigate(fixDeepLinkPath(f.id)))}
-                    className="cmdk-item"
-                  >
-                    <span className="truncate flex-1">
-                      {f.summary ?? (f.pr_number ? `Fix for PR #${f.pr_number}` : 'Fix without a summary yet')}
-                    </span>
-                    <span className="ml-2 shrink-0 text-xs text-fg-muted">
-                      {f.pr_number ? `PR #${f.pr_number}` : f.status}
-                    </span>
-                  </Command.Item>
+              {hits.length > 0 && (
+                <Command.Group heading="Pages and settings" className="cmdk-group">
+                  {hits.map(({ item, words }) => (
+                    <PlaceRow key={item.id} place={item} words={words} onSelect={() => pick(item)} />
+                  ))}
+                </Command.Group>
+              )}
+              {askFirst && (
+                <Command.Group heading="Ask" className="cmdk-group">
+                  <AskRow question={trimmedQuery} onSelect={() => void runAssist(query)} />
+                </Command.Group>
+              )}
+              {live.state === 'looking' && <p className="search-note">Looking through bugs and fixes…</p>}
+              {live.failed && <p className="search-note">Bugs and fixes could not be searched. Try again in a moment.</p>}
+              {live.bugs.length > 0 && (
+                <Command.Group heading="Bugs" className="cmdk-group">
+                  {live.bugs.map((bug) => (
+                    <BugRow key={bug.id} bug={bug} words={liveWords} onSelect={() => leaveFor(() => navigate(`/reports/${bug.id}`))} />
+                  ))}
+                </Command.Group>
+              )}
+              {live.fixes.length > 0 && (
+                <Command.Group heading="Fixes" className="cmdk-group">
+                  {live.fixes.map((fix) => (
+                    <FixRow key={fix.id} fix={fix} words={liveWords} onSelect={() => leaveFor(() => navigate(fixDeepLinkPath(fix.id)))} />
+                  ))}
+                </Command.Group>
+              )}
+              {nothing && !askFirst && !live.failed && <p className="search-note">Nothing here matches “{trimmedQuery}”.</p>}
+              {nothing && !askFirst && (
+                <Command.Group heading={closest.length > 0 ? 'Closest' : 'What people do most'} className="cmdk-group">
+                  {(closest.length > 0 ? closest : common.slice(0, CLOSEST)).map((p) => (
+                    <PlaceRow key={p.id} place={p} onSelect={() => pick(p)} />
+                  ))}
+                </Command.Group>
+              )}
+              {askLast && (
+                <Command.Group heading="Ask" className="cmdk-group">
+                  <AskRow question={trimmedQuery} onSelect={() => void runAssist(query)} />
+                </Command.Group>
+              )}
+            </>
+          ) : (
+            <>
+              {openedLast.length + recentEntities.length > 0 && (
+                <Command.Group heading="Opened last" className="cmdk-group">
+                  {openedLast.map((p) => (
+                    <PlaceRow key={p.id} place={p} onSelect={() => pick(p)} />
+                  ))}
+                  {recentEntities.slice(0, MAX_OPENED_LAST).map((entity) => (
+                    <RecentRow key={`${entity.kind}:${entity.id}`} entity={entity} onSelect={() => leaveFor(() => navigate(entity.url))} />
+                  ))}
+                </Command.Group>
+              )}
+              {pageActions && pageActions.length > 0 && (
+                <Command.Group heading="On this page" className="cmdk-group">
+                  {byIds(pageActions.map((a) => `page:${a.id}`)).slice(0, MAX_PAGE_ACTIONS).map((p) => (
+                    <PlaceRow key={p.id} place={p} onSelect={() => pick(p)} />
+                  ))}
+                </Command.Group>
+              )}
+              <Command.Group heading="What people do most" className="cmdk-group">
+                {common.map((p) => (
+                  <PlaceRow key={p.id} place={p} onSelect={() => pick(p)} />
                 ))}
               </Command.Group>
             </>
-          )}
-
-          {searching && weakPages.length > 0 && (
-            <Command.Group heading="Other pages that match" className="cmdk-group">
-              {weakPages.map((r) => (
-                <PaletteRouteItem
-                  key={r.id}
-                  route={r}
-                  onSelect={() => handleSelect(r.id, () => navigate(r.path))}
-                />
-              ))}
-            </Command.Group>
-          )}
-
-          {!searching &&
-            PALETTE_GROUP_ORDER.map((group) => {
-              const items = routesByGroup[group]
-              if (!items.length) return null
-              return (
-                <Command.Group
-                  key={group}
-                  heading={NAV_PARENTS[group].title}
-                  className="cmdk-group"
-                >
-                  {items.map((r) => (
-                    <PaletteRouteItem
-                      key={r.id}
-                      route={r}
-                      onSelect={() => handleSelect(r.id, () => navigate(r.path))}
-                    />
-                  ))}
-                </Command.Group>
-              )
-            })}
-
-          {visibleActions.length > 0 && (
-            <Command.Group heading="Actions" className="cmdk-group">
-              {visibleActions.map((a) => (
-                <PaletteActionItem
-                  key={a.id}
-                  id={a.id}
-                  label={a.label}
-                  hint={a.hint}
-                  keywords={a.keywords}
-                  onSelect={a.onSelect}
-                />
-              ))}
-            </Command.Group>
           )}
         </Command.List>
 
@@ -853,12 +608,15 @@ export function CommandPalette() {
           <span className="flex items-center gap-2">
             <Kbd>↑</Kbd>
             <Kbd>↓</Kbd>
-            <span>navigate</span>
+            <span>move</span>
             <Kbd>↵</Kbd>
-            <span>select / ask</span>
+            <span>open</span>
           </span>
-          <span>
-            <Kbd>@</Kbd> tag · <Kbd>/</Kbd> cmd · <Kbd>?</Kbd> shortcuts
+          <span className="flex items-center gap-2">
+            <Kbd>@</Kbd>
+            <span>name an app or page</span>
+            <Kbd>/</Kbd>
+            <span>commands</span>
           </span>
         </footer>
       </Command>
@@ -867,58 +625,6 @@ export function CommandPalette() {
       ) : null}
     </AnimatePresence>
     </>
-  )
-}
-
-/** A report's short title, else the start of what the reporter wrote. */
-function reportTitle(r: LiveReport): string {
-  const summary = r.summary?.trim()
-  if (summary) return summary
-  const description = r.description?.trim() ?? ''
-  return description.length > 120 ? `${description.slice(0, 117)}…` : description || 'Untitled report'
-}
-
-interface PaletteRouteItemProps {
-  route: StaticRoute
-  onSelect: () => void
-}
-
-function PaletteRouteItem({ route, onSelect }: PaletteRouteItemProps) {
-  return (
-    <Command.Item
-      value={`${route.path} ${route.label} ${route.keywords.join(' ')} ${route.description}`}
-      onSelect={onSelect}
-      className="cmdk-item"
-    >
-      <span className="flex-1 truncate">
-        <span className="text-fg">{route.label}</span>
-        <span className="ml-2 text-xs text-fg-muted">{route.description}</span>
-      </span>
-      <span className="ml-2 shrink-0 text-xs text-fg-muted phone:hidden">{route.path}</span>
-    </Command.Item>
-  )
-}
-
-interface PaletteActionItemProps {
-  id: string
-  label: string
-  hint: string
-  keywords: string[]
-  onSelect: () => void
-}
-
-function PaletteActionItem({ id, label, hint, keywords, onSelect }: PaletteActionItemProps) {
-  return (
-    <Command.Item
-      value={`${id} ${label} ${hint} ${keywords.join(' ')}`}
-      onSelect={onSelect}
-      className="cmdk-item"
-    >
-      <span className="flex-1 truncate">
-        <span className="text-fg">{label}</span>
-        <span className="ml-2 text-xs text-fg-muted">{hint}</span>
-      </span>
-    </Command.Item>
   )
 }
 
