@@ -28,7 +28,7 @@ vi.mock('../../supabase/functions/_shared/llm-failover.ts', () => ({
   },
 }))
 
-const { executeNaturalLanguageQuery, sanitizeSql } = await import('../../supabase/functions/_shared/nl-query.ts')
+const { executeNaturalLanguageQuery, sanitizeSql, SCHEMA_CONTEXT } = await import('../../supabase/functions/_shared/nl-query.ts')
 
 describe('sanitizeSql literals and comments', () => {
   it('keeps -- and ; inside string literals', () => {
@@ -67,6 +67,13 @@ describe('sanitizeSql literals and comments', () => {
     expect(() => sanitizeSql('SELECT * FROM vault--x\n.decrypted_secrets WHERE project_id = $1')).toThrow(/restricted schema/)
     expect(() => sanitizeSql('SELECT pgsodium/**/.crypto_aead_det_decrypt(id) FROM reports WHERE project_id = $1')).toThrow(/restricted schema/)
     expect(() => sanitizeSql('SELECT id FROM reports WHERE project_id = $1 AND set/**/role IS NULL')).toThrow(/disallowed operations/)
+  })
+})
+
+describe('what the AI is told about the tables', () => {
+  it('sizes a group of similar bugs by its reports, never by the stored number', () => {
+    expect(SCHEMA_CONTEXT).not.toContain('report_count')
+    expect(SCHEMA_CONTEXT).toMatch(/^- reports: .*\breport_group_id\b/m)
   })
 })
 
