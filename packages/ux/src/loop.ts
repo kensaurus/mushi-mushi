@@ -542,8 +542,9 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
           const t0 = Date.now()
           await Promise.all(
             // Follow redirects: /chat answers 308 → /chat/ at once, and only the target compiles.
-            opts.startPaths.map((p) => fetch(new URL(p, server.url), { signal: AbortSignal.timeout(180_000) }).then((r) => r.arrayBuffer()).catch(() => null)),
+            opts.startPaths.map((p) => fetch(new URL(p, server.url), { signal: AbortSignal.any([AbortSignal.timeout(180_000), ...(opts.signal ? [opts.signal] : [])]) }).then((r) => r.arrayBuffer()).catch(() => null)),
           )
+          stopIfAsked()
           log(`warmed ${opts.startPaths.length} page(s) in ${Math.round((Date.now() - t0) / 1000)} s`)
         }
         const skipped: string[] = []

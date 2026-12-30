@@ -35,9 +35,10 @@ vi.mock('./judge.js', async (real) => ({
 const SERVER = `
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
+let seen = 0
 createServer((req, res) => {
   const path = (req.url || '/').split('?')[0]
-  if (path === '/hangs') return
+  if (path === '/hangs' || (path === '/hangs-later' && seen++)) return
   try {
     const body = readFileSync(path === '/style.css' ? 'site/style.css' : 'site/index.html', 'utf8')
     res.writeHead(200, { 'content-type': path === '/style.css' ? 'text/css' : 'text/html' })
@@ -81,9 +82,12 @@ beforeEach(() => {
 })
 
 describe.runIf(process.env.MUSHI_UX_BROWSER_TESTS === '1')('a stop', () => {
-  it('ends a page that never loads', { timeout: 120_000 }, async () => {
-    const run = start({ startPaths: ['/', '/hangs'], prewarm: false })
-    run.events.on('event', (e: LoopEvent) => e.type === 'log' && e.message.startsWith('Mapping') && setTimeout(asked.stop, 4000))
+  it.each([
+    ['the first load', '/hangs', 'Mapping'],
+    ['the browser', '/hangs-later', 'found page'],
+  ])('ends %s of a page that never loads', { timeout: 120_000 }, async (_name, path, line) => {
+    const run = start({ startPaths: ['/', path] })
+    run.events.on('event', (e: LoopEvent) => e.type === 'log' && e.message.startsWith(line) && setTimeout(asked.stop, 4000))
     await expect(run.done).rejects.toThrow()
     expect(run.took()).toBeLessThan(8000)
     expect(run.state().stopped).toBe(true)
