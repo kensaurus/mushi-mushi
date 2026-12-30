@@ -59,7 +59,6 @@ export const MIGRATION_JOBS: ReadonlyArray<readonly [jobname: string, schedule: 
   ['mushi-search-rank', '47 4 * * *'],
   ['mushi-security-check', '40 5 * * *'],
   ['mushi-sentry-seer-poll-15m', '8-53/15 * * * *'],
-  ['mushi-sign-in-leftovers-prune', '53 3 * * *'],
   ['mushi-site-audit', '29 * * * *'],
   ['mushi-site-watch-poll', '14 * * * *'],
   ['mushi-skill-runs', '7-57/10 * * * *'],
