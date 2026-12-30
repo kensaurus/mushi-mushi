@@ -87,6 +87,8 @@ import { newKeyLabel } from '../lib/keyLabel'
 import { PROJECTS_TABS as TABS } from '../lib/pageTabs'
 
 const UNDO_WINDOW_MS = 8000
+/** The banner at the top may ask for set-up with the page's one filled button; "stuck" then takes the quiet one (ADR 0163). */
+const SETUP_ASKS: ReadonlySet<string> = new Set(['never_ingested', 'no_sdk_heartbeat', 'sdk_missing'])
 
 function resolveProjectsTab(value: string | null): ProjectsTabId {
   if (value === 'list' || value === 'create') return value
@@ -736,7 +738,7 @@ export function ProjectsPage() {
               title={`${stuck.apps} ${stuck.apps === 1 ? 'app has' : 'apps have'} stuck reports`}
               subtitle={`${stuck.worst.project.name} has the most (${stuck.worst.stuck}).`}
               action={
-                <Btn kind="open" to={stuckViewHref(null)} size="sm" variant="primary" data-testid="projects-stuck-open-inbox">
+                <Btn kind="open" to={stuckViewHref(null)} size="sm" variant={SETUP_ASKS.has(stats.topPriority) ? 'ghost' : 'primary'} data-testid="projects-stuck-open-inbox">
                   See what is stuck
                 </Btn>
               }

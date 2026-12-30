@@ -70,7 +70,7 @@ function SdkCell({ project, updateTo }: { project: Project; updateTo: string | n
   if (!tone) return <NoData label="SDK version not checked" />
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-      <span className="inline-flex items-center gap-1 text-2xs whitespace-nowrap text-fg tabular-nums" data-testid={`project-needs-sdk-${project.id}`}>
+      <span className="inline-flex items-center gap-1.5 text-sm whitespace-nowrap text-fg tabular-nums" data-testid={`project-needs-sdk-${project.id}`}>
         <StatusGlyph tone={tone} />
         {sdk.upgradeTarget ? `${project.sdk_version} → ${sdk.upgradeTarget}` : project.sdk_version}
       </span>
@@ -113,13 +113,13 @@ export function ProjectNextStepsPanel({ projects, stuckBy = null }: { projects: 
   return (
     <Card data-testid="project-needs">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge-subtle pb-2">
-        <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-fg">
+        <h3 className="section-title inline-flex items-center gap-1.5">
           {panelIcon('Each app: SDK and stuck reports')}
           Each app: SDK and stuck reports
         </h3>
         <BulkUpgradeToolbar bulk={bulk} />
       </div>
-      <div role="table" aria-label="Each app: SDK and stuck reports" className="text-xs">
+      <div role="table" aria-label="Each app: SDK and stuck reports" className="text-sm">
         <div role="row" className={`${ROW} hidden border-b border-edge-subtle text-xs font-semibold text-fg-secondary sm:grid`}>
           <span role="columnheader">App</span>
           <span role="columnheader">SDK</span>
@@ -136,14 +136,15 @@ export function ProjectNextStepsPanel({ projects, stuckBy = null }: { projects: 
             return (
               <div role="row" key={project.id} className={ROW} data-testid={`project-needs-row-${project.id}`}>
                 <span role="cell" className="flex min-w-0 items-center gap-1.5">
-                  <StatusGlyph tone={verdict.tone} label={verdict.label} />
+                  {/* Said, not drawn: the SDK and the stuck count beside it carry the marks, and this one repeated theirs. */}
+                  <span className="sr-only">{verdict.label}</span>
                   <ProjectFavicon {...faviconSourceFromRow(project)} size={14} />
                   {/* The name opens that app's Home, as the Apps cards do: it was plain
                       text, so the row named an app you could not reach (2026-11-22). */}
                   <Link
                     to={appLink('/dashboard', project.id)}
                     onClick={() => openApp(project.id)}
-                    className="min-w-0 rounded-sm font-medium wrap-break-word text-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                    className="min-w-0 rounded-sm font-semibold wrap-break-word text-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
                     title={`Open ${project.name}`}
                     data-testid={`project-needs-open-${project.id}`}
                   >
@@ -187,7 +188,7 @@ export function ProjectNextStepsPanel({ projects, stuckBy = null }: { projects: 
                         key={step.id}
                         to={step.to}
                         title={`${step.title}. ${step.why}`}
-                        className="text-2xs font-medium whitespace-nowrap text-accent-foreground hover:text-accent underline underline-offset-2"
+                        className="text-sm font-medium whitespace-nowrap text-accent-foreground hover:text-accent underline underline-offset-2"
                         data-testid={`project-needs-step-${project.id}-${step.id}`}
                       >
                         {step.ctaLabel} →

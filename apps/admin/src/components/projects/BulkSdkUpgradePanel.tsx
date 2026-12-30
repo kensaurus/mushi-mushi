@@ -309,7 +309,7 @@ function VersionText({ project, upgradeStatus }: { project: BulkUpgradeProject; 
       <span
         // Focusable, so a tap (or Tab) opens the details too: the tooltip opens on hover and focus.
         tabIndex={0}
-        className="inline-flex cursor-help items-center gap-1 rounded-sm text-2xs whitespace-nowrap text-fg tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        className="inline-flex cursor-help items-center gap-1.5 rounded-sm text-sm whitespace-nowrap text-fg tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         aria-label={`SDK ${project.sdk_version ?? 'unknown'}. Catalog freshness: ${text}`}
         data-testid={`project-needs-sdk-${project.id}`}
       >
