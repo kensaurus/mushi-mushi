@@ -16,6 +16,7 @@ import {
   decryptJson,
   encryptJson,
   getOfflineQueueKey,
+  inStore,
   isEncryptedPayload,
 } from './queue-crypto';
 import type { MushiApiClient, MushiReport } from './types';
@@ -33,6 +34,20 @@ function flipBit(b64: string): string {
 }
 
 // ─── tests ───────────────────────────────────────────────────────────────────
+
+it('answers with a failure when the browser aborts a read that had already succeeded', async () => {
+  const db = await new Promise<IDBDatabase>((resolve) => {
+    const open = indexedDB.open('aborted-read', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('s');
+    open.onsuccess = () => resolve(open.result);
+  });
+  const read = inStore(db, 's', 'readonly', (store) => {
+    const request = store.get('x');
+    request.onsuccess = () => request.transaction!.abort();
+    return request;
+  });
+  await expect(read).rejects.toBeInstanceOf(Error);
+});
 
 describe('queue-crypto — AES-GCM at-rest encryption', () => {
   // Reset the module-level cache between tests so each test starts with a

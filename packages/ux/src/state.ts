@@ -28,9 +28,9 @@ export function printed(tail: string): string {
   return tail.trim() ? LAST_LINES + tail.trim() : ''
 }
 
-/** Pure: a reason, note or error as it may leave the computer. */
+/** Pure: a reason, note or error as it may leave the computer, also one that was put on a single line. */
 export function withoutAgentWords(text: string): string {
-  return text.split(LAST_LINES)[0]!.replace(/\s*It said: “[^”]*”?/g, '').replace(/^The dev server said: .*\n?/m, '').trim()
+  return text.split(/The last lines it printed:\s/)[0]!.replace(/ ?It said: “[^”]*”?/g, '').replace(/^The dev server said: .*\n?/m, '').trim()
 }
 
 export type SurfaceStatus =

@@ -77,7 +77,9 @@ export function inStore<T>(db: IDBDatabase, store: string, mode: IDBTransactionM
     const tx = db.transaction(store, mode);
     const request = work(tx.objectStore(store));
     tx.oncomplete = () => resolve(request.result);
-    tx.onerror = () => reject(tx.error);
+    tx.onerror = () => reject(request.error ?? tx.error);
+    // A browser that drops the connection aborts without an error event.
+    tx.onabort = () => reject(tx.error ?? new Error('aborted'));
   });
 }
 

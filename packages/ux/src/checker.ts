@@ -156,7 +156,7 @@ export async function askClaudeCode(prompt: string, cwd: string, model: string, 
       const j = JSON.parse(res.stdout) as { result?: unknown; subtype?: unknown; total_cost_usd?: unknown; is_error?: unknown }
       if (!j.is_error) return { text: String(j.result ?? ''), costUsd: typeof j.total_cost_usd === 'number' ? j.total_cost_usd : null }
       // An error result can carry no text, only its kind (error_max_turns, …).
-      last = { text: null, costUsd: null, error: `Claude Code: ${String(j.result ?? j.subtype ?? 'error with no message').slice(0, 300)}${agentSignIn('claude', String(j.result ?? ''))}` }
+      last = { text: null, costUsd: null, error: `Claude Code reported an error${typeof j.subtype === 'string' && j.subtype !== 'success' ? ` (${j.subtype})` : ''}.${agentWords(String(j.result ?? '').slice(0, 300))}${agentSignIn('claude', String(j.result ?? ''))}` }
       if (j.subtype === 'error_max_turns') return last
     } catch {
       const said = `${res.stdout.trim().slice(0, 200)} ${res.tail.trim().slice(-300)}`.trim()

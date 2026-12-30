@@ -100,6 +100,7 @@ export async function openSession(opts: SessionOptions = {}): Promise<BrowserSes
   const headless = opts.headless ?? true
   let context: BrowserContext
   let closeBrowser: () => Promise<void>
+  let closed: Promise<void> | null = null
   let browser: Browser
   // Playwright's docs say requests a Service Worker handles can bypass
   // context.route. Chromium on 1.61 routed them in a probe (Plan 021 §5), but
@@ -143,7 +144,7 @@ export async function openSession(opts: SessionOptions = {}): Promise<BrowserSes
     if (opts.captureMode) await fresh.addInitScript({ content: CAPTURE_MODE_SCRIPT })
     return fresh
   }
-  return { context, freshContext, warmUp, guard, ignore: ignoreList(opts.ignore), close: closeBrowser }
+  return { context, freshContext, warmUp, guard, ignore: ignoreList(opts.ignore), close: () => (closed ??= closeBrowser()) }
 }
 
 /**

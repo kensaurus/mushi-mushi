@@ -412,6 +412,7 @@ export async function startStudio(opts: StudioOptions): Promise<Dashboard> {
         for (const off of unsubscribers) off()
         for (const res of clients) res.end()
         server.close(() => r())
+        server.closeAllConnections() // An open tab must not keep the command waiting.
       }),
   }
 }

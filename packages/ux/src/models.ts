@@ -117,7 +117,7 @@ export async function listModels(agent: string, deps: ListModelsDeps = {}): Prom
       const res = await (deps.cursorCli ?? (() => run('agent', ['models'], { cwd: process.cwd(), shell: true, timeoutMs: 60_000 })))()
       const models = parseCursorCliModels(res.stdout || res.tail)
       if (res.exitCode !== 0 || models.length === 0) {
-        const missing = res.exitCode === 127 || /^'agent'|agent: (command )?not found/.test(res.tail.trimStart())
+        const missing = res.exitCode === 127 || res.tail.trimStart().startsWith("'agent'") || /agent: (command )?not found/.test(res.tail)
         const signedOut = /log ?in|not (logged|authenticated)|unauthori/i.test(res.tail)
         return {
           agent,

@@ -413,9 +413,11 @@ program
       try {
         const state = await handle.done.catch(async (err: unknown) => {
           // A run that failed or was stopped (Ctrl+C) ends in the console too; without this last sync it says "Running" for good.
+          // Read first: Ctrl+C during this last sync must not hide the failure.
+          const stopped = abort.signal.aborted
           const left = await sync?.finish()
           if (left) console.error(`Console sync did not finish: ${left}.`)
-          if (!abort.signal.aborted) throw err
+          if (!stopped) throw err
           // Whatever the stop interrupted (a browser that closed) is not a fault to read about.
           console.log(inTyped(`Stopped. What was kept so far is saved. Carry on with: mushi-ux run --resume ${handle.runId}`, AS))
           return process.exit(130)
@@ -429,9 +431,9 @@ program
           const err = await sync.finish()
           console.log(err ? `Console sync did not finish: ${err}. Re-run with --resume ${state.runId} --sync to retry.` : 'Synced to the console (Fix → Screen repairs).')
         }
-        if (dash) {
+        if (dash && !abort.signal.aborted) {
           console.log('The dashboard stays up until you press Ctrl+C.')
-          await new Promise(() => {})
+          await new Promise((stop) => abort.signal.addEventListener('abort', stop, { once: true }))
         }
       } finally {
         await dash?.close()

@@ -433,6 +433,10 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
     clearInterval(beat)
   }
 
+  function stopIfAsked(): void {
+    if (opts.signal?.aborted) throw new Error('Stopped.')
+  }
+
   async function runSteps(): Promise<RunState> {
     if (!state.worktree) {
       const unsaved = await checkRepo(opts.repoRoot, state.baseRef ?? 'HEAD')
@@ -506,6 +510,10 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
       state.baseUrl = server.url
       persist()
       session = await openSession({ profileDir: opts.profileDir, channel: opts.channel, allow: opts.allow, ignore: opts.ignore, ownsCtrlC: Boolean(opts.signal) })
+      // A stop ends the page that is loading now, not in 90 s.
+      const { close } = session
+      opts.signal?.addEventListener('abort', () => void close().catch(() => undefined), { once: true })
+      stopIfAsked()
       return await work()
     } finally {
       // The server first: closing a browser that crashed can fail.
@@ -577,10 +585,12 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
         if (s.status === 'iterating') await revertAll(wtPath) // interrupted mid-edit
         await processSurface(s)
       }
+      stopIfAsked()
       state.current = null
       if (opts.judgeModel) {
         phase('reviewing', opts.judgeModel)
         await runJudge(opts.judgeModel)
+        stopIfAsked()
       }
       state.finishedAt = new Date().toISOString()
       phase('done', null)
@@ -1038,6 +1048,7 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
             spec: opts.checker,
             signal: opts.signal,
           })
+          stopIfAsked() // Not reviewed, so not kept: the outer catch takes the edit back.
           record.checker = review
           if (review.verdict === 'revert') {
             record.outcome = 'rejected'
@@ -1108,7 +1119,8 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
         const verdicts = []
         for (const vp of VIEWPORTS) {
           // ADR 0072: pairs reviewed before (any run of this repo) are reused from .mushi/ux/judge-cache.
-          const v = await judgeSurface(s, vp.name, { dir, repoRoot: wtPath, designFiles, model, cacheDir: join(dirname(dir), 'judge-cache') })
+          const v = await judgeSurface(s, vp.name, { dir, repoRoot: wtPath, designFiles, model, cacheDir: join(dirname(dir), 'judge-cache'), signal: opts.signal })
+          stopIfAsked() // Its answer is an interrupted one: --resume asks again.
           if (v) {
             verdicts.push(v)
             addJudgeUsage(state, model, v)

@@ -102,7 +102,7 @@ one you are signed in to.
 **Exit codes.** `0`: it finished, also when nothing was kept or nothing was wrong.
 `1`: it failed, could look at nothing, or the folder has no git commit yet.
 `2`: a mistyped command, option or value, a `run` without `--dev`, or `--sync` without a
-sign-in. `130`: you stopped it with Ctrl+C twice.
+sign-in. `130`: you stopped it with Ctrl+C.
 
 ## Limits of the checks
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest'
 import { noScreensMessage } from './loop.js'
-import { agentWords, printed, type RunState } from './state.js'
+import { agentWords, printed, withoutAgentWords, type RunState } from './state.js'
 import { consoleBaseUrl, syncConfigFromEnv, syncableStep, toSnapshot } from './sync.js'
 
 const probes = { axe: [{ id: 'color-contrast', impact: 'serious', help: 'Contrast', count: 3, targets: ['.a'] }], overflowX: false, smallTargets: 1, consoleErrors: ['boom'], cls: 0 }
@@ -80,6 +80,12 @@ describe('toSnapshot', () => {
     const reason = `The screen could not be captured after the edit: Opening the page stopped the dev server.${agentWords('site/menu.html:3 DATABASE_URL=postgres://x')}`
     const snap = toSnapshot({ ...state, surfaces: [{ ...state.surfaces[0]!, iterations: [{ ...it0, outcome: 'capture_failed', reason }] }] }, false, new Map())
     expect(snap.surfaces[0]!.iterations[0]!.reason).toBe('The screen could not be captured after the edit: Opening the page stopped the dev server.')
+  })
+
+  it('cuts the last lines of a dev server also after they were put on one line', () => {
+    const oneLine = `Dev server exited with code 1: npm run dev${printed('Error: bad config\nDATABASE_URL=postgres://x')}`.replace(/\s+/g, ' ')
+    expect(oneLine).toContain('postgres')
+    expect(withoutAgentWords(`The screen could not be captured after the edit: ${oneLine}`)).toBe('The screen could not be captured after the edit: Dev server exited with code 1: npm run dev')
   })
 
   it('sends scores, probe counts and attempts, but not console text or agent output', () => {
