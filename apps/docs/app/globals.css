@@ -5193,3 +5193,8 @@ main details > summary > h3 {
   .docs-flow__packet { display: none; }
   .docs-flow__node { animation: none; }
 }
+
+/* A message to paste into a chat: every word shows, nothing runs out of the box. */
+.docs-paste { margin-top: 1.25rem; }
+.docs-paste pre code,
+.docs-paste pre code > span { white-space: pre-wrap; overflow-wrap: anywhere; }

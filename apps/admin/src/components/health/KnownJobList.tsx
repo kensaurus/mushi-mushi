@@ -14,7 +14,7 @@ import { KNOWN_JOBS, type RunnableJob } from './scheduledJobs'
 export interface CronJobHealth {
   lastRun: string | null
   lastStatus: string | null
-  successRate: number
+  successRate: number | null
   avgDurationMs: number
   runs: number
   stalenessMinutes?: number | null
