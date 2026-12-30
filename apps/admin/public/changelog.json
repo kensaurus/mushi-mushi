@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-30-false-alarm-archives",
+      "date": "2026-12-30",
+      "title": "A false alarm also leaves your Sentry list",
+      "summary": "Close a report that came from Sentry as \"Test or false alarm\", and Mushi Mushi now archives its Sentry issue too. Sentry shows it again if it gets worse. One outage that every app reports now gives you one alarm, not one per app.",
+      "upgrade": {
+        "change": "\"Test or false alarm\" used to leave the Sentry issue open. It now archives it, as \"Works as intended\" and \"Won't fix\" already did.",
+        "default": "applies",
+        "turnOff": "Pick \"Couldn't reproduce\" to leave the Sentry issue open."
+      }
+    },
+    {
       "id": "2026-12-30-one-prompt-in-settings",
       "date": "2026-12-30",
       "title": "Set up with one prompt, also from Settings",
@@ -31,6 +42,17 @@
         "change": "A page that failed because of our server fills in without a press. A refusal, such as no access, still stays.",
         "default": "applies",
         "turnOff": "There is nothing to turn off."
+      }
+    },
+    {
+      "id": "2026-12-30-store-versions",
+      "date": "2026-12-30",
+      "title": "See which version each store has",
+      "summary": "All apps, then Releases, now starts with your phone apps. For the App Store and Google Play you see the version on sale. A newer version shows its state, such as in review, rejected or rolling out. Each line says how old its reading is. A store that could not be read says \"Not checked\". The App stores tab of one app shows the same.",
+      "upgrade": {
+        "change": "Connected stores are now read once a day for every app. The Live column is now called Website, because it always showed your last website deploy.",
+        "default": "applies",
+        "turnOff": "Remove a store connection to stop its reading."
       }
     },
     {
