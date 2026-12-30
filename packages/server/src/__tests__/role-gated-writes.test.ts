@@ -252,6 +252,21 @@ describe('scheduled job list', () => {
     expect(op.json.data.recent[0]).toMatchObject({ error_message: 'detail from another app' })
     expect(Array.isArray(op.json.data.jobs)).toBe(true)
   })
+
+  it('a job with no run among the last 100 has no success rate, not 100%', async () => {
+    const at = new Date().toISOString()
+    db.tables.cron_runs_latest = [
+      { job_name: 'intelligence-report', status: 'success', started_at: at },
+      { job_name: 'ci-sync', status: 'success', started_at: at },
+    ]
+    db.tables.cron_runs = [
+      { id: 'run-1', job_name: 'ci-sync', status: 'success', started_at: at, duration_ms: 10 },
+      { id: 'run-2', job_name: 'ci-sync', status: 'error', started_at: at, duration_ms: 10 },
+    ]
+    const { byJob } = (await call(OWNER, 'GET', '/v1/admin/health/cron')).json.data
+    expect(byJob['intelligence-report']).toMatchObject({ runs: 0, successRate: null, lastStatus: 'success', staleness: 'ok' })
+    expect(byJob['ci-sync']).toMatchObject({ runs: 2, successRate: 0.5 })
+  })
 })
 
 // R6-CRON (2026-12-06): Trigger now for any job that calls an edge function. Most jobs run for
