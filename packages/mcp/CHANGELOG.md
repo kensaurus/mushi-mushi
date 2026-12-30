@@ -1,5 +1,11 @@
 # @mushi-mushi/mcp
 
+## 0.43.4
+
+### Patch Changes
+
+- 8b96240: The built-in docs index has the new text of "Fix selected together": on Cursor, each bug gets an agent run of its own.
+
 ## 0.43.3
 
 ### Patch Changes
