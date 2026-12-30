@@ -85,9 +85,10 @@ describe('what to do next when a run ends early', () => {
 })
 
 describe('what a run uses', () => {
-  it('counts attempts, the longest time, and the second look', () => {
-    expect(page.costOf({ screens: 3, tries: 3, minutes: 8, steps: true, checker: 'claude-opus-5-5' })).toMatchObject({ tries: 9, worst: 89, money: [expect.closeTo(1.8), 4.5] })
-    expect(page.costOf({ screens: 1, tries: 1, minutes: 5, steps: false, checker: null }).money).toBeNull()
+  // The limits of loop.ts: a plan gets the attempt's minutes but no more than 6, and each plan and change 3 more to finish.
+  it('counts attempts, the longest agent time, and the second look', () => {
+    expect(page.costOf({ screens: 3, tries: 3, minutes: 8, steps: true, checker: 'claude-opus-5-5' })).toMatchObject({ tries: 9, worst: 126, money: [expect.closeTo(1.8), 4.5] })
+    expect(page.costOf({ screens: 1, tries: 1, minutes: 5, steps: false, checker: null })).toMatchObject({ worst: 8, money: null })
   })
 
   it('says whose usage it is: a key in the terminal goes before the plan', () => {

@@ -229,7 +229,7 @@ function doneWords(state) {
 }
 /** What a run may use at most: attempts, minutes, and who pays. */
 function costOf(v) {
-  const tries = v.screens * v.tries, worst = tries * v.minutes + (v.steps ? v.screens * 4 : 0) + 5
+  const tries = v.screens * v.tries, worst = tries * (v.minutes + 3) + (v.steps ? v.screens * (Math.min(v.minutes, 6) + 3) : 0)
   return { tries, worst, money: v.checker ? [tries * 0.2, tries * 0.5] : null }
 }
 /** Whose usage the agent spends. */
@@ -368,7 +368,7 @@ function nowHtml(s) {
   if (s.status !== 'iterating' && s.status !== 'baseline') return ''
   if (!c) return '<div class="now"><strong>' + (s.status === 'baseline' || !s.plan ? 'Looking at the screen and planning small steps' : 'Preparing the next step') + '</strong></div>'
   const step = s.plan && s.plan.steps.find((p) => p.status === 'pending')
-  return '<div class="now"><span class="row"><strong>Now: ' + esc(step ? step.text : 'attempt ' + c.attempt) + '</strong></span><span class="sub"><span data-since="' + esc(c.startedAt) + '"></span>' + (c.timeoutMs ? ' of at most ' + dur(c.timeoutMs) : '') + ' · ' + (c.steps ? many(c.steps, 'action') + ' so far' : 'reading the brief') + '</span>' +
+  return '<div class="now"><span class="row"><strong>Now: ' + esc(step ? step.text : 'attempt ' + c.attempt) + '</strong></span><span class="sub"><span data-since="' + esc(c.startedAt) + '"></span>' + (c.timeoutMs ? ' of about ' + dur(c.timeoutMs) : '') + ' · ' + (c.steps ? many(c.steps, 'action') + ' so far' : 'reading the brief') + '</span>' +
     (c.lastStep ? '<span class="mono">' + esc(c.lastStep) + '</span>' : '') + (c.files && c.files.length ? '<span class="sub">Files changed: ' + c.files.slice(0, 6).map(esc).join(', ') + (c.files.length > 6 ? ' +' + (c.files.length - 6) + ' more' : '') + '</span>' : '') + '</div>'
 }
 /** Steps mode: the screen's plan as a checklist, the step being worked on marked. */
@@ -691,7 +691,7 @@ function estimate() {
   const who = payer(agentOf()), left = options.uncommitted || 0, base = $('f-base').value
   const from = base === 'HEAD' ? 'your last commit' + (options.head && options.head !== 'HEAD' ? ' on ' + options.head : '') : base
   $('f-estimate').innerHTML =
-    '<span>Uses <b>' + esc(who) + '</b>: up to <b>' + many(c.tries, 'small change') + '</b> on ' + many(screens, 'screen') + ', at most <b>' + dur(c.worst * 60000) + '</b>. Stop any time.</span>' +
+    '<span>Uses <b>' + esc(who) + '</b>: up to <b>' + many(c.tries, 'small change') + '</b> on ' + many(screens, 'screen') + ', at most <b>' + dur(c.worst * 60000) + '</b> of agent time. Stop any time.</span>' +
     (c.money ? '<span class="note">The second look by Claude adds about $0.20 to $0.50 of usage for each kept change, at most about $' + Math.ceil(c.money[1]) + '. Switch it off under More choices.</span>' : '') +
     '<span class="' + (left ? 'warn' : 'note') + '">Works from ' + esc(from) + '.' + (left ? ' ' + many(left, 'file') + ' you have not committed ' + (left === 1 ? 'is' : 'are') + ' left out' + (base === 'HEAD' ? ': commit first if the run should see ' + (left === 1 ? 'it' : 'them') + '.' : ', and so is every commit you have not pushed. To include your own work, commit it and choose “Your last commit” under More choices, Start from.') : '') + '</span>'
   $('i-pays').textContent = 'It runs on your computer and uses ' + who + '.'
