@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -41,6 +42,12 @@ class LateStartTest {
                 }
             }
         }
+    }
+
+    /** One process has one Application, so the SDK listens to it once. Here every test has its own. */
+    @Before
+    fun listenToThisApp() {
+        Mushi::class.java.getDeclaredField("lifecycleRegistered").apply { isAccessible = true }.setBoolean(Mushi, false)
     }
 
     @After
