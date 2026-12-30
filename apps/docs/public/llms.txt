@@ -10,7 +10,7 @@ npm org: https://www.npmjs.com/org/mushi-mushi
 ## Start here (MCP-first)
 
 - [Sample diagnosis](https://kensaur.us/mushi-mushi/docs/demo/diagnosis): A sample Mushi Mushi diagnosis you can read without signing up. A user's complaint, what the widget captured, the plain-English cause and the fix prompt.
-- [Incident loop](https://kensaur.us/mushi-mushi/docs/quickstart/incident-loop): A user reported a bug in your live app. Read the likely cause in plain English and let Cursor or Claude Code fix it, by copy and paste or over MCP.
+- [From a report to a fix](https://kensaur.us/mushi-mushi/docs/quickstart/incident-loop): A user reported a bug in your live app. Read the likely cause in plain English and let Cursor or Claude Code fix it, by copy and paste or over MCP.
 - [Lovable or Bolt (no terminal)](https://kensaur.us/mushi-mushi/docs/quickstart/lovable-bolt): Add a Mushi Mushi report button to a Lovable or Bolt app with one prompt and no terminal. What your users see, what it collects from them, and how to remove it.
 - [MCP server](https://kensaur.us/mushi-mushi/docs/quickstart/mcp): Set up the Mushi Mushi MCP server with npx mushi-mushi setup. Read bug reports, get fix context, and dispatch fixes from Cursor, Claude Code or any MCP client.
 - [Ask Lovable why it broke](https://kensaur.us/mushi-mushi/docs/quickstart/lovable-mcp): Add Mushi Mushi to Lovable as an MCP connector in three steps; Lovable reads the plain-English diagnosis and fixes the bug. Claude Code and Cursor in one paste.
@@ -94,7 +94,7 @@ npm org: https://www.npmjs.com/org/mushi-mushi
 - [Alarms](https://kensaur.us/mushi-mushi/docs/admin/ops): The Alarms page in Mushi Mushi shows every app's payments, releases and alerts in one feed, which app is not reporting, and what is still open.
 - [Overview (Apps view)](https://kensaur.us/mushi-mushi/docs/admin/overview): The Overview view on Apps in the Mushi Mushi console shows seven-day activity and open bugs for every connected app in a team at a glance.
 - [Test people](https://kensaur.us/mushi-mushi/docs/admin/personas): Test people are the made-up visitors that try your app in a first visit test. How to add one, what each setting does, and how a test gets past your sign-up.
-- [Fix progress](https://kensaur.us/mushi-mushi/docs/admin/pipeline): The Pipeline page in the Mushi Mushi console shows every bug from report to deploy, where it is stuck and why, with one-click fixes.
+- [Fix progress](https://kensaur.us/mushi-mushi/docs/admin/pipeline): The Fix progress page in the Mushi Mushi console shows every bug from report to deploy, where it is stuck and why, with one-click fixes.
 - [All apps: every app you run, on one page](https://kensaur.us/mushi-mushi/docs/admin/portfolio): Run several apps? The All apps page in Mushi Mushi shows which one needs you first, with its open bugs and risks, and fixes that apply to many apps.
 - [Manage apps](https://kensaur.us/mushi-mushi/docs/admin/projects): Create a Mushi Mushi project, mint an API key, copy the install snippet for your framework and send a test report, all from the Manage apps page.
 - [Experience goals](https://kensaur.us/mushi-mushi/docs/admin/promises): Experience goals in the Mushi Mushi console shows each of the seven promises' numbers for your users and for everyone, against their targets.

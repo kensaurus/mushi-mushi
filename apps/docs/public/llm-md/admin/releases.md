@@ -161,7 +161,7 @@ answer gives that version in `autoReleaseVersion` and lists any others in
 The **Next to ship** tab shows, for each repo, the release train that is running now or
 leaves next. A release train collects your approved fix pull requests and merges
 them together, so they ship as one deploy. The tab only reads: re-run, merge and
-remove fixes from [Pipeline](/admin/pipeline).
+remove fixes from [Fix progress](/admin/pipeline).
 
 - **Each fix** shows whether it rides or waits, the AI review's verdict at its current
   commit (the console labels it **Opus**), its CI, and why it waits.
@@ -203,4 +203,4 @@ through the widget's notifications.
 
 - [Fixes](/admin/fixes) — the pull requests behind the fixed reports
 - [Answers to reporters](/admin/notifications) — the messages reporters receive
-- [Pipeline](/admin/pipeline) — re-run, merge or remove fixes in a release train
+- [Fix progress](/admin/pipeline) — re-run, merge or remove fixes in a release train

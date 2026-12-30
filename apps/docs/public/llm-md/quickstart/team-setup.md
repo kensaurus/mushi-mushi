@@ -230,7 +230,7 @@ Decide how a fix gets from a draft pull request to your main branch.
 **Check it worked:** open **Fixes** and pick **Progress**. Each stage shows a count, and nothing
 is stuck without a reason. See [Agent PR review](/concepts/agent-pr-review),
 [Verified merge](/admin/verified-merge), [Fixes](/admin/fixes) and
-[Pipeline](/admin/pipeline).
+[Fix progress](/admin/pipeline).
 
 ## 8. Test the whole loop
 

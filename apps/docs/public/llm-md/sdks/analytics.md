@@ -164,7 +164,7 @@ Experience goals page describes everyone's visits, not only people who filed a r
 |---|---|---|
 | `lcp_ms` | When the page showed its main content (LCP) | 2.5 s or less |
 | `cls` | The worst burst of layout jumps (CLS) | 0.1 or less |
-| `inp_ms` | The slowest answer to a tap or key (INP) | 0.2 s or less |
+| `inp_ms` | The slowest answer to a tap or key (INP), leaving out one of the slowest for every 50 taps, as Web Vitals does. Chrome before 144 does not count taps: there it is the slowest | 0.2 s or less |
 
 - **What is sent:** the numbers only. Never an element, text or address.
 - **When:** with the session's own heartbeat and `session_end`, never a request

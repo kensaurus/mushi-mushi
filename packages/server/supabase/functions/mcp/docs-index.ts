@@ -472,7 +472,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "admin/pipeline.md",
     keywords: ["admin", "pipeline", "fix", "progress"],
     headings: ["Stages", "Who opens fixes", "What's stuck", "Release trains", "Intake and deploys", "Workers", "When a worker stops doing useful work", "Send to my local worker"],
-    excerpt: "The Pipeline page in the Mushi Mushi console shows every bug from report to deploy, where it is stuck and why, with one-click fixes.",
+    excerpt: "The Fix progress page in the Mushi Mushi console shows every bug from report to deploy, where it is stuck and why, with one-click fixes.",
   },
   {
     title: "All apps: every app you run, on one page",
@@ -1776,7 +1776,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/quickstart/live-to-confirmed",
     markdown: "quickstart/live-to-confirmed.md",
     keywords: ["quickstart", "live-to-confirmed", "live", "confirmed", "after", "fix", "does", "work"],
-    headings: ["If you publish by hand", "If your fixes go through GitHub", "Read the diagnosis", "Fix it", "Wait for Live", "Confirmed", "When a bug stays Live", "See also"],
+    headings: ["If you publish by hand", "If Mushi Mushi opened the pull request", "Read the diagnosis", "Fix it", "Wait for Live", "Confirmed", "When a bug stays Live", "See also"],
     excerpt: "What the person who reported a bug hears once you fix it, how you know the fix works for them, and what to do when nobody has confirmed it.",
   },
   {

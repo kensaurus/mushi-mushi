@@ -32,7 +32,8 @@ The tabs are **Summary**, **Spikes** and **Metrics**.
 ### Spikes
 
 The summary counts include **Spikes to review**, **After a release**, **High score**,
-**Auto-reported**, **Metrics watched** and **Dismissed**.
+**Auto-reported**, **Metrics watched** and **Dismissed**. On **Summary**, the heading above
+your numbers says how many spikes wait, such as "3 sudden jumps to check".
 
 The spike table shows:
 

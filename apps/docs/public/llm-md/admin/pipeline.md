@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/pipeline
 
 ---
 title: Fix progress
-description: The Pipeline page in the Mushi Mushi console shows every bug from report to deploy, where it is stuck and why, with one-click fixes.
+description: The Fix progress page in the Mushi Mushi console shows every bug from report to deploy, where it is stuck and why, with one-click fixes.
 ---
 
 # Fix progress
