@@ -337,8 +337,8 @@ export function UpdateCenter({ project, preflight, leads = true }: UpdateCenterP
 
       {/* The table and the button say what is new; the last upgrade is one quiet line after them. */}
       {oldPrIsHistory ? (
-        <p className="text-xs text-fg-secondary" data-testid="update-center-last">
-          Last upgrade{view.prTargetVersion ? ` to ${view.prTargetVersion}` : ''}: PR {prNumberFrom(state.prUrl)} is merged.
+        <p className="text-sm text-fg-secondary" data-testid="update-center-last">
+          Last upgrade{view.prTargetVersion ? ` to ${view.prTargetVersion}` : ''}: {prNumberFrom(state.prUrl) ? `PR ${prNumberFrom(state.prUrl)}` : 'its PR'} is merged.
           {view.appBehindPr ? ` Your app still runs ${view.packages[0]?.installed ?? 'an older version'}: ship a new build.` : ''}
         </p>
       ) : null}

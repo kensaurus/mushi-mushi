@@ -636,7 +636,7 @@ export function OnboardingPage() {
         />
       )}
       {project ? <IsItLiveCard key={`live-${project.project_id}`} projectId={project.project_id} quietUntilSeen /> : null}
-      <p className="text-sm text-fg-secondary phone:px-4">
+      <p className="text-sm text-fg-secondary">
         Prefer the full checklist (keys, integrations, every optional step)?{' '}
         <Btn
           variant="ghost"
@@ -790,7 +790,7 @@ export function OnboardingPage() {
 
       {/* With no app, Home sends the person straight back here, so neither way out is offered. */}
       {setup.hasAnyProject ? (
-      <p className="flex flex-wrap items-center gap-3 phone:px-4" data-testid="onboarding-footer">
+      <p className="flex flex-wrap items-center gap-3" data-testid="onboarding-footer">
       {firstRunEligible && !firstRun ? (
         <>
           <button type="button" onClick={() => setView(null)} className={`text-sm ${LINK_ACCENT}`}>

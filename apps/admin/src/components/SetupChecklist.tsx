@@ -27,7 +27,8 @@ import { Badge, Btn, Card, ListRow, ListRows, RefreshIconButton } from './ui'
 import { SdkHealthPanel } from './SdkHealthPanel'
 import { Sign } from './signal/Sign'
 import { StatusPill } from './signal/StatusMark'
-import { BrandIcon, type BrandId } from './ui/BrandIcon'
+import { BrandIcon } from './ui/BrandIcon'
+import type { BrandId } from './ui/brandMarks'
 import { IconFixes, IconKey, IconQaCoverage } from './icons'
 
 /** What each optional tool looks like: the real logo where it has one. */

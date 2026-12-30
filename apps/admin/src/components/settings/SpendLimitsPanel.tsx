@@ -139,7 +139,7 @@ export function SpendLimitsPanel({ marks = null }: { marks?: SettingMarks | null
           {/* After the limits: who set them is second to what they are. */}
           {unmarked.length > 0 ? (
             <div className="pt-3" data-testid="spend-limits-unmarked">
-              <p className="text-xs text-fg-secondary">
+              <p className="text-sm text-fg-secondary">
                 Not verified: nobody is on record for {allUnmarked ? 'these limits' : unmarked.map((m) => m.label).join(', ')}. The next change records who made it.
               </p>
             </div>

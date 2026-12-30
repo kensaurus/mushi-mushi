@@ -206,7 +206,7 @@ export function ConnectStudio({ projectId, projectName, connectedEditor }: Conne
 
     // Who may not make a key gets the way that works for them from ClientConnectButton: the line about
     // one press stood over no button (2026-12-30).
-    const canInstall = mayMakeKeys || client.keyless === true || (client.oauthDefault === true && RESOLVED_MCP_OAUTH_URL !== RESOLVED_MCP_HTTP_URL)
+    const canInstall = Boolean(effectiveProjectId) && (mayMakeKeys || client.keyless === true || (client.oauthDefault === true && RESOLVED_MCP_OAUTH_URL !== RESOLVED_MCP_HTTP_URL))
     return (
       <div className="space-y-3">
         <div className="flex items-start gap-3">
@@ -250,7 +250,7 @@ export function ConnectStudio({ projectId, projectName, connectedEditor }: Conne
         </button>
         {byHand && (
         <div id="connect-mcp-by-hand" className="border-l-2 border-rule pl-3">
-          {client.method === 'deeplink' ? <p className="mb-2 text-xs text-fg-secondary">{client.description}</p> : null}
+          {client.method === 'deeplink' ? <p className="mb-2 text-sm text-fg-secondary">{client.description}</p> : null}
           <p className="text-xs font-medium text-fg-muted mb-1">MCP endpoint for OAuth sign-in (manual setup)</p>
           <div className="flex items-center gap-2">
             {/* One line that scrolls: wrapping broke the URL at its hyphen ("mushi-/mushi") on a phone. */}

@@ -160,8 +160,10 @@ export function SdkInstallKeyPanel({
     if (failed.length > 0) onError(`Revoked ${done.size} of ${staleKeys.length} stale keys. Not revoked: ${failed.join(', ')}.`)
   }
 
-  const keyLimit = !fold ? VISIBLE_KEY_LIMIT : activeKeys[0]?.last_seen_at ? 1 : 0
-  const visibleKeys = showAll ? activeKeys : activeKeys.slice(0, keyLimit)
+  // An editor's or the CLI's key can be the last one heard from; the app runs on a key that sends reports.
+  const appKeys = fold ? activeKeys.filter((k) => k.last_seen_at && k.scopes?.includes('report:write')).slice(0, 1) : activeKeys.slice(0, VISIBLE_KEY_LIMIT)
+  const keyLimit = appKeys.length
+  const visibleKeys = showAll ? activeKeys : appKeys
   // Never-used keys sort last; two or more share one "Never used · N" heading
   // instead of the same pill on every row (round-2 review 2026-11-18).
   const neverIds = visibleKeys.filter((k) => k.created_at && !k.last_seen_at).map((k) => k.id)
@@ -217,7 +219,7 @@ export function SdkInstallKeyPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-semibold text-fg">
               {fold && keyLimit === 0
-                ? `${activeKeys.length} API key${activeKeys.length > 1 ? 's' : ''}${activeKeys.every((k) => k.created_at) ? ', none used yet' : ''}`
+                ? `${activeKeys.length} API key${activeKeys.length > 1 ? 's' : ''}${activeKeys.every((k) => k.created_at && !k.last_seen_at) ? ', none used yet' : ''}`
                 : `Active API key${activeKeys.length > 1 ? 's' : ''}`}
             </span>
             {mayMakeKeys && <div className="flex items-center gap-1.5">
