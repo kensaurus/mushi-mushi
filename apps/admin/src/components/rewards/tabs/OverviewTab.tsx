@@ -33,7 +33,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
     `/v1/admin/rewards/overview`,
   )
   // One "Updated" stamp per tab: the page status line carries it (2026-11-18: 2-3 per tab).
-  const { data: feedData, reload: reloadFeed } = usePageData<ActivityFeed>(
+  const { data: feedData, loading: feedLoading, error: feedError, reload: reloadFeed } = usePageData<ActivityFeed>(
     `/v1/admin/rewards/activity`,
   )
   const { data: tierList, loading: tiersLoading, error: tiersError, reload: reloadTiers } = usePageData<RewardTier[]>('/v1/admin/rewards/tiers')
@@ -89,7 +89,12 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
           </p>
         )}
 
-        {recentEvents.length === 0 ? (
+        {/* "Nothing came in" is an answer: only a feed that was read may give it (BL-443). */}
+        {!feedData && feedError ? (
+          <ErrorAlert title="What earned points could not be read" message={feedError} onRetry={reloadFeed} />
+        ) : !feedData && feedLoading ? (
+          <TableSkeleton rows={3} />
+        ) : recentEvents.length === 0 ? (
           <p className="text-sm text-fg-secondary">Nothing came in. What your app sends through the SDK shows here.</p>
         ) : (
           <>
