@@ -9,6 +9,7 @@ import { hydrateDensity } from './lib/useDensity'
 import { hydrateTheme } from './lib/useTheme'
 import { sanitizeTenantUrlParams } from './lib/tenantUrlSanitize'
 import { adoptLinkedAppScope } from './lib/projectScope'
+import { APP_NAME, SERVER_NAME } from './lib/serverName'
 import { routerBasename } from './lib/appPath'
 import { MotionProvider } from './components/providers/MotionProvider'
 import './index.css'
@@ -18,6 +19,8 @@ hydrateDensity()
 hydrateTheme()
 installButtonPress()
 installCutTextTitle()
+// The pages before the console (sign in, approve) keep this title.
+if (SERVER_NAME) document.title = APP_NAME
 sanitizeTenantUrlParams()
 // After the sanitiser, so only a valid `?project=` can leave All apps.
 adoptLinkedAppScope(window.location.search, window.location.pathname)

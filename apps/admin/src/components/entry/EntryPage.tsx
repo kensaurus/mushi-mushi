@@ -16,6 +16,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import brandMark from '../../assets/brand/mushi-mark.webp'
 import { usePhone } from '../../lib/phone'
+import { SERVER_NAME } from '../../lib/serverName'
 import { Card } from '../ui'
 import { Sign } from '../signal/Sign'
 
@@ -86,11 +87,12 @@ export function EntryPage({ title, lead, children, actions, figure, above, foot,
   const page = (
     <div data-entry-page="" className={`flex w-full flex-col gap-4 ${WIDTH[width]} max-sm:max-w-none phone:gap-2`}>
       {brand || tagline ? (
-        <div className={`text-center ${framed || !brand ? 'phone:hidden' : ''}`}>
+        <div className={`text-center ${(framed && !SERVER_NAME) || !brand ? 'phone:hidden' : ''}`}>
           {brand ? (
             <p className="flex items-center justify-center gap-2 text-base font-semibold text-fg phone:h-12 phone:justify-start">
               <img src={brandMark} alt="" width={28} height={28} className="size-7" draggable={false} />
               Mushi Mushi
+              {SERVER_NAME ? <span className="min-w-0 wrap-anywhere font-normal text-fg-secondary" data-testid="server-name">{SERVER_NAME}</span> : null}
             </p>
           ) : null}
           {tagline ? <p className="mt-1 text-sm text-fg-secondary phone:hidden">{tagline}</p> : null}

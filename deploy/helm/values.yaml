@@ -63,6 +63,8 @@ admin:
   # The gateway's anon key (public: every browser gets it). The api pods use it too: without it their
   # readiness check fails. Empty = the console asks each browser for the URL and the key on first open.
   supabaseAnonKey: ""
+  # Your server's own name, shown beside "Mushi Mushi". Empty = only Mushi Mushi.
+  serverName: ""
   resources:
     limits:
       memory: 256Mi

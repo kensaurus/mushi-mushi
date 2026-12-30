@@ -21,9 +21,9 @@ import { useLocation } from 'react-router-dom'
 import { routeChromeLabel } from './navRegistry'
 import { hubViewLabel } from './pageHubs'
 import { usePageContext } from './pageContext'
+import { APP_NAME, SERVER_NAME } from './serverName'
 
-const APP_SUFFIX = 'Mushi Mushi'
-const DEFAULT_TITLE = 'Mushi Mushi — the bug button for apps built with AI'
+const DEFAULT_TITLE = SERVER_NAME ? APP_NAME : 'Mushi Mushi — the bug button for apps built with AI'
 
 /** The route's sidebar name, plus the hub view when it is not the first ("Team · Billing"). */
 function fallbackTitle(pathname: string, search: string): string | null {
@@ -44,7 +44,7 @@ function composeTitle(primary: string | null): string {
   const page = primary?.replace(/\s+/g, ' ').trim()
   if (!page) return DEFAULT_TITLE
   const clipped = page.length > MAX_PAGE_PART ? `${page.slice(0, MAX_PAGE_PART - 1).trimEnd()}…` : page
-  return `${clipped} — ${APP_SUFFIX}`
+  return `${clipped} — ${APP_NAME}`
 }
 
 /**
