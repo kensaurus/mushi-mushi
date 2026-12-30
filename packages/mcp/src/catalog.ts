@@ -915,7 +915,7 @@ export const TOOL_CATALOG: ToolSpec[] = [
     name: 'setup_options',
     title: 'What can be set up in one go',
     description:
-      'List everything one plan may change in a project: { settings: [{ id, group (button | screenshot | assistant | alerts), what, does, type (switch | choice | text | list), choices, max, items, now }], staysWithThePerson }. Read it before propose_setup: a setting that is not listed cannot be proposed, and what stays with the person (keys, spending, connecting channels, members) is theirs to do in the console. Optional projectId. Read-only.',
+      'List everything one plan may change in a project: { settings: [{ id, group (button | screenshot | assistant | alerts | fixes), what, does, type (switch | choice | text | list), choices, max, items, now }], staysWithThePerson }. Read it before propose_setup: a setting that is not listed cannot be proposed, and what stays with the person (keys, spending, connecting channels, members) is theirs to do in the console. Optional projectId. Read-only.',
     scope: 'mcp:read',
     hints: { readOnly: true, idempotent: true, openWorld: true },
     returnsUntrusted: true,
