@@ -14762,15 +14762,17 @@ The SDK sets this availability itself; there is no public method to call.
 Typed report text (description, email, follow-up reply) survives background panel
 re-renders, for example when runtime config refreshes or the route changes.
 
-The words in the report form also come back after a reload or a closed tab, in
-the same browser. They follow the rules of a report saved offline:
+The words in the report form also come back after a reload, in the same tab, for
+up to an hour. They follow the rules of a report saved offline:
 
-- They stay on the device. Email addresses and other personal data are masked
-  first, so a restored text can show such a mask.
+- They stay in that tab (`sessionStorage`) and are never sent before **Send**. A
+  new tab starts empty, so the next person on a shared computer does not find them.
+- Email addresses and other personal data are masked first, so a restored text can
+  show such a mask.
 - They are encrypted. Where the browser cannot encrypt, or with
   `offline: { enabled: false }`, nothing is kept.
 - They are deleted once the report is sent or saved, when the form is closed,
-  when the person signs out, and after a day.
+  when the person signs out, when the tab is closed, and after an hour.
 
 Only the words are kept: not a screenshot, the type or a chosen answer.
 
@@ -23352,6 +23354,7 @@ browser:
 | **SDK** | `mushi_events_consent_<projectId>`, `mushi_events_spill_<projectId>` | The analytics consent state, and analytics events that could not be sent yet (retried on the next visit) | Until cleared or sent |
 | **SDK** | `mushi_fingerprint_hash` | The hashed device fingerprint described in section 2, cached so it is computed once | Until cleared |
 | **SDK** | Offline report queue (IndexedDB `mushi-mushi`, falling back to `mushi_offline_queue`) and its encryption key (IndexedDB `mushi-mushi-keyring`) | Reports that could not be sent yet, encrypted at rest where the browser allows | Until sent; the key until cleared |
+| **SDK** | `mushi:draft:<projectId>` (session storage) | Words typed in the bug form and not sent yet, so a page reload does not lose them. Personal data is masked and the text is encrypted; an app that turned that encryption off keeps it as plain text | Until the report is sent or saved, the form or the tab is closed, or the person signs out; an hour at most |
 | **SDK** | `mushi:last-run`, cached runtime and SDK-version settings, `mushi_region_v1:<projectId>` | Technical state: crash-on-last-run detection, cached project settings, and the resolved API endpoint | Until cleared or expired |
 | **SDK** | `mushi:lastShown`, `mushi:lastDismiss`, `mushi:consecDismiss`, `mushi:<projectId>:firstSessionShown` | Only when the app turns on proactive report prompts: when a prompt was last shown or dismissed, so it does not keep asking | Until cleared |
 

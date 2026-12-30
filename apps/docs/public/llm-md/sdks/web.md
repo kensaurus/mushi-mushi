@@ -175,15 +175,17 @@ The SDK sets this availability itself; there is no public method to call.
 Typed report text (description, email, follow-up reply) survives background panel
 re-renders, for example when runtime config refreshes or the route changes.
 
-The words in the report form also come back after a reload or a closed tab, in
-the same browser. They follow the rules of a report saved offline:
+The words in the report form also come back after a reload, in the same tab, for
+up to an hour. They follow the rules of a report saved offline:
 
-- They stay on the device. Email addresses and other personal data are masked
-  first, so a restored text can show such a mask.
+- They stay in that tab (`sessionStorage`) and are never sent before **Send**. A
+  new tab starts empty, so the next person on a shared computer does not find them.
+- Email addresses and other personal data are masked first, so a restored text can
+  show such a mask.
 - They are encrypted. Where the browser cannot encrypt, or with
   `offline: { enabled: false }`, nothing is kept.
 - They are deleted once the report is sent or saved, when the form is closed,
-  when the person signs out, and after a day.
+  when the person signs out, when the tab is closed, and after an hour.
 
 Only the words are kept: not a screenshot, the type or a chosen answer.
 
