@@ -14,6 +14,8 @@ import './upload.js'
 const argv = process.argv
 afterEach(() => {
   process.argv = argv
+  vi.unstubAllEnvs()
+  vi.resetModules()
   vi.restoreAllMocks()
 })
 
@@ -29,4 +31,18 @@ it('mushi-ux audit on an app that is not running', async () => {
   const text = said.mock.calls.flat().join('\n')
   expect(text).toContain(`Nothing is running at http://127.0.0.1:${port}. Start your app first`)
   expect(text).not.toMatch(/\n\s+at /)
+})
+
+it.each([['--score'], ['--no-score']])('mushi-ux upload takes %s (the generated iOS workflow passes --score)', async (flag) => {
+  for (const k of ['MUSHI_API_KEY', 'MUSHI_PROJECT_ID']) vi.stubEnv(k, '')
+  const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never)
+  const said = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  const wrote = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+  process.argv = ['node', 'mushi-ux', 'upload', './captures', '--platform', 'ios', flag]
+  await import('./cli.js')
+  await vi.waitFor(() => expect(exit).toHaveBeenCalled())
+  // Past the options: it stops at the missing key, not at the flag.
+  expect(wrote.mock.calls.flat().join('')).not.toContain('unknown option')
+  expect(exit.mock.calls).toEqual([[1]])
+  expect(said.mock.calls.flat().join('\n')).toContain('no key for it was given')
 })

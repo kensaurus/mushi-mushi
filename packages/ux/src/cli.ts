@@ -716,6 +716,7 @@ program
   .option('--scale <n>', 'Pixels per point of the device (e.g. 3 for most phones), so the viewport is in points; default 1 (pixels)')
   .option('--viewport <WxH>', 'The run viewport (default: the first screen)')
   .option('--max-cost <usd>', 'The most this run may spend on server scoring')
+  .option('--score', 'Score the screenshots after the upload', true)
   .option('--no-score', 'Only upload; score later')
   .option('--confirm-changed', "A fix's branch capture: judge each changed base/head pair twice")
   .option('--file', 'File the top root causes as reports (one per cause, at most 5 a run)')

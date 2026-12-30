@@ -12,3 +12,4 @@ The terminal commands say what is wrong and what to type next.
 - `explore` stops after three questions when the model does not answer, and says why.
 - The first download of the browser shows its progress.
 - A mistyped command or option ends with exit code 2 (it was 1); `capture` keeps 1.
+- `upload` also takes `--score`, which it does anyway unless you add `--no-score`; the iOS workflow Mushi Mushi writes for you passes it.
