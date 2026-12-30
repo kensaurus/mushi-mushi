@@ -57,27 +57,36 @@ export function needsShell(cmd: string, path = process.env.PATH ?? '', platform:
   return false
 }
 
+/**
+ * Claude Code's arguments. Files only: without `--tools` a restricted session
+ * still has web search, messages to other sessions and more.
+ * @internal Exported for tests only.
+ */
+export function claudeArgs(model: string | null | undefined, shell: boolean): string[] {
+  const arg = (s: string) => (shell ? quoteArg(s) : s)
+  return [
+    '-p',
+    '--output-format',
+    'stream-json',
+    '--verbose',
+    '--restricted',
+    '--tools',
+    arg('Read,Edit,Write,Glob,Grep'),
+    '--strict-mcp-config',
+    '--permission-mode',
+    'acceptEdits',
+    '--no-session-persistence',
+    ...(model ? ['--model', arg(model)] : []),
+  ]
+}
+
 const claudeCode: AgentAdapter = {
   name: 'claude-code',
   verified: true,
   run: ({ cwd, prompt, model, timeoutMs, onLine, signal }) =>
     run(
       'claude',
-      [
-        '-p',
-        '--output-format',
-        'stream-json',
-        '--verbose',
-        '--restricted',
-        // Files only. Without this list a restricted session still has web search, messages to other sessions and more.
-        '--tools',
-        'Read,Edit,Write,Glob,Grep',
-        '--strict-mcp-config',
-        '--permission-mode',
-        'acceptEdits',
-        '--no-session-persistence',
-        ...(model ? ['--model', needsShell('claude') ? quoteArg(model) : model] : []),
-      ],
+      claudeArgs(model, needsShell('claude')),
       {
         cwd,
         stdin: prompt,

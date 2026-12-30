@@ -760,7 +760,10 @@ export async function discover(session: BrowserSession, opts: DiscoverOptions): 
       const triggers = (await findTriggers(page).catch(() => [] as Trigger[])).filter((t) => !isDestructiveLabel(t.label)).slice(0, maxStates)
       for (const trigger of triggers) {
         if (opts.signal?.aborted) throw new Error('Stopped.')
-        if (surfaces.length >= stateBudget) break
+        if (surfaces.length >= stateBudget) {
+          if (record) record.stoppedBy ??= 'states'
+          break
+        }
         const step: ReplayStep = { action: 'click', selector: trigger.selector, label: trigger.label }
         try {
           await gotoPatiently(page, surfaceUrl(opts.baseUrl, here))

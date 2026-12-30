@@ -742,7 +742,8 @@ async function runLoop(opts: LoopOptions, runId: string, dir: string): Promise<R
         const shots = await Promise.all(VIEWPORTS.map((vp) => captureSurface(browser(), state.baseUrl, s.surface, vp))).catch(async (err: Error) => {
           // The browser only sees a closed connection; the server's last lines say why.
           await sleep(300)
-          throw server.alive() ? err : new Error(`Opening the page stopped the dev server: ${server.tail().replace(/\s+/g, ' ').slice(0, 240)}`)
+          // Its output can quote the app's code, so it takes the form the sync cuts.
+          throw server.alive() ? err : new Error(`Opening the page stopped the dev server.${agentWords(server.tail().slice(0, 240))}`)
         })
         return Object.fromEntries(VIEWPORTS.map((vp, i) => [vp.name, shots[i]!]))
       }

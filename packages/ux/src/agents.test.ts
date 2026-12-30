@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { expect, it } from 'vitest'
-import { needsShell } from './agents.js'
+import { claudeArgs, needsShell } from './agents.js'
 
 it('starts an agent npm installed on Windows (claude.cmd) through a shell, and a real program without one', () => {
   const npm = mkdtempSync(join(tmpdir(), 'mushi-ux-npm-'))
@@ -19,4 +19,12 @@ it('starts an agent npm installed on Windows (claude.cmd) through a shell, and a
     rmSync(npm, { recursive: true, force: true })
     rmSync(native, { recursive: true, force: true })
   }
+})
+
+it('gives Claude Code file tools only: no shell, no web', () => {
+  const args = claudeArgs(null, false)
+  expect(args).toContain('--restricted')
+  expect(args[args.indexOf('--tools') + 1]!.split(',').sort()).toEqual(['Edit', 'Glob', 'Grep', 'Read', 'Write'])
+  expect(args).not.toContain('--model')
+  expect(claudeArgs('claude-opus-5-6', false).slice(-2)).toEqual(['--model', 'claude-opus-5-6'])
 })

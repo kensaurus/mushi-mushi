@@ -57,6 +57,13 @@ describe('toSnapshot', () => {
     expect(snap.surfaces[0]!.iterations[0]!.reason).toBe('The agent made no edits.')
   })
 
+  it('keeps what a crashed dev server printed on this computer too', () => {
+    const it0 = state.surfaces[0]!.iterations[0]!
+    const reason = `The screen could not be captured after the edit: Opening the page stopped the dev server.${agentWords('site/menu.html:3 DATABASE_URL=postgres://x')}`
+    const snap = toSnapshot({ ...state, surfaces: [{ ...state.surfaces[0]!, iterations: [{ ...it0, outcome: 'capture_failed', reason }] }] }, false, new Map())
+    expect(snap.surfaces[0]!.iterations[0]!.reason).toBe('The screen could not be captured after the edit: Opening the page stopped the dev server.')
+  })
+
   it('sends scores, probe counts and attempts, but not console text or agent output', () => {
     const snap = toSnapshot(state, true, new Map([['root-42099b/before-desktop.png', 'shots/b.png']]))
     expect(snap).toMatchObject({ status: 'done', agent: 'claude-code', judge_model: 'claude-opus-5-5', base_sha: '57cd809c' })
