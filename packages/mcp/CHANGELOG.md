@@ -1,5 +1,27 @@
 # @mushi-mushi/mcp
 
+## 0.43.0
+
+### Minor Changes
+
+- 2a0ccf6: A full bug report takes about a quarter less of your editor's context: the JSON has one field per line and no indentation. No field is gone.
+
+  A tool that is switched off says which toolset turns it on, and a tool the key may not use says which command makes a key that may. Before, the answer was only that the tool is disabled or not found.
+
+  `get_recent_reports` with the status `resolved` finds the fixed reports. Before, it missed them.
+
+### Patch Changes
+
+- 2a0ccf6: Uploading a folder of screenshots no longer follows a link that leads out of that folder. Before, a `facts.json` or a screen folder that was a link to another place on the computer was read and sent to your own project; a downloaded folder could contain such a link. Now nothing is sent and the message names the link (issue 1660).
+- 2a0ccf6: `search_mushi_docs` and `get_mushi_doc` find the rewritten guides: what to do when a user says your app is broken, setting up in Lovable or Bolt, what happens after a fix, and the new page about Test people.
+- 2a0ccf6: The docs search finds the new pages about checking a running app and the screen repair commands.
+- Updated dependencies [2a0ccf6]
+- Updated dependencies [2a0ccf6]
+- Updated dependencies [2a0ccf6]
+- Updated dependencies [2a0ccf6]
+- Updated dependencies [2a0ccf6]
+  - @mushi-mushi/core@1.51.0
+
 ## 0.42.2
 
 ### Patch Changes

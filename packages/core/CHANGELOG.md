@@ -1,5 +1,15 @@
 # @mushi-mushi/core
 
+## 1.51.0
+
+### Patch Changes
+
+- 2a0ccf6: A report kept on the device is no longer deleted when the server answers 403, for example because the key may not send reports. It is tried again every 10 minutes for up to a day, so it still arrives once the key is put right. A kept report that is too large with its screenshot is now sent without it, instead of being deleted with its words.
+- 2a0ccf6: Reading kept reports always ends. Before, a browser that dropped its storage connection in the middle of a read could stop the sending of kept reports until the page was loaded again.
+- 2a0ccf6: Words typed in the bug form come back after a reload, in the same tab, for up to an hour. A new tab starts empty. They stay on the device, with the rules of a report saved offline: personal data removed, encrypted, not kept at all when `offline.enabled` is `false` or the browser cannot encrypt. They are deleted once the report is sent or saved, when the form is closed, when the person signs out, when the tab is closed, and after an hour.
+- 2a0ccf6: When the browser cannot open the key of the kept reports for a moment, those reports are no longer deleted; they go out later. The key is asked for again, so later reports of the same page can be kept too.
+- 2a0ccf6: The bug button downloads about 3 kB less (packed): the published file carried our own notes from the widget class.
+
 ## 1.50.5
 
 ### Patch Changes
