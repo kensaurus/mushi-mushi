@@ -20,10 +20,10 @@ export const STUDIO_PAGE = String.raw`<!doctype html>
 <style>
 /* Values copied from the console (apps/admin/src/styles): ink on light panels, one pine bar, ink button. */
 :root{color-scheme:light;--bg:oklch(0.972 0.005 258);--panel:#fff;--soft:oklch(0.94 0.008 255);--fg:oklch(0.14 0.010 260);--muted:oklch(0.39 0.026 259);--line:oklch(0.80 0.014 255);--edge:oklch(0.62 0.014 255);
---accent:oklch(0.24 0.02 262);--accentfg:oklch(0.99 0 0);--focus:oklch(0.48 0.17 240);--pine:#123b30;--onpine:#fff;--onpinesoft:#cfe3d8;--pinerule:#3a7560;
+--accent:oklch(0.24 0.02 262);--accentfg:oklch(0.99 0 0);--focus:oklch(0.48 0.17 240);--pine:#123b30;--onpine:#fff;--onpinesoft:#cfe3d8;--pinerule:#5a9a83;
 --ok:oklch(0.42 0.17 155);--okbg:oklch(0.955 0.03 155);--warn:oklch(0.42 0.14 80);--warnbg:oklch(0.965 0.035 80);--bad:oklch(0.45 0.20 25);--badbg:oklch(0.958 0.028 25);--info:oklch(0.42 0.16 240);--infobg:oklch(0.955 0.025 240);--idle:oklch(0.39 0.026 259);--idlebg:oklch(0.94 0.008 255)}
-@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:oklch(0.155 0.005 285);--panel:oklch(0.215 0.007 285);--soft:oklch(0.255 0.007 285);--fg:oklch(0.93 0.005 285);--muted:oklch(0.80 0.005 285);--line:oklch(0.38 0.005 285);--edge:oklch(0.48 0.005 285);
---accent:oklch(0.93 0.006 285);--accentfg:oklch(0.17 0.01 285);--focus:oklch(0.78 0.12 240);--pine:#0c241d;--onpine:#f4f8f5;--onpinesoft:#c3d9ce;--pinerule:#35614f;
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:oklch(0.155 0.005 285);--panel:oklch(0.215 0.007 285);--soft:oklch(0.255 0.007 285);--fg:oklch(0.93 0.005 285);--muted:oklch(0.80 0.005 285);--line:oklch(0.38 0.005 285);--edge:oklch(0.56 0.005 285);
+--accent:oklch(0.93 0.006 285);--accentfg:oklch(0.17 0.01 285);--focus:oklch(0.78 0.12 240);--pine:#0c241d;--onpine:#f4f8f5;--onpinesoft:#c3d9ce;--pinerule:#4c8570;
 --ok:oklch(0.84 0.14 155);--okbg:oklch(0.29 0.05 155);--warn:oklch(0.84 0.12 75);--warnbg:oklch(0.30 0.05 75);--bad:oklch(0.82 0.11 25);--badbg:oklch(0.30 0.07 25);--info:oklch(0.83 0.09 240);--infobg:oklch(0.29 0.05 240);--idle:oklch(0.80 0.005 285);--idlebg:oklch(0.29 0.008 285)}}
 *{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--fg)}
 button,select,input,textarea{font:inherit;color:inherit}code{font-family:ui-monospace,Consolas,monospace;font-size:.92em}a{color:var(--info)}
