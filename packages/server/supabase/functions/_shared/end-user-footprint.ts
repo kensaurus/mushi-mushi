@@ -20,12 +20,13 @@ export async function projectHasSeenEndUser(
   endUserId: string,
 ): Promise<boolean> {
   for (const table of END_USER_FOOTPRINT_TABLES) {
-    const { count } = await db
+    const rows = db
       .from(table)
       .select('end_user_id', { count: 'exact', head: true })
       .eq('project_id', projectId)
       .eq('end_user_id', endUserId)
-      .limit(1)
+    // A bonus is given by the team, so it never shows that the app has seen the person.
+    const { count } = await (table === 'end_user_activity' ? rows.neq('action', 'bonus_manual') : rows).limit(1)
     if ((count ?? 0) > 0) return true
   }
   return false

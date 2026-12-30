@@ -15,13 +15,20 @@ export function eventsInLast24h<T extends { created_at: string }>(events: readon
   })
 }
 
-/** The tier panel's empty line: testers with points who haven't reached a tier are not "no contributors". */
-export function tierEmptyMessage(activeContributors30d: number): { title: string; description: string } {
+/**
+ * The tier panel's empty line: testers with points who haven't reached a tier are not "no contributors".
+ * `countedApp` is the app the testers were counted in, null for the whole team.
+ */
+export function tierEmptyMessage(activeContributors30d: number, countedApp: string | null = null): { title: string; description: string } {
   if (activeContributors30d > 0) {
+    if (countedApp) {
+      const who = `${activeContributors30d} ${activeContributors30d === 1 ? 'tester' : 'testers'}`
+      return { title: 'Nobody has reached a tier yet', description: `${who} earned points in this app in the last 30 days, none enough for the first tier.` }
+    }
     const who = activeContributors30d === 1 ? '1 tester has' : `${activeContributors30d} testers have`
     return { title: 'Nobody has reached a tier yet', description: `${who} earned points in the last 30 days but none has enough for the first tier.` }
   }
-  return { title: 'No testers yet', description: 'Testers show up here once your app sends their first activity with rewards on.' }
+  return { title: countedApp ? 'No testers in this app in the last 30 days' : 'No testers yet', description: 'Testers show up here once your app sends their first activity with rewards on.' }
 }
 
 /**

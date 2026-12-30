@@ -30,6 +30,13 @@ describe('tierEmptyMessage', () => {
     expect(tierEmptyMessage(1).description).toContain('1 tester has earned points')
     expect(tierEmptyMessage(0).title).toBe('No testers yet')
   })
+
+  it('says "in this app" when only the open app was counted', () => {
+    expect(tierEmptyMessage(3, 'app-1').description).toBe('3 testers earned points in this app in the last 30 days, none enough for the first tier.')
+    expect(tierEmptyMessage(0, 'app-1').title).toBe('No testers in this app in the last 30 days')
+    expect(tierEmptyMessage(3, null)).toEqual(tierEmptyMessage(3))
+    expect(tierEmptyMessage(3).description).not.toContain('app')
+  })
 })
 
 describe('eventsInLast24h', () => {
