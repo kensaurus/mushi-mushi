@@ -117,7 +117,7 @@ describe('scrubbedEnv', () => {
     const names = [
       'DATABASE_URL', 'SHADOW_DATABASE_URL', 'DATABASE_URL_UNPOOLED', 'DIRECT_URL', 'POSTGRES_PRISMA_URL', 'POSTGRES_URL_NON_POOLING',
       'MONGODB_URI', 'REDIS_URL', 'SENTRY_DSN', 'AZURE_STORAGE_CONNECTION_STRING', 'AWS_ACCESS_KEY_ID', 'JWT_SECRET_CURRENT',
-      'SMTP_PASS', 'GOOGLE_CREDENTIALS', 'SLACK_WEBHOOK_URL', 'STRIPE_APIKEY', 'TOKEN',
+      'SMTP_PASS', 'MYSQL_PWD', 'GOOGLE_CREDENTIALS', 'SLACK_WEBHOOK_URL', 'STRIPE_APIKEY', 'TOKEN',
     ]
     expect(scrubbedEnv([], Object.fromEntries(names.map((n) => [n, 'x'])))).toEqual({})
   })
@@ -125,7 +125,7 @@ describe('scrubbedEnv', () => {
   it('keeps what an agent needs to start', () => {
     const env = Object.fromEntries(
       [
-        'Path', 'HOME', 'APPDATA', 'SystemRoot', 'HTTPS_PROXY', 'NODE_EXTRA_CA_CERTS', 'GIT_ASKPASS', 'SSH_AUTH_SOCK', 'ANTHROPIC_BASE_URL',
+        'Path', 'PWD', 'OLDPWD', 'HOME', 'APPDATA', 'SystemRoot', 'HTTPS_PROXY', 'NODE_EXTRA_CA_CERTS', 'GIT_ASKPASS', 'SSH_AUTH_SOCK', 'ANTHROPIC_BASE_URL',
         'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_MAX_OUTPUT_TOKENS', 'GOOGLE_APPLICATION_CREDENTIALS', 'AWS_PROFILE', 'CURSOR_API_KEY',
       ].map((n) => [n, 'x']),
     )
