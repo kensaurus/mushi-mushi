@@ -455,7 +455,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
   /** The wish an answer belongs to, sent again: after no answer, or over the plan that waited. */
   const sendAgain = useCallback(
     (at: number, intent: AskMushiIntent, startOver = false) => {
-      const wish = messages.slice(0, at).findLast((m) => m.role === 'user')?.content
+      const wish = messages.slice(0, at).reverse().find((m) => m.role === 'user')?.content
       if (wish) void sendTurn(wish, intent, { startOver })
     },
     [messages, sendTurn],
