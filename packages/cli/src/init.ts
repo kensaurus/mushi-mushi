@@ -87,6 +87,7 @@ import {
   resolveCloudEndpoint,
   TEST_REPORT_FETCH_TIMEOUT_MS,
 } from './endpoint.js';
+import { MushiCliError } from './errors.js';
 import { checkFreshness } from './freshness.js';
 import { askCountVisits, countsVisits, snippetWith, visitSettingsIn, visitsNote, visitsSetting, type SnippetSetting } from './count-visits.js';
 import { ENTRY_CANDIDATES, findSdkImport, injectSnippet, markerBlock, MUSHI_MARKER_START } from './snippet-inject.js';
@@ -387,7 +388,7 @@ function canRunUnasked(options: InitOptions): boolean {
 async function chooseFramework(detected: Framework, options: InitOptions): Promise<Framework> {
   if (options.framework) {
     const explicit = FRAMEWORKS[options.framework];
-    if (!explicit) throw new Error(`Unknown framework: ${options.framework}`);
+    if (!explicit) throw new MushiCliError('E_INVALID_INPUT', `Unknown framework: ${options.framework}`, `use one of: ${Object.keys(FRAMEWORKS).join(', ')}, or leave out --framework`);
     p.log.step(`Using framework: ${explicit.label} (from --framework)`);
     return explicit;
   }
@@ -545,10 +546,10 @@ async function assertUserKeyIsIngestOnly(
 ): Promise<void> {
   const result = await probe(endpoint, key, projectId);
   if (result.result === 'mcp' || result.result === 'unknown') {
-    throw new Error(
-      `Not writing this API key into your app's env vars: ${describeUnsafeSdkKey(result, endpoint)}. ` +
-        'Use an ingest-only (report:write) key from the console, or leave out --api-key to sign in ' +
-        'with the browser, which mints one.',
+    throw new MushiCliError(
+      'E_INVALID_INPUT',
+      `Not writing this API key into your app's env vars: ${describeUnsafeSdkKey(result, endpoint)}`,
+      'leave out --api-key and sign in with the browser, which makes the right key, or use an ingest-only (report:write) key from the console',
     );
   }
 }
@@ -840,15 +841,16 @@ async function collectCredentialsManually(
 
   if (!isInteractive() && !(options.projectId && options.apiKey)) {
     if (signIn === 'no-key') {
-      throw new Error(
-        'You are signed in, but this app got no key, so setup stopped. The reason is above. ' +
-          'Fix that and re-run the same command, or pass --project-id and an ingest-only --api-key.',
+      throw new MushiCliError(
+        'E_AUTH_MISSING',
+        'You are signed in, but this app got no key, so setup stopped. The reason is above.',
+        'fix that and re-run the same command, or pass --project-id and an ingest-only --api-key',
       );
     }
-    throw new Error(
-      "Browser sign-in didn't complete and this terminal cannot prompt for a key. " +
-        'Re-run `npx mushi-mushi --yes` and approve the sign-in in the browser, ' +
-        'or pass --project-id and an ingest-only --api-key.',
+    throw new MushiCliError(
+      'E_AUTH_MISSING',
+      "Browser sign-in didn't complete and this terminal cannot prompt for a key.",
+      're-run `npx mushi-mushi --yes` and approve the sign-in in the browser, or pass --project-id and an ingest-only --api-key',
     );
   }
 
@@ -910,15 +912,18 @@ async function collectCredentialsManually(
   const apiKey = sanitizeSecret(rawApiKey);
 
   if (!PROJECT_ID_PATTERN.test(projectId)) {
-    throw new Error(
+    throw new MushiCliError(
+      'E_INVALID_INPUT',
       `Invalid project ID. Expected a UUID (e.g. bdafa28d-b153-482f-bd4f-42981f3fd3a4) ` +
-        `or the proj_* prefixed form. Got: ${redact(projectId)} — copy it from ` +
-        `${projectIdHint(consoleBase)}`,
+        `or the proj_* prefixed form. Got: ${redact(projectId)}`,
+      `copy it from ${projectIdHint(consoleBase)}`,
     );
   }
   if (!API_KEY_PATTERN.test(apiKey)) {
-    throw new Error(
+    throw new MushiCliError(
+      'E_INVALID_INPUT',
       `Invalid API key. Expected format: mushi_[A-Za-z0-9_-]{10,}. Got: ${redact(apiKey)}`,
+      'copy the whole key, or leave out --api-key and sign in with the browser',
     );
   }
   // A pasted or flag key is headed for the app's env; the saved one was
@@ -960,7 +965,7 @@ async function verifyCredentials(
     p.log.info(
       'Check your network, proxy or VPN, or pass --endpoint <url> if you run a self-hosted backend, then re-run `npx mushi-mushi`.',
     );
-    throw new Error(`Could not reach the Mushi API at ${endpoint} — nothing was changed.`);
+    throw new MushiCliError('E_NETWORK', `Could not reach the Mushi API at ${endpoint} — nothing was changed.`, 'check your connection, then re-run the same command');
   }
 
   if (!result.ok) {
@@ -976,7 +981,7 @@ async function verifyCredentials(
         `  • Double-check the Project ID / API key in the console: ${cliSetupDeepLink(consoleBase)}`,
       ].join('\n'),
     );
-    throw new Error('Credential verification failed — fix Project ID / API key and re-run.');
+    throw new MushiCliError('E_AUTH_INVALID', 'The project ID or API key was not accepted — nothing was changed.', 're-run without --api-key and sign in with the browser');
   }
 
   // The API key is the source of truth for which project it belongs to —
@@ -1509,7 +1514,7 @@ function printNextSteps(
     p.note(snippetWith(framework, settings, ownServer), snippet.kind === 'written' ? `Added to ${snippet.file}:` : 'Add this to your app:');
   }
 
-  p.log.info('To let your editor read the reports: npx mushi-mushi setup --ide cursor   (or --ide claude)');
+  p.log.info('To let your editor read the reports: npx mushi-mushi setup');
 }
 
 async function maybeOfferConnect(

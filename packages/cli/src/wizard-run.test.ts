@@ -174,6 +174,15 @@ async function atTerminal(answer: string, framework: InitOptions['framework'] = 
   }
 }
 
+describe('a key the server does not accept', () => {
+  it('is no surprise of ours: the error names the way out and nothing is written', async () => {
+    vanillaApp()
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: false, error: { code: 'INVALID_API_KEY', message: 'Invalid or inactive API key' } }), { status: 401 }))
+    await expect(wizard()).rejects.toMatchObject({ code: 'E_AUTH_INVALID', hint: expect.stringContaining('sign in with the browser') })
+    expect(existsSync(join(dir, '.env.local'))).toBe(false)
+  })
+})
+
 describe('what goes into the env file', () => {
   it('a project ID with a line break changes nothing: it would add settings of its own', async () => {
     vanillaApp()
