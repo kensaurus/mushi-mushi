@@ -234,6 +234,11 @@ describe('agentJson', () => {
     expect(wrapUntrustedJson(report, 'report body')).not.toMatch(/^ +"/m)
   })
 
+  it('leaves the spaces of a text alone, also after a line separator', () => {
+    const text = { message: 'a\u2028  b\n  c' }
+    expect(JSON.parse(agentJson(text))).toEqual(text)
+  })
+
   it('writes something for a missing value', () => {
     expect(agentJson(undefined)).toBe('null')
   })

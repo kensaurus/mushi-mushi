@@ -105,10 +105,10 @@ export function wrapUntrusted(content: string, role: UntrustedContentRole, resto
  * JSON for an agent to read: one field per line, without the indentation. The
  * spaces were a third of a report's characters in the editor's context and say
  * nothing. The lines stay, so a result a client saves to a file can be searched.
- * A line break inside a text is written \\n, so only indentation starts a line.
+ * A line break inside a text is written \\n, so only indentation follows a real one.
  */
 export function agentJson(value: unknown): string {
-  return (JSON.stringify(value, null, 1) ?? 'null').replace(/^ +/gm, '')
+  return (JSON.stringify(value, null, 1) ?? 'null').replace(/\n +/g, '\n')
 }
 
 /**

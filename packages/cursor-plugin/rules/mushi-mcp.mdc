@@ -8,7 +8,7 @@ alwaysApply: true
 
 ## Scope discipline
 
-- Always start with **read-only** tools: `list_projects`, `get_recent_reports`, `get_report_detail`, `get_report_evidence`, `get_project_context`, `triage_issue`.
+- Always start with **read-only** tools: `list_projects`, `get_recent_reports`, `get_report_detail`, `get_fix_context`, `search_reports`.
 - **Never call a write tool** without explicit user confirmation in the same turn. A write tool is any tool that needs `mcp:write` scope (its `readOnlyHint` annotation is false), for example `dispatch_fix`, `transition_status`, `merge_fix`, `reopen_report`, `reply_to_reporter`, `test_gen_from_report`, `run_qa_story`, `start_skill_pipeline`, `add_byok_key`, `remove_byok_key`, `trigger_judge`, `award_bonus_points` and `set_tier`. The list is not exhaustive; the scope decides.
 - `dispatch_fix` always opens a draft PR, so a human reviews it before anything merges. It takes no option to change that.
 
@@ -31,8 +31,8 @@ alwaysApply: true
 ## Fix dispatch discipline
 
 Before calling `dispatch_fix`:
-1. Confirm you have read the full evidence (`get_report_evidence` or `triage_issue`).
-2. Confirm the `recommended_actions` list from `triage_issue` includes a fix recommendation.
+1. Confirm you have read the full evidence (`get_report_detail` or `get_fix_context`).
+2. Confirm that the report has a diagnosis with a suggested fix.
 3. Show the user a one-paragraph summary of the proposed fix scope.
 4. Wait for explicit "yes" / "go ahead" / equivalent confirmation.
 

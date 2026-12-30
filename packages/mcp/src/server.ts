@@ -6815,13 +6815,17 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       if (registry[name]!.enabled) return null;
       const group = TOOL_FEATURE_MAP[name];
       const toolset = group && ENABLEABLE_TOOLSETS.includes(group) ? group : 'all';
+      if (!registry.enable_toolset?.enabled || name === 'enable_toolset') {
+        return `Tool ${name} disabled: it is switched off on this connection. The user can add "${toolset}" to MUSHI_FEATURES in this server's settings (or set it to "all") and restart it.`;
+      }
       return `Tool ${name} disabled: it is switched off on this connection. Call enable_toolset with "${toolset}", then call ${name} again.`;
     }
     const spec = ALL_TOOL_CATALOG.find((t) => t.name === name);
     if (!spec || !grantedScopes || (grantedScopes as readonly string[]).includes(spec.scope)) return null;
-    return (config.scopes as readonly string[] | undefined)?.includes(spec.scope)
+    // No scopes given: the key was never the limit, a read-only MUSHI_FEATURES is.
+    return !config.scopes || (config.scopes as readonly string[]).includes(spec.scope)
       ? `Tool ${name} not found: this connection only reads (MUSHI_FEATURES), and ${name} needs ${spec.scope}.`
-      : `Tool ${name} not found: this key does not have ${spec.scope}. The user can make one that has it with \`npx mushi-mushi login --upgrade-scope\` (approve in the browser), then restart this MCP server.`;
+      : `Tool ${name} not found: this key does not have ${spec.scope}. The user can make one that has it with \`npx mushi-mushi login --upgrade-scope\` (approve in the browser), then take MUSHI_API_KEY out of this server's env block, if it is there, and restart it.`;
   };
 
   // ── Untrusted-output wrapping, by default ─────────────────────────────────

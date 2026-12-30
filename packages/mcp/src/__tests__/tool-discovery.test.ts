@@ -213,6 +213,18 @@ describe('a tool that a description names but this connection does not have', ()
     ok(await call())
   })
 
+  it('names the setting where nothing can be turned on from the chat', async () => {
+    const { c } = await connect({ projectId: APP_A, features: ['vibe'] })
+    const call = c.callTool({ name: 'dispatch_fix', arguments: {} })
+    await expect(call).rejects.toThrow('add "fixes" to MUSHI_FEATURES')
+    await expect(call).rejects.not.toThrow('enable_toolset')
+  })
+
+  it('does not blame the key when the setting is read-only', async () => {
+    const { c } = await connect({ projectId: APP_A, features: ['chat'] })
+    await expect(c.callTool({ name: 'transition_status', arguments: {} })).rejects.toThrow('this connection only reads (MUSHI_FEATURES)')
+  })
+
   it('says which command makes a key that has it', async () => {
     const { c } = await connect({ projectId: APP_A, scopes: ['mcp:read'] })
     await expect(c.callTool({ name: 'dispatch_fix', arguments: {} })).rejects.toThrow('npx mushi-mushi login --upgrade-scope')

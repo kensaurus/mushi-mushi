@@ -25,7 +25,7 @@ export function registerConnectCommand(program: Command): void {
     .option('--json', 'Machine-readable output')
     .addHelpText('after', `
 Examples:
-  mushi connect --wait                # after mushi login: everything else is saved
+  mushi connect --wait                # after npx mushi-mushi: everything else is saved
   MUSHI_API_KEY=mushi_xxx mushi connect --project-id <uuid> --endpoint https://<ref>.supabase.co/functions/v1/api --wait
   mushi connect --api-key mushi_xxx --project-id <uuid> --endpoint <url> --no-ide
   MUSHI_API_KEY=mushi_cli MUSHI_SDK_KEY=mushi_ingest mushi connect --project-id <uuid> --endpoint <url>
