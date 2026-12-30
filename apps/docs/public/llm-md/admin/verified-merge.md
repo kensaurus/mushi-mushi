@@ -255,7 +255,7 @@ Mushi reads the results your CI already has; it re-runs nothing.
   never reverted on its own: a revert could undo the other changes too, so a
   person decides.
 
-Each fix held this way is listed for a week under **Pipeline → What's stuck →
+Each fix held this way is listed for a week under **Fixes → Progress → What's stuck →
 Mushi Mushi held a revert: a person decides**, with the reason on its row. Read
 them, then **Keep the fix** (Undo puts them back); revert by hand on GitHub any
 fix that did break something.
