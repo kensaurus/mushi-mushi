@@ -151,3 +151,17 @@ describe('a git hook in the repo refused the change', () => {
     expect(humanizeFixError('git push failed: remote: Permission to acme/app.git denied')!.title).toBe("The local worker couldn't push the fix branch.")
   })
 })
+
+// The text LlmFailoverError writes (_shared/llm-failover.ts). The server's copy is tested against the
+// class itself in packages/server/src/__tests__/humanize-error-quota.test.ts.
+describe('humanizeFixError: every AI key is spent', () => {
+  const spent = (last: string) => humanizeFixError(`LLM failover: ALL_KEYS_EXHAUSTED for provider anthropic after 2 attempt(s). Last error: ${last}`)
+
+  it.each(['429 rate limit exceeded', '400 invalid_request_error: Your credit balance is too low to access the Anthropic API.'])('says so: %s', (last) => {
+    expect(spent(last)).toMatchObject({ title: 'All configured API keys have hit their quota.', action: { label: 'Add backup key' } })
+  })
+
+  it('does not call it a quota when the keys were refused', () => {
+    expect(spent('401 invalid x-api-key')?.title ?? '').not.toContain('quota')
+  })
+})

@@ -403,13 +403,15 @@ export function humanizeFixError(
   }
 
   // LLM: rate limit / all keys exhausted
+  // The same code is thrown when every key was refused or the vendor is down, so
+  // the last error decides whether it was the quota (the words of llm-quota.ts).
+  const allExhausted = m.includes('all_keys_exhausted') && /429|rate limit|quota|usage limit|credit balance is too low|billing_hard_limit/.test(m);
   if (
-    m.includes('ALL_KEYS_EXHAUSTED') ||
+    allExhausted ||
     m.includes('rate limit') ||
     m.includes('429') ||
     category === 'llm_rate_limit'
   ) {
-    const allExhausted = m.includes('ALL_KEYS_EXHAUSTED');
     return {
       title: allExhausted
         ? 'All configured API keys have hit their quota.'
