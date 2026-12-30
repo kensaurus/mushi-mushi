@@ -233,12 +233,16 @@ function stopAdvice(state, interrupted) {
   if (/worktree .* is gone/i.test(err)) return { tone: 'bad', title: 'The copy this run worked in was deleted', text: 'It cannot carry on. What was already kept is still on its branch' + (state.branch ? ' ' + state.branch : '') + '.', action: 'change' }
   return { tone: 'bad', title: 'The run stopped with an error', text: some ? 'Every change kept so far is safe on its branch. Press Resume to try again from the first unfinished screen.' : 'Read the message below, then press Resume to try again.', action: 'resume' }
 }
+/** The advice for a view without a Resume button: the same sentences, without the button's name. */
+function withoutResume(text) { return text.replace(/,? then press Resume[^.]*\./, '.').replace(/ ?(Press )?Resume[^.]*\./, '').trim() }
 /** A finished screen a person should look at: moved by another change, or with a kept change marked for review. */
 function wantsEyes(s) { return s.status === 'regressed' || (s.status === 'accepted' && s.iterations.some((i) => i.outcome === 'accepted' && i.needsReview)) }
 /** The finished run in one line. */
 function doneWords(state) {
   const n = state.surfaces.length, kept = state.surfaces.filter((s) => s.iterations.some((i) => i.outcome === 'accepted')).length
   const check = state.surfaces.filter(wantsEyes).length
+  const open = state.surfaces.filter((s) => s.status === 'blocked').length
+  if (!kept && open) return { title: 'Finished: nothing was changed', text: many(open, 'screen was', 'screens were') + ' not finished: open ' + (open === 1 ? 'it' : 'one') + ' below to see why. Your app is as it was.' }
   if (!kept) return { title: 'Finished: nothing was changed', text: 'Every attempt made something worse or changed nothing, so none was kept. Your app is as it was.' }
   return { title: 'Finished: changes kept on ' + kept + ' of ' + many(n, 'screen'), text: 'The kept changes wait on their own branch; your files are as they were. Look through the screens, then open a pull request.' + (check ? ' ' + many(check, 'screen needs', 'screens need') + ' your eyes first.' : '') }
 }
@@ -316,7 +320,7 @@ function renderStatus() {
     const quiet = quietMinutes()
     if (quiet) text = 'No sign of life for ' + quiet + ' min. The run may have stopped: look at the terminal that started it.'
   } else if (advice) { title = advice.title; text = advice.text } else { const w = doneWords(state); title = w.title; text = w.text }
-  if (advice && advice.action === 'resume' && !resumable()) text = text.replace(/(,? then)? ?(Press )?Resume[^.]*\.?/i, '').trim() + ' To carry on, run this in your project:'
+  if (advice && advice.action === 'resume' && !resumable()) text = withoutResume(text) + (advice.command ? ' Then carry on in your project with: npx @mushi-mushi/ux run --resume ' + state.runId : ' To carry on, run this in your project:')
   $('headline').textContent = title
   if (pd.textContent !== text) pd.textContent = text
   pd.className = live && quietMinutes() ? 'warn' : ''
@@ -650,7 +654,7 @@ async function openLauncher(keep) {
   syncPills()
   $('f-paths').oninput = syncPills
   box.querySelectorAll('input[name=f-scope]').forEach((r) => r.onchange = () => { $('f-pages-box').hidden = scope() !== 'pages'; estimate() })
-  for (const id of ['f-max', 'f-iter', 'f-timeout', 'f-steps', 'f-checker', 'f-base', 'f-judge']) $(id).addEventListener('input', estimate)
+  for (const id of ['f-max', 'f-iter', 'f-timeout', 'f-steps', 'f-crawl', 'f-checker', 'f-base', 'f-judge']) $(id).addEventListener('input', estimate)
   box.querySelectorAll('.pill').forEach((p) => p.onclick = () => {
     const input = $('f-paths'), set = new Set(paths())
     set.has(p.dataset.r) ? set.delete(p.dataset.r) : set.add(p.dataset.r)
@@ -682,7 +686,7 @@ function signIn() {
   $('f-start').textContent = out ? 'Start anyway' : '▶ Start'
   if (!out) { box.innerHTML = ''; return }
   box.innerHTML = '<h3>' + esc(a.label) + ' is not signed in</h3><p>Run this in a terminal, then check again.</p><div class="cmd">' + cmdHtml(a.login) + '</div><button type="button" class="btn primary" id="f-again">Check again</button>'
-  $('f-again').onclick = () => openLauncher()
+  $('f-again').onclick = () => openLauncher(formValues())
 }
 function checkerOptions(agents, last) {
   const claude = agents.some((a) => a.name === 'claude-code' && a.installed && a.signedIn !== false)
@@ -711,6 +715,7 @@ function estimate() {
   $('f-estimate').innerHTML =
     '<span>Uses <b>' + esc(who) + '</b>: up to <b>' + many(c.tries, 'small change') + '</b> on ' + many(screens, 'screen') + ', at most <b>' + dur(c.worst * 60000) + '</b> of agent time. Stop any time.</span>' +
     (c.money ? '<span class="note">The second look by Claude adds about $0.20 to $0.50 of usage for each kept change, at most about $' + Math.ceil(c.money[1]) + '. Switch it off under More choices.</span>' : '') +
+    ($('f-judge').checked ? '<span class="note">The written review at the end is billed to your Anthropic API key. Switch it off under More choices.</span>' : '') +
     '<span class="' + (left ? 'warn' : 'note') + '">Works from ' + esc(from) + '.' + (left ? ' ' + many(left, 'file') + ' you have not committed ' + (left === 1 ? 'is' : 'are') + ' left out' + (base === 'HEAD' ? ': commit first if the run should see ' + (left === 1 ? 'it' : 'them') + '.' : ', and so is every commit you have not pushed. To include your own work, commit it and choose “Your last commit” under More choices, Start from.') : '') + '</span>'
   $('i-pays').textContent = 'It runs on your computer and uses ' + who + '.'
 }
@@ -806,11 +811,10 @@ function refuse(text, id) {
   f.focus()
   f.addEventListener('input', () => { f.removeAttribute('aria-invalid'); $('f-error').textContent = '' }, { once: true })
 }
-async function start() {
-  const btn = $('f-start')
-  $('f-error').textContent = ''
+/** Everything the form holds: what Start sends, and what a redraw puts back. */
+function formValues() {
   const checker = checkerPick()
-  const body = {
+  return {
     agent: $('f-agent').value, model: modelSpec(),
     skill: $('f-skill-path').value.trim() || chain.join(',') || null,
     devCommand: $('f-dev').value.trim(), baseRef: $('f-base').value,
@@ -821,6 +825,11 @@ async function start() {
     checkerModel: checker.model, checkerVia: checker.via, keepInvisible: $('f-invisible').checked,
     ignore: $('f-ignore').value.split('\n').map((x) => x.trim()).filter(Boolean),
   }
+}
+async function start() {
+  const btn = $('f-start')
+  $('f-error').textContent = ''
+  const body = formValues()
   if (!body.devCommand) return refuse('Type the command that starts your app.', 'f-dev')
   if (scope() === 'pages' && !body.startPaths.length) return refuse('Pick at least one page.', 'f-paths')
   for (const [id, max, what] of [['f-max', 100, 'Screens'], ['f-iter', 5, 'Changes per screen'], ['f-timeout', 60, 'Minutes per change']]) if (num(id, 1) > max) return refuse(what + ': at most ' + max + '.', id)
@@ -840,7 +849,7 @@ async function press(id, busy, act) {
   b.disabled = true; b.textContent = busy; $('pressError').textContent = ''
   try { await act() } catch (e) { $('pressError').textContent = e.message } finally { b.disabled = false; b.textContent = label }
 }
-$('resumeBtn').onclick = () => press('resumeBtn', 'Resuming…', async () => { await post('/api/runs/' + runId + '/resume'); if (meta) meta.active = runId; await loadRuns(); await loadState() })
+$('resumeBtn').onclick = () => press('resumeBtn', 'Resuming…', async () => { const id = runId; await post('/api/runs/' + id + '/resume'); if (meta) meta.active = id; await loadRuns(); await loadState() })
 $('prBtn').onclick = () => press('prBtn', 'Sending it to GitHub…', async () => { await post('/api/runs/' + runId + '/pr'); await loadState() })
 $('stopBtn').onclick = () => press('stopBtn', 'Stopping…', async () => { await post('/api/runs/' + runId + '/stop'); await loadState() })
 /** The run's own settings, back in the form, with the cursor on the start command. */

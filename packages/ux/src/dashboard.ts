@@ -204,6 +204,9 @@ export async function startStudio(opts: StudioOptions): Promise<Dashboard> {
   }
   const clients = new Set<ServerResponse>()
   let active: { runId: string; events: EventEmitter } | null = null
+  /** A start or resume that is still being prepared: another tab's press must not start a second run beside it. */
+  let starting = false
+  const STARTING = { error: 'A run is already being started. It shows here in a moment.' }
   const send = (payload: unknown) => {
     const data = `data: ${JSON.stringify(payload)}\n\n`
     for (const res of clients) res.write(data)
@@ -360,7 +363,9 @@ export async function startStudio(opts: StudioOptions): Promise<Dashboard> {
           if (state && !['done', 'failed'].includes(state.phase ?? '')) return json(res, 409, { error: `Run ${active.runId} is still going. Stop it first.` })
         }
         // Not resumable (still alive elsewhere, finished, from before saved settings): say why, as a 409.
-        const started = await opts.resume(resumeMatch[1]).catch((err: Error) => err)
+        if (starting) return json(res, 409, STARTING)
+        starting = true
+        const started = await opts.resume(resumeMatch[1]).catch((err: Error) => err).finally(() => { starting = false })
         if (started instanceof Error) return json(res, 409, { error: started.message })
         active = started
         unsubscribers.push(subscribe(started.runId, started.events))
@@ -379,7 +384,9 @@ export async function startStudio(opts: StudioOptions): Promise<Dashboard> {
         }
         const parsed = LaunchInput.safeParse(await readBody(req))
         if (!parsed.success) return json(res, 400, { error: parsed.error.issues[0]?.message ?? 'Invalid settings' })
-        const started = await opts.launch(parsed.data)
+        if (starting) return json(res, 409, STARTING)
+        starting = true
+        const started = await opts.launch(parsed.data).finally(() => { starting = false })
         saveChoices(parsed.data)
         active = started
         unsubscribers.push(subscribe(started.runId, started.events))

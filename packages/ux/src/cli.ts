@@ -38,6 +38,7 @@ import { parseCaptureRequest } from './capture-request.js'
 import { installPlaywrightBrowsers, withBrowserInstall } from './browser-install.js'
 import { runCaptureRequest } from './capture-signed-in.js'
 import { dress, usageError, usageExitCode } from './cli-help.js'
+import { endRuns, type GoingRun } from './end-runs.js'
 import { CLIP_LIMITS, DEFAULT_CLIP_VIEWPORT, effectiveClipCaps, fetchClipCaps, parseFlow, recordClips, uploadClips, type ClipFlow } from './clips.js'
 import { startDashboard, startStudio, type LaunchInput } from './dashboard.js'
 import { discover } from './discover.js'
@@ -1030,6 +1031,8 @@ program
     for (const k of ['MUSHI_API_KEY', 'MUSHI_PROJECT_ID', 'MUSHI_API_ENDPOINT']) delete process.env[k]
     const modelCache = new Map<string, ReturnType<typeof listModels>>()
     const running = new Map<string, AbortController>()
+    const going = new Set<GoingRun>()
+    process.on('SIGINT', endRuns(going, (code) => process.exit(code), (text) => console.log(text)))
     /** One path for new and resumed runs: start the loop, mirror it when asked, track it for Stop. */
     const startRun = (settings: RunSettings, wantSync: boolean) => {
       // Refuse before anything starts: a run must never land on another app's project.
@@ -1043,7 +1046,7 @@ program
       const sync = wantSync && syncCfg ? startSync(handle.dir, syncCfg, events, (m) => console.warn(m)) : null
       running.set(handle.runId, abort)
       void handle.done.finally(() => running.delete(handle.runId)).catch(() => undefined)
-      handle.done
+      const ended = handle.done
         .then(async () => {
           const err = sync ? await sync.finish() : null
           if (err) console.warn(`Console sync did not finish: ${err}`)
@@ -1052,6 +1055,9 @@ program
           console.error(`Run ${handle.runId} stopped: ${err.message}`)
           if (sync) await sync.finish()
         })
+      const entry: GoingRun = { abort, done: ended }
+      going.add(entry)
+      void ended.finally(() => going.delete(entry)).catch(() => undefined)
       console.log(`Run ${handle.runId} ${settings.resumeRunId ? 'resumed' : 'started'}.`)
       return { runId: handle.runId, events }
     }

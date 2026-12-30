@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { STUDIO_PAGE } from './studio-page.js'
 
 const pure = STUDIO_PAGE.slice(STUDIO_PAGE.indexOf('/* pure:start */'), STUDIO_PAGE.indexOf('/* pure:end */'))
-const page = new Function(`${pure}\nreturn { esc, rich, dur, differences, picturesOf, attemptWords, stopAdvice, doneWords, costOf, payer, checkerWanted, sentence, wantsEyes: typeof wantsEyes === 'function' ? wantsEyes : () => false }`)() as Record<string, (...args: unknown[]) => any>
+const page = new Function(`${pure}\nreturn { esc, rich, dur, differences, picturesOf, attemptWords, stopAdvice, withoutResume: typeof withoutResume === 'function' ? withoutResume : (t) => t, doneWords, costOf, payer, checkerWanted, sentence, wantsEyes: typeof wantsEyes === 'function' ? wantsEyes : () => false }`)() as Record<string, (...args: unknown[]) => any>
 
 const probes = (x: object = {}) => ({ axe: [], overflowX: false, smallTargets: 0, consoleErrors: [], cls: 0, ...x })
 const shot = (png: string, x: object = {}) => ({ png, penalty: 0, probes: probes(x) })
@@ -128,6 +128,32 @@ describe('what to do next when a run ends early', () => {
     expect(page.doneWords(run({ phase: 'done', surfaces: [screen([attempt(1, 'accepted')]), screen([attempt(1, 'rejected')])] })).title).toBe('Finished: changes kept on 1 of 2 screens')
     expect(page.doneWords(run({ phase: 'done', surfaces: [screen([attempt(1, 'rejected')])] })).title).toBe('Finished: nothing was changed')
   })
+
+  it('does not say that every attempt made something worse when the agent never finished one', () => {
+    const cut = screen([attempt(1, 'agent_failed')], { status: 'blocked' })
+    const { text } = page.doneWords(run({ phase: 'done', surfaces: [cut, screen([attempt(1, 'rejected')], { status: 'reverted' })] }))
+    expect(text).toContain('1 screen was not finished')
+    expect(text).not.toMatch(/every attempt/i)
+  })
+
+  // A view that cannot resume shows the command instead of naming a button that is not there.
+  it('leaves whole sentences when there is no Resume button to press', () => {
+    const errors = ['Agent check failed: The agent is not signed in.', 'Agent check failed: x', 'claude-code stopped on "Contact". Your plan has no usage left for now.', 'There is no branch or commit called origin/x here.', 'page.evaluate: Execution context was destroyed']
+    for (const x of [{ stopped: true }, ...errors.map((error) => ({ error }))]) {
+      const text = page.withoutResume(next(x).text)
+      expect(text).toMatch(/[a-z]\.$/)
+      expect(text).not.toMatch(/resume/i)
+    }
+    expect(page.withoutResume('Sign in once in a terminal, then press Resume.')).toBe('Sign in once in a terminal.')
+  })
+})
+
+it('counts again when any choice behind the estimate changes', () => {
+  const estimate = STUDIO_PAGE.slice(STUDIO_PAGE.indexOf('function estimate()'), STUDIO_PAGE.indexOf('const accounts'))
+  const read = new Set([...estimate.matchAll(/\$\('(f-[a-z]+)'\)\.(?:checked|value)|num\('(f-[a-z]+)'/g)].map((m) => m[1] ?? m[2]))
+  const listened = /for \(const id of \[([^\]]*)\]\) \$\(id\)\.addEventListener\('input', estimate\)/.exec(STUDIO_PAGE)?.[1] ?? ''
+  expect(read.size).toBeGreaterThan(3)
+  expect([...read].filter((id) => !listened.includes(`'${id}'`))).toEqual([])
 })
 
 describe('what a run uses', () => {
@@ -148,6 +174,19 @@ describe('what a run uses', () => {
     expect(page.checkerWanted({}, true)).toBe('claude-code|claude-opus-5-5')
     expect(page.checkerWanted({}, false)).toBe('')
   })
+})
+
+it('says before the start that the written review is billed to the API key', () => {
+  const estimate = STUDIO_PAGE.slice(STUDIO_PAGE.indexOf('function estimate()'), STUDIO_PAGE.indexOf('const accounts'))
+  const shown = (review: boolean) => {
+    const fields: Record<string, object> = { 'f-judge': { checked: review }, 'f-base': { value: 'HEAD' } }
+    const $ = (id: string) => (fields[id] ??= {})
+    const run = new Function('$', 'num', 'scope', 'paths', 'checkerPick', 'agentOf', 'options', `${pure}\n${estimate}\nestimate()`)
+    run($, (_id: string, d: number) => d, () => 'whole', () => [], () => ({ model: null }), () => ({ name: 'claude-code' }), { head: 'main' })
+    return (fields['f-estimate'] as { innerHTML: string }).innerHTML
+  }
+  expect(shown(true)).toMatch(/written review .*Anthropic API key/)
+  expect(shown(false)).not.toMatch(/written review/)
 })
 
 describe('texts from outside', () => {

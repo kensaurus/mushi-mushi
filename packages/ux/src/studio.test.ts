@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setupTimes, startStudio, type Dashboard } from './dashboard.js'
 import { agentAvailability, devCommandGuesses, lastWorkingRun, pageSuggestions, parseCursorAbout, readSignedIn } from './launcher.js'
 import { fromCursorApi, listModels, parseCursorCliModels } from './models.js'
@@ -165,6 +165,27 @@ describe('studio', () => {
     expect((await post({ agent: 'cursor', devCommand: 'x', ignore: ['a} body{display:none'] })).status).toBe(400)
     expect((await post({ agent: 'cursor', devCommand: 'x', ignore: [' .dev-badge ', '[data-env="qa"]'] })).status).toBe(201)
     expect(started[1]).toMatchObject({ ignore: ['.dev-badge', '[data-env="qa"]'] })
+  })
+
+  it('starts one run when two tabs press Start at the same moment', async () => {
+    let begin = () => {}
+    const ready = new Promise<void>((resolve) => { begin = resolve })
+    let calls = 0
+    const { base, t } = await open(async () => {
+      calls++
+      await ready
+      return { runId: '20261006-120000-abcd', events: new EventEmitter() }
+    })
+    const press = () => fetch(`${base}/api/runs?t=${t}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: 'cursor', devCommand: 'x' }) })
+    const first = press()
+    await vi.waitFor(() => expect(calls).toBe(1))
+    const second = press()
+    // Both answers are in before the first run may begin, unless the second was let through.
+    const early = await Promise.race([second.then((r) => r.status), vi.waitFor(() => expect(calls).toBe(2)).then(() => 'started twice')])
+    begin()
+    expect(early).toBe(409)
+    expect((await first).status).toBe(201)
+    expect(calls).toBe(1)
   })
 
   it('serves a page script that parses (escapes inside the template literal)', async () => {
