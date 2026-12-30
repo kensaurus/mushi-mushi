@@ -89,6 +89,13 @@ describe('fix-worker failure logging (MUSHI-MUSHI-SERVER-8)', () => {
       expect(src).toContain("log.error('Fix worker failed'");
     });
 
+    it('logs a GitHub limit at warn: every fix started during one would send an event (BL-404)', () => {
+      const asked = src.indexOf('} else if (isGithubLimitText(errMsg)) {');
+      expect(asked).toBeGreaterThan(0);
+      expect(asked).toBeLessThan(src.indexOf("log.error('Fix worker failed'"));
+      expect(src.slice(asked)).toMatch(/^[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*log\.warn\(/);
+    });
+
     it('logs a Cursor account usage limit at warn, other Cursor errors at error (MUSHI-MUSHI-SERVER-28)', () => {
       expect(src).toMatch(
         /failureCategory === 'cursor_api_error' && isCursorKeyLimitError\(errMsg\)\)\s*\{[\s\S]{0,400}log\.warn\(/,

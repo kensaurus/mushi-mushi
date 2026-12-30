@@ -1918,6 +1918,9 @@ Deno.serve(
         // spend-down, not a server bug. 47 of the 59 "Fix worker failed"
         // events by 2026-10-23 (MUSHI-MUSHI-SERVER-28).
         log.warn('Fix worker stopped: Cursor account out of usage', logFields);
+      } else if (isGithubLimitText(errMsg)) {
+        // It passes by itself, and the bug page says so. As an error, every fix started meanwhile sent an event.
+        log.warn('Fix worker stopped: GitHub is limiting requests', logFields);
       } else if (isChosenAccountRefusal(errMsg)) {
         // The account a person chose cannot pay: shown on the fix, and they choose again.
         log.warn('Fix worker stopped: the chosen Cursor account cannot pay', logFields);
@@ -2029,7 +2032,7 @@ function categorizeFailure(err: unknown, msg: string): string {
   // the inner error name is in the message.
   if (m.includes('noobjectgeneratederror') || m.includes('no_object')) return 'llm_no_object';
   if (m.includes('aijsonparseerror') || m.includes('jsonparseerror')) return 'llm_invalid_json';
-  // GitHub's own limit, before the AI provider's. Not github_403: no access is missing. It reaches Sentry.
+  // GitHub's own limit, before the AI provider's. Not github_403: no access is missing.
   if (isGithubLimitText(msg)) return 'github_other_error';
   if (m.includes('rate limit') || m.includes('rate_limit') || m.includes('429')) return 'llm_rate_limit';
   // Validation gates — thrown by us, not the model.

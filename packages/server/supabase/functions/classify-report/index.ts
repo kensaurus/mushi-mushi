@@ -275,8 +275,9 @@ Deno.serve(
             }
             const held = await reportHeld(db, reportId, report.custom_metadata);
             // The repeat shares the open Linear issue of its group. With none open it stays without
-            // one: a repeat never opens an issue (BL-299).
-            if (!held && (category === 'bug' || groupHead.severity === 'critical' || groupHead.severity === 'high')) {
+            // one: a repeat never opens an issue (BL-299). A feature request is left out: completing the
+            // bug's issue would mark the request fixed.
+            if (!held && !isFeatureRequest(report) && (category === 'bug' || groupHead.severity === 'critical' || groupHead.severity === 'high')) {
               void keepAlive(shareGroupedLinearIssue(db, projectId, reportId)).catch((e: unknown) =>
                 log.warn('Could not link the repeat to the Linear issue of its group', { reportId, err: String(e) }));
             }

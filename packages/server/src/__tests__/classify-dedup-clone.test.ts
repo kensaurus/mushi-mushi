@@ -57,8 +57,14 @@ describe('a repeat and the issue of its group (BL-299)', () => {
   const branch = SOURCE.slice(SOURCE.indexOf('if (cloneErr) {'), SOURCE.indexOf('deduped: true'))
 
   it('is linked to it after the copy is saved, with the rules of a report that gets its own diagnosis', () => {
-    expect(branch).toMatch(/if \(!held && \(category === 'bug' \|\| groupHead\.severity === 'critical' \|\| groupHead\.severity === 'high'\)\) \{\s*void keepAlive\(shareGroupedLinearIssue\(db, projectId, reportId\)\)\.catch\(/)
+    expect(branch).toMatch(/if \(!held && !isFeatureRequest\(report\) && \(category === 'bug' \|\| groupHead\.severity === 'critical' \|\| groupHead\.severity === 'high'\)\) \{\s*void keepAlive\(shareGroupedLinearIssue\(db, projectId, reportId\)\)\.catch\(/)
     expect(SOURCE).toMatch(/const category = isFeatureRequest\(report\) \? 'other' : groupHead\.category;/)
+  })
+
+  it('leaves a feature request out, also under a critical bug: completing the bug would mark the request fixed', () => {
+    const asks = [...branch.matchAll(/if \(([^\n]*)\) \{\s*void keepAlive\(shareGroupedLinearIssue/g)]
+    expect(asks).toHaveLength(1)
+    expect(asks[0]![1]).toMatch(/^!held && !isFeatureRequest\(report\) && \(/)
   })
 
   it('never opens an issue for a repeat', () => {

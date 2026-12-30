@@ -12,6 +12,11 @@ import type { DispatchSetupSteps } from '../../lib/dispatchSetupSteps'
 import { consoleDate, consoleClock } from '../../lib/format'
 import { docsUrl } from '../../lib/docsUrl'
 
+/** GitHub limited the call that failed. The same rule as isGithubLimitText in the server's github-refusal.ts. */
+function isGithubLimitText(error: string | null | undefined): boolean {
+  return !!error?.startsWith('GitHub ') && (/rate limit/i.test(error) || /(?:→|Agent Tasks) 429\b/.test(error))
+}
+
 /** The opt-in's name as the fix worker quotes it in a skip reason. */
 const WEB_SEARCH_SETTING_NAME = 'Search the web for known fixes'
 
@@ -519,6 +524,20 @@ function recommendationFor(
         tone: 'urgent',
         meta: lastAttemptMeta,
         actions: [{ label: 'View project settings \u2192', to: '/integrations/config', tone: 'primary' }],
+      }
+    }
+
+    // GitHub's own limit, before the AI provider's: older fixes have it under llm_rate_limit.
+    if ((latest.failure_category === 'github_other_error' || latest.failure_category === 'llm_rate_limit') && isGithubLimitText(latest.error)) {
+      return {
+        title: 'Fix stopped: GitHub is limiting requests',
+        description: 'Try again in a few minutes.',
+        tone: 'urgent',
+        meta: lastAttemptMeta,
+        actions: [
+          { label: 'Retry', onClick: onDispatch, tone: 'primary' },
+          { label: 'See the full log \u2192', to: '/fixes', tone: 'ghost' },
+        ],
       }
     }
 
