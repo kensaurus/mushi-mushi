@@ -95,6 +95,7 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   Reflect.deleteProperty(navigator, 'serviceWorker')
   localStorage.clear()
@@ -160,10 +161,14 @@ describe('two accounts on one device', () => {
   it('too many renewals do not mark the other one as signed out', async () => {
     const app = await open(session('ada'), session('ben', -60))
     limited = true
-    expect((await app.switchToAccount('ben')).error).toBeTruthy()
+    vi.useFakeTimers()
+    const switching = app.switchToAccount('ben')
+    // The library repeats a failed renewal for up to 30 seconds.
+    await vi.advanceTimersByTimeAsync(31_000)
+    expect((await switching).error).toBeTruthy()
     expect(app.signedIn()).toBe('ada')
     expect(app.getAccountsSnapshot().accounts.find((a) => a.userId === 'ben')?.needsReauth).toBeFalsy()
-  }, 40_000)
+  })
 
   it("says that this device gets notices only to the person whose notices it gets", async () => {
     const app = await open(session('ada'), session('ben'))
