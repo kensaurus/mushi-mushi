@@ -50,7 +50,7 @@ the install form has no setting to change that.
 |-------|---------------------|--------------|
 | `report.classified` | Right after triage, for critical reports only | Starts an agent with the report id; it opens a draft PR when PR creation is on |
 | `fix.requested` | When the fix worker has already handed a report to Cursor (`mushi fix --agent cursor_cloud`, MCP `dispatch_fix`, a Fixes-page retry) | Nothing: the event names the agent that is already running, so the plugin never starts a second one |
-| `qa_story.failed` | Every time a QA story run fails or errors | Starts an agent with a generic investigate-and-fix prompt. The prompt carries no story details. Every QA failure in a project reuses the same agent id, which Cursor rejects as a duplicate, so later failures don't start a new agent |
+| `qa_story.failed` | Every time a QA story run fails or errors | Starts an agent with the story's name and what failed in the prompt. An app gets at most one such agent in 24 hours, and none while the last one still runs, so an outage that fails every story starts one agent. A story gets an agent once. A run that ends without a result (an error) starts nothing |
 | `skill_pipeline.step.dispatched` | When a skill pipeline run in `cloud` mode reaches a step | Runs the step's context packet as the agent prompt, stores the agent id on the step, and asks the agent to report back with the `checkin_pipeline_step` MCP tool |
 
 For `skill_pipeline.step.dispatched`, the agent starts even when the marketplace plugin is not installed. The key comes from the **Cursor Cloud** card on the Integrations page, and the repo from your GitHub connection. Without a key or a repo URL the step is marked failed.

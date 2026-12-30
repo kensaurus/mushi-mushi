@@ -8,7 +8,7 @@ regenerating it.** Plans stay the source of truth for their own detail
 parked work is visible in one place.
 
 - **Last regenerated:** 2026-11-19 (seventh run; delta against 2026-11-01 below). The rows named in the 2026-12-14 delta below were re-verified that day; that pass was not a full rescan of code markers, skips and plans.
-- **Delta 2026-12-30 (repairs side by side):** 17 closed (BL-251, BL-272, BL-299, BL-328, BL-329, BL-363, BL-369, BL-384, BL-387, BL-389, BL-392, BL-398, BL-400, BL-424, BL-443, BL-446, BL-447) · BL-137, BL-140, BL-164, BL-175, BL-190, BL-198, BL-217, BL-237, BL-254, BL-315, BL-340, BL-355, BL-370, BL-374, BL-404, BL-411, BL-413, BL-416, BL-418, BL-438, BL-448 say what is left.
+- **Delta 2026-12-30 (repairs side by side):** 19 closed (BL-442, BL-444, BL-251, BL-272, BL-299, BL-328, BL-329, BL-363, BL-369, BL-384, BL-387, BL-389, BL-392, BL-398, BL-400, BL-424, BL-443, BL-446, BL-447) · BL-137, BL-140, BL-164, BL-175, BL-190, BL-198, BL-217, BL-237, BL-254, BL-315, BL-340, BL-355, BL-370, BL-374, BL-404, BL-411, BL-413, BL-416, BL-418, BL-438, BL-448 say what is left.
 - **Delta 2026-12-30 (old rows read against the code):** 4 closed (BL-080, BL-170, BL-178, BL-428) · BL-122, BL-168, BL-206, BL-220, BL-224, BL-236, BL-244 and BL-425 say what is left.
 - **Delta 2026-12-30 (studio, SDK, commands and docs together):** closed: BL-435, BL-306, BL-436, BL-321, BL-331, BL-221, BL-403, BL-222, and BL-427 (nobody notices it, and the second read is wanted) · BL-168, BL-217, BL-336, BL-363, BL-120, BL-312, BL-323, BL-404, BL-408, BL-434 and BL-438 say what is left · 7 new (BL-442: a text about used-up keys that is never shown; BL-443: a failed read of the rewards feed looks like an empty one; BL-444: the hosted MCP server lacks the shorter answers; BL-445: an older saved key can win; BL-446: four texts in the console; BL-447: two loose ends of the studio; BL-448: what the studio's agent may see).
 - **Delta 2026-12-30 (a layout check that is red by chance):** 1 new (BL-441).
@@ -123,14 +123,14 @@ parked work is visible in one place.
 - **Added 2026-10-23 (site audit, ADR 0040):** BL-116, a parked part of the site audit. Closed BL-117 on 2026-10-23.
 - **Added 2026-10-24 (local fix worker, `mushi work`):** BL-118..BL-119, parked parts of the local worker.
 - **Delta 2026-10-17:** 7 new (BL-080, BL-081, BL-082, BL-083; BL-084..BL-086 from the dead-code pass) · 3 closed (BL-018 by owner decision, BL-075, BL-078) · 0 newly stale · 1 row moved to verify-done (BL-003) · 6 rows re-scoped with new evidence (BL-004, BL-006, BL-009, BL-067, BL-068, BL-074)
-- **Open items:** 148 · **Not planned:** 36 · **Recently closed:** 184
+- **Open items:** 146 · **Not planned:** 36 · **Recently closed:** 186
 
 | Class | Open |
 |---|---|
 | deferred-plan-phase | 19 |
 | test-gap | 10 |
 | tech-debt | 36 |
-| known-bug | 25 |
+| known-bug | 23 |
 | decision-needed | 15 |
 | unfinished-feature | 20 |
 | product | 12 |
@@ -142,7 +142,7 @@ parked work is visible in one place.
 
 | Status | Open |
 |---|---|
-| relevant | 144 |
+| relevant | 142 |
 | verify-done | 4 |
 | stale (propose removal) | 0 |
 
@@ -339,8 +339,6 @@ parked work is visible in one place.
 | BL-439 | known-bug | Capacitor in a browser (the fallback, not the native apps): a returning person who sends a report before the app has confirmed who they are sends it without themselves, so it is missing from "Your reports" and they never see the answer. The web and React Native SDKs wait for the sign-in since the batch of 2026-12-30 (found 2026-12-30). **Done when:** on a device that remembers a person, `report()` waits up to 3 s for the sign-in and takes the key and the person of that moment; nobody confirmed: it goes out after the limit as today; the page is hidden or left: at once; another person confirmed: nothing of the first, and the waiting report is nobody's; a new guest never waits; tests cover each | relevant | low | `packages/capacitor/src/web.ts` (`report`); as in `packages/web/src/mushi.ts` (`waitForPerson`) | — |
 | BL-440 | known-bug | React Native bug button, Android: with a keyboard that shows a row of suggestions (Japanese), the lower half of Send is hidden behind it. Seen on a test phone with 0.30.0-next, 2026-12-30. Cause not found: React Native 0.86.2 does report the new height again, so the old guess is wrong. The form sits in its own window (`Modal`) and the height comes from the app's main window. | relevant | low | packages/react-native/src/components/MushiBottomSheet.tsx | — |
 | BL-441 | known-bug | `check:page-layout` was red once for `/fullstack-audit` at 390 ("C13 -74 px are left on the right", PR 1668) in a change that does not touch that page; the runs before it were green with the same other figures. So one block was 464 px wide for a moment while the rest had settled. **Done when:** the finding names the block, and its cause is known. | relevant | low | scripts/page-layout/phone.mjs, scripts/check-page-layout.mjs | — |
-| BL-442 | known-bug | "All configured API keys have hit their quota" is never shown: both copies of the error texts look for capital letters in a text that was made lower case before. **Done when:** both match, with a test that uses the real text (found 2026-12-30) | relevant | low | `packages/server/supabase/functions/_shared/humanize-error.ts`; `apps/admin/src/lib/humanizeFixError.ts` | — |
-| BL-444 | known-bug | The hosted MCP server has none of the shorter answers of 2026-12-30: full bug reports are sent there with their spaces and line breaks, a switched-off tool does not say what turns it on, and `resolved` finds nothing. `mushi setup` connects Cursor and Claude Code there by default. **Done when:** both servers answer the same (found 2026-12-30) | relevant | med | `packages/server/supabase/functions/mcp/index.ts`; `packages/mcp/src/` | — |
 | BL-445 | known-bug | `mushi login --api-key` and `mushi connect` save a key to the file only, while the keychain is read first, so an older key can win (read in the code, not tried). `login --api-key` also replaces the saved key before it knows that the new one works. **Done when:** the new key is checked first, then saved in both places (found 2026-12-30) | relevant | med | `packages/cli/src/` (`saveConfig`, `syncKeychainAfterKeyChange`) | session |
 | BL-448 | security | The studio copies `.env` files into the folder its agent works in, so the agent can read them, and `scrubbedEnv` lets names like `DATABASE_URL` through to it. The same agent can read the files in the project itself, so this is no new access, but the repair does not need them. **Done when:** the app still starts and the agent is given neither, or the page says what it can see (found 2026-12-30) **2026-12-30:** connection strings and secret names no longer reach the agent. **Left:** the copied `.env` files. | relevant | med | `packages/ux/src/worktree.ts`; `packages/ux/src/proc.ts` | session |
 
@@ -392,6 +390,8 @@ would bring it back.
 
 | ID | Title | Closed | Evidence |
 |---|---|---|---|
+| BL-442 | "All configured API keys have hit their quota" was never shown | 2026-12-30 | b642a448d0, f6d8bcfa21: shown for the app's own keys when the last one was spent; a failure of Mushi's own keys has its own sentence with Retry; `humanize-error-quota.test.ts` |
+| BL-444 | The hosted MCP server lacked the shorter answers of the local one | 2026-12-30 | 774add0523, 3602900743: both servers answer the same |
 | BL-328 | An excerpt from the code index could carry old line numbers | 2026-12-30 | 387f8570a0: a function that only moved gets its new lines without a new embedding; `codebase-index-run.test.ts`. A file whose lines are already wrong is corrected when it next changes |
 | BL-384 | The weekly library check never reached some repos | 2026-12-30 | 5e5cdc407a: the log names the repos left over, and the start moves so that each repo comes first in turn; `library-modernizer-steps.test.ts`. A real run with many repos is not measured |
 | BL-387 | Similar bugs showed `/` for every page of an app that routes behind `#`, and addresses of a self-hosted Sentry as pages | 2026-12-30 | 26b2114480; `report-group-view.test.ts`. No code writes a self-hosted GitLab address as a page |
