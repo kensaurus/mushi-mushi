@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import type { PredictedMetric, PromiseHealthMetric, PromiseHealthRow } from './promiseHealth'
 import {
   isStale,
+  leadNumber,
   numberScopeBrief,
   numberScopeWords,
   predictedWords,
@@ -192,7 +193,9 @@ describe('promise tile states', () => {
   it('Meets target only when every number with a target was measured; otherwise Partly checked', () => {
     expect(tileState(st('meets', { state: 'not_measured', targeted: true }))).toBe('partly_checked')
     expect(tileState(st('meets', { state: 'not_measured', targeted: false }))).toBe('meets')
-    expect(tileState(st({ state: 'not_measured', targeted: true }, 'no_target'))).toBe('no_target')
+    // 2026-12-30: this read "Measured, no target" over a goal whose target nobody could check yet.
+    expect(tileState(st({ state: 'not_measured', targeted: true }, 'no_target'))).toBe('not_measured')
+    expect(tileState(st({ state: 'not_measured', targeted: true }, { state: 'cant_tell', targeted: true }, 'no_target'))).toBe('cant_tell')
     const n4 = promiseTile(
       row('N4', [
         metric({ id: 'told_fixed_before_live', unit: 'count', value: 0, of: 38, windowDays: 30, state: 'ok' }),
@@ -202,6 +205,33 @@ describe('promise tile states', () => {
     )
     expect(n4.state).toBe('partly_checked')
     expect(tileStateWords(n4)).toBe('Partly checked: 1 of 2 meets · 1 not measured')
+  })
+
+  // 2026-12-30: "Does everyone who reports a bug get an answer?" has the target "0 reports" and nothing was
+  // closed in 30 days, but 89 repairs were counted (a number with no target) and named the whole goal.
+  it('a goal with a target is never "Measured, no target": nothing counted for its target reads Not measured, with why', () => {
+    const n3 = promiseTile(
+      row('N3', [
+        metric({ id: 'repair_paths', unit: 'count', value: 89, of: null, windowDays: 30, state: 'ok' }),
+        metric({ id: 'reporter_told', value: null, of: 0, windowDays: 30, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'empty_window' }),
+        metric({ id: 'closed_untold', unit: 'count', value: null, of: 0, windowDays: 30, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'empty_window' }),
+      ]),
+      NOW,
+    )
+    expect(tileStateWords(n3)).toBe('Not measured: nothing to count in 30 days')
+    expect(leadNumber(n3)).toMatchObject({ id: 'closed_untold', value: null, target: '0 reports' })
+    // The speed goal: rage taps counted, no page load measured. The reason is the targeted number's own.
+    const n2 = promiseTile(
+      row('N2', [
+        metric({ id: 'rage_clicks_per_1000_sessions', unit: 'rate', value: 4, of: 120, state: 'ok' }),
+        metric({ id: 'visit_lcp_p75', unit: 'ms', value: null, of: 0, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'visits_off' }),
+      ]),
+      NOW,
+    )
+    expect(n2.state).toBe('not_measured')
+    expect(n2.reason).toBe(n2.numbers.find((n) => n.id === 'visit_lcp_p75')!.reason)
+    // A counted 0 is a value: it meets a target of 0.
+    expect(promiseTile(row('N3', [metric({ id: 'closed_untold', unit: 'count', value: 0, of: 4, windowDays: 30, state: 'ok' })]), NOW).state).toBe('meets')
   })
 
   it("Can't tell yet: a value on too few rows, never \"Not measured\" (r4 P1-8)", () => {

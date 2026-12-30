@@ -14,7 +14,8 @@
  *            cant_tell       Can't tell yet        a share whose 95% interval straddles its target, a
  *                                                  value on too few rows (lib/uncertainty.ts), or one
  *                                                  that met its target on data that is old by now
- *            not_measured    Not measured: reason  nothing measured; the reason is required (T6)
+ *            not_measured    Not measured: reason  nothing measured, or not the number with the target; the
+ *                                                  reason is required (T6)
  *            planned         Planned               nothing computes any of its numbers yet
  *            predicted       Predicted             estimated from code, never a measurement
  *
@@ -430,7 +431,7 @@ type StateInput = Pick<TileNumber, 'state' | 'targeted'>
  *   - Needs you when any number misses its target, or waits for the owner's target;
  *   - with numbers that have a target: Meets target only when every one of them was measured and
  *     meets it; Partly checked when those measured meet and the rest are not measured yet;
- *   - Can't tell yet; Measured, no target; Not measured.
+ *   - Can't tell yet; Measured, no target (only when no number has a target); Not measured.
  * Only a promise with nothing but predictions reads Predicted; with nothing counted, Planned.
  * @internal Exported for tests.
  */
@@ -443,9 +444,12 @@ export function tileState(numbers: readonly StateInput[]): TileState {
   const met = targeted.filter((n) => n.state === 'meets').length
   if (targeted.length > 0 && met === targeted.length) return 'meets'
   if (met > 0) return 'partly_checked'
-  // A share that cannot be told yet says more than a number with no target beside it.
+  // A goal with a target is judged by the numbers held to it (2026-12-30): 89 counted repairs, a number with
+  // no target, read "Measured, no target" over a target of "0 reports" that had nothing to count.
+  const judged = targeted.length > 0 ? targeted : counted
+  // A share that cannot be told yet says more than a number not measured beside it.
   for (const s of ['cant_tell', 'no_target', 'not_measured'] as const) {
-    if (counted.some((n) => n.state === s)) return s
+    if (judged.some((n) => n.state === s)) return s
   }
   return 'not_measured'
 }
@@ -530,7 +534,9 @@ export function promiseTile(row: PromiseHealthRow, now: number, predicted?: read
   const own = numbers.find((n) => n.state === state && n.value != null) ?? numbers.find((n) => n.state === state)
   let reason: string | null = null
   if (state === 'not_measured') {
-    reason = all.find((n) => n.state === 'not_measured')?.reason ?? 'nothing measured yet'
+    // Why the number held to a target has no value: the shown one first, as `leadNumber` leads with it.
+    const missing = [...numbers, ...all].filter((n) => n.state === 'not_measured')
+    reason = (missing.find((n) => n.targeted) ?? missing[0])?.reason ?? 'nothing measured yet'
   } else if (state === 'partly_checked') {
     reason = partlyWords(all)
   } else if (state === 'cant_tell') {
