@@ -223,7 +223,7 @@ export function contentQualityNavBadge(
     return attentionBadge(
       stats.needsAttentionCount,
       'warn',
-      `${stats.needsAttentionCount} content asset${stats.needsAttentionCount === 1 ? '' : 's'} need review`,
+      `${stats.needsAttentionCount} content asset${stats.needsAttentionCount === 1 ? ' needs' : 's need'} review`,
     )
   }
   if (stats.regeneratingCount > 0) {
