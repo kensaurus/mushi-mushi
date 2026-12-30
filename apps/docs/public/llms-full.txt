@@ -20170,8 +20170,9 @@ Add one step to a CI job you already have, after the checkout. It needs no key:
 - run: npx mushi-mushi security scan
 ```
 
-The job fails on a high finding: a planted script, or a skill that ships packed
-code. Notes and guesses are printed and do not fail it.
+The job fails on a high finding: a planted script, a skill that ships packed
+code, or an AI agent that a workflow lets anyone start in a job that may be
+able to write ([the levels](/admin/security#run-it)). Notes and guesses are printed and do not fail it.
 
 ## What Mushi Mushi does
 
@@ -36083,6 +36084,20 @@ A static scan proves nothing live, so nothing here is ever **Critical**.
   `--push` needs a project key with the `mcp:write` scope (the public SDK key is
   refused). It never sends your code or a tool description. Exit code 1 when a
   finding to fix is high (`--fail-on medium` or `none` to change that).
+  When a GitHub workflow lets anyone start an AI agent (its check on who may start it is switched off), the finding
+  also says what the job can do. An agent where the scan only finds no check stays under **Worth a look**.
+
+  | The job | Level | What a stranger could do |
+  | --- | --- | --- |
+  | can write (`contents: write`, `write-all`, …) | High | make the agent change your code, or whatever the job may write |
+  | has read-only permissions and only a model key, such as `ANTHROPIC_API_KEY` | Medium, so it does not fail CI by default | spend your model budget or try to get the key |
+  | has read-only permissions and any other secret | High | perhaps write with that secret; the scan cannot see what it allows |
+  | has no `permissions:` line | High | depends on the repository's default |
+
+  The default is in GitHub under **Settings › Actions › General › Workflow permissions**. The CLI does not
+  ask GitHub for it, so it says that it does not know. The scan from the console asks, and gets an answer when
+  the connected token has **Administration: read**. The fix is the same either way: add
+  `permissions: { contents: read }` to the job.
 - **From the console:** with a GitHub repo connected, the page's one **Scan
   now** also scans the repo (with only GitHub connected, it runs this scan
   alone). It reads the default branch at one commit. It reads every agent and MCP file, and up to
