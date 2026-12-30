@@ -399,6 +399,61 @@ describe('MushiBottomSheet speaks one language', () => {
   })
 })
 
+describe('MushiBottomSheet closed before Send', () => {
+  const TEXT = 'The pay button does nothing when I tap it'
+  const field = () => findByA11yLabel(t.step3.descriptionPlaceholder)!
+  async function show(change: Partial<MushiBottomSheetProps>) {
+    props = { ...props, ...change }
+    renderOnce()
+    await flush()
+  }
+  async function typeAndClose() {
+    // The app hides the sheet when it is told that it closed.
+    props = { visible: true, onClose: () => { props = { ...props, visible: false } } }
+    await show({})
+    ;(field().props.onChangeText as (v: string) => void)(TEXT)
+    await flush()
+    const modal = [...walk(tree)].find((el) => el.type === 'Modal')!
+    ;(modal.props.onRequestClose as () => void)()
+    expect(props.visible).toBe(false)
+    await show({})
+  }
+
+  it('keeps the words for the next opening', async () => {
+    await typeAndClose()
+    await show({ visible: true })
+    expect(field().props.value).toBe(TEXT)
+  })
+
+  it('a sign-out drops them: the next person on this phone never sees them', async () => {
+    await typeAndClose()
+    await show({ closedReports: true })
+    await show({ closedReports: false, visible: true })
+    expect(field().props.value).toBe('')
+  })
+
+  it('signed out while the form is open: they stay until it closes', async () => {
+    await typeAndClose()
+    await show({ visible: true })
+    await show({ closedReports: true })
+    expect(field().props.value).toBe(TEXT)
+    await show({ visible: false })
+    await show({ closedReports: false, visible: true })
+    expect(field().props.value).toBe('')
+  })
+
+  it('sent: the next opening is an empty form', async () => {
+    await typeAndClose()
+    await show({ visible: true })
+    mushi.submitReport.mockResolvedValue({ ok: true })
+    pressByText(t.panel.send)
+    await flush()
+    await show({ visible: false })
+    await show({ visible: true })
+    expect(field().props.value).toBe('')
+  })
+})
+
 describe('MushiBottomSheet after Send', () => {
   const TEXT = 'The pay button does nothing when I tap it'
   const field = () => [...walk(tree)].find((el) => el.type === 'TextInput')

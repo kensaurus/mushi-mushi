@@ -446,6 +446,11 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
     setScreenshotAttached(true)
   }, [visible])
 
+  // Closed before Send, the form keeps its words, in memory only. A sign-out drops them once it is closed.
+  useEffect(() => {
+    if (closedReports && !visible) resetForm()
+  }, [closedReports, visible])
+
   const animateIn = useCallback(() => {
     if (reduceMotion) {
       translateY.setValue(0)
@@ -467,34 +472,26 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
     ]).start()
   }, [translateY, backdropOpacity, reduceMotion])
 
-  const animateOut = useCallback(
-    (cb?: () => void) => {
-      Animated.parallel([
-        Animated.timing(translateY, {
-          toValue: windowHeight,
-          duration: reduceMotion ? 0 : 220,
-          useNativeDriver: true,
-        }),
-        Animated.timing(backdropOpacity, {
-          toValue: 0,
-          duration: reduceMotion ? 0 : 200,
-          useNativeDriver: true,
-        }),
-      ]).start(() => {
-        resetForm()
-        cb?.()
-      })
-    },
-    [translateY, backdropOpacity, resetForm, reduceMotion, windowHeight],
-  )
+  const animateOut = (cb: () => void) => {
+    Animated.parallel([
+      Animated.timing(translateY, {
+        toValue: windowHeight,
+        duration: reduceMotion ? 0 : 220,
+        useNativeDriver: true,
+      }),
+      Animated.timing(backdropOpacity, {
+        toValue: 0,
+        duration: reduceMotion ? 0 : 200,
+        useNativeDriver: true,
+      }),
+    ]).start(() => cb())
+  }
 
   useEffect(() => {
     if (visible) animateIn()
   }, [visible, animateIn])
 
-  const handleClose = useCallback(() => {
-    animateOut(onClose)
-  }, [animateOut, onClose])
+  const handleClose = () => animateOut(onClose)
 
   const panResponder = useRef(
     PanResponder.create({
@@ -1025,7 +1022,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
                 )}
                 <TouchableOpacity
                   style={[s.verifyBtn, { backgroundColor: colors.border, borderRadius: radius }]}
-                  onPress={handleClose}
+                  onPress={() => animateOut(() => (resetForm(), onClose()))}
                   accessibilityRole="button"
                 >
                   <Text style={[s.submitText, { color: colors.fg }, font]}>{rc.ui.done}</Text>
