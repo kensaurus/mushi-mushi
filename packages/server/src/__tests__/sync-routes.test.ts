@@ -170,6 +170,13 @@ describe('GET /v1/sync/reports', () => {
     expect(res.json.data.reports).toHaveLength(6)
   })
 
+  it.each(['resolved', 'fixed'])('status=%s finds every fixed report, whatever word is stored', async (status) => {
+    db.table('reports').push({ id: 'r-resolved', project_id: P, status: 'resolved' }, { id: 'r-completed', project_id: P, status: 'completed' })
+    const res = await get(`/v1/sync/reports?status=${status}`)
+    expect(res.json.data.reports.map((r: { id: string }) => r.id).sort()).toEqual(['r-completed', 'r-resolved', 'r5'])
+    expect((await get('/v1/sync/reports?status=verified')).json.data.reports).toHaveLength(1)
+  })
+
   it('keeps PostgREST or() syntax in a search out of the filter', async () => {
     // The fake cannot evaluate ilike inside or(), so record the filter string.
     const proto = Object.getPrototypeOf(db.from('reports')) as { or: (f: string) => unknown }
