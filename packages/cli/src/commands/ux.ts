@@ -65,7 +65,7 @@ export function uxFolder(home = homedir()): string {
 }
 
 /**
- * Pure: whether this `mushi ux` command gets the CLI login. 'required' stops without one
+ * @internal Exported for tests only. Pure: whether this `mushi ux` command gets the CLI login. 'required' stops without one
  * (`mushi login` says how); 'offered' passes it when there is one. `upload`, `scorecard` and
  * `clips` used to be told "not signed in" by a tool whose own advice was to run it through here.
  */
