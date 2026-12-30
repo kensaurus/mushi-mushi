@@ -58,6 +58,7 @@ export default {
   promises: 'Experience goals',
   content: 'Wrong or weak texts',
   design: 'Matching colors and sizes',
+  personas: 'Test people',
   journeys: 'Where people get stuck',
   upkeep: 'Code clean-up',
   'code-health': 'App weight',

@@ -46,8 +46,6 @@ const ROUTE_TO_MDX = {
   users: 'users',
   // The First-time user test is documented on the UX runs page (it was its Fresh eyes tab).
   'first-user-test': 'ux-runs',
-  // Personas set who the first-time user test plays; documented beside it.
-  personas: 'ux-runs',
   // ADR 0093: finishing a Slack link is documented with the Slack integration.
   'slack/link': 'integrations',
   // Signals is a page of its own, documented with Bugs ("Bugs and Signals").
