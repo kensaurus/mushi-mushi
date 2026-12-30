@@ -33,13 +33,13 @@ import { OrgSwitcher } from './OrgSwitcher'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { stageForPath, type PdcaStageId } from '../lib/pdca'
 import { NAV_ITEM_BY_PATH, buildOperatorNav, type BuiltNavItem, type BuiltNavSection } from '../lib/buildNav'
-import { BUILDER_CORE_NAV_PATHS, NAV_BAND_STARTS, NAV_PARENTS, routeChromeLabel } from '../lib/navRegistry'
+import { BUILDER_CORE_NAV_PATHS, JOURNEY_STEPS, NAV_BAND_STARTS, NAV_PARENTS, routeChromeLabel } from '../lib/navRegistry'
 import { PlaceMenu, type MenuPlace } from './nav/PlaceMenu'
 import { PageNote, PageNoteBack } from './guide/PageNote'
 import { usePhone } from '../lib/phone'
 import { PhoneBar, PhoneBarProvider } from './phone/PhoneBar'
 import { useSidebarPages } from '../lib/sidebarPages'
-import { activePlace, isSidebarRowCurrent, sidebarOperatorGroups, sidebarPlaces } from '../lib/sidebarTree'
+import { activePlace, isSidebarRowCurrent, sidebarOperatorGroups, sidebarPlaces, stepOf } from '../lib/sidebarTree'
 import { Tooltip, Btn, Badge, CountBadge } from './ui'
 import { RouteProgress } from './RouteProgress'
 import { PAGE_FOOT_SLOT_ID } from './readout/ReadoutPanel'
@@ -487,6 +487,7 @@ export function Layout({ children }: { children: ReactNode }) {
       description: about ?? description,
       icon,
       active: place ? here === place.id : isCurrent(path),
+      step: JOURNEY_STEPS.find((id) => id === place?.id),
       gated: !!requiresFeature && !has(requiresFeature) && !isSuperAdmin,
       badge: resolveNavBadge(path, navCounts, navExtras),
       onNavigate: () => setMobileOpen(false),
@@ -982,10 +983,11 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      {/* What stands over the page wears the colour of its step (styles/components.css). */}
+      <div data-menu-step={stepOf(pathname, search) ?? undefined} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {/* The wide frame: the page's bar stands over the page, and the menu keeps its whole height beside both. */}
         {!focusMode && !phone && (
-            <header className={`hidden md:flex chrome-top-row items-center relative z-40 min-w-0 gap-x-2 gap-y-0 px-4 xl:gap-x-3 xl:px-5 border-b border-edge/40 [&>*]:min-h-10 ${headLines.mode === 'up' ? '[&>*:last-child]:order-2 [&>*:last-child]:ml-0' : ''} ${appChromeHeaderClass}`}>
+            <header className={`step-bar hidden md:flex chrome-top-row items-center relative z-40 min-w-0 gap-x-2 gap-y-0 px-4 xl:gap-x-3 xl:px-5 border-b border-edge/40 [&>*]:min-h-10 ${headLines.mode === 'up' ? '[&>*:last-child]:order-2 [&>*:last-child]:ml-0' : ''} ${appChromeHeaderClass}`}>
           <ChromeBreadcrumb />
           {appNotOpen ? null : <PageNoteBack />}
           {/* The page's views and actions stand here (lib/pageHeadSlot.tsx): one bar over every page. */}
@@ -1007,7 +1009,7 @@ export function Layout({ children }: { children: ReactNode }) {
                 className="relative h-8 w-8 shrink-0 p-0"
                 data-testid="header-activity"
               >
-                <IconBell className="h-3.5 w-3.5 shrink-0" />
+                <IconBell className="size-4 shrink-0" />
                 {activityUnread > 0 && (
                   <span aria-hidden className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-brand" />
                 )}
@@ -1030,7 +1032,7 @@ export function Layout({ children }: { children: ReactNode }) {
         {phone ? (
           <PhoneBar onMenu={() => setMobileOpen(true)} fallbackTitle={routeChromeLabel(pathname, search) ?? ''} menuTeamSlot={menuTeamSlot} />
         ) : (
-        <header className={`md:hidden flex items-center gap-1.5 px-3 py-1.5 border-b border-edge/60 ${appChromeHeaderClass}`}>
+        <header className={`step-bar md:hidden flex items-center gap-1.5 px-3 py-1.5 border-b border-edge/60 ${appChromeHeaderClass}`}>
           <Btn
             type="button"
             variant="invisible"

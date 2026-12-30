@@ -46,13 +46,13 @@ export function AskMushiLauncherButton({ onClick, panelOpen = false }: AskMushiL
         className={[
           // Icon only, no box (owner 2026-12-06); the name and Cmd/Ctrl+J are in the tooltip.
           'relative inline-flex shrink-0 items-center justify-center h-8 w-8 rounded-sm',
-          showPulse ? 'text-brand' : 'text-fg-muted hover:text-fg hover:bg-surface-overlay',
+          showPulse ? 'text-brand' : 'text-fg-secondary hover:text-fg hover:bg-surface-overlay',
           'aria-expanded:bg-surface-overlay aria-expanded:text-fg',
           'motion-safe:transition-opacity',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50',
         ].join(' ')}
       >
-        <IconChat className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        <IconChat className="size-4 shrink-0" aria-hidden />
         {showPulse ? (
           <span
             aria-hidden

@@ -21,6 +21,7 @@
 import { hiddenOptionalPaths, type SidebarChoices } from './sidebarPages'
 import {
   BUILDER_CORE_NAV_PATHS,
+  JOURNEY_STEPS,
   NAV_GROUPS,
   NAV_PARENTS,
   NAV_PARENT_ORDER,
@@ -29,6 +30,7 @@ import {
   navParentOf,
   pageEntryFor,
   pathQueryMatches,
+  type JourneyStepId,
   type NavParentId,
   type NavRegistryEntry,
 } from './navRegistry'
@@ -150,6 +152,12 @@ export function activeParent(pathname: string, search: string): string | null {
 export function activePlace(pathname: string, search: string): NavParentId | null {
   const entry = pageEntryFor(pathname, search)
   return !entry || entry.superAdmin ? null : navParentOf(entry)
+}
+
+/** The step the page you are on belongs to, for its colour. Null on Home, Settings and Operator pages. */
+export function stepOf(pathname: string, search: string): JourneyStepId | null {
+  const place = activePlace(pathname, search)
+  return JOURNEY_STEPS.find((id) => id === place) ?? null
 }
 
 /** A headed run of sub-pages under a top-level page (Health › Tests, …); `title` null = no heading. */

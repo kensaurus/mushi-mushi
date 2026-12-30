@@ -171,31 +171,93 @@
   max-width: 100%;
 }
 
+/* A step's colour, for whatever stands inside: its number, its line, its pages' icons, the page's bar. */
+[data-menu-step='catch'] { --menu-step: var(--color-step-catch); --menu-step-next: var(--color-step-fix); }
+[data-menu-step='fix'] { --menu-step: var(--color-step-fix); --menu-step-next: var(--color-step-check); }
+[data-menu-step='check'] { --menu-step: var(--color-step-check); --menu-step-next: var(--color-step-ship); }
+[data-menu-step='ship'] { --menu-step: var(--color-step-ship); --menu-step-next: var(--color-step-improve); }
+[data-menu-step='improve'] { --menu-step: var(--color-step-improve); --menu-step-next: var(--color-step-improve); }
+
+/* The open step's pages wear its colour; the page you are on has it as its edge. Unlayered, as the rows are. */
+.on-pine [data-menu-step] .nav-link:not([aria-current='page']) .nav-link-icon { color: var(--menu-step); opacity: 1; }
+.on-pine [data-menu-step] .nav-link[aria-current='page'] { box-shadow: inset 0.25rem 0 0 var(--menu-step); }
+.on-pine [data-menu-step] .nav-link[aria-current='page']::before { content: none; }
+.on-pine .nav-rail-item[data-menu-step] .nav-rail-icon { color: var(--menu-step); opacity: 1; }
+.on-pine .nav-rail-item[data-menu-step][aria-current='page'] { box-shadow: inset 0.25rem 0 0 var(--menu-step); }
+.on-pine .nav-rail-item[data-menu-step][aria-current='page'] .nav-rail-icon { color: inherit; }
+
+/* The bar over a page of a step is a tint of the step's colour and ends in it. `step-ground`: the page's views stand
+   on the same tint where the phone gives them a line of their own (bug-look.css). */
+[data-menu-step] { --step-ground: color-mix(in oklab, var(--menu-step) 22%, var(--color-surface-raised)); }
+[data-menu-step] > .step-bar {
+  --color-fg-muted: var(--color-fg-secondary);
+  border-bottom: 3px solid var(--menu-step);
+  background: var(--step-ground);
+}
+[data-menu-step] > .step-bar[data-phone-bar] { border-bottom-width: 1px; }
+
 @layer components {
-  /* The five steps hang on one line, from the first number to the last. */
+  /* The step's number, the same mark in the menu and in the bar. In the bar it is drawn (`data-number`), so the page's name stays the only text. */
+  .step-number {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 9999px;
+    background: var(--menu-step);
+    font-size: var(--text-sm);
+    font-weight: 700;
+    line-height: 1;
+    color: var(--color-on-step);
+  }
+  .step-number[data-number]::before { content: attr(data-number); }
+  /* The five steps hang on one line, from the first number to the last; it runs from one step's colour to the next. */
   .menu-step:has(+ .menu-step)::before {
     content: '';
     position: absolute;
     top: 1rem;
     bottom: -0.75rem;
-    left: 1.1875rem;
-    border-left: 2px solid var(--color-rule);
+    left: 1.25rem;
+    width: 0.1875rem;
+    background: linear-gradient(var(--menu-step), var(--menu-step-next));
   }
-  /* The names under a closed step: one line in a low window, two in a tall one. */
+  /* The step you are in stands on a lighter field. */
+  .menu-step[data-here] {
+    border-radius: var(--radius-sm);
+    background: var(--color-pine-raised);
+  }
+  /* A page of a closed step that needs you: a filled tag, so it is found without reading the line. */
+  .menu-need {
+    display: inline-block;
+    border-radius: var(--radius-xs);
+    padding: 0 0.3125rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--color-pine-here-fg);
+  }
+  .menu-need[data-tone='warn'] { background: var(--color-on-pine-warn); }
+  .menu-need[data-tone='danger'] { background: var(--color-on-pine-danger); }
+  /* The names under a closed step: one line in a low window, two in a tall one, and only whole names: what does not
+     fit is left out, never cut. The dot stands before a name and falls outside the box where a line begins. */
   .menu-names {
-    display: -webkit-box;
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.75rem;
+    align-items: center;
+    max-height: 1.375em;
     overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 1;
-    line-height: 1.35;
+    line-height: 1.375;
   }
-  .menu-names-two {
-    -webkit-line-clamp: 2;
+  .menu-names > span { position: relative; max-width: 100%; }
+  .menu-names > span + span::before {
+    content: '·';
+    position: absolute;
+    left: -0.5rem;
   }
+  .menu-names-two { max-height: 2.75em; }
   @media (min-height: 52rem) {
-    .menu-names {
-      -webkit-line-clamp: 2;
-    }
+    .menu-names { max-height: 2.75em; }
   }
   .menu-foot {
     display: grid;

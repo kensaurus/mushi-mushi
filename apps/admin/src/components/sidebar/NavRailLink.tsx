@@ -17,6 +17,7 @@ import type { ComponentPropsWithRef, ComponentType } from 'react'
 import { Link } from 'react-router-dom'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { navBadgeStatus, type NavBadgeSpec } from '../../lib/navBadges'
+import type { JourneyStepId } from '../../lib/navRegistry'
 import type { HealthTone } from '../../lib/useNavCounts'
 import { Tooltip } from '../ui'
 import { NavRailFlyout } from './NavRailFlyout'
@@ -58,6 +59,8 @@ export interface NavRailLinkProps {
   description: string
   icon: ComponentType<{ className?: string }>
   active: boolean
+  /** The step it opens, for its colour. */
+  step?: JourneyStepId | null
   /** Feature-gated for this plan — shows an "Upgrade" kicker in the flyout. */
   gated?: boolean
   badge: NavBadgeSpec | null
@@ -67,7 +70,7 @@ export interface NavRailLinkProps {
 type TileProps = Omit<ComponentPropsWithRef<typeof Link>, 'to' | 'children' | 'className'>
 
 /** The row itself: the icon, its word under it, and the count over the icon's corner. */
-export function NavRailTile({ to, label, description, icon: Icon, active, gated = false, badge, onNavigate, ...rest }: NavRailLinkProps & TileProps) {
+export function NavRailTile({ to, label, description, icon: Icon, active, step, gated = false, badge, onNavigate, ...rest }: NavRailLinkProps & TileProps) {
   const status = navBadgeStatus(badge)
   const descId = railDescriptionId(to)
   return (
@@ -78,6 +81,7 @@ export function NavRailTile({ to, label, description, icon: Icon, active, gated 
       aria-current={active ? 'page' : undefined}
       aria-label={label}
       aria-describedby={descId}
+      data-menu-step={step ?? undefined}
       className={`nav-rail-item ${gated ? 'opacity-80' : ''}`}
     >
       <span className="nav-rail-glyph">

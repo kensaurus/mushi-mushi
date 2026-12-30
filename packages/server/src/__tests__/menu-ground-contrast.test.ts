@@ -68,4 +68,11 @@ describe.each(Object.entries(THEMES))('the menu and the ground, %s', (_name, the
     const bug = token(theme, `sev-${severity}`)
     expect(Math.max(contrastRatio(bug, token(theme, 'ground-near')), contrastRatio(bug, token(theme, 'ground-ink')))).toBeGreaterThanOrEqual(3)
   })
+
+  // The number stands on its step's fill, and the fill (the line, a page's icon) stands on the menu.
+  it.each(['catch', 'fix', 'check', 'ship', 'improve'])('the %s step carries its number and stands out from the menu', (step) => {
+    const fill = token(theme, `step-${step}`)
+    expect(contrastRatio(token(theme, 'on-step'), fill)).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(fill, token(theme, 'pine'))).toBeGreaterThanOrEqual(3)
+  })
 })

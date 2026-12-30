@@ -175,7 +175,11 @@ describe('a folder the server reviews', () => {
   it("keeps the check through its own grouping, which moves the run's updated_at", async () => {
     seed(2)
     const before: unknown[] = []
-    state.onGroup = () => void before.push(run().updated_at)
+    state.onGroup = async () => {
+      before.push(run().updated_at)
+      // The next write must get a later time: both fell into one millisecond on 2026-12-30.
+      await vi.waitFor(() => expect(new Date().toISOString() > String(before[0])).toBe(true))
+    }
     await call('POST', `${BASE}/start`)
     await settle()
     expect(before).toHaveLength(1)

@@ -23,7 +23,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { usePageContext } from '../lib/pageContext'
 import { BUILDER_CORE_NAV_PATHS, CORE_NAV_PATHS, JOURNEY_STEPS, MISSING_PAGE_TITLE, NAV_REGISTRY, routeChromeLabel, routeFallbackTitle, routeSection } from '../lib/navRegistry'
 import { PageIcon } from './ui/titleIcons'
-import { NAV_CHILDREN, activeParent, activePlace, isNavPathActive } from '../lib/sidebarTree'
+import { NAV_CHILDREN, activeParent, isNavPathActive, stepOf } from '../lib/sidebarTree'
 
 function registryLabel(path: string): string | null {
   return NAV_REGISTRY.find((e) => e.path === path)?.label ?? null
@@ -99,7 +99,7 @@ function breadcrumbTrail(pathname: string, search: string, cameFrom: string | nu
     if (childView && childView.path !== child) return { parent: { label: registryLabel(child) ?? routeFallbackTitle(pathname) ?? 'Console', to: child }, current: childView.label }
     const current = registryLabel(child) ?? routeFallbackTitle(pathname, search) ?? 'Console'
     // The menu marks the step, so the page stands alone.
-    const inStep = JOURNEY_STEPS.some((id) => id === activePlace(pathname, search))
+    const inStep = stepOf(pathname, search) !== null
     return { parent: inStep ? null : { label: parentLabel, to: parent }, current }
   }
   const title = routeFallbackTitle(pathname, search)
@@ -126,13 +126,15 @@ export function ChromeBreadcrumb() {
   const namedByPage = trail.current === MISSING_PAGE_TITLE && ctxMatches
   const parent = namedByPage ? null : trail.parent
   const current = namedByPage && ctx ? ctx.title : trail.current
+  const step = stepOf(pathname, search)
 
   return (
     <nav
       aria-label="Breadcrumb"
       className="flex min-w-0 max-w-80 shrink items-center gap-1.5 text-sm text-fg-secondary"
     >
-      <span className="shrink-0 text-fg-muted [&>svg]:size-4" aria-hidden="true"><PageIcon pathname={pathname} /></span>
+      {step ? <span className="step-number" data-number={JOURNEY_STEPS.indexOf(step) + 1} aria-hidden="true" /> : null}
+      <span className="shrink-0 text-fg [&>svg]:size-4.5" aria-hidden="true"><PageIcon pathname={pathname} /></span>
       {parent ? (
         <>
           {parent.to ? (
