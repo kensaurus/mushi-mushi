@@ -86,8 +86,9 @@ that it failed, and the run still counts.
 | Look at this | A change kept on another screen also moved this one, often through a shared file | Compare the two pictures. If the later one is wrong, undo that change before you merge |
 | Not finished | No picture could be taken, or the agent never finished an attempt | Read the note on the screen. Often the page needs a sign-in |
 
-A kept change that no picture can show, or that removes a button or a link, is
-marked for you to read before you merge.
+Some kept changes are marked for your review: the ones no picture can show, and
+the ones after which a button or a link is gone. The tool cannot know whether you
+still need that button. Read those before you merge.
 
 ## From studio to merge
 
@@ -132,10 +133,12 @@ git branch -D mushi-ux/<run>
    than five, then makes one at a time.
 6. **Measures again and decides.** Something got worse, the page went blank or
    the page answers an error: the change is taken back and the agent hears why.
-   Otherwise it is kept. When the first look speaks against a change, it looks a
+   Otherwise it is kept. If a button or a link is gone afterwards, the change is
+   kept but marked for your review. When the first look speaks against a change, it looks a
    second time, in case your app was still rebuilding.
-7. **Goes to the next screen** when nothing measured is left to repair, or when
-   the attempts are used up.
+7. **Goes to the next screen** when the planned steps are done. Without small
+   steps: when nothing measured is left to repair, the agent finds nothing to
+   change, or the attempts are used up.
 8. **Looks again at the screens finished before**, the last five of them, on
    desktop, and marks any that moved. Places that show something else on every
    load, such as a clock, do not count.
@@ -185,7 +188,7 @@ The tool is free. The AI model runs on the plan or key you already have.
 
 Before a run starts, the studio shows how many changes it may try and the longest
 it can take. No agent tells the tool how much of your plan is left. When it runs
-out, the run stops, says so, and can be resumed later.
+out, the run stops, says so, and [can be continued](#no-usage-left).
 
 ## Problems and answers
 
@@ -193,6 +196,18 @@ out, the run stops, says so, and can be resumed later.
 
 Run `claude` once, or `agent login` for Cursor, in the same terminal. Then start
 again.
+
+### My plan has no usage left [#no-usage-left]
+
+The run stops and says so. Every change kept so far is safe on its branch. When you
+have usage again, press **Resume** in the studio, or type:
+
+```bash
+npx @mushi-mushi/ux run --resume <run>
+```
+
+The run carries on with the first unfinished screen, with the same agent and
+settings. To use another agent or model, start a new run.
 
 ### My agent cannot be chosen, or "could not start"
 

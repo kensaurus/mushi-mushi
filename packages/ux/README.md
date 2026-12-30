@@ -25,7 +25,7 @@ Full guide: [Repair your app's screens](https://kensaur.us/mushi-mushi/docs/sdks
 2. It opens your pages and the tabs, dialogs and menus on them, and takes pictures.
 3. For each screen it measures what is wrong: hard-to-read text and other accessibility faults, a page that scrolls sideways, buttons too small to tap, boxes that overlap, errors in the console, content that jumps while loading.
 4. Your agent gets the pictures and that list, and changes the code.
-5. It measures again. Worse: the change is undone. Not worse: it becomes a commit.
+5. It measures again. Worse: the change is undone. Not worse: it becomes a commit. If a button or a link is gone afterwards, the change is kept but marked for your review.
 
 <img src="https://raw.githubusercontent.com/kensaurus/mushi-mushi/master/docs/media/ux-sample-run.png" alt="A screen in the studio after a run, before and after. Measured on a phone: faint text went from 4 places to 0, buttons too small to tap from 4 to 0, and the page no longer scrolls sideways.">
 
@@ -83,11 +83,13 @@ The tool is free. What costs is the AI model, on the plan or key you already hav
 | `scorecard`, `upload` | Your Mushi Mushi app's AI budget. `scorecard --score-via claude-code` uses your Claude plan instead. |
 | `discover`, `clips`, `login`, `models`, `skills`, `open` | No model |
 
-No agent tells the tool how much of your plan is left. When it runs out, the run stops, says so, and can be resumed.
+No agent tells the tool how much of your plan is left. When it runs out, the run stops and says so. Press **Resume** when you have usage again.
 
 ## Problems and answers
 
 **"The agent is not signed in."** Run `claude` once, or `agent login` for Cursor, in the same terminal. Then start again.
+
+**My plan has no usage left.** The run stops and says so. Every change kept so far is safe on its branch. When you have usage again, press **Resume** in the studio, or type `npx @mushi-mushi/ux run --resume <run>`. It carries on with the same agent and settings. To use another agent, start a new run.
 
 **My app does not start in the run.** Try the command in a terminal first. Write `{port}` where the port number goes, such as `npx vite --port {port}`. In a repository with several apps, name the app: `pnpm --filter web dev --port {port}`. **Everything the run printed**, at the bottom of the page, shows what your app said.
 
