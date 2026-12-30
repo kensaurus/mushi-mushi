@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-30-set-up-by-asking",
+      "date": "2026-12-30",
+      "title": "Set up your app by asking for it",
+      "summary": "Tell Ask Mushi how the bug button should look and when you want a message. It answers with a plan: each setting before and after, with a box to leave one out. Nothing changes until you press, and one press undoes it. Type /setup, or choose the suggestion in an empty chat.",
+      "upgrade": {
+        "change": "Owners and admins see one more suggestion in Ask Mushi. Keys, spending, members and merging stay with you, and it links to those pages.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off. Ask Mushi only suggests."
+      }
+    },
+    {
       "id": "2026-12-30-search-finds-everything",
       "date": "2026-12-30",
       "title": "Search finds tabs, settings and jobs",

@@ -92,6 +92,23 @@ many settings and filing methods and repo styles right?"
   look away).
 - **Connecting GitHub, Linear, Slack, Discord or Teams stays with the person.** The block links each one's page.
 
+## Amendment 2026-12-30: Ask Mushi makes the plan too
+
+The owner asked for the setup in Ask Mushi. A person says what they want in the chat and gets the plan in the answer.
+
+- **A setup turn is its own kind of turn** (intent `setup`, on `POST /v1/admin/ask-mushi/messages` only). The console sends
+  it when the person types a wish, `/setup`, or presses a suggestion. No other turn has a field for a plan.
+- **Text from elsewhere cannot start one.** In that turn the model reads the person's message, the list of settings and how
+  they are set. It gets no report, page, mention or earlier answer. Texts somebody wrote into a setting are only named.
+- **The same path** (`setup-propose.ts`): the check of every value, the key scan, the hourly limit, one approval of kind
+  `settings_setup`, the press and the undo. The chat shows the row of the approval page. Asking makes no change.
+- **Who may is checked before the model is asked**: an owner or admin of the app on screen, and no agent account.
+- **A plan that waits is shown first.** The console names the plan the person has on screen, and only that one is replaced.
+  A second wish on top of their own plan keeps its other rows.
+- **One short question at most.** What stays with the person (keys, spending, members, merging, automatic fixes, sign-in)
+  is named with a link to its page.
+- A wish the console does not recognise gets an ordinary answer that points to `/setup`. The search window makes no plan.
+
 ## Consequences
 
 - `set_widget_settings` stays: an agent with a write key can still change the button's look directly, without a plan. Its
