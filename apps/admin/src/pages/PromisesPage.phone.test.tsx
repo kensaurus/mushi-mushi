@@ -66,18 +66,19 @@ describe('Promises table on a phone', () => {
 
   it('keeps "Everyone" on a phone when it says why there is no number, and only then', () => {
     const row = data.promises[0]!
-    const own = { ...row, metrics: [{ ...row.metrics[0]!, audience: 'users', population: 'your_users' }] }
-    const cell = (everyone?: PromiseHealthData['promises']) => {
-      act(() => root.render(createElement(MemoryRouter, null, createElement(PromisesTable, { data: { ...data, promises: [own], everyone } as PromiseHealthData, now: NOW }))))
+    type Row = PromiseHealthData['promises'][number]
+    const own: Row = { ...row, metrics: [{ ...row.metrics[0]!, audience: 'users', population: 'your_users' }] }
+    const cell = (everyone?: Row[]) => {
+      act(() => root.render(createElement(MemoryRouter, null, createElement(PromisesTable, { data: { ...data, promises: [own], everyone }, now: NOW }))))
       return container.querySelector('[data-testid="promises-everyone"]')!
     }
-    const without = cell([{ ...own, metrics: [{ ...own.metrics[0]!, value: null, of: 0, state: 'not_measured', notMeasuredReason: 'empty_window' }] }] as PromiseHealthData['promises'])
+    const without = cell([{ ...own, metrics: [{ ...own.metrics[0]!, value: null, of: 0, state: 'not_checked', notMeasuredReason: 'empty_window' }] }])
     expect(without.textContent).toMatch(/^Not measured: [a-z].{8,}/)
     expect(without.className).not.toContain('max-sm:hidden')
     // What it does not count is said there too.
     expect(cell().textContent).toBe('Counts your users only')
     expect(cell().className).not.toContain('max-sm:hidden')
-    expect(cell([own] as PromiseHealthData['promises']).className).not.toContain('max-sm:hidden')
+    expect(cell([own]).className).not.toContain('max-sm:hidden')
   })
 
   it("says Can't tell yet for 12 of 15 against 80%, with the range in words", () => {
