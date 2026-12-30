@@ -44,7 +44,7 @@ export function InventoryModelDiagram() {
         </div>
       </div>
 
-      <p style={{ margin: '12px 0 0', fontSize: 11, opacity: 0.55, textAlign: 'center', fontFamily: 'var(--mushi-font-mono, monospace)' }}>
+      <p style={{ margin: '12px 0 0', fontSize: 12, opacity: 0.85, textAlign: 'center', fontFamily: 'var(--mushi-font-mono, monospace)' }}>
         Every <strong>action</strong> carries an <strong>expected_outcome</strong> contract — the source of truth for gates, agents, and the synthetic monitor.
       </p>
     </DiagramFigure>
@@ -89,18 +89,18 @@ export function GatesStrip() {
               </span>
               <code style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: '0.02em', wordBreak: 'break-all' }}>{g.title}</code>
             </div>
-            <p style={{ fontSize: 11, margin: 0, opacity: 0.7, lineHeight: 1.4 }}>{g.desc}</p>
+            <p style={{ fontSize: 12, margin: 0, opacity: 0.9, lineHeight: 1.4 }}>{g.desc}</p>
             <span
               style={{
                 display: 'inline-block',
                 marginTop: 8,
-                fontSize: 9,
+                fontSize: 11,
                 letterSpacing: '0.06em',
                 textTransform: 'uppercase',
                 padding: '2px 6px',
                 borderRadius: 4,
                 background: 'color-mix(in srgb, currentColor 8%, transparent)',
-                opacity: 0.65,
+                opacity: 0.85,
                 fontFamily: 'var(--mushi-font-mono, monospace)',
               }}
             >
@@ -109,7 +109,7 @@ export function GatesStrip() {
           </div>
         ))}
       </div>
-      <p style={{ margin: '10px 0 0', fontSize: 11, opacity: 0.5, textAlign: 'center', fontFamily: 'var(--mushi-font-mono, monospace)' }}>
+      <p style={{ margin: '10px 0 0', fontSize: 12, opacity: 0.85, textAlign: 'center', fontFamily: 'var(--mushi-font-mono, monospace)' }}>
         Gates 1 and 2 read your ESLint report. Gates 3 to 6 compare what the Mushi Mushi server knows.
       </p>
     </div>

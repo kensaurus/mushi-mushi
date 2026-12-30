@@ -1,4 +1,5 @@
 export default {
+  index: 'All of them',
   // Your situation, in plain words (non-technical visitor audit, 2026-11-11).
   'lovable-app-broke-in-production': 'A user says it is broken',
   'no-code-founder': 'Built with Lovable or Bolt',
