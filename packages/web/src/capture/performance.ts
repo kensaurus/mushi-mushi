@@ -106,8 +106,10 @@ export function createPerformanceCapture(): PerformanceCapture {
     if (startTime <= hiddenAt && hiddenAt <= startTime + ms) return;
     // The events of one tap (pointerdown, click) have one id: the longest counts.
     const known = slowest.findIndex((s) => s.id === id);
-    if (ms <= slowest[known]?.ms!) return;
-    if (known >= 0) slowest.splice(known, 1);
+    if (known >= 0) {
+      if (ms <= slowest[known]!.ms) return;
+      slowest.splice(known, 1);
+    }
     slowest.push({
       id,
       ms,
