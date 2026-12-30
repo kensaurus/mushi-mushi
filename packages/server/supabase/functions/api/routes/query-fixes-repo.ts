@@ -426,7 +426,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
         readAllPages<GroupReportRow>(
           (from, to, count) =>
             db.from('reports')
-              .select('id, report_group_id, title, summary, component, severity, status, created_at, closed_reason, source, lane, reopened_at, regression_count, url:environment->>url', { count })
+              .select('id, report_group_id, title, summary, component, severity, status, created_at, closed_reason, source, lane, reopened_at, regression_count, sentry_issue_url, url:environment->>url', { count })
               .in('project_id', projectIds).not('report_group_id', 'is', null).order('id').range(from, to),
           { what: 'grouped reports', maxRows: GROUPS_READ_MAX },
         ),
