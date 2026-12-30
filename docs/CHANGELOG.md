@@ -8,12 +8,12 @@ For per-package, per-bullet detail see each package's `CHANGELOG.md`.
 
 ## v1.50.x
 
-Latest tag: `v1.50.3`
+Latest tag: `v1.50.4`
 
 ### Packages bumped
 
-- `@mushi-mushi/core` → 1.50.2
-- `@mushi-mushi/web` → 1.50.2
+- `@mushi-mushi/core` → 1.50.4
+- `@mushi-mushi/web` → 1.50.4
 - `mushi-mushi` → 1.50.3
 
 ## v1.49.x
@@ -985,7 +985,7 @@ Latest tag: `v0.30.7`
 
 - `@mushi-mushi/cli` → 0.30.6
 - `@mushi-mushi/mcp` → 0.30.7
-- `@mushi-mushi/react-native` → 0.30.0
+- `@mushi-mushi/react-native` → 0.30.1
 
 ## v0.29.x
 

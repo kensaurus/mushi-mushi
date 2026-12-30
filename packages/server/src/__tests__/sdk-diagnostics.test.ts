@@ -102,7 +102,8 @@ describe('missingCiVars', () => {
 describe('sdkDiagnosticVerdict', () => {
   const base = { bannerEnabled: true, launcherMode: 'banner', missingVars: [] as string[] | null, nativeEverSeen: true, lastSeenAt: '2026-10-01T00:00:00Z' }
   it('reports a disabled launcher before anything else', () => {
-    expect(sdkDiagnosticVerdict({ ...base, bannerEnabled: false }).status).toBe('banner-disabled')
+    // With the console's settings off the SDK uses the app's own: nothing is hidden from here.
+    expect(sdkDiagnosticVerdict({ ...base, bannerEnabled: false, launcherMode: 'hidden' }).status).toBe('healthy')
     expect(sdkDiagnosticVerdict({ ...base, launcherMode: 'hidden', missingVars: ['X'] }).status).toBe('banner-disabled')
     // An app that opens the form from its own button hides nothing.
     expect(sdkDiagnosticVerdict({ ...base, launcherMode: 'manual' }).status).toBe('healthy')

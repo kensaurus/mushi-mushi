@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { nextBuilds, publishablePackages, touchesPublishable, waitPublished } from './npm-next.mjs'
+import { nextBuilds, publishablePackages, touchesPublishable, unreleased, waitPublished } from './npm-next.mjs'
 
 describe('touchesPublishable', () => {
   const dirs = ['packages/cli', 'packages/web']
@@ -33,6 +33,14 @@ describe('publishablePackages', () => {
     assert.ok(names.includes('@mushi-mushi/web'))
     assert.ok(!names.includes('@mushi-mushi/server'))
     assert.ok(!names.includes('@mushi-mushi/admin'))
+  })
+})
+
+describe('a finished version that is not on npm yet', () => {
+  it('holds the preview back: --tag next would upload it too, and it would never be latest', async () => {
+    const packages = [{ name: 'web', version: '1.50.2' }, { name: 'cli', version: '0.55.2' }, { name: 'mcp', version: '0.42.2-next.20261230023235' }]
+    assert.deepEqual(await unreleased(packages, async (name) => name === 'cli'), ['web@1.50.2'])
+    assert.deepEqual(await unreleased(packages, async (name) => name !== 'mcp'), [])
   })
 })
 
