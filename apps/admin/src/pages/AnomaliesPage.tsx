@@ -36,7 +36,7 @@ import { AnomaliesStatusBanner, isAnomaliesStatusBannerCritical } from '../compo
 import { AnomaliesDetectionGuide } from '../components/anomalies/AnomaliesDetectionGuide'
 import { AnomaliesSnapshotStrip } from '../components/anomalies/AnomaliesSnapshotStrip'
 import { AnomaliesReadout } from '../components/anomalies/AnomaliesReadout'
-import { spikeKind, SpikesOverview } from '../components/anomalies/SpikesOverview'
+import { metricName, spikeKind, SpikesOverview } from '../components/anomalies/SpikesOverview'
 import {
   EMPTY_ANOMALIES_STATS,
   type AnomaliesStats,
@@ -394,7 +394,7 @@ function AnomaliesTab({
           <li key={a.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5">
             <div className="min-w-0 flex-1 basis-64 text-sm">
               <p className="flex flex-wrap items-center gap-x-2">
-                <code className="min-w-0 break-all font-medium text-fg">{a.metric_name}</code>
+                <span className="min-w-0 font-medium break-words text-fg" title={a.metric_name}>{metricName(a.metric_name)}</span>
                 {methodBadge(a.method)}
               </p>
               <p className="text-fg-secondary tabular-nums">
@@ -405,10 +405,10 @@ function AnomaliesTab({
             </div>
             {a.status === 'open' && onConfirm && onDismiss ? (
               <div className="flex shrink-0 gap-1.5">
-                <Btn kind="save" size="sm" variant="ghost" aria-label={`Confirm the spike on ${a.metric_name}`} onClick={() => onConfirm(a.id)}>
+                <Btn kind="save" size="sm" variant="ghost" aria-label={`Confirm the spike on ${metricName(a.metric_name)}`} onClick={() => onConfirm(a.id)}>
                   Confirm
                 </Btn>
-                <Btn kind="save" glyph="cross" size="sm" variant="ghost" aria-label={`Dismiss the spike on ${a.metric_name}`} onClick={() => onDismiss(a.id)}>
+                <Btn kind="save" glyph="cross" size="sm" variant="ghost" aria-label={`Dismiss the spike on ${metricName(a.metric_name)}`} onClick={() => onDismiss(a.id)}>
                   Dismiss
                 </Btn>
               </div>

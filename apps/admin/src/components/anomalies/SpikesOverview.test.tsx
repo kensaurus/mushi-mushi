@@ -6,19 +6,31 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const answers = vi.hoisted(() => ({ points: null as unknown }))
+const answers = vi.hoisted(() => ({ points: null as unknown, spikes: { data: [], total: 0 } as unknown, spikesError: null as string | null }))
 vi.mock('../../lib/usePageData', () => ({
-  usePageData: (path: string) => ({ data: path.includes('metric-series') ? answers.points : { data: [], total: 0 }, loading: false, error: null, reload: vi.fn() }),
+  usePageData: (path: string) => {
+    const spikes = path.includes('/anomalies')
+    return { data: path.includes('metric-series') ? answers.points : spikes ? answers.spikes : { data: [], total: 0 }, loading: false, error: spikes ? answers.spikesError : null, reload: vi.fn() }
+  },
 }))
 
-import { SpikesOverview } from './SpikesOverview'
+import { metricName, SpikesOverview } from './SpikesOverview'
 
 const POINTS = [1, 2, 3].map((n) => ({ metric_name: 'reports.count', ts: `2026-12-0${n}T00:00:00Z`, value: n, dimension: null }))
 let root: ReturnType<typeof createRoot> | null = null
 afterEach(() => {
   act(() => root?.unmount())
   document.body.innerHTML = ''
+  answers.spikes = { data: [], total: 0 }
+  answers.spikesError = null
 })
+
+async function show() {
+  const host = document.body.appendChild(document.createElement('div'))
+  root = createRoot(host)
+  await act(async () => root!.render(<MemoryRouter><SpikesOverview projectId="p1" onConfirm={async () => {}} onDismiss={async () => {}} /></MemoryRouter>))
+  return host
+}
 
 describe('SpikesOverview', () => {
   // The route sends only `data`, so the console hands over the bare array: the charts never drew.
@@ -28,5 +40,38 @@ describe('SpikesOverview', () => {
     root = createRoot(host)
     await act(async () => root!.render(<MemoryRouter><SpikesOverview projectId="p1" /></MemoryRouter>))
     expect(host.querySelector('[data-testid="spikes-overview"]')?.textContent).toContain('reports.count')
+  })
+
+  it('says that nothing jumped, and gives a calm number one line with its first and newest value', async () => {
+    answers.points = POINTS
+    const host = await show()
+    expect(host.querySelector('h2')?.textContent).toBe('No number jumped')
+    const line = host.querySelector('[data-testid="spikes-line"] summary')
+    expect(line?.textContent).toBe('reports.count13')
+    expect(line?.querySelector('svg[role="img"]')?.getAttribute('aria-label')).toBe('from 1 to 3')
+  })
+
+  it('draws a number with an open jump large, with its two answers', async () => {
+    answers.points = POINTS
+    answers.spikes = { data: [{ id: 's1', metric_name: 'reports.count', detected_at: '2026-12-03T00:00:00Z', value: 3, status: 'open', method: 'z-score' }], total: 1 }
+    const host = await show()
+    expect(host.querySelector('h2')?.textContent).toBe('1 sudden jump to check')
+    expect(host.querySelector('[data-testid="spikes-line"]')).toBeNull()
+    expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Confirm', 'Dismiss'])
+  })
+
+  it('never says that nothing jumped when the jumps could not be read', async () => {
+    answers.points = POINTS
+    answers.spikes = null
+    answers.spikesError = 'down'
+    const host = await show()
+    expect(host.querySelector('h2')?.textContent).toBe('Your numbers')
+    expect(host.textContent).not.toContain('No number jumped')
+  })
+
+  it('names a goal number in words, and leaves an app\'s own metric as it was sent', () => {
+    expect(metricName('promise.ambiguous_veto')).toBe('Unclear diagnoses shipped')
+    expect(metricName('promise.brand_new')).toBe('promise.brand_new')
+    expect(metricName('checkout.latency')).toBe('checkout.latency')
   })
 })
