@@ -89,7 +89,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
         )}
 
         {/* "Nothing came in" is an answer: only a feed that was read may give it (BL-443). */}
-        {!feedData && feedError ? (
+        {feedError && recentEvents.length === 0 ? (
           <ErrorAlert title="What earned points could not be read" message={feedError} onRetry={reloadFeed} />
         ) : !feedData && feedLoading ? (
           <TableSkeleton rows={3} />

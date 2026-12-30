@@ -123,6 +123,17 @@ describe('the 24 h feed says what it knows (BL-443)', () => {
     expect(container.querySelector('[aria-label="Activity in the last 24 hours"]')!.textContent).toContain('Ada')
   })
 
+  it.each([
+    ['empty', []],
+    ['older than a day', [{ id: 'old', action: 'session_minute', points_awarded: 1, rejected_reason: null, metadata: null, created_at: new Date(Date.now() - 30 * 3_600_000).toISOString(), end_users: null }]],
+  ])('says a later read failed when the feed it has is %s', async (_name, events) => {
+    ;(mocks.pages[FEED] as { events: unknown[] }).events = events
+    mocks.errors[FEED] = 'The server did not answer. (HTTP_500)'
+    await show()
+    expect(container.textContent).not.toContain(NOTHING)
+    expect(container.querySelector('[role="alert"]')!.textContent).toContain('What earned points could not be read')
+  })
+
   it('still says "Nothing came in" for a feed that was read and is empty', async () => {
     ;(mocks.pages[FEED] as { events: unknown[] }).events = []
     await show()
