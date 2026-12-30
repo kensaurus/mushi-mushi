@@ -183,7 +183,7 @@ const SEARCHES: ReadonlyArray<readonly [string, ...string[]]> = [
   ['apstore', '/releases?tab=store'], ['one prompt', '/onboarding'], ['release notes', '/releases'], ['speed', '/health?view=code'],
   ['delete account', '/settings?tab=general#close-account'], ['version', '/releases'], ['api key', '/settings?tab=byok'], ['slack', '/settings?tab=general#slack'],
   ['dark mode', '/settings?tab=display', 'action:theme'], ['cancel plan', '/team?view=billing'], ['invite', '/team?view=members'], ['change the bug button', '/onboarding?tab=sdk'],
-  ['log out', 'action:sign-out'], ['setings', '/settings'], ['who changed this', '/team?view=audit'], ['turn off notifications', '/settings?tab=display#notices'],
+  ['log out', 'action:sign-out'], ['setings', '/settings'], ['thme', '/settings?tab=display', 'action:theme'], ['who changed this', '/team?view=audit'], ['turn off notifications', '/settings?tab=display#notices'],
 ]
 
 describe.each([['a builder', false], ['an operator', true]])('the searches of 2026-12-30, for %s', (_, operator) => {
@@ -206,6 +206,12 @@ describe('searches written by somebody who never saw this list', () => {
     ['gihub', '/integrations/config'],
     ['bill', '/team?view=billing'],
     ['ai costs', '/team?view=spend'],
+    ['ai kye', '/settings?tab=byok'],
+    ['merge', '/fixes'],
+    ['stats', '/portfolio?view=funnels'],
+    ['spend limit', '/settings?tab=general#spend-limits'],
+    ['one click configuration', '/onboarding?tab=prompt'],
+    ['app store versions', '/portfolio?tab=releases'],
   ])('"%s" opens %s', (words, path) => {
     const places = visibleTo({ isSuperAdmin: false, isOperator: false, canEditProject: true, isSelfHosted: false }, SEARCH_PLACES)
     expect(rankSearch(words, places)[0]?.item.path).toBe(path)

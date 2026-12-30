@@ -30,8 +30,14 @@ describe('rankSearch', () => {
     for (const q of ['s', 'stor', 'storie', 'stories', 'story']) expect(labels(q, [item('Stories')]), q).toEqual(['Stories'])
   })
 
-  it.each([['setings', 'Settings'], ['settigns', 'Settings'], ['billling', 'Billing'], ['bilung', undefined]])('forgives one letter: "%s"', (q, found) => {
+  it.each([['setings', 'Settings'], ['settigns', 'Settings'], ['billling', 'Billing'], ['bilung', undefined], ['bugz', undefined]])('forgives one letter: "%s"', (q, found) => {
     expect(labels(q, [item('Settings'), item('Billing')])[0]).toBe(found)
+  })
+
+  it('forgives two swapped letters in a word of three, and nothing else', () => {
+    const items = [item('AI keys', ['api key'], 'tab'), item('Team')]
+    expect(labels('kye', items)).toEqual(['AI keys'])
+    expect(labels('kay', items)).toEqual([])
   })
 
   it('never changes a word that is spelled right, or a short one', () => {

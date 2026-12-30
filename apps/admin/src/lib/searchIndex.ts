@@ -9,7 +9,8 @@
  * above Settings.
  *
  * Two allowances, neither of them scattered letters: small words, word order and a plural do not matter; and a
- * word of five letters or more that is nowhere in the names may have one letter wrong ("setings").
+ * word of four letters or more that is nowhere in the names may have one letter wrong ("setings"), a word of
+ * three only two letters swapped ("kye").
  *
  * scripts/build-console-knowledge.mjs runs this file under plain Node: no React, no env, no page imports.
  */
@@ -147,7 +148,12 @@ function oneLetterApart(a: string, b: string): boolean {
   return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
 }
 
-const MIN_TYPO_LETTERS = 5
+const MIN_TYPO_LETTERS = 3
+/** A short word is close to many others, so three letters must be the same three. */
+const meantBy = (name: Word, typed: Word) =>
+  typed.raw.length > 3
+    ? oneLetterApart(name.raw, typed.raw) || oneLetterApart(name.one, typed.one)
+    : [...name.raw].sort().join('') === [...typed.raw].sort().join('') && oneLetterApart(name.raw, typed.raw)
 const TYPO_COST = 6
 /** A search with two misspelt words tries at most this many readings. */
 const MAX_READINGS = 12
@@ -173,7 +179,7 @@ function readings(typed: Word[], names: readonly Word[], described: readonly Wor
   let out: Array<{ words: Word[]; fixed: boolean }> = [{ words: [], fixed: false }]
   for (const t of typed) {
     const unknown = t.raw.length >= MIN_TYPO_LETTERS && !hasWord(names, t) && !hasWord(described, t)
-    const meant = unknown ? names.filter((n) => oneLetterApart(n.raw, t.raw) || oneLetterApart(n.one, t.one)) : []
+    const meant = unknown ? names.filter((n) => meantBy(n, t)) : []
     out = meant.length > 0
       ? out.flatMap((r) => meant.map((m) => ({ words: [...r.words, m], fixed: true }))).slice(0, MAX_READINGS)
       : out.map((r) => ({ words: [...r.words, t], fixed: r.fixed }))

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-30T00:20:34.444Z",
+  "generatedAt": "2026-12-30T00:33:19.889Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -159,10 +159,10 @@
       "doc_path": "pages/graph.md",
       "section": "main",
       "title": "Same bug, many reports",
-      "body": "# Same bug, many reports\n\nReports about the same problem, put together, so you read it once.\n\nRoute: /graph\nSection: catch\n\nKeywords: similar bugs, bug clusters, clusters, graph, knowledge graph, groups, merge, duplicates, dedup, root cause\n\nUse this page when the user asks about: similar bugs, bug clusters, clusters, graph, knowledge graph, groups",
+      "body": "# Same bug, many reports\n\nReports about the same problem, put together, so you read it once.\n\nRoute: /graph\nSection: catch\n\nKeywords: similar bugs, bug clusters, clusters, graph, knowledge graph, groups, merge duplicates, duplicates, dedup, root cause\n\nUse this page when the user asks about: similar bugs, bug clusters, clusters, graph, knowledge graph, groups",
       "route_path": "/graph",
       "kind": "page",
-      "content_hash": "813f83c879b297112968f7f2f03a2a4fd7cd830999ed32fd1eca29d03347d017"
+      "content_hash": "1cf2d8cc135911e7a90127b739d5250f2745c25dee6c004529b67cf80a3ccab6"
     },
     {
       "doc_path": "pages/voice.md",
@@ -636,10 +636,10 @@
       "doc_path": "pages/portfolio--view-funnels.md",
       "section": "main",
       "title": "Users & funnels",
-      "body": "# Users & funnels\n\nWhere people stop on their way through your app, and who comes back.\n\nRoute: /portfolio?view=funnels\nSection: home\n\nKeywords: users & funnels, funnel, funnels, events, track, analytics, retention, paths, people, conversion, cohort, visitors, how many users\n\nUse this page when the user asks about: users & funnels, funnel, funnels, events, track, analytics",
+      "body": "# Users & funnels\n\nWhere people stop on their way through your app, and who comes back.\n\nRoute: /portfolio?view=funnels\nSection: home\n\nKeywords: users & funnels, funnel, funnels, events, track, analytics, retention, paths, people, conversion, cohort, visitors, how many users, stats, statistics, usage charts\n\nUse this page when the user asks about: users & funnels, funnel, funnels, events, track, analytics",
       "route_path": "/portfolio",
       "kind": "page",
-      "content_hash": "6006b1013698d62ab012cf4469fb4ac645a83f0edeeafd2e8f7e653acc2232cb"
+      "content_hash": "b8d4df3a1a53bd3a42250713f1f9242b88b06ba51dea91c9c8d7af191304dd68"
     },
     {
       "doc_path": "pages/portfolio--view-insights.md",
@@ -672,10 +672,10 @@
       "doc_path": "pages/team--view-billing.md",
       "section": "main",
       "title": "Billing",
-      "body": "# Billing\n\nYour plan, your invoices and what you pay for use.\n\nRoute: /team?view=billing\nSection: settings\n\nKeywords: billing, stripe, plan, price, pricing, invoice, receipt, payment, card, seats, usage, subscription, upgrade, change plan, cancel plan, cancel subscription, spend limit, spend cap\n\nUse this page when the user asks about: billing, stripe, plan, price, pricing, invoice",
+      "body": "# Billing\n\nYour plan, your invoices and what you pay for use.\n\nRoute: /team?view=billing\nSection: settings\n\nKeywords: billing, stripe, plan, price, pricing, invoice, receipt, payment, card, seats, usage, subscription, upgrade, change plan, cancel plan, cancel subscription, plan limit, spend cap\n\nUse this page when the user asks about: billing, stripe, plan, price, pricing, invoice",
       "route_path": "/team",
       "kind": "page",
-      "content_hash": "a81a6b82a3a2dd9d0bd19a4205eb200beb49e96e239ecfebd02ec52eb2e1d385"
+      "content_hash": "d7af8f3c6b3ffa3f226d1530ea395652db1a844b1d58c4ca2b9065d9a8526b41"
     },
     {
       "doc_path": "pages/team--view-spend.md",

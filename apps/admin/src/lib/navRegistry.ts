@@ -410,7 +410,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'graph',
     paletteDescription: 'Reports about the same problem, put together, so you read it once.',
     when: 'The list is long and looks repetitive.',
-    paletteKeywords: ['similar bugs', 'bug clusters', 'clusters', 'graph', 'knowledge graph', 'groups', 'merge', 'duplicates', 'dedup', 'root cause'],
+    paletteKeywords: ['similar bugs', 'bug clusters', 'clusters', 'graph', 'knowledge graph', 'groups', 'merge duplicates', 'duplicates', 'dedup', 'root cause'],
     navGroup: 'catch',
   },
   {
@@ -1151,7 +1151,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'gauge',
     paletteDescription: 'Where people stop on their way through your app, and who comes back.',
     when: 'People start something in your app and do not finish it.',
-    paletteKeywords: ['users & funnels', 'funnel', 'funnels', 'events', 'track', 'analytics', 'retention', 'paths', 'people', 'conversion', 'cohort', 'visitors', 'how many users'],
+    paletteKeywords: ['users & funnels', 'funnel', 'funnels', 'events', 'track', 'analytics', 'retention', 'paths', 'people', 'conversion', 'cohort', 'visitors', 'how many users', 'stats', 'statistics', 'usage charts'],
     navGroup: 'home',
   },
   {
@@ -1210,7 +1210,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'billing',
     paletteDescription: 'Your plan, your invoices and what you pay for use.',
     when: 'You want to check a bill or change the plan.',
-    paletteKeywords: ['billing', 'stripe', 'plan', 'price', 'pricing', 'invoice', 'receipt', 'payment', 'card', 'seats', 'usage', 'subscription', 'upgrade', 'change plan', 'cancel plan', 'cancel subscription', 'spend limit', 'spend cap'],
+    paletteKeywords: ['billing', 'stripe', 'plan', 'price', 'pricing', 'invoice', 'receipt', 'payment', 'card', 'seats', 'usage', 'subscription', 'upgrade', 'change plan', 'cancel plan', 'cancel subscription', 'plan limit', 'spend cap'],
     navGroup: 'settings-account',
   },
   {
