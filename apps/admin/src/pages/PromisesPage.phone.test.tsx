@@ -64,6 +64,22 @@ describe('Promises table on a phone', () => {
     expect(labels).toEqual(expect.arrayContaining(['Target: ', 'Counted over: ', 'Newest data: ', 'State: ']))
   })
 
+  it('keeps "Everyone" on a phone when it says why there is no number, and only then', () => {
+    const row = data.promises[0]!
+    const own = { ...row, metrics: [{ ...row.metrics[0]!, audience: 'users', population: 'your_users' }] }
+    const cell = (everyone?: PromiseHealthData['promises']) => {
+      act(() => root.render(createElement(MemoryRouter, null, createElement(PromisesTable, { data: { ...data, promises: [own], everyone } as PromiseHealthData, now: NOW }))))
+      return container.querySelector('[data-testid="promises-everyone"]')!
+    }
+    const without = cell([{ ...own, metrics: [{ ...own.metrics[0]!, value: null, of: 0, state: 'not_measured', reason: 'no report yet' }] }] as PromiseHealthData['promises'])
+    expect(without.textContent).toContain('Not measured: ')
+    expect(without.className).not.toContain('max-sm:hidden')
+    // What it does not count is said there too.
+    expect(cell().textContent).toBe('Counts your users only')
+    expect(cell().className).not.toContain('max-sm:hidden')
+    expect(cell([own] as PromiseHealthData['promises']).className).not.toContain('max-sm:hidden')
+  })
+
   it("says Can't tell yet for 12 of 15 against 80%, with the range in words", () => {
     act(() => root.render(createElement(MemoryRouter, null, createElement(PromisesTable, { data, now: NOW }))))
     const row = container.querySelector('[data-testid="promises-row"]')!
