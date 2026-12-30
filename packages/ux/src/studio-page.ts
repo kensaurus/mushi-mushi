@@ -233,10 +233,12 @@ function stopAdvice(state, interrupted) {
   if (/worktree .* is gone/i.test(err)) return { tone: 'bad', title: 'The copy this run worked in was deleted', text: 'It cannot carry on. What was already kept is still on its branch' + (state.branch ? ' ' + state.branch : '') + '.', action: 'change' }
   return { tone: 'bad', title: 'The run stopped with an error', text: some ? 'Every change kept so far is safe on its branch. Press Resume to try again from the first unfinished screen.' : 'Read the message below, then press Resume to try again.', action: 'resume' }
 }
+/** A finished screen a person should look at: moved by another change, or with a kept change marked for review. */
+function wantsEyes(s) { return s.status === 'regressed' || (s.status === 'accepted' && s.iterations.some((i) => i.outcome === 'accepted' && i.needsReview)) }
 /** The finished run in one line. */
 function doneWords(state) {
   const n = state.surfaces.length, kept = state.surfaces.filter((s) => s.iterations.some((i) => i.outcome === 'accepted')).length
-  const check = state.surfaces.filter((s) => s.status === 'regressed' || s.iterations.some((i) => i.outcome === 'accepted' && i.needsReview)).length
+  const check = state.surfaces.filter(wantsEyes).length
   if (!kept) return { title: 'Finished: nothing was changed', text: 'Every attempt made something worse or changed nothing, so none was kept. Your app is as it was.' }
   return { title: 'Finished: changes kept on ' + kept + ' of ' + many(n, 'screen'), text: 'The kept changes wait on their own branch; your files are as they were. Look through the screens, then open a pull request.' + (check ? ' ' + many(check, 'screen needs', 'screens need') + ' your eyes first.' : '') }
 }
@@ -292,7 +294,7 @@ function quietMinutes() {
   return gap > 3 * 60000 ? Math.floor(gap / 60000) : 0
 }
 /** A screen the agent was on when the run died shows that, not "Working". */
-function shownStatus(s) { return s.status === 'iterating' && runIsDead() ? 'interrupted' : s.status }
+function shownStatus(s) { return s.status === 'iterating' && runIsDead() ? 'interrupted' : wantsEyes(s) ? 'regressed' : s.status }
 function resumable() { return !!(meta && meta.canResume && state && state.options && state.phase !== 'done') }
 function renderStatus() {
   const box = $('status')
@@ -421,8 +423,11 @@ function checkerLine(c) {
 function leadOf(s, p) {
   const st = shownStatus(s)
   if (p.step && pick != null) return 'Attempt ' + p.attempt.n + ': ' + (p.attempt.step ? p.attempt.step + ' ' : '') + attemptWords(s, p.attempt)
-  if (st === 'regressed') { const m = String(s.note || '').match(/^(\d+)% .* after "(.+)" was kept/); return (m ? m[1] + '% of this screen looks different since the change to “' + m[2] + '” was kept.' : 'This screen looks different since another screen’s change was kept.') + ' Compare the two pictures. If the later one is wrong, undo that change before you merge.' }
-  if (st === 'accepted') { const n = s.iterations.filter((i) => i.outcome === 'accepted').length; return many(n, 'change') + ' kept. Below: the screen before the run, and with everything kept.' }
+  if (s.status === 'regressed') { const m = String(s.note || '').match(/^(\d+)% .* after "(.+)" was kept/); return (m ? m[1] + '% of this screen looks different since the change to “' + m[2] + '” was kept.' : 'This screen looks different since another screen’s change was kept.') + ' Compare the two pictures. If the later one is wrong, undo that change before you merge.' }
+  if (s.status === 'accepted') {
+    const n = s.iterations.filter((i) => i.outcome === 'accepted').length, look = s.iterations.filter((i) => i.outcome === 'accepted' && i.needsReview)
+    return many(n, 'change') + ' kept. ' + (look.length ? look.map((i) => 'Attempt ' + i.n + ': ' + attemptWords(s, i)).join(' ') : 'Below: the screen before the run, and with everything kept.')
+  }
   if (st === 'reverted') return 'Every attempt was taken back, so the screen is as it was. ' + (p.attempt ? attemptWords(s, p.attempt).replace(/^(Got worse: )?/, (g) => (g ? 'The last time, this got worse: ' : 'About the last one: ')) : '')
   return st === 'iterating' || st === 'baseline' ? '' : s.note || (st === 'pending' ? 'This screen waits for its turn.' : '')
 }

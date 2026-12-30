@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { STUDIO_PAGE } from './studio-page.js'
 
 const pure = STUDIO_PAGE.slice(STUDIO_PAGE.indexOf('/* pure:start */'), STUDIO_PAGE.indexOf('/* pure:end */'))
-const page = new Function(`${pure}\nreturn { esc, rich, dur, differences, picturesOf, attemptWords, stopAdvice, doneWords, costOf, payer, checkerWanted, sentence }`)() as Record<string, (...args: unknown[]) => any>
+const page = new Function(`${pure}\nreturn { esc, rich, dur, differences, picturesOf, attemptWords, stopAdvice, doneWords, costOf, payer, checkerWanted, sentence, wantsEyes: typeof wantsEyes === 'function' ? wantsEyes : () => false }`)() as Record<string, (...args: unknown[]) => any>
 
 const probes = (x: object = {}) => ({ axe: [], overflowX: false, smallTargets: 0, consoleErrors: [], cls: 0, ...x })
 const shot = (png: string, x: object = {}) => ({ png, penalty: 0, probes: probes(x) })
@@ -76,6 +76,13 @@ describe('a kept change a person should look at', () => {
     expect(words('Step 2/4: Kept, needs your review: 5 buttons or links are gone (“A. Problem”, “B”, “C”, “D”, …). Problem score mobile 0→0, desktop 0→0.')).toBe('5 buttons or links are gone (“A. Problem”, “B”, “C”, “D”, …). Check that this is right before you merge.')
     expect(words('')).toBe('Look at this change before you merge.')
   })
+})
+
+// The header said "1 screen needs your eyes first" while every screen in the list said "Kept".
+it('marks the same screens in the list as the finished line counts', () => {
+  const surfaces = [screen([attempt(1, 'accepted', { needsReview: true }), attempt(2, 'accepted')]), screen([attempt(1, 'accepted')]), screen([attempt(1, 'accepted')], { status: 'regressed' }), screen([attempt(1, 'accepted', { needsReview: true })], { status: 'iterating' })]
+  expect(surfaces.map((s) => page.wantsEyes(s))).toEqual([true, false, true, false])
+  expect(page.doneWords(run({ phase: 'done', surfaces })).text).toMatch(/2 screens need your eyes first/)
 })
 
 describe('what to do next when a run ends early', () => {
