@@ -37,7 +37,7 @@ test('every admin value the Deployment uses is in values.yaml', () => {
 
 test('the start script puts the server name in the console and the installed app, on every start', () => {
   const root = mkdtempSync(join(tmpdir(), 'mushi-admin-'))
-  const manifest = '{"name":"Mushi Mushi","short_name":"Mushi","share_target":{"params":{"files":[{"name":"audio"}]}}}'
+  const minified = '{"name":"Mushi Mushi","short_name":"Mushi","share_target":{"params":{"files":[{"name":"audio"}]}}}'
   const start = (name) => {
     execFileSync('sh', [fileURLToPath(new URL('../deploy/admin-runtime-config.sh', import.meta.url))], {
       env: { ...process.env, MUSHI_ADMIN_ROOT: root, MUSHI_PUBLIC_URL: 'https://bugs.example.test', SUPABASE_ANON_KEY: 'k', MUSHI_SERVER_NAME: name },
@@ -46,7 +46,8 @@ test('the start script puts the server name in the console and the installed app
     new Function('window', readFileSync(join(root, 'runtime-config.js'), 'utf8'))(window)
     return { config: window.__MUSHI_RUNTIME_CONFIG__, text: readFileSync(join(root, 'manifest.webmanifest'), 'utf8') }
   }
-  try {
+  // The build writes the manifest in one line; an indented one must work too.
+  for (const manifest of [minified, JSON.stringify(JSON.parse(minified), null, 2)]) try {
     writeFileSync(join(root, 'manifest.webmanifest'), manifest)
     const unnamed = start('')
     assert.equal(unnamed.text, manifest)
@@ -61,9 +62,11 @@ test('the start script puts the server name in the console and the installed app
       assert.equal(app.short_name, `${name} Mushi`)
       assert.equal(app.share_target.params.files[0].name, 'audio')
     }
-  } finally {
+  } catch (err) {
     rmSync(root, { recursive: true, force: true })
+    throw err
   }
+  rmSync(root, { recursive: true, force: true })
 })
 
 test('the Docker kit hands the server name to the console', () => {

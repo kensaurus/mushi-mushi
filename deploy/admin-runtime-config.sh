@@ -17,7 +17,7 @@ fi
 url=${url%/}
 root=${MUSHI_ADMIN_ROOT-/usr/share/nginx/html}
 # Without the characters that would end a JSON string.
-name=$(printf '%s' "${MUSHI_SERVER_NAME:-}" | tr -d '"\\\000-\037')
+name=$(printf '%s' "${MUSHI_SERVER_NAME:-}" | tr -d '"\\\001-\037')
 esc() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
 cat > "$root/runtime-config.js" <<JS
 window.__MUSHI_RUNTIME_CONFIG__ = {
@@ -32,8 +32,8 @@ JS
 if [ -n "$name" ] && [ -f "$root/manifest.webmanifest" ]; then
   # `&` and `|` mean something to sed. A phone cuts the short name, so the server's name leads there.
   safe=$(printf '%s' "$name" | sed -e 's/[&|]/\\&/g')
-  sed -e "s|\"name\":\"Mushi Mushi[^\"]*\"|\"name\":\"Mushi Mushi · $safe\"|" \
-      -e "s|\"short_name\":\"[^\"]*\"|\"short_name\":\"$safe Mushi\"|" \
+  sed -e "s|\"name\": *\"Mushi Mushi[^\"]*\"|\"name\":\"Mushi Mushi · $safe\"|" \
+      -e "s|\"short_name\": *\"[^\"]*\"|\"short_name\":\"$safe Mushi\"|" \
       "$root/manifest.webmanifest" > "$root/manifest.tmp"
   cat "$root/manifest.tmp" > "$root/manifest.webmanifest"
   rm "$root/manifest.tmp"
