@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { apiCall } from './cli-shared.js'
+import { apiCall, nextStep, type ApiError } from './cli-shared.js'
 
 const config = { apiKey: 'k', endpoint: 'https://api.test', projectId: 'p' }
 
@@ -150,5 +150,49 @@ describe('a body that does not get through', () => {
     const code = (path: string) =>
       readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/^\/\*\*[\s\S]*?\*\//, '').replace(/^export /gm, '')
     expect(code('./encoded-body.ts')).toBe(code('../../core/src/encoded-body.ts'))
+  })
+})
+
+describe('what an error says to do next', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  const err = (code: string, httpStatus?: number, message = 'x'): ApiError => ({ ok: false, error: { code, message }, ...(httpStatus ? { httpStatus } : {}) })
+  const WRITE = 'This API key has "report:write", "mcp:read" but this needs "mcp:write".'
+  const READ = 'This API key has "report:write" but this needs one of "mcp:read", "mcp:write".'
+
+  it('names one command for a key that was refused, and says where that key comes from', () => {
+    vi.stubEnv('MUSHI_API_KEY', '')
+    expect(nextStep(err('INVALID_API_KEY', 401), 'p-1')).toBe('sign in again: npx mushi-mushi login --project-id p-1')
+    vi.stubEnv('MUSHI_API_KEY', 'mushi_old')
+    expect(nextStep(err('INVALID_API_KEY', 401), 'p-1')).toMatch(/MUSHI_API_KEY in this terminal/)
+  })
+
+  it('asks for the wider sign-in only when the narrow one would not do', () => {
+    vi.stubEnv('MUSHI_API_KEY', '')
+    expect(nextStep(err('INSUFFICIENT_SCOPE', 403, WRITE), 'p-1')).toContain('npx mushi-mushi login --upgrade-scope --project-id p-1')
+    expect(nextStep(err('INSUFFICIENT_SCOPE', 403, READ))).not.toContain('--upgrade-scope')
+    // Merging is a switch on the key: a new sign-in would not help.
+    expect(nextStep(err('INSUFFICIENT_SCOPE', 403, 'merging a fix needs "fixes:merge"'))).toBeNull()
+  })
+
+  it('has a next step for no connection, a busy and a broken server, and none for the rest', () => {
+    for (const e of [err('NETWORK_ERROR'), err('TIMEOUT'), err('RATE_LIMITED', 429), err('HTTP_502', 502)]) expect(nextStep(e)).toBeTruthy()
+    expect(nextStep(err('VALIDATION_ERROR', 400))).toBeNull()
+  })
+
+  it('names the server it could not reach', async () => {
+    vi.stubGlobal('fetch', async () => { throw new TypeError('fetch failed') })
+    expect(await apiCall('/x', config)).toMatchObject({ ok: false, error: { code: 'NETWORK_ERROR', message: 'could not reach https://api.test (fetch failed)' } })
+  })
+
+  it('does not print the web page a gateway answers with', async () => {
+    vi.stubGlobal('fetch', async () => new Response('<html><body><h1>502 Bad Gateway</h1></body></html>', { status: 502, headers: { 'content-type': 'text/html' } }))
+    const r = await apiCall('/x', config)
+    expect(r.ok ? '' : r.error.message).toBe('the server answered 502 with a web page instead of data')
+  })
+
+  it('does not call an empty answer a web page', async () => {
+    vi.stubGlobal('fetch', async () => new Response('', { status: 502 }))
+    const r = await apiCall('/x', config)
+    expect(r.ok ? '' : r.error.message).toBe('the server answered 502 with nothing in it')
   })
 })

@@ -1,4 +1,5 @@
 import type { Command } from 'commander';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { apiCall, requireConfig, requireUuid } from '../cli-shared.js';
 import type { IngestSetupPayload } from '../heartbeat-wait.js';
@@ -65,6 +66,18 @@ export function resolveMcpConfigTarget(ide: McpClient, cwd: string, home: string
         repoLocal: false,
       }
   }
+}
+
+/**
+ * The editor to wire when `--ide` is not given. Cursor, as always, unless the
+ * folder or the terminal clearly belongs to Claude Code and nothing says Cursor:
+ * its user got a .cursor/mcp.json that nothing on their machine reads.
+ * @internal Exported for tests only.
+ */
+export function guessIde(cwd: string, env: NodeJS.ProcessEnv): McpClient {
+  if (existsSync(join(cwd, '.cursor')) || env['CURSOR_TRACE_ID']) return 'cursor'
+  const claude = env['CLAUDECODE'] === '1' || ['.mcp.json', '.claude', 'CLAUDE.md'].some((f) => existsSync(join(cwd, f)))
+  return claude ? 'claude' : 'cursor'
 }
 
 /**
@@ -169,7 +182,7 @@ export function registerSetupCommands(program: Command): void {
 program
   .command('setup')
   .description(`Wire the Mushi MCP server into Cursor, Claude Code, Continue or Zed (reads ${CONFIG_PATH} — signs you in first if needed)`)
-  .option('--ide <ide>', `Target IDE: ${MCP_CLIENTS.join(' | ')}`, 'cursor')
+  .option('--ide <ide>', `Your editor: ${MCP_CLIENTS.join(' | ')} (default: claude when this folder or terminal is Claude Code's, else cursor)`)
   .option('--project-id <id>', 'Project ID (defaults to the configured project)')
   .option('--project-slug <slug>', 'Override the project slug in the server name (default: fetched from API or ID prefix)')
   .option('--all-projects', 'Write a separate mushi-<name> server entry for every accessible project')
@@ -183,7 +196,8 @@ program
   .option('--inline-key', 'Write the literal API key into the stdio env block (default: no key in the file — the server reads your saved CLI key)')
   .addHelpText('after', `
 Examples:
-  mushi setup                         # wire Cursor (default: hosted OAuth — sign in from the IDE, no key on disk)
+  mushi setup                         # wire the editor this folder uses (hosted OAuth: sign in from it, no key on disk)
+  mushi setup --ide cursor            # wire Cursor (.cursor/mcp.json)
   mushi setup --ide claude            # wire Claude Code (.mcp.json at the repo root)
   mushi setup --project-id <uuid>     # this project (cursor/claude: choose it again when the editor signs in)
   mushi setup --stdio                 # local stdio entry that reads your saved CLI key
@@ -209,17 +223,18 @@ Credentials are read from the CLI config at:
 If you are not signed in yet, setup runs browser sign-in first, then writes the MCP config.
 Without a terminal it never makes a new project: it uses --project-id, the configured
 project or the one named like this app, and otherwise stops and lists your projects.`)
-  .action(async (opts: { ide: string; projectId?: string; projectSlug?: string; allProjects?: boolean; withRules?: boolean; dryRun?: boolean; verify?: boolean; endpoint?: string; stdio?: boolean; ci?: boolean; inlineKey?: boolean }) => {
+  .action(async (opts: { ide?: string; projectId?: string; projectSlug?: string; allProjects?: boolean; withRules?: boolean; dryRun?: boolean; verify?: boolean; endpoint?: string; stdio?: boolean; ci?: boolean; inlineKey?: boolean }) => {
     const { writeFile, mkdir, readFile } = await import('node:fs/promises')
     const nodePath = await import('node:path')
     const os = await import('node:os')
 
-    const ide = opts.ide
+    const ide = opts.ide ?? guessIde(process.cwd(), process.env)
     if (!isMcpClient(ide)) {
       printErrText(`error: unsupported IDE "${opts.ide}". Supported: ${MCP_CLIENTS.join(', ')}\n`)
       process.exit(2)
     }
     const ideLabel = MCP_CLIENT_LABEL[ide]
+    if (!opts.ide) printLine(`Setting up ${ideLabel}. For another editor: mushi setup --ide ${ide === 'claude' ? 'cursor' : 'claude'}`)
     const cwd = process.cwd()
     const target = resolveMcpConfigTarget(ide, cwd, os.homedir())
     const configPath = target.path
@@ -625,7 +640,7 @@ project or the one named like this app, and otherwise stops and lists your proje
       }
 
       printLine('')
-      printLine(`Done! Restart ${ideLabel} and ask: "list mushi tools"`)
+      printLine(`Done! Restart ${ideLabel} and ask: "What is my newest bug in Mushi Mushi, and how do I fix it?"`)
       if (!opts.withRules) {
         printLine(`Tip: run with --with-rules to also write the lesson-library coding hook.`)
       }

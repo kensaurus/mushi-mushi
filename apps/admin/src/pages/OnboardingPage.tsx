@@ -636,13 +636,13 @@ export function OnboardingPage() {
         />
       )}
       {project ? <IsItLiveCard key={`live-${project.project_id}`} projectId={project.project_id} quietUntilSeen /> : null}
-      <p className="text-xs text-fg-faint">
+      <p className="text-sm text-fg-secondary">
         Prefer the full checklist (keys, integrations, every optional step)?{' '}
         <Btn
           variant="ghost"
           size="sm"
           onClick={() => setView('all')}
-          className="inline border-0 bg-transparent shadow-none px-0 py-0 text-xs text-fg underline underline-offset-2"
+          className="inline border-0! bg-transparent! shadow-none! px-0! py-0! text-sm text-fg underline underline-offset-2"
         >
           Show all steps
         </Btn>
@@ -790,7 +790,7 @@ export function OnboardingPage() {
 
       {/* With no app, Home sends the person straight back here, so neither way out is offered. */}
       {setup.hasAnyProject ? (
-      <p className="flex flex-wrap items-center gap-3 phone:px-4" data-testid="onboarding-footer">
+      <p className="flex flex-wrap items-center gap-3" data-testid="onboarding-footer">
       {firstRunEligible && !firstRun ? (
         <>
           <button type="button" onClick={() => setView(null)} className={`text-sm ${LINK_ACCENT}`}>
@@ -803,7 +803,7 @@ export function OnboardingPage() {
         variant="ghost"
         size="sm"
         onClick={() => navigate('/dashboard')}
-        className="border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 text-sm text-fg-secondary hover:text-fg"
+        className="border-0! bg-transparent! shadow-none! px-0! py-0! text-sm text-fg-secondary hover:text-fg"
       >
         {wiredUp ? 'Go to Home' : 'Skip setup, go to Home'}
       </Btn>
@@ -818,7 +818,7 @@ export function OnboardingPage() {
               restartFirstRunTour()
               navigate('/dashboard')
             }}
-            className="border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 text-sm text-fg-secondary hover:text-fg"
+            className="border-0! bg-transparent! shadow-none! px-0! py-0! text-sm text-fg-secondary hover:text-fg"
           >
             {tourFooterLabel()}
           </Btn>

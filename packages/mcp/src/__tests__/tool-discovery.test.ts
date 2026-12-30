@@ -201,3 +201,37 @@ describe('one server for all projects', () => {
     expect(calls.some((x) => x.url.includes('/v1/admin/reports'))).toBe(false)
   })
 })
+
+describe('a tool that a description names but this connection does not have', () => {
+  it('is answered with the toolset that turns it on, and works after that', async () => {
+    const answer = { ok: true, data: { report_id: APP_B, timeline: [] } }
+    const { c } = await connect({ projectId: APP_A, fetch: (async () => new Response(JSON.stringify(answer), { status: 200 })) as typeof fetch })
+    const group = TOOL_FEATURE_MAP['get_report_timeline']!
+    const call = () => c.callTool({ name: 'get_report_timeline', arguments: { reportId: APP_B } })
+    await expect(call()).rejects.toThrow(`Call enable_toolset with "${group}", then call get_report_timeline again`)
+    ok(await c.callTool({ name: 'enable_toolset', arguments: { toolset: group } }))
+    ok(await call())
+  })
+
+  it('names the setting where nothing can be turned on from the chat', async () => {
+    const { c } = await connect({ projectId: APP_A, features: ['vibe'] })
+    const call = c.callTool({ name: 'dispatch_fix', arguments: {} })
+    await expect(call).rejects.toThrow('add "fixes" to MUSHI_FEATURES')
+    await expect(call).rejects.not.toThrow('enable_toolset')
+  })
+
+  it('does not blame the key when the setting is read-only', async () => {
+    const { c } = await connect({ projectId: APP_A, features: ['chat'] })
+    await expect(c.callTool({ name: 'transition_status', arguments: {} })).rejects.toThrow('this connection only reads (MUSHI_FEATURES)')
+  })
+
+  it('says which command makes a key that has it', async () => {
+    const { c } = await connect({ projectId: APP_A, scopes: ['mcp:read'] })
+    await expect(c.callTool({ name: 'dispatch_fix', arguments: {} })).rejects.toThrow('npx mushi-mushi login --upgrade-scope')
+  })
+
+  it('leaves a name nobody knows as it was', async () => {
+    const { c } = await connect({ projectId: APP_A })
+    await expect(c.callTool({ name: 'no_such_tool', arguments: {} })).rejects.toThrow('no_such_tool not found')
+  })
+})

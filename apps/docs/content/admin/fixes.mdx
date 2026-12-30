@@ -320,7 +320,8 @@ sequenceDiagram
 
 **Draft PRs:** fix-worker opens PRs as drafts. The PR is marked ready (GitHub's
 GraphQL `markPullRequestReadyForReview`, the same as `gh pr ready`) only when the
-Opus review says merge on its head, so your CI runs only on an approved commit. A
+Opus review says merge on its head. If your repo skips CI on drafts, CI then runs only
+on an approved commit; otherwise it already ran on the draft. A
 console merge of a PR that is still a draft marks it ready first.
 A draft from a local worker (or another agent Mushi did not start) is marked
 ready only when an owner or admin turns on **Ready worker drafts** in the merge
@@ -450,8 +451,8 @@ report stays open when:
 - less than 60% of the fix's lines are in the final diff, or its files are not.
 
 The bug's page then says why, for example **#71 merged, but a later commit in
-it took this fix back out. The report stays open.** The next pull request
-with its `Mushi report: <id>` line becomes the fix. If the fix did ship in
+it took this fix back out. The report stays open.** On [the operator's own apps](/admin/safety-stops#features-that-stay-with-the-operator),
+the next pull request with its `Mushi report: <id>` line becomes the fix. If the fix did ship in
 another form, press **It is fixed: close** beside that line and say how. The
 same button is there when a batch merged without the lines of a fix folded into it.
 

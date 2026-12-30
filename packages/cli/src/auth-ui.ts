@@ -3,46 +3,34 @@
  * PURPOSE: Shared browser sign-in UX helpers for the RFC 8628 device-auth anti-paste banner.
  */
 
-/** Character-safe box top/bottom line (58 chars wide). */
 import { printErrLine, printLine } from './print.js'
 
-const LINE = '─'.repeat(58)
-
 /**
- * Print the numbered browser sign-in banner.
+ * Print the browser sign-in steps.
  *
  * Always call this right after opening (or printing) the browser URL, before
- * starting the poll spinner. The banner explicitly tells the user to look at
- * the browser tab — not to type anything in the terminal.
+ * starting the poll spinner. It says to look at the browser and not to type
+ * anything in the terminal. Plain lines on purpose: the drawn box did not close
+ * on the right and broke in a narrow terminal.
  *
  * @param userCode       The XXXX-XXXX code shown in both terminal and browser.
  * @param verificationUri The full URL the CLI opened (or the user should open).
+ * @param opened         False when the CLI did not open a browser (`--no-browser`).
  */
-export function printAuthBanner(userCode: string, verificationUri: string): void {
+export function printAuthBanner(userCode: string, verificationUri: string, opened = true): void {
   printLine('')
-  printLine(`  ┌${LINE}┐`)
-  printLine(`  │  Browser sign-in — follow these 3 steps              │`)
-  printLine(`  ├${LINE}┤`)
-  printLine(`  │                                                        │`)
-  printLine(`  │  1. A browser tab will open (or visit the URL below)  │`)
-  printLine(`  │  2. Sign in if prompted, then click "Approve"         │`)
-  printLine(`  │  3. Come back here — setup continues automatically    │`)
-  printLine(`  │                                                        │`)
-  printLine(`  ├${LINE}┤`)
-  printLine(`  │  Verification code (show in browser — NOT terminal):  │`)
-  printLine(`  │                                                        │`)
-  printLine(`  │    ${userCode.padEnd(52)}│`)
-  printLine(`  │                                                        │`)
-  printLine(`  │  ⚠  Do NOT paste or type this code in your terminal   │`)
-  printLine(`  └${LINE}┘`)
+  printLine('  Sign in with your browser')
   printLine('')
-  // Print the verification URL in full on its own line — never truncate it.
-  // The code is embedded as a query param, so a clipped URL would drop the
-  // code and leave the manual-fallback link broken.
-  printLine(`  If the browser didn't open, visit this URL and approve:`)
-  printLine(`    ${verificationUri}`)
+  printLine(opened ? '  1. A browser tab opens. If it does not, open this address:' : '  1. Open this address in a browser:')
+  // In full on its own line, never cut: the code is part of it.
+  printLine(`     ${verificationUri}`)
+  printLine('  2. Sign in, check that the page shows this code, and click "Approve":')
   printLine('')
-  printLine('  ⏳ Waiting for browser approval… (Ctrl+C to cancel)')
+  printLine(`       ${userCode}`)
+  printLine('')
+  printLine('  3. Come back here. It goes on by itself; do not type the code here.')
+  printLine('')
+  printLine('  ⏳ Waiting for your approval in the browser… (Ctrl+C to stop)')
   printLine('')
 }
 

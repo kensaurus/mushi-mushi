@@ -6,8 +6,8 @@
  *          overdue card, the "Jobs on time" figure and the row's line all read this.
  *
  *          `runs` counts the jobs in the server's newest-100 window only, and a job outside that
- *          window comes back seeded with `successRate: 1`. So with runs = 0 the line names the last
- *          run and no rate: "100%" over zero runs is not a measurement.
+ *          window comes back with `successRate: null` (1 before 2026-12-30). So with runs = 0 the line
+ *          names the last run and no rate: "100%" over zero runs is not a measurement.
  */
 
 import type { SignalTone } from '../signal/StatusGlyph'
@@ -15,7 +15,8 @@ import type { SignalTone } from '../signal/StatusGlyph'
 interface CronJobLike {
   lastRun: string | null
   lastStatus: string | null
-  successRate: number
+  /** Null: the job did not run in the window. */
+  successRate: number | null
   avgDurationMs: number
   runs: number
   stalenessMinutes?: number | null
@@ -53,7 +54,7 @@ export function cronJobState(j: CronJobLike | null | undefined, now = Date.now()
   const age = j.stalenessMinutes ?? ageSince(j.lastRun, now)
   const lastRan = `Last ran ${shortAge(age)} ago`
   const rate =
-    j.runs > 0
+    j.runs > 0 && j.successRate !== null
       ? ` · ${j.runs} ${j.runs === 1 ? 'run' : 'runs'} · ${Math.round(j.successRate * 100)}% succeeded${j.avgDurationMs > 0 ? ` · avg ${j.avgDurationMs} ms` : ''}`
       : ''
   const detail = `${lastRan}${rate}`

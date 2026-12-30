@@ -13,7 +13,7 @@ const SCORES = [
 export function JudgeScoreBreakdown() {
   return (
     <div className="not-prose my-6 rounded-xl border border-[color:var(--nextra-border)] bg-[color:var(--nextra-bg)] p-5" role="img" aria-label="Judge composite score weights: accuracy 35%, severity calibration 25%, component tagging 20%, reproduction quality 20%.">
-      <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', opacity: 0.4, marginBottom: 16, fontFamily: 'var(--mushi-font-mono, monospace)' }}>
+      <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', opacity: 0.85, marginBottom: 16, fontFamily: 'var(--mushi-font-mono, monospace)' }}>
         Composite score weights
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -29,7 +29,7 @@ export function JudgeScoreBreakdown() {
           </div>
         ))}
       </div>
-      <p style={{ margin: '14px 0 0', fontSize: 11, opacity: 0.5, fontFamily: 'var(--mushi-font-mono, monospace)' }}>
+      <p style={{ margin: '14px 0 0', fontSize: 12, opacity: 0.85, fontFamily: 'var(--mushi-font-mono, monospace)' }}>
         Score lands on <code>reports.judge_score</code> and persists in <code>classification_evaluations</code> for audit.
       </p>
     </div>
@@ -37,16 +37,16 @@ export function JudgeScoreBreakdown() {
 }
 
 const FINETUNE_STAGES = [
-  { label: 'exporting', sub: 'export CSV from admin' },
-  { label: 'exported', sub: 'S3 / BYO storage' },
-  { label: 'training', sub: 'provider fine-tune job' },
-  { label: 'trained', sub: 'checkpoint ready' },
-  { label: 'validating', sub: 'offline eval harness' },
-  { label: 'validated', sub: 'judge mean wins +0.05' },
-  { label: 'promoted', sub: 'replaces active prompt', accent: true },
+  { label: 'exporting', sub: 'collects past reports' },
+  { label: 'exported', sub: 'training file ready' },
+  { label: 'training', sub: 'at the AI provider' },
+  { label: 'trained', sub: 'model ready' },
+  { label: 'validating', sub: 'tested on known answers' },
+  { label: 'validated', sub: 'passed the test' },
+  { label: 'promoted', sub: 'a person puts it in use', accent: true },
 ]
 
-const REJECT = { label: 'rejected', sub: 'archived with reason' }
+const REJECT = { label: 'rejected', sub: 'reason is kept' }
 
 function PipelineNode({ label, sub, accent }: { label: string; sub: string; accent?: boolean }) {
   return (
@@ -62,7 +62,7 @@ function PipelineNode({ label, sub, accent }: { label: string; sub: string; acce
       }}
     >
       <div style={{ fontSize: 11, fontWeight: 600, color: accent ? VIZ.accent : 'inherit' }}>{label}</div>
-      <div style={{ fontSize: 9, opacity: 0.5, marginTop: 2, fontFamily: 'var(--mushi-font-mono, monospace)' }}>{sub}</div>
+      <div style={{ fontSize: 12, opacity: 0.85, marginTop: 2, fontFamily: 'var(--mushi-font-mono, monospace)' }}>{sub}</div>
     </div>
   )
 }
@@ -79,7 +79,7 @@ function SmArrow() {
 export function FineTunePipeline() {
   return (
     <div className="not-prose my-6 rounded-xl border border-[color:var(--nextra-border)] bg-[color:var(--nextra-bg)] p-5" role="img" aria-label="Fine-tune pipeline from export through training, validation, promotion or rejection.">
-      <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', opacity: 0.4, marginBottom: 14, fontFamily: 'var(--mushi-font-mono, monospace)' }}>
+      <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', opacity: 0.85, marginBottom: 14, fontFamily: 'var(--mushi-font-mono, monospace)' }}>
         Fine-tune pipeline
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 0, overflowX: 'auto', flexWrap: 'nowrap' }}>
@@ -97,22 +97,22 @@ export function FineTunePipeline() {
           </svg>
           <div style={{ border: `1.5px solid ${VIZ.danger}`, borderRadius: 8, padding: '7px 12px', textAlign: 'center', background: VIZ.dangerWash }}>
             <div style={{ fontSize: 11, fontWeight: 600, color: VIZ.danger }}>{REJECT.label}</div>
-            <div style={{ fontSize: 9, opacity: 0.55, marginTop: 2, fontFamily: 'var(--mushi-font-mono, monospace)' }}>{REJECT.sub}</div>
+            <div style={{ fontSize: 12, opacity: 0.85, marginTop: 2, fontFamily: 'var(--mushi-font-mono, monospace)' }}>{REJECT.sub}</div>
           </div>
         </div>
       </div>
-      <p style={{ margin: '10px 0 0', fontSize: 11, opacity: 0.5, fontFamily: 'var(--mushi-font-mono, monospace)' }}>
-        Validation refuses to promote if the candidate judge mean doesn't beat production by ≥ 0.05 with p &lt; 0.05.
+      <p style={{ margin: '10px 0 0', fontSize: 12, opacity: 0.85, fontFamily: 'var(--mushi-font-mono, monospace)' }}>
+        A model passes with 85% right answers or more, a drift score of 0.25 or less, and no personal data in its answers.
       </p>
     </div>
   )
 }
 
 const IMPROVEMENT_LOOPS = [
-  { icon: '⚖️', title: 'Nightly judge', body: 'judge-batch samples yesterday\'s classifications. A different model family scores each component and writes judge_score back to the report.', color: VIZ.info },
-  { icon: '🔀', title: 'Prompt A/B', body: '5% traffic slice tests a candidate prompt. Auto-promotion when the candidate wins by ≥ 0.05 at 95% CI. Project-scoped — no cross-tenant leakage.', color: VIZ.warn },
-  { icon: '🔬', title: 'Fine-tune export', body: 'Export best-scoring classifications → train → validate offline → promote with one click. Candidate must beat production mean.', color: VIZ.accent },
-  { icon: '📡', title: 'Drift detection', body: 'If daily mean drops > 0.10 vs. trailing 7-day baseline, judge-batch fires a judge.drift alert so regressions surface before users notice.', color: VIZ.positive },
+  { icon: '⚖️', title: 'Nightly judge', body: 'A separate AI call grades the newest diagnoses that have no grade yet, part by part.', color: VIZ.info },
+  { icon: '🔀', title: 'Prompt A/B', body: 'A new prompt gets a share of the reports. If it scores more than 5% better over 30 grades, Mushi Mushi suggests it. A person decides.', color: VIZ.warn },
+  { icon: '🔬', title: 'Fine-tune export', body: 'Export past reports, train a model, test it on known answers. A person puts it in use.', color: VIZ.accent },
+  { icon: '📡', title: 'Drift detection', body: 'When the mean grade of a week falls by more than 10% against the week before, you get a Slack message.', color: VIZ.positive },
 ]
 
 /** 4-mechanism improvement loop cards */

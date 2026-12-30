@@ -176,7 +176,7 @@ export const zh: MushiLocale = {
       trackOnMushi: '在 Mushi 上跟踪',
       slaDefault: '有进展时会在这里通知你。',
       signInToFollow: '已发送。登录后即可跟进进展。',
-      screenshotDropped: '截图太大无法附上，已只发送文字反馈。',
+      screenshotDropped: '截图太大，无法附上。',
     },
     featureRequest: {},
     betaStrip: {

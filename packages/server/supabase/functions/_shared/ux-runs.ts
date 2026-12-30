@@ -57,12 +57,37 @@ export function uxShotPaths(
   return out
 }
 
+type Shots = Record<string, string>
+
+/** An attempt's pictures never change once taken, so a sync only ever adds to them. */
+export function addedShots(sent: Shots, stored: Shots | null | undefined): Shots {
+  return { ...(stored ?? {}), ...sent }
+}
+
+/** One spelling per value: jsonb gives an object's keys back in its own order. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value ?? null, (_k, v) =>
+    v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v,
+  )
+}
+
+/**
+ * True when the stored row already says all of `row` (its `updated_at` aside). A running run syncs every
+ * 30 s with every screen in it; writing 200 unchanged rows each time also sends 200 live updates to every
+ * open console.
+ */
+export function rowUnchanged(row: Record<string, unknown>, stored: Record<string, unknown> | undefined): boolean {
+  return stored !== undefined && Object.entries(row).every(([k, v]) => k === 'updated_at' || canonical(v) === canonical(stored[k]))
+}
+
 export interface UxProbeSummary {
   axe?: Array<{ id: string; impact: string | null; help: string; count: number }>
   overflowX?: boolean
   smallTargets?: number
   consoleErrors?: number
   cls?: number
+  /** Parts that overlap or run out of their box; absent before 2026-12-30 and when there are none. */
+  layout?: number
 }
 
 export interface UxJudgeSummary {
@@ -92,6 +117,7 @@ function problemLines(p: UxProbeSummary | null): string[] {
   if (!p) return []
   const lines = (p.axe ?? []).map((v) => `- ${v.help} (${v.id}, ${v.impact ?? 'n/a'}, ${v.count} element${v.count === 1 ? '' : 's'})`)
   if (p.overflowX) lines.push('- The page scrolls sideways.')
+  if (p.layout) lines.push(`- ${p.layout} part(s) overlap or run out of their box.`)
   if (p.smallTargets) lines.push(`- ${p.smallTargets} tap target(s) smaller than 24×24 px.`)
   if (p.consoleErrors) lines.push(`- ${p.consoleErrors} console error(s) while the screen loads.`)
   if (p.cls && p.cls > 0.1) lines.push(`- Layout shift ${p.cls} while loading.`)

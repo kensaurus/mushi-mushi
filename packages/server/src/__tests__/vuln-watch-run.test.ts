@@ -435,6 +435,36 @@ describe('the scan closes and reopens known-hole reports', () => {
     expect(db.table('usage_events' as never) ?? []).toHaveLength(0)
   })
 
+  it('a copy on an older release line that got its own fix does not hold the report open', async () => {
+    // The same hole, fixed in 4.17.21 and in 3.10.2 for those still on version 3.
+    const twoLines = (calls: Calls) => async (url: string, init?: RequestInit) => {
+      const res = await fetcher(calls)(url, init)
+      if (!url.endsWith('/GHSA-35jh-r3h4-6jhm')) return res
+      const rec = (await res.json()) as { affected: Array<{ package: { name: string }; ranges: unknown[] }> }
+      rec.affected.find((a) => a.package.name === 'lodash')!.ranges = [
+        { type: 'SEMVER', events: [{ introduced: '3.0.0' }, { fixed: '3.10.2' }] },
+        { type: 'SEMVER', events: [{ introduced: '4.0.0' }, { fixed: '4.17.21' }] },
+      ]
+      return new Response(JSON.stringify(rec), { status: 200 })
+    }
+    const withOldCopy = (lodash: string, old: string) => {
+      const files = repoFiles(lodash)
+      const lock = JSON.parse(files['package-lock.json'])
+      lock.packages['node_modules/minimist/node_modules/lodash'] = { version: old }
+      return { ...files, 'package-lock.json': JSON.stringify(lock) }
+    }
+    const runs = async (old: string) => {
+      const db = seed()
+      for (const lodash of ['4.17.15', '4.17.21']) {
+        await watch.runVulnWatch(db as never, P, deps(freshCalls(), withOldCopy(lodash, old), { ...on, fetcher: twoLines(freshCalls()) as never }))
+      }
+      return lodashReport(db)
+    }
+    expect(await runs('3.10.2')).toMatchObject({ status: 'fixed', closed_via: 'automatic' })
+    // Below its own line's fix: open, even though OSV said nothing about it.
+    expect((await runs('3.10.1')).status).toBe('classified')
+  })
+
   it('with the flag off, nothing closes', async () => {
     const db = seed()
     await watch.runVulnWatch(db as never, P, deps(freshCalls(), repoFiles(), { scanCloses: async () => false }))

@@ -169,4 +169,4 @@ Want more? Use `?features=all` for every tool, or add a group, for example
 | You want to disconnect | Remove the connector in Lovable, and revoke its key under **Editor agents → Account keys** in the Mushi Mushi console. |
 
   More on the sign-in, project scopes and other clients: [MCP server](/quickstart/mcp).
-  The full fix loop from your editor: [Incident loop](/quickstart/incident-loop).
+  The full fix loop from your editor: [From a report to a fix](/quickstart/incident-loop).

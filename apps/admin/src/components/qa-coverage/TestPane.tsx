@@ -114,7 +114,7 @@ function Head({ state, name, prompt, gone }: { state: ReactNode; name: string; p
   return (
     <header className="flex min-w-0 flex-col gap-1.5">
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-secondary">{state}</p>
-      <h3 className="text-xl leading-7 font-semibold tracking-tight text-fg text-pretty wrap-break-word">{name}</h3>
+      <h3 className="ground-word text-xl leading-7 text-fg text-pretty wrap-break-word">{name}</h3>
       {prompt && <p className="max-w-reading text-sm whitespace-pre-line text-fg-secondary wrap-break-word">{prompt}</p>}
       {gone && <p role="status" className="text-sm text-fg-secondary">This test is no longer on the list.</p>}
     </header>

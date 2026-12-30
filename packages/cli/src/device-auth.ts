@@ -80,6 +80,18 @@ async function deviceFetch(url: string, init: RequestInit = {}): Promise<Respons
   }
 }
 
+/** The approval address with the app this sign-in is for, so that page can say beforehand when the account in the browser may not use it. */
+function forApp(uri: string, projectId: string | undefined): string {
+  if (!projectId) return uri;
+  try {
+    const url = new URL(uri);
+    url.searchParams.set('app', projectId);
+    return url.toString();
+  } catch {
+    return uri;
+  }
+}
+
 /**
  * Start a device-auth session. Throws a descriptive Error on any failure so
  * callers can fall back to the manual paste path.
@@ -87,10 +99,12 @@ async function deviceFetch(url: string, init: RequestInit = {}): Promise<Respons
  * `clientId` (optional, persisted per-machine) lets the server supersede this
  * machine's earlier pending requests, so an approval tab left over from a
  * Ctrl+C'd run can no longer be approved while this run polls a new code.
+ * `projectId` is the app asked for, when it is known before the sign-in.
  */
 export async function startDeviceAuth(
   endpoint: string,
   clientId?: string,
+  projectId?: string,
 ): Promise<DeviceAuthSession> {
   const base = trimTrailingSlash(endpoint);
   const res = await deviceFetch(`${base}/v1/cli/auth/device/start`, {
@@ -109,7 +123,7 @@ export async function startDeviceAuth(
       json?.error?.message ?? `Could not start browser sign-in (HTTP ${res.status}).`,
     );
   }
-  return json.data;
+  return { ...json.data, verification_uri: forApp(json.data.verification_uri, projectId) };
 }
 
 /**

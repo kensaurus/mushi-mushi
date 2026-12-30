@@ -36,7 +36,7 @@ export function periodGone(start: string | null, end: string | null, now: number
 
 export function AllowanceRuler({ used, limit, unit, tone, start, end, ownKey = false, now = Date.now() }: AllowanceRulerProps) {
   if (used == null) return <p className="text-sm text-fg-secondary">The {unit} of this period were not counted.</p>
-  const count = <span className="text-lg leading-none font-semibold tabular-nums text-fg">{used.toLocaleString('en-US')}</span>
+  const count = <span className="ground-figure text-fg">{used.toLocaleString('en-US')}</span>
   if (limit == null || ownKey) {
     return (
       <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-sm text-fg-secondary" data-testid="allowance-count">

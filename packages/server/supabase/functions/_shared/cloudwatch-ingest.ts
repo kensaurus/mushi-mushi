@@ -10,7 +10,8 @@
  *     dedupes (counts the episode, files nothing), so a flapping alarm never
  *     spams the queue;
  *   - ALARM after the report was fixed, resolved, verified or dismissed
- *     reopens it and bumps `regression_count`;
+ *     reopens it and bumps `regression_count`, once also when a person reopens it
+ *     at the same moment, and takes the steps of any status change;
  *   - OK annotates the report (state, time, count) and leaves it for a person.
  *     An alarm that clears says the symptom went quiet, not that anyone fixed
  *     the cause: the same reading as Sentry's auto-resolve by age and the
@@ -27,6 +28,10 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { withdrawClosedNotices } from './notifications.ts';
+import { CLOSING_STATUSES } from './report-close-runs.ts';
+import { claimReopening, type ReopenableReport } from './report-reopen.ts';
+import { runStatusTransitionSideEffects } from './report-transition.ts';
 
 export interface CloudWatchAlarm {
   AlarmName: string;
@@ -189,8 +194,6 @@ interface AlarmRow {
   ok_count: number | null;
 }
 
-const DONE_STATUSES: ReadonlySet<string> = new Set(['fixed', 'resolved', 'verified', 'dismissed']);
-
 async function readAlarmRow(db: SupabaseClient, projectId: string, key: string): Promise<AlarmRow | null> {
   const { data, error } = await db
     .from('cloudwatch_alarms')
@@ -202,12 +205,25 @@ async function readAlarmRow(db: SupabaseClient, projectId: string, key: string):
   return (data as AlarmRow | null) ?? null;
 }
 
-async function readReport(db: SupabaseClient, reportId: string): Promise<{ status: string; regression_count: number; custom_metadata: Record<string, unknown> | null } | null> {
-  const { data, error } = await db.from('reports').select('status, regression_count, custom_metadata').eq('id', reportId).maybeSingle();
+interface LinkedReport extends ReopenableReport {
+  reopenedAt: string | null;
+  reporterTokenHash: string | null;
+  customMetadata: Record<string, unknown> | null;
+}
+
+async function readReport(db: SupabaseClient, reportId: string): Promise<LinkedReport | null> {
+  const { data, error } = await db.from('reports').select('status, regression_count, custom_metadata, reopened_at, reporter_token_hash').eq('id', reportId).maybeSingle();
   if (error) throw new Error(`reports read failed: ${error.message}`);
   if (!data) return null;
-  const r = data as { status?: string; regression_count?: number; custom_metadata?: Record<string, unknown> | null };
-  return { status: r.status ?? 'new', regression_count: r.regression_count ?? 0, custom_metadata: r.custom_metadata ?? null };
+  const r = data as { status?: string; regression_count?: number; custom_metadata?: Record<string, unknown> | null; reopened_at?: string | null; reporter_token_hash?: string | null };
+  return {
+    reportId,
+    status: r.status ?? 'new',
+    regressionCount: r.regression_count ?? 0,
+    customMetadata: r.custom_metadata ?? null,
+    reopenedAt: r.reopened_at ?? null,
+    reporterTokenHash: r.reporter_token_hash ?? null,
+  };
 }
 
 /** Merge the alarm's live state into the report's custom_metadata.cloudwatch. */
@@ -280,7 +296,7 @@ export async function ingestCloudWatchAlarm(db: SupabaseClient, input: CloudWatc
         const { error } = await db
           .from('reports')
           .update({
-            custom_metadata: withAlarmState(report.custom_metadata, { state: 'OK', lastOkAt: changedIso, okCount: rowPatch.ok_count }),
+            custom_metadata: withAlarmState(report.customMetadata, { state: 'OK', lastOkAt: changedIso, okCount: rowPatch.ok_count }),
           })
           .eq('id', row.report_id);
         if (error) throw new Error(`reports annotate failed: ${error.message}`);
@@ -292,31 +308,42 @@ export async function ingestCloudWatchAlarm(db: SupabaseClient, input: CloudWatc
 
   // ── ALARM ────────────────────────────────────────────────────────────────
   if (row?.report_id) {
-    const report = await readReport(db, row.report_id);
-    if (report) {
-      const alarmState = { state: 'ALARM', lastAlarmAt: changedIso, alarmCount: rowPatch.alarm_count };
-      if (DONE_STATUSES.has(report.status)) {
-        const { error } = await db
-          .from('reports')
-          .update({
-            status: 'reopened',
-            reopened_at: nowIso,
-            regressed_at: nowIso,
-            regression_count: report.regression_count + 1,
-            custom_metadata: withAlarmState(report.custom_metadata, alarmState),
-          })
-          .eq('id', row.report_id);
-        if (error) throw new Error(`reports reopen failed: ${error.message}`);
+    const reportId = row.report_id;
+    let report = await readReport(db, reportId);
+    const alarmState = { state: 'ALARM', lastAlarmAt: changedIso, alarmCount: rowPatch.alarm_count };
+    if (report && CLOSING_STATUSES.has(report.status)) {
+      const before = await claimReopening(db, report, {
+        source: 'CloudWatch ingest',
+        reread: () => readReport(db, reportId),
+        alsoWrite: (r) => ({ custom_metadata: withAlarmState(r.customMetadata, alarmState) }),
+      });
+      if (before) {
+        // Before the alarm's own row is saved: when that fails AWS sends the alarm again, finds the
+        // report open, and nobody would be told.
+        await withdrawClosedNotices(db, reportId);
+        runStatusTransitionSideEffects(db, {
+          reportId,
+          projectId,
+          reporterTokenHash: before.reporterTokenHash,
+          previousStatus: before.status,
+          newStatus: 'reopened',
+          actor: { kind: 'system', id: 'cloudwatch-webhook' },
+          seenAgain: { previousReopenedAt: before.reopenedAt, openInSentry: false },
+        });
         await updateRow();
-        return { outcome: 'reopened', reportId: row.report_id };
+        return { outcome: 'reopened', reportId };
       }
+      // Somebody else reopened it meanwhile and told everybody: a repeat, noted on the report as it is now.
+      report = await readReport(db, reportId);
+    }
+    if (report) {
       const { error } = await db
         .from('reports')
-        .update({ custom_metadata: withAlarmState(report.custom_metadata, alarmState) })
-        .eq('id', row.report_id);
+        .update({ custom_metadata: withAlarmState(report.customMetadata, alarmState) })
+        .eq('id', reportId);
       if (error) throw new Error(`reports annotate failed: ${error.message}`);
       await updateRow();
-      return { outcome: 'deduped', reportId: row.report_id };
+      return { outcome: 'deduped', reportId };
     }
     // The linked report was deleted: file a new one below.
   }

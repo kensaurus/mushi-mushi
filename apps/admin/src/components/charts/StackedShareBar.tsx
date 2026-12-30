@@ -26,15 +26,16 @@ export interface ShareSegment {
   to?: string
 }
 
-export function StackedShareBar({ segments, ariaLabel, className = '' }: { segments: readonly ShareSegment[]; ariaLabel: string; className?: string }) {
+export function StackedShareBar({ segments, of, ariaLabel, className = '' }: { segments: readonly ShareSegment[]; /** The whole the parts are taken from, when they do not fill it: the rest stays an empty track. */ of?: number; ariaLabel: string; className?: string }) {
   const total = segments.reduce((n, s) => n + Math.max(0, s.value), 0)
+  const whole = Math.max(total, of ?? 0)
   const summary = segments.map((s) => `${s.label} ${s.value}`).join(', ')
   return (
     <div className={`min-w-0 space-y-1 ${className}`}>
       <div
         role="img"
         aria-label={`${ariaLabel}: ${summary}`}
-        className={`share-bar flex h-2 w-full min-w-0 gap-0.5 ${total > 0 ? '' : 'rounded-xs bg-surface-overlay'}`}
+        className={`share-bar flex h-2 w-full min-w-0 gap-0.5 ${total > 0 && whole === total ? '' : 'rounded-xs bg-surface-overlay'}`}
         data-testid="stacked-share-bar"
       >
         {total > 0 &&
@@ -45,7 +46,7 @@ export function StackedShareBar({ segments, ariaLabel, className = '' }: { segme
                 key={s.key}
                 className={`h-full min-w-1 rounded-xs ${s.barClass}`}
                 title={`${s.label} ${s.value.toLocaleString('en-US')}`}
-                style={{ width: `${(s.value / total) * 100}%` }}
+                style={{ width: `${(s.value / whole) * 100}%` }}
                 data-segment={s.key}
                 data-unsure={s.unsure || undefined}
               />

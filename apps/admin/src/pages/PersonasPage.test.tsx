@@ -316,7 +316,8 @@ describe('test accounts', () => {
     const card = host.querySelector('[data-testid="test-accounts"]')!
     expect(card.querySelector('input[type="radio"]')).toBeNull()
     expect([...card.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save')).toBeUndefined()
-    expect(card.textContent).toContain("Now: Your app's hook (https://app.example/hook). Only an owner or admin of this app can change it.")
+    expect(card.textContent).toContain("On: through your app's hook (https://app.example/hook)")
+    expect(card.textContent).toContain('Only an owner or admin of this app can change it.')
     // The hook contract is still there to read.
     expect(card.textContent).toContain('How the hook works')
   })

@@ -457,6 +457,29 @@ export class MushiWidget {
     this.barClearance = this.measureFixedBars();
     this.render();
     this.callbacks.onOpen();
+    this.restoreDraft();
+  }
+
+  /** What they typed before a reload comes back: into an empty form, never over newer words. */
+  restoreDraft(): void {
+    const opening = this.openCount;
+    const empty = () => this.isOpen && this.step === 'report' && !this.submitting && !this.drafts.trying && !this.drafts.description;
+    // Also asked with the form closed: that is when another person's words go.
+    void this.callbacks.draft?.read().then((words) => {
+      if (!words || opening !== this.openCount || !empty()) return;
+      for (const role of ['trying', 'description'] as const) {
+        const box = this.panel.querySelector<HTMLTextAreaElement>(`[data-role="${role}"]`);
+        this.drafts[role] = words[role] ?? '';
+        if (box) box.value = this.drafts[role];
+      }
+      this.render();
+    });
+  }
+
+  private keepDraft(): void {
+    // An idea carries what stood in ① inside its words.
+    const { trying, description } = this.drafts;
+    void this.callbacks.draft?.keep({ trying: this.chip === 'idea' ? '' : trying, description });
   }
 
   /** An empty form: on opening (what was typed lasts one opening) and after a report that went out. */
@@ -469,6 +492,7 @@ export class MushiWidget {
 
   close(): void {
     if (!this.isOpen) return;
+    void this.callbacks.draft?.keep();
     this.isOpen = false;
     this.showMoreNav = false;
     this.betaOpen = false;
@@ -787,6 +811,7 @@ export class MushiWidget {
   /** The person signed out, or another one signed in: nothing of theirs stays in the panel. */
   forgetPerson(): void {
     this.close();
+    void this.callbacks.draft?.keep();
     this.closePerson();
     this.lastReportId = null;
     this.pendingReplies = [];
@@ -2093,6 +2118,7 @@ export class MushiWidget {
       if (sendInput) {
         this.noteReady(wasReady);
         this.render();
+        this.keepDraft();
       }
     });
     panel.addEventListener('submit', (e) => {
@@ -2386,7 +2412,15 @@ export class MushiWidget {
       }
     })();
     let settled: WidgetSubmitOutcome | null | undefined;
-    void outcomeP.then((outcome) => { settled = outcome; });
+    void outcomeP.then((outcome) => {
+      settled = outcome;
+      // Sent or kept: the words are with the report now. Not when they come back into the form,
+      // and what they already type for the next report stays.
+      if (!isNotSentOutcome(outcome) && outcome?.failureKind !== 'permanent' && outcome?.failureKind !== 'quota') {
+        if (this.isOpen && !this.submitting) this.keepDraft();
+        else void this.callbacks.draft?.keep();
+      }
+    });
 
     // The receipt appears within one breath even on a slow network; the
     // outcome patches it in place. No auto-close: it stays until Done / ✕ / Esc.

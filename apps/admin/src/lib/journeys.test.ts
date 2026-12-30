@@ -3,7 +3,7 @@
  * and the common paths rank by visits so they read without the flow map.
  */
 import { describe, expect, it } from 'vitest'
-import { journeyScoreStat, journeySdkState, journeyStartHints, pageChangesNote, rankedPaths, type JourneyMap } from './journeys'
+import { journeyScoreStat, journeySdkState, journeyStartSteps, pageChangesNote, rankedPaths, type JourneyMap } from './journeys'
 
 describe('journeyScoreStat', () => {
   it('says not scanned yet, never "100 · no problems found", before a scan', () => {
@@ -49,13 +49,20 @@ describe('journeySdkState', () => {
   })
 })
 
-describe('journeyStartHints', () => {
+describe('journeyStartSteps', () => {
   it('asks to turn on session tracking, not to install, when the SDK is in', () => {
-    const [, visits] = journeyStartHints({ hasScan: false, hasVisits: false, sdkInstalled: true })
-    expect(visits).toMatch(/^Turn on session tracking/)
-    expect(visits).not.toMatch(/Install the Mushi Mushi SDK/)
-    expect(journeyStartHints({ hasScan: false, hasVisits: false, sdkInstalled: false })[1]).toMatch(/^Install the Mushi Mushi SDK/)
-    expect(journeyStartHints({ hasScan: true, hasVisits: true, sdkInstalled: true })).toEqual(['Site scan: done.', 'Visits: arriving.'])
+    const [visits, scan] = journeyStartSteps({ hasScan: false, hasVisits: false, sdkInstalled: true })
+    expect(visits).toMatchObject({ id: 'visits', done: false })
+    expect(visits!.title).toMatch(/^Turn on session tracking/)
+    expect(`${visits!.title} ${visits!.how}`).not.toMatch(/Install the Mushi Mushi SDK/)
+    // The scan is optional, and only the scan needs a key.
+    expect(scan!.title).toMatch(/^Optional/)
+    expect(scan!.how).toContain('Only the scan needs a key')
+    expect(journeyStartSteps({ hasScan: false, hasVisits: false, sdkInstalled: false })[0]!.title).toMatch(/^Install the Mushi Mushi SDK/)
+    expect(journeyStartSteps({ hasScan: true, hasVisits: true, sdkInstalled: true })).toEqual([
+      { id: 'visits', done: true, title: 'Visits are arriving', how: null },
+      { id: 'scan', done: true, title: 'Your site is scanned', how: null },
+    ])
   })
 })
 

@@ -163,7 +163,7 @@ export function KnownHolesPane({ projectId, view, locked, checking, onCheck, onC
           <StatusPill status={STATUS_WORD_MARK[word]} label={STATUS_WORD_TEXT[word]} />
           {run ? <span>Checked <RelativeTime value={run.checkedAt} />{run.commitSha ? <> at commit <code>{run.commitSha.slice(0, 7)}</code></> : null}</span> : null}
         </p>
-        <h3 className="text-xl leading-7 font-semibold tracking-tight text-fg text-pretty">Known holes in your dependencies</h3>
+        <h3 className="ground-word text-xl leading-7 text-fg text-pretty">Known holes in your dependencies</h3>
         <p className="max-w-reading text-sm text-fg">
           {!view.available
             ? 'Not set up on this server yet: the known-vulnerabilities migration has not been applied.'

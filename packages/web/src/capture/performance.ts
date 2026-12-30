@@ -37,7 +37,7 @@ function describeElement(target: EventTarget | null | undefined): string | undef
  */
 export function visitVitals(m: MushiPerformanceMetrics): Partial<MushiSessionEventPayload> {
   const { lcp, inp, cls = globalThis.PerformanceObserver?.supportedEntryTypes?.includes('layout-shift') ? 0 : undefined } = m;
-  const hidden = performance.getEntriesByType?.('visibility-state')?.some((e) => e.name === 'hidden' && e.startTime < lcp!);
+  const hidden = globalThis.performance?.getEntriesByType?.('visibility-state')?.some((e) => e.name === 'hidden' && e.startTime < lcp!);
   return {
     lcp_ms: lcp === undefined || hidden ? undefined : Math.round(lcp),
     cls: cls === undefined ? cls : Math.round(cls * 1000) / 1000,
@@ -89,33 +89,44 @@ export function createPerformanceCapture(): PerformanceCapture {
     metrics.longTasks = (metrics.longTasks ?? 0) + 1;
   });
 
-  // ---------------------------------------------------------------
-  // Interaction to Next Paint (INP) — a Google Core Web Vital since
-  // March 2024 (replaced First Input Delay). We track the worst
-  // observed interaction since SDK init and attach lightweight
-  // attribution (event type, target selector, sub-phase timings) so
-  // the report reads "1200ms click on <button.checkout>" rather than
-  // a bare number. For sites with very few interactions (typical
-  // bug-report sessions: 1–10 clicks) the longest interaction IS the
-  // INP per the spec's rule. Extending to a full buffer would add
-  // ~2KB for negligible accuracy on this workload.
-  // SOURCE: https://web.dev/articles/inp
-  // ---------------------------------------------------------------
+  // Interaction to Next Paint as Web Vitals counts it (web.dev/articles/inp, and InteractionManager
+  // in web-vitals): the slowest answer to a tap or key, but one of the slowest is left out for every
+  // 50 interactions, so the figure does not grow with the length of a visit. Ten are enough for that.
+  const slowest: Array<{ id?: number; ms: number; why: NonNullable<MushiPerformanceMetrics['inpAttribution']> }> = [];
+
+  // The last time the page went out of sight. Some browsers count that time as part of an answer.
+  let hiddenAt = -1;
+  const onVisibility = () => {
+    if (document.visibilityState === 'hidden') hiddenAt = globalThis.performance?.now() ?? -1;
+  };
+  document.addEventListener('visibilitychange', onVisibility);
+
+  function answered(entry: PerformanceEventTiming): void {
+    const { interactionId: id, startTime, duration: ms, processingStart, processingEnd } = entry;
+    if (startTime <= hiddenAt && hiddenAt <= startTime + ms) return;
+    // The events of one tap (pointerdown, click) have one id: the longest counts.
+    const known = slowest.findIndex((s) => s.id === id);
+    if (known >= 0) {
+      if (ms <= slowest[known]!.ms) return;
+      slowest.splice(known, 1);
+    }
+    slowest.push({
+      id,
+      ms,
+      // The parts tell whether a long task before it, a slow handler or a heavy paint took the time.
+      why: {
+        eventType: entry.name,
+        targetSelector: describeElement(entry.target),
+        inputDelay: Math.max(0, processingStart - startTime),
+        processingDuration: Math.max(0, processingEnd - processingStart),
+        presentationDelay: Math.max(0, startTime + ms - processingEnd),
+      },
+    });
+    slowest.sort((x, y) => y.ms - x.ms).splice(10);
+  }
+
   watch<PerformanceEventTiming>('event', (entry) => {
-    if (!entry.interactionId || entry.duration <= (metrics.inp ?? 0)) return;
-    metrics.inp = entry.duration;
-    // Sub-phase timings let consumers pinpoint whether INP was
-    // dominated by input delay (e.g. a long task on the main
-    // thread blocking the input), processing (slow handler), or
-    // presentation (heavy paint). The web-vitals attribution
-    // build computes these the same way.
-    metrics.inpAttribution = {
-      eventType: entry.name,
-      targetSelector: describeElement(entry.target),
-      inputDelay: Math.max(0, entry.processingStart - entry.startTime),
-      processingDuration: Math.max(0, entry.processingEnd - entry.processingStart),
-      presentationDelay: Math.max(0, entry.startTime + entry.duration - entry.processingEnd),
-    };
+    if (entry.interactionId) answered(entry);
     // `durationThreshold` filters out fast (< 40 ms) interactions that sit below human perception.
   }, { durationThreshold: INP_DURATION_THRESHOLD_MS } as PerformanceObserverInit);
 
@@ -124,7 +135,7 @@ export function createPerformanceCapture(): PerformanceCapture {
   // (web-vitals feeds it the first input too).
   watch<PerformanceEventTiming>('first-input', (entry) => {
     metrics.fid ??= entry.processingStart - entry.startTime;
-    metrics.inp ??= entry.duration;
+    answered(entry);
   });
 
   // Navigation timing for TTFB
@@ -137,9 +148,14 @@ export function createPerformanceCapture(): PerformanceCapture {
 
   return {
     getMetrics() {
-      return { ...metrics };
+      // Read now, not when a slow one came in: the fast ones count as well. Chrome before 144 does not
+      // count them: there it stays the slowest.
+      const { interactionCount = 0 } = (globalThis.performance ?? {}) as { interactionCount?: number };
+      const inp = slowest[Math.min(slowest.length - 1, Math.floor(interactionCount / 50))];
+      return { ...metrics, inp: inp?.ms, inpAttribution: inp?.why };
     },
     destroy() {
+      document.removeEventListener('visibilitychange', onVisibility);
       for (const obs of observers) {
         obs.disconnect();
       }

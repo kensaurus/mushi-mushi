@@ -1,34 +1,28 @@
 # Fix a Bug with Mushi
 
-Investigate a Mushi bug report and dispatch an automated fix attempt, with human review at every stage.
+Look into a bug from Mushi Mushi and fix it in this project, with the user's yes before anything changes.
 
 ## Prerequisites
 
-- `MUSHI_API_KEY` must have `mcp:write` scope (or the project key must include `mcp:write`).
-- You must confirm the fix scope with the user before dispatching.
+- To link the pull request and mark the bug fixed, the connection needs the `mcp:write` scope. Reading needs `mcp:read` only.
+- You must confirm what you will change with the user before you start.
 
 ## Steps
 
-1. **Triage first** — run `/triage-mushi-report` for the target report. Do not skip this.
-2. After presenting triage findings, ask: "Shall I dispatch a fix attempt? The PR will be a draft for your review."
-3. On confirmation, call:
+1. **Triage first**: run `/triage-mushi-report` for the report. Do not skip this.
+2. After the findings, ask: "Shall I fix it here?"
+3. On a yes, call `get_fix_context { reportId: "<id>" }`, make the change in this project and run its tests.
+4. When the user has a pull request for it, link it: `submit_fix_result { reportId: "<id>", prUrl: "<url>", ... }`.
+5. Once the fix is live, and only with the user's yes, mark it fixed:
    ```
-   dispatch_fix { reportId: "<id>" }
+   transition_status { reportId: "<id>", status: "fixed" }
    ```
-4. The response is `{ fixId, status }`. Poll `get_fix_timeline` with the `fixId` until the draft PR is open, then share its link with the user.
-5. Monitor progress (optional):
-   ```
-   get_fix_timeline { fixId: "<fixId>" }
-   ```
-   Then:
-   ```
-   get_fix_context { reportId: "<id>" }
-   ```
-6. Once the fix is reviewed and merged, the report moves to `fixed` (`merge_fix` does this for a merged PR). To move it manually, e.g. dismiss a duplicate:
-   ```
-   transition_status { reportId: "<id>", status: "dismissed" }
-   ```
-   Only with explicit user confirmation.
+
+## When Mushi Mushi's own agent should write the fix
+
+`dispatch_fix { reportId: "<id>" }` starts it and opens a draft pull request; `get_fix_timeline { fixId: "<fixId>" }`
+shows how far it is. Both are off until the user turns the `fixes` toolset on: `enable_toolset { toolset: "fixes" }`
+does it, or says which address to put into the MCP settings.
 
 ## Safety
 

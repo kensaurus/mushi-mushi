@@ -34,9 +34,13 @@ import { checkRuns, connectedRepoRefs, prTitle, repoTokenResolver, requiredCheck
 import { GithubAppScopeError } from '../../_shared/github-job-scope.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { priceLlmCall } from '../../_shared/llm-cost.ts'
+import { log } from '../../_shared/logger.ts'
+import { pgSafeText } from '../../_shared/pg-text.ts'
 import {
+  addedShots,
   buildUxLoopReport,
   countStatuses,
+  rowUnchanged,
   summarizeChecks,
   type CheckRunLike,
   uxCapturePath,
@@ -49,6 +53,29 @@ const RUN_ID_RE = /^[0-9]{8}-[0-9]{6}-[a-z0-9]{4}$/
 const PR_URL_RE = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/[0-9]+$/
 const SURFACE_KEY_RE = /^[a-z0-9][a-z0-9-]{0,79}$/
 const READ_URL_TTL_SEC = 3600
+const rlog = log.child('ux-runs')
+/** PostgREST answers with at most this many rows; a run of 200 screens can have more attempts. */
+const READ_PAGE = 1000
+/** Pictures per signing call. */
+const SIGN_BATCH = 500
+/** Upload links minted at once. */
+const MINT_AT_ONCE = 10
+
+type Rows = Array<Record<string, unknown>>
+type Db = ReturnType<typeof getServiceClient>
+
+/** Every row of a run in one of its two tables, page by page. */
+async function rowsOfRun(db: Db, table: 'ux_surfaces' | 'ux_iterations', columns: string, runId: string): Promise<{ rows: Rows; error: { message?: string } | null }> {
+  const rows: Rows = []
+  for (let from = 0; ; from += READ_PAGE) {
+    const q = db.from(table).select(columns).eq('run_id', runId)
+    const { data, error } = await (table === 'ux_iterations' ? q.order('n', { ascending: true }) : q).order('id', { ascending: true }).range(from, from + READ_PAGE - 1)
+    if (error) return { rows, error }
+    const page = (data ?? []) as unknown as Rows
+    rows.push(...page)
+    if (page.length < READ_PAGE) return { rows, error: null }
+  }
+}
 
 const Probe = z
   .object({
@@ -57,6 +84,7 @@ const Probe = z
     smallTargets: z.number().int().min(0),
     consoleErrors: z.number().int().min(0),
     cls: z.number().min(0),
+    layout: z.number().int().min(0).optional(),
   })
   .nullable()
 
@@ -177,7 +205,9 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
     if (!access.allowed) return jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403)
     if (access.role === 'viewer') return jsonError(c, 'FORBIDDEN', 'Viewers cannot sync UX runs.', 403)
 
-    const parsed = Snapshot.safeParse(await c.req.json().catch(() => null))
+    // One NUL or half an emoji in a page's title would refuse the whole run (pg-text.ts).
+    const sent = await c.req.json().catch(() => null)
+    const parsed = Snapshot.safeParse(JSON.parse(JSON.stringify(sent, (_k, v) => (typeof v === 'string' ? pgSafeText(v) : v)) ?? 'null'))
     if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid run snapshot')
     const snap = parsed.data
     // ADR 0030: one spelling per PR, and the number must be the URL's own;
@@ -254,10 +284,34 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
       return uxCapturePath(projectId, runId, name)
     }
     if (snap.surfaces.length > 0) {
-      const { data: rows, error: surfErr } = await db
-        .from('ux_surfaces')
-        .upsert(
-          snap.surfaces.map((s) => ({
+      const [haveScreens, haveAttempts] = await Promise.all([
+        rowsOfRun(
+          db,
+          'ux_surfaces',
+          'id, run_id, project_id, surface_key, kind, path, label, status, note, penalty_before, penalty_after, probe_before, probe_after, judge, thumb_before, thumb_after, thumb_diff, thumbs, plan',
+          runId,
+        ),
+        rowsOfRun(
+          db,
+          'ux_iterations',
+          'id, run_id, surface_id, project_id, n, agent, model, duration_ms, outcome, reason, commit_sha, pixel_diff, penalty_after, steps, step, thumbs',
+          runId,
+        ),
+      ])
+      if (haveScreens.error) return dbError(c, haveScreens.error)
+      if (haveAttempts.error) return dbError(c, haveAttempts.error)
+      const screenOf = new Map(haveScreens.rows.map((r) => [r.surface_key as string, r]))
+      const attemptOf = new Map(haveAttempts.rows.map((r) => [`${r.surface_id} ${r.n}`, r]))
+      const idByKey = new Map(haveScreens.rows.map((r) => [r.surface_key as string, r.id as string]))
+      const screens = snap.surfaces
+        .map((s) => {
+          // A mushi-ux that starts again (Resume, "Open draft PR") names no picture at first; versions
+          // before 2026-12-30 always do that. It means "nothing new", never "take them away".
+          const stored = screenOf.get(s.surface_key)
+          const shots = uxShotPaths(projectId, runId, s.surface_key, s.shots, 'surface')
+          const named = Object.keys(shots).length > 0 || Boolean(s.thumbs?.before || s.thumbs?.after || s.thumbs?.diff)
+          const legacy = (slot: 'before' | 'after' | 'diff') => (named ? thumb(s.thumbs?.[slot]) : ((stored?.[`thumb_${slot}`] as string | null | undefined) ?? null))
+          return {
             run_id: runId,
             project_id: projectId,
             surface_key: s.surface_key,
@@ -271,18 +325,20 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
             probe_before: s.probe_before,
             probe_after: s.probe_after,
             judge: s.judge,
-            thumb_before: thumb(s.thumbs?.before),
-            thumb_after: thumb(s.thumbs?.after),
-            thumb_diff: thumb(s.thumbs?.diff),
-            thumbs: uxShotPaths(projectId, runId, s.surface_key, s.shots, 'surface'),
+            thumb_before: legacy('before'),
+            thumb_after: legacy('after'),
+            thumb_diff: legacy('diff'),
+            thumbs: named ? shots : (stored?.thumbs ?? {}),
             plan: s.plan ?? null,
             updated_at: nowIso,
-          })),
-          { onConflict: 'run_id,surface_key' },
-        )
-        .select('id, surface_key')
-      if (surfErr) return dbError(c, surfErr)
-      const idByKey = new Map(((rows ?? []) as Array<{ id: string; surface_key: string }>).map((r) => [r.surface_key, r.id]))
+          }
+        })
+        .filter((row) => !rowUnchanged(row, screenOf.get(row.surface_key)))
+      if (screens.length > 0) {
+        const { data: rows, error: surfErr } = await db.from('ux_surfaces').upsert(screens, { onConflict: 'run_id,surface_key' }).select('id, surface_key')
+        if (surfErr) return dbError(c, surfErr)
+        for (const r of (rows ?? []) as Array<{ id: string; surface_key: string }>) idByKey.set(r.surface_key, r.id)
+      }
       const iterations = snap.surfaces.flatMap((s) =>
         s.iterations.map((it) => ({
           run_id: runId,
@@ -299,9 +355,12 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
           penalty_after: it.penalty_after ?? null,
           steps: it.steps ?? null,
           step: it.step ?? null,
-          thumbs: uxShotPaths(projectId, runId, s.surface_key, it.shots, 'iteration'),
+          thumbs: addedShots(
+            uxShotPaths(projectId, runId, s.surface_key, it.shots, 'iteration'),
+            attemptOf.get(`${idByKey.get(s.surface_key)} ${it.n}`)?.thumbs as Record<string, string> | null | undefined,
+          ),
         })),
-      ).filter((it) => it.surface_id)
+      ).filter((it) => it.surface_id && !rowUnchanged(it, attemptOf.get(`${it.surface_id} ${it.n}`)))
       if (iterations.length > 0) {
         const { error: itErr } = await db.from('ux_iterations').upsert(iterations, { onConflict: 'surface_id,n' })
         if (itErr) return dbError(c, itErr)
@@ -331,13 +390,21 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
     if (error) return dbError(c, error)
     if (!run) return jsonError(c, 'NOT_FOUND', 'Sync the run (PUT) before uploading its screenshots.', 404)
 
-    const uploads: Array<{ name: string; path: string; signedUrl: string; token: string }> = []
+    const wanted: Array<{ name: string; path: string }> = []
     for (const name of body.data.names) {
       const path = uxCapturePath(projectId, (run as { id: string }).id, name)
       if (!path) return jsonError(c, 'VALIDATION_ERROR', `Bad screenshot name "${name.slice(0, 120)}"`)
-      const { data, error: signErr } = await db.storage.from(UX_CAPTURES_BUCKET).createSignedUploadUrl(path, { upsert: true })
-      if (signErr || !data) return jsonError(c, 'UPSTREAM_ERROR', 'Could not mint an upload URL. Retry in a moment.', 502)
-      uploads.push({ name, path, signedUrl: toPublicSupabaseUrl(data.signedUrl), token: data.token })
+      wanted.push({ name, path })
+    }
+    const uploads: Array<{ name: string; path: string; signedUrl: string; token: string }> = []
+    for (let i = 0; i < wanted.length; i += MINT_AT_ONCE) {
+      const minted = await Promise.all(
+        wanted.slice(i, i + MINT_AT_ONCE).map(async (w) => ({ ...w, ...(await db.storage.from(UX_CAPTURES_BUCKET).createSignedUploadUrl(w.path, { upsert: true })) })),
+      )
+      for (const { name, path, data, error: signErr } of minted) {
+        if (signErr || !data) return jsonError(c, 'UPSTREAM_ERROR', 'Could not mint an upload URL. Retry in a moment.', 502)
+        uploads.push({ name, path, signedUrl: toPublicSupabaseUrl(data.signedUrl), token: data.token })
+      }
     }
     return c.json({ ok: true, data: { bucket: UX_CAPTURES_BUCKET, uploads } })
   })
@@ -378,23 +445,28 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
     if (error) return dbError(c, error)
     if (!run) return jsonError(c, 'NOT_FOUND', 'No such run', 404)
     const runRow = run as { id: string }
-    const [{ data: surfaces, error: sErr }, { data: iterations, error: iErr }] = await Promise.all([
-      db.from('ux_surfaces').select('*').eq('run_id', runRow.id).order('updated_at', { ascending: true }),
-      db.from('ux_iterations').select('*').eq('run_id', runRow.id).order('n', { ascending: true }),
-    ])
-    if (sErr) return dbError(c, sErr)
-    if (iErr) return dbError(c, iErr)
+    const [surfaces, iterations] = await Promise.all([rowsOfRun(db, 'ux_surfaces', '*', runRow.id), rowsOfRun(db, 'ux_iterations', '*', runRow.id)])
+    if (surfaces.error) return dbError(c, surfaces.error)
+    if (iterations.error) return dbError(c, iterations.error)
 
-    const rows = (surfaces ?? []) as Array<Record<string, unknown>>
-    const iterRows = (iterations ?? []) as Array<Record<string, unknown>>
+    const { rows } = surfaces
+    const { rows: iterRows } = iterations
     const mapOf = (v: unknown) => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {})
+    // The kept version and its attempt name the same picture: sign it once.
     const paths = [
-      ...rows.flatMap((s) => [s.thumb_before, s.thumb_after, s.thumb_diff, ...Object.values(mapOf(s.thumbs))]),
-      ...iterRows.flatMap((i) => Object.values(mapOf(i.thumbs))),
-    ].filter((p): p is string => typeof p === 'string')
+      ...new Set(
+        [
+          ...rows.flatMap((s) => [s.thumb_before, s.thumb_after, s.thumb_diff, ...Object.values(mapOf(s.thumbs))]),
+          ...iterRows.flatMap((i) => Object.values(mapOf(i.thumbs))),
+        ].filter((p): p is string => typeof p === 'string'),
+      ),
+    ]
     const signed = new Map<string, string>()
-    if (paths.length > 0) {
-      const { data: urls } = await db.storage.from(UX_CAPTURES_BUCKET).createSignedUrls(paths, READ_URL_TTL_SEC)
+    // Storage not answering is not "no pictures": the page has to say which of the two it is.
+    let picturesUnread = false
+    const batches = Array.from({ length: Math.ceil(paths.length / SIGN_BATCH) }, (_, i) => paths.slice(i * SIGN_BATCH, (i + 1) * SIGN_BATCH))
+    for (const { data: urls, error: signErr } of await Promise.all(batches.map((part) => db.storage.from(UX_CAPTURES_BUCKET).createSignedUrls(part, READ_URL_TTL_SEC)))) {
+      if (signErr) picturesUnread = true
       for (const u of urls ?? []) if (u.path && u.signedUrl) signed.set(u.path, toPublicSupabaseUrl(u.signedUrl))
     }
     const urlsOf = (v: unknown) =>
@@ -411,7 +483,7 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
       thumb_urls: urlsOf(s.thumbs),
     }))
     const itersWithUrls = iterRows.map((i) => ({ ...i, thumb_urls: urlsOf(i.thumbs) }))
-    return c.json({ ok: true, data: { run, surfaces: withUrls, iterations: itersWithUrls } })
+    return c.json({ ok: true, data: { run, surfaces: withUrls, iterations: itersWithUrls, pictures_unread: picturesUnread } })
   })
 
   // ── GET the run's pull request, live from GitHub ─────────────────────────
@@ -428,6 +500,12 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
         pr.headSha ? checkRuns(token, ref, pr.headSha) : Promise.resolve([] as CheckRunLike[]),
       ])
       const merged = pr.merged || ctx.run.pr_state === 'merged'
+      const mergedAt = ctx.run.pr_merged_at ?? pr.mergedAt ?? null
+      // Merged on GitHub, not here: keep it on the run, so the page stops asking for this merge.
+      if (pr.merged && ctx.run.pr_state !== 'merged') {
+        const { error } = await getServiceClient().from('ux_runs').update({ pr_state: 'merged', pr_merged_at: mergedAt ?? new Date().toISOString() }).eq('id', ctx.run.id)
+        if (error) rlog.warn('pr_merged_not_kept', { runId: ctx.run.id, error: error.message })
+      }
       return c.json({
         ok: true,
         data: {
@@ -440,7 +518,7 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
           baseRef: pr.baseRef,
           headRef: pr.headRef,
           checks: summarizeChecks(required, runs),
-          mergedAt: ctx.run.pr_merged_at ?? null,
+          mergedAt,
         },
       })
     } catch (err) {

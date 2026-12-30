@@ -175,7 +175,7 @@ export const en: MushiLocale = {
       trackOnMushi: 'Track on Mushi',
       slaDefault: 'We\'ll let you know here when there\'s news.',
       signInToFollow: 'Sent. Sign in to follow its progress.',
-      screenshotDropped: 'Sent without the screenshot — it was too large to attach.',
+      screenshotDropped: 'Without the screenshot: it was too large to attach.',
     },
     featureRequest: {},
     betaStrip: {

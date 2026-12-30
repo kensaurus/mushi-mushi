@@ -12,11 +12,13 @@ import { AgeBar } from '../bug/AgeBar'
 import { IconChevronDown } from '../icons'
 import { agoWords, briefAge, shortAge } from '../reports/types'
 
-export function PaneGroup({ title, count, after, open = true, onToggle, children, 'data-testid': testId }: {
+export function PaneGroup({ title, count, after, strong = false, open = true, onToggle, children, 'data-testid': testId }: {
   title: string
   /** "20+" where the rest was not counted. */
   count: number | string
   after?: ReactNode
+  /** The heading in the heading face with its count as a figure, on the ground of the fix queue's plain heading. */
+  strong?: boolean
   /** With `onToggle`, the heading folds its rows away. */
   open?: boolean
   onToggle?: () => void
@@ -25,13 +27,13 @@ export function PaneGroup({ title, count, after, open = true, onToggle, children
 }) {
   const words = (
     <>
-      {title}
-      <span className="font-normal tabular-nums text-fg-muted">{count}</span>
+      {strong ? <span className="ground-word leading-tight">{title}</span> : title}
+      <span className={strong ? 'ground-figure text-lg' : 'font-normal tabular-nums text-fg-muted'}>{count}</span>
     </>
   )
   return (
     <section aria-label={title} data-testid={testId}>
-      <h3 className="sticky top-0 z-10 flex h-9 items-center gap-2 border-b border-rule-subtle bg-surface-raised px-4 text-sm font-semibold text-fg">
+      <h3 className={`sticky top-0 z-10 flex h-9 items-center gap-2 border-b px-4 text-sm font-semibold text-fg ${strong ? 'border-edge bg-surface-overlay' : 'border-rule-subtle bg-surface-raised'}`}>
         {onToggle ? (
           <button type="button" aria-expanded={open} onClick={onToggle} className="tap -ml-1 inline-flex min-h-8 items-center gap-2 rounded-xs px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">
             <IconChevronDown size={12} className={`text-fg-muted motion-safe:transition-transform ${open ? '' : '-rotate-90'}`} />

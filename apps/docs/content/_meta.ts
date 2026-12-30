@@ -54,7 +54,7 @@ export default {
   cloud: 'Mushi Mushi Cloud',
 
   '-- Your situation': { type: 'separator', title: 'Your situation' },
-  'use-cases': 'Use cases',
+  'use-cases': 'What brought you here?',
 
   '-- Compare': { type: 'separator', title: 'Compare' },
   compare: 'Compare with other tools',

@@ -9,6 +9,7 @@ import {
   mintProjectKey,
   revokeProjectKey,
 } from '../device-auth.js';
+import { printAuthBanner } from '../auth-ui.js';
 import { printErrLine, printLine } from '../print.js';
 
 export function registerKeysCommands(program: Command): void {
@@ -125,12 +126,11 @@ export function registerKeysCommands(program: Command): void {
       // re-mint on the server.  We re-run the device auth flow to get a short-
       // lived CLI token, then use it to mint a fresh key for the same project.
       printLine('Authenticating to rotate key…');
-      const session = await startDeviceAuth(config.endpoint).catch((err: Error) => {
+      const session = await startDeviceAuth(config.endpoint, undefined, config.projectId).catch((err: Error) => {
         printErrLine(`Error starting auth: ${err.message}`);
         process.exit(1);
       });
-      printLine(`\n  Open this URL to confirm rotation:\n  ${session.verification_uri}`);
-      printLine(`  Enter code: ${session.user_code}\n`);
+      printAuthBanner(session.user_code, session.verification_uri, false);
 
       const cliToken = await waitForCliToken(config.endpoint, session).catch((err: Error) => {
         printErrLine(`Auth failed: ${err.message}`);

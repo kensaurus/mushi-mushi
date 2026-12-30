@@ -91,6 +91,8 @@ const TYPE_TITLE: Record<string, string> = {
   fix_failed: 'Fix attempt failed',
   reward: 'Reward',
   comment_reply: 'Reply',
+  dismissed: 'Dismissed',
+  duplicate_linked: 'Same bug as another',
 }
 
 /** What an update is about, in words. */

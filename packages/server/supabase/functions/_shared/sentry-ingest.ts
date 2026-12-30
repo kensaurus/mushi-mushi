@@ -27,6 +27,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { log as rootLog } from './logger.ts';
 import { withdrawClosedNotices } from './notifications.ts';
+import { claimReopening } from './report-reopen.ts';
 import { applyReportStatusTransition, runStatusTransitionSideEffects } from './report-transition.ts';
 import { extractFramePaths } from './sentry-frames.ts';
 import { scrubCode } from './pii-scrubber.ts';
@@ -487,30 +488,6 @@ async function findLinkedReport(db: SupabaseClient, projectId: string, sentryIss
 const staysDismissed = (r: LinkedReport): boolean => r.status === 'dismissed' && r.guess;
 
 /**
- * Reopen a closed report, only over the status it was read with, and with the fields a person's reopening
- * sets. Answers the report as it was before, or null when a person or another alert was faster: theirs
- * has already told everybody.
- */
-async function claimReopening(db: SupabaseClient, projectId: string, sentryIssueId: string, linked: LinkedReport): Promise<LinkedReport | null> {
-  let before: LinkedReport | null = linked;
-  for (let round = 1; before && DONE_STATUSES.has(before.status) && !staysDismissed(before); round++) {
-    if (round > 5) throw new Error('Sentry ingest reopen failed: the report was changed by others at the same moment');
-    const at = new Date().toISOString();
-    const { data, error } = await db
-      .from('reports')
-      .update({ status: 'reopened', reopened_at: at, regressed_at: at, regression_count: before.regressionCount + 1, fixed_at: null, closed_reason: null })
-      .eq('id', before.reportId)
-      .eq('status', before.status)
-      .select('id');
-    if (error) throw new Error(`Sentry ingest reopen failed: ${error.message}`);
-    if (data?.length) return before;
-    // Still closed, for example confirmed by its reporter meanwhile: the bug is back all the same.
-    before = await findLinkedReport(db, projectId, sentryIssueId);
-  }
-  return null;
-}
-
-/**
  * Ingest a Sentry error (event-alert or new-issue webhook) as a Mushi report.
  * Returns the outcome so the route can answer Sentry meaningfully.
  * `triggerClassification` is injected so this module stays free of the api
@@ -591,7 +568,11 @@ export async function ingestSentryError(
       }
       if (DONE_STATUSES.has(linked.status)) {
         // The fix didn't hold — reopen instead of filing a duplicate.
-        const before = await claimReopening(db, projectId, sentryIssueId, linked);
+        const before = await claimReopening(db, linked, {
+          source: 'Sentry ingest',
+          reread: () => findLinkedReport(db, projectId, sentryIssueId),
+          mayReopen: (r) => !staysDismissed(r),
+        });
         if (!before) return { outcome: intake === 'poll' ? 'linked' : 'deduped', reportId: linked.reportId };
         log.info('Sentry alert reopened a fixed report', {
           reportId: linked.reportId,
@@ -608,7 +589,7 @@ export async function ingestSentryError(
           previousStatus: before.status,
           newStatus: 'reopened',
           actor: { kind: 'system', id: intake === 'poll' ? 'sentry-poll' : 'sentry-webhook' },
-          seenAgainInSentry: { previousReopenedAt: before.reopenedAt },
+          seenAgain: { previousReopenedAt: before.reopenedAt, openInSentry: true },
         });
         // Ops hub: a regression goes to the team's #alerts (only when its Slack bot is on).
         forwardSentryOps(projectId, {

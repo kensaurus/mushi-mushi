@@ -22,7 +22,9 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import type { ChangeRegion } from './image.js'
+import { agentMissing, agentSignIn } from './plain-errors.js'
 import { run } from './proc.js'
+import { agentWords } from './state.js'
 
 type CheckerVia = 'claude-code' | 'anthropic-api' | 'cursor'
 
@@ -147,17 +149,20 @@ export async function askClaudeCode(prompt: string, cwd: string, model: string, 
   // glot.it, 2026-10-07) answered normally when repeated.
   for (let attempt = 1; attempt <= 2; attempt++) {
     if (signal?.aborted) break
-    const res = await run('claude', args, { cwd, stdin: prompt, shell: process.platform === 'win32', timeoutMs: 240_000, signal })
+    const res = await run('claude', args, { cwd, stdin: prompt, shell: process.platform === 'win32', timeoutMs: 240_000, signal }).catch((err: NodeJS.ErrnoException) => agentMissing('claude', '', err.code) ?? Promise.reject(err))
+    if (typeof res === 'string') return { text: null, costUsd: null, error: res }
     if (res.timedOut) return { text: null, costUsd: null, error: 'Claude Code did not answer within 4 minutes.' }
     try {
       const j = JSON.parse(res.stdout) as { result?: unknown; subtype?: unknown; total_cost_usd?: unknown; is_error?: unknown }
       if (!j.is_error) return { text: String(j.result ?? ''), costUsd: typeof j.total_cost_usd === 'number' ? j.total_cost_usd : null }
       // An error result can carry no text, only its kind (error_max_turns, …).
-      last = { text: null, costUsd: null, error: `Claude Code: ${String(j.result ?? j.subtype ?? 'error with no message').slice(0, 300)}` }
+      last = { text: null, costUsd: null, error: `Claude Code reported an error${typeof j.subtype === 'string' && j.subtype !== 'success' ? ` (${j.subtype})` : ''}.${agentWords(String(j.result ?? '').slice(0, 300))}${agentSignIn('claude', String(j.result ?? ''))}` }
       if (j.subtype === 'error_max_turns') return last
     } catch {
       const said = `${res.stdout.trim().slice(0, 200)} ${res.tail.trim().slice(-300)}`.trim()
-      last = { text: null, costUsd: null, error: `Claude Code exited ${res.exitCode}: ${said || 'no output on stdout or stderr'}` }
+      const missing = agentMissing('claude', res.tail)
+      if (missing) return { text: null, costUsd: null, error: missing }
+      last = { text: null, costUsd: null, error: `Claude Code exited ${res.exitCode}${said ? `.${agentWords(said)}` : ': no output on stdout or stderr'}${agentSignIn('claude', said)}` }
     }
     if (attempt === 1) await new Promise((r) => setTimeout(r, 5000))
   }
@@ -182,11 +187,14 @@ export async function askCursor(prompt: string, cwd: string, model: string, sign
   let last: Ask = { text: null, costUsd: null, error: 'The Cursor CLI did not run.' }
   for (let attempt = 1; attempt <= 2; attempt++) {
     if (signal?.aborted) break
-    const res = await run('cursor-agent', args, { cwd, shell: process.platform === 'win32', timeoutMs: 360_000, signal })
+    const res = await run('cursor-agent', args, { cwd, shell: process.platform === 'win32', timeoutMs: 360_000, signal }).catch((err: NodeJS.ErrnoException) => agentMissing('cursor-agent', '', err.code) ?? Promise.reject(err))
+    if (typeof res === 'string') return { text: null, costUsd: null, error: res }
     if (res.timedOut) return { text: null, costUsd: null, error: 'The Cursor CLI did not answer within 6 minutes.' }
     if (res.exitCode === 0 && res.stdout.trim()) return { text: res.stdout, costUsd: null }
     const said = `${res.stdout.trim().slice(0, 200)} ${res.tail.trim().slice(-300)}`.trim()
-    last = { text: null, costUsd: null, error: `Cursor CLI exited ${res.exitCode}: ${said || 'no output'}` }
+    const missing = agentMissing('cursor-agent', res.tail)
+    if (missing) return { text: null, costUsd: null, error: missing }
+    last = { text: null, costUsd: null, error: `Cursor CLI exited ${res.exitCode}${said ? `.${agentWords(said)}` : ': no output'}${agentSignIn('cursor-agent', said)}` }
     if (attempt === 1) await new Promise((r) => setTimeout(r, 5000))
   }
   return last

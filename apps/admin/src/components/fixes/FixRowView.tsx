@@ -115,7 +115,7 @@ function rowLabels(actionLabels: ActionLabels | undefined) {
 }
 
 /** A long state ("Skipped (unsupported agent)") wraps: cut, it could not be read, and the agent's icon lay over it. */
-const STATE_PILL = 'w-fit max-w-full min-w-0 shrink! whitespace-normal!'
+const STATE_PILL = 'text-sm! text-fg! w-fit max-w-full min-w-0 shrink! whitespace-normal!'
 
 /** The checkbox beside the state it selects, and the state itself. */
 function FixRowState({
@@ -170,7 +170,7 @@ function FixRowState({
 function FixRowAgent({ model, payer }: { model: FixRowModel; payer?: string | null }) {
   const text = payer ? `${model.agentShort} · ${payer}` : model.agentShort
   return (
-    <span className="truncate text-2xs text-fg-faint" data-testid="fix-row-payer" title={text}>
+    <span className="truncate text-2xs text-fg-secondary" data-testid="fix-row-payer" title={text}>
       <BrandName brand={model.agentShort} size={12} truncate>{text}</BrandName>
     </span>
   )
@@ -417,7 +417,7 @@ function FixRowViewInner({
       </td>
 
       <td className={`${FIXES_TABLE_COL.started} ${TABLE_CELL.pxMeta} py-2 align-middle text-right tabular-nums whitespace-nowrap max-lg:p-0`}>
-        <span className="max-lg:hidden"><RelativeTime value={fix.started_at} className="text-2xs text-fg-muted" /></span>
+        <span className="max-lg:hidden"><RelativeTime value={fix.started_at} className="text-sm text-fg-secondary" /></span>
       </td>
       <td className={`${FIXES_TABLE_COL.action} py-2 pr-4 pl-1 align-middle text-right whitespace-nowrap`}>
         <FixRowActions
@@ -493,7 +493,7 @@ function FixRowCardInner({
           <p className="flex min-w-0 items-center gap-1 text-2xs text-fg-muted" data-testid="fix-row-started-phone">
             <FixRowAgent model={model} payer={fix.payer_label} />
             <span aria-hidden>·</span>
-            <RelativeTime value={fix.started_at} className="text-2xs text-fg-muted whitespace-nowrap" />
+            <RelativeTime value={fix.started_at} className="text-sm text-fg-secondary whitespace-nowrap" />
             <span className="ml-auto"><BugTries tries={tries ?? []} current={fix.id} /></span>
           </p>
         </div>

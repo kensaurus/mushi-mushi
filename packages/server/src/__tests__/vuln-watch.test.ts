@@ -16,6 +16,7 @@ import {
   compareVersions,
   cvss3BaseScore,
   fixedVersionFor,
+  outsideAffectedRanges,
   normalizeAdvisory,
   OsvError,
   queryOsvBatch,
@@ -117,6 +118,38 @@ describe('fixedVersionFor', () => {
   it('answers null when only last_affected is known, or for another package', () => {
     expect(fixedVersionFor(lodash, 'npm', 'lodash.template', '4.4.0')).toBeNull()
     expect(fixedVersionFor(lodash, 'npm', 'underscore', '1.0.0')).toBeNull()
+  })
+})
+
+describe('outsideAffectedRanges', () => {
+  const lodash = normalizeAdvisory(fixture('osv-vuln-GHSA-35jh-r3h4-6jhm.json'))!
+  const php = normalizeAdvisory(fixture('osv-vuln-BIT-php-2026-109618.json'))!
+  const own = (events: Array<Record<string, string>>, type = 'SEMVER') => ({ affected: [{ ecosystem: 'npm', name: 'a', ranges: [{ type, events }] }] })
+
+  it('a version past the fix of its own release line is outside, one below it is not', () => {
+    expect(outsideAffectedRanges(php, 'Bitnami', 'php', '8.3.36')).toBe(true)
+    expect(outsideAffectedRanges(php, 'Bitnami', 'php', '8.3.35')).toBe(false)
+    expect(outsideAffectedRanges(php, 'Bitnami', 'php', '8.5.11')).toBe(false)
+  })
+
+  it('last_affected is itself affected, the next version is not', () => {
+    expect(outsideAffectedRanges(lodash, 'npm', 'lodash.template', '4.5.0')).toBe(false)
+    expect(outsideAffectedRanges(lodash, 'npm', 'lodash.template', '4.5.1')).toBe(true)
+  })
+
+  it('a hole nobody closed, and one that comes back later, are read event by event', () => {
+    expect(outsideAffectedRanges(own([{ introduced: '1.0.0' }]), 'npm', 'a', '9.0.0')).toBe(false)
+    const twice = own([{ introduced: '2.0.0' }, { fixed: '2.1.0' }, { introduced: '1.0.0' }, { fixed: '1.4.0' }])
+    expect(['0.9.0', '1.3.0', '1.4.0', '2.0.0', '2.1.0'].map((v) => outsideAffectedRanges(twice, 'npm', 'a', v))).toEqual([true, false, true, false, true])
+  })
+
+  it('what cannot be read is never "outside"', () => {
+    expect(outsideAffectedRanges(lodash, 'npm', 'underscore', '1.0.0')).toBe(false)
+    expect(outsideAffectedRanges({ affected: [{ ecosystem: 'npm', name: 'a', ranges: [] }] }, 'npm', 'a', '1.0.0')).toBe(false)
+    expect(outsideAffectedRanges(own([]), 'npm', 'a', '1.0.0')).toBe(false)
+    expect(outsideAffectedRanges(own([{ introduced: '0' }, { limit: '1.0.0' }]), 'npm', 'a', '2.0.0')).toBe(false)
+    expect(outsideAffectedRanges(own([{ introduced: 'main' }, { fixed: '1.0.0' }]), 'npm', 'a', '2.0.0')).toBe(false)
+    expect(outsideAffectedRanges(own([{ introduced: '0' }, { fixed: '1.0.0' }]), 'npm', 'a', 'workspace')).toBe(false)
   })
 })
 

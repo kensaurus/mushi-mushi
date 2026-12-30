@@ -61,6 +61,11 @@ export interface SessionOptions {
    */
   channel?: 'chrome' | 'chromium'
   headless?: boolean
+  /**
+   * The caller ends its own work on Ctrl+C and closes this session. Without it Playwright's own handler closes
+   * the browser and ends the process, before the run could tell the console that it stopped.
+   */
+  ownsCtrlC?: boolean
   allow?: readonly AllowRule[]
   /** Extra selectors to ignore on top of DEFAULT_IGNORE. */
   ignore?: readonly string[]
@@ -95,11 +100,12 @@ export async function openSession(opts: SessionOptions = {}): Promise<BrowserSes
   const headless = opts.headless ?? true
   let context: BrowserContext
   let closeBrowser: () => Promise<void>
+  let closed: Promise<void> | null = null
   let browser: Browser
   // Playwright's docs say requests a Service Worker handles can bypass
   // context.route. Chromium on 1.61 routed them in a probe (Plan 021 §5), but
   // the guard must not depend on that: block Service Workers outright.
-  const channel = opts.channel === 'chrome' ? { channel: 'chrome' as const } : {}
+  const channel = { ...(opts.channel === 'chrome' ? { channel: 'chrome' as const } : {}), handleSIGINT: !opts.ownsCtrlC }
   if (opts.profileDir) {
     const profileDir = opts.profileDir
     context = await withBrowserInstall(() => chromium.launchPersistentContext(profileDir, { headless, serviceWorkers: 'block', ...channel }))
@@ -138,7 +144,7 @@ export async function openSession(opts: SessionOptions = {}): Promise<BrowserSes
     if (opts.captureMode) await fresh.addInitScript({ content: CAPTURE_MODE_SCRIPT })
     return fresh
   }
-  return { context, freshContext, warmUp, guard, ignore: ignoreList(opts.ignore), close: closeBrowser }
+  return { context, freshContext, warmUp, guard, ignore: ignoreList(opts.ignore), close: () => (closed ??= closeBrowser()) }
 }
 
 /**
@@ -312,13 +318,23 @@ export interface Capture {
   probes: ProbeResult
 }
 
+/** Load one surface at one viewport and screenshot it, without the measurements: enough to see whether it moved. */
+export async function photographSurface(session: BrowserSession, baseUrl: string, surface: Pick<Surface, 'path' | 'steps'>, viewport: Viewport): Promise<Buffer> {
+  return withSurface(session, baseUrl, surface, viewport, async (_page, png) => png)
+}
+
 /** Load one surface at one viewport, screenshot it, and measure it. */
-export async function captureSurface(
+export async function captureSurface(session: BrowserSession, baseUrl: string, surface: Pick<Surface, 'path' | 'steps'>, viewport: Viewport): Promise<Capture> {
+  return withSurface(session, baseUrl, surface, viewport, async (page, png, consoleErrors, status) => ({ png, probes: await runProbes(page, consoleErrors, session.ignore, status) }))
+}
+
+async function withSurface<T>(
   session: BrowserSession,
   baseUrl: string,
   surface: Pick<Surface, 'path' | 'steps'>,
   viewport: Viewport,
-): Promise<Capture> {
+  use: (page: Page, png: Buffer, consoleErrors: string[], status: number | undefined) => Promise<T>,
+): Promise<T> {
   const ctx = await session.freshContext()
   const page = await ctx.newPage()
   const consoleErrors: string[] = []
@@ -328,7 +344,7 @@ export async function captureSurface(
   page.on('pageerror', (err) => consoleErrors.push(String(err.message).slice(0, 300)))
   try {
     await page.setViewportSize({ width: viewport.width, height: viewport.height })
-    await gotoPatiently(page, surfaceUrl(baseUrl, surface.path))
+    const answer = await gotoPatiently(page, surfaceUrl(baseUrl, surface.path))
     await settle(page)
     await replay(page, surface.steps)
     const png = await page.screenshot({
@@ -337,8 +353,7 @@ export async function captureSurface(
       caret: 'hide',
       style: ignoreStyle(session.ignore) || undefined,
     })
-    const probes = await runProbes(page, consoleErrors, session.ignore)
-    return { png, probes }
+    return await use(page, png, consoleErrors, answer?.status())
   } finally {
     await ctx.close()
   }

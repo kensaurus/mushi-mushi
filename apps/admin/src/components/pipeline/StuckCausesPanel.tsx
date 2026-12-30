@@ -294,7 +294,7 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
                                 {' · '}
                                 <button
                                   type="button"
-                                  className="font-semibold text-brand underline-offset-2 hover:underline disabled:opacity-50"
+                                  className="font-semibold text-fg underline underline-offset-2 hover:decoration-2 disabled:opacity-50"
                                   disabled={busy != null}
                                   onClick={() => void undo(c.groupId)}
                                   data-testid={`whats-stuck-${c.groupId}-undo`}

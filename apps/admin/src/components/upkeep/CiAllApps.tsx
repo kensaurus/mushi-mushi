@@ -111,6 +111,8 @@ export function CiAllApps({ orgId, openApp, onStarted }: { orgId: string; openAp
           const since = runningSince(a)
           const state = appState(a, batch)
           const name = a.name || 'App without a name'
+          // Without a repository there is nothing to look at, whatever the switch says.
+          const daily = a.connected ? (a.enabled ? 'Every day' : 'Daily look off') : null
           return (
             <ListRow
               key={a.projectId}
@@ -122,8 +124,14 @@ export function CiAllApps({ orgId, openApp, onStarted }: { orgId: string; openAp
                 </>
               }
               title={<Link to={ciChecksPage(a.projectId)} title={name} className={LINK_ACCENT}>{name}</Link>}
-              sub={since ? <>Looking now <CiLookTime startedAt={since} /></> : <span className="tabular-nums" title={state.text}>{state.text}</span>}
-              meta={a.enabled ? 'Every day' : 'Daily look off'}
+              // A phone has no hover for the rest of a cut line, so the whole of it shows there, with the daily look at its end.
+              sub={
+                <span className="tabular-nums max-sm:block max-sm:whitespace-normal" title={since ? undefined : state.text} data-testid="ci-app-state">
+                  {since ? <>Looking now <CiLookTime startedAt={since} /></> : state.text}
+                  {daily ? <span className="sm:hidden"> · {daily}</span> : null}
+                </span>
+              }
+              meta={daily ? <span className="max-sm:hidden">{daily}</span> : undefined}
               actions={!a.connected && a.mayChange ? <Btn kind="open" size="sm" variant="ghost" to={connectGithubPage(a.projectId)}>Connect GitHub</Btn> : undefined}
             />
           )

@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 import { loadConfig } from '../config.js';
+import { CLOUD_API_ENDPOINT } from '../endpoint.js';
 import { runConnect } from '../connect.js';
 import { printErrLine, printLine } from '../print.js';
 
@@ -12,8 +13,8 @@ export function registerConnectCommand(program: Command): void {
       '--sdk-key <key>',
       'Ingest-only (report:write) key for the SDK env vars — or set MUSHI_SDK_KEY. Default: the key saved for this project, else --api-key if it is ingest-only',
     )
-    .requiredOption('--project-id <id>', 'Project UUID')
-    .requiredOption('--endpoint <url>', 'Supabase edge function URL')
+    .option('--project-id <id>', 'Project UUID. Default: the project you signed in to')
+    .option('--endpoint <url>', 'Your server, when you host it yourself. Default: the one you signed in to, else Mushi Mushi Cloud')
     .option('--cwd <path>', 'Target repo')
     .option('--write-env', 'Force-write SDK env vars to .env.local, or .env for a Node server (default; overrides --no-env)')
     .option('--wire-ide', 'Force-wire Cursor MCP into .cursor/mcp.json (default; overrides --no-ide)')
@@ -24,6 +25,7 @@ export function registerConnectCommand(program: Command): void {
     .option('--json', 'Machine-readable output')
     .addHelpText('after', `
 Examples:
+  mushi connect --wait                # after npx mushi-mushi: everything else is saved
   MUSHI_API_KEY=mushi_xxx mushi connect --project-id <uuid> --endpoint https://<ref>.supabase.co/functions/v1/api --wait
   mushi connect --api-key mushi_xxx --project-id <uuid> --endpoint <url> --no-ide
   MUSHI_API_KEY=mushi_cli MUSHI_SDK_KEY=mushi_ingest mushi connect --project-id <uuid> --endpoint <url>
@@ -34,8 +36,8 @@ A key that can read reports is refused for .env.local; it still works for the CL
     .action(async (opts: {
       apiKey?: string
       sdkKey?: string
-      projectId: string
-      endpoint: string
+      projectId?: string
+      endpoint?: string
       cwd?: string
       env?: boolean
       ide?: boolean
@@ -53,11 +55,16 @@ A key that can read reports is refused for .env.local; it still works for the CL
         printErrLine('No API key found. Run `npx mushi-mushi` or `mushi login` first, or set MUSHI_API_KEY (recommended) or pass --api-key <key>.')
         process.exit(1)
       }
+      const projectId = opts.projectId ?? saved.projectId
+      if (!projectId) {
+        printErrLine('No project saved yet. Run `npx mushi-mushi login` first (it lets you pick one), or pass --project-id <uuid>.')
+        process.exit(2)
+      }
       const result = await runConnect({
         apiKey,
         sdkKey: process.env.MUSHI_SDK_KEY?.trim() || opts.sdkKey,
-        projectId: opts.projectId,
-        endpoint: opts.endpoint,
+        projectId,
+        endpoint: opts.endpoint ?? saved.endpoint ?? CLOUD_API_ENDPOINT,
         cwd: opts.cwd,
         writeEnv: opts.writeEnv === true ? true : opts.env !== false,
         wireIde: opts.wireIde === true ? true : opts.ide !== false,

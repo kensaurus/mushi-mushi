@@ -362,15 +362,25 @@ function publicOrigin(origin: string | null): string | null {
   }
 }
 
-/** The two "how to get a map" lines of the empty state, true to what is already done. */
-export function journeyStartHints(input: { hasScan: boolean; hasVisits: boolean; sdkInstalled: boolean }): string[] {
+interface JourneyStartStep {
+  id: 'visits' | 'scan'
+  done: boolean
+  title: string
+  /** What to do, while it is not done. */
+  how: string | null
+}
+
+/** The two ways to get a map, for the empty state, true to what is already done: real visits first, the optional scan second. */
+export function journeyStartSteps(input: { hasScan: boolean; hasVisits: boolean; sdkInstalled: boolean }): JourneyStartStep[] {
   return [
-    input.hasScan ? 'Site scan: done.' : 'Optional: Scan my site above also maps pages nobody has visited yet. Only the scan needs a key (your own Firecrawl key, in Settings, AI keys); the map from real visits needs none.',
     input.hasVisits
-      ? 'Visits: arriving.'
+      ? { id: 'visits', done: true, title: 'Visits are arriving', how: null }
       : input.sdkInstalled
-        ? "Turn on session tracking: your SDK is installed but sends no visits. Set trackSessions: true (the default), or start a window under Record visits on demand if it is on 'on-demand'."
-        : 'Install the Mushi Mushi SDK with session tracking on (trackSessions: true, the default) to see where real people go.',
+        ? { id: 'visits', done: false, title: 'Turn on session tracking', how: "Your SDK is installed but sends no visits. Set trackSessions: true, the default. If it is 'on-demand', start a window under Record visits on demand." }
+        : { id: 'visits', done: false, title: 'Install the Mushi Mushi SDK', how: 'With session tracking on (trackSessions: true, the default), it shows where real people go.' },
+    input.hasScan
+      ? { id: 'scan', done: true, title: 'Your site is scanned', how: null }
+      : { id: 'scan', done: false, title: 'Optional: scan your site', how: 'Maps pages nobody has visited yet. Only the scan needs a key: your own Firecrawl key, in Settings, AI keys.' },
   ]
 }
 

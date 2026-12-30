@@ -256,11 +256,17 @@ function Blueprint({ projectId }: { projectId: string }) {
     </Suspense>
   ) : null
 
+  // The answer is the first sentence; where to start reads under it.
+  const cut = verdict.sentence.indexOf('. ') + 1
+  const [answer, then] = cut > 0 ? [verdict.sentence.slice(0, cut), verdict.sentence.slice(cut)] : [verdict.sentence, null]
   const found = findingsInAll(blueprintFindings(elements))
   const head = (
     <div className="layout-nested flex shrink-0 flex-col bg-surface-raised">
       <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-rule-subtle px-4 py-1.5 text-sm" data-testid="recipe-status" data-tone={verdict.tone}>
-        <p className="min-w-0 flex-1 basis-64 text-fg">{verdict.sentence}</p>
+        <p className="min-w-0 flex-1 basis-64 text-fg">
+          <span className="ground-word block">{answer}</span>
+          {then}
+        </p>
         {lead}
       </div>
       {recipe.data ? <PartPlan elements={elements} inHand={row?.id ?? null} onOpen={(key) => inHand.pick(key)} /> : null}
@@ -288,6 +294,7 @@ function Blueprint({ projectId }: { projectId: string }) {
         return (
           <PaneGroup
             key={g.id}
+            strong
             title={g.title}
             count={inGroup.length}
             after={g.id === 'parts' && found ? <span className="ml-auto font-normal text-fg-secondary" title="Every finding on a part that needs you, the number Checks shows for What it is built from">{found}</span> : null}
@@ -307,7 +314,7 @@ function Blueprint({ projectId }: { projectId: string }) {
                   onPick={() => inHand.pick(r.id)}
                   data-testid="recipe-row"
                 >
-                  <StatusPill status={r.status} label={r.label} />
+                  <StatusPill status={r.status} label={r.label} className="text-sm! text-fg!" />
                   <span className="min-w-0 flex-1 basis-40 truncate" title={r.words}>{r.words}</span>
                 </PaneItem>
               ))}

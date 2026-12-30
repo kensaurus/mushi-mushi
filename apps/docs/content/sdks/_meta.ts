@@ -29,6 +29,8 @@ export default {
   'mcp-tools': 'MCP tools reference',
   'mcp-ci': '@mushi-mushi/mcp-ci',
   ux: '@mushi-mushi/ux',
+  'ux-checks': 'Check your running app',
+  'ux-reference': 'Screen repair reference',
   skills: 'Agent skills',
   adapters: '@mushi-mushi/adapters',
   'wasm-classifier': '@mushi-mushi/wasm-classifier',

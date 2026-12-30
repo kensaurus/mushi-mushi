@@ -16,8 +16,10 @@ import {
   decryptJson,
   encryptJson,
   getOfflineQueueKey,
+  inStore,
   isEncryptedPayload,
 } from './queue-crypto';
+import type { MushiApiClient, MushiReport } from './types';
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -32,6 +34,20 @@ function flipBit(b64: string): string {
 }
 
 // ─── tests ───────────────────────────────────────────────────────────────────
+
+it('answers with a failure when the browser aborts a read that had already succeeded', async () => {
+  const db = await new Promise<IDBDatabase>((resolve) => {
+    const open = indexedDB.open('aborted-read', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('s');
+    open.onsuccess = () => resolve(open.result);
+  });
+  const read = inStore(db, 's', 'readonly', (store) => {
+    const request = store.get('x');
+    request.onsuccess = () => request.transaction!.abort();
+    return request;
+  });
+  await expect(read).rejects.toBeInstanceOf(Error);
+});
 
 describe('queue-crypto — AES-GCM at-rest encryption', () => {
   // Reset the module-level cache between tests so each test starts with a
@@ -145,5 +161,38 @@ describe('queue-crypto — AES-GCM at-rest encryption', () => {
     const k1 = await getOfflineQueueKey();
     const k2 = await getOfflineQueueKey();
     expect(k1).toBe(k2); // reference equality — same CryptoKey instance
+  });
+
+  // A web view that is being put away, a full disk: opening the key can fail once.
+  describe('a key that cannot be read for a moment', () => {
+    const blockOnce = () => vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => { throw new Error('busy'); });
+
+    it('is asked for again at the next report', async () => {
+      const fresh = await import('./queue-crypto');
+      blockOnce();
+      await expect(fresh.encryptJson({ a: 1 })).rejects.toThrow('busy');
+      await expect(fresh.encryptJson({ a: 1 })).resolves.toMatchObject({ _mme: 1 });
+    });
+
+    it('does not cost the kept reports: they go out later', async () => {
+      const kept = (await import('./queue')).createOfflineQueue({ syncOnReconnect: false });
+      const report = { id: 'kept-1', projectId: 'p', category: 'bug', description: 'The save button does nothing' } as unknown as MushiReport;
+      expect(await kept.enqueue(report)).toBe(true);
+
+      vi.resetModules(); // the next page
+      const queue = (await import('./queue')).createOfflineQueue({ syncOnReconnect: false });
+      const submitReport = vi.fn(async () => ({ ok: true, data: { reportId: 'r' } }));
+      const client = { submitReport } as unknown as MushiApiClient;
+      const open = indexedDB.open.bind(indexedDB);
+      const spy = vi.spyOn(indexedDB, 'open').mockImplementation((name, version) => {
+        if (name === 'mushi-mushi-keyring') throw new Error('busy');
+        return open(name, version);
+      });
+      expect(await queue.flush(client)).toEqual({ sent: 0, failed: 0 });
+      spy.mockRestore();
+      expect(await queue.size()).toBe(1);
+      expect(await queue.flush(client)).toEqual({ sent: 1, failed: 0 });
+      expect(submitReport).toHaveBeenCalledWith(expect.objectContaining({ description: 'The save button does nothing' }), true);
+    });
   });
 });

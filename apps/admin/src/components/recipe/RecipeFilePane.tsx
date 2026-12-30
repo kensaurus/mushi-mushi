@@ -32,7 +32,7 @@ export function RecipeFilePane({ manifest, builtAt }: { manifest: RecipeManifest
           <StatusPill status={state.status} label={state.label} />
           {manifest.capturedAt ? <span>Read <RelativeTime value={manifest.capturedAt} /></span> : null}
         </p>
-        <h3 className="text-xl leading-7 font-semibold tracking-tight text-fg">Recipe file</h3>
+        <h3 className="ground-word text-xl leading-7 text-fg">Recipe file</h3>
         <p className="max-w-reading text-sm text-fg">
           {manifest.present ? (
             <>Found <code>{manifest.path ?? 'mushi.recipe.json'}</code> in your repo{manifest.commitSha ? <> at commit <code title={manifest.commitSha}>{manifest.commitSha.slice(0, 7)}</code></> : null}.</>

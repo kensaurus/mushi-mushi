@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { resetReporterToken, type MushiConfig } from '@mushi-mushi/core';
+import { getLocale } from './i18n';
 import { Mushi } from './mushi';
 import { deviceHasReports } from './reporter-inbox';
 
@@ -100,6 +101,25 @@ describe('captureEvent from an app\'s own form', { timeout: 15_000 }, () => {
     ta.dispatchEvent(new Event('input'));
     (shadow.querySelector('[data-action="submit"]') as HTMLButtonElement).click();
   };
+  it.each([
+    ['no connection', true],
+    ['a server that does not take it now', false],
+  ])('kept without its picture, which was too large: the receipt says so (%s)', async (_, isOffline) => {
+    vi.stubGlobal('Image', class { onerror?: () => void; set src(_: string) { setTimeout(() => this.onerror?.()); } });
+    if (isOffline) offline();
+    answer = () => ({ status: 401, code: 'INVALID_API_KEY' });
+    const picture = PICTURE + 'A'.repeat(3 * 1024 * 1024);
+    Mushi.init({ ...CONFIG, capture: { screenshot: 'auto', screenshotProvider: async () => picture } }).report();
+    const root = document.getElementById('mushi-mushi-widget')!.shadowRoot!;
+    await vi.waitFor(() => expect(root.querySelector('.mushi-screenshot-preview img')).not.toBeNull(), { timeout: 5000 });
+    const box = root.querySelector('textarea.mushi-textarea') as HTMLTextAreaElement;
+    box.value = 'The checkout button does nothing';
+    box.dispatchEvent(new Event('input'));
+    (root.querySelector('[data-action="submit"]') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(root.textContent).toContain(getLocale('en').flows.success.screenshotDropped), { timeout: 5000 });
+    expect(queued()).toBe(1);
+  });
+
   it.each([
     ['their own form, offline', viaOwnForm, 'offline'],
     ['their own form, a server that does not take it now', viaOwnForm, 'refused'],

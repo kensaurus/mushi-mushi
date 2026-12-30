@@ -64,6 +64,15 @@ describe('ExploreStatusBanner, index note', () => {
     expect(draw('partial', { indexCoverage: { state: 'capped' } }).tone).toBe('warn')
   })
 
+  // 2026-12-30: the title, the count and the note were three lines, and two of them said "partial".
+  it.each(['4,995 of 5,085 code files', '41 of 372 code files, no front end'])('partial: the title carries the count (%s), one line says what it means', (count) => {
+    const { text } = draw('partial', { topPriorityLabel: `Partly indexed: ${count}. Answers only see those files.`, indexNote: NOTE })
+    expect(text).toContain(`Code map is partial: ${count}`)
+    expect(text).toContain(NOTE)
+    expect(text).not.toMatch(/Partly indexed|Answers only see/)
+    expect(draw('partial', { topPriorityLabel: `Partly indexed: ${count}. Answers only see those files.` }).text).toContain('Answers only see those files.')
+  })
+
   it.each([null, undefined])('no note (%s): as before', (indexNote) => {
     const { text, tone } = draw('ready', { indexNote })
     expect(text).toContain('Code map is ready')

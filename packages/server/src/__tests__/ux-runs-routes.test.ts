@@ -19,6 +19,8 @@ const state = vi.hoisted(() => ({
   members: new Set<string>(),
   role: null as string | null,
   signedUploads: [] as string[],
+  /** Storage refuses to sign pictures for reading. */
+  storageAway: false,
 }))
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
@@ -119,13 +121,14 @@ function setup(): { db: FakeDb; app: FakeApp } {
         state.signedUploads.push(path)
         return { data: { signedUrl: `https://storage.test/${path}?token=t`, token: 't' }, error: null }
       },
-      createSignedUrls: async (paths: string[]) => ({ data: paths.map((path) => ({ path, signedUrl: `https://storage.test/read/${path}` })), error: null }),
+      createSignedUrls: async (paths: string[]) => state.storageAway ? { data: null, error: { message: 'away' } } : ({ data: paths.map((path) => ({ path, signedUrl: `https://storage.test/read/${path}` })), error: null }),
     }),
   }
   state.db = db
   state.members = new Set([P])
   state.role = null
   state.signedUploads = []
+  state.storageAway = false
   const app = new FakeApp()
   routes.registerUxRunsRoutes(app as never)
   return { db, app }
@@ -201,6 +204,72 @@ describe('ux-runs routes', () => {
     const ok = await app.call('POST', `${BASE}/:runId/uploads`, { pid: P, runId: RUN }, { names: ['about-69bbc6/before-desktop.png'] })
     expect(ok.status).toBe(200)
     expect(state.signedUploads).toEqual([`${P}/${runId}/about-69bbc6/before-desktop.png`])
+  })
+
+  it('keeps the pictures when a tool that starts again names none yet (Resume, Open draft PR)', async () => {
+    const { db, app } = setup()
+    const full = snapshot('done')
+    Object.assign(full.surfaces[0], { shots: { 'before-mobile': 'about-69bbc6/before-mobile.png' } })
+    Object.assign(full.surfaces[0].iterations[0], { shots: { 'after-mobile': 'about-69bbc6/iter1-after-mobile.png' } })
+    await app.call('PUT', `${BASE}/:runId`, { pid: P, runId: RUN }, full)
+    const before = structuredClone(db.table('ux_surfaces')[0])
+    const again = snapshot()
+    again.surfaces[0].thumbs = { before: null, after: null, diff: null } as never
+    again.surfaces[0].note = 'Trying once more.'
+    Object.assign(again.surfaces[0], { shots: {} })
+    await app.call('PUT', `${BASE}/:runId`, { pid: P, runId: RUN }, again)
+    expect(db.table('ux_surfaces')[0]).toMatchObject({ note: 'Trying once more.', thumbs: before.thumbs, thumb_before: before.thumb_before })
+    expect(db.table('ux_iterations')[0].thumbs).toEqual({ 'after-mobile': expect.stringContaining('iter1-after-mobile.png') })
+  })
+
+  it('writes only the screens that changed, so a 200-screen run does not rewrite them all every 30 s', async () => {
+    const { db, app } = setup()
+    const snap = snapshot()
+    snap.surfaces = Array.from({ length: 200 }, (_, i) => ({ ...snap.surfaces[0], surface_key: `s${i}`, path: `/s${i}`, thumbs: { before: null, after: null, diff: null } as never }))
+    await app.call('PUT', `${BASE}/:runId`, { pid: P, runId: RUN }, snap)
+    expect(db.table('ux_surfaces')).toHaveLength(200)
+    // jsonb hands an object's keys back in its own order: that is no change.
+    for (const r of db.table('ux_surfaces')) r.probe_before = Object.fromEntries(Object.entries(r.probe_before as object).reverse())
+    for (const r of [...db.table('ux_surfaces'), ...db.table('ux_iterations')]) r.updated_at = 'earlier'
+    const next = structuredClone(snap)
+    next.surfaces[7].status = 'accepted'
+    await app.call('PUT', `${BASE}/:runId`, { pid: P, runId: RUN }, next)
+    expect(db.table('ux_surfaces').filter((r) => r.updated_at !== 'earlier').map((r) => r.surface_key)).toEqual(['s7'])
+    expect(db.table('ux_runs')[0].counts).toEqual({ reverted: 199, accepted: 1 })
+  })
+
+  it('reads every attempt of a very long run, past the 1,000 rows one read answers with', async () => {
+    const { db, app } = setup()
+    db.options.maxRows = 1000
+    const snap = snapshot('done')
+    snap.surfaces = Array.from({ length: 200 }, (_, i) => ({
+      ...snap.surfaces[0],
+      surface_key: `s${i}`,
+      thumbs: { before: null, after: null, diff: null } as never,
+      iterations: Array.from({ length: 6 }, (_, n) => ({ ...snap.surfaces[0].iterations[0], n: n + 1 })),
+    }))
+    await app.call('PUT', `${BASE}/:runId`, { pid: P, runId: RUN }, snap)
+    const detail = await app.call('GET', `${BASE}/:runId`, { pid: P, runId: RUN })
+    const attempts = detail.body.data?.iterations as Array<{ id: string }>
+    expect(new Set(attempts.map((a) => a.id)).size).toBe(1200)
+  })
+
+  it('says that the pictures could not be read, instead of answering as if there were none', async () => {
+    const { app } = setup()
+    await app.call('PUT', `${BASE}/:runId`, { pid: P, runId: RUN }, snapshot())
+    expect((await app.call('GET', `${BASE}/:runId`, { pid: P, runId: RUN })).body.data?.pictures_unread).toBe(false)
+    state.storageAway = true
+    const detail = await app.call('GET', `${BASE}/:runId`, { pid: P, runId: RUN })
+    expect(detail.status).toBe(200)
+    expect(detail.body.data?.pictures_unread).toBe(true)
+  })
+
+  it('stores a page title with a NUL or half an emoji in it instead of refusing the run', async () => {
+    const { db, app } = setup()
+    const snap = snapshot()
+    snap.surfaces[0].label = 'About\u0000 us \ud83d'
+    expect((await app.call('PUT', `${BASE}/:runId`, { pid: P, runId: RUN }, snap)).status).toBe(200)
+    expect(db.table('ux_surfaces')[0].label).toBe('About us \ufffd')
   })
 
   it('files one ux_loop report per screen and reuses it after', async () => {

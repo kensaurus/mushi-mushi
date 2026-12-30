@@ -14,7 +14,7 @@ import { useEntitlements } from '../../lib/useEntitlements'
 import { SideBySide } from './SideBySide'
 import { UxScreenState } from './UxScreenState'
 import { VitalText } from '../signal/VitalText'
-import { foldSteps, problemLines, UX_PLAN_STEP_META, type UxIterationRow, type UxSurfaceRow, type UxViewport } from '../../lib/uxRuns'
+import { foldSteps, uxMeasured, UX_PLAN_STEP_META, type UxIterationRow, type UxSurfaceRow, type UxViewport } from '../../lib/uxRuns'
 
 const OUTCOME: Record<UxIterationRow['outcome'], { label: string; tone: 'ok' | 'danger' | 'neutral' }> = {
   accepted: { label: 'Kept', tone: 'ok' },
@@ -42,6 +42,10 @@ interface Props {
   iterations: UxIterationRow[]
   /** The attempt the agent is on, when it is working on this screen now. */
   workingAttempt?: number | null
+  /** The pictures could not be read just now, so a missing one says nothing about the run. */
+  picturesUnread?: boolean
+  /** A picture did not load: its link is an hour old, or storage was away. */
+  onPictureBroken?: () => void
   onFiled: () => void
 }
 
@@ -64,7 +68,7 @@ function surfaceShot(s: UxSurfaceRow, slot: 'before' | 'after' | 'diff', vp: UxV
   return slot === 'before' ? s.thumb_before_url : slot === 'after' ? s.thumb_after_url : s.thumb_diff_url
 }
 
-export function UxSurfaceDetail({ projectId, runId, surface, iterations, workingAttempt, onFiled }: Props) {
+export function UxSurfaceDetail({ projectId, runId, surface, iterations, workingAttempt, picturesUnread = false, onPictureBroken, onFiled }: Props) {
   const hasMobile = Boolean(surface.thumb_urls?.['before-mobile'])
   const [vp, setVp] = useState<UxViewport>(hasMobile ? 'mobile' : 'desktop')
   const [picked, setPicked] = useState<number | null>(null)
@@ -93,10 +97,10 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
   const afterLabel = chosen ? attemptName(chosen) : 'After'
   const afterScore = chosen?.penalty_after ?? surface.penalty_after
 
-  const current = surface.probe_after ?? surface.probe_before
-  const problems = problemLines(current)
+  const measured = uxMeasured(surface)
+  const problems = measured.lines
   // Filing a bug is for a screen that still has something wrong.
-  const worthFiling = Boolean(surface.report_id) || problems.length > 0 || ['reverted', 'regressed', 'blocked'].includes(surface.status)
+  const worthFiling = Boolean(surface.report_id) || problems.length > 0 || measured.state === 'unlisted' || ['reverted', 'regressed', 'blocked'].includes(surface.status)
 
   async function fileAsBug() {
     setFiling(true)
@@ -141,15 +145,16 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
       {before && after && view === 'side' ? (
         <SideBySide
           className={vp === 'mobile' ? 'max-w-xl' : ''}
+          onBroken={onPictureBroken}
           before={{ caption: `Before · problem score ${surface.penalty_before ?? '—'}`, alt: 'Before', url: before }}
           after={{ caption: `${afterLabel} · problem score ${afterScore ?? '—'}`, alt: afterLabel, url: after }}
         />
       ) : before ? (
         <div className="flex flex-col gap-2">
           <div className={`relative overflow-hidden rounded-md border border-edge-subtle bg-surface ${vp === 'mobile' ? 'max-w-sm' : ''}`}>
-            <img src={before} alt="Before" className="block h-auto w-full" />
+            <img src={before} alt="Before" className="block h-auto w-full" onError={onPictureBroken} />
             {after && (
-              <img src={after} alt={afterLabel} className="absolute inset-0 block h-auto w-full" style={{ clipPath: `inset(0 0 0 ${cut}%)` }} />
+              <img src={after} alt={afterLabel} className="absolute inset-0 block h-auto w-full" style={{ clipPath: `inset(0 0 0 ${cut}%)` }} onError={onPictureBroken} />
             )}
             {showDiff && after && diff && (
               <img src={diff} alt="Changed pixels" className="absolute inset-0 block h-auto w-full opacity-80 mix-blend-multiply" />
@@ -178,9 +183,11 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
         </div>
       ) : (
         <p className="text-xs text-fg-muted">
-          {vp === 'mobile' && surfaceShot(surface, 'before', 'desktop')
-            ? 'No mobile screenshot for this run. Switch to desktop.'
-            : "No screenshots synced for this screen yet (they are kept for the project's retention window)."}
+          {picturesUnread
+            ? 'The pictures could not be read just now.'
+            : vp === 'mobile' && surfaceShot(surface, 'before', 'desktop')
+              ? 'No mobile screenshot for this run. Switch to desktop.'
+              : "No screenshots synced for this screen yet (they are kept for the project's retention window)."}
         </p>
       )}
         </div>
@@ -281,6 +288,10 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
           <ul className="list-disc space-y-0.5 pl-5 text-xs text-fg-secondary">
             {problems.map((p) => <li key={p}><VitalText text={p} /></li>)}
           </ul>
+        ) : measured.state === 'none' ? (
+          <p className="text-xs text-fg-secondary">Not measured. Nothing is known about its problems.</p>
+        ) : measured.state === 'unlisted' ? (
+          <p className="text-xs text-fg-secondary">The problem score is {measured.score}, but this run did not say which problems it counted.</p>
         ) : (
           <p className="inline-flex items-center gap-1 text-xs text-ok-foreground"><IconCheck className="h-3.5 w-3.5" /> No accessibility, layout or console problems measured.</p>
         )}

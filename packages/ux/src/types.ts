@@ -63,6 +63,17 @@ export interface ProbeResult {
    * captured before 2026-10-26.
    */
   layout?: LayoutIssue[]
+  // Absent in runs captured before 2026-12-30. These stay on this computer: the console gets counts only.
+  /** The first few elements behind `smallTargets`, with their size. */
+  smallTargetNames?: string[]
+  /** The outermost elements that reach past the right edge of a page that scrolls sideways. */
+  wideElements?: string[]
+  /** Characters of visible text: an edit that empties the page has nothing left to measure. */
+  textLength?: number
+  /** Visible buttons and links with their centre, so an edit that only removes them is seen. */
+  controls?: Array<{ name: string; x: number; y: number }>
+  /** The page's own answer (500 after an edit that broke the server's render). */
+  httpStatus?: number
 }
 
 export interface LayoutIssue {

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -67,5 +67,35 @@ describe('upload_ux_captures on stdio: reading a captures folder', () => {
     expect(() => readCapturePages(folder({}))).toThrow(/pages/)
     expect(() => readCapturePages(folder({ a: { 'settled.png': 'text' } }))).toThrow(/not a PNG/)
     expect(pngDimensions(new Uint8Array(4))).toBeNull()
+  })
+})
+
+describe('upload_ux_captures on stdio: a link that leads out of the folder (issue 1660)', () => {
+  const secret = () => {
+    const out = mkdtempSync(join(tmpdir(), 'mushi-mcp-outside-'))
+    dirs.push(out)
+    writeFileSync(join(out, 'settled.png'), png(390, 844))
+    writeFileSync(join(out, 'facts.json'), JSON.stringify({ token: 'not yours' }))
+    return out
+  }
+
+  it('refuses a screen folder that is a link to another place', () => {
+    const dir = folder({ home: { 'settled.png': png(390, 844) } })
+    symlinkSync(secret(), join(dir, 'pages', 'other'), 'junction')
+    expect(() => readCapturePages(dir)).toThrow(/other is a link to a place outside/)
+  })
+
+  it.skipIf(process.platform === 'win32')('refuses a facts.json that is a link to another file', () => {
+    const dir = folder({ home: { 'settled.png': png(390, 844) } })
+    symlinkSync(join(secret(), 'facts.json'), join(dir, 'pages', 'home', 'facts.json'))
+    expect(() => readCapturePages(dir)).toThrow(/facts\.json is a link to a place outside/)
+  })
+
+  it('takes a link that stays inside, and a captures folder that is a link itself', () => {
+    const dir = folder({ home: { 'settled.png': png(390, 844) } })
+    symlinkSync(join(dir, 'pages', 'home'), join(dir, 'pages', 'start'), 'junction')
+    const alias = join(secret(), 'alias')
+    symlinkSync(dir, alias, 'junction')
+    expect(readCapturePages(alias).map((p) => p.facts.key)).toEqual(['/home', '/start'])
   })
 })

@@ -9,7 +9,8 @@
  *   POST /v1/reporter/notifications/read-all
  *   GET  /v1/reporter/updates[?since=]     unread total + up to 3 latest (badge / toast)
  *
- * Unread counts are news only (`isReporterNews`): automatic acknowledgements never count.
+ * Unread counts are news only (`isReporterNews`): automatic acknowledgements never count. Each update
+ * counts on one row (`rowOfUpdate`), so the rows add up to `unread_total`: SDKs do that sum themselves.
  *
  * Privacy rules (Plan 018 §3):
  * - Never returns severity, category, branch / commit / agent, internal ids
@@ -170,6 +171,17 @@ function notificationReportIds(entry: InboxEntry): string[] {
   return entry.canonical ? [entry.own.id, entry.canonical.id] : [entry.own.id];
 }
 
+type InboxNotification = ReporterNotificationRow & { reporter_token_hash?: string | null };
+
+/**
+ * The own row an update counts on: the report that follows the one it is about from the same device, else
+ * the report itself. The rule of `ownNotifications` (the feed), and the row whose opening marks it read.
+ */
+function rowOfUpdate(entries: InboxEntry[], n: InboxNotification): string | null {
+  const follower = entries.find((e) => e.canonical?.id === n.report_id && e.own.reporter_token_hash === n.reporter_token_hash);
+  return (follower ?? entries.find((e) => e.own.id === n.report_id))?.own.id ?? null;
+}
+
 /** The tokens the caller's own reports were sent with: the keys their updates are addressed to. */
 function threadKeys(entries: InboxEntry[]): string[] {
   return [...new Set(entries.map((e) => e.own.reporter_token_hash).filter((t): t is string => Boolean(t)))];
@@ -180,18 +192,18 @@ async function loadNotifications(
   projectId: string,
   entries: InboxEntry[],
   limit = 200,
-): Promise<{ rows: ReporterNotificationRow[]; error: { message?: string } | null }> {
+): Promise<{ rows: InboxNotification[]; error: { message?: string } | null }> {
   if (entries.length === 0) return { rows: [], error: null };
   const { data, error } = await db
     .from('reporter_notifications')
-    .select('id, report_id, notification_type, payload, read_at, created_at, body_override')
+    .select('id, report_id, notification_type, payload, read_at, created_at, body_override, reporter_token_hash')
     .eq('project_id', projectId)
     .in('reporter_token_hash', threadKeys(entries))
     .eq('status', 'sent')
     .in('report_id', entries.flatMap(notificationReportIds))
     .order('created_at', { ascending: false })
     .limit(limit);
-  return { rows: (data ?? []) as ReporterNotificationRow[], error };
+  return { rows: (data ?? []) as InboxNotification[], error };
 }
 
 async function groupSizes(db: Db, groupIds: string[]): Promise<Map<string, number>> {
@@ -283,7 +295,8 @@ async function fixRollouts(db: Db, projectId: string, entries: InboxEntry[], not
 /** Shape one row for the SDK. `status` is the effective status (canonical when followed). */
 async function shapeRow(
   entry: InboxEntry,
-  notifications: ReporterNotificationRow[],
+  entries: InboxEntry[],
+  notifications: InboxNotification[],
   sizes: Map<string, number>,
   projectId: string,
   rollouts: Map<string, FixState>,
@@ -293,7 +306,7 @@ async function shapeRow(
   const effective = canonical ?? own;
   const ids = new Set(notificationReportIds(entry));
   const mine = notifications.filter((n) => n.report_id && ids.has(n.report_id));
-  const unread = mine.filter((n) => !n.read_at && isReporterNews(n)).length;
+  const unread = mine.filter((n) => !n.read_at && isReporterNews(n) && rowOfUpdate(entries, n) === own.id).length;
   // Latest event a reporter would care about (skip points-only rows).
   const latest = mine.find((n) => timelineKindForNotification(n.notification_type) || isAnswer(n));
   const groupId = effective.report_group_id;
@@ -362,7 +375,7 @@ export function registerReporterInboxRoutes(
     const groupIds = [...new Set(entries.map((e) => (e.canonical ?? e.own).report_group_id).filter((g): g is string => Boolean(g)))];
     const [sizes, rollouts] = await Promise.all([groupSizes(db, groupIds), fixRollouts(db, projectId, entries, notifications)]);
 
-    let reports = await Promise.all(entries.map((e) => shapeRow(e, notifications, sizes, projectId, rollouts, db)));
+    let reports = await Promise.all(entries.map((e) => shapeRow(e, entries, notifications, sizes, projectId, rollouts, db)));
     if (onlyOpen) reports = reports.filter((r) => !CLOSED_STATUSES.has(r.status as string));
     // Unread first, then most recent activity.
     reports.sort((a, b) => {
@@ -410,7 +423,7 @@ export function registerReporterInboxRoutes(
       db,
       [(entry.canonical ?? entry.own).report_group_id].filter((g): g is string => Boolean(g)),
     );
-    const report = await shapeRow(entry, notifications, sizes, projectId, await fixRollouts(db, projectId, [entry], notifications), db);
+    const report = await shapeRow(entry, [entry], notifications, sizes, projectId, await fixRollouts(db, projectId, [entry], notifications), db);
     const timeline = buildReporterTimeline({
       reportCreatedAt: entry.own.created_at,
       notifications: [...notifications].reverse(),

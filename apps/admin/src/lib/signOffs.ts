@@ -43,6 +43,13 @@ export function signOffOrder<T extends Pick<HeldFixRow, 'attemptId' | 'bugBack' 
     .map((x) => x.r)
 }
 
+/** What stands after a group's number: "1 bug came back". */
+export function signOffGroupWords(id: SignOffGroup<unknown>['id'], n: number): string {
+  if (id === 'first') return 'From your link'
+  if (id === 'back') return n === 1 ? 'bug came back' : 'bugs came back'
+  return id === 'high' ? 'high or unknown risk' : 'low or medium risk'
+}
+
 export interface SignOffGroup<T> {
   id: 'first' | 'back' | 'high' | 'rest'
   title: string

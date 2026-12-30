@@ -7,11 +7,12 @@
 import type { ReactNode } from 'react'
 import { isTrustedDevice, offersThisIsMe } from '../../lib/antiGamingTrust'
 import { consoleDate } from '../../lib/format'
+import { flagReasonLine } from '../../lib/flagReason'
 import { shortReporterKey } from '../../lib/reporterKey'
 import { IconFlag, IconFlagOff } from '../icons'
-import { BugFactsBeside, Fact } from '../reports/BugFacts'
 import { StatusGlyph, TONE_INK, type SignalTone } from '../signal/StatusGlyph'
 import { Btn } from '../ui'
+import { Details } from '../ui/Details'
 
 export interface ReporterDevice {
   id: string
@@ -51,7 +52,7 @@ const isFlagged = (d: ReporterDevice) => d.flagged_as_suspicious || d.cross_acco
 
 /** What a row and the pane call it: why it was flagged, or the start of its fingerprint. */
 export function deviceTitle(d: ReporterDevice): string {
-  return (isFlagged(d) && d.flag_reason?.trim()) || `Device ${d.device_fingerprint.slice(0, 12)}`
+  return (isFlagged(d) && flagReasonLine(d.flag_reason)) || `Device ${d.device_fingerprint.slice(0, 12)}`
 }
 
 export interface DeviceDecisions {
@@ -91,51 +92,33 @@ export function DeviceActions({ device: d, mayDecide, busy, onFlag, onUnflag, on
   )
 }
 
-function Known({ title, count, children }: { title: string; count: number; children: ReactNode }) {
-  return (
-    <section>
-      <h4 className="mb-1 text-sm font-semibold text-fg">
-        {title} <span className="font-normal tabular-nums text-fg-muted">{count}</span>
-      </h4>
-      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-fg-secondary">{children}</ul>
-    </section>
-  )
-}
-
-/** What the device is known by. */
+/** What it did, as figures; when, and from where; and the ids it is known by, one press away. */
 export function DeviceFacts({ device: d }: { device: ReporterDevice }) {
+  const was = isFlagged(d) ? null : flagReasonLine(d.flag_reason)
+  const facts: Array<[string, ReactNode]> = [
+    ['Last report', consoleDate(d.updated_at, { time: true })],
+    ['First seen', consoleDate(d.created_at, { time: true })],
+    ...(d.ip_addresses.length > 0 ? [[d.ip_addresses.length === 1 ? 'IP address' : 'IP addresses', <code key="ip">{d.ip_addresses.join(', ')}</code>] as [string, ReactNode]] : []),
+    ...(was ? [['Was flagged', was] as [string, ReactNode]] : []),
+  ]
   return (
-    <BugFactsBeside
-      facts={
-        <>
-          <Fact label="Reports">{d.report_count}</Fact>
-          <Fact label="Users">{d.distinct_user_count > 0 ? d.distinct_user_count : null}</Fact>
-          <Fact label="Was flagged">{isFlagged(d) ? null : d.flag_reason?.trim()}</Fact>
-          <Fact label="First seen">{consoleDate(d.created_at, { time: true })}</Fact>
-          <Fact label="Last activity">{consoleDate(d.updated_at, { time: true })}</Fact>
-        </>
-      }
-    >
-      <Known title="Reporter tokens" count={d.reporter_tokens.length}>
-        {d.reporter_tokens.map((t) => (
-          <li key={t} title={t}><code>{shortReporterKey(t, 12)}</code></li>
-        ))}
-      </Known>
-      <Known title="IP addresses" count={d.ip_addresses.length}>
-        {d.ip_addresses.map((ip) => (
-          <li key={ip}><code>{ip}</code></li>
-        ))}
-      </Known>
-      <section>
-        <h4 className="mb-1 text-sm font-semibold text-fg">Fingerprint</h4>
-        <p className="text-xs break-all text-fg-secondary"><code>{d.device_fingerprint}</code></p>
-        {d.fingerprint_hash ? (
-          <p className="mt-1 text-xs break-all text-fg-secondary">
-            From the SDK: <code>{d.fingerprint_hash}</code>
-          </p>
-        ) : null}
-      </section>
-    </BugFactsBeside>
+    <div className="flex min-w-0 flex-col gap-3" data-testid="device-facts">
+      <p className="figure-row">
+        <span><span className="ground-figure">{d.report_count.toLocaleString('en-US')}</span> {d.report_count === 1 ? 'report' : 'reports'}</span>
+        <span><span className="ground-figure">{d.reporter_tokens.length.toLocaleString('en-US')}</span> {d.reporter_tokens.length === 1 ? 'reporter token' : 'reporter tokens'}</span>
+        {d.distinct_user_count > 0 ? <span><span className="ground-figure">{d.distinct_user_count.toLocaleString('en-US')}</span> {d.distinct_user_count === 1 ? 'user' : 'users'}</span> : null}
+      </p>
+      <dl className="fact-list">
+        {facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+      </dl>
+      <Details summary="Tokens and fingerprint" testId="device-ids">
+        <ul aria-label="Reporter tokens" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-fg-secondary">
+          {d.reporter_tokens.map((t) => <li key={t} title={t}><code>{shortReporterKey(t, 12)}</code></li>)}
+        </ul>
+        <p className="mt-2 text-xs break-all text-fg-secondary">Fingerprint: <code>{d.device_fingerprint}</code></p>
+        {d.fingerprint_hash ? <p className="mt-1 text-xs break-all text-fg-secondary">From the SDK: <code>{d.fingerprint_hash}</code></p> : null}
+      </Details>
+    </div>
   )
 }
 

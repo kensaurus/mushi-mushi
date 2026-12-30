@@ -9,9 +9,11 @@ import { StatusGlyph } from '../signal/StatusGlyph'
 import { InfoHint } from '../ui'
 import type { ScoreBands } from '../../lib/uxScorecardRun'
 
-export function ScreensNumbers({ label, scored, ofWords, help, bands, notGrouped }: {
+export function ScreensNumbers({ label, scored, notScored, ofWords, help, bands, notGrouped }: {
   label: string
   scored: number
+  /** The "Not scored" group below: without it, one good screen of 76 drew a bar that is all green. */
+  notScored: number
   /** "of 18 in this check, from 22 Dec". */
   ofWords: string
   help: string
@@ -24,7 +26,7 @@ export function ScreensNumbers({ label, scored, ofWords, help, bands, notGrouped
       <div className="flex flex-col gap-1" data-testid="screens-bands">
         <p className="flex shrink-0 items-center gap-1.5 text-sm text-fg-secondary">
           <span>
-            <span className="font-semibold tabular-nums text-fg">{scored}</span> {scored === 1 ? 'screen' : 'screens'} scored {ofWords}
+            <span className="ground-figure text-fg">{scored}</span> {scored === 1 ? 'screen' : 'screens'} scored {ofWords}
           </span>
           <InfoHint content={help} />
         </p>
@@ -34,6 +36,7 @@ export function ScreensNumbers({ label, scored, ofWords, help, bands, notGrouped
             { key: 'need-work', label: 'need work', value: bands.needsWork, barClass: 'bg-danger', textClass: 'text-danger', glyph: '▲' },
             { key: 'ok', label: 'OK with problems', value: bands.ok, barClass: 'bg-warn', textClass: 'text-warn', glyph: '◆' },
             { key: 'good', label: 'good', value: bands.good, barClass: 'bg-ok', textClass: 'text-ok', glyph: '●' },
+            ...(notScored > 0 ? [{ key: 'notScored', label: 'not scored', value: notScored, barClass: 'bg-part-grey-3', textClass: 'text-fg-secondary', glyph: '○' }] : []),
           ]}
         />
       </div>

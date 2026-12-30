@@ -13,7 +13,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import type { ResolvedSkill } from './skills.js'
-import { loadState, runDir, type RunState, type SavedRunOptions } from './state.js'
+import { loadState, runDir, thisRunner, type RunState, type SavedRunOptions } from './state.js'
 
 /** A live run saves at least every 30 s; past this it is not running anywhere. */
 const ALIVE_WITHIN_MS = 90_000
@@ -45,14 +45,26 @@ function loadSkillFiles(dir: string, meta: { name: string; source: string }): Re
   return { name: meta.name, source: meta.source, text: files['SKILL.md']!.toString('utf8'), files }
 }
 
+/** False only when that process ran on this computer and is gone. */
+function processMayRun(runner: RunState['runner']): boolean {
+  if (!runner || runner.host !== thisRunner().host) return true
+  try {
+    process.kill(runner.pid, 0)
+    return true
+  } catch (err) {
+    // EPERM: it is there, and belongs to somebody else.
+    return (err as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
 /**
- * True while the run saved its state recently and has not finished: it is running somewhere.
+ * True while the run saved its state recently, has not finished and its process is there: it is running somewhere.
  * @internal Exported for tests only.
  */
 export function isRunAlive(state: RunState, now = Date.now()): boolean {
   if (state.phase === 'done' || state.phase === 'failed') return false
   const at = Date.parse(state.updatedAt)
-  return Number.isFinite(at) && now - at < ALIVE_WITHIN_MS
+  return Number.isFinite(at) && now - at < ALIVE_WITHIN_MS && processMayRun(state.runner)
 }
 
 /**

@@ -16,7 +16,7 @@ const written = names(swift, /@objc func (\w+)\(_ call: CAPPluginCall\)/g)
 
 /** Capacitor adds `addListener` to every plugin itself. */
 const FROM_CAPACITOR = ['addListener']
-/** Written for the browser only (`src/web.ts`); neither native plugin has them yet. */
+/** Written for the browser only (`src/web.ts`); neither native plugin has them (BL-424). */
 const BROWSER_ONLY = ['identifyWithToken', 'listMyComments', 'listMyReports', 'reopenReport', 'replyToReport']
 
 describe('the iOS plugin', () => {
@@ -45,6 +45,43 @@ describe('the iOS plugin', () => {
   it('listens for sent reports once, also when the page loads again', () => {
     expect(swift.match(/addObserver\(/g)).toHaveLength(1)
     expect(swift).toMatch(/if !self\.configured \{\s+NotificationCenter\.default\.addObserver\(/)
+  })
+})
+
+it.each(BROWSER_ONLY)('the type file says that %s is for the browser only', (name) => {
+  const before = read('../src/definitions.ts').split(`\n  ${name}(`)[0]
+  expect(before.slice(before.lastIndexOf('/**'))).toMatch(/Browser only: on iOS and Android the call rejects/)
+})
+
+describe('the Android plugin', () => {
+  const kotlin = read('../android/src/main/kotlin/dev/mushimushi/capacitor/MushiMushiPlugin.kt')
+  const sdk = read('../../android/src/main/kotlin/dev/mushimushi/sdk/Mushi.kt')
+
+  // BL-425: the page starts the SDK after its activity came up, and until the app
+  // had been in the background once no report went out.
+  it('starts the SDK on the main thread, with the activity that is up, and answers after that', () => {
+    expect(kotlin).toMatch(/activity\.runOnUiThread \{\s+Mushi\.init\(activity\.application, config, activity\)[\s\S]+?configured = true\s+call\.resolve\(\)/)
+    expect(kotlin).toMatch(/activity\.runOnUiThread \{\s+Mushi\.showWidget\(/)
+  })
+
+  // configure() finishes on the main thread. A page that does not wait for it sent its report too early, and it was refused.
+  it('takes a report that the page sends right after configure()', () => {
+    const report = kotlin.split('    fun report(')[1].split('\n    }\n')[0]
+    const [before, after] = report.split('activity.runOnUiThread {')
+    expect(before).not.toContain('configured')
+    expect(after).toMatch(/if \(!configured\)[\s\S]+Mushi\.report\(/)
+  })
+
+  it('sends a report without a screen', () => {
+    const report = sdk.split('    fun report(')[1].split('\n    }\n')[0]
+    expect(report).not.toMatch(/currentActivity\S* \?: return/)
+  })
+
+  it('uses only constants that exist', () => {
+    // The plugin named MushiConfig.DEFAULT_ENDPOINT, which was never written, so no Android app could build with it.
+    const config = read('../../android/src/main/kotlin/dev/mushimushi/sdk/config/MushiConfig.kt')
+    for (const [, name] of kotlin.matchAll(/MushiConfig\.([A-Z_]{2,})/g)) expect(config).toContain(name)
+    expect(kotlin).toMatch(/const val DEFAULT_ENDPOINT = "https:/)
   })
 })
 

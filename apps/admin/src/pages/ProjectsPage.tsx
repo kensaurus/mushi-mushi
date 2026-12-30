@@ -81,12 +81,18 @@ import { StatusBannerShell } from '../components/StatusBannerShell'
 import { CHIP_TONE } from '../lib/chipTone'
 import { PageLoadError } from '../components/PageLoadError'
 import { useScrollToHash } from '../lib/useScrollToHash'
-import { projectsHeaderStatus } from '../lib/newApps'
+import { missingAppsAreNew, projectsHeaderStatus } from '../lib/newApps'
 import { PROJECTS_HELP_HOW_TO_USE, projectsAllClearCopy } from '../components/projects/ingestClaim'
 import { newKeyLabel } from '../lib/keyLabel'
 import { PROJECTS_TABS as TABS } from '../lib/pageTabs'
 
 const UNDO_WINDOW_MS = 8000
+/** The banner at the top asks for set-up with the page's one filled button; "stuck" then takes the quiet one (ADR 0163). */
+function setupHasTheButton(stats: ProjectsStats): boolean {
+  if (stats.topPriority === 'sdk_missing') return true
+  const missing = stats.sdkMissingProjects ?? []
+  return (stats.topPriority === 'never_ingested' || stats.topPriority === 'no_sdk_heartbeat') && missingAppsAreNew(missing, stats.sdkMissingCount ?? missing.length)
+}
 
 function resolveProjectsTab(value: string | null): ProjectsTabId {
   if (value === 'list' || value === 'create') return value
@@ -736,7 +742,7 @@ export function ProjectsPage() {
               title={`${stuck.apps} ${stuck.apps === 1 ? 'app has' : 'apps have'} stuck reports`}
               subtitle={`${stuck.worst.project.name} has the most (${stuck.worst.stuck}).`}
               action={
-                <Btn kind="open" to={stuckViewHref(null)} size="sm" variant="primary" data-testid="projects-stuck-open-inbox">
+                <Btn kind="open" to={stuckViewHref(null)} size="sm" variant={setupHasTheButton(stats) ? 'ghost' : 'primary'} data-testid="projects-stuck-open-inbox">
                   See what is stuck
                 </Btn>
               }

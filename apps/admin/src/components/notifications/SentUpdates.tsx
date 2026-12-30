@@ -28,6 +28,12 @@ function OpenedSign({ read }: { read: boolean }) {
   )
 }
 
+/** The words the reporter read, where the update carries them only for the widget. */
+function saidInWidget(n: ReporterNotification): string | null {
+  const said = n.payload?.message
+  return typeof said === 'string' && said.trim() && said.trim() !== n.message?.trim() ? said.trim() : null
+}
+
 const hasPayload = (n: ReporterNotification) => !!n.payload && Object.keys(n.payload).length > 0
 
 function Received({ update: n }: { update: ReporterNotification }) {
@@ -49,11 +55,13 @@ function UpdatePane({ update: n, gone, onMarkRead }: { update: ReporterNotificat
         <OpenedSign read={!!n.read_at || gone} />
         <h3 className="text-xl leading-7 font-semibold tracking-tight text-fg text-pretty wrap-break-word">{sentRowTitle(n)}</h3>
       </div>
+      {saidInWidget(n) ? <p className="max-w-reading border-l-4 border-l-edge pl-3 text-base text-fg wrap-break-word" data-testid="update-said">{saidInWidget(n)}</p> : null}
       {n.read_at || gone || !onMarkRead ? null : <div><MarkRead onClick={onMarkRead} /></div>}
       <BugFactsBeside
         facts={
           <>
-            <Fact label="About">{sentTypeWord(n.notification_type)}</Fact>
+            {/* A row without a message is called by its kind already. */}
+            <Fact label="About">{sentTypeWord(n.notification_type) === sentRowTitle(n) ? null : sentTypeWord(n.notification_type)}</Fact>
             <Fact label="Sent"><RelativeTime value={n.created_at} /></Fact>
             <Fact label="Opened">{n.read_at ? <RelativeTime value={n.read_at} /> : null}</Fact>
             <Fact label="Reporter"><code title={n.reporter_token_hash}>{reporterLabel(n.reporter_token_hash)}</code></Fact>
@@ -152,6 +160,7 @@ export function SentUpdates({ projectId, updates, loading, error, onRetry, show,
           ) : (
             <p className="text-sm font-medium text-fg wrap-break-word">{sentRowTitle(n)}</p>
           )}
+          {saidInWidget(n) ? <p className="text-sm text-fg wrap-break-word">{saidInWidget(n)}</p> : null}
           <p className="flex flex-wrap gap-x-2 text-xs text-fg-secondary">
             <span>Sent <RelativeTime value={n.created_at} /></span>
             {n.read_at ? <span>Opened <RelativeTime value={n.read_at} /></span> : null}

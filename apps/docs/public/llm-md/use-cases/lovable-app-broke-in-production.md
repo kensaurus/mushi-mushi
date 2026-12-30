@@ -17,10 +17,13 @@ This is a checklist for that afternoon. It assumes you can open the browser
 console and you have an AI editor. Most of it has nothing to do with Mushi Mushi;
 one step does.
 
-**Can't open the browser console, or not sure what it is?** Go straight to
-step 8 below. You add a report button to your app with one prompt in Lovable
-or Bolt, and Mushi Mushi collects the user's words, their screen, the page and
-the errors for you, then explains the bug in plain English.
+**Can't open the browser console, or not sure what it is?** Skip the checklist:
+
+1. [Add a report button](/quickstart/lovable-bolt) to your app, with one message in Lovable
+   or Bolt.
+2. Ask the user to open your app again, do the same thing and press the button.
+3. Mushi Mushi collects their words, the page and the errors, and tells you the likely cause
+   in plain English, with the words to paste back for the fix.
 
 ## 1. Get the user's exact words and their screen
 
@@ -80,8 +83,7 @@ why, and gives you a fix prompt to paste back into Lovable, Bolt, Cursor or
 Claude Code. [Here is a sample diagnosis](/demo/diagnosis).
 
 In Lovable or Bolt there is no terminal, so you install it with a prompt:
-sign up, copy your script tag from the console, and ask the builder to add
-it to the `<head>` of `index.html`. The
+sign up, copy the ready-made message from the console and paste it into the chat. The
 [Lovable or Bolt quickstart](/quickstart/lovable-bolt) walks through it, and
 [Mushi Mushi as a Lovable connector](/quickstart/lovable-mcp) lets you read reports
 from Lovable's chat. With a terminal (Cursor, Claude Code), one command does
@@ -107,4 +109,4 @@ tools that solve parts of this are compared on
 
 **Related:** [Debug apps built with Cursor](/use-cases/debug-cursor-apps) ·
 [Debug apps built with Claude Code](/use-cases/debug-claude-code-apps) ·
-[Incident-loop quickstart](/quickstart/incident-loop)
+[From a report to a fix](/quickstart/incident-loop)

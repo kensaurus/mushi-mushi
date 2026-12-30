@@ -112,6 +112,9 @@ export interface MushiCapacitorPlugin {
    * the host server. The backend verifies the signature before trusting any
    * claim; this is the trust anchor for "My Reports", rewards, and the
    * per-user assistant index. Pass `{ token: null }` on logout.
+   *
+   * Browser only: on iOS and Android the call rejects ("not implemented").
+   * Name the person with `setUser()` there.
    */
   identifyWithToken(payload: { token: string | null }): Promise<void>;
 
@@ -138,19 +141,23 @@ export interface MushiCapacitorPlugin {
     listenerFunc: (event: MushiCapacitorReport & { context: unknown }) => void,
   ): Promise<{ remove: () => Promise<void> }>;
 
-  /** List the reporter's own reports (two-way inbox data API). */
+  /** List the reporter's own reports (two-way inbox data API).
+   *  Browser only: on iOS and Android the call rejects ("not implemented"). */
   listMyReports(): Promise<{ reports: Array<Record<string, unknown>> }>;
 
-  /** List comments visible to the reporter on a report. */
+  /** List comments visible to the reporter on a report.
+   *  Browser only: on iOS and Android the call rejects ("not implemented"). */
   listMyComments(options: { reportId: string }): Promise<{ comments: Array<Record<string, unknown>> }>;
 
-  /** Post a reply or feedback signal on a report. */
+  /** Post a reply or feedback signal on a report.
+   *  Browser only: on iOS and Android the call rejects ("not implemented"). */
   replyToReport(options: {
     reportId: string;
     body?: string;
     feedbackSignal?: string;
   }): Promise<{ comment?: Record<string, unknown>; feedback?: Record<string, unknown> }>;
 
-  /** Reporter-initiated regression reopen. */
+  /** Reporter-initiated regression reopen.
+   *  Browser only: on iOS and Android the call rejects ("not implemented"). */
   reopenReport(options: { reportId: string; note?: string }): Promise<{ outcome: Record<string, unknown> }>;
 }

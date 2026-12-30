@@ -66,6 +66,13 @@ describe('startDeviceAuth', () => {
     );
   });
 
+  it('names the app asked for in the approval address, next to the code', async () => {
+    const verification_uri = 'https://console/cli-auth?code=ABCD-EFGH';
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true, data: { device_code: 'dc', user_code: 'ABCD-EFGH', verification_uri, expires_in: 600, interval: 5 } }));
+    const result = await startDeviceAuth(ENDPOINT, 'cli_abc123def4567890', 'p-1');
+    expect(result.verification_uri).toBe('https://console/cli-auth?code=ABCD-EFGH&app=p-1');
+  });
+
   it('throws a descriptive error when the backend rejects', async () => {
     fetchMock.mockResolvedValueOnce(
       jsonResponse({ ok: false, error: { message: 'nope' } }, { ok: false, status: 500 }),

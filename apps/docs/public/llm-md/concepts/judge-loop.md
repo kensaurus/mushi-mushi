@@ -67,14 +67,12 @@ project's tests.
 
 ## 3. Fine-tune export
 
-The Fine-Tuning page exports the best-scoring classifications, validates the
-resulting model against an offline eval harness, and promotes the winner with
-a single click.
+A fine-tuning job exports past diagnoses above a set confidence, trains a model on
+them, and tests the model against known answers. A person then puts it in use.
 
-Validation runs an offline benchmark and refuses to promote a candidate whose
-judge mean is below the current production prompt's mean. If the candidate
-loses, the UI offers **Reject** with a one-line reason that's archived for
-future tuning runs.
+The test passes with 85% right answers or more, a drift score of 0.25 or less, and no
+personal data in the answers. A model that fails is **rejected**, and the job keeps the
+reason. Only a model that passed can be promoted.
 
 ---
 

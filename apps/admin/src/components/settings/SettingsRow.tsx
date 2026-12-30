@@ -24,7 +24,7 @@ import { Card, InfoHint } from '../ui'
 import { PanelErrorBoundary } from '../PanelErrorBoundary'
 import { panelIcon } from '../ui/titleIcons'
 import { ConnectionStatus, type ConnectionState } from '../ui/ConnectionStatus'
-import { StatusPill, type RunStatus } from '../signal/StatusMark'
+import { StatusMark, StatusPill, type RunStatus } from '../signal/StatusMark'
 
 /**
  * Rows with a hairline between them. On a phone a section is a panel to the screen's edges, so its
@@ -101,10 +101,23 @@ export function Readout({ items }: { items: ReadonlyArray<readonly [label: strin
   )
 }
 
-/** A saved choice in words: what a viewer sees in place of a control that would not move for them. */
+/** The saved words that are a state: each gets its mark, so a list of them is read without reading. */
+const VALUE_MARK: Readonly<Record<string, RunStatus>> = { On: 'passed', Off: 'idle', 'Not set': 'idle' }
+const IS_FIGURE = /^\$?\d[\d.,]*%?$/
+
+/**
+ * A saved choice in words: what a viewer sees in place of a control that would not move for them. It is
+ * one step larger than the row's name, a number in the console's figures: the value is what they came for.
+ */
 export function SettingValue({ children, 'data-testid': testId = 'setting-value' }: { children: ReactNode; 'data-testid'?: string }) {
+  const words = typeof children === 'number' ? String(children) : typeof children === 'string' ? children : null
+  if (words && IS_FIGURE.test(words)) {
+    return <span className="ground-figure text-fg" data-testid={testId}>{words}</span>
+  }
+  const mark = words ? VALUE_MARK[words] : undefined
   return (
-    <span className="text-sm font-medium text-fg" data-testid={testId}>
+    <span className={`text-base font-semibold [&>code]:text-sm [&>code]:font-medium ${mark ? 'inline-flex items-center gap-1.5' : ''} ${mark === 'idle' ? 'text-fg-secondary' : 'text-fg'}`} data-testid={testId}>
+      {mark ? <StatusMark status={mark} size={14} /> : null}
       {children}
     </span>
   )
@@ -209,7 +222,7 @@ export function SettingsRow({
         <div className="min-w-0 flex-1 max-sm:basis-full">
           {/* A plain purpose sits in the (i) beside the title (text walls round 2, owner 2026-12-15); a node (a link, a value) stays a line.
               The row keeps one control either way, as before (ADR 0069 control budget). */}
-          <h3 className="flex items-center gap-1 text-sm font-medium text-fg">
+          <h3 className="flex items-center gap-1 text-sm font-semibold text-fg">
             {title}
             {longPurpose ? <InfoHint content={purpose as string} /> : null}
           </h3>

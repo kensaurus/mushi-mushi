@@ -8,6 +8,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { groupName, groupPlaces, groupSeverity, isStillOpen, mainOpenReport, reportName, whyTogether, type BugGroup } from '../../lib/bugGroups'
 import { consoleDate } from '../../lib/format'
+import { placeName } from '../../lib/placeName'
 import { agoWords, shortAge } from '../reports/types'
 import { StatusGlyph, TONE_INK } from '../signal/StatusGlyph'
 import { Btn, SeverityPill } from '../ui'
@@ -51,13 +52,13 @@ export function BugGroupPane({ group: g, gone, onMerge }: { group: BugGroup; gon
             return (
               <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 border-b border-rule-subtle py-2 text-sm" data-testid="group-report" data-state={r.state}>
                 <Link to={`/reports/${r.id}`} title={said.raw ?? undefined} className="line-clamp-2 min-w-0 rounded-xs font-medium text-fg wrap-break-word hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">{said.name || 'Report without a title'}</Link>
-                {r.created_at ? <time dateTime={r.created_at} title={consoleDate(r.created_at, { time: true })} aria-label={agoWords(r.created_at)} className="whitespace-nowrap tabular-nums text-fg-muted">{shortAge(r.created_at)}</time> : <span />}
+                {r.created_at ? <time dateTime={r.created_at} title={consoleDate(r.created_at, { time: true })} aria-label={agoWords(r.created_at)} className="whitespace-nowrap tabular-nums text-fg-secondary">{shortAge(r.created_at)}</time> : <span />}
                 <span className="col-span-2 flex min-w-0 flex-wrap items-center gap-x-3 text-fg-secondary">
                   <ReportSign state={r.state} status={r.status} />
                   {r.came_back && r.status !== 'reopened' ? <CameBack /> : null}
                   {r.closed_reason === 'duplicate' ? <span>same bug</span> : null}
                   {r.id === g.canonical_report_id ? <span>main report</span> : null}
-                  {r.page ?? r.part ? <span className="min-w-0 truncate">{r.page ?? r.part}</span> : null}
+                  {r.page ?? r.part ? <span className="min-w-0 truncate" title={r.page ?? r.part ?? undefined}>{placeName(r.page ?? r.part ?? '').short}</span> : null}
                 </span>
               </li>
             )
@@ -74,7 +75,7 @@ export function BugGroupPane({ group: g, gone, onMerge }: { group: BugGroup; gon
 function Part({ title, count, children }: { title: string; count: number; children: ReactNode }) {
   return (
     <section aria-label={title} className="min-w-0">
-      <h4 className="mb-2 text-sm font-semibold text-fg">{title} <span className="font-normal tabular-nums text-fg-muted">{count}</span></h4>
+      <h4 className="ground-word mb-2 text-fg">{title} <span className="text-sm font-normal tabular-nums text-fg-secondary">{count}</span></h4>
       {children}
     </section>
   )

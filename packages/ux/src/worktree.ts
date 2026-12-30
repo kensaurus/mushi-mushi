@@ -9,21 +9,51 @@
  * the agent. It is never committed.
  */
 
+import { createHash } from 'node:crypto'
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { dirname, isAbsolute, join, relative } from 'node:path'
 import { appEnv, run, start } from './proc.js'
+import { printed } from './state.js'
 
 export const SCRATCH_DIR = '.mushi-ux'
 
+/** Windows cuts paths at 260 characters unless git is told otherwise; a worktree adds about 50 to each. */
+const LONG_PATHS = process.platform === 'win32' ? ['-c', 'core.longpaths=true'] : []
+
 async function git(cwd: string, args: string[]): Promise<string> {
-  const res = await run('git', args, { cwd, timeoutMs: 120_000 })
+  const res = await run('git', [...LONG_PATHS, ...args], { cwd, timeoutMs: 120_000 })
   if (res.exitCode !== 0) throw new Error(`git ${args.join(' ')} failed: ${res.tail.trim()}`)
   return res.stdout.trim()
 }
 
 export async function repoRootOf(cwd: string): Promise<string> {
-  return git(cwd, ['rev-parse', '--show-toplevel'])
+  try {
+    return await git(cwd, ['rev-parse', '--show-toplevel'])
+  } catch (err) {
+    const message = (err as Error).message
+    if (/not a git repository/i.test(message)) {
+      throw new Error(`${cwd} is not in a git repository. A run keeps its changes on a git branch: run \`git init\`, commit your app once, then start again.`)
+    }
+    if (/ENOENT/.test(message)) throw new Error('git is not installed, or this terminal cannot find it. Install it from https://git-scm.com, open a new terminal and start again.')
+    throw err
+  }
+}
+
+/**
+ * Before anything slow: can a run branch from `baseRef`? Throws in plain words
+ * when it cannot. Returns the person's uncommitted files, which the run does
+ * not see: it starts from a commit.
+ */
+export async function checkRepo(repoRoot: string, baseRef = 'HEAD'): Promise<string[]> {
+  const known = async (ref: string) => (await run('git', ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { cwd: repoRoot, timeoutMs: 60_000 })).exitCode === 0
+  if (!(await known('HEAD'))) {
+    throw new Error('This repository has no commit yet, and a run starts from one. Commit your app once (`git add -A`, then `git commit -m "First version"`), then start again.')
+  }
+  if (baseRef !== 'HEAD' && !(baseRef.startsWith('-')) && !(await known(baseRef))) {
+    throw new Error(`There is no branch or commit called ${baseRef} here. Run \`git fetch\` if it is on GitHub, or start from another one.`)
+  }
+  return (await changedFiles(repoRoot)).filter((f) => !/^\.(mushi|worktrees)\//.test(f))
 }
 
 export interface Worktree {
@@ -116,18 +146,71 @@ async function copyEnvFiles(from: string, to: string, maxDepth = 4): Promise<str
   return copied
 }
 
-/** Files changed by the agent, ignoring the scratch dir. */
-export async function changedFiles(wt: string): Promise<string[]> {
+/**
+ * Pure: the paths in `git status --porcelain -z`. Names come as they are, so a
+ * Japanese or accented file name stays readable; a rename lists its new name,
+ * then its old one.
+ * @internal Exported for tests only.
+ */
+export function statusPaths(out: string): string[] {
+  const parts = out.split('\0')
+  const paths: string[] = []
+  for (let i = 0; i < parts.length; i++) {
+    const entry = parts[i]!
+    if (entry.length < 4) continue
+    paths.push(entry.slice(3))
+    if (/^[RC]|^.[RC]/.test(entry)) {
+      const from = parts[++i]
+      if (from && entry.slice(0, 2).includes('R')) paths.push(from)
+    }
+  }
+  return paths
+}
+
+/** Files that differ from the last commit, ignoring the scratch dir. */
+async function changedFiles(wt: string): Promise<string[]> {
   // Not git(): its trim() would eat the leading status column of line one.
-  const res = await run('git', ['status', '--porcelain', '--untracked-files=all'], {
+  const res = await run('git', [...LONG_PATHS, 'status', '--porcelain', '-z', '--untracked-files=all'], {
     cwd: wt,
     timeoutMs: 120_000,
   })
   if (res.exitCode !== 0) throw new Error(`git status failed: ${res.tail.trim()}`)
-  return res.stdout
-    .split(/\r?\n/)
-    .filter(Boolean)
-    .map((l) => l.slice(3).trim().replace(/^"|"$/g, ''))
+  return statusPaths(res.stdout).filter((f) => !f.startsWith(`${SCRATCH_DIR}/`))
+}
+
+/** What an attempt starts from: the commit, and the files that already differ from it, with their content. */
+interface TreeMark {
+  head: string
+  files: Map<string, string>
+}
+
+const fingerprint = (wt: string, file: string): string => {
+  try {
+    return createHash('sha1').update(readFileSync(join(wt, file))).digest('hex')
+  } catch {
+    return 'gone'
+  }
+}
+
+/**
+ * The worktree just before an agent starts. A dev server writes files of its
+ * own (next-env.d.ts, a generated route tree); those were there first, so they
+ * are neither the agent's edit nor part of its commit.
+ */
+export async function markTree(wt: string): Promise<TreeMark> {
+  const files = await changedFiles(wt)
+  return { head: await headSha(wt), files: new Map(files.map((f) => [f, fingerprint(wt, f)])) }
+}
+
+/** The files the agent changed since `mark`. Commits it made itself are undone first (its edits stay), so they are measured like any other edit. */
+export async function agentEdits(wt: string, mark: TreeMark): Promise<string[]> {
+  if ((await headSha(wt)) !== mark.head) await git(wt, ['reset', '--mixed', '--quiet', mark.head])
+  return editsSince(wt, mark)
+}
+
+/** Read-only: the files changed since `mark`, while an agent is still working. */
+export async function editsSince(wt: string, mark: TreeMark): Promise<string[]> {
+  return (await changedFiles(wt)).filter((f) => mark.files.get(f) !== fingerprint(wt, f))
 }
 
 /**
@@ -150,10 +233,13 @@ export async function diffText(wt: string, maxChars = 20_000): Promise<string> {
   return out.slice(0, maxChars)
 }
 
-export async function commitAll(wt: string, message: string): Promise<string> {
-  // .mushi-ux/ is in .git/info/exclude (ensureLocalExcludes), so -A skips it.
-  await git(wt, ['add', '-A'])
-  await git(wt, ['-c', 'user.name=mushi-ux', '-c', 'user.email=mushi-ux@users.noreply.github.com', 'commit', '--no-verify', '-m', message])
+/** Commit exactly these files (agentEdits), nothing a dev server or an install left beside them. */
+export async function commitFiles(wt: string, files: readonly string[], message: string): Promise<string> {
+  await git(wt, ['reset', '--quiet'])
+  // In parts: Windows caps a command line at 32,000 characters.
+  for (let i = 0; i < files.length; i += 50) await git(wt, ['--literal-pathspecs', 'add', '-A', '--', ...files.slice(i, i + 50)])
+  // Unsigned: a signing key that asks for a password would stop the run at every kept change.
+  await git(wt, ['-c', 'user.name=mushi-ux', '-c', 'user.email=mushi-ux@users.noreply.github.com', '-c', 'commit.gpgsign=false', 'commit', '--no-verify', '-m', message])
   return git(wt, ['rev-parse', 'HEAD'])
 }
 
@@ -171,17 +257,38 @@ export async function resetRunBranch(wt: string, sha: string): Promise<void> {
   await git(wt, ['reset', '--hard', sha])
 }
 
-/** Throw away the agent's uncommitted edits; keeps the scratch dir and ignored files (.env). */
-export async function revertAll(wt: string): Promise<void> {
-  await git(wt, ['checkout', '--', '.'])
-  await git(wt, ['clean', '-fd', '-e', SCRATCH_DIR])
+/** Pure: a path as a gitignore pattern that matches only itself (`app/[id]/x.ts`). */
+const asPattern = (path: string) => `/${path.replace(/[\\*?[\]!# ]/g, '\\$&')}`
+
+/**
+ * Throw away the agent's edits, staged ones and its own commits too; keeps the
+ * scratch dir, ignored files (.env) and the untracked files that were there
+ * before it started (`mark`).
+ */
+export async function revertAll(wt: string, mark?: TreeMark): Promise<void> {
+  await git(wt, ['reset', '--hard', '--quiet', mark?.head ?? 'HEAD'])
+  const keep = [...(mark?.files.keys() ?? [])].slice(0, 200).flatMap((f) => ['-e', asPattern(f)])
+  const clean = () => git(wt, ['clean', '-fd', '-e', SCRATCH_DIR, ...keep])
+  // On Windows a dev server can hold a file for a moment after it changed.
+  await clean().catch(async () => {
+    await new Promise((r) => setTimeout(r, 1000))
+    await clean()
+  })
 }
 
+/** Null also when there is nothing to install. An app without a lockfile gets none from us: it would end up in the first commit. */
 export function detectInstallCommand(dir: string): string | null {
   if (existsSync(join(dir, 'pnpm-lock.yaml'))) return 'pnpm install --frozen-lockfile --prefer-offline'
   if (existsSync(join(dir, 'bun.lockb')) || existsSync(join(dir, 'bun.lock'))) return 'bun install --frozen-lockfile'
   if (existsSync(join(dir, 'yarn.lock'))) return 'yarn install --frozen-lockfile'
   if (existsSync(join(dir, 'package-lock.json'))) return 'npm ci'
+  try {
+    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as Record<string, unknown>
+    const some = (v: unknown) => typeof v === 'object' && v !== null && Object.keys(v).length > 0
+    if (some(pkg.dependencies) || some(pkg.devDependencies)) return 'npm install --no-package-lock --no-audit --no-fund'
+  } catch {
+    // No package.json, or one npm could not read either.
+  }
   return null
 }
 
@@ -200,17 +307,42 @@ async function freePort(): Promise<number> {
 
 export interface DevServer {
   url: string
+  /** False once its process ended (an edit can crash it). */
+  alive(): boolean
+  /** Its last output, from the first error on: why it stopped or fails. */
+  tail(): string
   stop(): void
 }
 
+const stripAnsi = (l: string) => l.replace(/\u001b\[[0-9;]*m/g, '')
+
+/**
+ * Pure: the local address a dev server prints ("Local: http://localhost:5173/"),
+ * when its port is not `port`; null otherwise.
+ * @internal Exported for tests only.
+ */
+export function printedAddress(lines: readonly string[], port: number): string | null {
+  for (const line of lines) {
+    const m = stripAnsi(line).match(/\bhttps?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d{2,5})\b/i)
+    if (m && Number(m[1]) !== port) return `${m[0].startsWith('https') ? 'https' : 'http'}://localhost:${m[1]}`
+  }
+  return null
+}
+
+/** One request may take this long: a page's first compile, not a server that never answers. */
+const ANSWER_MS = 90_000
+/** How long its own address goes unanswered before the one it printed is tried; longer when the command names {port} (`npm run dev --port 1` without `--` loses it). */
+const OTHER_PORT_AFTER_MS = { noPort: 4000, port: 15_000 }
+
 /**
  * Start `command` in the worktree. `{port}` in the command and the PORT env
- * var both carry the chosen port; resolves once `url` answers.
+ * var both carry the chosen port; resolves once `url` answers. A command that
+ * takes no port (plain `vite`) is followed to the address it prints.
  */
 export async function startDevServer(
   wt: string,
   command: string,
-  opts: { port?: number; path?: string; timeoutMs?: number; onLine?: (l: string) => void } = {},
+  opts: { port?: number; path?: string; timeoutMs?: number; onLine?: (l: string) => void; signal?: AbortSignal; otherPortAfterMs?: number } = {},
 ): Promise<DevServer> {
   const port = opts.port ?? (await freePort())
   const cmd = command.replace(/\{port\}/g, String(port))
@@ -225,25 +357,58 @@ export async function startDevServer(
       opts.onLine?.(l)
     },
   })
-  const url = `http://localhost:${port}`
+  let url = `http://localhost:${port}`
+  const startedAt = Date.now()
+  const otherAfter = opts.otherPortAfterMs ?? (command.includes('{port}') ? OTHER_PORT_AFTER_MS.port : OTHER_PORT_AFTER_MS.noPort)
   const timeoutMs = opts.timeoutMs ?? 180_000
   const deadline = Date.now() + timeoutMs
   const tail = () => {
     // The first error line and what follows is usually the cause; ANSI colours dropped.
-    const lines = recent.map((l) => l.replace(/\u001b\[[0-9;]*m/g, ''))
+    const lines = recent.map(stripAnsi)
     const at = lines.findIndex((l) => /error|⨯|failed|cannot|can't/i.test(l))
     return (at >= 0 ? lines.slice(at, at + 12) : lines.slice(-12)).join('\n')
   }
+  const ask = (base: string) => {
+    const limits = [AbortSignal.timeout(Math.max(1, Math.min(ANSWER_MS, deadline - Date.now()))), ...(opts.signal ? [opts.signal] : [])]
+    return fetch(new URL(opts.path ?? '/', base), { redirect: 'manual', signal: AbortSignal.any(limits) }).then(
+      (r) => {
+        void r.body?.cancel().catch(() => undefined)
+        return { status: r.status, page: r.status < 400 && (r.status >= 300 || /text\/html/i.test(r.headers.get('content-type') ?? '')) }
+      },
+      (err: Error) => {
+        if (err.name === 'TimeoutError') hung = true
+        return null
+      },
+    )
+  }
   let lastStatus: number | null = null
+  let hung = false
   while (Date.now() < deadline) {
-    if (server.child.exitCode !== null) throw new Error(`Dev server exited with code ${server.child.exitCode}: ${cmd}\n${tail()}`)
-    lastStatus = await fetch(new URL(opts.path ?? '/', url), { redirect: 'manual' })
-      .then((r) => r.status)
-      .catch(() => lastStatus)
-    if (lastStatus !== null && lastStatus < 500) return { url, stop: server.stop }
-    await new Promise((r) => setTimeout(r, 1000))
+    if (opts.signal?.aborted) {
+      server.stop()
+      throw new Error('Stopped.')
+    }
+    if (!server.alive()) throw new Error(`Dev server exited with code ${server.child.exitCode}: ${cmd}${printed(tail())}`)
+    lastStatus = (await ask(url))?.status ?? lastStatus
+    if (lastStatus === null && Date.now() - startedAt > otherAfter) {
+      const other = printedAddress(recent, port)
+      const answer = other ? await ask(other) : null
+      // Only a page: an API beside the app prints its address too.
+      if (other && answer?.page) {
+        opts.onLine?.(`It did not take port ${port} and answers on ${other}, so the run uses that. Put {port} in the dev command to choose the port.`)
+        url = other
+        lastStatus = answer.status
+      }
+    }
+    if (lastStatus !== null && lastStatus < 500) return { url, alive: server.alive, tail, stop: server.stop }
+    await new Promise((r) => setTimeout(r, 300))
   }
   server.stop()
-  const why = lastStatus !== null ? `answered HTTP ${lastStatus} on ${url}${opts.path ?? '/'}` : `did not answer on ${url}`
-  throw new Error(`The dev server ${why} for ${Math.round(timeoutMs / 1000)}s: ${cmd}\n${tail()}`)
+  const why = lastStatus !== null
+    ? `answered HTTP ${lastStatus} on ${url}${opts.path ?? '/'}`
+    : hung
+      ? `took the request for ${url}${opts.path ?? '/'} but never answered it`
+      : `did not answer on ${url}`
+  const hint = lastStatus === null && !hung && !command.includes('{port}') ? '\nThe command has no {port}, so it may listen on another port. Add it the way your dev server takes one, for example `vite --port {port}`.' : ''
+  throw new Error(`The dev server ${why} for ${Math.round(timeoutMs / 1000)}s: ${cmd}${hint}${printed(tail())}`)
 }

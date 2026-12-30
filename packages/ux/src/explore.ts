@@ -423,7 +423,12 @@ export interface ExploreResult {
   findings: AuditFinding[]
   refused: string[]
   blocked: number
+  /** Why the model stopped answering before every session was done. */
+  stoppedEarly?: string
 }
+
+/** Questions in a row without an answer before a run gives up. */
+const MAX_SILENT = 3
 
 const KIND_SEVERITY: Record<Signal['kind'], AuditFinding['severity']> = {
   'page-error': 'high',
@@ -473,10 +478,14 @@ export async function runExplore(opts: ExploreOptions): Promise<ExploreResult> {
   })
   const result: ExploreResult = { dir, sessions: 0, steps: 0, candidates: 0, findings: [], refused: [], blocked: 0 }
   const seen = new Set<string>()
+  // A model that does not answer (no Cursor CLI, signed out) used to cost every step of every session, and the run then ended as "0 confirmed".
+  let silent = 0
+  let silence = ''
   try {
     for (const startPath of starts) {
       const start = new URL(startPath, base).toString()
       for (const charter of charters) {
+        if (silent >= MAX_SILENT) break
         result.sessions++
         progress(`session ${charter} from ${pagePath(new URL(start).pathname)}`)
         const ctx = await session.freshContext()
@@ -491,6 +500,9 @@ export async function runExplore(opts: ExploreOptions): Promise<ExploreResult> {
           for (let step = 1; step <= maxSteps; step++) {
             const snapshot = await snapshotOf(page)
             const a = await ask(explorePrompt({ charter: CHARTERS[charter], snapshot, done, step, maxSteps }), dir)
+            silent = a.error && !a.text ? silent + 1 : 0
+            if (silent) silence = a.error!
+            if (silent >= MAX_SILENT) break
             const action = parseAction(a.text)
             if (!action) {
               progress(`  step ${step}: no usable action (${(a.error ?? a.text ?? '').slice(0, 80)})`)
@@ -550,6 +562,10 @@ export async function runExplore(opts: ExploreOptions): Promise<ExploreResult> {
   } finally {
     result.blocked = session.guard.blocked.length
     await session.close().catch(() => {})
+  }
+  if (silent >= MAX_SILENT) {
+    if (!result.steps) throw new Error(`Nothing was explored, because the model that picks the actions did not answer. ${silence}`)
+    result.stoppedEarly = silence
   }
   return result
 }

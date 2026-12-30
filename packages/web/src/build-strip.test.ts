@@ -30,11 +30,13 @@ type EsbuildLike = {
 const loadEsbuild = () =>
   require(require.resolve('esbuild', { paths: [require.resolve('tsup')] })) as EsbuildLike;
 
+const pathOf = (entry: string) => new URL(entry, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+
 async function bundleWithPlugin<T>(entry: string): Promise<T> {
   // Imported late: tsup.config loads tsup (and esbuild) at module scope.
   const { stripShippedTemplateWhitespace } = await import('../tsup.config');
   const result = await loadEsbuild().build({
-    entryPoints: [new URL(entry, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')],
+    entryPoints: [pathOf(entry)],
     bundle: true,
     format: 'cjs',
     platform: 'node',
@@ -73,6 +75,18 @@ describe('build-time template whitespace strip', () => {
     const out = mapTemplateText(src, (t) => t.replace(/\s+/g, ' '));
     expect(out).toBe("const a = 'x  y'; // it's `odd`\nconst b = `p q ${c ? `n m` : '{ }'} r s`;");
   });
+
+  it('ships the widget class without its comments, and the same code', async () => {
+    const { stripShippedClassComments } = await import('../tsup.config');
+    const bundle = async (minify: boolean, plugins: unknown[]) => (await loadEsbuild().build({
+      entryPoints: [pathOf('./widget.ts')],
+      bundle: true, format: 'esm', write: false, minify, external: ['./*', '@mushi-mushi/core'], plugins,
+    })).outputFiles[0].text;
+    expect(await bundle(true, [stripShippedClassComments])).toBe(await bundle(true, []));
+    const shipped = await bundle(false, [stripShippedClassComments]);
+    expect(shipped).toContain('MushiWidget = class');
+    expect(shipped).not.toMatch(/^ {2}(\/\*\*|\/\/)/m);
+  }, 30_000);
 
   it('ships the same panel markup, whitespace aside', async () => {
     Object.defineProperty(window, 'matchMedia', {

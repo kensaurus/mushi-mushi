@@ -22,7 +22,7 @@ import org.json.JSONObject
 @CapacitorPlugin(name = "MushiMushi")
 class MushiMushiPlugin : Plugin() {
 
-    private var configured = false
+    @Volatile private var configured = false
 
     @PluginMethod
     fun configure(call: PluginCall) {
@@ -53,8 +53,7 @@ class MushiMushiPlugin : Plugin() {
         val config = MushiConfig(
             projectId = projectId,
             apiKey = apiKey,
-            endpoint = call.getString("endpoint", MushiConfig.DEFAULT_ENDPOINT)
-                ?: MushiConfig.DEFAULT_ENDPOINT,
+            endpoint = call.getString("endpoint", DEFAULT_ENDPOINT) ?: DEFAULT_ENDPOINT,
             triggerMode = triggerMode,
             captureScreenshot = call.getBoolean("captureScreenshot", true) ?: true,
             minDescriptionLength = call.getInt("minDescriptionLength", 20) ?: 20,
@@ -64,20 +63,24 @@ class MushiMushiPlugin : Plugin() {
             // the whole web view is one view, and `triggerMode` does not stop them.
             proactive = ProactiveConfig(rageTap = false, slowScreen = false)
         )
-        Mushi.init(activity.application, config)
+        // Capacitor calls plugins off the main thread, and the SDK draws its button
+        // here. The page calls this after its activity came up, so the SDK did not
+        // hear of that activity itself: it is told.
+        activity.runOnUiThread {
+            Mushi.init(activity.application, config, activity)
 
-        Mushi.onReportSubmitted = { payload ->
-            val data = JSObject()
-            payload.forEach { (k, v) -> data.put(k, v) }
-            notifyListeners("reportSubmitted", data)
+            Mushi.onReportSubmitted = { payload ->
+                val data = JSObject()
+                payload.forEach { (k, v) -> data.put(k, v) }
+                notifyListeners("reportSubmitted", data)
+            }
+            configured = true
+            call.resolve()
         }
-        configured = true
-        call.resolve()
     }
 
     @PluginMethod
     fun report(call: PluginCall) {
-        if (!configured) { call.reject("Not configured"); return }
         val description = call.getString("description")
             ?: return call.reject("description is required")
         val category = call.getString("category", "bug") ?: "bug"
@@ -89,15 +92,22 @@ class MushiMushiPlugin : Plugin() {
         }
         // The app's own form calls this: send only a screenshot it already
         // showed the reporter (from captureScreenshot()), never an unseen one.
-        Mushi.report(
-            description = description,
-            category = category,
-            metadata = metadata,
-            screenshot = call.getString("screenshot"),
-            captureScreenshot = false
-        )
-        val res = JSObject().apply { put("accepted", true) }
-        call.resolve(res)
+        val screenshot = call.getString("screenshot")
+        // On the main thread, so after a configure() that the page did not wait for.
+        activity.runOnUiThread {
+            if (!configured) {
+                call.reject("Not configured")
+            } else {
+                Mushi.report(
+                    description = description,
+                    category = category,
+                    metadata = metadata,
+                    screenshot = screenshot,
+                    captureScreenshot = false
+                )
+                call.resolve(JSObject().apply { put("accepted", true) })
+            }
+        }
     }
 
     @PluginMethod
@@ -117,11 +127,13 @@ class MushiMushiPlugin : Plugin() {
 
     @PluginMethod
     fun showWidget(call: PluginCall) {
-        Mushi.showWidget(
-            category = call.getString("category"),
-            metadata = call.getObject("metadata")?.toMap()
-        )
-        call.resolve()
+        val category = call.getString("category")
+        val metadata = call.getObject("metadata")?.toMap()
+        // It takes a picture of the screen and shows a sheet: main thread only.
+        activity.runOnUiThread {
+            Mushi.showWidget(category = category, metadata = metadata)
+            call.resolve()
+        }
     }
 
     @PluginMethod
@@ -198,5 +210,10 @@ class MushiMushiPlugin : Plugin() {
 
     private fun JSObject.toMap(): Map<String, Any?> = buildMap {
         keys().forEachRemaining { key -> put(key, opt(key)) }
+    }
+
+    private companion object {
+        /** The hosted Mushi API, as on iOS and in the browser. */
+        const val DEFAULT_ENDPOINT = "https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api"
     }
 }

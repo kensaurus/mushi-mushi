@@ -23,9 +23,11 @@ interface Props {
   activeTab?: NotificationTabId
   /** Only an owner or admin turns updates on. */
   mayChange: boolean
+  /** Only the sentence and its action: the page draws the numbers itself, or is about something else. */
+  sentenceOnly?: boolean
 }
 
-export function NotificationsSnapshotStrip({ stats, fetchedAt, isValidating, statLabels, onTab, activeTab, mayChange }: Props) {
+export function NotificationsSnapshotStrip({ stats, fetchedAt, isValidating, statLabels, onTab, activeTab, mayChange, sentenceOnly = false }: Props) {
   const action = notificationsStatusAction(stats, mayChange)
   const sentence = notificationsStatusSentence(stats, stats.lastNotificationAt ? formatRelative(stats.lastNotificationAt) : null)
   // Zero-only strips hide until there is data (owner's sieve rule, ADR 0081 amended 2026-12-06):
@@ -44,7 +46,7 @@ export function NotificationsSnapshotStrip({ stats, fetchedAt, isValidating, sta
           </Btn>
         ) : null
       }
-      metrics={toMetrics([
+      metrics={sentenceOnly ? undefined : toMetrics([
         {
           label: statLabels?.total ?? 'Sent',
           value: sentCount(stats),

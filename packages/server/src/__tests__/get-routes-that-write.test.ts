@@ -65,6 +65,7 @@ const BY_ROUTE: Record<string, [why: string, ...effects: string[]]> = {
   '/v1/admin/projects/:id/repo-cleanup': ['a clean-up that was cut off is closed, and that is on the record', 'update connector_actions', 'update repo_housekeeping_items', 'insert org_audit_events'],
   '/v1/admin/projects/:id/journeys': ["a site scan's next step is stored, old scans go", 'update site_structure_scans', 'delete site_structure_scans'],
   '/v1/admin/ci/overview': ['CI runs are fetched, once for everyone looking', 'rpc ci_claim_live_sync', 'upsert ci_runners', 'update ci_runners', 'upsert ci_jobs', 'update ci_jobs'],
+  '/v1/admin/projects/:pid/ux-runs/:runId/pull-request': ['a pull request merged on GitHub is kept as merged', 'update ux_runs'],
   '/v1/admin/merge-queue': ['a pull request closed on GitHub leaves the queue', 'update fix_merge_queue'],
   '/v1/admin/modernization': ['a finding whose fix shipped is closed', 'update modernization_findings'],
   '/v1/admin/projects/:id/quality-policy': ['a release freeze ends once its revert is merged', 'update release_rollbacks'],

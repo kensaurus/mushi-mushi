@@ -1,33 +1,47 @@
-# From a fix to Confirmed: Live, then Confirmed
+# After the fix: is it live, and does it work?
 
 Source: https://kensaur.us/mushi-mushi/docs/quickstart/live-to-confirmed
 
 ---
-title: "From a fix to Confirmed: Live, then Confirmed"
-description: Follow one bug from report to diagnosis, fix, Live and Confirmed in Mushi Mushi, and what to do when a fix stays Live.
+title: "After the fix: is it live, and does it work?"
+description: What the person who reported a bug hears once you fix it, how you know the fix works for them, and what to do when nobody has confirmed it.
 ---
 
-# From a fix to Confirmed
+# After the fix: is it live, and does it work?
 
-A merged fix is not a working fix. Mushi Mushi says **Live** once your fix is done and in
-production, and **Confirmed** only once something proves it works for people. This page walks
-one bug through the whole loop.
+You fixed the bug. Two things are left: the person who told you should hear about it, and
+you should know that it works for them. Mushi Mushi does both. A bug reads **Live** once the fix
+is in the app people use, and **Confirmed** only once something proves that it works.
 
-- A report comes in. Mushi Mushi diagnoses it and says how much evidence it has.
-- You fix it: paste the fix prompt into your editor, or let Mushi Mushi open a pull request.
-- After the merge the bug reads **Merged**, then **Live** once a production deploy contains the fix.
-- It reads **Confirmed** when the reporter says it works, a check passes again, or Sentry stays quiet for 72 hours.
+- Publish the fix, then close the bug with **It is fixed: close**.
+- The person who reported it gets a message inside your app: does it work for you now?
+- When they say yes, the bug reads **Confirmed**. When they say no, you have an open bug again.
+- Did Mushi Mushi open the pull request for the fix? Then it sees the fix merge and go live, and you close nothing by hand.
 
-## Before you start
+## If you publish by hand
 
-- A Mushi Mushi project with the SDK in your app, and at least one report
-  ([Quickstart](/quickstart)).
-- To see **Live**: your app's GitHub repository connected, and production deploys Mushi Mushi
-  can see. That is a GitHub deployment, a deploy workflow that runs on `main`, `master` or
-  your repo's default branch (not `develop` or `staging`), or a version file Mushi Mushi
+This is the way for every fix you made in your own editor, and for Lovable, Bolt and every app
+without GitHub.
+
+1. Publish the fix and try it on your live site.
+2. On the bug's page, open the **⋯** menu and choose **It is fixed: close**. You can add how
+   you fixed it.
+3. The person who reported it reads in your app: "The developer made a fix for your report.
+   Does it work for you now?"
+
+**You'll see:** the bug closed, and **Confirmed** once they answer that it works.
+
+They need no account. The message waits in the report button of the browser they used.
+
+## If Mushi Mushi opened the pull request
+
+Press **Fix it** on a bug, and Mushi Mushi opens the pull request and follows it on its own. It
+needs two things:
+
+- Your app's GitHub repository, connected on the **Connect** page (in the menu under **Settings**).
+- Production deploys it can see: a GitHub deployment, a deploy workflow that runs on `main`,
+  `master` or your repo's default branch (not `develop` or `staging`), or a version file it
   can read ([What went live](/admin/releases)).
-
-## The loop
 
 ### Read the diagnosis
 
@@ -36,28 +50,22 @@ on the [evidence ladder](/concepts/evidence-not-confidence) says how much it res
 One sign, Two kinds of evidence agree, Reproduced, Confirmed live. You never see a model's own
 percentage.
 
-On apps run by the Mushi Mushi team, the **Felt · Broke · Saw** strip also says how the
-person's experience broke, for example "Numbers don't agree"
-([How an experience broke](/concepts/how-it-broke)).
-
 **You'll see:** the cause in plain English, an evidence step, and **Copy fix prompt**.
 
 ### Fix it
 
-Either paste the fix prompt into Claude Code, Cursor (now Grok Build) or another agent
-([Incident loop](/quickstart/incident-loop)), or press **Fix it** to have Mushi Mushi open a
-pull request ([Fixes](/admin/fixes)). A second AI reviews each fix pull request before it
+Press **Fix it** to have Mushi Mushi open a pull request ([Fixes](/admin/fixes)). A second AI reviews each fix pull request before it
 merges ([Agent PR review](/concepts/agent-pr-review)).
 
-If you fixed it yourself, close the bug with **It is fixed: close** and, if you like, the
-commit or pull request in **How was it fixed?**.
+Rather fix it in your own editor ([From a report to a fix](/quickstart/incident-loop))? Then close
+the bug yourself with **It is fixed: close**, also when you opened a pull request for it.
 
 **You'll see:** the bug's chip move to **Merged** when the pull request merges.
 
 ### Wait for Live
 
-When Mushi Mushi sees a production deploy that contains the fix, the chip reads **Live** and
-for an AI fix, the bug's **Repair** line ticks **In the app**. The reporter gets a message in your app:
+When Mushi Mushi sees a production deploy that contains the fix, the chip reads **Live**, and
+for an AI fix the bug's **Repair** line ticks **In the app**. The reporter gets a message in your app:
 "A fix is now in the app — does it work for you?" Nobody tells the reporter "fixed" before they
 confirm it.
 
@@ -102,4 +110,5 @@ makes a Playwright test that runs on your own computer, so it does not count
 
 - [Live and Confirmed on Bugs](/admin/reports#live-and-confirmed)
 - [Evidence, not confidence](/concepts/evidence-not-confidence)
-- [Incident loop](/quickstart/incident-loop)
+- [Answers to reporters](/admin/notifications): every message they get, and the switches
+- [From a report to a fix](/quickstart/incident-loop)

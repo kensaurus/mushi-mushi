@@ -149,7 +149,8 @@ function FixList({ fixes, more = 0, repoUrl, done = false }: { fixes: TimelineFi
 function DeployLine({ row, repoUrl, first, showWorkflow }: { row: DeployRow; repoUrl: string | null; first: boolean; /** Named only where the app has more than one. */ showWorkflow: boolean }) {
   const fixCount = row.fixes.length + row.moreFixes
   const when = (
-    <span className="whitespace-nowrap tabular-nums">
+    // On a phone the age of a row that does not open starts under its title (flag cell + gap), not under the flag.
+    <span className={`whitespace-nowrap tabular-nums ${row.ok && row.fixes.length === 0 ? 'max-sm:pl-13' : ''}`}>
       <DeployAgeText at={row.at} />
     </span>
   )

@@ -1,6 +1,6 @@
 ---
 title: 'Inventory and gates (v2)'
-description: The Mushi Mushi inventory.yaml lists every page, story and action in your app, and five composite gates fail the build when a change breaks that contract.
+description: The Mushi Mushi inventory.yaml lists every page, story and action in your app, and six gates in your CI find where the app and that list disagree.
 ---
 
 import { Callout } from 'nextra/components'
@@ -12,8 +12,7 @@ import { SpecTracePipeline } from '../../components/SpecTracePipeline'
 Mushi Mushi v1 was the **negative side** of the loop: catch what your users *felt* break,
 classify it, dedupe it, optionally draft a fix. v2 adds the **positive side**: a
 declarative `inventory.yaml` that names every user-facing story, page, and action —
-and five composite gates that fail the build when the agent's drafts diverge from
-the contract.
+and six gates that find where the app and that list disagree.
 
 ---
 
@@ -32,15 +31,15 @@ through every stage of the agent pipeline — see
 
 ---
 
-## Five gates
+## Six gates [#five-gates]
 
-The composite GitHub status `mushi-mushi/gates` rolls up five checks:
+The [GitHub Action](/sdks/mcp-ci) runs six checks on a commit with `command: gates`:
 
 <GatesStrip />
 
-Gates 1 and 2 run statically in CI — no network call. Gates 3, 4, and 5 reach the
-Mushi Mushi gateway. **Branch protection should require the composite check**, not the
-individual gates, so a transient monitor hiccup doesn't block merges permanently.
+Gates 1 and 2 need the ESLint report of your own CI run. Gates 3 to 6 run on the Mushi Mushi
+server. A gate with nothing to compare is skipped, and says why. The step fails when a gate
+fails, so in branch protection require the **job** that runs it.
 
 ---
 
@@ -69,14 +68,11 @@ the production payload itself never carries user data.
 
 The monitor re-walks every action's `expected_outcome` against your staging URL
 (or the project's `synthetic_monitor_target_url`). Defaults are **fail-closed**: write paths
-(POST / PUT / DELETE actions) are skipped unless you opt in per-project:
-
-```yaml filename="inventory.yaml"
-synthetic_monitor_allow_mutations: true
-```
+(POST / PUT / DELETE actions) are skipped unless you tick **Let probes change data** under **Crawler and live probes** on
+[What people can do](/admin/inventory).
 
 <Callout type="warning">
-  Only set `synthetic_monitor_allow_mutations: true` when staging is fully isolated
+  Allow them only when staging is fully isolated
   from production data and the write endpoints have an idempotency key or roll back
   cleanly.
 </Callout>
@@ -140,6 +136,6 @@ specified — do NOT refactor unrelated code or break sibling actions on the sam
 
 - [`@mushi-mushi/inventory-schema`](/sdks/inventory-schema) — Zod + JSON Schema for `inventory.yaml`.
 - [`@mushi-mushi/inventory-auth-runner`](/sdks/inventory-auth-runner) — bootstrap an authenticated session so the crawler / monitor can reach pages behind a login wall.
-- [`@mushi-mushi/mcp-ci`](/sdks/mcp-ci) — the GitHub Action that runs all five gates, plus `propose`, `discover-api`, `discovery-status`, and `auth-bootstrap` sub-commands.
+- [`@mushi-mushi/mcp-ci`](/sdks/mcp-ci) — the GitHub Action that runs the gates, plus `propose`, `discover-api`, `discovery-status`, and `auth-bootstrap` sub-commands.
 - [`mushi-mushi/eslint`](/sdks/eslint-plugin) — `no-dead-handler` and `no-mock-leak`.
 - [Admin → What people can do](/admin/inventory) — the in-app surface where you accept proposals and trigger one-off gate runs.

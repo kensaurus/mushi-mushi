@@ -117,12 +117,13 @@ export async function listModels(agent: string, deps: ListModelsDeps = {}): Prom
       const res = await (deps.cursorCli ?? (() => run('agent', ['models'], { cwd: process.cwd(), shell: true, timeoutMs: 60_000 })))()
       const models = parseCursorCliModels(res.stdout || res.tail)
       if (res.exitCode !== 0 || models.length === 0) {
+        const missing = res.exitCode === 127 || res.tail.trimStart().startsWith("'agent'") || /agent: (command )?not found/.test(res.tail)
         const signedOut = /log ?in|not (logged|authenticated)|unauthori/i.test(res.tail)
         return {
           agent,
           source: 'none',
           models: [],
-          note: signedOut ? 'The Cursor CLI is not signed in. Run `agent login`.' : `\`agent models\` gave no list: ${res.tail.trim().slice(-200) || 'is the Cursor CLI installed?'}`,
+          note: missing ? 'The Cursor CLI is not installed. Get it at https://cursor.com/cli, then sign in with `agent login`, or choose another agent.' : signedOut ? 'The Cursor CLI is not signed in. Run `agent login`.' : `\`agent models\` gave no list: ${res.tail.trim().slice(-200) || 'is the Cursor CLI installed?'}`,
         }
       }
       return { agent, source: 'live', models }

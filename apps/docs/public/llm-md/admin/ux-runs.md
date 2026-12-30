@@ -18,7 +18,10 @@ robots:
 > your app overnight and want to see, screen by screen, what it changed and whether
 > anything got worse.
 
-`mushi ux run` (from the Mushi Mushi `@mushi-mushi/ux` package) runs on your machine. It maps your running app, gives one screen at a
+New here? Start with [Repair your app's screens](/sdks/ux): it walks you through a
+first run. You need no console page for it; this page shows runs you chose to mirror.
+
+`mushi ux` (the `@mushi-mushi/ux` package) runs on your machine. It maps your running app, gives one screen at a
 time to the agent you choose (Claude Code, Cursor (now Grok Build), Codex) in a separate git branch, and
 keeps an edit only when accessibility, layout and console measurements did not get
 worse. With `--sync` it mirrors the run here as it goes.
@@ -35,8 +38,14 @@ same marks. A synced run shows here as it goes: its phase (installing, mapping,
 working on "Home, attempt 2") and the screen the agent is on.
 While an attempt runs you see its step count, the file it last read or edited,
 the files changed so far, and the time used out of its time box. A running
-run checks in every 30 seconds; when it stops, the page says how long it has
-been quiet and how to resume it.
+run checks in every 30 seconds; when it stops, the run reads **No news** and the
+page says how long it has been quiet and how to resume it.
+
+A run that fails, or that you stop (**Stop** in the studio, Ctrl+C in the terminal),
+ends here too. Close the studio in the middle of a run and it reads **No news**
+instead. Resume it and it adds to the same run: pictures already here stay. If some pictures do not upload,
+the run still ends here, and your terminal says how many are missing. If your key
+expired, your terminal asks you to run `mushi login`.
 
 Each screen keeps every attempt's screenshot at phone and desktop width; pick
 one to compare it with the baseline. **What the agent did in attempt N** lists
@@ -46,11 +55,11 @@ app reports to: if your login is for another project, `--sync` says so and
 stops.
 
   Exploring your app never sends a write request: every request that is not a read is
-  blocked, forms are not submitted, and buttons such as Delete or Pay are never clicked.
+  blocked and forms are not submitted. Buttons with an English label such as Delete or Pay are not clicked either.
 
 ## Run in the cloud
 
-No machine to leave running? **Run in the cloud** starts the same pass on your repo's
+No machine to leave running? The card **Run in the cloud** has a button, **Start a cloud run**. It starts the same pass on your repo's
 GitHub Actions, with a [Cursor Cloud](https://cursor.com/docs/cloud-agent/api/endpoints)
 agent making the edits. It appears on this page like a local run and ends with one
 draft PR. You need, in the app's front end repo:
@@ -84,13 +93,15 @@ GitHub refused), the card shows the `gh workflow run` command to start it yourse
 | Status | Meaning | What to do |
 |--------|---------|------------|
 | **Moved by another fix** | A change kept on another screen (often a shared component or token) changed this one. | Check it first. |
-| **Rolled back** | Every attempt made a measured problem worse, so it was undone. | File it as a bug, or run again with a different model. |
-| **No result** | The screen did not render for capture, or the agent never finished an attempt. | Run `mushi ux login` for signed-in screens, or allow the reads your app makes with POST (`--allow`). |
+| **Rolled back** | Every attempt was undone: it made a measured problem worse, changed too much for one step, or lost the second look. | File it as a bug, or run again with a different model. |
+| **No result** | The screen did not render for capture, or the agent never finished an attempt. | If the page needs a sign-in, see [My pages are behind a sign-in](/sdks/ux#signed-in-pages). Or allow the reads your app makes with POST (`--allow`). |
 | **Improved** | An edit was kept. | Review it on the run's branch. |
 | **No change needed** | The agent made no edit, or nothing visible changed. | Nothing. |
+| **Not finished** | The run ended before this screen was done. | Resume the run. |
 
 Select a screen to see a before/after slider, the changed pixels, the problems still
-measured, each attempt with its commit, and the optional review by a second model.
+measured, each attempt with its commit, and the optional review by a second model. A screen
+nobody could measure says **Not measured**, never that it is fine.
 The review is advisory: it never keeps or reverts anything.
 
 ## File as bug
@@ -100,21 +111,9 @@ measurements and the review's notes. It makes no AI call.
 
 ## Audit signed-in screens
 
-`mushi-ux audit` finds UI bugs on the screens behind your sign-in and files them as
-reports, without editing code. It reuses a browser profile you are already signed in
-with, so it never asks you to sign in again:
-
-```bash
-mushi-ux audit --url https://example.com/admin \
-  --profile-dir ~/.playwright-cli-profiles/example --file --dry-run
-```
-
-It maps the screens under that URL read-only, captures each on desktop and phone, and
-files what it measures: serious accessibility rules, a page that scrolls sideways,
-console errors, and content that jumps while loading. Add `--review claude-code` for a
-model to point out concrete visual defects on whole pages. `--file` files at most 15
-reports a run and skips one still open or filed in the last 14 days; `--dry-run` lists
-them instead.
+`mushi ux audit` lists what is wrong on the screens behind your sign-in, without
+editing code, and can file it as reports. See
+[Check your running app](/sdks/ux-checks#pages-behind-a-sign-in).
 
 ## First visit test [#first-time-user-test]
 
@@ -173,9 +172,9 @@ test (`?run=…`), so you can send the link. Once an app has a finished test, Ho
 ## Where the changes are
 
 Kept edits are commits on the branch shown above the screen list
-(`mushi-ux/<run id>`). Nothing is merged for you: review the branch and open a draft PR
-with **Open draft PR** in the studio (`mushi ux ui`). Once a run has a pull request,
+(`mushi-ux/<run id>`). Nothing is merged for you: review the branch and open a draft pull request
+with **Open draft pull request** in the studio (`mushi ux ui`). Once a run has a pull request,
 this page shows it with its required checks and a **Merge to &lt;base&gt;** button that asks
 you to confirm first. Screenshots are kept for the project's retention window (30 days by default).
 
-See also: [CLI reference](/sdks/cli#ux-pass-over-every-screen).
+See also: [Command reference](/sdks/ux-reference).

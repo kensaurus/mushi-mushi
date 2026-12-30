@@ -11,6 +11,21 @@ import { recoverStranded, recoverSummary } from '../queue-actions.ts';
 import { jobKey, loadScheduledJobs, scheduledJobCounts, type CatalogJob } from '../../_shared/scheduled-jobs.ts';
 import { isOperatorUser } from '../../_shared/operator-gate.ts';
 
+/**
+ * Minutes between runs, matching cron.job. A job not named here counts as daily, which keeps the
+ * probe conservative for new crons. judge-batch runs nightly (14 3 * * *); at 60 it read as
+ * overdue every day from 06:14 UTC.
+ */
+const EXPECTED_CADENCE_MIN: Record<string, number> = {
+  'judge-batch': 60 * 24,
+  'intelligence-report': 60 * 24 * 7,
+  'data-retention': 60 * 24,
+  'pipeline-recovery': 5,
+  'repo-indexer': 60 * 24,
+  'seer-poller': 15,
+  'ci-sync': 60,
+};
+
 export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void {
   // ============================================================
   // Admin: telemetry & operational health
@@ -172,13 +187,6 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
 
     const since = new Date(Date.now() - ms).toISOString();
     const KNOWN_JOBS = ['judge-batch', 'intelligence-report', 'data-retention'] as const;
-    // Minutes between runs, matching cron.job. judge-batch runs nightly (14 3 * * *);
-    // at 60 it read as overdue every day from 06:14 UTC.
-    const EXPECTED_CADENCE_MIN: Record<string, number> = {
-      'judge-batch': 60 * 24,
-      'intelligence-report': 60 * 24 * 7,
-      'data-retention': 60 * 24,
-    };
 
     const [llmStats, cronRes, lastCallRes, jobViews] = await Promise.all([
       // Exact window totals (was: newest 500 rows, counted as the total).
@@ -506,7 +514,8 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
       {
         lastRun: string | null;
         lastStatus: string | null;
-        successRate: number;
+        /** Null when none of the last 100 runs is this job's: nothing to take a rate of. */
+        successRate: number | null;
         avgDurationMs: number;
         runs: number;
         /** Minutes since last run; null when the job has never executed. */
@@ -517,18 +526,6 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
       }
     > = {};
 
-    // Expected cadences in minutes. Any job we don't know about defaults to
-    // 24h (day-scale), which keeps the probe conservative for new crons.
-    // Minutes between runs; judge-batch is nightly (see the stats route above).
-    const EXPECTED_CADENCE_MIN: Record<string, number> = {
-      'judge-batch': 60 * 24,
-      'intelligence-report': 60 * 24 * 7,
-      'data-retention': 60 * 24,
-      'pipeline-recovery': 5,
-      'repo-indexer': 60 * 24,
-      'seer-poller': 15,
-      'ci-sync': 60,
-    };
     // Jobs whose pg_cron tick calls them only when there is work
     // (migration 20261111091825_cron_edge_work_gates). A quiet day writes no
     // cron_runs row, which is health, not staleness.
@@ -542,7 +539,7 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
       byJob[r.job_name] = {
         lastRun: r.started_at,
         lastStatus: r.status,
-        successRate: r.status === 'success' ? 1 : 0,
+        successRate: null,
         avgDurationMs: 0,
         runs: 0,
         stalenessMinutes: null,
@@ -554,7 +551,7 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
       byJob[r.job_name] ??= {
         lastRun: null,
         lastStatus: null,
-        successRate: 0,
+        successRate: null,
         avgDurationMs: 0,
         runs: 0,
         stalenessMinutes: null,
@@ -570,8 +567,6 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
     for (const job of Object.keys(byJob)) {
       const jobRuns = rowsOrEmpty.filter((r) => r.job_name === job);
       const successes = jobRuns.filter((r) => r.status === 'success').length;
-      // A job outside the recent window only has its seeded latest-run
-      // status; keep that rather than reporting a 0% success rate.
       if (jobRuns.length > 0) byJob[job].successRate = successes / jobRuns.length;
       const durations = jobRuns.map((r) => r.duration_ms ?? 0).filter((d) => d > 0);
       byJob[job].avgDurationMs =

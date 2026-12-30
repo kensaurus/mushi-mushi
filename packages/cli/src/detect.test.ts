@@ -157,6 +157,31 @@ describe('detectFramework', () => {
   })
 })
 
+describe('the file an Expo app starts in', () => {
+  const expoApp = (files: string[], deps: Record<string, string> = {}) => {
+    const dir = makeTmp()
+    writePkg(dir, { expo: '^54.0.0', ...deps })
+    for (const f of files) {
+      mkdirSync(join(dir, f, '..'), { recursive: true })
+      writeFileSync(join(dir, f), 'export default function L() { return null }')
+    }
+    return detectFramework(dir, readPackageJson(dir)).snippet()
+  }
+
+  it('is the root layout with Expo Router, where App.tsx never runs', () => {
+    const router = { 'expo-router': '^6.0.0' }
+    const snippet = expoApp(['app/_layout.tsx'], router)
+    expect(snippet).toMatch(/^\/\/ app\/_layout\.tsx /)
+    expect(snippet).toContain("import { Stack } from 'expo-router'")
+    expect(expoApp(['src/app/_layout.jsx'], router)).toMatch(/^\/\/ src\/app\/_layout\.jsx /)
+    expect(expoApp(['app/index.tsx'], router)).toMatch(/^\/\/ app\/_layout\.tsx /)
+  })
+
+  it('is App.tsx without it', () => {
+    expect(expoApp(['App.tsx'])).toMatch(/^\/\/ App\.tsx\n/)
+  })
+})
+
 describe('detectPackageManager', () => {
   let dir: string
   beforeEach(() => {

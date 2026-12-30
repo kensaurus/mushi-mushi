@@ -131,7 +131,7 @@ function StoryPane({ story, worst, projectId, findingsOf, locked, starting, craw
           <StatusPill status={standing.mark} label={standing.label} />
           {story.persona ? <span>For: {story.persona}</span> : null}
         </p>
-        <h3 className="text-xl leading-7 font-semibold tracking-tight text-fg text-pretty wrap-break-word">{story.title}</h3>
+        <h3 className="ground-word text-xl leading-7 text-fg text-pretty wrap-break-word">{story.title}</h3>
         {story.goal ? <p className="max-w-reading text-fg wrap-break-word">Goal: {story.goal}</p> : null}
         {story.description ? <p className="max-w-reading text-fg-secondary wrap-break-word">{story.description}</p> : null}
         {story.tags.length > 0 ? <p className="flex flex-wrap gap-1">{story.tags.map((t) => <Badge key={t}>#{t}</Badge>)}</p> : null}

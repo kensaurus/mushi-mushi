@@ -38,6 +38,7 @@ import {
   resolveProjectDomain,
 } from '@mushi-mushi/core';
 import type { ScreenshotFailureReason } from './capture/screenshot';
+import type { KeptDraft } from './kept-draft';
 
 /** One rendered turn in the in-widget assistant thread. */
 export interface AssistantTurn {
@@ -313,7 +314,7 @@ export interface WidgetSubmitOutcome {
    * the reporter's text and says so instead of showing a receipt.
    */
   failureKind?: 'offline' | 'retrying' | 'rate_limited' | 'quota' | 'key_rejected' | 'permanent' | NotSentKind;
-  /** The report went through but its screenshot had to be shed (couldn't
+  /** The report was sent or kept, but its screenshot had to be shed (couldn't
    *  compress under the wire budget, or the server said PAYLOAD_TOO_LARGE).
    *  The success receipt says so instead of implying the image landed. */
   screenshotDropped?: boolean;
@@ -374,6 +375,8 @@ export interface WidgetCallbacks {
   onBeforeSubmit?(): boolean | Promise<boolean>;
   onOpen(): void;
   onClose(): void;
+  /** Keeps typed words on the device until they are sent (kept-draft.ts). */
+  draft?: KeptDraft;
   /** A setup problem the widget worked around (e.g. unreadable accent text); logged with `debug: true`. */
   onWarning?(message: string): void;
   /** "Bug reports by Mushi Mushi" mark: impression once per widget instance, click per activation → loop_* events. */

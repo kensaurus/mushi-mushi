@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/pipeline
 
 ---
 title: Fix progress
-description: The Pipeline page in the Mushi Mushi console shows every bug from report to deploy, where it is stuck and why, with one-click fixes.
+description: The Fix progress page in the Mushi Mushi console shows every bug from report to deploy, where it is stuck and why, with one-click fixes.
 ---
 
 # Fix progress
@@ -50,7 +50,7 @@ One row per reason, in plain words, with its count, its longest wait and its but
 | **Re-run review** | Asks Opus to review the PR again. |
 | **Update branch** | GitHub merges the base branch into the PR. |
 | **New conflict agent** | Hands a conflicted PR back to the merge queue, at most 2 agents per PR. Conflict agents are cloud agents: without one, the PR needs a person to resolve the conflict on GitHub, and the page says so with the PR link. |
-| **Mark ready** | Takes a draft out of draft so CI runs. |
+| **Mark ready** | Takes a draft out of draft. Repos that skip CI on drafts then run their checks. |
 | **Queue to merge** | Puts an approved, green PR in the merge queue. |
 | **Remove from queue** / **Close PR** | Takes it out of the queue, or closes it without merging. The reason is kept as a team note on the report. Close PR can also post it on the pull request: tick "Also post the reason on the pull request" (off unless ticked; anyone who can see the repository reads it). |
 | **Not a code bug** | Closes the report with a reason and tells its reporter. Nothing runs on it again unless someone reopens it. Offered on groups of reports, such as agents that failed without a PR. |

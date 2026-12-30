@@ -28,6 +28,24 @@ export const stripShippedTemplateWhitespace: NonNullable<Options['esbuildPlugins
   },
 };
 
+/**
+ * widget.ts is one large class, and esbuild ships the comments of a class body: 8.5 kB of notes
+ * for us in every visitor's download (3.5 kB packed). Only comments at the class's own indent go,
+ * each for as many empty lines, so the source map keeps its lines.
+ */
+export const stripShippedClassComments: NonNullable<Options['esbuildPlugins']>[number] = {
+  name: 'strip-shipped-class-comments',
+  setup(build) {
+    build.onLoad({ filter: /[\\/]src[\\/]widget\.ts$/ }, async (args) => {
+      const src = await readFile(args.path, 'utf8');
+      return {
+        contents: src.replace(/^ {2}(?:\/\*\*[\s\S]*?\*\/|\/\/.*)$/gm, (comment) => comment.replace(/[^\n]+/g, '')),
+        loader: 'ts',
+      };
+    });
+  },
+};
+
 /** Whitespace-only CSS minification: collapse runs, drop spaces around `{};,>` and after `:`. */
 export function minifyCssText(css: string): string {
   return css.replace(/\s+/g, ' ').replace(/ ?([{};,>]) ?/g, '$1').replace(/: /g, ':');
@@ -86,7 +104,7 @@ const libraryBase = {
   define: {
     __MUSHI_SDK_VERSION__: JSON.stringify(pkg.version),
   },
-  esbuildPlugins: [stripShippedTemplateWhitespace],
+  esbuildPlugins: [stripShippedTemplateWhitespace, stripShippedClassComments],
   external: ['@mushi-mushi/core', '@sentry/browser', '@sentry/react'],
 } satisfies Options;
 

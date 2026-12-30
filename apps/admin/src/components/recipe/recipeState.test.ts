@@ -145,6 +145,7 @@ describe('say the state once (2026-11-18)', () => {
     expect(reasonAfterState('Not set up. Add deploy targets to mushi.recipe.json.', 'Not set up')).toBe('Add deploy targets to mushi.recipe.json.')
     expect(reasonAfterState('CI passed on your latest commit.', 'OK')).toBe('CI passed on your latest commit.')
     expect(reasonAfterState('Not set up.', 'Not set up')).toBe('Not set up.')
+    expect(reasonAfterState('Not checked yet. The schema scan runs once a day.', 'Not checked')).toBe('The schema scan runs once a day.')
   })
 
   it('reads a zero or empty fact on a never-judged card as "not checked", never 0', () => {

@@ -74,6 +74,7 @@ import { PANE_FROM_REM, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { usePaneList, withParam } from '../lib/usePaneList'
 import { useWideBody } from '../lib/useWideBody'
 import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
+import { overviewGroups } from '../lib/screensOverview'
 import { checkAgain, isUploadedCheck, launchOnly, stoppedEarly } from '../lib/screensProvenance'
 import {
   accuracyLabel,
@@ -497,6 +498,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
         <ScreensNumbers
           label={again ? `This check in numbers, from ${screensDate(run.started_at)}` : 'This check in numbers'}
           scored={summary.screens}
+          notScored={overviewGroups(screens, 'worst').find((g) => g.id === 'unscored')?.count ?? 0}
           ofWords={`${smaller ? `(${smaller.before} last time)` : `of ${screens.length} in this check`}${again ? `, from ${screensDate(run.started_at)}` : ''}`}
           help={[summary.duplicates ? `${summary.duplicates} ${summary.duplicates === 1 ? 'duplicate' : 'duplicates'} set aside` : 'No duplicates', summary.notReached ? `${summary.notReached} didn't reach` : null, 'Scores run from 1 to 10: 1–4 need work, 5–6 OK with problems, 7–10 good'].filter(Boolean).join('. ')}
           bands={bands}

@@ -26,7 +26,7 @@ import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { PaneBody } from '../components/split/PaneBody'
 import { PaneItem } from '../components/split/PaneItem'
 import { BarCell } from '../components/signal/BarCell'
-import { Btn, EmptyState, ErrorAlert } from '../components/ui'
+import { Btn, ErrorAlert, PageEmpty } from '../components/ui'
 import { formatSeconds, lastTestWords, runHeadline, runMark, runnerMessage, runWord, timeChange, type FreshEyesListData, type FreshEyesRunDetail, type FreshEyesRunListItem } from '../lib/freshEyes'
 import { PANE_FROM_REM, PANE_PAD, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { formatUsd } from '../lib/personas'
@@ -118,9 +118,9 @@ function FirstUserTests({ projectId }: { projectId: string }) {
     error ? <ErrorAlert message={error} onRetry={reload} /> : <PanelSkeleton rows={4} label="Loading first visit tests" inCard={false} />
   ) : runs.length === 0 ? (
     <div className="flex flex-col gap-5" data-testid="fresh-eyes-none">
-      <EmptyState
+      <PageEmpty
         title="No tests yet"
-        description="An AI that has never seen your app tries one goal from your start page. You see every step, how long it took, and what stopped it."
+        sentence="Give an AI visitor one goal. You see every step, how long it took, and what stopped it."
         action={newTest}
       />
       <ReadOnlyLine />

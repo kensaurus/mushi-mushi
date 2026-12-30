@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { refreshNavCounts } from '../lib/useNavCounts'
 import { THIS_IS_ME_BODY } from '../lib/antiGamingTrust'
 import { PANE_FROM_REM, PANE_PAD, TOP_LINE_CLASS } from '../lib/pageLayout'
@@ -33,7 +33,7 @@ import { EventLog, groupEvents, type AntiGamingEvent } from '../components/anti-
 import { WithheldRedemptionRow, type WithheldRedemption } from '../components/anti-gaming/WithheldRedemptionRow'
 import { Btn, FilterSelect, InfoHint, Input, SegmentedControl, StatLine } from '../components/ui'
 import { PaneBody, PaneFoot } from '../components/split/PaneBody'
-import { PaneGroup, PaneRow } from '../components/split/PaneList'
+import { PaneGroup } from '../components/split/PaneList'
 import { StatusGlyph } from '../components/signal/StatusGlyph'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { NextStep } from '../components/NextStep'
@@ -396,17 +396,11 @@ export function AntiGamingPage() {
   const row = (d: ReporterDevice): ReactNode => {
     if (wide) {
       return (
-        <PaneRow
+        <DeviceRow
           key={d.id}
-          id={d.id}
-          data-testid="device-row"
+          device={d}
           current={!eventsShown && inHand.rowId === d.id}
-          mark={<DeviceSign device={d} />}
-          title={deviceTitle(d)}
-          fullTitle={deviceTitle(d)}
-          note={d.distinct_user_count > 1 && !d.flagged_as_suspicious && !d.cross_account_flagged ? `${d.distinct_user_count} accounts` : undefined}
-          to={{ search: withParam(withParam(params, 'tab', null), 'device', d.id).toString() }}
-          end={<ReportsSent device={d} most={mostReports} />}
+          to={withParam(withParam(params, 'tab', null), 'device', d.id).toString()}
           onPick={() => inHand.pick(d.id)}
         />
       )
@@ -587,13 +581,42 @@ export function AntiGamingPage() {
   )
 }
 
-/** How many reports it sent, on the scale of the list's busiest device, and when it last did. */
-function ReportsSent({ device: d, most }: { device: ReporterDevice; most: number }) {
+/** One device beside its pane: how many reports it sent, why it stands here in full, and when it last sent one. */
+function DeviceRow({ device: d, current, to, onPick }: { device: ReporterDevice; current: boolean; to: string; onPick: () => void }) {
+  const accounts = d.distinct_user_count > 1 && !d.flagged_as_suspicious && !d.cross_account_flagged ? `${d.distinct_user_count} accounts` : null
   return (
-    <span className="inline-flex items-center gap-3">
-      <BarCell value={d.report_count} max={most} text={<span className="text-fg">{pluralizeWithCount(d.report_count, 'report')}</span>} />
-      <time dateTime={d.updated_at} title={consoleDate(d.updated_at, { time: true })} aria-label={agoWords(d.updated_at)} className="w-14 text-right">{shortAge(d.updated_at)}</time>
-    </span>
+    <li
+      aria-current={current || undefined}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest('a, button') || window.getSelection?.()?.toString()) return
+        onPick()
+      }}
+      // mushi-mushi-allowlist: the number column is one width, so every reason starts at the same x
+      className={`grid cursor-pointer grid-cols-[3.25rem_minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 border-b border-l-2 border-b-rule-subtle py-2 pr-4 pl-3.5 ${current ? 'border-l-accent bg-accent-muted' : 'border-l-transparent forced-colors:border-l-[Canvas] hover:bg-surface-overlay/60'}`}
+      data-pane-row={d.id}
+      data-testid="device-row"
+    >
+      <span className="ground-figure text-right leading-6 text-fg" aria-label={pluralizeWithCount(d.report_count, 'report')} title={pluralizeWithCount(d.report_count, 'report')}>{d.report_count}</span>
+      <Link
+        to={{ search: to }}
+        replace
+        onClick={(e) => {
+          if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+          e.preventDefault()
+          onPick()
+        }}
+        className="min-w-0 rounded-xs text-sm leading-6 font-semibold text-fg wrap-break-word focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+      >
+        {deviceTitle(d)}
+      </Link>
+      <time dateTime={d.updated_at} title={consoleDate(d.updated_at, { time: true })} aria-label={agoWords(d.updated_at)} className="text-sm leading-6 whitespace-nowrap tabular-nums text-fg-secondary">{shortAge(d.updated_at)}</time>
+      <span aria-hidden="true" className="text-right text-xs leading-5 text-fg-secondary">{d.report_count === 1 ? 'report' : 'reports'}</span>
+      <span className="col-span-2 flex min-w-0 flex-wrap items-center gap-x-3 text-sm text-fg-secondary">
+        <DeviceSign device={d} />
+        {accounts ? <span>{accounts}</span> : null}
+        <span>{pluralizeWithCount(d.reporter_tokens.length, 'token')}</span>
+      </span>
+    </li>
   )
 }
 

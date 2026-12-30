@@ -36,6 +36,8 @@ import { recordLlmUsage } from '../_shared/llm-usage.ts'
 import { LlmFailoverError, withAnthropicOrOpenAi } from '../_shared/llm-failover.ts'
 import { isLlmBudgetExceeded } from '../_shared/llm-account-state.ts'
 import { isQuotaMessage } from '../_shared/llm-quota.ts'
+import { clipAtWord } from '../_shared/text-clip.ts'
+import { wholeSentences } from '../_shared/whole-sentences.ts'
 
 // Cosine distance threshold for cluster assignment (≤ = assign, > = new cluster)
 const ASSIGN_DISTANCE = 0.18
@@ -62,18 +64,26 @@ class NoProjectLlmKeyError extends Error {
   }
 }
 
+// Longest stored text. Never put these in the schema: given `.max(200)`, the
+// model stopped at the 200th character and agents read half a rule (2026-12-30).
+// The descriptions ask for a short text; wholeSentences() holds the limit.
+const NAME_MAX = 80
+const SUMMARY_MAX = 1000
+/** As long as a rule a person may type (patchLessonSchema, api/routes/lessons.ts). */
+const RULE_MAX = 500
+
 const coherenceSchema = z.object({
   coherence_score: z.number().min(0).max(1).describe(
     'Semantic coherence 0-1: do all these reports describe the same root problem?',
   ),
-  cluster_name: z.string().max(80).describe(
+  cluster_name: z.string().describe(
     '≤ 8-word slug name for this cluster (e.g. "Settings back-button double safe-area inset")',
   ),
-  cluster_summary: z.string().max(400).describe(
-    '2-3 sentence summary of what this cluster of reports is about',
+  cluster_summary: z.string().describe(
+    'What this cluster of reports is about, in 2 or 3 short, complete sentences',
   ),
-  suggested_rule: z.string().max(200).describe(
-    'A 2-line preventive rule a developer should follow (e.g. "Never add useSafeAreaInsets().top inside ScreenContainer — the container already pads the edge.")',
+  suggested_rule: z.string().describe(
+    'A preventive rule a developer should follow: one or two short, complete sentences, about 30 words in all, each ending with a full stop (e.g. "Never add useSafeAreaInsets().top inside ScreenContainer — the container already pads the edge.")',
   ),
   severity: z.enum(['info', 'warn', 'critical']).describe(
     'Overall severity: info (cosmetic), warn (UX degradation), critical (blocker/data loss)',
@@ -303,15 +313,22 @@ Deno.serve(
             throw err
           }
 
+          const summary = wholeSentences(result.cluster_summary, SUMMARY_MAX)
+          const rule = wholeSentences(result.suggested_rule, RULE_MAX)
+
           // Update cluster with judge result
           const updatePayload: Record<string, unknown> = {
             judge_coherence_score: result.coherence_score,
-            name: result.cluster_name,
-            summary: result.cluster_summary,
-            suggested_rule: result.suggested_rule,
+            name: clipAtWord(result.cluster_name, NAME_MAX),
+            ...(summary ? { summary } : {}),
+            ...(rule ? { suggested_rule: rule } : {}),
           }
 
-          if (result.coherence_score >= COHERENCE_THRESHOLD) {
+          // No whole sentence to keep: the cluster stays a candidate and the next
+          // window asks again. Half a rule is worse for an agent than none.
+          if (!rule) log.warn('no whole sentence in the suggested rule', { scope: 'mistake-clusterer', clusterId, projectId })
+
+          if (rule && result.coherence_score >= COHERENCE_THRESHOLD) {
             updatePayload.status = 'promoted'
             // File the lesson. It waits for an owner or admin to approve it
             // (ADR 0089 §11): a model's coherence score never serves a lesson
@@ -322,9 +339,9 @@ Deno.serve(
               cluster_id: clusterId,
               approved_at: null,
               approved_by: null,
-              rule_text: result.suggested_rule,
+              rule_text: rule,
               anti_pattern: null,
-              summary_paragraph: result.cluster_summary,
+              summary_paragraph: summary || null,
               severity: result.severity,
               frequency: cluster.cluster_size,
               sample_report_ids: sampleIds,

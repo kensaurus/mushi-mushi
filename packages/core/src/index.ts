@@ -140,6 +140,8 @@ export { expandPreset, validateConfig } from './presets';
 export { createPreFilter, type PreFilterResult } from './pre-filter';
 /** @public */
 export { createOfflineQueue, type OfflineQueue } from './queue';
+/** @internal The kept reports' encryption, for the web form's kept words. */
+export { decryptJson, encryptJson } from './queue-crypto';
 /** @public */
 export { captureEnvironment } from './environment';
 /** @public */

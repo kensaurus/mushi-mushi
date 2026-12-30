@@ -234,6 +234,26 @@ describe('GET /v1/admin/projects/:id/home', () => {
     }
   })
 
+  // BL-403: someone given one app of a team they are not on only reads it, whatever their app row says.
+  it('the people list writes what each person may do, not the role stored with the app', async () => {
+    const T = '9000000a-0000-4000-8000-000000000000'
+    const rolesShown = async (viewer: string, team: string | null) => {
+      const { app, db } = setup()
+      state.userId = viewer
+      Object.assign(db.tables.projects![0]!, { organization_id: team })
+      db.tables.organization_members = [['u1', 'owner'], ['member', 'member'], ['teammate', 'admin']].map(([user_id, role]) => ({ organization_id: T, user_id, role }))
+      db.tables.project_members = [{ project_id: P, user_id: 'member', role: 'admin' }, { project_id: P, user_id: 'guest', role: 'admin' }]
+      const { total, people } = (await app.call('GET', '/v1/admin/projects/:id/home')).body.data!.access.data.members
+      expect(total).toBe(people.length)
+      return people.map((m: { role: string }) => m.role)
+    }
+    expect(await rolesShown('u1', T)).toEqual(['owner', 'admin', 'member', 'viewer'])
+    // A guest gets the same words, still without the teammate who has no row on this app.
+    expect(await rolesShown('guest', T)).toEqual(['owner', 'member', 'viewer'])
+    // An app without a team: its own rows decide.
+    expect(await rolesShown('u1', null)).toEqual(['owner', 'admin', 'admin'])
+  })
+
   it('hides another team\'s app', async () => {
     const { app } = setup()
     state.accessible = []

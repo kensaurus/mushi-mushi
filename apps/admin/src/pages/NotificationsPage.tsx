@@ -228,7 +228,10 @@ export function NotificationsPage() {
   )
   // Until the numbers are read nobody knows whether updates are on: never "off" from the empty default.
   const unread = activeProjectId && !statsData ? <NumbersUnread what="the reporter updates" failed={statsError != null} onRetry={reloadStats} /> : null
-  const strip = unread ?? <NotificationsSnapshotStrip stats={stats} fetchedAt={fetchedAt} isValidating={validating} statLabels={copy?.statLabels} onTab={setTab} activeTab={activeTab} mayChange={maySettle} />
+  const told = stats.notificationsEnabled && stats.funnel && stats.funnel.told > 0 ? stats.funnel : null
+  // The counts stand once, on the Summary: in the picture's section where there is one, else in this row.
+  const sentenceOnly = stats.notificationsEnabled && (activeTab === 'overview' ? told != null : activeTab !== 'inbox')
+  const strip = unread ?? <NotificationsSnapshotStrip stats={stats} fetchedAt={fetchedAt} isValidating={validating} statLabels={copy?.statLabels} onTab={setTab} activeTab={activeTab} mayChange={maySettle} sentenceOnly={sentenceOnly} />
 
   const nothingSent = (
     <NextStep
@@ -340,14 +343,15 @@ export function NotificationsPage() {
       {activeTab === 'overview' && activeProjectId && statsData && stats.notificationsEnabled && !stats.lastNotificationAt && !(stats.last24h > 0 || stats.unread > 0) ? nothingSent : null}
 
       <PanelGroup>
-      {stats.notificationsEnabled && stats.funnel && stats.funnel.told > 0 && activeTab === 'overview' ? (
+      {told && activeTab === 'overview' ? (
         <ReporterUpdateFunnel
-          funnel={stats.funnel}
+          funnel={told}
           totalUpdates={stats.total}
           sampled={stats.sampled}
           sampleSize={stats.sampleSize}
           byType={stats.byType}
           unopenedShownAbove={stats.unread > 0}
+          sent={stats}
         />
       ) : null}
 

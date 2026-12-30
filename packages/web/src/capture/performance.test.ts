@@ -124,6 +124,78 @@ describe('createPerformanceCapture — INP', () => {
     expect(cap.getMetrics().inp).toBe(220);
   });
 
+  // web.dev/articles/inp: "we ignore one highest interaction for every 50 interactions".
+  describe('over a long visit', () => {
+    afterEach(() => { Reflect.deleteProperty(performance, 'interactionCount'); });
+    const counted = (n: number) => Object.defineProperty(performance, 'interactionCount', { configurable: true, value: n });
+    const taps = [900, 800, 700, 60].map((duration, i) => makeEventTiming({ interactionId: 7 * (i + 1), duration, name: `tap-${duration}` }));
+
+    it.each([[49, 900], [50, 800], [149, 700], [5_000, 60]])('%i taps: %i ms', (n, inp) => {
+      const cap = createPerformanceCapture();
+      findObserverFor('event').emit(taps);
+      counted(n);
+      expect(cap.getMetrics()).toMatchObject({ inp, inpAttribution: { eventType: `tap-${inp}` } });
+    });
+
+    it('a browser that does not count the taps (Chrome before 144): the slowest', () => {
+      const cap = createPerformanceCapture();
+      findObserverFor('event').emit(taps);
+      expect(cap.getMetrics().inp).toBe(900);
+    });
+
+    it('the parts of one tap count once, and only the ten longest are kept', () => {
+      const cap = createPerformanceCapture();
+      const evt = findObserverFor('event');
+      evt.emit([300, 500, 400].map((duration) => makeEventTiming({ interactionId: 7, duration })));
+      evt.emit(Array.from({ length: 20 }, (_, i) => makeEventTiming({ interactionId: 14 + 7 * i, duration: 100 + i })));
+      counted(50);
+      expect(cap.getMetrics().inp).toBe(119);
+      counted(5_000);
+      expect(cap.getMetrics().inp).toBe(111);
+    });
+  });
+
+  it('a browser without the performance API: nothing is measured, and nothing throws', () => {
+    vi.stubGlobal('performance', undefined);
+    try {
+      const cap = createPerformanceCapture();
+      expect(cap.getMetrics()).toEqual({});
+      expect(visitVitals({ lcp: 1200 })).toMatchObject({ lcp_ms: 1200 });
+      const thrown = vi.fn((e: ErrorEvent) => e.preventDefault());
+      window.addEventListener('error', thrown);
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.removeEventListener('error', thrown);
+      expect(thrown).not.toHaveBeenCalled();
+      cap.destroy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // A phone that slept, or another tab in front: that wait is not the page's.
+  it.each(['event', 'first-input'])('leaves out an answer during which the page was hidden (%s)', (type) => {
+    const cap = createPerformanceCapture();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(5_000);
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    now.mockRestore();
+    const observer = findObserverFor(type);
+    observer.emit([makeEventTiming({ interactionId: 7, startTime: 4_900, duration: 600_000 })]);
+    expect(cap.getMetrics().inp).toBeUndefined();
+    observer.emit([makeEventTiming({ interactionId: 14, startTime: 4_000, duration: 120 })]);
+    observer.emit([makeEventTiming({ interactionId: 21, startTime: 700_000, duration: 80 })]);
+    expect(cap.getMetrics().inp).toBe(120);
+  });
+
+  it('a first tap under the threshold is an INP too, and the event for the same tap does not count twice', () => {
+    const cap = createPerformanceCapture();
+    findObserverFor('first-input').emit([makeEventTiming({ interactionId: 7, duration: 16 })]);
+    expect(cap.getMetrics().inp).toBe(16);
+    findObserverFor('event').emit([makeEventTiming({ interactionId: 7, duration: 48 })]);
+    expect(cap.getMetrics().inp).toBe(48);
+  });
+
   it('attaches attribution (event type, target selector, sub-phase timings)', () => {
     const cap = createPerformanceCapture();
     const evt = findObserverFor('event');

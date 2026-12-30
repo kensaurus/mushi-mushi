@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
+import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { expectedHead, isRunAlive, resumeSettings, saveSkillFiles } from './resume.js'
-import { runDir, saveState, type RunState } from './state.js'
+import { runDir, saveState, thisRunner, type RunState } from './state.js'
 
 const RUN = '20261006-093719-2ohc'
 const NOW = Date.parse('2026-10-06T10:30:00Z')
@@ -71,6 +72,15 @@ describe('isRunAlive', () => {
     expect(isRunAlive(state({ updatedAt: '2026-10-06T10:29:20Z' }), NOW)).toBe(true)
     expect(isRunAlive(state({ updatedAt: '2026-10-06T10:20:00Z' }), NOW)).toBe(false)
     expect(isRunAlive(state({ updatedAt: '2026-10-06T10:29:50Z', phase: 'failed' }), NOW)).toBe(false)
+  })
+
+  it('is over at once when its process is gone from this computer, and never guesses about another one', () => {
+    const gone = spawnSync(process.execPath, ['-e', '']).pid
+    const saved = { updatedAt: '2026-10-06T10:29:50Z' }
+    const { host } = thisRunner()
+    expect(isRunAlive(state({ ...saved, runner: thisRunner() }), NOW)).toBe(true)
+    expect(isRunAlive(state({ ...saved, runner: { pid: gone, host } }), NOW)).toBe(false)
+    expect(isRunAlive(state({ ...saved, runner: { pid: gone, host: 'another-computer/linux' } }), NOW)).toBe(true)
   })
 })
 

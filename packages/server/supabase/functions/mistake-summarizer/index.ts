@@ -3,7 +3,7 @@
  *
  * Called by mistake-clusterer when promoting a cluster to a lesson, or
  * triggered manually to refresh a lesson's three summary views:
- *   1. rule_text   — 2-line one-shot for PR injection (≤ 200 chars)
+ *   1. rule_text   — 2-line one-shot for PR injection (about 30 words)
  *   2. summary_paragraph — paragraph for .mushi/lessons.json
  *   3. full_essay  — full prose for the admin console lesson page
  *
@@ -22,6 +22,7 @@ import { withPlainWriting } from '../_shared/plain-writing.ts'
 import { reportsForModel } from '../_shared/report-for-model.ts'
 import { lessonContext } from './prompt.ts'
 import { guardProse } from '../_shared/prose-guard.ts'
+import { wholeSentences } from '../_shared/whole-sentences.ts'
 import { createAnthropic } from 'npm:@ai-sdk/anthropic@1'
 import { openAiProvider } from '../_shared/openai-compat.ts'
 import { generateText } from 'npm:ai@4'
@@ -33,6 +34,9 @@ import { claudeGenerateText } from '../_shared/claude-messages.ts'
 import { UsageByModel } from '../_shared/llm-cost.ts'
 import { recordLlmUsage } from '../_shared/llm-usage.ts'
 import { withAnthropicOrOpenAi } from '../_shared/llm-failover.ts'
+
+/** Out of room: Claude says max_tokens, the AI SDK says length. */
+const ranOut = (reason: string | null | undefined) => reason === 'max_tokens' || reason === 'length'
 
 /** The essay view's cap: a short guide, not an essay (2026-12-02). */
 const ESSAY_MAX_WORDS = 300
@@ -122,13 +126,14 @@ Deno.serve(
       const timed = async (
         usedModel: string,
         keySource: 'byok' | 'env',
-        call: () => Promise<{ text: string; usage: { promptTokens: number; completionTokens: number } }>,
+        call: () => Promise<{ text: string; finishReason?: string | null; usage: { promptTokens: number; completionTokens: number } }>,
       ) => {
         const startedAt = Date.now()
         try {
           const result = await call()
           record(usedModel, stage, startedAt, { result }, claudeDefault, keySource)
-          return result.text.trim()
+          // An answer cut by the token limit keeps its whole sentences only; "" when it has none.
+          return wholeSentences(result.text, Infinity, !ranOut(result.finishReason))
         } catch (err) {
           record(usedModel, stage, startedAt, { error: err }, claudeDefault, keySource)
           throw err
@@ -175,13 +180,14 @@ Deno.serve(
         'fast',
         `${baseContext}
 
-Write a 2-line preventive rule (≤ 200 chars total) that a developer should follow to prevent this class of bug. Format:
+Write a 2-line preventive rule that a developer should follow to prevent this class of bug: about 30 words in all, each line one complete sentence that ends with a full stop. Format:
 Line 1: What NOT to do (the anti-pattern)
 Line 2: What TO do instead
 
 Keep it concrete and actionable.`,
       )
-      updates.rule_text = (await guardProse(ruleText, { surface: 'lesson_rule' })).text
+      // Without one whole sentence the lesson keeps the text it had; the same for each view below.
+      if (ruleText) updates.rule_text = (await guardProse(ruleText, { surface: 'lesson_rule' })).text
     }
 
     if (views.includes('paragraph')) {
@@ -196,7 +202,7 @@ Write a 3-sentence paragraph suitable for a .mushi/lessons.json file. Describe:
 
 Be specific to the actual reports above.`,
       )
-      updates.summary_paragraph = (await guardProse(paragraph, { surface: 'lesson_paragraph', rewrite: cheapRewrite(300) })).text
+      if (paragraph) updates.summary_paragraph = (await guardProse(paragraph, { surface: 'lesson_paragraph', rewrite: cheapRewrite(300) })).text
     }
 
     if (views.includes('essay')) {
@@ -213,7 +219,7 @@ Write a short guide for developers, at most ${ESSAY_MAX_WORDS} words, that cover
 
 Use a short heading per part. Name files, functions and values from the reports above; skip any part they give you nothing to say about.`,
       )
-      updates.full_essay = (await guardProse(essay, { surface: 'lesson_essay', rewrite: cheapRewrite(900) })).text
+      if (essay) updates.full_essay = (await guardProse(essay, { surface: 'lesson_essay', rewrite: cheapRewrite(900) })).text
     }
 
     if (Object.keys(updates).length > 0) {
@@ -221,18 +227,18 @@ Use a short heading per part. Name files, functions and values from the reports 
       if (updateErr) {
         return new Response(JSON.stringify({ error: `Could not save the lesson views: ${updateErr.message}` }), { status: 500 })
       }
+    }
 
-      // One llm_invocations row per call (so a fallback run lands in each
-      // model's own cost bucket). These rows feed the per-project LLM budget.
-      const costErr = (await Promise.all(usageWrites)).find((w) => w.error)?.error ?? null
-      if (costErr) {
-        // The spend ledger feeds the per-project LLM budget; an unrecorded
-        // spend is a failure, not a success with a missing row.
-        return new Response(
-          JSON.stringify({ error: `Saved the lesson views but could not record their LLM cost: ${costErr}`, lessonId, updated: Object.keys(updates) }),
-          { status: 500 },
-        )
-      }
+    // One llm_invocations row per call (so a fallback run lands in each
+    // model's own cost bucket). These rows feed the per-project LLM budget.
+    const costErr = (await Promise.all(usageWrites)).find((w) => w.error)?.error ?? null
+    if (costErr) {
+      // The spend ledger feeds the per-project LLM budget; an unrecorded
+      // spend is a failure, not a success with a missing row.
+      return new Response(
+        JSON.stringify({ error: `Saved the lesson views but could not record their LLM cost: ${costErr}`, lessonId, updated: Object.keys(updates) }),
+        { status: 500 },
+      )
     }
 
     return new Response(

@@ -117,7 +117,7 @@ export function DatabaseHealthPane({ payload, readAt }: { payload: DbHealthPaylo
           <StatusPill status={STATUS_WORD_MARK[state]} label={STATUS_WORD_TEXT[state]} />
           {h && readAt ? <span>Read from Supabase <RelativeTime value={readAt} /></span> : null}
         </p>
-        <h3 className="text-xl leading-7 font-semibold tracking-tight text-fg">Database health</h3>
+        <h3 className="ground-word text-xl leading-7 text-fg">Database health</h3>
         {h ? null : (
           <p className="max-w-reading text-sm text-fg">
             {unlinked ? 'Link this app to its Supabase project to see its health.' : 'Add a scoped, read-only Supabase token to see its health.'}

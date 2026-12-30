@@ -26,6 +26,7 @@ import { JourneyCanvas } from '../components/journeys/JourneyCanvas'
 import { MAP_MIN_MOVES, movesInMap } from '../components/journeys/journeyLayout'
 import { RecordingCard, ScanBar } from '../components/journeys/JourneyControls'
 import { InfoHint } from '../components/ui/fields'
+import { StatusMark } from '../components/signal/StatusMark'
 import { FindingsSection, FirstPagesSection, FlowsSection, WorstFinding } from '../components/journeys/JourneyFindings'
 import { Btn, Callout, Card, ErrorAlert, PageColumns, PanelGroup, Section, SegmentedControl, Skeleton } from '../components/ui'
 import { useCountVisitsOff } from '../lib/countVisits'
@@ -33,7 +34,7 @@ import { useSetupStatus } from '../lib/useSetupStatus'
 import { usePageData } from '../lib/usePageData'
 import { docsUrl } from '../lib/docsUrl'
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
-import { JOURNEY_DAYS, journeyScoreStat, journeySdkState, journeyStartHints, journeysPath, pageChangesNote, percent, worstFinding, type JourneyDays, type JourneysData } from '../lib/journeys'
+import { JOURNEY_DAYS, journeyScoreStat, journeySdkState, journeyStartSteps, journeysPath, pageChangesNote, percent, worstFinding, type JourneyDays, type JourneysData } from '../lib/journeys'
 import { OFF_ON_PURPOSE_HOW } from '../lib/signalHistory'
 import { journeyVisitsDetail, VISIT_NAMES } from '../lib/numberNames'
 import { LIVE_RUN_POLL_MS, tabVisible } from '../lib/useFocusRefresh'
@@ -262,26 +263,32 @@ function ScreensUnnamed() {
  * install it.
  */
 function GettingStarted({ hasVisits, hasScan, sdkInstalled, projectId }: { hasVisits: boolean; hasScan: boolean; sdkInstalled: boolean; projectId: string }) {
-  const hints = journeyStartHints({ hasScan, hasVisits, sdkInstalled })
   return (
     <Card className="min-w-0 p-4" data-testid="journeys-getting-started">
-      <h2 className="text-sm font-semibold text-fg">No journeys to show yet</h2>
-      <p className="mt-0.5 text-xs text-fg-muted">The map needs real visits, a site scan, or both.</p>
-      <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-fg-secondary">
-        {hints.map((h) => (
-          <li key={h}>{h}</li>
+      <h2 className="section-title">No journeys to show yet</h2>
+      <p className="mt-1 text-sm text-fg-secondary">The map needs real visits, a site scan, or both.</p>
+      <ul className="mt-3 max-w-reading divide-y divide-rule-subtle border-y border-rule-subtle">
+        {journeyStartSteps({ hasScan, hasVisits, sdkInstalled }).map((step) => (
+          <li key={step.id} className="flex min-w-0 items-start gap-2.5 py-3">
+            <StatusMark status={step.done ? 'passed' : 'idle'} className="mt-1 shrink-0" />
+            <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm text-fg-secondary">
+              <h3 className="text-base font-semibold text-fg">{step.title}</h3>
+              {step.how ? <p>{step.how}</p> : null}
+              {step.id === 'visits' && !step.done ? (
+                sdkInstalled ? (
+                  <p>
+                    {OFF_ON_PURPOSE_HOW} <CountVisitsLink projectId={projectId} />
+                  </p>
+                ) : (
+                  <Btn kind="open" variant="ghost" size="sm" className="mt-1 self-start" to="/connect">
+                    Set up the SDK
+                  </Btn>
+                )
+              ) : null}
+            </div>
+          </li>
         ))}
-      </ol>
-      {sdkInstalled && !hasVisits && (
-        <p className="mt-2 text-xs text-fg-secondary">
-          {OFF_ON_PURPOSE_HOW} <CountVisitsLink projectId={projectId} />
-        </p>
-      )}
-      {!sdkInstalled && !hasVisits && (
-        <Btn kind="open" variant="ghost" size="sm" className="mt-3" to="/connect">
-          Set up the SDK
-        </Btn>
-      )}
+      </ul>
     </Card>
   )
 }

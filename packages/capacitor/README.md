@@ -17,7 +17,7 @@ import { Mushi } from '@mushi-mushi/capacitor';
 await Mushi.configure({
   projectId: 'proj_...',
   apiKey: 'mushi_...',
-  // Native builds default to Mushi Cloud. The browser preview (ionic serve) needs it set:
+  // Optional: Mushi Cloud is the default. Set it only for your own server:
   endpoint: 'https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api',
   triggerMode: 'both', // shake + floating button
 });
@@ -72,8 +72,18 @@ const { breadcrumbs } = await Mushi.getBreadcrumbs();
 
 When the app runs in a browser preview (`ionic serve`), the plugin falls back
 to a pure-TS implementation that calls the same `@mushi-mushi/core` API
-client used by the standalone web SDK. One difference: the fallback has no
-default `endpoint`, so `report()` throws until you pass one to `configure()`.
+client used by the standalone web SDK.
+
+Five calls work only there: `identifyWithToken`, `listMyReports`, `listMyComments`,
+`replyToReport` and `reopenReport`. On iOS and Android they reject. Check first:
+
+```ts
+import { Capacitor } from '@capacitor/core';
+
+if (!Capacitor.isNativePlatform()) {
+  const { reports } = await Mushi.listMyReports();
+}
+```
 
 ## Permissions
 
@@ -87,7 +97,7 @@ bottom sheet from the standalone SDKs.
 |------------------------|--------------------------------------|-------|
 | `projectId`            | _required_                           | Project UUID |
 | `apiKey`               | _required_                           | Project API key (`mushi_...`) |
-| `endpoint`             | `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api` on iOS and Android; none in the browser fallback | Override for self-hosting. Required in the browser fallback |
+| `endpoint`             | `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api` | Override for self-hosting |
 | `triggerMode`          | `'shake'`                            | `'shake'` / `'button'` / `'both'` / `'none'` |
 | `captureScreenshot`    | `true`                               | Disable for HIPAA-sensitive flows |
 | `minDescriptionLength` | `20`                                 | Same default as the native iOS and Android SDKs |

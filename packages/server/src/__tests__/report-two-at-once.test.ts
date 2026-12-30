@@ -54,11 +54,13 @@ vi.mock('../../supabase/functions/_shared/reputation.ts', async (importOriginal)
 let app: Hono
 let transition: typeof import('../../supabase/functions/_shared/report-transition.ts')
 let sentry: typeof import('../../supabase/functions/_shared/sentry-ingest.ts')
+let cloudwatch: typeof import('../../supabase/functions/_shared/cloudwatch-ingest.ts')
 
 beforeAll(async () => {
   ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => (k === 'SUPABASE_URL' ? 'https://x.supabase.co' : undefined) } }
   transition = await import('../../supabase/functions/_shared/report-transition.ts')
   sentry = await import('../../supabase/functions/_shared/sentry-ingest.ts')
+  cloudwatch = await import('../../supabase/functions/_shared/cloudwatch-ingest.ts')
   const { registerReportsRoutes } = await import('../../supabase/functions/api/routes/reports.ts')
   app = new Hono()
   registerReportsRoutes(app as never)
@@ -323,5 +325,90 @@ describe('Sentry reopens a closed report (BL-431)', () => {
     expect(await alert('poll')).toEqual({ outcome: 'reopened', reportId: R })
     await settled()
     expect(out.plugins.mock.calls.map((c) => c[3])).toEqual([{ report: { id: R, status: 'reopened' }, previousStatus: 'verified', actor: { kind: 'system', id: 'sentry-poll' } }])
+  })
+})
+
+describe('a CloudWatch alarm reopens a closed report (BL-435)', () => {
+  const KEY = 'arn:aws:cloudwatch:us-east-1:123456789012:alarm:errors'
+  const alarm = (at = '2026-12-30T10:00:00.000+0000') =>
+    cloudwatch.ingestCloudWatchAlarm(db as never, {
+      projectId: P,
+      alarm: { AlarmName: 'errors', AlarmArn: KEY, NewStateValue: 'ALARM', StateChangeTime: at },
+      topicArn: 'arn:aws:sns:us-east-1:123456789012:alerts',
+      messageId: `m-${at}`,
+      now: new Date('2026-12-30T10:00:30.000Z'),
+      classify: () => {},
+    })
+  const alarmRow = () => db.table('cloudwatch_alarms')[0]!
+  const alarmOnReport = () => (row().custom_metadata as { cloudwatch?: Row } | null)?.cloudwatch
+  const closeFixed = async (mode: 'auto' | 'review' = 'auto') => {
+    db.table('project_settings')[0]!.reporter_updates_mode = mode
+    await page('fixed')
+    await settled()
+    for (const f of Object.values(out)) f.mockClear()
+  }
+  beforeEach(() => {
+    db.table('cloudwatch_alarms').push({ id: 'a-1', project_id: P, alarm_key: KEY, report_id: R, state: 'OK', state_changed_at: '2026-12-29T10:00:00.000Z', alarm_count: 1, ok_count: 1 })
+  })
+
+  it('takes the steps of a reopening by a person: the plugins hear it, and its Sentry links open again', async () => {
+    await closeFixed()
+    Object.assign(row(), { closed_reason: 'works_as_intended' })
+    expect(await alarm()).toEqual({ outcome: 'reopened', reportId: R })
+    await settled()
+    expect(row()).toMatchObject({ status: 'reopened', reopened_at: expect.any(String), regressed_at: expect.any(String), regression_count: 1, fixed_at: null, closed_reason: null })
+    expect(alarmOnReport()).toMatchObject({ state: 'ALARM', alarmCount: 2 })
+    expect(out.plugins.mock.calls.map((c) => c[3])).toEqual([{ report: { id: R, status: 'reopened' }, previousStatus: 'fixed', actor: { kind: 'system', id: 'cloudwatch-webhook' } }])
+    // Sentry did not see this one: an issue that was resolved with the report is opened there too.
+    expect(out.sentryReopen.mock.calls).toEqual([[db, P, R]])
+    expect(notices()).toEqual([['fixed', 'sent'], ['reopened', 'sent']])
+  })
+
+  it('takes back a "fixed" that still waits, for the daily email and in the Outbox', async () => {
+    await closeFixed('review')
+    db.table('notification_deliveries').push({ id: 'mail', report_id: R, reporter_token_hash: 'rk1_other', notification_type: 'fixed', channel: 'email', status: 'deferred', created_at: new Date().toISOString() })
+    await alarm()
+    await settled()
+    expect(notices()).toEqual([['fixed', 'discarded']])
+    expect(db.table('notification_deliveries').find((d) => d.id === 'mail')).toMatchObject({ status: 'skipped' })
+  })
+
+  it('a person reopens it first: the alarm is noted on the report and nobody is told again', async () => {
+    await closeFixed()
+    rightBeforeTheWrite(() => page('reopened'))
+    expect(await alarm()).toEqual({ outcome: 'deduped', reportId: R })
+    await settled()
+    expect(heard()).toEqual([['fixed', 'reopened', 'admin']])
+    expect(row().regression_count).toBe(0)
+    expect(alarmOnReport()).toMatchObject({ state: 'ALARM' })
+    expect(alarmRow()).toMatchObject({ state: 'ALARM', alarm_count: 2 })
+  })
+
+  it('a second alarm at the same moment counts and tells once', async () => {
+    await closeFixed()
+    rightBeforeTheWrite(() => alarm())
+    expect(await alarm('2026-12-30T10:00:01.000+0000')).toEqual({ outcome: 'deduped', reportId: R })
+    await settled()
+    expect(row().regression_count).toBe(1)
+    expect(heard()).toHaveLength(1)
+  })
+
+  it('it was only confirmed meanwhile: it is reopened from there, and what was written then stays', async () => {
+    await closeFixed()
+    rightBeforeTheWrite(async () => { Object.assign(row(), { status: 'verified', custom_metadata: { confirmedBy: 'person' } }) })
+    expect(await alarm()).toEqual({ outcome: 'reopened', reportId: R })
+    await settled()
+    expect(heard()).toEqual([['verified', 'reopened', 'system']])
+    expect(row().custom_metadata).toMatchObject({ confirmedBy: 'person', cloudwatch: { state: 'ALARM' } })
+  })
+
+  it('everybody is told although the alarm itself could not be saved: AWS sends it again, and then it is a repeat', async () => {
+    await closeFixed()
+    failWrite = (table, op) => (table === 'cloudwatch_alarms' && op === 'update' ? 'down' : null)
+    await expect(alarm()).rejects.toThrow('cloudwatch_alarms update failed')
+    failWrite = () => null
+    expect(await alarm()).toEqual({ outcome: 'deduped', reportId: R })
+    await settled()
+    expect(heard()).toEqual([['fixed', 'reopened', 'system']])
   })
 })

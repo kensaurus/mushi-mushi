@@ -314,6 +314,33 @@ describe('status transitions', () => {
       await close(fake)
       expect(fake.table('reporter_notifications')).toHaveLength(1)
     })
+
+    describe('reopened in between (BL-306)', () => {
+      const reopened = { ...grouped, reports: [{ ...grouped.reports[0], reopened_at: '2026-12-20T00:00:00Z' }] }
+      /** What the database trigger writes, with now(): once per canonical report. */
+      const byTrigger = (created_at: string) => ({ id: 'trig', report_id: REPORT, reporter_token_hash: OWNER, notification_type: 'duplicate_linked', status: 'sent', dedupe_key: CANONICAL, payload: {}, created_at })
+
+      it('closed as a duplicate of the same report again: the reporter is told again, once', async () => {
+        const fake = dbWithNotifUnique({ ...reopened, reporter_notifications: [byTrigger('2026-12-10T00:00:00Z')] })
+        await close(fake)
+        await close(fake)
+        const rows = fake.table('reporter_notifications')
+        expect(rows).toHaveLength(2)
+        expect(rows[1]).toMatchObject({ notification_type: 'duplicate_linked', status: 'sent', payload: { canonicalReportId: CANONICAL } })
+      })
+
+      it('its first close as a duplicate comes after the reopening: the trigger told it, and nothing is added', async () => {
+        const fake = dbWithNotifUnique({ ...reopened, reporter_notifications: [byTrigger('2026-12-20T00:00:01Z')] })
+        await close(fake)
+        expect(fake.table('reporter_notifications')).toHaveLength(1)
+      })
+
+      it('the same when the trigger could not write it: one notice, under the key the trigger uses', async () => {
+        const fake = dbWithNotifUnique(reopened)
+        await close(fake)
+        expect(fake.table('reporter_notifications').map((r) => r.dedupe_key)).toEqual([CANONICAL])
+      })
+    })
   })
 
   it('holds pipeline messages in review mode', async () => {

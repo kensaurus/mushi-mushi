@@ -26,12 +26,14 @@ import Anthropic from '@anthropic-ai/sdk'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from 'playwright'
+import { refuseLinksOut } from './links-out.js'
 import { AUDIT_DEFAULT_ALLOW, auditHome } from './audit.js'
 import { gotoPatiently, openSession, PLACEHOLDERS_SOURCE, replay, settle, surfaceUrl, type BrowserSession } from './capture.js'
 import { askApi, askClaudeCode, askCursor } from './checker.js'
 import { discover } from './discover.js'
 import { isGuardNoise, type AllowRule } from './guard.js'
 import { dHash } from './image.js'
+import { SignedOutError } from './plain-errors.js'
 import { isFrameworkNoise, runProbes } from './probes.js'
 import { routesFromSource, trimTrailingSlashes } from './routes.js'
 import {
@@ -53,6 +55,7 @@ import { SCREENSHOT_PUT_HEADERS, type SyncConfig } from './sync.js'
 import type { ReplayStep } from './types.js'
 import { linkTargets } from './link-targets.js'
 import { webBuild, type UploadBuild } from './build-info.js'
+import { withoutAgentWords } from './state.js'
 
 export type ScoreVia = 'server' | 'claude-code' | 'cursor' | 'anthropic-api'
 
@@ -311,6 +314,7 @@ export function writeCapture(dir: string, c: PageCapture): string {
 export function readCaptures(dir: string): Array<{ folder: string; facts: UxPageFacts }> {
   const root = join(dir, 'pages')
   if (!existsSync(root)) return []
+  refuseLinksOut(dir)
   const out: Array<{ folder: string; facts: UxPageFacts }> = []
   for (const name of readdirSync(root).sort()) {
     const folder = join(root, name)
@@ -546,7 +550,7 @@ async function captureAll(opts: ScorecardOptions, dir: string, progress: (m: str
       await probe.goto(opts.url, { waitUntil: 'domcontentloaded', timeout: 60_000 })
       await probe.waitForTimeout(2500)
       if (SIGN_IN_PATH_RE.test(new URL(probe.url()).pathname) || (await probe.locator('input[type="password"]').count()) > 0) {
-        throw new Error('The browser profile is signed out of this app. Ask the owner to sign the cached profile in once; never type credentials.')
+        throw new SignedOutError(opts.url)
       }
       // Which build these pages show, when the app publishes it (a version meta tag, /version.json, /__version).
       if (found) found.build = await readWebBuild(probe, opts.url).catch(() => webBuild({ url: opts.url }))
@@ -648,7 +652,7 @@ export async function syncScorecard(
     started_at: input.startedAt,
     finished_at: input.finished ? new Date().toISOString() : null,
     error: input.error ?? null,
-    pages: input.pages.map((p) => ({ facts: p.facts, score: p.score ?? null, shots: input.uploaded?.get(p.facts.key) ?? [], ...(p.error && !p.score ? { error: p.error } : {}) })),
+    pages: input.pages.map((p) => ({ facts: p.facts, score: p.score ?? null, shots: input.uploaded?.get(p.facts.key) ?? [], ...(p.error && !p.score ? { error: withoutAgentWords(p.error) } : {}) })),
     ...(input.causes ? { causes: input.causes } : {}),
     // Which build the pages show; capturedAt is when this run began capturing.
     ...(input.build ?? {}),

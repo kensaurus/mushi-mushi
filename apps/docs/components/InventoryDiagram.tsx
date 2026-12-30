@@ -8,12 +8,14 @@ import {
   DiagramVArrow,
 } from './diagram-primitives'
 
+// The gates `mushi-mcp-ci gates` runs for `all` (packages/mcp-ci/src/gates.ts ALL_GATES).
 const GATES = [
-  { num: '1', title: 'no-dead-handler', desc: 'Empty onClick / onSubmit', tag: 'ESLint static', color: VIZ.info },
-  { num: '2', title: 'no-mock-leak', desc: 'Faker / placeholder data in non-test paths', tag: 'ESLint static', color: VIZ.info },
-  { num: '3', title: 'Inventory drift', desc: 'Actions added, removed, or renamed', tag: 'Action runner', color: VIZ.warn },
-  { num: '4', title: 'Agentic failure', desc: 'Handler regressions across deploys', tag: 'Action runner', color: VIZ.warn },
-  { num: '5', title: 'Synthetic walk', desc: "Monitor's last walk against staging", tag: 'Synthetic monitor', color: VIZ.accent },
+  { num: '1', title: 'dead_handler', desc: 'A button or form that does nothing', tag: 'ESLint in your CI', color: VIZ.info },
+  { num: '2', title: 'mock_leak', desc: 'Made-up data in code your users run', tag: 'ESLint in your CI', color: VIZ.info },
+  { num: '3', title: 'api_contract', desc: 'The app calls an address that no backend route answers', tag: 'Mushi Mushi server', color: VIZ.warn },
+  { num: '4', title: 'status_claim', desc: 'The inventory says verified, and nothing proves it', tag: 'Mushi Mushi server', color: VIZ.warn },
+  { num: '5', title: 'orphan_endpoint', desc: 'A backend route nobody called in 30 days (a warning)', tag: 'Mushi Mushi server', color: VIZ.accent },
+  { num: '6', title: 'unknown_call', desc: 'Your users\' browsers call an address the inventory does not know', tag: 'Mushi Mushi server', color: VIZ.accent },
 ]
 
 const INVENTORY_MODEL_ARIA =
@@ -42,16 +44,16 @@ export function InventoryModelDiagram() {
         </div>
       </div>
 
-      <p style={{ margin: '12px 0 0', fontSize: 11, opacity: 0.55, textAlign: 'center', fontFamily: 'var(--mushi-font-mono, monospace)' }}>
+      <p style={{ margin: '12px 0 0', fontSize: 12, opacity: 0.85, textAlign: 'center', fontFamily: 'var(--mushi-font-mono, monospace)' }}>
         Every <strong>action</strong> carries an <strong>expected_outcome</strong> contract — the source of truth for gates, agents, and the synthetic monitor.
       </p>
     </DiagramFigure>
   )
 }
 
-const GATES_ARIA = 'Five inventory quality gates: dead handler lint, mock leak lint, inventory drift, agentic failure, synthetic walk.'
+const GATES_ARIA = 'Six inventory gates: dead_handler, mock_leak, api_contract, status_claim, orphan_endpoint, unknown_call.'
 
-/** 5-gate composite check strip */
+/** The six gates of the GitHub Action, in the order it runs them. */
 export function GatesStrip() {
   return (
     <div className="not-prose my-6" role="img" aria-label={GATES_ARIA}>
@@ -87,18 +89,18 @@ export function GatesStrip() {
               </span>
               <code style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: '0.02em', wordBreak: 'break-all' }}>{g.title}</code>
             </div>
-            <p style={{ fontSize: 11, margin: 0, opacity: 0.7, lineHeight: 1.4 }}>{g.desc}</p>
+            <p style={{ fontSize: 12, margin: 0, opacity: 0.9, lineHeight: 1.4 }}>{g.desc}</p>
             <span
               style={{
                 display: 'inline-block',
                 marginTop: 8,
-                fontSize: 9,
+                fontSize: 11,
                 letterSpacing: '0.06em',
                 textTransform: 'uppercase',
                 padding: '2px 6px',
                 borderRadius: 4,
                 background: 'color-mix(in srgb, currentColor 8%, transparent)',
-                opacity: 0.65,
+                opacity: 0.85,
                 fontFamily: 'var(--mushi-font-mono, monospace)',
               }}
             >
@@ -107,8 +109,8 @@ export function GatesStrip() {
           </div>
         ))}
       </div>
-      <p style={{ margin: '10px 0 0', fontSize: 11, opacity: 0.5, textAlign: 'center', fontFamily: 'var(--mushi-font-mono, monospace)' }}>
-        Gates 1–2 are static (no network). Gates 3–5 talk to the Mushi Mushi gateway. All five roll up into <code>mushi-mushi/gates</code>.
+      <p style={{ margin: '10px 0 0', fontSize: 12, opacity: 0.85, textAlign: 'center', fontFamily: 'var(--mushi-font-mono, monospace)' }}>
+        Gates 1 and 2 read your ESLint report. Gates 3 to 6 compare what the Mushi Mushi server knows.
       </p>
     </div>
   )

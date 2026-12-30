@@ -9,7 +9,7 @@ description: The Mushi Mushi console page that mushi login opens so you can appr
 
 # CLI device auth
 
-**Route:** `/cli-auth?code=XXXX-XXXX`
+**Route:** `/cli-auth?code=XXXX-XXXX`, with `&app=<project id>` when the terminal asked for one app
 
 > **Scenario:** You ran `mushi login` in a terminal. The CLI opened this page
 > so you can approve the device code while signed into the console.
@@ -26,6 +26,7 @@ grant for the Mushi Mushi CLI:
    those apps. A key works until you remove it under **Manage apps**. The page also names the
    account you are signed in with. **Use another account** signs you in with another
    Google or GitHub account and comes back here; the first account stays in the account switcher.
+   When the terminal asked for one app and this account cannot make a key for it, a warning says so here.
 5. Click **Approve CLI connection** → `POST /v1/cli/auth/device/approve`. **Deny**
    rejects the code (`POST /v1/cli/auth/device/reject`).
 6. The page polls `GET /v1/cli/auth/device/status` until the CLI claims the token

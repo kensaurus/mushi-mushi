@@ -1,25 +1,27 @@
 ---
-title: "Incident loop: from bug report to fix prompt"
-description: Run npx mushi-mushi, ship, and let Mushi Mushi turn your first user-reported bug into a plain-English diagnosis and a paste-ready fix for Cursor or Claude Code.
+title: "From a user's bug report to a fix in your editor"
+description: A user reported a bug in your live app. Read the likely cause in plain English and let Cursor or Claude Code fix it, by copy and paste or over MCP.
 ---
 
 import { Callout } from 'nextra/components'
 import { TroubleshootingAccordion } from '../../components/TroubleshootingAccordion'
 import { INCIDENT_LOOP_LEDE } from '@/lib/public-copy'
 
-# Incident loop
+# From a user's report to a fix
 
 <Lede>{INCIDENT_LOOP_LEDE}</Lede>
 
 <InThirtySeconds>
-- A user reports a bug in your live app, and Mushi Mushi works out what probably broke.
-- Your editor reads that over MCP, with instructions for the fix.
+- Open the bug in the console, press **Copy fix prompt** and paste it into your AI. That is all you need.
+- Fixing bugs often? Connect your editor once. Then you ask it for the latest report and copy nothing.
 - Your AI makes the change. You read it before it goes live. You need no extra AI key.
+
+No report button in your app yet? Start with the [quickstart](/quickstart).
 </InThirtySeconds>
 
-## No MCP? Copy the fix prompt
+## The short way: copy the fix prompt
 
-Open the report in the console and click **Copy fix prompt** (under **Fix it
+In the console, open **Bugs** and pick the report. Click **Copy fix prompt** (under **Fix it
 with your coding agent**). Paste it into Claude Code, Cursor (now Grok Build), Codex or Windsurf.
 
 <details>
@@ -27,41 +29,35 @@ with your coding agent**). Paste it into Claude Code, Cursor (now Grok Build), C
 
 One self-contained prompt: the diagnosis, the suggested fix, repro steps, page
 and browser, the key console lines, likely files, and what "done" means. No MCP
-or editor setup is needed. The steps below are the MCP route, which lets the
-agent fetch the details and close the report itself.
+or editor setup is needed.
 
 </details>
 
-## Before you start
+<YouWillSee>**You'll see:** your AI name the cause and change the code. Read the change, then publish it. [After the fix](/quickstart/live-to-confirmed) says how the person who reported it hears about it.</YouWillSee>
 
-- A Mushi Mushi project and API key ([credentials](/concepts/credentials)).
+## The connected way: your editor reads the report
+
+MCP is the standard way AI editors connect to outside tools. With it your agent can fetch
+the details and close the report itself.
+
+You need:
+
+- Mushi Mushi in your app ([quickstart](/quickstart)).
 - At least one report: from the SDK, the one `npx mushi-mushi` sends at the end, or a Sentry alert.
 - MCP connected to your editor ([MCP quickstart](/quickstart/mcp)). The agent needs write access to close the report as fixed (it then reads **Live**). Signing in through the hosted MCP (the default for Cursor and Claude Code) gives it; a key with only `mcp:read` does not.
 
-## The loop
-
 <Steps>
 
-### Capture or pick a report
+### Pick a report
 
-New project:
-
-```bash
-npx mushi-mushi
-```
-
-The wizard writes `.env.local` and offers to run `mushi connect`: say yes to wire
-Cursor's MCP config and wait for the first heartbeat from your app. From
-version 0.54.0 of the CLI it then asks what is wrong in your app and sends your
-answer as a report.
-
-Existing report: open **Bugs** in the console and copy its ID, or ask the agent *"list recent mushi reports"*.
+Ask your agent *"list recent mushi reports"*, or open **Bugs** in the console and copy
+the report's ID.
 
 <YouWillSee>**You'll see:** a report ID, and the report in the console with a plain-English title.</YouWillSee>
 
 ### Pull the fix context
 
-In Cursor, ask:
+Ask your agent:
 
 > Use Mushi Mushi MCP: call `get_fix_context` for report `<uuid>` and summarize the root cause in plain English.
 
@@ -90,10 +86,13 @@ instead.
 
 ### Watch it go Live, then Confirmed
 
-Once the fix is merged, the bug reads **Merged**, then **Live** when Mushi Mushi sees a
-production deploy with it. It reads **Confirmed** only when something proves the fix works:
+When you made the fix yourself, publish it and close the bug with **It is fixed: close**, or ask
+your agent to mark it fixed. When Mushi Mushi opened the pull request, the bug reads **Merged**
+after the merge, then **Live** when Mushi Mushi sees a production deploy with it.
+
+The bug reads **Confirmed** only when something proves the fix works:
 the reporter taps "it works", a check passes again, or Sentry stays quiet for 72 hours. See
-[After the fix: Live, then Confirmed](/quickstart/live-to-confirmed).
+[After the fix](/quickstart/live-to-confirmed).
 
 </Steps>
 
@@ -105,6 +104,5 @@ the reporter taps "it works", a check passes again, or Sentry stays quiet for 72
 
 - [MCP server quickstart](/quickstart/mcp)
 - [Cursor integration](/integrations/cursor)
-- [Fix orchestrator](/concepts/fix-orchestrator): optional draft PR dispatch
 - [Evidence, not confidence](/concepts/evidence-not-confidence): how much a diagnosis rests on, before you paste its fix
-- [After the fix: Live, then Confirmed](/quickstart/live-to-confirmed)
+- [After the fix: is it live, and does it work?](/quickstart/live-to-confirmed)

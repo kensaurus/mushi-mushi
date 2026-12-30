@@ -12,9 +12,12 @@ import { SETTINGS_SECTION_IDS } from '../../lib/settingsTabs'
 /** General's sections, in page order (ids set on each SettingsList / card). */
 const GENERAL_SECTIONS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'slack', label: 'Bug alerts' },
+  { id: 'autofix-mode', label: 'Fixes' },
+  { id: 'spend-limits', label: 'Spend limits' },
   // Sentry, the Supabase link, bug sorting, daily limits and the widget line (ADR 0069).
   { id: 'settings-advanced', label: 'Advanced' },
-  { id: 'spend-limits', label: 'Spend limits' },
+  // Pull request review, verified merge, CI cost and CI policy (SettingsPage's fold).
+  { id: 'settings-fixes-ci', label: 'Fixes and CI' },
   // Onboarding emails and the team Slack bot: account-wide (2026-12-01; the help index is on Health).
   { id: SETTINGS_SECTION_IDS.accountWide, label: 'For every app' },
 ]

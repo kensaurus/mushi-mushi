@@ -91,7 +91,8 @@ describe('ReportPreviewDrawer', () => {
     await renderDrawer()
     expect(document.body.querySelector<HTMLElement>('[data-testid="bug-sure-steps"]')!.dataset.steps).toBe('2 of 4')
     expect(document.body.querySelector('[data-testid="bug-how-sure"]')!.textContent).toBe('Two kinds of evidence agree')
-    expect(document.body.innerHTML).not.toContain('97%')
+    // As a number of its own: the drawer slides in, and "translateX(13.4697%)" is not a confidence.
+    expect(document.body.innerHTML).not.toMatch(/(?<![\d.])97\s?%/)
     expect(document.body.innerHTML).not.toContain('aria-valuenow="97"')
   })
 

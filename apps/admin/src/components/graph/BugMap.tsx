@@ -13,6 +13,7 @@ import { bugMapData, MOST_SHARED, planMap, type MapItem, type MapLink } from '..
 import type { BugGroup } from '../../lib/bugGroups'
 import { pluralizeWithCount } from '../../lib/format'
 import { appLink } from '../../lib/openApp'
+import { placeName } from '../../lib/placeName'
 import { componentReportsHref } from '../../lib/reportsListFilters'
 import { readVizToken } from '../../lib/vizTokens'
 import { useMediaQuery } from '../../lib/useMediaQuery'
@@ -98,7 +99,13 @@ function ItemLink({ item }: { item: MapItem }) {
   const here = item.group ? `/graph?group=${item.group.id}` : item.kind === 'part' ? componentReportsHref(item.name) : null
   // Several apps on the map: the link opens in the app the thing belongs to.
   const to = here && item.app ? appLink(here, item.app) : here
-  return to ? <Link to={to} className="font-medium text-accent-foreground hover:underline">{item.name}</Link> : <span className="font-medium text-fg">{item.name}</span>
+  const { short, folder } = item.group ? { short: item.name, folder: null } : placeName(item.name)
+  return (
+    <>
+      {to ? <Link to={to} className="font-medium text-accent-foreground hover:underline">{short}</Link> : <span className="font-medium text-fg">{short}</span>}
+      {folder ? <span className="text-xs text-fg-secondary"> {folder}</span> : null}
+    </>
+  )
 }
 
 type NameApp = (item: MapItem) => string | null
@@ -173,7 +180,7 @@ function Chip({ data, width }: { data: ChipData; width?: number }) {
       <Handle type="target" position={Position.Left} className="border-0! bg-transparent!" />
       <Handle type="source" position={Position.Right} className="border-0! bg-transparent!" />
       <Sign item={item} />
-      <span className="min-w-0 truncate">{item.name}</span>
+      <span className="min-w-0 truncate">{item.group ? item.name : placeName(item.name).short}</span>
       {app && !item.group ? <span className="min-w-0 max-w-28 shrink-0 truncate text-fg-secondary">{app}</span> : null}
       {item.group ? <span className="ml-auto shrink-0 tabular-nums text-fg-secondary">{item.group.members}</span> : (item.groups ?? 0) > 1 ? <span className="ml-auto shrink-0 text-fg-secondary">{item.groups} groups</span> : null}
     </div>

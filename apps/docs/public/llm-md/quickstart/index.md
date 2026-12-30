@@ -55,7 +55,7 @@ npx mushi-mushi setup --ide cursor
 Then ask it: *"Get the latest Mushi Mushi report and fix it."*
 
 To name the file, Mushi Mushi has to see your code. Connect your GitHub
-repository on the console's **Connect** page. Without it you still get the likely
+repository on the console's **Connect** page (under **Settings**). Without it you still get the likely
 cause, but no file names.
 
 **You'll see:** what went wrong and how to check the fix. Read the change before it goes live.
@@ -76,6 +76,15 @@ nothing here. Your own server, or no such file? Here are
 [the names for each framework](/concepts/credentials#environment-variable-names).
 
 **You'll see:** the report button on your live site.
+
+## What comes next
+
+Your button is live. From here on:
+
+1. **A user reports a bug.** You ask your editor for the latest report and fix it:
+   [from a report to a fix](/quickstart/incident-loop).
+2. **The fix goes live.** The person who reported it is asked whether it works for
+   them: [after the fix](/quickstart/live-to-confirmed).
 
 ## Rather let your AI editor do it?
 
@@ -99,11 +108,13 @@ The wizard finds it for you. Here is what it installs and what goes in your code
 Previews for native apps: [iOS](/quickstart/ios) · [Android](/quickstart/android) · [Flutter](/quickstart/flutter).
 No SDK for your stack? Send reports with [one curl](/quickstart/http-api).
 
-## Where to start
+## Your situation
 
-Pick the one that sounds like you.
+Something else brought you here? Pick the one that sounds like you.
 
-A first diagnosis usually arrives in about 10 seconds. Pick a starting point:
+## More guides
+
+Guides for one tool or one kind of app:
 
 ## Good to know
 

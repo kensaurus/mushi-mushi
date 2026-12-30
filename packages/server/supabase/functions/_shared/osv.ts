@@ -306,6 +306,33 @@ export function fixedVersionFor(advisory: Pick<Advisory, 'affected'>, ecosystem:
   return fixes.length === 0 ? null : fixes.sort(compareVersions)[0]
 }
 
+/** Starts with a number, so compareVersions means something. */
+const COMPARABLE = /^v?\d/i
+
+/**
+ * Is `version` provably outside every range the advisory lists for this package? A hole fixed on two
+ * release lines (3.10.2 and 4.17.21) leaves 3.10.2 outside, though it is below the higher fix. False
+ * whenever a range cannot be read: no range, a `limit`, a version that is not a number.
+ */
+export function outsideAffectedRanges(advisory: Pick<Advisory, 'affected'>, ecosystem: string, name: string, version: string): boolean {
+  if (!COMPARABLE.test(version)) return false
+  const ranges = advisory.affected.filter((a) => a.ecosystem === ecosystem && samePackage(ecosystem, a.name, name)).flatMap((a) => (a.ranges.length ? a.ranges : [{ type: '', events: [] }]))
+  return ranges.length > 0 && ranges.every((r) => {
+    if (r.events.length === 0) return false
+    // The last event at or before the version decides (OSV schema, "Evaluation"); last_affected ends just after itself.
+    const events: Array<{ at: string; opens: boolean; inclusive: boolean }> = []
+    for (const e of r.events) {
+      const at = e.introduced ?? e.fixed ?? e.last_affected
+      if (e.limit !== undefined || at === undefined || !COMPARABLE.test(at)) return false
+      events.push({ at, opens: e.introduced !== undefined, inclusive: e.last_affected === undefined })
+    }
+    const past = events
+      .sort((a, b) => compareVersions(a.at, b.at) || Number(a.opens) - Number(b.opens))
+      .filter((e) => (e.inclusive ? compareVersions(e.at, version) <= 0 : compareVersions(e.at, version) < 0))
+    return !(past.at(-1)?.opens ?? false)
+  })
+}
+
 // ── CVSS v3.x base score ─────────────────────────────────────────────────────
 // FIRST CVSS v3.1 specification §7.1 and Appendix A (Roundup).
 

@@ -131,6 +131,13 @@ describe('PageStatus metric visual (2026-11-19)', () => {
     expect(container.querySelector('dl')!.classList.contains(cols)).toBe(true)
   })
 
+  it('puts no ground of its own behind the time in a narrow column, where it was a white patch on a coloured one', async () => {
+    await render(createElement(PageStatus, { sentence: 'Something.', metrics: [{ label: 'Went live', value: 40 }], freshness: { at: new Date().toISOString() } }))
+    const time = [...container.querySelectorAll('div')].find((d) => d.className.includes('@4xl/status:absolute'))!
+    expect(time.textContent).toContain('Updated')
+    expect(time.classList.contains('bg-surface-raised')).toBe(false)
+  })
+
   it('still drops all-empty numbers even when they carry a visual', async () => {
     const metrics: PageStatusMetrics = [{ label: 'Agreed', value: 0, visual: createElement('span', { 'data-testid': 'metric-visual' }) }]
     await render(createElement(PageStatus, { sentence: 'Nothing yet.', metrics }))

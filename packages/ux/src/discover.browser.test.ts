@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { captureSurface, openSession, type BrowserSession } from './capture.js'
-import { discover } from './discover.js'
+import { discover, newDiscoverRecord } from './discover.js'
 import { VIEWPORTS } from './types.js'
 
 /**
@@ -121,6 +121,13 @@ describe('discover + capture on the fixture app', () => {
     expect(app.writes).toEqual([])
     expect(session.guard.blocked.length).toBeGreaterThan(0)
     expect(session.guard.blocked.every((b) => b.method === 'POST')).toBe(true)
+  })
+
+  it('opens no more tabs and dialogs than the run may take, and says that is why it stopped', async () => {
+    const record = newDiscoverRecord()
+    const surfaces = await discover(session, { baseUrl: app.url, startPaths: ['/'], onlyStartPaths: true, budget: { maxStates: 2 }, record })
+    expect(surfaces).toHaveLength(2)
+    expect(record.stoppedBy).toBe('states')
   })
 })
 

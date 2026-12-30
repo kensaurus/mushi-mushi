@@ -36,7 +36,7 @@ import { AnomaliesStatusBanner, isAnomaliesStatusBannerCritical } from '../compo
 import { AnomaliesDetectionGuide } from '../components/anomalies/AnomaliesDetectionGuide'
 import { AnomaliesSnapshotStrip } from '../components/anomalies/AnomaliesSnapshotStrip'
 import { AnomaliesReadout } from '../components/anomalies/AnomaliesReadout'
-import { spikeKind, SpikesOverview } from '../components/anomalies/SpikesOverview'
+import { metricName, spikeKind, SpikesOverview } from '../components/anomalies/SpikesOverview'
 import {
   EMPTY_ANOMALIES_STATS,
   type AnomaliesStats,
@@ -265,6 +265,7 @@ export function AnomaliesPage() {
                 statLabels={copy?.statLabels}
                 onAddMetrics={() => setActiveTab('metrics')}
                 onReview={() => setActiveTab('anomalies')}
+                countBelow={activeTab === 'overview' && Boolean(projectId) && stats.metricPointCount > 0}
               />
             ),
           },
@@ -303,11 +304,12 @@ export function AnomaliesPage() {
 
       {activeTab === 'overview' && (
         <div className="space-y-4">
-          {/* The metrics themselves, with releases and spikes on them: the
-              status sentence above already says how many spikes wait. */}
+          {/* The metrics themselves, with releases and spikes on them. Its heading says how many
+              jumps wait, so the strip above does not (countBelow). */}
           {projectId && stats.metricPointCount > 0 && (
             <SpikesOverview
               projectId={projectId}
+              openCount={stats.openAnomalies}
               onConfirm={canEditProject ? confirm : undefined}
               onDismiss={canEditProject ? dismiss : undefined}
               // No points to draw for any metric, but spikes wait: list them here, not behind a tab.
@@ -394,7 +396,7 @@ function AnomaliesTab({
           <li key={a.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5">
             <div className="min-w-0 flex-1 basis-64 text-sm">
               <p className="flex flex-wrap items-center gap-x-2">
-                <code className="min-w-0 break-all font-medium text-fg">{a.metric_name}</code>
+                <span className="min-w-0 font-medium break-words text-fg" title={a.metric_name}>{metricName(a.metric_name)}</span>
                 {methodBadge(a.method)}
               </p>
               <p className="text-fg-secondary tabular-nums">
@@ -405,10 +407,10 @@ function AnomaliesTab({
             </div>
             {a.status === 'open' && onConfirm && onDismiss ? (
               <div className="flex shrink-0 gap-1.5">
-                <Btn kind="save" size="sm" variant="ghost" aria-label={`Confirm the spike on ${a.metric_name}`} onClick={() => onConfirm(a.id)}>
+                <Btn kind="save" size="sm" variant="ghost" aria-label={`Confirm the spike on ${metricName(a.metric_name)}`} onClick={() => onConfirm(a.id)}>
                   Confirm
                 </Btn>
-                <Btn kind="save" glyph="cross" size="sm" variant="ghost" aria-label={`Dismiss the spike on ${a.metric_name}`} onClick={() => onDismiss(a.id)}>
+                <Btn kind="save" glyph="cross" size="sm" variant="ghost" aria-label={`Dismiss the spike on ${metricName(a.metric_name)}`} onClick={() => onDismiss(a.id)}>
                   Dismiss
                 </Btn>
               </div>

@@ -76,6 +76,38 @@ describe('what an approved terminal gets', () => {
       expect(text).toContain('It works until you remove it under Manage apps.')
     })
 
+    describe('when the terminal asked for one app', () => {
+      const APP = '11111111-2222-4333-8444-555555555555'
+      const openFor = async (projects: unknown) => {
+        apiFetch.mockImplementation(async (path: string) =>
+          path === '/v1/admin/projects'
+            ? projects
+            : { ok: true, data: { status: 'pending', claimed: false, client: 'cli', startedAt: null, from: null } })
+        await act(async () => root.render(<MemoryRouter initialEntries={[`/cli-auth?code=BCDF-GHJK&app=${APP}`]}><CliAuthPage /></MemoryRouter>))
+        return host.textContent ?? ''
+      }
+      afterEach(() => vi.clearAllMocks())
+      const list = (over: object[]) => ({ ok: true, data: { projects: over } })
+      const approve = () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Approve CLI connection'))!
+
+      it('says before Approve that this account does not have it, and still lets the person decide', async () => {
+        expect(await openFor(list([{ id: 'other', name: 'Blog', can_manage: true }]))).toContain('This account does not have the app your terminal asked for')
+        expect(approve().disabled).toBe(false)
+      })
+      it('says that a member gets no key for it', async () => {
+        expect(await openFor(list([{ id: APP, name: 'Shop', can_manage: false }]))).toContain('This account is not an owner or admin of Shop')
+      })
+      it.each([['it may use it', list([{ id: APP, name: 'Shop', can_manage: true }])], ['the list did not load', { ok: false }]])('says nothing when %s', async (_when, answer) => {
+        expect(await openFor(answer)).not.toContain('This account')
+      })
+      it('comes back to the same app after signing in with another account', async () => {
+        await openFor(list([]))
+        await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Use another account')!.click())
+        await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Another Google account')!.click())
+        expect(signIn).toHaveBeenLastCalledWith(undefined, { next: `/cli-auth?code=BCDF-GHJK&app=${APP}` })
+      })
+    })
+
     const press = (words: string) => act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(words))!.click())
 
     it('changes to another account before anyone presses Approve, and comes back with the code of the link', async () => {

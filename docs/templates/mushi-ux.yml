@@ -18,7 +18,7 @@
 # to its `push:` trigger so attempts don't each start a CI run.
 #
 # Runs see your app signed out (there is no login on a runner): screens behind
-# sign-in show as "Could not load".
+# sign-in show as "No result".
 # Docs: https://kensaur.us/mushi-mushi/docs/admin/ux-runs
 name: Mushi UX pass
 

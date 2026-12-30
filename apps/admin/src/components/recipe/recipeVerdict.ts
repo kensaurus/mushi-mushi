@@ -53,7 +53,7 @@ export function rankProblems<T extends VerdictDetector>(problems: readonly T[]):
 export function problemPhrase(d: VerdictDetector, holes: number): string {
   if (d.state === 'error') return `${d.title.replace(/\.$/, '')} could not be checked`
   if (d.ruleId === DEPENDENCY_RULE && holes > 0) return `${holes} ${holes === 1 ? 'dependency has' : 'dependencies have'} known security holes`
-  return `not met: ${d.title.replace(/\.$/, '')}`
+  return `"${d.title.replace(/\.$/, '')}" is not met`
 }
 
 function plural(n: number, one: string, many = `${one}s`): string {

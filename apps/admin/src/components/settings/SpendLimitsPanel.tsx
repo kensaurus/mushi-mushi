@@ -100,27 +100,25 @@ export function SpendLimitsPanel({ marks = null }: { marks?: SettingMarks | null
         title="Spend limits"
         description="Caps on what this project spends. Mushi Mushi stops when a limit is reached and says why on the report or fix."
       >
-          {unmarked.length > 0 ? (
-            <p className="pb-3 text-sm text-fg-secondary" data-testid="spend-limits-unmarked">
-              Not verified: nobody is on record for {allUnmarked ? 'these limits' : unmarked.map((m) => m.label).join(', ')}. The next change records who made it.
-            </p>
-          ) : null}
           {SPEND_LIMITS.map((m) => (
             // No icon (seven limit rows drew the same one) and a narrow field: a
             // one-digit number stretched about 1090 px (round-3 review 2026-11-19).
             <SettingsRow
               key={m.field}
-              title={m.label}
+              title={m.label.replace(/ \(\$\)$/, '')}
               tag={m.short}
               purpose={m.help}
               action={
                 <>
                   {marks?.[`ai_budget.${m.field}`] ? <SettingMarkChip marks={marks} keys={[`ai_budget.${m.field}`]} /> : null}
+                  {/* The dollar stands at the number it belongs to, not at the end of the name. */}
+                  {maySettle && m.unit === 'usd' ? <span aria-hidden="true" className="text-base font-semibold text-fg-secondary">$</span> : null}
                   {maySettle ? (
                     <Input
                       id={`spend-limit-${m.field}`}
                       aria-label={m.unit === 'usd' ? `${m.label}: amount in US dollars` : `${m.label}: number of fixes`}
                       containerClassName="w-40"
+                      className="font-semibold tabular-nums"
                       inputMode={m.unit === 'usd' ? 'decimal' : 'numeric'}
                       placeholder={m.placeholder}
                       value={valueOf(m.field)}
@@ -138,6 +136,14 @@ export function SpendLimitsPanel({ marks = null }: { marks?: SettingMarks | null
               }
             />
           ))}
+          {/* After the limits: who set them is second to what they are. */}
+          {unmarked.length > 0 ? (
+            <div className="pt-3" data-testid="spend-limits-unmarked">
+              <p className="text-sm text-fg-secondary">
+                Not verified: nobody is on record for {allUnmarked ? 'these limits' : unmarked.map((m) => m.label).join(', ')}. The next change records who made it.
+              </p>
+            </div>
+          ) : null}
       </SettingsList>
       {maySettle ? (
         <SettingsFormFooter

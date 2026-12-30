@@ -553,6 +553,11 @@ describe('MushiBottomSheet after Send', () => {
     await send(async () => ({ ok: true, screenshotDropped: true }))
     for (const word of ['✅', rc.ui.receipt, t.flows.success.screenshotDropped]) expect(screenText()).toContain(word)
   })
+
+  it('kept without its picture: the receipt says both', async () => {
+    await send(async () => ({ ok: false, queued: true, failureKind: 'retrying', screenshotDropped: true }))
+    for (const word of ['⏳', t.flows.success.queuedHint, t.flows.success.screenshotDropped]) expect(screenText()).toContain(word)
+  })
 })
 
 describe('MushiBottomSheet thread', () => {

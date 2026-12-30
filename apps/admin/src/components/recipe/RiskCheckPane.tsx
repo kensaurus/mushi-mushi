@@ -37,7 +37,7 @@ export function RiskCheckPane({ check, holes, locked, running, onRun }: {
           <StatusPill status={mark.status} label={mark.label} />
           {check.checkedAt ? <span>Checked <RelativeTime value={check.checkedAt} /></span> : null}
         </p>
-        <h3 className="text-xl leading-7 font-semibold tracking-tight text-fg text-pretty wrap-anywhere">{check.title}</h3>
+        <h3 className="ground-word text-xl leading-7 text-fg text-pretty wrap-anywhere">{check.title}</h3>
         <p className="max-w-reading text-sm text-fg wrap-break-word">{[riskCheckCause(check), upgrades ? shipWords(upgrades) : ''].filter(Boolean).join(' ')}</p>
         {check.prevents ? <p className="max-w-reading text-sm text-fg-secondary"><span className="font-medium">What it prevents:</span> {check.prevents}</p> : null}
         {mark.label === 'Suspected' ? <HelpNote label="What suspected means" className="text-sm">{SUSPECTED_HINT}</HelpNote> : null}

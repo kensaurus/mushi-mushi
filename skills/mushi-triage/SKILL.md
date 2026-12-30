@@ -32,6 +32,12 @@ editor's MCP panel; see [`mushi-setup`](../mushi-setup/SKILL.md).
 
 Steps 1–7 are read-only; nothing is changed.
 
+Some tools below are off on a new connection: `get_project_context`,
+`get_report_evidence`, `triage_issue` and `dispatch_fix`. When one is missing,
+skip its step: `get_report_detail` and `get_fix_context` are always on and hold
+the same report, its logs and its diagnosis. `enable_toolset` turns the others
+on, or says which address to use.
+
 ### 1. Find the project (if you don't know it)
 
 ```

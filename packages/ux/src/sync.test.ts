@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest'
-import type { RunState } from './state.js'
+import { noScreensMessage } from './loop.js'
+import { agentWords, printed, withoutAgentWords, type RunState } from './state.js'
 import { consoleBaseUrl, syncConfigFromEnv, syncableStep, toSnapshot } from './sync.js'
 
 const probes = { axe: [{ id: 'color-contrast', impact: 'serious', help: 'Contrast', count: 3, targets: ['.a'] }], overflowX: false, smallTargets: 1, consoleErrors: ['boom'], cls: 0 }
@@ -44,6 +45,49 @@ describe('toSnapshot judge usage (ADR 0072)', () => {
 })
 
 describe('toSnapshot', () => {
+  it('keeps the agent’s own words on this computer, also in reasons, notes and errors', () => {
+    const words = agentWords('The key in “config.ts” is\nsk-live-123')
+    const it0 = state.surfaces[0]!.iterations[0]!
+    const snap = toSnapshot(
+      { ...state, error: `claude-code stopped on "Home".${words}\nPress Resume.`, surfaces: [{ ...state.surfaces[0]!, note: `No edits.${words}`, iterations: [{ ...it0, outcome: 'no_change', reason: `The agent made no edits.${words}` }] }] },
+      false,
+      new Map(),
+    )
+    expect(JSON.stringify(snap)).not.toMatch(/sk-live|config\.ts/)
+    expect(snap.error).toBe('claude-code stopped on "Home".\nPress Resume.')
+    expect(snap.surfaces[0]!.iterations[0]!.reason).toBe('The agent made no edits.')
+  })
+
+  it('keeps the last lines of an install or a dev server on this computer', () => {
+    const error = `Install failed in the worktree: npm ci${printed('npm error\nDATABASE_URL=postgres://x')}`
+    expect(error).toContain('DATABASE_URL')
+    expect(toSnapshot({ ...state, error }, false, new Map()).error).toBe('Install failed in the worktree: npm ci')
+  })
+
+  it('keeps what a failing app or reviewer printed on this computer', () => {
+    const error = noScreensMessage(['/: HTTP 500'], 'Error: connect\n postgres://x')
+    expect(error).toContain('postgres://x')
+    const verdict = { ...state.surfaces[0]!.judge?.[0], viewport: 'desktop', model: 'm', preferred: 'same', confidence: 'low', summary: '', better: [], worse: [], error: `Claude Code exited 1.${agentWords('postgres://x')}` } as never
+    const snap = toSnapshot({ ...state, error, surfaces: [{ ...state.surfaces[0]!, judge: [verdict] }] }, false, new Map())
+    expect(JSON.stringify(snap)).not.toContain('postgres')
+    expect(snap.error).toContain('every page returned HTTP 500')
+    expect(snap.error).toContain('The full output is in run.log.')
+    expect(snap.surfaces[0]!.judge![0]!.error).toBe('Claude Code exited 1.')
+  })
+
+  it('keeps what a crashed dev server printed on this computer too', () => {
+    const it0 = state.surfaces[0]!.iterations[0]!
+    const reason = `The screen could not be captured after the edit: Opening the page stopped the dev server.${agentWords('site/menu.html:3 DATABASE_URL=postgres://x')}`
+    const snap = toSnapshot({ ...state, surfaces: [{ ...state.surfaces[0]!, iterations: [{ ...it0, outcome: 'capture_failed', reason }] }] }, false, new Map())
+    expect(snap.surfaces[0]!.iterations[0]!.reason).toBe('The screen could not be captured after the edit: Opening the page stopped the dev server.')
+  })
+
+  it('cuts the last lines of a dev server also after they were put on one line', () => {
+    const oneLine = `Dev server exited with code 1: npm run dev${printed('Error: bad config\nDATABASE_URL=postgres://x')}`.replace(/\s+/g, ' ')
+    expect(oneLine).toContain('postgres')
+    expect(withoutAgentWords(`The screen could not be captured after the edit: ${oneLine}`)).toBe('The screen could not be captured after the edit: Dev server exited with code 1: npm run dev')
+  })
+
   it('sends scores, probe counts and attempts, but not console text or agent output', () => {
     const snap = toSnapshot(state, true, new Map([['root-42099b/before-desktop.png', 'shots/b.png']]))
     expect(snap).toMatchObject({ status: 'done', agent: 'claude-code', judge_model: 'claude-opus-5-5', base_sha: '57cd809c' })
@@ -158,12 +202,13 @@ describe('startSync', () => {
       expect(final.status).toBe('done')
       expect(final.surfaces[0].thumbs).toEqual({
         before: 'root-42099b/before-desktop.png',
-        after: 'root-42099b/after-desktop.png',
-        diff: 'root-42099b/diff-desktop.png',
+        // The kept version is the kept attempt's own picture, not a second copy of it.
+        after: 'root-42099b/iter1-after-desktop.png',
+        diff: 'root-42099b/iter1-diff-desktop.png',
       })
       expect(final.surfaces[0].iterations[0].shots).toEqual({ 'after-desktop': 'root-42099b/iter1-after-desktop.png', 'diff-desktop': 'root-42099b/iter1-diff-desktop.png' })
-      // baseline, kept after + diff, and attempt 1's after + diff: each uploaded once
-      expect(calls.filter((c) => c.url.startsWith('/upload/'))).toHaveLength(5)
+      // baseline, and attempt 1's after + diff: each uploaded once
+      expect(calls.filter((c) => c.url.startsWith('/upload/'))).toHaveLength(3)
     } finally {
       server.close()
       rmSync(dir, { recursive: true, force: true })

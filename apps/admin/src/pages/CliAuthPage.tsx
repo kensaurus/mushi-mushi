@@ -3,7 +3,7 @@
  * PURPOSE: RFC 8628 Device Authorization Grant approval page.
  *
  * OVERVIEW:
- *   Route: /cli-auth?code=XXXX-XXXX
+ *   Route: /cli-auth?code=XXXX-XXXX, with &app=<project id> when the terminal asked for one app
  *   Opened by `mushi login` — the CLI prints this URL and opens the browser — and by Lazycow Studio's
  *   "Connect Mushi" button. The request says which (`client`), and the page then names Lazycow and
  *   what it gets: the list of apps and a place for their videos, nothing else.
@@ -22,7 +22,8 @@
  *      the approve POST while the terminal (polling a different or stale
  *      device_code) never resumed.
  *   6. The last state names the account and sends the person back to the terminal. It promises nothing
- *      more: whether this account may use the app the terminal asked for is known only there.
+ *      more. When the address names the app the terminal asked for and this account cannot make a key
+ *      for it, the page says so before Approve; it only informs, the server decides.
  *
  * DEPENDENCIES:
  *   - apiFetch (lib/supabase)
@@ -41,6 +42,7 @@ import { CliAuthReadout } from '../components/cli-auth/CliAuthReadout'
 import { EntryFoot, EntryPage, EntrySteps } from '../components/entry/EntryPage'
 import { Btn, Callout, Input } from '../components/ui'
 import { useAuth } from '../lib/auth'
+import { terminalAppProblem, type McpAuthProjectRow } from '../lib/mcpAuthProjects'
 import { cliCommand } from '../lib/cliSetupCommands'
 import { LIVE_RUN_POLL_MS } from '../lib/useFocusRefresh'
 
@@ -127,7 +129,8 @@ export function CliAuthPage() {
   // fall back to the manual input (user typed it themselves).
   const userCode = (codeParam || manualCode).trim().toUpperCase()
   // Where a sign-in with another account comes back to: this page, with a typed code as well.
-  const here = userCode ? `/cli-auth?code=${encodeURIComponent(userCode)}` : '/cli-auth'
+  const appId = params.get('app') ?? ''
+  const here = userCode ? `/cli-auth?code=${encodeURIComponent(userCode)}${appId ? `&app=${encodeURIComponent(appId)}` : ''}` : '/cli-auth'
   // RFC 8628 §5.4: when and from where this sign-in started, read before anyone approves it.
   const [origin, setOrigin] = useState<SignInOrigin | null>(null)
   const lazycow = origin?.client === 'lazycow'
@@ -144,6 +147,22 @@ export function CliAuthPage() {
       cancelled = true
     }
   }, [userCode])
+
+  // The app the terminal asked for, looked up in this account's own list. Not known: nothing is said.
+  const [appProblem, setAppProblem] = useState<ReturnType<typeof terminalAppProblem>>(null)
+  useEffect(() => {
+    setAppProblem(null)
+    if (!appId || !email) return
+    let cancelled = false
+    void apiFetch<{ projects: McpAuthProjectRow[] }>('/v1/admin/projects', { scope: 'none' })
+      .then((res) => {
+        if (!cancelled) setAppProblem(terminalAppProblem(res, appId))
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [appId, email])
 
   // After approval, verify the terminal actually claimed the token before
   // declaring success. Approval alone proves nothing to the user — the CLI
@@ -388,7 +407,21 @@ export function CliAuthPage() {
             </ul>
           </div>
         ) : (
-          <TerminalGets account={<SignedInAs email={email} next={here} />} />
+          <>
+            {appProblem ? (
+              <Callout tone="warn" role="status">
+                <p className="text-sm font-semibold text-fg">
+                  {appProblem.kind === 'not-admin'
+                    ? <>This account is not an owner or admin of <span className="wrap-anywhere">{appProblem.name}</span></>
+                    : 'This account does not have the app your terminal asked for'}
+                </p>
+                <p className="mt-1 text-sm text-fg-secondary">
+                  The terminal gets no key. Use the account that has the app, or ask an owner to {appProblem.kind === 'not-admin' ? 'make this one an admin' : 'add this one as an admin'}.
+                </p>
+              </Callout>
+            ) : null}
+            <TerminalGets account={<SignedInAs email={email} next={here} />} />
+          </>
         )}
         {approveState === 'error' && errorMessage ? (
           <Callout tone="danger" role="alert">

@@ -384,12 +384,12 @@ export function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFind
       ) : notReady ? (
         <p className="text-sm text-fg-secondary" data-testid="screen-not-ready">
           {isBlankCapture(screen.notChecked)
-            ? 'Not captured: blank screen. The app drew no words or labels, even after a second wait, so it has no score and is not counted in the numbers above.'
+            ? 'Not captured: blank screen. The app drew no words or labels, even after a second wait, so it has no score and is not counted in the scores above.'
             : screen.notChecked
-            ? `Not checked: ${screen.notChecked} It has no score and is not counted in the numbers above.`
+            ? `Not checked: ${screen.notChecked} It has no score and is not counted in the scores above.`
             : screen.notFound
-            ? "This address showed your site's not-found page, so it has no score and is not counted in the numbers above. Your site may not have this page; the check found it in visits or the site map."
-            : 'This page did not finish loading when its picture was taken, so it has no score and is not counted in the numbers above.'}
+            ? "This address showed your site's not-found page, so it has no score and is not counted in the scores above. Your site may not have this page; the check found it in visits or the site map."
+            : 'This page did not finish loading when its picture was taken, so it has no score and is not counted in the scores above.'}
         </p>
       ) : screen.row ? (
         <>

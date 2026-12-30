@@ -58,6 +58,7 @@ import {
 import { collectDiagnostics, type MushiDiagnosticsProvider } from '@mushi-mushi/core/diagnostics';
 
 import { MushiWidget } from './widget';
+import { createKeptDraft } from './kept-draft';
 import { getLocale } from './i18n';
 import { answerToastAt, deviceHasReports, markDeviceHasReports, recordAnswerSeen, recordToastShown, toastAllowed } from './reporter-inbox';
 import { reporterChannels, createReporterUpdateHub, subscribeBrowserPush } from '@mushi-mushi/core/reporter-channels';
@@ -1015,6 +1016,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   // already honours DNT/consent/enabled), community sign-in, and the Assistant tab (P5).
   widget = new MushiWidget(bootstrapConfig.widget, {
     onWarning: (message) => log.warn(message),
+    draft: createKeptDraft(projectId, bootstrapConfig.offline),
     onSubmit: async ({ category, userCategory, description, intent, feeling }) => {
       log.info('Report submitted', { category, userCategory, intent, feeling });
       // Only a submit from a proactive prompt resets the dismissal streak; a
@@ -1616,7 +1618,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   async function sendWithinLimit(report: MushiReport, nobodys?: boolean) {
     let result = await apiClient.submitReport(report, nobodys);
     let screenshotDropped = false;
-    const tooLarge = () => !result.ok && result.error?.code === 'PAYLOAD_TOO_LARGE';
+    const tooLarge = () => !result.ok && (result.error?.code === 'PAYLOAD_TOO_LARGE' || result.error?.status === 413);
     if (tooLarge() && Array.isArray(report.replayEvents) && report.replayEvents.length > 0) {
       log.warn('Report too large — dropping replay buffer and retrying', { reportId: report.id });
       report = { ...report, replayEvents: undefined };
@@ -1847,7 +1849,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       emit('report:queued', { reportId: finalReport.id });
       // Propagates back to the widget so the success step renders
       // "Queued offline" rather than implying the report already landed.
-      return { reportId: null, queuedOffline: true, failureKind: 'offline' };
+      return { reportId: null, queuedOffline: true, failureKind: 'offline', screenshotDropped };
     }
 
     const sent = await sendWithinLimit(finalReport, nobodys);
@@ -1900,14 +1902,16 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       }
     } else if (
       result.error?.code === 'PAYLOAD_TOO_LARGE' ||
-      result.error?.code === 'SERIALIZE_FAILED'
+      result.error?.code === 'SERIALIZE_FAILED' ||
+      // The server will never take these, and the queue deletes them at its first try (queue.ts).
+      [400, 413, 422].includes(result.error?.status ?? 0)
     ) {
       // Unshrinkable even after shedding replay + screenshot (or unserialisable
       // entirely — e.g. circular ref). Drop it rather than enqueue: a
       // re-measured multi-MB body would wedge the offline queue on every sync
       // tick (the queue classifier also treats these codes as permanent as a
       // second line of defence).
-      log.warn('Report exceeds size limit after degradation — dropping', {
+      log.warn('Report too large or not valid — dropping', {
         reportId: finalReport.id,
         error: result.error,
       });
@@ -1915,7 +1919,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       breadcrumbs.add({
         category: 'lifecycle',
         level: 'error',
-        message: `Mushi report dropped — payload too large (${finalReport.id})`,
+        message: `Mushi report dropped — too large or not valid (${finalReport.id})`,
       });
       return { reportId: null, queuedOffline: false, failureKind: 'permanent', screenshotDropped };
     } else {
@@ -1949,7 +1953,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         level: 'warning',
         message: `Mushi report queued for retry (${finalReport.id})`,
       });
-      return { reportId: null, queuedOffline: true, failureKind };
+      return { reportId: null, queuedOffline: true, failureKind, screenshotDropped };
     }
 
     letGo();
@@ -2013,6 +2017,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   /** This person's reports opened: their token, community session and inbox come back. */
   function reportsOpened(): void {
     if (!reporterConfirmed(projectId)) return;
+    widget.restoreDraft();
     updateSessionIdentity(undefined, getReporterToken(projectId));
     const jwt = testerHeldBack ? readTesterJwt() : null;
     testerHeldBack = false;

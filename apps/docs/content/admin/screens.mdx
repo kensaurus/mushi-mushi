@@ -200,7 +200,7 @@ A check records the app version, build number, over-the-air update, commit, web 
 ## Doing it by hand
 
 - **Android phone or emulator:** open each screen and run `adb exec-out screencap -p > home.png` in Git Bash. Name each file after the screen.
-- **A capture script or Maestro:** the templates in `docs/templates/ux-native/` write a folder you can drop on the page, or upload from a terminal with `mushi-ux upload ./captures --platform android --score`.
-- **A web app from your machine:** `mushi-ux scorecard --url https://your.app --sync` captures and reviews every page, signed-in pages included.
+- **A capture script or Maestro:** the templates in `docs/templates/ux-native/` write a folder you can drop on the page, or upload from a terminal with `mushi ux upload ./captures --platform android`, with `MUSHI_API_KEY` and `MUSHI_PROJECT_ID` set in that terminal.
+- **A web app from your machine:** `mushi ux scorecard --url https://your.app --sync` captures and reviews up to 60 pages. For signed-in pages, see [Pages behind a sign-in](/sdks/ux-checks#pages-behind-a-sign-in).
 
 Each screen can carry a `facts.json` next to its `settled.png` (its route, title, visible text and buttons). With it, the review reads the screen's text as well as its picture. A screen is keyed by the `path` in its `facts.json`; screens that share one path are keyed by their folder names.

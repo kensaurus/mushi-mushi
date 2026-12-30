@@ -1,6 +1,36 @@
 {
   "entries": [
     {
+      "id": "2026-12-30-terminal-says-what-next",
+      "date": "2026-12-30",
+      "title": "The terminal says what to do next",
+      "summary": "An error in the terminal ends with one command to run. A full bug report also takes about a quarter less of your editor's memory when the Mushi Mushi tools run on your computer."
+    },
+    {
+      "id": "2026-12-30-reopened-bugs-reach-everyone",
+      "date": "2026-12-30",
+      "title": "Reopened bugs and duplicates reach everyone",
+      "summary": "When an alarm brings a closed bug back, the person who reported it hears about it. A report closed as a duplicate a second time tells them again, and fixes that went out in a batch show under Releases sooner."
+    },
+    {
+      "id": "2026-12-30-pages-easier-to-read",
+      "date": "2026-12-30",
+      "title": "Pages that are easier to read",
+      "summary": "Bugs, Fixes, Changes to read, releases, Settings, Connect and Payments: larger values, clearer headings, real logos, and one mark for each fact. On Connect, the code to paste is on the first screen."
+    },
+    {
+      "id": "2026-12-30-screen-repairs-end-properly",
+      "date": "2026-12-30",
+      "title": "Screen repairs show how a run really ended",
+      "summary": "A run that was stopped or failed on your computer no longer looks as if it still runs. Its pictures stay when you resume it, and a merge made on GitHub shows here too."
+    },
+    {
+      "id": "2026-12-30-rules-end-at-a-sentence",
+      "date": "2026-12-30",
+      "title": "New rules for your agent end at a whole sentence",
+      "summary": "Some suggested rules were cut off in the middle. New ones always end at a full stop."
+    },
+    {
       "id": "2026-12-30-each-step-has-a-colour",
       "date": "2026-12-30",
       "title": "Each step has its own colour",

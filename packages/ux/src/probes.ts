@@ -35,6 +35,7 @@ export async function runProbes(
   page: Page,
   consoleErrors: readonly string[],
   ignore: readonly string[] = [],
+  httpStatus?: number,
 ): Promise<ProbeResult> {
   const skip = await usableSelectors(page, ignore)
   let builder = new AxeBuilder({ page }).withTags(AXE_TAGS)
@@ -55,13 +56,20 @@ export async function runProbes(
   // No catch: an axe failure must fail the capture. Reading it as "no
   // violations" would make a broken after-shot look like an improvement.
 
-  const layout = await page.evaluate((skipSelectors) => {
+  const layout = await page.evaluate(({ skipSelectors, maxNames }) => {
     const root = document.documentElement
     const overflowX = root.scrollWidth > root.clientWidth + 1
     const interactive = document.querySelectorAll(
       'a[href], button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [role=tab], [role=checkbox], [role=switch], [role=menuitem]',
     )
+    const nameOf = (el: Element, r: DOMRect) => {
+      const id = el.id ? `#${el.id}` : ''
+      const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((c) => `.${c}`).join('') : ''
+      const text = (el.getAttribute('aria-label') || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40)
+      return `${el.tagName.toLowerCase()}${id}${cls}${text ? ` "${text}"` : ''} (${Math.round(r.width)}×${Math.round(r.height)} px)`
+    }
     let smallTargets = 0
+    const smallTargetNames: string[] = []
     for (const el of Array.from(interactive)) {
       const style = getComputedStyle(el)
       if (style.visibility === 'hidden' || style.display === 'none') continue
@@ -76,11 +84,41 @@ export async function runProbes(
       // Visually hidden until focused (an sr-only skip link is 1x1 and clipped).
       const clipped = style.clip.startsWith('rect(0') || style.clipPath.startsWith('inset(50%')
       if (clipped || (r.width <= 1 && r.height <= 1)) continue
-      if (r.width < 24 || r.height < 24) smallTargets++
+      if (r.width < 24 || r.height < 24) {
+        smallTargets++
+        if (smallTargetNames.length < maxNames) smallTargetNames.push(nameOf(el, r))
+      }
     }
+    // What pushes the page wide: the outermost elements past its edge, not each cell inside them.
+    const wideElements: string[] = []
+    if (overflowX) {
+      const wide: Element[] = []
+      for (const el of Array.from(document.querySelectorAll('body *'))) {
+        if (wide.length >= maxNames) break
+        const r = el.getBoundingClientRect()
+        if (r.width === 0 || r.height === 0 || r.right + scrollX <= root.clientWidth + 1) continue
+        if (wide.some((w) => w.contains(el)) || skipSelectors.some((sel) => el.closest(sel))) continue
+        // Cut off or scrolled inside a box of its own: that part does not widen the page.
+        let boxed = getComputedStyle(el).position === 'fixed'
+        for (let p = el.parentElement; p && p !== document.body && !boxed; p = p.parentElement) boxed = getComputedStyle(p).overflowX !== 'visible'
+        if (boxed) continue
+        wide.push(el)
+        wideElements.push(nameOf(el, r))
+      }
+    }
+    const controls: Array<{ name: string; x: number; y: number }> = []
+    for (const el of Array.from(document.querySelectorAll('a[href], button, [role=button], [role=link], input[type=submit]'))) {
+      if (controls.length >= 200) break
+      const r = el.getBoundingClientRect()
+      const style = getComputedStyle(el)
+      if (r.width <= 1 || r.height <= 1 || style.visibility === 'hidden' || skipSelectors.some((sel) => el.closest(sel))) continue
+      const name = (el.getAttribute('aria-label') || (el as HTMLElement).innerText || (el as HTMLInputElement).value || '').replace(/\s+/g, ' ').trim().slice(0, 60)
+      if (name) controls.push({ name, x: Math.round(r.left + r.width / 2 + scrollX), y: Math.round(r.top + r.height / 2 + scrollY) })
+    }
+    const textLength = (document.body?.innerText ?? '').replace(/\s+/g, ' ').trim().length
     const cls = (window as unknown as { __mushiCls?: number }).__mushiCls ?? 0
-    return { overflowX, smallTargets, cls }
-  }, skip)
+    return { overflowX, smallTargets, smallTargetNames, wideElements, controls, textLength, cls }
+  }, { skipSelectors: skip, maxNames: MAX_TARGETS })
 
   return {
     axe,
@@ -89,6 +127,11 @@ export async function runProbes(
     consoleErrors: [...consoleErrors],
     cls: Math.round(layout.cls * 1000) / 1000,
     layout: await layoutIssues(page, skip),
+    smallTargetNames: layout.smallTargetNames,
+    wideElements: layout.wideElements,
+    controls: layout.controls,
+    textLength: layout.textLength,
+    ...(httpStatus !== undefined ? { httpStatus } : {}),
   }
 }
 

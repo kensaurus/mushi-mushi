@@ -3,7 +3,7 @@
 > The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 
 Canonical docs: https://kensaur.us/mushi-mushi/docs
-Pages: 277
+Pages: 280
 
 This file contains the full prose of every documentation page, stripped of
 JSX syntax, suitable for offline LLM ingestion. Getting-started pages come
@@ -80,63 +80,59 @@ More: [How it works, on video](/how-it-works) · [What else it does](/what-it-do
 
 ---
 
-## Incident loop: from bug report to fix prompt
+## From a user's bug report to a fix in your editor
 
 Source: https://kensaur.us/mushi-mushi/docs/quickstart/incident-loop
 
 ---
-title: "Incident loop: from bug report to fix prompt"
-description: Run npx mushi-mushi, ship, and let Mushi Mushi turn your first user-reported bug into a plain-English diagnosis and a paste-ready fix for Cursor or Claude Code.
+title: "From a user's bug report to a fix in your editor"
+description: A user reported a bug in your live app. Read the likely cause in plain English and let Cursor or Claude Code fix it, by copy and paste or over MCP.
 ---
 
-# Incident loop
+# From a user's report to a fix
 
 A user hit a bug in your live app, and you want your AI to fix it. The bug arrives in your Mushi Mushi list with the likely cause, and you paste its fix prompt into Cursor. If you build with AI, start here.
 
-- A user reports a bug in your live app, and Mushi Mushi works out what probably broke.
-- Your editor reads that over MCP, with instructions for the fix.
+- Open the bug in the console, press **Copy fix prompt** and paste it into your AI. That is all you need.
+- Fixing bugs often? Connect your editor once. Then you ask it for the latest report and copy nothing.
 - Your AI makes the change. You read it before it goes live. You need no extra AI key.
 
-## No MCP? Copy the fix prompt
+No report button in your app yet? Start with the [quickstart](/quickstart).
 
-Open the report in the console and click **Copy fix prompt** (under **Fix it
+## The short way: copy the fix prompt
+
+In the console, open **Bugs** and pick the report. Click **Copy fix prompt** (under **Fix it
 with your coding agent**). Paste it into Claude Code, Cursor (now Grok Build), Codex or Windsurf.
 
 What the fix prompt contains
 
 One self-contained prompt: the diagnosis, the suggested fix, repro steps, page
 and browser, the key console lines, likely files, and what "done" means. No MCP
-or editor setup is needed. The steps below are the MCP route, which lets the
-agent fetch the details and close the report itself.
+or editor setup is needed.
 
-## Before you start
+**You'll see:** your AI name the cause and change the code. Read the change, then publish it. [After the fix](/quickstart/live-to-confirmed) says how the person who reported it hears about it.
 
-- A Mushi Mushi project and API key ([credentials](/concepts/credentials)).
+## The connected way: your editor reads the report
+
+MCP is the standard way AI editors connect to outside tools. With it your agent can fetch
+the details and close the report itself.
+
+You need:
+
+- Mushi Mushi in your app ([quickstart](/quickstart)).
 - At least one report: from the SDK, the one `npx mushi-mushi` sends at the end, or a Sentry alert.
 - MCP connected to your editor ([MCP quickstart](/quickstart/mcp)). The agent needs write access to close the report as fixed (it then reads **Live**). Signing in through the hosted MCP (the default for Cursor and Claude Code) gives it; a key with only `mcp:read` does not.
 
-## The loop
+### Pick a report
 
-### Capture or pick a report
-
-New project:
-
-```bash
-npx mushi-mushi
-```
-
-The wizard writes `.env.local` and offers to run `mushi connect`: say yes to wire
-Cursor's MCP config and wait for the first heartbeat from your app. From
-version 0.54.0 of the CLI it then asks what is wrong in your app and sends your
-answer as a report.
-
-Existing report: open **Bugs** in the console and copy its ID, or ask the agent *"list recent mushi reports"*.
+Ask your agent *"list recent mushi reports"*, or open **Bugs** in the console and copy
+the report's ID.
 
 **You'll see:** a report ID, and the report in the console with a plain-English title.
 
 ### Pull the fix context
 
-In Cursor, ask:
+Ask your agent:
 
 > Use Mushi Mushi MCP: call `get_fix_context` for report `<uuid>` and summarize the root cause in plain English.
 
@@ -165,10 +161,13 @@ instead.
 
 ### Watch it go Live, then Confirmed
 
-Once the fix is merged, the bug reads **Merged**, then **Live** when Mushi Mushi sees a
-production deploy with it. It reads **Confirmed** only when something proves the fix works:
+When you made the fix yourself, publish it and close the bug with **It is fixed: close**, or ask
+your agent to mark it fixed. When Mushi Mushi opened the pull request, the bug reads **Merged**
+after the merge, then **Live** when Mushi Mushi sees a production deploy with it.
+
+The bug reads **Confirmed** only when something proves the fix works:
 the reporter taps "it works", a check passes again, or Sentry stays quiet for 72 hours. See
-[After the fix: Live, then Confirmed](/quickstart/live-to-confirmed).
+[After the fix](/quickstart/live-to-confirmed).
 
 ## Troubleshooting
 
@@ -176,9 +175,8 @@ the reporter taps "it works", a check passes again, or Sentry stays quiet for 72
 
 - [MCP server quickstart](/quickstart/mcp)
 - [Cursor integration](/integrations/cursor)
-- [Fix orchestrator](/concepts/fix-orchestrator): optional draft PR dispatch
 - [Evidence, not confidence](/concepts/evidence-not-confidence): how much a diagnosis rests on, before you paste its fix
-- [After the fix: Live, then Confirmed](/quickstart/live-to-confirmed)
+- [After the fix: is it live, and does it work?](/quickstart/live-to-confirmed)
 
 ---
 
@@ -542,7 +540,7 @@ npx mushi-mushi setup --ide cursor
 Then ask it: *"Get the latest Mushi Mushi report and fix it."*
 
 To name the file, Mushi Mushi has to see your code. Connect your GitHub
-repository on the console's **Connect** page. Without it you still get the likely
+repository on the console's **Connect** page (under **Settings**). Without it you still get the likely
 cause, but no file names.
 
 **You'll see:** what went wrong and how to check the fix. Read the change before it goes live.
@@ -563,6 +561,15 @@ nothing here. Your own server, or no such file? Here are
 [the names for each framework](/concepts/credentials#environment-variable-names).
 
 **You'll see:** the report button on your live site.
+
+## What comes next
+
+Your button is live. From here on:
+
+1. **A user reports a bug.** You ask your editor for the latest report and fix it:
+   [from a report to a fix](/quickstart/incident-loop).
+2. **The fix goes live.** The person who reported it is asked whether it works for
+   them: [after the fix](/quickstart/live-to-confirmed).
 
 ## Rather let your AI editor do it?
 
@@ -586,11 +593,13 @@ The wizard finds it for you. Here is what it installs and what goes in your code
 Previews for native apps: [iOS](/quickstart/ios) · [Android](/quickstart/android) · [Flutter](/quickstart/flutter).
 No SDK for your stack? Send reports with [one curl](/quickstart/http-api).
 
-## Where to start
+## Your situation
 
-Pick the one that sounds like you.
+Something else brought you here? Pick the one that sounds like you.
 
-A first diagnosis usually arrives in about 10 seconds. Pick a starting point:
+## More guides
+
+Guides for one tool or one kind of app:
 
 ## Good to know
 
@@ -1718,36 +1727,50 @@ Full API: [`MushiMushi` (iOS)](/sdks/ios).
 
 ---
 
-## From a fix to Confirmed: Live, then Confirmed
+## After the fix: is it live, and does it work?
 
 Source: https://kensaur.us/mushi-mushi/docs/quickstart/live-to-confirmed
 
 ---
-title: "From a fix to Confirmed: Live, then Confirmed"
-description: Follow one bug from report to diagnosis, fix, Live and Confirmed in Mushi Mushi, and what to do when a fix stays Live.
+title: "After the fix: is it live, and does it work?"
+description: What the person who reported a bug hears once you fix it, how you know the fix works for them, and what to do when nobody has confirmed it.
 ---
 
-# From a fix to Confirmed
+# After the fix: is it live, and does it work?
 
-A merged fix is not a working fix. Mushi Mushi says **Live** once your fix is done and in
-production, and **Confirmed** only once something proves it works for people. This page walks
-one bug through the whole loop.
+You fixed the bug. Two things are left: the person who told you should hear about it, and
+you should know that it works for them. Mushi Mushi does both. A bug reads **Live** once the fix
+is in the app people use, and **Confirmed** only once something proves that it works.
 
-- A report comes in. Mushi Mushi diagnoses it and says how much evidence it has.
-- You fix it: paste the fix prompt into your editor, or let Mushi Mushi open a pull request.
-- After the merge the bug reads **Merged**, then **Live** once a production deploy contains the fix.
-- It reads **Confirmed** when the reporter says it works, a check passes again, or Sentry stays quiet for 72 hours.
+- Publish the fix, then close the bug with **It is fixed: close**.
+- The person who reported it gets a message inside your app: does it work for you now?
+- When they say yes, the bug reads **Confirmed**. When they say no, you have an open bug again.
+- Did Mushi Mushi open the pull request for the fix? Then it sees the fix merge and go live, and you close nothing by hand.
 
-## Before you start
+## If you publish by hand
 
-- A Mushi Mushi project with the SDK in your app, and at least one report
-  ([Quickstart](/quickstart)).
-- To see **Live**: your app's GitHub repository connected, and production deploys Mushi Mushi
-  can see. That is a GitHub deployment, a deploy workflow that runs on `main`, `master` or
-  your repo's default branch (not `develop` or `staging`), or a version file Mushi Mushi
+This is the way for every fix you made in your own editor, and for Lovable, Bolt and every app
+without GitHub.
+
+1. Publish the fix and try it on your live site.
+2. On the bug's page, open the **⋯** menu and choose **It is fixed: close**. You can add how
+   you fixed it.
+3. The person who reported it reads in your app: "The developer made a fix for your report.
+   Does it work for you now?"
+
+**You'll see:** the bug closed, and **Confirmed** once they answer that it works.
+
+They need no account. The message waits in the report button of the browser they used.
+
+## If Mushi Mushi opened the pull request
+
+Press **Fix it** on a bug, and Mushi Mushi opens the pull request and follows it on its own. It
+needs two things:
+
+- Your app's GitHub repository, connected on the **Connect** page (in the menu under **Settings**).
+- Production deploys it can see: a GitHub deployment, a deploy workflow that runs on `main`,
+  `master` or your repo's default branch (not `develop` or `staging`), or a version file it
   can read ([What went live](/admin/releases)).
-
-## The loop
 
 ### Read the diagnosis
 
@@ -1756,28 +1779,22 @@ on the [evidence ladder](/concepts/evidence-not-confidence) says how much it res
 One sign, Two kinds of evidence agree, Reproduced, Confirmed live. You never see a model's own
 percentage.
 
-On apps run by the Mushi Mushi team, the **Felt · Broke · Saw** strip also says how the
-person's experience broke, for example "Numbers don't agree"
-([How an experience broke](/concepts/how-it-broke)).
-
 **You'll see:** the cause in plain English, an evidence step, and **Copy fix prompt**.
 
 ### Fix it
 
-Either paste the fix prompt into Claude Code, Cursor (now Grok Build) or another agent
-([Incident loop](/quickstart/incident-loop)), or press **Fix it** to have Mushi Mushi open a
-pull request ([Fixes](/admin/fixes)). A second AI reviews each fix pull request before it
+Press **Fix it** to have Mushi Mushi open a pull request ([Fixes](/admin/fixes)). A second AI reviews each fix pull request before it
 merges ([Agent PR review](/concepts/agent-pr-review)).
 
-If you fixed it yourself, close the bug with **It is fixed: close** and, if you like, the
-commit or pull request in **How was it fixed?**.
+Rather fix it in your own editor ([From a report to a fix](/quickstart/incident-loop))? Then close
+the bug yourself with **It is fixed: close**, also when you opened a pull request for it.
 
 **You'll see:** the bug's chip move to **Merged** when the pull request merges.
 
 ### Wait for Live
 
-When Mushi Mushi sees a production deploy that contains the fix, the chip reads **Live** and
-for an AI fix, the bug's **Repair** line ticks **In the app**. The reporter gets a message in your app:
+When Mushi Mushi sees a production deploy that contains the fix, the chip reads **Live**, and
+for an AI fix the bug's **Repair** line ticks **In the app**. The reporter gets a message in your app:
 "A fix is now in the app — does it work for you?" Nobody tells the reporter "fixed" before they
 confirm it.
 
@@ -1822,7 +1839,8 @@ makes a Playwright test that runs on your own computer, so it does not count
 
 - [Live and Confirmed on Bugs](/admin/reports#live-and-confirmed)
 - [Evidence, not confidence](/concepts/evidence-not-confidence)
-- [Incident loop](/quickstart/incident-loop)
+- [Answers to reporters](/admin/notifications): every message they get, and the switches
+- [From a report to a fix](/quickstart/incident-loop)
 
 ---
 
@@ -1840,53 +1858,59 @@ description: Add a Mushi Mushi report button to a Lovable or Bolt app with one p
 You add Mushi Mushi the way you change anything else in Lovable or Bolt: with
 a prompt. There is nothing to download. It takes about five minutes.
 
-- Sign up free and copy one line.
-- Ask Lovable or Bolt to add it to your app.
-- Your app gets a report button. When a user reports a bug, Mushi Mushi tells you what probably broke and gives you a prompt for the fix.
+- Sign up free and copy one ready-made message.
+- Paste it into Lovable or Bolt, then publish. Your app now has a report button.
+- When a user reports a bug, Mushi Mushi tells you what probably broke and gives you a prompt for the fix. The user can hear when the fix is in the app.
 
-### Copy your line
+### Copy your message
 
-1. [Sign up free](https://mushi.kensaur.us/signup?src=quickstart-lovable-bolt) and create a project. Name it after your app.
-2. Click **Set up** in the sidebar.
-3. Open the **Install widget** tab.
-4. Pick the **Script tag** tab.
-5. Copy the line it shows.
+1. [Sign up free](https://mushi.kensaur.us/signup?src=quickstart-lovable-bolt). The **Set up** page opens. If it first asks what you came for, pick the answer about your users' bug reports.
+2. Type your app's name and press **Create**.
+3. The page offers to show you a sample. Press **Install the SDK first instead** to go straight to the code. (An SDK is the piece of code that shows the report button.)
+4. Under the code, find **Where does your app run?** and choose **Lovable** or **Bolt**.
+5. Copy the message it shows. Your app's ID and key are already in it.
 
-**You'll see:** a line that starts with `<script async`. If it has `YOUR_SDK_KEY` in it, the key is not filled in yet: see [If nothing shows up](#if-nothing-shows-up).
+**You'll see:** a message that contains a line starting with `<script async`. If the line has `YOUR_SDK_KEY` in it, the key is not filled in yet: see [If nothing shows up](#if-nothing-shows-up).
 
 ### Paste it into Lovable or Bolt
 
-Send this prompt in your project's chat. Put the line you just copied in place
-of the example line.
+Send the message in your project's chat. It looks like this:
 
 ```text
 Add this script tag inside the <head> of index.html exactly as written, and change nothing else:
 <script async src="https://cdn.jsdelivr.net/npm/@mushi-mushi/web@1/dist/mushi.loader.global.js" data-project="YOUR_PROJECT_ID" data-key="YOUR_SDK_KEY"></script>
 ```
 
-The line above is an example. Yours has your own project ID and key where
+This one is an example. Yours has your own project ID and key where
 the capital letters are.
 
 **You'll see:** a small report button in the corner of your app after it rebuilds.
 
-### Publish and send a test report
+### Publish and send your first report
 
 1. Publish your app.
 2. Open the live site.
 3. Tap the report button.
-4. Type one sentence, for example "Testing Mushi Mushi", and send it.
+4. Type one sentence about something that is really wrong, and send it. Nothing wrong? Write "Testing Mushi Mushi". It proves that reports arrive, but there is no cause to find.
 
 **You'll see:** the report in your [Mushi Mushi console](https://mushi.kensaur.us/reports) within seconds, with a title, how serious it is and the likely cause.
 
 ### Fix a real bug
 
-1. When a user reports something, open the report in the console.
+1. When a user reports something, open it in the console under **Bugs**.
 2. Click **Copy fix prompt**.
 3. Paste it into Lovable or Bolt.
 
 The prompt says what broke, why, where, and how to check the fix.
 
 **You'll see:** Lovable or Bolt make a change aimed at the cause. Check it in the preview before you publish.
+
+### Tell the person who reported it
+
+1. Publish the fix and try it on your live site.
+2. On the bug's page, open the **⋯** menu and choose **It is fixed: close**.
+
+**You'll see:** the bug closed. The person who reported it gets a message inside your app that asks whether it works for them now. Their answer comes back to the bug: [what happens after the fix](/quickstart/live-to-confirmed).
 
 Want to see one first? [Read a sample](/demo/diagnosis): what a user wrote, what
 came with it, the cause and the fix prompt.
@@ -1935,7 +1959,7 @@ This app uses Mushi Mushi to collect bug reports. When you send a report, it inc
 
 1. Ask Lovable or Bolt: "Remove the Mushi Mushi script tag from index.html."
 2. Publish your app. The report button is gone and nothing more is sent.
-3. To delete what was already collected, open **Manage apps** in the console's sidebar and click the bin icon next to your project. You type the project's short name to confirm, and you have 8 seconds to undo. This deletes its reports and keys.
+3. To delete what was already collected, open **Manage apps** in the console (in the menu under **Settings**), open the **⋯** menu next to your app and choose **Delete app**. You type the app's short name to confirm, and you have 8 seconds to undo. This deletes its reports and keys.
 4. To delete your whole account, email [kensaurus@gmail.com](mailto:kensaurus@gmail.com) from the address you signed up with.
 
 ## Read reports inside Lovable
@@ -1950,13 +1974,13 @@ Yes. The key in your line can only send reports to your project. It cannot
 read reports, change settings or see other projects. That is why it can sit
 in your page, like the key of any chat or analytics tool.
 
-  Paste only the line from the **Script tag** tab. Every Mushi Mushi key starts with
+  Paste only the line from the **Script tag** tab or the message for Lovable or Bolt. Every Mushi Mushi key starts with
   `mushi_`, so the start does not tell them apart. Never put a key you made
   for an editor into your app, because those keys can read your reports.
 
 ## Change how the button looks
 
-Change it in the Mushi Mushi console: **Connect → Report button → Customize the report button**, then Save. Your
+Change it on the **Connect** page of the Mushi Mushi console (in the menu under **Settings**): **Report button → Customize the report button**, then **Save config**. Your
 app picks up the corner, theme, label and colour the next time someone opens or
 reloads it, so you do not paste a new line or redeploy. You can also ask your editor's agent (MCP
 `set_widget_settings`) or run `mushi widget set`.
@@ -1968,17 +1992,18 @@ The full list is on the [script-tag reference](/quickstart/web#no-bundler-script
 
 ## If nothing shows up
 
-- **Your line says `YOUR_SDK_KEY`:** the key is not filled in yet. On the
-  **Script tag** tab, click **Generate API key** in the **Mint your API key**
-  box above the line. If there is no such box, click **Rotate** next to your
-  key in the same card. The real key fills in. Copy the line again, and replace it
-  everywhere you pasted the old one: **Rotate** turns the old key off.
+- **You left the page and want the message again:** open **Set up** (in the menu under **Settings**)
+  and the step **Add the report button**. A key is shown only once, so press
+  **Make a key and fill it in** (or **Make a key and show the code**). Your
+  older keys keep working.
+- **Your line says `YOUR_SDK_KEY`:** the key is not filled in yet. Make one as
+  above, then copy the line again and replace the old one in your app.
 - **No button:** ask Lovable or Bolt to show you the `<head>` of
   `index.html` and check the line is there, unchanged. Then publish again.
 - **Your project has no `index.html`** (a Next.js app, for example): ask it to
   add the same line to the page `<head>` of the root layout instead.
 - **Button, but no report in the console:** check that `data-project` and
-  `data-key` in your app match the Script tag tab exactly, with no spaces.
+  `data-key` in your app match the line in the console exactly, with no spaces.
 - **Still stuck:** the [troubleshooting list](/quickstart#troubleshooting)
   covers the other cases.
 
@@ -2155,7 +2180,7 @@ Want more? Use `?features=all` for every tool, or add a group, for example
 | You want to disconnect | Remove the connector in Lovable, and revoke its key under **Editor agents → Account keys** in the Mushi Mushi console. |
 
   More on the sign-in, project scopes and other clients: [MCP server](/quickstart/mcp).
-  The full fix loop from your editor: [Incident loop](/quickstart/incident-loop).
+  The full fix loop from your editor: [From a report to a fix](/quickstart/incident-loop).
 
 ---
 
@@ -2184,7 +2209,7 @@ why it broke in plain English.
 
 ## What you get
 
-Each report lands in your Mushi Mushi inbox with a short note: what broke, how
+Each report lands in **Bugs** in your Mushi Mushi console with a short note: what broke, how
 serious it is, the likely cause, and a **fix prompt** you can paste into
 Cursor (now Grok Build), Claude Code or another AI editor. [See a sample](/demo/diagnosis).
 
@@ -2454,6 +2479,8 @@ npx expo install expo-sensors
 ```
 
 ## 2. Mount the provider
+
+With Expo Router there is no `App.tsx`: put the provider around what `app/_layout.tsx` returns.
 
 ```tsx filename="App.tsx"
 import { MushiProvider } from '@mushi-mushi/react-native'
@@ -2926,31 +2953,31 @@ Decide how a fix gets from a draft pull request to your main branch.
    it on later, if you want, once you trust the gates.
 3. Choose **Batch** (release trains) or **Each PR** in the **Merge when ready**
    panel on **Fixes**.
-4. Decide how much CI a fix pull request runs. Open **CI runners → CI
-   settings**. Where your workflows read `vars.CI_PROFILE`, **Checks on fix
+4. Decide how much CI a fix pull request runs. On **Connect**, in the
+   GitHub step, press **CI settings**. Where your workflows read `vars.CI_PROFILE`, **Checks on fix
    pull requests** offers **Economy** (the default: fix pull requests may skip
    slow, billed checks, which still run before a deploy) or **Thorough**
    (every check on every pull request). A move to GitHub-hosted runners
    switches back on its own after the time you pick. See
    [CI runners](/operating/ci-runners).
 
-**Check it worked:** open **Pipeline**. Each stage shows a count, and nothing
+**Check it worked:** open **Fixes** and pick **Progress**. Each stage shows a count, and nothing
 is stuck without a reason. See [Agent PR review](/concepts/agent-pr-review),
 [Verified merge](/admin/verified-merge), [Fixes](/admin/fixes) and
-[Pipeline](/admin/pipeline).
+[Fix progress](/admin/pipeline).
 
 ## 8. Test the whole loop
 
 Run one bug through every step before you rely on it.
 
-1. **Test report.** On **Set up**, click **Send test report** (or **Submit
-   test report** in the **Send a test report** step of Set up). A diagnosis appears on the same
-   screen.
+1. **Test report.** On **Set up**, click **Send test report** (once the app has
+   reports: the step **Send a test report**, then **Send another test report**). It proves that
+   reports arrive. The sample bug has an answer written in advance.
 2. **Real report.** Open your deployed app and file a bug with the report
    button. Check the screenshot preview before you send it.
 3. **Diagnosis.** Open **Bugs**. The report is there with a plain-English
    diagnosis.
-4. **Fix.** On the report, click **Dispatch fix**. Follow it on **Fixes**
+4. **Fix.** On the report, click **Fix it**. Follow it on **Fixes**
    until a draft pull request opens.
 5. **Review.** Read the AI review and the diff. Fix or hold if needed.
 6. **Merge.** Merge from the console, or let the release train take it. The
@@ -2974,11 +3001,11 @@ events. If no deploy has been seen in 14 days, it says so. See
 **Name one owner for the Bugs queue each week.** Rotate it. The owner does a
 15-minute pass, once or twice a week:
 
-1. **To-do**: clear what needs a person.
+1. **Home**: clear what needs a person.
 2. **Bugs**: dismiss noise and duplicates, dispatch fixes for real bugs.
-3. **Pipeline**: open stuck groups. Re-run CI, send to follow-up, or decide on
+3. **Fixes → Progress**: open stuck groups. Re-run CI, send to follow-up, or decide on
    holds.
-4. **Checks**: look at anything red or amber.
+4. **All checks in one list** (under **Check**): look at anything red or amber.
 5. **Team → AI spend**: compare spend with the budget.
 
 **Privacy and data:**
@@ -3404,7 +3431,7 @@ Use the interactive estimator above, or run `mushi billing status` after wiring 
 
 ## Start free
 
-Prefer the terminal? `npx mushi-mushi` runs the wizard: detect framework, install the SDK, write env vars, connect MCP. See the [incident loop quickstart](/quickstart/incident-loop), or [create your free account in the console](https://mushi.kensaur.us/signup?src=pricing-text).
+Prefer the terminal? `npx mushi-mushi` runs the wizard: detect framework, install the SDK, write env vars, connect MCP. Then go [from a report to a fix](/quickstart/incident-loop), or [create your free account in the console](https://mushi.kensaur.us/signup?src=pricing-text).
 
 ---
 
@@ -3867,33 +3894,43 @@ Or run `npx mushi-mushi` in your app and send a test report from the console.
 
 ---
 
-## Use cases & comparisons
+## What brought you here?
 
 Source: https://kensaur.us/mushi-mushi/docs/use-cases
 
 ---
-title: Use cases & comparisons
+title: What brought you here?
 description: Where Mushi Mushi fits. An open-source Sentry alternative, a debugger for Cursor and Claude Code apps, and an MCP bug-fixing server for your editor.
 ---
 
-# Use cases & comparisons
+# What brought you here?
 
 Mushi Mushi is the bug button for apps built with AI. Your users tap it to
 tell you what broke, and every bug gets the cause in plain English, with the
 file and line, and a fix prompt your AI editor can apply. Pick the page that
 sounds like you.
 
-**Your situation**
+**What happened, or what you want**
 
-- **[You built your app with Lovable or Bolt](/use-cases/no-code-founder)**:
-  a report button, a plain-English cause and fix words to paste back, with no
-  terminal.
-- **[You build apps for clients](/use-cases/agency-client-apps)**: one report
-  button per client app and one console for all of them.
-- **[You have a phone app](/use-cases/mobile-app)**: shake to report, for
-  Expo, React Native and Capacitor.
-- **[Your Lovable app broke in production](/use-cases/lovable-app-broke-in-production)**:
-  a checklist for the afternoon it happens.
+- **[A user says it is broken](/use-cases/lovable-app-broke-in-production)**:
+  a checklist for the afternoon it happens, with or without Mushi Mushi.
+- **[I use Lovable or Bolt and have no terminal](/quickstart/lovable-bolt)**:
+  paste one message, and your app has a report button.
+- **[I want my users told when it is fixed](/quickstart/live-to-confirmed)**:
+  what they hear, and how you know the fix works.
+- **[I already use Sentry](/plugins/sentry)**: keep it, and get each of its errors
+  explained in plain English.
+- **[I maintain several apps](/admin/portfolio)**: one page for all of them, with
+  the app that needs you first.
+
+**What you build**
+
+- **[An app made with Lovable or Bolt](/use-cases/no-code-founder)**: what you get,
+  what you do and what it costs.
+- **[Apps for clients](/use-cases/agency-client-apps)**: one report button per
+  client app, and who can see what.
+- **[A phone app](/use-cases/mobile-app)**: shake to report, for Expo, React Native
+  and Capacitor.
 
 **For developers**
 
@@ -3915,7 +3952,7 @@ first report:
 npx mushi-mushi
 ```
 
-Start with the [incident-loop quickstart](/quickstart/incident-loop). No
+The [quickstart](/quickstart) takes you from there to your first diagnosis. No
 terminal? Use the [Lovable or Bolt guide](/quickstart/lovable-bolt) instead.
 
 ---
@@ -4140,7 +4177,7 @@ It finds your framework, installs the package, saves your keys and sends a test
 report if you want one. Three apps and 300 diagnoses a month are free. You can
 also run it on your own server.
 
-**Next:** [Incident loop quickstart](/quickstart/incident-loop) ·
+**Next:** [From a report to a fix](/quickstart/incident-loop) ·
 [How the pieces fit](/concepts/architecture) ·
 [Debug Cursor-built apps](/use-cases/debug-cursor-apps)
 
@@ -4196,7 +4233,7 @@ Three apps and 300 diagnoses a month are free, with no card. The SDKs are MIT, t
 server is AGPLv3, and you can [run it yourself](/self-hosting).
 
 **Next:** [MCP server quickstart](/quickstart/mcp) ·
-[Incident loop walkthrough](/quickstart/incident-loop) ·
+[From a report to a fix](/quickstart/incident-loop) ·
 [Compare with Sentry](/use-cases/sentry-alternative)
 
 ---
@@ -4250,7 +4287,7 @@ you can [run it yourself](/self-hosting).
 
 **Next:** [Cursor integration guide](/integrations/cursor) ·
 [MCP server quickstart](/quickstart/mcp) ·
-[Incident loop walkthrough](/quickstart/incident-loop)
+[From a report to a fix](/quickstart/incident-loop)
 
 ---
 
@@ -4273,10 +4310,13 @@ This is a checklist for that afternoon. It assumes you can open the browser
 console and you have an AI editor. Most of it has nothing to do with Mushi Mushi;
 one step does.
 
-**Can't open the browser console, or not sure what it is?** Go straight to
-step 8 below. You add a report button to your app with one prompt in Lovable
-or Bolt, and Mushi Mushi collects the user's words, their screen, the page and
-the errors for you, then explains the bug in plain English.
+**Can't open the browser console, or not sure what it is?** Skip the checklist:
+
+1. [Add a report button](/quickstart/lovable-bolt) to your app, with one message in Lovable
+   or Bolt.
+2. Ask the user to open your app again, do the same thing and press the button.
+3. Mushi Mushi collects their words, the page and the errors, and tells you the likely cause
+   in plain English, with the words to paste back for the fix.
 
 ## 1. Get the user's exact words and their screen
 
@@ -4336,8 +4376,7 @@ why, and gives you a fix prompt to paste back into Lovable, Bolt, Cursor or
 Claude Code. [Here is a sample diagnosis](/demo/diagnosis).
 
 In Lovable or Bolt there is no terminal, so you install it with a prompt:
-sign up, copy your script tag from the console, and ask the builder to add
-it to the `<head>` of `index.html`. The
+sign up, copy the ready-made message from the console and paste it into the chat. The
 [Lovable or Bolt quickstart](/quickstart/lovable-bolt) walks through it, and
 [Mushi Mushi as a Lovable connector](/quickstart/lovable-mcp) lets you read reports
 from Lovable's chat. With a terminal (Cursor, Claude Code), one command does
@@ -4363,7 +4402,7 @@ tools that solve parts of this are compared on
 
 **Related:** [Debug apps built with Cursor](/use-cases/debug-cursor-apps) ·
 [Debug apps built with Claude Code](/use-cases/debug-claude-code-apps) ·
-[Incident-loop quickstart](/quickstart/incident-loop)
+[From a report to a fix](/quickstart/incident-loop)
 
 ---
 
@@ -4595,7 +4634,7 @@ npx mushi-mushi
 Three apps and 300 diagnoses a month are free, with no card. If you'd rather keep
 everything on your own server, you can [host it yourself](/self-hosting).
 
-**Next:** [Run the incident-loop quickstart](/quickstart/incident-loop) or
+**Next:** [Go from a report to a fix](/quickstart/incident-loop) or
 [connect your editor over MCP](/quickstart/mcp).
 
 ---
@@ -5534,9 +5573,8 @@ device to a merged PR.
   separate image-only vision call runs afterwards and can annotate the report
   but not change its diagnosis.
 - **`judge-batch`** is a nightly cron that scores classifier accuracy with a
-  separate judge call, feeding the prompt-A/B framework that promotes a
-  candidate prompt after 30 evaluations when its mean score is more than 5%
-  higher.
+  separate judge call, feeding the prompt tests: after 30 grades, a new prompt that scores
+  more than 5% higher is suggested, and a person promotes it.
 - **`fix-worker`** dispatches approved triage decisions to a sandboxed LLM agent
   (Anthropic / OpenAI BYOK) that generates code patches, validates them against
   a Zod schema, and opens a draft PR via the GitHub App, or dispatches a Cursor (now Grok Build) or
@@ -5544,8 +5582,8 @@ device to a merged PR.
   issue detail in `fix_attempts.error` for debugging.
 - **`agent-pr-review`** reviews each fix PR with Claude Opus on the project's own
   Anthropic key and stores a merge / fix_first / hold verdict. A merge verdict
-  on the PR's current commit marks the draft ready so your CI runs; with no
-  review possible, a fix-worker draft falls back to its own self-check.
+  on the PR's current commit marks the draft ready (a repo that skips CI on
+  drafts then runs its checks); with no review possible, a fix-worker draft falls back to its own self-check.
 - **`review-followup`** sends a "fix first" verdict's findings back to a new
   cloud agent on the same PR (off by default), and asks it to repair CI when an
   approved PR fails on its own code.
@@ -6549,12 +6587,12 @@ Source: https://kensaur.us/mushi-mushi/docs/concepts/fix-orchestrator
 
 ---
 title: Fix drafts & PRs
-description: Fix dispatch in Mushi Mushi. A coding agent drafts the change, a draft pull request opens with a rationale, and an Opus review decides if it is ready for CI.
+description: Fix dispatch in Mushi Mushi. A coding agent drafts the change, a draft pull request opens with a rationale, and an Opus review decides if it is ready to merge.
 ---
 
 # Fix drafts & PRs
 
-When you click **Dispatch fix** in the admin console, Mushi Mushi has a coding
+When you press **Fix it** on a bug in the console, Mushi Mushi has a coding
 agent (Mushi Mushi's own fix-worker, Cursor (now Grok Build), or GitHub's agent) open a draft pull
 request on your repo, with a rationale and CI status you can review before
 merge.
@@ -6629,7 +6667,7 @@ organization. The token is not narrowed to one repository or revoked when the
 PR opens.
 
 The PR stays a **draft**. `agent-pr-review` reviews it with Claude Opus on your
-own Anthropic key and marks it ready (so your CI runs) when the verdict is merge
+own Anthropic key and marks it ready (repos that skip CI on drafts then run their checks) when the verdict is merge
 on that exact commit. When no review is possible (no Anthropic key, or the
 review is turned off), a draft Mushi Mushi's own fix-worker opened falls back to its
 model's own self-check instead. See [Agent PR review](/concepts/agent-pr-review).
@@ -6819,7 +6857,7 @@ Source: https://kensaur.us/mushi-mushi/docs/concepts/inventory-and-gates
 
 ---
 title: 'Inventory and gates (v2)'
-description: The Mushi Mushi inventory.yaml lists every page, story and action in your app, and five composite gates fail the build when a change breaks that contract.
+description: The Mushi Mushi inventory.yaml lists every page, story and action in your app, and six gates in your CI find where the app and that list disagree.
 ---
 
 # Inventory and gates
@@ -6827,8 +6865,7 @@ description: The Mushi Mushi inventory.yaml lists every page, story and action i
 Mushi Mushi v1 was the **negative side** of the loop: catch what your users *felt* break,
 classify it, dedupe it, optionally draft a fix. v2 adds the **positive side**: a
 declarative `inventory.yaml` that names every user-facing story, page, and action —
-and five composite gates that fail the build when the agent's drafts diverge from
-the contract.
+and six gates that find where the app and that list disagree.
 
 ---
 
@@ -6845,13 +6882,13 @@ through every stage of the agent pipeline — see
 
 ---
 
-## Five gates
+## Six gates [#five-gates]
 
-The composite GitHub status `mushi-mushi/gates` rolls up five checks:
+The [GitHub Action](/sdks/mcp-ci) runs six checks on a commit with `command: gates`:
 
-Gates 1 and 2 run statically in CI — no network call. Gates 3, 4, and 5 reach the
-Mushi Mushi gateway. **Branch protection should require the composite check**, not the
-individual gates, so a transient monitor hiccup doesn't block merges permanently.
+Gates 1 and 2 need the ESLint report of your own CI run. Gates 3 to 6 run on the Mushi Mushi
+server. A gate with nothing to compare is skipped, and says why. The step fails when a gate
+fails, so in branch protection require the **job** that runs it.
 
 ---
 
@@ -6880,13 +6917,10 @@ the production payload itself never carries user data.
 
 The monitor re-walks every action's `expected_outcome` against your staging URL
 (or the project's `synthetic_monitor_target_url`). Defaults are **fail-closed**: write paths
-(POST / PUT / DELETE actions) are skipped unless you opt in per-project:
+(POST / PUT / DELETE actions) are skipped unless you tick **Let probes change data** under **Crawler and live probes** on
+[What people can do](/admin/inventory).
 
-```yaml filename="inventory.yaml"
-synthetic_monitor_allow_mutations: true
-```
-
-  Only set `synthetic_monitor_allow_mutations: true` when staging is fully isolated
+  Allow them only when staging is fully isolated
   from production data and the write endpoints have an idempotency key or roll back
   cleanly.
 
@@ -6945,7 +6979,7 @@ specified — do NOT refactor unrelated code or break sibling actions on the sam
 
 - [`@mushi-mushi/inventory-schema`](/sdks/inventory-schema) — Zod + JSON Schema for `inventory.yaml`.
 - [`@mushi-mushi/inventory-auth-runner`](/sdks/inventory-auth-runner) — bootstrap an authenticated session so the crawler / monitor can reach pages behind a login wall.
-- [`@mushi-mushi/mcp-ci`](/sdks/mcp-ci) — the GitHub Action that runs all five gates, plus `propose`, `discover-api`, `discovery-status`, and `auth-bootstrap` sub-commands.
+- [`@mushi-mushi/mcp-ci`](/sdks/mcp-ci) — the GitHub Action that runs the gates, plus `propose`, `discover-api`, `discovery-status`, and `auth-bootstrap` sub-commands.
 - [`mushi-mushi/eslint`](/sdks/eslint-plugin) — `no-dead-handler` and `no-mock-leak`.
 - [Admin → What people can do](/admin/inventory) — the in-app surface where you accept proposals and trigger one-off gate runs.
 
@@ -7020,14 +7054,12 @@ project's tests.
 
 ## 3. Fine-tune export
 
-The Fine-Tuning page exports the best-scoring classifications, validates the
-resulting model against an offline eval harness, and promotes the winner with
-a single click.
+A fine-tuning job exports past diagnoses above a set confidence, trains a model on
+them, and tests the model against known answers. A person then puts it in use.
 
-Validation runs an offline benchmark and refuses to promote a candidate whose
-judge mean is below the current production prompt's mean. If the candidate
-loses, the UI offers **Reject** with a one-line reason that's archived for
-future tuning runs.
+The test passes with 85% right answers or more, a drift score of 0.25 or less, and no
+personal data in the answers. A model that fails is **rejected**, and the job keeps the
+reason. Only a model that passed can be promoted.
 
 ---
 
@@ -8880,7 +8912,7 @@ Experience goals page describes everyone's visits, not only people who filed a r
 |---|---|---|
 | `lcp_ms` | When the page showed its main content (LCP) | 2.5 s or less |
 | `cls` | The worst burst of layout jumps (CLS) | 0.1 or less |
-| `inp_ms` | The slowest answer to a tap or key (INP) | 0.2 s or less |
+| `inp_ms` | The slowest answer to a tap or key (INP), leaving out one of the slowest for every 50 taps, as Web Vitals does. Chrome before 144 does not count taps: there it is the slowest | 0.2 s or less |
 
 - **What is sent:** the numbers only. Never an element, text or address.
 - **When:** with the session's own heartbeat and `session_end`, never a request
@@ -9389,6 +9421,13 @@ const sub = await Mushi.addListener('reportSubmitted', (e) => {
 })
 ```
 
+## Calls that work only in the browser
+
+`identifyWithToken()`, `listMyReports()`, `listMyComments()`, `replyToReport()` and
+`reopenReport()` exist only in the web fallback. On iOS and Android they reject, so
+check `Capacitor.isNativePlatform()` before you call them. To name the person on a
+phone, use `setUser()`.
+
 ## Position the trigger above your tab bar / dock
 
 Use a preset (`triggerInsetPreset: 'tabBarSafe'` for a 72 dp lift, or
@@ -9487,8 +9526,7 @@ use the CLI often, install it once and type `mushi` instead:
 ```bash
 npm install -g @mushi-mushi/cli
 
-mushi login
-mushi connect --project-id <uuid> --endpoint <url> --wait
+mushi init
 mushi doctor --qa-stories
 mushi reports list --status new
 mushi fix <reportId> --agent cursor_cloud --wait
@@ -9523,11 +9561,11 @@ Console URL resolution: `MUSHI_CONSOLE_URL` → saved config → localhost `:646
 | Command | Purpose |
 | ------- | ------- |
 | `mushi init` | Wizard: framework detect, key check, install SDK, write `.env.local` (`.env` for a Node server), from version 0.54.0 the question whether to count visits (its answer goes into the snippet), the question what is wrong in your app right now (your answer goes in as a report and its likely cause is printed; Enter sends a test report), and a checklist of what is proven. Exits 1 when the install fails. With `--yes` it replaces Mushi Mushi settings already there without asking |
-| `mushi connect` | Non-interactive: config + env (default) + Cursor MCP (default) + optional `--wait` heartbeat |
+| `mushi connect` | Non-interactive: config + env (default) + Cursor MCP (default) + optional `--wait` heartbeat. It uses the project and server you signed in to; `--project-id <uuid>` and `--endpoint <url>` name another one. The app's env file only gets a send-only key: the one `mushi init` made, or `--sdk-key <key>` |
 | `mushi login` | Save credentials to the CLI config file: `~/.config/mushi/config.json`, or `%APPDATA%\mushi\config.json` on Windows ([full order](#config-file); legacy `~/.mushirc` auto-migrates) |
-| `mushi setup` | Connect Cursor, Claude Code, Continue or Zed to your project, and sign you in first if needed; **not** SDK install. `--project-id <uuid>` picks the project; Cursor and Claude Code ask you to choose it again when the editor signs in. Without a terminal (an agent, CI) it never makes a new one: it uses the configured project or the one named like your app, and otherwise stops and lists yours |
+| `mushi setup` | Connect Cursor, Claude Code, Continue or Zed to your project, and sign you in first if needed; **not** SDK install. `--ide cursor`, `claude`, `continue` or `zed` names the editor; without it a folder or terminal of Claude Code gets Claude Code, any other one Cursor. `--project-id <uuid>` picks the project; Cursor and Claude Code ask you to choose it again when the editor signs in. Without a terminal (an agent, CI) it never makes a new one: it uses the configured project or the one named like your app, and otherwise stops and lists yours |
 | `mushi whoami` | Verify API key and show project info |
-| `mushi ping` | Backend connectivity probe |
+| `mushi ping` | Shows which server is used and whether it answers. Exits 1 when it does not |
 | `mushi config` | View or update CLI config |
 | `mushi upgrade` | Bump installed `@mushi-mushi/*` packages to latest stable |
 | `mushi migrate` | Suggest migration guides based on `package.json` |
@@ -9598,6 +9636,9 @@ mushi lessons list
 mushi lessons show <id>
 mushi sync-lessons              # pull approved rules → .mushi/lessons.json (fenced as data)
 ```
+
+`reports list` shows two lines per bug in a narrow terminal and a table in a wide one or a pipe. Without `--status`
+it lists every status. `resolved` finds the same reports as `fixed`.
 
 A status you change here does the same as one changed in the console:
 
@@ -10101,7 +10142,9 @@ mushi audit                        # full-stack project health audit
 
 ### UX pass over every screen
 
-`mushi ux` runs [`@mushi-mushi/ux`](https://www.npmjs.com/package/@mushi-mushi/ux) on your machine. It maps every page, tab and dialog of your running app, then hands one screen at a time to the coding agent you choose, in a separate git worktree. An edit is kept only if accessibility, layout and console measurements don't get worse. Exploring the app never sends a write request.
+`mushi ux` runs [`@mushi-mushi/ux`](/sdks/ux) on your computer. Your own coding
+agent repairs your app's screens one at a time, and only changes that measure no
+worse are kept, on a branch you review.
 
 ```bash
 mushi ux ui                                              # studio: pick agent, model and skill; start; watch every attempt
@@ -10109,21 +10152,16 @@ mushi ux models --agent cursor                           # the models your accou
 mushi ux skills                                          # skill names from kensaurus/skills
 mushi ux discover --url http://localhost:5173            # list the screens; edits nothing
 mushi ux login --url http://localhost:5173               # sign in once, by hand, for signed-in screens
+mushi ux audit --url http://localhost:5173               # what is wrong on your pages; no AI, files nothing
 mushi ux run --dev "pnpm dev --port {port}" --agent claude-code
 mushi ux run --dev "pnpm dev --port {port}" --agent cursor --model <id> --skill enhance-mobile-native-feel --base origin/main
 mushi ux run --dev "pnpm dev --port {port}" --agent cursor-cloud --model grok-4.7   # edits run in Cursor Cloud
-mushi ux open <runId>                                    # dashboard for a past run
+mushi ux open                                            # dashboard of the newest run; add a run id for an older one
 ```
 
-The run ends with a branch, `mushi-ux/<runId>`, for you to review and open as a draft PR. Nothing is merged.
-
-With `--steps` (on by default in `mushi ux ui`), the agent first plans each screen as 2–5 small, separate improvements without editing, then makes one per attempt; each step is measured and kept or rolled back on its own, so one bad step never costs the rest.
-
-A run that stops for any reason (Stop, a closed terminal, a killed process) can be resumed with **Resume** in `mushi ux ui`, or with `mushi ux run --resume <runId>`: it carries on from the first unfinished screen with the settings it started with.
-
-A run first checks, in about a minute, that the agent can read a file, and tells you what to fix if it cannot (`--no-preflight` skips it). On Windows, start the Cursor agent from PowerShell or cmd: the Cursor CLI also runs your Claude Code hooks, which can fail under Git Bash. Pass `--ignore <selector>` (repeatable) for elements that are not your app's UI, such as a dev badge; dev overlays, build stamps and the Mushi Mushi widget are skipped already.
-
-To run it on your repo's GitHub Actions instead, add the [`mushi-ux.yml` workflow](https://github.com/kensaurus/mushi-mushi/blob/master/docs/templates/mushi-ux.yml) and use **Run in the cloud** on the console's [Screen repairs](/admin/ux-runs) page. It uses `cursor-cloud` and opens one draft PR.
+- [Repair your app's screens](/sdks/ux): your first run, safety, costs, problems and answers.
+- [Check your running app](/sdks/ux-checks): list faults, test sign-up, score pages.
+- [Command reference](/sdks/ux-reference): every option, and GitHub Actions.
 
 ### Gate findings
 
@@ -13352,7 +13390,7 @@ GitHub repo (SKILL.md files)
 
 - [Agent skills operator guide](/admin/skill-pipelines): handoff vs cloud execution
 - [MCP tools reference](/sdks/mcp-tools): full tool catalog
-- [Incident loop](/quickstart/incident-loop): start here if prod is broken right now
+- [From a report to a fix](/quickstart/incident-loop): start here if prod is broken right now
 
 ---
 
@@ -13646,213 +13684,742 @@ needs one of these code installs. More launcher styles:
 
 ---
 
-## @mushi-mushi/ux
+## Repair your app's screens
 
 Source: https://kensaur.us/mushi-mushi/docs/sdks/ux
 
 ---
-title: '@mushi-mushi/ux'
-description: '@mushi-mushi/ux, the Mushi Mushi UX tool, runs your coding agent over each screen, measures every change and keeps only what helps, on a branch you review.'
+title: Repair your app's screens
+description: Let your coding agent repair your app's screens one at a time. Each change is measured, and only ones that make nothing worse are kept, on a branch for you.
 ---
 
-# `@mushi-mushi/ux`
+# Repair your app's screens
 
-The Mushi Mushi UX tool finds the UX problems on your app's screens before
-your users do, and lets the coding agent you already pay for fix them one screen at a time.
-Every change is measured. Only the ones that help are kept, on a branch you
-review. It runs on your machine.
+`@mushi-mushi/ux` runs on your computer. It opens your web app, looks at one
+screen at a time on a phone and a desktop size, and lets the coding agent you
+already have repair it. Every change is measured. A change that makes
+something worse is undone. The others become commits on a branch, and nothing
+is merged for you. The tool is free and needs no Mushi Mushi account; the work
+uses the plan of your coding agent.
 
-## Quick start
+In your app's folder, run:
 
 ```bash
-mushi ux ui                    # through the Mushi CLI: passes your login, so runs show in the console
-npx @mushi-mushi/ux ui         # or standalone
-mushi ux run --dev "pnpm dev --port {port}" --agent cursor --model <id> --skill enhance-mobile-native-feel
+npx @mushi-mushi/ux ui
 ```
 
-The package installs a `mushi-ux` command; `mushi ux …` in
-[`@mushi-mushi/cli`](/sdks/cli#ux-pass-over-every-screen) runs the same
-thing and passes your Mushi Mushi login along. Your app must run locally, inside
-a git repository. In `--dev`, `{port}` is replaced with a spare port.
+| You want to | Read |
+| --- | --- |
+| Repair screens | [Your first run](#quick-start), below |
+| Only find out what is wrong, or test sign-up with a stranger's eyes | [Check your running app](/sdks/ux-checks) |
+| Work on pages behind a sign-in | [My pages are behind a sign-in](#signed-in-pages) |
+| Know what it costs, or whether it is safe | [What it costs](#what-it-costs), [Safety](#safety) |
+| Solve a problem | [Problems and answers](#problems-and-answers) |
+| Remove a run | [From studio to merge](#from-studio-to-merge) |
+| Look up an option, an agent or a file | [Command reference](/sdks/ux-reference) |
+| Run it on GitHub instead of your computer | [On GitHub Actions](/sdks/ux-reference#on-github-actions) |
 
-Signed-in app? Run `mushi-ux login --url http://localhost:5173` once and
-sign in by hand in the window that opens; later runs reuse that session
-with `--login-url`.
+It is not for you if you have no coding agent signed in on this computer, your
+app is not a web app in a git repository here, or you want a new design. It
+makes small repairs, not redesigns.
+
+## Your first run [#quick-start]
+
+You need:
+
+- Node 20.19 or newer.
+- Your app in a git repository with at least one commit. Commit your work
+  first: **changes you have not committed are not part of the run.**
+- One agent, signed in: Claude Code (`claude`) or the Cursor CLI (`agent login`).
+
+1. **Type** `npx @mushi-mushi/ux ui` in your app's folder. Your browser opens a
+   page called the studio. Only your computer can reach it.
+2. **Check two fields.** Your agent and the command that starts your app are
+   filled in when they were found. Under *Screens to work on*, choose **Pages I
+   pick** and type `/` for the smallest first try. Otherwise a first run works
+   on 3 screens.
+3. **Read the lines above the button.** They say whose plan pays, how many
+   changes it may try and the most time your agent can work. Setting up, taking
+   pictures and the second look come on top. With Claude Code signed in, a
+   [second look](#second-look) by Claude is on and uses more of your plan. Switch
+   it off under **More choices**.
+4. **Press Start.** You see each stage: your agent is checked, your project is
+   copied, its packages are installed, your app starts, and the screens are
+   found. The very first run also downloads a browser (about 130 MB). You can
+   keep working: your own files are not touched.
+5. **Look at the result.** Each screen shows before and after, what was measured,
+   and every attempt with the reason it was kept or taken back. **Stop** ends a
+   run early. **Resume** carries on with the first unfinished screen, also after
+   a crash or a closed laptop.
+6. **Take the changes.** They wait on a branch called `mushi-ux/<run>`, one commit
+   for each kept change. See [From studio to merge](#from-studio-to-merge).
+
+The studio remembers your choices for the next run.
+
+The same from the terminal, without the form:
+
+```bash
+npx @mushi-mushi/ux run --dev "npx vite --port {port}" --path / --no-judge
+```
+
+It uses Claude Code unless you add `--agent cursor`. The page with the results
+stays open until you press Ctrl+C. `--no-judge` skips the
+[written review](#second-look); without an Anthropic key that review only reports
+that it failed, and the run still counts.
+
+## What the results mean
+
+| Result | What happened | What to do |
+| --- | --- | --- |
+| Kept | At least one change passed the check | Compare the pictures and read the commits |
+| Taken back | Every attempt made something worse, was too big for one step, or lost the second look | Read the reason. Try another model, or repair it yourself |
+| No change | The agent found nothing to change | Nothing |
+| Look at this | A change kept on another screen also moved this one, often through a shared file | Compare the two pictures. If the later one is wrong, undo that change before you merge |
+| Not finished | No picture could be taken, or the agent never finished an attempt | Read the note on the screen. Often the page needs a sign-in |
+
+Some kept changes are marked for your review: the ones no picture can show, and
+the ones after which a button or a link is gone. The tool cannot know whether you
+still need that button. Read those before you merge.
 
 ## From studio to merge
 
-1. **Studio (your computer).** `mushi ux ui` opens a page on 127.0.0.1.
-   Pick the agent, model, skill and pages, then watch each attempt live.
-2. **Console (mirror and review).** With sync on, the run is mirrored to
-   the console's [Screen repairs](/admin/ux-runs) page as it goes. The studio
-   offers sync when you are signed in with the Mushi Mushi CLI; from the
-   terminal, add `--sync`.
-3. **Merge.** Open the kept changes as a draft PR from the studio, then
-   merge it from the console (after a confirmation) or on GitHub. Nothing
-   is merged for you.
+**Open draft pull request** in the studio pushes the branch and opens a draft pull
+request. It needs the [GitHub CLI](https://cli.github.com), signed in. Without
+it:
+
+```bash
+git log -p HEAD..mushi-ux/<run>   # read each kept change
+git merge mushi-ux/<run>          # take them all
+```
+
+**With a Mushi Mushi account** you can also watch and review a run in the
+console. Install the [Mushi Mushi CLI](/sdks/cli), run `mushi login`, start with
+`mushi ux ui`, and tick **Show the run in the Mushi Mushi console too** under **More choices**. **Review in console**
+then opens the run on [Screen repairs](/admin/ux-runs), where you can also
+merge its pull request after a confirmation.
+
+When you no longer need a run:
+
+```bash
+git worktree remove .worktrees/mushi-ux-<run>
+git branch -D mushi-ux/<run>
+```
 
 ## What a run does
 
-1. Checks the agent can start and read a file (about a minute), so a
-   signed-out agent fails before anything slow.
-2. Creates a git worktree on a new branch, `mushi-ux/<run>`, and starts
-   your dev server there. Your own checkout is never touched.
-3. Maps the app: every page, plus the tabs, dialogs and menus each one
+1. **Checks** that your repository has a commit and that the agent can start and
+   read a file. This takes under a minute and saves you from finding out later.
+2. **Makes a copy** of your last commit: a git worktree in `.worktrees/`, on the
+   new branch `mushi-ux/<run>`. It installs your packages and starts your app
+   there on a spare port. It lists the files you have not committed, because they
+   are not part of the run.
+3. **Finds the screens**: your pages, and the tabs, dialogs and menus each one
    opens.
-4. For each screen: screenshots it at phone and desktop width and measures
-   accessibility (axe), sideways scrolling, tap targets under 24×24 px,
-   console errors and layout shift. The agent gets the screenshots, the
-   problems and your design tokens.
-5. After each attempt it measures again. The edit is **kept** as a commit
-   if nothing got worse and something changed, otherwise **rolled back**
-   with the reason for one more try. Screens already done are checked
-   again, and any that moved are marked **regressed**.
-6. Optionally, a second model compares each changed screen before and
-   after. Its review is advisory and never keeps or reverts anything.
+4. **Measures each screen** at 1440×900 and 390×844: accessibility (axe),
+   sideways scrolling, tap targets under 24×24 px, boxes that overlap or stick
+   out, console errors, and content that jumps while loading.
+5. **Asks the agent for a change.** It gets the pictures, the problems and your
+   design files. In small steps (on in the studio) it first plans a few small
+   changes for the screen, at most one for each change you allow and never more
+   than five, then makes one at a time.
+6. **Measures again and decides.** Something got worse, the page went blank or
+   the page answers an error: the change is taken back and the agent hears why.
+   Otherwise it is kept. If a button or a link is gone afterwards, the change is
+   kept but marked for your review. When the first look speaks against a change, it looks a
+   second time, in case your app was still rebuilding.
+7. **Goes to the next screen** when the planned steps are done. Without small
+   steps: when nothing measured is left to repair, the agent finds nothing to
+   change, or the attempts are used up.
+8. **Looks again at the screens finished before**, the last five of them, on
+   desktop, and marks any that moved. Places that show something else on every
+   load, such as a clock, do not count.
 
-With `--steps` (on by default in the studio) the agent first plans 2–5
-small changes per screen, then makes one per attempt. A stopped run (closed
-laptop, Stop, crash) shows **Resume** in the studio, or continue it from
-the first unfinished screen with `mushi-ux run --resume <runId>`.
+### The second look and the written review [#second-look]
+
+- **The second look** is another model that compares each kept change before and
+  after, twice. It takes the change back when it prefers the old version both
+  times. It never saves a change the measurements refused. The studio turns it on
+  when Claude Code is signed in. In the terminal it is `--checker <model>`.
+- **The written review** at the end compares each changed screen before and
+  after. It is advice only and undoes nothing. It needs an `ANTHROPIC_API_KEY`.
 
 ## Safety
 
-- **Exploring never writes.** Every non-GET request is blocked, forms are
-  never submitted, and buttons like Delete, Pay, Send and Log out are never
-  clicked. If your app reads with POST (Supabase `rpc`, GraphQL), allow it:
-  `--allow "POST /rest/v1/rpc/*"`.
-- **The agent never sees your session or keys.** Credentials are stripped
-  from its environment except its own model key. Claude Code runs with no
-  shell and only the worktree's files.
-- **Your dev server** runs without this tool's keys (`CURSOR_API_KEY`,
-  `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GITHUB_TOKEN`, `MUSHI_*`). Put app
-  secrets in the app's ignored `.env` files; those are copied into the
-  worktree.
-- **What reaches the console:** phase, screens, scores, problem counts,
-  screenshots, and the names of files read or edited. The agent's words,
-  its commands and their output stay in `.mushi/ux/<run>/agent/`.
-- Use a test account if your dev server talks to production data.
+- **Looking around does not change your app's data.** Every request that is not
+  a read is blocked, and forms are never sent, in any language. Buttons such as Delete,
+  Pay, Send and Log out are not pressed either, when their label is in English.
+- **Your own files stay as they are.** The run adds three lines to
+  `.git/info/exclude`, so its folders do not show in `git status`.
+- **Your `.env` files:** the ones git ignores are copied into the run's folder,
+  because your app needs them to start. The agent can read files there. Use test
+  keys and a test account.
+- **Your terminal's keys:** variables with names such as `*_KEY`, `*_TOKEN`,
+  `*_SECRET` and `*PASSWORD*` are taken out before the agent starts, except the
+  agent's own key. A saved browser sign-in is never shown to the agent.
+- **What the agent may do:** Claude Code gets file tools only (no shell, no web),
+  inside the run's folder. The Cursor CLI may run commands without asking.
+- **What leaves your computer:** your agent sends code and pictures to its own
+  provider, as it always does. Mushi Mushi gets nothing unless you mirror a run.
+  Then it gets the run's settings and branch name, the screens, scores, problem
+  counts and pictures, why each change was kept or taken back, what the second look
+  objected to, the written review, the link of the pull request, and the names of files the
+  agent read or changed. With small steps, it also gets the plan for each screen.
+  Everything else the agent says or does stays on your computer, in
+  `.mushi/ux/<run>/`.
 
-## Agents
+## What it costs
 
-| `--agent` | Needs | Status |
+The tool is free. The AI model runs on the plan or key you already have.
+
+| Command | Who pays for the model |
+| --- | --- |
+| `ui`, `run` | Your agent's plan, for every attempt. The second look: your Claude plan (or an `ANTHROPIC_API_KEY`, or Cursor). The written review: your `ANTHROPIC_API_KEY` |
+| `fresh-eyes`, `explore` | Your Cursor plan |
+| `audit` | No model, unless you add `--review` |
+| `scorecard`, `upload` | Your Mushi Mushi app's AI budget. `scorecard --score-via claude-code` (or `cursor`, `anthropic-api`) uses your own instead. `upload --no-score` uses none |
+| `discover`, `clips`, `login`, `models`, `skills`, `open` | No model |
+
+Before a run starts, the studio shows how many changes it may try and the most
+time your agent can work. No agent tells the tool how much of your plan is left. When it runs
+out, the run stops, says so, and [can be continued](#no-usage-left).
+
+## Problems and answers
+
+### "The agent is not signed in"
+
+Run `claude` once, or `agent login` for Cursor, in the same terminal. Then start
+again.
+
+### My plan has no usage left [#no-usage-left]
+
+The run stops and says so. Every change kept so far is safe on its branch. When you
+have usage again, press **Resume** in the studio, or type:
+
+```bash
+npx @mushi-mushi/ux run --resume <run>
+```
+
+The run carries on with the first unfinished screen, with the same agent and
+settings. To use another agent or model, start a new run.
+
+### My agent cannot be chosen, or "could not start"
+
+The tool cannot find it. Install the agent, open a new terminal, and start the
+studio again.
+
+### My app does not start in the run [#dev-server]
+
+Try the command in a terminal first, with a number such as 3100 in place of
+`{port}`. Write `{port}` where the port number goes. Without it, the run follows
+the address your app prints, which can fail. In a repository with several apps,
+name the app, for example `pnpm --filter web dev --port {port}`. **Everything the
+run printed**, at the bottom of the page, shows what your app said. Correct the
+command with **Change and start again**.
+
+### "Install failed in the worktree"
+
+The tool picks the install command from your lockfile. In a repository with
+several packages you may have to build some first: `--install "pnpm install
+--frozen-lockfile && pnpm turbo run build --filter=web^..."`. This option exists
+on `run`, not in the studio.
+
+### My pages are behind a sign-in [#signed-in-pages]
+
+Sign in once, by hand, then name the address when you start the studio:
+
+```bash
+npx @mushi-mushi/ux login --url http://localhost:3000
+npx @mushi-mushi/ux ui --login-url http://localhost:3000
+```
+
+This works when your app keeps its session in a cookie. It does not work when the
+session is in the browser's local storage, which is the default of Supabase in a
+browser-only app: the run's copy of your app has another port, and a browser
+keeps local storage apart for each port. You can still
+[check such pages](/sdks/ux-checks#pages-behind-a-sign-in) without changing them.
+
+### My newest changes are missing
+
+A run starts from a commit. Commit your changes, and check **Start from** under **More choices**: the
+studio may have chosen the newest state on GitHub instead of your branch.
+
+### Pages stay empty or say "failed to load"
+
+Your app reads data with POST, and the tool blocks that. Allow the reads: `npx
+@mushi-mushi/ux ui --allow "POST /rest/v1/rpc/*"`.
+
+### It keeps repairing something that is not my app
+
+That can be a badge from a browser tool. Add its selector under **More choices**, or
+mark the element with `data-mushi-ux-ignore`.
+
+### Every file read is refused in Cursor on Windows
+
+The Cursor CLI also runs your Claude Code hooks, which can fail in Git Bash.
+Start from PowerShell or cmd.
+
+### The terminal does not come back after `run`
+
+The page with the results stays open until you press Ctrl+C. Add
+`--no-dashboard` in a script.
+
+## Moved to other pages
+
+### Agents
+
+See [Agents, models and skills](/sdks/ux-reference#agents-models-and-skills).
+
+### Commands
+
+See the [command reference](/sdks/ux-reference).
+
+### Audit and explore signed-in screens
+
+See [Check your running app](/sdks/ux-checks).
+
+### Screens captures from a local worker
+
+See [Commands for a local worker](/sdks/ux-reference#commands-for-a-local-worker).
+
+### On GitHub Actions
+
+See [On GitHub Actions](/sdks/ux-reference#on-github-actions).
+
+---
+
+## Check your running app
+
+Source: https://kensaur.us/mushi-mushi/docs/sdks/ux-checks
+
+---
+title: Check your running app
+description: Find what is wrong on your app's screens without changing any code. List the faults, test sign-up with an AI that has never seen your app, or score every page.
+---
+
+# Check your running app
+
+These commands look at an app that is already running, on your computer or
+live. None of them changes your code. To have the faults repaired, see
+[Repair your app's screens](/sdks/ux).
+
+| Your question | Command | Needs |
 | --- | --- | --- |
-| `claude-code` (default) | `claude` on PATH | Verified on Windows |
-| `cursor` | Cursor CLI (`agent`), signed in with `agent login` | Verified on Windows |
-| `codex` | `codex` on PATH | Unverified |
-| `cursor-cloud` | `CURSOR_API_KEY` and an `origin` on GitHub | Unverified |
+| What is wrong on my screens? | [`audit`](#audit) | Nothing |
+| Did my last change make a screen worse? | [`audit`, twice](#did-my-last-change-make-a-screen-worse) | Nothing |
+| Can a stranger understand my sign-up? | [`fresh-eyes`](#fresh-eyes) | The Cursor CLI, signed in |
+| Which page is the weakest? | [`scorecard`](#scorecard) | Claude Code, Cursor or a Mushi Mushi account |
+| Does it break when somebody clicks carelessly? | [`explore`](#explore) | The Cursor CLI, signed in |
 
-`mushi-ux models --agent <name>` lists the models your account can use.
-`--skill` takes a skill name (`mushi-ux skills` lists them; they come from
-`npm:@kensaurus/skills` unless you pass `--skills-repo`), several names
-comma-separated to chain them, or a path to a skill folder. Without one,
-the agent gets built-in UX guidance.
+All of them block requests that write to your app. One exception: when you give
+`fresh-eyes` a test account, its visitors sign in and use your app for real.
 
-On Windows, start runs from PowerShell or cmd: a Claude Code hook that
-fails under Git Bash makes the Cursor CLI refuse every file read, and the
-start-up check says so.
+Your pages need a sign-in? [Sign in once](#pages-behind-a-sign-in) first.
+
+## What is wrong on my screens? [#audit]
+
+Start your app, then:
+
+```bash
+npx @mushi-mushi/ux audit --url http://localhost:3000
+```
+
+It opens up to 15 pages on a desktop and a phone size and measures them. No AI
+model is used. At the end it prints how many faults it found, the worst ones, and
+where the whole list is:
+
+```text
+2 screen(s), 2 finding(s), 0 write request(s) blocked. Summary: …/ux-audits/audit-2026-12-30T06-38-51/summary.md
+  medium /  The page scrolls sideways at 390px wide
+  medium /  Elements must meet minimum color contrast ratio thresholds on `p` (Plant Diary, Pricing)
+```
+
+This is one fault from that `summary.md`, for a small sample app:
+
+```text
+## MEDIUM · Plant Diary: The page scrolls sideways at 390px wide
+
+- Page: / (mobile)
+- document scrollWidth exceeds the 390px viewport (mobile)
+- Done when: Plant Diary at 390px has no horizontal page scroll.
+```
+
+You can paste a fault into your coding agent as it is. The pictures are in the
+same folder.
+
+It lists serious accessibility faults, pages that scroll sideways, boxes that
+overlap or stick out, console errors, and content that jumps while loading.
+
+- **Also look at tabs and dialogs:** `--states 3` opens up to three on each page.
+- **Also let a model look at the pictures:** `--review claude-code` uses your
+  Claude plan. `cursor` and `anthropic-api` work too.
+
+If the first page asks for a password, `audit` stops and tells you to sign in
+once. See [Pages behind a sign-in](#pages-behind-a-sign-in).
+
+### Did my last change make a screen worse?
+
+No command compares two versions of your own work in one step. Run `audit`
+before the change and again after it, then compare the two `summary.md` files.
+Each run writes its own folder.
+
+Changes made by [a studio run](/sdks/ux) are compared for you: every screen is
+measured before and after.
+
+## Can a stranger understand my sign-up? [#fresh-eyes]
+
+```bash
+npx @mushi-mushi/ux fresh-eyes --url https://your-app.com \
+  --goal "sign up and create my first project" --dry-run
+```
+
+An AI that has never seen your app starts at that address and tries to reach the
+goal, three times, each time from the beginning. It needs the Cursor CLI, signed
+in with `agent login`, and uses your Cursor plan.
+
+At the end it prints how many visitors reached the goal, the screen where most
+of them got stuck and why, and the path of a timeline with a picture of every
+step.
+
+**Start like this, without an account.** Nothing is written to your app: the
+visitors go as far as your sign-up form and create no account.
+
+**To test what comes after sign-up**, give it a test account. Set these two
+variables in your terminal, and leave out `--dry-run`:
+
+| Variable | Value |
+| --- | --- |
+| `MUSHI_FRESH_EYES_EMAIL` | The test account's email |
+| `MUSHI_FRESH_EYES_PASSWORD` | Its password |
+
+The visitors then use your app for real, so use an account and an app where that
+does no harm. If your app's data lives on another address, such as a Supabase
+project, name it so the visitors may write there: `--app-host abcd.supabase.co`.
+
+**Say when the goal is reached.** Without this, you have only the visitor's own
+word for it. Use one of `--success-url "/projects/*"`, `--success-text "Project created"` or
+`--success-selector "#welcome"`.
+
+A visitor's opinion ("this is confusing") is only reported when two of them
+agree on the same screen. An AI finds screens that confuse. It does not tell you
+what real people want.
+
+## Which page is the weakest? [#scorecard]
+
+```bash
+npx @mushi-mushi/ux scorecard --url https://your-app.com --score-via claude-code
+```
+
+A model gives every page marks from 1 to 10 for a fixed list of questions, and
+groups the problems by cause. It scores up to 60 pages. For a first try, add
+`--max-pages 5`.
+
+| `--score-via` | Who pays |
+| --- | --- |
+| `claude-code` | Your Claude plan |
+| `cursor` | Your Cursor plan |
+| `anthropic-api` | Your `ANTHROPIC_API_KEY` |
+| `server` (used when you leave it out) | The AI budget of your Mushi Mushi app. Run it as `mushi ux scorecard … --sync`, signed in with `mushi login` |
+
+Add `--sync` to see the marks in the console, where they are kept from run to
+run, on [Screen scores](/admin/screens).
+
+## Does it break when somebody clicks carelessly? [#explore]
+
+```bash
+npx @mushi-mushi/ux explore --url https://your-app.com --charter forms
+```
+
+A model uses your app like a hurried person: odd input, back and reload in the
+middle of a task, double clicks, filters that match nothing. It only picks the
+actions. A fault is reported only when the same steps, repeated without the
+model, show it again.
+
+Leave out `--charter` to try all four: `forms`, `navigation`, `stress` and
+`filters`. It needs the Cursor CLI and uses your Cursor plan.
+
+## Pages behind a sign-in
+
+Sign in once. A window opens; sign in to your app there, then close it:
+
+```bash
+npx @mushi-mushi/ux login --url http://localhost:3000
+npx @mushi-mushi/ux audit --url http://localhost:3000
+```
+
+`audit` and `discover` then use that sign-in for the same address by themselves.
+Add `--no-profile` to look at your app signed out. `scorecard`, `explore`
+and `audit --review` send pictures and words of your pages to a model, so they
+stay signed out until you add `--signed-in`. The sign-in itself stays on your computer. The address must be the same, with the same port.
+Use a test account.
+
+If you already keep a signed-in Chrome profile for tests, name its folder with
+`--profile-dir <folder>`. Close every window of that profile first.
+
+If your app reads its data with POST, as Supabase functions and GraphQL do,
+pages can stay empty. Allow the requests that only read:
+`--allow "POST /rest/v1/rpc/*"`.
+
+## Send the faults to Mushi Mushi
+
+With a Mushi Mushi account, `audit`, `explore`, `scorecard` and `fresh-eyes` can
+file what they find as bug reports, so you can have them fixed like any other
+bug. Add `--file --dry-run` first: it shows what would be filed and files
+nothing. Then run it again without `--dry-run`.
+
+Install the [Mushi Mushi CLI](/sdks/cli), run `mushi login`, and use `mushi ux`
+in place of `npx @mushi-mushi/ux`. With `--file` or `--sync` it passes your Mushi
+Mushi sign-in on.
+
+`audit`, `explore` and `fresh-eyes` file at most 15 reports a run, `scorecard`
+at most 5. `audit` and `explore` skip a fault that is still open or was filed in
+the last 14 days.
+
+### Every week by itself
+
+An audit needs no console page and no AI, so your computer can run it on a
+schedule. Sign in to Mushi Mushi once with `npx mushi-mushi login`, and to your
+app as [above](#pages-behind-a-sign-in). Then add one line:
+
+```bash
+# macOS, Linux: run `crontab -e` and add (Mondays at 9)
+0 9 * * 1 npx -y mushi-mushi ux audit --url https://your-app.com --file
+```
+
+```powershell
+# Windows (Mondays at 9)
+schtasks /Create /SC WEEKLY /D MON /ST 09:00 /TN "Mushi Mushi audit" /TR "cmd /c npx -y mushi-mushi ux audit --url https://your-app.com --file"
+```
+
+It ends with exit code 1 and one sentence when it could not check: your app did
+not answer, or the saved sign-in has expired. Then run `login` again.
+
+In the console, the same visitor test is [First visit test](/admin/ux-runs#first-time-user-test).
+
+---
+
+## Screen repair command reference
+
+Source: https://kensaur.us/mushi-mushi/docs/sdks/ux-reference
+
+---
+title: Screen repair command reference
+description: Every command and option of @mushi-mushi/ux, with defaults, exit codes, files, agents, skills, GitHub Actions and the commands a local worker runs.
+---
+
+# Command reference for @mushi-mushi/ux
+
+New here? Start with [Repair your app's screens](/sdks/ux) or
+[Check your running app](/sdks/ux-checks). This page is for looking things up.
+
+Run every command as `npx @mushi-mushi/ux <command>`, or as `mushi ux <command>`
+with the [Mushi Mushi CLI](/sdks/cli). Add `--help` to see all options of a
+command.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `mushi-ux ui` | The studio: start runs and watch them |
-| `mushi-ux run --dev "<command with {port}>"` | Run the loop from the terminal |
-| `mushi-ux discover --url <url>` | List the screens, change nothing |
-| `mushi-ux audit --url <live url> --profile-dir <dir>` | Find UX bugs on signed-in screens and file them as Mushi Mushi reports |
-| `mushi-ux explore --url <live url> --profile-dir <dir>` | Let a model use the signed-in app like a careless user; file the errors a replay confirms |
-| `mushi-ux login --url <url>` | Sign in once, in a visible browser |
-| `mushi-ux models` / `mushi-ux skills` | What `--model` and `--skill` accept |
-| `mushi-ux open <runId>` | The local dashboard for a past run |
-| `mushi-ux install-browser` | Install the browser the captures use (they do it themselves when it is missing) |
+| [`ui`](#ui) | Opens the studio: start a run and watch it |
+| [`run`](#run) | The same from the terminal |
+| [`audit`](/sdks/ux-checks#audit) | Lists the faults of a running app |
+| [`fresh-eyes`](/sdks/ux-checks#fresh-eyes) | An AI tries one goal as a first-time visitor |
+| [`scorecard`](/sdks/ux-checks#scorecard) | Marks every page from 1 to 10 |
+| [`explore`](/sdks/ux-checks#explore) | An AI uses the app carelessly and reports what breaks |
+| `discover --url <url>` | Lists the screens a run would find |
+| `login --url <url>` | Opens a window to sign in to your app once. `audit` and `discover` reuse it for the same address; `scorecard`, `explore` and `audit --review` with `--signed-in`; `ui` and `run` with `--login-url` |
+| `models --agent <name>` | Lists the models your account can use (default agent: `cursor`) |
+| `skills` | Lists the names `--skill` accepts |
+| `open [run]` | Shows an old run again. Without a name, the newest |
+| [`clips`](#clips) | Records short videos of your app for a release |
+| `install-browser` | Installs the browser, about 130 MB. The other commands do it when it is missing |
+| [`upload`, `capture`](#commands-for-a-local-worker) | For phone captures and local workers |
 
-Common `run` options:
+## Options many commands share
+
+| Option | What it does |
+| --- | --- |
+| `--path <path>` | Start from this page, or work on it. Can be repeated |
+| `--allow <rule>` | Let through a request that is not a GET but only reads, such as `"POST /rest/v1/rpc/*"`. Can be repeated |
+| `--ignore <selector>` | An element that is not part of your app, such as a badge from a browser tool. It is hidden in pictures and skipped by the checks. `data-mushi-ux-ignore` on the element does the same |
+| `--profile-dir <dir>` | Another signed-in browser profile than the one `login` saved. See [Pages behind a sign-in](/sdks/ux-checks#pages-behind-a-sign-in) |
+| `--no-profile` | For `audit` and `discover`: look at your app signed out, without the sign-in saved by `login` |
+| `--signed-in` | For `scorecard`, `explore` and `audit --review`: use the sign-in saved by `login`. Pictures and words of those pages then go to a model |
+| `--channel <name>` | The browser that profile was made with: `chrome` (default) or `chromium` |
+| `--file` | File what was found as Mushi Mushi reports |
+| `--dry-run` | With `--file`: show what would be filed and file nothing |
+| `--sync` | Show the run in the console |
+
+## ui
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `--max-surfaces` / `--iterations` / `--timeout` | 10 / 2 / 10 min | Screens, attempts per screen, minutes per attempt |
-| `--base <ref>` | `HEAD` | Branch from this ref, e.g. `origin/main` |
-| `--path <path>` | — | Work only on these pages (repeatable) |
-| `--ignore <selector>` | — | Not your UI (a dev badge): hidden and skipped. Or mark it `data-mushi-ux-ignore` |
-| `--install <cmd>` | from the lockfile | Install command for the worktree; `none` skips it |
-| `--sync` | off | Mirror the run to the console (`mushi ux` passes your login) |
-| `--no-judge` / `--no-preflight` / `--no-dashboard` | — | Skip the review, the agent check, or the local dashboard |
+| `--port <n>` | any free port | Port on 127.0.0.1 |
+| `--login-url <url>` | none | Use the sign-in saved by `login --url <url>` |
+| `--allow <rule>` | none | See above |
+| `--skills-repo <repo>` | `npm:@kensaurus/skills` | Where skill names come from |
+| `--no-open` | off | Do not open the browser |
 
-`mushi-ux run --help` lists the rest. Run state and screenshots live in
-`.mushi/ux/<runId>/`. The run adds its folders to `.git/info/exclude`, so
-`git status` stays clean. `--sync` refuses a run whose app reports to a
-different Mushi Mushi project than your login.
+## run
 
-## Audit and explore signed-in screens
+The studio and the terminal start with different values:
 
-`mushi-ux audit` checks the live app the way a signed-in user sees it and
-files what is wrong as Mushi Mushi reports, so the fix loop picks them up. It
-never edits code and never opens a fresh browser: point it at a cached,
-signed-in browser profile.
+| Setting | Studio | `run` |
+| --- | --- | --- |
+| Agent | One that is signed in: Cursor, then Claude Code | `claude-code` |
+| Screens | 3 on a first run, then 8 | `--max-surfaces 10` |
+| Changes to try on each screen | 3 on a first run, then 4 | `--iterations 2` |
+| Minutes for each change | 8 | `--timeout 10` |
+| Small steps | On | Off. `--steps` turns it on |
+| Second look | On when Claude Code is signed in | Off. `--checker <model>` turns it on |
+| Starts from | Your last commit, or the newest state on GitHub when you have uncommitted changes or are on another branch | `--base HEAD` |
+
+After the first run, the studio starts with the choices you made last.
+
+| Option | What it does |
+| --- | --- |
+| `--dev <command>` | The command that starts your app. `{port}` is replaced, and `PORT` is set too. Without `{port}`, the run follows the address your app prints. Needed unless you use `--resume` |
+| `--agent <name>` | See [Agents](#agents-models-and-skills) |
+| `--model <id>` | The agent's model. Leave it out for the agent's own default |
+| `--path <path>` | Work only on this page and the tabs and dialogs it opens |
+| `--crawl` | With `--path`: also follow links from those pages |
+| `--skill <name>` | A skill, several with commas between them, or a path to a skill folder |
+| `--skills-repo <repo>` | `npm:@scope/pkg[@version]`, or `owner/repo[@ref]` on GitHub |
+| `--install <command>` | How to install packages in the copy. Default: chosen from your lockfile, or from `package.json` when there is none. `none` skips it |
+| `--checker <model>` | A second model that can take a kept change back, such as `claude-opus-5-5` |
+| `--checker-via <how>` | `claude-code` (default), `anthropic-api` or `cursor` |
+| `--judge-model <id>` | The model for the review at the end. Default: `claude-opus-5-5`, with your `ANTHROPIC_API_KEY` |
+| `--no-judge` | No review at the end |
+| `--no-keep-invisible` | Undo changes that no picture can show, instead of keeping them for you to read |
+| `--login-url <url>` | Use the sign-in saved by `login --url <url>` |
+| `--resume <run>` | Carry on a stopped run with the settings it started with. Other options are ignored |
+| `--no-preflight` | Skip the check that the agent works |
+| `--no-dashboard` | Do not serve the results page. The command then ends by itself |
+
+`--sync` refuses a run when your app reports to another Mushi Mushi app than the
+one you are signed in to.
+
+**Exit codes.** `0`: it finished, also when nothing was kept or nothing was wrong.
+`1`: it failed, could look at nothing, or the folder has no git commit yet.
+`2`: a mistyped command, option or value, a `run` without `--dev`, or `--sync` without a
+sign-in. `130`: you stopped it with Ctrl+C.
+
+## Limits of the checks
+
+| Command | Option | Default |
+| --- | --- | --- |
+| `discover` | `--max-pages` | 40 |
+| | `--src <dir>` | The current folder. Pages are also read from your source code |
+| `audit` | `--max-pages` | 15 |
+| | `--max-screens` | 30, pages first, then tabs and dialogs |
+| | `--states` | 0 tabs, dialogs and menus on each page |
+| | `--viewports` | `desktop,phone` |
+| | `--review` | `none` |
+| | `--review-model` | `grok-4.7-high-fast` with `cursor`, otherwise `claude-opus-5-5` |
+| `fresh-eyes` | `--sessions` | 3 visitors, at most 10 |
+| | `--steps` | 30, or 60 with a test account. At most 80 |
+| | `--model` | `grok-4.7-high-fast`, through the Cursor CLI |
+| `explore` | `--steps` | 35, at most 60 |
+| | `--charter` | All: `forms`, `navigation`, `stress`, `filters` |
+| | `--api-host <host>` | None. A host whose server errors count as your app's |
+| `scorecard` | `--max-pages` | 60 |
+| | `--viewport` | `1440x900` |
+| | `--routes-from <dir>` | None. Reads the page list from your React Router or Next.js code |
+| | `--paths-file <file>` | None. A file with one page on each line |
+
+## Agents, models and skills
+
+| `--agent` | Needs | Tested |
+| --- | --- | --- |
+| `claude-code` | Claude Code (`claude`), signed in | Yes, on Windows |
+| `cursor` | The Cursor CLI (`agent`), signed in with `agent login` | Yes, on Windows |
+| `codex` | The Codex CLI (`codex`), signed in with `codex login` | Not yet |
+| `cursor-cloud` | `CURSOR_API_KEY`, and your repository on GitHub | Not yet |
+
+A skill is a written guide for the agent. Without one, the agent gets built-in
+advice. Skills come from [`@kensaurus/skills`](/sdks/skills) unless you name
+another place.
+
+## Files a run writes
+
+| Where | What |
+| --- | --- |
+| `.mushi/ux/<run>/` | State, log and pictures of a run, and what the agent said and did |
+| `.worktrees/mushi-ux-<run>/` | The copy of your code |
+| `.mushi-ux/clips/` | Videos from `clips` |
+| `%LOCALAPPDATA%\mushi\ux-audits\` on Windows, `~/.cache/mushi/ux-audits/` elsewhere | Results of `audit`, `explore` and `scorecard` |
+| `%LOCALAPPDATA%\mushi\fresh-eyes\`, or `~/.cache/mushi/fresh-eyes/` | Results of `fresh-eyes` |
+| `%LOCALAPPDATA%\mushi\ux-profiles\`, or `~/.cache/mushi/ux-profiles/` | Sign-ins saved by `login`. Keep them private |
+
+The first three are inside your repository. The run adds them to
+`.git/info/exclude`, so `git status` stays clean.
+
+## Variables
+
+| Variable | Used for |
+| --- | --- |
+| `ANTHROPIC_API_KEY` | The review at the end of a run, and every option called `anthropic-api` |
+| `CURSOR_API_KEY` | `cursor-cloud` |
+| `MUSHI_API_KEY`, `MUSHI_PROJECT_ID` | `--sync`, `--file`, `upload`, `clips --release`, and `scorecard` on the server. `mushi ux` fills them in from your login for `ui` and for every command with `--sync` or `--file`. For the rest, make a key in the console and set both |
+| `MUSHI_FRESH_EYES_EMAIL`, `MUSHI_FRESH_EYES_PASSWORD` | The test account for `fresh-eyes` |
+| `MUSHI_UX_SKILLS_REPO` | Another default for `--skills-repo` |
+
+## clips
 
 ```bash
-mushi-ux audit --url https://example.com/admin \
-  --profile-dir ~/.playwright-cli-profiles/example \
-  --review claude-code --file --dry-run
+npx @mushi-mushi/ux clips --url http://localhost:3000 --flow "first visit:/,/pricing" --no-upload
 ```
 
-- It maps the screens under the URL's path (`--max-pages`, default 15;
-  `--states N` also opens up to N dialogs or tabs a page) and captures each
-  on desktop (1440×900) and phone (390×844).
-- It files measured problems: serious accessibility rules, a page that
-  scrolls sideways, console errors, content that jumps while loading.
-  `--review` adds visual defects a model finds (`claude-code`,
-  `anthropic-api` or `cursor`).
-- `--file` files at most 15 reports a run, one per screen and problem, and
-  skips one filed in the last 14 days or still open. It needs
-  `MUSHI_API_KEY` and `MUSHI_PROJECT_ID`. `--dry-run` files nothing.
+It records the pages of each flow in order, without changing data. At most 5
+flows with 6 screens each, 30 seconds a clip (`--max-seconds`, 5 to 60), 25 MB a
+clip (`--max-mb`, at most 100), at phone size (`--viewport 390x844`). With
+`--release <id>` instead of `--no-upload`, the clips go into that release's kit. That needs `MUSHI_API_KEY` and
+`MUSHI_PROJECT_ID`. To record signed in, name a browser profile with
+`--profile-dir`: `clips` does not use the sign-in saved by `login`.
 
-`mushi-ux explore` runs short sessions where a model picks what a curious
-or careless user would do next (forms with odd input, back and reload
-mid-task, double-clicks, filters that match nothing), in the same read-only
-browser and profile. The model only chooses actions; code decides what is a
-bug. A finding is filed only when replaying the steps without the model
-shows it again.
+## On GitHub Actions
 
-```bash
-mushi-ux explore --url https://example.com/admin \
-  --profile-dir ~/.playwright-cli-profiles/example \
-  --charter forms --charter filters --steps 30 --file --dry-run
-```
+1. Copy
+   [`docs/templates/mushi-ux.yml`](https://github.com/kensaurus/mushi-mushi/blob/master/docs/templates/mushi-ux.yml)
+   to `.github/workflows/mushi-ux.yml` in your repository.
+2. Set `dev-command` in it to the command that starts your app.
+3. Add the secrets and the variable that the top of the file names.
+4. Start it from the Actions tab, or with **Start a cloud run** on
+   [Screen repairs](/admin/ux-runs).
 
-## Screens captures from a local worker
+It uses `cursor-cloud`, sees your app signed out, and opens one draft pull
+request. It pushes to branches called `mushi-ux/**`. If your tests run on every
+push, add `branches-ignore: ['mushi-ux/**']` to them.
 
-`mushi-ux capture --request-stdin --out <dir>` is what a local worker
-(`mushi work --daemon`) runs when someone presses **Check signed-in pages** on
-[Screen scores](/admin/screens). It reads one JSON request on stdin (the address,
-the viewport, up to 25 pages and, with test accounts on, one account that is
-never an argument, logged or written to the page facts), signs in, and takes
-each page. `mushi-ux upload` then sends the folder.
+## Commands for a local worker
+
+You do not type these yourself in normal use. A
+[local worker](/sdks/cli) (`mushi work --daemon`) runs them.
+
+`capture --request-stdin --out <dir>` runs when someone presses **Check
+signed-in pages** on [Screen scores](/admin/screens). It reads one JSON request
+on stdin: the address, the screen size, up to 25 pages and, with test accounts
+on, one account. The account is never an argument, never logged and never
+written to the page facts. It ends with `0` when pages were taken, `2` when the
+sign-in failed and `1` otherwise.
+
+`upload <dir> --platform <name>` sends such a folder, or pictures from a phone,
+to Screen scores: up to 200 screens, 8 MB for each picture. The pages are scored
+unless you add `--no-score`. Set `MUSHI_API_KEY` and `MUSHI_PROJECT_ID` first; only
+with `--file` does `mushi ux upload` take them from your login.
 
 On [the operator's own apps](/admin/safety-stops#features-that-stay-with-the-operator),
 `"mode": "explore"` explores the app as a persona instead:
 
-- A budget of 150 states, 3 clicks deep and 15 minutes by default (at most
-  200, 4 and 18).
+- 150 states, 3 clicks deep and 12 minutes by default (at most 200, 4 and 18).
 - Each page, then the tabs, dialogs, menus and sections it opens, named by
   click path ("Settings › Billing tab › Change plan dialog").
 - It never clicks delete, pay, upgrade, send, publish, invite, save or sign
   out, and refuses any GraphQL mutation.
-- `sourceDir` is the worker's clone: the app's routes are read there and
-  never leave the computer.
-- It writes `coverage.json`, which `mushi-ux upload` sends to
-  `POST /v1/ux/captures/:runId/coverage` (at most 512 KB) for the Screen scores
-  coverage map.
-
-## On GitHub Actions
-
-Copy
-[`docs/templates/mushi-ux.yml`](https://github.com/kensaurus/mushi-mushi/blob/master/docs/templates/mushi-ux.yml)
-to `.github/workflows/mushi-ux.yml` and set its `dev-command`. Start it from
-the Actions tab, or with **Run in the cloud** on the console's
-[Screen repairs](/admin/ux-runs) page. It uses `cursor-cloud`, sees the app signed
-out, and opens one draft PR. Its pushes go to `mushi-ux/**`, so add
-`branches-ignore: ['mushi-ux/**']` to any CI that runs on every push.
+- `sourceDir` is the worker's clone: the app's routes are read there and never
+  leave the computer.
+- It writes `coverage.json`, which `upload` sends to
+  `POST /v1/ux/captures/:runId/coverage` (at most 512 KB) for the coverage map
+  on Screen scores.
 
 ---
 
@@ -14202,7 +14769,20 @@ The SDK sets this availability itself; there is no public method to call.
 
 Typed report text (description, email, follow-up reply) survives background panel
 re-renders, for example when runtime config refreshes or the route changes.
-Drafts clear on successful submit or when the reporter opens a new session.
+
+The words in the report form also come back after a reload, in the same tab, for
+up to an hour. They follow the rules of a report saved offline:
+
+- They stay in that tab (`sessionStorage`) and are never sent before **Send**. A
+  new tab starts empty, so the next person on a shared computer does not find them.
+- Email addresses and other personal data are masked first, so a restored text can
+  show such a mask.
+- They are encrypted. Where the browser cannot encrypt, or with
+  `offline: { enabled: false }`, nothing is kept.
+- They are deleted once the report is sent or saved, when the form is closed,
+  when the person signs out, when the tab is closed, and after an hour.
+
+Only the words are kept: not a screenshot, the type or a chosen answer.
 
 ---
 
@@ -17432,17 +18012,12 @@ description: Two-way Sentry integration. Sentry errors land in the Mushi Mushi q
 
 # Sentry plugin
 
-Two-way Sentry integration: Sentry errors flow **into** the Mushi Mushi queue,
-and fixes flow **back**. Merging a fix resolves the linked Sentry issue, and
-resolving in Sentry resolves the linked report. With the webhook below that
-happens at once; with only the automatic import set up (no webhook), Mushi Mushi
-checks open reports' Sentry issues every 15 minutes and closes the ones you
-resolved (by hand, or with a commit, pull request or release). Sentry's own
-resolves leave the report open: auto-resolve by age and a metric alert that
-cleared mean the bug went quiet, not that it was fixed. So does an issue you
-archive (ignore). Reopening a report in Mushi Mushi reopens its Sentry issue
-too. The outbound plugin below also copies triaged Mushi Mushi reports into
-Sentry.
+Already use Sentry? Keep it. Mushi Mushi puts your Sentry errors in the same list as your
+users' reports and explains each one in plain English, with a prompt for the fix. When the
+fix is merged, the Sentry issue is resolved too. Not sure you need both? Read
+[instead of Sentry, or next to it](/use-cases/sentry-alternative#instead-of-sentry-or-next-to-it).
+
+Setting it up takes four steps, below. The rest of this page is detail for later.
 
 ## Route Sentry errors into Mushi Mushi (inbound)
 
@@ -17462,7 +18037,7 @@ No plugin needed. This is built into the hosted API:
    accepted.
 3. To route alerts too: **Alerts → Create Alert Rule** (issue alert) → action
    **Send a notification via** your internal integration.
-4. Fire a test alert. The error lands in **Reports** with a `via Sentry` badge,
+4. Fire a test alert. The error lands in **Bugs** with a `via Sentry` badge,
    a plain-English diagnosis, and a dispatchable fix.
 
 Issues that already exist never fire again. Pull them in with **Import** on
@@ -17490,7 +18065,7 @@ In the console, all of this is on the Sentry card:
   **Load next page** repeats the same search from where the last page ended
   until Sentry has no more.
 
-Behavior:
+### How it behaves
 
 - **Deduped per Sentry issue**: repeat alerts land on the same report;
   re-importing a linked issue returns the existing report.
@@ -17508,6 +18083,19 @@ Behavior:
 - Your Sentry **alert rules are the first noise filter**: only alerts you
   route at the webhook are ingested. Sentry User Feedback submissions are also
   ingested on the same endpoint.
+
+### How the two stay in step
+
+Sentry errors flow **into** the Mushi Mushi queue, and fixes flow **back**. Merging a fix resolves the linked Sentry issue, and
+resolving in Sentry resolves the linked report. With the webhook below that
+happens at once; with only the automatic import set up (no webhook), Mushi Mushi
+checks open reports' Sentry issues every 15 minutes and closes the ones you
+resolved (by hand, or with a commit, pull request or release). Sentry's own
+resolves leave the report open: auto-resolve by age and a metric alert that
+cleared mean the bug went quiet, not that it was fixed. So does an issue you
+archive (ignore). Reopening a report in Mushi Mushi reopens its Sentry issue
+too. The outbound plugin below also copies triaged Mushi Mushi reports into
+Sentry.
 
 ### Only your app's issues
 
@@ -22774,6 +23362,7 @@ browser:
 | **SDK** | `mushi_events_consent_<projectId>`, `mushi_events_spill_<projectId>` | The analytics consent state, and analytics events that could not be sent yet (retried on the next visit) | Until cleared or sent |
 | **SDK** | `mushi_fingerprint_hash` | The hashed device fingerprint described in section 2, cached so it is computed once | Until cleared |
 | **SDK** | Offline report queue (IndexedDB `mushi-mushi`, falling back to `mushi_offline_queue`) and its encryption key (IndexedDB `mushi-mushi-keyring`) | Reports that could not be sent yet, encrypted at rest where the browser allows | Until sent; the key until cleared |
+| **SDK** | `mushi:draft:<projectId>` (session storage) | Words typed in the bug form and not sent yet, so a page reload does not lose them. Personal data is masked and the text is encrypted; an app that turned that encryption off keeps it as plain text | Until the report is sent or saved, the form or the tab is closed, or the person signs out; an hour at most |
 | **SDK** | `mushi:last-run`, cached runtime and SDK-version settings, `mushi_region_v1:<projectId>` | Technical state: crash-on-last-run detection, cached project settings, and the resolved API endpoint | Until cleared or expired |
 | **SDK** | `mushi:lastShown`, `mushi:lastDismiss`, `mushi:consecDismiss`, `mushi:<projectId>:firstSessionShown` | Only when the app turns on proactive report prompts: when a prompt was last shown or dismissed, so it does not keep asking | Until cleared |
 
@@ -24734,7 +25323,7 @@ The [Connect page guide](/admin/connect) covers each editor, and
 ### Watch every fix ship
 
 The console shows where each bug stands, from reported to live, and which fixes
-wait for your decision. [Pipeline](/admin/pipeline) explains each stage and button.
+wait for your decision. [Fix progress](/admin/pipeline) explains each stage and button.
 
 The console's menu follows a bug in five steps: Catch, Fix, Check, Ship and Improve. A note at the
 top of each page says what the page is, when to come and how things stand now.
@@ -26095,7 +26684,7 @@ hides it.
 | Fix | [Fixes](/admin/fixes), [Rules for your agent](/admin/lessons), [Code map](/admin/explore), and for operators [Fresh docs for a fix](/admin/research), [Screen repairs](/admin/ux-runs) and [Draft and review rounds](/admin/iterate) |
 | Check | [Changes to read](/admin/sign-offs), [Is it safe to ship?](/admin/security), [Robot tests](/admin/qa-coverage), [What people can do](/admin/inventory), [All checks in one list](/admin/checks), [What it is built from](/admin/recipe), and for operators [Front to back check](/admin/fullstack-audit) |
 | Ship | [What went live](/admin/releases), [Alarms](/admin/ops) |
-| Improve | **Your screens**: [Screen scores](/admin/screens), [Experience goals](/admin/promises), [Wrong or weak texts](/admin/content), and for operators [Matching colors and sizes](/admin/design). **Your people**: [First visit test](/admin/ux-runs#first-time-user-test), **Test people** (`/personas`), [Where people get stuck](/admin/journeys). **Your code**: [Wasted check time](/admin/upkeep#checks-that-waste-time), [Code clean-up](/admin/upkeep), [App weight](/admin/code-health), [Database changes](/admin/drift), [Sudden jumps](/admin/anomalies) |
+| Improve | **Your screens**: [Screen scores](/admin/screens), [Experience goals](/admin/promises), [Wrong or weak texts](/admin/content), and for operators [Matching colors and sizes](/admin/design). **Your people**: [First visit test](/admin/ux-runs#first-time-user-test), [Test people](/admin/personas), [Where people get stuck](/admin/journeys). **Your code**: [Wasted check time](/admin/upkeep#checks-that-waste-time), [Code clean-up](/admin/upkeep), [App weight](/admin/code-health), [Database changes](/admin/drift), [Sudden jumps](/admin/anomalies) |
 | Settings | **Set up & connect**: Set up, Connect, Integrations, Editor agents. **Account**: Settings, Team, Manage apps, Spend credits |
 
 A note at the top of each page says what the page is, when to come and how things stand now.
@@ -26367,7 +26956,8 @@ The tabs are **Summary**, **Spikes** and **Metrics**.
 ### Spikes
 
 The summary counts include **Spikes to review**, **After a release**, **High score**,
-**Auto-reported**, **Metrics watched** and **Dismissed**.
+**Auto-reported**, **Metrics watched** and **Dismissed**. On **Summary**, the heading above
+your numbers says how many spikes wait, such as "3 sudden jumps to check".
 
 The spike table shows:
 
@@ -27264,7 +27854,7 @@ description: The Mushi Mushi console page that mushi login opens so you can appr
 
 # CLI device auth
 
-**Route:** `/cli-auth?code=XXXX-XXXX`
+**Route:** `/cli-auth?code=XXXX-XXXX`, with `&app=<project id>` when the terminal asked for one app
 
 > **Scenario:** You ran `mushi login` in a terminal. The CLI opened this page
 > so you can approve the device code while signed into the console.
@@ -27281,6 +27871,7 @@ grant for the Mushi Mushi CLI:
    those apps. A key works until you remove it under **Manage apps**. The page also names the
    account you are signed in with. **Use another account** signs you in with another
    Google or GitHub account and comes back here; the first account stays in the account switcher.
+   When the terminal asked for one app and this account cannot make a key for it, a warning says so here.
 5. Click **Approve CLI connection** → `POST /v1/cli/auth/device/approve`. **Deny**
    rejects the code (`POST /v1/cli/auth/device/reject`).
 6. The page polls `GET /v1/cli/auth/device/status` until the CLI claims the token
@@ -28114,7 +28705,7 @@ a fix. Before that it is hidden; the CI light carries **Connect GitHub**.
 
 - **Stations:** fix ready → CI → in train → merged → deployed, with the number of
   fixes at each and how many are stuck. Same stages and "Stuck" count as
-  [Pipeline](/admin/pipeline). A fix run that ended without a pull request counts
+  [Fix progress](/admin/pipeline). A fix run that ended without a pull request counts
   as **failed**, not stuck.
 - **No live site:** an app marked as having no live site shows one **Fixes merged**
   station and no "not deployed yet" count, and Needs you stops asking about
@@ -28197,7 +28788,7 @@ project: the "first merged fix" milestone.
 
 - [Fixes](/admin/fixes): what needs you, then what is being written, then what merged
 - [Bugs](/admin/reports): the full bug queue
-- [Pipeline](/admin/pipeline): every fix from report to deploy
+- [Fix progress](/admin/pipeline): every fix from report to deploy
 - [Mushi Mushi health](/admin/health): Mushi Mushi's own AI and background job health
 
 ---
@@ -29443,7 +30034,8 @@ sequenceDiagram
 
 **Draft PRs:** fix-worker opens PRs as drafts. The PR is marked ready (GitHub's
 GraphQL `markPullRequestReadyForReview`, the same as `gh pr ready`) only when the
-Opus review says merge on its head, so your CI runs only on an approved commit. A
+Opus review says merge on its head. If your repo skips CI on drafts, CI then runs only
+on an approved commit; otherwise it already ran on the draft. A
 console merge of a PR that is still a draft marks it ready first.
 A draft from a local worker (or another agent Mushi did not start) is marked
 ready only when an owner or admin turns on **Ready worker drafts** in the merge
@@ -29573,8 +30165,8 @@ report stays open when:
 - less than 60% of the fix's lines are in the final diff, or its files are not.
 
 The bug's page then says why, for example **#71 merged, but a later commit in
-it took this fix back out. The report stays open.** The next pull request
-with its `Mushi report: <id>` line becomes the fix. If the fix did ship in
+it took this fix back out. The report stays open.** On [the operator's own apps](/admin/safety-stops#features-that-stay-with-the-operator),
+the next pull request with its `Mushi report: <id>` line becomes the fix. If the fix did ship in
 another form, press **It is fixed: close** beside that line and say how. The
 same button is there when a batch merged without the lines of a fix folded into it.
 
@@ -31559,7 +32151,7 @@ Mint a key with **MCP read** (to browse) or **MCP read + write** (to dispatch fi
 Copy the **Stdio (.cursor/mcp.json)** or **Hosted HTTP** block, or click **Add to Cursor** (or the button for your editor on [Connect](/admin/connect)) for a one-click deeplink. The deeplink includes `MUSHI_FEATURES=core`: twelve tools to start, and `find_tools` / `enable_toolset` turn on the rest.
 
 ### 3. Ask the agent
-Restart your IDE, then ask: *"list mushi tools"* or *"call diagnose_setup"*. See [MCP quickstart](/quickstart/mcp) and [Incident loop](/quickstart/incident-loop).
+Restart your IDE, then ask: *"list mushi tools"* or *"call diagnose_setup"*. See [MCP quickstart](/quickstart/mcp) and [From a report to a fix](/quickstart/incident-loop).
 
 ---
 
@@ -31906,8 +32498,9 @@ makes your report key (`report:write`), so there is no separate key step. The
 screen shows **2 of 4 done** under the Set up title, the same count as the sidebar and Home.
 
 ### See a sample diagnosis
-Click **Send test report**. The report goes through the real ingest path and the
-diagnosis appears on the same screen (**3 of 4 done**). Then the screen asks for one
+Click **Send test report**. The report goes through the real ingest path. Its
+diagnosis was written in advance, so you see what an answer looks like, and it appears on the
+same screen (**3 of 4 done**). Then the screen asks for one
 thing: **Put the report button in your app**, so real bugs arrive the same way.
 Connecting GitHub and your editor waits until your first real report arrives; they
 appear on this screen then.
@@ -32220,13 +32813,94 @@ opens [Set up](/admin/onboarding).
 
 ---
 
+## Test people
+
+Source: https://kensaur.us/mushi-mushi/docs/admin/personas
+
+---
+title: Test people
+description: Test people are the made-up visitors that try your app in a first visit test. How to add one, what each setting does, and how a test gets past your sign-up.
+---
+
+# Test people
+
+**Route:** `/personas` (sidebar: **Improve › Your people › Test people**; also called personas)
+
+You know every screen of your app, so you cannot see it as a stranger does. A test person is
+somebody a [first visit test](/admin/ux-runs#first-time-user-test) plays for you: someone on a
+phone who reads Japanese, someone who uses a screen reader, someone who leaves after a few taps.
+
+With none added, every test plays a plain first-time visitor.
+
+## Add one
+
+1. Press **Add a persona**. With an empty list the page opens on the choice by itself.
+2. Pick a ready-made one, or press **Make your own**.
+3. Change what does not fit, with **Edit**. The preview shows the words the visitor reads
+   before it starts.
+
+| Ready-made | Who it is |
+| --- | --- |
+| **First-time visitor** | Has never heard of the app. On a computer. |
+| **Power user** | Knows tools like this well, and uses only the keyboard. |
+| **Older visitor** | Reads at 150% zoom on a tablet. Plain words help. |
+| **Japanese visitor** | Reads Japanese, on a phone. |
+| **Screen-reader user** | Hears the page and uses the keyboard. |
+| **Impatient phone user** | On a phone. Leaves after a few taps. |
+
+An app keeps up to 24. A Viewer can read the list but not change it.
+
+## What you can set
+
+| Setting | What it changes |
+| --- | --- |
+| **What they came to do** | The goal the visitor tries to reach. Optional: the test has a goal of its own. |
+| **Language they read** | The language of the visitor's browser. |
+| **Device** | Computer, tablet or phone: the screen size, and mouse or touch. |
+| **How well they know apps like this** | New, now and then, or every day. |
+| **What they need** | For example a screen reader, 150% zoom, keyboard only, less movement or plain words. |
+| **Patience** | How many steps they take before they give up, from 5 to 80. |
+| **Most a test may spend** | The limit for AI cost in one test, from $0.05 to $20. |
+
+## Test with one
+
+Pick a person in the list and press **Test with this persona**. The first visit test opens with
+them picked. The test runs on your own computer: [what it needs](/admin/ux-runs#first-time-user-test).
+
+The dots beside each person are their tests. Deleting a person keeps their past tests.
+
+## Get past your sign-up page
+
+A test stops at your sign-up page unless you give it an account. **Test accounts**, at the foot
+of the list, says who makes one. It is off at first. Only an owner or admin can change it.
+
+| Choice | What happens |
+| --- | --- |
+| **Off** | A test stops at your sign-up page. |
+| **Your app's hook** | Your app makes a throwaway account for each visitor and deletes it after the test. You add an address in your app that does this. |
+
+For the hook, Mushi Mushi calls the `https://` address you enter: for each visitor to ask for an
+account, and at the end to say that the accounts can go. Each call is signed. The page shows an example of both
+calls, and shows the signing secret once, when you save the address.
+
+  Your app has to check the signature before it makes an account. Without that check, anybody who
+  finds the address could make accounts in your app. Make accounts that can do nothing outside a
+  test: no payments and no real email.
+
+## Related pages
+
+- [First visit test](/admin/ux-runs#first-time-user-test): what it measures and what it files
+- [Where people get stuck](/admin/journeys): the same question, answered by your real users
+
+---
+
 ## Fix progress
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/pipeline
 
 ---
 title: Fix progress
-description: The Pipeline page in the Mushi Mushi console shows every bug from report to deploy, where it is stuck and why, with one-click fixes.
+description: The Fix progress page in the Mushi Mushi console shows every bug from report to deploy, where it is stuck and why, with one-click fixes.
 ---
 
 # Fix progress
@@ -32272,7 +32946,7 @@ One row per reason, in plain words, with its count, its longest wait and its but
 | **Re-run review** | Asks Opus to review the PR again. |
 | **Update branch** | GitHub merges the base branch into the PR. |
 | **New conflict agent** | Hands a conflicted PR back to the merge queue, at most 2 agents per PR. Conflict agents are cloud agents: without one, the PR needs a person to resolve the conflict on GitHub, and the page says so with the PR link. |
-| **Mark ready** | Takes a draft out of draft so CI runs. |
+| **Mark ready** | Takes a draft out of draft. Repos that skip CI on drafts then run their checks. |
 | **Queue to merge** | Puts an approved, green PR in the merge queue. |
 | **Remove from queue** / **Close PR** | Takes it out of the queue, or closes it without merging. The reason is kept as a team note on the report. Close PR can also post it on the pull request: tick "Also post the reason on the pull request" (off unless ticked; anyone who can see the repository reads it). |
 | **Not a code bug** | Closes the report with a reason and tells its reporter. Nothing runs on it again unless someone reopens it. Offered on groups of reports, such as agents that failed without a PR. |
@@ -32379,16 +33053,19 @@ Do not run `mushi worker install` on Linux or WSL2 only to change the key: it wr
 
 ---
 
-## Apps (all apps)
+## All apps: every app you run, on one page
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/portfolio
 
 ---
-title: Apps (all apps)
-description: The Apps page in Mushi Mushi shows every app in a team, with each app's worst recipe state, hole checks and SDK version, plus fixes that apply across apps.
+title: "All apps: every app you run, on one page"
+description: Run several apps? The All apps page in Mushi Mushi shows which one needs you first, with its open bugs and risks, and fixes that apply to many apps.
 ---
 
-# Apps (all apps)
+# All apps
+
+You run several apps and want to know which one needs you today. This page names the
+one to start with, then the others that need you, worst first.
 
 **Route:** `/portfolio` (sidebar: **Home › All apps**, always listed; formerly Apps, and before that Portfolio. Also from the team switcher: **All this team's apps**)
 
@@ -32881,6 +33558,10 @@ shows. Its other numbers open under it, and the line says when one of those need
 | **Window** | How many days it counts |
 | **Newest data** | The newest row behind the number, never the time the page loaded |
 | **State** | Meets target, Needs you, Can't tell yet, Measured with no target, Not measured (with why), Planned, or Predicted |
+
+A promise with a target is judged by the numbers that have one. When there was nothing to count for
+them, it reads **Not measured**, with why, also when its other numbers were counted. **Measured with no
+target** is said only when none of its numbers has a target.
 
 A share held to "at least" a target, such as the grader's agreement, is a sample, so Mushi Mushi
 reads it with its 95% range. It meets the target when the whole range is at or above it, needs you
@@ -33818,7 +34499,7 @@ A release kit holds what a product video and fresh store media need for one rele
 - **Before and after screenshots** of the screens that changed, copied from your UX runs
   so they are kept with the release. With no before and after yet, **Bring in screenshots**
   copies the screens your scorecard last captured.
-- **Clips** of your top flows (web apps, recorded with `mushi-ux clips`), or **device
+- **Clips** of your top flows (web apps, recorded with `mushi ux clips`), or **device
   recordings** you upload (native apps).
 - **Changelog lines** from the release notes, and your **brand** (name, accent colour,
   theme) from the widget settings. Both are editable.
@@ -33832,10 +34513,11 @@ Mushi Mushi never renders video.
 
 ## Record clips (opt-in)
 
-Turn on **Record clips for release kits** in the **Video** tab, then:
+Turn on **Record clips for release kits** in the **Video** tab. Make a key in the console, set `MUSHI_API_KEY`
+and `MUSHI_PROJECT_ID` in your terminal, then:
 
 ```bash
-mushi-ux clips --url https://staging.example.com --release <release id> \
+mushi ux clips --url https://staging.example.com --release <release id> \
   --flow "signup:/,/signup" --flow "pricing:/pricing"
 ```
 
@@ -34071,7 +34753,7 @@ answer gives that version in `autoReleaseVersion` and lists any others in
 The **Next to ship** tab shows, for each repo, the release train that is running now or
 leaves next. A release train collects your approved fix pull requests and merges
 them together, so they ship as one deploy. The tab only reads: re-run, merge and
-remove fixes from [Pipeline](/admin/pipeline).
+remove fixes from [Fix progress](/admin/pipeline).
 
 - **Each fix** shows whether it rides or waits, the AI review's verdict at its current
   commit (the console labels it **Opus**), its CI, and why it waits.
@@ -34113,7 +34795,7 @@ through the widget's notifications.
 
 - [Fixes](/admin/fixes) — the pull requests behind the fixed reports
 - [Answers to reporters](/admin/notifications) — the messages reporters receive
-- [Pipeline](/admin/pipeline) — re-run, merge or remove fixes in a release train
+- [Fix progress](/admin/pipeline) — re-run, merge or remove fixes in a release train
 
 ---
 
@@ -35514,8 +36196,8 @@ A check records the app version, build number, over-the-air update, commit, web 
 ## Doing it by hand
 
 - **Android phone or emulator:** open each screen and run `adb exec-out screencap -p > home.png` in Git Bash. Name each file after the screen.
-- **A capture script or Maestro:** the templates in `docs/templates/ux-native/` write a folder you can drop on the page, or upload from a terminal with `mushi-ux upload ./captures --platform android --score`.
-- **A web app from your machine:** `mushi-ux scorecard --url https://your.app --sync` captures and reviews every page, signed-in pages included.
+- **A capture script or Maestro:** the templates in `docs/templates/ux-native/` write a folder you can drop on the page, or upload from a terminal with `mushi ux upload ./captures --platform android`, with `MUSHI_API_KEY` and `MUSHI_PROJECT_ID` set in that terminal.
+- **A web app from your machine:** `mushi ux scorecard --url https://your.app --sync` captures and reviews up to 60 pages. For signed-in pages, see [Pages behind a sign-in](/sdks/ux-checks#pages-behind-a-sign-in).
 
 Each screen can carry a `facts.json` next to its `settled.png` (its route, title, visible text and buttons). With it, the review reads the screen's text as well as its picture. A screen is keyed by the `path` in its `facts.json`; screens that share one path are keyed by their folder names.
 
@@ -37343,7 +38025,8 @@ AI call. Then pick a screen to see its filmstrip, one shot per release, and drag
 handle on the comparison to see the before and the after.
 
 ```bash
-mushi-ux scorecard --url https://your-app.example --profile-dir <signed-in profile> --sync
+mushi ux login --url https://your-app.example       # once, when the pages need a sign-in
+mushi ux scorecard --url https://your-app.example --sync
 # then press Pin current screens on the release, or let your agent call the API:
 curl -X POST "$MUSHI_API/v1/admin/projects/$PROJECT/timeline/baselines" \
   -H "X-Mushi-Api-Key: $MUSHI_API_KEY" -d '{"version":"1.4.0"}'
@@ -37670,7 +38353,10 @@ robots:
 > your app overnight and want to see, screen by screen, what it changed and whether
 > anything got worse.
 
-`mushi ux run` (from the Mushi Mushi `@mushi-mushi/ux` package) runs on your machine. It maps your running app, gives one screen at a
+New here? Start with [Repair your app's screens](/sdks/ux): it walks you through a
+first run. You need no console page for it; this page shows runs you chose to mirror.
+
+`mushi ux` (the `@mushi-mushi/ux` package) runs on your machine. It maps your running app, gives one screen at a
 time to the agent you choose (Claude Code, Cursor (now Grok Build), Codex) in a separate git branch, and
 keeps an edit only when accessibility, layout and console measurements did not get
 worse. With `--sync` it mirrors the run here as it goes.
@@ -37687,8 +38373,14 @@ same marks. A synced run shows here as it goes: its phase (installing, mapping,
 working on "Home, attempt 2") and the screen the agent is on.
 While an attempt runs you see its step count, the file it last read or edited,
 the files changed so far, and the time used out of its time box. A running
-run checks in every 30 seconds; when it stops, the page says how long it has
-been quiet and how to resume it.
+run checks in every 30 seconds; when it stops, the run reads **No news** and the
+page says how long it has been quiet and how to resume it.
+
+A run that fails, or that you stop (**Stop** in the studio, Ctrl+C in the terminal),
+ends here too. Close the studio in the middle of a run and it reads **No news**
+instead. Resume it and it adds to the same run: pictures already here stay. If some pictures do not upload,
+the run still ends here, and your terminal says how many are missing. If your key
+expired, your terminal asks you to run `mushi login`.
 
 Each screen keeps every attempt's screenshot at phone and desktop width; pick
 one to compare it with the baseline. **What the agent did in attempt N** lists
@@ -37698,11 +38390,11 @@ app reports to: if your login is for another project, `--sync` says so and
 stops.
 
   Exploring your app never sends a write request: every request that is not a read is
-  blocked, forms are not submitted, and buttons such as Delete or Pay are never clicked.
+  blocked and forms are not submitted. Buttons with an English label such as Delete or Pay are not clicked either.
 
 ## Run in the cloud
 
-No machine to leave running? **Run in the cloud** starts the same pass on your repo's
+No machine to leave running? The card **Run in the cloud** has a button, **Start a cloud run**. It starts the same pass on your repo's
 GitHub Actions, with a [Cursor Cloud](https://cursor.com/docs/cloud-agent/api/endpoints)
 agent making the edits. It appears on this page like a local run and ends with one
 draft PR. You need, in the app's front end repo:
@@ -37736,13 +38428,15 @@ GitHub refused), the card shows the `gh workflow run` command to start it yourse
 | Status | Meaning | What to do |
 |--------|---------|------------|
 | **Moved by another fix** | A change kept on another screen (often a shared component or token) changed this one. | Check it first. |
-| **Rolled back** | Every attempt made a measured problem worse, so it was undone. | File it as a bug, or run again with a different model. |
-| **No result** | The screen did not render for capture, or the agent never finished an attempt. | Run `mushi ux login` for signed-in screens, or allow the reads your app makes with POST (`--allow`). |
+| **Rolled back** | Every attempt was undone: it made a measured problem worse, changed too much for one step, or lost the second look. | File it as a bug, or run again with a different model. |
+| **No result** | The screen did not render for capture, or the agent never finished an attempt. | If the page needs a sign-in, see [My pages are behind a sign-in](/sdks/ux#signed-in-pages). Or allow the reads your app makes with POST (`--allow`). |
 | **Improved** | An edit was kept. | Review it on the run's branch. |
 | **No change needed** | The agent made no edit, or nothing visible changed. | Nothing. |
+| **Not finished** | The run ended before this screen was done. | Resume the run. |
 
 Select a screen to see a before/after slider, the changed pixels, the problems still
-measured, each attempt with its commit, and the optional review by a second model.
+measured, each attempt with its commit, and the optional review by a second model. A screen
+nobody could measure says **Not measured**, never that it is fine.
 The review is advisory: it never keeps or reverts anything.
 
 ## File as bug
@@ -37752,21 +38446,9 @@ measurements and the review's notes. It makes no AI call.
 
 ## Audit signed-in screens
 
-`mushi-ux audit` finds UI bugs on the screens behind your sign-in and files them as
-reports, without editing code. It reuses a browser profile you are already signed in
-with, so it never asks you to sign in again:
-
-```bash
-mushi-ux audit --url https://example.com/admin \
-  --profile-dir ~/.playwright-cli-profiles/example --file --dry-run
-```
-
-It maps the screens under that URL read-only, captures each on desktop and phone, and
-files what it measures: serious accessibility rules, a page that scrolls sideways,
-console errors, and content that jumps while loading. Add `--review claude-code` for a
-model to point out concrete visual defects on whole pages. `--file` files at most 15
-reports a run and skips one still open or filed in the last 14 days; `--dry-run` lists
-them instead.
+`mushi ux audit` lists what is wrong on the screens behind your sign-in, without
+editing code, and can file it as reports. See
+[Check your running app](/sdks/ux-checks#pages-behind-a-sign-in).
 
 ## First visit test [#first-time-user-test]
 
@@ -37825,12 +38507,12 @@ test (`?run=…`), so you can send the link. Once an app has a finished test, Ho
 ## Where the changes are
 
 Kept edits are commits on the branch shown above the screen list
-(`mushi-ux/<run id>`). Nothing is merged for you: review the branch and open a draft PR
-with **Open draft PR** in the studio (`mushi ux ui`). Once a run has a pull request,
+(`mushi-ux/<run id>`). Nothing is merged for you: review the branch and open a draft pull request
+with **Open draft pull request** in the studio (`mushi ux ui`). Once a run has a pull request,
 this page shows it with its required checks and a **Merge to &lt;base&gt;** button that asks
 you to confirm first. Screenshots are kept for the project's retention window (30 days by default).
 
-See also: [CLI reference](/sdks/cli#ux-pass-over-every-screen).
+See also: [Command reference](/sdks/ux-reference).
 
 ---
 

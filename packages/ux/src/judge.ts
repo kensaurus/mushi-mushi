@@ -124,6 +124,8 @@ export interface JudgeOptions {
   client?: Anthropic
   /** Deterministic order for tests; defaults to Math.random. */
   random?: () => number
+  /** A stopped run ends the review that is waiting for its answer. */
+  signal?: AbortSignal
 }
 
 function designContext(repoRoot: string, files: string[]): string {
@@ -245,7 +247,7 @@ export async function judgeSurface(s: SurfaceState, viewport: string, opts: Judg
           ],
         },
       ],
-    })
+    }, { signal: opts.signal })
     if (response.stop_reason === 'refusal') {
       return failed(viewport, model, `The model declined (${response.stop_details?.category ?? 'no category'}).`)
     }

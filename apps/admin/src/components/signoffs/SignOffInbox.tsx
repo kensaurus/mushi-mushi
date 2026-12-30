@@ -31,6 +31,7 @@ import { Link, type To } from 'react-router-dom'
 import { Btn, CopyButton, InfoHint, Textarea } from '../ui'
 import { StatusWord } from '../ui/StatusWord'
 import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
+import { IconClock, IconEye, IconPause, IconReleases } from '../icons'
 import { PANE_FOOT } from '../../lib/pageLayout'
 import { usePhone } from '../../lib/phone'
 import { PaneRow } from '../split/PaneList'
@@ -73,6 +74,28 @@ function Marked({ tone, children, testId }: { tone: SignalTone; children: string
       {children}
     </span>
   )
+}
+
+/** What the AI review said, as a sign and its words: two bars for "hold", a filled diamond for "fix first". */
+function VerdictMark({ verdict, words }: { verdict: HeldFixRow['verdict']; words: string }) {
+  return (
+    <span className="inline-flex max-w-full items-center gap-1.5 text-sm font-medium text-fg" title={verdictWords(verdict)} data-verdict={verdict ?? 'hold'}>
+      {verdict === 'fix_first' ? <StatusGlyph tone="warn" /> : <IconPause size={12} className="shrink-0 text-fg-secondary" />}
+      <span className="truncate">{words}</span>
+    </span>
+  )
+}
+
+/**
+ * The first sentence of what the review found stands out, the rest reads on after it. Never cut inside
+ * inline code. The words and their order stay the review's own.
+ */
+function firstSentence(text: string): [string, string] {
+  for (const m of text.matchAll(/[.!?]\s+(?=[A-Z`])/g)) {
+    const end = m.index + 1
+    if ((text.slice(0, end).split('`').length - 1) % 2 === 0) return [text.slice(0, end), text.slice(end)]
+  }
+  return [text, '']
 }
 
 /** One fix in the queue: pick it for "I read them: fine", or open it in the pane. */
@@ -124,16 +147,16 @@ export function SignOffQueueRow({
         data-testid="fixes-held-select"
       >
         <span className="block truncate text-sm font-medium text-fg max-sm:line-clamp-2 max-sm:whitespace-normal" title={title} data-testid="fixes-held-title">{title}</span>
-        {/* Why it comes first leads the line: what came back, then its risk, then the fix it is. */}
-        <span className="block truncate text-xs text-fg-secondary max-sm:whitespace-normal">
+        {/* The open fix says all of this right under its row. Why it comes first leads the line: what came back, then its risk, then the fix it is. */}
+        {open ? null : <span className="block truncate text-xs text-fg-secondary max-sm:whitespace-normal">
           {showState ? <StatusWord state={heldRowState(row)} className="mr-2" /> : null}
           {undone ? <><Marked tone="danger" testId="fixes-held-row-undone">{undone}</Marked>{' · '}</> : null}
-          {row.high ? <><Marked tone={riskTone(row)} testId="fixes-held-row-risk">{riskTag(row) ?? ''}</Marked>{' · '}</> : null}
+          {row.high ? <><Marked tone={riskTone(row)} testId="fixes-held-row-risk">{riskTag(row) ?? ''}</Marked>{' · '}</> : undone ? null : <><VerdictMark verdict={row.verdict} words={row.verdict === 'fix_first' ? 'AI: fix first' : 'AI: hold'} />{' · '}</>}
           {row.agedOut ? <><Marked tone="warn" testId="fixes-held-row-aged">Over 30 days, never read</Marked>{' · '}</> : null}
           {heldShipLine(row)}
           {/* The time only when known: the pane says why it is not, once, instead of on every row. */}
           {row.readBucket ? ` · ${signOffReadTime(row)}` : null}
-        </span>
+        </span>}
       </button>
     </li>
   )
@@ -178,7 +201,7 @@ export function SignOffPaneRow({ row, current, to, onOpen, ticked = false, onTic
             <span className="truncate first-letter:uppercase">{area}</span>
           </span>
         ) : (
-          <span className="text-sm text-fg-secondary" title={verdictWords(row.verdict)}>{row.verdict === 'fix_first' ? 'AI: fix first' : 'AI: hold'}</span>
+          <VerdictMark verdict={row.verdict} words={row.verdict === 'fix_first' ? 'AI: fix first' : 'AI: hold'} />
         )
       }
       title={title}
@@ -189,13 +212,13 @@ export function SignOffPaneRow({ row, current, to, onOpen, ticked = false, onTic
         : undefined
       }
       to={to}
-      end={row.readBucket ? <span title={signOffReadTime(row)}><span aria-hidden="true">{SHORT_READ[row.readBucket]}</span><span className="sr-only">{signOffReadTime(row)}</span></span> : <span />}
+      end={row.readBucket ? <span className="block w-24 text-right text-fg" title={signOffReadTime(row)}><span aria-hidden="true">{SHORT_READ[row.readBucket]}</span><span className="sr-only">{signOffReadTime(row)}</span></span> : <span />}
       onPick={onOpen}
     />
   )
 }
 
-const SHORT_READ = { le2: '2 min', le10: '10 min', le30: '30 min', gt30: '30+ min' } as const
+const SHORT_READ = { le2: '2 min read', le10: '10 min read', le30: '30 min read', gt30: '30+ min read' } as const
 
 /** The selected fix: why it was held, what to look at, and the decisions (spec §3.4). */
 export function SignOffDetail({
@@ -236,6 +259,7 @@ export function SignOffDetail({
   const risk = riskLine(row)
   const when = relativeTime(row.shippedAt)
   const why = signOffWhy(row)
+  const bugPath = reportDetailPath(row.reportId, projectId, { from: 'fixes' })
   const lookFor = signOffLookFor(row)
   const deciding = canEditProject && heldUnread(row) && !gone
   const readHere = row.prUrl != null && (sampled || (row.high && heldUnread(row)))
@@ -282,32 +306,31 @@ export function SignOffDetail({
   return (
     <section aria-label="Selected fix" className="layout-section min-w-0 space-y-3" data-testid="sign-off-detail">
       {proof.dialog}
-      <div className="space-y-1">
+      <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-3">
           <StatusWord state={heldRowState(row)} className="shrink-0" />
+          {/* Under its own row the title already stands right above: only the way to the bug is left to say. */}
+          {inPane ? null : <Link to={bugPath} className="tap ml-auto text-sm font-medium text-link hover:underline"><span className="sr-only">{`${row.reportTitle ?? 'Untitled bug'}: `}</span>Open the bug</Link>}
           {row.diffUrl && (readHere || !deciding) ? (
             <Btn kind="open" size="sm" variant="link" href={row.diffUrl}>
               Open the diff
             </Btn>
           ) : null}
         </div>
-        <Link to={reportDetailPath(row.reportId, projectId, { from: 'fixes' })} className={`block font-semibold text-fg text-pretty hover:underline ${inPane ? 'text-xl leading-7 tracking-tight' : 'text-base'}`}>
-          {row.reportTitle ?? 'Untitled bug'}
-        </Link>
-        <p className="text-xs text-fg-secondary">
-          {heldShipLine(row)}
-          {when ? `, ${when}` : ''}. {verdictWords(row.verdict)}. {heldPersonWords(row)}.
-          {heldUndoneWords(row) ? <> <Marked tone="danger" testId="fixes-held-undone">{`${heldUndoneWords(row)}.`}</Marked></> : null}
-        </p>
+        {inPane ? <Link to={bugPath} className="ground-word block text-xl leading-7 text-pretty text-fg hover:underline">{row.reportTitle ?? 'Untitled bug'}</Link> : null}
+        {heldUndoneWords(row) ? <p className="text-sm"><Marked tone="danger" testId="fixes-held-undone">{`${heldUndoneWords(row)}.`}</Marked></p> : null}
         {risk ? (
-          <p className="flex items-start gap-1.5 text-xs font-medium text-fg" data-mark={riskTone(row)}>
-            <StatusGlyph tone={riskTone(row)} className="mt-0.5" />
-            <span data-testid="fixes-held-risk">{risk}</span>
+          <p className="flex items-start gap-1.5 text-sm font-medium text-fg" data-mark={riskTone(row)}>
+            <StatusGlyph tone={riskTone(row)} className="mt-1" />
+            <span className="min-w-0 wrap-anywhere" data-testid="fixes-held-risk">{risk}</span>
           </p>
         ) : null}
-        <p className="text-xs text-fg-secondary" data-testid="sign-off-read-time">
-          {signOffReadTime(row)}
-        </p>
+        <ul className="flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-fg" data-testid="sign-off-facts">
+          <li><VerdictMark verdict={row.verdict} words={verdictWords(row.verdict)} /></li>
+          <li className="flex items-start gap-1.5"><IconEye size={12} className="mt-1 shrink-0 text-fg-secondary" /><span>{heldPersonWords(row)}</span></li>
+          <li className="flex items-start gap-1.5"><IconClock size={12} className="mt-1 shrink-0 text-fg-secondary" /><span data-testid="sign-off-read-time">{signOffReadTime(row)}</span></li>
+          <li className="flex items-start gap-1.5"><IconReleases size={12} className="mt-1 shrink-0 text-fg-secondary" /><span>{heldShipLine(row)}{when ? `, ${when}` : ''}</span></li>
+        </ul>
         {readHere && row.prUrl ? (
           <div data-testid="sign-off-diff">
             {showDiff ? (
@@ -331,17 +354,17 @@ export function SignOffDetail({
       </div>
 
       <div className="space-y-1" data-testid="sign-off-why">
-        <h3 className="text-sm font-semibold text-fg">Why the AI review held it</h3>
+        <h3 className="ground-word text-fg">Why the AI review held it</h3>
         {why ? (
           // The AI review's own words, labelled as such (walk r9 #38); code in <code>, nothing else rendered.
           // First line on screen, the whole review one click away (text walls round 2, owner 2026-12-15).
           <details className="group text-sm text-fg" data-testid="fixes-held-review-box">
             <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-              <span className="line-clamp-1 group-open:line-clamp-none" data-testid="fixes-held-review">
-                <span className="text-fg-faint">AI reviewer: </span>
+              <span className="line-clamp-2 group-open:line-clamp-none" data-testid="fixes-held-review">
+                <span className="text-fg-secondary">AI reviewer: </span>
                 {renderInlineCode(why)}
               </span>
-              <span className="text-2xs font-medium text-link group-open:hidden">Show the review</span>
+              <span className="text-sm font-medium text-link group-open:hidden">Show the review</span>
             </summary>
           </details>
         ) : (
@@ -355,15 +378,18 @@ export function SignOffDetail({
         ) : lookFor.items.length === 0 ? (
           <p className="text-xs text-fg-secondary">The review named nothing to look at in particular. Read the whole diff.</p>
         ) : (
-          <fieldset className="space-y-1.5">
-            <legend className="text-sm font-semibold text-fg">
+          <fieldset>
+            <legend className="ground-word text-fg">
               <span className="inline-flex items-center gap-1.5">
                 {lookFor.items.length === 1 ? 'Look for this in the diff' : `Look for these ${lookFor.items.length} things in the diff`}
                 <InfoHint content="Tick them off as you read. The ticks are only for you: they save nothing and approve nothing." />
               </span>
             </legend>
-            {lookFor.items.map((item) => (
-              <label key={item.key} className="flex cursor-pointer items-start gap-2 text-sm text-fg max-sm:min-h-10" data-testid="sign-off-look-item" data-source={item.source}>
+            {lookFor.items.some((i) => i.source === 'finding') ? <p className="text-sm text-fg-secondary">In the AI reviewer's own words.</p> : null}
+            {lookFor.items.map((item) => {
+              const [first, rest] = firstSentence(item.text)
+              return (
+              <label key={item.key} className="flex cursor-pointer items-start gap-2 border-b border-rule-subtle py-2 text-sm text-fg last:border-b-0 max-sm:min-h-10" data-testid="sign-off-look-item" data-source={item.source}>
                 <input
                   type="checkbox"
                   className="mt-0.5 size-4 shrink-0 accent-brand"
@@ -371,12 +397,13 @@ export function SignOffDetail({
                   onChange={(e) => toggleLooked(item.key, e.target.checked)}
                 />
                 <span className="min-w-0">
-                  {item.source === 'finding' ? <span className="text-fg-faint">AI reviewer: </span> : null}
-                  {renderInlineCode(item.text)}
-                  {item.where ? <code className="ml-1 break-all font-mono text-2xs text-fg-secondary">{item.where}</code> : null}
+                  <span className="font-semibold">{renderInlineCode(first)}</span>
+                  {renderInlineCode(rest)}
+                  {item.where ? <code className="mt-0.5 block font-mono text-2xs break-all text-fg-secondary">{item.where}</code> : null}
                 </span>
               </label>
-            ))}
+              )
+            })}
           </fieldset>
         )}
       </div>

@@ -103,7 +103,7 @@ function NewPersona({ first, presets, canEdit, canAdd, adding, onAdd, onOwn, onC
   return (
     <section aria-labelledby="persona-presets" className="flex flex-col gap-2" data-testid="persona-new">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="persona-presets" className="text-xl leading-7 font-semibold tracking-tight text-fg">
+        <h3 id="persona-presets" className="section-title">
           {first ? 'Start from a preset' : 'Add a test person'}
         </h3>
         <div className="flex items-center gap-2">
@@ -119,16 +119,12 @@ function NewPersona({ first, presets, canEdit, canAdd, adding, onAdd, onOwn, onC
           )}
         </div>
       </div>
-      {first && <p className="max-w-prose text-sm text-fg-secondary" data-testid="personas-none">No test people yet. Every test plays a plain first-time visitor until you add one.</p>}
-      <p className="max-w-prose text-sm text-fg-secondary">
-        {!canEdit
-          ? 'Each is a person your app should work for.'
-          : presets.length === 0
-            ? 'Every preset is in your list already.'
-            : first
-              ? 'Each is a person your app should work for. Add one, then change anything about it.'
-              : 'Add one of these, then change anything about it.'}
-      </p>
+      {first && <p className="max-w-prose text-sm text-fg-secondary" data-testid="personas-none">No test people yet: a test plays a plain first-time visitor.{canEdit && presets.length > 0 ? ' Add who else your app should work for.' : ''}</p>}
+      {first && canEdit && presets.length > 0 ? null : (
+        <p className="max-w-prose text-sm text-fg-secondary">
+          {!canEdit ? 'Each is a person your app should work for.' : presets.length === 0 ? 'Every preset is in your list already.' : 'Add one of these, then change anything about it.'}
+        </p>
+      )}
       <PresetGallery presets={presets} canAdd={canAdd} adding={adding} onAdd={onAdd} />
     </section>
   )

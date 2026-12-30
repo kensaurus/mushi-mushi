@@ -14,7 +14,7 @@ export function PartPlan({ elements, inHand, onOpen }: { elements: readonly Reci
     <ol aria-label="The parts of your app, from its sources to where it runs" className="grid grid-cols-2 gap-x-3 gap-y-2 border-b border-rule-subtle px-4 pt-2 pb-1.5 sm:flex" data-testid="recipe-plan">
       {RECIPE_LANES.map((lane, i) => (
         <li key={lane.id} className="min-w-0 sm:flex-auto">
-          <p className="flex items-center gap-2 text-xs text-fg-secondary">
+          <p className="flex items-center gap-2 text-sm font-semibold text-fg">
             {lane.label}
             {i < RECIPE_LANES.length - 1 ? (
               <span aria-hidden="true" className="flex min-w-0 flex-1 items-center">

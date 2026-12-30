@@ -111,17 +111,48 @@ export function changeRegions(diff: { width: number; height: number; data: Uint8
     .map(({ x, y, w, h }) => ({ x, y, w, h }))
 }
 
-/** `threshold` is the per-pixel OKLab distance, 0..1 (1 = black vs white). Default 0.1. */
-export function pixelDiff(before: Buffer, after: Buffer, threshold = 0.1): PixelDiff {
+/** Paint one box the same in both images, so what is inside it never counts as a change. */
+function blank(png: PNG, box: ChangeRegion): void {
+  for (let y = Math.max(0, box.y); y < Math.min(png.height, box.y + box.h); y++) {
+    const from = (y * png.width + Math.max(0, box.x)) * 4
+    const to = (y * png.width + Math.min(png.width, box.x + box.w)) * 4
+    if (to > from) png.data.fill(200, from, to)
+  }
+}
+
+/** Past this share of the page, "different every time" says nothing about where an edit shows. */
+const RESTLESS_MAX_SHARE = 0.6
+
+/**
+ * The places where two loads of the same, unedited page differ: a dealt card,
+ * a clock, a rotating tip. A change there says nothing about an edit. Empty
+ * when most of the page differs.
+ */
+export function restlessRegions(one: Buffer, two: Buffer): ChangeRegion[] {
+  const d = pixelDiff(one, two, { maxRegions: 60 })
+  const share = d.regions.reduce((sum, r) => sum + r.w * r.h, 0) / (d.width * d.height)
+  return share > RESTLESS_MAX_SHARE ? [] : d.regions
+}
+
+/**
+ * `threshold` is the per-pixel OKLab distance, 0..1 (1 = black vs white).
+ * Default 0.1. `skip`: boxes left out (restlessRegions).
+ */
+export function pixelDiff(before: Buffer, after: Buffer, opts: { threshold?: number; skip?: readonly ChangeRegion[]; maxRegions?: number } = {}): PixelDiff {
+  const threshold = opts.threshold ?? 0.1
   const a = decodePng(before)
   const b = decodePng(after)
   const width = Math.max(a.width, b.width)
   const height = Math.max(a.height, b.height)
   const pa = padTo(a, width, height)
   const pb = padTo(b, width, height)
+  const ink = contentPixels(a)
+  for (const box of opts.skip ?? []) {
+    blank(pa, box)
+    blank(pb, box)
+  }
   const out = new PNG({ width, height })
   const changedPixels = pixelmatch(pa.data, pb.data, out.data, width, height, { threshold })
-  const ink = contentPixels(a)
   return {
     ratio: changedPixels / (width * height),
     changedPixels,
@@ -129,7 +160,7 @@ export function pixelDiff(before: Buffer, after: Buffer, threshold = 0.1): Pixel
     width,
     height,
     diffPng: encodePng(out),
-    regions: changedPixels ? changeRegions(out) : [],
+    regions: changedPixels ? changeRegions(out, 16, opts.maxRegions) : [],
   }
 }
 

@@ -719,7 +719,8 @@ export async function discover(session: BrowserSession, opts: DiscoverOptions): 
     // inside a run while the same build found it on its own (2026-10-06).
     for (let pass = 1; pass <= 2; pass++) {
     if (pass === 2) {
-      if (!only) break
+      // As many screens as asked for: what is missing was left out, not lost.
+      if (!only || surfaces.length >= stateBudget) break
       const strip = (p: string) => p.replace(/\/(?=\?|$)/, '')
       const missing = [...new Set(seeded)].filter((p) => !surfaces.some((s) => s.kind === 'page' && strip(s.path) === strip(p)))
       if (missing.length === 0) break
@@ -758,6 +759,11 @@ export async function discover(session: BrowserSession, opts: DiscoverOptions): 
       // Same rule for its tabs and dialogs: a failed read skips that state only.
       const triggers = (await findTriggers(page).catch(() => [] as Trigger[])).filter((t) => !isDestructiveLabel(t.label)).slice(0, maxStates)
       for (const trigger of triggers) {
+        if (opts.signal?.aborted) throw new Error('Stopped.')
+        if (surfaces.length >= stateBudget) {
+          if (record) record.stoppedBy ??= 'states'
+          break
+        }
         const step: ReplayStep = { action: 'click', selector: trigger.selector, label: trigger.label }
         try {
           await gotoPatiently(page, surfaceUrl(opts.baseUrl, here))

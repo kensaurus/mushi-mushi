@@ -71,6 +71,11 @@ it('marks the update in the pane as read, and offers it only while it is not ope
   expect(button(pane()!, 'Mark read')).toBeUndefined()
 })
 
+it('shows the words the reporter read, not only inside the payload', async () => {
+  await open([update('a', { message: null, notification_type: 'fixed', payload: { message: 'Does it work for you now?' } })])
+  expect(pane()?.querySelector('[data-testid="update-said"]')?.textContent).toBe('Does it work for you now?')
+})
+
 it('keeps the bug, the payload and Mark read in the row on a narrow window', async () => {
   h.wide = false
   await open([update('a')])

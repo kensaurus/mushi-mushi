@@ -152,6 +152,7 @@ const PANELS: Record<string, Icon> = {
   'provider probes': IconHealth, 'new worker key': IconKey, 'console help index (only you see this)': IconQuery, 'server doctor (only you see this)': IconServer,
   // Testers' pages
   'how it works': IconLessons, 'what points are worth': IconRewards, 'activate your tester profile': IconUser, 'where you stand': IconRewards, 'your points': IconRewards, 'apps you test': IconProjects, 'apps open for testing': IconProjects,
+  'what they were told': IconSend,
   'gift card milestone': IconBilling, 'redeem points': IconRewards, 'redemptions on their way': IconSend,
   guide: IconLessons, 'the guide': IconLessons, 'waiting for an answer': IconClock, 'apps that fit you': IconProjects,
   'before you submit': IconCheck, 'your first points are one app away': IconFlag, 'public profile': IconUser,

@@ -146,7 +146,8 @@ export function PageStatus({
         )}
         {freshness || action || handedAction ? (
           // Over bare numbers the time sits in the corner of a wide panel; in a narrow one it would cover the last label.
-          <div className={`flex max-w-full shrink-0 flex-wrap items-center gap-2 ${restates ? 'mb-2 bg-surface-raised @4xl/status:absolute @4xl/status:top-3 @4xl/status:right-4 @4xl/status:mb-0' : ''}`}>
+          // It has a ground of its own only there: in a narrow coloured column that was a white patch (2026-12-30).
+          <div className={`flex max-w-full shrink-0 flex-wrap items-center gap-2 ${restates ? 'mb-2 @4xl/status:bg-surface-raised @4xl/status:absolute @4xl/status:top-3 @4xl/status:right-4 @4xl/status:mb-0' : ''}`}>
             {freshness ? <FreshnessPill {...freshness} /> : null}
             {action}
             {handedAction}

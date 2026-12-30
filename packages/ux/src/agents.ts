@@ -15,6 +15,8 @@
  * probes run (docs/execplans/ux-loop.md §5).
  */
 
+import { existsSync } from 'node:fs'
+import { delimiter, join } from 'node:path'
 import { cursorCloudAdapter } from './cursor-cloud.js'
 import { run, scrubbedEnv, type RunResult } from './proc.js'
 
@@ -40,30 +42,58 @@ export interface AgentAdapter {
   run(opts: AgentRunOptions): Promise<RunResult>
 }
 
+/**
+ * True when `cmd` is only there as a `.cmd` file, which Windows runs through a
+ * shell alone: `npm install -g` makes one, the native installer an `.exe`.
+ * @internal Exported for tests only.
+ */
+export function needsShell(cmd: string, path = process.env.PATH ?? '', platform: NodeJS.Platform = process.platform): boolean {
+  if (platform !== 'win32') return false
+  const dirs = path.split(delimiter).filter(Boolean)
+  for (const dir of dirs) {
+    if (existsSync(join(dir, `${cmd}.exe`))) return false
+    if (existsSync(join(dir, `${cmd}.cmd`))) return true
+  }
+  return false
+}
+
+/**
+ * Claude Code's arguments. Files only: without `--tools` a restricted session
+ * still has web search, messages to other sessions and more.
+ * @internal Exported for tests only.
+ */
+export function claudeArgs(model: string | null | undefined, shell: boolean): string[] {
+  const arg = (s: string) => (shell ? quoteArg(s) : s)
+  return [
+    '-p',
+    '--output-format',
+    'stream-json',
+    '--verbose',
+    '--restricted',
+    '--tools',
+    arg('Read,Edit,Write,Glob,Grep'),
+    '--strict-mcp-config',
+    '--permission-mode',
+    'acceptEdits',
+    '--no-session-persistence',
+    ...(model ? ['--model', arg(model)] : []),
+  ]
+}
+
 const claudeCode: AgentAdapter = {
   name: 'claude-code',
   verified: true,
   run: ({ cwd, prompt, model, timeoutMs, onLine, signal }) =>
     run(
       'claude',
-      [
-        '-p',
-        '--output-format',
-        'stream-json',
-        '--verbose',
-        '--restricted',
-        '--strict-mcp-config',
-        '--permission-mode',
-        'acceptEdits',
-        '--no-session-persistence',
-        ...(model ? ['--model', model] : []),
-      ],
+      claudeArgs(model, needsShell('claude')),
       {
         cwd,
         stdin: prompt,
         timeoutMs,
         onLine,
         signal,
+        shell: needsShell('claude'),
         env: scrubbedEnv(['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN']),
       },
     ),

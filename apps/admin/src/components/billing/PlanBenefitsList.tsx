@@ -100,10 +100,10 @@ export function PlanBenefitsList({ planId, planName, upgradePlan, flags, retenti
 
   return (
     <section aria-label={`Entitlements on ${planName}`}>
-      <h4 className="mb-1.5 text-xs font-semibold text-fg">What you get on {planName}</h4>
+      <h4 className="section-title mb-1.5">What you get on {planName}</h4>
       <ul className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
         {included.map((e) => (
-          <li key={e.label} className="flex items-baseline gap-1.5 text-xs">
+          <li key={e.label} className="flex items-baseline gap-1.5 text-sm">
             <Sign char="✓" className="text-ok" />
             <span className="text-fg">{e.label}</span>
             {e.meta && <span className="text-fg-secondary tabular-nums">· {e.meta}</span>}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest'
 import type { ProbeResult } from './types.js'
-import { clsNeedsSecondLook, decide, steadierCls } from './verdict.js'
+import { agentLastWords, clsNeedsSecondLook, decide, goneControls, keptWords, steadierCls } from './verdict.js'
 
 const clean = (over: Partial<ProbeResult> = {}): ProbeResult => ({
   axe: [],
@@ -131,9 +131,78 @@ describe('an attempt with no edits', () => {
     expect(explainNoEdit(final)).toMatchObject({ outcome: 'agent_failed' })
     expect(explainNoEdit('The screen already meets the checklist; nothing to change.')).toEqual({
       outcome: 'no_change',
-      reason: 'The agent made no edits: The screen already meets the checklist; nothing to change.',
+      reason: 'The agent made no edits. It said: “The screen already meets the checklist; nothing to change.”',
     })
     expect(explainNoEdit(null)).toEqual({ outcome: 'no_change', reason: 'The agent made no edits.' })
     expect(agentFinalMessage('plain text, no json')).toBeNull()
   })
+})
+
+describe('an edit that breaks the page or pays for one problem with another', () => {
+  const judge = (before: Partial<ProbeResult>, after: Partial<ProbeResult>) =>
+    decide({ filesChanged: 1, before: { mobile: clean(before) }, after: { mobile: clean(after) }, pixelRatios: { mobile: 0.4 } })
+
+  it('rolls back a page that went blank, although nothing on it is wrong any more', () => {
+    const v = judge({ axe: [contrast], textLength: 900 }, { textLength: 12 })
+    expect(v.outcome).toBe('rejected')
+    expect(v.reason).toContain('most of the page is gone (900 → 12 characters of text)')
+  })
+
+  it('rolls back a page that now answers an error', () => {
+    expect(judge({ httpStatus: 200 }, { httpStatus: 500 }).reason).toContain('the page now answers HTTP 500')
+  })
+
+  it('keeps shorter copy, and a page that had little text to begin with', () => {
+    expect(judge({ textLength: 900 }, { textLength: 400 }).outcome).toBe('accepted')
+    expect(judge({ textLength: 30 }, { textLength: 0 }).outcome).toBe('accepted')
+    expect(judge({}, {}).outcome).toBe('accepted')
+  })
+
+  it('rolls back new small tap targets even when repaired sideways scrolling outweighs them', () => {
+    const v = judge({ overflowX: true }, { smallTargets: 3 })
+    expect(v.outcome).toBe('rejected')
+    expect(v.reason).toContain('tap targets under 24 px 0 → 3')
+  })
+
+  it('keeps an edit that removed a button for review, and names it', () => {
+    const at = (name: string, x: number) => ({ name, x, y: 10 })
+    const v = judge({ smallTargets: 2, controls: [at('Save', 10), at('Help', 50)] }, { controls: [at('Save', 10)] })
+    expect(v).toMatchObject({ outcome: 'accepted', needsReview: true })
+    expect(v.reason).toContain('a button or link is gone (“Help”)')
+  })
+})
+
+describe('goneControls', () => {
+  const at = (names: string, y = 10) => clean({ controls: [...names].map((name, i) => ({ name, x: 20 + i * 40, y })) })
+
+  it('does not count a renamed or moved button', () => {
+    expect(goneControls(at('AB'), at('AC'))).toEqual([])
+    expect(goneControls(at('AB'), at('BA', 300))).toEqual([])
+  })
+
+  it('does not count letters a page deals anew on every load, and still sees a real button go', () => {
+    const board = [{ x: 0, y: 0, w: 130, h: 40 }]
+    const before = clean({ controls: [...at('XYZ').controls!, { name: 'Next', x: 20, y: 200 }] })
+    expect(goneControls(before, clean({ controls: [...at('QR').controls!, { name: 'Next', x: 20, y: 200 }] }), board)).toEqual([])
+    expect(goneControls(before, at('QRS'), board)).toEqual(['Next'])
+  })
+})
+
+describe('agentLastWords', () => {
+  it('takes the final message, else plain error lines, never the raw stream', () => {
+    expect(agentLastWords({ stdout: '{"type":"result","is_error":true,"result":"You have hit your limit"}', tail: 'x' })).toBe('You have hit your limit')
+    expect(agentLastWords({ stdout: '', tail: '{"type":"user","content":"const secret = 1"}\nError: no such model\n' })).toBe('Error: no such model')
+    expect(agentLastWords({ stdout: '', tail: '' })).toBeNull()
+  })
+})
+
+it('passes on what the agent wrote about a kept edit, cut at a word', () => {
+  const says = (result: string) => JSON.stringify({ type: 'result', result })
+  expect(keptWords(says('Fixed the contrast.\n\nThe **letter buttons** still do nothing when tapped.'))).toBe(
+    '  the agent wrote: Fixed the contrast. The letter buttons still do nothing when tapped.',
+  )
+  const long = keptWords(says('word '.repeat(200)))!
+  expect(long.length).toBeLessThan(425)
+  expect(long).toMatch(/ word …$/)
+  expect(keptWords('no json')).toBeNull()
 })

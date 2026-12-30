@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest'
 import { PNG } from 'pngjs'
-import { changeRegions, dHash, hammingHex, pixelDiff } from './image.js'
+import { changeRegions, dHash, hammingHex, pixelDiff, restlessRegions } from './image.js'
 
 const encodePng = (png: PNG): Buffer => PNG.sync.write(png)
 
@@ -112,5 +112,41 @@ describe('change regions', () => {
   it('reads only pure red as a change, so anti-alias yellow is ignored', () => {
     expect(changeRegions(flatPng(32, 32, [255, 255, 0]))).toEqual([])
     expect(changeRegions(flatPng(32, 32, [255, 0, 0]))).toHaveLength(1)
+  })
+})
+
+describe('a page that shows something else on every load', () => {
+  const canvas = (paint: (set: (x: number, y: number) => void) => void) => {
+    const png = new PNG({ width: 400, height: 300 })
+    png.data.fill(255)
+    paint((x, y) => png.data.set([0, 0, 0, 255], (y * 400 + x) * 4))
+    return PNG.sync.write(png)
+  }
+  const box = (set: (x: number, y: number) => void, x: number, y: number, step: number) => {
+    for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j += step) set(x + i, y + j)
+  }
+
+  it('leaves the restless place out, and still sees a change beside it', () => {
+    const one = canvas((s) => box(s, 40, 40, 2))
+    const two = canvas((s) => box(s, 40, 40, 3))
+    const restless = restlessRegions(one, two)
+    expect(restless).toHaveLength(1)
+    const later = canvas((s) => box(s, 40, 40, 5))
+    expect(pixelDiff(one, later).changedPixels).toBeGreaterThan(200)
+    expect(pixelDiff(one, later, { skip: restless }).changedPixels).toBe(0)
+    const edited = canvas((s) => {
+      box(s, 40, 40, 5)
+      box(s, 300, 200, 1)
+    })
+    expect(pixelDiff(one, edited, { skip: restless }).changedPixels).toBe(1600)
+  })
+
+  it('leaves nothing out when most of the page differs, or nothing does', () => {
+    const blank = canvas(() => {})
+    const full = canvas((s) => {
+      for (let y = 0; y < 300; y++) for (let x = 0; x < 400; x++) s(x, y)
+    })
+    expect(restlessRegions(blank, full)).toEqual([])
+    expect(restlessRegions(blank, blank)).toEqual([])
   })
 })

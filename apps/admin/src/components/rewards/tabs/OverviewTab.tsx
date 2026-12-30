@@ -4,6 +4,7 @@
  */
 
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useRealtimeReload } from '../../../lib/realtime'
 import { usePageData } from '../../../lib/usePageData'
 import { Section, ErrorAlert, PanelGroup, RelativeTime } from '../../ui'
@@ -13,7 +14,7 @@ import { tierSteps } from '../tierLadder'
 import { RewardsOverviewHighlights } from '../RewardsOverviewHighlights'
 import { eventsInLast24h, groupActivityEvents, tierEmptyMessage } from '../overviewHelpers'
 import { flagLabel, tierHoldersLabel } from '../rewardsView'
-import { activityActionLabel, metadataPairs } from './activityMetadata'
+import { activityActionLabel, metadataPairs, readablePairs, reportOfActivity } from './activityMetadata'
 import type { ActivityFeed, RewardTier } from './panelShared'
 
 interface OverviewData {
@@ -77,14 +78,14 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
       <Section title="What earned points in the last 24 hours, all apps">
         {/* One inline strip (2026-11-18): four grey boxes sat inside this card. */}
         {feedData && feedData.stats_24h.total > 0 && (
-          <p className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-secondary" data-testid="rewards-feed-strip">
-            <span className="whitespace-nowrap"><span className="font-semibold tabular-nums text-fg">{feedData.stats_24h.total}</span> events</span>
-            <span className="whitespace-nowrap"><span className="font-semibold tabular-nums text-fg">{feedData.stats_24h.accepted}</span> accepted</span>
+          <p className="figure-row mb-2" data-testid="rewards-feed-strip">
+            <span className="whitespace-nowrap"><span className="ground-figure text-fg">+{feedData.stats_24h.points_awarded.toLocaleString('en-US')}</span> pts</span>
+            <span className="whitespace-nowrap"><span className="ground-figure text-fg">{feedData.stats_24h.total}</span> events</span>
+            <span className="whitespace-nowrap"><span className="ground-figure text-fg">{feedData.stats_24h.accepted}</span> accepted</span>
             <span className={`whitespace-nowrap ${feedData.stats_24h.rejected > 0 ? 'text-danger-foreground' : ''}`}>
-              <span className={`font-semibold tabular-nums ${feedData.stats_24h.rejected > 0 ? '' : 'text-fg'}`}>{feedData.stats_24h.rejected}</span> rejected
+              <span className={`ground-figure ${feedData.stats_24h.rejected > 0 ? '' : 'text-fg'}`}>{feedData.stats_24h.rejected}</span> rejected
               {feedData.stats_24h.rejection_rate_pct > 0 ? ` (${feedData.stats_24h.rejection_rate_pct}%)` : ''}
             </span>
-            <span className="whitespace-nowrap"><span className="font-semibold tabular-nums text-fg">+{feedData.stats_24h.points_awarded.toLocaleString()}</span> pts</span>
           </p>
         )}
 
@@ -95,55 +96,34 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
           <div
             role="region"
             aria-label="Activity in the last 24 hours"
-            className="divide-y divide-rule-subtle text-sm"
+            className="@container divide-y divide-rule-subtle border-t border-rule-subtle text-sm"
           >
             {/* Grouped by tester and action (2026-11-18: 32 "session minute +1" rows). */}
             {(feedAll ? recentGroups : recentGroups.slice(0, FEED_PREVIEW)).map((g) => {
               const ev = g.latest
               const rejected = !!g.rejectedReason
+              const pairs = readablePairs(ev.metadata)
+              const report = reportOfActivity(ev.metadata)
+              const everything = metadataPairs(ev.metadata).map((pair) => `${pair.label}: ${pair.value}`).join(' · ')
               return (
-                <div key={g.key} className={`py-1.5 flex items-start gap-2 `} data-testid="rewards-feed-group">
-                  {/* A name, not a status: neutral (2026-11-19: green chips). */}
-                  <span
-                    className="w-36 shrink-0 break-words text-fg-secondary sm:w-44"
-                    title={g.action}
-                  >
+                // Points, what earned them, who and when, each in its own column; on a phone who goes under what.
+                // mushi-mushi-allowlist: fixed columns, so every row's words start at the same x
+                <div key={g.key} className="grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 py-2 @2xl:grid-cols-[3.25rem_12rem_minmax(0,1fr)_auto]" data-testid="rewards-feed-group">
+                  <span className="col-start-2 row-start-1 min-w-0 font-semibold text-fg wrap-break-word" title={g.action}>
                     {activityActionLabel(g.action, ev.metadata)}
                   </span>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center justify-between gap-x-1.5">
-                      <span className="min-w-0 break-words text-fg-secondary">
-                        <span className="text-fg">{g.tester}</span>
-                        {g.count > 1 && <span className="tabular-nums"> · {g.count} events</span>}
-                      </span>
-                      <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-                        {!rejected && (g.count > 1 || ev.points_awarded != null) && (
-                          <span className="font-semibold text-fg tabular-nums">+{g.points}</span>
-                        )}
-                        {rejected && g.rejectedReason && (
-                          <span className="text-fg-secondary text-xs truncate max-w-48">{flagLabel(g.rejectedReason)}</span>
-                        )}
-                        <span className="text-fg-secondary text-xs whitespace-nowrap">
-                          <RelativeTime value={ev.created_at} />
-                        </span>
-                      </div>
-                    </div>
-                    {(() => {
-                      const pairs = metadataPairs(ev.metadata)
-                      if (pairs.length === 0) return null
-                      return (
-                        <div className="text-xs text-fg-secondary mt-0.5 truncate">
-                          {g.count > 1 ? 'latest: ' : ''}
-                          {pairs.map((pair, i) => (
-                            <span key={pair.key}>
-                              {i > 0 ? ' · ' : ''}
-                              {pair.label}: <span>{pair.value}</span>
-                            </span>
-                          ))}
-                        </div>
-                      )
-                    })()}
-                  </div>
+                  <span className="col-start-1 row-start-1 text-right text-base font-bold tabular-nums text-fg">
+                    {rejected ? <><span aria-hidden="true">–</span><span className="sr-only">No points</span></> : g.count > 1 || ev.points_awarded != null ? `+${g.points.toLocaleString('en-US')}` : null}
+                  </span>
+                  <span className="col-start-2 row-start-2 flex min-w-0 flex-wrap items-baseline gap-x-3 text-fg-secondary wrap-break-word @2xl:col-start-3 @2xl:row-start-1" title={everything || undefined}>
+                    <span><span className="text-fg">{g.tester}</span>{g.count > 1 ? <span className="tabular-nums"> · {g.count} events</span> : null}</span>
+                    {rejected && g.rejectedReason ? <span>{flagLabel(g.rejectedReason)}</span> : null}
+                    {pairs.length > 0 ? <span className="min-w-0 truncate">{g.count > 1 ? 'latest: ' : ''}{pairs.map((pair) => `${pair.label}: ${pair.value}`).join(' · ')}</span> : null}
+                    {report ? <Link to={`/reports/${report}`} className="text-accent-foreground underline underline-offset-2 hover:text-accent">{g.count > 1 ? 'See the latest report' : 'See the report'}</Link> : null}
+                  </span>
+                  <span className="col-start-3 row-start-1 text-right whitespace-nowrap text-fg-secondary @2xl:col-start-4">
+                    <RelativeTime value={ev.created_at} />
+                  </span>
                 </div>
               )
             })}

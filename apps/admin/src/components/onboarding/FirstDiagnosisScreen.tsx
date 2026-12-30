@@ -230,12 +230,12 @@ function SampleDiagnosis() {
   return (
     <figure className="min-w-0 border-t border-rule-subtle pt-4 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0" data-testid="sample-diagnosis">
       <figcaption className="text-sm font-medium text-fg-secondary">Made-up example</figcaption>
-      <p className="mt-1 text-lg font-semibold text-fg text-pretty">{SAMPLE_DIAGNOSIS.title}</p>
+      <p className="mt-1 font-ground text-xl font-bold text-fg text-pretty">{SAMPLE_DIAGNOSIS.title}</p>
       <dl className="mt-3 max-w-prose space-y-3 text-sm">
         {SAMPLE_PARTS.map((p) => (
           <div key={p.name}>
             <dt className="font-semibold text-fg">{p.name}</dt>
-            <dd className="mt-0.5 leading-relaxed text-fg-secondary">{p.text}</dd>
+            <dd className="mt-0.5 leading-relaxed text-fg">{p.text}</dd>
           </div>
         ))}
       </dl>
@@ -387,7 +387,7 @@ export function FirstDiagnosisScreen({
             <div className="mb-5"><SetupCount progress={setupProgress} /></div>
           ) : null}
           {/* The step line above says "Add the report button": this says why something else comes first. */}
-          <h2 className="text-base font-semibold text-fg">
+          <h2 className="section-title">
             {diagnosed ? 'A sample diagnosis' : buttonIsNext ? 'Before you add the button: see what a diagnosis looks like' : 'See what a diagnosis looks like'}
           </h2>
           <p className="mt-1 max-w-prose text-sm text-fg-secondary">
@@ -425,7 +425,7 @@ export function FirstDiagnosisScreen({
                   trackAdHoc('onboarding_install_first_clicked', { project_id: projectId })
                   setShowInstall(true)
                 }}
-                className="border-0 bg-transparent shadow-none px-0 py-0 text-sm text-fg-secondary hover:text-fg"
+                className="border-0! bg-transparent! shadow-none! px-0! py-0! text-sm text-fg-secondary hover:text-fg"
               >
                 Install the SDK first instead
               </Btn>

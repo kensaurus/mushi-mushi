@@ -10,7 +10,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ReporterUpdateFunnel, funnelPct, funnelScope, funnelSentence, leftOutSentence } from './ReporterUpdateFunnel'
+import { ReporterUpdateFunnel, funnelPct, funnelScope, funnelSentence, funnelTitle, leftOutSentence } from './ReporterUpdateFunnel'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -43,6 +43,25 @@ describe('funnel helpers', () => {
 })
 
 describe('ReporterUpdateFunnel', () => {
+  it('says the answer over the picture, in the reports it counts', () => {
+    expect(funnelTitle({ told: 45, opened: 0, replied: 0 })).toBe('Nobody has opened an answer yet')
+    expect(funnelTitle({ told: 40, opened: 10, replied: 2 })).toBe('An answer was opened on 10 of 40 reports')
+    expect(funnelTitle({ told: 4, opened: 4, replied: 0 })).toBe('An answer was opened on all 4 reports')
+    expect(funnelTitle({ told: 0, opened: 0, replied: 0 })).toBe('Nobody has been answered yet')
+  })
+
+  it('does not call every answer opened when only one of a report\'s updates was', () => {
+    act(() => root.render(createElement(MemoryRouter, null, createElement(ReporterUpdateFunnel, { funnel: { told: 4, opened: 4, replied: 0 }, unopenedShownAbove: true, sent: { total: 9, unread: 5, last24h: 0 } }))))
+    expect(host.textContent).toContain('An answer was opened on all 4 reports')
+    expect(host.textContent).toContain('5 not opened')
+  })
+
+  it('keeps the counts of updates apart from the reports in the picture, each opening its list', () => {
+    act(() => root.render(createElement(MemoryRouter, null, createElement(ReporterUpdateFunnel, { funnel: { told: 45, opened: 0, replied: 0 }, unopenedShownAbove: true, sent: { total: 160, unread: 160, last24h: 0 } }))))
+    expect(host.querySelector('[data-testid="answers-ground"]')!.textContent).not.toContain('160')
+    expect([...host.querySelectorAll('[data-testid="reporter-update-sent"] a')].map((a) => a.textContent)).toEqual(['160 sent', '160 not opened'])
+  })
+
   it('shows told, opened and replied with their shares', () => {
     act(() => root.render(createElement(ReporterUpdateFunnel, { funnel: { told: 40, opened: 10, replied: 2 } })))
     const rows = Array.from(host.querySelectorAll('dl > div')).map((d) => d.textContent)

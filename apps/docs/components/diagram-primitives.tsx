@@ -92,7 +92,7 @@ export function DiagramHArrow({ label, accent }: { label?: string; accent?: bool
         <span
           style={{
             fontSize: 11,
-            opacity: 0.65,
+            opacity: 0.85,
             fontFamily: 'var(--mushi-font-mono, monospace)',
             letterSpacing: '0.06em',
             color: accent ? VIZ.accent : 'inherit',
@@ -123,7 +123,7 @@ export function DiagramVArrow({ label }: { label?: string }) {
         <span
           style={{
             fontSize: 11,
-            opacity: 0.55,
+            opacity: 0.85,
             fontFamily: 'var(--mushi-font-mono, monospace)',
             letterSpacing: '0.06em',
           }}

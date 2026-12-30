@@ -18,12 +18,12 @@
  */
 
 import { NoAppState } from '../components/NoAppState'
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Btn, Loading, SegmentedControl, PanelGroup } from '../components/ui'
+import { Btn, Callout, Loading, SegmentedControl, PanelGroup } from '../components/ui'
 import { formatRelative } from '../components/ui/metrics'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -35,10 +35,12 @@ import { UxRunPullRequest } from '../components/ux-runs/UxRunPullRequest'
 import { UxSurfaceDetail } from '../components/ux-runs/UxSurfaceDetail'
 import { UxScorecardView } from '../components/ux-runs/UxScorecardView'
 import { useEntitlements } from '../lib/useEntitlements'
+import { asUserRetry } from '../lib/userRetry'
 import { usePageData } from '../lib/usePageData'
 import { useRealtimeReload } from '../lib/realtime'
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
-import { sortSurfaces, statusesOf, uxKeptEdits, type UxRunDetail, type UxRunListItem } from '../lib/uxRuns'
+import { useNow } from '../lib/useNow'
+import { keepPictureLinks, sortSurfaces, statusesOf, uxKeptEdits, uxShownCounts, uxShownRun, uxShownStatus, type UxPictureLinks, type UxRunDetail, type UxRunListItem, type UxShownRun } from '../lib/uxRuns'
 import { HelpNote } from '../components/ui/HelpNote'
 
 export function UxRunsPage() {
@@ -91,7 +93,7 @@ function ProjectUxScorecard({ projectId }: { projectId: string }) {
         title="Screen repairs"
         helpTitle="What is the UX scorecard?"
         helpWhatIsIt="Every page of your app, scored 1 to 10 on a written rubric: clarity, hierarchy, consistency, loading/empty/error states, truthfulness, copy, accessibility and speed. A page's score follows its worst problem. Problems that repeat across pages are grouped into one root cause, so one fix lifts many pages."
-        helpHowToUse="Run mushi-ux scorecard --url <your app> --profile-dir <your signed-in browser profile> --sync on your computer. Read the root causes first; each says where to fix it. Add --file to file the top ones as bugs (one per cause, at most five a run). Run it again after a fix to see each page's trend."
+        helpHowToUse="Run npx mushi-mushi ux scorecard --url <your app> --sync on your computer. For pages behind a sign-in, sign in once with npx mushi-mushi ux login --url <your app>, then add --signed-in. Read the root causes first; each says where to fix it. Add --file to file the top ones as bugs (one per cause, at most five a run). Run it again after a fix to see each page's trend."
         helpFlowPath="/ux-runs"
       />
       </div>
@@ -142,9 +144,22 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
     },
   )
 
-  const surfaces = useMemo(() => sortSurfaces(detail.data?.surfaces ?? []), [detail.data])
+  const now = useNow(30_000, runs.some((r) => r.status === 'running'))
   const run = detail.data?.run
-  const live = run?.status === 'running'
+  const shownRun: UxShownRun = run ? uxShownRun(run, now) : 'done'
+  const live = shownRun === 'running'
+  const links = useRef<UxPictureLinks>(new Map())
+  const read = useMemo(() => (detail.data ? keepPictureLinks(links.current, detail.data, Date.now()) : null), [detail.data])
+  const surfaces = useMemo(() => sortSurfaces((read?.surfaces ?? []).map((s) => ({ ...s, status: uxShownStatus(s.status, shownRun) }))), [read, shownRun])
+  // The links live an hour: a picture that does not load gets a new one, at most once a minute.
+  const askedAgain = useRef(0)
+  const reloadDetail = detail.reload
+  const readPicturesAgain = useCallback(() => {
+    if (Date.now() - askedAgain.current < 60_000) return
+    askedAgain.current = Date.now()
+    links.current.clear()
+    reloadDetail()
+  }, [reloadDetail])
   const currentKey = live ? (run?.current_surface ?? null) : null
   // Follow the screen the agent is on until someone picks one.
   const selected = surfaces.find((s) => s.surface_key === selectedKey) ?? surfaces.find((s) => s.surface_key === currentKey) ?? surfaces[0] ?? null
@@ -182,7 +197,7 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
               show: detail.data != null && run != null,
               children: run && detail.data ? (
                 <div data-first-section="">
-                  <UxRunProgress run={run} surfaces={detail.data.surfaces} onOpen={openScreen}>
+                  <UxRunProgress run={run} surfaces={surfaces} onOpen={openScreen}>
                     {run.pr_url && runId ? (
                       <UxRunPullRequest
                         key={runId}
@@ -195,7 +210,7 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
                           list.reload()
                         }}
                       />
-                    ) : run.branch ? (
+                    ) : run.branch && (live || keptEdits > 0 || (run.counts?.accepted ?? 0) > 0) ? (
                       <HelpNote className="text-sm text-fg-secondary" label="How to open a draft PR" lead={keptEdits > 0 ? <>{keptEdits} {keptEdits === 1 ? 'edit is' : 'edits are'} kept on <code className="font-mono">{run.branch}</code>.</> : <>Kept changes are on <code className="font-mono">{run.branch}</code>.</>}>
                         When you are happy with them, open a draft PR with the Open draft PR button in the studio (<code className="font-mono">mushi ux ui</code>).
                       </HelpNote>
@@ -227,7 +242,9 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
         {runs.length > 0 && (
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
             <nav aria-label="Runs" className="layout-section flex shrink-0 flex-col gap-1 lg:w-72">
-              {shownRuns.map((r) => (
+              {shownRuns.map((r) => {
+                const as = uxShownRun(r, now)
+                return (
                 <div key={r.id} className={`relative rounded-sm px-3 py-2 text-sm ${r.local_run_id === runId ? 'bg-accent-muted' : 'hover:bg-surface-hover'}`} data-testid="ux-run-row">
                   <button
                     type="button"
@@ -241,13 +258,14 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
                   >
                     <span className="flex w-full items-center justify-between gap-2">
                       <span className="font-medium text-fg">{formatRelative(r.started_at)}</span>
-                      <UxRunState status={r.status} />
+                      <UxRunState status={as} />
                     </span>
-                    <span className="text-fg-secondary">{runSummary(r)}</span>
+                    <span className="text-fg-secondary">{runSummary(r, as)}</span>
                   </button>
-                  <StateMarks label="Its screens" counts={false} className="-ml-1.5" marks={statusesOf(r.counts).map((s, i) => screenMark(String(i), `Screen ${i + 1}`, s))} />
+                  <StateMarks label="Its screens" counts={false} className="-ml-1.5" marks={statusesOf(uxShownCounts(r.counts, as)).map((s, i) => screenMark(String(i), `Screen ${i + 1}`, s))} />
                 </div>
-              ))}
+                )
+              })}
               {runs.length > RUN_LIST_LIMIT && (
                 <button type="button" onClick={() => setShowOlder((v) => !v)} className="px-3 py-1 text-left text-xs text-fg-muted underline">
                   {showOlder ? 'Show fewer' : `Show ${runs.length - RUN_LIST_LIMIT} older`}
@@ -257,6 +275,14 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
 
             <div className="flex min-w-0 flex-1 flex-col gap-3">
               {detail.error && <PageLoadError error={detail.error} resource="this run" endpoint={`${listPath}/${runId}`} onRetry={detail.reload} />}
+              {detail.data?.pictures_unread ? (
+                <Callout tone="warn">
+                  <span className="flex flex-wrap items-center gap-2">
+                    The pictures could not be read just now. The rest of this run is here.
+                    <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => asUserRetry(detail.reload)}>Try again</Btn>
+                  </span>
+                </Callout>
+              ) : null}
               <div className="flex flex-col gap-3 xl:flex-row xl:items-start">
                 <ul aria-label="Screens" className="flex shrink-0 flex-col gap-1 xl:w-80">
                   {surfaces.map((s) => {
@@ -288,8 +314,10 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
                       projectId={projectId}
                       runId={runId}
                       surface={selected}
-                      iterations={(detail.data?.iterations ?? []).filter((i) => i.surface_id === selected.id)}
+                      iterations={(read?.iterations ?? []).filter((i) => i.surface_id === selected.id)}
                       workingAttempt={selected.surface_key === currentKey ? (run?.current_attempt ?? null) : null}
+                      picturesUnread={detail.data?.pictures_unread === true}
+                      onPictureBroken={readPicturesAgain}
                       onFiled={detail.reload}
                     />
                   </div>
@@ -309,9 +337,9 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
 const RUN_LIST_LIMIT = 8
 
 /** "3 screens · 2 improved" from a run's per-status counts; a run that reached no screen says so. */
-function runSummary(r: UxRunListItem): string {
+function runSummary(r: UxRunListItem, as: UxShownRun): string {
   const screens = Object.values(r.counts ?? {}).reduce((n, c) => n + (c ?? 0), 0)
   const improved = r.counts?.accepted ?? 0
-  if (screens === 0) return r.status === 'failed' ? 'Stopped before any screen' : r.status === 'running' ? 'Starting' : 'No screens to work on'
+  if (screens === 0) return as === 'running' ? 'Starting' : as === 'done' ? 'No screens to work on' : 'Stopped before any screen'
   return `${screens} screen${screens === 1 ? '' : 's'} · ${improved} improved`
 }

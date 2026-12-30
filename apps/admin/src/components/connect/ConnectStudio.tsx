@@ -170,6 +170,12 @@ const FOLD_TOGGLE =
   'motion-safe:transition-transform motion-safe:duration-150 hover:-translate-y-px hover:border-accent hover:text-accent ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
+/** The question on the left, what to press on the right; under each other where there is no room. */
+const PICKER_LAYOUT =
+  'gap-5! [&_.mushi-connect-panel]:p-0! [&_.mushi-connect-section-label]:mb-2! [&_.mushi-connect-section-label]:text-sm! ' +
+  '[&_.mushi-connect-section-label]:tracking-normal! [&_.mushi-connect-section-label]:text-fg! [&_.mushi-connect-section-label]:normal-case! ' +
+  '@3xl:grid! @3xl:grid-cols-2 @3xl:gap-0! @3xl:[&>.mushi-connect-lanes]:border-l @3xl:[&>.mushi-connect-lanes]:border-rule @3xl:[&>.mushi-connect-lanes]:pl-6'
+
 export function ConnectStudio({ projectId, projectName, connectedEditor }: ConnectStudioProps) {
   const [addingAnother, setAddingAnother] = useState(false)
   const [allClients, setAllClients] = useState(false)
@@ -191,21 +197,28 @@ export function ConnectStudio({ projectId, projectName, connectedEditor }: Conne
   const otherCount = clients.length - clients.filter((c) => COMMON_CLIENTS.has(c.id)).length
   const altLane = activeLane === 'mcp' ? null : activeLane
   const selectedClient = clients.find((c) => c.id === selectedId) ?? clients[0]
+  const clientIcon = (id: McpClientDef['id'], size: number) =>
+    resolveBrand(id) ? <BrandIcon brand={id} size={size} decorative /> : renderConnectClientIcon(id, size)
 
   function renderLane(lane: ConnectLane, client: McpClientDef) {
     if (lane === 'cli') return <CliLane client={client} />
     if (lane === 'skills') return <SkillsLane client={client} />
 
+    // Who may not make a key gets the way that works for them from ClientConnectButton: the line about
+    // one press stood over no button (2026-12-30).
+    const canInstall = Boolean(effectiveProjectId) && (mayMakeKeys || client.keyless === true || (client.oauthDefault === true && RESOLVED_MCP_OAUTH_URL !== RESOLVED_MCP_HTTP_URL))
     return (
       <div className="space-y-3">
-        <div>
-          <p className="text-xs font-medium text-fg mb-0.5">{client.description}</p>
-          <p className="text-xs text-fg-muted">
-            {client.method === 'deeplink' && 'Opens your IDE install dialog automatically — no copy-paste needed.'}
-            {client.method === 'config-json' && 'Copy the JSON config block below into the indicated file.'}
-            {client.method === 'cli-command' && 'Run the command below in your terminal.'}
-            {client.method === 'remote-url' && 'Use this URL and headers in any MCP-compatible client.'}
-          </p>
+        <div className="flex items-start gap-3">
+          <span className="mt-0.5 shrink-0" aria-hidden="true">{clientIcon(client.id, 28)}</span>
+          <div className="min-w-0">
+            <p className="text-base font-semibold text-fg">Connect {client.label}</p>
+            {canInstall ? (
+              <p className="text-sm text-fg-secondary">
+                {client.method === 'deeplink' ? `${client.label} opens and asks you to install. Nothing to copy.` : client.description}
+              </p>
+            ) : null}
+          </div>
         </div>
 
         {effectiveProjectId ? (
@@ -237,6 +250,7 @@ export function ConnectStudio({ projectId, projectName, connectedEditor }: Conne
         </button>
         {byHand && (
         <div id="connect-mcp-by-hand" className="border-l-2 border-rule pl-3">
+          {client.method === 'deeplink' ? <p className="mb-2 text-sm text-fg-secondary">{client.description}</p> : null}
           <p className="text-xs font-medium text-fg-muted mb-1">MCP endpoint for OAuth sign-in (manual setup)</p>
           <div className="flex items-center gap-2">
             {/* One line that scrolls: wrapping broke the URL at its hyphen ("mushi-/mushi") on a phone. */}
@@ -283,9 +297,10 @@ export function ConnectStudio({ projectId, projectName, connectedEditor }: Conne
       )}
       {!folded && (
         // No box: the step it opens in is the frame.
-        <div id="connect-client-picker">
+        <div id="connect-client-picker" className="@container">
           <ConnectLanePicker
             bordered={false}
+            className={PICKER_LAYOUT}
             surface="operator"
             clientSectionLabel="Your editor"
             clients={shownClients}
@@ -308,16 +323,10 @@ export function ConnectStudio({ projectId, projectName, connectedEditor }: Conne
               ) : null
             }
             renderLane={renderLane}
-            renderClientIcon={(id) =>
-              resolveBrand(id) ? (
-                <BrandIcon brand={id} size={16} decorative />
-              ) : (
-                renderConnectClientIcon(id, 16)
-              )
-            }
+            renderClientIcon={(id) => clientIcon(id, 16)}
           />
           {/* MCP is the one-click path; the CLI and skills are the same setup another way. */}
-          <div className="mt-3 space-y-3 border-t border-edge-subtle pt-3">
+          <div className="mt-4 space-y-3">
             <button
               type="button"
               className={FOLD_TOGGLE}

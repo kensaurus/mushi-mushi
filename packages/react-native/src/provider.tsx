@@ -265,7 +265,7 @@ export interface MushiRNInstance {
     ok: boolean
     queued?: boolean
     failureKind?: 'offline' | 'retrying' | 'rate_limited' | 'quota' | 'permanent' | 'credentials'
-    /** Sent without its picture, which made it too large. */
+    /** Sent or kept without its picture, which made it too large. */
     screenshotDropped?: boolean
   }>
   getDeviceInfo(): ReturnType<typeof getDeviceInfo>
@@ -829,11 +829,12 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
 
       let result = await client.submitReport(report, nobodys)
       // As on web: a picture that makes the report too large stays behind, and the words go.
-      const screenshotDropped = !!report.screenshotDataUrl && (result.error?.code === 'PAYLOAD_TOO_LARGE' || result.error?.status === 413)
-      if (screenshotDropped) {
+      if (report.screenshotDataUrl && (result.error?.code === 'PAYLOAD_TOO_LARGE' || result.error?.status === 413)) {
         report.screenshotDataUrl = undefined
         result = await client.submitReport(report, nobodys)
       }
+      /** The queue may leave the picture behind as well: the list on the phone has a longest length. */
+      const lost = () => (data.screenshotDataUrl && !report.screenshotDataUrl ? { screenshotDropped: true } : {})
       if (!result.ok) {
         // Credential failures (401/403) will never succeed on retry — skip the
         // offline queue. Core's client has said so in the console, with where to fix it.
@@ -860,12 +861,13 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
           ok: false,
           queued: true,
           failureKind: isRateLimited ? ('rate_limited' as const) : ('retrying' as const),
+          ...lost(),
         }
       } else {
         config.callbacks?.onReportSubmitted?.(report.id)
         // From now on this device has reports worth checking for updates.
         void writeReporterFlag(config.projectId, 'has_reports', '1')
-        return screenshotDropped ? { ok: true, screenshotDropped } : { ok: true }
+        return { ok: true, ...lost() }
       }
     },
     [config.projectId, config.callbacks, apiEndpoint],

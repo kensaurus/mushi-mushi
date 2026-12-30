@@ -28,6 +28,13 @@ Amends: ADR [0168](0168-one-piece-of-ground.md) (the ground stood on Home, All a
    heading and the numbers say the same in words.
 7. **Settings stays a form.** Only who plans, writes and reviews a fix is drawn, as a path.
 
+## Amendment 2026-12-30: a sixth page
+
+Answers to reporters opens with a picture too: a letter for every answer, shut when the person was told, open when they
+opened it, answered back when they replied. The page's question is "did anybody read it?", and three bare counts did not
+answer it. The rules above hold for it. The owner had asked that day for the console to be easier to read, with better colour
+and typography; nobody drew and compared versions of this one page first, as ADR 0149 asks.
+
 ## What gets worse
 
 - The list under the picture starts lower on the five pages.

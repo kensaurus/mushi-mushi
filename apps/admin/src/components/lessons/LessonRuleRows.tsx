@@ -2,9 +2,10 @@
  * FILE: apps/admin/src/components/lessons/LessonRuleRows.tsx
  * PURPOSE: Rules in use as dense rows (console UX overhaul, 2026-11-19; they were tall cards):
  *
- *   ▲  Never call the payments API without an idempotency key…  [More]   Seen ▇▇▇░ 12×   Last seen 3d   ⋯  ›
+ *   ▲ Critical  Never call the payments API without an idempotency key…  [More]   Seen 12× ▇▇▇░   ⋯  ›
+ *                                                                                  Last seen 3d
  *
- *   - severity is a glyph with its word on hover (critical ▲ red, warning ◆ amber, note ■ blue);
+ *   - severity is a glyph and its word (the glyph alone below 1024 px; critical ▲ red, warning ◆ amber, note ■ blue);
  *   - "Seen N×" names the count; the bar beside it is that count on one scale for the whole list;
  *   - "Last seen" names the age (when a report last reinforced the rule);
  *   - the rule is clamped to 2 lines with "More" to expand in place; › opens the full detail;
@@ -19,6 +20,7 @@ import { IconChevronRight } from '../icons'
 import { BarCell } from '../signal/BarCell'
 import { MoreActionsMenu } from '../signal/MoreActionsMenu'
 import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
+import { StatusMark } from '../signal/StatusMark'
 
 export interface LessonRuleRow {
   id: string
@@ -106,7 +108,7 @@ export function LessonRuleRows<T extends LessonRuleRow>({
         const open = expanded.has(r.id)
         const waiting = lessonWaitsForApproval(r)
         return (
-          <li key={r.id} className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 py-2 lg:flex-nowrap hover:bg-surface-hover" data-testid="lesson-rule-row" data-severity={r.severity} data-waiting={waiting ? 'true' : undefined}>
+          <li key={r.id} className={`-mx-2 flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 px-2 py-2 lg:flex-nowrap ${waiting ? 'bg-warn-muted' : 'hover:bg-surface-hover'}`} data-testid="lesson-rule-row" data-severity={r.severity} data-waiting={waiting ? 'true' : undefined}>
             {selected && onToggleSelect && canApprove ? (
               waiting ? (
                 <input
@@ -121,8 +123,9 @@ export function LessonRuleRows<T extends LessonRuleRow>({
                 <span className="w-3.5 shrink-0" aria-hidden="true" />
               )
             ) : null}
-            <span className="mt-0.5 shrink-0" title={sev.word}>
+            <span className="mt-0.5 inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-fg lg:w-20" title={sev.word}>
               <StatusGlyph tone={r.retired_at ? 'off' : sev.tone} label={sev.word} />
+              <span aria-hidden="true" className="max-lg:hidden">{sev.word}</span>
             </span>
             <div className="min-w-0 flex-1 basis-40 lg:basis-auto">
               {appOf && appOf(r) ? (
@@ -130,34 +133,39 @@ export function LessonRuleRows<T extends LessonRuleRow>({
                   {appOf(r)}
                 </p>
               ) : null}
-              <p className={`max-w-reading text-sm font-medium text-fg ${open ? 'whitespace-pre-line' : 'line-clamp-2'}`} data-testid="lesson-rule-text">
+              <div className="flex max-w-3xl items-end gap-x-3">
+              <p className={`min-w-0 text-sm font-medium text-fg ${open ? 'whitespace-pre-line' : 'line-clamp-2'}`} data-testid="lesson-rule-text">
                 {r.rule_text}
               </p>
-              {waiting ? (
-                <p className="mt-0.5 text-sm text-warn-foreground" data-testid="lesson-waiting">
-                  {canApprove ? 'Waiting for approval.' : 'Waiting for an owner or admin to approve.'} Agents don't see it yet.
-                </p>
-              ) : null}
-              {open && r.anti_pattern ? <p className="mt-0.5 text-sm text-fg-secondary">Avoid: {r.anti_pattern}</p> : null}
               {r.rule_text.length > 140 || r.anti_pattern ? (
                 <button
                   type="button"
-                  className="text-xs font-medium text-fg-secondary underline decoration-dotted underline-offset-2 hover:text-fg"
+                  className="tap shrink-0 text-sm font-medium text-fg-secondary underline decoration-dotted underline-offset-2 hover:text-fg"
                   aria-expanded={open}
                   onClick={() => toggle(r.id)}
                 >
                   {open ? 'Less' : 'More'}
                 </button>
               ) : null}
+              </div>
+              {waiting ? (
+                <p className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold text-warn-foreground" data-testid="lesson-waiting">
+                  <StatusMark status="waiting" />
+                  {canApprove ? 'Waiting for approval.' : 'Waiting for an owner or admin to approve.'}{" Agents don't see it yet."}
+                </p>
+              ) : null}
+              {open && r.anti_pattern ? <p className="mt-0.5 text-sm text-fg-secondary">Avoid: {r.anti_pattern}</p> : null}
             </div>
             {/* Below 1024 px the facts and the buttons take a line of their own: beside the rule they pushed the page 52 px sideways. */}
             <div className="flex shrink-0 items-start gap-3 max-lg:w-full max-lg:flex-wrap max-lg:items-center max-lg:justify-end phone:gap-0.5">
-            <span className="mt-0.5 hidden shrink-0 sm:inline-flex" title={`Seen ${r.frequency} ${r.frequency === 1 ? 'time' : 'times'}. A longer bar was seen more often.`}>
-              <BarCell value={r.frequency} max={max} text={`Seen ${r.frequency}×`} tone="info" widthClass="w-14" />
-            </span>
-            {/* nowrap, no fixed width: "Last seen 4 weeks ago" wrapped in w-20 (the old "4 weeks ago" box). */}
-            <span className="mt-0.5 shrink-0 whitespace-nowrap phone:mr-1.5 text-right text-xs text-fg-secondary tabular-nums" title="When a report last reinforced this rule">
-              Last seen <RelativeTime value={r.last_reinforced_at} />
+            {/* How often and how long ago stand under each other, so the row is as high as its rule. */}
+            <span className="flex shrink-0 flex-col items-end gap-0.5 max-lg:mr-auto max-lg:items-start max-lg:pl-6">
+              <span className="inline-flex" title={`Seen ${r.frequency} ${r.frequency === 1 ? 'time' : 'times'}. A longer bar was seen more often.`}>
+                <BarCell value={r.frequency} max={max} text={<span className="text-sm font-semibold">Seen <span className="ground-figure">{r.frequency}×</span></span>} tone="info" widthClass="w-14" />
+              </span>
+              <span className="text-sm whitespace-nowrap text-fg-secondary tabular-nums" title="When a report last reinforced this rule">
+                Last seen <RelativeTime value={r.last_reinforced_at} />
+              </span>
             </span>
             {waiting && onApprove && canApprove ? (
               <Btn kind="save"

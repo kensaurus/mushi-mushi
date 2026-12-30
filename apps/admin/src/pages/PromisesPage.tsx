@@ -27,6 +27,9 @@
  *
  *          2026-12-25: starts with the first promise that needs you, its number on a ruler with its target
  *          and its 30 days, and the one button that opens it in the table; every row has its ruler too.
+ *
+ *          2026-12-30: the state stands beside its question, before the numbers it comes from; a value is
+ *          heavier than what it rests on; a number with no value has no second dash, and on a phone no line.
  */
 
 import { useEffect, useState, type ReactNode } from 'react'
@@ -158,6 +161,14 @@ function Ruler({ n }: { n: TileNumber }) {
   return <TargetMeter value={n.meter.value} target={n.meter.target} barClass={RULER_FILL[n.state] ?? 'bg-part-grey-2'} label={`${n.value}, target ${n.target}`} />
 }
 
+/** The value and the reason, without where they count when the number's name has said it ("across your 11 apps"). */
+function saidOnce(n: TileNumber | null | undefined, reason: string | null | undefined): { value: string | null; reason: string | null } {
+  const value = n?.value ?? null
+  const where = n?.brief && value ? value.slice(n.brief.length).trim() : ''
+  if (!where || !n?.short.includes(where)) return { value, reason: reason ?? null }
+  return { value: n.brief ?? value, reason: reason?.replace(`, ${where}`, '') ?? null }
+}
+
 /** The first promise that needs you: the page's answer, with its one filled button. Nothing when all are kept. */
 function BrokenPromise({ data, now, onOpen }: { data: PromiseHealthData; now: number; onOpen: (promise: string) => void }) {
   const row = data.promises.find((r) => promiseTile(r, now, undefined, data.attention).state === 'needs_you')
@@ -167,7 +178,8 @@ function BrokenPromise({ data, now, onOpen }: { data: PromiseHealthData; now: nu
   // When the miss is in a number this card does not show, the reason names it, and another number's
   // value and target do not belong beside it ("Target: 2.5 s" stood over missing rage taps).
   const missed = n?.state === 'needs_you' ? n : null
-  const title = missed?.value ? `${missed.short}: ${missed.value}` : tile.name
+  const title = missed?.value ? `${missed.short}: ${saidOnce(missed, null).value}` : tile.name
+  const { reason } = saidOnce(missed, tile.reason)
   const metric = row.metrics.find((m) => m.id === n?.id)
   const points = metric && data.trends && anyKeptDay(data.trends, now) ? trendPoints(data.trends[metric.id], metric.value, now) : []
   return (
@@ -179,7 +191,7 @@ function BrokenPromise({ data, now, onOpen }: { data: PromiseHealthData; now: nu
             id: row.promise,
             tone: 'warn',
             title,
-            detail: [title === tile.name ? null : tile.name, missed?.target ? `Target: ${missed.target}.` : null, tile.reason ? `${tile.reason}.` : null].filter(Boolean).join(' '),
+            detail: [title === tile.name ? null : tile.name, missed?.target ? `Target: ${missed.target}.` : null, reason ? `${reason}.` : null].filter(Boolean).join(' '),
             action: () => (
               <span className="flex flex-wrap items-center gap-x-6 gap-y-3">
                 <Btn kind="open" variant="primary" onClick={() => onOpen(row.promise)} data-testid="promises-open-broken">Open this goal</Btn>
@@ -223,11 +235,11 @@ function PromiseStates({ data, now }: { data: PromiseHealthData; now: number }) 
 
 /**
  * One cell's value and what it rests on ("79% · 14 reports"). No value: Your users' State column says
- * why; the Everyone cell says its own why (`sayWhy`).
+ * why; the Everyone cell says its own why.
  */
-function valueCell(n: TileNumber, opts: { sayWhy?: boolean } = {}): string {
+function valueCell(n: TileNumber): string {
   if (n.state === 'planned') return 'Planned'
-  if (n.value == null) return opts.sayWhy && n.reason ? `Not measured: ${n.reason}` : '—'
+  if (n.value == null) return '—'
   const parts = [n.value]
   // A registered fact's words already say what it is out of (lib/facts.ts): nothing beside it.
   const rests = n.fact ? null : restsOnWords(n)
@@ -239,6 +251,21 @@ function valueCell(n: TileNumber, opts: { sayWhy?: boolean } = {}): string {
   return parts.join(' · ')
 }
 
+/** The value, then what it rests on in a lighter ink. */
+function ValueWords({ words }: { words: string }) {
+  const at = words.indexOf(' · ')
+  if (words === '—') return <span className="text-fg-secondary">—</span>
+  return at < 0 ? <span className="font-semibold">{words}</span> : (
+    <>
+      <span className="font-semibold">{words.slice(0, at)}</span>
+      <span className="text-xs text-fg-secondary">{words.slice(at)}</span>
+    </>
+  )
+}
+
+/** On a phone a number without a value has no line: its state, just above, says that and why. */
+const NO_LINE = 'max-sm:hidden'
+
 /**
  * One cell. Under 640px the table stacks: each cell is its own line, named by its column (`data-label`)
  * so a phone reads "Target: at least 80%" without the header row.
@@ -247,7 +274,8 @@ function valueCell(n: TileNumber, opts: { sayWhy?: boolean } = {}): string {
 const NAMED = 'py-2 pr-3 max-sm:py-0.5 max-sm:empty:hidden max-sm:before:text-fg-secondary max-sm:before:content-[attr(data-label)]'
 const CELL = `${NAMED} max-sm:block`
 /** On a phone the three share a line, and wrap when they must. */
-const META = `${NAMED} text-2xs leading-5 text-fg-secondary max-sm:mr-3 max-sm:inline-block`
+const META_INK = `${NAMED} text-2xs leading-5 text-fg-secondary`
+const META = `${META_INK} max-sm:mr-3 max-sm:inline-block`
 
 /** @internal Exported for tests: the table for a given answer at a given time. */
 export function PromisesTable({ data, now, asked = null }: { data: PromiseHealthData; now: number; /** The promise the page was just asked to open. */ asked?: { promise: string } | null }) {
@@ -264,14 +292,14 @@ export function PromisesTable({ data, now, asked = null }: { data: PromiseHealth
           <caption className="sr-only">Each goal’s numbers for your users and for everyone, with target, days counted, newest data and state</caption>
           <thead className="text-2xs text-fg-secondary max-sm:sr-only">
             <tr className="border-y border-rule-subtle bg-surface-root">
-              <th scope="col" className="min-w-40 @4xl:w-1/4 py-1.5 pr-3 pl-4 font-semibold">Question and its number</th>
+              <th scope="col" className="min-w-40 @4xl:w-23/100 py-1.5 pr-3 pl-4 font-semibold">Question and its number</th>
+              <th scope="col" className="min-w-28 @4xl:w-17/100 py-1.5 pr-3 font-semibold">State</th>
               <th scope="col" className="@4xl:w-13/100 py-1.5 pr-3 font-semibold">{REPORTER_GROUP.end_user}</th>
-              <th scope="col" className="@4xl:w-9/100 py-1.5 pr-3 font-semibold">Everyone</th>
-              <th scope="col" className="@4xl:w-3/25 py-1.5 pr-3 font-semibold">Target</th>
-              <th scope="col" className="@4xl:w-9/100 py-1.5 pr-3 font-semibold">Counted over</th>
-              <th scope="col" className="@4xl:w-2/25 py-1.5 pr-3 font-semibold">Newest data</th>
-              <th scope="col" className="min-w-28 py-1.5 pr-3 font-semibold">State</th>
-              <th scope="col" className="@4xl:w-1/10 py-1.5 pr-4 text-right font-semibold">Other numbers</th>
+              <th scope="col" className="@4xl:w-1/10 py-1.5 pr-3 font-semibold">Everyone</th>
+              <th scope="col" className="@4xl:w-11/100 py-1.5 pr-3 font-semibold">Target</th>
+              <th scope="col" className="@4xl:w-1/10 py-1.5 pr-3 font-semibold">Counted over</th>
+              <th scope="col" className="@4xl:w-7/100 py-1.5 pr-3 font-semibold">Newest data</th>
+              <th scope="col" className="py-1.5 pr-4 text-right font-semibold">Other numbers</th>
             </tr>
           </thead>
           {data.promises.map((row) => (
@@ -318,14 +346,14 @@ function PromiseGroup({ row, data, now, everyoneById, asked }: { asked: object |
   // or no day is kept yet (live walk 2026-12-19: "from today" on every row before the first snapshot).
   const trendOf = (r: NumberRow): ReactNode => {
     const m = row.metrics.find((x) => x.id === r.id)
-    if (!m || !data.trends || !anyKeptDay(data.trends, now) || r.users.state === 'planned') return null
+    if (!m || !data.trends || !anyKeptDay(data.trends, now) || r.users.state === 'planned' || (m.value == null && trendPoints(data.trends[r.id], m.value, now).length === 0)) return null
     return <PromiseTrendWithDays points={trendPoints(data.trends[r.id], m.value, now)} unit={m.unit} bar={trendBar(r.id, r.users.meter)} />
   }
   const leadId = leadNumber(tile)?.id
   const lead = numbers.find((n) => n.id === leadId) ?? numbers[0] ?? null
   const rest = numbers.filter((n) => n !== lead)
   const alsoNeedYou = rest.filter((n) => n.users.state === 'needs_you').length
-  const why = tile.reason ?? lead?.users.reason ?? null
+  const why = saidOnce(lead?.users, tile.reason ?? lead?.users.reason).reason
   // Beside "Can't tell yet" and "Measured, no target": what is missing, and what to do. Nothing for the rest.
   const leadHelp = lead && lead.users.state === tile.state ? goalStateHelp(lead.users) : null
   return (
@@ -339,12 +367,12 @@ function PromiseGroup({ row, data, now, everyoneById, asked }: { asked: object |
             </span>
           </span>
         </th>
-        {lead ? <NumberCells n={lead} trend={trendOf(lead)} /> : <td colSpan={5} className={CELL}>—</td>}
         <td className={`${CELL} font-medium ${tone.ink}`} data-label="State: ">
           <StateSign state={tile.state} />
-          {why ? <span className={`block font-normal text-fg-secondary ${tile.state === 'not_measured' ? 'truncate text-2xs' : 'text-xs'}`} title={why}><Why reason={why} /></span> : null}
+          {why ? <span className="block text-xs font-normal text-pretty text-fg-secondary"><Why reason={why} /></span> : null}
           {leadHelp ? <HelpNote label="What is missing" className="font-normal" data-testid="goal-state-help">{leadHelp.missing} {leadHelp.next}</HelpNote> : null}
         </td>
+        {lead ? <NumberCells n={lead} trend={trendOf(lead)} /> : <td colSpan={5} className={CELL}>—</td>}
         <td className={`${CELL} text-right sm:pr-4`}>
           {rest.length > 0 ? (
             <button
@@ -366,15 +394,16 @@ function PromiseGroup({ row, data, now, everyoneById, asked }: { asked: object |
         ? rest.map((n) => ({ n, help: goalStateHelp(n.users) })).map(({ n, help }) => (
             <tr key={n.id} className="align-top hover:bg-surface-hover max-sm:block max-sm:py-1.5" data-testid="promises-row" data-metric={n.id} data-number-state={n.users.state}>
               <td className={`${CELL} text-fg sm:pl-11`}><NumberName n={n} className="text-sm text-fg" /></td>
-              <NumberCells n={n} trend={trendOf(n)} />
-              <td colSpan={2} className={`${CELL} font-medium ${TILE_TONE[n.users.state].ink} sm:pr-4`} data-label="State: ">
+              <td className={`${CELL} font-medium ${TILE_TONE[n.users.state].ink}`} data-label="State: ">
                 <StateSign state={n.users.state} />
                 {n.users.reason && (n.users.stale || n.users.state === 'not_measured' || n.users.state === 'cant_tell' || n.users.state === 'needs_you') ? (
-                  // Why it needs you, or why it cannot be judged, in full; why nothing was measured, on one line.
-                  <span className={`block font-normal text-fg-secondary ${n.users.state === 'not_measured' ? 'truncate text-2xs' : 'text-xs'}`} title={n.users.reason}><Why reason={n.users.reason} /></span>
+                  // Why it needs you, why it cannot be judged, or why nothing was measured: in full.
+                  <span className="block text-xs font-normal text-pretty text-fg-secondary"><Why reason={n.users.reason} /></span>
                 ) : null}
                 {help ? <HelpNote label="What is missing" className="font-normal" data-testid="goal-state-help">{help.missing} {help.next}</HelpNote> : null}
               </td>
+              <NumberCells n={n} trend={trendOf(n)} />
+              <td className="max-sm:hidden" />
             </tr>
           ))
         : null}
@@ -425,18 +454,24 @@ function NumberCells({ n, trend = null }: { n: NumberRow; trend?: ReactNode }) {
     <>
       {!isDebt && countsReports(users.populationKind) ? (
         <>
-          <td className={`${CELL} tabular-nums text-fg`} data-label={`${REPORTER_GROUP.end_user}: `} data-testid="promises-users" {...fact}>
-            {valueCell(users)}
+          <td className={`${CELL} tabular-nums text-fg ${users.value == null ? NO_LINE : ''}`} data-label={`${REPORTER_GROUP.end_user}: `} data-testid="promises-users" {...fact}>
+            <ValueWords words={valueCell(users)} />
             {rest}
             {trend}
           </td>
-          <td className={`${CELL} tabular-nums text-fg`} data-label="Everyone: " data-testid="promises-everyone">
-            {everyone ? valueCell(everyone, { sayWhy: true }) : <span className="text-fg-secondary">Counts {populationWords(users.populationKind).toLowerCase()} only</span>}
+          <td className={`${CELL} tabular-nums text-fg ${everyone?.value == null ? NO_LINE : ''}`} data-label="Everyone: " data-testid="promises-everyone">
+            {everyone?.value != null || everyone?.state === 'planned' ? (
+              <ValueWords words={valueCell(everyone)} />
+            ) : (
+              <span className="block text-xs text-pretty text-fg-secondary">
+                {everyone ? <><span className="sr-only">Not measured: </span>{everyone.reason ?? '—'}</> : <>Counts {populationWords(users.populationKind).toLowerCase()} only</>}
+              </span>
+            )}
           </td>
         </>
       ) : (
-        <td colSpan={2} className={`${CELL} tabular-nums text-fg`} data-testid="promises-all-activity" {...fact}>
-          {isDebt ? (users.value ?? '—') : valueCell(users)}
+        <td colSpan={2} className={`${CELL} tabular-nums text-fg ${users.value == null ? NO_LINE : ''}`} data-label="Number: " data-testid="promises-all-activity" {...fact}>
+          <ValueWords words={isDebt ? (saidOnce(users, null).value ?? '—') : valueCell(users)} />
           {/* Both columns in one cell already says "all activity in this app"; any other scope is drawn. */}
           {users.state !== 'planned' ? (
             <span className={!isDebt && users.population === populationWords('all_activity') ? 'sr-only' : 'text-2xs text-fg-faint'} data-meta> · {users.scope?.short ?? users.population}</span>
@@ -450,7 +485,7 @@ function NumberCells({ n, trend = null }: { n: NumberRow; trend?: ReactNode }) {
         <span className="mt-1.5 block max-w-36 empty:hidden"><Ruler n={users} /></span>
       </td>
       <td className={`${META}`} data-meta data-label="Counted over: ">{isDebt ? 'held fixes 30 days, open held pull requests 60 days' : users.state === 'planned' ? '' : windowWords(users.windowDays, users.windowFrom)}</td>
-      <td className={`${META}`} data-meta data-label="Newest data: ">{isDebt ? 'read now' : users.newestAt ? consoleDate(users.newestAt) : users.state === 'planned' ? '' : 'none yet'}</td>
+      <td className={!isDebt && !users.newestAt ? `${META_INK} ${NO_LINE}` : META} data-meta data-label="Newest data: ">{isDebt ? 'read now' : users.newestAt ? consoleDate(users.newestAt) : users.state === 'planned' ? '' : 'none yet'}</td>
     </>
   )
 }

@@ -25,8 +25,7 @@ use the CLI often, install it once and type `mushi` instead:
 ```bash
 npm install -g @mushi-mushi/cli
 
-mushi login
-mushi connect --project-id <uuid> --endpoint <url> --wait
+mushi init
 mushi doctor --qa-stories
 mushi reports list --status new
 mushi fix <reportId> --agent cursor_cloud --wait
@@ -61,11 +60,11 @@ Console URL resolution: `MUSHI_CONSOLE_URL` → saved config → localhost `:646
 | Command | Purpose |
 | ------- | ------- |
 | `mushi init` | Wizard: framework detect, key check, install SDK, write `.env.local` (`.env` for a Node server), from version 0.54.0 the question whether to count visits (its answer goes into the snippet), the question what is wrong in your app right now (your answer goes in as a report and its likely cause is printed; Enter sends a test report), and a checklist of what is proven. Exits 1 when the install fails. With `--yes` it replaces Mushi Mushi settings already there without asking |
-| `mushi connect` | Non-interactive: config + env (default) + Cursor MCP (default) + optional `--wait` heartbeat |
+| `mushi connect` | Non-interactive: config + env (default) + Cursor MCP (default) + optional `--wait` heartbeat. It uses the project and server you signed in to; `--project-id <uuid>` and `--endpoint <url>` name another one. The app's env file only gets a send-only key: the one `mushi init` made, or `--sdk-key <key>` |
 | `mushi login` | Save credentials to the CLI config file: `~/.config/mushi/config.json`, or `%APPDATA%\mushi\config.json` on Windows ([full order](#config-file); legacy `~/.mushirc` auto-migrates) |
-| `mushi setup` | Connect Cursor, Claude Code, Continue or Zed to your project, and sign you in first if needed; **not** SDK install. `--project-id <uuid>` picks the project; Cursor and Claude Code ask you to choose it again when the editor signs in. Without a terminal (an agent, CI) it never makes a new one: it uses the configured project or the one named like your app, and otherwise stops and lists yours |
+| `mushi setup` | Connect Cursor, Claude Code, Continue or Zed to your project, and sign you in first if needed; **not** SDK install. `--ide cursor`, `claude`, `continue` or `zed` names the editor; without it a folder or terminal of Claude Code gets Claude Code, any other one Cursor. `--project-id <uuid>` picks the project; Cursor and Claude Code ask you to choose it again when the editor signs in. Without a terminal (an agent, CI) it never makes a new one: it uses the configured project or the one named like your app, and otherwise stops and lists yours |
 | `mushi whoami` | Verify API key and show project info |
-| `mushi ping` | Backend connectivity probe |
+| `mushi ping` | Shows which server is used and whether it answers. Exits 1 when it does not |
 | `mushi config` | View or update CLI config |
 | `mushi upgrade` | Bump installed `@mushi-mushi/*` packages to latest stable |
 | `mushi migrate` | Suggest migration guides based on `package.json` |
@@ -136,6 +135,9 @@ mushi lessons list
 mushi lessons show <id>
 mushi sync-lessons              # pull approved rules → .mushi/lessons.json (fenced as data)
 ```
+
+`reports list` shows two lines per bug in a narrow terminal and a table in a wide one or a pipe. Without `--status`
+it lists every status. `resolved` finds the same reports as `fixed`.
 
 A status you change here does the same as one changed in the console:
 
@@ -639,7 +641,9 @@ mushi audit                        # full-stack project health audit
 
 ### UX pass over every screen
 
-`mushi ux` runs [`@mushi-mushi/ux`](https://www.npmjs.com/package/@mushi-mushi/ux) on your machine. It maps every page, tab and dialog of your running app, then hands one screen at a time to the coding agent you choose, in a separate git worktree. An edit is kept only if accessibility, layout and console measurements don't get worse. Exploring the app never sends a write request.
+`mushi ux` runs [`@mushi-mushi/ux`](/sdks/ux) on your computer. Your own coding
+agent repairs your app's screens one at a time, and only changes that measure no
+worse are kept, on a branch you review.
 
 ```bash
 mushi ux ui                                              # studio: pick agent, model and skill; start; watch every attempt
@@ -647,21 +651,16 @@ mushi ux models --agent cursor                           # the models your accou
 mushi ux skills                                          # skill names from kensaurus/skills
 mushi ux discover --url http://localhost:5173            # list the screens; edits nothing
 mushi ux login --url http://localhost:5173               # sign in once, by hand, for signed-in screens
+mushi ux audit --url http://localhost:5173               # what is wrong on your pages; no AI, files nothing
 mushi ux run --dev "pnpm dev --port {port}" --agent claude-code
 mushi ux run --dev "pnpm dev --port {port}" --agent cursor --model <id> --skill enhance-mobile-native-feel --base origin/main
 mushi ux run --dev "pnpm dev --port {port}" --agent cursor-cloud --model grok-4.7   # edits run in Cursor Cloud
-mushi ux open <runId>                                    # dashboard for a past run
+mushi ux open                                            # dashboard of the newest run; add a run id for an older one
 ```
 
-The run ends with a branch, `mushi-ux/<runId>`, for you to review and open as a draft PR. Nothing is merged.
-
-With `--steps` (on by default in `mushi ux ui`), the agent first plans each screen as 2–5 small, separate improvements without editing, then makes one per attempt; each step is measured and kept or rolled back on its own, so one bad step never costs the rest.
-
-A run that stops for any reason (Stop, a closed terminal, a killed process) can be resumed with **Resume** in `mushi ux ui`, or with `mushi ux run --resume <runId>`: it carries on from the first unfinished screen with the settings it started with.
-
-A run first checks, in about a minute, that the agent can read a file, and tells you what to fix if it cannot (`--no-preflight` skips it). On Windows, start the Cursor agent from PowerShell or cmd: the Cursor CLI also runs your Claude Code hooks, which can fail under Git Bash. Pass `--ignore <selector>` (repeatable) for elements that are not your app's UI, such as a dev badge; dev overlays, build stamps and the Mushi Mushi widget are skipped already.
-
-To run it on your repo's GitHub Actions instead, add the [`mushi-ux.yml` workflow](https://github.com/kensaurus/mushi-mushi/blob/master/docs/templates/mushi-ux.yml) and use **Run in the cloud** on the console's [Screen repairs](/admin/ux-runs) page. It uses `cursor-cloud` and opens one draft PR.
+- [Repair your app's screens](/sdks/ux): your first run, safety, costs, problems and answers.
+- [Check your running app](/sdks/ux-checks): list faults, test sign-up, score pages.
+- [Command reference](/sdks/ux-reference): every option, and GitHub Actions.
 
 ### Gate findings
 

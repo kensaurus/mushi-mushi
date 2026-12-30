@@ -175,7 +175,7 @@ export const es: MushiLocale = {
       trackOnMushi: 'Seguir en Mushi',
       slaDefault: 'Te avisaremos aquí cuando haya novedades.',
       signInToFollow: 'Enviado. Inicia sesión para seguir su progreso.',
-      screenshotDropped: 'Enviado sin la captura de pantalla — era demasiado grande para adjuntarla.',
+      screenshotDropped: 'Sin la captura de pantalla: era demasiado grande para adjuntarla.',
     },
     featureRequest: {},
     betaStrip: {

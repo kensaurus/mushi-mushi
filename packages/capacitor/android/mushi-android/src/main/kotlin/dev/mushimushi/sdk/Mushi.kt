@@ -18,6 +18,8 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import dev.mushimushi.sdk.capture.BreadcrumbCollector
 import dev.mushimushi.sdk.capture.DeviceContext
 import dev.mushimushi.sdk.capture.MushiBreadcrumb
@@ -50,7 +52,8 @@ object Mushi {
     private var proactiveDetector: ProactiveDetector? = null
     private var breadcrumbs = BreadcrumbCollector()
     private var piiScrubber = PIIScrubber()
-    private var currentActivity: Activity? = null
+    @Volatile private var appContext: Context? = null
+    @Volatile private var currentActivity: Activity? = null
     private var floatingButton: View? = null
     private var floatingButtonOwner: Activity? = null
     private var flushExecutor: ScheduledExecutorService? = null
@@ -62,9 +65,18 @@ object Mushi {
      *  optional Sentry bridge to mirror reports into Sentry's UserFeedback. */
     @Volatile var onReportSubmitted: ((Map<String, Any?>) -> Unit)? = null
 
-    fun init(app: Application, config: MushiConfig) {
+    /**
+     * Start the SDK. In `Application.onCreate` leave [activity] out: the SDK hears
+     * of every screen itself. Started later, while a screen is already up, it does
+     * not hear of that one until the app comes back from the background: pass it as
+     * [activity], and call this on the main thread.
+     */
+    @JvmOverloads
+    fun init(app: Application, config: MushiConfig, activity: Activity? = null) {
         synchronized(this) {
             this.config = config
+            this.appContext = app
+            if (activity != null && isOnScreen(activity)) currentActivity = activity
             this.piiScrubber = PIIScrubber(PIIScrubberConfig(
                 emails = config.pii.emails,
                 phones = config.pii.phones,
@@ -145,7 +157,8 @@ object Mushi {
     ) {
         val cfg = config ?: return
         val client = apiClient ?: return
-        val ctx = currentActivity?.applicationContext ?: return
+        // Not from the activity: a report needs no screen.
+        val ctx = appContext ?: return
 
         val scrubbedDescription = piiScrubber.scrub(description)
         val payload = mutableMapOf<String, Any?>(
@@ -188,6 +201,8 @@ object Mushi {
     fun showWidget(category: String? = null, metadata: Map<String, Any?>? = null) {
         val cfg = config ?: return
         val act = currentActivity as? FragmentActivity ?: return
+        // The app is on its way to the background: showing a sheet now would throw.
+        if (act.supportFragmentManager.isStateSaved) return
         val screenshot = if (cfg.captureScreenshot) ScreenshotCapture.captureBase64(act) else null
         MushiBottomSheet().apply {
             this.config = cfg
@@ -210,6 +225,10 @@ object Mushi {
             user?.let { put("user", it) }
         }
     }
+
+    /** An activity that has not started yet, or has stopped, tells [LifecycleTracker] itself when it is back. */
+    private fun isOnScreen(activity: Activity): Boolean =
+        (activity as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
 
     private fun refreshTriggers(app: Application) {
         val cfg = config ?: return

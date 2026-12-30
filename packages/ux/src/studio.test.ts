@@ -3,9 +3,9 @@ import { EventEmitter } from 'node:events'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { startStudio, type Dashboard } from './dashboard.js'
-import { devCommandGuesses, lastWorkingRun, pageSuggestions, parseCursorAbout } from './launcher.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setupTimes, startStudio, type Dashboard } from './dashboard.js'
+import { agentAvailability, devCommandGuesses, lastWorkingRun, pageSuggestions, parseCursorAbout, readSignedIn } from './launcher.js'
 import { fromCursorApi, listModels, parseCursorCliModels } from './models.js'
 import { listSkills, mergeSkillList, resolveSkill } from './skills.js'
 import { STUDIO_PAGE } from './studio-page.js'
@@ -167,6 +167,27 @@ describe('studio', () => {
     expect(started[1]).toMatchObject({ ignore: ['.dev-badge', '[data-env="qa"]'] })
   })
 
+  it('starts one run when two tabs press Start at the same moment', async () => {
+    let begin = () => {}
+    const ready = new Promise<void>((resolve) => { begin = resolve })
+    let calls = 0
+    const { base, t } = await open(async () => {
+      calls++
+      await ready
+      return { runId: '20261006-120000-abcd', events: new EventEmitter() }
+    })
+    const press = () => fetch(`${base}/api/runs?t=${t}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: 'cursor', devCommand: 'x' }) })
+    const first = press()
+    await vi.waitFor(() => expect(calls).toBe(1))
+    const second = press()
+    // Both answers are in before the first run may begin, unless the second was let through.
+    const early = await Promise.race([second.then((r) => r.status), vi.waitFor(() => expect(calls).toBe(2)).then(() => 'started twice')])
+    begin()
+    expect(early).toBe(409)
+    expect((await first).status).toBe(201)
+    expect(calls).toBe(1)
+  })
+
   it('serves a page script that parses (escapes inside the template literal)', async () => {
     const script = STUDIO_PAGE.slice(STUDIO_PAGE.indexOf('<script>') + 8, STUDIO_PAGE.lastIndexOf('</script>'))
     // Wrapped in an async function so top-level await parses; it is never called.
@@ -177,6 +198,79 @@ describe('studio', () => {
     const { base, t } = await open()
     const res = await fetch(`${base}/api/runs?t=${t}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
     expect(res.status).toBe(404)
+  })
+})
+
+describe('studio start page', () => {
+  it('remembers the last choices on disk, since the studio takes a new port each time', async () => {
+    root = mkdtempSync(join(tmpdir(), 'mushi-ux-choices-'))
+    const launch = async () => ({ runId: '20261006-120000-abcd', events: new EventEmitter() })
+    studio = await startStudio({ repoRoot: root, launch })
+    let u = new URL(studio.url)
+    const options = async () => (await fetch(`${u.origin}/api/options?t=${u.searchParams.get('t')}`)).json()
+    expect((await options()).last).toBeNull()
+    const res = await fetch(`${u.origin}/api/runs?t=${u.searchParams.get('t')}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: 'codex', devCommand: 'npx vite --port {port}', checkerModel: null }) })
+    expect(res.status).toBe(201)
+    await studio.close()
+    studio = await startStudio({ repoRoot: root, launch })
+    u = new URL(studio.url)
+    expect((await options()).last).toMatchObject({ agent: 'codex', devCommand: 'npx vite --port {port}', checkerModel: null })
+  })
+
+  it('opens with the other runs when one run’s saved state cannot be read', async () => {
+    root = mkdtempSync(join(tmpdir(), 'mushi-ux-broken-'))
+    for (const [id, text] of [['20261006-120000-good', JSON.stringify({ version: 1, runId: '20261006-120000-good', createdAt: '2026-10-06T12:00:00Z', agent: 'codex', surfaces: [] })], ['20261006-130000-half', '{"version":1,']]) {
+      mkdirSync(join(root, '.mushi', 'ux', id), { recursive: true })
+      writeFileSync(join(root, '.mushi', 'ux', id, 'state.json'), text)
+    }
+    expect(lastWorkingRun(root)).toBeNull()
+    studio = await startStudio({ repoRoot: root })
+    const u = new URL(studio.url)
+    const { runs } = await (await fetch(`${u.origin}/api/runs?t=${u.searchParams.get('t')}`)).json()
+    expect(runs.map((r: { runId: string }) => r.runId)).toEqual(['20261006-120000-good'])
+  })
+
+  it('says that package.json cannot be read instead of failing', () => {
+    root = mkdtempSync(join(tmpdir(), 'mushi-ux-badpkg-'))
+    expect(devCommandGuesses(root)).toMatchObject({ commands: [], warning: expect.stringMatching(/no package\.json/i) })
+    writeFileSync(join(root, 'package.json'), '{ "scripts": ')
+    expect(devCommandGuesses(root)).toMatchObject({ commands: [], warning: expect.stringMatching(/could not be read/) })
+  })
+
+  it('times each setup step from the run log, over midnight and for the newest start only', () => {
+    const lines = ['10:00:00 Checking that codex can read files…', '10:01:00 Installing dependencies: npm ci', '23:58:00 Checking that codex can read files…', '23:58:30 Creating a worktree for the agent…', 'npm warn no time on this line', '23:59:00 Installing dependencies: npm ci', '00:02:10 Starting the dev server in the worktree: npx vite']
+    expect(setupTimes(lines, new Date('2026-10-07T00:02:40Z'))).toEqual({
+      starting: '2026-10-06T23:58:00.000Z',
+      worktree: '2026-10-06T23:58:30.000Z',
+      install: '2026-10-06T23:59:00.000Z',
+      'dev-server': '2026-10-07T00:02:10.000Z',
+    })
+  })
+})
+
+describe('is the coding agent signed in', () => {
+  it('believes only a clear answer', () => {
+    expect(readSignedIn('claude-code', '{\n  "loggedIn": false,\n  "authMethod": "none"\n}')).toBe(false)
+    expect(readSignedIn('claude-code', 'Using Node v22\n{"loggedIn":true}')).toBe(true)
+    expect(readSignedIn('claude-code', "error: unknown command 'auth'")).toBeUndefined()
+    expect(readSignedIn('cursor', '{"cliVersion":"x","userEmail":null}')).toBe(false)
+    expect(readSignedIn('cursor', '{"cliVersion":"x"}')).toBeUndefined()
+    expect(readSignedIn('codex', 'Not logged in')).toBe(false)
+    expect(readSignedIn('codex', 'Logged in using ChatGPT')).toBe(true)
+  })
+
+  it('asks no agent that would read the question as a prompt, and none that uses a key', async () => {
+    const asked: string[] = []
+    const exec = (version: string) => async (bin: string, args: readonly string[]) => {
+      asked.push([bin, ...args].join(' '))
+      if (bin !== 'claude') return null
+      return args[0] === '--version' ? { exitCode: 0, stdout: version, tail: '' } : { exitCode: 1, stdout: '{"loggedIn":false}', tail: '' }
+    }
+    const claude = async (version: string, env = {}) => (await agentAvailability(env, exec(version))).find((a) => a.name === 'claude-code')
+    expect(await claude('2.1.40 (Claude Code)')).not.toHaveProperty('signedIn')
+    expect(await claude('2.1.330 (Claude Code)', { ANTHROPIC_API_KEY: 'x' })).toMatchObject({ installed: true, key: 'ANTHROPIC_API_KEY' })
+    expect(asked.some((a) => a.includes('auth'))).toBe(false)
+    expect(await claude('2.1.330 (Claude Code)')).toMatchObject({ installed: true, signedIn: false, login: 'claude auth login' })
   })
 })
 

@@ -13,7 +13,7 @@ export interface RunResult {
   durationMs: number
   /** Last ~4 KB of combined output. */
   tail: string
-  /** Full stdout, capped at 1 MB. */
+  /** Full stdout; past 1.5 MB the first and the last part of it (lineCap). */
   stdout: string
 }
 
@@ -29,16 +29,67 @@ export interface RunOptions {
   signal?: AbortSignal
 }
 
+const ended = (child: ChildProcess) => child.exitCode !== null || child.signalCode !== null
+
 function killTree(child: ChildProcess): void {
-  if (child.pid === undefined || child.exitCode !== null) return
+  if (child.pid === undefined) return
   if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+    // A tree whose first process is gone cannot be found by its number any more.
+    if (!ended(child)) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
   } else {
+    // The group outlives its first process: a shell that ended can leave its server running.
     try {
       process.kill(-child.pid, 'SIGKILL')
     } catch {
-      child.kill('SIGKILL')
+      if (!ended(child)) child.kill('SIGKILL')
     }
+  }
+}
+
+/** Started here and not ended yet: stopped with this process, so a second Ctrl+C or a crash leaves no dev server or agent behind. */
+const running = new Set<ChildProcess>()
+let exitHook = false
+function track(child: ChildProcess): void {
+  if (!exitHook) {
+    exitHook = true
+    process.on('exit', () => running.forEach(killTree))
+  }
+  running.add(child)
+  child.once('close', () => running.delete(child))
+  child.once('error', () => running.delete(child))
+}
+
+/** A program that ended can leave a helper holding its output open; its output counts as complete this long after the end. */
+const AFTER_EXIT_MS = 3000
+
+const HEAD_CHARS = 500_000
+const TAIL_CHARS = 1_000_000
+
+/**
+ * Keeps the start and the end of a long output. An agent's stream carries
+ * every screenshot it looked at, so the end, which holds its last message and
+ * any error, has to survive the cap.
+ * @internal Exported for tests only.
+ */
+export function lineCap(head = HEAD_CHARS, tail = TAIL_CHARS): { add(text: string): void; text(): string } {
+  let first = ''
+  let rest = ''
+  let cut = false
+  return {
+    add(text) {
+      if (first.length < head) {
+        const room = head - first.length
+        first += text.slice(0, room)
+        text = text.slice(room)
+      }
+      rest += text
+      // Trimmed in big strides, not for every chunk.
+      if (rest.length > tail * 2) {
+        rest = rest.slice(-tail)
+        cut = true
+      }
+    },
+    text: () => (cut ? `${first}\n${rest.slice(rest.indexOf('\n') + 1)}` : first + rest),
   }
 }
 
@@ -53,12 +104,15 @@ export function run(cmd: string, args: readonly string[], opts: RunOptions): Pro
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
     })
+    track(child)
     let tail = ''
-    let stdout = ''
+    const stdout = lineCap()
     let partial = ''
     let timedOut = false
-    const onData = (chunk: Buffer) => {
-      const text = chunk.toString('utf8')
+    // Decoded by the stream: a character split over two chunks stays whole.
+    child.stdout?.setEncoding('utf8')
+    child.stderr?.setEncoding('utf8')
+    const onData = (text: string) => {
       tail = (tail + text).slice(-4096)
       if (!opts.onLine) return
       partial += text
@@ -66,9 +120,9 @@ export function run(cmd: string, args: readonly string[], opts: RunOptions): Pro
       partial = lines.pop() ?? ''
       for (const line of lines) if (line.trim()) opts.onLine(line)
     }
-    child.stdout?.on('data', (chunk: Buffer) => {
-      if (stdout.length < 1_000_000) stdout += chunk.toString('utf8')
-      onData(chunk)
+    child.stdout?.on('data', (text: string) => {
+      stdout.add(text)
+      onData(text)
     })
     child.stderr?.on('data', onData)
     child.on('error', reject)
@@ -81,11 +135,20 @@ export function run(cmd: string, args: readonly string[], opts: RunOptions): Pro
     const onAbort = () => killTree(child)
     if (opts.signal?.aborted) onAbort()
     else opts.signal?.addEventListener('abort', onAbort, { once: true })
+    child.on('exit', () => {
+      // 'close' waits for the output to end, which a helper left behind can hold open for ever.
+      const drain = setTimeout(() => {
+        killTree(child)
+        child.stdout?.destroy()
+        child.stderr?.destroy()
+      }, AFTER_EXIT_MS)
+      child.once('close', () => clearTimeout(drain))
+    })
     child.on('close', (code) => {
       if (timer) clearTimeout(timer)
       opts.signal?.removeEventListener('abort', onAbort)
       if (partial.trim() && opts.onLine) opts.onLine(partial)
-      resolve({ exitCode: code, timedOut, durationMs: Date.now() - started, tail, stdout })
+      resolve({ exitCode: code, timedOut, durationMs: Date.now() - started, tail, stdout: stdout.text() })
     })
     // A child that exits before reading stdin (git, a quick CLI) makes this
     // write fail with EPIPE; without a listener that is an uncaught exception
@@ -106,12 +169,14 @@ export function start(command: string, opts: { cwd: string; env?: NodeJS.Process
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],
   })
-  const forward = (chunk: Buffer) => {
-    for (const line of chunk.toString('utf8').split(/\r?\n/)) if (line.trim()) opts.onLine?.(line)
+  track(child)
+  for (const stream of [child.stdout, child.stderr]) {
+    stream?.setEncoding('utf8')
+    stream?.on('data', (text: string) => {
+      for (const line of text.split(/\r?\n/)) if (line.trim()) opts.onLine?.(line)
+    })
   }
-  child.stdout?.on('data', forward)
-  child.stderr?.on('data', forward)
-  return { child, stop: () => killTree(child) }
+  return { child, alive: () => !ended(child), stop: () => killTree(child) }
 }
 
 /**

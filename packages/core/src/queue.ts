@@ -4,7 +4,10 @@ import { scrubReport } from './report-scrub';
 import {
   encryptJson,
   decryptJson,
+  getOfflineQueueKey,
   isEncryptedPayload,
+  inStore,
+  openStore,
   type EncryptedPayload,
 } from './queue-crypto';
 
@@ -26,7 +29,6 @@ type StoredRow = MushiReport | EncryptedRecord;
 
 const DB_NAME = 'mushi-mushi';
 const STORE_NAME = 'offline-reports';
-const DB_VERSION = 1;
 const LS_KEY = 'mushi_offline_queue';
 const BATCH_SIZE = 10;
 const MAX_BACKOFF_MS = 60_000;
@@ -63,7 +65,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
 
   let syncCleanup: (() => void) | null = null;
   let flushInterval: ReturnType<typeof setInterval> | null = null;
-  // A rejected key (401): wait this long before the next pass, doubling to 30 min (UW-KEY).
+  // A rejected key (401, 403): wait this long before the next pass, doubling to 30 min (UW-KEY).
   let keyWait = 0;
   let keyRetryAt = 0;
   let backendType: StorageBackend | null = null;
@@ -117,106 +119,41 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
   // `queuedAt`), so it can be read and bumped for an encrypted record without
   // decrypting the payload.
   function rowAttempts(row: StoredRow): number {
-    const n = (row as { attempts?: number }).attempts;
-    return typeof n === 'number' && Number.isFinite(n) ? n : 0;
+    const { attempts = 0 } = row as { attempts?: number };
+    return Number.isFinite(attempts) ? attempts : 0;
   }
 
   // True when a row has outlived MAX_QUEUE_AGE_MS. Rows without a parseable
   // `queuedAt` are never age-evicted here — the attempt counter is their gate.
   function isExpired(row: StoredRow, now: number): boolean {
-    const queuedAt = (row as { queuedAt?: string }).queuedAt;
-    if (!queuedAt) return false;
-    const ts = Date.parse(queuedAt);
-    if (Number.isNaN(ts)) return false;
-    return now - ts > MAX_QUEUE_AGE_MS;
+    // Not a date: NaN, and nothing is greater than that.
+    return now - Date.parse((row as { queuedAt?: string }).queuedAt ?? '') > MAX_QUEUE_AGE_MS;
   }
 
   function detectBackend(): StorageBackend {
     if (backendType) return backendType;
-    if (typeof indexedDB !== 'undefined') {
-      backendType = 'indexeddb';
-    } else if (typeof localStorage !== 'undefined') {
-      backendType = 'localstorage';
-    } else {
-      backendType = 'none';
-    }
-    return backendType;
+    return (backendType =
+      typeof indexedDB !== 'undefined' ? 'indexeddb' : typeof localStorage !== 'undefined' ? 'localstorage' : 'none');
   }
 
   // --- IndexedDB backend ---
 
   function openDb(): Promise<IDBDatabase> {
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, DB_VERSION);
-      request.onupgradeneeded = () => {
-        // Broken WebView IndexedDB (Facebook/Instagram in-app browsers on
-        // iOS) can fire upgradeneeded with a null `result`, or with a
-        // versionchange transaction that has already aborted — reading
-        // `objectStoreNames` then throws a TypeError and `createObjectStore`
-        // throws InvalidStateError, both escaping as UNCAUGHT global errors
-        // because this callback runs from IDB machinery, not our promise
-        // chain. Guard + swallow: a failed upgrade surfaces through
-        // onerror/onsuccess below and flips the backend to localStorage.
-        try {
-          const db = request.result;
-          if (!db) return;
-          if (!db.objectStoreNames.contains(STORE_NAME)) {
-            db.createObjectStore(STORE_NAME, { keyPath: 'id' });
-          }
-        } catch {
-          // fall through — handled by onerror / the onsuccess store check
-        }
-      };
-      request.onsuccess = () => {
-        const db = request.result;
-        // If the upgrade was skipped/failed, the store may be missing —
-        // using this DB later would throw NotFoundError mid-transaction.
-        if (!db || !db.objectStoreNames.contains(STORE_NAME)) {
-          backendType = 'localstorage';
-          try {
-            db?.close();
-          } catch {
-            // ignore
-          }
-          reject(new Error('queue object store unavailable'));
-          return;
-        }
-        resolve(db);
-      };
-      request.onerror = () => {
-        backendType = 'localstorage';
-        reject(request.error);
-      };
+    return openStore(DB_NAME, STORE_NAME, { keyPath: 'id' }).catch((err) => {
+      backendType = 'localstorage';
+      throw err;
     });
   }
 
-  /** One write transaction, resolved when it has committed. */
-  async function idbWrite(work: (store: IDBObjectStore) => void): Promise<void> {
-    const db = await openDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      work(tx.objectStore(STORE_NAME));
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  }
-
-  async function idbGetAll(): Promise<StoredRow[]> {
-    const db = await openDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const request = tx.objectStore(STORE_NAME).getAll();
-      request.onsuccess = () => resolve(request.result as StoredRow[]);
-      request.onerror = () => reject(request.error);
-    });
+  async function idb<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+    return inStore(await openDb(), STORE_NAME, mode, work);
   }
 
   // --- localStorage fallback ---
 
   function lsRead(): StoredRow[] {
     try {
-      const raw = localStorage.getItem(LS_KEY);
-      return raw ? (JSON.parse(raw) as StoredRow[]) : [];
+      return JSON.parse(localStorage.getItem(LS_KEY) || '[]') as StoredRow[];
     } catch {
       return [];
     }
@@ -246,8 +183,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
   }
 
   function lsDelete(id: string): void {
-    const rows = lsRead().filter((r) => r.id !== id);
-    lsWrite(rows);
+    lsWrite(lsRead().filter((r) => r.id !== id));
   }
 
   // Replace an existing row in place (matched by `id`) — used to persist the
@@ -276,13 +212,10 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
   // backstop. No cross-backend fallback (see note above).
   async function removeRow(backend: StorageBackend, rowId: string): Promise<void> {
     try {
-      if (backend === 'indexeddb') await idbWrite((store) => store.delete(rowId));
+      if (backend === 'indexeddb') await idb('readwrite', (store) => store.delete(rowId));
       else lsDelete(rowId);
     } catch (err) {
-      queueLog.debug('Offline queue: row removal failed (will age out)', {
-        id: rowId,
-        err: String(err),
-      });
+      queueLog.debug('Offline queue: row removal failed (will age out)', { id: rowId, err: String(err) });
     }
   }
 
@@ -292,14 +225,11 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
   // fallback (see note above).
   async function persistRow(backend: StorageBackend, row: StoredRow): Promise<boolean> {
     try {
-      if (backend === 'indexeddb') await idbWrite((store) => store.put(row));
+      if (backend === 'indexeddb') await idb('readwrite', (store) => store.put(row));
       else lsUpdateRow(row);
       return true;
     } catch (err) {
-      queueLog.debug('Offline queue: row persist failed', {
-        id: (row as { id: string }).id,
-        err: String(err),
-      });
+      queueLog.debug('Offline queue: row persist failed', { id: row.id, err: String(err) });
       return false;
     }
   }
@@ -321,7 +251,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
     if (backend === 'none') return { backend, rows: [] };
     if (backend === 'indexeddb') {
       try {
-        return { backend, rows: await idbGetAll() };
+        return { backend, rows: await idb<StoredRow[]>('readonly', (store) => store.getAll()) };
       } catch {
         backendType = 'localstorage';
       }
@@ -345,7 +275,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
       // Not encryptable here means not encryptable in localStorage either.
       if (!row) return false;
       try {
-        await idbWrite((store) => store.put(row));
+        await idb('readwrite', (store) => store.put(row));
         return true;
       } catch {
         backendType = 'localstorage';
@@ -359,8 +289,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
   async function enqueue(report: MushiReport): Promise<boolean> {
     if (!enabled) return false;
 
-    const currentSize = await size();
-    if (currentSize >= maxQueueSize) {
+    if ((await size()) >= maxQueueSize) {
       queueLog.warn('Offline queue full — dropping report', { maxQueueSize });
       return false;
     }
@@ -381,8 +310,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
   // serialises passes so two of them can't drain the same rows (C5).
   async function runFlush(client: MushiApiClient): Promise<{ sent: number; failed: number }> {
     if (Date.now() < keyRetryAt) return { sent: 0, failed: 0 };
-    const { backend, rows: storedRows } = await readRows();
-    let rows = storedRows;
+    const { backend, rows } = await readRows();
 
     // Backstop: evict any row that has outlived MAX_QUEUE_AGE_MS before we
     // spend a network attempt on it. This sweeps the whole queue (IndexedDB
@@ -390,23 +318,20 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
     // batch window) and clears legacy rows that predate the attempt counter so
     // they can't re-flush forever on every page load.
     const now = Date.now();
-    const fresh: StoredRow[] = [];
-    for (const row of rows) {
-      if (isExpired(row, now)) {
-        const rowId = (row as { id: string }).id;
-        await removeRow(backend, rowId);
-        queueLog.debug('Offline queue: evicting stale report', { id: rowId });
-      } else {
-        fresh.push(row);
-      }
+    for (const row of rows.filter((row) => isExpired(row, now))) {
+      const { id } = row as { id: string };
+      await removeRow(backend, id);
+      queueLog.debug('Offline queue: evicting stale report', { id });
     }
-    rows = fresh;
 
     const batch = rows
-      .filter((row) => isOwn(row) && !((row as { waitUntil?: number }).waitUntil! > now))
+      .filter((row) => isOwn(row) && !isExpired(row, now) && !((row as { waitUntil?: number }).waitUntil! > now))
       .slice(0, BATCH_SIZE);
     let sent = 0;
     let failed = 0;
+
+    // The key cannot be read just now: every row would look broken and be deleted. Next time.
+    if (batch.some(isEncryptedRecord) && !(await getOfflineQueueKey().catch(() => null))) return { sent, failed };
 
     for (let i = 0; i < batch.length; i++) {
       const row = batch[i];
@@ -427,7 +352,15 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
         continue;
       }
 
-      const result = await client.submitReport(report, true);
+      let result = await client.submitReport(report, true);
+      // Too large with its picture or recording: the words alone. One saved offline was never measured.
+      if (
+        (report.screenshotDataUrl || report.replayEvents) &&
+        /413|TOO_LARGE/.test(`${result.error?.status} ${result.error?.code}`)
+      ) {
+        result = await client.submitReport({ ...report, screenshotDataUrl: undefined, replayEvents: undefined }, true);
+      }
+      const { code = '', status, message } = result.error ?? {};
 
       if (result.ok) {
         keyWait = 0;
@@ -445,7 +378,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
       // Stop the pass too: every remaining row would fast-fail identically,
       // and walking them only burns backoff sleeps against a known-down
       // endpoint.
-      if (result.error?.code === 'CIRCUIT_OPEN') {
+      if (code === 'CIRCUIT_OPEN') {
         queueLog.debug('Offline queue: circuit open, deferring the rest of the batch', {
           id: rowId,
           remaining: batch.length - i,
@@ -453,28 +386,28 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
         break;
       }
 
-      // A revoked or changed key (401): every row fails the same way until the page has a valid
-      // key, so keep them all (no attempt charged), stop the pass and wait longer each time. It
-      // used to drop them: a key rotation silently lost every report sent meanwhile (UW-KEY).
-      if (result.error?.status === 401 || result.error?.code === 'HTTP_401') {
+      // Not accepted on the way (ADR 0155), or a key that may not send reports (403): the report
+      // is fine, and both can be put right. Not charged as a try, and this one waits, also on the
+      // next page; only MAX_QUEUE_AGE_MS ends it.
+      const mayNotSend = status === 403 || code === 'HTTP_403';
+      if (mayNotSend || code === 'HOST_REFUSED') {
+        (row as { waitUntil?: number }).waitUntil = Date.now() + HOST_REFUSED_WAIT_MS;
+        await persistRow(backend, row);
+        // Refused on the way: that may be about this report alone, so the others go on.
+        if (!mayNotSend) continue;
+      }
+
+      // A revoked or changed key (401), or one that may not send (403): every row fails the same
+      // way until that is put right, and each try uploads the whole report. So keep them all (no
+      // attempt charged), stop the pass and wait longer each time. It used to drop them: a key
+      // rotation silently lost every report sent meanwhile (UW-KEY).
+      if (mayNotSend || status === 401 || code === 'HTTP_401') {
         keyWait = Math.min(keyWait * 2 || 60_000, 1_800_000);
         keyRetryAt = Date.now() + keyWait;
         break;
       }
 
-      // Not accepted on the way (ADR 0155): the report is fine and so is the key. Not
-      // charged as a try, and the other reports go on; only MAX_QUEUE_AGE_MS ends it.
-      if (result.error?.code === 'HOST_REFUSED') {
-        (row as { waitUntil?: number }).waitUntil = Date.now() + HOST_REFUSED_WAIT_MS;
-        await persistRow(backend, row);
-        continue;
-      }
-
       // Permanent failures are dropped, never retried:
-      // - 403: a mis-scoped key never succeeds on retry
-      //   (api-client and the live submit paths already drop these instead of
-      //   queueing). The server's code (INVALID_API_KEY, INSUFFICIENT_SCOPE, …)
-      //   replaces HTTP_4xx, so match the status as well.
       // - PAYLOAD_TOO_LARGE: a payload over the size guard never shrinks on its
       //   own; retrying re-serialises the multi-MB body every sync tick and
       //   wedges the queue (it matches neither permanent nor transient
@@ -482,19 +415,8 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
       // These notes sit above the statement, not inside the expression: the
       // unminified bundle keeps in-expression comments and ships them (size-limit).
       const permanent =
-        result.error?.code === 'HTTP_400' ||
-        result.error?.status === 403 ||
-        result.error?.code === 'HTTP_403' ||
-        result.error?.code === 'HTTP_413' ||
-        result.error?.code === 'HTTP_422' ||
-        result.error?.code === 'INGEST_ERROR' ||
-        result.error?.code === 'VALIDATION_ERROR' ||
-        result.error?.code === 'PAYLOAD_TOO_LARGE' ||
-        result.error?.code === 'SERIALIZE_FAILED' ||
-        (typeof result.error?.message === 'string' &&
-          /invalid payload|description must be at least|validation/i.test(
-            result.error.message,
-          ));
+        /^(HTTP_4(00|13|22)|(INGEST|VALIDATION)_ERROR|PAYLOAD_TOO_LARGE|SERIALIZE_FAILED)$/.test(code) ||
+        /invalid payload|description must be at least|validation/i.test(message ?? '');
       if (permanent) {
         await removeRow(backend, rowId);
       } else {
@@ -506,35 +428,16 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
         //
         // Bump the per-row counter and give up once it crosses the ceiling,
         // so a report the network keeps rejecting eventually leaves the
-        // queue instead of retrying on every flush + page load.
-        const nextAttempts = rowAttempts(row) + 1;
-        if (nextAttempts >= MAX_DELIVERY_ATTEMPTS) {
+        // queue instead of retrying on every flush + page load. The same when
+        // the bumped counter cannot be saved (e.g. an IndexedDB write failure):
+        // the row would re-flush forever with a counter that never advances.
+        const attempts = rowAttempts(row) + 1;
+        (row as { attempts?: number }).attempts = attempts;
+        if (attempts >= MAX_DELIVERY_ATTEMPTS || !(await persistRow(backend, row))) {
           await removeRow(backend, rowId);
-          queueLog.warn('Offline queue: giving up on report after repeated failures', {
-            id: rowId,
-            attempts: nextAttempts,
-            code: result.error?.code,
-          });
+          queueLog.warn('Offline queue: giving up on report after repeated failures', { id: rowId, attempts, code });
         } else {
-          (row as { attempts?: number }).attempts = nextAttempts;
-          const persisted = await persistRow(backend, row);
-          if (persisted) {
-            queueLog.debug('Offline queue: delivery failed, will retry', {
-              id: rowId,
-              attempts: nextAttempts,
-              code: result.error?.code,
-            });
-          } else {
-            // The bumped counter could not be saved (e.g. an IndexedDB write
-            // failure). Leaving the row would re-flush it forever with a
-            // counter that never advances, defeating MAX_DELIVERY_ATTEMPTS —
-            // so drop it now rather than wait 24h for the age sweep.
-            await removeRow(backend, rowId);
-            queueLog.warn('Offline queue: dropping report (attempt counter unpersistable)', {
-              id: rowId,
-              code: result.error?.code,
-            });
-          }
+          queueLog.debug('Offline queue: delivery failed, will retry', { id: rowId, attempts, code });
         }
       }
 

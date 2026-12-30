@@ -113,7 +113,7 @@ export const KNOWN_SETTINGS_PATHS = [
   { path: 'packages/server/supabase/functions/_shared/release-kit-db.ts', name: 'Pricing' },
   // The example app of a click path, not the console.
   { path: 'apps/docs/content/admin/screens.mdx', name: 'Billing tab' },
-  { path: 'apps/docs/content/sdks/ux.mdx', name: 'Billing tab' },
+  { path: 'apps/docs/content/sdks/ux-reference.mdx', name: 'Billing tab' },
 ]
 
 /** Text from the `{` at `open` to its matching `}` (inclusive). */
