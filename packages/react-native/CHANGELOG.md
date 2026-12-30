@@ -1,5 +1,19 @@
 # @mushi-mushi/react-native
 
+## 0.30.2
+
+### Patch Changes
+
+- 417732f: Signing somebody in no longer asks Mushi Mushi whether they have reports. The SDK asks for news only on a device that has sent a report, or where the person opened "Your reports" and one was listed. After a sign-out or on a new device, a notice about an answer appears only once they have opened that list.
+
+  The signed identity from `identifyWithToken()` no longer travels with every call. It goes with reports, the person's own reports, rewards, the assistant, and the start and pages of a counted visit. The token needs only `sub` and `exp`; `email` and `name` are optional.
+
+- 417732f: A report keeps the person who wrote it when the first try gets no answer. The second try used to look up who is signed in once more, so a visitor's report could be listed under somebody who signed in a few seconds later.
+- Updated dependencies [417732f]
+- Updated dependencies [417732f]
+  - @mushi-mushi/core@1.50.5
+  - @mushi-mushi/web@1.50.5
+
 ## 0.30.1
 
 ### Patch Changes
