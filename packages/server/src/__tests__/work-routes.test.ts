@@ -537,6 +537,25 @@ describe('POST /v1/worker/claim while a person must clean the repo by hand (NO_A
   })
 })
 
+/** A cloud fix of `reportId` starts at the moment that report's claim is stored: after the lane looked, before it answers. */
+function startCloudFixAtClaim(db: FakeDb, reportId: string): void {
+  const from = db.from.bind(db)
+  let started = false
+  vi.spyOn(db, 'from').mockImplementation((name) => {
+    const q = from(name)
+    if (name !== 'work_claims') return q
+    const insert = q.insert.bind(q)
+    q.insert = (...args: Parameters<typeof insert>) => {
+      if (!started && (args[0] as { report_id?: string }).report_id === reportId) {
+        started = true
+        db.table('fix_dispatch_jobs').push({ id: 'j1', report_id: reportId, project_id: P1, status: 'running' })
+      }
+      return insert(...args)
+    }
+    return q
+  })
+}
+
 describe('POST /v1/worker/claim', () => {
   // ADR 0086: glot.it's GLOT-IT-EC (Sentry, `code: 10` only in the event extra)
   // with an open native_config report: the local agent's fix packet names it first.
@@ -584,6 +603,21 @@ describe('POST /v1/worker/claim', () => {
     expect(claims).toHaveLength(1)
     expect(claims[0].report.id).toBe(R(1))
     expect(s.db.table('work_claims')).toHaveLength(1)
+  })
+
+  it('gives a queued report back when a cloud fix started on it while the claim was stored, and takes it once that ended', async () => {
+    const s = await registered({ reports: [report(1), report(2)] })
+    s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneA, project_id: P1, report_id: R(1), position: 0, source: 'console', created_at: '2026-10-27T00:00:00Z' })
+    startCloudFixAtClaim(s.db, R(1))
+    const first = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(first.body.data.claim).toMatchObject({ fromQueue: false, report: { id: R(2) } })
+    expect(s.db.table('work_claims').map((c) => c.report_id)).toEqual([R(2)])
+    expect(s.db.table('work_queue')).toHaveLength(1)
+    // The lane is free again, and no cooldown is left from the claim that was given back.
+    Object.assign(s.db.table('work_claims')[0]!, { status: 'done', outcome: 'pr_opened' })
+    s.db.table('fix_dispatch_jobs')[0]!.status = 'skipped'
+    const next = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(next.body.data.claim).toMatchObject({ fromQueue: true, report: { id: R(1) } })
   })
 
   it('takes the queue first, skips in-flight cloud dispatches and live attempts', async () => {
@@ -1574,6 +1608,15 @@ describe('a combined fix on a local worker', () => {
     queueCombined(s)
     const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
     expect(res.body.data.claim.report.combined.map((r: { id: string }) => r.id)).toEqual([R(2)])
+  })
+
+  it('leaves out a report a cloud fix started on while its child claim was stored', async () => {
+    const s = await withTakes(['fix_together'], { reports: [report(1), report(2), report(3)] })
+    queueCombined(s)
+    startCloudFixAtClaim(s.db, R(2))
+    const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect(res.body.data.claim.report.combined.map((r: { id: string }) => r.id)).toEqual([R(3)])
+    expect(s.db.table('work_claims').map((c) => c.report_id)).toEqual([R(1), R(3)])
   })
 
   it('is one claim with a child claim per report, one packet and the list of reports', async () => {
