@@ -5,17 +5,12 @@ description: Two-way Sentry integration. Sentry errors land in the Mushi Mushi q
 
 # Sentry plugin
 
-Two-way Sentry integration: Sentry errors flow **into** the Mushi Mushi queue,
-and fixes flow **back**. Merging a fix resolves the linked Sentry issue, and
-resolving in Sentry resolves the linked report. With the webhook below that
-happens at once; with only the automatic import set up (no webhook), Mushi Mushi
-checks open reports' Sentry issues every 15 minutes and closes the ones you
-resolved (by hand, or with a commit, pull request or release). Sentry's own
-resolves leave the report open: auto-resolve by age and a metric alert that
-cleared mean the bug went quiet, not that it was fixed. So does an issue you
-archive (ignore). Reopening a report in Mushi Mushi reopens its Sentry issue
-too. The outbound plugin below also copies triaged Mushi Mushi reports into
-Sentry.
+Already use Sentry? Keep it. Mushi Mushi puts your Sentry errors in the same list as your
+users' reports and explains each one in plain English, with a prompt for the fix. When the
+fix is merged, the Sentry issue is resolved too. Not sure you need both? Read
+[instead of Sentry, or next to it](/use-cases/sentry-alternative#instead-of-sentry-or-next-to-it).
+
+Setting it up takes four steps, below. The rest of this page is detail for later.
 
 ## Route Sentry errors into Mushi Mushi (inbound)
 
@@ -35,7 +30,7 @@ No plugin needed. This is built into the hosted API:
    accepted.
 3. To route alerts too: **Alerts → Create Alert Rule** (issue alert) → action
    **Send a notification via** your internal integration.
-4. Fire a test alert. The error lands in **Reports** with a `via Sentry` badge,
+4. Fire a test alert. The error lands in **Bugs** with a `via Sentry` badge,
    a plain-English diagnosis, and a dispatchable fix.
 
 Issues that already exist never fire again. Pull them in with **Import** on
@@ -63,7 +58,7 @@ In the console, all of this is on the Sentry card:
   **Load next page** repeats the same search from where the last page ended
   until Sentry has no more.
 
-Behavior:
+### How it behaves
 
 - **Deduped per Sentry issue**: repeat alerts land on the same report;
   re-importing a linked issue returns the existing report.
@@ -81,6 +76,19 @@ Behavior:
 - Your Sentry **alert rules are the first noise filter**: only alerts you
   route at the webhook are ingested. Sentry User Feedback submissions are also
   ingested on the same endpoint.
+
+### How the two stay in step
+
+Sentry errors flow **into** the Mushi Mushi queue, and fixes flow **back**. Merging a fix resolves the linked Sentry issue, and
+resolving in Sentry resolves the linked report. With the webhook below that
+happens at once; with only the automatic import set up (no webhook), Mushi Mushi
+checks open reports' Sentry issues every 15 minutes and closes the ones you
+resolved (by hand, or with a commit, pull request or release). Sentry's own
+resolves leave the report open: auto-resolve by age and a metric alert that
+cleared mean the bug went quiet, not that it was fixed. So does an issue you
+archive (ignore). Reopening a report in Mushi Mushi reopens its Sentry issue
+too. The outbound plugin below also copies triaged Mushi Mushi reports into
+Sentry.
 
 ### Only your app's issues
 

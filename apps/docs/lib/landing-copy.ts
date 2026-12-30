@@ -336,7 +336,7 @@ export const LANDING_WHAT_THIS_IS = {
 } as const
 
 export const LANDING_WHERE_TO_START_INTRO =
-  'Pick the one that sounds like you.'
+  'Something else brought you here? Pick the one that sounds like you.'
 
 export interface LandingPathCard {
   title: string
@@ -347,33 +347,49 @@ export interface LandingPathCard {
   ctaId?: string
 }
 
+/**
+ * Situations, not products: a newcomer knows what happened to them, not our
+ * words. Each card leads to the one page for it. /use-cases lists the same ones.
+ */
 export const LANDING_WHERE_TO_START: readonly LandingPathCard[] = [
   {
-    title: 'I build with Cursor or Claude Code',
-    desc: 'Connect Mushi Mushi to your editor first. Then your AI can read the bug reports itself.',
-    href: '/quickstart/incident-loop',
-    cmd: 'npx mushi-mushi setup --ide cursor',
+    title: 'A user says it is broken',
+    desc: 'It happened today and you need to find the cause. A checklist, in order.',
+    href: '/use-cases/lovable-app-broke-in-production',
   },
   {
-    title: 'I have a web or mobile app',
-    desc: 'Add the report button (the SDK), report something that is really wrong, and read the likely cause in about 10 seconds.',
-    href: '/quickstart/react',
-    cmd: 'npx mushi-mushi',
+    title: 'I use Lovable or Bolt and have no terminal',
+    desc: 'Paste one message into the chat. Your app gets the report button.',
+    href: '/quickstart/lovable-bolt',
   },
   {
-    title: 'I want the web dashboard',
-    desc: 'Create a project, connect GitHub (where your code lives), and follow the setup checklist. The menu follows a bug in five steps, and each page says at the top what it is for.',
+    title: 'I want my users told when it is fixed',
+    desc: 'What the person who reported it hears, and how you know the fix works.',
+    href: '/quickstart/live-to-confirmed',
+  },
+  {
+    title: 'I already use Sentry',
+    desc: 'Keep it. Its errors join the same list, each with a cause in plain English.',
+    href: '/plugins/sentry',
+  },
+  {
+    title: 'I maintain several apps',
+    desc: 'One page for all of them, with the app that needs you first.',
+    href: '/admin/portfolio',
+  },
+  {
+    title: 'I want to look around the console first',
+    desc: 'Sign up free, name an app and open a sample bug. Nothing to install.',
     // Absolute URL (not `/admin/onboarding`) so the apex-redirect CloudFront
     // Function — which treats `/admin/*` as a docs-nested prefix — never gets
     // a chance to send this to the *documentation* page instead of the app.
     href: `${ADMIN_DEMO_BASE}/onboarding?src=landing-console`,
-    cmd: 'mushi login && mushi status',
     ctaId: 'landing-console',
   },
 ] as const
 
 export const LANDING_QUICKSTART_INTRO =
-  'A first diagnosis usually arrives in about 10 seconds. Pick a starting point:'
+  'Guides for one tool or one kind of app:'
 
 export interface LandingPlatformCard {
   title: string
