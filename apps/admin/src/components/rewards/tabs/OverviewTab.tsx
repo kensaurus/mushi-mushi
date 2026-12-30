@@ -13,7 +13,7 @@ import { PointsGround } from '../../ground/places/PointsGround'
 import { tierSteps } from '../tierLadder'
 import { RewardsOverviewHighlights } from '../RewardsOverviewHighlights'
 import { eventsInLast24h, groupActivityEvents, tierEmptyMessage } from '../overviewHelpers'
-import { flagLabel, tierHoldersLabel } from '../rewardsView'
+import { countedFor, flagLabel, tierHoldersLabel } from '../rewardsView'
 import { activityActionLabel, metadataPairs, readablePairs, reportOfActivity } from './activityMetadata'
 import type { ActivityFeed, RewardTier } from './panelShared'
 
@@ -65,7 +65,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
       {tiersError && !tierList ? (
         <ErrorAlert title="The steps could not be read" message={tiersError} onRetry={reloadTiers} />
       ) : steps.length > 0 ? (
-        <PointsGround steps={steps} title={totalHolders === 0 ? nobody.title : !ladderKnown ? 'These steps are no longer set' : climbed === 0 ? 'Everybody is still on the first step' : `${climbed.toLocaleString('en-US')} ${climbed === 1 ? 'person has' : 'people have'} climbed`} facts={totalHolders > 0 ? tierHoldersLabel(totalHolders) : nobody.description} />
+        <PointsGround steps={steps} title={totalHolders === 0 ? nobody.title : !ladderKnown ? 'These steps are no longer set' : climbed === 0 ? 'Everybody is still on the first step' : `${climbed.toLocaleString('en-US')} ${climbed === 1 ? 'person has' : 'people have'} climbed`} facts={totalHolders > 0 ? `${tierHoldersLabel(totalHolders)} · all apps` : nobody.description} />
       ) : (
         <p className="text-sm text-fg-secondary"><span className="font-semibold text-fg">{nobody.title}.</span> {nobody.description}</p>
       )}
@@ -74,8 +74,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
       <RewardsOverviewHighlights pendingPayoutUsd={pendingLiability} projectId={projectId} />
 
       {/* ── Debug: 24h activity feed ── */}
-      {/* Every app in the team: the open app's rewards switch does not scope this feed. */}
-      <Section title="What earned points in the last 24 hours, all apps">
+      <Section title={`What earned points in the last 24 hours${countedFor(feedData)}`}>
         {/* One inline strip (2026-11-18): four grey boxes sat inside this card. */}
         {feedData && feedData.stats_24h.total > 0 && (
           <p className="figure-row mb-2" data-testid="rewards-feed-strip">

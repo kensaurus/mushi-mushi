@@ -29,6 +29,8 @@ export interface RewardsStats {
   projectId: string | null
   projectName: string | null
   projectRewardsEnabled: boolean
+  /** The app testers, points and activity were counted for; absent or null = every app of the team. */
+  countedProjectId?: string | null
   enabledRulesCount: number
   enabledTiersCount: number
   activeContributors30d: number

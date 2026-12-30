@@ -213,6 +213,11 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     this.op = 'delete'
     return this
   }
+  match(query: Row): this {
+    for (const [key, value] of Object.entries(query)) this.eq(key, value)
+    return this
+  }
+
   eq(key: string, value: unknown): this {
     if (this.toEmbed(key, (q, k) => q.eq(k, value))) return this
     this.filters.push((r) => readPath(r, key) === value)

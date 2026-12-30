@@ -28,10 +28,10 @@ export interface RewardsLead {
 }
 
 /** Who earned what in 30 days, in one sentence. */
-function rewardsRunningSentence(stats: Pick<RewardsStats, 'activeContributors30d' | 'pointsAwarded30d' | 'pendingPayoutLiabilityUsd'>): string {
+function rewardsRunningSentence(stats: Pick<RewardsStats, 'activeContributors30d' | 'pointsAwarded30d' | 'pendingPayoutLiabilityUsd' | 'countedProjectId'>): string {
   if (stats.activeContributors30d === 0) return 'Rewards are on; nobody earned points in the last 30 days.'
-  const earned = `${pluralizeWithCount(stats.activeContributors30d, 'tester')} earned ${stats.pointsAwarded30d.toLocaleString('en-US')} points in 30 days, in all your apps`
-  return stats.pendingPayoutLiabilityUsd > 0 ? `Rewards are on: ${earned}. $${stats.pendingPayoutLiabilityUsd.toFixed(2)} waits to be paid.` : `Rewards are on: ${earned}.`
+  const earned = `${pluralizeWithCount(stats.activeContributors30d, 'tester')} earned ${stats.pointsAwarded30d.toLocaleString('en-US')} points in 30 days, in ${stats.countedProjectId ? 'this app' : 'all your apps'}`
+  return stats.pendingPayoutLiabilityUsd > 0 ? `Rewards are on: ${earned}. $${stats.pendingPayoutLiabilityUsd.toFixed(2)} waits to be paid${stats.countedProjectId ? ', in all your apps' : ''}.` : `Rewards are on: ${earned}.`
 }
 
 export function rewardsLead({ stats, entitled, planLoading = false, mayManage = true, maySimulate = true }: RewardsLeadInput): RewardsLead {
@@ -55,7 +55,7 @@ export function rewardsLead({ stats, entitled, planLoading = false, mayManage = 
     case 'high_rejection':
       return { sentence: `High rejection rate: ${stats.rejectionRatePct24h}% of the activity in the last 24 hours earned nothing.`, tone: 'warn', next: tab('overview', 'See the activity') }
     case 'no_contributors':
-      return { sentence: 'Set up, but nobody has earned points yet.', tone: 'info', next: maySimulate ? tab('sandbox', 'Run simulator') : null }
+      return { sentence: stats.countedProjectId ? 'Set up, but nobody earned points in this app in the last 30 days.' : 'Set up, but nobody has earned points yet.', tone: 'info', next: maySimulate ? tab('sandbox', 'Run simulator') : null }
     default:
       return { sentence: rewardsRunningSentence(stats), tone: stats.pendingPayoutLiabilityUsd > 0 ? 'warn' : 'ok', next: stats.pendingPayoutLiabilityUsd > 0 ? tab('settings', 'Review payouts') : null }
   }
