@@ -527,8 +527,8 @@ function recommendationFor(
       }
     }
 
-    // GitHub's own limit, before the AI provider's: older fixes have it under llm_rate_limit.
-    if ((latest.failure_category === 'github_other_error' || latest.failure_category === 'llm_rate_limit') && isGithubLimitText(latest.error)) {
+    // GitHub's own limit, before the AI provider's: older fixes have it under the other two.
+    if (latest.failure_category === 'github_rate_limit' || (latest.failure_category === 'github_other_error' || latest.failure_category === 'llm_rate_limit') && isGithubLimitText(latest.error)) {
       return {
         title: 'Fix stopped: GitHub is limiting requests',
         description: 'Try again in a few minutes.',

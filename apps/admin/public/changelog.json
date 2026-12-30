@@ -1,6 +1,29 @@
 {
   "entries": [
     {
+      "id": "2026-12-30-did-this-ship-it",
+      "date": "2026-12-30",
+      "title": "A bug asks whether another pull request fixed it",
+      "summary": "When a merged pull request says it replaces a fix, the bug asks \"Did #N ship this fix?\". Yes is one press. Nothing is marked fixed by itself."
+    },
+    {
+      "id": "2026-12-30-one-failure-counts-once",
+      "date": "2026-12-30",
+      "title": "One CI failure counts once",
+      "summary": "A job that only sums up the others no longer counts as one more failure. The heatmap, the totals and All apps agree."
+    },
+    {
+      "id": "2026-12-30-github-limit-own-reason",
+      "date": "2026-12-30",
+      "title": "A GitHub limit has its own reason",
+      "summary": "\"Why fixes failed\" shows it apart from GitHub's other errors, and it no longer counts as a failed try.",
+      "upgrade": {
+        "change": "A fix that stopped on a GitHub limit can be tried again without using up one of the tries of that bug.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off. Automatic fixes stay as you set them."
+      }
+    },
+    {
       "id": "2026-12-30-redeem-asks-first",
       "date": "2026-12-30",
       "title": "Redeeming points asks first",

@@ -111,8 +111,10 @@ describe('ReportShippedIn (F1)', () => {
     mocks.apiFetch.mockResolvedValue({ ok: true, data: {} })
     const onLinked = render([att()], vi.fn(), { reportId: 'r1', foldMerged: 1698 })
     const box = host.querySelector('[data-testid="report-fold-merged"]') as HTMLElement
-    expect(box.textContent).toContain("Did #1698 ship this fix?What each answer does If it did, give its number below. If it didn't, the bug goes back to Diagnosed.")
-    expect(host.querySelector('[data-testid="report-shipped-in"]')).not.toBeNull()
+    expect(box.textContent).toContain("Did #1698 ship this fix?What each answer does Yes marks the bug fixed. If it didn't ship, the bug goes back to Diagnosed.")
+    // Its number is filled in, so "yes" is one press.
+    expect(host.querySelector('[data-testid="report-shipped-in-link"]')!.textContent).toBe('Yes, #1698 shipped it')
+    expect((host.querySelector('[data-testid="report-shipped-in"] input') as HTMLInputElement).value).toBe('1698')
     const no = host.querySelector('[data-testid="report-fold-not-shipped"]') as HTMLButtonElement
     expect(no.textContent).toBe("It didn't ship")
     act(() => no.click())

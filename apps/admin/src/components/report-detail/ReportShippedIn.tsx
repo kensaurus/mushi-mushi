@@ -72,13 +72,13 @@ export function ReportShippedIn({
         <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-fg-secondary" data-testid="report-fold-merged">
           {/* The question these buttons answer stays visible (text walls round 3, regression fix). */}
           <span>{`Did #${foldMerged} ship this fix?`}</span>
-          <HelpNote label="What each answer does">{` If it did, give its number below. If it didn't, the bug goes back to Diagnosed.`}</HelpNote>
+          <HelpNote label="What each answer does">{` Yes marks the bug fixed. If it didn't ship, the bug goes back to Diagnosed.`}</HelpNote>
           <Btn kind="triage" size="sm" variant="ghost" loading={busy} onClick={() => void notShipped()} data-testid="report-fold-not-shipped">
             It didn't ship
           </Btn>
         </div>
       ) : null}
-      <ShippedInForm fixId={linkable.id} prNumber={linkable.pr_number} onLinked={onLinked} variant="ghost" testIdPrefix="report" />
+      <ShippedInForm fixId={linkable.id} prNumber={linkable.pr_number} suggested={reportId ? foldMerged : null} onLinked={onLinked} variant="ghost" testIdPrefix="report" />
     </div>
   )
 }

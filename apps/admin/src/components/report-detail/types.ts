@@ -28,6 +28,7 @@ export type FixAttemptFailureCategory =
   | 'github_403'
   | 'github_404'
   | 'github_422'
+  | 'github_rate_limit'
   | 'github_other_error'
   | 'no_relevant_code'
   | 'context_assembly_failed'

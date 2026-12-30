@@ -251,7 +251,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   // into a PR on the caller's repo and flip its status.
   const { data: ownReport, error: reportErr } = await db
     .from('reports')
-    .select('id, status, reopened_at, user_category, user_intent, category, category_confirmed_at, stage1_classification, stage2_analysis, lane, restricted_at')
+    .select('id, status, reopened_at, user_category, user_intent, category, category_confirmed_at, stage1_classification, stage2_analysis, lane, description, restricted_at')
     .eq('id', body.reportId)
     .eq('project_id', body.projectId)
     .maybeSingle();
@@ -278,7 +278,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   }
 
   // A machine guess has no Fix until a person promotes it (ADR 0075 §7).
-  const signalBlock = signalDispatchBlock(ownReport as { lane?: string | null });
+  const signalBlock = signalDispatchBlock(ownReport as { lane?: string | null; description?: string | null });
   if (signalBlock) {
     return c.json({ ok: false, error: { code: 'SIGNAL_NOT_PROMOTED', message: signalBlock } }, 409);
   }

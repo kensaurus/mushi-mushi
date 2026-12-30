@@ -32,8 +32,8 @@
  *     follow, so it stays where the PR is.
  *
  * Postgres computes the same answer as the generated column `reports.lane`
- * (migrations 20261130200000_report_signals.sql and
- * 20261201160000_sentry_tenant_guard_verdicts_noise.sql). reportLane mirrors it for
+ * (migrations 20261130200000_report_signals.sql,
+ * 20261201160000_sentry_tenant_guard_verdicts_noise.sql and 20261230111200_report_lane_praise.sql). reportLane mirrors it for
  * rows read without the column; report-signal.test.ts keeps them in step.
  *
  * Pure: no Deno or database imports.
@@ -44,6 +44,9 @@ export const SIGNAL_SOURCES: readonly string[] = ['code_audit']
 
 /** The Sentry title of a behaviour guess ("Rage click: 3x on button[Play]"). Same as the migration's regex; sentry-noise.ts files by it. */
 export const BEHAVIOUR_GUESS_TITLE = /^(rage|dead) (click|tap)([^a-z]|$)/i
+
+/** Praise an app sent as a report ('[feedback-pulse] vote:up · "…"'). No bug, so nobody waits for a fix (BL-429). Same as the migration's regex. */
+export const PRAISE_REPORT = /^\[feedback-pulse\] vote: ?up([^a-z]|$)/i
 
 /** Statuses that mean a fix was taken on the report. @internal Exported for unit tests. */
 export const FIX_TAKEN_STATUSES: readonly string[] = ['fixing', 'fixed', 'resolved', 'verified', 'reopened']
@@ -76,11 +79,12 @@ interface SignalInput {
   lane?: string | null
 }
 
-/** A finding that goes to Signals: a code-audit finding, a Sentry rage/dead click, or a Sentry issue filed with a signal kind. @internal Exported for unit tests. */
+/** A finding that goes to Signals: a thumbs-up, a code-audit finding, a Sentry rage/dead click, or a Sentry issue filed with a signal kind. @internal Exported for unit tests. */
 export function isMachineGuess(row: Pick<SignalInput, 'source' | 'description' | 'signal_kind'>): boolean {
   const source = row.source ?? null
   if (source && SIGNAL_SOURCES.includes(source)) return true
   if (row.signal_kind) return true
+  if (PRAISE_REPORT.test(row.description ?? '')) return true
   return source === 'sentry' && BEHAVIOUR_GUESS_TITLE.test(row.description ?? '')
 }
 
@@ -114,7 +118,9 @@ export function signalWindowStartIso(now: Date = new Date()): string {
  */
 export function signalDispatchBlock(row: SignalInput): string | null {
   return reportLane(row) === 'signal'
-    ? 'No person reported this. Promote it to a bug first, then send a fix.'
+    ? PRAISE_REPORT.test(row.description ?? '')
+      ? 'This is a thumbs-up, not a bug. Promote it to a bug first, then send a fix.'
+      : 'No person reported this. Promote it to a bug first, then send a fix.'
     : null
 }
 

@@ -17,6 +17,7 @@
 
 import { cleanText } from './clean-text.ts'
 import { adviseCi, percentile, slowSteps, STALE_HEARTBEAT_MS, type AdvisorJob } from './ci-advisor.ts'
+import { repeatedFailureIds } from './ci-repeats.ts'
 import { runnerBaseName, runnerKindOf, runnerNameMatches } from './ci-infra.ts'
 import type { CiJobKind, CiOverview } from './ci-overview-types.ts'
 import type { RepoPermissions } from './ci-collector.ts'
@@ -56,6 +57,8 @@ export interface JobRow {
   ci_kind: CiJobKind
   infra: boolean
   infra_detail: string | null
+  /** Failed only because another job of its run did (ci_repeated_failures); set on read. */
+  repeats?: boolean
   runner_name: string | null
   runner_kind: 'self_hosted' | 'github_hosted' | 'unknown'
   /** "GitHub Actions" for hosted runners; read to heal rows stored as unknown before 2026-10-22. */
@@ -230,7 +233,7 @@ export async function loadCiOverviewRows(db: Db, projectIds: string[], from: Dat
     throwIfReadFailed(what, res.error)
     return (res.data ?? []) as T[]
   }
-  const [projectsRes, reposRes, runnersRes, stateRes, snapsRes, jobs, hourCounts] = await Promise.all([
+  const [projectsRes, reposRes, runnersRes, stateRes, snapsRes, jobs, hourCounts, repeats] = await Promise.all([
     db.from('projects').select('id, name, organization_id').in('id', projectIds),
     db.from('project_repos').select('project_id, repo_url').in('project_id', projectIds),
     db.from('ci_runners').select('project_id, repo, runner_name, status, busy, labels, kind, first_seen_at, last_job_at').in('project_id', projectIds),
@@ -238,6 +241,7 @@ export async function loadCiOverviewRows(db: Db, projectIds: string[], from: Dat
     db.from('connector_snapshots').select('project_id, snapshot').in('project_id', projectIds).eq('kind', 'github').eq('is_current', true).eq('ok', true),
     readOverviewJobs(db, projectIds, fromIso),
     readHourCounts(db, projectIds, fromIso),
+    repeatedFailureIds(db, projectIds, fromIso),
   ])
   const projects = check<OverviewRows['projects'][number]>(projectsRes, 'projects')
   const orgIds = [...new Set(projects.map((p) => p.organization_id).filter((x): x is string => !!x))]
@@ -267,6 +271,7 @@ export async function loadCiOverviewRows(db: Db, projectIds: string[], from: Dat
   }
 
   const { unfinished, finished } = jobs
+  for (const j of finished) if (repeats.has(j.id)) j.repeats = true
   const runners = check<RunnerRow>(runnersRes, 'ci_runners')
   healRunnerKinds([...unfinished, ...finished], runners)
 
@@ -343,9 +348,13 @@ const UNFINISHED_QUEUED = new Set(['queued', 'waiting', 'requested', 'pending'])
  */
 const FINISHED_TESTING = new Set<CiJobKind>(['passed', 'code_failure'])
 
+/** A verdict of its own: a gate that failed only because another job of its run did says nothing new (BL-430). */
+const counted = (j: Pick<JobRow, 'ci_kind' | 'repeats'>): boolean => FINISHED_TESTING.has(j.ci_kind) && !j.repeats
+const codeFailed = (j: Pick<JobRow, 'ci_kind' | 'repeats'>): boolean => j.ci_kind === 'code_failure' && !j.repeats
+
 /** Pass rate of jobs that finished testing. Null when none did. */
 function passRate(jobs: readonly JobRow[]): number | null {
-  const tested = jobs.filter((j) => FINISHED_TESTING.has(j.ci_kind))
+  const tested = jobs.filter(counted)
   if (tested.length === 0) return null
   return Math.round((tested.filter((j) => j.ci_kind === 'passed').length / tested.length) * 1000) / 1000
 }
@@ -374,7 +383,7 @@ type HourlyPoint = CiOverview['stats']['hourly'][number]
  * incomplete and the console greys them instead of drawing them as quiet.
  */
 export function hourlySeries(
-  jobs: readonly Pick<JobRow, 'gh_created_at' | 'ci_kind' | 'infra' | 'status'>[],
+  jobs: readonly Pick<JobRow, 'gh_created_at' | 'ci_kind' | 'infra' | 'status' | 'repeats'>[],
   from: Date,
   now: Date,
   coveredFrom: Date,
@@ -390,7 +399,7 @@ export function hourlySeries(
     if (!slot) continue
     slot.jobs++
     if (j.ci_kind === 'passed') slot.passed++
-    else if (j.ci_kind === 'code_failure') slot.codeFailures++
+    else if (codeFailed(j)) slot.codeFailures++
     if (j.infra && j.status === 'completed') slot.infraFailures++
   }
   const coveredHour = Math.max(first, Math.ceil(coveredFrom.getTime() / HOUR_MS))
@@ -579,6 +588,7 @@ export function buildCiOverview(rows: OverviewRows, opts: { now: Date; days: num
     htmlUrl: j.html_url,
     memPeakMb: j.runner_name ? peakOf.get(`${j.repo}|${j.run_id}|${j.run_attempt}|${j.runner_name}`) ?? null : null,
     failedStep: firstFailedStep(j.steps),
+    ...(j.repeats ? { repeats: true as const } : {}),
   }))
 
   const finished = rows.finished
@@ -597,14 +607,14 @@ export function buildCiOverview(rows: OverviewRows, opts: { now: Date; days: num
   for (const j of finished) wfKeys.set(`${j.repo}|${j.workflow_name ?? '(unnamed)'}`, { repo: j.repo, workflow: j.workflow_name ?? '(unnamed)' })
   const byWorkflow = [...wfKeys.values()].map(({ repo, workflow }) => {
     const mine = finished.filter((j) => j.repo === repo && (j.workflow_name ?? '(unnamed)') === workflow)
-    const tested = mine.filter((j) => FINISHED_TESTING.has(j.ci_kind))
+    const tested = mine.filter(counted)
     return {
       repo,
       workflow,
       jobs: mine.length,
       durationP50s: percentile(nums(mine, 'duration_seconds'), 50),
       durationP95s: percentile(nums(mine, 'duration_seconds'), 95),
-      failRate: tested.length ? Math.round((tested.filter((j) => j.ci_kind === 'code_failure').length / tested.length) * 1000) / 1000 : null,
+      failRate: tested.length ? Math.round((tested.filter(codeFailed).length / tested.length) * 1000) / 1000 : null,
     }
   }).sort((a, b) => b.jobs - a.jobs)
 
@@ -620,7 +630,7 @@ export function buildCiOverview(rows: OverviewRows, opts: { now: Date; days: num
     else jobKeys.set(k, [j])
   }
   const byJob = [...jobKeys.values()].map((mine) => {
-    const tested = mine.filter((j) => FINISHED_TESTING.has(j.ci_kind))
+    const tested = mine.filter(counted)
     const durations = nums(mine.filter((j) => j.started_at), 'duration_seconds')
     return {
       repo: mine[0].repo,
@@ -631,9 +641,9 @@ export function buildCiOverview(rows: OverviewRows, opts: { now: Date; days: num
       durationP90s: percentile(durations, 90),
       durationMaxS: durations.length ? Math.max(...durations) : null,
       queueP50s: percentile(nums(mine, 'queue_seconds'), 50),
-      codeFailures: mine.filter((j) => j.ci_kind === 'code_failure').length,
+      codeFailures: mine.filter(codeFailed).length,
       infraFailures: mine.filter((j) => j.infra).length,
-      failRate: tested.length ? Math.round((tested.filter((j) => j.ci_kind === 'code_failure').length / tested.length) * 1000) / 1000 : null,
+      failRate: tested.length ? Math.round((tested.filter(codeFailed).length / tested.length) * 1000) / 1000 : null,
       lastRunAt: mine.map((j) => j.completed_at ?? j.gh_created_at).sort().at(-1) ?? null,
     }
   }).sort((a, b) => (b.durationP90s ?? 0) - (a.durationP90s ?? 0)).slice(0, OVERVIEW_JOB_TYPES)
@@ -698,7 +708,7 @@ export function buildCiOverview(rows: OverviewRows, opts: { now: Date; days: num
       durationP50s: percentile(nums(finished, 'duration_seconds'), 50),
       durationP95s: percentile(nums(finished, 'duration_seconds'), 95),
       infraFailures: finished.filter((j) => j.infra).length,
-      codeFailures: finished.filter((j) => j.ci_kind === 'code_failure').length,
+      codeFailures: finished.filter(codeFailed).length,
       byRunner,
       byWorkflow,
       byJob,

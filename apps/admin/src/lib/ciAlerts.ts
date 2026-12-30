@@ -278,14 +278,14 @@ export function rankCiAlerts(overview: CiOverview, status: CiStatus, now: number
       label: 'Failing often',
       app: one ? appOf(overview, worst.r.repo) : null,
       projectId: one ? worst.r.projectId : null,
-      debugJobId: one ? (newestJob(overview.jobs, (j) => j.repo === worst.r.repo && jobOutcome(j) === 'code_failure')?.id ?? null) : null,
+      debugJobId: one ? (newestJob(overview.jobs, (j) => j.repo === worst.r.repo && jobOutcome(j) === 'code_failure' && !j.repeats)?.id ?? null) : null,
       title: one ? `Pass rate ${Math.round(worst.passRate * 100)}%` : `${group.length} apps fail ${severity === 'critical' ? 'over 30%' : 'over 20%'} of checks`,
       detail: one
         ? `${Math.round((1 - worst.passRate) * 100)}% of its finished jobs fail · ${worst.r.jobs7d} jobs in ${overview.window.days} days.`
         : `Share of finished jobs that fail, last ${overview.window.days} days.`,
       metric: { value: String(Math.round(worst.passRate * 100)), unit: '% pass' },
       keys: group.map((f) => ciRepoKey(f.r.repo)),
-      href: one ? newestLog(overview.jobs, (j) => j.repo === worst.r.repo && jobOutcome(j) === 'code_failure') : null,
+      href: one ? newestLog(overview.jobs, (j) => j.repo === worst.r.repo && jobOutcome(j) === 'code_failure' && !j.repeats) : null,
       jump: '#ci-week',
       jumpLabel: 'See the week',
       ...(one ? { beside: 'Its checks fail too often' } : {}),

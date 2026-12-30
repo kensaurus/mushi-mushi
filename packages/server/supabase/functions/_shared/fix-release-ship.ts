@@ -35,7 +35,7 @@ import { foldedIntoOf } from './fix-loop-status.ts'
 import { recordMergedHead } from './fix-verify-db.ts'
 import { parseGithubRepoUrl } from './github.ts'
 import { log as rootLog } from './logger.ts'
-import { carriesFixCommit, CONTENT_ONLY_RATIO, contentOverlap, fileOverlap, findShippingRelease, foldedIntoFromComments, isRevertTitle, LISTED_CONTENT_RATIO, leftOutOfList, listsMushiReport, looksLikeRelease, prReference, type AddedLines, type MergedPrFacts, type ShipMatch } from './release-ship.ts'
+import { carriesFixCommit, CONTENT_ONLY_RATIO, contentOverlap, fileOverlap, findShippingRelease, foldedIntoFromComments, isRevertTitle, LISTED_CONTENT_RATIO, leftOutOfList, listsMushiReport, looksLikeRelease, prReference, replacesFix, type AddedLines, type MergedPrFacts, type ShipMatch } from './release-ship.ts'
 import { ShipGithub, toMerged, type FetchLike, type PullFacts } from './release-ship-github.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -184,7 +184,7 @@ export async function linkShippedIn(
   if (isRevertTitle(pull.title)) return { linked: false, reason: 'revert' }
   const created = attempt.created_at ? Date.parse(attempt.created_at) : NaN
   if (Number.isFinite(created) && Date.parse(pull.mergedAt) < created) return { linked: false, reason: 'merged_before_fix' }
-  const named = prReference(pull.title, pull.body, fixNumber, attempt.report_id) !== null || foldedIntoFromComments((await gh.comments(repo, fixNumber)) ?? []) === n
+  const named = prReference(pull.title, pull.body, fixNumber, attempt.report_id) !== null || replacesFix(pull.title, pull.body, fixNumber, attempt.report_id) || foldedIntoFromComments((await gh.comments(repo, fixNumber)) ?? []) === n
   if (!named) return { linked: false, reason: 'not_named' }
   const release = toMerged(pull)
   const { promoted, reason } = await promoteShippedFix(db, attempt, { release, evidence: 'confirmed', overlap: null }, repo)
@@ -196,6 +196,8 @@ export async function linkShippedIn(
 export interface FoldTarget {
   number: number
   url: string
+  /** It only says it replaces the fix (fix-replaced.ts). */
+  replaces?: true
 }
 
 /**
@@ -217,7 +219,9 @@ export async function findFoldingPr(
     if (!repo || !attempt.report_id) return null
     const foldedInto = n ? foldedIntoFromComments((await gh.comments(repo, n)) ?? []) : null
     // A fork PR never holds a bug in Fixing as its fold (R11, lead 2026-12-07).
-    const lists = (p: { number: number; body: string | null; fromFork?: boolean }) => p.number !== n && !p.fromFork && (p.number === foldedInto || listsMushiReport(p.body, attempt.report_id))
+    type Named = { number: number; title: string; body: string | null; fromFork?: boolean }
+    const lists = (p: Named) => p.number !== n && !p.fromFork && (p.number === foldedInto || listsMushiReport(p.body, attempt.report_id))
+    const replaces = (p: Named) => !!n && p.number !== n && !p.fromFork && !isRevertTitle(p.title) && replacesFix(p.title, p.body, n, attempt.report_id)
     const open = (await gh.openPulls(repo)) ?? []
     const hit = open.find(lists)
     if (hit) return { number: hit.number, url: hit.url }
@@ -227,8 +231,12 @@ export async function findFoldingPr(
     const created = attempt.created_at ? Date.parse(attempt.created_at) : NaN
     const since = Math.max(windowStart, Number.isFinite(created) ? created : 0)
     const merged = (await gh.mergedInto(repo, base, new Date(windowStart).toISOString())) ?? []
-    const shipped = merged.find((r) => !!r.mergedAt && Date.parse(r.mergedAt) >= since && !isRevertTitle(r.title) && lists(r))
-    return shipped ? { number: shipped.number, url: shipped.url } : null
+    const inTime = merged.filter((r) => !!r.mergedAt && Date.parse(r.mergedAt) >= since && !isRevertTitle(r.title))
+    const shipped = inTime.find(lists)
+    if (shipped) return { number: shipped.number, url: shipped.url }
+    // Weaker than a list, so asked last: the PR only says it replaces this one (BL-254).
+    const instead = inTime.find(replaces) ?? open.find(replaces)
+    return instead ? { number: instead.number, url: instead.url, replaces: true } : null
   } catch (err) {
     log.warn('folded-PR check failed (non-fatal)', { prUrl: attempt.pr_url, err: err instanceof Error ? err.message : String(err) })
     return null
@@ -421,7 +429,7 @@ async function checkClosedFix(
     const { data: rep } = await db.from('reports').select('custom_metadata').eq('id', attempt.report_id).eq('project_id', attempt.project_id).maybeSingle()
     const fold = foldedIntoOf((rep as { custom_metadata?: unknown } | null)?.custom_metadata)
     const recordedFold = fold && repoOfPrUrl(fold.pr_url) === repo ? fold.pr_number : null
-    const match = await findReleaseForClosedFix(gh, repo, { ...pull, reportId: attempt.report_id }, opts.now, opts.windowDays, recordedFold)
+    const match = await findReleaseForClosedFix(gh, repo, { ...pull, reportId: attempt.report_id }, opts.now, opts.windowDays, fold?.replaces ? null : recordedFold)
     // Its recorded batch merged into the default branch after the fix opened, from this repo, and did
     // not carry it: say so on the report, so a person is asked (R11). One more read, only for a fold.
     if (!match && !opts.dryRun && recordedFold != null && !fold?.merged_at) {
@@ -430,7 +438,7 @@ async function checkClosedFix(
       const created = Date.parse(pull.createdAt ?? '')
       if (batch?.mergedAt && base && batch.baseRef === base && !(Number.isFinite(created) && Date.parse(batch.mergedAt) < created)) {
         // Lines that were not read say nothing: the next visit reads them again before a person is asked.
-        if ((await gh.addedLines(repo, n)) && (await gh.addedLines(repo, batch.number))) {
+        if (fold?.replaces || (await gh.addedLines(repo, n)) && (await gh.addedLines(repo, batch.number))) {
           await noteFoldMergedWithoutProof(db, attempt, { number: batch.number, mergedAt: batch.mergedAt })
         }
       }
@@ -645,7 +653,8 @@ async function reportsNamedBy(db: Db, release: PullFacts, repo: string, reportId
   if (error) return named
   for (const r of (Array.isArray(data) ? data : []) as Array<{ id: string; custom_metadata: unknown }>) {
     const f = foldedIntoOf(r.custom_metadata)
-    if (f && f.pr_number === release.number && repoOfPrUrl(f.pr_url) === repo) named.add(r.id)
+    // "Replaces #N" is a claim a person answers, never a list the lines prove (BL-254).
+    if (f && !f.replaces && f.pr_number === release.number && repoOfPrUrl(f.pr_url) === repo) named.add(r.id)
   }
   return named
 }

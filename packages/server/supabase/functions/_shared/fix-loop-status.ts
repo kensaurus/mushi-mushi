@@ -100,6 +100,8 @@ export interface FoldedInto {
   at: string
   /** The batch merged and Mushi found no proof it carried the fix; a person is asked (R11). */
   merged_at?: string
+  /** That PR only says it replaces the fix ("Supersedes #N", fix-replaced.ts): a person always answers. */
+  replaces?: true
 }
 
 export function foldedIntoOf(meta: unknown): FoldedInto | null {
@@ -108,7 +110,7 @@ export function foldedIntoOf(meta: unknown): FoldedInto | null {
   const o = f as Record<string, unknown>
   if (typeof o.pr_number !== 'number' || typeof o.pr_url !== 'string' || typeof o.at !== 'string' || !Number.isFinite(Date.parse(o.at))) return null
   const merged = typeof o.merged_at === 'string' && Number.isFinite(Date.parse(o.merged_at)) ? { merged_at: o.merged_at } : {}
-  return { pr_number: o.pr_number, pr_url: o.pr_url, from_pr_number: typeof o.from_pr_number === 'number' ? o.from_pr_number : null, at: o.at, ...merged }
+  return { pr_number: o.pr_number, pr_url: o.pr_url, from_pr_number: typeof o.from_pr_number === 'number' ? o.from_pr_number : null, at: o.at, ...merged, ...(o.replaces === true ? { replaces: true as const } : {}) }
 }
 /** A PR whose state Mushi has never read for this long is reported, not trusted. */
 export const PR_UNREAD_LIMIT_MS = 24 * 60 * 60_000

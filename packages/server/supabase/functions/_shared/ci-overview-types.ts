@@ -109,6 +109,8 @@ export interface CiOverview {
     memPeakMb: number | null
     /** The first step that failed (`firstFailedStep`); null when none failed. */
     failedStep: string | null
+    /** It failed only because another job of its run did (a "CI Gate"): shown, not counted (BL-430). */
+    repeats?: true
   }>
   stats: {
     jobs: number

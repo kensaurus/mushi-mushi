@@ -91,6 +91,8 @@ describe('recentFailed', () => {
     expect(recentFailed([{ ...red, headBranch: null }, { ...green, headBranch: null }], NOW).map((f) => f.job.id)).toEqual([red.id])
     // A pass BEFORE the failure settles nothing.
     expect(recentFailed([red, { ...green, completedAt: ago(1200) }], NOW).map((f) => f.job.id)).toEqual([red.id])
+    // A gate that only sums up the failed job is not one more failure (BL-430).
+    expect(recentFailed([red, { ...other, repeats: true }], NOW).map((f) => f.job.id)).toEqual([red.id])
   })
 
   it('calls a stop with no runner "waited", not a machine fault', () => {

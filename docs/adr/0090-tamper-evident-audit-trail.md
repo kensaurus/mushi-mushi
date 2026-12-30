@@ -176,7 +176,10 @@ matter cannot happen without it. Before this ADR:
 - **Control-job history kept 400 days.** Migration 20261202220100 keeps
   `cron.job_run_details` for the jobs in `cron_history_control_jobs()`
   (retention, evidence, alerting, safety stops) for 400 days; other jobs keep
-  7 days. History deleted before the migration is not recovered.
+  7 days. History deleted before the migration is not recovered. The daily clean-up
+  that replaced that migration's two jobs deleted every job's history after
+  7 days until 20261230111000 made it read the same list; the list now also
+  names that clean-up, the sign-in clean-up and the security check.
 - **Key rows come only from the server (2026-12-04).** Migration
   20261204400000 drops any owner insert policy on `project_api_keys`, revokes
   every client privilege on the table, and gives `authenticated` back SELECT

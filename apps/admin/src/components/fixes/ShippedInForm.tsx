@@ -16,6 +16,7 @@ import { shippedInPr, type ShippedInFields } from '../../lib/shippedIn'
 export function ShippedInForm({
   fixId,
   prNumber,
+  suggested = null,
   onLinked,
   variant = 'primary',
   testIdPrefix = 'fix',
@@ -23,13 +24,15 @@ export function ShippedInForm({
   fixId: string
   /** The fix's own (closed) PR, named in the sentence when known. */
   prNumber?: number | null
+  /** The merged PR the page asks about: filled in, so "yes" is one press. */
+  suggested?: number | null
   onLinked?: () => void
   /** 'ghost' where the page already has its main button. */
   variant?: 'primary' | 'ghost'
   testIdPrefix?: string
 }) {
   const toast = useToast()
-  const [pr, setPr] = useState('')
+  const [pr, setPr] = useState(suggested ? String(suggested) : '')
   const [busy, setBusy] = useState(false)
   // The answer stays on the page as well as in the toast: checking a big batch PR takes seconds, and
   // a toast that came and went left only a spinner behind (console walk 2026-12-04, gap C).
@@ -64,12 +67,12 @@ export function ShippedInForm({
         void link()
       }}
     >
-      <p className="w-full text-fg-secondary">{own} closed without merging. If its change shipped in another PR, such as a batch, link that PR.</p>
+      {suggested ? null : <p className="w-full text-fg-secondary">{own} closed without merging. If its change shipped in another PR, such as a batch, link that PR.</p>}
       <div className="w-28">
         <Input label="Shipped in PR #" inputMode="numeric" value={pr} onChange={(e) => setPr(e.target.value)} placeholder="1339" />
       </div>
       <Btn kind="save" glyph="link" size="sm" variant={variant} type="submit" disabled={!valid} loading={busy} data-testid={`${testIdPrefix}-shipped-in-link`}>
-        Link
+        {suggested && n === suggested ? `Yes, #${n} shipped it` : 'Link'}
       </Btn>
       {busy ? (
         <p role="status" className="w-full text-fg-muted" data-testid={`${testIdPrefix}-shipped-in-checking`}>

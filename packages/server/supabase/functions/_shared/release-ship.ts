@@ -275,6 +275,33 @@ export function leftOutOfList(body: string | null | undefined, reportId: string 
   return listed.length > 0 && !listed.includes(reportId.toLowerCase())
 }
 
+/** "Supersedes #12", "Replaces PR #12", "Fixes MUSHI-57f0c6ba"; never "superseded by #12" or "does not replace #12". */
+const REPLACES = /\b(?:supersed(?:es?|ing)|replac(?:es?|ing))\b/i
+const FIXES_REPORT = /\b(?:supersed(?:es?|ing)|replac(?:es?|ing)|fix(?:es)?|closes?|resolves?)\b/i
+const NOT_REPLACING = /\b(?:not|never|without|n't)\s+(?:\w+\s+)?$/i
+
+/** The text says it replaces something: worth reading the open fixes for. */
+export function saysItReplaces(title: string, body: string | null | undefined): boolean {
+  const text = `${title}\n${body ?? ''}`
+  return REPLACES.test(text) || (/\bMUSHI-[0-9a-f]{8}/i.test(text) && FIXES_REPORT.test(text))
+}
+
+/**
+ * A PR says it did the work of fix PR `n`, or of its report ("MUSHI-<id>"). A claim, not proof: it only
+ * makes the bug ask a person (fix-replaced.ts).
+ */
+export function replacesFix(title: string, body: string | null | undefined, n: number, reportId?: string | null): boolean {
+  const names = (line: string, verb: RegExp, target: string) => {
+    for (const m of line.matchAll(new RegExp(`${verb.source}[^\\n]{0,60}?${target}`, 'gi'))) {
+      if (!NOT_REPLACING.test(line.slice(0, m.index))) return true
+    }
+    return false
+  }
+  const id = reportId && UUID_RE.test(reportId) ? reportId.slice(0, 8) : null
+  return `${title}\n${body ?? ''}`.split('\n').some((line) =>
+    names(line, REPLACES, `#${escapeNum(n)}(?!\\d)`) || (id !== null && names(line, FIXES_REPORT, `\\bMUSHI-${id}`)))
+}
+
 /** Every report id a PR body lists (see listsMushiReport), lowercase, each once. One under "Taken out" is not listed. */
 export function mushiReportIds(body: string | null | undefined): string[] {
   const ids = new Set<string>()

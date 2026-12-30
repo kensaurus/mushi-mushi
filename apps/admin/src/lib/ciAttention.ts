@@ -105,7 +105,7 @@ export function recentFailed(jobs: CiJob[], now: number, windowMs = RECENT_FAILE
   const newest = newestRuns(jobs)
   for (const job of jobs) {
     const outcome = jobOutcome(job)
-    if (outcome !== 'code_failure' && outcome !== 'infra') continue
+    if ((outcome !== 'code_failure' && outcome !== 'infra') || job.repeats) continue
     if (outcome === 'code_failure' && job.completedAt && !newest.has(job.id)) continue
     const at = Date.parse(job.completedAt ?? job.startedAt ?? job.createdAt ?? '')
     if (!Number.isFinite(at) || now - at > windowMs) continue

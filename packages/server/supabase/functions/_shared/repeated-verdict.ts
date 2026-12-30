@@ -38,7 +38,7 @@ const NOT_A_TRY = /^(?:mushi work stopped|mushi work infra:|Reaped:)|rate.?limit
 function notATry(a: VerdictAttempt): boolean {
   const status = (a.status ?? '').toLowerCase()
   if (status.startsWith('skipped')) return true
-  if (a.failure_category === 'llm_rate_limit') return true
+  if (a.failure_category === 'llm_rate_limit' || a.failure_category === 'github_rate_limit') return true
   const error = a.error ?? ''
   return NOT_A_TRY.test(error) || isAgentOutOfUsageError(error)
 }
