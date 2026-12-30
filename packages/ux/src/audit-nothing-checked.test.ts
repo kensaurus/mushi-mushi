@@ -40,14 +40,14 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
 it('stops with the reason when no page opened', async () => {
   Object.assign(fake, { found: [], skipped: ['skipped /: HTTP 500'] })
-  await expect(runAudit({ url: URL_, outDir: dir })).rejects.toThrow(`No page could be opened under ${URL_}, so nothing was checked. First: skipped /: HTTP 500.`)
+  await expect(runAudit({ url: URL_, outDir: dir, reviewModel: 'none' })).rejects.toThrow(`No page could be opened under ${URL_}, so nothing was checked. First: skipped /: HTTP 500.`)
 })
 
 it('stops when no picture could be taken', async () => {
   fake.capture = () => {
     throw new Error('Timeout 60000ms exceeded')
   }
-  await expect(runAudit({ url: URL_, outDir: dir })).rejects.toThrow('No picture could be taken of any page, so nothing was checked. First: / on desktop: Timeout 60000ms exceeded')
+  await expect(runAudit({ url: URL_, outDir: dir, reviewModel: 'none' })).rejects.toThrow('No picture could be taken of any page, so nothing was checked. First: / on desktop: Timeout 60000ms exceeded')
 })
 
 it('names the views it could not check next to the ones it did', async () => {
@@ -55,14 +55,14 @@ it('names the views it could not check next to the ones it did', async () => {
     if (vp === 'mobile') throw new Error('Timeout 60000ms exceeded')
     return clean
   }
-  const r = await runAudit({ url: URL_, outDir: dir })
+  const r = await runAudit({ url: URL_, outDir: dir, reviewModel: 'none' })
   expect(r.notCaptured).toEqual(['/ on phone: Timeout 60000ms exceeded'])
   expect(readFileSync(join(dir, 'summary.md'), 'utf8')).toContain('- / on phone: Timeout 60000ms exceeded')
 })
 
 it('says how to sign in when the app shows its sign-in page', async () => {
   fake.landedOn = 'http://localhost:3000/login'
-  await expect(runAudit({ url: URL_, outDir: dir })).rejects.toThrow('mushi-ux login --url http://localhost:3000')
+  await expect(runAudit({ url: URL_, outDir: dir, reviewModel: 'none' })).rejects.toThrow('mushi-ux login --url http://localhost:3000')
 })
 
 it('lists the worst findings first and counts the rest', () => {

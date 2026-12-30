@@ -3,6 +3,7 @@
  * `mushi ux run --sync` that fails or is stopped with Ctrl+C: its end reaches the console before the
  * process exits. Without that last sync the console says "Running" for good, a cloud run included.
  */
+import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -40,6 +41,9 @@ afterEach(() => {
 
 it('syncs the end of a failed run before it exits with the failure', async () => {
   dir = mkdtempSync(join(tmpdir(), 'mushi-ux-cli-'))
+  // A run starts from a commit, and the command says so before anything else.
+  execFileSync('git', ['init', '-q'], { cwd: dir })
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'First'], { cwd: dir })
   process.chdir(dir)
   vi.stubEnv('MUSHI_API_KEY', 'k')
   vi.stubEnv('MUSHI_PROJECT_ID', 'p1')
