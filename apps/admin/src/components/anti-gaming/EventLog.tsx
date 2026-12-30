@@ -6,6 +6,7 @@
 
 import { useMemo, useState, type ReactNode } from 'react'
 import { consoleDate } from '../../lib/format'
+import { flagReason } from '../../lib/flagReason'
 import { shortReporterKey } from '../../lib/reporterKey'
 import { ConfigHelp } from '../ConfigHelp'
 import { IconChevronDown } from '../icons'
@@ -86,16 +87,17 @@ export function groupEvents(events: readonly AntiGamingEvent[], identical = true
 
 function EventLine({ group: g, open, onToggle }: { group: EventGroup; open: boolean; onToggle: () => void }) {
   const many = g.events.length > 1
+  const why = flagReason(g.reason)
   const line: ReactNode = (
     <>
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm">
-        <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-fg">
+        <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-fg">
           <StatusGlyph tone={EVENT_TONE[g.event_type] ?? 'off'} /> {eventLabel(g.event_type)}
         </span>
         {many ? <span className="shrink-0 tabular-nums text-fg-secondary">{g.events.length} times</span> : null}
-        <span className="min-w-0 text-fg-secondary wrap-break-word">{g.reason ?? 'No reason given'}</span>
+        <span className="min-w-0 text-fg-secondary wrap-break-word">{why ? why.detail ?? why.what : 'No reason given'}</span>
       </span>
-      <span className="flex flex-wrap items-center gap-x-3 text-xs text-fg-muted">
+      <span className="flex flex-wrap items-center gap-x-3 text-xs text-fg-secondary">
         <span title={many ? `First: ${consoleDate(g.first_at, { time: true })}\nLast: ${consoleDate(g.last_at, { time: true })}` : undefined}>
           <RelativeTime value={g.last_at} />
         </span>
@@ -144,8 +146,8 @@ export function EventLog({ events, loading, type, onType }: {
   return (
     <section id="anti-gaming-events" aria-label="Recent events" className="flex min-w-0 scroll-mt-4 flex-col gap-2" data-dav-anchor="anti-gaming:verify">
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-        <h3 className="mr-auto text-sm font-semibold text-fg">
-          Recent events {none ? null : <span className="font-normal tabular-nums text-fg-muted">{events.length}</span>}
+        <h3 className="section-title mr-auto">
+          Recent events {none ? null : <span className="text-sm font-normal tabular-nums text-fg-secondary">{events.length}</span>}
         </h3>
         {none ? null : (
           <>
