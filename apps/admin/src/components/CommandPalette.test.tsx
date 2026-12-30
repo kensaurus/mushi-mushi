@@ -20,7 +20,9 @@ vi.mock('../lib/supabase', () => ({ apiFetch: api.apiFetch, supabase: {} }))
 vi.mock('../lib/paletteAssist', () => ({ sendPaletteAssist: vi.fn() }))
 vi.mock('../lib/pageContext', () => ({ usePageContext: () => null }))
 vi.mock('../lib/recentEntities', () => ({ useRecentEntities: () => [] }))
-const viewer = vi.hoisted(() => ({ isSuperAdmin: false, isOperator: false }))
+const viewer = vi.hoisted(() => ({ isSuperAdmin: false, isOperator: false, projectRole: 'owner' }))
+const active = vi.hoisted(() => ({ id: 'p1' as string | null }))
+vi.mock('./ProjectSwitcher', () => ({ useActiveProjectId: () => active.id }))
 vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => viewer }))
 
 import { CommandPalette } from './CommandPalette'
@@ -29,9 +31,12 @@ import { commandPalette } from '../lib/useCommandPalette'
 let container: HTMLDivElement
 let root: Root
 let currentPath = ''
+let currentSearch = ''
 
 function PathProbe() {
-  currentPath = useLocation().pathname
+  const at = useLocation()
+  currentPath = at.pathname
+  currentSearch = at.search
   return null
 }
 
@@ -148,6 +153,52 @@ describe('CommandPalette search', () => {
       await vi.advanceTimersByTimeAsync(10)
     })
     expect(currentPath).toBe('/reports/r-1')
+  })
+})
+
+// Owner, 2026-12-30: the one prompt setup could not be found from anywhere.
+describe('Set up with one prompt', () => {
+  const found = () => [...document.querySelectorAll<HTMLElement>('[cmdk-item]')].find((el) => el.textContent?.includes('Set up with one prompt'))
+  afterEach(() => {
+    viewer.projectRole = 'owner'
+    active.id = 'p1'
+  })
+
+  it.each(['one prompt', 'configure', 'configurator', 'installer', 'setup', 'set up'])('is found by "%s"', async (query) => {
+    await render()
+    await act(async () => typeInto(input(), query))
+    expect(found()).toBeTruthy()
+  })
+
+  // On live data the matching bug reports came first, and this stood below all of them.
+  it.each(['one prompt', 'configure'])('stands above the bug reports that match "%s"', async (query) => {
+    await render()
+    await act(async () => typeInto(input(), query))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    const items = [...document.querySelectorAll('[cmdk-item]')].map((el) => el.textContent ?? '')
+    const report = items.findIndex((t) => t.includes('Checkout button does nothing on Safari'))
+    expect(report).toBeGreaterThan(0)
+    expect(items.findIndex((t) => t.includes('Set up with one prompt'))).toBeLessThan(report)
+  })
+
+  it('opens its own address', async () => {
+    await render()
+    await act(async () => typeInto(input(), 'one prompt'))
+    await act(async () => {
+      found()!.click()
+      await vi.advanceTimersByTimeAsync(10)
+    })
+    expect(currentPath + currentSearch).toBe('/onboarding?tab=prompt')
+  })
+
+  it.each([['member', 'p1'], ['viewer', 'p1'], ['owner', null]])('is not offered to a %s with app %s', async (role, app) => {
+    viewer.projectRole = role
+    active.id = app
+    await render()
+    await act(async () => typeInto(input(), 'one prompt'))
+    expect(found()).toBeUndefined()
   })
 })
 

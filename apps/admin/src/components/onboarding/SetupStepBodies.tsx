@@ -28,6 +28,9 @@ import { SetupQuestions, type SetupQuestionsView } from './SetupQuestions'
 import { IsItLiveCard } from './IsItLiveCard'
 import { TimeToFirstDiagnosisCard } from './TimeToFirstDiagnosisCard'
 
+/** The request and the questions: where `?tab=prompt` scrolls to. */
+export const ONE_PROMPT_ID = 'one-prompt'
+
 function KeyError({ message }: { message: string | null }) {
   return message ? <p role="alert" className="text-xs text-danger-foreground">{message}</p> : null
 }
@@ -129,8 +132,9 @@ export function ReportButtonStep({ project, rail, waiting, apiKey, mayManage, on
   onProblem: () => void
 }) {
   const checksIn = rail.heartbeat ? heartbeatSentence(rail.heartbeat) : null
-  // Only for an app that is not connected yet, and for someone who may connect it.
-  const offerAgent = !rail.heartbeat && mayManage && !full
+  // Before the check-in the install guide replaces it; after that both stand here (ADR 0170, 2026-12-30).
+  const connected = rail.heartbeat != null
+  const offerAgent = mayManage && (connected || !full)
   const [view, setView] = useState<SetupQuestionsView>({ main: false, agentPlan: false })
   // An agent that sent a plan has the request already.
   const offerShown = offerAgent && !view.agentPlan
@@ -140,8 +144,10 @@ export function ReportButtonStep({ project, rail, waiting, apiKey, mayManage, on
       {checksIn ? (
         <p className="min-w-0 text-xs text-fg-secondary wrap-anywhere" data-testid="setup-heartbeat">{checksIn}</p>
       ) : null}
-      {offerShown ? <AgentSetupOffer projectId={project.project_id} byHand="Add the code yourself." codeId="setup-code" quiet={view.main} /> : null}
-      <SetupQuestions key={`questions-${project.project_id}`} projectId={project.project_id} appName={project.project_name} mayManage={mayManage} offer={!rail.heartbeat && !full} waiting={waiting} onView={setView} />
+      <div id={ONE_PROMPT_ID} className="scroll-mt-16 space-y-3 empty:hidden">
+        {offerShown ? <AgentSetupOffer projectId={project.project_id} connected={connected} byHand="Add the code yourself." codeId="setup-code" quiet={view.main} /> : null}
+        <SetupQuestions key={`questions-${project.project_id}`} projectId={project.project_id} appName={project.project_name} mayManage={mayManage} offer={connected ? mayManage : !full} waiting={waiting} onView={setView} />
+      </div>
       <div id="setup-code" tabIndex={-1} className="scroll-mt-16 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
       {full ? (
         <SdkInstallCard
@@ -153,7 +159,7 @@ export function ReportButtonStep({ project, rail, waiting, apiKey, mayManage, on
           showConnectionStatus={!rail.heartbeat}
           codeAfterKey
           embedded
-          agentOfferAbove={view.main}
+          agentOfferAbove={offerShown || view.main}
           onKeyMade={onKeyMade}
         />
       ) : (

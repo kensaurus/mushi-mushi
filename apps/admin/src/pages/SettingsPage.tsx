@@ -28,6 +28,7 @@ import { docsUrl } from '../lib/docsUrl';
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture';
 import { ReadOnlyLine } from '../components/ReadOnlyLine';
 import { AdminOnlyLine } from '../components/settings/AdminOnlyLine';
+import { OnePromptDoor } from '../components/settings/OnePromptDoor';
 import { GeneralPanel } from '../components/settings/GeneralPanel';
 import { AutofixModePanel } from '../components/settings/AutofixModePanel';
 import { SpendLimitsPanel } from '../components/settings/SpendLimitsPanel';
@@ -327,6 +328,8 @@ function SettingsPageBody({
           .
         </p>
       ) : null}
+
+      <OnePromptDoor />
 
       {/* Keyed by app: a panel's unsaved edits and loaded values belong to the app they were read
           from, so switching apps in the header starts it again instead of saving them onto the other app. */}

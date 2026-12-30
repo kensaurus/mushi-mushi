@@ -8,10 +8,12 @@
  * A setting kept anywhere else needs a transaction before it may join.
  *
  * Never add one that signs in, holds a key or an address, spends (the assistant's
- * switch and its key), approves, deletes, decides who gets in, or takes the bug
- * button or the screenshot notice away. setup-settings.test.ts holds the list.
+ * switch and its key), approves, deletes, decides who gets in, starts or merges a
+ * fix, widens what a fix may touch, or takes the bug button or the screenshot
+ * notice away. one-prompt-setup.test.ts holds the list.
  */
 
+import { SHORT_FIX_BRANCH_TEMPLATE, validateFixBranchTemplate } from './fix-naming.ts'
 import { SDK_WIDGET_POSITIONS, SDK_WIDGET_THEMES, parseAccentColour } from './sdk-config.ts'
 import type { SetupSetting, SetupValue } from './setup-core.ts'
 
@@ -32,6 +34,17 @@ function alert(key: string, id: string, what: string, does: string): Stored {
   return { id, group: 'alerts', type: 'switch', what, does, column: 'notification_prefs', read: (r) => prefs(r)[key] !== false, write: (v, r) => ({ ...prefs(r), [key]: v }) }
 }
 const prefs = (row: Row): Row => (row.notification_prefs && typeof row.notification_prefs === 'object' ? (row.notification_prefs as Row) : {})
+
+/** The pattern Settings would save (settings-research.ts uses the same rule), or null. Empty means the standard one. */
+function branchPattern(v: string): string | null {
+  if (!v) return SHORT_FIX_BRANCH_TEMPLATE
+  try {
+    validateFixBranchTemplate(v)
+    return v
+  } catch {
+    return null
+  }
+}
 
 const SEVERITIES = ['low', 'medium', 'high', 'critical'] as const
 
@@ -94,6 +107,17 @@ const STORED: readonly Stored[] = [
   alert('fix.dispatched', 'alerts.fixStarted', 'Alert: fix started', 'Tell the team when an agent starts on a fix.'),
   alert('fix.pr_opened', 'alerts.fixReady', 'Alert: fix ready to look at', 'Tell the team when a fix has a pull request.'),
   alert('intelligence.report', 'alerts.weekly', 'Alert: weekly summary', 'Send the weekly summary of bugs and fixes.'),
+  {
+    id: 'fixes.branch', group: 'fixes', type: 'text', max: 200, what: 'Fix branch names',
+    does: "The name of each branch Mushi Mushi's own fix agent opens. Cursor, GitHub and local agents keep their own names. " +
+      'Standard: mushi/fix-{id6}. To match a repo: bugfix/, feature/, hotfix/, refactor/, chore/, docs/, test/ or ci/, then ' +
+      'MUSHI-{reportId}-, then lowercase words, {category}, {date} or {shortId}. Empty goes back to the standard one.',
+    expects: 'mushi/fix-{id6}, or a type and the report, such as bugfix/MUSHI-{reportId}-{category}',
+    tidy: branchPattern,
+    column: 'fix_branch_template',
+    read: (r) => orEmpty(r.fix_branch_template).trim() || SHORT_FIX_BRANCH_TEMPLATE,
+    write: (v) => (v === SHORT_FIX_BRANCH_TEMPLATE ? null : v),
+  },
 ]
 
 /** The list as the core and an agent read it. */
@@ -136,13 +160,14 @@ export function setupNotes(ids: readonly string[], row: Row | null): string[] {
   }
   if (groups.has('assistant') && row?.assistant_enabled !== true) notes.push('The in-app assistant is off, so nobody sees its texts yet.')
   if (groups.has('alerts') && setupChannels(row).length === 0) notes.push('Slack, Discord and Teams are not connected, so no chat gets these alerts yet.')
+  if (groups.has('fixes')) notes.push("This names the branches of Mushi Mushi's own fix agent. Cursor, GitHub and local agents keep their own branch names.")
   return notes
 }
 
 /** The app's settings pages that stay with the person: an agent has nothing to propose there. */
 export const SETUP_YOURS: readonly string[] = [
   'Turning the in-app assistant on, and whose AI key pays for it',
-  'Connecting Slack, Discord or Teams',
+  'Connecting GitHub, Linear, Slack, Discord or Teams',
   'API keys, members, plan and spending',
   'Approving merges and starting fixes',
 ]

@@ -36,10 +36,11 @@ vi.mock('../../lib/usePageData', () => ({
 }))
 
 // The full install guide, the live check and the backend check read their own data.
-vi.mock('../SdkInstallCard', () => ({ SdkInstallCard: () => createElement('div', { 'data-testid': 'sdk-install-card' }) }))
+vi.mock('../SdkInstallCard', () => ({ SdkInstallCard: (p: { agentOfferAbove?: boolean }) => createElement('div', { 'data-testid': 'sdk-install-card', 'data-offer-above': String(p.agentOfferAbove) }) }))
 vi.mock('./IsItLiveCard', () => ({ IsItLiveCard: () => null }))
 vi.mock('../BackendDiagnostics', () => ({ BackendDiagnostics: () => null }))
 
+import { integrationToolForHash } from '../../lib/integrationAnchors'
 import { SetupProgressRail } from './SetupProgressRail'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -187,15 +188,78 @@ describe('SetupProgressRail', () => {
     expect(button('Make a key and show the code')).toBeUndefined()
   })
 
-  it('offers the coding agent first, as the only main button, until the app has checked in', () => {
+  it('offers the coding agent first, as the only main button', () => {
     const mains = () => [...host.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent?.trim())
     render(project(true, false))
     expect(host.querySelector('[data-testid="agent-setup-offer"]')).toBeTruthy()
     expect(mains()).toEqual(['Copy the request'])
     render(project(true, false), {}, {}, 'mushi_just_made')
     expect(mains()).toEqual(['Copy the request'])
-    render(project(true, true), {}, { step: 'sdk', nonce: 'visit-2' })
-    expect(host.querySelector('[data-testid="agent-setup-offer"]')).toBeNull()
+    // First setup asks the agent to install; there is no door to a second place yet.
+    act(() => button('Copy the request')!.click())
+    expect(vi.mocked(navigator.clipboard.writeText).mock.calls[0]![0]).toContain('It puts a bug report button in the app')
+    expect(host.querySelector('[data-testid="setup-one-prompt-line"]')).toBeNull()
+  })
+
+  // Owner, 2026-12-30: "how do i access the one prompt configurator ... i dont see it anywhere". It hid after the check-in.
+  describe('an app that has checked in', () => {
+    const QUESTIONS = { settings: [{ id: 'button.label', now: '' }], alertChannels: [] }
+    const door = () => host.querySelector<HTMLAnchorElement>('[data-testid="setup-one-prompt-line"] a')
+
+    it('names the one prompt setup on Set up, with every step closed', () => {
+      state.ttfd = { keyMintedAt: null, firstDiagnosisAt: new Date().toISOString(), ms: 60_000, firstReportId: 'r-123' }
+      render(project(true, true, true))
+      expect(openSteps()).toEqual([])
+      expect(door()?.textContent).toBe('Set up with one prompt')
+      expect(door()?.getAttribute('href')).toBe('/onboarding?tab=prompt')
+    })
+
+    it('shows the request for a connected agent and the five questions, before the install guide', () => {
+      state.setup = QUESTIONS
+      render(project(true, true), {}, { step: 'sdk' })
+      expect(door()).toBeNull()
+      const [offer, questions, guide] = ['agent-setup-offer', 'setup-questions', 'sdk-install-card'].map((id) => host.querySelector(`[data-testid="${id}"]`)!)
+      expect(offer!.compareDocumentPosition(questions!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(questions!.compareDocumentPosition(guide!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(host.querySelector('#one-prompt')?.contains(offer!)).toBe(true)
+      // The guide under it has the same request and its own filled button: told to leave both out.
+      expect(guide!.getAttribute('data-offer-above')).toBe('true')
+      act(() => button('Copy the request')!.click())
+      const copied = vi.mocked(navigator.clipboard.writeText).mock.calls[0]![0]
+      expect(copied).toContain('setup_options')
+      expect(copied).toContain('p1')
+      expect(copied).not.toContain('It puts a bug report button in the app')
+    })
+
+    it('says how to connect the agent, and links what only a person connects', () => {
+      render(project(true, true), {}, { step: 'sdk' })
+      const links = Object.fromEntries([...host.querySelectorAll('[data-testid="agent-setup-offer"] a')].map((a) => [a.textContent?.trim(), a.getAttribute('href')]))
+      expect(links).toEqual({
+        'Connect it once': '/mcp?tab=setup',
+        GitHub: '/integrations/config#platform-card-github',
+        Linear: '/integrations/config#integrations-linear',
+        Slack: '/integrations/config#integrations-slack',
+        Discord: '/integrations/config#integrations-discord',
+        Teams: '/integrations/config#integrations-teams',
+      })
+      // Each opens that tool's own drawer.
+      for (const [name, to] of Object.entries(links)) if (name !== 'Connect it once') expect(integrationToolForHash(to!.split('#')[1]), name).toBe(name.toLowerCase())
+    })
+
+    it('a plan that waits comes first: no request, no door', () => {
+      state.approvals = waitingPlan
+      render(project(true, true))
+      expect(door()).toBeNull()
+      act(() => button('Look at them')!.click())
+      expect(host.querySelector('[data-testid="agent-setup-offer"]')).toBeNull()
+      expect([...host.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent?.trim())).toEqual(['Change 1 setting'])
+    })
+
+    it('a member sees none of it', () => {
+      state.ttfd = { projectRole: 'member' } as never
+      render(project(true, true), {}, { step: 'sdk' })
+      for (const id of ['setup-one-prompt-line', 'agent-setup-offer', 'setup-questions', 'setup-questions-readonly']) expect(host.querySelector(`[data-testid="${id}"]`), id).toBeNull()
+    })
   })
 
   const waitingPlan = {

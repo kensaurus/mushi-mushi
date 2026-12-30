@@ -348,6 +348,15 @@ describe('Links to the old tabs', () => {
     expect(host.querySelector('[data-testid="sdk-install-card"]')).not.toBeNull()
   })
 
+  // ADR 0170, 2026-12-30: the one address of the one prompt setup, also before the first report.
+  it('tab=prompt opens the one prompt setup and scrolls to it, not the first-run screen', () => {
+    mountAt('/onboarding?tab=prompt')
+    expect(openStep()).toBe('sdk')
+    expect(latest.hash).toBe('#one-prompt')
+    expect(host.querySelector('#one-prompt [data-testid="agent-setup-offer"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="onboarding-first-run"]')).toBeNull()
+  })
+
   // The server's checklist sends two steps to tab=verify: the key, then the test report.
   it('tab=verify means the key while it is missing, and the test report after that', () => {
     state.hasKey = false

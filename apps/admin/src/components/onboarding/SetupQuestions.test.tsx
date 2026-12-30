@@ -235,7 +235,7 @@ describe('without the questions', () => {
     expect(state.paths.every((p) => p === null)).toBe(true)
   })
 
-  it('an app that has checked in has none, but a check-in never closes them under somebody', () => {
+  it('shows none without an offer, and never closes them under somebody', () => {
     render({ offer: false })
     expect(host.textContent).toBe('')
     render({ offer: true })

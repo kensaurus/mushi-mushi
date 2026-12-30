@@ -91,12 +91,23 @@ export async function undoSetup(id: string): Promise<{ ok: boolean; message: str
   }
 }
 
-/** What to paste to an AI agent that is connected over MCP. */
-export const SETUP_REQUEST = `Set up Mushi Mushi for this app with the Mushi Mushi tools you are connected to.
+/** The one address of the one prompt setup: Set up, open at the request and the five questions. */
+export const ONE_PROMPT_PATH = '/onboarding?tab=prompt'
+export const ONE_PROMPT_LABEL = 'Set up with one prompt'
+
+/**
+ * What to paste to an AI agent for an app that is set up. It names the app, because one agent may reach several, and
+ * says what to do for an agent that is not connected over MCP yet.
+ */
+export function setupRequest(projectId?: string): string {
+  return `Set up Mushi Mushi for this app with the Mushi Mushi tools you are connected to.${projectId ? ` In Mushi Mushi this app is project ${projectId}: give that id to both tools below.` : ''}
 1. Call setup_options to see what can be set and how it is set now. If you do not have that tool, call enable_toolset with "setup" first.
-2. Look at this app's colours, words and layout, then ask me at most three short questions.
+   If you have no Mushi Mushi tools at all, run: ${cliCommand('npx mushi-mushi setup --ide claude')}
+   In Cursor, use --ide cursor. Then ask me to restart you, sign in to Mushi Mushi, choose this app, tick "Also allow changes", and paste this request again. Stop there.
+2. Look at this app's colours, words and layout, and at how its repo names branches. Then ask me at most three short questions.
 3. Send everything as one plan with propose_setup, with a short reason for each change, and give me the link.
 I look at it there and press once. Never ask me for a key or a password.`
+}
 
 /**
  * The same for an app that is not set up yet. That agent has no Mushi Mushi tools, and an editor reads a new

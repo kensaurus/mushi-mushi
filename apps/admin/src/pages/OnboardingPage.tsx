@@ -25,6 +25,7 @@ import { SetupCount, setupProgressOf } from '../components/onboarding/SetupCount
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { Btn, Card, CopyButton, ErrorAlert, HelpBanner, Input, Loading, PanelGroup, Section } from '../components/ui'
 import { SetupProgressRail } from '../components/onboarding/SetupProgressRail'
+import { ONE_PROMPT_ID } from '../components/onboarding/SetupStepBodies'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { OnboardingSetupReadout } from '../components/onboarding/OnboardingSetupReadout'
 import { SetupGapsSection } from '../components/onboarding/SetupGapsSection'
@@ -94,6 +95,8 @@ function resolveTabParam(value: string | null): string | null {
 /** Room below: optional tools to connect, and what to check when something is not working. */
 const MORE_ID = 'more-to-connect'
 const PROBLEM_ID = 'fix-a-problem'
+/** What each link scrolls to; the other steps are at the top already. */
+const SECTION_OF_TAB: Record<string, string> = { diagnose: PROBLEM_ID, steps: MORE_ID, prompt: ONE_PROMPT_ID }
 
 /**
  * @internal Exported for tests. The step an old tab link means. `verify` was two steps in one tab:
@@ -102,7 +105,7 @@ const PROBLEM_ID = 'fix-a-problem'
 export function stepForTab(tab: string | null, at: { cli: boolean; hasApp: boolean; hasKey: boolean }): SetupRailStepId | null {
   // Every other step only says it needs an app.
   if (!at.hasApp) return 'project'
-  if (tab === 'sdk') return 'sdk'
+  if (tab === 'sdk' || tab === 'prompt') return 'sdk'
   if (tab === 'verify') return at.hasKey ? 'report' : 'key'
   if (at.cli && (tab === null || tab === 'steps')) return 'project'
   return null
@@ -457,7 +460,7 @@ export function OnboardingPage() {
   useEffect(() => {
     if (!ready) return
     if (tabParam === 'diagnose') setProblemOpen(true)
-    const section = tabParam === 'diagnose' ? PROBLEM_ID : tabParam === 'steps' && !setupCliMode ? MORE_ID : null
+    const section = tabParam === null || (tabParam === 'steps' && setupCliMode) ? undefined : SECTION_OF_TAB[tabParam]
     // The hash does the scrolling: useScrollToHash stays with the section while the parts above it load.
     if (section && !location.hash) navigate({ search: location.search, hash: section }, { replace: true })
   }, [ready, tabParam, setupCliMode, location.hash, location.search, navigate])

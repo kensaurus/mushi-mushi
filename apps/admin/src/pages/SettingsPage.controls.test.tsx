@@ -95,7 +95,7 @@ const BUDGET = {
 }
 
 // `byok`: the plan includes own AI keys (only the AI keys test turns it on; the budgets stay on Free).
-const state = vi.hoisted(() => ({ fx: null as unknown as Fixture, byok: false, keys: [] as unknown[], project: null as string | null, reload: vi.fn() }))
+const state = vi.hoisted(() => ({ fx: null as unknown as Fixture, byok: false, keys: [] as unknown[], project: null as string | null, role: 'owner', reload: vi.fn() }))
 const pageData = (data: unknown) => ({ data, loading: false, error: null, errorCode: null, errorMessage: null, isValidating: false, lastFetchedAt: null, reload: vi.fn() })
 
 function dataFor(path: string): unknown {
@@ -139,7 +139,7 @@ vi.mock('../lib/useSetupStatus', () => ({
 vi.mock('../lib/useEntitlements', async (importOriginal) => ({
   // The AI keys tab reads isByokLocked from the real module.
   ...(await importOriginal<object>()),
-  useEntitlements: () => ({ canEditProject: true, has: (flag: string) => state.byok && flag === 'byok', isOperator: false, isSuperAdmin: false, loading: false, planName: state.byok ? 'Studio' : 'Free' }),
+  useEntitlements: () => ({ canEditProject: state.role !== 'viewer', projectRole: state.role, has: (flag: string) => state.byok && flag === 'byok', isOperator: false, isSuperAdmin: false, loading: false, planName: state.byok ? 'Studio' : 'Free' }),
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => state.project }))
 vi.mock('../lib/realtime', () => ({ useRealtimeReload: () => ({ channelState: 'idle' }) }))
@@ -195,6 +195,7 @@ describe('Settings control budget (ADR 0069)', () => {
     state.byok = false
     state.keys = []
     state.project = PROJECT
+    state.role = 'owner'
   })
 
   afterEach(() => {
@@ -290,6 +291,32 @@ describe('Settings control budget (ADR 0069)', () => {
   it('opens Advanced when a link points into it', async () => {
     await mountSettings(ESTABLISHED, '/settings#supabase')
     expect(container.querySelector('#supabase')).not.toBeNull()
+  })
+
+  // Owner, 2026-12-30: "how do i access the one prompt configurator ... i dont see it anywhere" (from the AI keys tab).
+  it('every tab has the way to the one prompt setup, for owners and admins with an app', async () => {
+    const door = () => container.querySelector('[data-testid="settings-one-prompt"] a')
+    const fresh = async (entry: string) => {
+      await act(async () => root.unmount())
+      root = createRoot(container)
+      await mountSettings(ESTABLISHED, entry)
+    }
+    for (const tab of Object.keys(SETTINGS_TAB_LABELS)) {
+      await fresh(`/settings?tab=${tab}`)
+      expect(door()?.textContent, tab).toBe('Set up with one prompt')
+      expect(door()?.getAttribute('href'), tab).toBe('/onboarding?tab=prompt')
+      // Never the page's filled button (ADR 0099).
+      expect(door()?.getAttribute('data-button-strength'), tab).not.toBe('main')
+    }
+    for (const role of ['member', 'viewer']) {
+      state.role = role
+      await fresh('/settings')
+      expect(door(), role).toBeNull()
+    }
+    state.role = 'owner'
+    state.project = null
+    await fresh('/settings')
+    expect(door()).toBeNull()
   })
 
   // MB-013: an old /marketplace link lands here (lib/retiredPages.tsx), and only then says where plugins went.

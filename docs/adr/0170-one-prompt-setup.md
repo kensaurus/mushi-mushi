@@ -34,7 +34,7 @@ changed afterwards.
    changed since the plan was made is left alone, and the row says so.
 5. **One undo** puts back what the press set, except what was changed since.
 6. **The list is short and fixed in code**: the feedback button's look, the screenshot notice's text, the assistant's
-   texts, and which alerts are sent. Never on it: signing in, keys, addresses, channels, members, spending (so not the
+   texts, which alerts are sent, and since 2026-12-30 how fix branches are named. Never on it: signing in, keys, addresses, channels, members, spending (so not the
    assistant's switch either), approving, deleting, and hiding the bug button or the screenshot notice. A test holds the
    list.
 7. **The rules live in one file that imports nothing** (`setup-core.ts`), so another app can use it as it is. It becomes a
@@ -50,7 +50,7 @@ The owner decided that new users meet one-prompt setup as the second step, after
   names the line to paste after the restart an editor needs before it sees new tools. It holds no key.
 - It is part of the existing step. The count stays at four, and "connect GitHub" still waits for the first real report.
 - Only owners and admins see it: making the app's key and pressing the plan are theirs.
-- An app that has checked in no longer sees it.
+- An app that has checked in no longer sees it. (Reversed on 2026-12-30, see the amendment.)
 
 ## Amendment 2026-12-29 (second): a person's own answers are a plan too
 
@@ -58,7 +58,7 @@ The owner approved a page with a drawing of this ("build it now, as you recommen
 
 - **Five fixed questions in the same step**: the button's words, its colour, its corner, the note under a screenshot, and
   which bugs send a message. Each has a suggested answer with its reason, "Skip this" and "Choose the rest for me" (2026-12-30: it was "Choose for me", which did the same as the suggested answer). There is no AI in
-  it. They fill 10 of the 13 settings; the assistant's three texts are left out, because it is off and turning it on costs money.
+  it. They fill 10 of the 14 settings. The assistant's three texts are left out, because it is off and turning it on costs money; the branch names are an agent's to suggest, because it can read the repo.
 - **A drawing of the app** shows every setting as it is now (dashed) and as answered (solid). It draws only what is
   known: the app's name, today's settings and the connected chats.
 - **The same plan, press and undo.** The answers become one approval of kind `settings_setup`. A plan with no key prefix came
@@ -71,6 +71,26 @@ The owner approved a page with a drawing of this ("build it now, as you recommen
 - **Set up shows the plan that waits**, also after the app has checked in. An agent's plan is never replaced unseen: the
   person reads it first, or chooses to answer the questions instead.
 - Left for later: a plan that grows during an agent's chat, and the older tool in the first point below.
+
+## Amendment 2026-12-30: an app that is set up can find it too
+
+The owner opened Settings of a connected app and wrote: "how do i access the one prompt configurator and installer from
+mushi console? i dont see it anywhere ... settings could have a prompt configurator to help users configure since there are
+many settings and filing methods and repo styles right?"
+
+- **Reversed:** "An app that has checked in no longer sees it". The request and the five questions stay in the "add the
+  report button" step after the check-in. First setup is unchanged.
+- **One place, three doors.** Its address is `/onboarding?tab=prompt`. A line on Set up, a button on every Settings tab and
+  the menu search (Ctrl K) lead there. Only owners and admins see them.
+- **A connected app gets the request for a connected agent**, not the one that installs. It names the app, because one agent
+  may reach several, and says how an agent without Mushi Mushi's tools gets connected.
+- **A plan that waits still comes first**, in place of the request, and is never replaced unseen.
+- **One setting joins the list: `fixes.branch`**, the pattern for fix branch names, checked by the rule Settings uses. Only
+  Mushi Mushi's own fix agent reads it, and the plan says so.
+- **Turned down:** the language of answers about the code (stored, but nothing reads it), the shortest report text (the web
+  button ignores it and the phone kit does not apply it), and holding messages to reporters (a plan could take a person's
+  look away).
+- **Connecting GitHub, Linear, Slack, Discord or Teams stays with the person.** The block links each one's page.
 
 ## Consequences
 
