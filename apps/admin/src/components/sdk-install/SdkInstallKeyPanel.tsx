@@ -52,6 +52,7 @@ export function SdkInstallKeyPanel({
   onKeyMade,
   flat = false,
   quiet = false,
+  fold = false,
   sdkEnv,
   mayMakeKeys = true,
 }: {
@@ -69,6 +70,8 @@ export function SdkInstallKeyPanel({
   quiet?: boolean
   /** The env names the chosen install method reads; null when its snippet holds the values (UW-6). */
   sdkEnv?: ProjectMushiEnvVars | null
+  /** On a set-up step: only the key the app runs on shows, the others behind "Show all", so the code comes next. */
+  fold?: boolean
   /** False for a member or viewer: an app's keys are made, replaced and revoked by its owners and admins. */
   mayMakeKeys?: boolean
 }) {
@@ -157,7 +160,8 @@ export function SdkInstallKeyPanel({
     if (failed.length > 0) onError(`Revoked ${done.size} of ${staleKeys.length} stale keys. Not revoked: ${failed.join(', ')}.`)
   }
 
-  const visibleKeys = showAll ? activeKeys : activeKeys.slice(0, VISIBLE_KEY_LIMIT)
+  const keyLimit = !fold ? VISIBLE_KEY_LIMIT : activeKeys[0]?.last_seen_at ? 1 : 0
+  const visibleKeys = showAll ? activeKeys : activeKeys.slice(0, keyLimit)
   // Never-used keys sort last; two or more share one "Never used · N" heading
   // instead of the same pill on every row (round-2 review 2026-11-18).
   const neverIds = visibleKeys.filter((k) => k.created_at && !k.last_seen_at).map((k) => k.id)
@@ -211,11 +215,13 @@ export function SdkInstallKeyPanel({
       {!apiKey && activeKeys.length > 0 && (
         <Box className={flat ? 'space-y-2' : 'px-3 py-2.5 space-y-2'}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-2xs font-medium text-fg-secondary">
-              Active API key{activeKeys.length > 1 ? 's' : ''}
+            <span className="text-sm font-semibold text-fg">
+              {fold && keyLimit === 0
+                ? `${activeKeys.length} API key${activeKeys.length > 1 ? 's' : ''}${activeKeys.every((k) => k.created_at) ? ', none used yet' : ''}`
+                : `Active API key${activeKeys.length > 1 ? 's' : ''}`}
             </span>
             {mayMakeKeys && <div className="flex items-center gap-1.5">
-              {staleKeys.length > 0 && (
+              {staleKeys.length > 0 && (!fold || showAll) && (
                 <Tooltip content="SDK keys no app has used for over 7 days. The key your app used last stays. You confirm first." side="top">
                   <Btn kind="destructive" size="sm" variant="ghost" onClick={() => setConfirmStale(true)} data-testid="revoke-stale-keys">
                     Revoke {staleKeys.length} stale key{staleKeys.length === 1 ? '' : 's'}
@@ -232,7 +238,7 @@ export function SdkInstallKeyPanel({
               </Tooltip>
             </div>}
           </div>
-          <ul className={flat ? 'divide-y divide-edge-subtle' : 'space-y-1.5'} aria-label="Active API keys">
+          {visibleKeys.length > 0 ? <ul className={flat ? 'divide-y divide-edge-subtle' : 'space-y-1.5'} aria-label="Active API keys">
             {visibleKeys.map((k) => {
               const diag = k.created_at ? diagnoseKey(k, null) : null
               const inNeverGroup = groupNever && diag?.status === 'never'
@@ -303,13 +309,13 @@ export function SdkInstallKeyPanel({
                 </li>
               )
             })}
-          </ul>
+          </ul> : null}
           {hiddenCount > 0 && (
             <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setShowAll(true)}>
-              Show all {activeKeys.length} keys
+              Show {activeKeys.length === 1 ? 'the key' : `all ${activeKeys.length} keys`}
             </Btn>
           )}
-          {showAll && activeKeys.length > VISIBLE_KEY_LIMIT && (
+          {showAll && activeKeys.length > keyLimit && (
             <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setShowAll(false)}>
               Show fewer
             </Btn>

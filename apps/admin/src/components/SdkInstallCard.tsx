@@ -283,6 +283,7 @@ export function SdkInstallCard({
         onKeyMade={onKeyMade}
         mayMakeKeys={mayManage}
         quiet={agentOfferAbove}
+        fold={compact}
         // UW-6: a fresh key's env block uses the names this method reads; the Script tag has none.
         sdkEnv={bundler ? mushiEnvVarsForBundler(bundler) : null}
         // Always rows with dividers: this card is already the frame, so a bordered keys card with
