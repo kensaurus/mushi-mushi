@@ -8,6 +8,7 @@ import {
   awaitsReporterConfirmation,
   fixNoticeReason,
   fixRollout,
+  markedFixed,
   fromEarlierRound,
   githubRepoKeys,
   phoneRollout,
@@ -341,7 +342,16 @@ describe('fixRollout (the widget state)', () => {
     expect(fixRollout(live, NOW, phoneRollout({ platform: 'Win32' }, []))).toBe('live')
   })
 
-  it('null without a shipped attempt (fixed by hand or by a release)', () => {
+  it('a person marked it fixed: in the app, never "coming in the next update"', () => {
+    const byPerson = markedFixed([{ notification_type: 'fixed', payload: { message: 'm' } }])
+    expect(fixRollout([], NOW, null, byPerson)).toBe('live')
+    // A merged fix that is not live yet still says so.
+    expect(fixRollout([{ shipped_at: ago(HOUR), live_at: null }], NOW, null, byPerson)).toBe('checking')
+    expect(markedFixed([{ notification_type: 'fixed', payload: { fixReason: 'unproven' } }])).toBe(false)
+    expect(markedFixed([{ notification_type: 'merged', payload: {} }])).toBe(false)
+  })
+
+  it('null without a shipped attempt or a person who marked it (fixed by a release)', () => {
     expect(fixRollout([], NOW)).toBeNull()
     expect(fixRollout([{ shipped_at: null, live_at: null }], NOW)).toBeNull()
   })

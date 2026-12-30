@@ -59,7 +59,7 @@ import {
 import { parseUuidParam, dbError, jsonError } from '../shared.ts';
 import type { ReporterAuth } from './reporter-auth.ts';
 import { keepOwn, ownNotifications, ownReportsOrFilter, reporterCaller, TOKEN_HASH_RE, type OwnedRow, type OwnNotification, type ReporterCaller } from './reporter-own.ts';
-import { fixRollout, githubRepoKeys, phoneRollout, reporterFacingStatus, reporterFixUrl, type FixLinkAttempt, type FixRollout } from '../../_shared/reporter-fix-notice.ts';
+import { fixRollout, githubRepoKeys, markedFixed, phoneRollout, reporterFacingStatus, reporterFixUrl, type FixLinkAttempt, type FixRollout } from '../../_shared/reporter-fix-notice.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
 
@@ -271,8 +271,9 @@ async function fixRollouts(db: Db, projectId: string, entries: InboxEntry[], not
     const entry = entries.find((e) => (e.canonical ?? e.own).id === id)!;
     const told = new Set(notificationReportIds(entry));
     // Whether it is in the app is a question for the reporter's own phone, not the followed report's.
-    const phone = phoneRollout(entry.own.environment, notifications.filter((n) => n.report_id && told.has(n.report_id)));
-    out.set(id, { rollout: fixRollout(attempts, now, phone), fixUrl: reporterFixUrl(attempts, repos) });
+    const sent = notifications.filter((n) => n.report_id && told.has(n.report_id));
+    const phone = phoneRollout(entry.own.environment, sent);
+    out.set(id, { rollout: fixRollout(attempts, now, phone, markedFixed(sent)), fixUrl: reporterFixUrl(attempts, repos) });
   }
   return out;
 }

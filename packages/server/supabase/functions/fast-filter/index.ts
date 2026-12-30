@@ -11,6 +11,7 @@ import { detachTriage, isTriageConfigured, notifyTriageDeduped } from '../_share
 import { sendTeamsNotification } from '../_shared/teams.ts'
 import { generateAndStoreEmbedding, suggestGrouping } from '../_shared/embeddings.ts'
 import { mergeDuplicate } from '../_shared/duplicate-merge.ts'
+import { PICTURE_ONLY } from '../_shared/report-limits.ts'
 import { createTrace } from '../_shared/observability.ts'
 import { awardPoints } from '../_shared/reputation.ts'
 import { createNotification, buildNotificationMessage } from '../_shared/notifications.ts'
@@ -459,8 +460,12 @@ Deno.serve(withSentry('fast-filter', async (req) => {
 
     // Generate embedding, dedup, regression detection, graph building (fire-and-forget)
     const embeddingText = `${classification.symptom} ${classification.action} ${classification.actual} ${scrubbedReport.description}`
-    generateAndStoreEmbedding(reportId, embeddingText, { projectId, functionName: 'fast-filter' })
-      .then(() => suggestGrouping(reportId, projectId))
+    // A picture without words is matched with nothing: its sender was told "Same as an existing report" (7dacb37d).
+    const wordless = scrubbedReport.description === PICTURE_ONLY
+    const grouped: ReturnType<typeof suggestGrouping> = wordless
+      ? Promise.resolve({ similarCount: 0 })
+      : generateAndStoreEmbedding(reportId, embeddingText, { projectId, functionName: 'fast-filter' }).then(() => suggestGrouping(reportId, projectId))
+    grouped
       .then(async (group) => {
         if (group.similarCount > 0) {
           log.info('Similar reports found', { similarCount: group.similarCount, groupId: group.groupId })
@@ -477,7 +482,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
         // labelled with bug categories like "visual" or "confusing".
         await buildReportGraph(db, projectId, reportId, undefined, env.url, group.groupId)
         // Regression detection
-        const regression = await detectRegression(db, projectId, reportId, embeddingText, group.groupId)
+        const regression = wordless ? { isRegression: false, originalGroupId: undefined } : await detectRegression(db, projectId, reportId, embeddingText, group.groupId)
         if (regression.isRegression) {
           log.warn('REGRESSION detected', { originalGroupId: regression.originalGroupId })
         }

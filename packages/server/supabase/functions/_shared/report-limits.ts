@@ -27,6 +27,9 @@ export const REPORT_LIMITS = {
   metadata: 16_000,
 } as const
 
+/** What a report says when a person sent a picture and wrote nothing. Two of them have nothing in common. */
+export const PICTURE_ONLY = 'A picture, sent without any words.'
+
 /** Deeper than any real report; a value past it is left out. */
 const MAX_DEPTH = 8
 

@@ -27,7 +27,7 @@ import { childTraceparent } from '../_shared/trace.ts';
 import { scrubParams, scrubPii } from '../_shared/pii-scrubber.ts';
 import { scrubEnvironment, scrubHostFields, scrubText, scrubTrail, scrubUrl } from '../_shared/scrub-url.ts';
 import { cleanSenderMetadata, scrubSenderMetadata, senderSentryUrl } from '../_shared/sender-metadata.ts';
-import { cutText, cutTexts, REPORT_LIMITS } from '../_shared/report-limits.ts';
+import { cutText, cutTexts, PICTURE_ONLY, REPORT_LIMITS } from '../_shared/report-limits.ts';
 import { slackText } from '../_shared/chat-text.ts';
 import { sendBotMessage, sendSlackText } from '../_shared/slack.ts';
 import { upsertProjectSdkObservationAsync } from '../_shared/sdk-observation.ts';
@@ -359,7 +359,7 @@ export async function ingestReport(
       normalizedBody.description = annotated.length >= 20 ? annotated : annotated.padEnd(20, ' ');
     }
     // The phone form lets a person send a picture alone, with an empty text. The picture says it.
-    if (!trimmed && normalizedBody.screenshotDataUrl) normalizedBody.description = 'A picture, sent without any words.';
+    if (!trimmed && normalizedBody.screenshotDataUrl) normalizedBody.description = PICTURE_ONLY;
   }
 
   // The key decides the project: fill projectId in when the body leaves it
@@ -603,7 +603,8 @@ export async function ingestReport(
   const safeDescription = scrubText(sanitizeText(report.description) ?? '');
   const safeUserIntent = cutText(scrubText(sanitizeText(report.userIntent) ?? ''), REPORT_LIMITS.intent) || null;
 
-  const recentDuplicateId = await findRecentDuplicateReport(
+  // Two pictures without words read the same and are not: the second one stays.
+  const recentDuplicateId = safeDescription === PICTURE_ONLY ? null : await findRecentDuplicateReport(
     db,
     projectId,
     tokenHash,
