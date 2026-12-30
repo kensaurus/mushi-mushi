@@ -45,7 +45,7 @@ import { toggleTheme } from '../lib/useTheme'
 import { useStartingPoint, useStartingPointOn } from '../lib/startingPoint'
 import { SignOutAllDialog } from './SidebarUserCard'
 import { usePhone } from '../lib/phone'
-import { AskRow, BugRow, FixRow, PlaceRow, RecentRow } from './command-palette/SearchRows'
+import { AskRow, BugRow, FixRow, PlaceRow, RecentRow, TokenRow } from './command-palette/SearchRows'
 import { useLiveSearch } from './command-palette/useLiveSearch'
 import { useAboveKeyboard, usePanelFocus } from './command-palette/useSearchPanel'
 
@@ -204,7 +204,8 @@ export function CommandPalette() {
     const caret = query.length
     const token = detectComposerToken(query, caret)
     if (token?.kind === 'slash') {
-      setSlashHits(filterSlashCommands('/' + token.query))
+      // A local command belongs to the Ask Mushi panel; here it would do nothing.
+      setSlashHits(filterSlashCommands('/' + token.query).filter((c) => c.effect.kind !== 'local'))
     } else {
       setSlashHits([])
     }
@@ -254,6 +255,14 @@ export function CommandPalette() {
   const askLast = !askFirst && searching && !activeToken && trimmedQuery.length >= 2 && hits.length === 0 && settled
   const liveWords = trimmedQuery.toLowerCase().split(/\s+/)
 
+  // Said above the rows and to a screen reader. The count is for a screen reader only: the rows show it.
+  const shown = hits.length + live.bugs.length + live.fixes.length
+  const note = activeToken ? (slashHits.length + mentionHits.length > 0 ? '' : activeToken.kind === 'slash' ? 'No command is called that.' : 'Type the name of an app, page or bug.')
+    : !searching ? ''
+    : live.failed ? 'Bugs and fixes could not be searched. Try again in a moment.'
+    : !settled ? 'Looking through bugs and fixes…'
+    : nothing && !askFirst ? `Nothing here matches “${trimmedQuery}”.` : ''
+
   const closest = nothing && !askFirst ? oncePerAddress(closestItems(trimmedQuery, places, CLOSEST * 2), (p) => p.path).slice(0, CLOSEST) : []
 
   const openedLast = searching ? [] : byIds(recents).slice(0, MAX_OPENED_LAST)
@@ -271,7 +280,12 @@ export function CommandPalette() {
       setRecents(next)
       writeRecents(next)
       const to = place.path
-      leaveFor(() => navigate(to))
+      leaveFor(() => {
+        // Picked again while it is open: the address does not change, so nothing else would scroll to it.
+        const again = to.includes('#') && window.location.href.endsWith(to)
+        if (again) document.getElementById(to.slice(to.indexOf('#') + 1))?.scrollIntoView({ block: 'start' })
+        else navigate(to)
+      })
       return
     }
     switch (place.run) {
@@ -368,6 +382,7 @@ export function CommandPalette() {
         : rest
     setQuery(prefix)
     setSlashHits([])
+    inputRef.current?.focus()
     if (isNavigateQuery(prefix)) {
       void runAssist(prefix)
     }
@@ -396,6 +411,10 @@ export function CommandPalette() {
           transition={overlayTransition}
         >
           <motion.div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Ask Mushi"
             className={palettePanelClass}
             onClick={(e) => e.stopPropagation()}
             initial="hidden"
@@ -495,43 +514,18 @@ export function CommandPalette() {
           )}
         </div>
 
-        {(mentionHits.length > 0 || slashHits.length > 0) && (
-          <div className="border-b border-edge/40 max-h-40 overflow-y-auto py-1">
-            {slashHits.map((cmd) => (
-              <button
-                key={cmd.command}
-                type="button"
-                className="w-full text-left px-3 py-2 text-xs hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                onMouseDown={(e) => {
-                  e.preventDefault()
-                  handleSlashPick(cmd)
-                }}
-              >
-                <span className="font-medium">{cmd.command}</span>
-                <span className="ml-2 text-fg-faint">{cmd.hint}</span>
-              </button>
-            ))}
-            {mentionHits.map((hit) => (
-              <button
-                key={`${hit.kind}:${hit.id}`}
-                type="button"
-                className="w-full text-left px-3 py-2 text-xs hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                onMouseDown={(e) => {
-                  e.preventDefault()
-                  handleMentionPick(hit)
-                }}
-              >
-                <span className="font-medium">{hit.label}</span>
-                {hit.sublabel && (
-                  <span className="ml-2 text-fg-faint truncate">{hit.sublabel}</span>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-
+        {nothing && !askFirst && <p aria-hidden="true" className="search-note">{note}</p>}
         <Command.List className="overflow-y-auto flex-1 min-h-0 py-1 cmdk-list">
-          {searching ? (
+          {activeToken ? slashHits.length + mentionHits.length > 0 && (
+            <Command.Group heading={activeToken.kind === 'slash' ? 'Commands' : 'Name an app or page'} className="cmdk-group">
+              {slashHits.map((cmd) => (
+                <TokenRow key={cmd.command} value={cmd.command} label={cmd.command} about={cmd.hint} onSelect={() => handleSlashPick(cmd)} />
+              ))}
+              {mentionHits.map((hit) => (
+                <TokenRow key={`${hit.kind}:${hit.id}`} value={`${hit.kind}:${hit.id}`} label={hit.label} about={hit.sublabel} onSelect={() => handleMentionPick(hit)} />
+              ))}
+            </Command.Group>
+          ) : searching ? (
             <>
               {hits.length > 0 && (
                 <Command.Group heading="Pages and settings" className="cmdk-group">
@@ -545,8 +539,6 @@ export function CommandPalette() {
                   <AskRow question={trimmedQuery} onSelect={() => void runAssist(query)} />
                 </Command.Group>
               )}
-              {live.state === 'looking' && <p className="search-note">Looking through bugs and fixes…</p>}
-              {live.failed && <p className="search-note">Bugs and fixes could not be searched. Try again in a moment.</p>}
               {live.bugs.length > 0 && (
                 <Command.Group heading="Bugs" className="cmdk-group">
                   {live.bugs.map((bug) => (
@@ -561,7 +553,6 @@ export function CommandPalette() {
                   ))}
                 </Command.Group>
               )}
-              {nothing && !askFirst && !live.failed && <p className="search-note">Nothing here matches “{trimmedQuery}”.</p>}
               {nothing && !askFirst && (
                 <Command.Group heading={closest.length > 0 ? 'Closest' : 'What people do most'} className="cmdk-group">
                   {(closest.length > 0 ? closest : common.slice(0, CLOSEST)).map((p) => (
@@ -602,6 +593,8 @@ export function CommandPalette() {
             </>
           )}
         </Command.List>
+        {note && !(nothing && !askFirst) && <p aria-hidden="true" className="search-note border-t border-edge/40">{note}</p>}
+        <p role="status" className="sr-only">{note || (shown > 0 ? `${shown} ${shown === 1 ? 'result' : 'results'}` : '')}</p>
 
         {/* Keys only: a phone has none. */}
         <footer className="flex items-center justify-between border-t border-edge/60 px-3 py-1.5 text-2xs text-fg-muted phone:hidden">

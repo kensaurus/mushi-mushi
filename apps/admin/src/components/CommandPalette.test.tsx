@@ -347,3 +347,70 @@ describe('the panel', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('light')
   })
 })
+
+describe('@ and /', () => {
+  it('shows only the names for an @, and Enter writes the first one', async () => {
+    api.apiFetch.mockImplementation(async (path: string) => ({ ok: true, data: path.includes('/mentions') ? { mentions: [{ kind: 'page', id: '/billing', label: 'Billing', sublabel: 'Page' }] } : {} }))
+    await render()
+    await type('@bil', 300)
+    expect(rows()).toEqual(['Billing Page'])
+    await press('Enter')
+    expect(input().value).toContain('@page:/billing')
+    expect(ai.ask).not.toHaveBeenCalled()
+  })
+
+  it('shows only commands for a /', async () => {
+    await render()
+    await type('/')
+    expect(rows().length).toBeGreaterThan(0)
+    expect(rows().every((r) => r.startsWith('/'))).toBe(true)
+    expect(headings()).toEqual(['Commands'])
+  })
+})
+
+describe('what a screen reader hears', () => {
+  const said = () => document.querySelector('[role="dialog"] [role="status"]')?.textContent
+
+  it('says it is looking, then how many there are', async () => {
+    await render()
+    await type('checkout')
+    expect(said()).toBe('Looking through bugs and fixes…')
+    await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+    expect(said()).toMatch(/^\d+ results?$/)
+  })
+
+  it('says when nothing matches', async () => {
+    noBugs()
+    await render()
+    await type('frobnicate', 300)
+    expect(said()).toBe('Nothing here matches “frobnicate”.')
+  })
+})
+
+describe('focus after search', () => {
+  it('stays in the sign-out dialog that search opened', async () => {
+    const button = document.body.appendChild(document.createElement('button'))
+    button.focus()
+    await render()
+    await type('sign out')
+    await press('Enter')
+    await act(async () => { await vi.advanceTimersByTimeAsync(400) })
+    const dialog = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].find((d) => d.getAttribute('aria-label') !== 'Search')
+    expect(dialog).toBeTruthy()
+    expect(dialog!.contains(document.activeElement)).toBe(true)
+    button.remove()
+  })
+
+  it('scrolls to a setting that is picked again', async () => {
+    const part = document.body.appendChild(document.createElement('div'))
+    part.id = 'slack'
+    part.scrollIntoView = vi.fn()
+    window.history.replaceState(null, '', '/settings?tab=general#slack')
+    await render()
+    await type('connect slack')
+    await press('Enter')
+    expect(part.scrollIntoView).toHaveBeenCalled()
+    window.history.replaceState(null, '', '/')
+    part.remove()
+  })
+})

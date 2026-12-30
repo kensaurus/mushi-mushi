@@ -29,7 +29,7 @@ import { SECURITY_VIEWS } from './securityViews'
 import { SETTINGS_TAB_DESCRIPTIONS, SETTINGS_TAB_LABELS } from './settingsTabExplainer'
 
 /** What an action does here, when it is not only a page to open. */
-export type SearchRun = 'theme' | 'sign-out' | 'hotkeys' | 'explain-page'
+type SearchRun = 'theme' | 'sign-out' | 'hotkeys' | 'explain-page'
 
 export interface SearchPlace extends SearchItem, SearchGate {
   /** Recents keep these ids: a page's is its registry id. */

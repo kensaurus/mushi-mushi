@@ -17,7 +17,7 @@
       "title": "Search finds tabs, settings and jobs",
       "summary": "Search in the header only knew whole pages, so \"app stores\" found nothing. Now it finds every tab, every setting and common jobs like inviting someone. Small typing mistakes are fine. Each result says where it leads, and bugs show their app and state.",
       "upgrade": {
-        "change": "Search no longer asks the AI when you press Enter. Pick the Ask Mushi row for that.",
+        "change": "Search asks the AI only when you choose the Ask Mushi row.",
         "default": "applies",
         "turnOff": "There is nothing to turn off."
       }

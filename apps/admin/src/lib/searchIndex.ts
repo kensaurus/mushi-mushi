@@ -22,7 +22,7 @@ export type StaticRoute = StaticRouteFromRegistry
 /** @public Read by scripts/build-console-knowledge.mjs through jiti, which knip cannot follow. */
 export const STATIC_ROUTES: StaticRoute[] = buildStaticRoutes()
 
-export interface SearchViewer {
+interface SearchViewer {
   isSuperAdmin: boolean
   isOperator: boolean
   isSelfHosted?: boolean
@@ -61,7 +61,7 @@ export interface SearchItem {
   kind?: 'page' | 'tab' | 'setting' | 'action'
 }
 
-export interface SearchHit<T> {
+interface SearchHit<T> {
   item: T
   score: number
   /** The words that matched, spelled as they stand in the names: what to mark in the result. */

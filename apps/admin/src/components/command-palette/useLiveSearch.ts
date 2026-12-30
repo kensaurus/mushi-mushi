@@ -37,7 +37,7 @@ interface Answer {
 const PAUSE_MS = 250
 const LIMIT = 5
 
-export interface LiveSearch extends Omit<Answer, 'asked'> {
+interface LiveSearch extends Omit<Answer, 'asked'> {
   /** `off`: these words are not looked up. */
   state: 'off' | 'looking' | 'done'
 }

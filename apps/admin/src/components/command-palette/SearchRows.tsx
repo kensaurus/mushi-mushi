@@ -127,6 +127,15 @@ export function FixRow({ fix, words, onSelect }: { fix: LiveFix; words: readonly
   )
 }
 
+/** One choice after a typed @ or /. */
+export function TokenRow({ value, label, about, onSelect }: { value: string; label: string; about?: string; onSelect: () => void }) {
+  return (
+    <Command.Item value={value} onSelect={onSelect} className={ROW}>
+      <span className="search-words"><span className="shrink-0 font-medium text-fg">{label}</span>{' '}{about && <span className="search-about">{about}</span>}</span>
+    </Command.Item>
+  )
+}
+
 /** Asks the AI, which costs money: it runs only when somebody picks this row. */
 export function AskRow({ question, onSelect }: { question: string; onSelect: () => void }) {
   return (
