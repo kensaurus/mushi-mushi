@@ -1,5 +1,31 @@
 # mushi-mushi
 
+## 1.50.2
+
+### Patch Changes
+
+- 63dd03a: The on-device spam filter lets a report through in any language. It refused every sentence in Thai, Russian, Korean, Arabic, Hindi, Hebrew or Greek as spam, and Chinese or Japanese written without spaces as "needs at least 2 words". The person was told to add more detail, which never helped. A report in capitals arrives too.
+- 38729b8: `mushi security scan` notes agent skills with no owner in CODEOWNERS (low, never fails CI). After a bad skill, the steps now start with signing out everywhere, then new tokens, then your browser and wallet extensions. The MCP docs index lists the new headings.
+- Updated dependencies [63dd03a]
+- Updated dependencies [63dd03a]
+- Updated dependencies [63dd03a]
+- Updated dependencies [63dd03a]
+- Updated dependencies [63dd03a]
+- Updated dependencies [63dd03a]
+- Updated dependencies [63dd03a]
+- Updated dependencies [63dd03a]
+- Updated dependencies [63dd03a]
+- Updated dependencies [63dd03a]
+- Updated dependencies [63dd03a]
+- Updated dependencies [63dd03a]
+- Updated dependencies [63dd03a]
+- Updated dependencies [38729b8]
+- Updated dependencies [63dd03a]
+- Updated dependencies [63dd03a]
+  - @mushi-mushi/core@1.50.2
+  - @mushi-mushi/web@1.50.2
+  - @mushi-mushi/cli@0.55.2
+
 ## 1.50.1
 
 ### Patch Changes

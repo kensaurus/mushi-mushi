@@ -1,5 +1,42 @@
 # @mushi-mushi/web
 
+## 1.50.2
+
+### Patch Changes
+
+- 63dd03a: The on-device spam filter lets a report through in any language. It refused every sentence in Thai, Russian, Korean, Arabic, Hindi, Hebrew or Greek as spam, and Chinese or Japanese written without spaces as "needs at least 2 words". The person was told to add more detail, which never helped. A report in capitals arrives too.
+- 63dd03a: A returning person who sends a report before the app has confirmed who they are now finds it under "Your reports", with its answer. The report waits up to 3 seconds for the sign-in, less when the page or the app is left, then goes out as before. A new guest never waits, and somebody else who signs in meanwhile gets nothing of the last person.
+- 63dd03a: A report that was sent leaves an empty form. The words and the picture came back when the person went from the receipt to "Your reports" and back, and one press sent them twice. A report that was not sent keeps everything.
+  "What happened?" and its answers are now there in Chinese, Thai and Spanish too.
+- 63dd03a: When a developer replies to a report or asks a question, the person now always gets the update notice, once per answer. Before, any other notice on the same day kept the answer hidden. On the web the notice also comes while the page is open. Other news keeps its limit of one notice per visit and per day, and `notifications.toast: false` still turns all of them off.
+- 63dd03a: The notice for a developer's reply or question now stays until the person opens or closes it. Before, it counted as seen the moment it was shown: in a phone app it could come up behind the start screen, close itself after 8 seconds and never return, and on the web leaving the page was enough. If the app is closed or the page is left before that, the next start shows the notice again, unless the answer was read in the meantime. As it stays, it leaves room for the app's bottom menu: in React Native it keeps the distance of `widget.inset.bottom` (96 without one) and sits above the floating button, and on the web it now also clears a bottom bar that appears after it, or an inset next to a bottom banner. In React Native, its View button now opens the answered report itself, as on the web; with answers on several reports it opens the list, and the list there now shows reports with unread news first. Other news still closes itself in the app and keeps its limit of one notice per visit and per day. The React Native Ask tab now says in the reader's language when the assistant can not be reached.
+- 63dd03a: Text typed into "What were you trying to do?" is no longer lost when the reporter then picks "It's an idea, not a problem". It moves into the idea box, in front of anything already written there, and is sent with it. Going back to a problem puts it back where it was. If it was changed in the meantime, the new text stays.
+- 63dd03a: Someone you sign in with a signed token hears about their answers again after a sign-out, and on a new phone or browser. Before, no notice came until they opened "Your reports". The SDK now asks once whether they have reports. If they have none, it does not ask again for 24 hours. Nothing changes for guests and for people named only with `identify()`.
+- 63dd03a: Holding a button of the report form no longer selects its word, which opened the Copy menu over the button on a phone. A report's title and number, answers, typed text and links can still be selected.
+- 63dd03a: Reports saved on the phone no longer take up so much of the app's storage that they, or the app's own data, can be lost. When the saved reports grow too large together, the oldest pictures are left out; the words always stay. If the phone's storage can not be read for a moment, a new report is not written over the saved ones: the form says it was not sent and keeps the text.
+
+  "Sending too fast" now says, in every language, that the report is saved and is sent again by itself. It no longer promises that for about a minute later.
+
+- 63dd03a: In Android apps whose page stays at full height behind the keyboard, the report form now moves above it: Send stays in sight and the form scrolls. The widget listens to the window events of Capacitor's Keyboard plugin. An app without that plugin needs to add `@capacitor/keyboard`; on websites nothing changes.
+- 63dd03a: People who are signed in now get the notice for a developer's answer when they open the app or the page. Before, the SDK asked once at the start, when the app had not yet said who is there, and not again until they left and came back. It now asks when their reports open. An open notice goes away on a sign-out or when another person signs in, and an answer that was asked for the last person is never shown to the next one.
+
+  `onReporterUpdate` follows the same rules, so an app can draw a lasting mark from it: it also fires when somebody signs in and after an answer was read, and with 0 at once on a sign-out or a change of person. The notice and the listeners share one request, and nothing is asked for a person who has not signed in again.
+
+  In React Native, the "waiting on this phone" receipt turns into the normal one when the report goes out while it is still open.
+
+- 63dd03a: On phones and tablets the report form says "Ready to send" instead of "Ctrl + Enter to send". Computers still show the keys.
+- 63dd03a: In "Your reports", a reply says once that the developer replied, in the language of the widget. It used to say it twice, and it said it of news nobody wrote, such as "Fixed in v1.4".
+- 63dd03a: An app that sends its own form with `captureEvent` can now pass what the person picked (`userCategory`) and a picture (`screenshotDataUrl`). A picture that is too large stays behind and the words still go, as in our own form. A report with a `userCategory` counts as written by a person, so the browser looks for a reply and shows the notice. Automatic reports work as before.
+
+  A report that had to wait in the browser and went out later now does the same, from our own form too. Before, a browser whose first report was sent that way never looked for the reply.
+
+- Updated dependencies [63dd03a]
+- Updated dependencies [63dd03a]
+- Updated dependencies [63dd03a]
+- Updated dependencies [63dd03a]
+- Updated dependencies [63dd03a]
+  - @mushi-mushi/core@1.50.2
+
 ## 1.50.0
 
 ### Minor Changes
