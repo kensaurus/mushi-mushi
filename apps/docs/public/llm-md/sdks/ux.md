@@ -53,7 +53,8 @@ You need:
    pick** and type `/` for the smallest first try. Otherwise a first run works
    on 3 screens.
 3. **Read the lines above the button.** They say whose plan pays, how many
-   changes it may try and the longest it can take. With Claude Code signed in, a
+   changes it may try and the most time your agent can work. Setting up, taking
+   pictures and the second look come on top. With Claude Code signed in, a
    [second look](#second-look) by Claude is on and uses more of your plan. Switch
    it off under **More choices**.
 4. **Press Start.** You see each stage: your agent is checked, your project is
@@ -190,8 +191,8 @@ The tool is free. The AI model runs on the plan or key you already have.
 | `scorecard`, `upload` | Your Mushi Mushi app's AI budget. `scorecard --score-via claude-code` (or `cursor`, `anthropic-api`) uses your own instead. `upload --no-score` uses none |
 | `discover`, `clips`, `login`, `models`, `skills`, `open` | No model |
 
-Before a run starts, the studio shows how many changes it may try and the longest
-it can take. No agent tells the tool how much of your plan is left. When it runs
+Before a run starts, the studio shows how many changes it may try and the most
+time your agent can work. No agent tells the tool how much of your plan is left. When it runs
 out, the run stops, says so, and [can be continued](#no-usage-left).
 
 ## Problems and answers
@@ -224,7 +225,8 @@ Try the command in a terminal first, with a number such as 3100 in place of
 `{port}`. Write `{port}` where the port number goes. Without it, the run follows
 the address your app prints, which can fail. In a repository with several apps,
 name the app, for example `pnpm --filter web dev --port {port}`. **Everything the
-run printed**, at the bottom of the page, shows what your app said.
+run printed**, at the bottom of the page, shows what your app said. Correct the
+command with **Change and start again**.
 
 ### "Install failed in the worktree"
 

@@ -37,7 +37,7 @@ Full guide: [Repair your app's screens](https://kensaur.us/mushi-mushi/docs/sdks
 
 1. **Type** `npx @mushi-mushi/ux ui` in your app's folder. Your browser opens a page called the studio. Only your computer can reach it.
 2. **Check two fields.** Your agent and the command that starts your app are filled in when they were found. Under *Screens to work on*, choose **Pages I pick** and type `/` for the smallest first try. Otherwise a first run works on 3 screens.
-3. **Read the lines above the button.** They say whose plan pays, how many changes it may try and the longest it can take. With Claude Code signed in, a second look by Claude is on and uses more of your plan. Switch it off under **More choices**.
+3. **Read the lines above the button.** They say whose plan pays, how many changes it may try and the most time your agent can work. Setting up, taking pictures and the second look come on top. With Claude Code signed in, a second look by Claude is on and uses more of your plan. Switch it off under **More choices**.
 4. **Press Start.** You see each stage: your agent is checked, your project is copied, its packages are installed, your app starts. The very first run also downloads a browser (about 130 MB). You can keep working in the meantime.
 5. **Look at the result.** Each screen shows before and after, what was measured, and every attempt with the reason it was kept or taken back. **Stop** ends a run early and **Resume** carries on later.
 6. **Take the changes.** They wait on a branch called `mushi-ux/<run>`. Press **Open draft pull request** (this needs the [GitHub CLI](https://cli.github.com), signed in), or use git:
@@ -91,7 +91,7 @@ No agent tells the tool how much of your plan is left. When it runs out, the run
 
 **My plan has no usage left.** The run stops and says so. Every change kept so far is safe on its branch. When you have usage again, press **Resume** in the studio, or type `npx @mushi-mushi/ux run --resume <run>`. It carries on with the same agent and settings. To use another agent, start a new run.
 
-**My app does not start in the run.** Try the command in a terminal first. Write `{port}` where the port number goes, such as `npx vite --port {port}`. In a repository with several apps, name the app: `pnpm --filter web dev --port {port}`. **Everything the run printed**, at the bottom of the page, shows what your app said.
+**My app does not start in the run.** Try the command in a terminal first. Write `{port}` where the port number goes, such as `npx vite --port {port}`. In a repository with several apps, name the app: `pnpm --filter web dev --port {port}`. **Everything the run printed**, at the bottom of the page, shows what your app said. Correct the command with **Change and start again**.
 
 **My pages are behind a sign-in.** Sign in once with `npx @mushi-mushi/ux login --url http://localhost:3000`, then close the window. `audit`, `scorecard`, `explore` and `clips` use that sign-in for the same address by themselves. For repairs, start with `npx @mushi-mushi/ux ui --login-url http://localhost:3000`. That works when your app keeps its session in a cookie, not in the browser's local storage (the default of Supabase in a browser-only app), because the copy runs on another port.
 
