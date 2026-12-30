@@ -84,6 +84,13 @@ describe('SpikesOverview', () => {
     expect(host.querySelector('[data-testid="spikes-elsewhere"]')).toBeNull()
   })
 
+  it('gives the dates as a range: two numbers need not start and end on the same days', async () => {
+    answers.points = [...POINTS, ...[8, 9].map((n) => ({ metric_name: 'signups', ts: `2026-12-0${n}T00:00:00Z`, value: n, dimension: null }))]
+    const host = await show(0)
+    expect(host.textContent).not.toContain('Each number on')
+    expect(host.querySelector('[data-testid="spikes-range"]')?.textContent).toMatch(/^Values from .+ to .+: each number's first and newest\. Open one for its chart\.$/)
+  })
+
   it('never says that nothing jumped when the jumps could not be read', async () => {
     answers.points = POINTS
     answers.spikes = null

@@ -213,8 +213,8 @@ export function SpikesOverview({
       {lines.length > 0 ? (
         <div className="@container min-w-0">
           {times.length > 0 ? (
-            <p className="mb-1 text-sm text-fg-secondary">
-              Each number on {consoleDate(Math.min(...times))} and on {consoleDate(Math.max(...times))}. Open one for its chart.
+            <p className="mb-1 text-sm text-fg-secondary" data-testid="spikes-range">
+              Values from {consoleDate(Math.min(...times))} to {consoleDate(Math.max(...times))}: each number's first and newest. Open one for its chart.
             </p>
           ) : null}
           <ul className="grid list-none grid-cols-1 items-start gap-x-10 p-0 @4xl:grid-cols-2" aria-label="Your numbers">
