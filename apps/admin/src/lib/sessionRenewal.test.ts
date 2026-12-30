@@ -82,6 +82,33 @@ describe('renewing the session of the console', () => {
     expect(stored()?.refresh_token).toBe('after')
   })
 
+  it('keeps the session after a 429, and asks again only once Retry-After is over', async () => {
+    answer = () => new Response(JSON.stringify({ code: 429, error_code: 'over_request_rate_limit', msg: 'Request rate limit reached' }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '120' } })
+    const { renew, stored, events } = await openConsole()
+
+    expect((await renew()).error).not.toBeNull()
+    expect(stored()?.refresh_token).toBe('before')
+    expect(events).not.toContain('SIGNED_OUT')
+    expect(renewals).toBe(1)
+
+    // The library would send it again after a minute.
+    await vi.advanceTimersByTimeAsync(55_000)
+    expect((await renew()).error).not.toBeNull()
+    expect(renewals).toBe(1)
+
+    await vi.advanceTimersByTimeAsync(61_000)
+    answer = () => json(200, session('after', 3600))
+    expect((await renew()).error).toBeNull()
+    expect(stored()?.refresh_token).toBe('after')
+  })
+
+  it('leaves a 429 of any other request as it is', async () => {
+    const { supabase } = await openConsole()
+    vi.stubGlobal('fetch', async () => json(429, { code: 429, error_code: 'over_request_rate_limit', msg: 'Request rate limit reached' }))
+    const { error } = await supabase.auth.signInWithPassword({ email: 'ada@example.com', password: 'x' })
+    expect(error?.status).toBe(429)
+  })
+
   it('signs out when the server refuses the renewal', async () => {
     answer = () => json(400, { code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' })
     const { renew, stored, events } = await openConsole()

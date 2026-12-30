@@ -29,7 +29,7 @@ import { inUserRetry } from './userRetry'
 import { askAgain, NO_CONNECTION, NOT_SENT, noNetwork } from './connection'
 import { dropKept, wipeDevice } from './onDevice'
 import { isKeptPath, keepRead, readKept } from './keptReads'
-import { isUnreached, wholeStoredSession } from './storedSession'
+import { fetchKeepingSession, isUnreached, wholeStoredSession } from './storedSession'
 import { wroteSomething } from './iconNumber'
 
 const authOptions = {
@@ -44,6 +44,7 @@ const authOptions = {
 
 export const supabase = createClient(RESOLVED_SUPABASE_URL, RESOLVED_SUPABASE_ANON_KEY, {
   auth: authOptions,
+  global: { fetch: fetchKeepingSession },
 })
 
 const API_BASE = RESOLVED_API_URL

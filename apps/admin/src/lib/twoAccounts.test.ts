@@ -29,6 +29,8 @@ let caches: FakeCaches
 /** Accounts whose session was ended elsewhere. */
 let ended: Set<string>
 let network: boolean
+/** The sign-in server answers renewals with "too many requests". */
+let limited: boolean
 /** The server's rows: whose notices go to this browser. */
 let rows: Set<string>
 let removed: string[]
@@ -47,6 +49,7 @@ beforeEach(() => {
   setOnline(true)
   ended = new Set()
   network = true
+  limited = false
   rows = new Set()
   removed = []
   unsubscribe.mockClear()
@@ -71,6 +74,7 @@ beforeEach(() => {
     if (!network) throw new TypeError('Failed to fetch')
     const token = new Headers(init.headers).get('Authorization')?.replace('Bearer ', '') ?? ''
     if (url.includes('/auth/v1/token')) {
+      if (limited) return json(429, { error_code: 'over_request_rate_limit', msg: 'Request rate limit reached' })
       const user = (JSON.parse(String(init.body)) as { refresh_token: string }).refresh_token.slice(2)
       return ended.has(user) ? json(400, { error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' }) : json(200, session(user))
     }
@@ -152,6 +156,14 @@ describe('two accounts on one device', () => {
     expect(app.signedIn()).toBe('ada')
     expect(app.getAccountsSnapshot().accounts.find((a) => a.userId === 'ben')?.needsReauth).toBeFalsy()
   })
+
+  it('too many renewals do not mark the other one as signed out', async () => {
+    const app = await open(session('ada'), session('ben', -60))
+    limited = true
+    expect((await app.switchToAccount('ben')).error).toBeTruthy()
+    expect(app.signedIn()).toBe('ada')
+    expect(app.getAccountsSnapshot().accounts.find((a) => a.userId === 'ben')?.needsReauth).toBeFalsy()
+  }, 40_000)
 
   it("says that this device gets notices only to the person whose notices it gets", async () => {
     const app = await open(session('ada'), session('ben'))

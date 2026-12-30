@@ -26,3 +26,26 @@ export function isUnreached(error: unknown): boolean {
   const e = error as { name?: unknown; status?: unknown } | null | undefined
   return e?.name === 'AuthRetryableFetchError' && e.status === 0
 }
+
+/** Until when no renewal is sent, after the server answered one with "too many requests". */
+let renewalHeldUntil = 0
+/** When the answer does not say how long (or the browser may not read it). */
+const HOLD_MS = 60_000
+
+/**
+ * `fetch` for a sign-in client. The library takes a 429 for a refusal and removes the session, so a 429 of
+ * the renewal, and only that, is thrown: like a lost connection, the session stays and is renewed later.
+ */
+export async function fetchKeepingSession(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const url = String(input instanceof Request ? input.url : input)
+  if (!url.includes('/auth/v1/token?grant_type=refresh_token')) return fetch(input, init)
+  const tryLater = () => new Error('Too many requests to renew the session. Trying again later.')
+  if (Date.now() < renewalHeldUntil) throw tryLater()
+  const response = await fetch(input, init)
+  if (response.status !== 429) return response
+  // Seconds or a date.
+  const after = response.headers.get('Retry-After') ?? ''
+  const until = /^\d+$/.test(after) ? Date.now() + Number(after) * 1000 : Date.parse(after)
+  renewalHeldUntil = until > Date.now() ? until : Date.now() + HOLD_MS
+  throw tryLater()
+}
