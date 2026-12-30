@@ -26,7 +26,7 @@ export default {
   '-- Fix': { type: 'separator', title: 'Fix' },
   fixes: 'Fixes',
   inbox: 'To-do',
-  pipeline: 'Pipeline',
+  pipeline: 'Fix progress',
   repo: 'Pull requests',
   timeline: 'Timeline',
   'fix-together': 'Fix selected together',

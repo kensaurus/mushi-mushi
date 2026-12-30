@@ -434,7 +434,7 @@ export const LANDING_QUICKSTART_PLATFORMS: readonly LandingPlatformCard[] = [
     title: 'From a report to a fix',
     icon: LANDING_BRAND_MARK,
     href: '/quickstart/incident-loop',
-    cmd: 'npx mushi-mushi',
+    cmd: 'Get the latest Mushi Mushi report and fix it.',
     desc: 'A bug in your live app → a plain-English read → a fix prompt ready to paste into Cursor.',
     badge: 'Cursor or Claude Code',
   },

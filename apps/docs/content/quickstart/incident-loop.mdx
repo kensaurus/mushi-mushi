@@ -86,10 +86,13 @@ instead.
 
 ### Watch it go Live, then Confirmed
 
-Once the fix is merged, the bug reads **Merged**, then **Live** when Mushi Mushi sees a
-production deploy with it. It reads **Confirmed** only when something proves the fix works:
+When you made the fix yourself, publish it and close the bug with **It is fixed: close**, or ask
+your agent to mark it fixed. When Mushi Mushi opened the pull request, the bug reads **Merged**
+after the merge, then **Live** when Mushi Mushi sees a production deploy with it.
+
+The bug reads **Confirmed** only when something proves the fix works:
 the reporter taps "it works", a check passes again, or Sentry stays quiet for 72 hours. See
-[After the fix: Live, then Confirmed](/quickstart/live-to-confirmed).
+[After the fix](/quickstart/live-to-confirmed).
 
 </Steps>
 
@@ -102,4 +105,4 @@ the reporter taps "it works", a check passes again, or Sentry stays quiet for 72
 - [MCP server quickstart](/quickstart/mcp)
 - [Cursor integration](/integrations/cursor)
 - [Evidence, not confidence](/concepts/evidence-not-confidence): how much a diagnosis rests on, before you paste its fix
-- [After the fix: Live, then Confirmed](/quickstart/live-to-confirmed)
+- [After the fix: is it live, and does it work?](/quickstart/live-to-confirmed)

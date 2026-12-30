@@ -15,12 +15,13 @@ is in the app people use, and **Confirmed** only once something proves that it w
 - Publish the fix, then close the bug with **It is fixed: close**.
 - The person who reported it gets a message inside your app: does it work for you now?
 - When they say yes, the bug reads **Confirmed**. When they say no, you have an open bug again.
-- With GitHub connected you close nothing by hand: Mushi Mushi sees the fix merge and go live.
+- Did Mushi Mushi open the pull request for the fix? Then it sees the fix merge and go live, and you close nothing by hand.
 </InThirtySeconds>
 
 ## If you publish by hand
 
-This is the way for Lovable, Bolt and every app without GitHub.
+This is the way for every fix you made in your own editor, and for Lovable, Bolt and every app
+without GitHub.
 
 1. Publish the fix and try it on your live site.
 2. On the bug's page, open the **⋯** menu and choose **It is fixed: close**. You can add how
@@ -32,9 +33,10 @@ This is the way for Lovable, Bolt and every app without GitHub.
 
 They need no account. The message waits in the report button of the browser they used.
 
-## If your fixes go through GitHub
+## If Mushi Mushi opened the pull request
 
-Mushi Mushi can follow the fix on its own. It needs two things:
+Press **Fix it** on a bug, and Mushi Mushi opens the pull request and follows it on its own. It
+needs two things:
 
 - Your app's GitHub repository, connected on the **Connect** page (in the menu under **Settings**).
 - Production deploys it can see: a GitHub deployment, a deploy workflow that runs on `main`,
@@ -54,10 +56,11 @@ percentage.
 
 ### Fix it
 
-Either paste the fix prompt into Claude Code, Cursor (now Grok Build) or another agent
-([From a report to a fix](/quickstart/incident-loop)), or press **Fix it** to have Mushi Mushi open a
-pull request ([Fixes](/admin/fixes)). A second AI reviews each fix pull request before it
+Press **Fix it** to have Mushi Mushi open a pull request ([Fixes](/admin/fixes)). A second AI reviews each fix pull request before it
 merges ([Agent PR review](/concepts/agent-pr-review)).
+
+Rather fix it in your own editor ([From a report to a fix](/quickstart/incident-loop))? Then close
+the bug yourself with **It is fixed: close**, also when you opened a pull request for it.
 
 <YouWillSee>**You'll see:** the bug's chip move to **Merged** when the pull request merges.</YouWillSee>
 

@@ -357,17 +357,6 @@ main table[data-compare] thead th:last-child {
   color: color-mix(in oklch, var(--mushi-vermillion) 70%, var(--mushi-dark-ink)) !important;
 }
 
-/* A message to paste into an AI chat is prose: wrap it, so a reader sees all of
-   it before sending. Copying still gives the original lines. */
-.docs-paste {
-  margin-top: 1.25rem;
-}
-.docs-paste pre code,
-.docs-paste pre code > span {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 /* ---------------------------------------------------------------------------
  * 5. Inline code: align the mono stack with the rest of the brand and soften
  *    the default paper-on-paper card chrome. Fenced blocks already get
