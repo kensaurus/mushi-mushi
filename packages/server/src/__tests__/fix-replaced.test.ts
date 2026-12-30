@@ -106,6 +106,8 @@ describe('askAboutReplacedFixes', () => {
     const state = await stateOf(db)
     expect(state.state).toBe('ready_to_review')
     expect(state.line).toMatch(/^PR #1203 merged and says it replaces PR #1201\. If it does, close PR #1201\. A fix is ready in PR #1201/)
+    // triage_next_steps reads this to pass the question on instead of "merge when green".
+    expect(state.replaced_by_pr).toBe(1203)
   })
 
   it('asks once: an answer already given is not asked for again when GitHub sends the merge twice', async () => {

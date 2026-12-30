@@ -206,7 +206,7 @@ export function rankCiAlerts(overview: CiOverview, status: CiStatus, now: number
   const mergedNames = new Set([...byName].filter(([, types]) => new Set(types.map((t) => t.repo)).size >= 2).map(([name]) => name))
   for (const name of mergedNames) {
     const types = byName.get(name)!
-    const failingJob = (j: CiJob) => types.some((t) => j.repo === t.repo && j.jobName === t.job) && jobOutcome(j) === 'code_failure'
+    const failingJob = (j: CiJob) => types.some((t) => j.repo === t.repo && j.jobName === t.job) && jobOutcome(j) === 'code_failure' && !j.repeats
     const worst = [...types].sort((x, y) => (listedFailRate(y.codeFailures, y.runs) ?? 0) - (listedFailRate(x.codeFailures, x.runs) ?? 0))[0]!
     const apps = new Set(types.map((t) => t.repo)).size
     const fails = types.reduce((n, t) => n + t.codeFailures, 0)
@@ -241,7 +241,7 @@ export function rankCiAlerts(overview: CiOverview, status: CiStatus, now: number
   }
   for (const t of keepsFailing) {
     if (mergedNames.has(nameOf(t))) continue
-    const failingJob = (j: CiJob) => j.repo === t.repo && j.jobName === t.job && jobOutcome(j) === 'code_failure'
+    const failingJob = (j: CiJob) => j.repo === t.repo && j.jobName === t.job && jobOutcome(j) === 'code_failure' && !j.repeats
     const share = listedFailRate(t.codeFailures, t.runs) ?? 0
     out.push({
       id: `fails:${t.repo}|${t.workflow}|${t.job}`,

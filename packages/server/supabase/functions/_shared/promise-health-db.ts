@@ -338,6 +338,7 @@ const CLOSE_NOTICE_TYPES = ['dismissed', 'closed', 'duplicate_linked'] as const
  * Told: a `sent` reporter_notifications row of type dismissed or closed, or duplicate_linked for a
  * duplicate close. A held or discarded message was not seen. (reporter_notifications_archive holds
  * only messages addressed to no reachable reporter, moved out once on 2026-12-02: not read.)
+ * A thumbs-up and the other Signals ask for no answer, so only the bug lane counts (BL-429).
  */
 async function readUserCloses(db: SupabaseClient, projectId: string, since: string): Promise<HealthCloseRow[] | null> {
   const { data, error } = await db
@@ -345,6 +346,7 @@ async function readUserCloses(db: SupabaseClient, projectId: string, since: stri
     .select('id, closed_reason, closed_at, updated_at, expired_at:custom_metadata->expired->>at')
     .eq('project_id', projectId)
     .eq('reporter_kind', 'end_user')
+    .eq('lane', laneForKind('bugs'))
     .eq('status', 'dismissed')
     .or(`closed_at.gte.${since},and(closed_at.is.null,updated_at.gte.${since})`)
     .limit(PAGE)

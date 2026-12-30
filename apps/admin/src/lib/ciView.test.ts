@@ -249,6 +249,14 @@ describe('ciActivity', () => {
     expect(a.finished).toBe(5)
   })
 
+  // A "CI Gate" that failed because the test job did (BL-430): it failed, so it is not "Cancelled or skipped" either.
+  it('leaves out a failure that only repeats another one', () => {
+    const gate: CiJob = { ...byId('j7'), id: 'gate', jobName: 'CI Gate', repeats: true }
+    const a = ciActivity([...FIXTURE_JOBS, gate], FIXTURE_NOW)
+    expect(a.days[6]).toEqual({ day: '2026-10-21', covered: true, passed: 1, failed: 1, infra: 2, other: 1 })
+    expect(a).toMatchObject({ finished: 5, passRate: 0.5 })
+  })
+
   it('is empty for no jobs', () => {
     const a = ciActivity([], FIXTURE_NOW)
     expect(a).toMatchObject({ finished: 0, passRate: null, waitP50s: null, runP50s: null, memPeakMb: null, lastJobAt: null })

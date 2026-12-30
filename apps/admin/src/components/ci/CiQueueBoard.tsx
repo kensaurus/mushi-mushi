@@ -275,7 +275,8 @@ export function CiQueueBoard({ jobs, fixLinks, focusJobId, showLive = true }: Pr
   const live = jobs.some((j) => j.status === 'queued' || j.status === 'in_progress' || j.status === 'waiting' || j.status === 'pending')
   const now = useNow(1000, live)
   // Columns re-sort on new data, not on every tick.
-  const queue = useMemo(() => buildCiQueue(jobs, Date.now()), [jobs])
+  // A job that failed only because another one did has no card of its own: that failure is here already (BL-430).
+  const queue = useMemo(() => buildCiQueue(jobs.filter((j) => !j.repeats || j.id === focusJobId), Date.now()), [jobs, focusJobId])
   const [filter, setFilter] = useState<FinishedFilter>('all')
   const finishedCounts = useMemo(() => finishedFilterCounts(queue.finished), [queue.finished])
   const [expanded, setExpanded] = useState<Record<Column, boolean>>({ waiting: false, running: false, finished: false })

@@ -290,7 +290,7 @@ export function CiTimeline({ jobs, machines, title, wholeDay = false }: { jobs: 
   // GitHub-hosted 2 to 10 read as near-identical rows (2026-11-18): clean ones fold into one row.
   const github = foldGithubLanes(visible)
   const lanes = showGithub ? visible : github.shown
-  const shownFailed = github.shown.reduce((n, l) => n + l.bars.filter((b) => b.outcome === 'code_failure' || b.outcome === 'infra').length, 0)
+  const shownFailed = github.shown.reduce((n, l) => n + l.bars.filter((b) => (b.outcome === 'code_failure' || b.outcome === 'infra') && !b.repeats).length, 0)
   const liveCount = leadingLiveLaneCount(lanes)
   const ticks = useMemo(
     () => Array.from({ length: TICK_STEPS + 1 }, (_, i) => timeline.from + ((timeline.to - timeline.from) * i) / TICK_STEPS),

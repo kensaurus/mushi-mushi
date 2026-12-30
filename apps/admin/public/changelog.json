@@ -10,7 +10,7 @@
       "id": "2026-12-30-one-failure-counts-once",
       "date": "2026-12-30",
       "title": "One CI failure counts once",
-      "summary": "A job that only sums up the others no longer counts as one more failure. The heatmap, the totals and All apps agree."
+      "summary": "A job that only sums up the others no longer counts as one more failure. The heatmap, the totals, the finished jobs, the pass rate and All apps agree."
     },
     {
       "id": "2026-12-30-github-limit-own-reason",
