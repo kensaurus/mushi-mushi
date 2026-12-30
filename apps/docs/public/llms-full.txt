@@ -1762,7 +1762,7 @@ They need no account. The message waits in the report button of the browser they
 
 Mushi Mushi can follow the fix on its own. It needs two things:
 
-- Your app's GitHub repository, connected on **Settings → Connect**.
+- Your app's GitHub repository, connected on the **Connect** page (in the menu under **Settings**).
 - Production deploys it can see: a GitHub deployment, a deploy workflow that runs on `main`,
   `master` or your repo's default branch (not `develop` or `staging`), or a version file it
   can read ([What went live](/admin/releases)).
@@ -1953,7 +1953,7 @@ This app uses Mushi Mushi to collect bug reports. When you send a report, it inc
 
 1. Ask Lovable or Bolt: "Remove the Mushi Mushi script tag from index.html."
 2. Publish your app. The report button is gone and nothing more is sent.
-3. To delete what was already collected, open **Settings → Manage apps** in the console, open the **⋯** menu next to your app and choose **Delete app**. You type the app's short name to confirm, and you have 8 seconds to undo. This deletes its reports and keys.
+3. To delete what was already collected, open **Manage apps** in the console (in the menu under **Settings**), open the **⋯** menu next to your app and choose **Delete app**. You type the app's short name to confirm, and you have 8 seconds to undo. This deletes its reports and keys.
 4. To delete your whole account, email [kensaurus@gmail.com](mailto:kensaurus@gmail.com) from the address you signed up with.
 
 ## Read reports inside Lovable
@@ -1974,7 +1974,7 @@ in your page, like the key of any chat or analytics tool.
 
 ## Change how the button looks
 
-Change it in the Mushi Mushi console: **Settings → Connect → Report button → Customize the report button**, then **Save config**. Your
+Change it on the **Connect** page of the Mushi Mushi console (in the menu under **Settings**): **Report button → Customize the report button**, then **Save config**. Your
 app picks up the corner, theme, label and colour the next time someone opens or
 reloads it, so you do not paste a new line or redeploy. You can also ask your editor's agent (MCP
 `set_widget_settings`) or run `mushi widget set`.
@@ -1986,7 +1986,7 @@ The full list is on the [script-tag reference](/quickstart/web#no-bundler-script
 
 ## If nothing shows up
 
-- **You left the page and want the message again:** open **Settings → Set up**
+- **You left the page and want the message again:** open **Set up** (in the menu under **Settings**)
   and the step **Add the report button**. A key is shown only once, so press
   **Make a key and fill it in** (or **Make a key and show the code**). Your
   older keys keep working.
