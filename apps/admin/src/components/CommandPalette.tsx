@@ -47,8 +47,6 @@ import { useEntitlements } from '../lib/useEntitlements'
 import { useAuth } from '../lib/auth'
 import { useActiveProjectId } from './ProjectSwitcher'
 import { useStartingPoint, useStartingPointOn } from '../lib/startingPoint'
-import { ONE_PROMPT_LABEL, ONE_PROMPT_PATH } from '../lib/setupPlan'
-import { mayManageActiveOrg } from '../lib/orgPermissions'
 import { SignOutAllDialog } from './SidebarUserCard'
 import { consoleDate } from '../lib/format'
 import { usePhone } from '../lib/phone'
@@ -149,8 +147,7 @@ export function CommandPalette() {
   const pageCtx = usePageContext()
   const recentEntities = useRecentEntities()
   // ADR 0128: "Change starting point" where the starting point applies or was picked.
-  const activeProjectId = useActiveProjectId()
-  const startingPointOnHere = useStartingPointOn(activeProjectId)
+  const startingPointOnHere = useStartingPointOn(useActiveProjectId())
   const pickedGoal = useStartingPoint()
 
   const [query, setQuery] = useState('')
@@ -288,7 +285,7 @@ export function CommandPalette() {
 
   // Only pages this viewer may open; operator and super-admin pages 403 for
   // everyone else (the sidebar hides them the same way).
-  const { isSuperAdmin, isOperator, projectRole } = useEntitlements()
+  const { isSuperAdmin, isOperator } = useEntitlements()
   const visibleRoutes = useMemo(
     () => paletteRoutesFor({ isSuperAdmin, isOperator, isSelfHosted: !isCloudMode() }),
     [isSuperAdmin, isOperator],
@@ -313,7 +310,7 @@ export function CommandPalette() {
   })
 
   // With a query, results are ranked here (cmdk filtering is off): strong
-  // page and action matches first, then matching reports and fixes, then the weaker ones.
+  // page matches first, then matching reports and fixes, then weaker pages.
   const trimmedQuery = query.trim()
   const searching = trimmedQuery.length > 0
   const rankedPages = useMemo(
@@ -328,8 +325,8 @@ export function CommandPalette() {
     .filter((r) => r.score < STRONG_PAGE_MATCH)
     .slice(0, Math.max(0, MAX_PAGE_RESULTS - strongPages.length))
     .map((r) => r.route)
-  const matchesQuery = (label: string, hint: string, keywords: readonly string[], atLeast = 1) =>
-    !searching || paletteMatchScore(trimmedQuery, { label, aliases: keywords, description: hint }) >= atLeast
+  const matchesQuery = (label: string, hint: string, keywords: readonly string[]) =>
+    !searching || paletteMatchScore(trimmedQuery, { label, aliases: keywords, description: hint }) > 0
 
   function handleSelect(id: string, action: () => void) {
     if (routeIds.has(id)) {
@@ -455,17 +452,6 @@ export function CommandPalette() {
       keywords: ['status', 'monitoring', 'sentry', 'health'],
       onSelect: () => handleSelect('action:health:open', () => navigate('/health')),
     },
-    ...(activeProjectId && mayManageActiveOrg(projectRole)
-      ? [
-          {
-            id: 'action:one-prompt',
-            label: ONE_PROMPT_LABEL,
-            hint: 'Your coding agent suggests the button, the alerts and the branch names; you approve them',
-            keywords: ['one prompt', 'prompt', 'configure', 'configurator', 'configuration', 'install', 'installer', 'setup', 'agent', 'settings'],
-            onSelect: () => handleSelect('action:one-prompt', () => navigate(ONE_PROMPT_PATH)),
-          },
-        ]
-      : []),
     {
       id: 'action:connect:install',
       label: 'Install SDK & MCP',
@@ -528,15 +514,6 @@ export function CommandPalette() {
     },
   ]
   const visibleActions = actions.filter((a) => matchesQuery(a.label, a.hint, a.keywords))
-  const strongActions = searching ? visibleActions.filter((a) => matchesQuery(a.label, a.hint, a.keywords, STRONG_PAGE_MATCH)) : []
-  const actionGroup = (heading: string, shown: PaletteAction[]) =>
-    shown.length > 0 ? (
-      <Command.Group heading={heading} className="cmdk-group">
-        {shown.map((a) => (
-          <PaletteActionItem key={a.id} id={a.id} label={a.label} hint={a.hint} keywords={a.keywords} onSelect={a.onSelect} />
-        ))}
-      </Command.Group>
-    ) : null
   const pageActions = (pageCtx?.actions ?? []).filter((a) =>
     matchesQuery(a.label, a.hint ?? '', ['page', 'here', 'current']),
   )
@@ -776,8 +753,6 @@ export function CommandPalette() {
             </Command.Group>
           )}
 
-          {actionGroup('Actions', strongActions)}
-
           {runLiveSearch && (
             <>
               <Command.Group heading={liveLoading ? 'Bug reports — searching…' : 'Bug reports'} className="cmdk-group">
@@ -857,7 +832,20 @@ export function CommandPalette() {
               )
             })}
 
-          {actionGroup(strongActions.length > 0 ? 'Other actions that match' : 'Actions', visibleActions.filter((a) => !strongActions.includes(a)))}
+          {visibleActions.length > 0 && (
+            <Command.Group heading="Actions" className="cmdk-group">
+              {visibleActions.map((a) => (
+                <PaletteActionItem
+                  key={a.id}
+                  id={a.id}
+                  label={a.label}
+                  hint={a.hint}
+                  keywords={a.keywords}
+                  onSelect={a.onSelect}
+                />
+              ))}
+            </Command.Group>
+          )}
         </Command.List>
 
         {/* Keys only: a phone has none. */}

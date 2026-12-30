@@ -80,8 +80,8 @@ many settings and filing methods and repo styles right?"
 
 - **Reversed:** "An app that has checked in no longer sees it". The request and the five questions stay in the "add the
   report button" step after the check-in. First setup is unchanged.
-- **One place, three doors.** Its address is `/onboarding?tab=prompt`. A line on Set up, a button on every Settings tab and
-  the menu search (Ctrl K) lead there. Only owners and admins see them.
+- **One place, more than one door.** Its address is `/onboarding?tab=prompt`. A line on Set up and a button on every Settings
+  tab lead there. Only owners and admins see them. The menu search (Ctrl K) gets its entry with the work on that search.
 - **A connected app gets the request for a connected agent**, not the one that installs. It names the app, because one agent
   may reach several, and says how an agent without Mushi Mushi's tools gets connected.
 - **A plan that waits still comes first**, in place of the request, and is never replaced unseen.

@@ -4,7 +4,7 @@
       "id": "2026-12-30-one-prompt-in-settings",
       "date": "2026-12-30",
       "title": "Set up with one prompt, also from Settings",
-      "summary": "Your coding agent can suggest your app's settings as one plan, and you approve it once. This was hidden as soon as your app was connected. Now every Settings tab has a button for it. The menu search (Ctrl K) finds it too. The plan can also name fix branches the way your repo does.",
+      "summary": "Your coding agent can suggest your app's settings as one plan, and you approve it once. This was hidden as soon as your app was connected. Now every Settings tab has a button for it. The plan can also name fix branches the way your repo does.",
       "upgrade": {
         "change": "Owners and admins see \"Set up with one prompt\" in Settings and on Set up. The request you copy now names your app.",
         "default": "applies",
