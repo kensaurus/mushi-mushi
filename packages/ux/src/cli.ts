@@ -72,7 +72,7 @@ import { agentAccount, studioOptions } from './launcher.js'
 import { listModels } from './models.js'
 import { DEFAULT_SKILLS_REPO, listSkills, resolveSkill, resolveSkillChain } from './skills.js'
 import { startLoop, type LoopEvent, type LoopOptions } from './loop.js'
-import { resumeSettings, type ResumeSettings } from './resume.js'
+import { isRunAlive, resumeSettings, type ResumeSettings } from './resume.js'
 import { loadState, runDir, saveState } from './state.js'
 import { openRunPullRequest } from './pr.js'
 import { run } from './proc.js'
@@ -1113,6 +1113,7 @@ program
       const dir = runDir(repoRoot, runId)
       const state = loadState(dir)
       if (!state) throw new Error('No such run.')
+      if (isRunAlive(state)) throw new Error('This run is still going in another terminal. Open its pull request when it finishes.')
       // Push from the run's worktree: a host's pre-push hook then checks the code being pushed,
       // not whatever is uncommitted in the main checkout (glot.it's lefthook typechecked another
       // session's work in progress and refused the push, 2026-10-07).

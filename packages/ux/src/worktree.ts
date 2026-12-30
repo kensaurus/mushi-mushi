@@ -21,6 +21,9 @@ export const SCRATCH_DIR = '.mushi-ux'
 /** Windows cuts paths at 260 characters unless git is told otherwise; a worktree adds about 50 to each. */
 const LONG_PATHS = process.platform === 'win32' ? ['-c', 'core.longpaths=true'] : []
 
+/** Unsigned: a signing key that asks for a password would stop the run at every kept change. */
+const AS_RUN = ['-c', 'user.name=mushi-ux', '-c', 'user.email=mushi-ux@users.noreply.github.com', '-c', 'commit.gpgsign=false']
+
 async function git(cwd: string, args: string[]): Promise<string> {
   const res = await run('git', [...LONG_PATHS, ...args], { cwd, timeoutMs: 120_000 })
   if (res.exitCode !== 0) throw new Error(`git ${args.join(' ')} failed: ${res.tail.trim()}`)
@@ -238,8 +241,7 @@ export async function commitFiles(wt: string, files: readonly string[], message:
   await git(wt, ['reset', '--quiet'])
   // In parts: Windows caps a command line at 32,000 characters.
   for (let i = 0; i < files.length; i += 50) await git(wt, ['--literal-pathspecs', 'add', '-A', '--', ...files.slice(i, i + 50)])
-  // Unsigned: a signing key that asks for a password would stop the run at every kept change.
-  await git(wt, ['-c', 'user.name=mushi-ux', '-c', 'user.email=mushi-ux@users.noreply.github.com', '-c', 'commit.gpgsign=false', 'commit', '--no-verify', '-m', message])
+  await git(wt, [...AS_RUN, 'commit', '--no-verify', '-m', message])
   return git(wt, ['rev-parse', 'HEAD'])
 }
 
@@ -255,6 +257,40 @@ export async function headSha(wt: string): Promise<string> {
 export async function resetRunBranch(wt: string, sha: string): Promise<void> {
   await git(wt, ['merge-base', '--is-ancestor', sha, 'HEAD'])
   await git(wt, ['reset', '--hard', sha])
+}
+
+/**
+ * Puts the run's commits after `after` on top of `onto`, lets `use` send them (HEAD is the newest; the map
+ * leads from each commit to its copy, newest first), and puts the worktree back as it was. The run branch
+ * never moves, so a resume finds its commit. Only ever in the run's own worktree.
+ */
+export async function replayOnto<T>(wt: string | null, branch: string, after: string, onto: string, use: (moved: ReadonlyMap<string, string>) => Promise<T>): Promise<T> {
+  const kept = `They are still on the branch ${branch}.`
+  // A leftover folder has no .git of its own: git would work in the person's checkout around it.
+  if (!wt || !existsSync(join(wt, '.git')) || (await git(wt, ['rev-parse', '--abbrev-ref', 'HEAD'])) !== branch) {
+    throw new Error(`The folder of this run is gone or was changed, so its newer changes cannot be sent. ${kept}`)
+  }
+  const commits = async (range: string) =>
+    (await git(wt, ['log', '--format=%H %at %s', range])).split('\n').filter(Boolean).map((l) => ({ sha: l.slice(0, l.indexOf(' ')), key: l.slice(l.indexOf(' ') + 1) }))
+  const before = new Map((await commits(`${after}..${branch}`)).map((c) => [c.key, c.sha]))
+  // What a dev server left in tracked files, as a loose commit: the person's list of stashes stays as it is.
+  const unsaved = await git(wt, [...AS_RUN, 'stash', 'create'])
+  try {
+    if (unsaved) await git(wt, ['reset', '--hard', '--quiet'])
+    try {
+      // ^0: the commit, not the branch, so the branch stays; updateRefs would move it all the same.
+      await git(wt, [...AS_RUN, '-c', 'rebase.updateRefs=false', 'rebase', '--no-verify', '--onto', onto, after, `${branch}^0`])
+    } catch (err) {
+      const files = (await git(wt, ['-c', 'core.quotepath=false', 'diff', '--name-only', '--diff-filter=U'])).split('\n').filter(Boolean)
+      await git(wt, ['rebase', '--abort']).catch(() => undefined)
+      if (files.length === 0) throw err
+      throw new Error(`The newer changes do not fit on the newest version of your app: ${files.slice(0, 5).join(', ')} changed there too. Nothing was sent. ${kept}`)
+    }
+    return await use(new Map((await commits(`${onto}..HEAD`)).map((c) => [before.get(c.key) ?? c.sha, c.sha])))
+  } finally {
+    await git(wt, ['checkout', '--quiet', '--force', branch])
+    if (unsaved) await git(wt, ['stash', 'apply', '--index', '--quiet', unsaved])
+  }
 }
 
 /** Pure: a path as a gitignore pattern that matches only itself (`app/[id]/x.ts`). */
