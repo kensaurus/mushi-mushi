@@ -72,10 +72,10 @@ export async function installPlaywrightBrowsers(): Promise<void> {
   const cli = join(dirname(require.resolve('playwright/package.json')), 'cli.js')
   const args = [cli, 'install', 'chromium', 'chromium-headless-shell']
   try {
-    const installing = promisify(execFile)(process.execPath, args, { timeout: 15 * 60_000, maxBuffer: 1 << 24 })
+    const install = promisify(execFile)(process.execPath, args, { timeout: 15 * 60_000, maxBuffer: 1 << 24 })
     const show = downloadProgress((line) => process.stderr.write(`${line}\n`))
-    installing.child.stdout?.on('data', (d: Buffer | string) => show(String(d)))
-    await installing
+    install.child.stdout?.on('data', (d: Buffer | string) => show(String(d)))
+    await install
   } catch (err) {
     throw installFailure(err, [process.execPath, ...args])
   }

@@ -18,6 +18,7 @@ interface CommandHelp {
 
 const LOCAL = 'http://localhost:5173'
 
+/** @internal Exported for tests only. */
 export const COMMAND_GROUPS: ReadonlyArray<{ title: string; commands: Readonly<Record<string, CommandHelp>> }> = [
   {
     title: 'Repair screens with your coding agent',
@@ -66,7 +67,7 @@ function helpFor(name: string): CommandHelp | undefined {
   return COMMAND_GROUPS.find((g) => name in g.commands)?.commands[name]
 }
 
-/** Pure: the help page. */
+/** @internal Exported for tests only. Pure: the help page. */
 export function rootHelp(as: string): string {
   const width = Math.max(...START.map(([c]) => inTyped(c, as).length)) + 2
   const lines = [

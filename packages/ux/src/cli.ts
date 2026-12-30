@@ -3,7 +3,9 @@
  * mushi-ux — run your coding agent over every screen of a running app,
  * keep the measured improvements, and watch it happen.
  *
- *   mushi-ux login    --url http://localhost:5173        (once, headed)
+ * `mushi-ux` alone prints the list of commands with an example each (cli-help.ts).
+ *
+ *   mushi-ux login    --url http://localhost:5173        (once, headed; the checks reuse it)
  *   mushi-ux discover --url http://localhost:5173        (list screens, no agent)
  *   mushi-ux audit --url https://app.example.com/admin --profile-dir ~/.playwright-cli-profiles/app
  *                                                        (find UX bugs on signed-in screens, file reports)
@@ -245,8 +247,10 @@ program
       }
       for (const s of surfaces) console.log(`${s.kind.padEnd(6)} ${s.path}${s.steps.length ? ' › ' + s.steps.map((x) => x.label).join(' › ') : ''}`)
       console.log(`\n${surfaces.length} screen(s). Blocked ${session.guard.blocked.length} write request(s) while exploring.`)
-      if (surfaces.every((s) => /\/(log-?in|sign-?in|auth)\b/i.test(s.path))) {
-        console.log(inTyped(`Only the sign-in page was found. Sign in once with \`mushi-ux login --url ${start.origin}\`, then run the same command again.`, AS))
+      const signIn = (path: string) => /\/(log-?in|sign-?in|auth)\b/i.test(path)
+      const bare = (path: string) => path.replace(/\/(?=\?|$)/, '')
+      if (surfaces.some((s) => signIn(s.path)) && !signIn(start.pathname) && !surfaces.some((s) => bare(s.path) === bare(start.pathname + start.search))) {
+        console.log(inTyped(`${o.url} opens the sign-in page, so what is behind it is not listed. Sign in once with \`mushi-ux login --url ${start.origin}\`, then run the same command again.`, AS))
       }
     } finally {
       await session.close()
@@ -1155,7 +1159,7 @@ program
       const params = m.params?.map((p) => `${p.id}=${p.values.map((v) => v.value).join('|')}`).join(' ')
       console.log(`${m.id.padEnd(36)} ${m.label === m.id ? '' : m.label}${params ? `  [${params}]` : ''}${m.isDefault ? '  (default)' : ''}`)
     }
-    if (list.note) console.log(`\n${list.note}`)
+    if (list.note) console.log(inTyped(`${list.models.length ? '\n' : ''}${list.note}`, AS))
   })
 
 program

@@ -21,7 +21,7 @@ export interface ProfileFlags {
   channel?: string
 }
 
-/** Pure: the profile and browser build a command opens, or null for its default. */
+/** @internal Exported for tests only. Pure: the profile and browser build `--profile-dir` names, or null. */
 export function cachedProfile(o: ProfileFlags, home: string = homedir()): { profileDir: string; channel: BrowserChannel } | null {
   if (!o.profileDir?.trim()) return null
   const raw = o.profileDir.trim()
