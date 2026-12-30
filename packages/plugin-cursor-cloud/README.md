@@ -125,7 +125,7 @@ can check the step back in. Without `MUSHI_API_KEY` the step stays `running`.
 |---|---|
 | `report.classified` | Dispatch a run when `data.classification.severity` ≥ `severityThreshold`. |
 | `fix.requested` | Dispatch a run regardless of severity, unless `data.fix.externalAgentId` is set. Mushi Mushi only sends this event after its own fix-worker has handed the fix to a cloud agent, and then it always sets `externalAgentId`, so today this event is always skipped. |
-| `qa_story.failed` | Dispatch one run per story, with the story's name and what failed in the prompt. Requires `repoUrl`. Mushi Mushi sends this event on every failed or errored QA story run: a story that keeps failing asks for the same agent id, which Cursor refuses as a duplicate, and a run with `status: "error"` (it ended without a result) starts nothing. |
+| `qa_story.failed` | Dispatch one run per story, with the story's name and what failed in the prompt. Requires `repoUrl`. Mushi Mushi sends this event on every failed or errored QA story run: a story that keeps failing asks for the same agent id, which Cursor refuses as a duplicate, and a run with `status: "error"` (it ended without a result) starts nothing. **There is no limit per app here:** the plugin keeps no record of the agents it started, so an outage that fails ten stories starts ten agents. The Cursor plugin that Mushi Mushi runs for you starts at most one in 24 hours. Leave this event out of the subscription if you do not want that spend. |
 | `skill_pipeline.step.dispatched` | Run one skill-pipeline step and check the `agentId` back in via `/v1/admin/skills/pipelines/:run/steps/:idx/checkin`. |
 
 Other events are ignored.
