@@ -538,7 +538,7 @@ describe('POST /v1/worker/claim while a person must clean the repo by hand (NO_A
 })
 
 /** A cloud fix of `reportId` starts at the moment that report's claim is stored: after the lane looked, before it answers. */
-function startCloudFixAtClaim(db: FakeDb, reportId: string): void {
+function startCloudFixAtClaim(db: FakeDb, reportId: string, job: Record<string, unknown> = {}): void {
   const from = db.from.bind(db)
   let started = false
   vi.spyOn(db, 'from').mockImplementation((name) => {
@@ -548,7 +548,7 @@ function startCloudFixAtClaim(db: FakeDb, reportId: string): void {
     q.insert = (...args: Parameters<typeof insert>) => {
       if (!started && (args[0] as { report_id?: string }).report_id === reportId) {
         started = true
-        db.table('fix_dispatch_jobs').push({ id: 'j1', report_id: reportId, project_id: P1, status: 'running' })
+        db.table('fix_dispatch_jobs').push({ id: 'j1', report_id: reportId, project_id: P1, status: 'running', ...job })
       }
       return insert(...args)
     }
@@ -623,7 +623,40 @@ describe('POST /v1/worker/claim', () => {
     }
   })
 
-  it('fix worker first, then the worker: no claim is left, and the lane hears what it hears for any taken report', async () => {
+  it('both at once: the fix worker saw the claim before the lane gave it back, so it looks again and goes on', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    try {
+      const s = await registered({ reports: [report(1)] })
+      const job = { id: 'j1', report_id: R(1), project_id: P1, status: 'running', dispatch_metadata: { trigger: 'manual' } }
+      const held = { id: 'c1', report_id: R(1), project_id: P1, status: 'active', lease_until: '2026-10-27T12:45:00Z' }
+      s.db.table('fix_dispatch_jobs').push(job)
+      s.db.table('work_claims').push(held)
+      const { runFixGates } = await import('../../supabase/functions/fix-worker/fix-gates.ts')
+      const { claimYieldsToCloudFix } = await import('../../supabase/functions/_shared/work-claims.ts')
+      const gate = runFixGates(s.db as never, job, fakeLog as never)
+      await vi.advanceTimersByTimeAsync(500)
+      expect(await claimYieldsToCloudFix(s.db as never, { id: 'c1', reportId: R(1), projectId: P1 }, NOW)).toBe(true)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(await gate).toEqual({ run: true, ask: null })
+      expect(s.db.table('fix_dispatch_jobs')[0]).toMatchObject({ status: 'running' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('leaves out the other reports of a combined cloud fix, one that started meanwhile too', async () => {
+    const together = { dispatch_metadata: { together: { report_ids: [R(1), R(2)] } } }
+    const before = await registered({ reports: [report(2)], fix_dispatch_jobs: [{ id: 'j1', report_id: R(1), project_id: P1, status: 'queued', ...together }] })
+    expect((await before.app.call('POST', '/v1/worker/claim', { body: { laneId: before.laneA } })).body.data.claim).toBeNull()
+    expect(before.db.table('work_claims')).toEqual([])
+
+    const during = await registered({ reports: [report(2)] })
+    startCloudFixAtClaim(during.db, R(2), { report_id: R(1), ...together })
+    expect((await during.app.call('POST', '/v1/worker/claim', { body: { laneId: during.laneA } })).body.data.claim).toBeNull()
+    expect(during.db.table('work_claims')).toMatchObject([{ report_id: R(2), status: 'done', outcome: 'stopped' }])
+  })
+
+  it('fix worker first, then the worker: no claim is left active, and the lane hears what it hears for any taken report', async () => {
     const taken = await registered({ reports: [report(1)], fix_dispatch_jobs: [{ id: 'j1', report_id: R(1), project_id: P1, status: 'running' }] })
     const usual = await taken.app.call('POST', '/v1/worker/claim', { body: { laneId: taken.laneA } })
     expect(usual.body.data.claim).toBeNull()
@@ -632,7 +665,7 @@ describe('POST /v1/worker/claim', () => {
     startCloudFixAtClaim(s.db, R(1))
     const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
     expect([res.status, res.body]).toEqual([usual.status, usual.body])
-    expect(s.db.table('work_claims')).toEqual([])
+    expect(s.db.table('work_claims')).toMatchObject([{ status: 'done', outcome: 'stopped' }])
     expect(s.db.table('fix_dispatch_jobs')).toMatchObject([{ status: 'running' }])
     const { reportHasActiveWorkClaim } = await import('../../supabase/functions/_shared/work-claims.ts')
     expect(await reportHasActiveWorkClaim(s.db as never, R(1), NOW)).toBe(false)
@@ -644,10 +677,10 @@ describe('POST /v1/worker/claim', () => {
     startCloudFixAtClaim(s.db, R(1))
     const first = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
     expect(first.body.data.claim).toMatchObject({ fromQueue: false, report: { id: R(2) } })
-    expect(s.db.table('work_claims').map((c) => c.report_id)).toEqual([R(2)])
+    expect(s.db.table('work_claims').map((c) => [c.report_id, c.status, c.outcome ?? null])).toEqual([[R(1), 'done', 'stopped'], [R(2), 'active', null]])
     expect(s.db.table('work_queue')).toHaveLength(1)
     // The lane is free again, and no cooldown is left from the claim that was given back.
-    Object.assign(s.db.table('work_claims')[0]!, { status: 'done', outcome: 'pr_opened' })
+    Object.assign(s.db.table('work_claims')[1]!, { status: 'done', outcome: 'pr_opened' })
     s.db.table('fix_dispatch_jobs')[0]!.status = 'skipped'
     const next = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
     expect(next.body.data.claim).toMatchObject({ fromQueue: true, report: { id: R(1) } })
@@ -1649,7 +1682,8 @@ describe('a combined fix on a local worker', () => {
     startCloudFixAtClaim(s.db, R(2))
     const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
     expect(res.body.data.claim.report.combined.map((r: { id: string }) => r.id)).toEqual([R(3)])
-    expect(s.db.table('work_claims').map((c) => c.report_id)).toEqual([R(1), R(3)])
+    expect(s.db.table('work_claims').filter((c) => c.status === 'active').map((c) => c.report_id)).toEqual([R(1), R(3)])
+    expect(s.db.table('work_claims').find((c) => c.report_id === R(2))).toMatchObject({ outcome: 'stopped', combined_into: null })
   })
 
   it('is one claim with a child claim per report, one packet and the list of reports', async () => {

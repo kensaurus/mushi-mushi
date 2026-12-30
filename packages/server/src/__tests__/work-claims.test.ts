@@ -45,19 +45,35 @@ function ctx(vars: Record<string, unknown>) {
 }
 
 describe('claimYieldsToCloudFix', () => {
-  it('keeps the claim while no cloud fix runs, and gives it back when one does', async () => {
-    const db = makeFakeDb({ work_claims: [claim('r1', '2026-10-27T12:30:00Z')], fix_dispatch_jobs: [{ id: 'j1', report_id: 'r1', status: 'completed' }, { id: 'j2', report_id: 'r2', status: 'running' }] })
-    expect(await claims.claimYieldsToCloudFix(db as never, 'c-r1', 'r1')).toBe(false)
-    expect(db.table('work_claims')).toHaveLength(1)
-    db.table('fix_dispatch_jobs')[0]!.status = 'running'
-    expect(await claims.claimYieldsToCloudFix(db as never, 'c-r1', 'r1')).toBe(true)
-    expect(db.table('work_claims')).toEqual([])
+  const mine = { id: 'c-r1', reportId: 'r1', projectId: P1 }
+  const held = () => [claim('r1', '2026-10-27T12:30:00Z', { combined_into: 'lead' })]
+
+  it('keeps the claim while no cloud fix works on the report', async () => {
+    const db = makeFakeDb({ work_claims: held(), fix_dispatch_jobs: [{ id: 'j1', project_id: P1, report_id: 'r1', status: 'completed' }, { id: 'j2', project_id: P1, report_id: 'r2', status: 'running' }] })
+    expect(await claims.claimYieldsToCloudFix(db as never, mine, NOW)).toBe(false)
+    expect(db.table('work_claims')).toEqual(held())
+  })
+
+  it('ends it as stopped when one does, also as another report of a combined cloud fix', async () => {
+    for (const job of [{ report_id: 'r1' }, { report_id: 'r9', dispatch_metadata: { together: { report_ids: ['r9', 'r1'] } } }]) {
+      const db = makeFakeDb({ work_claims: held(), fix_dispatch_jobs: [{ id: 'j1', project_id: P1, status: 'running', ...job }] })
+      expect(await claims.claimYieldsToCloudFix(db as never, mine, NOW)).toBe(true)
+      // An end, not a delete: the audit trail writes agent_run.finished on it (ADR 0090).
+      expect(db.table('work_claims')).toMatchObject([{ id: 'c-r1', status: 'done', outcome: 'stopped', finished_at: NOW.toISOString(), combined_into: 'lead' }])
+      expect(await claims.reportHasActiveWorkClaim(db as never, 'r1', NOW)).toBe(false)
+    }
+  })
+
+  it("a combined fix's child leaves its lead, so the lead's end is not written on it", async () => {
+    const db = makeFakeDb({ work_claims: held(), fix_dispatch_jobs: [{ id: 'j1', project_id: P1, report_id: 'r1', status: 'queued' }] })
+    expect(await claims.claimYieldsToCloudFix(db as never, { ...mine, child: true }, NOW)).toBe(true)
+    expect(db.table('work_claims')).toMatchObject([{ outcome: 'stopped', combined_into: null }])
   })
 
   it('a failed read is not "free": the claim goes back and the caller hears it', async () => {
-    const db = makeFakeDb({ work_claims: [claim('r1', '2026-10-27T12:30:00Z')] }, { failRead: (t) => (t === 'fix_dispatch_jobs' ? 'timeout' : null) })
-    await expect(claims.claimYieldsToCloudFix(db as never, 'c-r1', 'r1')).rejects.toThrow(/timeout/)
-    expect(db.table('work_claims')).toEqual([])
+    const db = makeFakeDb({ work_claims: held() }, { failRead: (t) => (t === 'fix_dispatch_jobs' ? 'timeout' : null) })
+    await expect(claims.claimYieldsToCloudFix(db as never, mine, NOW)).rejects.toThrow(/timeout/)
+    expect(db.table('work_claims')).toMatchObject([{ status: 'done', outcome: 'stopped' }])
   })
 })
 
