@@ -215,7 +215,10 @@ export const BUDGETS = [
   // 2026-12-25 (upkeep): packed 400 → 435 kB, unpacked 1,390 → 1,515 kB (about 1 % over what is measured): `mushi upkeep`
   // (114 of the 123 kB of new code): the finder, the measuring run and the server's own rules for risk and limits, so both
   // sides decide the same. Runtime code; no new dependencies; the second copy of secret-patterns.ts is gone.
-  { name: '@mushi-mushi/cli', dir: 'packages/cli', packed: 435_000, unpacked: 1_515_000 },
+  // 2026-12-30: packed 435 → 440 kB, unpacked 1,515 → 1,530 kB (measured 435.9 / 1,515.1 kB, about 1 % of room): the
+  // workflow scan reads what a job may write and which secrets it holds, and says what a stranger could do with it
+  // (ai-scan/core.ts). Runtime code; no leftover file or second copy of a module; no new dependencies.
+  { name: '@mushi-mushi/cli', dir: 'packages/cli', packed: 440_000, unpacked: 1_530_000 },
   // 2026-11-13 (ADR 0060): `mushi-mushi` is the one package users install and
   // the `npx mushi-mushi` launcher. Its own tarball is the bin plus thin
   // re-exports and the four small framework adapters bundled in; measured
