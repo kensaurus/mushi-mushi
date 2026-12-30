@@ -120,6 +120,17 @@ async function readStored(db: Db, ids: string[]): Promise<Map<string, { value: P
   return out
 }
 
+/**
+ * The last answer about one app, at most a day old, or null. It starts no check,
+ * also not in the background, so nothing goes out to GitHub. The caller checks access first.
+ */
+export async function knownSetupGaps(db: Db, projectId: string, nowMs: number): Promise<ProjectGaps | null> {
+  const hit = cache.get(projectId, nowMs)
+  if (hit) return hit.value
+  const last = (await readStored(db, [projectId])).get(projectId)
+  return last && nowMs - last.at < STORED_STALE_MAX_MS ? last.value : null
+}
+
 async function storeResult(db: Db, result: ProjectGaps): Promise<void> {
   const { error } = await db
     .from('setup_gap_results')
