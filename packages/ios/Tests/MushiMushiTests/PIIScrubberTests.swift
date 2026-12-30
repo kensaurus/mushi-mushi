@@ -48,6 +48,38 @@ final class PIIScrubberTests: XCTestCase {
         XCTAssertTrue(s.scrub("IP is 192.168.1.1").contains("[REDACTED_IP]"))
     }
 
+    private func client(pii: PIIScrubberConfig = PIIScrubberConfig()) -> ApiClient {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mushi-scrub-\(UUID().uuidString)")
+        return ApiClient(
+            config: MushiConfig(projectId: "p", apiKey: "k", endpoint: "https://api.test", pii: pii),
+            queue: OfflineQueue(maxBytes: 100_000, directory: directory))
+    }
+
+    private func sentLines(_ lines: [String], pii: PIIScrubberConfig = PIIScrubberConfig()) -> [String]? {
+        let metadata: [String: Any] = ["lines": lines]
+        let report = client(pii: pii).scrubReport(["metadata": metadata])
+        return (report["metadata"] as? [String: Any])?["lines"] as? [String]
+    }
+
+    /// The same lines as in the Android and Flutter tests.
+    func testEncodedEmailsGoAndFullIsoTimesStay() {
+        let lines = [
+            ("https://app.example/cb?next=jake%40example.com", "https://app.example/cb?next=[REDACTED_EMAIL]"),
+            ("https://app.example/u/jake%40example.com", "https://app.example/u/[REDACTED_EMAIL]"),
+            ("2026-12-30T12:30:45.123-0500", "2026-12-30T12:30:45.123-0500"),
+            ("2026-12-30T12:30:45.090-1234-5678", "2026-12-30T12:30:[REDACTED_PHONE]-5678"),
+            ("2026-12-30T12:30:45.123-0500 4567", "2026-12-30T12:30:[REDACTED_PHONE] 4567"),
+            ("45.123-0500", "[REDACTED_PHONE]"),
+        ]
+        XCTAssertEqual(sentLines(lines.map { $0.0 }), lines.map { $0.1 })
+    }
+
+    func testWhatTheHostSwitchedOffStays() {
+        XCTAssertEqual(
+            sentLines(["jake@example.com", "090-1234-5678"], pii: PIIScrubberConfig(emails: false)),
+            ["jake@example.com", "[REDACTED_PHONE]"])
+    }
+
     /// The sentence and the values of packages/core/src/report-scrub.test.ts.
     func testAReportLeavesWithoutPersonalDataInAnyField() throws {
         let email = "jake@example.com"
@@ -62,7 +94,7 @@ final class PIIScrubberTests: XCTestCase {
         let given: [String: Any] = ["note": text, "page": page, "order": id, "count": 3, "user": user, "userEmail": email]
         let crumb: [String: Any] = ["message": text, "data": ["note": text]]
 
-        var report = ApiClient.scrubReport([
+        var report = client().scrubReport([
             "description": text, "summary": text, "breadcrumbs": [crumb], "metadata": given,
         ])
 
