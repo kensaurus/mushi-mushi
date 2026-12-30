@@ -125,7 +125,7 @@ groups the problems by cause. It scores up to 60 pages. For a first try, add
 | `claude-code` | Your Claude plan |
 | `cursor` | Your Cursor plan |
 | `anthropic-api` | Your `ANTHROPIC_API_KEY` |
-| `server` (used when you leave it out) | The AI budget of your Mushi Mushi app. Needs `MUSHI_API_KEY` and `MUSHI_PROJECT_ID` |
+| `server` (used when you leave it out) | The AI budget of your Mushi Mushi app. Run it as `mushi ux scorecard … --sync`, signed in with `mushi login` |
 
 Add `--sync` to see the marks in the console, where they are kept from run to
 run, on [Screen scores](/admin/screens).
@@ -153,9 +153,10 @@ npx @mushi-mushi/ux login --url http://localhost:3000
 npx @mushi-mushi/ux audit --url http://localhost:3000
 ```
 
-`audit`, `scorecard`, `explore`, `discover` and `clips` then use that sign-in for the same
-address by themselves. It stays on your computer. The address must be the same,
-with the same port. Use a test account.
+`audit`, `scorecard`, `explore` and `discover` then use that sign-in for the same
+address by themselves. Add `--no-profile` to look at your app signed out. The
+sign-in stays on your computer. The address must be the same, with the same port.
+Use a test account.
 
 If you already keep a signed-in Chrome profile for tests, name its folder with
 `--profile-dir <folder>`. Close every window of that profile first.
@@ -172,7 +173,8 @@ bug. Add `--file --dry-run` first: it shows what would be filed and files
 nothing. Then run it again without `--dry-run`.
 
 Install the [Mushi Mushi CLI](/sdks/cli), run `mushi login`, and use `mushi ux`
-in place of `npx @mushi-mushi/ux`. It passes your Mushi Mushi sign-in on.
+in place of `npx @mushi-mushi/ux`. With `--file` or `--sync` it passes your Mushi
+Mushi sign-in on.
 
 `audit`, `explore` and `fresh-eyes` file at most 15 reports a run, `scorecard`
 at most 5. `audit` and `explore` skip a fault that is still open or was filed in

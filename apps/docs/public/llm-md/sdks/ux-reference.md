@@ -27,7 +27,7 @@ command.
 | [`scorecard`](/sdks/ux-checks#scorecard) | Marks every page from 1 to 10 |
 | [`explore`](/sdks/ux-checks#explore) | An AI uses the app carelessly and reports what breaks |
 | `discover --url <url>` | Lists the screens a run would find |
-| `login --url <url>` | Opens a window to sign in to your app once. `audit`, `scorecard`, `explore` and `clips` reuse it for the same address; `ui` and `run` with `--login-url` |
+| `login --url <url>` | Opens a window to sign in to your app once. `audit`, `scorecard`, `explore` and `discover` reuse it for the same address; `ui` and `run` with `--login-url` |
 | `models --agent <name>` | Lists the models your account can use (default agent: `cursor`) |
 | `skills` | Lists the names `--skill` accepts |
 | `open [run]` | Shows an old run again. Without a name, the newest |
@@ -43,6 +43,7 @@ command.
 | `--allow <rule>` | Let through a request that is not a GET but only reads, such as `"POST /rest/v1/rpc/*"`. Can be repeated |
 | `--ignore <selector>` | An element that is not part of your app, such as a badge from a browser tool. It is hidden in pictures and skipped by the checks. `data-mushi-ux-ignore` on the element does the same |
 | `--profile-dir <dir>` | Another signed-in browser profile than the one `login` saved. See [Pages behind a sign-in](/sdks/ux-checks#pages-behind-a-sign-in) |
+| `--no-profile` | For `audit`, `scorecard`, `explore` and `discover`: look at your app signed out, without the sign-in saved by `login` |
 | `--channel <name>` | The browser that profile was made with: `chrome` (default) or `chromium` |
 | `--file` | File what was found as Mushi Mushi reports |
 | `--dry-run` | With `--file`: show what would be filed and file nothing |
@@ -99,7 +100,7 @@ one you are signed in to.
 
 **Exit codes.** `0`: it finished, also when nothing was kept or nothing was wrong.
 `1`: it failed, could look at nothing, or the folder has no git commit yet.
-`2`: a mistyped command or option, a `run` without `--dev`, or `--sync` without a
+`2`: a mistyped command, option or value, a `run` without `--dev`, or `--sync` without a
 sign-in. `130`: you stopped it with Ctrl+C twice.
 
 ## Limits of the checks
@@ -108,7 +109,6 @@ sign-in. `130`: you stopped it with Ctrl+C twice.
 | --- | --- | --- |
 | `discover` | `--max-pages` | 40 |
 | | `--src <dir>` | The current folder. Pages are also read from your source code |
-| | `--no-profile` | Off. Ignores the sign-in saved by `login` |
 | `audit` | `--max-pages` | 15 |
 | | `--max-screens` | 30, pages first, then tabs and dialogs |
 | | `--states` | 0 tabs, dialogs and menus on each page |
@@ -159,7 +159,7 @@ The first three are inside your repository. The run adds them to
 | --- | --- |
 | `ANTHROPIC_API_KEY` | The review at the end of a run, and every option called `anthropic-api` |
 | `CURSOR_API_KEY` | `cursor-cloud` |
-| `MUSHI_API_KEY`, `MUSHI_PROJECT_ID` | `--sync`, `--file`, `upload`, and `scorecard` on the server. `mushi ux` fills them in from your login |
+| `MUSHI_API_KEY`, `MUSHI_PROJECT_ID` | `--sync`, `--file`, `upload`, `clips --release`, and `scorecard` on the server. `mushi ux` fills them in from your login for `ui` and for every command with `--sync` or `--file`. For the rest, make a key in the console and set both |
 | `MUSHI_FRESH_EYES_EMAIL`, `MUSHI_FRESH_EYES_PASSWORD` | The test account for `fresh-eyes` |
 | `MUSHI_UX_SKILLS_REPO` | Another default for `--skills-repo` |
 
@@ -172,7 +172,9 @@ npx @mushi-mushi/ux clips --url http://localhost:3000 --flow "first visit:/,/pri
 It records the pages of each flow in order, without changing data. At most 5
 flows with 6 screens each, 30 seconds a clip (`--max-seconds`, 5 to 60), 25 MB a
 clip (`--max-mb`, at most 100), at phone size (`--viewport 390x844`). With
-`--release <id>` instead of `--no-upload`, the clips go into that release's kit.
+`--release <id>` instead of `--no-upload`, the clips go into that release's kit. That needs `MUSHI_API_KEY` and
+`MUSHI_PROJECT_ID`. To record signed in, name a browser profile with
+`--profile-dir`: `clips` does not use the sign-in saved by `login`.
 
 ## On GitHub Actions
 
@@ -202,8 +204,8 @@ sign-in failed and `1` otherwise.
 
 `upload <dir> --platform <name>` sends such a folder, or pictures from a phone,
 to Screen scores: up to 200 screens, 8 MB for each picture. The pages are scored
-unless you add `--no-score`. Run it as `mushi ux upload`, signed in with
-`mushi login`, or set `MUSHI_API_KEY` and `MUSHI_PROJECT_ID`.
+unless you add `--no-score`. Set `MUSHI_API_KEY` and `MUSHI_PROJECT_ID` first; only
+with `--file` does `mushi ux upload` take them from your login.
 
 On [the operator's own apps](/admin/safety-stops#features-that-stay-with-the-operator),
 `"mode": "explore"` explores the app as a persona instead:
