@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-30T15:54:19.051Z",
+  "generatedAt": "2026-12-30T23:39:22.055Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -33,10 +33,10 @@
       "doc_path": "recipes/review-and-merge-a-fix.md",
       "section": "main",
       "title": "Review and merge a fix",
-      "body": "# Review and merge a fix\n\nReview AI-generated pull requests before merging to production.\n\n## Steps\n\n1. Open **Fixes** (`/fixes`) — lists draft PRs with status, branch, and summary.\n2. Click a fix row to expand CI feedback and the linked report.\n3. Open the **GitHub PR** link to review the diff in GitHub (or use the in-console merge preflight).\n4. Use **Refresh CI** if checks are stale, then **Merge** when green.\n5. Track shipped impact on the page \"What went live\" (`/releases`) and **Home** (`/dashboard`).\n\n## Tips\n\n- **Repo** (`/repo`) shows all branches and PR activity in one timeline.\n- Use `/draft-pr-summary` in Ask Mushi on a fix detail page for a PR description draft.",
+      "body": "# Review and merge a fix\n\nReview AI-generated pull requests before merging to production.\n\n## Steps\n\n1. Open **Fixes** (`/fixes`) — lists draft PRs with status, branch, and summary.\n2. Click a fix row to expand CI feedback and the linked report.\n3. Open the **GitHub PR** link to review the diff in GitHub (or use the in-console merge preflight).\n4. Use **Refresh CI** if checks are stale, then **Merge** when green.\n5. Track shipped impact on the page \"What went live\" (`/releases`) and **Home** (`/dashboard`).\n\n## Tips\n\n- **Pull requests** (`/repo`) shows all branches and PR activity in one timeline.\n- Use `/draft-pr-summary` in Ask Mushi on a fix detail page for a PR description draft.",
       "route_path": null,
       "kind": "recipe",
-      "content_hash": "474dc45ffb1af55d55ebd3623f8a106546841786f1124017adfae3e7312a9dad"
+      "content_hash": "7010fc4622023912930b8f8eb6c6bae438ef8bd624a14fbb7a3db3a78d6cc8ca"
     },
     {
       "doc_path": "recipes/run-a-qa-story.md",
@@ -60,10 +60,10 @@
       "doc_path": "recipes/triage-and-dispatch-a-fix.md",
       "section": "main",
       "title": "Triage and dispatch a fix",
-      "body": "# Triage and dispatch a fix\n\nUse this flow when a user reports a bug and you want Mushi to open a draft pull request.\n\n## Steps\n\n1. Open **Bugs** (`/reports`) — the inbox of inbound bug reports from your app.\n2. Filter by **status=new** or **severity=critical** to find urgent items (or use Cmd+K → \"Open critical bugs\").\n3. Click a bug to open its page (`/reports/:id`). Review the screenshot, console log, and classification.\n4. Set **status** and **severity** in the triage bar if the auto-classification needs correction.\n5. Click **Fix it** to start the fix-worker agent. Watch the progress stream for branch + PR creation.\n6. Open **Fixes** (`/fixes`) to review drafted PRs, CI status, and merge when ready.\n7. Optionally open **Repo** (`/repo`) for a branch-level view across all auto-fix activity.\n\n## Tips\n\n- Use `@report:<id>` in Ask Mushi to ask questions about a specific report.\n- **Agent skills** (`/skills`) can attach a kenji skills workflow to a report for guided handoff.",
+      "body": "# Triage and dispatch a fix\n\nUse this flow when a user reports a bug and you want Mushi to open a draft pull request.\n\n## Steps\n\n1. Open **Bugs** (`/reports`) — the inbox of inbound bug reports from your app.\n2. Filter by **status=new** or **severity=critical** to find urgent items (or use Cmd+K → \"Open critical bugs\").\n3. Click a bug to open its page (`/reports/:id`). Review the screenshot, console log, and classification.\n4. Set **status** and **severity** in the triage bar if the auto-classification needs correction.\n5. Click **Fix it** to start the fix-worker agent. Watch the progress stream for branch + PR creation.\n6. Open **Fixes** (`/fixes`) to review drafted PRs, CI status, and merge when ready.\n7. Optionally open **Pull requests** (`/repo`) for a branch-level view across all auto-fix activity.\n\n## Tips\n\n- Use `@report:<id>` in Ask Mushi to ask questions about a specific report.\n- **Agent skills** (`/skills`) can attach a kenji skills workflow to a report for guided handoff.",
       "route_path": null,
       "kind": "recipe",
-      "content_hash": "e12cbe0594eff407dbf31aede20306a73a202c09b91d268d3b5fbbe0739a6e4a"
+      "content_hash": "5ebbbd7768d0021ed0271c424b2ee1b5e6f12a8fd0fbb70c8c9f8dedf6880314"
     },
     {
       "doc_path": "recipes/understand-your-codebase.md",

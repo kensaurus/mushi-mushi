@@ -20,5 +20,5 @@ Review AI-generated pull requests before merging to production.
 
 ## Tips
 
-- **Repo** (`/repo`) shows all branches and PR activity in one timeline.
+- **Pull requests** (`/repo`) shows all branches and PR activity in one timeline.
 - Use `/draft-pr-summary` in Ask Mushi on a fix detail page for a PR description draft.
