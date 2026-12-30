@@ -211,6 +211,8 @@ describe('reporter surfaces on the SDK', () => {
       async function earlierVisit() {
         const sdk = Mushi.init(BASE);
         byId(sdk, 'person-a');
+        // Its last request, however slow: a late one would be counted for the page under test.
+        await vi.waitFor(() => expect(feedReads()).toBe(1), { timeout: 4000 });
         await settle();
         Mushi.destroy();
         sessionStorage.clear();
