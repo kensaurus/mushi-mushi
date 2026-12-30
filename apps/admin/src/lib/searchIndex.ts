@@ -111,6 +111,7 @@ const hasWord = (text: readonly Word[], typed: Word) => text.some((w) => begins(
 
 interface Read {
   place: boolean
+  tab: boolean
   label: Word[]
   keywords: Word[][]
   names: Word[]
@@ -118,14 +119,14 @@ interface Read {
 }
 
 /**
- * 0 = no match. A page's own name 100. A word written for a tab, setting or action 94, for a page 92, and a tab's
- * own name 90: tab names are often general ("Security", "History"), so the page of that name comes first. Then
+ * 0 = no match. A page's own name 100. The name of a setting or action, or a word written for one or for a tab, 94.
+ * A word written for a page 92, and a tab's own name 90: tab names are often general ("Security", "History"), so the page of that name comes first. Then
  * the start of a name 88, a word in it 80, the start of a keyword 76, a word in one 70, every word in any order
  * 60, and the description 40 or 30. A tab is 2 below a page in each of those.
  */
 function scoreOf(typed: readonly Word[], it: Read): number {
   const less = it.place ? 2 : 0
-  if (!it.place && isExactly(it.label, typed)) return 100
+  if (!it.tab && isExactly(it.label, typed)) return it.place ? 94 : 100
   if (it.keywords.some((k) => isExactly(k, typed))) return it.place ? 94 : 92
   if (isExactly(it.label, typed)) return 90
   if (phraseAt(it.label, typed, 0)) return 88 - less
@@ -166,7 +167,7 @@ function readOf(items: readonly SearchItem[]) {
   const reads = items.map((it): Read => {
     const label = wordsOf(it.label)
     const keywords = it.keywords.map(wordsOf)
-    return { place: (it.kind ?? 'page') !== 'page', label, keywords, names: [...label, ...keywords.flat()], description: wordsOf(it.description) }
+    return { place: (it.kind ?? 'page') !== 'page', tab: it.kind === 'tab', label, keywords, names: [...label, ...keywords.flat()], description: wordsOf(it.description) }
   })
   const unique = (words: Word[]) => [...new Map(words.map((w) => [w.raw, w])).values()]
   const read = { reads, names: unique(reads.flatMap((r) => r.names)), described: unique(reads.flatMap((r) => r.description)) }

@@ -219,3 +219,15 @@ describe('searches written by somebody who never saw this list', () => {
     expect(rankSearch(words, places)[0]?.item.path).toBe(path)
   })
 })
+
+describe('typing the name of a place', () => {
+  const all = visibleTo({ isSuperAdmin: true, isOperator: true, canEditProject: true, isSelfHosted: false }, SEARCH_PLACES)
+  it.each(all.filter((p) => p.kind !== 'tab').map((p) => [p.label, p.path]))('"%s" opens it', (label) => {
+    expect(rankSearch(label, all)[0]?.item.label).toBe(label)
+  })
+
+  it('lists every tab in the first eight for its name and its page', () => {
+    const lost = all.filter((p) => p.kind === 'tab' && !rankSearch(`${p.trail[0]} ${p.label}`, all).slice(0, 8).some((h) => h.item.path === p.path) && !rankSearch(p.label, all).slice(0, 8).some((h) => h.item.path === p.path))
+    expect(lost.map((p) => p.trail.join(' › '))).toEqual([])
+  })
+})
