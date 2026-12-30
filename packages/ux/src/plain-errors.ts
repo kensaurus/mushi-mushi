@@ -95,7 +95,7 @@ async function refusedHere(url: URL, timeoutMs: number): Promise<boolean> {
 }
 
 /** What to say about an address nothing answers at. */
-export function nothingAnswers(url: string): string {
+function nothingAnswers(url: string): string {
   const u = new URL(url)
   return LOOPBACK_RE.test(u.hostname)
     ? `Nothing is running at ${u.origin}. Start your app first (often \`npm run dev\`), check the address it prints, then run the same command with that address.`

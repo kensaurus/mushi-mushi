@@ -175,7 +175,7 @@ export const UX_PHASE_LABEL: Record<UxRunPhase, string> = {
 /** Screenshot slot keys: before-desktop, after-mobile, diff-desktop, … */
 export type UxViewport = 'desktop' | 'mobile'
 
-export interface UxProbe {
+interface UxProbe {
   axe: Array<{ id: string; impact: string | null; help: string; count: number }>
   overflowX: boolean
   smallTargets: number
@@ -383,7 +383,7 @@ export function uxMeasured(s: Pick<UxSurfaceRow, 'probe_before' | 'probe_after' 
   return { state: lines.length ? 'problems' : (score ?? 0) > 0 ? 'unlisted' : 'clean', lines, score }
 }
 
-/** Problems still present on the current version of a screen, one line each. */
+/** Problems still present on the current version of a screen, one line each. @internal Exported for uxRuns.test.ts. */
 export function problemLines(p: UxProbe | null): string[] {
   if (!p) return []
   const lines = p.axe.map((v) => `${v.help} (${v.count})`)

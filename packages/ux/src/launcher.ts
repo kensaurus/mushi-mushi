@@ -40,7 +40,7 @@ const AGENT_KEYS: Record<string, string[]> = {
   'cursor-cloud': ['CURSOR_API_KEY'],
 }
 
-export interface AgentAvailability {
+interface AgentAvailability {
   name: string
   label: string
   installed: boolean

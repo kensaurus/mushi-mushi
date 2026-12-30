@@ -115,6 +115,7 @@ const SETUP_LINES: Array<[RunPhase, RegExp]> = [
  * Pure: when each setup phase began, from run.log. The log has the time of day
  * only (UTC), so the lines are dated backwards from `end`: the run's last
  * check-in. Only the newest start counts for a run that was resumed.
+ * @internal Exported for studio.test.ts.
  */
 export function setupTimes(lines: string[], end: Date): Partial<Record<RunPhase, string>> {
   const DAY = 86_400_000
