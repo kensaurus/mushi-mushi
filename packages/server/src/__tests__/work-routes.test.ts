@@ -605,6 +605,39 @@ describe('POST /v1/worker/claim', () => {
     expect(s.db.table('work_claims')).toHaveLength(1)
   })
 
+  // Both orders of the race ADR 0048 names, with fix-worker's own gate: only one of the two goes on.
+  it('worker first, then the fix worker: the lane keeps the report and the cloud job is skipped', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    try {
+      const s = await registered({ reports: [report(1)] })
+      const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+      expect(res.body.data.claim.report.id).toBe(R(1))
+      const job = { id: 'j1', report_id: R(1), project_id: P1, status: 'running', dispatch_metadata: null }
+      s.db.table('fix_dispatch_jobs').push(job)
+      const { runFixGates } = await import('../../supabase/functions/fix-worker/fix-gates.ts')
+      expect(await runFixGates(s.db as never, job, fakeLog as never)).toMatchObject({ run: false, outcome: 'skipped' })
+      expect(s.db.table('fix_dispatch_jobs')[0]).toMatchObject({ status: 'skipped' })
+      expect(s.db.table('work_claims').map((c) => c.status)).toEqual(['active'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('fix worker first, then the worker: no claim is left, and the lane hears what it hears for any taken report', async () => {
+    const taken = await registered({ reports: [report(1)], fix_dispatch_jobs: [{ id: 'j1', report_id: R(1), project_id: P1, status: 'running' }] })
+    const usual = await taken.app.call('POST', '/v1/worker/claim', { body: { laneId: taken.laneA } })
+    expect(usual.body.data.claim).toBeNull()
+
+    const s = await registered({ reports: [report(1)] })
+    startCloudFixAtClaim(s.db, R(1))
+    const res = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })
+    expect([res.status, res.body]).toEqual([usual.status, usual.body])
+    expect(s.db.table('work_claims')).toEqual([])
+    expect(s.db.table('fix_dispatch_jobs')).toMatchObject([{ status: 'running' }])
+    const { reportHasActiveWorkClaim } = await import('../../supabase/functions/_shared/work-claims.ts')
+    expect(await reportHasActiveWorkClaim(s.db as never, R(1), NOW)).toBe(false)
+  })
+
   it('gives a queued report back when a cloud fix started on it while the claim was stored, and takes it once that ended', async () => {
     const s = await registered({ reports: [report(1), report(2)] })
     s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneA, project_id: P1, report_id: R(1), position: 0, source: 'console', created_at: '2026-10-27T00:00:00Z' })
