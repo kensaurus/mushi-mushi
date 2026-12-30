@@ -157,7 +157,7 @@ npx @mushi-mushi/ux login --url http://localhost:3000
 npx @mushi-mushi/ux audit --url http://localhost:3000
 ```
 
-`audit`, `scorecard`, `explore` and `clips` then use that sign-in for the same
+`audit`, `scorecard`, `explore`, `discover` and `clips` then use that sign-in for the same
 address by themselves. It stays on your computer. The address must be the same,
 with the same port. Use a test account.
 
@@ -181,5 +181,24 @@ in place of `npx @mushi-mushi/ux`. It passes your Mushi Mushi sign-in on.
 `audit`, `explore` and `fresh-eyes` file at most 15 reports a run, `scorecard`
 at most 5. `audit` and `explore` skip a fault that is still open or was filed in
 the last 14 days.
+
+### Every week by itself
+
+An audit needs no console page and no AI, so your computer can run it on a
+schedule. Sign in to Mushi Mushi once with `npx mushi-mushi login`, and to your
+app as [above](#pages-behind-a-sign-in). Then add one line:
+
+```bash
+# macOS, Linux: run `crontab -e` and add (Mondays at 9)
+0 9 * * 1 npx -y mushi-mushi ux audit --url https://your-app.com --file
+```
+
+```powershell
+# Windows (Mondays at 9)
+schtasks /Create /SC WEEKLY /D MON /ST 09:00 /TN "Mushi Mushi audit" /TR "cmd /c npx -y mushi-mushi ux audit --url https://your-app.com --file"
+```
+
+It ends with exit code 1 and one sentence when it could not check: your app did
+not answer, or the saved sign-in has expired. Then run `login` again.
 
 In the console, the same visitor test is [First visit test](/admin/ux-runs#first-time-user-test).

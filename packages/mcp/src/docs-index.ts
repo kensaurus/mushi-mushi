@@ -2190,7 +2190,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/sdks/ux-checks",
     markdown: "sdks/ux-checks.md",
     keywords: ["sdks", "ux-checks", "checks", "check", "running", "app"],
-    headings: ["What is wrong on my screens? [#audit]", "Did my last change make a screen worse?", "Can a stranger understand my sign-up? [#fresh-eyes]", "Which page is the weakest? [#scorecard]", "Does it break when somebody clicks carelessly? [#explore]", "Pages behind a sign-in", "Send the faults to Mushi Mushi"],
+    headings: ["What is wrong on my screens? [#audit]", "Did my last change make a screen worse?", "Can a stranger understand my sign-up? [#fresh-eyes]", "Which page is the weakest? [#scorecard]", "Does it break when somebody clicks carelessly? [#explore]", "Pages behind a sign-in", "Send the faults to Mushi Mushi", "Every week by itself"],
     excerpt: "Find what is wrong on your app's screens without changing any code. List the faults, test sign-up with an AI that has never seen your app, or score every page.",
   },
   {
