@@ -1,5 +1,12 @@
 # @mushi-mushi/mcp
 
+## 0.43.1
+
+### Patch Changes
+
+- 04dea64: `list_top_contributors` says whose points it counts: `30d` is the project the server is set to, or the whole team when none is set, and `all` is always the whole team. It also says that `90d` answers the same as `30d`.
+- 04dea64: `get_worker_status` names the console page by its name today: Fixes, then Progress, then Workers.
+
 ## 0.43.0
 
 ### Minor Changes

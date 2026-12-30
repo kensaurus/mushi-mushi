@@ -1,5 +1,12 @@
 # @mushi-mushi/ux
 
+## 0.9.1
+
+### Patch Changes
+
+- 04dea64: In the studio (`mushi ux`), changes that a run keeps after its pull request can be sent too. They go to the same pull request while it is open. After it is merged they go to a new one that holds only those changes, also after a squash merge. If they do not fit on the newest version of your app, the studio names the files and sends nothing. When part of a run does not reach the Mushi Mushi console, the studio's page now says so and why, not only the terminal.
+- 04dea64: The coding agent the studio starts gets fewer secrets from your environment. Left out are variables whose name looks like a key, a token, a password or a database address, and web addresses with a password in them. Proxy settings and the agent's own sign-in stay, and your app still gets its own variables. The agent can still read the files in the folder it works in, `.env` files too.
+
 ## 0.9.0
 
 ### Minor Changes

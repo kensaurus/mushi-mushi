@@ -1,5 +1,11 @@
 # @mushi-mushi/cli
 
+## 0.56.1
+
+### Patch Changes
+
+- 04dea64: `mushi worker` names the console page by its new name: Fixes → Progress → Workers.
+
 ## 0.56.0
 
 ### Minor Changes
