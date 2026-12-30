@@ -3,7 +3,7 @@
  * the report is sent, the form is closed, somebody else signs in, or a day has passed.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetReporterToken, type MushiConfig } from '@mushi-mushi/core';
+import { endReporterRun, reporterConfirmed, reporterSettled, resetReporterToken, type MushiConfig } from '@mushi-mushi/core';
 import { createKeptDraft } from './kept-draft';
 import { Mushi } from './mushi';
 
@@ -109,6 +109,29 @@ describe('words typed in the form and not sent', { timeout: 15_000 }, () => {
     expect(await draft.read()).toMatchObject({ description: 'The button does nothing' });
     resetReporterToken(PID);
     expect(await draft.read()).toBeNull();
+  });
+
+  it.each([['ann', 'The button does nothing'], ['ben', '']])('of ann, signed in, after a reload where %s signs in with the form open', async (id, words) => {
+    const sdk = start();
+    sdk.identify('ann');
+    await reporterSettled(PID);
+    type('The button does nothing');
+    expect(localStorage.getItem(KEY)).toContain('The button');
+    // A new page run: nobody is confirmed until the app says who is here.
+    Mushi.destroy();
+    endReporterRun(PID);
+    const next = start();
+    expect(reporterConfirmed(PID)).toBe(false);
+    expect(box().value).toBe('');
+    next.identify(id);
+    await reporterSettled(PID);
+    next.open();
+    if (words) await vi.waitFor(() => expect(box().value).toBe(words));
+    else {
+      expect(await createKeptDraft(PID, PLAIN).read()).toBeNull();
+      expect(box().value).toBe('');
+      expect(localStorage.getItem(KEY)).toBeNull();
+    }
   });
 
   it('are forgotten after a day, also when the form is never opened', async () => {

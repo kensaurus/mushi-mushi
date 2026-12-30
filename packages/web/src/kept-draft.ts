@@ -55,10 +55,13 @@ export function createKeptDraft(projectId: string, { enabled = true, encryptAtRe
       if (!box) return null;
       try {
         const { who, ...words } = (encryptAtRest ? await decryptJson(box as Parameters<typeof decryptJson>[0]) : box) as DraftWords & { who: string };
-        return who === getReporterToken(projectId) ? words : null;
+        if (who === getReporterToken(projectId)) return words;
+        // Somebody else is here now.
+        localStorage.removeItem(key);
       } catch {
-        return null;
+        // Not readable: as if nothing was kept.
       }
+      return null;
     },
   };
 }

@@ -464,7 +464,8 @@ export class MushiWidget {
   restoreDraft(): void {
     const opening = this.openCount;
     const empty = () => this.isOpen && this.step === 'report' && !this.submitting && !this.drafts.trying && !this.drafts.description;
-    if (empty()) void this.callbacks.draft?.read().then((words) => {
+    // Also asked with the form closed: that is when another person's words go.
+    void this.callbacks.draft?.read().then((words) => {
       if (!words || opening !== this.openCount || !empty()) return;
       for (const role of ['trying', 'description'] as const) {
         const box = this.panel.querySelector<HTMLTextAreaElement>(`[data-role="${role}"]`);
