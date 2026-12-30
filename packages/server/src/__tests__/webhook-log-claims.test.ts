@@ -19,8 +19,11 @@ function claimsIn(source: string): Array<{ text: string; before: string }> {
     .filter((m) => /\b(fixed|resolved|closed|reopened)\b/i.test(m[2]!) && /\b(report|fix)/i.test(m[2]!))
     .map((m) => ({ text: m[2]!, before: source.slice(Math.max(0, m.index - 600), m.index) }))
 }
-/** `if (!result.ok)`, `if (updated.error)`, `if (moved.length > 0)`: the outcome was looked at. */
-const CHECKED = /if \([^\n]*(\.ok\b|\.changed\b|[eE]rror\b|\bErr\b| > 0)/
+/**
+ * `if (!result.ok)`, `if (updated.error)`, `if (moved.length > 0)`: the outcome was looked at. So it is by
+ * `if (!before) return` after claimReopening, which throws on an error and answers null when it changed nothing.
+ */
+const CHECKED = /if \([^\n]*(\.ok\b|\.changed\b|[eE]rror\b|\bErr\b| > 0)|= await claimReopening\([\s\S]*?if \(!before\) return/
 
 const UNCHECKED = `
       try {

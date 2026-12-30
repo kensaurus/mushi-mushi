@@ -40,6 +40,7 @@ const BUILTIN_ALLOWLIST = new Set([
   'PROD',
   'SSR',
   'npm_config_user_agent',
+  'npm_command',
   'XDG_CONFIG_HOME',
   'HOME',
   'PATH',

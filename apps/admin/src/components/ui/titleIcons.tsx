@@ -217,7 +217,7 @@ const TABS: Record<string, Icon> = {
   discovery: IconExplore, 'map file': IconNote, stories: IconStory, yaml: IconNote,
   'recurring patterns': IconIterate, 'rules in use': IconLessons, 'try a change': IconQuery,
   // Notifications, onboarding, team
-  sent: IconSend, 'how they hear back': IconBell, 'more to connect': IconLink, 'test it': IconPlay, install: IconBolt, 'fix a problem': IconAlertTriangle,
+  sent: IconSend, 'how they hear back': IconBell, 'what they were told': IconSend, 'more to connect': IconLink, 'test it': IconPlay, install: IconBolt, 'fix a problem': IconAlertTriangle,
   roster: IconMembers, invites: IconSend,
   // Apps and releases
   'your apps': IconProjects, 'new app': IconBolt, drafts: IconPencil, published: IconReleases, 'app stores': IconMobile,

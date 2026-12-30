@@ -15,7 +15,7 @@ Check that Mushi Mushi answers in this editor and that bug reports of this app c
 
 ## Troubleshooting
 
-- **UNAUTHENTICATED / 401**: sign in again. In Cursor: Settings → MCP → Mushi Mushi → Connect. For the local server run `npx mushi-mushi login`, then restart it.
+- **UNAUTHENTICATED / 401**: sign in again. In Cursor, open the MCP part of its settings and press Connect next to Mushi Mushi. For the local server run `npx mushi-mushi login`, then restart it.
 - **PROJECT_REQUIRED**: pass the `projectId` from `list_projects`.
 - **A tool is switched off**: call `enable_toolset` with the toolset the answer names.
 - **No tools listed**: switch the server off and on in the editor's MCP settings.
