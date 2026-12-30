@@ -1,5 +1,5 @@
 import type { Command } from 'commander';
-import { apiCall, die, requireConfig, fmtDate, pad, outputIsJson, printResult } from '../cli-shared.js';
+import { apiCall, die, requireConfig, requireUuid, fmtDate, pad, outputIsJson, printResult } from '../cli-shared.js';
 import type { ReportListData, ReportDetail } from '../cli-types.js';
 import { oneLine, resolveProjectId } from '../command-helpers.js';
 import { MushiCliError } from '../errors.js';
@@ -15,6 +15,26 @@ interface FileReportFlags {
   component?: string;
   lane?: string;
 }
+
+/** What a stored report's status can be; `resolved` is saved as `fixed`. */
+const REPORT_STATUSES = ['new', 'classified', 'grouped', 'triaged', 'fixing', 'in_progress', 'fixed', 'verified', 'reopened', 'dismissed', 'pending', 'submitted', 'queued'];
+
+/** The `status` filter as the server stores it. A word it does not know found nothing and read as "no bugs". */
+function statusFilter(raw: string): string {
+  const status = raw.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (status === 'resolved') return 'fixed';
+  if (REPORT_STATUSES.includes(status)) return status;
+  throw new MushiCliError('E_INVALID_INPUT', `--status does not know "${raw}".`, `use one of: ${REPORT_STATUSES.slice(0, 10).join(', ')}. Leave it out to see every report`);
+}
+
+function severityFilter(raw: string): string {
+  const severity = raw.trim().toLowerCase();
+  if ((FILE_REPORT_SEVERITIES as readonly string[]).includes(severity)) return severity;
+  throw new MushiCliError('E_INVALID_INPUT', `--severity must be one of: ${FILE_REPORT_SEVERITIES.join(', ')}.`);
+}
+
+/** The table's width with a full summary. */
+const TABLE_WIDTH = 130;
 
 const LANE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -66,7 +86,7 @@ reports
   .command('list')
   .description('List recent reports for the current project')
   .option('--limit <n>', 'Max results (1–100)', '20')
-  .option('--status <status>', 'Filter by status: new|triaged|in_progress|resolved|dismissed')
+  .option('--status <status>', 'Filter by status: new|classified|fixing|fixed|verified|reopened|dismissed')
   .option('--severity <severity>', 'Filter by severity: critical|high|medium|low')
   .option('--search <query>', 'Full-text search in summary and description')
   .option('--json', 'Output as JSON (alias for -o json)')
@@ -79,8 +99,8 @@ Examples:
     const config = requireConfig()
     const limit = Math.min(Math.max(1, parseInt(opts.limit) || 20), 100)
     const params = new URLSearchParams({ limit: String(limit) })
-    if (opts.status) params.set('status', opts.status)
-    if (opts.severity) params.set('severity', opts.severity)
+    if (opts.status) params.set('status', statusFilter(opts.status))
+    if (opts.severity) params.set('severity', severityFilter(opts.severity))
     if (opts.search) params.set('search', opts.search)
     const result = await apiCall<ReportListData>(`/v1/sync/reports?${params}`, config)
     if (!result.ok) die(result)
@@ -88,7 +108,23 @@ Examples:
       json: opts.json,
       render(d) {
         const rows = d.reports
-        if (rows.length === 0) { printLine('No reports found.'); return }
+        if (rows.length === 0) {
+          printLine('No reports found.')
+          if (opts.status || opts.severity || opts.search) printLine('  Without a filter: mushi reports list')
+          else printLine('  Send a first one from your app, or a test: mushi test')
+          return
+        }
+        // A terminal narrower than the table broke every row in two. There, two lines per report.
+        if (process.stdout.isTTY && (process.stdout.columns ?? 80) < TABLE_WIDTH) {
+          const width = Math.max(40, process.stdout.columns ?? 80)
+          for (const r of rows) {
+            printLine(oneLine(r.summary ?? r.description, width - 1) || '(no text)')
+            printLine(`  ${r.id}  ${r.severity ?? 'unset'} · ${r.status ?? 'new'} · ${fmtDate(r.created_at)}`)
+          }
+          if (d.total > rows.length) printLine(`\n  … ${d.total - rows.length} more. Use --limit to see more.`)
+          printLine('\n  One in full: mushi reports show <id>')
+          return
+        }
         printLine(`${pad('ID', 38)} ${pad('SEV', 9)} ${pad('STATUS', 12)} ${pad('CREATED', 17)} SUMMARY`)
         printLine('─'.repeat(110))
         for (const r of rows) {
@@ -108,6 +144,7 @@ reports
   .option('--json', 'Output as JSON (alias for -o json)')
   .option('--watch', 'Poll for new timeline entries (TTY only)')
   .action(async (id: string, opts: { json?: boolean; watch?: boolean }) => {
+    requireUuid(id, 'report id')
     const config = requireConfig()
     const fetchTimeline = async () => {
       const result = await apiCall<{ report_id: string; timeline: Array<{
@@ -157,6 +194,7 @@ reports
   .description('Show full details for a single report')
   .option('--json', 'Output as JSON (alias for -o json)')
   .action(async (id: string, opts: { json?: boolean }) => {
+    requireUuid(id, 'report id')
     const config = requireConfig()
     const result = await apiCall<ReportDetail>(`/v1/sync/reports/${id}`, config)
     if (!result.ok) {
@@ -202,6 +240,7 @@ Examples:
   mushi reports triage <id> --status triaged --severity high
   mushi reports triage <id> --status in_progress --note "assigned to @alice"`)
   .action(async (id: string, opts: { status?: string; severity?: string; note?: string; json?: boolean }) => {
+    requireUuid(id, 'report id')
     const config = requireConfig()
     const body: Record<string, string> = {}
     if (opts.status) body['status'] = opts.status
@@ -239,6 +278,7 @@ reports
   .option('--note <text>', 'Resolution note')
   .option('--json', 'Output as JSON (alias for -o json)')
   .action(async (id: string, opts: { note?: string; json?: boolean }) => {
+    requireUuid(id, 'report id')
     const config = requireConfig()
     const body: Record<string, string> = { status: 'resolved' }
     if (opts.note) body['note'] = opts.note
@@ -268,6 +308,7 @@ reports
   .option('--note <text>', 'Note explaining the reopen')
   .option('--json', 'Output as JSON (alias for -o json)')
   .action(async (id: string, opts: { note?: string; json?: boolean }) => {
+    requireUuid(id, 'report id')
     const config = requireConfig()
     const body: Record<string, string> = { status: 'reopened' }
     if (opts.note) body['note'] = opts.note
@@ -307,6 +348,7 @@ reports
   .option('--note <text>', 'Reason for dismissal')
   .option('--json', 'Output as JSON (alias for -o json)')
   .action(async (id: string, opts: { note?: string; json?: boolean }) => {
+    requireUuid(id, 'report id')
     const config = requireConfig()
     const body: Record<string, string> = { status: 'dismissed' }
     if (opts.note) body['note'] = opts.note
@@ -334,9 +376,10 @@ reports
   .option('--json', 'Output as JSON (alias for -o json)')
   .addHelpText('after', `
 Examples:
-  mushi reports reply abc123 "Thanks for reporting — fixing this in the next release."
-  mushi reports reply abc123 "Can you share a screenshot?" --author "Alice"`)
+  mushi reports reply <id> "Thanks for reporting — fixing this in the next release."
+  mushi reports reply <id> "Can you share a screenshot?" --author "Alice"`)
   .action(async (id: string, message: string, opts: { author?: string; json?: boolean }) => {
+    requireUuid(id, 'report id')
     const config = requireConfig()
     const body: Record<string, string> = { message }
     if (opts.author) body['author_name'] = opts.author
@@ -371,7 +414,7 @@ Examples:
     const config = requireConfig()
     const limit = Math.min(Math.max(1, parseInt(opts.limit) || 10), 50)
     const params = new URLSearchParams({ search: query, limit: String(limit) })
-    if (opts.status) params.set('status', opts.status)
+    if (opts.status) params.set('status', statusFilter(opts.status))
     const result = await apiCall<ReportListData>(`/v1/sync/reports?${params}`, config)
     if (!result.ok) die(result)
     printResult(result.data, {
@@ -385,7 +428,7 @@ Examples:
           printLine(`  ${r.id}`)
           printLine(`    ${r.severity ?? 'unset'} · ${r.status ?? 'new'} · ${fmtDate(r.created_at)}`)
           const text = r.summary ?? r.description ?? ''
-          if (text) printLine(`    ${text.slice(0, 80)}`)
+          if (text) printLine(`    ${oneLine(text, 76)}`)
           printLine('')
         }
       },

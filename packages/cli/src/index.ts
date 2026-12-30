@@ -103,9 +103,9 @@ Environment variables:
 
 Exit codes:
   0  success
-  1  API / runtime error
-  2  configuration error (missing credentials or endpoint)
-  3  not found (resource does not exist)
+  1  the server refused the request, or something else failed
+  2  configuration or input error (not signed in, no project, a wrong value)
+  3  not found, or the server could not be reached or timed out
 
 Console: https://mushi.kensaur.us
 Docs:    https://github.com/kensaurus/mushi-mushi`)

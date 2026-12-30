@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as ConfigModule from '../config.js'
 import { errorReply, okReply, runCli } from '../test-harness.js'
 import { registerReportsCommands } from './reports.js'
@@ -147,5 +147,53 @@ describe('mushi reports verify', () => {
     expect(run.exitCode).toBe(1)
     expect(run.stderr).toContain('a person confirms that a fix works')
     expect(run.stderr).toContain(`mushi reports resolve ${RID}`)
+  })
+})
+
+describe('mushi reports list', () => {
+  const row = { id: RID, status: 'new', severity: 'high', summary: 'Checkout button does nothing on iPhone when the cart holds more than nine articles', created_at: '2026-12-01T00:00:00Z' }
+  const list = (args: string[] = [], reports: unknown[] = [row]) =>
+    runCli(registerReportsCommands, ['reports', 'list', ...args], () => okReply({ reports, total: reports.length }))
+  const tty = (columns: number | undefined) => {
+    Object.defineProperty(process.stdout, 'isTTY', { value: columns !== undefined, configurable: true })
+    Object.defineProperty(process.stdout, 'columns', { value: columns, configurable: true })
+  }
+  const before = { isTTY: process.stdout.isTTY, columns: process.stdout.columns }
+  afterEach(() => {
+    Object.defineProperty(process.stdout, 'isTTY', { value: before.isTTY, configurable: true })
+    Object.defineProperty(process.stdout, 'columns', { value: before.columns, configurable: true })
+  })
+
+  it('asks the server for the status it stores: resolved is saved as fixed', async () => {
+    expect((await list(['--status', 'resolved'])).calls[0]!.path).toContain('status=fixed')
+    expect((await list(['--status', 'in-progress'])).calls[0]!.path).toContain('status=in_progress')
+  })
+
+  it('refuses a status or severity nobody knows instead of finding nothing', async () => {
+    for (const args of [['--status', 'open'], ['--severity', 'urgent']]) {
+      const run = await list(args)
+      expect(run.calls).toHaveLength(0)
+      expect(run.error?.code).toBe('E_INVALID_INPUT')
+    }
+  })
+
+  it('fits 80 columns with the whole id, and stays a table in a pipe', async () => {
+    tty(80)
+    const narrow = (await list()).stdout
+    expect(narrow).toContain(RID)
+    for (const line of narrow.split('\n')) expect(line.length).toBeLessThanOrEqual(80)
+    tty(undefined)
+    expect((await list()).stdout).toMatch(/^ID +SEV +STATUS +CREATED +SUMMARY/)
+  })
+
+  it('says what to do when there is nothing', async () => {
+    expect((await list([], [])).stdout).toContain('mushi test')
+    expect((await list(['--status', 'new'], [])).stdout).toContain('Without a filter')
+  })
+
+  it('refuses a cut-off id before it calls the server', async () => {
+    const run = await runCli(registerReportsCommands, ['reports', 'show', 'aaaaaaaa'], () => okReply({}))
+    expect(run.calls).toHaveLength(0)
+    expect(run.error?.hint).toContain('mushi reports list')
   })
 })

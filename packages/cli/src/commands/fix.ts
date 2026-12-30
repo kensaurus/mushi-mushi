@@ -1,6 +1,6 @@
 import type { Command } from 'commander';
 import { loadConfig, type CliConfig } from '../config.js';
-import { apiCall, outputIsJson, requireConfig, requireUuid, type ApiError } from '../cli-shared.js';
+import { apiCall, nextStep, outputIsJson, requireConfig, requireUuid, type ApiError } from '../cli-shared.js';
 import { MushiCliError } from '../errors.js';
 import { assertEndpoint } from '../endpoint.js';
 import { printErrLine, printLine } from '../print.js';
@@ -300,6 +300,7 @@ Examples:
     const cfg = loadConfig(undefined, { endpoint: opts.endpoint })
     if (opts.apiKey) cfg.apiKey = opts.apiKey
     if (opts.projectId) cfg.projectId = opts.projectId
+    if (!cfg.apiKey) requireConfig()
     const targetRepoId = opts.repo ? await resolveTargetRepoId(opts.repo, cfg) : undefined
 
     const isTTY = process.stdout.isTTY
@@ -345,6 +346,8 @@ Examples:
       const approval = approvalOf(result)
       if (!approval) {
         printErrLine('Error dispatching fix:', result.error.message)
+        const next = nextStep(result, cfg.projectId)
+        if (next) printErrLine(`  → fix: ${next}`)
         process.exit(1)
       }
       emitEvent('dispatch.approval_required', { approvalId: approval.id, url: approval.url ?? null, expiresAt: approval.expiresAt ?? null })

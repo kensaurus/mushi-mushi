@@ -139,23 +139,26 @@ program
   .action(async (opts: { json?: boolean }) => {
     const config = requireConfig()
     const t0 = Date.now()
+    let healthy = false
     try {
       const probe = await probeEndpointHealth(config.endpoint)
+      healthy = probe.ok
       if (opts.json) {
         console.log(JSON.stringify({ ok: probe.ok, status: probe.status, latency_ms: probe.latencyMs }))
       } else {
-        printLine(`${probe.ok ? 'OK' : 'FAIL'} — ${probe.status} (${probe.latencyMs}ms)`)
-        if (!probe.ok) process.exit(1)
+        printLine(`${probe.ok ? 'OK' : 'FAIL'} — ${probe.status} (${probe.latencyMs}ms) ${config.endpoint}`)
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       if (opts.json) {
         console.log(JSON.stringify({ ok: false, error: msg, latency_ms: Date.now() - t0 }))
       } else {
-        printErrText(`FAIL Unreachable: ${msg}\n`)
+        printErrText(`FAIL Unreachable: ${config.endpoint} (${msg})\n`)
+        printErrText('  → fix: check your connection. If this address is not your server: mushi config endpoint <url>\n')
       }
       process.exit(1)
     }
+    if (!healthy) process.exit(1)
   })
 
 // ─── status ──────────────────────────────────────────────────────────────────

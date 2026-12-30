@@ -196,7 +196,8 @@ export async function apiCall<T = unknown>(
           ok: false,
           error: {
             code: `HTTP_${res.status}`,
-            message: text.trim().slice(0, 300) || `HTTP ${res.status}`,
+            // A gateway answers with a web page; its markup says nothing to a person.
+            message: (/^\s*<(?:!doctype|html)/i.test(text) ? '' : text.trim().slice(0, 300)) || `the server answered ${res.status} with a web page instead of data`,
           },
         }
       }
@@ -249,7 +250,7 @@ export async function apiCall<T = unknown>(
       ok: false,
       error: {
         code: 'NETWORK_ERROR',
-        message: err instanceof Error ? err.message : String(err),
+        message: `could not reach ${endpoint} (${err instanceof Error ? err.message : String(err)})`,
       },
     }
   }
@@ -305,24 +306,49 @@ export function printResult<T>(
 
 // ─── Shared helpers ──────────────────────────────────────────────────────────
 
-/** Print an API error and exit with the appropriate code.
- * Recognises INSUFFICIENT_SCOPE and prints a targeted fix hint so users are
- * never left with a bare 403 and no guidance.
+/**
+ * What to do about an API error, in one line; null when its own message says
+ * it or nothing helps. A bare "fetch failed" or "Invalid or revoked API key"
+ * left a person who had just installed this with nowhere to go.
  */
+export function nextStep(result: ApiError, projectId?: string): string | null {
+  const { code, message } = result.error
+  const login = `npx mushi-mushi login${code === 'INSUFFICIENT_SCOPE' && !/needs (?:one of )?"mcp:read"/.test(message) ? ' --upgrade-scope' : ''}${projectId ? ` --project-id ${projectId}` : ''}`
+  const fromEnv = Boolean(process.env.MUSHI_API_KEY?.trim())
+  if (code === 'INSUFFICIENT_SCOPE') {
+    // Merging has its own switch on the key; the server's message says where. A new sign-in does not turn it on.
+    if (message.includes('fixes:merge')) return null
+    return fromEnv
+      ? `this key comes from MUSHI_API_KEY in this terminal and wins over a saved one. Remove it there, then run: ${login}`
+      : `run: ${login}   (you approve it in the browser; it saves a key that may do this)`
+  }
+  if (result.httpStatus === 401) {
+    return fromEnv
+      ? `the key comes from MUSHI_API_KEY in this terminal. Correct it, or remove it and run: ${login}`
+      : `sign in again: ${login}`
+  }
+  if (result.httpStatus === 429) return 'wait a minute, then run the same command again'
+  if (code === 'NETWORK_ERROR' || code === 'TIMEOUT') return 'check your connection, then: npx mushi-mushi ping   (it says which server is used and whether it answers)'
+  if ((result.httpStatus ?? 0) >= 500) return 'the server had a problem; nothing is wrong on your side. Try again in a minute'
+  return null
+}
+
+/** Print an API error, then what to do about it, and exit with the given code. */
 export function die(result: ApiError, exitCode = 1): never {
   const { code, message } = result.error
   const status = result.httpStatus ? ` [${result.httpStatus}]` : ''
   printErrText(`error${status}: ${code} — ${message}\n`)
-  if (code === 'INSUFFICIENT_SCOPE') {
-    printErrText(
-      '\n  Your current API key does not have the required scope for this command.\n' +
-      '  New keys minted by the wizard already include both scopes. Existing keys\n' +
-      '  can be upgraded with:\n\n' +
-      '    mushi login --upgrade-scope\n\n' +
-      '  Or visit your console → Manage apps → New key to make one.\n',
-    )
-  }
+  const next = nextStep(result, savedProjectId())
+  if (next) printErrText(`  → fix: ${next}\n`)
   process.exit(exitCode)
+}
+
+function savedProjectId(): string | undefined {
+  try {
+    return loadConfig().projectId
+  } catch {
+    return undefined
+  }
 }
 
 /**
@@ -336,7 +362,7 @@ export function requireConfig(opts: { needsProject?: boolean } = {}): Required<P
     printAndExit(new MushiCliError(
       'E_AUTH_MISSING',
       'API key not configured.',
-      'Run: mushi login --api-key <key>  Or: export MUSHI_API_KEY=<key>',
+      'sign in with your browser: npx mushi-mushi login   (in CI: set MUSHI_API_KEY)',
     ))
   }
   if (!config.endpoint) {
