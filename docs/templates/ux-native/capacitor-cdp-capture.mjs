@@ -28,7 +28,7 @@
  * Needs: adb on PATH, and `npm i -D playwright` in the folder you run it from
  * (Playwright attaches to the app's WebView; no browser is downloaded).
  * Then drop the OUT folder on the Screen scores page, or upload it:
- *   npx @mushi-mushi/ux upload ./captures --platform android --score
+ *   npx @mushi-mushi/ux upload ./captures --platform android
  *
  * Run it on your own machine or CI runner with an emulator: Mushi never drives
  * your device.

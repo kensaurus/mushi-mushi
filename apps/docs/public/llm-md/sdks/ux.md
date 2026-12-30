@@ -136,7 +136,8 @@ git branch -D mushi-ux/<run>
 7. **Goes to the next screen** when nothing measured is left to repair, or when
    the attempts are used up.
 8. **Looks again at the screens finished before**, the last five of them, on
-   desktop, and marks any that moved.
+   desktop, and marks any that moved. Places that show something else on every
+   load, such as a clock, do not count.
 
 ### The second look and the written review [#second-look]
 

@@ -13774,7 +13774,8 @@ git branch -D mushi-ux/<run>
 7. **Goes to the next screen** when nothing measured is left to repair, or when
    the attempts are used up.
 8. **Looks again at the screens finished before**, the last five of them, on
-   desktop, and marks any that moved.
+   desktop, and marks any that moved. Places that show something else on every
+   load, such as a clock, do not count.
 
 ### The second look and the written review [#second-look]
 
@@ -13955,7 +13956,9 @@ model is used. At the end it prints how many faults it found, the worst ones, an
 where the whole list is:
 
 ```text
-2 screen(s), 2 finding(s), 0 write request(s) blocked. Summary: …/ux-audits/audit-2026-12-30T06-24-06/summary.md
+2 screen(s), 2 finding(s), 0 write request(s) blocked. Summary: …/ux-audits/audit-2026-12-30T06-38-51/summary.md
+  medium /  The page scrolls sideways at 390px wide
+  medium /  Elements must meet minimum color contrast ratio thresholds on `p` (Plant Diary, Pricing)
 ```
 
 This is one fault from that `summary.md`, for a small sample app:

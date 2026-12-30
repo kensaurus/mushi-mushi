@@ -39,7 +39,9 @@ model is used. At the end it prints how many faults it found, the worst ones, an
 where the whole list is:
 
 ```text
-2 screen(s), 2 finding(s), 0 write request(s) blocked. Summary: …/ux-audits/audit-2026-12-30T06-24-06/summary.md
+2 screen(s), 2 finding(s), 0 write request(s) blocked. Summary: …/ux-audits/audit-2026-12-30T06-38-51/summary.md
+  medium /  The page scrolls sideways at 390px wide
+  medium /  Elements must meet minimum color contrast ratio thresholds on `p` (Plant Diary, Pricing)
 ```
 
 This is one fault from that `summary.md`, for a small sample app:

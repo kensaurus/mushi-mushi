@@ -279,7 +279,7 @@ short-lived address the server hands over, and then:
    added from the lane clone; ADR 0113), else it takes the launch screen only.
    A screen whose link showed one already taken is kept as "Not checked";
 5. lets each page settle, takes two screencaps and keeps the second;
-6. sends them with `mushi-ux upload --score`. The worker key reaches only that
+6. sends them with `mushi-ux upload`. The worker key reaches only that
    capture's run.
 
 The daemon offers captures (`takes: screens_capture`) only when it finds adb
