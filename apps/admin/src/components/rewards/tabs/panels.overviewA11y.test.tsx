@@ -97,6 +97,13 @@ describe('the 24 h feed says what it knows (BL-443)', () => {
     root.render(createElement(MemoryRouter, null, createElement(OverviewTab)))
   })
 
+  it('names the app when the testers were counted for one app', async () => {
+    const overview = mocks.pages['/v1/admin/rewards/overview'] as Record<string, unknown>
+    mocks.pages['/v1/admin/rewards/overview'] = { ...overview, project_id: 'app-1', active_contributors_30d: 2 }
+    await show()
+    expect(container.textContent).toContain('2 testers earned points in this app')
+  })
+
   it('says a failed read failed and offers to try again, never "Nothing came in"', async () => {
     delete mocks.pages[FEED]
     mocks.errors[FEED] = 'The server did not answer. (HTTP_500)'

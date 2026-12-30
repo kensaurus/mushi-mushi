@@ -979,6 +979,8 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .select('action, points_awarded, rejected_reason, metadata, created_at', { count: 'estimated' })
       .eq('end_user_id', eu.id)
       .eq('project_id', projectId)
+      // A bonus carries the owner's own note, and this answers on the public key.
+      .neq('action', 'bonus_manual')
       .order('created_at', { ascending: false })
       .limit(limit)
 
@@ -1227,8 +1229,6 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
   app.get('/v1/admin/rewards/stats', jwtAuth, async (c) => {
     const userId = c.get('userId') as string
     const requestedOrg = c.req.header('x-mushi-org-id') ?? c.req.header('X-Mushi-Org-Id') ?? null
-    const projectIdHint =
-      c.req.header('x-mushi-project-id') ?? c.req.header('X-Mushi-Project-Id') ?? null
 
     const empty = {
       organizationId: null as string | null,
@@ -1270,9 +1270,17 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     const orgGate = await requireRewardsOrg(c, userId)
     if (!orgGate.ok) return orgGate.response
     const orgId = orgGate.orgId
-    const app = openApp(c)
 
     const db = getServiceClient()
+    // The team's apps first: only one of them is counted on its own, so the numbers belong to the app named beside them.
+    const { data: projects, error: projectsError } = await db.from('projects').select('id, name').eq('organization_id', orgId)
+    if (projectsError) return dbError(c, projectsError)
+    const projectRows = (projects ?? []) as Array<{ id: string; name: string }>
+    const asked = openApp(c)
+    const chosen = projectRows.find((p) => p.id === asked)
+    const app = chosen?.id ?? null
+    const activeProject = chosen ?? projectRows[0] ?? null
+
     const since30d = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
     const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
 
@@ -1283,11 +1291,12 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       window30,
       rows24h,
       { data: webhooks },
-      { data: projects },
       payoutLiabilityRes,
       { count: questsCount },
       { count: openDisputesCount },
       { data: lastActivityRow },
+      { count: identityCount },
+      { data: activeSettings },
     ] = await Promise.all([
       db.from('organizations').select('id, name').eq('id', orgId).maybeSingle(),
       db
@@ -1306,7 +1315,6 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
         .from('reward_webhooks')
         .select('enabled, last_status')
         .eq('organization_id', orgId),
-      db.from('projects').select('id, name').eq('organization_id', orgId),
       db
         .from('reward_payouts')
         .select('status, amount_usd.sum()')
@@ -1330,6 +1338,16 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle(),
+      projectRows.length > 0
+        ? db
+            .from('host_auth_providers')
+            .select('id', { count: 'exact', head: true })
+            .in('project_id', projectRows.map((p) => p.id))
+            .eq('enabled', true)
+        : { count: 0 },
+      activeProject
+        ? db.from('project_settings').select('rewards_enabled').eq('project_id', activeProject.id).maybeSingle()
+        : { data: null },
     ])
 
     const activity24hTotal = rows24h.length
@@ -1343,32 +1361,8 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       (w) => w.enabled && w.last_status != null && w.last_status >= 400,
     ).length
 
-    const projectRows = (projects ?? []) as Array<{ id: string; name: string }>
-    const projectIds = projectRows.map((p) => p.id)
-    let identityProvidersConfigured = 0
-    if (projectIds.length > 0) {
-      const { count } = await db
-        .from('host_auth_providers')
-        .select('id', { count: 'exact', head: true })
-        .in('project_id', projectIds)
-        .eq('enabled', true)
-      identityProvidersConfigured = count ?? 0
-    }
-
-    const activeProject =
-      projectIdHint && projectRows.some((p) => p.id === projectIdHint)
-        ? projectRows.find((p) => p.id === projectIdHint)!
-        : projectRows[0] ?? null
-
-    let projectRewardsEnabled = false
-    if (activeProject) {
-      const { data: ps } = await db
-        .from('project_settings')
-        .select('rewards_enabled')
-        .eq('project_id', activeProject.id)
-        .maybeSingle()
-      projectRewardsEnabled = Boolean((ps as { rewards_enabled?: boolean } | null)?.rewards_enabled)
-    }
+    const identityProvidersConfigured = identityCount ?? 0
+    const projectRewardsEnabled = Boolean((activeSettings as { rewards_enabled?: boolean } | null)?.rewards_enabled)
 
     const enabledRulesCount = rulesCount ?? 0
     const enabledTiersCount = tiersCount ?? 0
@@ -2433,11 +2427,16 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       return c.json({ ok: false, error: { code: 'REWARDS_DECLINED', message: 'This person said no to rewards, so they get no points.' } }, 409)
     }
 
+    // The open app, when it is this team's: else its board and feed never show the bonus and it is given twice.
+    const app = openApp(c)
+    const own = app ? await db.from('projects').select('id').eq('id', app).eq('organization_id', orgId).maybeSingle() : null
+    if (own?.error) return dbError(c, own.error)
+
     // bonus_manual bypasses DB rules — insert directly with the caller-supplied points
     const activityInsert = await db.from('end_user_activity').insert({
       end_user_id: endUser.id,
       organization_id: orgId,
-      project_id: null,
+      project_id: own?.data ? app : null,
       action: 'bonus_manual',
       metadata: { reason: parsed.data.reason, awarded_via: 'admin_console' },
       points_awarded: parsed.data.points,

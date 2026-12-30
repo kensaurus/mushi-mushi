@@ -18,6 +18,8 @@ import { activityActionLabel, metadataPairs, readablePairs, reportOfActivity } f
 import type { ActivityFeed, RewardTier } from './panelShared'
 
 interface OverviewData {
+  /** The app that testers and points were counted for; null = the whole team. */
+  project_id?: string | null
   active_contributors_30d: number
   points_awarded_30d: number
   tier_distribution: Record<string, number>
@@ -53,7 +55,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
   // A tier the ladder does not know (any more) has no place on it, so nobody climbed to it.
   const climbed = steps.slice(1).reduce((sum, t) => sum + (t.points == null ? 0 : t.people), 0)
   const ladderKnown = steps[0]?.points != null
-  const nobody = tierEmptyMessage(data?.active_contributors_30d ?? 0)
+  const nobody = tierEmptyMessage(data?.active_contributors_30d ?? 0, data?.project_id)
   const pendingLiability = data?.pending_payout_liability_usd ?? 0
   // The server's feed can reach past a day; the section promises the last 24 h.
   const recentEvents = eventsInLast24h(feedData?.events ?? [])

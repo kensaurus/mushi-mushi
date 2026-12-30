@@ -1064,7 +1064,8 @@ export const TOOL_CATALOG: ToolSpec[] = [
     name: 'list_top_contributors',
     title: 'Top contributors leaderboard',
     description:
-      'Return the top N contributors for the organization, ranked by points in a time window (30d | 90d | all). Each row includes display name, tier, total points, report count, and anti-fraud flag. ' +
+      'Return the top N contributors, ranked by points. range=30d (the default) counts the last 30 days: for the project this server is set to (MUSHI_PROJECT_ID, or the X-Mushi-Project-Id header) when one is set, else for the whole team. ' +
+      'range=all counts all time and is always the whole team. range=90d is still accepted but answers the same as 30d. meta.project_id in the answer names the project that was counted, null for the team. Each row includes display name, tier, total points, report count, and anti-fraud flag. ' +
       'Use this to identify your most engaged power users, write them a thank-you message, or decide who deserves a bonus.',
     scope: 'mcp:read',
     hints: { readOnly: true, idempotent: true, openWorld: true },
