@@ -503,7 +503,12 @@ async function loadAskMushiContextData(
   const userProjectIds = owned.map((p) => p.id);
   // About the app on screen and no other: `activeProject` falls back to the team's first one.
   const onScreen = requestedProjectId && (requestedProjectId === activeProject?.id || requestedProjectId === openAppId) ? requestedProjectId : null;
-  const setupState = onScreen && withSetupState ? setupStateBlock(db, onScreen, userId) : Promise.resolve('');
+  const setupState = onScreen && withSetupState
+    ? setupStateBlock(db, onScreen, userId).catch((err: unknown) => {
+        log.warn('ask-mushi answers without the setup', { error: err instanceof Error ? err.message : String(err) });
+        return '';
+      })
+    : Promise.resolve('');
 
   let recentReportsBlock = '';
   if (activeProject) {

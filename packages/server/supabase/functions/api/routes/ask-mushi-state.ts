@@ -14,6 +14,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { effectiveAutofixMode } from '../../_shared/autofix-mode.ts'
 import { isAgentAccount } from '../../_shared/fix-decisions.ts'
 import { log } from '../../_shared/logger.ts'
+import { revokedKeyInUse } from '../../_shared/revoked-key.ts'
 import { SETUP_COLUMNS, SETUP_SETTINGS, setupChannels, setupValues } from '../../_shared/setup-settings.ts'
 import { loadProjectSetupSignals, type ProjectSetupSignals, type SetupRead } from '../../_shared/setup-signals.ts'
 import { evaluateSetupSteps, type SetupStepId } from '../../_shared/setup-steps.ts'
@@ -42,14 +43,14 @@ const STEP_READS: Partial<Record<SetupStepId, readonly SetupRead[]>> = {
   first_qa_story_passing: ['qa_stories'],
 }
 
-/** What a stored gap means, by its id: its own text can hold a repo, a key's name or a provider's message. */
-const GAP_WORDS: Record<string, string> = {
-  github_access: 'Mushi Mushi does not have all the GitHub access it needs, so fixes or CI re-runs can fail.',
-  review_followup_key: 'Review changes do not start, because of their Cursor key or its credits.',
-  autofix_agent_key: 'Automatic fixes do not start, because of the Cursor key or its credits.',
-  deploy_events: 'Mushi Mushi saw no recent deploy, so reporters are not told when their fix is live.',
-  slack_bot_token: 'Slack does not let Mushi Mushi post, so alerts to Slack do not arrive.',
-  llm_budget: 'The monthly AI budget is used up, so new bugs are not explained or fixed.',
+/** What was checked, and what an open gap means, by its id: a gap's own text can hold a repo, a key's name or a provider's message. */
+const GAPS: Record<string, { name: string; open: string }> = {
+  github_access: { name: 'GitHub access', open: 'Mushi Mushi does not have all the GitHub access it needs, so fixes or CI re-runs can fail.' },
+  review_followup_key: { name: 'review changes', open: 'Review changes do not start, because of their Cursor key or its credits.' },
+  autofix_agent_key: { name: 'automatic fixes', open: 'Automatic fixes do not start, because of the Cursor key or its credits.' },
+  deploy_events: { name: 'deploys', open: 'Mushi Mushi saw no recent deploy, so reporters are not told when their fix is live.' },
+  slack_bot_token: { name: 'Slack', open: 'Slack does not let Mushi Mushi post, so alerts to Slack do not arrive.' },
+  llm_budget: { name: 'the AI budget', open: 'The monthly AI budget is used up, so new bugs are not explained or fixed.' },
 }
 
 /** The value, or null when it failed or was too slow. Never rejects. */
@@ -106,16 +107,23 @@ function stepLines(read: Signals): string[] {
   return ['The setup steps, in order:', ...lines]
 }
 
+/** When the app last sent a key that was turned off, by the rule Home and the checklist use. */
+const oldKeyAt = ({ signals: s }: NonNullable<Signals>, now: number) => revokedKeyInUse({ revokedSeenAt: s.revokedKeySeenAt, lastSeenAt: s.heartbeat?.last_seen_at, now })
+
 function sdkLines(read: Signals, now: number): string[] {
   if (!read || read.failed.has('project_api_keys')) return [`Mushi Mushi in the app was last seen: ${NOT_KNOWN}.`]
-  const { heartbeat, revokedKeySeenAt } = read.signals
+  const { heartbeat } = read.signals
+  const revokedAt = oldKeyAt(read, now)
   return [
     `Mushi Mushi in the app was last seen: ${heartbeat ? day(heartbeat.last_seen_at, now) : 'never'}.`,
-    ...(revokedKeySeenAt ? [`The app still sends an API key that was turned off, last on ${day(revokedKeySeenAt, now)}. Its bugs are refused until it uses a new key. Page: [Generate API key](/onboarding?tab=verify)`] : []),
+    ...(revokedAt ? [`The app still sends an API key that was turned off, last on ${day(revokedAt, now)}. Its bugs are refused until it uses a new key. Page: [Generate API key](/onboarding?tab=verify)`] : []),
   ]
 }
 
-function buttonLine(row: Row | null): string {
+function buttonLine(row: Row | null, read: Signals, now: number): string {
+  // A setting shows nothing in an app that Mushi Mushi is not in.
+  if (!read || read.failed.has('project_api_keys')) return `Bug button: whether people see it is ${NOT_KNOWN}.`
+  if (!read.signals.hasSdk && !oldKeyAt(read, now)) return 'Bug button: not in the app yet, because Mushi Mushi in the app never checked in.'
   if (row?.sdk_config_enabled === false) return "Bug button: the app's own code decides, the settings here do not reach it."
   const launcher = row?.sdk_widget_launcher
   if (launcher === 'hidden') return `Bug button: hidden. Page: ${BUTTON_PAGE}`
@@ -145,18 +153,21 @@ function autofixLine(row: Row | null): string {
   return mode === 'on_request' ? 'Auto-fix: on, and a fix starts only when a person asks for it.' : 'Auto-fix: on, and fixes can start by themselves.'
 }
 
-function gapLines(known: ProjectGaps | null, now: number): string[] {
-  if (!known) return ['Other problems with the connections: not known (not checked in the last day).']
-  const open = known.gaps.filter((g) => g.status === 'gap' && GAP_WORDS[g.id.split(':')[0]!])
-  const lines = [...new Set(open.map((g) => `- ${GAP_WORDS[g.id.split(':')[0]!]} Page: [Open the page for it](${g.fixHref})`))]
-  return lines.length
-    ? [`Problems the last check found, ${day(known.checkedAt, now)}:`, ...lines]
-    : [`Problems the last check found, ${day(known.checkedAt, now)}: none.`]
+function gapLines(last: ProjectGaps | null, now: number): string[] {
+  if (!last) return ['Other problems with the connections: not known (there is no result from the last day).']
+  const read = last.gaps.map((g) => ({ ...g, meaning: GAPS[g.id.split(':')[0]!] })).filter((g) => g.meaning)
+  const open = [...new Set(read.filter((g) => g.status === 'gap').map((g) => `- ${g.meaning!.open} Page: [Open the page for it](${g.fixHref})`))]
+  const unread = [...new Set(read.filter((g) => g.status === 'unknown').map((g) => g.meaning!.name))]
+  return [
+    `Problems the last check found, ${day(last.checkedAt, now)}:${open.length ? '' : unread.length ? ' none in what it could read.' : ' none.'}`,
+    ...open,
+    ...(unread.length ? [`Not known, because the last check could not read it: ${unread.join(', ')}.`] : []),
+  ]
 }
 
 /**
  * The block for one app. The caller has checked that this person may read it.
- * Never rejects, and answers within {@link READ_MS} whatever the database does.
+ * Answers within {@link READ_MS} whatever the database does.
  */
 export async function setupStateBlock(db: SupabaseClient, projectId: string, userId: string): Promise<string> {
   const now = Date.now()
@@ -171,7 +182,7 @@ export async function setupStateBlock(db: SupabaseClient, projectId: string, use
     ...stepLines(signals),
     ...sdkLines(signals, now),
     ...(settings
-      ? [buttonLine(settings.row), ...alertLines(settings.row, signals), autofixLine(settings.row)]
+      ? [buttonLine(settings.row, signals, now), ...alertLines(settings.row, signals), autofixLine(settings.row)]
       : [`Bug button, chats that get alerts, alerts and auto-fix: ${NOT_KNOWN}.`]),
     ...gapLines(gaps, now),
     // Only for a person who can press the plan that comes out of it.

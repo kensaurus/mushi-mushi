@@ -126,6 +126,8 @@ describe.each([['one answer', POST], ['a stream', STREAM]])('what an ordinary qu
     const { block } = await ask('Why does nothing happen?', { path })
     expect(block).toContain('Mushi Mushi in the app was last seen: never.')
     expect(block).toContain('- Install the SDK in your app: not done. Page: [Install SDK](/onboarding?tab=sdk)')
+    expect(block).toContain('Bug button: not in the app yet, because Mushi Mushi in the app never checked in.')
+    expect(block).not.toContain('bottom-left')
     // Bugs are in the list, so "no bug yet" would be wrong.
     expect(block).toContain('- Receive your first bug report: not done: bugs arrived, but "Install the SDK in your app" comes first.')
   })
@@ -162,7 +164,8 @@ describe('the facts', () => {
     expect(block).toContain('Bug button: hidden.')
     expect(block).toContain('- Slack does not let Mushi Mushi post')
     expect(block).toContain('- Mushi Mushi does not have all the GitHub access it needs')
-    // Not read, and a token that can do too much breaks nothing.
+    expect(block).toContain('Not known, because the last check could not read it: deploys.')
+    // A token that can do too much breaks nothing.
     expect(block).not.toMatch(/recent deploy|token_scopes/)
   })
 
@@ -176,8 +179,15 @@ describe('the facts', () => {
   })
 
   it('says that the app still sends a key that was turned off', async () => {
-    db.table('project_api_keys').push(sdkKey({ is_active: false, revoked_seen_at: ago(2) }))
-    expect((await ask('Why does nothing happen?')).block).toMatch(/still sends an API key that was turned off, last on \S+ \(2 days ago\)/)
+    db.table('project_api_keys')[0]!.last_seen_at = ago(6)
+    db.table('project_api_keys').push(sdkKey({ is_active: false, revoked_seen_at: ago(0.5) }))
+    expect((await ask('Why does nothing happen?')).block).toMatch(/still sends an API key that was turned off, last on \S+ \(less than a day ago\)/)
+    // Mushi Mushi is in that app, also when the new key never checked in.
+    db.table('project_api_keys')[0]!.last_seen_at = null
+    expect((await ask('Why does nothing happen?')).block).toContain('Bug button: shown, bottom-left')
+    // The app checked in with a good key after that: the old one is history, not a cause.
+    db.table('project_api_keys')[0]!.last_seen_at = ago(0)
+    expect((await ask('Why does nothing happen?')).block).not.toContain('turned off, last on')
   })
 
   it('every page it names is a page of the console', async () => {
@@ -193,14 +203,14 @@ describe('the facts', () => {
 
 describe('what could not be read is not known, never off or missing', () => {
   it.each([
-    ['project_api_keys', ['Generate an API key', 'Install the SDK in your app', 'Receive your first bug report', 'Mushi Mushi in the app was last seen']],
+    ['project_api_keys', ['Bug button: whether people see it is ' + NOT_KNOWN + '.', 'Generate an API key', 'Install the SDK in your app', 'Receive your first bug report', 'Mushi Mushi in the app was last seen']],
     ['project_settings', ['Connect Sentry (optional)', 'Bug button, chats that get alerts, alerts and auto-fix']],
     ['qa_stories', ['Set up a QA story (optional)']],
   ])('%s', async (table, names) => {
     db.tables.project_repos = [{ project_id: APP, github_app_installation_id: null }]
     h.failed = [table]
     const { block } = await ask('Why does nothing happen?')
-    for (const name of names) expect(block).toContain(`${name}: ${NOT_KNOWN}.`)
+    for (const name of names) expect(block).toContain(name.endsWith('.') ? name : `${name}: ${NOT_KNOWN}.`)
     expect(block).not.toMatch(/last seen: never|chats that get alerts: none|Auto-fix: off/i)
   })
 
@@ -214,7 +224,7 @@ describe('what could not be read is not known, never off or missing', () => {
   })
 
   it('the last check: none stored, older than a day, or unreadable, and none is started', async () => {
-    const unknown = 'Other problems with the connections: not known (not checked in the last day).'
+    const unknown = 'Other problems with the connections: not known (there is no result from the last day).'
     db.tables.setup_gap_results = []
     expect((await ask('Why?')).block).toContain(unknown)
     db.tables.setup_gap_results = storedGaps([gap('slack_bot_token')], ago(2))
@@ -223,6 +233,19 @@ describe('what could not be read is not known, never off or missing', () => {
     h.failed = ['setup_gap_results']
     expect((await ask('Why?')).block).toContain(unknown)
     expect(h.fetched).toEqual([])
+  })
+
+  it('what the last check could not read is not "none"', async () => {
+    db.tables.setup_gap_results = storedGaps([gap('github_access:writtenowner/writtenrepo', 'unknown'), gap('slack_bot_token', 'unknown'), gap('llm_budget', 'ok')])
+    const { block } = await ask('Why do I get no alerts?')
+    expect(block).toMatch(/Problems the last check found, .*: none in what it could read\./)
+    expect(block).toContain('Not known, because the last check could not read it: GitHub access, Slack.')
+  })
+
+  it('a stored result of another shape costs the block, not the answer', async () => {
+    await usual()
+    db.tables.setup_gap_results = storedGaps([{ status: 'gap' }])
+    for (const path of [POST, STREAM]) expect((await ask('Why?', { path })).last).toContain('The user asks:\nWhy?')
   })
 
   it('a read that hangs holds the answer up for a short time only, and the rest is there', async () => {
