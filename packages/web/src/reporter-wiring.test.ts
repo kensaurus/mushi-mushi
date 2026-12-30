@@ -392,6 +392,8 @@ describe('reporter surfaces on the SDK', () => {
         vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
         const reads = listReads();
         sdk.openMyReports();
+        // The ask itself, however slow the machine; then nothing may follow it.
+        await vi.waitFor(() => expect(listReads()).toBeGreaterThan(reads), { timeout: 4000 });
         await settle();
         expect(listReads()).toBe(reads + 1);
       });

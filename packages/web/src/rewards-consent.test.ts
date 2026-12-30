@@ -137,10 +137,10 @@ describe('the answer', () => {
     teardown();
     localStorage.setItem(OLD_KEY, '0');
     initRewards(ctx());
+    await vi.waitFor(() => expect(sendRewardsConsent).toHaveBeenCalledWith('person', false, expect.anything()), { timeout: 2000 });
     await settled();
     expect(question()).toBeNull();
     expect(answer()).toMatchObject({ yes: false });
-    expect(sendRewardsConsent).toHaveBeenCalledWith('person', false, expect.anything());
     expect(localStorage.getItem(OLD_KEY)).toBeNull();
   });
 
@@ -187,10 +187,12 @@ describe('the answer', () => {
     sendRewardsConsent.mockResolvedValueOnce({ ok: false, error: { code: 'NETWORK_ERROR', message: '' } });
     initRewards(ctx());
     setRewardsConsent(PID, 'denied');
+    await vi.waitFor(() => expect(sendRewardsConsent).toHaveBeenCalledTimes(1), { timeout: 2000 });
     await settled();
     for (let visit = 0; visit < 2; visit++) {
       teardown();
       initRewards(ctx());
+      await vi.waitFor(() => expect(sendRewardsConsent).toHaveBeenCalledTimes(2), { timeout: 2000 });
       await settled();
     }
     expect(sendRewardsConsent).toHaveBeenCalledTimes(2);
@@ -384,8 +386,7 @@ describe('the place', () => {
     const wait = () => new Promise((r) => setTimeout(r, 400));
     button.move(760, 804);
     window.dispatchEvent(new Event('scroll'));
-    await wait();
-    expect(el.dataset.corner).toBe('top-right');
+    await vi.waitFor(() => expect(el.dataset.corner).toBe('top-right'), { timeout: 2000 });
     // Free below again: no reason to jump back while they read.
     button.move(300, 344);
     window.dispatchEvent(new Event('scroll'));
@@ -393,8 +394,7 @@ describe('the place', () => {
     expect(el.dataset.corner).toBe('top-right');
     button.move(0, 844);
     window.dispatchEvent(new Event('scroll'));
-    await wait();
-    expect(el.style.visibility).toBe('hidden');
+    await vi.waitFor(() => expect(el.style.visibility).toBe('hidden'), { timeout: 2000 });
   });
 
   it('follows the launcher when that moves clear of a late bar', async () => {
