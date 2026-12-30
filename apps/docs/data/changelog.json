@@ -1,13 +1,5 @@
 [
   {
-    "majorMinor": "next",
-    "headline": "Unreleased",
-    "pending": true,
-    "versions": [],
-    "highlights": [],
-    "packages": []
-  },
-  {
     "majorMinor": "1.51",
     "headline": null,
     "pending": false,
@@ -1788,6 +1780,7 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "0.56.2",
       "0.56.1",
       "0.56.0"
     ],
@@ -1795,7 +1788,7 @@
     "packages": [
       {
         "name": "@mushi-mushi/cli",
-        "version": "0.56.1"
+        "version": "0.56.2"
       }
     ]
   },
@@ -1989,6 +1982,7 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "0.43.4",
       "0.43.3",
       "0.43.2",
       "0.43.1",
@@ -2002,7 +1996,7 @@
       },
       {
         "name": "@mushi-mushi/mcp",
-        "version": "0.43.3"
+        "version": "0.43.4"
       }
     ]
   },
