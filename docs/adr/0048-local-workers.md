@@ -136,9 +136,12 @@ both sides would have to land inside the same few seconds. When it happens,
 two PRs are opened and the review gate decides as for any duplicate.
 
 **2026-12-30:** right after a claim is stored, the server looks again for a cloud
-dispatch on that report and gives the report back if there is one. Each side
-writes first and then looks, so both can never go on. Only the second and later
-reports of a combined cloud fix can still overlap.
+fix of that report, combined fixes included, and gives the report back if there
+is one: the claim ends as `stopped`. Each side writes first and then looks, so
+two agents no longer start on one report through this race. The fix worker looks
+a second time after one second before it skips. If a lane takes longer than that
+to give the report back, both stop: the cloud job reads as skipped and the
+report is free again.
 
 ### ADR 0032
 

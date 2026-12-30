@@ -198,8 +198,8 @@ export function appEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv
 /** Names that look like a credential, with or without an ending: OPENAI_API_KEY, API_KEY_2, SLACK_BOT_TOKEN_PROD, GITLAB_PAT. */
 const SECRET_NAME_RE =
   /(^MUSHI_|^SUPABASE_|^GH_|^GITHUB_|(^|_|AUTH)TOKEN(_|$)|(^|_|API)KEYS?(_|$)|(^|_)PAT(_|$)|_AUTH$|SECRET|PASSWORD|PASSWD|PASSPHRASE|_(PASS|PWD)(_|$)|CREDENTIALS?$|WEBHOOK)/i
-/** They look like one, but Claude Code on Bedrock or Vertex cannot sign in without them, or they are a plain setting. */
-const NOT_A_SECRET = new Set(['AWS_BEARER_TOKEN_BEDROCK', 'AWS_WEB_IDENTITY_TOKEN_FILE', 'GOOGLE_APPLICATION_CREDENTIALS', 'CLAUDE_CODE_API_KEY_HELPER_TTL_MS'])
+/** They look like one, but Claude Code on Bedrock or Vertex cannot sign in without them, a gateway to Claude may carry its password in its address, or they are a plain setting. */
+const NOT_A_SECRET = new Set(['AWS_BEARER_TOKEN_BEDROCK', 'AWS_WEB_IDENTITY_TOKEN_FILE', 'GOOGLE_APPLICATION_CREDENTIALS', 'CLAUDE_CODE_API_KEY_HELPER_TTL_MS', 'ANTHROPIC_BASE_URL'])
 /** Names of connection strings, which carry a user and a password: DATABASE_URL, POSTGRES_URL_NON_POOLING, MONGODB_URI, SENTRY_DSN. */
 const CONNECTION_NAME_RE =
   /((^|_)(DATABASE|DB|DIRECT|POSTGRES|POSTGRESQL|PG|MYSQL|MARIADB|MONGO|MONGODB|REDIS|KV|AMQP|RABBITMQ|CLICKHOUSE)(_[A-Z0-9]+)*_?(URL|URI)(_|$)|(^|_)DSN$|CONN(ECTION)?_?(STR|STRING|URL|URI)$)/i

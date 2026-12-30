@@ -8,7 +8,7 @@ regenerating it.** Plans stay the source of truth for their own detail
 parked work is visible in one place.
 
 - **Last regenerated:** 2026-11-19 (seventh run; delta against 2026-11-01 below). The rows named in the 2026-12-14 delta below were re-verified that day; that pass was not a full rescan of code markers, skips and plans.
-- **Delta 2026-12-30 (repairs side by side):** 19 closed (BL-442, BL-444, BL-251, BL-272, BL-299, BL-328, BL-329, BL-363, BL-369, BL-384, BL-387, BL-389, BL-392, BL-398, BL-400, BL-424, BL-443, BL-446, BL-447) · BL-137, BL-140, BL-164, BL-175, BL-190, BL-198, BL-217, BL-237, BL-254, BL-315, BL-340, BL-355, BL-370, BL-374, BL-404, BL-411, BL-413, BL-416, BL-418, BL-438, BL-448 say what is left.
+- **Delta 2026-12-30 (repairs side by side):** 20 closed (BL-137, BL-442, BL-444, BL-251, BL-272, BL-299, BL-328, BL-329, BL-363, BL-369, BL-384, BL-387, BL-389, BL-392, BL-398, BL-400, BL-424, BL-443, BL-446, BL-447) · BL-137, BL-140, BL-164, BL-175, BL-190, BL-198, BL-217, BL-237, BL-254, BL-315, BL-340, BL-355, BL-370, BL-374, BL-404, BL-411, BL-413, BL-416, BL-418, BL-438, BL-448 say what is left.
 - **Delta 2026-12-30 (old rows read against the code):** 4 closed (BL-080, BL-170, BL-178, BL-428) · BL-122, BL-168, BL-206, BL-220, BL-224, BL-236, BL-244 and BL-425 say what is left.
 - **Delta 2026-12-30 (studio, SDK, commands and docs together):** closed: BL-435, BL-306, BL-436, BL-321, BL-331, BL-221, BL-403, BL-222, and BL-427 (nobody notices it, and the second read is wanted) · BL-168, BL-217, BL-336, BL-363, BL-120, BL-312, BL-323, BL-404, BL-408, BL-434 and BL-438 say what is left · 7 new (BL-442: a text about used-up keys that is never shown; BL-443: a failed read of the rewards feed looks like an empty one; BL-444: the hosted MCP server lacks the shorter answers; BL-445: an older saved key can win; BL-446: four texts in the console; BL-447: two loose ends of the studio; BL-448: what the studio's agent may see).
 - **Delta 2026-12-30 (a layout check that is red by chance):** 1 new (BL-441).
@@ -123,14 +123,14 @@ parked work is visible in one place.
 - **Added 2026-10-23 (site audit, ADR 0040):** BL-116, a parked part of the site audit. Closed BL-117 on 2026-10-23.
 - **Added 2026-10-24 (local fix worker, `mushi work`):** BL-118..BL-119, parked parts of the local worker.
 - **Delta 2026-10-17:** 7 new (BL-080, BL-081, BL-082, BL-083; BL-084..BL-086 from the dead-code pass) · 3 closed (BL-018 by owner decision, BL-075, BL-078) · 0 newly stale · 1 row moved to verify-done (BL-003) · 6 rows re-scoped with new evidence (BL-004, BL-006, BL-009, BL-067, BL-068, BL-074)
-- **Open items:** 146 · **Not planned:** 36 · **Recently closed:** 186
+- **Open items:** 145 · **Not planned:** 36 · **Recently closed:** 187
 
 | Class | Open |
 |---|---|
 | deferred-plan-phase | 19 |
 | test-gap | 10 |
 | tech-debt | 36 |
-| known-bug | 23 |
+| known-bug | 22 |
 | decision-needed | 15 |
 | unfinished-feature | 20 |
 | product | 12 |
@@ -142,7 +142,7 @@ parked work is visible in one place.
 
 | Status | Open |
 |---|---|
-| relevant | 142 |
+| relevant | 141 |
 | verify-done | 4 |
 | stale (propose removal) | 0 |
 
@@ -234,7 +234,6 @@ parked work is visible in one place.
 | BL-134 | tech-debt | Host repos run advisory crons daily (security scans, OTA checks, store reviews); the owner's CI cost rule says advisory crons run weekly. Move them in each repo's next batch, except crons that drive a staged OTA rollout on purpose. The CI page's new `cron_too_frequent` rule will list them | relevant | low | owner rule `ci-cost-discipline.md` §2 and §9; owner handoff `ci-cost-2026-10-26.md` | — |
 | BL-135 | unfinished-feature | Per-app Home (2026-10-27) left out: Needs you does not list Cursor credits about to expire (`byok_keys.credits_expire_at`, needs the key-owner filter per app); `GET /v1/admin/projects/:id/home` has no MCP tool or `mushi` command (surface-parity `jwt-only`); a page's bug badge opens the 14-day report list because reports cannot be filtered by page URL | relevant | low | `packages/server/supabase/functions/api/routes/project-home.ts`; `apps/admin/src/components/home/SitemapCard.tsx`; `scripts/surface-parity.json` | — |
 | BL-136 | decision-needed | Set up rail vs activation step: the console's Set up rail finishes its last step only on a report from the app, while the server's `first_report_received` step (Steps, Home, activation, lifecycle emails) completes on any report, so mushi-demo reads 2 of 4 on the rail and 3 of 4 elsewhere. Aligning the server step changes who counts as activated and which emails go out. **2026-12-24:** Only a report from the app finishes the step, a test report does not. No new mail to existing accounts. Next release (decided by the lead agent, 24 December 2026). | relevant | medium | `apps/admin/src/pages/OnboardingPage.tsx`; `packages/server/supabase/functions/_shared/setup-signals.ts`; `lifecycle-emails` | — |
-| BL-137 | known-bug | Local workers (ADR 0048): a worker can claim a report after `fix-worker`'s last lease check but before its agent starts, so a cloud run and a local run can overlap on one report. The lease is read, not held, by the dispatchers **2026-12-30:** closed for single reports: a claim looks again for a cloud fix after it is stored. **Left:** `fix-gates.ts` checks the lease only for the first report of a combined cloud fix. | relevant | low | `packages/server/supabase/functions/_shared/work-claims.ts`; `packages/server/supabase/functions/fix-worker/index.ts`; `docs/adr/0048-*.md` | — |
 | BL-139 | tech-debt | Worker modes (ADRs 0049, 0050, 0042 amendment) left open: (1) /pipeline still says "needs a person" on a conflict row with follow-ups off even when a `conflicts` lane serves the app (the lane takes it on its own); (2) only spend-down skips a report queued for a local lane, while a person's Slack, Linear or voice dispatch (`dispatchFixForReport`, in `api`'s 5 MB closure) does not; (3) an audit `script` check installs the repo's dependencies and runs its whole script on the machine, bounded to one run a pass and 10 min, with no memory floor of its own; (4) the local conflict lane posts no PR comment (the cloud agent's push is visible on GitHub, the local one only as a merge-queue event) | relevant | low | `packages/server/supabase/functions/_shared/pipeline-view.ts` (`conflict_off`); `packages/server/supabase/functions/_shared/dispatch.ts`; `packages/cli/src/worker/audit.ts`; `packages/cli/src/worker/conflicts.ts` | — |
 | BL-140 | unfinished-feature | Local workers (ADR 0048, 0051): the lane setting `prune_own` is stored and sent but the daemon does not act on it. When on, the worker should remove its own merged or closed worktrees and local branches (only those it created, upstream gone or PR closed), never another lane's; parked because the daemon (`packages/cli/src/worker/`) was being changed by the local-worker lanes in the same release **2026-12-30:** since ADR 0087 only unfinished runs are kept, and those are never provably merged. Proposal: close. | relevant | low | `packages/cli/src/worker/daemon.ts`; `packages/cli/src/commands/work.ts`; `docs/adr/0051-repo-housekeeping-acts.md` | — |
 | BL-143 | deferred-plan-phase | Fresh-eyes on Mushi after deploy: one run with `--mint-account --terminal --sync --file` (the synthetic account route, the terminal phase that sends a report through the widget from a sample page, the console tab and the Home light), then confirm the next retention sweep deleted the account, its project and org, and that `company_funnel_weekly` and product events never showed it. The widget-report step was only unit-tested with a fake sender | relevant | med | ADR 0051; `docs/operators/fresh-eyes.md` | — |
@@ -340,7 +339,7 @@ parked work is visible in one place.
 | BL-440 | known-bug | React Native bug button, Android: with a keyboard that shows a row of suggestions (Japanese), the lower half of Send is hidden behind it. Seen on a test phone with 0.30.0-next, 2026-12-30. Cause not found: React Native 0.86.2 does report the new height again, so the old guess is wrong. The form sits in its own window (`Modal`) and the height comes from the app's main window. | relevant | low | packages/react-native/src/components/MushiBottomSheet.tsx | — |
 | BL-441 | known-bug | `check:page-layout` was red once for `/fullstack-audit` at 390 ("C13 -74 px are left on the right", PR 1668) in a change that does not touch that page; the runs before it were green with the same other figures. So one block was 464 px wide for a moment while the rest had settled. **Done when:** the finding names the block, and its cause is known. | relevant | low | scripts/page-layout/phone.mjs, scripts/check-page-layout.mjs | — |
 | BL-445 | known-bug | `mushi login --api-key` and `mushi connect` save a key to the file only, while the keychain is read first, so an older key can win (read in the code, not tried). `login --api-key` also replaces the saved key before it knows that the new one works. **Done when:** the new key is checked first, then saved in both places (found 2026-12-30) | relevant | med | `packages/cli/src/` (`saveConfig`, `syncKeychainAfterKeyChange`) | session |
-| BL-448 | security | The studio copies `.env` files into the folder its agent works in, so the agent can read them, and `scrubbedEnv` lets names like `DATABASE_URL` through to it. The same agent can read the files in the project itself, so this is no new access, but the repair does not need them. **Done when:** the app still starts and the agent is given neither, or the page says what it can see (found 2026-12-30) **2026-12-30:** connection strings and secret names no longer reach the agent. **Left:** the copied `.env` files. | relevant | med | `packages/ux/src/worktree.ts`; `packages/ux/src/proc.ts` | session |
+| BL-448 | security | The studio copies `.env` files into the folder its agent works in, so the agent can read them, and `scrubbedEnv` lets names like `DATABASE_URL` through to it. The same agent can read the files in the project itself, so this is no new access, but the repair does not need them. **Done when:** the app still starts and the agent is given neither, or the page says what it can see (found 2026-12-30) **2026-12-30:** secret names, database addresses and addresses with a password no longer reach the agent. **Left:** the copied `.env` files. | relevant | med | `packages/ux/src/worktree.ts`; `packages/ux/src/proc.ts` | session |
 
 ## Not planned
 
@@ -390,6 +389,7 @@ would bring it back.
 
 | ID | Title | Closed | Evidence |
 |---|---|---|---|
+| BL-137 | A cloud fix and a local worker could take the same report | 2026-12-30 | a6090ea1d4: each side writes first and then looks for the other, for every report of a combined fix; tests for each order |
 | BL-442 | "All configured API keys have hit their quota" was never shown | 2026-12-30 | b642a448d0, f6d8bcfa21: shown for the app's own keys when the last one was spent; a failure of Mushi's own keys has its own sentence with Retry; `humanize-error-quota.test.ts` |
 | BL-444 | The hosted MCP server lacked the shorter answers of the local one | 2026-12-30 | 774add0523, 3602900743: both servers answer the same |
 | BL-328 | An excerpt from the code index could carry old line numbers | 2026-12-30 | 387f8570a0: a function that only moved gets its new lines without a new embedding; `codebase-index-run.test.ts`. A file whose lines are already wrong is corrected when it next changes |

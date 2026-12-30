@@ -127,7 +127,7 @@ describe('scrubbedEnv', () => {
     const kept = {
       HTTPS_PROXY: 'http://me:pw@proxy.local:8080',
       npm_config_proxy: 'http://me:pw@proxy.local:8080',
-      ANTHROPIC_BASE_URL: 'https://gateway.local:8443/v1',
+      ANTHROPIC_BASE_URL: 'https://me:pw@gateway.local:8443/v1',
       APP_URL: 'http://localhost:3000',
       PATH: '/usr/bin:/opt/me@home/bin',
     }
