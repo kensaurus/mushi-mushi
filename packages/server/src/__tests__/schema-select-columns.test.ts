@@ -103,10 +103,6 @@ const ALLOWLIST: Record<string, string> = {
   // should count here is a product call, not a rename.
   'api/routes/inventory.ts|projects.github_app_installation_id':
     'needs a decision on the GitHub-connected source (project_repos or project_settings)',
-  // report_groups has no fix link; the read fails and fix_id is always null,
-  // which is also what a group with no fix returns. The right join (fix_attempts
-  // by report?) needs its own change.
-  'api/routes/sync.ts|report_groups.fix_id': 'no fix link on report_groups; needs a designed join',
 }
 
 function knownColumns(): Map<string, Set<string>> {

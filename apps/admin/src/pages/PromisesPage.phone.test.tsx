@@ -71,8 +71,8 @@ describe('Promises table on a phone', () => {
       act(() => root.render(createElement(MemoryRouter, null, createElement(PromisesTable, { data: { ...data, promises: [own], everyone } as PromiseHealthData, now: NOW }))))
       return container.querySelector('[data-testid="promises-everyone"]')!
     }
-    const without = cell([{ ...own, metrics: [{ ...own.metrics[0]!, value: null, of: 0, state: 'not_measured', reason: 'no report yet' }] }] as PromiseHealthData['promises'])
-    expect(without.textContent).toContain('Not measured: ')
+    const without = cell([{ ...own, metrics: [{ ...own.metrics[0]!, value: null, of: 0, state: 'not_measured', notMeasuredReason: 'empty_window' }] }] as PromiseHealthData['promises'])
+    expect(without.textContent).toMatch(/^Not measured: [a-z].{8,}/)
     expect(without.className).not.toContain('max-sm:hidden')
     // What it does not count is said there too.
     expect(cell().textContent).toBe('Counts your users only')

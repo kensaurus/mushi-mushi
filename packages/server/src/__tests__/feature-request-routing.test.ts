@@ -116,7 +116,10 @@ describe('pipeline wiring', () => {
   })
 
   it('a feature request cloned from a bug group head keeps other', () => {
-    expect(read('classify-report/index.ts')).toMatch(/category: isFeatureRequest\(report\) \? 'other' : groupHead\.category/)
+    const src = read('classify-report/index.ts')
+    expect(src).toMatch(/const category = isFeatureRequest\(report\) \? 'other' : groupHead\.category/)
+    // The copy stores that one, not the head's.
+    expect(src).toMatch(/update\(\{\s+stage2_analysis: groupHead\.stage2_analysis,[^}]*?\n\s+category,\s/)
   })
 
   it('every dispatch path refuses an un-recategorized feature request', () => {
