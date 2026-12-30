@@ -375,6 +375,7 @@ function SettingsPageBody({
             {generalLoaded && (
               <>
                 <SettingsFold
+                  id="settings-fixes-ci"
                   title="Fixes and CI"
                   holds={['PR review', 'Verified merge', 'CI cost', 'CI policy']}
                   open={showFixesAndCi}

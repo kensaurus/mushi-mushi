@@ -15,6 +15,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { useActiveProjectId } from '../ProjectSwitcher'
 import { ErrorAlert, SegmentedControl } from '../ui'
 import { PanelSkeleton } from '../skeletons/PanelSkeleton'
@@ -38,6 +40,7 @@ interface AutofixState {
 export function AutofixModePanel() {
   const projectId = useActiveProjectId()
   const toast = useToast()
+  const { projectRole } = useEntitlements()
   const [mode, setMode] = useState<AutofixMode | null>(null)
   // P-AF1 (2026-12-05 live on glot): an app nobody set has no stored position. It used to show the
   // position Mushi falls back to as if chosen, and a click on it did nothing. Now nothing is
@@ -101,7 +104,8 @@ export function AutofixModePanel() {
     )
   }
 
-  const asks = canChange ? null : 'Only a project owner or admin can change this.'
+  // A member and a viewer read who may change it once, over the whole tab (AdminOnlyLine, ReadOnlyLine).
+  const asks = canChange || !mayManageActiveOrg(projectRole) ? null : 'Only a project owner or admin can change this.'
   return (
     <SettingsList id="autofix-mode" title="Fixes" description="Nothing merges without you, in any setting.">
       <SettingsRow
