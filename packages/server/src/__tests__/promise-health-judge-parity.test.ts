@@ -181,7 +181,7 @@ describe("the grader's agreement: one number on the Judge page, in promise healt
   })
 
   it("N3's closes: end users' dismissed reports, told only by a sent close message", async () => {
-    const report = (id: string, extra: Row): Row => ({ id, project_id: P, reporter_kind: 'end_user', status: 'dismissed', closed_reason: 'false_alarm', closed_at: ago(2), updated_at: ago(2), custom_metadata: {}, ...extra })
+    const report = (id: string, extra: Row): Row => ({ id, project_id: P, reporter_kind: 'end_user', lane: 'bug', status: 'dismissed', closed_reason: 'false_alarm', closed_at: ago(2), updated_at: ago(2), custom_metadata: {}, ...extra })
     const notice = (report_id: string, notification_type: string, status = 'sent'): Row => ({ id: `n-${report_id}-${notification_type}`, project_id: P, report_id, notification_type, status })
     db = makeFakeDb({
       reports: [
@@ -191,6 +191,7 @@ describe("the grader's agreement: one number on the Judge page, in promise healt
         report('dupNotDup', {}), // a duplicate link on a non-duplicate close tells nothing about the close
         report('expired', { closed_reason: 'expired_no_progress', closed_at: null, updated_at: ago(5) }), // closed before the stamp existed
         report('agent', { reporter_kind: 'agent' }), // not an end user
+        report('thumbsUp', { lane: 'signal' }), // praise: it waits for no answer (BL-429)
         report('fixed', { status: 'fixed', closed_at: null }), // a fix
         report('old', { closed_at: ago(45), updated_at: ago(45) }),
       ],

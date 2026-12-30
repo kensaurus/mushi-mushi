@@ -31,4 +31,17 @@ describe('triage_next_steps reporters-waiting parity', () => {
     expect(stdio).toContain('last_reporter_reply_at')
     expect(stdio).toContain('admin_seen_at')
   })
+
+  // BL-254: "merge when green" was wrong advice for a fix that a merged pull request says it replaces.
+  it('both pass on the question about a fix that another pull request may have shipped, its own still open or closed', () => {
+    const block = (file: string) => {
+      const src = readFileSync(resolve(HERE, file), 'utf8')
+      const start = src.indexOf('const state = r.bug_state as')
+      return src.slice(start, src.indexOf("tool: 'get_report_timeline'", start)).replace(/;$/gm, '').replace(/\/\/.*$/gm, '').replace(/\s+/g, ' ').trim()
+    }
+    const stdio = block('../../../mcp/src/server.ts')
+    expect(block('../../supabase/functions/mcp/index.ts')).toBe(stdio)
+    expect(stdio).toContain("state?.action?.kind === 'link_shipped' || state?.replaced_by_pr ? state.line : undefined")
+    expect(stdio).toContain("reason: asked ?? 'A fix branch/PR is open")
+  })
 })

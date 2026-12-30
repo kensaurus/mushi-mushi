@@ -106,6 +106,13 @@ describe('CiTimeline running-now group', () => {
     expect(el.querySelector('[data-testid="ci-timeline-live-divider"]')).toBeNull()
   })
 
+  it('counts a failure once in the line about GitHub\'s machines', () => {
+    const gh = (id: number, over: Partial<CiJob> = {}): CiJob => ({ ...job(id, `GitHub Actions ${id}`, false), runnerKind: 'github_hosted', labels: ['ubuntu-latest'], ...over })
+    const red: Partial<CiJob> = { conclusion: 'failure', ciKind: 'code_failure' }
+    const el = render([gh(1, red), gh(2, { ...red, repeats: true }), gh(3), gh(4), gh(5), gh(6)])
+    expect(el.textContent).toContain('(1 failed job is shown above)')
+  })
+
   it('draws no divider when every lane is live', () => {
     const el = render([job(1, 'nuc-a', true), job(2, 'nuc-a', false), job(3, 'nuc-b', true), job(4, 'nuc-b', false)])
     expect(el.querySelector('[data-testid="ci-timeline-live-label"]')?.textContent).toBe('Running now (2)')

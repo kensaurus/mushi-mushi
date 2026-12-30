@@ -1883,9 +1883,9 @@ const BASE_TOOLS: Record<string, HostedTool> = {
 
       const fixing = reports.filter((r) => r.status === 'fixing')
       for (const r of fixing.slice(0, 2)) {
-        // Another pull request merged and may have shipped it: a person answers on the bug, nothing is left to merge.
-        const state = r.bug_state as { line?: string; action?: { kind?: string } } | undefined
-        const asked = state?.action?.kind === 'link_shipped' ? state.line : undefined
+        // Another pull request merged and may have shipped it: a person answers on the bug before anyone merges this fix.
+        const state = r.bug_state as { line?: string; action?: { kind?: string }; replaced_by_pr?: number } | undefined
+        const asked = state?.action?.kind === 'link_shipped' || state?.replaced_by_pr ? state.line : undefined
         steps.push({
           priority: priority++,
           action: asked ? `Say whether the merged pull request fixed this: ${label(r)}` : `Shepherd in-flight fix: ${label(r)}`,

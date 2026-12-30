@@ -424,8 +424,12 @@ export function needsAnnotations(job: GhJob): boolean {
 
 type SummaryJobRow = Pick<CiJobRow, 'run_id' | 'run_attempt' | 'job_id' | 'ci_kind' | 'infra_detail' | 'started_at' | 'completed_at' | 'steps'>
 
-/** A failed job that never touched the code: one or two steps of its own and no checkout, such as "Fail unless every needed job succeeded". */
-function onlySumsUp(row: SummaryJobRow): boolean {
+/**
+ * A failed job that never touched the code: one or two steps of its own and no checkout, such as "Fail unless every needed job succeeded".
+ * The database says the same in ci_repeated_failures (ci-repeated-failures.runtime.test.ts).
+ * @internal Exported for unit tests.
+ */
+export function onlySumsUp(row: SummaryJobRow): boolean {
   if (row.ci_kind !== 'code_failure') return false
   const own = (row.steps ?? []).filter((s) => s.conclusion !== 'skipped' && !/^(set up|complete) job$/i.test(s.name))
   return own.length >= 1 && own.length <= 2 && !own.some((s) => /checkout/i.test(s.name))

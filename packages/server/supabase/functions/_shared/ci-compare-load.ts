@@ -19,6 +19,7 @@ import { aggregateCiJobs, COMPARE_JOB_COLUMNS, readComparisonData, type CompareI
 import type { CiCompareSettings, RepoVisibility } from './ci-compare-types.ts'
 import type { RepoPermissions } from './ci-collector.ts'
 import { loadCostFacts } from './ci-cost-facts.ts'
+import { repeatedFailureIds } from './ci-repeats.ts'
 
 // deno-lint-ignore no-explicit-any
 type Db = { from: (table: string) => any; rpc: (fn: string, args: Record<string, unknown>) => any }
@@ -149,6 +150,21 @@ async function loadPullRequests(db: Db, projectIds: string[], from: Date): Promi
   }
 }
 
+/**
+ * A failure counts once (BL-430): pull request jobs that failed only because another job of their run
+ * did leave the pass rate. Not read: they count as before.
+ */
+async function withoutRepeats(db: Db, data: ComparisonData, projectIds: string[], from: Date, to: Date): Promise<ComparisonData> {
+  const ids = [...(await repeatedFailureIds(db, projectIds, from.toISOString()))]
+  const parts: string[][] = []
+  for (let i = 0; i < ids.length; i += 200) parts.push(ids.slice(i, i + 200))
+  const read = await Promise.all(parts.map((part) => db.from('ci_jobs').select(COMPARE_JOB_COLUMNS).in('id', part)))
+  if (read.some((r) => r.error)) return data
+  const key = (g: ComparisonData['groups'][number]) => [g.project_id, g.repo, g.runner_class, g.os, g.runner_base ?? ''].join('|')
+  const twice = new Map(aggregateCiJobs(read.flatMap((r) => (r.data ?? []) as CompareJobRow[]), { from, to }).groups.map((g) => [key(g), g.pr_counted]))
+  return { ...data, groups: data.groups.map((g) => ({ ...g, pr_counted: Math.max(g.pr_passed, g.pr_counted - (twice.get(key(g)) ?? 0)) })) }
+}
+
 /** The SQL aggregate, or the TypeScript one over the newest jobs when the function is not applied yet. */
 export async function loadComparisonData(db: Db, projectIds: string[], from: Date, to: Date): Promise<{ data: ComparisonData; source: 'sql' | 'rows'; sourceNote: string | null }> {
   const empty: ComparisonData = { groups: [], pairs: [], workflows: [], intervals: [], oldest: null, jobs: 0 }
@@ -157,7 +173,7 @@ export async function loadComparisonData(db: Db, projectIds: string[], from: Dat
   if (!res.error) {
     const data = readComparisonData(res.data)
     if (!data) throw new Error('ci_runner_comparison returned an unexpected shape')
-    return { data, source: 'sql', sourceNote: null }
+    return { data: await withoutRepeats(db, data, projectIds, from, to), source: 'sql', sourceNote: null }
   }
   if (!isMissingObject(res.error)) throw new Error(`ci_runner_comparison failed: ${res.error.message ?? 'unknown error'}`)
 
@@ -176,7 +192,7 @@ export async function loadComparisonData(db: Db, projectIds: string[], from: Dat
   )
   const marked = await markDefaultBranch(db as never, read.rows)
   return {
-    data: aggregateCiJobs(marked.rows, { from, to }),
+    data: await withoutRepeats(db, aggregateCiJobs(marked.rows, { from, to }), projectIds, from, to),
     source: 'rows',
     sourceNote: `${read.truncated
       ? `Based on the newest ${read.rows.length.toLocaleString('en-US')} of ${read.total?.toLocaleString('en-US') ?? 'more'} jobs: the database update that totals the whole window is not applied yet.`

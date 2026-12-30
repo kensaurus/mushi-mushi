@@ -137,6 +137,8 @@ interface BugState {
    * select further down, with no place for the evidence).
    */
   close_offered?: boolean
+  /** Another PR merged and says it did the work of the open fix PR (BL-254): `line` begins with it, and a person decides. */
+  replaced_by_pr?: number
   /**
    * `live`: when the first production deploy containing the fix ran (ISO).
    * The console says "Live since 22 Nov" in the viewer's own day: the
@@ -753,23 +755,30 @@ function deriveBugStateCore(input: DeriveBugStateInput): BugState {
     // The AI review said not to merge it: a decision for a person, not a PR to merge.
     const verdict = pr ? (input.reviewVerdicts?.get(pr.id) ?? '').toLowerCase() : ''
     const scope = pr && verdict === 'fix_first' ? input.scopeNotes?.get(pr.id) : null
-    if (pr && scope) return make('needs_you', `${instead}${prName(pr)} fixes it. ${scope}`, { kind: 'review_pr', label: prLabel('Open', pr), url: pr.pr_url ?? null }, fixOffered)
+    const replaced = instead ? { replaced_by_pr: report.folded_into_pr! } : {}
+    if (pr && scope) return { ...make('needs_you', `${instead}${prName(pr)} fixes it. ${scope}`, { kind: 'review_pr', label: prLabel('Open', pr), url: pr.pr_url ?? null }, fixOffered), ...replaced }
     if (pr && REVIEW_BLOCKS.has(verdict)) {
-      return make(
-        'needs_you',
-        verdict === 'hold'
-          ? `${instead}The review says not to merge ${prName(pr)}. Read why, then decide.`
-          : `${instead}The review asked for changes to ${prName(pr)}. Read them, then decide.`,
-        { kind: 'review_pr', label: prLabel('Open', pr), url: pr.pr_url ?? null },
-        fixOffered,
-      )
+      return {
+        ...make(
+          'needs_you',
+          verdict === 'hold'
+            ? `${instead}The review says not to merge ${prName(pr)}. Read why, then decide.`
+            : `${instead}The review asked for changes to ${prName(pr)}. Read them, then decide.`,
+          { kind: 'review_pr', label: prLabel('Open', pr), url: pr.pr_url ?? null },
+          fixOffered,
+        ),
+        ...replaced,
+      }
     }
-    return make(
-      'ready_to_review',
-      ask?.state === 'changed' ? ask.line : `${instead}A fix is ready in ${prName(pr)}. Review it, and merge it if it looks right.`,
-      { kind: 'review_pr', label: prLabel('Review', pr), url: pr?.pr_url ?? null },
-      fixOffered,
-    )
+    return {
+      ...make(
+        'ready_to_review',
+        ask?.state === 'changed' ? `${instead}${ask.line}` : `${instead}A fix is ready in ${prName(pr)}. Review it, and merge it if it looks right.`,
+        { kind: 'review_pr', label: prLabel('Review', pr), url: pr?.pr_url ?? null },
+        fixOffered,
+      ),
+      ...replaced,
+    }
   }
   // Review r3 P1-2/P1-3: automatic work stopped on this report (its budget is spent, or the AI
   // review thinks it may already be fixed). A person decides; the line says why, with the counts.

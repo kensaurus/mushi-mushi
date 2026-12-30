@@ -322,6 +322,8 @@ export interface CiTimelineBar {
   prNumber: number | null
   htmlUrl: string | null
   outcome: CiJobOutcome
+  /** It failed only because another job of its run did: drawn, not counted (BL-430). */
+  repeats?: true
   /** Wait segment, clipped to the window (ms since epoch). Null when nothing of it is in view. */
   queue: { start: number; end: number } | null
   /** Run segment, clipped to the window; a running job runs to `now`. */
@@ -432,6 +434,7 @@ export function buildCiTimeline(jobs: CiJob[], opts: { now: number; windowMs: nu
       prNumber: job.prNumber,
       htmlUrl: job.htmlUrl,
       outcome,
+      ...(job.repeats ? { repeats: true as const } : {}),
       queue,
       run,
       waitSeconds: Math.round(((started ?? end) - created) / 1000),
@@ -579,19 +582,21 @@ export function ciActivity(jobs: CiJob[], now: number, days = 7, coveredFrom: nu
     if (end == null) continue
     const idx = Math.floor(end / DAY) - (today - days + 1)
     if (idx < 0 || idx >= days) continue
-    finished++
-    const b = buckets[idx]
-    if (outcome === 'passed') b.passed++
-    else if (outcome === 'code_failure' && !j.repeats) b.failed++
-    else if (outcome === 'infra') b.infra++
-    else b.other++
-    if (outcome === 'passed' || (outcome === 'code_failure' && !j.repeats)) {
-      judged++
-      if (outcome === 'passed') passed++
-    }
     if (j.queueSeconds != null) waits.push(j.queueSeconds)
     if (j.durationSeconds != null) runs.push(j.durationSeconds)
     if (j.memPeakMb != null) memPeakMb = Math.max(memPeakMb ?? 0, j.memPeakMb)
+    // It failed only because another job did: that failure has its own bar (BL-430).
+    if (j.repeats) continue
+    finished++
+    const b = buckets[idx]
+    if (outcome === 'passed') b.passed++
+    else if (outcome === 'code_failure') b.failed++
+    else if (outcome === 'infra') b.infra++
+    else b.other++
+    if (outcome === 'passed' || outcome === 'code_failure') {
+      judged++
+      if (outcome === 'passed') passed++
+    }
   }
   return {
     days: buckets,
