@@ -89,7 +89,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-export function PersonaDetail({ persona, gone = false, canEdit, leads, onEdit, onDelete }: { persona: Persona; /** Deleted elsewhere while it was read here. */ gone?: boolean; canEdit: boolean; /** Testing is the page's filled button: Add a persona is not shown, or is off. */ leads: boolean; onEdit: () => void; onDelete: () => void }) {
+export function PersonaDetail({ persona, gone = false, canEdit, leads, onEdit, onDelete }: { persona: Persona; /** Deleted elsewhere while it was read here. */ gone?: boolean; canEdit: boolean; /** Testing is the page's filled button: Add a test person is not shown, or is off. */ leads: boolean; onEdit: () => void; onDelete: () => void }) {
   const runs = persona.runs ?? []
   const series = ttfvSeries(runs)
   const needs = sortNeeds(persona.accessibility)
