@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { STUDIO_PAGE } from './studio-page.js'
 
 const pure = STUDIO_PAGE.slice(STUDIO_PAGE.indexOf('/* pure:start */'), STUDIO_PAGE.indexOf('/* pure:end */'))
-const page = new Function(`${pure}\nreturn { esc, rich, dur, differences, picturesOf, attemptWords, stopAdvice, withoutResume: typeof withoutResume === 'function' ? withoutResume : (t) => t, doneWords, costOf, payer, checkerWanted, sentence, wantsEyes: typeof wantsEyes === 'function' ? wantsEyes : () => false }`)() as Record<string, (...args: unknown[]) => any>
+const page = new Function(`${pure}\nreturn { esc, rich, dur, differences, picturesOf, attemptWords, stopAdvice, withoutResume: typeof withoutResume === 'function' ? withoutResume : (t) => t, doneWords, costOf, payer, checkerWanted, sentence, keptForm: typeof keptForm === 'function' ? keptForm : (v) => v, wantsEyes: typeof wantsEyes === 'function' ? wantsEyes : () => false }`)() as Record<string, (...args: unknown[]) => any>
 
 const probes = (x: object = {}) => ({ axe: [], overflowX: false, smallTargets: 0, consoleErrors: [], cls: 0, ...x })
 const shot = (png: string, x: object = {}) => ({ png, penalty: 0, probes: probes(x) })
@@ -187,6 +187,20 @@ it('says before the start that the written review is billed to the API key', () 
   }
   expect(shown(true)).toMatch(/written review .*Anthropic API key/)
   expect(shown(false)).not.toMatch(/written review/)
+})
+
+it('does not take a list that could not load yet for the person’s choice', () => {
+  // Signed out: Claude is not offered for the second look and no model is listed.
+  const form = { agent: 'claude-code', devCommand: 'npm start', model: null, checkerModel: null, checkerVia: 'claude-code' }
+  const unseen = { checker: false, models: false }
+  const fresh = page.keptForm(form, null, unseen)
+  expect(fresh).toEqual({ agent: 'claude-code', devCommand: 'npm start' })
+  expect(page.checkerWanted(fresh, true)).toBe('claude-code|claude-opus-5-5')
+  const saved = { agent: 'claude-code', model: 'm1', checkerModel: 'claude-sonnet-5-5', checkerVia: 'claude-code' }
+  expect(page.keptForm(form, saved, unseen)).toMatchObject({ devCommand: 'npm start', model: 'm1', checkerModel: 'claude-sonnet-5-5' })
+  expect(page.keptForm(form, { ...saved, agent: 'codex' }, unseen)).not.toHaveProperty('model')
+  // Offered and switched off is a choice.
+  expect(page.keptForm(form, saved, { checker: true, models: true })).toEqual(form)
 })
 
 describe('texts from outside', () => {

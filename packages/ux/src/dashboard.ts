@@ -378,12 +378,13 @@ export async function startStudio(opts: StudioOptions): Promise<Dashboard> {
         if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) return json(res, 415, { error: 'JSON only' })
         const origin = req.headers.origin
         if (origin && origin !== `http://127.0.0.1:${(server.address() as AddressInfo).port}`) return json(res, 403, { error: 'Wrong origin' })
+        const parsed = LaunchInput.safeParse(await readBody(req))
+        if (!parsed.success) return json(res, 400, { error: parsed.error.issues[0]?.message ?? 'Invalid settings' })
+        // After the body is read: nothing may come between these checks and the start.
         if (active) {
           const state = loadState(join(uxDir, active.runId))
           if (state && !['done', 'failed'].includes(state.phase ?? '')) return json(res, 409, { error: `Run ${active.runId} is still going.` })
         }
-        const parsed = LaunchInput.safeParse(await readBody(req))
-        if (!parsed.success) return json(res, 400, { error: parsed.error.issues[0]?.message ?? 'Invalid settings' })
         if (starting) return json(res, 409, STARTING)
         starting = true
         const started = await opts.launch(parsed.data).finally(() => { starting = false })

@@ -262,6 +262,14 @@ function checkerWanted(last, claude) {
   if (last && 'checkerModel' in last) return last.checkerModel ? (last.checkerVia || 'claude-code') + '|' + last.checkerModel : ''
   return claude ? 'claude-code|claude-opus-5-5' : ''
 }
+/** The form's values for a redraw. What could not be offered yet (signed out) is no choice: the saved one or the default stays. */
+function keptForm(v, saved, seen) {
+  const out = Object.assign({}, v), old = saved || {}
+  const back = (k, known) => { if (known) out[k] = old[k]; else delete out[k] }
+  if (!v.checkerModel && !seen.checker) for (const k of ['checkerModel', 'checkerVia']) back(k, k in old)
+  if (!v.model && !seen.models) back('model', old.agent === v.agent && 'model' in old)
+  return out
+}
 /* pure:end */
 const T = new URLSearchParams(location.search).get('t')
 const q = (p) => p + (p.includes('?') ? '&' : '?') + 't=' + T
@@ -645,7 +653,7 @@ async function openLauncher(keep) {
         '<label class="check"><input type="checkbox" id="f-invisible"' + on(last.keepInvisible !== false) + '> Keep changes a picture cannot show (motion, press feedback) and mark them for you to read</label>' +
         '<label class="f"><span>Leave out of the pictures and checks (CSS selectors, one per line)</span><textarea id="f-ignore" rows="2" autocomplete="off" spellcheck="false" placeholder=".dev-badge">' + esc((last.ignore || []).join('\n')) + '</textarea><span class="note">Developer overlays and the Mushi Mushi button are left out already.</span></label>' +
         '<h3>After the run</h3>' +
-        '<label class="check"><input type="checkbox" id="f-judge"' + (options.judgeAvailable ? on(options.last ? last.judgeModel : true) : ' disabled') + '> <span>Written review of the kept changes by this model' + (options.judgeAvailable ? ', paid with your Anthropic API key' : ' (needs ANTHROPIC_API_KEY in this terminal)') + '</span></label><input type="text" id="f-judge-model" aria-label="Model of the written review" value="' + esc(last.judgeModel || options.judgeModel || '') + '"' + (options.judgeAvailable ? '' : ' hidden') + '>' +
+        '<label class="check"><input type="checkbox" id="f-judge"' + (options.judgeAvailable ? on('judgeModel' in last || options.last ? last.judgeModel : true) : ' disabled') + '> <span>Written review of the kept changes by this model' + (options.judgeAvailable ? ', paid with your Anthropic API key' : ' (needs ANTHROPIC_API_KEY in this terminal)') + '</span></label><input type="text" id="f-judge-model" aria-label="Model of the written review" value="' + esc(last.judgeModel || options.judgeModel || '') + '"' + (options.judgeAvailable ? '' : ' hidden') + '>' +
         '<label class="check"><input type="checkbox" id="f-sync"' + (options.syncAvailable ? on(last.sync) : ' disabled') + '> <span>Show the run in the Mushi Mushi console too<br><span class="note">' + rich(options.syncNote || '') + '</span></span></label>' +
       '</div></details></div></form>'
   const dev = $('f-dev')
@@ -686,7 +694,7 @@ function signIn() {
   $('f-start').textContent = out ? 'Start anyway' : '▶ Start'
   if (!out) { box.innerHTML = ''; return }
   box.innerHTML = '<h3>' + esc(a.label) + ' is not signed in</h3><p>Run this in a terminal, then check again.</p><div class="cmd">' + cmdHtml(a.login) + '</div><button type="button" class="btn primary" id="f-again">Check again</button>'
-  $('f-again').onclick = () => openLauncher(formValues())
+  $('f-again').onclick = () => openLauncher(keptForm(formValues(), options.last, { checker: !!$('f-checker').querySelector('option[value^="claude-code|"]'), models: !!(models && models.models.length && $('f-model').options.length > 1) }))
 }
 function checkerOptions(agents, last) {
   const claude = agents.some((a) => a.name === 'claude-code' && a.installed && a.signedIn !== false)
@@ -742,7 +750,7 @@ async function loadModels(force, last) {
   if (!sel.isConnected || $('f-agent').value !== agent) return
   models = got
   const lastModel = (last.agent === agent && last.model) ? last.model.split('?')[0] : null
-  const def = models.models.find((m) => m.id === lastModel) || (last.agent === agent ? null : models.models.find((m) => m.isDefault))
+  const def = models.models.find((m) => m.id === lastModel) || (last.agent === agent && 'model' in last ? null : models.models.find((m) => m.isDefault))
   sel.innerHTML = '<option value="">The agent’s own default</option>' + models.models.map((m) => '<option value="' + esc(m.id) + '"' + (def && def.id === m.id ? ' selected' : '') + '>' + esc(m.label === m.id ? m.id : m.label + ' (' + m.id + ')') + '</option>').join('') + '<option value="__custom">Another model id…</option>'
   note.innerHTML = rich(models.note || '')
   note.className = models.source === 'none' && models.note ? 'note warn' : 'note'
