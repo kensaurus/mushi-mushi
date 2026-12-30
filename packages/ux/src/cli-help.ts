@@ -50,7 +50,7 @@ export const COMMAND_GROUPS: ReadonlyArray<{ title: string; commands: Readonly<R
   {
     title: 'Send pictures and clips to the Mushi Mushi console',
     commands: {
-      upload: { line: 'Score screenshots you already have, such as from a phone', example: 'mushi-ux upload ./captures --platform android' },
+      upload: { line: 'Score screenshots you already have, such as from a phone (needs MUSHI_API_KEY and MUSHI_PROJECT_ID)', example: 'mushi-ux upload ./captures --platform android' },
       clips: { line: 'Record short clips of your app for a release', example: `mushi-ux clips --url ${LOCAL} --flow "signup:/,/signup" --no-upload` },
       capture: { line: 'Used by `mushi work`, not by hand', example: 'mushi-ux capture --request-stdin --out ./captures' },
     },

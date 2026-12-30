@@ -103,10 +103,10 @@ const SET_KEYS = `make a key in the console (${consoleBaseUrl()}) and set MUSHI_
 const NOT_FILING = 'You are not signed in to Mushi Mushi, so the findings are kept in a file, not filed. To file them: `npx mushi-mushi login`, then the same command with `npx mushi-mushi ux`.'
 
 /** The signed-in browser for a command, or a warning that the app is seen signed out. */
-function browserFor(o: { url: string; profileDir?: string; channel?: string }): ReturnType<typeof signedInProfile> {
+function browserFor(o: { url: string; profile?: boolean; profileDir?: string; channel?: string }): ReturnType<typeof signedInProfile> {
   const found = signedInProfile(o.url, o)
-  if (found?.saved) console.error(`Using the sign-in you saved for ${new URL(o.url).origin}.`)
-  else if (!found) console.error(inTyped(`Looking at ${new URL(o.url).origin} signed out. To check the pages behind a sign-in, sign in once first: mushi-ux login --url ${new URL(o.url).origin}`, AS))
+  if (found?.saved) console.error(`Using the sign-in you saved for ${new URL(o.url).origin} (--no-profile looks at it signed out).`)
+  else if (!found && o.profile !== false) console.error(inTyped(`Looking at ${new URL(o.url).origin} signed out. To check the pages behind a sign-in, sign in once first: mushi-ux login --url ${new URL(o.url).origin}`, AS))
   return found
 }
 
@@ -221,7 +221,7 @@ program
   .option('--channel <name>', 'Browser build for --profile-dir: chrome (default; the profile was made by Google Chrome) or chromium', parseChannel)
   .action(async (o: { url: string; path: string[]; allow: string[]; ignore: string[]; maxPages: string; src: string; profile: boolean; profileDir?: string; channel?: string }) => {
     await mustAnswer(o.url)
-    const cached = o.profile || o.profileDir ? signedInProfile(o.url, o) : null
+    const cached = signedInProfile(o.url, o)
     const start = new URL(o.url)
     const skipped: string[] = []
     const session = await openSession({
@@ -433,6 +433,7 @@ program
   .description('Measure every page of a running app on desktop and phone: contrast, sideways scrolling, console errors, jumping content. Read-only; reports are filed only with --file.')
   .requiredOption('--url <url>', 'The app to check, e.g. http://localhost:5173 or https://example.com/admin; only pages under this address', webAddress)
   .option('--profile-dir <dir>', 'Another signed-in browser profile to use instead of the one `login` saved')
+  .option('--no-profile', 'Look at the app signed out, without the session from `login`')
   .option('--channel <name>', 'Browser build for --profile-dir: chrome (default) or chromium', parseChannel)
   .option('--path <path>', 'Also start from this path (repeatable)', collect, [])
   .option('--max-pages <n>', 'Stop mapping after this many pages', wholeNumber(1), '15')
@@ -452,6 +453,7 @@ program
   .action(
     async (o: {
       url: string
+      profile: boolean
       profileDir?: string
       channel?: string
       path: string[]
@@ -510,6 +512,7 @@ program
   .option('--app <name>', 'What to call the app in the prompts and the scorecard', 'this app')
   .option('--about <text>', 'One line on what the app is and who uses it')
   .option('--profile-dir <dir>', 'Another signed-in browser profile to use instead of the one `login` saved')
+  .option('--no-profile', 'Look at the app signed out, without the session from `login`')
   .option('--channel <name>', 'Browser build for --profile-dir: chrome (default) or chromium', parseChannel)
   .option('--path <path>', 'A page to score, with its view query (repeatable; default: the routes in --routes-from, else a crawl)', collect, [])
   .option('--paths-file <file>', 'A file with one page path per line')
@@ -534,6 +537,7 @@ program
       url: string
       app: string
       about?: string
+      profile: boolean
       profileDir?: string
       channel?: string
       path: string[]
@@ -799,6 +803,7 @@ program
   .description('Let a model use the signed-in app like a careless user, read-only; file only the errors that happen again when its steps are replayed.')
   .requiredOption('--url <url>', 'The app to check, e.g. http://localhost:5173 or https://example.com/admin; only pages under this address', webAddress)
   .option('--profile-dir <dir>', 'Another signed-in browser profile to use instead of the one `login` saved')
+  .option('--no-profile', 'Look at the app signed out, without the session from `login`')
   .option('--channel <name>', 'Browser build for --profile-dir: chrome (default) or chromium', parseChannel)
   .option('--path <path>', 'Start sessions from this path too (repeatable; default: the url)', collect, [])
   .option('--charter <name>', `What a session tries: ${Object.keys(CHARTERS).join(', ')} (repeatable; default: all)`, collect, [])
@@ -812,6 +817,7 @@ program
   .action(
     async (o: {
       url: string
+      profile: boolean
       profileDir?: string
       channel?: string
       path: string[]

@@ -17,6 +17,8 @@ import { InvalidArgumentError } from 'commander'
 export type BrowserChannel = 'chrome' | 'chromium'
 
 export interface ProfileFlags {
+  /** false with `--no-profile`: look at the app signed out. */
+  profile?: boolean
   profileDir?: string
   channel?: string
 }
@@ -55,6 +57,7 @@ export function signedInProfile(url: string, o: ProfileFlags): { profileDir: str
     }
     return { ...given, saved: false }
   }
+  if (o.profile === false) return null
   const dir = profileDirFor(url)
   return existsSync(dir) ? { profileDir: dir, channel: 'chromium', saved: true } : null
 }

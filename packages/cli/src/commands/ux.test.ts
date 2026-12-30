@@ -3,6 +3,8 @@ import { Command } from 'commander'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const spawned = vi.hoisted(() => [] as Array<{ cmd: string; argv: string[]; shell: unknown; env?: NodeJS.ProcessEnv }>)
+const exits = vi.hoisted(() => [] as Array<(code: number | null) => void>)
+const kills = vi.hoisted(() => [] as string[])
 const login = vi.hoisted(() => ({ config: {} as Record<string, string> }))
 vi.mock('../config.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -16,11 +18,12 @@ vi.mock('node:fs', async (importOriginal) => {
 vi.mock('node:child_process', () => ({
   spawn: (cmd: string, argv: string[], opts: { shell?: unknown; env?: NodeJS.ProcessEnv }) => {
     spawned.push({ cmd, argv, shell: opts.shell, env: opts.env })
-    return { on: () => undefined }
+    return { on: (event: string, fn: (code: number | null) => void) => void (event === 'exit' && exits.push(fn)), kill: (s: string) => kills.push(s) }
   },
 }))
 
 import { readFileSync } from 'node:fs'
+import { __resetSignalHandlersForTesting, handleInterrupt } from '../signals.js'
 import { registerUxCommands, UX_PACKAGE } from './ux.js'
 
 async function run(args: string[]) {
@@ -32,6 +35,9 @@ async function run(args: string[]) {
 
 afterEach(() => {
   spawned.length = 0
+  exits.length = 0
+  kills.length = 0
+  __resetSignalHandlersForTesting()
   delete process.env.MUSHI_UX_BIN
   login.config = {}
 })
@@ -77,6 +83,27 @@ describe('mushi ux', () => {
     const without = await run(['ui'])
     expect(without?.argv.slice(-1)).toEqual(['ui'])
     expect(without?.env?.MUSHI_PROJECT_ID).toBe(process.env.MUSHI_PROJECT_ID)
+  })
+
+  it('waits on Ctrl+C until mushi-ux has stopped, and passes a SIGTERM on', async () => {
+    const ended = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never)
+    await run(['run', '--dev', 'x'])
+    const done = vi.fn()
+    const stopping = handleInterrupt('SIGINT', done)
+    await Promise.resolve()
+    expect(done).not.toHaveBeenCalled()
+    exits.forEach((fn) => fn(0))
+    await stopping
+    expect(done).toHaveBeenCalledWith(130)
+    expect(kills).toEqual([])
+    __resetSignalHandlersForTesting()
+    exits.length = 0
+    await run(['run', '--dev', 'x'])
+    const terminated = handleInterrupt('SIGTERM', done)
+    await vi.waitFor(() => expect(kills).toEqual(['SIGTERM']))
+    exits.forEach((fn) => fn(null))
+    await terminated
+    ended.mockRestore()
   })
 
   it('tells mushi-ux how it was typed, so the commands it prints can be copied', async () => {

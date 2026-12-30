@@ -6,6 +6,7 @@ import type { Command } from 'commander'
 import { requireConfig } from '../cli-shared.js'
 import { loadConfig } from '../config.js'
 import { printErrText } from '../print.js'
+import { onInterrupt } from '../signals.js'
 
 /** `mushi ux …` runs the `mushi-ux` bin of @mushi-mushi/ux (kept out of this CLI: it ships Playwright). MUSHI_UX_BIN = local build. */
 // The tool starts in the version named here. scripts/sync-ux-pin.mjs writes it with each release, so do
@@ -103,9 +104,11 @@ Examples:
         process.exit(1)
       })
       // Ctrl+C reaches mushi-ux too, and it stops its agent and dev server first: wait for it
-      // instead of handing the prompt back while it still prints.
-      process.removeAllListeners('SIGINT')
-      process.on('SIGINT', () => undefined)
-      child.on('exit', (code, signal) => process.exit(code ?? (signal === 'SIGINT' ? 130 : signal === 'SIGTERM' ? 143 : 1)))
+      // (8 s at most) instead of handing the prompt back while it still prints.
+      onInterrupt((signal) => {
+        if (signal === 'SIGTERM') child.kill(signal)
+        return new Promise<void>((resolve) => child.on('exit', () => resolve()))
+      })
+      child.on('exit', (code) => process.exit(code ?? 1))
     })
 }

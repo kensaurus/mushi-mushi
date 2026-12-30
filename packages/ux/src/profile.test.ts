@@ -42,6 +42,7 @@ describe('the sign-in `login` saved', () => {
     mkdirSync(profileDirFor('http://localhost:3000'), { recursive: true })
     expect(signedInProfile('http://localhost:3000/admin', {})).toEqual({ profileDir: profileDirFor('http://localhost:3000'), channel: 'chromium', saved: true })
     expect(signedInProfile('http://localhost:4000', {})).toBeNull()
+    expect(signedInProfile('http://localhost:3000/admin', { profile: false })).toBeNull()
   })
 
   it('refuses a --profile-dir that is not there instead of making an empty one', () => {

@@ -110,7 +110,7 @@ export async function mustAnswer(url: string, timeoutMs = 3000): Promise<void> {
 /** The app shows its sign-in form where its pages should be. */
 export class SignedOutError extends Error {
   constructor(url: string) {
-    super(`${url} shows a sign-in form, so its pages cannot be checked. Sign in once with \`mushi-ux login --url ${new URL(url).origin}\`, then run the same command again, without --profile-dir.`)
+    super(`${url} shows a sign-in form, so its pages cannot be checked. Sign in once with \`mushi-ux login --url ${new URL(url).origin}\`, then run the same command again, without --profile-dir or --no-profile.`)
     this.name = 'SignedOutError'
   }
 }
