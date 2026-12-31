@@ -137,8 +137,10 @@ Mushi.init({ projectId: 'proj_xxx', apiKey: 'mushi_xxx', widget: { accent: '#7c3
 
 **Leave out languages you do not use.** The widget carries five languages: English, Japanese, Thai, Spanish and Chinese. If your app needs fewer, tell your bundler and the others stay out of your files (about 8 kB gzipped for Thai, Spanish and Chinese). English always stays. In Vite:
 
-```ts
-// vite.config.ts
+```js
+// vite.config.js
+import { defineConfig } from 'vite';
+
 export default defineConfig({
   define: {
     __MUSHI_LOCALE_TH__: false,
