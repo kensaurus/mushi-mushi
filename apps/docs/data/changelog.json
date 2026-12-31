@@ -1,13 +1,5 @@
 [
   {
-    "majorMinor": "next",
-    "headline": "Unreleased",
-    "pending": true,
-    "versions": [],
-    "highlights": [],
-    "packages": []
-  },
-  {
     "majorMinor": "1.52",
     "headline": null,
     "pending": false,
@@ -1803,6 +1795,7 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "0.56.3",
       "0.56.2",
       "0.56.1",
       "0.56.0"
@@ -1811,7 +1804,7 @@
     "packages": [
       {
         "name": "@mushi-mushi/cli",
-        "version": "0.56.2"
+        "version": "0.56.3"
       }
     ]
   },
@@ -3552,7 +3545,7 @@
       },
       {
         "name": "@mushi-mushi/ux",
-        "version": "0.9.1"
+        "version": "0.9.2"
       },
       {
         "name": "@mushi-mushi/vue",
