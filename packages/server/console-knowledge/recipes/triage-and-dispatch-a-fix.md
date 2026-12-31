@@ -19,7 +19,7 @@ Use this flow when a user reports a bug and you want Mushi to open a draft pull 
 4. Set **status** and **severity** in the triage bar if the auto-classification needs correction.
 5. Click **Fix it** to start the fix-worker agent. Watch the progress stream for branch + PR creation.
 6. Open **Fixes** (`/fixes`) to review drafted PRs, CI status, and merge when ready.
-7. Optionally open **Repo** (`/repo`) for a branch-level view across all auto-fix activity.
+7. Optionally open **Pull requests** (`/repo`) for a branch-level view across all auto-fix activity.
 
 ## Tips
 

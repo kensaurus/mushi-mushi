@@ -21,6 +21,7 @@ export const MIGRATION_JOBS: ReadonlyArray<readonly [jobname: string, schedule: 
   ['mushi-ci-jobs-collector', '2-52/10 * * * *'],
   ['mushi-ci-sync-10m', '*/10 * * * *'],
   ['mushi-codebase-analyze-drain-10m', '9-59/10 * * * *'],
+  ['mushi-console-help-refill', '26 19 * * *'],
   ['mushi-cron-history-prune', '41 19-22 * * *'],
   ['mushi-data-retention-daily', '0 4 * * *'],
   ['mushi-discovery-events-prune', '0 4 * * *'],

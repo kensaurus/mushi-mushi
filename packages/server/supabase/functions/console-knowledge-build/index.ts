@@ -7,7 +7,8 @@
  * - Embeds each chunk via createEmbedding (env OpenAI key)
  * - Upserts into console_knowledge_chunks; deletes stale doc_path+section rows
  *
- * TRIGGER: POST with Authorization: Bearer <service_role> (manual or CI deploy hook)
+ * TRIGGER: POST with Authorization: Bearer <service_role>: the console's button, and once a day
+ *   by pg_cron ({ trigger: 'cron' }), which does nothing while the live texts match this file.
  *
  * NOTES:
  * - Plain Deno.serve handler (not Hono) — Supabase passes the function slug in the
@@ -19,6 +20,7 @@ import { withSentry } from '../_shared/sentry.ts';
 import { getServiceClient } from '../_shared/db.ts';
 import { createEmbedding, createEmbeddingBatch } from '../_shared/embeddings.ts';
 import { log } from '../_shared/logger.ts';
+import { sameTexts } from '../_shared/console-knowledge-same.ts';
 import corpus from '../_shared/console-knowledge-corpus.json' with { type: 'json' };
 
 interface CorpusDoc {
@@ -38,11 +40,17 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-async function runBuild(): Promise<Response> {
+async function runBuild(onlyIfChanged: boolean): Promise<Response> {
   const db = getServiceClient();
   const docs = (corpus as { docs: CorpusDoc[] }).docs ?? [];
   if (docs.length === 0) {
     return jsonResponse({ ok: false, error: 'empty corpus' }, 400);
+  }
+
+  if (onlyIfChanged) {
+    const { data: live, error } = await db.from('console_knowledge_chunks').select('content_hash');
+    if (error) return jsonResponse({ ok: false, error: error.message }, 500);
+    if (sameTexts(docs, live ?? [])) return jsonResponse({ ok: true, data: { unchanged: true, total: docs.length } });
   }
 
   const started = Date.now();
@@ -139,6 +147,7 @@ Deno.serve(
       return jsonResponse({ ok: false, error: 'method_not_allowed' }, 405);
     }
 
-    return runBuild();
+    const body = await req.json().catch(() => null) as { trigger?: string } | null;
+    return runBuild(body?.trigger === 'cron');
   }),
 );

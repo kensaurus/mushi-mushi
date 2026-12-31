@@ -43,6 +43,7 @@ were of the right place, 1 to 5:
 | Which plan you pay for | 1 | 4 |
 | The version of the console | 2 (not shown) | 4 |
 | Ask the assistant | 2 | 4 |
+| Search everything | 4 | 3 |
 | Change the team | 3 | 4 |
 | The same with the menu closed | 3 | 2, "it has no arrow and looks like a label" |
 

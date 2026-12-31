@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { getLocale, getAvailableLocales } from './index';
 
 describe('getLocale', () => {
@@ -89,5 +89,26 @@ describe('getAvailableLocales', () => {
     expect(locales).toContain('ja');
     expect(locales).toContain('th');
     expect(locales).toContain('es');
+  });
+});
+
+describe('languages an app leaves out', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it('carries all five when no flag is set', () => {
+    expect(getAvailableLocales()).toEqual(['en', 'ja', 'th', 'es', 'zh']);
+  });
+
+  it('drops only the language whose flag is false, and answers it in English', async () => {
+    vi.stubGlobal('__MUSHI_LOCALE_TH__', false);
+    vi.stubGlobal('__MUSHI_LOCALE_JA__', true);
+    vi.resetModules();
+    const lean = await import('./index');
+    expect(lean.getAvailableLocales()).toEqual(['en', 'ja', 'es', 'zh']);
+    expect(lean.getLocale('th').widget.trigger).toBe('Report Issue');
+    expect(lean.getLocale('ja').widget.trigger).toBe('問題を報告');
   });
 });
