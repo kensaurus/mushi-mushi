@@ -13,10 +13,11 @@ let loadHeldShips: Mod['loadHeldShips']
 let heldFindings: Mod['heldFindings']
 let heldReadBucket: Mod['heldReadBucket']
 let heldReadLeastMinutes: Mod['heldReadLeastMinutes']
+let openCauseCheck: Mod['openCauseCheck']
 beforeAll(async () => {
   // As held-fixes-routes.test.ts: the shared modules read Deno.env.
   ;(globalThis as { Deno?: unknown }).Deno ??= { env: { get: (k: string) => process.env[k] } }
-  ;({ loadHeldShips, heldFindings, heldReadBucket, heldReadLeastMinutes } = await import('../../supabase/functions/_shared/hold-decisions-db.ts'))
+  ;({ loadHeldShips, heldFindings, heldReadBucket, heldReadLeastMinutes, openCauseCheck } = await import('../../supabase/functions/_shared/hold-decisions-db.ts'))
 })
 
 const P = '3000000e-0000-4000-8000-000000000000'
@@ -153,6 +154,7 @@ describe('loadHeldShips rows carry what the Sign-offs pane shows', () => {
       { severity: 'major', file: 'src/lib/auth/session.ts', line: 12, issue: 'session cookie lifetime changed' },
     ]
     ;(s.fix_reviews[1] as Record<string, unknown>).needs_human_decision = 'Keep the old cookie lifetime?'
+    ;(s.fix_reviews[1] as Record<string, unknown>).experience = { cause_shown: 'unknown', cause_proof_step: ' Read the sign-in log\nof that day. ' }
     const { rows } = await loadHeldShips(makeFakeDb(s) as never, P, { now: NOW })
     const high = rows.find((r) => r.attemptId === HIGH)!
     expect(high.findings.map((f) => f.issue)).toEqual(['session cookie lifetime changed', 'naming'])
@@ -161,6 +163,8 @@ describe('loadHeldShips rows carry what the Sign-offs pane shows', () => {
     const low = rows.find((r) => r.attemptId === LOW)!
     expect(low.findings).toEqual([])
     expect(low.needsHumanDecision).toBeNull()
+    expect([high.causeCheck, low.causeCheck]).toEqual(['Read the sign-in log of that day.', null])
+    expect(openCauseCheck({ cause_shown: 'yes', cause_proof_step: 'x' })).toBeNull()
     expect(low.readBasis).toBe('file_list')
   })
 })

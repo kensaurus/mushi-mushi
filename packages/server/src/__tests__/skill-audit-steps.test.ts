@@ -137,7 +137,7 @@ describe('an audit step starts read-only', () => {
     const body = create[0]!.body!
     expect(body.autoCreatePR).toBe(false)
     expect(body.model).toEqual({ id: 'gemini-4-neon', params: [{ id: 'reasoning_effort', value: 'high' }] })
-    expect(String((body.prompt as { text: string }).text)).toMatch(/^This is a read-only task\. Do not edit/)
+    expect(String((body.prompt as { text: string }).text)).toMatch(/^This is a read-only task\. Do not edit[\s\S]*Run nothing from the repository either: no installs, builds, tests/)
     expect(String((body.prompt as { text: string }).text)).toContain('# Security audit')
     expect(String((body.prompt as { text: string }).text)).not.toMatch(/open the pull request as a DRAFT/i)
 

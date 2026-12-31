@@ -123,15 +123,16 @@ export function signOffLookFor(row: Pick<HeldFixRow, 'findings' | 'highFiles'>):
 }
 
 /**
- * Why the AI review held it (spec §3.4), in one paragraph: the review's summary, then the question it
- * left to a person. The review's own words (untrusted model output): the page labels them and renders
+ * Why the AI review held it (spec §3.4), in one paragraph: the review's summary, then the check
+ * that would settle an unproven cause, then the question it left to a person. The review's own words (untrusted model output): the page labels them and renders
  * them as text. Null when it stored neither.
  */
-export function signOffWhy(row: Pick<HeldFixRow, 'reviewSummary' | 'needsHumanDecision'>): string | null {
+export function signOffWhy(row: Pick<HeldFixRow, 'reviewSummary' | 'needsHumanDecision' | 'causeCheck'>): string | null {
   const summary = row.reviewSummary?.trim() || null
   const ask = row.needsHumanDecision?.trim() || null
-  if (!summary && !ask) return null
-  return [summary, ask ? `It leaves this to a person: ${ask}` : null].filter(Boolean).join(' ')
+  const check = row.causeCheck?.trim() || null
+  if (!summary && !ask && !check) return null
+  return [summary, check ? `The cause is not proven yet. To settle it: ${check}` : null, ask ? `It leaves this to a person: ${ask}` : null].filter(Boolean).join(' ')
 }
 
 /** How long this fix's diff takes to read (G9), on what it rests, or why it is not known. */

@@ -106,6 +106,8 @@ export interface HeldShipView {
   findings: HeldFinding[]
   /** The review's "a person decides this" sentence, if it wrote one (model output, as above). */
   needsHumanDecision: string | null
+  /** The one check that would settle a cause the review could not prove (model output, as above). */
+  causeCheck: string | null
   /**
    * How long the diff takes to read (ADR 0124's fixed lookup on size and risk): the fix's stored
    * contract, else one from its recorded file list; null when it has neither (spec §3.4, G9).
@@ -227,6 +229,13 @@ export function heldFindings(raw: unknown): HeldFinding[] {
     .map(({ i: _i, ...f }) => f)
 }
 
+/** @internal The check a review named because it could not prove the cause (fix_reviews.experience); null when it did, or named none. */
+export function openCauseCheck(experience: unknown): string | null {
+  const x = experience && typeof experience === 'object' ? (experience as { cause_shown?: unknown; cause_proof_step?: unknown }) : null
+  if (!x || (x.cause_shown !== 'no' && x.cause_shown !== 'unknown') || typeof x.cause_proof_step !== 'string') return null
+  return x.cause_proof_step.replace(/\s+/g, ' ').trim().slice(0, 400) || null
+}
+
 /**
  * @internal How long a held fix's diff takes to read: its stored contract's bucket (ADR 0124),
  * else the same lookup on its recorded file list, else unknown.
@@ -333,9 +342,9 @@ export async function loadHeldShips(
   }
   if (attempts.length === 0) return { rows: [], counts: { ...NO_COUNTS } }
   const ids = attempts.map((a) => a.id)
-  type Review = { verdict: string; summary: string | null; findings?: unknown; needs_human_decision?: string | null }
+  type Review = { verdict: string; summary: string | null; findings?: unknown; needs_human_decision?: string | null; experience?: unknown }
   const reviews = new Map<string, Review>()
-  const reviewCols = `fix_attempt_id, verdict, summary, completed_at${opts.countsOnly ? '' : ', findings, needs_human_decision'}`
+  const reviewCols = `fix_attempt_id, verdict, summary, completed_at${opts.countsOnly ? '' : ', findings, needs_human_decision, experience'}`
   for (let i = 0; i < ids.length; i += 100) {
     const { data: r, error: reviewError } = await db
       .from('fix_reviews')
@@ -348,7 +357,7 @@ export async function loadHeldShips(
     // Without the verdicts nothing reads as held: an empty list here would be a false "none".
     if (reviewError) throw new Error(`held ships: fix reviews read failed: ${reviewError.message}`)
     for (const x of (r ?? []) as unknown as Array<Review & { fix_attempt_id: string }>) {
-      if (!reviews.has(x.fix_attempt_id)) reviews.set(x.fix_attempt_id, { verdict: x.verdict, summary: x.summary, findings: x.findings, needs_human_decision: x.needs_human_decision ?? null })
+      if (!reviews.has(x.fix_attempt_id)) reviews.set(x.fix_attempt_id, { verdict: x.verdict, summary: x.summary, findings: x.findings, needs_human_decision: x.needs_human_decision ?? null, experience: x.experience })
     }
   }
   const held = attempts.filter((a) => isHeldVerdict(reviews.get(a.id)?.verdict))
@@ -432,6 +441,7 @@ export async function loadHeldShips(
       reviewSummary: review.summary ? review.summary.trim().slice(0, 600) : null,
       findings: heldFindings(review.findings),
       needsHumanDecision: review.needs_human_decision ? review.needs_human_decision.trim().slice(0, 400) || null : null,
+      causeCheck: openCauseCheck(review.experience),
       readBucket: read.bucket,
       readBasis: read.basis,
       high: isHigh,

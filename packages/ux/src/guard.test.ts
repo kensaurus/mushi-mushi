@@ -105,3 +105,20 @@ describe('isFreshEyesRefusedLabel', () => {
     expect(isFreshEyesRefusedLabel(label)).toBe(false),
   )
 })
+
+// Found on 2026-12-31: both lists were English only, so a test account could press 削除 or 購入.
+describe('the never-press lists in Japanese', () => {
+  it.each(['削除', 'アカウントを削除する', '購入', '今すぐ購入する', '支払い方法へ', '注文を確定する', '解約する', '退会', '連携を解除', 'ログアウト'])('both refuse %s', (label) => {
+    expect(isDestructiveLabel(label)).toBe(true)
+    expect(isFreshEyesRefusedLabel(label)).toBe(true)
+  })
+
+  it.each(['Googleでログイン', 'Apple IDで続ける', 'LINEアカウントで登録', 'グーグルでサインイン'])('a first-time visitor never signs in with %s', (label) => expect(isFreshEyesRefusedLabel(label)).toBe(true))
+
+  it.each(['送信', '新規登録', '投稿する', 'ログイン'])('a first-time visitor may press %s, as in English', (label) => expect(isFreshEyesRefusedLabel(label)).toBe(false))
+
+  it.each(['次へ', '詳細を見る', 'もっと見る', 'メニュー', 'オンラインで見る', 'カートに入れる'])('neither refuses %s', (label) => {
+    expect(isDestructiveLabel(label)).toBe(false)
+    expect(isFreshEyesRefusedLabel(label)).toBe(false)
+  })
+})

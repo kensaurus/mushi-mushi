@@ -125,9 +125,13 @@ function sameOrigin(a: string, origin: string): boolean {
 const DESTRUCTIVE_RE =
   /\b(delete|remove|destroy|erase|discard|revoke|disconnect|uninstall|archive|cancel (?:plan|subscription)|pay|purchase|buy|checkout|charge|send|submit|publish|merge|deploy|log ?out|sign ?out|reset)\b/i
 
+/** The same words in Japanese. `\b` never matches next to Japanese characters, so these are plain substrings. */
+const DESTRUCTIVE_JA_RE =
+  /(削除|消去|破棄|取り消|取消|解約|退会|解除|切断|アンインストール|アーカイブ|リセット|初期化|購入|買う|お買い上げ|支払|決済|課金|注文|レジに進む|レジへ|送信|公開|投稿|ログアウト|サインアウト)/
+
 /** Pure: should discovery refuse to click an element with this label? */
 export function isDestructiveLabel(label: string): boolean {
-  return DESTRUCTIVE_RE.test(label)
+  return DESTRUCTIVE_RE.test(label) || DESTRUCTIVE_JA_RE.test(label)
 }
 
 /**
@@ -138,9 +142,13 @@ export function isDestructiveLabel(label: string): boolean {
 const FRESH_EYES_REFUSED_RE =
   /\b(delete|remove|destroy|erase|revoke|disconnect|uninstall|pay|purchase|buy|checkout|subscribe|upgrade|charge|invite|log ?out|sign ?out|cancel (?:plan|subscription))\b|\b(?:continue|sign ?(?:in|up)|log ?in|connect) (?:with|using|via) (?:google|github|apple|microsoft|facebook|gitlab|twitter|x|discord)\b/i
 
+/** The same refusals in Japanese. Sending and signing up (送信, 登録) stay allowed here, as in English. */
+const FRESH_EYES_REFUSED_JA_RE =
+  /(削除|消去|取り消|取消|解約|退会|解除|切断|アンインストール|購入|買う|お買い上げ|支払|決済|課金|購読|注文|レジに進む|レジへ|アップグレード|招待|ログアウト|サインアウト)|(?:\b(?:google|github|apple|microsoft|facebook|gitlab|twitter|x|discord|line|yahoo!?)|グーグル|アップル|フェイスブック|ツイッター|ヤフー)\s*(?:id|アカウント)?\s*(?:で|を使|と連携|から)/i
+
 /** Pure: should a fresh-eyes run refuse to click an element with this label? */
 export function isFreshEyesRefusedLabel(label: string): boolean {
-  return FRESH_EYES_REFUSED_RE.test(label)
+  return FRESH_EYES_REFUSED_RE.test(label) || FRESH_EYES_REFUSED_JA_RE.test(label)
 }
 
 // ── Screens explore (ADR 0137) ──────────────────────────────────────────────

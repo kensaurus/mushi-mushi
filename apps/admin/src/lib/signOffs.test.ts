@@ -145,6 +145,9 @@ describe('signOffWhy and signOffReadTime', () => {
       'The route fix is right, but failures now fail the request. It leaves this to a person: Keep the old fallback?',
     )
     expect(signOffWhy({ reviewSummary: 'Only the summary.' })).toBe('Only the summary.')
+    expect(signOffWhy({ reviewSummary: 'The fix is a likely guess.', causeCheck: 'Open /plans signed out and read the console.' })).toBe(
+      'The fix is a likely guess. The cause is not proven yet. To settle it: Open /plans signed out and read the console.',
+    )
     expect(signOffWhy({ reviewSummary: null, needsHumanDecision: null })).toBeNull()
   })
 
