@@ -69,6 +69,8 @@ describe('the answer format', () => {
     expect(buildCursorReviewPrompt('S', 'P', 'main')).toContain('git show origin/main:<path>')
     for (const odd of [null, 'x; rm -rf .', '-x', 'a`b`', 'a$(b)']) expect(buildCursorReviewPrompt('S', 'P', odd)).not.toContain('git show')
     expect(buildCursorReviewPrompt('S', 'P')).toContain('Follow the reported case through the code')
+    // It settles doubts by reading only; a check that needs the code to run is named, never done.
+    expect(buildCursorReviewPrompt('S', 'P')).toMatch(/run nothing from it: a check that needs the code to run is named in cause_proof_step, never done/)
   })
 })
 

@@ -6,7 +6,8 @@
  *          steps (ADR 0140). It opens no pull request (autoCreatePR false); on a pull request it
  *          checks out the head and never pushes to it (workOnCurrentBranch false), so a review can
  *          never set off GitHub's `synchronize` and queue another review. The prompt also forbids
- *          edits, commits and pushes; Cursor names any branch it makes `cursor/<name>-xxxx`, which
+ *          edits, commits, pushes and running anything from the repository (Cursor lets an agent rerun
+ *          the install when a branch changes it): an instruction, not a sandbox. Cursor names any branch it makes `cursor/<name>-xxxx`, which
  *          the fix-branch matcher (MUSHI_CLOUD_BRANCH_RE) never adopts.
  *
  *          The id is derived from a seed (`<dispatch>:plan`, `<attempt>:review:<head>`), so a
@@ -29,7 +30,7 @@ import {
 } from './cursor-cloud.ts'
 
 export const READ_ONLY_RULES =
-  'This is a read-only task. Do not edit, create or delete any file, do not commit, do not push, and do not open a pull request. Read the code you need, then answer in your final message.'
+  'This is a read-only task. Do not edit, create or delete any file, do not commit, do not push, and do not open a pull request. Run nothing from the repository either: no installs, builds, tests, scripts or dev servers. Reading files and the git history (git show, git log, git blame) is fine. Read the code you need, then answer in your final message.'
 
 export interface ReadOnlyAgentStart {
   apiKey: string

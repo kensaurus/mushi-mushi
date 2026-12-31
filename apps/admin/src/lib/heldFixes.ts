@@ -55,6 +55,8 @@ export interface HeldFixRow {
   findings?: HeldFinding[]
   /** The review's "a person decides this" sentence (model output, as above). */
   needsHumanDecision?: string | null
+  /** The one check that would settle a cause the review could not prove (model output; absent: older server). */
+  causeCheck?: string | null
   /** How long the diff takes to read (ADR 0124 buckets); null: not known; absent: older server. */
   readBucket?: ReviewTimeBucket | null
   readBasis?: 'contract' | 'file_list' | null

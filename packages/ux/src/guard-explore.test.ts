@@ -52,12 +52,13 @@ describe('what the explorer opens first', () => {
     expect(exploreClickVerdict(label)).toBe('open'),
   )
 
-  it('leaves a neutral name to the ranking (maybe), and keeps isDestructiveLabel as it was for its other callers', () => {
+  it('leaves a neutral name to the ranking (maybe), and refuses more than isDestructiveLabel does', () => {
     expect(exploreClickVerdict('Billing')).toBe('maybe')
     expect(exploreClickVerdict('Saved items')).toBe('maybe')
     // The audit, loop and scorecard rule is unchanged: "Upgrade" and Japanese are not in it.
     expect(isDestructiveLabel('Upgrade to Pro')).toBe(false)
-    expect(isDestructiveLabel('ログアウト')).toBe(false)
+    expect(isDestructiveLabel('保存')).toBe(false)
+    expect(exploreClickVerdict('保存')).toBe('never')
     expect(isDestructiveLabel('Delete project')).toBe(true)
   })
 })

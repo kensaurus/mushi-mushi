@@ -140,6 +140,11 @@ the consensus at κ 0.81). Numbers and method: [docs/experience/validation.md](.
   *Amended 2026-12-24:* the line above a review counts only what must change, and names the rule when
   a rule raised the verdict. The rule about removed behaviour stays as it is: in the last 30 days it
   raised 32 reviews to fix_first, 1 of them with every removal recorded as asked for (read 2026-12-23).
+  *Amended 2026-12-31 (lead agent; Kenji has not reviewed it):* a reviewer settles only what it can
+  read: files, their history, results that are already there. It runs nothing from the change, so a
+  check that needs the code to run stays open, is named, and shows on Sign-offs, where a person
+  clears it with the decision. The rule is an instruction to the agent, not a sandbox. No second
+  worker and no list of its own: 3 reviews since 22 December, and none left a check open.
 - **People filling in who reported a bug.** It is computed from evidence (see Consequences); a
   form field would be skipped or guessed.
 - **Committing the full plan.** It holds report text from private apps and this repository is
