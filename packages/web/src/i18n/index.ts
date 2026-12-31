@@ -9,7 +9,23 @@ import { zh } from './zh';
 
 export type { MushiLocale } from './types';
 
-const locales: Record<string, MushiLocale> = { en, ja, th, es, zh };
+/**
+ * An app leaves a language out of its bundle by setting its flag to `false` in the bundler's
+ * `define` (README, "Leave out languages you do not use"). Unset means included. One flag per
+ * language, written out in full: bundlers only drop code behind a constant they can read.
+ */
+declare const __MUSHI_LOCALE_JA__: boolean | undefined;
+declare const __MUSHI_LOCALE_TH__: boolean | undefined;
+declare const __MUSHI_LOCALE_ES__: boolean | undefined;
+declare const __MUSHI_LOCALE_ZH__: boolean | undefined;
+
+const locales: Record<string, MushiLocale> = {
+  en,
+  ...(typeof __MUSHI_LOCALE_JA__ === 'undefined' || __MUSHI_LOCALE_JA__ ? { ja } : {}),
+  ...(typeof __MUSHI_LOCALE_TH__ === 'undefined' || __MUSHI_LOCALE_TH__ ? { th } : {}),
+  ...(typeof __MUSHI_LOCALE_ES__ === 'undefined' || __MUSHI_LOCALE_ES__ ? { es } : {}),
+  ...(typeof __MUSHI_LOCALE_ZH__ === 'undefined' || __MUSHI_LOCALE_ZH__ ? { zh } : {}),
+};
 
 export function getLocale(code?: string): MushiLocale {
   // `undefined` or the sentinel `'auto'` both fall through to navigator.language.
