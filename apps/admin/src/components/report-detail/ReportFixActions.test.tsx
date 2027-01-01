@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
   view: null as unknown,
+  refuse: null as string | null,
   posts: [] as Array<{ path: string; body: unknown }>,
 }))
 
