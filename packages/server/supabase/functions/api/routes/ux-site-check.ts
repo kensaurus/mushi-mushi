@@ -66,6 +66,7 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth, requireServiceRoleAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { UX_CAPTURE_CACHE_SECONDS, UX_CAPTURES_BUCKET } from '../../_shared/ux-runs.ts'
@@ -298,15 +299,15 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>, g
       if (!startLoop(db, run.id, deps)) inline.push(run.id)
     }
     // No background runtime (a self-hosted server): the tick drives the checks itself before it answers.
-    if (inline.length) await Promise.all(inline.map((id) => driveSiteCheck(db, id, deps).catch((err) => slog.error('site check loop failed', { run: id, err: String(err).slice(0, 300) }))))
+    if (inline.length) await Promise.all(inline.map((id) => driveSiteCheck(db, id, deps).catch((err) => slog.error('site check loop failed', { run: id, err: errorForLog(err) }))))
     // Dropped folders the server reviews (ux-upload-review.ts). A failure there never stops the website checks.
     const folders = await tickUploadReviews(db, { ownAs: deps.ownAs, background: deps.background }, now).catch((err) => {
-      slog.error('upload reviews not driven', { err: String(err instanceof Error ? err.message : err).slice(0, 300) })
+      slog.error('upload reviews not driven', { err: errorForLog(err) })
       return { picked: 0, stopped: 0 }
     })
     // Apps that asked to be checked again after each deploy (screens-recheck.ts).
     const rechecked = await recheckAfterDeploys(db, deps, now).catch((err) => {
-      slog.warn('re-check after deploys failed', { err: String(err instanceof Error ? err.message : err).slice(0, 300) })
+      slog.warn('re-check after deploys failed', { err: errorForLog(err) })
       return 0
     })
     return c.json({ ok: true, data: { picked, stopped, rechecked, folders } }, 202)
@@ -356,7 +357,7 @@ async function startSiteCheck(
     // An address with a path shares its host with other apps: read more links, then keep its own (rankSitePages).
     firecrawlMapOwnSite(db, projectId, url, { limit: new URL(url).pathname.length > 1 ? 500 : 100 }).catch((err) => {
       // The address alone is still worth a check.
-      slog.warn('site map failed; checking the address alone', { projectId, err: String(err).slice(0, 200) })
+      slog.warn('site map failed; checking the address alone', { projectId, err: errorForLog(err) })
       return [] as string[]
     }),
     pageVisits(db, projectId, now),
@@ -509,7 +510,7 @@ function startLoop(db: Db, runRowId: string, deps: SiteCheckDeps): boolean {
   if (!bg) return false
   bg(
     driveSiteCheck(db, runRowId, deps).catch((err) => {
-      slog.error('site check loop failed', { run: runRowId, err: String(err instanceof Error ? err.message : err).slice(0, 300) })
+      slog.error('site check loop failed', { run: runRowId, err: errorForLog(err) })
     }),
   )
   return true
@@ -813,7 +814,7 @@ async function pageVisits(db: Db, projectId: string, now: Date): Promise<PageVis
   ])
   const error = views.error ?? sessions.error
   if (error) {
-    slog.warn('page visits unreadable; pages ranked by the site map only', { projectId, err: error.message })
+    slog.warn('page visits unreadable; pages ranked by the site map only', { projectId, err: errorForLog(error) })
     return []
   }
   const { visits, leftOut } = browserPageVisits(
@@ -839,7 +840,7 @@ async function appCodeRoutes(db: Db, projectId: string): Promise<string[]> {
     .like('file_path', '%page%')
     .limit(CODE_ROUTE_FILES_MAX)
   if (error) {
-    slog.warn('code routes unreadable; app pages from visits only', { projectId, err: error.message })
+    slog.warn('code routes unreadable; app pages from visits only', { projectId, err: errorForLog(error) })
     return []
   }
   return codeRoutesFromFiles(((data ?? []) as Array<{ file_path: string }>).map((r) => r.file_path))
@@ -925,7 +926,7 @@ async function capturePage(
       try {
         got = read(await shoot('long'))
       } catch (err) {
-        slog.warn('second capture failed; keeping the first', { page: input.page.slice(0, 200), err: String(err).slice(0, 200) })
+        slog.warn('second capture failed; keeping the first', { page: input.page.slice(0, 200), err: errorForLog(err) })
       }
     }
     if (sheetShows(got.scrape)) return { why: SITE_CHECK_SHEET_NOTE }
@@ -1022,7 +1023,7 @@ async function probeNotFound(db: Db, input: { projectId: string; siteUrl: string
   } catch (err) {
     // No credits or a refused key: the check cannot run at all, so it stops here, before any page.
     if (siteCheckDidNotRunError(String(err instanceof Error ? err.message : err))) throw err
-    slog.info('not-found probe failed; the wording rule alone tells not-found pages', { projectId: input.projectId, err: String(err instanceof Error ? err.message : err).slice(0, 200) })
+    slog.info('not-found probe failed; the wording rule alone tells not-found pages', { projectId: input.projectId, err: errorForLog(err) })
     return null
   }
 }
@@ -1041,7 +1042,7 @@ async function storedShotHash(db: Db, projectId: string, runRowId: string, shots
     if (error || !data) return null
     return await shotHashOfBytes(new Uint8Array(await data.arrayBuffer()))
   } catch (err) {
-    slog.warn('stored picture unreadable; scored without the cache', { path: path.slice(0, 200), err: String(err).slice(0, 200) })
+    slog.warn('stored picture unreadable; scored without the cache', { path: path.slice(0, 200), err: errorForLog(err) })
     return null
   }
 }

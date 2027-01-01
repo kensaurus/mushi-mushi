@@ -41,7 +41,7 @@ export const METRICS = [
     label: "log line with String(err) or err.message: use errorForLog(err)",
     // One line at a time: a call spread over several lines is not counted.
     pattern: /\b(?:console|\w*log)\.(?:debug|info|warn|error)\(.*?(?:String\((?:e|\w*err|\w*error)\)|\b(?:e|\w*err|\w*error)\??\.message\b).*/gi,
-    max: 896,
+    max: 796,
   },
 ]
 

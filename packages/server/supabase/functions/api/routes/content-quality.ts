@@ -18,6 +18,7 @@ import type { Variables } from '../types.ts';
 import { z } from 'npm:zod@3';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { apiKeyAuth, jwtAuth, timingSafeEqual } from '../../_shared/auth.ts';
 import { limitBody } from '../../_shared/body-limit.ts';
 import { checkIngestQuota } from '../../_shared/quota.ts';
@@ -308,7 +309,7 @@ export function registerContentQualityRoutes(app: Hono<{ Variables: Variables }>
       // 23505: a concurrent ingest opened a row for this key first; the raced
       // path below updates that row instead.
       if (reopenError.code !== '23505') {
-        cqlog.warn('reopen_failed', { issueId: prior.id, projectId, error: reopenError.message });
+        cqlog.warn('reopen_failed', { issueId: prior.id, projectId, error: errorForLog(reopenError) });
         return c.json({ error: 'Failed to reopen issue' }, 500);
       }
     }
@@ -355,7 +356,7 @@ export function registerContentQualityRoutes(app: Hono<{ Variables: Variables }>
           return c.json({ id: raced.id, created: false });
         }
       }
-      cqlog.warn('insert_failed', { projectId, error: error?.message });
+      cqlog.warn('insert_failed', { projectId, error: errorForLog(error) });
       return c.json({ error: 'Failed to create issue' }, 500);
     }
 

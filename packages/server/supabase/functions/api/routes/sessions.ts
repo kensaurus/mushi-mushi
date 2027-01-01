@@ -55,6 +55,7 @@ import { limitBody } from '../../_shared/body-limit.ts'
 import { apiKeyAuth } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { reporterKeyOrNull } from '../../_shared/reporter-token.ts';
 import { isAutomatedUserAgent } from '../../_shared/automated-agent.ts';
 import { MUSHI_USER_TOKEN_HEADER, verifyEndUserToken } from '../../_shared/end-user-identity.ts';
@@ -95,7 +96,7 @@ async function withCounts<T extends WriteResult>(
   const res = await write(counts);
   const missing = Object.keys(counts).find((k) => res.error?.message.includes(k));
   if (missing) {
-    log.warn('sessions: a count column is missing, wrote the session without it', { column: missing, err: res.error?.message });
+    log.warn('sessions: a count column is missing, wrote the session without it', { column: missing, err: errorForLog(res.error) });
     const { rage_clicks } = counts;
     // The vitals came later than the rage count: an older database may still take that one.
     return missing !== 'rage_clicks' && rage_clicks !== undefined ? withCounts({ rage_clicks }, write) : write({});
@@ -156,7 +157,7 @@ async function storePage(db: Db, page: VisitPage, sentAt: string): Promise<void>
     .from('session_page_views')
     .upsert({ id: await pageId(page, sentAt), ...page }, { onConflict: 'id', ignoreDuplicates: true });
   if (error) {
-    log.warn('page_view insert failed', { err: error.message });
+    log.warn('page_view insert failed', { err: errorForLog(error) });
     return;
   }
   const { count, error: countError } = await db
@@ -165,7 +166,7 @@ async function storePage(db: Db, page: VisitPage, sentAt: string): Promise<void>
     .eq('project_id', page.project_id)
     .eq('session_id', page.session_id);
   if (countError || count === null) {
-    log.warn('page count read failed', { err: countError?.message, projectId: page.project_id });
+    log.warn('page count read failed', { err: countError ? errorForLog(countError) : undefined, projectId: page.project_id });
     return;
   }
   // Two pages stored at the same moment may finish in either order: only ever raise it.
@@ -175,7 +176,7 @@ async function storePage(db: Db, page: VisitPage, sentAt: string): Promise<void>
     .eq('project_id', page.project_id)
     .eq('session_id', page.session_id)
     .lt('page_view_count', count + 1);
-  if (writeError) log.warn('page count write failed', { err: writeError.message, projectId: page.project_id });
+  if (writeError) log.warn('page count write failed', { err: errorForLog(writeError), projectId: page.project_id });
 }
 
 /**
@@ -208,7 +209,7 @@ async function continueVisit(
   ]);
   const readError = session.error ?? before.error;
   if (readError || !session.data) {
-    log.warn('session_start: visit read failed', { err: readError?.message, projectId });
+    log.warn('session_start: visit read failed', { err: readError ? errorForLog(readError) : undefined, projectId });
     return;
   }
   if (endUserId && session.data.end_user_id && session.data.end_user_id !== endUserId) return;
@@ -227,7 +228,7 @@ async function continueVisit(
       : Promise.resolve(),
   ]);
   const updateError = seen.error ?? linked.error;
-  if (updateError) log.warn('session_start update failed', { err: updateError.message, projectId });
+  if (updateError) log.warn('session_start update failed', { err: errorForLog(updateError), projectId });
 }
 
 // ─── Route registration ───────────────────────────────────────────────────────
@@ -247,7 +248,7 @@ export function registerSessionRoutes(app: Hono<{ Variables: Variables }>): void
       projectId,
       clientIp((name) => c.req.header(name)),
       { scope: 'sdk_sessions', perProjectPerMinute: SESSION_EVENTS_PER_MINUTE, perIpPerMinute: SESSION_EVENTS_PER_IP_PER_MINUTE },
-      (scope, err) => log.error('sessions: rate-limit claim failed — failing closed', { err, scope }),
+      (scope, err) => log.error('sessions: rate-limit claim failed — failing closed', { err: err == null ? err : errorForLog(err), scope }),
     );
     if (budget === 'limited') {
       c.header('Retry-After', '60');
@@ -297,7 +298,7 @@ export function registerSessionRoutes(app: Hono<{ Variables: Variables }>): void
     const verifiedEndUserId = async (): Promise<string | null> => {
       if (!userToken) return null;
       const verified = await verifyEndUserToken(db, projectId, userToken).catch((err: unknown) => {
-        log.warn('sessions: verifyEndUserToken threw (fail-open)', { projectId, err: String(err) });
+        log.warn('sessions: verifyEndUserToken threw (fail-open)', { projectId, err: errorForLog(err) });
         return null;
       });
       return verified?.endUserId ?? null;
@@ -324,7 +325,7 @@ export function registerSessionRoutes(app: Hono<{ Variables: Variables }>): void
         },
         { onConflict: 'project_id,session_id', ignoreDuplicates: true },
       ).select('session_id'));
-      if (error) log.warn('session_start upsert failed', { err: error.message, projectId });
+      if (error) log.warn('session_start upsert failed', { err: errorForLog(error), projectId });
       // No row came back: the visit is stored already.
       else if (!created?.length) {
         await continueVisit(db, {
@@ -342,7 +343,7 @@ export function registerSessionRoutes(app: Hono<{ Variables: Variables }>): void
         .update({ last_seen_at: ts, ...r })
         .eq('project_id', projectId)
         .eq('session_id', event.session_id));
-      if (error) log.warn('session_heartbeat update failed', { err: error.message, projectId });
+      if (error) log.warn('session_heartbeat update failed', { err: errorForLog(error), projectId });
     } else if (event.kind === 'session_end') {
       const { error } = await withCounts(counts, (r) => db
         .from('end_user_sessions')
@@ -353,7 +354,7 @@ export function registerSessionRoutes(app: Hono<{ Variables: Variables }>): void
         })
         .eq('project_id', projectId)
         .eq('session_id', event.session_id));
-      if (error) log.warn('session_end update failed', { err: error.message, projectId });
+      if (error) log.warn('session_end update failed', { err: errorForLog(error), projectId });
     } else if (event.kind === 'page_view') {
       const [updateRes] = await Promise.all([
         db
@@ -366,7 +367,7 @@ export function registerSessionRoutes(app: Hono<{ Variables: Variables }>): void
           ? storePage(db, { project_id: projectId, session_id: event.session_id, route: sanitisedRoute, ts }, event.ts ?? ts)
           : Promise.resolve(),
       ]);
-      if (updateRes.error) log.warn('page_view session update failed', { err: updateRes.error.message });
+      if (updateRes.error) log.warn('page_view session update failed', { err: errorForLog(updateRes.error) });
       // Link identity once: only a session row that has none yet pays for
       // verification, so an identified session does not hit Vault per page.
       const row = (updateRes.data as Array<{ end_user_id: string | null }> | null)?.[0];
@@ -379,7 +380,7 @@ export function registerSessionRoutes(app: Hono<{ Variables: Variables }>): void
             .eq('project_id', projectId)
             .eq('session_id', event.session_id)
             .is('end_user_id', null);
-          if (linkErr) log.warn('page_view identity link failed', { err: linkErr.message, projectId });
+          if (linkErr) log.warn('page_view identity link failed', { err: errorForLog(linkErr), projectId });
         }
       }
     }

@@ -33,6 +33,7 @@ import { z } from 'npm:zod@3'
 
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { CI_UPKEEP_GATE, UPKEEP_GATE } from '../../_shared/gate-ids.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { ASSIST_EFFORT, ASSIST_FALLBACK, ASSIST_MODEL, THINKING_HEADROOM_TOKENS } from '../../_shared/models.ts'
@@ -163,7 +164,7 @@ async function claimDiagramGeneration(db: Db, projectId: string): Promise<'ok' |
   if ((error.message ?? '').includes('rate_limit_exceeded')) return 'limited'
   // Fail closed: this guards LLM spend, and a guard that silently opens on an
   // RPC error is the pattern that has shipped four times already.
-  routeLog.error('diagram rate limit rpc failed', { projectId, error: error.message })
+  routeLog.error('diagram rate limit rpc failed', { projectId, error: errorForLog(error) })
   return 'unavailable'
 }
 
@@ -329,7 +330,7 @@ export function registerRepoDiagramRoutes(app: Hono<{ Variables: Variables }>): 
         treePaths = tree.entries.map((e) => e.path)
       } catch (err) {
         framesMatched = false
-        routeLog.warn('overlay tree read failed', { projectId, error: String(err) })
+        routeLog.warn('overlay tree read failed', { projectId, error: errorForLog(err) })
       }
     } else {
       framesMatched = false
@@ -422,7 +423,7 @@ export function registerRepoDiagramRoutes(app: Hono<{ Variables: Variables }>): 
       if (err instanceof RepoDigestError) {
         return c.json({ ok: false, error: { code: err.code, message: err.message } }, err.code === 'REF_NOT_FOUND' ? 404 : 502)
       }
-      routeLog.warn('github read failed', { projectId, error: String(err) })
+      routeLog.warn('github read failed', { projectId, error: errorForLog(err) })
       return c.json({ ok: false, error: { code: 'GITHUB_UNAVAILABLE', message: 'Could not read the repo from GitHub. Try again in a minute.' } }, 502)
     }
 
@@ -672,7 +673,7 @@ export function registerRepoDiagramRoutes(app: Hono<{ Variables: Variables }>): 
       try {
         await deletePublicPage(storeConfig(), stale.owner, stale.repo)
       } catch (err) {
-        routeLog.error('old public page delete failed', { projectId, error: String(err) })
+        routeLog.error('old public page delete failed', { projectId, error: errorForLog(err) })
         return c.json({ ok: false, error: { code: 'PUBLISH_FAILED', message: 'Could not remove the old public page for the previous repo name. Try again in a minute.' } }, 503)
       }
     }
@@ -706,7 +707,7 @@ export function registerRepoDiagramRoutes(app: Hono<{ Variables: Variables }>): 
     try {
       staticPage = await writePublicPage(storeConfig(), payload)
     } catch (err) {
-      routeLog.error('public page write failed', { projectId, error: String(err) })
+      routeLog.error('public page write failed', { projectId, error: errorForLog(err) })
       staticPage = 'failed'
     }
     if (staticPage === 'written') {
@@ -714,13 +715,13 @@ export function registerRepoDiagramRoutes(app: Hono<{ Variables: Variables }>): 
         .from('public_repo_diagrams')
         .update({ static_page_at: new Date().toISOString() })
         .eq('project_id', projectId)
-      if (markErr) routeLog.warn('static page mark failed', { projectId, error: markErr.message })
+      if (markErr) routeLog.warn('static page mark failed', { projectId, error: errorForLog(markErr) })
     }
     const written = staticPage === 'written'
     // The /r/ sitemap lists pages whose file exists; this publish may have
     // added one or (on a repo rename) replaced one. Best-effort.
     await regeneratePublicSitemap(db, storeConfig(), (err) =>
-      routeLog.warn('/r/ sitemap regeneration failed', { projectId, error: String(err) }),
+      routeLog.warn('/r/ sitemap regeneration failed', { projectId, error: errorForLog(err) }),
     )
 
     await logAudit(db, projectId, userId, 'settings.updated', 'public_diagram', row.id, {
@@ -763,7 +764,7 @@ export function registerRepoDiagramRoutes(app: Hono<{ Variables: Variables }>): 
         // after its row update failed. Deleting a missing key is a no-op.
         staticPage = await deletePublicPage(storeConfig(), pub.payload.owner, pub.payload.repo)
       } catch (err) {
-        routeLog.error('public page delete failed', { projectId, error: String(err) })
+        routeLog.error('public page delete failed', { projectId, error: errorForLog(err) })
         return c.json({ ok: false, error: { code: 'UNPUBLISH_FAILED', message: 'Could not remove the public page. Try again in a minute.' } }, 503)
       }
     }
@@ -772,7 +773,7 @@ export function registerRepoDiagramRoutes(app: Hono<{ Variables: Variables }>): 
     // Drop the page's URL from the /r/ sitemap now that its row is gone.
     if (pub) {
       await regeneratePublicSitemap(db, storeConfig(), (err) =>
-        routeLog.warn('/r/ sitemap regeneration failed', { projectId, error: String(err) }),
+        routeLog.warn('/r/ sitemap regeneration failed', { projectId, error: errorForLog(err) }),
       )
     }
     await logAudit(db, projectId, userId, 'settings.updated', 'public_diagram', undefined, { action: 'unpublish' }).catch(() => {})
@@ -802,7 +803,7 @@ export function registerRepoDiagramRoutes(app: Hono<{ Variables: Variables }>): 
       .eq('repo_name', repo.toLowerCase())
       .maybeSingle()
     if (error) {
-      routeLog.warn('public diagram read failed', { error: error.message })
+      routeLog.warn('public diagram read failed', { error: errorForLog(error) })
       return c.json({ ok: false, error: { code: 'UNAVAILABLE', message: 'Try again shortly' } }, 503)
     }
     if (!data) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No public diagram for this repo' } }, 404)
