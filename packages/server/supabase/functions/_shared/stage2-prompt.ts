@@ -180,10 +180,13 @@ export function buildStage2UserPrompt(input: Stage2PromptInput): string {
     `Stage 1 Confidence: ${extraction?.confidence ?? 'unknown'}`,
   ].map((l) => (l.length > 1200 ? `${l.slice(0, 1200)} [cut]` : l)).join('\n');
   const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : '?');
+  const version = String(scrubbedReport.app_version || scrubbedReport.sentry_release || '').replace(/\s+/g, ' ').trim();
   const envText = [
     `Page URL: ${String(env.url || 'unknown').slice(0, 1000)}`,
     `Viewport: ${num(env.viewport?.width)}x${num(env.viewport?.height)}`,
     `Platform: ${String(env.platform || 'unknown').slice(0, 200)}`,
+    // The code below is the newest; the bug can be from an older version.
+    version ? `App version the bug happened in: ${version.slice(0, 100)}` : '',
     // D27: who a monitoring event reached, Sentry's own counts (numbers and fixed words only).
     monitoringImpactLine({
       source: scrubbedReport.source,
