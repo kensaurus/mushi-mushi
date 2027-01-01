@@ -108,6 +108,9 @@ const libraryBase = {
   external: ['@mushi-mushi/core', '@sentry/browser', '@sentry/react'],
 } satisfies Options;
 
+/** One file per added language: an app imports the ones it wants (src/i18n/added.ts). */
+const locales = ['src/locales/de.ts', 'src/locales/fr.ts', 'src/locales/ko.ts'];
+
 export default defineConfig([
   // ESM main entry, built ALONE with splitting so the only chunks are its
   // dynamic import()s (screenshot markup, tab-share capture) — loaded when a
@@ -130,7 +133,7 @@ export default defineConfig([
   },
   {
     ...libraryBase,
-    entry: ['src/test-utils.ts', 'src/i18n/index.ts', 'src/otel.ts', 'src/headless.ts'],
+    entry: ['src/test-utils.ts', 'src/i18n/index.ts', ...locales, 'src/otel.ts', 'src/headless.ts'],
     format: ['esm'],
     dts: true,
     clean: false,
@@ -139,7 +142,7 @@ export default defineConfig([
   // CJS keeps one self-contained file per entry (dynamic imports inlined).
   {
     ...libraryBase,
-    entry: ['src/index.ts', 'src/test-utils.ts', 'src/i18n/index.ts', 'src/otel.ts', 'src/headless.ts'],
+    entry: ['src/index.ts', 'src/test-utils.ts', 'src/i18n/index.ts', ...locales, 'src/otel.ts', 'src/headless.ts'],
     format: ['cjs'],
     dts: true,
     clean: false,

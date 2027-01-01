@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2024–2026 kensaurus LLC — Mushi Mushi
+import { addedLocales } from './added';
 import type { MushiLocale } from './types';
 import { en } from './en';
 import { ja } from './ja';
 import { th } from './th';
 import { es } from './es';
 import { zh } from './zh';
-import { de } from './de';
-import { fr } from './fr';
-import { ko } from './ko';
 
 export type { MushiLocale } from './types';
 
@@ -21,9 +19,6 @@ declare const __MUSHI_LOCALE_JA__: boolean | undefined;
 declare const __MUSHI_LOCALE_TH__: boolean | undefined;
 declare const __MUSHI_LOCALE_ES__: boolean | undefined;
 declare const __MUSHI_LOCALE_ZH__: boolean | undefined;
-declare const __MUSHI_LOCALE_DE__: boolean | undefined;
-declare const __MUSHI_LOCALE_FR__: boolean | undefined;
-declare const __MUSHI_LOCALE_KO__: boolean | undefined;
 
 const locales: Record<string, MushiLocale> = {
   en,
@@ -31,9 +26,6 @@ const locales: Record<string, MushiLocale> = {
   ...(typeof __MUSHI_LOCALE_TH__ === 'undefined' || __MUSHI_LOCALE_TH__ ? { th } : {}),
   ...(typeof __MUSHI_LOCALE_ES__ === 'undefined' || __MUSHI_LOCALE_ES__ ? { es } : {}),
   ...(typeof __MUSHI_LOCALE_ZH__ === 'undefined' || __MUSHI_LOCALE_ZH__ ? { zh } : {}),
-  ...(typeof __MUSHI_LOCALE_DE__ === 'undefined' || __MUSHI_LOCALE_DE__ ? { de } : {}),
-  ...(typeof __MUSHI_LOCALE_FR__ === 'undefined' || __MUSHI_LOCALE_FR__ ? { fr } : {}),
-  ...(typeof __MUSHI_LOCALE_KO__ === 'undefined' || __MUSHI_LOCALE_KO__ ? { ko } : {}),
 };
 
 export function getLocale(code?: string): MushiLocale {
@@ -46,9 +38,9 @@ export function getLocale(code?: string): MushiLocale {
         : undefined;
   if (!resolved) return en;
   const base = resolved.split('-')[0].toLowerCase();
-  return locales[base] ?? en;
+  return locales[base] ?? addedLocales()[base]?.widget ?? en;
 }
 
 export function getAvailableLocales(): string[] {
-  return Object.keys(locales);
+  return [...new Set([...Object.keys(locales), ...Object.keys(addedLocales())])];
 }

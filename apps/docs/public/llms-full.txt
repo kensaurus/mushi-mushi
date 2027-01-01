@@ -3228,7 +3228,7 @@ start a second copy. With no `data-project` and `data-key` it does nothing.
 | `data-banner-position` | `widget.bannerConfig.position` (`top` or `bottom`) |
 | `data-accent` | `widget.accent` (`#rrggbb`, `rgb()`, `hsl()` or `oklch()`) |
 | `data-accent-text` | `widget.accentText` (picked for you when left out) |
-| `data-locale` | `widget.locale` (`auto`, `en`, `ja`, `th`, `es`, `zh`, `de`, `fr` or `ko`) |
+| `data-locale` | `widget.locale` (`auto`, `en`, `ja`, `th`, `es` or `zh`) |
 | `data-hide-on-routes` | `widget.hideOnRoutes`, comma-separated (`/admin/*, /checkout`) |
 | `data-endpoint` | `apiEndpoint`, for a self-hosted server |
 | `data-debug` | `debug` when set to `"true"` |
@@ -12956,7 +12956,7 @@ Customize the report button → Privacy caption on screenshot preview** (runtime
 
 ### Language
 
-The form, "Your reports" and the update notice follow the phone's language: English, Japanese, Thai, Spanish, Chinese, German, French or Korean, else English. If people pick a language inside your app, pass it: `widget: { locale: 'th' }`.
+The form, "Your reports" and the update notice follow the phone's language: English, Japanese, Thai, Spanish or Chinese, else English. If people pick a language inside your app, pass it: `widget: { locale: 'th' }`.
 
 ### Theming the report sheet
 
@@ -13498,7 +13498,7 @@ Add attributes to the tag you pasted:
 | `data-accent-text` | Text colour on the accent (picked for you when left out) | the same, plus `black` or `white` |
 | `data-theme` | Light or dark widget. `auto` follows the visitor's OS setting, so an app that is light only should set `light` (or `inherit`) | `auto` (default), `light`, `dark`, `inherit` (read your page's class or `data-theme`) |
 | `data-position` | Corner for the launcher | `bottom-right` (default), `bottom-left`, `top-right`, `top-left` |
-| `data-locale` | Widget language | `auto` (browser language, default), `en`, `ja`, `th`, `es`, `zh`, `de`, `fr`, `ko`; region tags such as `ja-JP` work |
+| `data-locale` | Widget language | `auto` (browser language, default), `en`, `ja`, `th`, `es`, `zh`; region tags such as `ja-JP` work |
 | `data-hide-on-routes` | Pages where the launcher stays hidden | comma-separated [route rules](#route-rules) |
 | `data-trigger` | Launcher style | `auto`, `banner`, `edge-tab`, `attach`, `manual`, `hidden` |
 | `data-trigger-text` | Launcher label | any text |
@@ -13530,6 +13530,19 @@ Mushi.init({
 
 React, Vue, Svelte and Angular take the same `widget` object through their
 provider or plugin.
+
+The widget itself speaks English, Japanese, Thai, Spanish and Chinese. German,
+French and Korean are files of their own, 5 to 6 kB gzipped each. Import the one
+you want anywhere in your app, before or after `Mushi.init()`:
+
+```ts
+import '@mushi-mushi/web/locales/de' // German
+import '@mushi-mushi/web/locales/fr' // French
+import '@mushi-mushi/web/locales/ko' // Korean
+```
+
+Without the import, people with that language see English. The `<script>` tag
+and React Native do not have these three yet.
 
 ### 3. In the console
 

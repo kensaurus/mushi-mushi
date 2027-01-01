@@ -12,6 +12,7 @@ import type {
 } from '@mushi-mushi/core';
 import { isPlausibleReporterEmail, reporterToastMessage, reporterToastReportId, type ReporterCopy } from '@mushi-mushi/core/reporter-ui';
 import { getLocale, type MushiLocale } from './i18n';
+import { LOCALE_ADDED } from './i18n/added';
 import type * as Views from './widget-views';
 import { getWidgetStyles } from './styles';
 import { TYPE_ICON_IDS } from './widget-icons';
@@ -343,7 +344,16 @@ export class MushiWidget {
     this.panel.append(this.regionEls.notice, this.regionEls.header, this.scroller, this.regionEls.footer, this.regionEls.brand, this.live);
     this.shadow.append(this.styleEl, this.panel);
     this.bindPanelEvents();
+    window.addEventListener(LOCALE_ADDED, this.onLocaleAdded);
   }
+
+  /** A language file came after the widget: draw everything again in it, an open toast too. */
+  private onLocaleAdded = (): void => {
+    this.triggerKey = this.bannerKey = '';
+    this.updateConfig();
+    this.toastAgain?.();
+  };
+  private toastAgain: (() => void) | null = null;
 
   /** Locale code for core's reporter copy; 'auto' resolves through the browser. */
   private resolveCopy(): ReporterCopy {
@@ -854,6 +864,7 @@ export class MushiWidget {
   }
 
   destroy(): void {
+    window.removeEventListener(LOCALE_ADDED, this.onLocaleAdded);
     window.removeEventListener('pointerup', this.onPointerRelease, true);
     window.removeEventListener('pointercancel', this.onPointerRelease, true);
     if (this.successTimer !== null) {
@@ -2723,7 +2734,9 @@ export class MushiWidget {
    */
   async showUpdatesToast(reports: MushiReporterReport[]): Promise<boolean> {
     const toast = (await loadViews()).pickUpdateToast(reports, this.lang, this.rc.ui.toastReplied);
-    return toast ? this.showUpdateToast(toast) : false;
+    const shown = !!toast && this.showUpdateToast(toast);
+    if (shown) this.toastAgain = () => void this.showUpdatesToast(reports);
+    return shown;
   }
 
   /**
@@ -2747,7 +2760,9 @@ export class MushiWidget {
     const reportId = reporterToastReportId(updates);
     const row = reportId ? reports.find((r) => r.id === reportId) : undefined;
     const detail = row?.title ?? row?.summary ?? (reportId ? updates.latest[0]?.preview : undefined);
-    return this.showUpdateToast({ text: reporterToastMessage(updates, this.lang), reportId, detail, onSeen });
+    const shown = this.showUpdateToast({ text: reporterToastMessage(updates, this.lang), reportId, detail, onSeen });
+    if (shown) this.toastAgain = () => void this.showUpdatesFeedToast(updates, reports, onSeen);
+    return shown;
   }
 
   showUpdateToast(update: { text: string; reportId?: string | null; detail?: string; onSeen?: () => void }): boolean {
@@ -2797,6 +2812,7 @@ export class MushiWidget {
   }
 
   removeToast(): void {
+    this.toastAgain = null;
     this.toastEl?.remove();
     this.toastEl = null;
   }

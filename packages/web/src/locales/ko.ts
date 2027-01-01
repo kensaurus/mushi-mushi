@@ -1,6 +1,14 @@
-import type { MushiLocale } from './types';
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2024–2026 kensaurus LLC — Mushi Mushi
+/**
+ * Korean, for an app that imports `@mushi-mushi/web/locales/ko` (README, "More languages").
+ * Every word of the widget, of core's reporter copy (reporter-ui.ts) and of the rewards question.
+ */
+import type { ReporterCopy } from '@mushi-mushi/core/reporter-ui';
+import { addLocale, type ConsentCopy } from '../i18n/added';
+import type { MushiLocale } from '../i18n/types';
 
-export const ko: MushiLocale = {
+const widget: MushiLocale = {
   widget: {
     trigger: '문제 제보하기',
     close: '닫기',
@@ -191,3 +199,116 @@ export const ko: MushiLocale = {
     poweredBy: 'Mushi Mushi로 오류 제보',
   },
 };
+
+const reporter: ReporterCopy = {
+  status: {
+    received: '접수됨',
+    reviewing: '확인 중',
+    reviewing_again: '다시 확인 중',
+    fixing: '수정 중',
+    verified: '해결 확인됨',
+    fixed_next: '다음 업데이트에 수정 사항이 들어갑니다',
+    fixed_merged: '수정 사항 반영 · 앱에 적용되었는지 확인 중',
+    fixed_unconfirmed: '수정 사항 반영 · 앱에서 아직 확인되지 않음',
+    fixed_version: 'v{version}에 수정 사항 포함',
+    fixed: '앱에 수정 사항 적용',
+    closed: '종료됨',
+    waiting: '답변을 기다리고 있어요',
+  },
+  detail: {
+    received: '제보를 잘 받았어요.',
+    reviewing: '개발자의 확인 목록에 올라가 있어요.',
+    reviewing_again: '감사합니다. 다시 살펴볼게요.',
+    fixing: '고치는 중이에요.',
+    verified: '확인해 주셔서 감사합니다!',
+    fixed_next: '다음 버전에 들어가요.',
+    fixed_merged: '앱에 들어가면 알려 드릴게요.',
+    fixed_unconfirmed: '이제 잘 되나요? 어느 쪽이든 알려 주세요.',
+    fixed_version: 'v{version}(으)로 업데이트해 주세요. 이제 잘 되나요?',
+    fixed: '수정 사항이 앱에 들어갔어요. 이제 잘 되나요?',
+    closed: '종료되었습니다.',
+    waiting: '개발자가 질문을 남겼어요. 아래에서 답해 주세요.',
+  },
+  idea: {
+    received: '아이디어 감사합니다',
+    reviewing: '검토 중',
+    fixing: '만드는 중',
+    shipped: '출시됨',
+    shippedVersion: 'v{version}에서 출시됨',
+  },
+  closedReason: {
+    duplicate: '이전 제보와 같은 내용이에요. 새 소식은 그쪽에서 알려 드릴게요.',
+    not_reproducible: '같은 문제를 재현하지 못했어요. 다시 생기면 답장해 주세요.',
+    wont_fix: '이 부분은 바꾸지 않기로 했어요.',
+    working_as_intended: '원래 이렇게 동작해요.',
+    expired_no_progress: '지금은 살펴보지 못해 종료했어요. 아직도 생기면 답장해 주세요.',
+    none: '종료되었습니다.',
+  },
+  others: {
+    few: '나와 다른 몇 명이 제보했어요',
+    many: '많은 사람이 제보했어요',
+  },
+  timeline: {
+    received: '내가 제보했어요',
+    reviewing: '개발자가 살펴보고 있어요',
+    duplicate_linked: '이미 있는 제보와 같은 내용이에요. 새 소식은 그쪽에서 알려 드릴게요',
+    info_requested: '개발자의 질문: {text}',
+    reporter_comment: '나',
+    fix_started: '고치는 중이에요',
+    merged: '수정 사항을 반영했어요. 앱에 들어가면 알려 드릴게요',
+    fixed: '개발자가 제보하신 문제의 수정 사항을 만들었어요. 이제 잘 되나요?',
+    fixed_live: '수정 사항이 앱에 들어갔어요. 이제 잘 되나요?',
+    fixed_unproven: '제보하신 문제의 수정 사항을 7일 전에 반영했어요. 눌러서 잘 되는지 알려 주세요.',
+    released: 'v{version}에서 출시됨. 업데이트하면 받을 수 있어요',
+    verified: '해결된 것을 확인해 주셨어요',
+    reopened: '다시 열림',
+  },
+  categories: {
+    bug: '오류',
+    slow: '느림',
+    visual: '화면이 이상함',
+    confusing: '헷갈림',
+    idea: '아이디어',
+  },
+  ui: {
+    yes: '네',
+    notYet: '아직이요',
+    empty: '아직 없어요. 제보하면 여기에 새 소식과 함께 표시돼요.',
+    loadError: '새 소식을 불러오지 못했어요',
+    retry: '다시 시도',
+    sending: '보내는 중…',
+    sent: '보냈어요',
+    sendFailed: '보내지 못했어요',
+    noReplies: '아직 개발자의 답장이 없어요.',
+    you: '나',
+    developer: '개발자',
+    addWords: '조금만 더 적어 주세요',
+    developerReplied: '개발자의 답장: “{text}”',
+    updates: '내 제보에 새 소식 {n}개',
+    update: '내 제보에 새 소식 1개',
+    receipt: '보냈어요. 새 소식이 있으면 여기에서 알려 드릴게요.',
+    signIn: '내 제보를 보려면 로그인하세요.',
+    sentSignIn: '보냈어요. 로그인하면 진행 상황을 볼 수 있어요.',
+    trackIt: '진행 상황 보기',
+    done: '완료',
+    emailOptIn: '이메일로 새 소식 받기',
+    emailPlaceholder: 'you@example.com',
+    emailSubmit: '이메일로 받기',
+    emailCheckInbox: '받은편지함에서 링크를 눌러 확인해 주세요.',
+    emailInvalid: '이메일 주소 형식이 아니에요.',
+    emailFailed: '이메일 알림을 설정하지 못했어요. 나중에 다시 시도해 주세요.',
+    toastReplied: '개발자가 내 제보에 답장했어요',
+    toastFixed: '제보하신 오류의 수정 사항이 준비됐어요',
+    view: '보기',
+    seeFix: '수정 내용 보기',
+  },
+};
+
+const consent: ConsentCopy = {
+  title: '리워드 받기',
+  body: '이 앱을 더 좋게 만드는 데 참여하고 포인트, 배지, 혜택을 받으세요. 참여하면 앱이 회원님의 계정과 함께 다음 내용을 기록해요: 여는 페이지, 머무는 시간, 누르는 버튼, 완료한 그 밖의 단계. 보내신 제보에는 거절하지 않는 한 포인트가 쌓여요.',
+  yes: '참여하기',
+  no: '괜찮아요',
+};
+
+addLocale('ko', { widget, reporter, consent });

@@ -4,6 +4,7 @@
  *          demand (rewards.ts): most apps show neither.
  */
 import { MUSHI_COLORS_LIGHT } from '@mushi-mushi/core';
+import { addedLocales, type ConsentCopy } from './i18n/added';
 
 function host(id: string, style: Partial<CSSStyleDeclaration>, html: string): { el: HTMLElement; shadow: ShadowRoot } {
   const el = document.createElement('div');
@@ -53,20 +54,20 @@ export function tierBadge(name: string): HTMLElement {
 }
 
 /**
- * Version of CONSENT_COPY, stored with every answer. Change a word below, in
+ * Version of CONSENT_COPY, stored with every answer. Change a word below or in locales/, in
  * any language, and this changes with it: older answers then name the words
  * they were given to.
  */
-export const CONSENT_TEXT_VERSION = 'mushi-2027-01-01';
+export const CONSENT_TEXT_VERSION = 'mushi-2026-12-23c';
 
 /**
  * What a yes records (rewards.ts, end_user_activity), all of it: pages, minutes, pressed
  * elements, the app's own actions. Reports earn points without a yes, so they are not on the
  * list: a no stops their points (rewards-answer.ts, noWithReport). Record something new and it is named here first.
- * The question in every language of the widget (i18n/).
+ * The question in every language of the widget (i18n/); an added language brings its own (locales/).
  * Kept here so it loads with the question.
  */
-export const CONSENT_COPY: Record<string, { title: string; body: string; yes: string; no: string }> = {
+export const CONSENT_COPY: Record<string, ConsentCopy> = {
   en: {
     title: 'Earn rewards',
     body: 'Help improve this app and earn points, badges and perks. If you say yes, the app records with your account: the pages you open, how long you stay, the buttons you press and other steps you complete. Reports you send earn points unless you say no.',
@@ -97,25 +98,9 @@ export const CONSENT_COPY: Record<string, { title: string; body: string; yes: st
     yes: '开启',
     no: '不用了',
   },
-  de: {
-    title: 'Belohnungen verdienen',
-    body: 'Hilf mit, diese App besser zu machen, und verdiene Punkte, Abzeichen und Vorteile. Wenn du zustimmst, speichert die App zu deinem Konto: die Seiten, die du öffnest, wie lange du bleibst, die Knöpfe, die du drückst, und andere Schritte, die du abschließt. Meldungen, die du sendest, bringen Punkte, außer du lehnst ab.',
-    yes: 'Mitmachen',
-    no: 'Nein danke',
-  },
-  fr: {
-    title: 'Gagner des récompenses',
-    body: 'Aidez à améliorer cette appli et gagnez des points, des badges et des avantages. Si vous acceptez, l’appli enregistre avec votre compte : les pages que vous ouvrez, le temps que vous y passez, les boutons que vous touchez et les autres étapes que vous terminez. Les signalements que vous envoyez rapportent des points, sauf si vous refusez.',
-    yes: 'Participer',
-    no: 'Non merci',
-  },
-  ko: {
-    title: '리워드 받기',
-    body: '이 앱을 더 좋게 만드는 데 참여하고 포인트, 배지, 혜택을 받으세요. 참여하면 앱이 회원님의 계정과 함께 다음 내용을 기록해요: 여는 페이지, 머무는 시간, 누르는 버튼, 완료한 그 밖의 단계. 보내신 제보에는 거절하지 않는 한 포인트가 쌓여요.',
-    yes: '참여하기',
-    no: '괜찮아요',
-  },
 };
+
+const consentCopy = (lang: string): ConsentCopy | undefined => CONSENT_COPY[lang] ?? addedLocales()[lang]?.consent;
 
 const CONTROLS = 'a[href],button,input,select,textarea,summary,[role="button"],[role="link"],[role="tab"]';
 
@@ -200,11 +185,11 @@ export function consentQuestion({ place, requested, onChoice }: ConsentQuestionO
   const putByLauncher = () => {
     el.dataset.corner = 'bottom-right';
     place?.(el);
-    lang ||= CONSENT_COPY[el.lang] ? el.lang : 'en';
+    lang ||= consentCopy(el.lang) ? el.lang : 'en';
     el.lang = lang;
   };
   putByLauncher();
-  const copy = CONSENT_COPY[lang]!;
+  const copy = consentCopy(lang)!;
   shadow.getElementById('title')!.textContent = copy.title;
   shadow.getElementById('body')!.textContent = copy.body;
   shadow.getElementById('accept')!.textContent = copy.yes;

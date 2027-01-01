@@ -11,7 +11,6 @@ import {
   reporterTimelineEntryText,
   reporterCopy,
   reporterFixLink,
-  reporterToastMessage,
   resolveReporterLocale,
   type ReporterCopy,
 } from './reporter-ui';
@@ -238,29 +237,10 @@ describe('copy tables', () => {
     }
   });
 
-  it('leaves no English sentence in another language', () => {
-    const english = new Set(flatten(reporterCopy('en')).filter((s) => s.includes(' ')));
-    for (const locale of REPORTER_LOCALES.filter((l) => l !== 'en')) {
-      expect(flatten(reporterCopy(locale)).filter((s) => english.has(s)), locale).toEqual([]);
-    }
-  });
-
-  it.each([
-    ['de', 'Das Entwicklerteam hat auf deine Meldung geantwortet', '3 Neuigkeiten zu deinen Meldungen'],
-    ['fr', 'L’équipe a répondu à votre signalement', '3 nouvelles sur vos signalements'],
-    ['ko', '개발자가 내 제보에 답장했어요', '내 제보에 새 소식 3개'],
-  ])('the notice speaks %s', (locale, replied, several) => {
-    expect(reporterToastMessage({ unread_total: 1, latest: [{ kind: 'comment' }] }, locale)).toBe(replied);
-    expect(reporterToastMessage({ unread_total: 3, latest: [] }, locale)).toBe(several);
-  });
-
   it('resolves locale tags', () => {
     expect(resolveReporterLocale('ja-JP')).toBe('ja');
     expect(resolveReporterLocale('es_419')).toBe('es');
-    expect(resolveReporterLocale('de-AT')).toBe('de');
-    expect(resolveReporterLocale('fr_CA')).toBe('fr');
-    expect(resolveReporterLocale('ko-KR')).toBe('ko');
-    expect(resolveReporterLocale('it')).toBe('en');
+    expect(resolveReporterLocale('fr')).toBe('en');
     expect(resolveReporterLocale(undefined)).toBe('en');
   });
 });

@@ -44,7 +44,7 @@ Building in Lovable or Bolt with no terminal? A script tag works too: [Mushi Mus
 | **Privacy** | A built-in PII scrubber, selector masking for screenshots, and opt-in session replay. |
 | **Stays out of the way** | Zero-size host with `pointer-events: none`, keyboard-first, respects reduced motion. |
 | **Runtime config** | Change the widget from the console without a deploy. Values you set in code win. |
-| **Size** | CI caps the core bundle at 104 KB gzipped (105 KB uncompressed). Screenshot capture, screenshot markup and the Your reports views load only when used. |
+| **Size** | CI caps the core bundle at 97.7 KB gzipped (105 KB uncompressed). Screenshot capture, screenshot markup and the Your reports views load only when used. |
 
 ## Recipes
 
@@ -135,7 +135,17 @@ Look and position come from the console; set them in code only to lock them (you
 Mushi.init({ projectId: 'proj_xxx', apiKey: 'mushi_xxx', widget: { accent: '#7c3aed', position: 'bottom-left' } });
 ```
 
-**Leave out languages you do not use.** The widget carries eight languages: English, Japanese, Thai, Spanish, Chinese, German, French and Korean. If your app needs fewer, tell your bundler and the others stay out of your files (about 3 kB gzipped each). English always stays. In Vite:
+**More languages.** German, French and Korean are files of their own (5 to 6 kB gzipped each), so only an app that wants one carries it. Import it anywhere in your app, before or after `Mushi.init()`:
+
+```ts
+import '@mushi-mushi/web/locales/de'; // German
+import '@mushi-mushi/web/locales/fr'; // French
+import '@mushi-mushi/web/locales/ko'; // Korean
+```
+
+The widget then speaks it to everybody whose browser is set to it, or to all with `locale: 'de'`. Without the import these people see English.
+
+**Leave out languages you do not use.** The widget itself carries five languages: English, Japanese, Thai, Spanish and Chinese. If your app needs fewer, tell your bundler and the others stay out of your files (about 8 kB gzipped for Thai, Spanish and Chinese). English always stays. In Vite:
 
 ```js
 // vite.config.js
@@ -146,14 +156,11 @@ export default defineConfig({
     __MUSHI_LOCALE_TH__: false,
     __MUSHI_LOCALE_ES__: false,
     __MUSHI_LOCALE_ZH__: false,
-    __MUSHI_LOCALE_DE__: false,
-    __MUSHI_LOCALE_FR__: false,
-    __MUSHI_LOCALE_KO__: false,
   },
 });
 ```
 
-`__MUSHI_LOCALE_JA__` does the same for Japanese. esbuild has the same `define` option, with `'false'` as text. Without these lines you get all eight.
+`__MUSHI_LOCALE_JA__` does the same for Japanese. esbuild has the same `define` option, with `'false'` as text. Without these lines you get all five.
 
 Screenshots cannot capture cross-origin iframes or tainted `<canvas>` elements, and strict CSP can block them. Playwright and jsdom helpers live in `@mushi-mushi/web/test-utils`, which production bundles never load.
 

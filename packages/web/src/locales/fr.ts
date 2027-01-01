@@ -1,6 +1,14 @@
-import type { MushiLocale } from './types';
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2024–2026 kensaurus LLC — Mushi Mushi
+/**
+ * French, for an app that imports `@mushi-mushi/web/locales/fr` (README, "More languages").
+ * Every word of the widget, of core's reporter copy (reporter-ui.ts) and of the rewards question.
+ */
+import type { ReporterCopy } from '@mushi-mushi/core/reporter-ui';
+import { addLocale, type ConsentCopy } from '../i18n/added';
+import type { MushiLocale } from '../i18n/types';
 
-export const fr: MushiLocale = {
+const widget: MushiLocale = {
   widget: {
     trigger: 'Signaler un problème',
     close: 'Fermer',
@@ -191,3 +199,116 @@ export const fr: MushiLocale = {
     poweredBy: 'Signalements avec Mushi Mushi',
   },
 };
+
+const reporter: ReporterCopy = {
+  status: {
+    received: 'Reçu',
+    reviewing: 'En cours d’examen',
+    reviewing_again: 'De nouveau en cours d’examen',
+    fixing: 'Correction en cours',
+    verified: 'Corrigé, confirmé par vous',
+    fixed_next: 'Correction dans la prochaine mise à jour',
+    fixed_merged: 'Correction intégrée · nous vérifions qu’elle est en ligne',
+    fixed_unconfirmed: 'Correction intégrée · pas encore vue en ligne',
+    fixed_version: 'Correction dans la v{version}',
+    fixed: 'Correction dans l’appli',
+    closed: 'Fermé',
+    waiting: 'En attente de votre réponse',
+  },
+  detail: {
+    received: 'Nous l’avons bien reçu.',
+    reviewing: 'Il est sur la liste de l’équipe.',
+    reviewing_again: 'Merci, nous l’avons rouvert.',
+    fixing: 'Une correction est en préparation.',
+    verified: 'Vous avez confirmé la correction. Merci !',
+    fixed_next: 'Elle arrive avec la prochaine version.',
+    fixed_merged: 'Nous vous préviendrons dès qu’elle sera dans l’appli.',
+    fixed_unconfirmed: 'Est-ce que ça marche maintenant ? Dites-le-nous dans tous les cas.',
+    fixed_version: 'Passez à la v{version}. Est-ce que ça marche maintenant ?',
+    fixed: 'Une correction est maintenant dans l’appli. Est-ce que ça marche chez vous ?',
+    closed: 'Fermé.',
+    waiting: 'L’équipe vous a posé une question. Répondez ci-dessous.',
+  },
+  idea: {
+    received: 'Merci pour l’idée',
+    reviewing: 'À l’étude',
+    fixing: 'En préparation',
+    shipped: 'Disponible',
+    shippedVersion: 'Disponible dans la v{version}',
+  },
+  closedReason: {
+    duplicate: 'C’est le même problème qu’un signalement précédent. Nous vous tiendrons au courant là-bas.',
+    not_reproducible: 'Nous n’avons pas réussi à reproduire le problème. Répondez s’il revient.',
+    wont_fix: 'Nous avons décidé de ne pas changer cela.',
+    working_as_intended: 'C’est le fonctionnement prévu.',
+    expired_no_progress: 'Nous n’avons pas pu nous en occuper pour l’instant et l’avons fermé. Répondez si le problème est toujours là.',
+    none: 'Fermé.',
+  },
+  others: {
+    few: 'Vous et quelques autres personnes l’avez signalé',
+    many: 'Beaucoup de personnes l’ont signalé',
+  },
+  timeline: {
+    received: 'Vous avez signalé ceci',
+    reviewing: 'L’équipe l’examine',
+    duplicate_linked: 'C’est le même problème qu’un signalement existant. Nous vous tiendrons au courant là-bas',
+    info_requested: 'L’équipe demande : {text}',
+    reporter_comment: 'Vous',
+    fix_started: 'Une correction est en cours',
+    merged: 'Correction intégrée. Nous vous préviendrons dès qu’elle sera dans l’appli',
+    fixed: 'L’équipe a préparé une correction pour votre signalement. Est-ce que ça marche maintenant ?',
+    fixed_live: 'Une correction est maintenant dans l’appli. Est-ce que ça marche chez vous ?',
+    fixed_unproven: 'Une correction pour votre signalement a été intégrée il y a 7 jours. Touchez ici pour nous dire si ça marche chez vous.',
+    released: 'Disponible dans la v{version}. Faites la mise à jour pour l’obtenir',
+    verified: 'Vous avez confirmé que c’est corrigé',
+    reopened: 'Rouvert',
+  },
+  categories: {
+    bug: 'Bug',
+    slow: 'Lent',
+    visual: 'Mal affiché',
+    confusing: 'Pas clair',
+    idea: 'Idée',
+  },
+  ui: {
+    yes: 'Oui',
+    notYet: 'Pas encore',
+    empty: 'Rien pour l’instant. Vos signalements apparaîtront ici, avec leurs nouvelles.',
+    loadError: 'Impossible de charger les nouvelles',
+    retry: 'Réessayer',
+    sending: 'Envoi…',
+    sent: 'Envoyé',
+    sendFailed: 'Échec de l’envoi',
+    noReplies: 'Pas encore de réponse de l’équipe.',
+    you: 'Vous',
+    developer: 'L’équipe',
+    addWords: 'Ajoutez quelques mots',
+    developerReplied: 'Réponse de l’équipe : « {text} »',
+    updates: '{n} nouvelles sur vos signalements',
+    update: '1 nouvelle sur votre signalement',
+    receipt: 'Envoyé. Nous vous préviendrons ici dès qu’il y a du nouveau.',
+    signIn: 'Connectez-vous pour voir vos signalements.',
+    sentSignIn: 'Envoyé. Connectez-vous pour suivre son avancement.',
+    trackIt: 'Suivre',
+    done: 'Terminé',
+    emailOptIn: 'Recevoir les nouvelles par e-mail',
+    emailPlaceholder: 'vous@example.com',
+    emailSubmit: 'M’écrire par e-mail',
+    emailCheckInbox: 'Ouvrez votre boîte de réception et touchez le lien pour confirmer.',
+    emailInvalid: 'Cela ne ressemble pas à une adresse e-mail.',
+    emailFailed: 'Impossible d’activer les nouvelles par e-mail. Réessayez plus tard.',
+    toastReplied: 'L’équipe a répondu à votre signalement',
+    toastFixed: 'Une correction est prête pour votre bug',
+    view: 'Voir',
+    seeFix: 'Voir la correction',
+  },
+};
+
+const consent: ConsentCopy = {
+  title: 'Gagner des récompenses',
+  body: 'Aidez à améliorer cette appli et gagnez des points, des badges et des avantages. Si vous acceptez, l’appli enregistre avec votre compte : les pages que vous ouvrez, le temps que vous y passez, les boutons que vous touchez et les autres étapes que vous terminez. Les signalements que vous envoyez rapportent des points, sauf si vous refusez.',
+  yes: 'Participer',
+  no: 'Non merci',
+};
+
+addLocale('fr', { widget, reporter, consent });
