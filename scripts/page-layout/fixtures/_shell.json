@@ -5870,7 +5870,7 @@
       "id": "fixes_need_you",
       "impact": 75,
       "count": 1,
-      "text": "1 bug needs you.",
+      "text": "1 bug needs your decision.",
       "action": {
        "label": "Open Fixes",
        "to": "/fixes"

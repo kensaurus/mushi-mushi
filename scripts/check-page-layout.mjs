@@ -46,6 +46,8 @@
  *        code, charts, pictures and controls may have a box. Its views stay in sight, with nothing over
  *        them, all the way down (2026-12-25: three bars slid over them). `phoneFrame` in ./page-layout/phone.mjs, with
  *        its own self-test. PHONE_KNOWN names each exception with its reason.
+ *   C14  at 1440 × 900, with five things in "Needs you" and the page's step open, the five steps and Settings are
+ *        in view in the menu without scrolling (ADR 0176). `menuInView` in ./page-layout/menu.mjs.
  *   C5   its first load makes at most BUDGET API calls, the shell's included, and never the same
  *        GET twice (each call fans out into several database reads).
  *        Each measured page also returns `callKeys`, its calls in order (`METHOD /v1/…?query`, ids
@@ -73,6 +75,7 @@ import { navEntries } from './check-status-forms.mjs'
 import { batchedReads, dbReadsFor } from './console-read-budget.mjs'
 import { allowedTokens, unknownTokens } from './page-layout/fixture-tokens.mjs'
 import { loneHints, loneHintSelfTest } from './page-layout/hints.mjs'
+import { menuInView, menuProblem } from './page-layout/menu.mjs'
 import { phoneFrameProblems, phoneFrameSelfTest, phoneViewsHidden, readSettledPhoneFrame } from './page-layout/phone.mjs'
 import { smallSentences } from './page-layout/sentences.mjs'
 import { crowdedSelfTest, crowdedTargets, smallTargets } from './page-layout/targets.mjs'
@@ -401,6 +404,7 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
   const cls1440 = Math.round((await page.evaluate(() => window.__mushiCls ?? 0)) * 1000) / 1000
   const targets1440 = await page.evaluate(smallTargets)
   const sentences1440 = await page.evaluate(smallSentences)
+  const menu = await page.evaluate(menuInView)
   const crowded = [[1440, (await page.evaluate(crowdedTargets)).pairs]]
   const lone = [[1440, (await page.evaluate(loneHints)).lone]]
   await shot(1440)
@@ -450,7 +454,7 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
   await ctx.close()
   const repeats = loadKeys.filter((c, i) => c.startsWith('GET ') && loadKeys.indexOf(c) !== i)
   // A `route@view` fixture names itself, so two scenarios of one route read apart.
-  return { route: `${route}${search}${fixture.label?.includes('@') ? ` [${fixture.label}]` : ''}`, use1440, cls1440, targets1440, sentences1440, crowded, lone, phone, vp1440: at1440.vp, vp390: at390.vp, sideways390, longCode: at1440.longCode, opened, calls: loadKeys.length, callKeys: loadKeys, repeats: [...new Set(repeats)], misses: [...new Set(misses)], settled }
+  return { route: `${route}${search}${fixture.label?.includes('@') ? ` [${fixture.label}]` : ''}`, use1440, cls1440, targets1440, sentences1440, menu, crowded, lone, phone, vp1440: at1440.vp, vp390: at390.vp, sideways390, longCode: at1440.longCode, opened, calls: loadKeys.length, callKeys: loadKeys, repeats: [...new Set(repeats)], misses: [...new Set(misses)], settled }
 }
 
 /** Every NAV_REGISTRY route: measured if it has a fixture, else listed as not measured. */
@@ -529,6 +533,8 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
     if (m.targets1440 && m.targets1440.fails.length > knownTargets) violations.push(`${m.route}: C8 ${m.targets1440.fails.length} controls under 24 × 24 px at 1440 (allowed ${knownTargets}): ${m.targets1440.fails.slice(0, 6).map((f) => `${f.what} ${f.w}×${f.h}`).join(', ')}`)
     const knownSentences = SENTENCES_KNOWN.get(m.route) ?? 0
     if (m.sentences1440 && m.sentences1440.fails.length > knownSentences) violations.push(`${m.route}: C9 ${m.sentences1440.fails.length} sentences under 14 px at 1440 (allowed ${knownSentences}; body text is text-sm, scope lines carry data-meta): ${m.sentences1440.fails.slice(0, 4).map((f) => `${f.px} px "${f.what}"`).join(', ')}`)
+    const menu = menuProblem(m.menu)
+    if (menu) violations.push(`${m.route}: C14 ${menu}`)
     for (const [w, pairs] of m.crowded ?? []) {
       if (pairs.length) violations.push(`${m.route}: C10 ${pairs.length} controls too close to the next one at ${w} (a tap can land on the neighbour): ${pairs.slice(0, 6).map((p) => `${p.what} ~ ${p.near} (${p.why}, ${p.gap} px apart)`).join(', ')}`)
     }
@@ -554,7 +560,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   for (const m of r.measured) {
     // C5 counts API calls; MB-089's table turns them into database reads (paths without a count are named, not 0).
     const db = dbReadsFor(m.callKeys)
-    console.log(`  ${m.route}: ${m.vp1440} vp at 1440, ${m.vp390} at 390, lines past 60% ${m.use1440.reach} over ${m.use1440.parts} parts, layout shift ${m.cls1440}, ${m.targets1440?.fails.length ?? '?'} small targets, ${m.sentences1440?.fails.length ?? '?'} small sentences, ${m.calls} calls${m.repeats.length ? `, ${m.repeats.length} repeated` : ''}${m.opened.map((o) => `; opened ${o.vp} vp at ${o.w}`).join('')}, ${db.reads} known DB reads${db.unknown.length ? ` (${db.unknown.length} calls not counted yet)` : ''}`)
+    console.log(`  ${m.route}: ${m.vp1440} vp at 1440, ${m.vp390} at 390, lines past 60% ${m.use1440.reach} over ${m.use1440.parts} parts, layout shift ${m.cls1440}, ${m.targets1440?.fails.length ?? '?'} small targets, ${m.sentences1440?.fails.length ?? '?'} small sentences, ${m.menu?.room ?? '?'} px under the menu's last step, ${m.calls} calls${m.repeats.length ? `, ${m.repeats.length} repeated` : ''}${m.opened.map((o) => `; opened ${o.vp} vp at ${o.w}`).join('')}, ${db.reads} known DB reads${db.unknown.length ? ` (${db.unknown.length} calls not counted yet)` : ''}`)
     for (const l of m.late ?? []) console.log(`    late answers ${l.shuffle}: ${l.calls} calls, ${l.shellBatches} shell batch call(s)${l.extra.length ? `; not in the plain order: ${l.extra.join(', ')}` : ''}`)
   }
   console.log(`  not measured yet (${r.notMeasured.length}): ${NO_FIXTURE_REASON}`)

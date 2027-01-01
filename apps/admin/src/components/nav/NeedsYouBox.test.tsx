@@ -47,7 +47,7 @@ describe('NeedsYouBox', () => {
 
   it('nothing waits: one quiet line', () => {
     expect(lines(draw({}))).toEqual(['Nothing needs you'])
-    expect(lines(draw({ securityOpen: 2 }))).toEqual(['Nothing to press. 2 security findings are being handled.'])
+    expect(lines(draw({ securityOpen: 2 }))).toEqual(['Nothing to press. 2 possible security problems are being handled.'])
   })
 
   // A failed read, a part that failed and a read still out: three ways to claim "nothing" falsely.

@@ -78,7 +78,7 @@ export function NeedsYouBox({ needs: { summary, retry }, projectId, appName, onH
       ) : rows.length === 0 ? (
         <p className="needs-line">
           {summary.securityOpen > 0
-            ? `Nothing to press. ${summary.securityOpen.toLocaleString('en-US')} security ${summary.securityOpen === 1 ? 'finding is' : 'findings are'} being handled.`
+            ? `Nothing to press. ${summary.securityOpen.toLocaleString('en-US')} possible security ${summary.securityOpen === 1 ? 'problem is' : 'problems are'} being handled.`
             : 'Nothing needs you'}
         </p>
       ) : null}

@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fixtureKey } from './check-page-layout.mjs'
+import { menuProblem } from './page-layout/menu.mjs'
 import { allowedTokens, unknownTokens } from './page-layout/fixture-tokens.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -42,6 +43,14 @@ test('ids, addresses and hosts are made up', () => {
     const hosts = text.match(/https?:\/\/[a-z0-9.-]+/gi) ?? []
     assert.deepEqual([...new Set(hosts)].filter((h) => !/^https?:\/\/([a-z0-9-]+\.)*example\.test$/i.test(h)), [], `${f}: hosts outside example.test`)
   }
+})
+
+test('the menu rule fails on a step below the fold, on a missing menu and on too few things', () => {
+  const ok = { step: 'improve', needs: 3, room: 40, out: [] }
+  assert.equal(menuProblem(ok), null)
+  assert.match(menuProblem({ ...ok, room: -31, out: ['settings'] }), /settings below the fold of the menu, 31 px too low/)
+  assert.match(menuProblem({ ...ok, needs: 1 }), /must carry five things/)
+  assert.match(menuProblem(null), /not on the page/)
 })
 
 // Negative cases: a fixture that held a real-looking value fails. The values here are made up.
