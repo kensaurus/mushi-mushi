@@ -218,7 +218,11 @@ export const BUDGETS = [
   // 2026-12-30: packed 435 → 440 kB, unpacked 1,515 → 1,530 kB (measured 435.9 / 1,515.1 kB, about 1 % of room): the
   // workflow scan reads what a job may write and which secrets it holds, and says what a stranger could do with it
   // (ai-scan/core.ts). Runtime code; no leftover file or second copy of a module; no new dependencies.
-  { name: '@mushi-mushi/cli', dir: 'packages/cli', packed: 440_000, unpacked: 1_530_000 },
+  // 2027-01-01: packed 440 → 450 kB, unpacked 1,530 → 1,555 kB: setup checks
+  // whether a Next.js app really uses the provider and prints the second edit
+  // (sdk-use.ts), and adds a short note for coding agents to AGENTS.md or
+  // CLAUDE.md (agent-notes.ts). No new dependencies; measured 443.8/1,539.2 kB.
+  { name: '@mushi-mushi/cli', dir: 'packages/cli', packed: 450_000, unpacked: 1_555_000 },
   // 2026-11-13 (ADR 0060): `mushi-mushi` is the one package users install and
   // the `npx mushi-mushi` launcher. Its own tarball is the bin plus thin
   // re-exports and the four small framework adapters bundled in; measured
