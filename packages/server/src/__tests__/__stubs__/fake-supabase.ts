@@ -101,9 +101,10 @@ function pickColumns(row: Row, cols: string): Row {
   }))
 }
 
-/** SQL LIKE (`%` and `_`) as an anchored RegExp. */
+/** SQL LIKE (`%` and `_`, literal after a backslash) as an anchored RegExp. */
 function likePattern(pattern: string): RegExp {
-  const body = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.')
+  const literal = (ch: string) => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const body = pattern.replace(/\\([\s\S])|[\s\S]/g, (ch, escaped?: string) => (escaped ? literal(escaped) : ch === '%' ? '.*' : ch === '_' ? '.' : literal(ch)))
   return new RegExp(`^${body}$`, 's')
 }
 
