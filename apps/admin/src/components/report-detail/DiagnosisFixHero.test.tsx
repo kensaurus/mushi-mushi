@@ -57,6 +57,12 @@ function render(r: ReportDetail): string {
 }
 
 describe('DiagnosisFixHero', () => {
+  it('says the last deploy before the first report in one line, and nothing when it is unknown', () => {
+    const line = 'Last deploy before the first report: 2026-12-29 08:05 UTC, commit bbbbbbbbbbbb.'
+    expect(render(report({ last_deploy: { at: '2026-12-29T08:05:00Z', commit: 'b'.repeat(40), files: [], line } }))).toContain(line)
+    expect(render(report({ last_deploy: null }))).not.toContain('Last deploy')
+  })
+
   it('renders root cause, suggested fix, repro steps and model metadata from stage 2', () => {
     const text = render(
       report({

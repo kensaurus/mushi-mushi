@@ -74,6 +74,8 @@ export interface FixPacketContext {
   codeLeftOut?: boolean
   /** Blast-radius / inventory anchor label, when known. */
   blastRadius?: string | null
+  /** The last production deploy before the first report (last-deploy.ts); null when none is known. */
+  lastDeploy?: string | null
   bugOntologyTags?: string[] | null
   /** A known native SDK error's checks, an open native_config finding first (native-playbook.ts nativePlaybookForReport, ADR 0086). */
   nativePlaybook?: string | null
@@ -169,6 +171,10 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
 
   if (ctx.suggestedFix) {
     diag.push(`Suggested direction:\n${ctx.suggestedFix}`)
+  }
+
+  if (ctx.lastDeploy) {
+    diag.push(ctx.lastDeploy)
   }
 
   if (ctx.blastRadius) {
@@ -271,7 +277,7 @@ export function fixPacketNotice(row: Record<string, unknown>, notices = agentNot
 export function fixPacketContextFromReport(
   row: Record<string, unknown>,
   /** `agentNotice`: fixPacketNotice for this row, when the caller has it already. */
-  extras: { ragFiles?: FixPacketFile[]; blastRadius?: string | null; nativePlaybook?: string | null; agentNotice?: string; codeLeftOut?: boolean } = {},
+  extras: { ragFiles?: FixPacketFile[]; blastRadius?: string | null; lastDeploy?: string | null; nativePlaybook?: string | null; agentNotice?: string; codeLeftOut?: boolean } = {},
 ): FixPacketContext {
   const stored = (row.stage2_analysis as Record<string, unknown> | null) ?? {}
   // Only the texts the packet uses: the row also carries whole logs, for the warnings.
@@ -303,6 +309,7 @@ export function fixPacketContextFromReport(
     ragFiles: extras.ragFiles ?? [],
     codeLeftOut: extras.codeLeftOut,
     blastRadius: extras.blastRadius ?? null,
+    lastDeploy: extras.lastDeploy ?? null,
     bugOntologyTags: (row.bug_ontology_tags as string[] | null) ?? null,
     nativePlaybook: extras.nativePlaybook ?? null,
     agentNotice: extras.agentNotice ?? fixPacketNotice(row),

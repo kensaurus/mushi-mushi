@@ -328,6 +328,8 @@ export interface ReportDetail {
   /** Whether the merged fix runs in production; null when no fix merged.
    *  Server: `_shared/report-deploy-live.ts`. */
   deploy_live?: ReportDeployLive | null
+  /** The last production deploy before the first report, or null when none is known. Server: `_shared/last-deploy.ts`. */
+  last_deploy?: { at: string; commit: string; files: string[]; line: string } | null
   /** E4 (ADR 0139): who proved the fix works in production, or null. Absent from an older API. */
   live_confirmation?: LiveConfirmation | null
   /** The bug's one status, line and main action (server `_shared/bug-state.ts`, ADR 0075 §4).

@@ -23,6 +23,7 @@ import { getServiceClient } from '../../_shared/db.ts';
 import { adminOrApiKey } from '../../_shared/auth.ts';
 import { agentNoticesOf, type AgentNotices } from '../../_shared/ai-addressed-text.ts';
 import { composeFixPacket, fixPacketContextFromReport, fixPacketNotice, type FixPacketFile } from '../../_shared/fix-packet.ts';
+import { lastDeployBefore, type LastDeploy } from '../../_shared/last-deploy.ts';
 import { nativePlaybookForReport, playbookSource } from '../../_shared/native-playbook.ts';
 import { withReadTimes } from '../../_shared/index-age.ts';
 import { getRelevantCode } from '../../_shared/rag.ts';
@@ -44,7 +45,7 @@ import {
 type Db = ReturnType<typeof getServiceClient>;
 
 const FIX_CONTEXT_COLUMNS =
-  'id, project_id, status, severity, category, component, summary, description, confidence, stage2_analysis, reproduction_steps, repro_timeline, bug_ontology_tags, ' +
+  'id, project_id, status, severity, category, component, summary, description, confidence, stage2_analysis, reproduction_steps, repro_timeline, bug_ontology_tags, created_at, report_group_id, ' +
   // What the two warnings about the report's own text read (AGENT_NOTICE_COLUMNS), beside description.
   'environment, breadcrumbs, console_logs, network_logs';
 
@@ -54,8 +55,8 @@ function notFound(message: string) {
 
 /**
  * The fix packet every surface shares (report detail, fix-context, CLI
- * `mushi fix`): diagnosis, repro, suggested fix, relevant code and the
- * inventory blast-radius note. RAG is best-effort — a missing codebase index
+ * `mushi fix`): diagnosis, repro, suggested fix, the last deploy before the
+ * bug, relevant code and the inventory blast-radius note. RAG is best-effort — a missing codebase index
  * must not fail the caller. Never throws.
  */
 export async function buildReportFixPacket(
@@ -64,7 +65,7 @@ export async function buildReportFixPacket(
   anchor: InventoryAnchor | null,
   /** False for who only reads the app: finding similar code is a paid search, so the packet says it is left out. */
   codeSearch = true,
-): Promise<{ fixPacket: string | null; ragFiles: FixPacketFile[]; agentNotices: AgentNotices; agentNotice: string }> {
+): Promise<{ fixPacket: string | null; ragFiles: FixPacketFile[]; agentNotices: AgentNotices; agentNotice: string; lastDeploy: LastDeploy | null }> {
   let ragFiles: FixPacketFile[] = [];
   if (codeSearch && typeof row.summary === 'string' && row.summary && typeof row.project_id === 'string') {
     try {
@@ -79,17 +80,17 @@ export async function buildReportFixPacket(
     }
   }
   // A known native SDK error (ADR 0086): its checks, an open native_config finding first.
-  const nativePlaybook = await nativePlaybookForReport(db, playbookSource(row), { quoteEvidence: true });
+  const [nativePlaybook, lastDeploy] = await Promise.all([nativePlaybookForReport(db, playbookSource(row), { quoteEvidence: true }), lastDeployBefore(db, row)]);
   // The packet's warnings. The callers answer with them as fields too, so they are looked for once.
   const agentNotices = agentNoticesOf(row);
   const agentNotice = fixPacketNotice(row, agentNotices);
   try {
     const fixPacket = composeFixPacket(
-      fixPacketContextFromReport(row, { ragFiles, blastRadius: inventoryBlastRadiusNote(anchor), nativePlaybook, agentNotice, codeLeftOut: !codeSearch }),
+      fixPacketContextFromReport(row, { ragFiles, blastRadius: inventoryBlastRadiusNote(anchor), lastDeploy: lastDeploy?.line, nativePlaybook, agentNotice, codeLeftOut: !codeSearch }),
     );
-    return { fixPacket, ragFiles, agentNotices, agentNotice };
+    return { fixPacket, ragFiles, agentNotices, agentNotice, lastDeploy };
   } catch {
-    return { fixPacket: null, ragFiles, agentNotices, agentNotice };
+    return { fixPacket: null, ragFiles, agentNotices, agentNotice, lastDeploy };
   }
 }
 
@@ -144,7 +145,7 @@ export function registerReportAgentContextRoutes(app: Hono<{ Variables: Variable
     }
 
     const anchor = await loadInventoryAnchor(db, reportId);
-    const { fixPacket, ragFiles, agentNotices } = await buildReportFixPacket(db, row, anchor, !(await viewerOnly(db, userId, [row.project_id as string])));
+    const { fixPacket, ragFiles, agentNotices, lastDeploy } = await buildReportFixPacket(db, row, anchor, !(await viewerOnly(db, userId, [row.project_id as string])));
     const s2 = (row.stage2_analysis as Record<string, unknown> | null) ?? {};
 
     return c.json({
@@ -166,6 +167,7 @@ export function registerReportAgentContextRoutes(app: Hono<{ Variables: Variable
         bug_ontology_tags: row.bug_ontology_tags ?? [],
         inventory_action: anchor ? { node_id: anchor.nodeId, label: anchor.label } : null,
         relevant_files: ragFiles,
+        last_deploy: lastDeploy,
       },
     });
   });
