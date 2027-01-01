@@ -99,12 +99,12 @@ export function databaseState(payload: DbHealthPayload | null): { state: StatusW
   return { state: GRADE[payload.health.grade], words: others > 0 ? `${found}. Shared with ${pluralizeWithCount(others, 'other app')}` : found }
 }
 
-/** "This app, B and C use one database …"; null when no other app does. */
+/** "B and C use this database too …"; null when no other app does. */
 function sharedLine(sharedWith: string[] | null | undefined): string | null {
   if (sharedWith === null) return 'Mushi Mushi could not read whether other apps use this database too.'
   if (!sharedWith?.length) return null
-  const names = ['This app', ...sharedWith]
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} use one database. Each of them shows these same numbers.`
+  const names = [sharedWith.slice(0, -1).join(', '), sharedWith[sharedWith.length - 1]].filter(Boolean).join(' and ')
+  return `${names} ${sharedWith.length === 1 ? 'uses' : 'use'} this database too, with these same numbers.`
 }
 
 function Facts({ rows }: { rows: Array<[string, ReactNode]> }) {

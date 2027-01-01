@@ -282,7 +282,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
         ? {
             state: 'not_connected' as const,
             label: 'Not set up',
-            detail: 'Until it is, "Test proves the fix" shows Not set up and verified merge cannot merge.',
+            detail: 'Verified merge cannot merge without it.',
           }
         : {
             state: 'attention' as const,
@@ -526,7 +526,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
           status={
             <p className="text-xs text-fg-secondary" data-testid="verify-judge-key">
               {judgeOff ? (
-                'Off: without a second review, verified merge cannot merge.'
+                'Off: verified merge cannot merge without it.'
               ) : judgeKey ? (
                 <>
                   <span aria-hidden="true">✓ </span>
@@ -535,7 +535,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
               ) : (
                 <>
                   <span aria-hidden="true">! </span>
-                  No OpenAI or OpenRouter key, so the second review cannot run and verified merge cannot merge.{' '}
+                  No OpenAI or OpenRouter key, so verified merge cannot merge.{' '}
                   <Link to="/settings?tab=byok" className="text-link underline underline-offset-2">
                     Add a key
                   </Link>

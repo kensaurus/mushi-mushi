@@ -311,8 +311,7 @@ function fromInventory(inv: CheckCardsInput['inventory'], now: number): CheckCar
     const drafts = inv.draftProposals ?? 0
     if (drafts === 0) return notSetUp('/inventory')
     // REGRESSION (2027-01-01): "Not set up" stood here while drafts waited to be read.
-    const words = pluralizeWithCount(drafts, 'draft')
-    return because({ ...findings(drafts, null, now), chip: `${words} to read` }, `${words} of this list ${drafts === 1 ? 'waits' : 'wait'} for you to read`)
+    return because({ ...findings(drafts, null, now), chip: `${pluralizeWithCount(drafts, 'draft')} to read` }, `Read ${drafts === 1 ? 'it' : 'them'} to start the list`)
   }
   const n = (inv.regressed ?? 0) + (inv.openFindings ?? 0)
   if (n > 0) {
