@@ -105,8 +105,8 @@ export function needsYouMail(batch: readonly NoticeItem[], links: { page: (path:
         { kind: 'button', label: batch.length === 1 ? 'Open the bug' : 'See what needs you', url: links.page(text.url) },
       ],
       footer: [
-        'You get this mail because no phone notices and no team channel are set up for your apps. It comes at most once a day, and not when you were in the console since.',
-        { before: 'Stop these mails:', label: 'Unsubscribe', url: links.stop },
+        'You get this mail because your apps have no phone notices and no team channel. It comes at most once a day.',
+        { label: 'Stop these mails', url: links.stop },
       ],
     },
   }

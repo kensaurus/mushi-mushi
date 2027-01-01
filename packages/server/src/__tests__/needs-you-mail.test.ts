@@ -89,6 +89,19 @@ describe('runNeedsYouMails: who gets a mail', () => {
     expect(await verifyUnsubscribeToken(new URL(stop, 'https://x.example').searchParams.get('t'), SECRET)).toBe(OWNER)
   })
 
+  it.each(['hosted', 'self-hosted'])('the same words and stop link from a %s server, and no advert for other apps', async (mode) => {
+    vi.stubEnv('MUSHI_INSTANCE_MODE', mode)
+    vi.stubEnv('MUSHI_API_PUBLIC_URL', 'https://api.example')
+    await run(makeDb())
+    vi.unstubAllEnvs()
+    for (const body of [sent[0]!.text, sent[0]!.html]) {
+      expect(body).toContain('Bug 1')
+      expect(body).toContain('/reports/1?project=p')
+      expect(body).toContain('https://api.example/v1/public/email/unsubscribe?t=')
+      expect(body).not.toContain('More from KENSAURUS')
+    }
+  })
+
   it.each([
     ['a device', { user_push_subscriptions: [{ id: 1, user_id: OWNER }] }, 'has_device'],
     ['a Slack channel', { project_settings: [{ project_id: 'p', slack_channel_id: 'C1' }] }, 'has_channel'],
