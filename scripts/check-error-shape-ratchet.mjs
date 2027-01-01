@@ -4,8 +4,10 @@
  * PURPOSE: Ratchet on error answers in the old shapes. The API answers an error as
  *          `{ ok: false, error: { code, message } }`. Older routes still answer `{ error: '…' }`
  *          or `{ ok: false, error: '…' }`, which a client can't branch on and which tempt a route to
- *          put details in the text. The maxima are the counts measured on 2026-12-17; lower them as
+ *          put details in the text. The maxima are the counts measured on 2027-01-01; lower them as
  *          routes move to the code shape, never raise them to make a red run green.
+ *          It also counts log lines that turn an error into text on their own instead of through
+ *          `errorForLog` (`_shared/log-error.ts`), which keeps the error's kind and code and cleans it.
  *
  *   pnpm check:error-shapes            # exit 1 when a count is above its max
  *   pnpm check:error-shapes -- --list  # also print every match as file:line
@@ -26,13 +28,20 @@ export const METRICS = [
     id: 'bare',
     label: "c.json({ error: '…' }): no ok, no code",
     pattern: /c\.json\(\s*\{\s*error:\s*['"`]/g,
-    max: 82,
+    max: 80,
   },
   {
     id: 'string',
     label: "c.json({ ok: false, error: '…' }): an error with no code",
     pattern: /c\.json\(\s*\{\s*ok:\s*false,\s*error:\s*['"`]/g,
-    max: 26,
+    max: 25,
+  },
+  {
+    id: 'log',
+    label: "log line with String(err) or err.message: use errorForLog(err)",
+    // One line at a time: a call spread over several lines is not counted.
+    pattern: /\b(?:console|\w*log)\.(?:debug|info|warn|error)\(.*?(?:String\((?:e|\w*err|\w*error)\)|\b(?:e|\w*err|\w*error)\??\.message\b).*/gi,
+    max: 896,
   },
 ]
 
@@ -74,7 +83,7 @@ function main() {
     if (process.argv.includes('--list') || over) for (const h of hits[m.id]) console.log(`    ${h.file}:${h.line}`)
   }
   if (failed) {
-    console.error('\nA route answers an error in an old shape. Answer { ok: false, error: { code, message } } instead.')
+    console.error('\nA route answers an error in an old shape: answer { ok: false, error: { code, message } } instead. A log line: errorForLog(err).')
     process.exit(1)
   }
 }

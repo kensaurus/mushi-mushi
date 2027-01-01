@@ -61,6 +61,7 @@ import { UX_CAPTURES_BUCKET } from '../_shared/ux-runs.ts'
 import { baselinesToSweep, UX_BASELINE_DEFAULT_KEEP, type BaselineSweepRow } from '../_shared/ux-timeline.ts'
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
@@ -146,27 +147,27 @@ const handler = async (req: Request): Promise<Response> => {
     const fixAttention = await rollUpFixAttention(db)
     // Traces of deleted reports and people that Langfuse has not deleted yet. A failure never stops the sweep.
     const traceDeletions = await sweepTraceDeletions(db).catch((err) => {
-      rlog.error('trace_deletions_failed', { err: err instanceof Error ? err.message : String(err) })
+      rlog.error('trace_deletions_failed', { err: errorForLog(err) })
       return { deleted: 0, failed: 1 }
     })
     // One audit row for each data request that completed by itself; a missed one is written by the next run.
     const erasureAudit = await auditFinishedErasures(db, new Date()).catch((err) => {
-      rlog.error('erasure_audit_failed', { err: err instanceof Error ? err.message : String(err) })
+      rlog.error('erasure_audit_failed', { err: errorForLog(err) })
       return { written: 0, failed: 1 }
     })
     // Erasures that waited for a legal hold (L1 rule 5). A failure here erases nothing and never stops the sweep.
     const holdErasures = await finishWaitingErasures(db, new Date(), holdFinishDeps(db)).catch((err) => {
-      rlog.error('hold_erasures_failed', { err: err instanceof Error ? err.message : String(err) })
+      rlog.error('hold_erasures_failed', { err: errorForLog(err) })
       return { waiting: 0, notices: 0, finished: 0, failed: 1 }
     })
     // Promise numbers past their 400 days (promise-series.ts). A failure never stops the sweep.
     const promiseSeries = await sweepPromiseSeries(db, new Date()).catch((err) => {
-      rlog.error('promise_series_sweep_failed', { err: err instanceof Error ? err.message : String(err) })
+      rlog.error('promise_series_sweep_failed', { err: errorForLog(err) })
       return 0
     })
     // Reports parked while restricted whose mark is gone: at most 20 go back to classification a run.
     const { data: requeued, error: requeueErr } = await db.rpc('requeue_parked_reports', { p_limit: 20 })
-    if (requeueErr) rlog.warn('requeue_parked_failed', { err: requeueErr.message })
+    if (requeueErr) rlog.warn('requeue_parked_failed', { err: errorForLog(requeueErr) })
 
     await cron.finish({
       rowsAffected: totalDeleted + voice.audio_deleted + voice.sessions_expired + traces.deleted + opsLogs.llm_invocations + opsLogs.fix_events + opsLogs.fix_change_requests + opsLogs.voice_transcripts_cleared + uxCaptures.deleted + uxBaselines.deleted + freshEyesShots.deleted + synthetic.accounts_deleted + productionChecks.deleted + localShadow.results + localShadow.jobs + promiseSeries,
@@ -227,7 +228,7 @@ const handler = async (req: Request): Promise<Response> => {
     })
   } catch (err) {
     rlog.error('retention_sweep_failed', {
-      err: err instanceof Error ? err.message : String(err),
+      err: errorForLog(err),
     })
     await cron.fail(err)
     throw err
@@ -284,7 +285,7 @@ export async function runSweep(db: ReturnType<typeof getServiceClient>): Promise
     .returns<ProjectRow[]>()
 
   if (error) {
-    rlog.error('list_projects_failed', { err: error.message })
+    rlog.error('list_projects_failed', { err: errorForLog(error) })
     return []
   }
 
@@ -549,7 +550,7 @@ export async function deleteOldReportsBatch(
         if ((await deleteObject(db, projectId, path)) !== false) screenshotsDeleted++
       } catch (err) {
         keptIds.push(row.id)
-        rlog.warn('screenshot_delete_failed', { project_id: projectId, err: String(err).slice(0, 200) })
+        rlog.warn('screenshot_delete_failed', { project_id: projectId, err: errorForLog(err) })
         continue nextRow
       }
     }
@@ -601,7 +602,7 @@ export async function sweepLlmTraces(
     .select('project_id, llm_traces_retention_days, legal_hold')
     .returns<TracePolicyRow[]>()
   if (error) {
-    rlog.error('llm_trace_policies_failed', { err: error.message })
+    rlog.error('llm_trace_policies_failed', { err: errorForLog(error) })
     return { projects: 0, deleted: 0, errors: 1 }
   }
 
@@ -623,7 +624,7 @@ export async function sweepLlmTraces(
         .limit(TRACE_BATCH)
         .returns<Array<{ id: string }>>()
       if (selErr) {
-        rlog.error('llm_trace_select_failed', { project_id: p.project_id, err: selErr.message })
+        rlog.error('llm_trace_select_failed', { project_id: p.project_id, err: errorForLog(selErr) })
         errors++
         break
       }
@@ -631,7 +632,7 @@ export async function sweepLlmTraces(
       if (ids.length === 0) break
       const { error: delErr } = await db.from('llm_invocations').delete().in('id', ids)
       if (delErr) {
-        rlog.error('llm_trace_delete_failed', { project_id: p.project_id, err: delErr.message })
+        rlog.error('llm_trace_delete_failed', { project_id: p.project_id, err: errorForLog(delErr) })
         errors++
         break
       }
@@ -705,7 +706,7 @@ export async function sweepOperationalLogs(
       .returns<Array<{ project_id: string; legal_hold: boolean | null }>>(),
   ])
   if (projErr || polErr) {
-    rlog.error('ops_log_sweep_list_failed', { err: (projErr ?? polErr)?.message })
+    rlog.error('ops_log_sweep_list_failed', { err: errorForLog(projErr ?? polErr) })
     return { ...out, errors: 1 }
   }
   const policy = new Map((policies ?? []).map((p) => [p.project_id, p]))
@@ -771,7 +772,7 @@ export async function sweepOperationalLogs(
   const { data: cleared, error: vErr } = await q.select('id, project_id').returns<Array<{ id: string; project_id: string }>>()
   if (vErr) {
     out.errors++
-    rlog.warn('voice_transcript_clear_failed', { err: vErr.message })
+    rlog.warn('voice_transcript_clear_failed', { err: errorForLog(vErr) })
   } else {
     out.voice_transcripts_cleared = cleared?.length ?? 0
     for (const row of cleared ?? []) if (row.project_id) tally(row.project_id).voice_transcripts_cleared++
@@ -847,7 +848,7 @@ export async function sweepVoiceIntake(db: ReturnType<typeof getServiceClient>):
     .returns<Array<{ id: string }>>()
   if (expireErr) {
     // Migration window (table not yet created) or transient — log, keep sweeping.
-    rlog.warn('voice_sessions_expire_failed', { err: expireErr.message })
+    rlog.warn('voice_sessions_expire_failed', { err: errorForLog(expireErr) })
   } else {
     stats.sessions_expired = expired?.length ?? 0
   }
@@ -858,7 +859,7 @@ export async function sweepVoiceIntake(db: ReturnType<typeof getServiceClient>):
     .select('project_id, voice_audio_retention_days')
     .returns<VoiceSettingsRow[]>()
   if (settingsErr) {
-    rlog.warn('voice_settings_list_failed', { err: settingsErr.message })
+    rlog.warn('voice_settings_list_failed', { err: errorForLog(settingsErr) })
     return stats
   }
 
@@ -877,7 +878,7 @@ export async function sweepVoiceIntake(db: ReturnType<typeof getServiceClient>):
       .limit(VOICE_AUDIO_BATCH)
       .returns<VoiceAudioRow[]>()
     if (candErr) {
-      rlog.warn('voice_audio_candidates_failed', { project_id: row.project_id, err: candErr.message })
+      rlog.warn('voice_audio_candidates_failed', { project_id: row.project_id, err: errorForLog(candErr) })
       continue
     }
     if (!candidates || candidates.length === 0) continue
@@ -886,7 +887,7 @@ export async function sweepVoiceIntake(db: ReturnType<typeof getServiceClient>):
     const paths = candidates.map((c) => c.audio_path).filter(Boolean)
     const { error: rmErr } = await removeStoredFiles(db, VOICE_INTAKE_BUCKET, paths)
     if (rmErr) {
-      rlog.warn('voice_audio_remove_failed', { project_id: row.project_id, count: paths.length, err: rmErr.message })
+      rlog.warn('voice_audio_remove_failed', { project_id: row.project_id, count: paths.length, err: errorForLog(rmErr) })
       continue
     }
 
@@ -895,7 +896,7 @@ export async function sweepVoiceIntake(db: ReturnType<typeof getServiceClient>):
       .from('voice_intake_sessions')
       .update({ audio_path: null })
       .in('id', ids)
-    if (clearErr) rlog.warn('voice_audio_clear_failed', { project_id: row.project_id, err: clearErr.message })
+    if (clearErr) rlog.warn('voice_audio_clear_failed', { project_id: row.project_id, err: errorForLog(clearErr) })
 
     const reportIds = candidates.map((c) => c.report_id).filter((r): r is string => typeof r === 'string')
     if (reportIds.length > 0) {
@@ -903,7 +904,7 @@ export async function sweepVoiceIntake(db: ReturnType<typeof getServiceClient>):
         .from('reports')
         .update({ voice_audio_path: null })
         .in('id', reportIds)
-      if (repErr) rlog.warn('voice_audio_report_clear_failed', { project_id: row.project_id, err: repErr.message })
+      if (repErr) rlog.warn('voice_audio_report_clear_failed', { project_id: row.project_id, err: errorForLog(repErr) })
     }
 
     stats.audio_deleted += paths.length
@@ -953,7 +954,7 @@ export async function sweepUxCaptures(db: ReturnType<typeof getServiceClient>): 
     .returns<UxSettingsRow[]>()
   if (settingsErr) {
     // Migration window (column not yet created) or transient: log, keep going.
-    rlog.warn('ux_capture_settings_failed', { err: settingsErr.message })
+    rlog.warn('ux_capture_settings_failed', { err: errorForLog(settingsErr) })
     return stats
   }
   for (const row of settings ?? []) {
@@ -973,7 +974,7 @@ export async function sweepUxCaptures(db: ReturnType<typeof getServiceClient>): 
         .limit(UX_CAPTURE_BATCH)
         .returns<UxThumbRow[]>()
       if (selErr) {
-        rlog.warn('ux_capture_select_failed', { project_id: row.project_id, table, err: selErr.message })
+        rlog.warn('ux_capture_select_failed', { project_id: row.project_id, table, err: errorForLog(selErr) })
         continue
       }
       if (!rows?.length) continue
@@ -981,7 +982,7 @@ export async function sweepUxCaptures(db: ReturnType<typeof getServiceClient>): 
       if (paths.length > 0) {
         const { error: rmErr } = await db.storage.from(UX_CAPTURES_BUCKET).remove(paths)
         if (rmErr) {
-          rlog.warn('ux_capture_remove_failed', { project_id: row.project_id, count: paths.length, err: rmErr.message })
+          rlog.warn('ux_capture_remove_failed', { project_id: row.project_id, count: paths.length, err: errorForLog(rmErr) })
           continue
         }
       }
@@ -989,7 +990,7 @@ export async function sweepUxCaptures(db: ReturnType<typeof getServiceClient>): 
         .from(table)
         .update(legacy ? { thumb_before: null, thumb_after: null, thumb_diff: null, thumbs: {} } : { thumbs: {} })
         .in('id', rows.map((s) => s.id))
-      if (clearErr) rlog.warn('ux_capture_clear_failed', { project_id: row.project_id, table, err: clearErr.message })
+      if (clearErr) rlog.warn('ux_capture_clear_failed', { project_id: row.project_id, table, err: errorForLog(clearErr) })
       stats.deleted += paths.length
     }
   }
@@ -1019,7 +1020,7 @@ export async function sweepUxBaselines(db: ReturnType<typeof getServiceClient>):
     .returns<BaselineKeepRow[]>()
   if (settingsErr) {
     // Migration window (column not yet created) or transient: log, keep going.
-    rlog.warn('ux_baseline_settings_failed', { err: settingsErr.message })
+    rlog.warn('ux_baseline_settings_failed', { err: errorForLog(settingsErr) })
     return stats
   }
   for (const row of settings ?? []) {
@@ -1032,18 +1033,18 @@ export async function sweepUxBaselines(db: ReturnType<typeof getServiceClient>):
       .limit(UX_BASELINE_READ)
       .returns<BaselineSweepRow[]>()
     if (error) {
-      rlog.warn('ux_baseline_select_failed', { project_id: row.project_id, err: error.message })
+      rlog.warn('ux_baseline_select_failed', { project_id: row.project_id, err: errorForLog(error) })
       continue
     }
     const drop = baselinesToSweep(rows ?? [], keep).slice(0, UX_CAPTURE_BATCH)
     if (!drop.length) continue
     const { error: rmErr } = await db.storage.from(UX_CAPTURES_BUCKET).remove(drop.map((d) => d.capture_path))
     if (rmErr) {
-      rlog.warn('ux_baseline_remove_failed', { project_id: row.project_id, count: drop.length, err: rmErr.message })
+      rlog.warn('ux_baseline_remove_failed', { project_id: row.project_id, count: drop.length, err: errorForLog(rmErr) })
       continue
     }
     const { error: delErr } = await db.from('ux_baselines').delete().eq('project_id', row.project_id).in('id', drop.map((d) => d.id))
-    if (delErr) rlog.warn('ux_baseline_delete_failed', { project_id: row.project_id, err: delErr.message })
+    if (delErr) rlog.warn('ux_baseline_delete_failed', { project_id: row.project_id, err: errorForLog(delErr) })
     else stats.deleted += drop.length
   }
   return stats
@@ -1070,14 +1071,14 @@ export async function sweepProductionChecks(db: ReturnType<typeof getServiceClie
   for (let batch = 0; batch < 50; batch++) {
     const { data, error } = await db.from('production_checks').select('id').lt('created_at', cutoff).order('created_at', { ascending: true }).limit(1000)
     if (error) {
-      rlog.warn('production_checks sweep read failed', { err: error.message })
+      rlog.warn('production_checks sweep read failed', { err: errorForLog(error) })
       break
     }
     const ids = (data ?? []).map((r) => (r as { id: string }).id)
     if (!ids.length) break
     const { error: delErr } = await db.from('production_checks').delete().in('id', ids)
     if (delErr) {
-      rlog.warn('production_checks sweep delete failed', { err: delErr.message })
+      rlog.warn('production_checks sweep delete failed', { err: errorForLog(delErr) })
       break
     }
     deleted += ids.length
@@ -1091,7 +1092,7 @@ export async function sweepFreshEyesShots(db: ReturnType<typeof getServiceClient
   const { data: settingsRows, error: settingsErr } = await db.from('project_settings').select('project_id, ux_capture_retention_days')
   const settings = settingsRows as UxSettingsRow[] | null
   if (settingsErr) {
-    rlog.warn('fresh_eyes_settings_failed', { err: settingsErr.message })
+    rlog.warn('fresh_eyes_settings_failed', { err: errorForLog(settingsErr) })
     return stats
   }
   for (const row of settings ?? []) {
@@ -1106,7 +1107,7 @@ export async function sweepFreshEyesShots(db: ReturnType<typeof getServiceClient
       .is('counts->>shots_cleared', null)
       .limit(UX_CAPTURE_BATCH)
     if (error) {
-      rlog.warn('fresh_eyes_select_failed', { project_id: row.project_id, err: error.message })
+      rlog.warn('fresh_eyes_select_failed', { project_id: row.project_id, err: errorForLog(error) })
       continue
     }
     const runs = runRows as FreshEyesShotRow[] | null
@@ -1117,12 +1118,12 @@ export async function sweepFreshEyesShots(db: ReturnType<typeof getServiceClient
       if (paths.length) {
         const { error: rmErr } = await db.storage.from(UX_CAPTURES_BUCKET).remove(paths)
         if (rmErr) {
-          rlog.warn('fresh_eyes_remove_failed', { project_id: row.project_id, count: paths.length, err: rmErr.message })
+          rlog.warn('fresh_eyes_remove_failed', { project_id: row.project_id, count: paths.length, err: errorForLog(rmErr) })
           continue
         }
       }
       const { error: markErr } = await db.from('ux_runs').update({ counts: { ...(run.counts ?? {}), shots_cleared: true } }).eq('id', run.id)
-      if (markErr) rlog.warn('fresh_eyes_mark_failed', { run_id: run.id, err: markErr.message })
+      if (markErr) rlog.warn('fresh_eyes_mark_failed', { run_id: run.id, err: errorForLog(markErr) })
       stats.deleted += paths.length
     }
   }
@@ -1145,13 +1146,13 @@ export async function rollUpFixAttention(
   try {
     const { data, error } = await db.rpc('fix_attention_rollup', { p_keep_days: 90 })
     if (error) {
-      rlog.warn('fix attention rollup failed', { err: String(error.message ?? '').slice(0, 200) })
+      rlog.warn('fix attention rollup failed', { err: errorForLog(error) })
       return { events_rolled_up: 0, logins_cleared: 0, error: 'rollup_failed' }
     }
     const d = (data ?? {}) as { events_rolled_up?: number; logins_cleared?: number }
     return { events_rolled_up: Number(d.events_rolled_up ?? 0), logins_cleared: Number(d.logins_cleared ?? 0) }
   } catch (err) {
-    rlog.warn('fix attention rollup failed', { err: String(err).slice(0, 200) })
+    rlog.warn('fix attention rollup failed', { err: errorForLog(err) })
     return { events_rolled_up: 0, logins_cleared: 0, error: 'rollup_failed' }
   }
 }
@@ -1172,10 +1173,10 @@ async function sweepLocalShadow(db: ReturnType<typeof getServiceClient>, now: Da
   const resultsCutoff = new Date(now.getTime() - LOCAL_SHADOW_RETENTION_DAYS * day).toISOString()
   const jobsCutoff = new Date(now.getTime() - LOCAL_SHADOW_JOB_TTL_DAYS * day).toISOString()
   const r = await db.from('ai_shadow_results').delete({ count: 'exact' }).lt('created_at', resultsCutoff)
-  if (r.error) rlog.warn('ai_shadow_results sweep failed', { err: r.error.message })
+  if (r.error) rlog.warn('ai_shadow_results sweep failed', { err: errorForLog(r.error) })
   else out.results = r.count ?? 0
   const j = await db.from('ai_infer_jobs').delete({ count: 'exact' }).lt('created_at', jobsCutoff)
-  if (j.error) rlog.warn('ai_infer_jobs sweep failed', { err: j.error.message })
+  if (j.error) rlog.warn('ai_infer_jobs sweep failed', { err: errorForLog(j.error) })
   else out.jobs = j.count ?? 0
   return out
 }

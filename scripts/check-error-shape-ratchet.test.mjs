@@ -19,6 +19,14 @@ test('never counts the code shape or a variable', () => {
   assert.deepEqual(count('return c.json({ ok: false, error: result.error })'), { bare: 0, string: 0 })
 })
 
+test('counts a log line that writes an error its own way, once', () => {
+  const log = (text) => countShapes(['f.ts'], () => text).log.length
+  assert.equal(log("rlog.warn('x failed', { err: err instanceof Error ? err.message : String(err) })"), 1)
+  assert.equal(log("log.error('x failed', { err: selErr.message })\nconsole.error(String(e))"), 2)
+  assert.equal(log("log.error('x failed', { err: errorForLog(err) })"), 0)
+  assert.equal(log("return { ok: false, detail: err.message }"), 0)
+})
+
 test('reports the line of each match', () => {
   const hits = countShapes(['a.ts'], () => "x\ny\nreturn c.json({ error: 'z' })")
   assert.deepEqual(hits.bare, [{ file: 'a.ts', line: 3 }])

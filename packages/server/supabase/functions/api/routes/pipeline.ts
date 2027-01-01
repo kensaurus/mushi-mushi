@@ -48,6 +48,7 @@ import { getServiceClient } from '../../_shared/db.ts';
 import { isLiveObservation } from '../../_shared/live-observation.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { requireAudit } from '../../_shared/audit-required.ts';
 import { fetchWithTimeout } from '../../_shared/http.ts';
@@ -350,7 +351,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
   // failed read leaves them all under "no fix started", as before.
   const waiting = reports.filter((r) => WAITING_STATUSES.has(r.status)).map((r) => r.id);
   const historyP = readReportHistory(db as never, waiting).catch((err) => {
-    plog.warn('report history read failed', { err: err instanceof Error ? err.message : String(err) });
+    plog.warn('report history read failed', { err: errorForLog(err) });
     return undefined;
   });
   const expiredP = readExpired(db, projectIds, now);
@@ -373,7 +374,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
   // The latest event per attempt: small chunks, since CI writes many events per PR.
   const eventsP = inChunks<EventRow>(attemptIds, (ids) => db.from('fix_events').select('fix_attempt_id, at, label').in('fix_attempt_id', ids).gte('at', since3).order('at', { ascending: false }).limit(1000) as never, 20).catch(
     (err) => {
-      plog.warn('fix events read failed', { err: err instanceof Error ? err.message : String(err) });
+      plog.warn('fix events read failed', { err: errorForLog(err) });
       return [] as EventRow[];
     },
   );
@@ -389,7 +390,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
         return { jobs: await ciJobsForHeads(db, projectIds, heads), readable: true };
       } catch (err) {
         // The PR's own check summary (check_run_conclusion) still reads red or green.
-        plog.warn('ci jobs read failed', { err: err instanceof Error ? err.message : String(err) });
+        plog.warn('ci jobs read failed', { err: errorForLog(err) });
         return { jobs: new Map<string, CiJobForRepair[]>(), readable: false };
       }
     }),
@@ -517,7 +518,7 @@ async function readActionFacts(db: Db, projectIds: string[], attempts: AttemptRo
       rerunRefused,
     };
   } catch (err) {
-    plog.warn('action facts read failed', { err: err instanceof Error ? err.message : String(err) });
+    plog.warn('action facts read failed', { err: errorForLog(err) });
     return null;
   }
 }
@@ -564,7 +565,7 @@ async function readLocalInfra(db: Db, projectIds: string[], now: Date) {
     });
     return localInfraGroup(stuck, open, new Map(lanes.map((l) => [l.id, l.name])), now);
   } catch (err) {
-    plog.warn('local worker runs read failed', { err: err instanceof Error ? err.message : String(err) });
+    plog.warn('local worker runs read failed', { err: errorForLog(err) });
     return null;
   }
 }
@@ -592,7 +593,7 @@ async function readExpired(db: Db, projectIds: string[], now: Date): Promise<Exp
     );
     return rows.map((r) => ({ id: r.id, project_id: r.project_id, title: r.title, summary: r.summary, expired: (r.custom_metadata?.expired as ExpiredReportRow['expired']) ?? null }));
   } catch (err) {
-    plog.warn('expired reports read failed', { err: err instanceof Error ? err.message : String(err) });
+    plog.warn('expired reports read failed', { err: errorForLog(err) });
     return [];
   }
 }
@@ -639,7 +640,7 @@ async function readOpenReverts(db: Db, projectIds: string[]): Promise<OpenRevert
       };
     });
   } catch (err) {
-    plog.warn('open reverts read failed', { err: err instanceof Error ? err.message : String(err) });
+    plog.warn('open reverts read failed', { err: errorForLog(err) });
     return [];
   }
 }
@@ -674,7 +675,7 @@ async function readHeldReverts(db: Db, projectIds: string[], now: Date): Promise
       return { id: r.id, project_id: r.project_id, fix_attempt_id: r.fix_attempt_id, created_at: r.created_at, detail: r.detail, report_id: fix?.report_id ?? null, fix_title: fix?.summary ?? null, fix_pr_number: fix?.pr_number ?? null, fix_pr_url: fix?.pr_url ?? null };
     });
   } catch (err) {
-    plog.warn('held reverts read failed', { err: err instanceof Error ? err.message : String(err) });
+    plog.warn('held reverts read failed', { err: errorForLog(err) });
     return [];
   }
 }
@@ -697,7 +698,7 @@ async function readIntake(db: Db, projectIds: string[], now: Date) {
     db.from('report_ingest_rejections').select('day').order('day', { ascending: true }).limit(1),
   ]);
   if (rowsRes.error || firstRes.error) {
-    plog.warn('intake rejections read failed', { err: (rowsRes.error ?? firstRes.error)?.message });
+    plog.warn('intake rejections read failed', { err: errorForLog(rowsRes.error ?? firstRes.error) });
     return null;
   }
   const first = ((firstRes.data ?? []) as Array<{ day: string }>)[0]?.day ?? null;
@@ -742,7 +743,7 @@ export async function readDispatchers(db: Db, projectIds: string[], projects: Di
       lanes,
     });
   } catch (err) {
-    plog.warn('dispatcher read failed', { err: err instanceof Error ? err.message : String(err) });
+    plog.warn('dispatcher read failed', { err: errorForLog(err) });
     return null;
   }
 }
@@ -774,7 +775,7 @@ async function overlayLiveFailingChecks(
     if (!names) return;
     item.failingChecks = [...names].sort((a, b) => a.localeCompare(b));
   } catch (err) {
-    plog.warn('live failing checks unread', { fixId: attempt.id, err: err instanceof Error ? err.message : String(err) });
+    plog.warn('live failing checks unread', { fixId: attempt.id, err: errorForLog(err) });
   }
 }
 
@@ -809,7 +810,7 @@ async function readRegisteredLanes(db: Db, projectIds: string[], now: Date) {
     const online = new Set(hosts.filter((h) => !h.revoked_at && hostOnline(h.last_heartbeat_at, now)).map((h) => h.id));
     return lanes.map((l) => ({ project_id: l.project_id, online: online.has(l.host_id), paused: l.paused, drain: l.drain, stop_at: l.stop_at, mode: l.mode, model: l.model }));
   } catch (err) {
-    plog.warn('local worker lanes read failed', { err: err instanceof Error ? err.message : String(err) });
+    plog.warn('local worker lanes read failed', { err: errorForLog(err) });
     return [];
   }
 }
@@ -1148,7 +1149,7 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
       try {
         results.push(await runAction(db, deps, action, a, reason, author, now, cloudCache, decider, commentOnPr, foldedInto));
       } catch (err) {
-        plog.warn('pipeline action failed', { action, fixId: id, err: err instanceof Error ? err.message : String(err) });
+        plog.warn('pipeline action failed', { action, fixId: id, err: errorForLog(err) });
         results.push({ id, ok: false, message: 'Something failed on the way; nothing may have changed. Try again.' });
       }
     }
@@ -1197,7 +1198,7 @@ async function revertAction(c: Ctx, db: Db, userId: string, action: 'close_rever
   try {
     results.push(...(await setRevertPrs(db as never, liveRevertGithub(db), allowed, action === 'close_revert' ? 'closed' : 'open', now)));
   } catch (err) {
-    plog.warn('revert action failed', { action, err: err instanceof Error ? err.message : String(err) });
+    plog.warn('revert action failed', { action, err: errorForLog(err) });
     results.push(...allowed.map((r) => ({ id: r.id, ok: false, message: 'Something failed on the way; nothing may have changed. Try again.' })));
   }
   for (const p of new Set(allowed.map((r) => r.project_id))) {
@@ -1240,7 +1241,7 @@ async function expireAction(c: Ctx, db: Db, userId: string, action: 'expire' | '
     try {
       results.push(...(action === 'expire' ? await expireReports(db as never, allowed, { now, by: userId }) : await unexpireReports(db as never, allowed, { now })));
     } catch (err) {
-      plog.warn('pipeline expiry failed', { action, err: err instanceof Error ? err.message : String(err) });
+      plog.warn('pipeline expiry failed', { action, err: errorForLog(err) });
       results.push(...allowed.map((id) => ({ id, ok: false, message: 'Something failed on the way; nothing may have changed. Try again.' })));
     }
   }

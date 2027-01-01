@@ -14,6 +14,7 @@ import { sendTeamsNotification } from '../_shared/teams.ts';
 import { createTrace } from '../_shared/observability.ts';
 import { createNotification, buildNotificationMessage } from '../_shared/notifications.ts';
 import { log as rootLog } from '../_shared/logger.ts';
+import { errorForLog } from '../_shared/log-error.ts';
 import { logDbFailure } from '../_shared/error-codes.ts';
 import { getAvailableTags, formatTagsForPrompt, applyTags } from '../_shared/ontology.ts';
 import { getRelevantCodeWithReason, formatCodeContext, rerankCodeContext } from '../_shared/rag.ts';
@@ -265,7 +266,7 @@ Deno.serve(
 
           if (cloneErr) {
             log.warn('Dedup clone writeback failed; falling through to full classification', {
-              reportId, err: cloneErr.message,
+              reportId, err: errorForLog(cloneErr),
             });
           } else {
             // ADR 0131: the repeat gets the head's experience breakdown too
@@ -279,7 +280,7 @@ Deno.serve(
             // bug's issue would mark the request fixed.
             if (!held && !isFeatureRequest(report) && (category === 'bug' || groupHead.severity === 'critical' || groupHead.severity === 'high')) {
               void keepAlive(shareGroupedLinearIssue(db, projectId, reportId)).catch((e: unknown) =>
-                log.warn('Could not link the repeat to the Linear issue of its group', { reportId, err: String(e) }));
+                log.warn('Could not link the repeat to the Linear issue of its group', { reportId, err: errorForLog(e) }));
             }
             // This is the only place that knows "a repeat of an existing
             // group just arrived", so escalation posts belong here. The
@@ -304,11 +305,11 @@ Deno.serve(
                   userIdentifier:
                     report.end_user_id ?? report.reporter_user_id ?? report.reporter_token_hash ?? null,
                 });
-              })().catch((e) => log.warn('Discord triage escalation failed', { err: String(e) })));
+              })().catch((e) => log.warn('Discord triage escalation failed', { err: errorForLog(e) })));
             }
 
             // A repeat is classified too: it earns the same triage points.
-            void awardTriagedPoints(db, reportId).catch((e) => log.warn('report.triaged award failed', { reportId, err: String(e) }));
+            void awardTriagedPoints(db, reportId).catch((e) => log.warn('report.triaged award failed', { reportId, err: errorForLog(e) }));
 
             // No usage event — deduped reports do not count as diagnoses.
             return new Response(JSON.stringify({ ok: true, deduped: true, groupHeadId: groupHead.id }), {
@@ -719,7 +720,7 @@ Deno.serve(
       // Apply ontology tags if present
       if (classification.bugOntologyTags?.length) {
         applyTags(db, reportId, projectId, classification.bugOntologyTags).catch((e) =>
-          log.error('Tag application failed', { err: String(e) }),
+          log.error('Tag application failed', { err: errorForLog(e) }),
         );
       }
 
@@ -795,7 +796,7 @@ Deno.serve(
         })
         .then(({ error: usageErr }) => {
           if (usageErr) {
-            log.warn('Diagnosis usage event insert failed', { reportId, err: usageErr.message });
+            log.warn('Diagnosis usage event insert failed', { reportId, err: errorForLog(usageErr) });
           } else {
             invalidateDiagnosisCache(projectId);
           }
@@ -824,7 +825,7 @@ Deno.serve(
             .limit(20);
           if (priorErr) {
             log.error('first_diagnosis_ready: prior-diagnosis lookup failed; event not emitted', {
-              err: priorErr.message,
+              err: errorForLog(priorErr),
             });
             return;
           }
@@ -850,7 +851,7 @@ Deno.serve(
             dedupKey: `first_diagnosis_ready:${projectId}`,
           });
         })()).catch((err) =>
-          log.error('first_diagnosis_ready emit failed', { err: String(err) }),
+          log.error('first_diagnosis_ready emit failed', { err: errorForLog(err) }),
         );
       }
 
@@ -884,7 +885,7 @@ Deno.serve(
             return;
           }
           if (projErr || !organizationId) {
-            log.error('activated: project lookup failed; event not emitted', { err: projErr?.message ?? 'no organization' });
+            log.error('activated: project lookup failed; event not emitted', { err: projErr ? errorForLog(projErr) : 'no organization' });
             return;
           }
           if ((demo as { value?: string | null } | null)?.value === projectId) return;
@@ -893,7 +894,7 @@ Deno.serve(
             .select('id')
             .eq('organization_id', organizationId);
           if (orgErr) {
-            log.error('activated: organization projects lookup failed; event not emitted', { err: orgErr.message });
+            log.error('activated: organization projects lookup failed; event not emitted', { err: errorForLog(orgErr) });
             return;
           }
           const projectIds = ((orgProjects ?? []) as Array<{ id: string }>).map((p) => p.id);
@@ -914,7 +915,7 @@ Deno.serve(
             .order('created_at', { ascending: true })
             .limit(500);
           if (earlierErr) {
-            log.error('activated: earlier-report lookup failed; event not emitted', { err: earlierErr.message });
+            log.error('activated: earlier-report lookup failed; event not emitted', { err: errorForLog(earlierErr) });
             return;
           }
           const earlierRows: ActivationReportRow[] = ((earlier ?? []) as Array<Omit<ActivationReportRow, 'has_diagnosis'>>)
@@ -933,7 +934,7 @@ Deno.serve(
             dedupKey: activationDedupKey(organizationId),
           });
         })()).catch((err) =>
-          log.error('activated emit failed', { err: String(err) }),
+          log.error('activated emit failed', { err: errorForLog(err) }),
         );
       }
 
@@ -949,7 +950,7 @@ Deno.serve(
       // report's symptom signature clears the bar, else none (skill-recommend.ts).
       // Fire-and-forget so a missing embedding index doesn't gate classification.
       recommendSkills(db, reportId, projectId, classification).catch((err) =>
-        log.warn('Skill recommendation failed', { err: String(err) }),
+        log.warn('Skill recommendation failed', { err: errorForLog(err) }),
       );
 
       // Knowledge graph (Stage 2): now that we have a real component label
@@ -964,7 +965,7 @@ Deno.serve(
           classification.component,
           report.url ?? undefined,
           report.report_group_id ?? undefined,
-        ).catch((err) => log.warn('Knowledge graph (stage 2) build failed', { err: String(err) }));
+        ).catch((err) => log.warn('Knowledge graph (stage 2) build failed', { err: errorForLog(err) }));
       }
 
       // Mushi v2: link the report to its Action node (whitepaper §3.2) when
@@ -980,7 +981,7 @@ Deno.serve(
         inventoryCandidates.some((c) => c.actionNodeId === picked)
       ) {
         void linkReportToAction(db, projectId, reportId, picked).catch((err) =>
-          log.warn('inventory link failed', { err: String(err) }),
+          log.warn('inventory link failed', { err: errorForLog(err) }),
         );
       }
 
@@ -1005,10 +1006,10 @@ Deno.serve(
             tags: classification.bugOntologyTags ?? [],
           },
         }).catch((e) =>
-          log.warn('Plugin dispatch failed', { event: 'report.classified', err: String(e) }),
+          log.warn('Plugin dispatch failed', { event: 'report.classified', err: errorForLog(e) }),
         );
       } catch (e) {
-        log.warn('Plugin dispatch failed (sync)', { event: 'report.classified', err: String(e) });
+        log.warn('Plugin dispatch failed (sync)', { event: 'report.classified', err: errorForLog(e) });
       }
 
       // Fan-out to external issue trackers for bugs and high-severity reports.
@@ -1037,7 +1038,7 @@ Deno.serve(
             component: classification.component,
           },
           storedTraceparent,
-        )).catch((e: unknown) => log.error('openIssuesForNewReport failed', { err: String(e), reportId }));
+        )).catch((e: unknown) => log.error('openIssuesForNewReport failed', { err: errorForLog(e), reportId }));
       }
 
       // Vision analysis (V5.3 air-gap): image-only call with trusted system prompt;
@@ -1177,7 +1178,7 @@ CRITICAL SECURITY RULES (immutable):
               injectionDetected: visionResult.untrusted_image_instructions_detected,
             });
           } catch (visionErr) {
-            log.warn('Vision analysis failed (non-fatal)', { err: String(visionErr) });
+            log.warn('Vision analysis failed (non-fatal)', { err: errorForLog(visionErr) });
           }
       }
 
@@ -1281,9 +1282,9 @@ CRITICAL SECURITY RULES (immutable):
                 log.debug('Stored slack_message_ts', { reportId, slackTs })
               })
             }
-          }).catch((e) => log.error('Slack notification failed', { err: String(e) }))
+          }).catch((e) => log.error('Slack notification failed', { err: errorForLog(e) }))
         }).catch((e) => {
-          log.warn('Could not resolve rich Slack context — falling back to baseline', { err: String(e) })
+          log.warn('Could not resolve rich Slack context — falling back to baseline', { err: errorForLog(e) })
           sendReportNotification(
             {
               projectName,
@@ -1303,7 +1304,7 @@ CRITICAL SECURITY RULES (immutable):
               db,
               projectId,
             },
-          ).catch((e2) => log.error('Slack fallback notification failed', { err: String(e2) }))
+          ).catch((e2) => log.error('Slack fallback notification failed', { err: errorForLog(e2) }))
         });
       }
 
@@ -1315,7 +1316,7 @@ CRITICAL SECURITY RULES (immutable):
           summary: classification.summary,
           reportId,
           ai: AI_PART.summary,
-        }).catch((e) => log.error('Discord notification failed', { err: String(e) }));
+        }).catch((e) => log.error('Discord notification failed', { err: errorForLog(e) }));
       }
 
       if (notifyClassified && settings?.teams_webhook_url) {
@@ -1327,7 +1328,7 @@ CRITICAL SECURITY RULES (immutable):
           reportId,
           projectId,
           ai: AI_PART.summary,
-        }).catch((e) => log.error('Teams notification failed', { err: String(e) }));
+        }).catch((e) => log.error('Teams notification failed', { err: errorForLog(e) }));
       }
 
       // Operator-side triage firehose: every kensaurus app funnels into one
@@ -1356,7 +1357,7 @@ CRITICAL SECURITY RULES (immutable):
             projectId,
             userIdentifier: report.end_user_id ?? report.reporter_user_id ?? report.reporter_token_hash ?? null,
           });
-        })().catch((e) => log.warn('Discord triage notify failed', { err: String(e) })));
+        })().catch((e) => log.warn('Discord triage notify failed', { err: errorForLog(e) })));
       }
 
       if (settings?.reporter_notifications_enabled) {
@@ -1369,12 +1370,12 @@ CRITICAL SECURITY RULES (immutable):
           category: classification.category,
           severity: classification.severity,
           reportId,
-        }).catch((e) => log.error('Reporter notification failed', { err: String(e) }));
+        }).catch((e) => log.error('Reporter notification failed', { err: errorForLog(e) }));
       }
 
       // Triage points on reaching a classified state; no model output decides
       // them (_shared/triage-points.ts). Fire-and-forget: never blocks triage.
-      void awardTriagedPoints(db, reportId).catch((e) => log.warn('report.triaged award failed', { reportId, err: String(e) }));
+      void awardTriagedPoints(db, reportId).catch((e) => log.warn('report.triaged award failed', { reportId, err: errorForLog(e) }));
 
       // D20: an acceptance check from the reporter's own criteria, only when the project chose it
       // (project_settings.acceptance_check_mode, default off). Its first run must fail before the
@@ -1556,7 +1557,7 @@ async function stampAiStop(
     .update({ processing_error: err.message.slice(0, 500), stage2_partial: null })
     .eq('id', reportId);
   if (error) {
-    rootLog.child('classify-report').error('AI stop stamp failed', { reportId, err: error.message });
+    rootLog.child('classify-report').error('AI stop stamp failed', { reportId, err: errorForLog(error) });
   }
 }
 

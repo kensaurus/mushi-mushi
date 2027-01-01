@@ -17,6 +17,7 @@ import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { createPrFromFiles } from '../../_shared/github-pr.ts'
 import { fetchLatestWorkflowRunForSha } from '../../_shared/github.ts'
 import {
@@ -182,7 +183,7 @@ export function registerRecipeRoutes(app: Hono<{ Variables: Variables }>, deps: 
       const { response } = await composeRecipe(db, deps, access.projectId)
       return c.json({ ok: true, data: response })
     } catch (err) {
-      rlog.error('recipe compose failed', { projectId: access.projectId, err: String(err) })
+      rlog.error('recipe compose failed', { projectId: access.projectId, err: errorForLog(err) })
       return jsonError(c, 'RECIPE_FAILED', 'Could not compose the recipe.', 500)
     }
   })
@@ -200,7 +201,7 @@ export function registerRecipeRoutes(app: Hono<{ Variables: Variables }>, deps: 
       const { response, details } = await composeRecipe(db, deps, access.projectId, { detailFor: element })
       return c.json({ ok: true, data: { element: response.elements[element], detail: details[element] } })
     } catch (err) {
-      rlog.error('recipe element failed', { projectId: access.projectId, element, err: String(err) })
+      rlog.error('recipe element failed', { projectId: access.projectId, element, err: errorForLog(err) })
       return jsonError(c, 'RECIPE_FAILED', 'Could not compose the recipe.', 500)
     }
   })
@@ -267,7 +268,7 @@ export function registerRecipeRoutes(app: Hono<{ Variables: Variables }>, deps: 
       const data = await composeDesignPlane(db, access.projectId, snapshot, repo, c.req.query('direction') ?? null, deps.now())
       return c.json({ ok: true, data })
     } catch (err) {
-      rlog.error('design plane failed', { projectId: access.projectId, err: String(err) })
+      rlog.error('design plane failed', { projectId: access.projectId, err: errorForLog(err) })
       return jsonError(c, 'DESIGN_FAILED', 'Could not load the design system.', 500)
     }
   })
@@ -402,7 +403,7 @@ export function registerRecipeRoutes(app: Hono<{ Variables: Variables }>, deps: 
       manifest = (await deps.loadSnapshot(db, access.projectId))?.manifest ?? null
     } catch (err) {
       // Without the recipe the default token-definition list still applies.
-      rlog.warn('design snapshot read failed; default token-definition list used', { projectId: access.projectId, err: String(err) })
+      rlog.warn('design snapshot read failed; default token-definition list used', { projectId: access.projectId, err: errorForLog(err) })
     }
     const out = await deps.dispatchFindings(db, {
       projectId: access.projectId,
@@ -412,7 +413,7 @@ export function registerRecipeRoutes(app: Hono<{ Variables: Variables }>, deps: 
     })
     if (out.action === 'autofix_disabled') return jsonError(c, 'AUTOFIX_DISABLED', 'Turn on auto-fix for this app first (Settings → General → Fixes).', 409)
     if (out.action === 'settings_unavailable' || out.action === 'failed') {
-      rlog.error('design findings dispatch failed', { projectId: access.projectId, err: out.error })
+      rlog.error('design findings dispatch failed', { projectId: access.projectId, err: errorForLog(out.error) })
       return jsonError(c, 'DISPATCH_FAILED', 'Could not send the design findings.', 500)
     }
     if (out.action === 'dispatched') {
@@ -472,7 +473,7 @@ export function registerRecipeRoutes(app: Hono<{ Variables: Variables }>, deps: 
       const data = await composeDirections(db, access.projectId, snapshot, repo, now, sign)
       return c.json({ ok: true, data })
     } catch (err) {
-      rlog.error('design directions failed', { projectId: access.projectId, err: String(err) })
+      rlog.error('design directions failed', { projectId: access.projectId, err: errorForLog(err) })
       return jsonError(c, 'DESIGN_FAILED', 'Could not load the design directions.', 500)
     }
   })
@@ -509,7 +510,7 @@ export function registerRecipeRoutes(app: Hono<{ Variables: Variables }>, deps: 
         },
       })
     } catch (err) {
-      rlog.warn('design asset read failed', { projectId, path, err: String(err) })
+      rlog.warn('design asset read failed', { projectId, path, err: errorForLog(err) })
       return new Response('Upstream error', { status: 502 })
     }
   })
@@ -708,7 +709,7 @@ export function registerRecipeRoutes(app: Hono<{ Variables: Variables }>, deps: 
       rlog.info('design draft PR opened', { projectId: access.projectId, pr: pr.number, files: files.length, userId })
       return c.json({ ok: true, data: { ...result, pr: { url: pr.url, number: pr.number, branch: pr.branch, draft: true } } })
     } catch (err) {
-      rlog.error('design draft PR failed', { projectId: access.projectId, err: String(err) })
+      rlog.error('design draft PR failed', { projectId: access.projectId, err: errorForLog(err) })
       return jsonError(c, 'PR_FAILED', `Could not open the draft PR: ${(err as Error).message}`.slice(0, 300), 502)
     }
   })

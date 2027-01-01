@@ -42,6 +42,7 @@
 
 import { getServiceClient } from '../_shared/db.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { createEmbedding } from '../_shared/embeddings.ts'
@@ -353,7 +354,7 @@ async function syncSource(
     }
     ;({ tree, truncated } = await fetchRepoTree(source.repo_slug, commitSha, token))
   } catch (err) {
-    slog.error('Failed to fetch repo tree', { err: String(err) })
+    slog.error('Failed to fetch repo tree', { err: errorForLog(err) })
     throw err
   }
 
@@ -485,7 +486,7 @@ async function syncSource(
           err = storeErr
         }
       }
-      slog.warn('Failed to fetch SKILL.md', { path, err: String(err) })
+      slog.warn('Failed to fetch SKILL.md', { path, err: errorForLog(err) })
       noteFailure(path, err)
       return
     }
@@ -514,7 +515,7 @@ async function syncSource(
         try {
           embedding = await createEmbedding(skill.frontmatter.description, { projectId: source.project_id, functionName: 'skill-sync' })
         } catch (embErr) {
-          slog.warn('Embedding failed — storing without vector', { slug: skill.slug, err: String(embErr) })
+          slog.warn('Embedding failed — storing without vector', { slug: skill.slug, err: errorForLog(embErr) })
         }
       }
 
@@ -547,7 +548,7 @@ async function syncSource(
         stats.synced++
       }
     } catch (err) {
-      slog.error('Error processing skill', { path, err: String(err) })
+      slog.error('Error processing skill', { path, err: errorForLog(err) })
       noteFailure(path, err)
     }
   }
