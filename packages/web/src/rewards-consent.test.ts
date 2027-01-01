@@ -311,6 +311,15 @@ describe('the words', () => {
     expect(el.lang).toBe(used);
     expect(root().getElementById('accept')!.textContent).toBe(CONSENT_COPY[used]!.yes);
   });
+
+  it('are those of a language the app imported', async () => {
+    await import('./locales/ko');
+    initRewards(ctx({}, { place: (el) => { el.lang = 'ko'; } }));
+    const el = await asked();
+    expect(el.lang).toBe('ko');
+    expect(root().getElementById('accept')!.textContent).toBe('참여하기');
+    delete (globalThis as Record<symbol, unknown>)[Symbol.for('mushi-mushi.locales')];
+  });
 });
 
 describe('the keyboard', () => {

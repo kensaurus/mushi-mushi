@@ -4,6 +4,7 @@
  *          demand (rewards.ts): most apps show neither.
  */
 import { MUSHI_COLORS_LIGHT } from '@mushi-mushi/core';
+import type { addedLocales, ConsentCopy } from './i18n/added';
 
 function host(id: string, style: Partial<CSSStyleDeclaration>, html: string): { el: HTMLElement; shadow: ShadowRoot } {
   const el = document.createElement('div');
@@ -53,7 +54,7 @@ export function tierBadge(name: string): HTMLElement {
 }
 
 /**
- * Version of CONSENT_COPY, stored with every answer. Change a word below, in
+ * Version of CONSENT_COPY, stored with every answer. Change a word below or in locales/, in
  * any language, and this changes with it: older answers then name the words
  * they were given to.
  */
@@ -63,10 +64,10 @@ export const CONSENT_TEXT_VERSION = 'mushi-2026-12-23c';
  * What a yes records (rewards.ts, end_user_activity), all of it: pages, minutes, pressed
  * elements, the app's own actions. Reports earn points without a yes, so they are not on the
  * list: a no stops their points (rewards-answer.ts, noWithReport). Record something new and it is named here first.
- * The question in every language of the widget (i18n/).
+ * The question in every language of the widget (i18n/); an added language brings its own (locales/).
  * Kept here so it loads with the question.
  */
-export const CONSENT_COPY: Record<string, { title: string; body: string; yes: string; no: string }> = {
+export const CONSENT_COPY: Record<string, ConsentCopy> = {
   en: {
     title: 'Earn rewards',
     body: 'Help improve this app and earn points, badges and perks. If you say yes, the app records with your account: the pages you open, how long you stay, the buttons you press and other steps you complete. Reports you send earn points unless you say no.',
@@ -121,11 +122,14 @@ export interface ConsentQuestionOptions {
   /** Shown even when no free place is left. */
   requested?: boolean;
   /** null: closed with Escape, no answer. The version names the text and language they read. */
+  /** Languages the app imported. Handed in: an import here would make one more file for every page. */
+  added?: ReturnType<typeof addedLocales>;
   onChoice: (granted: boolean | null, textVersion: string) => void;
 }
 
 /** Shows the question. Returns what takes it away. */
-export function consentQuestion({ place, requested, onChoice }: ConsentQuestionOptions): () => void {
+export function consentQuestion({ place, requested, added, onChoice }: ConsentQuestionOptions): () => void {
+  const consentCopy = (code: string) => CONSENT_COPY[code] ?? added?.[code]?.consent;
   const edge = (side: string) => `var(--mushi-${side}, calc(24px + env(safe-area-inset-${side}, 0px)))`;
   const { el, shadow } = host('mushi-consent-banner', { right: '', zIndex: '2147483646' }, `
     <style>
@@ -182,11 +186,11 @@ export function consentQuestion({ place, requested, onChoice }: ConsentQuestionO
   const putByLauncher = () => {
     el.dataset.corner = 'bottom-right';
     place?.(el);
-    lang ||= CONSENT_COPY[el.lang] ? el.lang : 'en';
+    lang ||= consentCopy(el.lang) ? el.lang : 'en';
     el.lang = lang;
   };
   putByLauncher();
-  const copy = CONSENT_COPY[lang]!;
+  const copy = consentCopy(lang)!;
   shadow.getElementById('title')!.textContent = copy.title;
   shadow.getElementById('body')!.textContent = copy.body;
   shadow.getElementById('accept')!.textContent = copy.yes;

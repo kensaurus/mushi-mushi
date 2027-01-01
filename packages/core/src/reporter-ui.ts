@@ -732,9 +732,15 @@ export function resolveReporterLocale(tag: string | null | undefined): ReporterL
   return (REPORTER_LOCALES as readonly string[]).includes(base) ? (base as ReporterLocale) : 'en';
 }
 
+/** Words an app added with `import '@mushi-mushi/web/locales/de'` (packages/web/src/i18n/added.ts). */
+function addedCopy(locale: string): ReporterCopy | undefined {
+  const added = (globalThis as Record<symbol, Record<string, { reporter: ReporterCopy } | undefined> | undefined>)[Symbol.for('mushi-mushi.locales')];
+  return added?.[locale.toLowerCase().split(/[-_]/)[0]]?.reporter;
+}
+
 /** The full copy table for a locale (unknown tags fall back to English). */
 export function reporterCopy(locale: string = 'en'): ReporterCopy {
-  return COPY[resolveReporterLocale(locale)];
+  return addedCopy(locale) ?? COPY[resolveReporterLocale(locale)];
 }
 
 /** Replace `{name}` placeholders; a missing value leaves an empty string. */

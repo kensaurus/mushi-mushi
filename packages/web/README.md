@@ -135,7 +135,17 @@ Look and position come from the console; set them in code only to lock them (you
 Mushi.init({ projectId: 'proj_xxx', apiKey: 'mushi_xxx', widget: { accent: '#7c3aed', position: 'bottom-left' } });
 ```
 
-**Leave out languages you do not use.** The widget carries five languages: English, Japanese, Thai, Spanish and Chinese. If your app needs fewer, tell your bundler and the others stay out of your files (about 8 kB gzipped for Thai, Spanish and Chinese). English always stays. In Vite:
+**More languages.** German, French and Korean are files of their own (5 to 6 kB gzipped each), so only an app that wants one carries it. Import it anywhere in your app, before or after `Mushi.init()`:
+
+```ts
+import '@mushi-mushi/web/locales/de'; // German
+import '@mushi-mushi/web/locales/fr'; // French
+import '@mushi-mushi/web/locales/ko'; // Korean
+```
+
+The widget then speaks it to everybody whose browser is set to it, or to all with `locale: 'de'`. Without the import these people see English.
+
+**Leave out languages you do not use.** The widget itself carries five languages: English, Japanese, Thai, Spanish and Chinese. If your app needs fewer, tell your bundler and the others stay out of your files (about 8 kB gzipped for Thai, Spanish and Chinese). English always stays. In Vite:
 
 ```js
 // vite.config.js

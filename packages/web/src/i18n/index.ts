@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2024–2026 kensaurus LLC — Mushi Mushi
+import { addedLocales } from './added';
 import type { MushiLocale } from './types';
 import { en } from './en';
 import { ja } from './ja';
@@ -37,9 +38,9 @@ export function getLocale(code?: string): MushiLocale {
         : undefined;
   if (!resolved) return en;
   const base = resolved.split('-')[0].toLowerCase();
-  return locales[base] ?? en;
+  return locales[base] ?? addedLocales()[base]?.widget ?? en;
 }
 
 export function getAvailableLocales(): string[] {
-  return Object.keys(locales);
+  return [...new Set([...Object.keys(locales), ...Object.keys(addedLocales())])];
 }

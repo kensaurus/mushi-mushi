@@ -16,6 +16,7 @@
 import type { MushiApiClient, MushiRewardsConfig, MushiRewardsConsentProof, MushiTierResult, MushiActivityEvent } from '@mushi-mushi/core';
 import { consentTextVersion, sha256Hex } from '@mushi-mushi/core';
 import { subscribeHistory } from './history-patch';
+import { addedLocales } from './i18n/added';
 import { answerOf, forgetYes, keepAnswer, type RewardsAnswer } from './rewards-answer';
 
 const MIN_FLUSH_INTERVAL = 30_000;
@@ -498,6 +499,7 @@ function showConsentQuestion(requested: boolean): void {
     const close = consentQuestion({
       place: ctx.place,
       requested,
+      added: addedLocales(),
       onChoice: (granted, textVersion) => {
         removeQuestion();
         if (granted === null) closedUnanswered = true;

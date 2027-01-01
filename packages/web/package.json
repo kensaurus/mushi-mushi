@@ -1,6 +1,6 @@
 {
   "name": "@mushi-mushi/web",
-  "version": "1.52.0",
+  "version": "1.52.1",
   "description": "The bug button for apps built with AI. Bug report widget for any website. Open source.",
   "license": "MIT",
   "type": "module",
@@ -59,6 +59,36 @@
         "types": "./dist/headless.d.cts",
         "default": "./dist/headless.cjs"
       }
+    },
+    "./locales/de": {
+      "import": {
+        "types": "./dist/locales/de.d.ts",
+        "default": "./dist/locales/de.js"
+      },
+      "require": {
+        "types": "./dist/locales/de.d.cts",
+        "default": "./dist/locales/de.cjs"
+      }
+    },
+    "./locales/fr": {
+      "import": {
+        "types": "./dist/locales/fr.d.ts",
+        "default": "./dist/locales/fr.js"
+      },
+      "require": {
+        "types": "./dist/locales/fr.d.cts",
+        "default": "./dist/locales/fr.cjs"
+      }
+    },
+    "./locales/ko": {
+      "import": {
+        "types": "./dist/locales/ko.d.ts",
+        "default": "./dist/locales/ko.js"
+      },
+      "require": {
+        "types": "./dist/locales/ko.d.cts",
+        "default": "./dist/locales/ko.cjs"
+      }
     }
   },
   "typesVersions": {
@@ -74,6 +104,15 @@
       ],
       "headless": [
         "./dist/headless.d.ts"
+      ],
+      "locales/de": [
+        "./dist/locales/de.d.ts"
+      ],
+      "locales/fr": [
+        "./dist/locales/fr.d.ts"
+      ],
+      "locales/ko": [
+        "./dist/locales/ko.d.ts"
       ]
     }
   },
@@ -120,7 +159,9 @@
     "access": "public",
     "provenance": true
   },
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/locales/*"
+  ],
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
@@ -191,6 +232,24 @@
       "name": "OTel bridge bundle (gzipped)",
       "path": "dist/otel.js",
       "limit": "5 KB",
+      "gzip": true
+    },
+    {
+      "name": "Language file: de (gzipped)",
+      "path": "dist/locales/de.js",
+      "limit": "5.3 KB",
+      "gzip": true
+    },
+    {
+      "name": "Language file: fr (gzipped)",
+      "path": "dist/locales/fr.js",
+      "limit": "5.5 KB",
+      "gzip": true
+    },
+    {
+      "name": "Language file: ko (gzipped)",
+      "path": "dist/locales/ko.js",
+      "limit": "5.9 KB",
       "gzip": true
     }
   ],

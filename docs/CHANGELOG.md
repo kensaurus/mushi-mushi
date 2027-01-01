@@ -8,11 +8,12 @@ For per-package, per-bullet detail see each package's `CHANGELOG.md`.
 
 ## v1.52.x
 
-Latest tag: `v1.52.0`
+Latest tag: `v1.52.1`
 
 ### Packages bumped
 
-- `@mushi-mushi/web` → 1.52.0
+- `@mushi-mushi/core` → 1.52.1
+- `@mushi-mushi/web` → 1.52.1
 
 ## v1.51.x
 

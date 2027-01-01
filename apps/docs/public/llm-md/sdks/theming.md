@@ -71,6 +71,20 @@ Mushi.init({
 React, Vue, Svelte and Angular take the same `widget` object through their
 provider or plugin.
 
+The widget itself speaks English, Japanese, Thai, Spanish and Chinese. German,
+French and Korean are files of their own, 5 to 6 kB gzipped each. Import the one
+you want anywhere in your app, before or after `Mushi.init()`:
+
+```ts
+import '@mushi-mushi/web/locales/de' // German
+import '@mushi-mushi/web/locales/fr' // French
+import '@mushi-mushi/web/locales/ko' // Korean
+```
+
+If the import is not found, add the package first: `npm install @mushi-mushi/web`.
+Without the import, people with that language see English. The `<script>` tag
+and React Native do not have these three yet.
+
 ### 3. In the console
 
 Open your app in the console, then **Connect → Report button → Customize the report button**. Accent
