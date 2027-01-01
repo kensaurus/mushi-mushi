@@ -659,7 +659,8 @@ export const LANDING_DIAGNOSIS = {
     'This is a sample: we wrote the report and the diagnosis, in the form Mushi Mushi gives you. A real diagnosis can be wrong, so check it before you publish.',
   nextLabel: 'See the whole sample, with its fix prompt →',
   labels: {
-    report: 'What the user wrote',
+    // On a phone the note under the card is a screen away, so the label says it first.
+    report: 'A sample report',
     diagnosis: 'What you get back',
     classification: 'Classification',
     severity: 'severity',

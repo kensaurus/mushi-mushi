@@ -583,7 +583,7 @@ const LANDING_DIAGNOSIS_JA: Localized<typeof LANDING_DIAGNOSIS> = {
     'これはサンプルです。報告も診断も、実際に届く形に合わせて私たちが書きました。本物の診断は間違うこともあります。公開する前に確かめてください。',
   nextLabel: 'サンプルの全体と修正プロンプトを見る（英語）→',
   labels: {
-    report: 'ユーザーが書いたこと（英語）',
+    report: '報告のサンプル（英語）',
     diagnosis: '返ってくる診断（英語）',
     classification: '分類',
     severity: '深刻度',
