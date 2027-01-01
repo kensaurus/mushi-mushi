@@ -552,11 +552,14 @@ export type SeverityKey = (typeof SEVERITIES)[number]
 export interface WaitingBySeverity {
   counts: Record<SeverityKey, number>
   total: number
+  /** Of `counts`, the library updates (open-bugs.ts isLibraryUpdate), which Home shows beside the bugs. */
+  updates: Record<SeverityKey, number>
 }
 
-export function waitingBySeverity(counts: Partial<Record<SeverityKey, number>>): WaitingBySeverity {
-  const full = Object.fromEntries(SEVERITIES.map((s) => [s, counts[s] ?? 0])) as Record<SeverityKey, number>
-  return { counts: full, total: SEVERITIES.reduce((n, s) => n + full[s], 0) }
+export function waitingBySeverity(counts: Partial<Record<SeverityKey, number>>, updates: Partial<Record<SeverityKey, number>> = {}): WaitingBySeverity {
+  const all = (c: Partial<Record<SeverityKey, number>>) => Object.fromEntries(SEVERITIES.map((s) => [s, c[s] ?? 0])) as Record<SeverityKey, number>
+  const full = all(counts)
+  return { counts: full, total: SEVERITIES.reduce((n, s) => n + full[s], 0), updates: all(updates) }
 }
 
 // ── Needs you ───────────────────────────────────────────────────────────────

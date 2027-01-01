@@ -377,7 +377,11 @@ describe('release', () => {
   })
 
   it('fills every severity and totals them', () => {
-    expect(waitingBySeverity({ critical: 1, low: 2 })).toEqual({ counts: { critical: 1, high: 0, medium: 0, low: 2, unrated: 0 }, total: 3 })
+    expect(waitingBySeverity({ critical: 1, low: 2 })).toEqual({ counts: { critical: 1, high: 0, medium: 0, low: 2, unrated: 0 }, total: 3, updates: { critical: 0, high: 0, medium: 0, low: 0, unrated: 0 } })
+  })
+
+  it('says how many of them are library updates', () => {
+    expect(waitingBySeverity({ high: 2, medium: 9 }, { medium: 8 })).toMatchObject({ total: 11, updates: { high: 0, medium: 8 } })
   })
 })
 

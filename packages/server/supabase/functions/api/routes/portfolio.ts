@@ -61,7 +61,7 @@ import type { Variables } from '../types.ts'
 import { composeRecipe, type ComposeDeps } from './recipe-compose.ts'
 import { loadLatestRunsByApp, newestPerApp, startRecipePageReads, type AppGateRun } from './recipe-page-reads.ts'
 import { defaultRecipeDeps } from './recipe.ts'
-import { openBugsQuery } from '../../_shared/open-bugs.ts'
+import { isLibraryUpdate, openBugsQuery } from '../../_shared/open-bugs.ts'
 import { isLiveObservation } from '../../_shared/live-observation.ts'
 import { cappedSeverity, evidenceTier } from '../../_shared/finding-evidence.ts'
 
@@ -379,8 +379,6 @@ async function loadSpend(db: Db, projectIds: string[], since: string, errs: Read
   return out
 }
 
-/** An open report that asks for a newer library: one upgrade closes several, and the risk checks count them too. */
-const LIBRARY_UPDATE_SOURCES: ReadonlySet<string> = new Set(['security_advisory', 'library_modernizer'])
 interface OpenReports { all: number; updates: number; urgent: number }
 
 async function loadOpenReports(db: Db, projectIds: string[], errs: ReadErrors): Promise<Map<string, OpenReports>> {
@@ -407,7 +405,7 @@ async function loadOpenReports(db: Db, projectIds: string[], errs: ReadErrors): 
     const n = out.get(r.project_id)
     if (!n) continue
     n.all++
-    if (LIBRARY_UPDATE_SOURCES.has(r.source ?? '')) n.updates++
+    if (isLibraryUpdate(r.source)) n.updates++
     else if (r.severity === 'critical' || r.severity === 'high') n.urgent++
   }
   return out

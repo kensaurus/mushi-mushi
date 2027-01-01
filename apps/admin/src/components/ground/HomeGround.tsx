@@ -16,7 +16,7 @@ import { bugsPerMark, markRule } from '../../lib/bugPile'
 import { DONE_STATUS_HINT } from '../../lib/doneWords'
 import { columnsIn, HOME_PLACES, homeGround, pileUp, type HomePlace, type Point } from '../../lib/groundShape'
 import type { PageLead } from '../../lib/pageContext'
-import { SEVERITIES, SEVERITY_LABEL, type HomeRelease, type HomeSection } from '../../lib/projectHome'
+import { SEVERITIES, SEVERITY_LABEL, openBugsOf, updatesText, type HomeRelease, type HomeSection } from '../../lib/projectHome'
 import type { PromiseHealthData } from '../../lib/promiseHealth'
 import { releaseProgress } from '../../lib/releaseStations'
 import { severityLook } from '../../lib/severityTraffic'
@@ -44,7 +44,7 @@ function homeCounts(release: HomeSection<HomeRelease> | undefined, promises: Pro
   // they count here: an app whose list had 10 live bugs said "1 live" (walk of 2026-12-27).
   const confirmed = got('confirmed')
   return {
-    open: r?.waiting ?? null,
+    open: openBugsOf(r?.waiting),
     // An older server does not count the bugs being fixed.
     fixing: r?.fixing ?? null,
     stuck: r ? releaseProgress(r.stations).stuck : 0,
@@ -124,7 +124,7 @@ export function HomeGround({ lead, reading, purpose, release, promises, promises
         <>
         <ul className="ground-numbers ground-numbers-home" aria-label="Where your bugs are" data-testid="home-way-numbers">
           <GroundNumber n={c.open?.total ?? null} label={c.open?.total === 1 ? 'open bug' : 'open bugs'} unread={ready ? 'could not be counted' : 'counting…'} to="/reports?status=open" testId="ground-open">
-            {c.open?.total === 0 ? (watched ? 'None is waiting for a fix' : 'No report has come in yet') : c.open ? (
+            {c.open?.total === 0 ? (watched ? 'None is waiting for a fix' : c.open.updates ? null : 'No report has come in yet') : c.open ? (
               <ul className="flex flex-wrap gap-x-3">
                 {SEVERITIES.filter((s) => c.open!.counts[s] > 0).map((s) => (
                   <li key={s}>
@@ -136,6 +136,7 @@ export function HomeGround({ lead, reading, purpose, release, promises, promises
                 ))}
               </ul>
             ) : null}
+            {c.open?.updates ? <Link to="/reports?status=open" className="flex min-h-6 items-center underline underline-offset-2" data-testid="ground-updates">{updatesText(c.open.updates)}</Link> : null}
           </GroundNumber>
           <GroundNumber n={c.fixing} label="being fixed" unread={ready ? 'not counted' : 'counting…'} to="/reports?status=fixing" testId="ground-fixing">
             {c.stuck > 0 ? (

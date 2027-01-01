@@ -152,10 +152,24 @@ export interface HomeRelease {
   live?: LiveDeploy | null
   /** The highest version a bug report carried, labelled as such. Absent from an older API. */
   seenInApp?: SeenInApp | null
-  waiting: { counts: Record<SeverityKey, number>; total: number } | null
+  /** Every open report; `updates` says how many of them are library updates (absent from an older API). openBugsOf takes them apart. */
+  waiting: { counts: Record<SeverityKey, number>; total: number; updates?: Record<SeverityKey, number> } | null
   waitingError: string | null
   /** Bugs with the status "fixing", the same count as the Bugs page's Fixing tab. Absent from an older API, null when it could not be counted. */
   fixing?: number | null
+}
+
+/** "8 library updates", or null when there is none. */
+export function updatesText(n: number | undefined): string | null {
+  return n ? `${n} library ${n === 1 ? 'update' : 'updates'}` : null
+}
+
+/** The open bugs without the library updates, and those updates counted: the two numbers All apps shows for an app. */
+export function openBugsOf(waiting: HomeRelease['waiting'] | undefined): { counts: Record<SeverityKey, number>; total: number; updates: number } | null {
+  if (!waiting) return null
+  const updates = SEVERITIES.reduce((n, s) => n + (waiting.updates?.[s] ?? 0), 0)
+  const counts = Object.fromEntries(SEVERITIES.map((s) => [s, waiting.counts[s] - (waiting.updates?.[s] ?? 0)])) as Record<SeverityKey, number>
+  return { counts, total: waiting.total - updates, updates }
 }
 
 export interface SitemapNode {

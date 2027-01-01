@@ -236,7 +236,7 @@ function LiveSummary({ data }: { data: Pick<DeployTimelineData, 'live' | 'seenIn
       )}
       {seenInApp && seenInApp.version !== live?.version ? (
         <p className="text-xs text-fg-muted" data-testid="release-seen-in-app">
-          {appVersionLabel(seenInApp.version)} seen in a bug report <RelativeTime value={seenInApp.at} />.
+          {appVersionLabel(seenInApp.version)} seen in a bug report <span className="whitespace-nowrap"><RelativeTime value={seenInApp.at} />.</span>
         </p>
       ) : null}
     </div>

@@ -80,7 +80,7 @@ export function ReleasesGround({ data }: { data: DeployTimelineData }) {
           {deploys.length === 0 && !live ? 'Each deploy of your app plants a flag here.' : null}
           {!live && data.noLiveSite ? 'A merged fix is done. ' : null}
           {data.moreDeploys > 0 ? `Shown: the newest ${deploys.length} of ${deploys.length + data.moreDeploys} in ${data.windowDays} days.` : deploys.length > 0 ? `Shown: the last ${data.windowDays} days.` : null}
-          {seenInApp && seenInApp.version !== live?.version ? <span data-testid="release-seen-in-app"> {appVersionLabel(seenInApp.version)} seen in a bug report <RelativeTime value={seenInApp.at} />.</span> : null}
+          {seenInApp && seenInApp.version !== live?.version ? <span data-testid="release-seen-in-app"> {appVersionLabel(seenInApp.version)} seen in a bug report <span className="whitespace-nowrap"><RelativeTime value={seenInApp.at} />.</span></span> : null}
         </>
       }
       scene={({ w, h, ground }) => {

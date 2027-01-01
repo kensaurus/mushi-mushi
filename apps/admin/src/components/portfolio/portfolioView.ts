@@ -12,6 +12,7 @@ import type { BadgeTone } from '../ui'
 import type { FindingGroup, PortfolioCard, PortfolioCardProblem, PortfolioFindingsResponse, PortfolioRadarColumn, PortfolioReadPart, SdkSkewEntry } from '../../lib/portfolioTypes'
 import type { RecipeElementKey } from '../../lib/recipeTypes'
 import type { DetectorState } from '../../lib/radarTypes'
+import { updatesText } from '../../lib/projectHome'
 import { isPublicDemo } from '../../lib/publicDemo'
 import { isSeriousFinding, isSuspected, SUSPECTED_WORD } from '../../lib/findingEvidence'
 import { fixOnceRows, groupAcrossApps, groupHoles, groupSdkSkew, sortProblemRows, type FixOnceRow } from '../../lib/groupAppFindings'
@@ -103,11 +104,6 @@ export function openBugCount(card: Pick<PortfolioCard, 'openReports' | 'libraryU
  */
 export function openReportsText(card: CardCells): string {
   return card.unreadable.includes('reports') ? `${openBugCount(card)}+` : String(openBugCount(card))
-}
-
-/** "8 library updates", or null when there is none. */
-export function updatesText(n: number | undefined): string | null {
-  return n ? plural(n, 'library update', 'library updates') : null
 }
 
 /** @internal Exported for unit tests only; cards render it through cardStatusChips. */
