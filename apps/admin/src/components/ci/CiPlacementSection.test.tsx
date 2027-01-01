@@ -115,7 +115,7 @@ describe('CiPlacementSection', () => {
     await render()
     const card = q('ci-placement-repo-kensaurus/yen-yen')
     // A grey Preview says what it waits for.
-    expect(button('Preview', card).disabled).toBe(true)
+    expect(button('Preview', card)!.disabled).toBe(true)
     expect(card.textContent).toContain('Pick a runner first')
     await click(radio('Self-hosted: kensaurus-local', card))
     expect(card.textContent).not.toContain('Pick a runner first')
