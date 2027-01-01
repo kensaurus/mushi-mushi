@@ -21,6 +21,7 @@ vi.mock('../../lib/supabase', async (importOriginal) => ({
   apiFetch: async (path: string, opts: { body?: string } = {}) => {
     if (path.startsWith('/v1/admin/pipeline/fix/')) return { ok: true, data: state.view }
     state.posts.push({ path, body: opts.body ? JSON.parse(opts.body) : null })
+    if (state.refuse) return { ok: false, error: { message: state.refuse } }
     return { ok: true, data: { results: [{ id: 'f1', ok: true, message: 'GitHub is merging the base branch into it; CI runs again on the new commit.' }] } }
   },
 }))
@@ -70,6 +71,7 @@ beforeEach(() => {
   document.body.appendChild(host)
   root = createRoot(host)
   state.posts = []
+  state.refuse = null
 })
 afterEach(() => {
   act(() => root.unmount())
@@ -125,6 +127,22 @@ describe('ReportFixActions', () => {
     })
     expect(state.posts[0]).toEqual({ path: '/v1/admin/pipeline/actions', body: { action: 'update_branch', fixIds: ['f1'] } })
     expect(q('report-fix-actions')!.textContent).toContain('CI runs again on the new commit')
+  })
+
+  it('a refused action keeps its question open and says why on the page too', async () => {
+    state.view = view()
+    state.refuse = 'GitHub did not answer.'
+    await render()
+    await act(async () => q('report-fix-update_branch')!.click())
+    const confirm = () => Array.from(document.querySelectorAll('button')).find((b) => b.textContent === 'Update branch' && b.hasAttribute('data-primary'))
+    await act(async () => confirm()!.click())
+    await act(async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(state.posts).toHaveLength(1)
+    expect(confirm()).toBeTruthy()
+    expect(confirm()!.disabled).toBe(false)
+    expect(q('report-fix-actions')!.textContent).toContain('GitHub did not answer.')
   })
 
   it('shows the page Merge with the actions, so "you decide" is decided here (2026-10-30)', async () => {

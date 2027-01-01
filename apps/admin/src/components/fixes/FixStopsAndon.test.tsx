@@ -224,6 +224,24 @@ describe('FixStopsAndon', () => {
     expect(document.body.textContent).toContain('Reset 1 of 2 stops')
     expect(document.body.textContent).toContain('The audit log did not answer. 1 more is still on.')
     expect(document.body.textContent).not.toContain('Not saved')
+    // The dialog stays with the reason, for the one stop that is still on.
+    expect((document.body.querySelector('[role="dialog"] input') as HTMLInputElement).value).toBe('The CI runner is fixed now')
+    state.apiFetchMutate.mockClear()
+    state.apiFetchMutate.mockResolvedValue({ ok: true, data: {} })
+    await submitDialog()
+    expect(state.apiFetchMutate.mock.calls.map((c) => c[0])).toEqual([`/v1/admin/projects/${PID}/safety/stops/s2/reset`])
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  // Found by pressing every button with each save refused, 2027-01-01: the dialog closed and the reason was gone.
+  it('a refused reset says why and keeps the dialog with the typed reason', async () => {
+    state.apiFetch.mockResolvedValue({ ok: true, data: SAFETY })
+    state.apiFetchMutate.mockResolvedValue({ ok: false, error: { message: 'The audit log did not answer.' } })
+    await render({ stops: STOPS, projectId: PID })
+    act(() => q('fix-stops-andon-reset-regressions')!.click())
+    await submitDialog('The CI runner is fixed now')
+    expect(document.body.textContent).toContain('The audit log did not answer.')
+    expect((document.body.querySelector('[role="dialog"] input') as HTMLInputElement).value).toBe('The CI runner is fixed now')
   })
 
   it('shows one pause control per switch when several causes share it', async () => {
