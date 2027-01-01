@@ -43,7 +43,7 @@ import { PromptDialog } from '../ConfirmDialog'
 import { consoleDate } from '../../lib/format'
 import { apiFetch, apiFetchMutate } from '../../lib/supabase'
 import { reportDetailPath } from '../../lib/reportUrl'
-import { SWITCH_LABELS, type SafetyStop, type SwitchState } from '../../lib/safetyStops'
+import { pausedByStops, SWITCH_LABELS, type SafetyStop, type SwitchState } from '../../lib/safetyStops'
 import { useToast } from '../../lib/toast'
 import { useFocusRefresh } from '../../lib/useFocusRefresh'
 
@@ -339,11 +339,11 @@ export function FixStopsAndon({
     const off = on(current)
     const everyApp = on(safety?.switches?.platform)
     // The queue's own list of stops can fail to load while this read answers.
-    const stopped = (safety?.stops ?? []).some((s) => !s.reset_at)
+    const stopped = pausedByStops(safety?.stops ?? [])
     const list = (ks: readonly SwitchKey[]) => ks.map(inSentence).join(', ')
     const said = everyApp.length
       ? `Paused by Mushi Mushi for every app: ${list(everyApp)}`
-      : stopped ? 'A safety stop has paused automatic fixes' : allPaused ? 'All fixes are paused' : off.length ? `Paused: ${list(off)}` : 'Fixes are not paused'
+      : stopped ? `${stopped} by a safety stop` : allPaused ? 'All fixes are paused' : off.length ? `Paused: ${list(off)}` : 'Fixes are not paused'
     if (!reading && !current) return null
     return (
       <section aria-label="Pause fixes" className={`flex min-h-8 flex-wrap items-center gap-x-3 text-sm ${reading ? 'invisible' : ''}`} data-testid="fix-pause-line">
@@ -362,7 +362,8 @@ export function FixStopsAndon({
     )
   }
 
-  const title = stopRows.length > 0 ? 'Automatic fixes are paused' : 'Fixes are held'
+  // Until the stops themselves are read, only that one is on is known.
+  const title = stopRows.length > 0 ? (pausedByStops(safety?.stops ?? []) ?? 'A safety stop is on') : 'Fixes are held'
   return (
     <section aria-label={title} className="layout-section" data-testid="fix-stops-andon">
       <h2 className="mb-1 flex flex-wrap items-center gap-2 text-base font-semibold text-fg">

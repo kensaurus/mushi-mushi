@@ -42,7 +42,7 @@ import { IconBolt, IconChevronRight, IconNetwork, IconReleases, IconShieldCheck 
 import { deployAge } from '../lib/deployAge'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useProjectScope, useSetProjectScopeMode } from '../lib/projectScope'
-import type { SafetyStop } from '../lib/safetyStops'
+import { pausedByStops, type SafetyStop } from '../lib/safetyStops'
 import { usePageData } from '../lib/usePageData'
 import { useEntitlements } from '../lib/useEntitlements'
 import { ReadOnlyLine } from '../components/ReadOnlyLine'
@@ -254,14 +254,15 @@ export function PipelinePage() {
   const rejectedTotal = (data?.intake?.apps ?? []).reduce((n, a) => n + a.rejected, 0)
   // No app in scope: there is nothing to track, so no status line may read as healthy.
   const noApps = data != null && data.projects.length === 0
-  // An open stop on the whole app pauses its automatic fixes: Fixes said so while this page said only
-  // "nothing opened a fix in the last day" (console walk, 2027-01-01). A stop on the cloud agent or on
-  // one lane leaves the others working, so it is no answer here.
+  // An open safety stop: Fixes said so while this page said only "nothing opened a fix in the last day"
+  // and offered to set up who fixes (console walk, 2027-01-01). Only a stop on the whole app is by itself
+  // why nothing opens fixes; one on the cloud agent or a lane is named once nothing did.
   const safety = usePageData<{ stops?: SafetyStop[] }>(tab === 'pipeline' && scope === 'project' && projectId ? `/v1/admin/projects/${projectId}/safety` : null)
-  const pausedByStop = (safety.data?.stops ?? []).some((s) => s.scope === 'project' && !s.reset_at)
+  const pausedByStop = pausedByStops(safety.data?.stops ?? [])
+  const stopsAll = (safety.data?.stops ?? []).some((s) => s.scope === 'project' && !s.reset_at)
   const nothingOpens =
     waitingForFix > 0 &&
-    (pausedByStop ||
+    (stopsAll ||
       agentCredits.state?.out === true ||
       (autofixApps.length > 0 && autofixApps.every((d) => d.server.dispatches24h === 0 && d.local.runs24h === 0)))
 
@@ -291,7 +292,7 @@ export function PipelinePage() {
         : noApps
           ? 'No apps yet, so no fixes are tracked'
           : data
-          ? `${needYou} ${needYou === 1 ? 'item is' : 'items are'} stuck; ${waitingForFix} ${waitingForFix === 1 ? 'bug waits' : 'bugs wait'} for a fix${pausedByStop ? '; automatic fixes are paused' : ''}`
+          ? `${needYou} ${needYou === 1 ? 'item is' : 'items are'} stuck; ${waitingForFix} ${waitingForFix === 1 ? 'bug waits' : 'bugs wait'} for a fix${pausedByStop ? `; ${pausedByStop} by a safety stop` : ''}`
           : page.error
             ? "Fix progress couldn't load"
             : 'Loading fix progress',
@@ -499,7 +500,7 @@ export function PipelinePage() {
                             `Stuck for ${stuckReasons} ${stuckReasons === 1 ? 'reason' : 'reasons'}, and none has a step to take here. Each row under What's stuck says where it is fixed.`
                         : nothingOpens
                           ? pausedByStop
-                            ? 'A safety stop has paused automatic fixes, so nothing opens one.'
+                            ? `${pausedByStop} by a safety stop, and nothing opened a fix in the last day.`
                             : agentCredits.state?.out
                             ? `${agentCreditsTitle(agentCredits.state)}, so nothing opens fixes. Nothing already open is stuck.`
                             : 'Nothing already open is stuck, but nothing opened a fix in the last day.'

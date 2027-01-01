@@ -4,7 +4,7 @@
  * threshold inputs refuse what the server would refuse.
  */
 import { describe, expect, it } from 'vitest'
-import { cfrRateWords, cfrSourceWord, changeFailureSummary, checkThreshold, driftRows, driftSummary, earlyChanges, operatorsOnlyNote, lastChangeLine, openStops, parseWidgetVersions, ringStatusLine, safetyStatusLine, scopeLabel, widgetStatusLine, type ReleaseFlagView, type SafetyView, type SwitchState } from './safetyStops'
+import { pausedByStops, cfrRateWords, cfrSourceWord, changeFailureSummary, checkThreshold, driftRows, driftSummary, earlyChanges, operatorsOnlyNote, lastChangeLine, openStops, parseWidgetVersions, ringStatusLine, safetyStatusLine, scopeLabel, widgetStatusLine, type ReleaseFlagView, type SafetyView, type SwitchState } from './safetyStops'
 
 const off: SwitchState = { fix: false, dispatch: false, merge: false, llm: false, reason: null, updatedAt: null }
 const stop = (over: Record<string, unknown> = {}) => ({ id: 's1', scope: 'project', cause: 'regressions', message: 'm', tripped_at: '2026-12-01T00:00:00Z', reset_at: null, reset_reason: null, ...over })
@@ -133,5 +133,17 @@ describe('lastChangeLine', () => {
   })
   it('says nothing for a switch never changed', () => {
     expect(lastChangeLine({ ...off, reason: '  ', updatedAt: null }, now)).toBeNull()
+  })
+})
+
+describe('pausedByStops', () => {
+  const open = (...scopes: string[]) => scopes.map((scope) => ({ scope, reset_at: null }))
+  it('names only what the open stops pause', () => {
+    expect(pausedByStops(open('project', 'lane:a'))).toBe('Automatic fixes are paused')
+    expect(pausedByStops(open('lane:a', 'lane:a'))).toBe('One local lane is paused')
+    expect(pausedByStops(open('lane:a', 'lane:b'))).toBe('2 local lanes are paused')
+    expect(pausedByStops(open('cloud'))).toBe('Cloud fixes are paused')
+    expect(pausedByStops(open('cloud', 'lane:a'))).toBe('Cloud fixes and one local lane are paused')
+    expect(pausedByStops([{ scope: 'project', reset_at: '2026-12-01T00:00:00Z' }])).toBeNull()
   })
 })

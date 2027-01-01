@@ -136,6 +136,13 @@ describe('FixStopsAndon', () => {
     expect(q('fix-stops-andon-open-screens')).not.toBeNull()
   })
 
+  it('says one stopped local lane, not that every fix is paused', async () => {
+    state.apiFetch.mockResolvedValue({ ok: true, data: { ...SAFETY, stops: [{ ...SAFETY.stops[0]!, scope: 'lane:app', cause: 'failure_streak' }] } })
+    await render({ stops: [{ cause: 'failure_streak', count: 1, since: '2026-12-05T08:00:00Z' }], projectId: PID })
+    expect(container.querySelector('h2')!.textContent).toContain('One local lane is paused')
+    expect(container.textContent).not.toContain('Automatic fixes are paused')
+  })
+
   it('leads with Reset: one filled button, and no red pause while fixes are already paused', async () => {
     state.apiFetch.mockResolvedValue({ ok: true, data: SAFETY })
     await render({ stops: STOPS, held: HELD, projectId: PID })
@@ -274,7 +281,7 @@ describe('the line when nothing is stopped or held', () => {
 
   it.each([
     ['a pause for every app', { switches: { project: OFF, platform: { ...OFF, fix: true } } }, 'Paused by Mushi Mushi for every app: coding agents'],
-    ['an open safety stop the queue could not list', { stops: SAFETY.stops }, 'A safety stop has paused automatic fixes'],
+    ['an open safety stop the queue could not list', { stops: SAFETY.stops }, 'Automatic fixes are paused by a safety stop'],
     ['one switch of this app', { switches: { project: { ...OFF, llm: true }, platform: OFF } }, 'Paused: AI calls'],
     ['every fix switch of this app', { switches: { project: { ...OFF, dispatch: true, fix: true, merge: true }, platform: OFF } }, 'All fixes are paused'],
   ])('says %s', async (_name, over, words) => {
@@ -287,7 +294,7 @@ describe('the line when nothing is stopped or held', () => {
   it.each([
     ['nothing is paused', {}, 'Fixes are not paused' + 'An owner or admin can pause them.'],
     ['one switch is on', { switches: { project: { ...OFF, llm: true }, platform: OFF } }, 'Paused: AI calls' + 'An owner or admin can turn them back on.'],
-    ['a safety stop is open', { stops: SAFETY.stops }, 'A safety stop has paused automatic fixes' + 'An owner or admin can reset it.'],
+    ['a safety stop is open', { stops: SAFETY.stops }, 'Automatic fixes are paused by a safety stop' + 'An owner or admin can reset it.'],
     ['Mushi Mushi paused every app', { switches: { project: OFF, platform: { ...OFF, fix: true } } }, 'Paused by Mushi Mushi for every app: coding agents'],
   ])('says who can to a person who may not: %s', async (_name, over, words) => {
     await show({ canManage: false, ...over })

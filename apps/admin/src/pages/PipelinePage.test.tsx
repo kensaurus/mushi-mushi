@@ -846,17 +846,17 @@ describe('PipelinePage round-3 review (2026-11-19)', () => {
     const stop = { id: 's1', scope: 'project', cause: 'failure_streak', message: '', tripped_at: '2026-10-25T00:00:00Z', reset_at: null, reset_reason: null }
     Object.assign(d, { stops: [stop] })
     await render()
-    expect(document.body.textContent).toContain('A safety stop has paused automatic fixes, so nothing opens one.')
+    expect(document.body.textContent).toContain('Automatic fixes are paused by a safety stop, and nothing opened a fix in the last day.')
     expect(q('pipeline-top-paused')!.textContent).toContain('See why and reset')
     expect(q('pipeline-top-workers')).toBeNull()
   })
 
-  it('does not blame a stop that leaves other workers running, or one already reset', async () => {
+  it('does not claim a stop that leaves other workers running stops every fix', async () => {
     const d = state.data as PipelineData
     const stop = { id: 's1', scope: 'cloud', cause: 'failure_streak', message: '', tripped_at: '2026-10-25T00:00:00Z', reset_at: null, reset_reason: null }
     Object.assign(d, { stops: [stop, { ...stop, id: 's2', scope: 'project', reset_at: '2026-10-26T00:00:00Z' }] })
     await render()
-    expect(document.body.textContent).not.toContain('A safety stop has paused')
+    expect(document.body.textContent).not.toContain('paused by a safety stop, and nothing opened')
   })
 
   it('on This app, the Workers tab count reads the same app-scoped response as the tab body', async () => {

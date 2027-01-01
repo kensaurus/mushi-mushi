@@ -133,6 +133,21 @@ export function openStops(view: Pick<SafetyView, 'stops'>): SafetyStop[] {
   return view.stops.filter((s) => !s.reset_at)
 }
 
+/**
+ * What the open stops really pause, as a heading. One stopped local lane read "Automatic fixes are
+ * paused" while every other worker went on (console walk, 2027-01-01). Null when none is open.
+ */
+export function pausedByStops(stops: readonly Pick<SafetyStop, 'scope' | 'reset_at'>[]): string | null {
+  const open = stops.filter((s) => !s.reset_at)
+  if (open.length === 0) return null
+  const lanes = new Set(open.filter((s) => s.scope.startsWith('lane:')).map((s) => s.scope)).size
+  const cloud = open.some((s) => s.scope === 'cloud')
+  if (open.some((s) => s.scope !== 'cloud' && !s.scope.startsWith('lane:'))) return 'Automatic fixes are paused'
+  const lane = lanes === 1 ? 'one local lane' : `${lanes} local lanes`
+  if (cloud) return lanes > 0 ? `Cloud fixes and ${lane} are paused` : 'Cloud fixes are paused'
+  return lanes === 1 ? 'One local lane is paused' : `${lanes} local lanes are paused`
+}
+
 /** "AI calls" stays "AI calls" mid-sentence; only the first letter drops. */
 function midSentence(label: string): string {
   return /^[A-Z]{2}/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1)
