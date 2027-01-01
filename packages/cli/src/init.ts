@@ -714,6 +714,7 @@ async function runBrowserSignIn(
     cliToken = await waitForCliToken(endpoint, session);
   } catch (err) {
     waitSpin.stop("Browser sign-in didn't complete.");
+    if (isUnreachable(err)) throw err;
     p.log.warn(err instanceof Error ? err.message : String(err));
     return 'not-approved';
   }

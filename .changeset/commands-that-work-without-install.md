@@ -1,5 +1,6 @@
 ---
 '@mushi-mushi/cli': patch
+'@mushi-mushi/mcp': patch
 ---
 
 Every command the CLI tells you to type now starts with `npx mushi-mushi`, so it works without an install. Before, many messages said `mushi login` or `mushi doctor`, which only work after a global install.

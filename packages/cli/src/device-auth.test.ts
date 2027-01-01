@@ -218,6 +218,7 @@ describe('pollDeviceToken', () => {
       status: 'error',
       message: expect.stringMatching(/^Could not reach Mushi Mushi/),
       retryable: true,
+      unreachable: true,
     });
   });
 });

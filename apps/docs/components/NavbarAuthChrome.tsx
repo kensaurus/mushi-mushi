@@ -219,7 +219,7 @@ export function NavbarAuthChrome() {
         </a>
         <Link
           href={checkOn ? '/check' : '/quickstart'}
-          className="min-w-28 whitespace-nowrap text-center rounded-full border border-[var(--mushi-ink)] bg-[var(--mushi-ink)] px-3.5 py-1.5 text-sm font-semibold text-[var(--mushi-paper)] transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
+          className="min-w-[6.25rem] whitespace-nowrap text-center rounded-full border border-[var(--mushi-ink)] bg-[var(--mushi-ink)] px-3.5 py-1.5 text-sm font-semibold text-[var(--mushi-paper)] transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mushi-vermillion)]"
         >
           {checkOn ? 'Free check' : 'Get started'}
         </Link>

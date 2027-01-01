@@ -56,6 +56,8 @@ export type PollOutcome =
        * just wastes the user's time.
        */
       retryable: boolean;
+      /** The request got no answer at all: the next step is the connection, not the sign-in. */
+      unreachable?: true;
     };
 
 /** Fallback backoff bump when a `slow_down` response omits (or sends a garbage) `Retry-After`. */
@@ -187,6 +189,7 @@ export async function pollDeviceToken(endpoint: string, deviceCode: string): Pro
       status: 'error',
       message: err instanceof Error ? err.message : String(err),
       retryable: true,
+      ...(isUnreachable(err) ? { unreachable: true as const } : {}),
     };
   }
 }
@@ -288,7 +291,7 @@ export async function waitForCliToken(
         }
         consecutiveErrors += 1;
         if (consecutiveErrors >= maxConsecutiveErrors) {
-          throw new Error(outcome.message);
+          throw outcome.unreachable ? unreachable() : new Error(outcome.message);
         }
         opts.onTransientError?.(outcome.message, consecutiveErrors);
         continue;

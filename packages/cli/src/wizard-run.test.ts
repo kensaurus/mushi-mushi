@@ -198,6 +198,27 @@ describe('no connection', () => {
   })
 })
 
+describe('the connection drops while the sign-in waits for approval', () => {
+  const start = { device_code: 'dc', user_code: 'ABCD-EFGH', verification_uri: 'https://console.test/cli-auth', expires_in: 600, interval: 0.001 }
+  const signIn = (poll: () => Response) => vi.stubGlobal('fetch', async (url: string) => {
+    if (String(url).endsWith('/device/start')) return new Response(JSON.stringify({ ok: true, data: start }))
+    return poll()
+  })
+
+  it('says so, and does not ask to approve again or for a key', async () => {
+    vanillaApp()
+    signIn(() => { throw new TypeError('fetch failed') })
+    await expect(wizard({ projectId: undefined, apiKey: undefined })).rejects.toMatchObject({ code: 'E_NETWORK', hint: undefined })
+    expect(existsSync(join(dir, '.env.local'))).toBe(false)
+  })
+
+  it('a server that answers with an error is not "no connection"', async () => {
+    vanillaApp()
+    signIn(() => new Response('{}', { status: 502 }))
+    await expect(wizard({ projectId: undefined, apiKey: undefined })).rejects.toMatchObject({ code: 'E_AUTH_MISSING' })
+  })
+})
+
 describe('what goes into the env file', () => {
   it('a project ID with a line break changes nothing: it would add settings of its own', async () => {
     vanillaApp()
