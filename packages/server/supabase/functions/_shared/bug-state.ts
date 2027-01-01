@@ -621,12 +621,12 @@ const ASK_LINE_MAX = 260
 /** Review verdicts that mean "do not merge this PR as it is". */
 const REVIEW_BLOCKS: ReadonlySet<string> = new Set(['hold', 'fix_first'])
 
-/** The chip of a bug that came back after its fix shipped, when no decision waits on a person. */
-const REOPENED_LABEL = 'Reopened'
+/** The chip of a bug that came back after its fix shipped, when no decision waits on a person: the word of the console's lists (doneWords.ts CAME_BACK_WORD). */
+const CAME_BACK_LABEL = 'Came back'
 
 /**
  * One status per bug (ADR 0075 §4). A bug whose earlier fix a reopen or a regression undid never
- * reads Live: it says Reopened, and the earlier fix is history (`reopened`).
+ * reads Live: it says Came back, and the earlier fix is history (`reopened`).
  */
 export function deriveBugState(input: DeriveBugStateInput): BugState {
   const state = deriveBugStateCore(input)
@@ -639,10 +639,10 @@ export function deriveBugState(input: DeriveBugStateInput): BugState {
     reopened_at: undone.reopenedAt,
     line: undone.prNumber != null ? `Shipped in PR #${undone.prNumber}, then reopened.` : 'Its fix shipped, then the bug was reopened.',
   }
-  // A decision keeps its own chip ("Your decision" is the Fixes queue section); the rest say Reopened.
+  // A decision keeps its own chip ("Your decision" is the Fixes queue section); the rest say Came back.
   if (state.state === 'needs_you') return { ...state, reopened }
-  const label = state.label === BUG_STATE_LABEL[state.state] || state.label === SORTED_LABEL ? REOPENED_LABEL : state.label
-  // In flight: "Reopened — a new fix is under way" (review r3 P1-1).
+  const label = state.label === BUG_STATE_LABEL[state.state] || state.label === SORTED_LABEL ? CAME_BACK_LABEL : state.label
+  // In flight: "Came back — a new fix is under way" (review r3 P1-1).
   const line = input.truth?.state === 'in_flight' ? 'A new fix is under way. A coding agent is writing it; this usually takes a few minutes.' : state.line
   return { ...state, label, line, reopened }
 }

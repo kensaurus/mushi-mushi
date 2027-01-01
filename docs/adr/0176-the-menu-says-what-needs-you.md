@@ -39,7 +39,7 @@ its own things stood, and none said where a bug goes next.
 6. **On Fixes the middle group says "2 fixes being written".** It said "being fixed", which in the line over it also counts the fixes
    that wait for you.
 7. **One name for one thing.** "Changes to read" is the list of what went live without your OK, on Home, in the menu and on its
-   page. "Possible security problems" says that nobody proved them. A bug that is open again after a live fix says "Came back" in every list.
+   page. "Possible security problems" says that nobody proved them. A bug that is open again after a live fix says "Came back" in every list and on its own page.
 8. **On a phone the menu names the team and the app,** as on a wide screen. The app's line opens the header's list of apps.
 
 ## Which pages are of a normal day

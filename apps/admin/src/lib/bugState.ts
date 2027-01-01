@@ -137,7 +137,7 @@ const SORTED_LINE = 'Mushi Mushi sorted this report but has not diagnosed its ca
 export function bugStateForPage(state: BugState, causeMissing: boolean): BugState {
   if (state.state !== 'diagnosed' || !causeMissing) return state
   const line = /found the likely cause/i.test(state.line) ? SORTED_LINE : state.line
-  // A reopened bug keeps its Reopened chip (review r3 P1-1); only the words follow the fact.
+  // A reopened bug keeps its Came back chip (review r3 P1-1); only the words follow the fact.
   const label = state.reopened ? state.label : SORTED_LABEL
   return state.label === label && line === state.line ? state : { ...state, label, line }
 }
