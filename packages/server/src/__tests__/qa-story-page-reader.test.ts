@@ -3,7 +3,7 @@
  * PURPOSE: Without Firecrawl credits or a Firecrawl key, a passive story on an operator's app runs
  *          through the page reader; a story with page actions, or a tenant's, does not.
  */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { READER_UNAVAILABLE, readerMayRun, runPageReader, storyNeedsBrowser } from '../../supabase/functions/qa-story-runner/page-reader.ts'
 
 const OPERATOR = '00000000-0000-4000-8000-0000000000aa'
@@ -48,6 +48,10 @@ describe('readerMayRun', () => {
 })
 
 describe('runPageReader', () => {
+  const setEnv = (env: Record<string, string>) => {
+    ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => env[k] } }
+  }
+  beforeEach(() => setEnv({}))
   const story = { name: 'Home loads', script: '{"assertContains":["Welcome"],"mustNotContain":["Error"]}', prompt: null }
   it('scores the text checks on the page text', async () => {
     expect(await runPageReader(story, 'https://app.example.com/', reply(200, '# Welcome back'))).toMatchObject({ status: 'passed', error_message: null })
@@ -71,6 +75,10 @@ describe('runPageReader', () => {
     await runPageReader(story, 'https://app.example.com/a?b=1', spy)
     expect(asked).toBe('https://r.jina.ai/https://app.example.com/a?b=1')
     expect(headers).toMatchObject({ 'X-Return-Format': 'markdown', 'X-No-Cache': 'true' })
+    expect(headers).not.toHaveProperty('Authorization')
+    setEnv({ JINA_API_KEY: 'test-key' })
+    await runPageReader(story, 'https://app.example.com/', spy)
+    expect(headers.Authorization).toBe('Bearer test-key')
   })
   it('reads a page again before it calls the story failed', async () => {
     const answers = (...bodies: string[]) => {

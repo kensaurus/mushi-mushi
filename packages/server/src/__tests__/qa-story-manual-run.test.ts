@@ -153,7 +153,9 @@ describe('qa-story-runner manual run', () => {
     const owner = '00000000-0000-4000-8000-0000000000aa'
     vi.stubGlobal('Deno', { env: { get: (k: string) => (k === 'MUSHI_OPERATOR_USER_IDS' ? owner : undefined) }, serve: () => {} })
     const asked: string[] = []
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => (asked.push(String(url)), new Response('# Pricing', { status: 200 }))))
+    let page = new Response('<h1>Pricing</h1>', { status: 200 })
+    let reader = new Response('# Pricing', { status: 200 })
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (asked.push(String(url)), (String(url).startsWith('https://r.jina.ai/') ? reader : page).clone())))
     const byok = await import('../../supabase/functions/_shared/byok.ts')
     const run = async (script: string) => {
       vi.mocked(byok.resolveLlmKey).mockResolvedValueOnce(null as never)
@@ -162,8 +164,22 @@ describe('qa-story-runner manual run', () => {
       return writes.filter((w) => w.table === 'qa_story_runs' && w.op === 'update').at(-1)?.values
     }
     expect(await run('{"assertContains":["Pricing"]}')).toMatchObject({ status: 'passed', error_message: null })
-    expect(asked).toEqual(['https://r.jina.ai/https://example.com/pricing'])
+    // The text is in the HTML: no other service is asked.
+    expect(asked).toEqual(['https://example.com/pricing'])
     expect(await run('{"actions":[{"type":"click","selector":"#go"}],"assertContains":["Pricing"]}')).toMatchObject({ status: 'skipped', error_message: 'firecrawl_key_missing' })
     expect(asked).toHaveLength(1)
+
+    // The page draws its text in the browser: the reader decides.
+    page = new Response('<div id="root"></div>', { status: 200 })
+    expect(await run('{"assertContains":["Pricing"]}')).toMatchObject({ status: 'passed', error_message: null })
+    expect(asked.slice(1)).toEqual(['https://example.com/pricing', 'https://r.jina.ai/https://example.com/pricing'])
+
+    // The reader refuses us: no verdict on a page that answers, but a page that is down is an error.
+    reader = new Response('{"code":401}', { status: 401 })
+    const refused = await run('{"assertContains":["Pricing"]}')
+    expect(refused).toMatchObject({ status: 'skipped', error_message: 'page_reader_unavailable' })
+    expect(String(refused?.summary)).toContain('JINA_API_KEY')
+    page = new Response('Not found', { status: 404 })
+    expect(await run('{"assertContains":["Pricing"]}')).toMatchObject({ status: 'error' })
   })
 })

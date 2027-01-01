@@ -241,7 +241,20 @@ function isDirectFetchMode(story: QaStory): boolean {
 async function firecrawlOrReader(db: SupabaseClient, story: QaStory, key: string, targetUrl: string): Promise<RunResult> {
   const r = await runFirecrawl(story, key, targetUrl)
   if (r.error_message !== FIRECRAWL_NO_CREDITS || !(await readerMayRun(db, story, targetUrl))) return r
-  return await runPageReader(story, targetUrl)
+  return await readWithoutFirecrawl(story, targetUrl)
+}
+
+/**
+ * Load the page directly first: most pages carry their text in the HTML, and that needs no other
+ * service. A page that draws its text in the browser goes to the page reader. When the reader
+ * cannot be used, a page that is down is still an error of the page, not a quiet skip.
+ */
+async function readWithoutFirecrawl(story: QaStory, targetUrl: string): Promise<RunResult> {
+  const direct = await runDirectFetch(story, targetUrl)
+  if (direct.status === 'passed') return { ...direct, summary: `"${story.name}" passed (page loaded directly, without a browser).` }
+  const read = await runPageReader(story, targetUrl)
+  const pageIsDown = /^HTTP (404|410|5\d\d)\b/.test(direct.error_message ?? '')
+  return read.error_message === READER_UNAVAILABLE && pageIsDown ? direct : read
 }
 
 // ── Direct-fetch runner (no Firecrawl, no browser) ───────────────────────
@@ -587,7 +600,7 @@ async function dispatchStory(db: SupabaseClient, story: QaStory): Promise<RunRes
   if (provider === 'firecrawl_actions') {
     const key = resolvedApiKey ?? Deno.env.get('FIRECRAWL_API_KEY') ?? ''
     if (!key) {
-      if (await readerMayRun(db, story, resolvedTargetUrl)) return await runPageReader(story, resolvedTargetUrl!)
+      if (await readerMayRun(db, story, resolvedTargetUrl)) return await readWithoutFirecrawl(story, resolvedTargetUrl!)
       return {
         status: 'skipped',
         latency_ms: 0,
