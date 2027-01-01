@@ -177,7 +177,8 @@ function DiagnosisCard({
       <div className="flex flex-wrap items-start justify-between gap-2" data-testid="first-diagnosis-card">
         <div className="min-w-0 flex-1">
           <SignalChip tone="ok" className="text-3xs font-semibold">
-            Your first diagnosis
+            {/* This card only ever shows the sample bug; "Your first diagnosis" is for a real one. */}
+            Sample diagnosis
           </SignalChip>
           <h3 className="mt-1.5 text-sm font-semibold text-fg text-pretty">{diagnosis.title}</h3>
         </div>
@@ -583,7 +584,7 @@ export function FirstDiagnosisInline({
     <Card className={`p-4 space-y-3 ${className}`}>
       <div className="flex flex-wrap items-start justify-between gap-3" data-testid="first-diagnosis-inline">
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold text-fg">No reports yet. See your first diagnosis</h3>
+          <h3 className="text-sm font-semibold text-fg">No reports yet. See a sample diagnosis</h3>
           <HelpNote className="mt-0.5">
             Open a sample bug for <span className="font-medium text-fg-secondary">{projectName}</span> with a
             pre-written explanation and fix prompt, so you see what a real report gets. Takes a few seconds.

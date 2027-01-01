@@ -60,10 +60,16 @@ export const LANDING_SAMPLE_LINK = {
   href: '/demo/diagnosis',
 } as const
 
+/** The hero's action while the free check is off: LANDING_INSTALL_LEAD on the button, this under it. */
+export const LANDING_HERO_SETUP = {
+  id: 'landing-hero-setup',
+  note: 'For Lovable, Bolt, Cursor, Claude Code and more.',
+} as const
+
 /**
- * The hero's PRIMARY action since ADR 0056: value before trust. A URL box that
- * starts the free Production Check in place (no sign-up, nothing to install)
- * and opens its report on /check. `src` is the funnel id the check records.
+ * The hero's action while the free check is on (ADR 0056): value before trust.
+ * A URL box that starts the free Production Check in place (no sign-up, nothing
+ * to install) and opens its report on /check. `src` is the funnel id the check records.
  */
 export const LANDING_CHECK = {
   id: 'landing-check',
@@ -74,6 +80,7 @@ export const LANDING_CHECK = {
   button: 'Check my app',
   note: 'No sign-up, nothing to install. About 30 seconds.',
   emptyError: 'Enter your app’s address, like your-app.com.',
+  offError: 'The free check is paused right now. You can add the report button to your app instead: the steps are further down this page.',
 } as const
 
 /**
@@ -639,8 +646,33 @@ export const LANDING_HOW_IT_WORKS = {
 } as const
 
 /**
- * "This is what a diagnosis looks like" — one real classifier output, so the
- * wedge (docs/VISION.md Bucket A) is shown, not only described.
+ * The words around the landing's diagnosis card (SampleDiagnosisCard). The
+ * report and the diagnosis themselves come from data/sample-report.json, the
+ * file behind /demo/diagnosis.
+ */
+export const LANDING_DIAGNOSIS = {
+  evidence: 'the user’s words and a screenshot',
+  /** The Japanese page adds the cause in Japanese; a diagnosis itself is English. */
+  translation: '',
+  fix: 'Mushi Mushi writes the fix as a prompt. You paste it into Lovable, Bolt, Cursor or Claude Code, then look at the change before you publish.',
+  provenance:
+    'This is a sample: we wrote the report and the diagnosis, in the form Mushi Mushi gives you. A real diagnosis can be wrong, so check it before you publish.',
+  nextLabel: 'See the whole sample, with its fix prompt →',
+  labels: {
+    // On a phone the note under the card is a screen away, so the label says it first.
+    report: 'A sample report',
+    diagnosis: 'What you get back',
+    classification: 'Classification',
+    severity: 'severity',
+    evidence: 'based on',
+    cause: 'In plain English',
+    translation: '',
+    fix: 'The fix',
+  },
+} as const
+
+/**
+ * One real classifier output, shown on /demo/diagnosis under the sample.
  *
  * Source: `reports.stage2_analysis` of report 4618a607 in the public demo
  * project `mushi-demo`, classified 2026-09-20. The report text is a fixture
@@ -650,7 +682,6 @@ export const LANDING_HOW_IT_WORKS = {
  * demo can be reseeded. Never edit the wording to read better — re-pull it.
  */
 export const LANDING_REAL_DIAGNOSIS = {
-  heading: 'This is what a diagnosis looks like',
   report:
     "After finishing the daily lesson the celebration sheet shows '+0 XP earned today' but my streak counter on the home screen incremented by 1. … Also the haptic 'tada' on the celebration sheet that used to fire is silent now. …",
   title: 'Celebration screen shows +0 XP and haptic feedback is silent after lesson',

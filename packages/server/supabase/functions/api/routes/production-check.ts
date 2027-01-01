@@ -3,7 +3,13 @@
  * PURPOSE: The free Production Check (docs site /check), served by api-repo.
  *
  *   POST /v1/public/production-check      { url, email?, src? } → 202 { id, status }
+ *   GET  /v1/public/production-check      { available }: may the site offer the check right now
  *   GET  /v1/public/production-check/:id  the report (never the email, IP hash or src)
+ *
+ * `available` is true only while a check could really run: Mushi's own Firecrawl
+ * key resolves, and the newest check of the last day was not stopped by that
+ * account (out of credits, a refused key). The docs site offers the check only
+ * after a yes (ADR 0150), so a visitor never presses a button that is switched off.
  *
  * What it checks is in `_shared/production-check.ts`: public pages only, on
  * Mushi's own Firecrawl key (the self project's key from `resolveFirecrawl`,
@@ -123,6 +129,34 @@ async function claim(db: Db, actor: string, scope: string, max: number, window: 
   plog.warn('rate limit claim failed; refusing the check', { scope, err: errorForLog(error) })
   return 'error'
 }
+
+/** Mushi's own project and its Firecrawl key, or null: then no check can run. */
+async function checkerKey(db: Db) {
+  const projectId = Deno.env.get('MUSHI_SELF_PROJECT_ID') ?? ''
+  const firecrawl = projectId ? await resolveFirecrawl(db, projectId) : null
+  return firecrawl ? { projectId, firecrawl } : null
+}
+
+/** Could a check run right now? Anything unclear is a no. */
+async function checkAvailable(db: Db): Promise<boolean> {
+  try {
+    if (!(await checkerKey(db))) return false
+    const { data, error } = await db
+      .from('production_checks')
+      .select('error')
+      .gt('created_at', new Date(Date.now() - 24 * 3_600_000).toISOString())
+      .order('created_at', { ascending: false })
+      .limit(1)
+    if (error) throw error
+    return (data?.[0] as { error?: string | null } | undefined)?.error !== PRODUCTION_CHECK_DID_NOT_RUN
+  } catch (err) {
+    plog.warn('could not tell whether the check is available; answering no', { err: errorForLog(err) })
+    return false
+  }
+}
+
+/** How long one answer about availability is kept, here and in the browser. */
+const AVAILABLE_TTL_S = 300
 
 function isFresh(row: { status: string; created_at: string }, now: number): boolean {
   if (row.status === 'done') return true
@@ -428,11 +462,11 @@ export function registerProductionCheckRoutes(app: Hono<{ Variables: Variables }
       return c.json({ ok: true, data: { id: hit.id, status: hit.status, cached: true, emailed } })
     }
 
-    const selfProjectId = Deno.env.get('MUSHI_SELF_PROJECT_ID') ?? ''
-    const firecrawl = selfProjectId ? await resolveFirecrawl(db, selfProjectId) : null
-    if (!firecrawl) {
+    const checker = await checkerKey(db)
+    if (!checker) {
       return c.json({ ok: false, error: { code: 'CHECK_UNAVAILABLE', message: 'The Production Check is switched off right now. Try again later.' } }, 503)
     }
+    const { projectId: selfProjectId, firecrawl } = checker
 
     const ipHash = await visitorHash()
     const perIp = await claim(db, actorFromHash(ipHash), 'production_check_ip', CHECKS_PER_IP_PER_HOUR, '1 hour')
@@ -474,6 +508,13 @@ export function registerProductionCheckRoutes(app: Hono<{ Variables: Variables }
       'production-check',
     )
     return c.json({ ok: true, data: { id: row.check_id, status: 'running', cached: false, emailed: email !== null } }, 202)
+  })
+
+  let asked: { at: number; available: boolean } | null = null
+  app.get('/v1/public/production-check', async (c) => {
+    if (!asked || Date.now() - asked.at > AVAILABLE_TTL_S * 1000) asked = { at: Date.now(), available: await checkAvailable(getServiceClient()) }
+    c.header('Cache-Control', `public, max-age=${AVAILABLE_TTL_S}`)
+    return c.json({ ok: true, data: { available: asked.available } })
   })
 
   app.get('/v1/public/production-check/:id', async (c) => {

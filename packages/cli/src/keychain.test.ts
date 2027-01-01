@@ -166,7 +166,7 @@ describe('the keychain and the config file together', () => {
     const { loadConfig } = await import('./config.js')
     expect(loadConfig(path).apiKey).toBeUndefined()
     loadConfig(path)
-    expect(said).toEqual(['note: the key in your keychain does not say which server it is for, so it is not used. Sign in again: mushi login\n'])
+    expect(said).toEqual(['note: the key in your keychain does not say which server it is for, so it is not used. Sign in again: npx mushi-mushi login\n'])
     // Signing in replaces it.
     const { trySaveKeyToKeychain } = await import('./keychain.js')
     trySaveKeyToKeychain('mushi_mine', 'default', SELF)

@@ -51,14 +51,14 @@ export function printAuthFailed(reason: 'denied' | 'timeout' | 'error', detail?:
   printLine('')
   if (reason === 'denied') {
     printErrLine('  ✗ Browser sign-in was denied.')
-    printErrLine('    If that was a mistake, run mushi login again.')
+    printErrLine('    If that was a mistake, run npx mushi-mushi login again.')
   } else if (reason === 'timeout') {
     printErrLine('  ✗ Browser sign-in timed out (10 minutes elapsed).')
-    printErrLine('    Run mushi login again — a new code will be generated.')
+    printErrLine('    Run npx mushi-mushi login again — a new code will be generated.')
   } else {
     printErrLine(`  ✗ Browser sign-in failed: ${detail ?? 'unknown error'}`)
-    printErrLine('    Run mushi login again, or use:')
-    printErrLine('      mushi login --api-key <key> --project-id <uuid>')
+    printErrLine('    Run npx mushi-mushi login again, or use:')
+    printErrLine('      npx mushi-mushi login --api-key <key> --project-id <uuid>')
   }
   printLine('')
 }

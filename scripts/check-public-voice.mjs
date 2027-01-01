@@ -87,6 +87,7 @@ const PUBLIC_PATHS = [
   'apps/docs/content/open.mdx',
   'apps/docs/components/OpenMetrics.tsx',
   'apps/docs/components/landing/RealDiagnosisCard.tsx',
+  'apps/docs/components/landing/SampleDiagnosisCard.tsx',
   'apps/docs/components/landing/MediatorMap.tsx',
   'apps/docs/components/landing/PricingStrip.tsx',
   'apps/docs/content/admin/index.mdx',

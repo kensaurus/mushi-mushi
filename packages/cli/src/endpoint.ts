@@ -196,7 +196,7 @@ export function assertEndpoint(url: string): string {
 export function normalizeEndpoint(url: string | undefined): string {
   if (!url) {
     throw new Error(
-      'No API endpoint configured. Run `mushi init` or set MUSHI_API_ENDPOINT. ' +
+      'No API endpoint configured. Run `npx mushi-mushi init` or set MUSHI_API_ENDPOINT. ' +
         'Set endpoint to your Supabase edge function URL, e.g. https://xyz.supabase.co/functions/v1/api',
     )
   }

@@ -376,6 +376,18 @@ export function cachedNotice(cached: boolean, askedForEmail: boolean, emailed: b
     : `${base} No email was sent this time: copy the link with “Share this report” instead.`
 }
 
+/**
+ * May the site offer the check right now? Only a clear yes counts: a no, an
+ * error, silence, or a server too old to know the question is a no.
+ */
+export async function checkAvailable(fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  const r = await call<{ available?: unknown }>('/v1/public/production-check', undefined, fetchImpl)
+  return r.ok && r.data.available === true
+}
+
+/** The server's answer when no check can run (routes/production-check.ts). */
+export const CHECK_OFF_CODE = 'CHECK_UNAVAILABLE'
+
 export function startCheck(
   input: { url: string; email?: string; src?: string | null },
   fetchImpl: typeof fetch = fetch,

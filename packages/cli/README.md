@@ -21,7 +21,7 @@ npm install -g @mushi-mushi/cli      # optional: a global `mushi` command
 
 The wizard detects your framework and package manager, checks your credentials, installs the right SDK, writes framework-prefixed env vars (`NEXT_PUBLIC_`, `VITE_`, `EXPO_PUBLIC_`…) to `.env.local`, prints the snippet to paste, and asks what is wrong in your app right now. Your sentence goes in as a report, and the wizard prints the likely cause. Press Enter to send a test report instead. A Node server gets plain `MUSHI_` names in `.env`.
 
-**What it changes without asking.** In a terminal it asks before it replaces Mushi Mushi settings already in your env file, and before it adds the snippet to a plain JavaScript app. With `--yes`, and in any terminal that cannot answer questions (CI, an AI editor), it does both without asking and says so. It never edits a React, Vue or other framework app's code. `--dry-run` with the same flags lists every change first.
+**What it changes without asking.** In a terminal it asks before it replaces Mushi Mushi settings already in your env file, and before it adds the snippet to a plain JavaScript app. With `--yes`, and in any terminal that cannot answer questions (CI, an AI editor), it does both without asking and says so, and a new app counts no visits. It never edits a React, Vue or other framework app's code. `--dry-run` with the same flags lists every change first.
 
 It ends with a checklist: dependencies installed, settings written, SDK in your code, app connected, report received. A line is ticked only when that was seen to happen, and "Setup complete." needs all five. If the install fails, it still writes your settings, prints the command to run and exits with status 1.
 
@@ -44,19 +44,19 @@ For your editor, `mushi setup` writes the hosted MCP entry by default: the edito
 | Skills | `skills list/show/sync` (the agent skill catalog from your skill sources), `pipeline` and `console` (skill pipeline runs) |
 | Account | `whoami`, `status`, `usage`, `billing`, `keys`, `integrations`, `slack` |
 
-`mushi --help` and `mushi <command> --help` list every command and flag.
+`npx mushi-mushi <command> --help` lists the flags of one command. After a global install you can type `mushi` instead of `npx mushi-mushi`.
 
 ## Common tasks
 
 ```bash
-mushi doctor --fix                                  # check SDK, ingest and dispatch; fix what's safe locally
-mushi reports list --status new --severity critical # what broke
-mushi fix <reportId> --wait                         # the built-in fixer opens a draft PR for it
-mushi fixes merge <fixId>                           # ask to merge it; a person approves in the console (--wait to wait)
-mushi upgrade                                       # bump @mushi-mushi/* to the latest stable
-mushi upgrade --check                               # CI: exit 0 current, 1 outdated, 2 registry down
-mushi sourcemaps upload --release "$GITHUB_SHA" --dir ./dist   # records which source maps a release has; does not make stacks readable
-mushi ux ui                                         # the local UX studio (see @mushi-mushi/ux)
+npx mushi-mushi doctor --fix                                  # check SDK, ingest and dispatch; fix what's safe locally
+npx mushi-mushi reports list --status new --severity critical # what broke
+npx mushi-mushi fix <reportId> --wait                         # the built-in fixer opens a draft PR for it
+npx mushi-mushi fixes merge <fixId>                           # ask to merge it; a person approves in the console (--wait to wait)
+npx mushi-mushi upgrade                                       # bump @mushi-mushi/* to the latest stable
+npx mushi-mushi upgrade --check                               # CI: exit 0 current, 1 outdated, 2 registry down
+npx mushi-mushi sourcemaps upload --release "$GITHUB_SHA" --dir ./dist   # records which source maps a release has; does not make stacks readable
+npx mushi-mushi ux ui                                         # the local UX studio (see @mushi-mushi/ux)
 ```
 
 `mushi fix` and `mushi fixes merge` sign in with an API key, so they only ask: a person on the project approves the request in the console (*Waiting for your OK*). The CLI prints the link and exits with status 4, which means "waiting, nothing ran". Add `--wait` to wait up to 30 minutes for the decision.

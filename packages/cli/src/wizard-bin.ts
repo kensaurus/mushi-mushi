@@ -19,7 +19,7 @@
 
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { MushiCliError } from './errors.js'
+import { isUnreachable, MushiCliError } from './errors.js'
 import { runInit } from './init'
 import { scaffoldTemplate } from './template'
 import {
@@ -157,9 +157,10 @@ export function runWizardBin(argv: readonly string[], opts: WizardBinOptions): P
     if (process.env.DEBUG?.includes('mushi') && err instanceof Error && err.stack) {
       printErrText(err.stack + '\n')
     }
-    // A failure we know has a next step; only the others may be ours.
+    // A failure we know has a next step; only the others may be ours. No connection says its own next step.
     const hint = err instanceof MushiCliError ? err.hint : undefined
-    printErrText(hint ? `  → fix: ${hint}\n` : `\nIf this is a bug, please report it at ${ISSUES_URL}\n`)
+    if (hint) printErrText(`  → fix: ${hint}\n`)
+    else if (!isUnreachable(err)) printErrText(`\nIf this is a bug, please report it at ${ISSUES_URL}\n`)
     process.exit(1)
   })
 }

@@ -43,9 +43,9 @@ Restart the editor and ask *"what's broken in prod?"*. For Cursor and Claude, `s
 
 | Variable | Where to find it |
 | --- | --- |
-| `MUSHI_API_KEY` | Console → **Connect** or **Editor agents**: mint an `mcp:read` or `mcp:write` key. Not the SDK key from Set up → Make an app key, and not an AI key from Settings. If this is the SDK key after all, the server uses the key `mushi login` saved, when that one can read the same app, and says so in its log |
+| `MUSHI_API_KEY` | Console → **Connect** or **Editor agents**: mint an `mcp:read` or `mcp:write` key. Not the SDK key from Set up → Make an app key, and not an AI key from Settings. If this is the SDK key after all, the server uses the key `npx mushi-mushi login` saved, when that one can read the same app, and says so in its log |
 | `MUSHI_PROJECT_ID` | Console → **Manage apps** → the UUID under your app's name |
-| `MUSHI_API_ENDPOINT` | Optional. Only for self-hosting, e.g. `http://localhost:54321/functions/v1/api`. Set `MUSHI_API_KEY` with it: a key saved by `mushi login` is used only for the server it was saved for |
+| `MUSHI_API_ENDPOINT` | Optional. Only for self-hosting, e.g. `http://localhost:54321/functions/v1/api`. Set `MUSHI_API_KEY` with it: a key saved by `npx mushi-mushi login` is used only for the server it was saved for |
 | `MUSHI_FEATURES` | Optional. Tool groups to expose (see below) |
 | `MUSHI_ALLOW_INSECURE_HTTP` | Optional. `1` allows plain `http://` to a private-network address (devcontainer or LAN self-host), with a warning. A public host over `http://` is always refused |
 | `MUSHI_STORAGE_ORIGIN` | Optional. Self-hosting with storage on its own https domain: signed screenshot and upload links there stay whole in tool results. One https origin |
@@ -86,7 +86,7 @@ A key without the needed scope gets a clear `INSUFFICIENT_SCOPE` error, never a 
 - **No tools showing?** Check the MCP panel for a green dot, then fully restart the editor after any config change.
 - **Keep one config.** Put the Mushi Mushi entry in your global `~/.cursor/mcp.json` only; a second copy in a project file can cause connection storms.
 - **Windows paths** in JSON need forward slashes (`C:/Users/...`) or escaped backslashes.
-- **Still stuck?** Ask your editor to run `diagnose_setup`, or run `mushi doctor --mcp`.
+- **Still stuck?** Ask your editor to run `diagnose_setup`, or run `npx mushi-mushi doctor --mcp`.
 
 ## Programmatic use
 

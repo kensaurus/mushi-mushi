@@ -435,7 +435,7 @@ export function readLocalPins(path = localPinsPath()): Record<string, string> {
 
 export function writeLocalPins(pins: Record<string, string>, path = localPinsPath()): void {
   mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, JSON.stringify({ about: 'MCP tools you approved (mushi security scan --approve-tools): server:tool -> sha256 of name, description and input schema.', approvedAt: new Date().toISOString(), pins }, null, 2) + '\n', 'utf8')
+  writeFileSync(path, JSON.stringify({ about: 'MCP tools you approved (npx mushi-mushi security scan --approve-tools): server:tool -> sha256 of name, description and input schema.', approvedAt: new Date().toISOString(), pins }, null, 2) + '\n', 'utf8')
 }
 
 /** The push body: rule, file, line, label and words only. Never file text, never a tool description. */

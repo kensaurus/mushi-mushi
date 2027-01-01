@@ -65,7 +65,7 @@ function buildSentryImportBody(issueIds: string[], flags: SentryImportFlags): Re
 
 /** The same search, one page on: a cursor only makes sense with the flags that produced it. */
 function nextPageCommand(flags: SentryImportFlags, cursor: string): string {
-  const parts = ['mushi sentry import']
+  const parts = ['npx mushi-mushi sentry import']
   if (flags.query) parts.push(`--query ${JSON.stringify(flags.query)}`)
   if (flags.sinceDays) parts.push(`--since-days ${flags.sinceDays}`)
   if (flags.limit) parts.push(`--limit ${flags.limit}`)
@@ -178,9 +178,9 @@ project:read (console: Integrations → Sentry). With no ids and no --query it
 imports the newest unresolved issues.
 
 Examples:
-  mushi sentry import
-  mushi sentry import PROJ-1A2 PROJ-1A3
-  mushi sentry import --query "is:unresolved level:error" --since-days 7`)
+  npx mushi-mushi sentry import
+  npx mushi-mushi sentry import PROJ-1A2 PROJ-1A3
+  npx mushi-mushi sentry import --query "is:unresolved level:error" --since-days 7`)
     .action(async (issueIds: string[], opts: SentryImportFlags & { projectId?: string; json?: boolean }) => {
       const body = buildSentryImportBody(issueIds, opts)
       const config = requireConfig()
@@ -223,10 +223,10 @@ With no setting named it shows the policy and what was not filed as a bug in
 the last 30 days. A setting you do not name stays as it is.
 
 Examples:
-  mushi sentry policy
-  mushi sentry policy --min-level error --min-events 5
-  mushi sentry policy --environment production --no-archive
-  mushi sentry policy --clear min-events environment`)
+  npx mushi-mushi sentry policy
+  npx mushi-mushi sentry policy --min-level error --min-events 5
+  npx mushi-mushi sentry policy --environment production --no-archive
+  npx mushi-mushi sentry policy --clear min-events environment`)
     .action(async (opts: SentryPolicyFlags & { projectId?: string; json?: boolean }) => {
       const patch = buildSentryPolicyPatch(opts)
       const config = requireConfig()

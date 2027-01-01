@@ -62,7 +62,7 @@ function buildFileReportBody(flags: FileReportFlags): Record<string, unknown> {
     if (component) body['component'] = component;
   }
   if (flags.lane !== undefined) {
-    if (!LANE_ID_RE.test(flags.lane.trim())) throw new MushiCliError('E_INVALID_INPUT', '--lane must be a lane id (mushi worker status lists them).');
+    if (!LANE_ID_RE.test(flags.lane.trim())) throw new MushiCliError('E_INVALID_INPUT', '--lane must be a lane id (npx mushi-mushi worker status lists them).');
     body['queue'] = { laneId: flags.lane.trim() };
   }
   return body;
@@ -92,9 +92,9 @@ reports
   .option('--json', 'Output as JSON (alias for -o json)')
   .addHelpText('after', `
 Examples:
-  mushi reports list
-  mushi reports list --status new --severity critical
-  mushi reports list --search "button not working" --limit 5 --json`)
+  npx mushi-mushi reports list
+  npx mushi-mushi reports list --status new --severity critical
+  npx mushi-mushi reports list --search "button not working" --limit 5 --json`)
   .action(async (opts: { limit: string; status?: string; severity?: string; search?: string; json?: boolean }) => {
     const config = requireConfig()
     const limit = Math.min(Math.max(1, parseInt(opts.limit) || 20), 100)
@@ -110,8 +110,8 @@ Examples:
         const rows = d.reports
         if (rows.length === 0) {
           printLine('No reports found.')
-          if (opts.status || opts.severity || opts.search) printLine('  Without a filter: mushi reports list')
-          else printLine('  Send a first one from your app, or a test: mushi test')
+          if (opts.status || opts.severity || opts.search) printLine('  Without a filter: npx mushi-mushi reports list')
+          else printLine('  Send a first one from your app, or a test: npx mushi-mushi test')
           return
         }
         // A terminal narrower than the table broke every row in two. There, two lines per report.
@@ -122,7 +122,7 @@ Examples:
             printLine(`  ${r.id}  ${r.severity ?? 'unset'} · ${r.status ?? 'new'} · ${fmtDate(r.created_at)}`)
           }
           if (d.total > rows.length) printLine(`\n  … ${d.total - rows.length} more. Use --limit to see more.`)
-          printLine('\n  One in full: mushi reports show <id>')
+          printLine('\n  One in full: npx mushi-mushi reports show <id>')
           return
         }
         printLine(`${pad('ID', 38)} ${pad('SEV', 9)} ${pad('STATUS', 12)} ${pad('CREATED', 17)} SUMMARY`)
@@ -237,8 +237,8 @@ reports
   .option('--json', 'Output as JSON (alias for -o json)')
   .addHelpText('after', `
 Examples:
-  mushi reports triage <id> --status triaged --severity high
-  mushi reports triage <id> --status in_progress --note "assigned to @alice"`)
+  npx mushi-mushi reports triage <id> --status triaged --severity high
+  npx mushi-mushi reports triage <id> --status in_progress --note "assigned to @alice"`)
   .action(async (id: string, opts: { status?: string; severity?: string; note?: string; json?: boolean }) => {
     requireUuid(id, 'report id')
     const config = requireConfig()
@@ -337,7 +337,7 @@ reports
   .action((id: string) => {
     printErrText(
       'error: a person confirms that a fix works: the reporter in the app, or someone on the team in the Mushi console. ' +
-      `The CLI signs in with an API key, which cannot. To mark it fixed: mushi reports resolve ${id}\n`,
+      `The CLI signs in with an API key, which cannot. To mark it fixed: npx mushi-mushi reports resolve ${id}\n`,
     )
     process.exit(1)
   })
@@ -376,8 +376,8 @@ reports
   .option('--json', 'Output as JSON (alias for -o json)')
   .addHelpText('after', `
 Examples:
-  mushi reports reply <id> "Thanks for reporting — fixing this in the next release."
-  mushi reports reply <id> "Can you share a screenshot?" --author "Alice"`)
+  npx mushi-mushi reports reply <id> "Thanks for reporting — fixing this in the next release."
+  npx mushi-mushi reports reply <id> "Can you share a screenshot?" --author "Alice"`)
   .action(async (id: string, message: string, opts: { author?: string; json?: boolean }) => {
     requireUuid(id, 'report id')
     const config = requireConfig()
@@ -408,8 +408,8 @@ reports
   .option('--json', 'Output as JSON (alias for -o json)')
   .addHelpText('after', `
 Examples:
-  mushi reports search "login button"
-  mushi reports search "404 error" --status new --limit 20`)
+  npx mushi-mushi reports search "login button"
+  npx mushi-mushi reports search "404 error" --status new --limit 20`)
   .action(async (query: string, opts: { limit: string; status?: string; json?: boolean }) => {
     const config = requireConfig()
     const limit = Math.min(Math.max(1, parseInt(opts.limit) || 10), 50)
@@ -443,7 +443,7 @@ reports
   .requiredOption('--description <text>', 'What happens, steps, what you expected (up to 10000 characters)')
   .option('--severity <severity>', 'Your hint: critical|high|medium|low (triage may refine it)')
   .option('--component <name>', 'Area of the app, e.g. checkout')
-  .option('--lane <id>', 'Also put it at the end of one of your local worker lanes (mushi worker status lists them)')
+  .option('--lane <id>', 'Also put it at the end of one of your local worker lanes (npx mushi-mushi worker status lists them)')
   .option('--project <id>', 'Project ID (defaults to the configured project)')
   .option('--project-id <id>', 'Same as --project')
   .option('--json', 'Output as JSON (alias for -o json)')
@@ -453,8 +453,8 @@ or a local worker key (worker:run).
 At most 30 reports an hour per app.
 
 Examples:
-  mushi reports file --title "Checkout adds tax twice" --description "Cart of 2 items shows tax x2 on /checkout"
-  mushi reports file --title "Bump sharp to 0.34" --description "..." --severity low --component build --project <uuid>`)
+  npx mushi-mushi reports file --title "Checkout adds tax twice" --description "Cart of 2 items shows tax x2 on /checkout"
+  npx mushi-mushi reports file --title "Bump sharp to 0.34" --description "..." --severity low --component build --project <uuid>`)
   .action(async (opts: FileReportFlags & { project?: string; projectId?: string; json?: boolean }) => {
     const body = buildFileReportBody(opts)
     const config = requireConfig()
@@ -469,7 +469,7 @@ Examples:
       render(d) {
         printLine(`✓ Filed report ${d.reportId}`)
         printLine(`  ${oneLine(d.title, 200)}`)
-        printLine(`  Triage runs now; see it with: mushi reports show ${d.reportId}`)
+        printLine(`  Triage runs now; see it with: npx mushi-mushi reports show ${d.reportId}`)
         if (d.queued) printLine(`  Queued at the end of lane ${d.queued.laneId}.`)
       },
     })

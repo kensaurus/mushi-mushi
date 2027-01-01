@@ -1084,18 +1084,18 @@ export function workerHostId(io: HostIO): string | null {
 export function readWorkerKey(cliKey: string | undefined): string {
   const fromEnv = process.env['MUSHI_WORKER_KEY']?.trim()
   const key = fromEnv || tryLoadWorkerKey() || (existsSync(WORKER_KEY_PATH) ? readFileSync(WORKER_KEY_PATH, 'utf8').trim() : '')
-  if (!key) throw new MushiCliError('E_AUTH_MISSING', 'No worker key (MUSHI_WORKER_KEY, the keychain, or ~/.config/mushi/worker.key).', 'mushi worker install')
+  if (!key) throw new MushiCliError('E_AUTH_MISSING', 'No worker key (MUSHI_WORKER_KEY, the keychain, or ~/.config/mushi/worker.key).', 'npx mushi-mushi worker install')
   return assertWorkerKey(key, cliKey)
 }
 
 /** A Mushi key that is not the CLI's own. */
 export function assertWorkerKey(key: string, cliKey: string | undefined): string {
-  if (!/^mushi_[A-Za-z0-9_-]{8,128}$/.test(key)) throw new MushiCliError('E_INVALID_INPUT', 'The worker key does not look like a Mushi key (mushi_…).', 'mushi worker install')
+  if (!/^mushi_[A-Za-z0-9_-]{8,128}$/.test(key)) throw new MushiCliError('E_INVALID_INPUT', 'The worker key does not look like a Mushi key (mushi_…).', 'npx mushi-mushi worker install')
   if (cliKey && key === cliKey) {
     throw new MushiCliError(
       'E_INVALID_INPUT',
       'The worker key is your CLI key. A worker key (worker:run) can only take reports and record their fixes; the CLI key can merge pull requests, so it never runs the daemon.',
-      'mushi worker install (it creates a worker key)',
+      'npx mushi-mushi worker install (it creates a worker key)',
     )
   }
   return key
@@ -1214,7 +1214,7 @@ export function createHostReadings(o: {
 /** @internal Exported for tests only. How to stop the daemon where it runs: Windows has no systemctl. */
 export function stopHint(platform: NodeJS.Platform): string {
   if (platform === 'linux') return 'Stop with Ctrl-C or systemctl --user stop mushi-worker.'
-  if (platform === 'win32') return 'Stop with Ctrl-C, or end its node.exe in Task Manager; `mushi worker revoke` removes it.'
+  if (platform === 'win32') return 'Stop with Ctrl-C, or end its node.exe in Task Manager; `npx mushi-mushi worker revoke` removes it.'
   return 'Stop with Ctrl-C.'
 }
 
@@ -1291,7 +1291,7 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
   const cli = loadConfig()
   const key = readWorkerKey(cli.apiKey)
   const endpoint = cfg.endpoint ?? process.env['MUSHI_API_ENDPOINT'] ?? cli.endpoint
-  if (!endpoint) throw new MushiCliError('E_INVALID_INPUT', 'No API endpoint: set "endpoint" in the worker config or run mushi login.', 'mushi worker install')
+  if (!endpoint) throw new MushiCliError('E_INVALID_INPUT', 'No API endpoint: set "endpoint" in the worker config or run npx mushi-mushi login.', 'npx mushi-mushi worker install')
   const hostId = workerHostId(nodeHostIO)
   if (!hostId) throw new MushiCliError('E_INVALID_INPUT', 'Could not read a machine id on this host.', 'Linux and WSL2 need /etc/machine-id; Windows reads MachineGuid.')
   const platform = detectPlatform(nodeHostIO)
@@ -1460,6 +1460,6 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
   await daemon.settle()
   await sandbox?.close()
   if (daemon.stopped && !daemon.stopped.startsWith('stopped by')) {
-    throw new MushiCliError('E_AUTH_MISSING', `The worker stopped: ${daemon.stopped}.`, 'Set it up again with mushi worker install, or check the Workers tab on /pipeline.')
+    throw new MushiCliError('E_AUTH_MISSING', `The worker stopped: ${daemon.stopped}.`, 'Set it up again with npx mushi-mushi worker install, or check the Workers tab on /pipeline.')
   }
 }

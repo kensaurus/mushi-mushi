@@ -28,6 +28,7 @@ import {
   LANDING_FIX_PROMPT,
   LANDING_HERO,
   LANDING_HERO_START,
+  LANDING_HERO_SETUP,
   LANDING_HERO_STORY,
   LANDING_HOW_IT_WORKS,
   LANDING_HOW_STEPS,
@@ -39,7 +40,7 @@ import {
   LANDING_PLUG_IN,
   LANDING_PRICING_STRIP,
   LANDING_PROMISE,
-  LANDING_REAL_DIAGNOSIS,
+  LANDING_DIAGNOSIS,
   LANDING_SAMPLE_LINK,
   LANDING_SETUP_PROMPT,
   LANDING_TRUST_LINKS,
@@ -112,6 +113,11 @@ const LANDING_SAMPLE_LINK_JA: Localized<typeof LANDING_SAMPLE_LINK> = {
   href: LANDING_SAMPLE_LINK.href,
 }
 
+const LANDING_HERO_SETUP_JA: Localized<typeof LANDING_HERO_SETUP> = {
+  id: LANDING_HERO_SETUP.id,
+  note: 'Lovable、Bolt、Cursor、Claude Code などで使えます。',
+}
+
 const LANDING_CHECK_JA: Localized<typeof LANDING_CHECK> = {
   id: LANDING_CHECK.id,
   src: 'ja-landing-hero',
@@ -121,6 +127,7 @@ const LANDING_CHECK_JA: Localized<typeof LANDING_CHECK> = {
   button: 'チェックする',
   note: '登録もインストールも不要です。30 秒ほどで終わります。',
   emptyError: 'アプリのアドレスを入力してください（例：your-app.com）。',
+  offError: '無料チェックは、いま休止中です。先にアプリへ報告ボタンを追加できます。手順はこのページの下にあります。',
 }
 
 const LANDING_INSTALL_LEAD_JA: Localized<typeof LANDING_INSTALL_LEAD> = 'アプリに報告ボタンを追加する'
@@ -564,32 +571,27 @@ export const WALKTHROUGH_BUG_TO_FIX_JA = {
 } as const
 
 /**
- * @internal Exported for tests. The diagnosis card. The report and the model's answer stay in English, as
- * written: diagnoses are English only, and a translation would not be what the
- * model said. Only the words around them are Japanese.
+ * The report and the diagnosis stay in English on the Japanese page, because a
+ * diagnosis arrives in English. `translation` is our own, and its label says so.
  */
-export const LANDING_REAL_DIAGNOSIS_JA: Localized<typeof LANDING_REAL_DIAGNOSIS> = {
-  ...LANDING_REAL_DIAGNOSIS,
-  heading: '診断は、こう届きます',
-  evidence: '手がかり 1 つ',
-  evidenceFrom: 'ユーザーの言葉',
+const LANDING_DIAGNOSIS_JA: Localized<typeof LANDING_DIAGNOSIS> = {
+  evidence: 'ユーザーの言葉と画面の写真',
+  translation:
+    'スマホでは郵便番号の欄が隠れていて、だれも入力できません。「Pay now（支払う）」には郵便番号が必要なので、そこで止まり、何も送られず、メッセージも出ません。パソコンでは欄が見えるので、支払えます。',
+  fix: '直し方は、AI にそのまま渡せるプロンプトで届きます。Lovable、Bolt、Cursor、Claude Code に貼り付け、変更を確かめてから公開します。',
   provenance:
-    '報告文は、本物に似せて私たちが書いたサンプルです。診断は、それに対して Mushi Mushi の AI が 2026-09-20 に返した答えで、「…」のところは省略しています（番号や見出しも）。間違うこともあります。取り込む前に確かめてください。',
-  nextLabel: 'Cursor や Claude Code で診断を受け取る（英語）→',
+    'これはサンプルです。報告も診断も、実際に届く形に合わせて私たちが書きました。本物の診断は間違うこともあります。公開する前に確かめてください。',
+  nextLabel: 'サンプルの全体と修正プロンプトを見る（英語）→',
   labels: {
-    report: '届いた報告（英語）',
-    diagnosis: 'Mushi Mushi の診断（英語）',
+    report: '報告のサンプル（英語）',
+    diagnosis: '返ってくる診断（英語）',
     classification: '分類',
     severity: '深刻度',
-    category: '種類',
-    evidence: '根拠',
-    cause: 'ありそうな原因',
-    fix: '直し方の提案',
-    editor: 'エディタでは',
+    evidence: '手がかり',
+    cause: 'やさしい言葉での説明',
+    translation: '日本語にすると（私たちの訳）',
+    fix: '直し方',
   },
-  editorLead: 'AI アシスタントが Mushi Mushi から報告を受け取り（',
-  editorRest:
-    'ツール）、プロンプトを 1 つ用意します。この診断、同じバグを起こす手順、直し方の提案、関係するコードが入っています。自分の AI キーは要りません。',
 }
 
 /** Every copy constant the hero's client subtree reads, by language. */
@@ -599,6 +601,7 @@ export function landingCopy(lang: LandingLang = 'en') {
     LANDING_HERO: ja ? LANDING_HERO_JA : (LANDING_HERO as Localized<typeof LANDING_HERO>),
     LANDING_HERO_STORY: ja ? LANDING_HERO_STORY_JA : (LANDING_HERO_STORY as Localized<typeof LANDING_HERO_STORY>),
     LANDING_SAMPLE_LINK: ja ? LANDING_SAMPLE_LINK_JA : (LANDING_SAMPLE_LINK as Localized<typeof LANDING_SAMPLE_LINK>),
+    LANDING_HERO_SETUP: ja ? LANDING_HERO_SETUP_JA : (LANDING_HERO_SETUP as Localized<typeof LANDING_HERO_SETUP>),
     LANDING_CHECK: ja ? LANDING_CHECK_JA : (LANDING_CHECK as Localized<typeof LANDING_CHECK>),
     LANDING_INSTALL_LEAD: ja ? LANDING_INSTALL_LEAD_JA : LANDING_INSTALL_LEAD,
     LANDING_HERO_START: ja ? LANDING_HERO_START_JA : (LANDING_HERO_START as Localized<typeof LANDING_HERO_START>),
@@ -620,7 +623,7 @@ export function landingCopy(lang: LandingLang = 'en') {
     LANDING_BEFORE_AFTER: ja ? LANDING_BEFORE_AFTER_JA : (LANDING_BEFORE_AFTER as Localized<typeof LANDING_BEFORE_AFTER>),
     LANDING_PLUG_IN: ja ? LANDING_PLUG_IN_JA : (LANDING_PLUG_IN as Localized<typeof LANDING_PLUG_IN>),
     LANDING_FEATURE_MOCKS: ja ? LANDING_FEATURE_MOCKS_JA : (LANDING_FEATURE_MOCKS as Localized<typeof LANDING_FEATURE_MOCKS>),
-    LANDING_REAL_DIAGNOSIS: ja ? LANDING_REAL_DIAGNOSIS_JA : (LANDING_REAL_DIAGNOSIS as Localized<typeof LANDING_REAL_DIAGNOSIS>),
+    LANDING_DIAGNOSIS: ja ? LANDING_DIAGNOSIS_JA : (LANDING_DIAGNOSIS as Localized<typeof LANDING_DIAGNOSIS>),
     UI: LANDING_UI[lang],
   }
 }

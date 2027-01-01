@@ -109,7 +109,8 @@ The button also asks Mushi Mushi for its settings when a page loads, in every
 browser. That records your site's address (not the page) and the browser type.
 
 **How long it is kept.** On the free plan, reports and everything attached to
-them are deleted after 30 days. Paid plans keep them longer:
+them are deleted after 30 days. Your app's first report stays up to 90 days.
+Paid plans keep them longer:
 [the privacy policy](/legal/privacy#7-retention) has the table.
 
 **Tell your users.** You must tell them that reports can include a
@@ -153,7 +154,7 @@ in your page, like the key of any chat or analytics tool.
 Change it on the **Connect** page of the Mushi Mushi console (in the menu under **Settings**): **Report button → Customize the report button**, then **Save config**. Your
 app picks up the corner, theme, label and colour the next time someone opens or
 reloads it, so you do not paste a new line or redeploy. You can also ask your editor's agent (MCP
-`set_widget_settings`) or run `mushi widget set`.
+`set_widget_settings`) or run `npx mushi-mushi widget set`.
 
 The line also takes settings, such as `data-position` and `data-theme`. A setting
 written there always beats the one in the console, so add one only if you want it

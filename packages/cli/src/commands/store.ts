@@ -83,7 +83,7 @@ mushi.recipe.json.`)
       const root = resolve(opts.dir)
       const cfg = readManifestStore(root)
       if (!cfg) {
-        printErrText('error: no readable mushi.recipe.json. Run `mushi recipe init` first.\n')
+        printErrText('error: no readable mushi.recipe.json. Run `npx mushi-mushi recipe init` first.\n')
         process.exitCode = 1
         return
       }

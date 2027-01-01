@@ -88,14 +88,14 @@ program
     '--upgrade-scope',
     'Re-authenticate and mint a new key with report:write + mcp:read + mcp:write scopes. ' +
     'Use this to upgrade an existing ingest-only key so MCP and admin commands ' +
-    '(including writes like `mushi billing cap`) work.',
+    '(including writes like `npx mushi-mushi billing cap`) work.',
   )
   .addHelpText('after', `
 Examples:
-  mushi login                              # browser-guided (recommended)
-  mushi login --api-key mushi_xxx         # non-interactive / CI
-  mushi login --api-key mushi_xxx --project-id <uuid>
-  mushi login --upgrade-scope             # re-auth to add mcp:read + mcp:write to your key`)
+  npx mushi-mushi login                              # browser-guided (recommended)
+  npx mushi-mushi login --api-key mushi_xxx         # non-interactive / CI
+  npx mushi-mushi login --api-key mushi_xxx --project-id <uuid>
+  npx mushi-mushi login --upgrade-scope             # re-auth to add mcp:read + mcp:write to your key`)
   .action(async (opts: { apiKey?: string; endpoint?: string; projectId?: string; browser?: boolean; upgradeScope?: boolean }) => {
     await runLogin(opts)
   })
@@ -107,7 +107,7 @@ program
   .option('--json', 'Machine-readable JSON output')
   .addHelpText('after', `
 Verifies that MUSHI_API_KEY is valid and shows which project it belongs to.
-Useful after 'mushi login' to confirm credentials are correct.`)
+Useful after 'npx mushi-mushi login' to confirm credentials are correct.`)
   .action(async (opts: { json?: boolean }) => {
     const config = requireConfig()
     const result = await apiCall<WhoamiData>('/v1/sync/whoami', config)
@@ -124,7 +124,7 @@ Useful after 'mushi login' to confirm credentials are correct.`)
         printLine(`  Scopes:   ${d.scopes.length > 0 ? d.scopes.join(', ') : 'none'}`)
         if (!d.scopes.includes('mcp:read') && !d.scopes.includes('mcp:write')) {
           printLine('  ⚠ This is an SDK key: it can send reports but not read them. The CLI and MCP need mcp:read.')
-          printLine('    Mint one on the Editor agents page of the console, or run `mushi login`.')
+          printLine('    Mint one on the Editor agents page of the console, or run `npx mushi-mushi login`.')
         }
       }
       for (const line of envKeyOverrideLines(process.env, tryLoadKeyFromKeychain(activeProfileName(), config.endpoint) ?? undefined)) printLine(`  ${line}`)
@@ -154,7 +154,7 @@ program
         console.log(JSON.stringify({ ok: false, error: msg, latency_ms: Date.now() - t0 }))
       } else {
         printErrText(`FAIL Unreachable: ${config.endpoint} (${msg})\n`)
-        printErrText('  → fix: check your connection. If this address is not your server: mushi config endpoint <url>\n')
+        printErrText('  → fix: check your connection. If this address is not your server: npx mushi-mushi config endpoint <url>\n')
       }
       process.exit(1)
     }
@@ -205,10 +205,10 @@ Keys:
   projectId  — Project UUID
 
 Examples:
-  mushi config                        # show all config
-  mushi config apiKey mushi_xxx       # set API key
-  mushi config endpoint https://...   # set endpoint
-  mushi config projectId <uuid>       # set project`)
+  npx mushi-mushi config                        # show all config
+  npx mushi-mushi config apiKey mushi_xxx       # set API key
+  npx mushi-mushi config endpoint https://...   # set endpoint
+  npx mushi-mushi config projectId <uuid>       # set project`)
   .action((key: string | undefined, value: string | undefined) => {
     const config = loadConfig()
     const ALLOWED_KEYS = new Set(['apiKey', 'endpoint', 'projectId', 'consoleUrl'])
@@ -225,7 +225,7 @@ Examples:
       printLine(`✓ Set ${key}`)
       if (key === 'endpoint' && config.apiKey && !sameOrigin(safeValue, keyServer(config))) {
         printLine(`  Your saved key is for ${keyServer(config)} and is not sent to this server.`)
-        printLine(`  Sign in there: mushi login --endpoint ${safeValue}   or save its key: mushi config apiKey <key>`)
+        printLine(`  Sign in there: npx mushi-mushi login --endpoint ${safeValue}   or save its key: npx mushi-mushi config apiKey <key>`)
       }
     } else {
       // Never print the full API key value to the terminal
@@ -256,7 +256,7 @@ async function formatActivationLine(config: CliConfig): Promise<string> {
     const code = result.error.code.toUpperCase()
     const status = result.httpStatus ?? 0
     if (status === 401 || status === 403 || /SCOPE|UNAUTHORIZED|FORBIDDEN|TOKEN/.test(code)) {
-      return 'Activation: (needs mcp:read — run `mushi login --upgrade-scope`)'
+      return 'Activation: (needs mcp:read — run `npx mushi-mushi login --upgrade-scope`)'
     }
     return `Activation: unavailable (${result.error.code})`
   }

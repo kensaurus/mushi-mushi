@@ -591,20 +591,20 @@ async function runSelfhostUp(opts: UpOptions): Promise<void> {
         printLine('# LLM key (optional): add ANTHROPIC_API_KEY=… or OPENAI_API_KEY=… to mushi-secrets.env')
         printLine('')
       }
-      printLine('# Notices on phones (optional): `mushi selfhost push-keys --contact you@example.com` writes their keys')
+      printLine('# Notices on phones (optional): `npx mushi-mushi selfhost push-keys --contact you@example.com` writes their keys')
       printLine('')
       if (!opts.skipDeploy) {
         printLine('# A plain `supabase functions deploy` leaves _shared/deploy-info.ts unstamped, so')
-        printLine('# /health reports version "dev". `mushi selfhost up` stamps the commit for you.')
+        printLine('# /health reports version "dev". `npx mushi-mushi selfhost up` stamps the commit for you.')
         printLine('')
       }
       printLine('─────────────────────────────────────────────────')
       printLine('Then point the CLI at it and check it:')
-      printLine(`  mushi config endpoint ${endpoint}`)
-      if (consoleUrl) printLine(`  mushi config consoleUrl ${consoleUrl}`)
+      printLine(`  npx mushi-mushi config endpoint ${endpoint}`)
+      if (consoleUrl) printLine(`  npx mushi-mushi config consoleUrl ${consoleUrl}`)
       printLine(`  curl ${endpoint}/health`)
-      printLine(`  mushi login --endpoint ${endpoint}`)
-      printLine('  mushi selfhost doctor')
+      printLine(`  npx mushi-mushi login --endpoint ${endpoint}`)
+      printLine('  npx mushi-mushi selfhost doctor')
       return
     }
 
@@ -637,7 +637,7 @@ async function runSelfhostUp(opts: UpOptions): Promise<void> {
       if (result.ok) continue
       printErrText(`    ${result.stderr.split('\n').slice(0, 3).join('\n    ')}\n`)
       if (step.critical) {
-        printErrText('\n✗ Critical step failed: resolve the error above and re-run `mushi selfhost up`.\n')
+        printErrText('\n✗ Critical step failed: resolve the error above and re-run `npx mushi-mushi selfhost up`.\n')
         process.exit(1)
       }
       failed = true
@@ -651,8 +651,8 @@ async function runSelfhostUp(opts: UpOptions): Promise<void> {
       printLine(`  › saved endpoint${patch.consoleUrl ? ' + consoleUrl' : ''} to ${CONFIG_PATH} ✓`)
     } else {
       printLine(`  › ${CONFIG_PATH} holds a key for ${config.endpoint}; left unchanged. Switch with:`)
-      printLine(`      mushi config endpoint ${endpoint}`)
-      if (consoleUrl) printLine(`      mushi config consoleUrl ${consoleUrl}`)
+      printLine(`      npx mushi-mushi config endpoint ${endpoint}`)
+      if (consoleUrl) printLine(`      npx mushi-mushi config consoleUrl ${consoleUrl}`)
     }
 
     printLine('')
@@ -676,13 +676,13 @@ async function runSelfhostUp(opts: UpOptions): Promise<void> {
     printLine('Next steps:')
     if (!consoleUrl) {
       printLine(`  0. Serve the admin console (${SELF_HOST_DOCS}/admin-spa), then:`)
-      printLine('       mushi config consoleUrl <console url>')
-      printLine('     Without it, `mushi login` opens the Mushi Mushi Cloud console.')
+      printLine('       npx mushi-mushi config consoleUrl <console url>')
+      printLine('     Without it, `npx mushi-mushi login` opens the Mushi Mushi Cloud console.')
     }
     printLine('  1. Sign up in your console (the first account owns the instance).')
-    printLine(`  2. mushi login --endpoint ${endpoint}`)
-    printLine('  3. mushi selfhost doctor')
-    printLine('  4. mushi init   (in your app repo)')
+    printLine(`  2. npx mushi-mushi login --endpoint ${endpoint}`)
+    printLine('  3. npx mushi-mushi selfhost doctor')
+    printLine('  4. npx mushi-mushi init   (in your app repo)')
   } finally {
     if (!printOnly) rmSync(tmpDir, { recursive: true, force: true })
   }
@@ -833,7 +833,7 @@ function runSelfhostSecrets(opts: { out: string; force?: boolean; publicUrl?: st
   printLine(
     pushKeys
       ? '  Phone notices: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT'
-      : '  Phone notices: off. mushi selfhost push-keys makes the keys when you want them.',
+      : '  Phone notices: off. npx mushi-mushi selfhost push-keys makes the keys when you want them.',
   )
 }
 
@@ -895,16 +895,16 @@ export async function consoleCheck(
     return {
       ...base,
       status: 'info',
-      summary: 'No console address saved, so `mushi login` opens Mushi Mushi Cloud.',
-      hint: 'mushi config consoleUrl <your console url>',
+      summary: 'No console address saved, so `npx mushi-mushi login` opens Mushi Mushi Cloud.',
+      hint: 'npx mushi-mushi config consoleUrl <your console url>',
     }
   }
   if (isHostedConsole(url)) {
     return {
       ...base,
       status: 'warn',
-      summary: 'The saved console is Mushi Mushi Cloud\u2019s, but the API is yours: `mushi login` would sign you in on Cloud.',
-      hint: 'mushi config consoleUrl <your console url>',
+      summary: 'The saved console is Mushi Mushi Cloud\u2019s, but the API is yours: `npx mushi-mushi login` would sign you in on Cloud.',
+      hint: 'npx mushi-mushi config consoleUrl <your console url>',
     }
   }
   try {
@@ -982,7 +982,7 @@ async function runSelfhostDoctor(opts: DoctorOptions): Promise<void> {
   // The key goes to this endpoint: never over plain http:// to another machine.
   const endpoint = config.endpoint ? assertEndpoint(config.endpoint) : undefined
   if (!endpoint) {
-    printErrText('error: endpoint required — pass --endpoint or run `mushi login` first.\n')
+    printErrText('error: endpoint required — pass --endpoint or run `npx mushi-mushi login` first.\n')
     process.exit(1)
   }
 
@@ -1004,7 +1004,7 @@ async function runSelfhostDoctor(opts: DoctorOptions): Promise<void> {
           summary: `/v1/admin/doctor returned HTTP ${res.status}`,
           hint:
             res.status === 401 || res.status === 403
-              ? `Sign the CLI in to this server: mushi login --endpoint ${endpoint} (the key needs mcp:read).`
+              ? `Sign the CLI in to this server: npx mushi-mushi login --endpoint ${endpoint} (the key needs mcp:read).`
               : 'Check the `api` function logs.',
         },
       ]
@@ -1064,10 +1064,10 @@ export function registerSelfhostCommands(program: Command): void {
       'after',
       `
 Examples:
-  mushi selfhost up --project-ref abcdefghijklmnopqrst
-  mushi selfhost up --project-ref abcdefghijklmnopqrst --console-url https://mushi.example.com
-  mushi selfhost up --print-commands      # copy-paste mode
-  mushi selfhost up --skip-deploy --yes   # re-run migrations, secrets and runtime config
+  npx mushi-mushi selfhost up --project-ref abcdefghijklmnopqrst
+  npx mushi-mushi selfhost up --project-ref abcdefghijklmnopqrst --console-url https://mushi.example.com
+  npx mushi-mushi selfhost up --print-commands      # copy-paste mode
+  npx mushi-mushi selfhost up --skip-deploy --yes   # re-run migrations, secrets and runtime config
 
 Requires the Supabase CLI (https://supabase.com/docs/guides/cli), logged in
 (\`supabase login\` or SUPABASE_ACCESS_TOKEN). Set SUPABASE_DB_PASSWORD if your
@@ -1140,9 +1140,9 @@ Example:
 Exit codes: 0 healthy (INFO lines are optional extras) · 2 warnings only · 1 any hard failure
 
 Examples:
-  mushi selfhost doctor
-  mushi selfhost doctor --endpoint https://<ref>.supabase.co/functions/v1/api
-  mushi selfhost doctor --json | jq '.checks[] | select(.status != "pass")'`,
+  npx mushi-mushi selfhost doctor
+  npx mushi-mushi selfhost doctor --endpoint https://<ref>.supabase.co/functions/v1/api
+  npx mushi-mushi selfhost doctor --json | jq '.checks[] | select(.status != "pass")'`,
     )
     .action(async (opts: DoctorOptions) => {
       await runSelfhostDoctor(opts)

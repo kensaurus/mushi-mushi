@@ -57,6 +57,6 @@ export function registerProfileCommands(program: Command): void {
       const before = listProfiles()
       setActiveProfile(safe)
       const isNew = !before.profiles.includes(safe)
-      printLine(`✓ Active profile: ${safe}${isNew ? ' (new — run `mushi login` to add credentials)' : ''}`)
+      printLine(`✓ Active profile: ${safe}${isNew ? ' (new — run `npx mushi-mushi login` to add credentials)' : ''}`)
     })
 }

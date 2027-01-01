@@ -79,7 +79,7 @@ interface ReleaseCalendarData {
 }
 
 function renderReleaseList(rows: ReleaseRow[], total: number): string[] {
-  if (rows.length === 0) return ['No releases yet. Draft one with: mushi releases draft 1.2.0']
+  if (rows.length === 0) return ['No releases yet. Draft one with: npx mushi-mushi releases draft 1.2.0']
   const lines = [`${pad('VERSION', 12)}${pad('STATUS', 11)}${pad('FIXES', 7)}${pad('CREATED', 18)}ID`]
   for (const r of rows) {
     lines.push(`${pad(r.version, 12)}${pad(r.status, 11)}${pad(String(r.fixed_report_ids?.length ?? 0), 7)}${pad(fmtDate(r.created_at), 18)}${r.id}`)
@@ -93,7 +93,7 @@ function renderPublish(release: ReleaseRow, delivery: ReleaseDelivery | undefine
   if (delivery) {
     lines.push(`  Reports resolved: ${delivery.reports_resolved} of ${delivery.reports_listed}`)
     lines.push(`  Reporters messaged: ${delivery.reporters_notified}, held for review: ${delivery.reporters_held}, failed: ${delivery.reporters_failed}`)
-    if (delivery.reporters_held > 0) lines.push('  Held messages wait in the outbox: mushi outbox list')
+    if (delivery.reporters_held > 0) lines.push('  Held messages wait in the outbox: npx mushi-mushi outbox list')
   }
   if (ticketsFulfilled) lines.push(`  Support tickets marked shipped: ${ticketsFulfilled}`)
   return lines
@@ -263,7 +263,7 @@ export function registerReleasesCommands(program: Command): void {
       }
       const r = result.data.release
       printLine(`Drafted ${r.version} (${r.id}) from ${result.data.reportCount} fixed report(s), crediting ${result.data.creditCount} reporter(s).`)
-      printLine(`Review it with \`mushi releases show ${r.id}\`, then: mushi releases publish ${r.id} --yes`)
+      printLine(`Review it with \`npx mushi-mushi releases show ${r.id}\`, then: npx mushi-mushi releases publish ${r.id} --yes`)
     })
 
   releases
@@ -346,7 +346,7 @@ export function registerReleasesCommands(program: Command): void {
         return
       }
       printLine(`Auto-release is blocked by draft ${d.version} (${d.id}), created ${fmtDate(d.createdAt)}${d.stale ? ', stale' : ''}.`)
-      printLine(`Publish it (mushi releases publish ${d.id} --yes) or delete it (mushi releases delete ${d.id} --yes) to let the next build release.`)
+      printLine(`Publish it (npx mushi-mushi releases publish ${d.id} --yes) or delete it (npx mushi-mushi releases delete ${d.id} --yes) to let the next build release.`)
     })
 
   releases

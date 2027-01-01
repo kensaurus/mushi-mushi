@@ -124,7 +124,7 @@ html:has(> head > meta[name='mushi-landing']) body .nextra-navbar nav > .docs-na
   font-size: 1.05rem;
 }
 
-/* Sign-up stays one step behind the free check and "Sign in" (ADR 0056). */
+/* Sign-up stays one step behind "Get started" (or the free check) and "Sign in" (ADR 0056). */
 html:has(> head > meta[name='mushi-landing']) body .mushi-auth-signed-out a[href*='/signup'] {
   display: none;
 }
@@ -262,7 +262,7 @@ html:has(> head > meta[name='mushi-landing']) body .docs-logo-beta {
   color: color-mix(in oklab, var(--mushi-ink) 78%, var(--mushi-paper));
 }
 
-.landing-cinematic-hero .landing-check-box {
+.landing-cinematic-hero .landing-hero-action {
   max-width: 35rem;
   margin-top: 0.75rem;
 }
@@ -1095,6 +1095,8 @@ main h2:has(+ .landing-real-diagnosis) {
 }
 
 .landing-install-row .landing-install-box {
+  /* The hero button jumps here: the lead line above the box stays in view under the fixed menu. */
+  scroll-margin-top: 7rem;
   max-width: none;
   margin-top: 0;
   overflow: visible;

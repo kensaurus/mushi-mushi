@@ -198,7 +198,7 @@ The check runs wherever `runs-on` says. To use your own machine (no GitHub
 minutes, your own toolchain), set it up as a runner first:
 
 ```bash
-mushi runner add --repo you/your-app   # prints the label, e.g. mushi-nuc
+npx mushi-mushi runner add --repo you/your-app   # prints the label, e.g. mushi-nuc
 ```
 
 Then add that label under **Settings → General → Fixes and CI → Verified merge →
@@ -271,8 +271,8 @@ fixes for an app whose fixes keep failing.
 ## Check one fix
 
 ```bash
-mushi fixes verify <fixId>           # every gate for the PR's latest commit
-mushi fixes verify <fixId> --rerun   # check again now
+npx mushi-mushi fixes verify <fixId>           # every gate for the PR's latest commit
+npx mushi-mushi fixes verify <fixId> --rerun   # check again now
 ```
 
 ## See also

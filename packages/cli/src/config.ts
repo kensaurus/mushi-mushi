@@ -227,7 +227,7 @@ export function loadConfig(path = CONFIG_PATH, opts: { profile?: string; endpoin
   } else if (!file.apiKey && !process.env['MUSHI_API_KEY'] && !saidKeyUnused && hasKeyWithNoServer(profile)) {
     // An entry from before servers were named, and nothing in the file to say whose it is: not guessed.
     saidKeyUnused = true
-    printErrText('note: the key in your keychain does not say which server it is for, so it is not used. Sign in again: mushi login\n')
+    printErrText('note: the key in your keychain does not say which server it is for, so it is not used. Sign in again: npx mushi-mushi login\n')
   }
 
   return overlay(file, opts.endpoint)
@@ -266,7 +266,7 @@ function overlay(file: CliConfig, endpointFlag?: string, quiet = false): CliConf
     saidKeyKept = true
     printErrText(
       `note: your saved key is for ${savedFor}, so it is not sent to ${server}.\n` +
-        `      For that server, run: mushi login --endpoint ${server}   or set MUSHI_API_KEY.\n`,
+        `      For that server, run: npx mushi-mushi login --endpoint ${server}   or set MUSHI_API_KEY.\n`,
     )
   }
   return merged

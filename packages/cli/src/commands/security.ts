@@ -162,7 +162,7 @@ Add one step to your existing CI job (no new job needed):
         printLine('The AI and agents scan is not set up on this server yet.')
         return
       }
-      printLine(result.data.lastRun?.summary?.sentence ?? 'No scan yet. Run `mushi security scan --push`.')
+      printLine(result.data.lastRun?.summary?.sentence ?? 'No scan yet. Run `npx mushi-mushi security scan --push`.')
       for (const f of result.data.findings) printLine(`  ${f.severity.toUpperCase().padEnd(6)} ${f.state.padEnd(18)} ${f.title}${f.file ? ` (${f.file}${f.line ? `:${f.line}` : ''})` : ''}`)
     })
 

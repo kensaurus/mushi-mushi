@@ -30,7 +30,7 @@ describe('mushi audit (no subcommand)', () => {
     const run = await runCli(registerAuditCommands, ['audit'], () => okReply(healthy))
     expect(run.exitCode).toBe(0)
     expect(run.stdout).toContain('Gate Results:')
-    expect(run.stdout).toContain('Each gate finding with its file and line: mushi audit findings')
+    expect(run.stdout).toContain('Each gate finding with its file and line: npx mushi-mushi audit findings')
   })
 
   it('prints the server message when the error is a bare string', async () => {

@@ -87,7 +87,7 @@ import {
   resolveCloudEndpoint,
   TEST_REPORT_FETCH_TIMEOUT_MS,
 } from './endpoint.js';
-import { MushiCliError } from './errors.js';
+import { MushiCliError, isUnreachable, unreachable } from './errors.js';
 import { checkFreshness } from './freshness.js';
 import { askCountVisits, countsVisits, snippetWith, visitSettingsIn, visitsNote, visitsSetting, type SnippetSetting } from './count-visits.js';
 import { findSdkUse, nextLayoutStep, unusedHint, type LayoutStep } from './sdk-use.js';
@@ -344,7 +344,7 @@ async function runInitAudit(cwd: string): Promise<void> {
   if (result.ready) {
     p.outro('Audit complete — setup looks healthy.');
   } else {
-    p.outro('Audit found issues — each FAIL line above has a → Fix hint. `mushi doctor --fix` applies the safe ones.');
+    p.outro('Audit found issues — each FAIL line above has a → Fix hint. `npx mushi-mushi doctor --fix` applies the safe ones.');
     process.exitCode = 1;
   }
 }
@@ -692,7 +692,9 @@ async function runBrowserSignIn(
   try {
     session = await startDeviceAuth(endpoint, ensureClientId(), preset?.projectId ?? options.projectId);
   } catch (err) {
-    startSpin.stop('Could not start browser sign-in.');
+    startSpin.stop(`Could not start browser sign-in${options.endpoint ? ` at ${endpoint}` : ''}.`);
+    // Without a connection a pasted key cannot be checked either, so there is nothing to ask for.
+    if (isUnreachable(err)) throw err;
     p.log.warn(err instanceof Error ? err.message : String(err));
     return 'not-approved';
   }
@@ -712,6 +714,7 @@ async function runBrowserSignIn(
     cliToken = await waitForCliToken(endpoint, session);
   } catch (err) {
     waitSpin.stop("Browser sign-in didn't complete.");
+    if (isUnreachable(err)) throw err;
     p.log.warn(err instanceof Error ? err.message : String(err));
     return 'not-approved';
   }
@@ -962,13 +965,9 @@ async function verifyCredentials(
   if (!result.ok && (result.error.code === 'NETWORK_ERROR' || result.error.code === 'TIMEOUT')) {
     // A request that never got an answer says nothing about the key; the
     // old message sent people to re-copy a key that was fine.
-    spinner.stop(`Could not reach ${endpoint}.`);
-    p.log.error(result.error.message);
+    spinner.stop(`The key could not be checked${options.endpoint ? ` at ${endpoint}` : ''}.`);
     p.log.warn('Setup did NOT complete: nothing was installed and no env vars were written.');
-    p.log.info(
-      'Check your network, proxy or VPN, or pass --endpoint <url> if you run a self-hosted backend, then re-run `npx mushi-mushi`.',
-    );
-    throw new MushiCliError('E_NETWORK', `Could not reach the Mushi API at ${endpoint} — nothing was changed.`, 'check your connection, then re-run the same command');
+    throw unreachable(result.error.message);
   }
 
   if (!result.ok) {
@@ -1479,6 +1478,12 @@ export async function applySnippetPlan(
   return { kind: 'written', file: plan.file };
 }
 
+/** What the app's own code says about visits, for the last line of a run that changes nothing there. */
+async function visitSettingsOf(cwd: string, file: string): Promise<SnippetSetting[]> {
+  const { readFile } = await import('node:fs/promises');
+  return visitSettingsIn(await readFile(resolve(cwd, file), 'utf8').catch(() => ''));
+}
+
 /**
  * Offer (or, with `--yes`, make) the snippet edit. JSX-provider frameworks
  * are never auto-edited: the snippet must wrap the user's render tree, and
@@ -1492,16 +1497,15 @@ async function maybeInjectSnippet(
   installFailed: boolean,
 ): Promise<{ outcome: SnippetOutcome; settings: readonly SnippetSetting[] }> {
   let plan = await planSnippetInjection(cwd, framework);
-  let settings = plan.kind === 'inject' ? plan.settings : [];
+  let settings = plan.kind === 'inject' ? plan.settings : plan.kind === 'present' ? await visitSettingsOf(cwd, plan.file) : [];
   // Only a new app is asked. One that already has the SDK keeps what it has.
   const isNew = plan.kind === 'manual' || (plan.kind === 'inject' && !plan.alreadyInjected);
-  if (isNew && !options.yes && isInteractive() && countsVisits(framework.id)) {
-    const count = await askCountVisits(framework.id);
-    if (count !== null) {
-      const dir = installedDir(cwd, framework.packageName);
-      settings = [visitsSetting(count, framework.id, dir && (readPackageJson(dir)?.version ?? ''))];
-      plan = await planSnippetInjection(cwd, framework, settings);
-    }
+  if (isNew && countsVisits(framework.id)) {
+    // Nobody answered means nobody said yes: visits stay off until the owner records some (ADR 0156).
+    const count = !options.yes && isInteractive() ? ((await askCountVisits(framework.id)) ?? false) : false;
+    const dir = installedDir(cwd, framework.packageName);
+    settings = [visitsSetting(count, framework.id, dir && (readPackageJson(dir)?.version ?? ''))];
+    plan = await planSnippetInjection(cwd, framework, settings);
   }
   if (installFailed && plan.kind === 'inject' && !plan.alreadyInjected) {
     p.log.warn(`Left ${plan.file} alone: importing a package that is not installed would break your app.`);
@@ -2005,7 +2009,7 @@ export function planInitDryRun(input: DryRunInput): string[] {
   if (isNew && countsVisits(framework.id)) {
     lines.push(
       options.yes
-        ? 'Visits: counted. Nobody is asked; the end of the run says how to turn it off.'
+        ? 'Visits: not counted. The snippet says so; you can record some later, from the console.'
         : 'Visits: ask whether to count them, and write the answer into the snippet.',
     );
   }
@@ -2091,7 +2095,7 @@ function warnIfWorkspaceRoot(cwd: string): void {
     `You appear to be at a workspace root (source: ${hint.source}). Mushi will install into the current directory, ` +
       'which has no framework dep. You probably meant one of these sub-packages:\n' +
       `${apps}\n` +
-      'Run `mushi init --cwd <path>` — or re-run the wizard from inside that package.',
+      'Run `npx mushi-mushi init --cwd <path>` — or re-run the wizard from inside that package.',
   );
 }
 

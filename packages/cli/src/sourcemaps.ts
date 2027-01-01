@@ -170,7 +170,7 @@ export async function runSourcemapsUpload(
   if (!opts.dryRun && !endpoint) {
     p.log.error(
       'No API endpoint configured. Pass --endpoint <url>, set MUSHI_API_ENDPOINT,\n' +
-        '  or run `mushi config endpoint <url>` to persist it. For Supabase self-hosting,\n' +
+        '  or run `npx mushi-mushi config endpoint <url>` to persist it. For Supabase self-hosting,\n' +
         '  this is your edge-functions URL, e.g. https://xyz.supabase.co/functions/v1/api',
     )
     process.exit(1)

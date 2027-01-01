@@ -198,15 +198,15 @@ program
   .option('--inline-key', 'Write the literal API key into the stdio env block (default: no key in the file — the server reads your saved CLI key)')
   .addHelpText('after', `
 Examples:
-  mushi setup                         # wire the editor this folder uses (hosted OAuth: sign in from it, no key on disk)
-  mushi setup --ide cursor            # wire Cursor (.cursor/mcp.json)
-  mushi setup --ide claude            # wire Claude Code (.mcp.json at the repo root)
-  mushi setup --project-id <uuid>     # this project (cursor/claude: choose it again when the editor signs in)
-  mushi setup --stdio                 # local stdio entry that reads your saved CLI key
-  mushi setup --ci                    # same as --stdio, for headless/CI environments
-  mushi setup --all-projects          # one server entry per accessible project (stdio)
-  mushi setup --ide cursor --with-rules  # also write .cursorrules
-  mushi setup --ide claude --dry-run  # preview the entry; signs nothing in, writes nothing
+  npx mushi-mushi setup                         # wire the editor this folder uses (hosted OAuth: sign in from it, no key on disk)
+  npx mushi-mushi setup --ide cursor            # wire Cursor (.cursor/mcp.json)
+  npx mushi-mushi setup --ide claude            # wire Claude Code (.mcp.json at the repo root)
+  npx mushi-mushi setup --project-id <uuid>     # this project (cursor/claude: choose it again when the editor signs in)
+  npx mushi-mushi setup --stdio                 # local stdio entry that reads your saved CLI key
+  npx mushi-mushi setup --ci                    # same as --stdio, for headless/CI environments
+  npx mushi-mushi setup --all-projects          # one server entry per accessible project (stdio)
+  npx mushi-mushi setup --ide cursor --with-rules  # also write .cursorrules
+  npx mushi-mushi setup --ide claude --dry-run  # preview the entry; signs nothing in, writes nothing
 
 Supported IDEs:
   cursor    — merges into .cursor/mcp.json
@@ -240,7 +240,7 @@ project or the one named like this app, and otherwise stops and lists your proje
       process.exit(2)
     }
     const ideLabel = MCP_CLIENT_LABEL[ide]
-    if (!opts.ide) printLine(`Setting up ${ideLabel}. For another editor: mushi setup --ide ${ide === 'claude' ? 'cursor' : 'claude'}`)
+    if (!opts.ide) printLine(`Setting up ${ideLabel}. For another editor: npx mushi-mushi setup --ide ${ide === 'claude' ? 'cursor' : 'claude'}`)
     const cwd = process.cwd()
     const target = resolveMcpConfigTarget(ide, cwd, os.homedir())
     const configPath = target.path
@@ -399,7 +399,7 @@ project or the one named like this app, and otherwise stops and lists your proje
           ? `Could not check which project your saved key is for (${key.error?.message ?? 'no answer'}).`
           : null
       if (wrong) {
-        printErrText(`error: ${wrong} Nothing was written.\n  Run: mushi login --project-id ${flagProjectId}   then this command again.\n`)
+        printErrText(`error: ${wrong} Nothing was written.\n  Run: npx mushi-mushi login --project-id ${flagProjectId}   then this command again.\n`)
         process.exit(2)
       }
     }
@@ -432,7 +432,7 @@ project or the one named like this app, and otherwise stops and lists your proje
           printLine('')
           printLine(`  Your key opens only ${key.data.project_name ?? key.data.project_id}, so no other app ${opts.dryRun ? 'would be' : 'was'} added.`)
           printLine('  For all your apps, make an account key in the console (Editor agents → Account keys), then:')
-          printLine('    mushi login --api-key <account key>   and this command again')
+          printLine('    npx mushi-mushi login --api-key <account key>   and this command again')
         }
       } else {
         if (opts.dryRun) {
@@ -497,7 +497,7 @@ project or the one named like this app, and otherwise stops and lists your proje
         '# Mushi Mushi — evolution-loop coding rules',
         '#',
         '# These rules are generated from your project\'s live lesson library.',
-        '# Run `mushi sync-lessons` to refresh .mushi/lessons.json',
+        '# Run `npx mushi-mushi sync-lessons` to refresh .mushi/lessons.json',
         '# The MCP server (mushi tools) also injects lessons dynamically at fix time.',
         '',
         '## Before writing a fix',
@@ -514,7 +514,7 @@ project or the one named like this app, and otherwise stops and lists your proje
         '## Mushi lesson library (auto-updated by `mushi sync-lessons`)',
         '',
         '<!-- lessons synced from .mushi/lessons.json -->',
-        '<!-- run `mushi sync-lessons` to refresh -->',
+        '<!-- run `npx mushi-mushi sync-lessons` to refresh -->',
         '',
       ].join('\n')
 
@@ -613,10 +613,10 @@ project or the one named like this app, and otherwise stops and lists your proje
                       upgraded = true
                       printLine(`✓ MCP key valid — restart ${ideLabel} to activate`)
                     } else {
-                      printLine(`⚠  Re-probe after upgrade returned HTTP ${reprobe?.status ?? 'error'} — run \`mushi doctor --mcp\`.`)
+                      printLine(`⚠  Re-probe after upgrade returned HTTP ${reprobe?.status ?? 'error'} — run \`npx mushi-mushi doctor --mcp\`.`)
                     }
                   } else if (fresh.apiKey) {
-                    printLine('✓ Key upgraded — re-run `mushi setup` to rewrite the IDE config with it.')
+                    printLine('✓ Key upgraded — re-run `npx mushi-mushi setup` to rewrite the IDE config with it.')
                   }
                 }
               }

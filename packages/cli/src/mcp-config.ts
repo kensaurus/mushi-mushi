@@ -201,7 +201,7 @@ export function buildMcpServerBlock(opts: {
 export function printKeyExportHint(client: McpClient, configPath: string = CONFIG_PATH): void {
   printLine('')
   printLine('  No API key was written into the MCP config (safe to commit).')
-  printLine(`  The MCP server uses the key \`mushi login\` saved in ${configPath}.`)
+  printLine(`  The MCP server uses the key \`npx mushi-mushi login\` saved in ${configPath}.`)
   if (apiKeyPlaceholderFor(client) !== null) {
     printLine(`  To use a different key, export MUSHI_API_KEY in the environment ${MCP_CLIENT_LABEL[client]} is launched from.`)
   }

@@ -74,7 +74,7 @@ function renderGateFindings(data: GateFindingsData, includeAllowlisted: boolean)
     lines.push(`  ${f.severity.toUpperCase().padEnd(5)} ${(gateOf.get(f.gate_run_id) ?? '?').padEnd(18)} ${f.rule_id ?? ''}  ${where}`);
     lines.push(`        ${oneLine(f.message, 110)}  [${f.id}]${f.allowlisted ? ' (allowlisted)' : ''}`);
   }
-  lines.push(`${shown.length} finding(s). Why one fired and how to fix it: mushi audit explain <id>`);
+  lines.push(`${shown.length} finding(s). Why one fired and how to fix it: npx mushi-mushi audit explain <id>`);
   return lines;
 }
 
@@ -120,16 +120,16 @@ Description:
        Edge Functions, Advisors and Logs at Read) in Admin → Settings → AI keys → Supabase.
 
 Examples:
-  mushi audit
-  mushi audit --json
-  mushi audit --project-id abc123
-  mushi audit findings --gate code_health --severity error
-  mushi audit explain <finding id>`)
+  npx mushi-mushi audit
+  npx mushi-mushi audit --json
+  npx mushi-mushi audit --project-id abc123
+  npx mushi-mushi audit findings --gate code_health --severity error
+  npx mushi-mushi audit explain <finding id>`)
   .action(async (opts: { json?: boolean; projectId?: string }) => {
     const config = requireConfig();
     const rawProjectId = opts.projectId ?? config.projectId;
     if (!rawProjectId) {
-      throw new MushiCliError('E_PROJECT_MISSING', 'Project ID not configured.', 'pass --project-id <id> or run `mushi login --project-id <id>`');
+      throw new MushiCliError('E_PROJECT_MISSING', 'Project ID not configured.', 'pass --project-id <id> or run `npx mushi-mushi login --project-id <id>`');
     }
     let endpoint: string;
     let projectId: string;
@@ -196,7 +196,7 @@ Examples:
       }
       for (const s of refresh.skipped) printLine(`  Not re-run: ${s.gate.padEnd(16)} ${oneLine(s.reason, 110)}`);
     }
-    printLine('\nEach gate finding with its file and line: mushi audit findings');
+    printLine('\nEach gate finding with its file and line: npx mushi-mushi audit findings');
 
     if (data.summary.overall === 'fail') process.exit(1);
   });
@@ -237,7 +237,7 @@ audit
     const result = await apiCall<GateFindingsData>(`/v1/admin/inventory/${projectId}/findings${suffix}`, config);
     if (!result.ok) {
       if (result.error.code === 'feature_not_in_plan') {
-        printErrText('The per-finding list is not on your plan. `mushi audit` (no subcommand) still runs the summary audit.\n');
+        printErrText('The per-finding list is not on your plan. `npx mushi-mushi audit` (no subcommand) still runs the summary audit.\n');
       }
       die(result);
     }
