@@ -137,9 +137,9 @@ describe('FixStopsAndon', () => {
   })
 
   it('says one stopped worker, not that every fix is paused', async () => {
-    state.apiFetch.mockResolvedValue({ ok: true, data: { ...SAFETY, stops: [{ ...SAFETY.stops[0]!, scope: 'lane:app', cause: 'failure_streak' }] } })
+    state.apiFetch.mockResolvedValue({ ok: true, data: { ...SAFETY, stops: [{ ...SAFETY.stops[0]!, scope: 'lane:app', cause: 'failure_streak', message: 'Local lane "my-app" failed 8 times in a row, so Mushi paused that lane.' }] } })
     await render({ stops: [{ cause: 'failure_streak', count: 1, since: '2026-12-05T08:00:00Z' }], projectId: PID })
-    expect(container.querySelector('h2')!.textContent).toContain('One worker on your computer is paused')
+    expect(container.querySelector('h2')!.textContent).toContain('Your worker my-app is paused')
     expect(container.textContent).not.toContain('Automatic fixes are paused')
   })
 
