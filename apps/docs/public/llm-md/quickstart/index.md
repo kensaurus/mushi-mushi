@@ -20,13 +20,12 @@ Do you build with an AI editor? Paste this into Cursor (now Grok Build), Claude 
 AI editor that can run commands. It adds the code for you:
 
 ```text
-Add Mushi Mushi to this app. In the project folder, first run
-`npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
-`npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
-I approve it in my browser. If it prints code, add that code to the file it
-names and make sure the app uses it. In Next.js, wrap {children} in
-app/layout.tsx with the new <Providers>. Then run `npx mushi-mushi doctor` and
-tell me which files you changed and what doctor says.
+Add Mushi Mushi to this app.
+In the project folder, first run `npx mushi-mushi --dry-run --yes` and tell me what it will change.
+Then run `npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while I approve it in my browser.
+If it prints code, add that code to the file it names and make sure the app uses it.
+In Next.js, wrap {children} in app/layout.tsx with the new <Providers>.
+Then run `npx mushi-mushi doctor` and tell me which files you changed and what doctor says.
 ```
 
 Or do it yourself. Run this in your app's folder:
