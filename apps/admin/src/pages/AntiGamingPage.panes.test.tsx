@@ -9,20 +9,22 @@ import { createRoot, type Root } from 'react-dom/client'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ devices: [] as Array<Record<string, unknown>>, sent: [] as string[] }))
+const h = vi.hoisted(() => ({ devices: [] as Array<Record<string, unknown>>, sent: [] as string[], read: [] as Array<string | null>, operator: false, self: null as string | null }))
 
 vi.mock('../lib/useWideBody', async () => {
   const { useRef } = await import('react')
   return { useWideBody: () => [useRef(null), true] }
 })
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
-vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ has: () => false, isSuperAdmin: false, canEditProject: true }) }))
+vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ has: () => false, isSuperAdmin: h.operator, canEditProject: true }) }))
+vi.mock('../lib/projectMushiEnv', () => ({ isMushiSelfProject: (id: string | null) => id === h.self }))
 vi.mock('../lib/realtime', () => ({ useRealtime: () => undefined }))
 vi.mock('../lib/useNavCounts', () => ({ refreshNavCounts: () => undefined }))
 vi.mock('../lib/supabase', () => ({ apiFetch: async (path: string) => { h.sent.push(path); return { ok: true, data: {} } } }))
 vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: ({ strip }: { strip?: unknown }) => createElement('header', null, strip as never) }))
 vi.mock('../lib/usePageData', () => ({
   usePageData: (path: string | null) => {
+    h.read.push(path)
     const base = { reload: vi.fn(), lastFetchedAt: null, isValidating: false, loading: false, error: null, data: null as unknown }
     if (path?.includes('/stats')) return { ...base, data: { hasAnyProject: true, projectId: 'p1', projectName: 'Shop', trackedDevices: 3, flaggedDevices: 2, crossAccountDevices: 1, totalReports: 20, topPriority: 'cross_account', topPriorityLabel: null, topPriorityTo: null } }
     if (path?.includes('/devices')) return { ...base, data: { devices: h.devices } }
@@ -60,6 +62,7 @@ const pane = () => host.querySelector('[data-testid="device-pane"]')
 beforeEach(() => {
   Element.prototype.scrollIntoView = () => undefined
   h.sent.length = 0
+  Object.assign(h, { read: [], operator: false, self: null })
   h.devices = [device('a', { cross_account_flagged: true }), device('b'), device('c')]
   host = document.createElement('div')
   document.body.appendChild(host)
@@ -98,6 +101,17 @@ it('keeps Recent events at the foot of the list', async () => {
   expect(host.textContent).toContain('2 times')
   await press(host.querySelector('[data-pane-row="b"] a'))
   expect(pane()?.getAttribute('data-device')).toBe('b')
+})
+
+// REGRESSION (2027-01-01): one withheld reward of a tester stood on the Spam page of every app.
+it.each([
+  ['the operator, on Mushi Mushi\'s own app', true, 'p1', true],
+  ['the operator, on another app', true, 'other', false],
+  ['anybody else, on Mushi Mushi\'s own app', false, 'p1', false],
+])('asks for withheld tester rewards only for %s', async (_who, operator, self, asks) => {
+  Object.assign(h, { operator, self })
+  await open()
+  expect(h.read.some((p) => p?.includes('tester-redemptions'))).toBe(asks)
 })
 
 it('opens Recent events from an old link', async () => {
