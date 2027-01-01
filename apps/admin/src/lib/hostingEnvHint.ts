@@ -134,7 +134,7 @@ export function hostGuide(host: Host, input: HostGuideInput): HostGuide {
     return {
       lead: `With the Script tag nothing goes in ${hostName}'s settings: the tag above already holds your project and key.`,
       steps: [
-        "Paste it inside the <head> of your site's main page (index.html; in a Next.js app, the root layout).",
+        "Paste it inside the <head> that every page shares: index.html, or the root layout if there is no index.html.",
         `Deploy again on ${hostName}, then open your live site: a report button appears.`,
         `Using the React or Vue tab instead? Pick that tab to see where its ${count} values go.`,
       ],

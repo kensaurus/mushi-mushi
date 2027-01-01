@@ -362,6 +362,9 @@ describe('breakage rules (ADR 0056)', () => {
     expect(placeholderParts({ title: 'Acme Invoices', description: 'Invoices that send themselves.', ogImage: 'https://acme.app/og.png' })).toEqual([])
     const f = pageFindings([page({ url: 'https://acme.app/', title: 'Lovable App', description: 'Lovable Generated Project' })]).find((x) => x.rule === 'placeholder_metadata')
     expect(f).toMatchObject({ severity: 'medium', title: 'Your site is still called "Lovable App"', where: ['/ (title "Lovable App", description "Lovable Generated Project")'] })
+    // New Lovable projects have no index.html (TanStack Start): the text to paste must not send the AI tool there.
+    expect(f?.prompt).not.toContain('index.html')
+    expect(f?.fix).toContain('the root layout if there is no index.html')
   })
 
   it('no share image on the home page is one low finding', () => {
