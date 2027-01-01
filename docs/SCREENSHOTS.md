@@ -4,9 +4,17 @@ The README stays short; the pictures live here.
 
 ## Page by page
 
-Pages of the Mushi Mushi console, taken in the project Mushi Mushi uses for its own bugs. The bugs are real. The names of the team, the account and other apps are replaced, and "Nothing needs you" in the menu is an example. The [console guide](https://kensaur.us/mushi-mushi/docs/admin) explains every page.
+Pages of the Mushi Mushi console, taken in the project Mushi Mushi uses for its own bugs. The bugs are real. The names of the team, the account and other apps are replaced, and "Nothing needs you" is an example. On Home, everything below the picture is an example too. The [console guide](https://kensaur.us/mushi-mushi/docs/admin) explains every page.
 
 The menu follows five steps: Catch, Fix, Check, Ship, Improve. Most pages open with a short note: what the page is for, when to come, and what is true right now.
+
+### Home
+
+**Home: what to do first**  
+*Open it when* you start your day.  
+The first line says what needs you. The picture shows your bugs: open ones lie in the hole, a flag is a live fix, a tree is a fix somebody saw work.
+
+<img src="./screenshots/home-light.png" alt="Home in the Mushi Mushi console: the line Nothing needs you right now, a picture of open bugs, live fixes and confirmed fixes with a number under each, and the health lights" width="800" />
 
 ### 1. Catch
 

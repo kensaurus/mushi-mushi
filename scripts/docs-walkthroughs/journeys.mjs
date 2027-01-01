@@ -210,6 +210,34 @@ export const JOURNEYS = [
     ],
   },
   {
+    // Home on a quiet day: the first line, the picture and the health lights. The list of things that need you
+    // is different every day, so the film says what the line is for and not what it said.
+    id: 'home-today',
+    title: 'Your day starts on Home',
+    summary: 'The first line says what to do. Below it: where your bugs are, and whether your app is up.',
+    requiresSignIn: true,
+    signInCheckUrl: `${ADMIN}/dashboard?project=${APP}`,
+    init: CONSOLE_INIT,
+    posterAt: 12,
+    steps: [
+      { do: 'goto', url: `${ADMIN}/dashboard?project=${APP}`, ready: (p) => p.getByTestId('ground-open'), settle: 3500 },
+      { do: 'start' },
+      { do: 'card', title: 'Your day starts on Home', subtitle: 'Open it once a day. It takes 30 seconds.' },
+      { do: 'chapter', title: 'Read the first line', detail: 'It says the one thing to do first, with its button. Here nothing needs you, so you are done.' },
+      { do: 'point', target: (p) => p.getByTestId('home-say'), hold: 2600 },
+      { do: 'chapter', title: 'See where your bugs are', detail: 'Open bugs lie in the hole. A flag is a fix that is live. A tree is one that somebody saw work.' },
+      { do: 'ring', target: null },
+      { do: 'wait', ms: 3600 },
+      { do: 'chapter', title: 'Press a number to open its list', detail: 'Here 2 bugs are open and nobody is fixing them. A fix starts when you press Fix.' },
+      { do: 'point', target: (p) => p.getByTestId('ground-open'), hold: 2200 },
+      { do: 'point', target: (p) => p.getByTestId('ground-fixing'), hold: 2200 },
+      { do: 'chapter', title: 'Check that your app is up', detail: 'Your site, new bugs, the report button and the tests on your code.' },
+      { do: 'scroll', target: (p) => p.getByTestId('home-health'), block: 'center', hold: 900 },
+      { do: 'point', target: (p) => p.getByTestId('home-health'), hold: 3000 },
+      { do: 'end' },
+    ],
+  },
+  {
     id: 'fixes-queue',
     // Stays on the Queue tab.
     title: 'Every repair in one list',
@@ -258,41 +286,6 @@ export const JOURNEYS = [
       { do: 'scroll', target: (p) => p.getByText('Alert events', { exact: true }), block: 'start', hold: 1000 },
       { do: 'point', target: (p) => p.getByText('New bug sorted', { exact: true }), hold: 1600 },
       { do: 'point', target: (p) => p.getByText('Fix merged', { exact: true }), hold: 1800 },
-      { do: 'end' },
-    ],
-  },
-  {
-    // The free Production Check, run from the public home page in a fresh
-    // browser. Its one write is the check's start request. The site checked is
-    // glot.it, the maker's own public app (named in the README already); an
-    // address checked in the last 24 hours shows that report again, and the
-    // page says so.
-    id: 'free-check',
-    title: 'Check your live app free',
-    summary: 'Type your live address on the home page and press one button. No sign-up, nothing to install.',
-    colorScheme: 'light',
-    captionAt: 'top',
-    posterAt: 12,
-    allowNames: ['glot'],
-    allowWrites: [/\/v1\/public\/production-check$/],
-    init: NO_COUNTING,
-    gif: { width: 800, fps: 6, colors: 64 },
-    steps: [
-      { do: 'goto', url: `${SITE}/`, ready: '#landing-check-url', settle: 1800 },
-      { do: 'start' },
-      { do: 'chapter', title: 'Type the address of your live app', detail: 'On the Mushi Mushi home page. No sign-up, and nothing to add to your app.' },
-      { do: 'point', target: '.landing-check-box', hold: 900 },
-      { do: 'type', target: '#landing-check-url', text: 'kensaur.us/glot-it', delay: 75, hold: 700 },
-      { do: 'chapter', title: 'Press Check my app', detail: 'It opens your public pages the way a first visitor does: dead links, missing images, code anyone can read.' },
-      { do: 'click', target: '.landing-check-box__button', ring: true, hold: 200 },
-      { do: 'wait', target: (p) => p.getByText('Production Check', { exact: true }), fast: 6, ms: 1400 },
-      { do: 'chapter', title: 'See what is wrong, most urgent first', detail: 'Each problem says why it matters, in plain words.' },
-      { do: 'point', target: (p) => p.locator('h2').filter({ hasText: /\(\d+\)\s*$/ }).first(), hold: 1600 },
-      { do: 'point', target: (p) => p.locator('li h3').first(), hold: 1600 },
-      { do: 'chapter', title: 'Paste the fix into Lovable, Bolt or your editor', detail: 'Every problem comes with a short prompt. Your AI builder makes the fix.' },
-      { do: 'scroll', target: (p) => p.getByText('Paste this into Lovable, Bolt or your AI editor', { exact: true }).first(), block: 'center', hold: 1200 },
-      { do: 'point', target: (p) => p.getByText('Paste this into Lovable, Bolt or your AI editor', { exact: true }).first().locator('xpath=following-sibling::p[1]'), hold: 2200 },
-      { do: 'point', target: (p) => p.getByRole('button', { name: /^Copy$/ }).first(), hold: 1600 },
       { do: 'end' },
     ],
   },

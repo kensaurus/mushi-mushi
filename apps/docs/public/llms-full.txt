@@ -28714,6 +28714,8 @@ description: "Home in the Mushi Mushi console shows how one app is doing: is it 
 
   New here? Start with [your daily five minutes](/admin). This page explains every part of Home.
 
+The film shows an example of a quiet day.
+
 Home is one page per app. It answers five questions without opening any other page:
 is the app up, what needs me, what is shipping, which pages have bugs, and who can
 reach it. Every number links to the list it counts. A part that is not connected yet
