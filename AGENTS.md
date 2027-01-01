@@ -398,7 +398,8 @@ mushi usage                            # diagnoses used / limit / cap for this p
 mushi billing status                   # full billing summary (plan, usage, cap, overage)
 mushi billing cap                      # show current spend cap
 mushi billing cap 100                  # set $100/mo hard spend cap
-mushi billing cap 0                    # clear spend cap
+mushi billing cap 0                    # a fixed bill: pause at the included diagnoses
+mushi billing cap default              # back to the plan's own cap
 ```
 
 ### MCP Tools

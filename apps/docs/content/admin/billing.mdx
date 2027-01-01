@@ -118,7 +118,8 @@ mushi usage              # diagnoses used / limit this period
 mushi billing status     # plan, usage, cap, overage rate
 mushi billing cap        # show current spend cap
 mushi billing cap 100    # set $100/mo hard cap
-mushi billing cap 0      # clear override → plan default
+mushi billing cap 0      # a fixed bill: diagnoses pause at the included amount
+mushi billing cap default  # back to the plan default
 ```
 
 The cap covers the whole team. In a team with more than one app, set it in the console or with an [account key](/admin/mcp-auth): a key made for one app is refused.
