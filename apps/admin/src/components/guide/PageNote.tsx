@@ -65,7 +65,7 @@ export function PageNote({ panes = false, way = null, appName = null }: { panes?
   const phone = usePhone()
   // A phone has no room over the page (ADR 0158): there the words stand in the menu and behind "…" (PageHeaderBar).
   const line = useStepHere() ? <StepLine way={way} appName={appName} /> : null
-  const band = `shrink-0 border-b border-edge bg-surface-raised px-4 sm:px-5 xl:px-6 ${panes ? '' : '-mx-4 -mt-4 mb-4 sm:-mx-5 xl:-mx-6'}`
+  const band = `shrink-0 border-b border-edge bg-surface-raised px-4 sm:px-5 xl:px-6 ${panes ? '' : '-mx-4 -mt-4 mb-4 phone:-mt-2 sm:-mx-5 xl:-mx-6'}`
   if (!entry || hidden || phone || hasGround(pathname, search)) return line ? <div className={`${band} py-1`} data-testid="step-line-band">{line}</div> : null
   const mine = ctx?.route === pathname ? ctx : null
   const says = SAYS_NOW.has(pathname)

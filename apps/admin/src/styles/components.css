@@ -313,8 +313,11 @@
   .step-line-link[aria-current] { background: var(--color-fg); color: var(--color-surface-raised); }
   .step-line-dot { width: 0.625rem; height: 0.625rem; flex-shrink: 0; border: 1px solid var(--color-fg); border-radius: 9999px; background: var(--menu-step); }
   .step-line-next { padding-inline: 0.125rem; color: var(--color-fg-muted); }
-  @media (pointer: coarse) {
-    .step-line-link { min-height: 2rem; }
+  /* Two rows at 375 px, and room for a finger. */
+  @media (width < 40rem) {
+    .step-line { margin-left: -0.25rem; }
+    .step-line-link { min-height: 2rem; padding-inline: 0.25rem; }
+    .step-line-next { padding-inline: 0; }
   }
   /* What needs you, over the menu: one field, one row each, and only the first in the strong colour. */
   .needs-box {

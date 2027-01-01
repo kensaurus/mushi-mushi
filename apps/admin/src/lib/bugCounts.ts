@@ -26,11 +26,11 @@ export interface BugCounts {
 
 export type WayId = 'open' | 'fixing' | 'live' | 'confirmed'
 
-export const WAY: ReadonlyArray<{ id: WayId; step: JourneyStepId; href: string; words: (n: number | null, days: number | null) => string; title?: (days: number) => string }> = [
+export const WAY: ReadonlyArray<{ id: WayId; step: JourneyStepId; href: string; words: (n: number | null) => string; title?: (days: number) => string }> = [
   { id: 'open', step: 'catch', href: '/reports?status=open', words: (n) => (n === 1 ? 'open bug' : 'open bugs') },
   { id: 'fixing', step: 'fix', href: '/reports?status=fixing', words: () => 'being fixed' },
   { id: 'live', step: 'ship', href: '/reports?status=fixed', words: () => 'live, not tried yet', title: (days) => `Went live in the last ${days} days. Opens every live bug, older ones too.` },
-  { id: 'confirmed', step: 'improve', href: '/reports?status=verified', words: (_, days) => (days ? `confirmed, last ${days} days` : 'confirmed'), title: () => 'Someone saw it work. Opens every confirmed bug, older ones too.' },
+  { id: 'confirmed', step: 'improve', href: '/reports?status=verified', words: () => 'confirmed', title: () => 'Someone saw it work. Opens every confirmed bug, older ones too.' },
 ]
 
 export function bugCounts(waiting: HomeRelease['waiting'] | undefined, fixing: number | null | undefined, shipped: ShippedBugs | null | undefined): BugCounts {

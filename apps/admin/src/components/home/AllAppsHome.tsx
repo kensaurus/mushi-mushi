@@ -14,7 +14,7 @@ import { PAGE_CONTENT_STACK } from '../../lib/pageLayout'
 import { useActiveOrgRole } from '../../lib/useActiveOrgRole'
 import { CONNECTIONS_VIEW_HREF, useConnectionsAttention } from '../connections/ConnectionsView'
 import { AllAppsIncomplete, AllAppsRows, LOOK_ONLY, LOOK_ONLY_WORDS, nothingWaits } from '../fixes/AllAppsRows'
-import { needYou } from '../fixes/FixGroup'
+import { beingWritten, needYou } from '../fixes/FixGroup'
 import { IconChevronRight } from '../icons'
 import { PageHeaderBar } from '../PageHeaderBar'
 import { PageLoadError } from '../PageLoadError'
@@ -70,7 +70,7 @@ export function AllAppsHome() {
           ) : null}
           {data.counts.working > 0 ? (
             <div className="layout-section"><div className="panel-bleed -my-3">
-              <AllAppsRows tone="fixing" title="Working on it" words="being fixed" rows={data.working} count={data.counts.working} first={FIRST} moreAt="/fixes" testId="home-all-working" />
+              <AllAppsRows tone="fixing" title="Working on it" words={beingWritten(data.counts.working)} rows={data.working} count={data.counts.working} first={FIRST} moreAt="/fixes" testId="home-all-working" />
             </div></div>
           ) : null}
           {today && today.rows.length > 0 ? (

@@ -15,7 +15,7 @@ import { TableSkeleton } from '../skeletons/TableSkeleton'
 import { PaneBody } from '../split/PaneBody'
 import { FreshnessPill } from '../ui'
 import { AllAppsIncomplete, AllAppsRows, LOOK_ONLY, LOOK_ONLY_WORDS, nothingWaits } from './AllAppsRows'
-import { needYou } from './FixGroup'
+import { beingWritten, needYou } from './FixGroup'
 
 export function AllAppsFixes() {
   const { data, loading, error, reload, lastFetchedAt, isValidating } = useAllAppsNeedYou()
@@ -52,7 +52,7 @@ export function AllAppsFixes() {
             <div className="px-4"><AllAppsIncomplete data={data} onRetry={reload} /></div>
             <AllAppsRows tone="you" title="Needs you" words={needYou(data.counts.needs_you)} rows={data.needs_you} count={data.counts.needs_you} inRun empty={nothingWaits(data)} testId="fixes-queue-needs_you" />
             <AllAppsRows title={LOOK_ONLY} words={LOOK_ONLY_WORDS} rows={data.look_only} count={data.counts.look_only} testId="fixes-queue-look-only" />
-            <AllAppsRows tone="fixing" title="Working on it" words="being fixed" rows={data.working} count={data.counts.working} testId="fixes-queue-working" />
+            <AllAppsRows tone="fixing" title="Working on it" words={beingWritten(data.counts.working)} rows={data.working} count={data.counts.working} testId="fixes-queue-working" />
             <AllAppsRows tone="shipped" title={FIXED_NAMES.mushiFix30d} words={FIXED_NAMES.mushiFix30dWords} rows={data.done} count={data.counts.done} first={3} testId="fixes-queue-done" />
           </>
         ) : null}
