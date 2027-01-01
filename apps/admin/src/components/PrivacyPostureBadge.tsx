@@ -118,11 +118,7 @@ export function PrivacyPostureBadge({ compact = false }: Props) {
           <NavRailFlyout
             title="AI key"
             description={railDescription}
-            status={{
-              // Mushi Mushi's key is the hosted default: no warning dot for it.
-              tone: error ? 'danger' : isByok ? 'ok' : 'idle',
-              label: labelLong,
-            }}
+            status={labelLong}
           />
         }
       >

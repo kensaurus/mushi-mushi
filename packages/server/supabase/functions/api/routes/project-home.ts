@@ -122,7 +122,7 @@ import { releaseFlagOn } from '../../_shared/rollout.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { dbError, memberTeams, parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { viewerOnly } from '../viewer-gate.ts'
-import { fixingBugsQuery, isLibraryUpdate, LIBRARY_UPDATE_SOURCES, openAndFixingBugsQuery, openBugsQuery, splitFixing } from '../../_shared/open-bugs.ts'
+import { fixingBugsQuery, isLibraryUpdate, LIBRARY_UPDATE_SOURCES, openAndFixingBugsQuery, openBugsAndUpdatesQuery, splitFixing } from '../../_shared/open-bugs.ts'
 import { createTtlCache } from '../../_shared/ttl-cache.ts'
 import { onConsoleWrite } from '../../_shared/console-write-hooks.ts'
 import { diagnosisAgreement, JUDGE_AGREEMENT_DAYS, type JudgeGradeRow } from '../../_shared/judge-agreement.ts'
@@ -684,7 +684,7 @@ async function readHome(
     'open bugs',
     openAndFixingBugsQuery<ReturnType<typeof reportCount>>(db, [id], 'severity, source, url:environment->>url').limit(WEEK_SERIES_ROW_CAP),
   ))
-  const openBugsP = bugRowsP.then((r) => (r.ok ? { ok: true as const, value: splitFixing(r.value).open } : r))
+  const openBugsP = bugRowsP.then((r) => (r.ok ? { ok: true as const, value: splitFixing(r.value).open.filter((b) => !isLibraryUpdate(b.source)) } : r))
   /** Bugs with a fix under way, as the Bugs page's Fixing tab counts them; null when it could not be counted, never 0. */
   const fixingP: Promise<number | null> = (async () => {
     const r = await bugRowsP
@@ -707,7 +707,7 @@ async function readHome(
         }
         return waitingBySeverity(tally(openRows), tally(openRows.filter((r) => isLibraryUpdate(r.source))))
       }
-      const open = () => openBugsQuery<ReturnType<typeof reportCount>>(db, [id], { count: true })
+      const open = () => openBugsAndUpdatesQuery<ReturnType<typeof reportCount>>(db, [id], { count: true })
       const headCounts = async (what: string, of: typeof open) => {
         const sev = (s: string) => count(`${what} ${s}`, of().eq('severity', s))
         const [critical, high, medium, low, unrated] = await Promise.all([
@@ -927,7 +927,8 @@ async function readHome(
   const needsYouItems = buildNeedsYou({
     projectId: id,
     health,
-    criticalWaiting: waiting.ok ? waiting.value.counts.critical : null,
+    // Bugs alone, as the list it opens: a library update is counted beside them.
+    criticalWaiting: waiting.ok ? waiting.value.counts.critical - (waiting.value.updates?.critical ?? 0) : null,
     pipeline: stages,
     sdk: sdkFreshness,
     workers: workers.ok ? workers.value : null,

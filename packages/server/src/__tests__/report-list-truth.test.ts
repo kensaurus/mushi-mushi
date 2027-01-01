@@ -112,7 +112,7 @@ describe('platform filter (#16)', () => {
   })
 
   it('the list route reads platform, sdkPackage and days, and applies them', () => {
-    const list = routeBody(REPORTS, "app.get('/v1/admin/reports', adminOrApiKey()", 14400)
+    const list = functionBody(REPORTS, "app.get('/v1/admin/reports', adminOrApiKey()")
     expect(list).toContain("c.req.query('platform')")
     expect(list).toContain("c.req.query('sdkPackage')")
     expect(list).toContain("c.req.query('days')")
@@ -128,7 +128,7 @@ describe('platform filter (#16)', () => {
 describe('severity sort (#74)', () => {
   it('sorts severity by the generated rank column', () => {
     expect(REPORT_SORT_COLUMNS.severity).toBe('severity_rank')
-    const list = routeBody(REPORTS, "app.get('/v1/admin/reports', adminOrApiKey()", 11000)
+    const list = functionBody(REPORTS, "app.get('/v1/admin/reports', adminOrApiKey()")
     expect(list).toContain("REPORT_SORT_COLUMNS[sortField] ?? 'created_at'")
   })
 
@@ -216,7 +216,7 @@ describe('one report window (#231, #77)', () => {
   })
 
   it('the list understands status=active (what the KPI tiles count)', () => {
-    const list = routeBody(REPORTS, "app.get('/v1/admin/reports', adminOrApiKey()", 11000)
+    const list = functionBody(REPORTS, "app.get('/v1/admin/reports', adminOrApiKey()")
     expect(list).toContain("status === 'active'")
     expect(list).toContain(".neq('status', 'dismissed')")
     const kpi = routeBody(REPORTS, "app.get('/v1/admin/reports/severity-stats'", 1500)

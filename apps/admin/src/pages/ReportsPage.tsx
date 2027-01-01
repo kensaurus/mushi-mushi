@@ -223,6 +223,8 @@ export function ReportsPage() {
     p.set('offset', String(page * PAGE_SIZE))
     // The chips' counts from these same filters (lib/reportsListFilters chipStats).
     p.set('facets', '1')
+    // New, Sorted and Reopened are parts of Open, which leaves the library updates out (server open-bugs.ts).
+    p.set('updates', 'apart')
     return p.toString()
   }, [status, category, userCategory, severity, platform, sdkPackage, origin, source, component, reporter, endUser, session, area, breakdown, reporterKind, breakdownBy, riskKind, auditFiled, fixState, days, verdict, q, sort, dir, page])
 
@@ -986,7 +988,7 @@ export function ReportsPage() {
   // One element at one place in the tree, so a search that empties the list never remounts it (the
   // field would lose focus while you type).
   const quickFilters = (part: 'views' | 'counts') => (
-    <ReportsQuickFilters part={part} status={status} severity={severity} scope={fetchScope} onSetFilter={setFilter} facets={data ? (data.facets ?? null) : undefined} onRetry={error && !data ? reload : null} paused={channelState === 'dropped' ? { at: lastFetchedAt } : null} />
+    <ReportsQuickFilters part={part} status={status} severity={severity} source={source} days={days} scope={fetchScope} onSetFilter={setFilter} facets={data ? (data.facets ?? null) : undefined} onRetry={error && !data ? reload : null} paused={channelState === 'dropped' ? { at: lastFetchedAt } : null} />
   )
   const filterBar = (
     <ReportsFilterBar

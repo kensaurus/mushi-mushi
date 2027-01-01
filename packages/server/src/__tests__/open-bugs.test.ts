@@ -11,14 +11,19 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
+  LIBRARY_UPDATE_SOURCES,
   OPEN_REPORT_STATUSES,
   REAL_REPORT_OR_FILTER,
   fixingBugsQuery,
+  openBugsAndUpdatesQuery,
   openBugsQuery,
   openCriticalByProject,
   tallyOpenBugs,
   withOpenBugCounts,
 } from '../../supabase/functions/_shared/open-bugs.ts'
+
+/** Real bugs, no library update, and a bug without a source stays in. */
+const NO_UPDATES = `and(or(${REAL_REPORT_OR_FILTER}),or(source.is.null,source.not.in.(${LIBRARY_UPDATE_SOURCES.join(',')})))`
 
 function recordingDb() {
   const calls: Array<[string, ...unknown[]]> = []
@@ -53,7 +58,7 @@ describe('openBugsQuery', () => {
       ['in', 'project_id', ['p1']],
       ['eq', 'lane', 'bug'],
       ['in', 'status', OPEN_REPORT_STATUSES],
-      ['or', REAL_REPORT_OR_FILTER],
+      ['or', NO_UPDATES],
     ])
     // No time window: an old open bug is still open.
     expect(calls.some(([m, col]) => m !== 'from' && col === 'created_at')).toBe(false)
@@ -67,12 +72,21 @@ describe('openBugsQuery', () => {
       ['select', 'id, project_id', { count: 'exact' }],
     ])
     expect(calls).toContainEqual(['eq', 'lane', 'bug'])
-    expect(calls).toContainEqual(['or', REAL_REPORT_OR_FILTER])
+    expect(calls).toContainEqual(['or', NO_UPDATES])
+  })
+
+  it('a place that shows the library updates beside the bugs reads both, by the same rule', () => {
+    const both = recordingDb()
+    openBugsAndUpdatesQuery(both.db, ['p1'], { count: true })
+    const bugs = recordingDb()
+    openBugsQuery(bugs.db, ['p1'], { count: true })
+    expect(both.calls.slice(0, -1)).toEqual(bugs.calls.slice(0, -1))
+    expect(both.calls.at(-1)).toEqual(['or', REAL_REPORT_OR_FILTER])
   })
 
   it('fixingBugsQuery counts the same rows with a fix under way (Home "13 being fixed" beside the tab\'s 5, 2026-12-25)', () => {
     const open = recordingDb()
-    openBugsQuery(open.db, ['p1'], { count: true })
+    openBugsAndUpdatesQuery(open.db, ['p1'], { count: true })
     const fixing = recordingDb()
     fixingBugsQuery(fixing.db, ['p1'])
     const but = (calls: Array<[string, ...unknown[]]>) => calls.filter(([m, col]) => !(m === 'in' && col === 'status'))
@@ -118,15 +132,8 @@ describe('tallies', () => {
 describe('every open-bug count reads the one query', () => {
   const read = (f: string) => readFileSync(resolve(__dirname, '../../supabase/functions/api/routes', f), 'utf8')
 
-  it("Home's open-bug bar, the Bugs chips' Open counts and the critical badge", () => {
-    expect(read('project-home.ts')).toMatch(/openBugsQuery</)
-    expect(read('dashboard.ts')).toMatch(/openBugsQuery</)
-    expect(read('projects-crud.ts')).toMatch(/openBugsQuery</)
-  })
-
-  it("the Apps page's per-app open bugs and Pipeline's waiting bugs use the same rule (live walk 2026-12-01)", () => {
-    expect(read('portfolio.ts')).toMatch(/openBugsQuery</)
-    expect(read('portfolio.ts')).not.toMatch(/SAMPLE_REPORT_OR_FILTER/)
+  // Which places count them, and that none counts by itself: open-bugs-everywhere.test.ts.
+  it("Pipeline's waiting bugs use the same rule (live walk 2026-12-01)", () => {
     expect(read('pipeline.ts')).toMatch(/\.or\(REAL_REPORT_OR_FILTER\)/)
     // Reports behind fix attempts are titles only, never counted as waiting.
     expect(read('pipeline.ts')).toMatch(/titleReports: fixReports/)
@@ -190,7 +197,7 @@ describe('Overview counts THE open bugs (F26, owner walk 2026-12-09: 205 beside 
     for (const calls of seen) {
       expect(calls).toContainEqual(['eq', 'lane', 'bug'])
       expect(calls).toContainEqual(['in', 'status', OPEN_REPORT_STATUSES])
-      expect(calls).toContainEqual(['or', REAL_REPORT_OR_FILTER])
+      expect(calls).toContainEqual(['or', NO_UPDATES])
     }
   })
 

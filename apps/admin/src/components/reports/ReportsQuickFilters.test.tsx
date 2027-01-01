@@ -85,7 +85,11 @@ describe('the state tabs and severity numbers', () => {
 
   it('counts the rows each tab lists, and hides a state with none (ADR 0139: Live, never Fixed)', () => {
     show()
-    expect(tabs().map((t) => t.textContent)).toEqual(['Open63', 'Fixing12', 'Live299', 'All469'])
+    // Home counts Live and Confirmed over 30 days, so the tabs say theirs are all time (2027-01-01).
+    expect(tabs().map((t) => t.textContent)).toEqual(['Open63', 'Fixing12', 'Live, all time299', 'All469'])
+    show({ days: '7' })
+    expect(tab('Live').textContent).toBe('Live299')
+    show()
     expect(tab('Open').getAttribute('aria-selected')).toBe('true')
     expect(tab('Open').title).toContain('1 new and 62 sorted')
     expect(asked.paths.every((p) => p === null)).toBe(true)
@@ -143,7 +147,7 @@ describe('the state tabs and severity numbers', () => {
     expect(asked.paths).not.toContain('/v1/admin/stats')
     show({ facets: null })
     expect(asked.paths).toContain('/v1/admin/stats')
-    expect(tab('Confirmed').textContent).toBe('Confirmed1')
+    expect(tab('Confirmed').textContent).toBe('Confirmed, all time1')
   })
 })
 

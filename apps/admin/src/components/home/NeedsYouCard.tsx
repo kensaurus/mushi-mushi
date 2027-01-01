@@ -98,7 +98,7 @@ interface Props {
   /** Root causes from the Health check, shown first (absent on older servers). */
   fixFirst?: HomeSection<FixFirstItem[]>
   /** The person's own gates (lib/homeOwnerGates.ts), shown above everything, outside the five rows. */
-  gates?: NeedsYouItem[]
+  gates?: readonly NeedsYouItem[]
   /** Reads the list could not use; it may be missing an item. */
   partial?: string[]
   /**

@@ -30,7 +30,7 @@ import type { PortfolioCard } from './portfolioTypes'
 import type { SetupProject } from './useSetupStatus'
 import { sdkFreshness, type SdkFreshness } from './heartbeat'
 import { appProblems, appUrgency, openBugCount, urgencyRank } from '../components/portfolio/portfolioView'
-import { updatesText } from './projectHome'
+import { UPDATES_HREF, updatesText } from './projectHome'
 import { deployAge } from './deployAge'
 import { checksFirst } from './homeFirst'
 import { appLink } from './openApp'
@@ -174,7 +174,7 @@ export function appSignals(card: PortfolioCard, checkIns: ReadonlyMap<string, st
     })
   }
   const updates = updatesText(card.libraryUpdates)
-  if (updates) reasons.push({ id: 'updates', title: 'Library updates to make', short: updates, to: '/reports', weight: 4 })
+  if (updates) reasons.push({ id: 'updates', title: 'Library updates to make', short: updates, to: UPDATES_HREF, weight: 4 })
 
   const known = checkIns.has(card.projectId)
   const seenAt = checkIns.get(card.projectId) ?? null

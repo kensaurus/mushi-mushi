@@ -266,15 +266,15 @@ function ActivityDashboard({ data, sdkInstalled, visitsOff }: { data: ActivityDa
         </Section>
         )}
 
-        {/* Open reports of any age, each pill opening the list it counts (QA 175, QA 289). */}
-        <Section title="Open reports">
+        {/* Open bugs of any age, each pill opening the list it counts (QA 175, QA 289). */}
+        <Section title="Open bugs">
           <div className="flex gap-4">
             <CountPill label="Open" value={data.reports.open} to="/reports?status=open" />
             <CountPill label="Critical" value={data.reports.critical} tone="danger" to="/reports?status=open&severity=critical" />
             <CountPill label="High" value={data.reports.high} tone="warn" to="/reports?status=open&severity=high" />
           </div>
           <Link to="/reports" className="mt-3 block text-xs text-accent-foreground hover:text-accent underline underline-offset-2">
-            View all reports →
+            View all bugs →
           </Link>
         </Section>
       </div>

@@ -326,6 +326,17 @@ describe('GET /v1/admin/projects/:id/home', () => {
     expect(await read({ seriesRowCap: 1 })).toMatchObject(want)
   })
 
+  it('names the critical bugs that are open, and not a critical library update, which their list leaves out', async () => {
+    const needs = async (sources: Array<string | null>) => {
+      const { app, db } = setup()
+      db.tables.reports = sources.map((source, i) => ({ id: `c${i}`, project_id: P, status: 'classified', severity: 'critical', source, created_at: ago(30), lane: 'bug', custom_metadata: null }))
+      const items = (await app.call('GET', '/v1/admin/projects/:id/home')).body.data!.needsYou.data as Array<{ id: string; text: string }>
+      return items.find((i) => i.id === 'critical_waiting')?.text
+    }
+    expect(await needs([null, 'security_advisory'])).toBe('1 critical bug is open.')
+    expect(await needs(['security_advisory'])).toBeUndefined()
+  })
+
   it('returns every section with exact counts and plain links', async () => {
     const { app } = setup()
     const res = await app.call('GET', '/v1/admin/projects/:id/home')

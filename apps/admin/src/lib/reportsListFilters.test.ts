@@ -310,4 +310,13 @@ describe('openChipNote', () => {
     expect(openChipNote({ openCount: 4, byStatus: { classified: 4 } })).toBeNull()
     expect(openChipNote(null)).toBeNull()
   })
+
+  it('says where the library updates are, which Open leaves out, and only where the counts know them', () => {
+    const facets = { openCount: 3, byStatus: { classified: 3 }, bySourceKind: { user: 3, update: 8 } }
+    expect(openChipNote(facets)).toBe('8 library updates are not counted: pick Library updates under From.')
+    expect(openChipNote({ ...facets, bySourceKind: { update: 1 } })).toBe('1 library update is not counted: pick Library updates under From.')
+    // On another tab, and with a source picked, the counts by source are of other rows.
+    expect(openChipNote(facets, 'fixed')).toBeNull()
+    expect(openChipNote(facets, 'open', 'update')).toBeNull()
+  })
 })
