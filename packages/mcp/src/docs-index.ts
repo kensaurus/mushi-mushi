@@ -201,7 +201,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/dashboard",
     markdown: "admin/dashboard.md",
     keywords: ["admin", "dashboard", "home"],
-    headings: ["Top to bottom", "Security findings", "App card", "Health lights", "Needs you", "Release", "Pages", "Where flow breaks"],
+    headings: ["Top to bottom", "Possible security problems", "App card", "Health lights", "Needs you", "Release", "Pages", "Where flow breaks"],
     excerpt: "Home in the Mushi Mushi console shows how one app is doing: is it up, what needs you, what is shipping, which pages have bugs and who can reach it.",
   },
   {

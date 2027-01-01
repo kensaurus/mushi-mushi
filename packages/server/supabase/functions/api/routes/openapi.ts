@@ -2730,7 +2730,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             { name: 'end_user', in: 'query', schema: STR },
             { name: 'platform', in: 'query', schema: oneOfText('ios', 'android', 'macos', 'windows', 'linux', 'web') },
             { name: 'source', in: 'query', description: 'What filed it. update: library updates.', schema: oneOfText('user', 'sentry', 'alarm', 'task', 'test', 'check', 'backlog', 'update') },
-            { name: 'updates', in: 'query', description: 'apart: leave library updates out of new, classified and reopened, as status=open always does. source=update lists them.', schema: oneOfText('apart') },
+            { name: 'updates', in: 'query', description: 'apart: leave library updates out, as status=open always does.', schema: oneOfText('apart') },
             { name: 'origin', in: 'query', description: 'local: from a developer’s own machine.', schema: oneOfText('local', 'deployed') },
             { name: 'kind', in: 'query', description: 'signals: performance and usage signals, kept apart from bugs.', schema: { ...oneOfText('bugs', 'signals'), default: 'bugs' } },
             { name: 'risk_kind', in: 'query', schema: oneOfText('security', 'data_loss') },

@@ -12679,7 +12679,7 @@
           {
             "name": "updates",
             "in": "query",
-            "description": "apart: leave library updates out of new, classified and reopened, as status=open always does. source=update lists them.",
+            "description": "apart: leave library updates out, as status=open always does.",
             "schema": {
               "type": "string",
               "enum": [
