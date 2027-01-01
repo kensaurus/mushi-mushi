@@ -74,7 +74,7 @@ import { ciCheckEvent } from '../_shared/fix-timeline.ts';
 import { pushBranchDecision } from '../_shared/codebase-index-plan.ts';
 import { indexFiles, loadIndexState, removeFromIndex, type IndexRunResult } from '../_shared/codebase-index-run.ts';
 import { GITHUB_CALLS_KEPT, githubCallsLeft, readRepoFile, readRepoFiles, type TreeFile } from '../_shared/github-blobs.ts';
-import { IndexBudget, isCurrent, planIndexRemoval, planIndexWork, tooManyToRemove, type IndexRemoval, type IndexState } from '../_shared/index-work.ts';
+import { IndexBudget, isCurrent, planIndexRemoval, planIndexSwap, planIndexWork, tooManyToRemove, type IndexRemoval, type IndexState } from '../_shared/index-work.ts';
 import { envInt } from '../_shared/env-int.ts';
 import { runInBackground } from '../_shared/background.ts';
 import { recheckPrCheck, startPrCheck, type PrEvent } from '../_shared/pr-check-db.ts';
@@ -1795,7 +1795,7 @@ async function sweepIndexRepo(
   waiting: boolean;
   /** Files written or marked as deleted by this run. */
   changedFiles: number;
-  /** Files marked as deleted: gone from the repo, or outside the scope or path filter. */
+  /** Files marked as deleted: gone from the repo, outside the scope or path filter, or making room for code. */
   removedFiles: number;
   goneHeld: IndexRemoval['held'];
   /** Coverage after this sweep (null for a targeted frame-path run, which measures nothing). */
@@ -1842,6 +1842,7 @@ async function sweepIndexRepo(
   const run = (work: TreeFile[]) => indexFiles(db, { projectId, repoId: opts.repoId, files: work, state, budget: opts.budget, ...deps });
 
   let removal: IndexRemoval = { remove: [], held: null };
+  let swapped: string[] = [];
   let result: IndexRunResult;
   let behind = 0;
   let coverage: IndexCoverage | null = null;
@@ -1861,6 +1862,7 @@ async function sweepIndexRepo(
         await lookupGithubDefaultBranch(token, owner, repo).then((d) => d.ok && d.branch === branch, () => false));
     const others = isDefault ? await otherRepoTrees(db, projectId, opts.repoId, token) : null;
     opts.budget.spendOnLists(opts.repoId, (others ?? []).reduce((n, t) => n + t.size, 0));
+    const indexingRepos = await countIndexingRepos(db, projectId);
     removal = planIndexRemoval({
       state,
       trees: others ? [new Set(blobs.map((b) => b.path)), ...others] : [],
@@ -1869,7 +1871,7 @@ async function sweepIndexRepo(
         indexedPaths: new Set(held),
         indexableTreePaths: blobs.filter((t) => indexable(t.path)).map((t) => t.path),
         eligible,
-        indexingRepos: await countIndexingRepos(db, projectId),
+        indexingRepos,
       }),
     });
     if (removal.held) {
@@ -1878,6 +1880,12 @@ async function sweepIndexRepo(
     await removeFromIndex(db, projectId, removal.remove);
 
     const framePaths = matchFramePathsToTree(await loadOpenSentryFramePaths(db, projectId), treePaths);
+    swapped = indexingRepos > 1 ? [] : planIndexSwap({ files, state, framePaths, planCap: cap });
+    if (swapped.length > 0) {
+      await removeFromIndex(db, projectId, swapped);
+      log.info('sweep: tests and scripts made room for code', { projectId, repo: `${owner}/${repo}`, files: swapped.length, cap });
+      state = await loadIndexState(db, projectId, opts.repoId);
+    }
     const heldBefore = files.filter((f) => state.get(f.path)?.live).length;
     result = await run(planIndexWork({ files, state, framePaths, planCap: cap }));
 
@@ -1912,8 +1920,8 @@ async function sweepIndexRepo(
     behind,
     doneFiles: result.done.length,
     waiting,
-    changedFiles: result.written.length + removal.remove.length,
-    removedFiles: removal.remove.length,
+    changedFiles: result.written.length + removal.remove.length + swapped.length,
+    removedFiles: removal.remove.length + swapped.length,
     goneHeld: removal.held,
     coverage,
     ...(resolved.correctedFrom ? { correctedBranch: resolved.branch } : {}),

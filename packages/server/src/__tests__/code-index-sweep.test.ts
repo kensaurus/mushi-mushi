@@ -195,6 +195,25 @@ describe('the sweep', () => {
     expect(repo1()).toMatchObject({ commit_sha: 'head-1', index_files_behind: 0, index_continue: false, index_coverage_state: 'capped' })
   })
 
+  it('a full index takes new code in and lets a test go; with a second repo nothing is swapped', async () => {
+    plan.cap = 3
+    const files = github['acme/app']!.files = { 'src/a.ts': code('a'), 'src/a.test.ts': code('aTest'), 'src/b.test.ts': code('bTest') } as Record<string, string>
+    await sweep()
+    files['src/new.ts'] = code('fresh')
+    db.table('project_repos').push(repoRow({ id: R2, repo_url: 'https://github.com/acme/api', is_primary: false }))
+    github['acme/api'] = { files: {}, branch: 'main', head: 'h' }
+    await sweep()
+    expect(livePaths()).toEqual(['src/a.test.ts', 'src/a.ts', 'src/b.test.ts'])
+    db.table('project_repos').pop()
+    await sweep()
+    expect(livePaths()).toEqual(['src/a.ts', 'src/b.test.ts', 'src/new.ts'])
+    expect(repo1()).toMatchObject({ index_files_behind: 0, index_continue: false, index_coverage_state: 'capped' })
+    fetched = []
+    await sweep()
+    expect(fetched).toEqual([])
+    expect(livePaths()).toEqual(['src/a.ts', 'src/b.test.ts', 'src/new.ts'])
+  })
+
   it('a failed embedder keeps the commit where it is', async () => {
     await sweep()
     github['acme/app']!.head = 'head-2'

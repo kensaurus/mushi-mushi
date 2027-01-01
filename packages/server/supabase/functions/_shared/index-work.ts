@@ -8,8 +8,9 @@
  * only the files whose id differs, and a file that did not change is never
  * fetched again.
  */
+import { isTestOrDocPath } from './fix-context.ts'
 import type { TreeFile } from './github-blobs.ts'
-import { prioritizeSweepFiles } from './sweep-file-priority.ts'
+import { prioritizeSweepFiles, sweepTier } from './sweep-file-priority.ts'
 
 /** What the index holds for one path. */
 export interface IndexedFile {
@@ -91,6 +92,41 @@ export function planIndexWork(input: {
     out.push(f)
   }
   return out
+}
+
+/**
+ * Tests, docs and scripts that leave a full index so that new application code gets in. Files already
+ * in the index keep their place in planIndexWork, so an app at its plan's limit never got its new code:
+ * one had 1,200 source files outside and 2,100 tests inside. Removed before the new files are read;
+ * planIndexWork then fills the room, code first, and nothing comes back while the index is full.
+ *
+ * Never: code for code, a file an open error's stack names (it goes past the limit anyway), or one sent
+ * with `mushi index`. A file whose last read failed asks for no room. None go when that would not bring
+ * the index under its limit (a plan that got smaller). One repo only: the limit counts the whole app.
+ */
+export function planIndexSwap(input: {
+  files: readonly TreeFile[]
+  state: IndexState
+  framePaths: readonly string[]
+  planCap: number
+}): string[] {
+  const frames = new Set(input.framePaths)
+  let room = input.planCap
+  let wanted = 0
+  const low: string[] = []
+  for (const f of input.files) {
+    const held = input.state.get(f.path)
+    if (held?.live) {
+      room--
+      if (!held.uploaded && !frames.has(f.path) && sweepTier(f.path) === 3) low.push(f.path)
+    } else if (!isCurrent(f, held) && !held?.failedAt) {
+      if (frames.has(f.path)) room--
+      else if (sweepTier(f.path) < 3) wanted++
+    }
+  }
+  const out = low.sort((a, b) => Number(isTestOrDocPath(b)) - Number(isTestOrDocPath(a)) || (a < b ? -1 : 1))
+    .slice(0, wanted === 0 ? 0 : Math.max(0, wanted - room))
+  return room + out.length > 0 ? out : []
 }
 
 /** Files that left the index, or the reason none did. */
