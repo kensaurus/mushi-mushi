@@ -17,13 +17,16 @@ its own things stood, and none said where a bug goes next.
 
 ## Decision
 
-1. **"Needs you" stands at the top of the menu on every page.** It is Home's own list in Home's order, in words: four rows
-   at most, the first in yellow, each opening where Home's button goes. No page in the menu carries a number. The
+1. **"Needs you" stands at the top of the menu on every page.** It is Home's own list in Home's order, in words: three rows
+   and "2 more on Home" (four things are all shown, so nothing is counted away alone). The first says "First:" and is the one
+   thing in yellow. Each opens the list that holds as many rows as its number says; `menuRowLands.test.tsx` has one case for each. No page in the menu carries a number. The
    narrow menu and the browser tab show how many things there are. A read that failed says so.
 2. **Failing code checks on the main branch come first**, on Home, in the menu and on All apps. No fix can be trusted
    until they pass. The order is one list, `apps/admin/src/lib/homeFirst.ts`.
 3. **A closed step is its name.** The open step shows the pages of a normal day. Its other pages stand under "More: 5
-   pages you open now and then". "More" is open on one of its pages and when one of them needs you. Nothing is removed or
+   pages you open now and then". "More" opens by hand. The page you are on is never
+   hidden in it: it stands over it. So with the longest step open the five steps and Settings are in view on a screen of 900 px;
+   rule C14 of `check-page-layout.mjs` measures it. Nothing is removed or
    renamed, and the search finds every page. One page alone is not folded away. Settings keeps its list.
 4. **The pages of the five steps show the way of a bug in one line:** "3 open bugs → 0 being fixed → 8 live, not tried yet
    → 0 confirmed, last 30 days". These are Home's four numbers, by the same rule and the same reads. The one you are on
@@ -34,6 +37,9 @@ its own things stood, and none said where a bug goes next.
    grew since the last look in this tab. A new bug, a number that fell and another app move nothing. Reduced motion: no dot.
 6. **On Fixes the middle group says "2 fixes being written".** It said "being fixed", which in the line over it also counts the fixes
    that wait for you.
+7. **One name for one thing.** "Changes to read" is the list of what went live without your OK, on Home, in the menu and on its
+   page. "Possible security problems" says that nobody proved them. A bug that is open again after a live fix says "Came back" in every list.
+8. **On a phone the menu names the team and the app,** as on a wide screen. The app's line opens the header's list of apps.
 
 ## Which pages are of a normal day
 
@@ -51,7 +57,7 @@ of the page decided: is it where today's work is, or where you go for one questi
 | Improve | Screen scores (5), Experience goals (2) | Wrong or weak texts (0), Matching colors and sizes (0), First visit test (1), Test people (4), Where people get stuck (1), and the five code pages (3 together, with the operators' Health page) |
 
 Test people has more visits than Experience goals. It sets up the First visit test and is not read by itself, while Home
-links to Experience goals. New rules that wait for an OK are in "Needs you", and that opens "More".
+links to Experience goals. New rules that wait for an OK are in "Needs you".
 
 ## Tested
 
@@ -82,11 +88,13 @@ Before, the security findings of the second day were in no part of the menu, so 
 
 What the newcomer still did not understand afterwards: "1 bug needs you" does not say what it needs, and its button opens Fixes; "Operator"; whether
 yellow means urgent or first; and that the steps of a bug (received, sorted, fixing, live, confirmed) and the steps of the menu
-(Catch, Fix, Check, Ship, Improve) are two lists. "And 1 more" did not look like a link, so it is underlined since.
+(Catch, Fix, Check, Ship, Improve) are two lists. "And 1 more" did not look like a link and did not say of what.
+Points 1 and 7 are the answer to these.
 
 ## What gets worse
 
-- A page under "More" is one press further away, unless it needs you or you are on it.
+- A page under "More" is one press further away, unless you are on it. With "More" opened on a full step the menu scrolls.
+- With five things waiting, two of them are only on Home.
 - Every page but Home asks for the list once a minute at most. That answer also reads the 30 days of shipped fixes.
 - On a phone the line takes two rows (75 px) over the page, on top of the 102 px of ADR
   [0158](0158-on-a-phone-the-console-is-edge-to-edge.md). Kenji's drawing allowed two rows. Rule C13 measures them apart:
