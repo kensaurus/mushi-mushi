@@ -125,6 +125,22 @@ function lastProgressAt(h: ReportHistory): string {
   return h.newest.completed_at ?? h.newest.created_at
 }
 
+/** A closed fix gets this long for a new try: nine of ten new tries started within five days, half within eight hours (60 days to 2027-01-01). */
+const RETRY_WAIT_MS = 3 * 86_400_000
+
+/**
+ * Mushi Mushi has stopped trying on this bug, so the next step is a person's ("Needs you", fix-queue.ts):
+ * its automatic tries are used up, or its fix was closed and no new one started in RETRY_WAIT_MS. Not
+ * while it waits in a worker's queue, and not when it came back after that try: nobody has tried it since.
+ */
+export function stoppedTrying(h: ReportHistory | null | undefined, opts: { now: Date; reopenedAt?: string | null; queued?: boolean }): boolean {
+  const cause = waitingCause(h)
+  if (!h || opts.queued || (cause !== 'parked' && cause !== 'pr_closed')) return false
+  const triedAt = Date.parse(lastProgressAt(h))
+  if (opts.reopenedAt && Date.parse(opts.reopenedAt) > triedAt) return false
+  return cause === 'parked' || opts.now.getTime() - triedAt >= RETRY_WAIT_MS
+}
+
 // ── Expiry ──────────────────────────────────────────────────────────────────
 
 /** Days with no fix activity after which waiting work may be set aside. */

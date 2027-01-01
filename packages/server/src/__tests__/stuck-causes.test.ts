@@ -17,6 +17,7 @@ import {
   withTakenBack,
   waitingCause,
   type ReportHistory,
+  stoppedTrying,
 } from '../../supabase/functions/_shared/stuck-causes.ts'
 import { CLOSED_REASONS, closedReasonAllowed, silentClosedReason } from '../../supabase/functions/_shared/report-close-reasons.ts'
 
@@ -57,6 +58,27 @@ describe('waitingCause', () => {
     expect(waitingCause(h({ status: 'pending' }))).toBe('none')
     expect(waitingCause(h({ status: 'completed', pr_url: 'u', pr_state: 'open' }))).toBe('none')
     expect(waitingCause(h({ status: 'completed', pr_url: 'u', pr_state: 'merged', merged_at: daysAgo(2) }))).toBe('none')
+  })
+})
+
+// Lead agent on the owner's behalf, 2027-01-01: when Mushi has stopped trying, the next step is a person's.
+describe('stoppedTrying', () => {
+  const closed = (prs: number, days: number) => h({ status: 'completed', pr_url: 'u', pr_state: 'closed', created_at: daysAgo(days), completed_at: daysAgo(days) }, prs)
+  const stopped = (x: ReportHistory | undefined, over: { queued?: boolean; reopenedAt?: string | null } = {}) => stoppedTrying(x, { now: NOW, ...over })
+
+  it('once its tries are used up, or three days after a closed one with no new try', () => {
+    expect(stopped(closed(2, 0.5))).toBe(true)
+    expect(stopped(closed(1, 4))).toBe(true)
+    expect(stopped(closed(1, 2))).toBe(false)
+  })
+
+  it('not while another try is coming or running, when a fix shipped, or before anybody tried', () => {
+    expect(stopped(closed(2, 9), { queued: true })).toBe(false)
+    expect(stopped(closed(2, 9), { reopenedAt: daysAgo(1) })).toBe(false)
+    expect(stopped(closed(2, 9), { reopenedAt: daysAgo(20) })).toBe(true)
+    expect(stopped({ ...closed(2, 9), fixed: true })).toBe(false)
+    expect(stopped(h({ status: 'running' }, 2))).toBe(false)
+    expect(stopped(undefined)).toBe(false)
   })
 })
 

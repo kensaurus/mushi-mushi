@@ -59,6 +59,22 @@ describe('buildFixQueue', () => {
     expect(q.counts.needs_you).toBe(3)
   })
 
+  it('a bug Mushi stopped trying on needs you, after the fixes to review and the failed ones', () => {
+    const at = '2026-12-20T00:00:00Z'
+    const stopped = { ...row('stopped', 'diagnosed', at), severity: 'critical', stopped_trying: true }
+    const q = buildFixQueue([stopped, row('untried', 'diagnosed', at), row('failed', 'fix_failed', at), row('pr', 'ready_to_review', at)], { doneSince: SINCE })
+    expect(q.needs_you.map((r) => r.report_id)).toEqual(['pr', 'failed', 'stopped'])
+    expect(q.counts.needs_you).toBe(3)
+  })
+
+  it('reports of one bug are one row, also when Mushi stopped trying on one of them; a serious report leads', () => {
+    const at = '2026-12-20T00:00:00Z'
+    const serious = { ...row('serious', 'diagnosed', at), attempt: null, severity: 'high', from_person: true, cause_known: true, group_id: 'g1' }
+    const stopped = { ...row('stopped', 'diagnosed', '2026-12-21T00:00:00Z'), severity: 'high', stopped_trying: true, group_id: 'g1' }
+    const q = buildFixQueue([stopped, serious], { doneSince: SINCE })
+    expect(q.needs_you.map((r) => [r.report_id, r.repeats])).toEqual([['serious', 2]])
+  })
+
   it('a serious bug with a known cause stands with the pull requests, the more severe one first', () => {
     const at = '2026-11-20T00:00:00Z'
     const bug = { ...row('serious', 'diagnosed', at), attempt: null, severity: 'critical', from_person: true, cause_known: true }
