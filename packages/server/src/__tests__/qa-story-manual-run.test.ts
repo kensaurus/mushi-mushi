@@ -148,4 +148,22 @@ describe('qa-story-runner manual run', () => {
     expect(String(runRow?.values.summary)).toContain('Settings, AI keys')
     expect(writes.filter((w) => w.table === 'qa_stories')).toEqual([])
   })
+
+  it("reads the page without a key on an operator's own app, and not where a click is needed", async () => {
+    const owner = '00000000-0000-4000-8000-0000000000aa'
+    vi.stubGlobal('Deno', { env: { get: (k: string) => (k === 'MUSHI_OPERATOR_USER_IDS' ? owner : undefined) }, serve: () => {} })
+    const asked: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (asked.push(String(url)), new Response('# Pricing', { status: 200 }))))
+    const byok = await import('../../supabase/functions/_shared/byok.ts')
+    const run = async (script: string) => {
+      vi.mocked(byok.resolveLlmKey).mockResolvedValueOnce(null as never)
+      const { db, writes } = fakeDb({ qa_stories: { ...STORY, script }, projects: { owner_id: owner } })
+      await executeManualRun(db, 'story-1', 'run-6')
+      return writes.filter((w) => w.table === 'qa_story_runs' && w.op === 'update').at(-1)?.values
+    }
+    expect(await run('{"assertContains":["Pricing"]}')).toMatchObject({ status: 'passed', error_message: null })
+    expect(asked).toEqual(['https://r.jina.ai/https://example.com/pricing'])
+    expect(await run('{"actions":[{"type":"click","selector":"#go"}],"assertContains":["Pricing"]}')).toMatchObject({ status: 'skipped', error_message: 'firecrawl_key_missing' })
+    expect(asked).toHaveLength(1)
+  })
 })

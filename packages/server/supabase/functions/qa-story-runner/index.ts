@@ -587,6 +587,7 @@ async function dispatchStory(db: SupabaseClient, story: QaStory): Promise<RunRes
   if (provider === 'firecrawl_actions') {
     const key = resolvedApiKey ?? Deno.env.get('FIRECRAWL_API_KEY') ?? ''
     if (!key) {
+      if (await readerMayRun(db, story, resolvedTargetUrl)) return await runPageReader(story, resolvedTargetUrl!)
       return {
         status: 'skipped',
         latency_ms: 0,

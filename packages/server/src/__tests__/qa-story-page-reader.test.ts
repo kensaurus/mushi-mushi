@@ -1,7 +1,7 @@
 /**
  * FILE: packages/server/src/__tests__/qa-story-page-reader.test.ts
- * PURPOSE: While Firecrawl has no credits, a passive story on an operator's app runs through the
- *          page reader (2026-12-14); a story with page actions, or a tenant's, does not.
+ * PURPOSE: Without Firecrawl credits or a Firecrawl key, a passive story on an operator's app runs
+ *          through the page reader; a story with page actions, or a tenant's, does not.
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { READER_UNAVAILABLE, readerMayRun, runPageReader, storyNeedsBrowser } from '../../supabase/functions/qa-story-runner/page-reader.ts'
@@ -51,7 +51,7 @@ describe('runPageReader', () => {
   const story = { name: 'Home loads', script: '{"assertContains":["Welcome"],"mustNotContain":["Error"]}', prompt: null }
   it('scores the text checks on the page text', async () => {
     expect(await runPageReader(story, 'https://app.example.com/', reply(200, '# Welcome back'))).toMatchObject({ status: 'passed', error_message: null })
-    const failed = await runPageReader(story, 'https://app.example.com/', reply(200, 'Error: something broke'))
+    const failed = await runPageReader(story, 'https://app.example.com/', reply(200, 'Error: something broke'), 0)
     expect(failed.status).toBe('failed')
     expect(failed.assertion_failures.length).toBe(2)
   })
@@ -60,10 +60,32 @@ describe('runPageReader', () => {
       expect(await runPageReader(story, 'https://app.example.com/', r)).toMatchObject({ status: 'skipped', error_message: READER_UNAVAILABLE })
     }
   })
-  it('asks the reader for the target as markdown', async () => {
+  it('asks the reader for the target as markdown, fresh from the site', async () => {
     let asked = ''
-    const spy = (async (u: string) => ((asked = u), new Response('Welcome', { status: 200 }))) as unknown as typeof fetch
+    let headers: Record<string, string> = {}
+    const spy = (async (u: string, init: { headers: Record<string, string> }) => {
+      asked = u
+      headers = init.headers
+      return new Response('Welcome', { status: 200 })
+    }) as unknown as typeof fetch
     await runPageReader(story, 'https://app.example.com/a?b=1', spy)
     expect(asked).toBe('https://r.jina.ai/https://app.example.com/a?b=1')
+    expect(headers).toMatchObject({ 'X-Return-Format': 'markdown', 'X-No-Cache': 'true' })
+  })
+  it('reads a page again before it calls the story failed', async () => {
+    const answers = (...bodies: string[]) => {
+      const seen = { reads: 0 }
+      const impl = (async () => new Response(bodies[Math.min(seen.reads++, bodies.length - 1)], { status: 200 })) as unknown as typeof fetch
+      return { seen, impl }
+    }
+    const slow = answers('Loading', 'Welcome back')
+    expect((await runPageReader(story, 'https://app.example.com/', slow.impl, 0)).status).toBe('passed')
+    expect(slow.seen.reads).toBe(2)
+    const broken = answers('Loading')
+    expect((await runPageReader(story, 'https://app.example.com/', broken.impl, 0)).status).toBe('failed')
+    expect(broken.seen.reads).toBe(2)
+    const fine = answers('Welcome')
+    await runPageReader(story, 'https://app.example.com/', fine.impl, 0)
+    expect(fine.seen.reads).toBe(1)
   })
 })
