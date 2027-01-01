@@ -411,7 +411,7 @@ describe('buildNeedsYou', () => {
       approvalsWaiting: 4,
     })
     expect(items).toHaveLength(NEEDS_YOU_MAX)
-    expect(items[0]).toMatchObject({ id: 'ci_red', count: 1, text: '1 code check fails on your main branch.', action: { label: 'See what failed', to: '/ci' } })
+    expect(items[0]).toMatchObject({ id: 'ci_red', count: 1, text: '1 code check fails on your main branch.', action: { label: 'See what failed', to: '/ci?project=p1&broke=main#ci-broke' } })
   })
 
   it('ranks by impact, caps at five, and keeps the pipeline group label and count', () => {
@@ -431,7 +431,7 @@ describe('buildNeedsYou', () => {
     const hold = items.find((i) => i.id === 'pipeline_hold')!
     expect(hold.text).toBe('45 PRs: the review says do not merge; you decide.')
     expect(hold.action.to).toBe('/pipeline?project=p1&group=hold')
-    expect(items.find((i) => i.id === 'critical_waiting')!.action).toEqual({ label: 'Open the bugs', to: '/reports?status=open&severity=critical' })
+    expect(items.find((i) => i.id === 'critical_waiting')!.action).toEqual({ label: 'Open the bugs', to: '/reports?project=p1&status=open&severity=critical' })
   })
 
   it('F4 and J8b: no "merged, not deployed" ask for an app with no live site; a failed fix run is still asked', () => {
@@ -475,8 +475,8 @@ describe('buildNeedsYou', () => {
   it('lists repo clean-ups and CI runner changes waiting for an OK, each with its own page', () => {
     const items = buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: null, pipeline: null, sdk: null, cleanupWaiting: 1, placementWaiting: 2 })
     expect(items.map((i) => [i.id, i.text, i.action.to])).toEqual([
-      ['cleanup_waiting', '1 repo clean-up waits for your OK.', '/fixes?view=prs&project=p1'],
-      ['placement_waiting', '2 CI runner changes wait for your OK.', '/ci?project=p1'],
+      ['cleanup_waiting', '1 repo clean-up waits for your OK.', '/fixes?view=prs&tab=cleanup&project=p1'],
+      ['placement_waiting', '2 CI runner changes wait for your OK.', '/ci?view=settings&project=p1'],
     ])
   })
 
@@ -562,7 +562,7 @@ describe('buildNeedsYou', () => {
     const items = buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: 0, pipeline, sdk: null, fixQueue: { needs_you: 4 } })
     expect(items.map((i) => i.id)).toEqual(['pipeline_review_no_key', 'fixes_need_you'])
     expect(items[1]).toMatchObject({
-      text: '4 bugs need you',
+      text: '4 bugs need your decision',
       action: { label: 'Open Fixes', to: '/fixes?project=p1' },
       // The number itself, for Home's "+3 since you last looked" (live walk 2026-12-01).
       count: 4,

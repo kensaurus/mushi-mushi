@@ -18,7 +18,7 @@ import type { PipelineStage } from './pipeline-view.ts'
 import { reporterKindOf, type ReporterKindInput } from './reporter-kind.ts'
 import { revokedKeyInUse } from './revoked-key.ts'
 import { canonicalRoute } from './app-sessions.ts'
-import { testsLiveCode } from './ci-live-code.ts'
+import { ciFailingNow } from './ci-failing-now.ts'
 import { rootCauses, type HealthCheck, type HealthFix, type HealthPart, type HealthSeverity } from './health-checks.ts'
 import { JUDGE_AGREEMENT_BAR, JUDGE_AGREEMENT_DAYS, judgeAgreementNeedsYou } from './judge-agreement.ts'
 import type { EndingProviderKey } from './provider-key-end.ts'
@@ -369,8 +369,6 @@ export interface CiInput {
   now?: Date
 }
 
-const CI_FAIL = new Set(['failure', 'timed_out', 'startup_failure', 'action_required'])
-
 /**
  * "3 checks failed: A, B and C." The count and the names agree (ADR 0131 N4): every name up to
  * three, else the first two and how many more. yen-yen Home 2026-12-08 read "3 checks failed:
@@ -383,18 +381,6 @@ export function ciFailedDetail(names: readonly string[]): string {
   return `${plural(n, 'check')} failed: ${list}.`
 }
 
-/** The latest attempt of each job in the newest run (a re-run replaces it). */
-function newestRun(rows: readonly CiJobRow[]): CiJobRow[] {
-  const newest = Math.max(...rows.map((j) => j.run_id))
-  const latest = new Map<string, CiJobRow>()
-  for (const j of rows) {
-    if (j.run_id !== newest) continue
-    const prev = latest.get(j.job_name)
-    if (!prev || j.run_attempt > prev.run_attempt) latest.set(j.job_name, j)
-  }
-  return [...latest.values()]
-}
-
 export function ciSignal(input: CiInput): HealthSignal {
   const base = { id: 'ci' as const, label: `CI on ${input.branch ?? 'main'}`, href: '/ci' }
   if (!input.repo) {
@@ -403,24 +389,13 @@ export function ciSignal(input: CiInput): HealthSignal {
   if (input.jobs.length === 0) {
     return { ...base, status: 'not_connected', light: 'off', headline: 'No runs seen', detail: `No CI run on ${input.branch ?? 'main'} in the last 30 days.`, at: null, connect: { label: 'Open CI', to: '/ci' } }
   }
-  // GitHub's update bot runs on the branch too, and tests nothing of the app.
-  const own = input.jobs.filter((j) => testsLiveCode(j))
-  const jobs = newestRun(own.length > 0 ? own : input.jobs)
+  // Home read "Passing" while All apps said "2 code checks failing" (2027-01-01): every workflow's newest run counts.
+  const { newest: jobs, failing: codeRed, stopped } = ciFailingNow(input.jobs, input.now)
   const at = jobs.map((j) => j.completed_at ?? j.gh_created_at).sort().at(-1) ?? null
-  const red = jobs.filter((j) => j.conclusion && CI_FAIL.has(j.conclusion))
-  // A nightly scan that failed is not healed by the next push of another workflow: each one's newest run of the
-  // week counts. Home read "Passing" while All apps said "2 code checks failing" (2027-01-01).
-  const weekAgo = input.now ? input.now.getTime() - 7 * DAY : Infinity
-  const others = own.filter((j) => j.workflow_name && j.workflow_name !== jobs[0]?.workflow_name && Date.parse(j.gh_created_at) >= weekAgo)
-  for (const name of new Set(others.map((j) => j.workflow_name))) {
-    red.push(...newestRun(others.filter((j) => j.workflow_name === name)).filter((j) => j.conclusion && CI_FAIL.has(j.conclusion) && !j.infra))
-  }
-  // ADR 0033: a lost runner or expired queue is not a code failure.
-  const codeRed = red.filter((j) => !j.infra)
   if (codeRed.length > 0) {
     return { ...base, status: 'ok', light: 'bad', headline: 'Failing', detail: ciFailedDetail(codeRed.map((j) => j.job_name)), at, connect: null, failing: codeRed.length }
   }
-  if (red.length > 0) {
+  if (stopped.length > 0) {
     return { ...base, status: 'ok', light: 'warn', headline: 'Machine stopped', detail: 'The test machine stopped; the code was not tested.', at, connect: null }
   }
   const live = jobs.filter((j) => j.status !== 'completed')
@@ -619,7 +594,7 @@ export interface NeedsYouInput {
   fixFirst?: ReadonlyArray<Pick<FixFirstItem, 'id'>> | null
   /**
    * The Fixes queue's counts (fix-queue.ts). When present, fixes take ONE row,
-   * "N bugs need you", with the queue's number, and the pipeline's stuck
+   * "N bugs need your decision", with the queue's number, and the pipeline's stuck
    * groups are left to Fixes › Pipeline: they read 52 / 76 / 4 / 39 on
    * Home, Fixes and To-do (outside review §4.11, ADR 0075 batch 2).
    */
@@ -720,7 +695,7 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   const site = sig('site')
   if (site?.light === 'bad') items.push({ id: 'site_broken', impact: 100, text: `Your live site has ${site.headline}.`, action: { label: 'See pages', to: site.href } })
   if (input.criticalWaiting && input.criticalWaiting > 0) {
-    items.push({ id: 'critical_waiting', impact: 90, text: `${plural(input.criticalWaiting, 'critical bug')} ${input.criticalWaiting === 1 ? 'is' : 'are'} open.`, action: { label: input.criticalWaiting === 1 ? 'Open the bug' : 'Open the bugs', to: '/reports?status=open&severity=critical' } })
+    items.push({ id: 'critical_waiting', impact: 90, count: input.criticalWaiting, text: `${plural(input.criticalWaiting, 'critical bug')} ${input.criticalWaiting === 1 ? 'is' : 'are'} open.`, action: { label: input.criticalWaiting === 1 ? 'Open the bug' : 'Open the bugs', to: `/reports?project=${encodeURIComponent(input.projectId)}&status=open&severity=critical` } })
   }
   const ci = sig('ci')
   // The failing checks are named once, on Home's Health row (ciSignal detail). This line said the
@@ -729,7 +704,7 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   // also keeps it in the list when NEEDS_YOU_MAX cuts it.
   if (ci?.light === 'bad') {
     const n = ci.failing ?? 1
-    items.push({ id: 'ci_red', impact: 120, count: n, text: `${plural(n, 'code check')} ${n === 1 ? 'fails' : 'fail'} on your main branch.`, action: { label: 'See what failed', to: '/ci' } })
+    items.push({ id: 'ci_red', impact: 120, count: n, text: `${plural(n, 'code check')} ${n === 1 ? 'fails' : 'fail'} on your main branch.`, action: { label: 'See what failed', to: `/ci?project=${encodeURIComponent(input.projectId)}&broke=main#ci-broke` } })
   }
   const sdk = input.health.find((h) => h.id === 'sdk')
   if (sdk && (sdk.light === 'bad' || sdk.status === 'not_connected')) {
@@ -745,7 +720,7 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
         impact: 75,
         count: n,
         // A count and its link (text walls round 2, owner 2026-12-15); Fixes says which kind each is.
-        text: `${plural(n, 'bug')} ${n === 1 ? 'needs' : 'need'} you`,
+        text: `${plural(n, 'bug')} ${n === 1 ? 'needs' : 'need'} your decision`,
         action: { label: 'Open Fixes', to: `/fixes?project=${encodeURIComponent(input.projectId)}` },
       })
     }
@@ -822,7 +797,7 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
       impact: 66,
       count: input.cleanupWaiting,
       text: `${plural(input.cleanupWaiting, 'repo clean-up')} ${input.cleanupWaiting === 1 ? 'waits' : 'wait'} for your OK.`,
-      action: { label: 'Review clean-ups', to: `/fixes?view=prs&project=${encodeURIComponent(input.projectId)}` },
+      action: { label: 'Review clean-ups', to: `/fixes?view=prs&tab=cleanup&project=${encodeURIComponent(input.projectId)}` },
     })
   }
   if (input.placementWaiting && input.placementWaiting > 0) {
@@ -831,7 +806,7 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
       impact: 64,
       count: input.placementWaiting,
       text: `${plural(input.placementWaiting, 'CI runner change')} ${input.placementWaiting === 1 ? 'waits' : 'wait'} for your OK.`,
-      action: { label: 'Review changes', to: `/ci?project=${encodeURIComponent(input.projectId)}` },
+      action: { label: 'Review changes', to: `/ci?view=settings&project=${encodeURIComponent(input.projectId)}` },
     })
   }
   if (input.lessonsWaiting && input.lessonsWaiting > 0) {
