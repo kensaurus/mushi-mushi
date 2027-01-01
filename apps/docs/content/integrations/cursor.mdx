@@ -58,7 +58,7 @@ fixes. (**Settings → AI keys** is for your own LLM keys, not Mushi Mushi keys.
 npx mushi-mushi setup --ide cursor --with-rules
 ```
 
-Writes `.cursorrules` with rules telling the agent to:
+Adds rules to `.cursorrules`, between two marker lines, and keeps what you wrote there. They tell the agent to:
 1. Call `get_fix_context` before writing a fix
 2. Check the lesson library for patterns
 3. Call `submit_fix_result` after pushing a branch

@@ -8,10 +8,11 @@
  *          so the note says when to call Mushi Mushi and what needs a yes.
  *
  *          The note sits between two marker lines. Only the text between them
- *          is ever replaced; everything a person wrote stays as it is.
+ *          is ever replaced; everything a person wrote stays as it is. The
+ *          `--with-rules` text goes into its file the same way.
  */
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
-import { isAbsolute, join, relative } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { dirname, isAbsolute, join, relative } from 'node:path'
 import type { McpClient } from './mcp-config.js'
 
 const START = '<!-- mushi:start (written by `mushi setup`; delete down to mushi:end to remove it) -->'
@@ -89,48 +90,69 @@ export function agentNoteFiles(cwd: string, ide: McpClient): string[] {
   return [ide === 'claude' ? 'CLAUDE.md' : 'AGENTS.md']
 }
 
-/** A link in a cloned repo may point anywhere: the note stays inside the app folder. */
+/** A link in a cloned repo may point anywhere: what we write stays inside the app folder. */
 function staysInside(cwd: string, path: string): boolean {
-  const rel = relative(realpathSync(cwd), realpathSync(path))
-  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
+  let there = path
+  while (!existsSync(there)) there = dirname(there)
+  const rel = relative(realpathSync(cwd), realpathSync(there))
+  return !rel.startsWith('..') && !isAbsolute(rel)
 }
 
 /**
- * Write the note and return the lines to print. A file that cannot be written
- * is said out loud and never stops setup: the MCP entry works without the note.
+ * Put our block into one file and return the lines to print. A file that cannot
+ * be written is said out loud and never stops setup: the MCP entry works without it.
  */
+function writeBlock(opts: {
+  cwd: string
+  file: string
+  block: string
+  /** What the file is for, for the message: "tells your coding agent when to use Mushi Mushi". */
+  does: string
+  /** Text an older version wrote without markers: replaced when it is there unchanged. */
+  unmarked?: string
+  dryRun?: boolean
+}): string[] {
+  const { cwd, file, block, does, unmarked, dryRun } = opts
+  const path = join(cwd, file)
+  try {
+    if (!staysInside(cwd, path)) return [`! ${file} is a link to a file outside this folder. It was left alone.`]
+    // Read each file just before writing it: CLAUDE.md may be a link to the AGENTS.md written a moment ago.
+    const existing = existsSync(path) ? readFileSync(path, 'utf8') : ''
+    // With markers there is no old text to find: our block holds the same words.
+    const old = unmarked && !existing.includes('<!-- mushi:start') ? existing.replace(unmarked, () => `${block}\n`) : existing
+    const edit = withAgentNote(old, block)
+    if (edit.kind === 'broken') {
+      return [`! ${file} has a mushi:start or mushi:end line without its partner. It was left alone: delete those lines and run this again.`]
+    }
+    const text = edit.kind === 'write' ? edit.text : old
+    if (text === existing) return [`✓ ${file} already ${does}`]
+    if (dryRun) return [`[dry-run] Would add to ${path}:`, block]
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, text, 'utf8')
+    return [`✓ ${file} now ${does} (between the mushi:start and mushi:end lines)`]
+  } catch (err) {
+    return [`! Could not write ${file}: ${err instanceof Error ? err.message : String(err)}`]
+  }
+}
+
+/** Write the note and return the lines to print. */
 export function writeAgentNotes(opts: { cwd: string; ide: McpClient; projectId?: string; dryRun?: boolean }): string[] {
-  const note = agentNote(opts.projectId)
-  const lines: string[] = []
+  const block = agentNote(opts.projectId)
   let files: string[]
   try {
     files = agentNoteFiles(opts.cwd, opts.ide)
   } catch (err) {
     return [`! Could not read CLAUDE.md: ${err instanceof Error ? err.message : String(err)}. No note for your coding agent was written.`]
   }
-  for (const file of files) {
-    const path = join(opts.cwd, file)
-    try {
-      const there = existsSync(path)
-      if (there && !staysInside(opts.cwd, path)) {
-        lines.push(`! ${file} is a link to a file outside this folder. It was left alone.`)
-        continue
-      }
-      // Read each file just before writing it: CLAUDE.md may be a link to the AGENTS.md written a moment ago.
-      const edit = withAgentNote(there ? readFileSync(path, 'utf8') : '', note)
-      if (edit.kind === 'broken') {
-        lines.push(`! ${file} has a mushi:start or mushi:end line without its partner. It was left alone: delete those lines and run this again.`)
-      } else if (edit.kind === 'same') {
-        lines.push(`✓ ${file} already tells your coding agent when to use Mushi Mushi`)
-      } else if (opts.dryRun) {
-        lines.push(`[dry-run] Would add to ${path}:`, note)
-      } else {
-        writeFileSync(path, edit.text, 'utf8')
-        lines.push(`✓ ${file} now tells your coding agent when to use Mushi Mushi (between the mushi:start and mushi:end lines)`)
-      }
-    } catch (err) {
-      lines.push(`! Could not write ${file}: ${err instanceof Error ? err.message : String(err)}`)
-    }
-  }
-  return lines
+  return files.flatMap((file) => writeBlock({ cwd: opts.cwd, file, block, does: 'tells your coding agent when to use Mushi Mushi', dryRun: opts.dryRun }))
+}
+
+/**
+ * The `--with-rules` text. It used to replace the whole .cursorrules, and with
+ * it every rule a person had written there. It now has its own block, in
+ * .claude/rules/mushi.md too: somebody may have added to that file.
+ */
+export function writeRules(opts: { cwd: string; file: string; rules: string; dryRun?: boolean }): string[] {
+  const block = [START, opts.rules.trimEnd(), END].join('\n')
+  return writeBlock({ cwd: opts.cwd, file: opts.file, block, does: 'holds the lesson-library rules', unmarked: opts.rules, dryRun: opts.dryRun })
 }

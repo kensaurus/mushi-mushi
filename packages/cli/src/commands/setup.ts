@@ -19,7 +19,7 @@ import {
   type McpClient,
   type McpServerEntry,
 } from '../mcp-config.js';
-import { writeAgentNotes } from '../agent-notes.js';
+import { writeAgentNotes, writeRules } from '../agent-notes.js';
 import { MUSHI_MCP_PIN_SPEC } from '../version.js';
 import { printErrLine, printErrText, printLine } from '../print.js';
 
@@ -510,25 +510,8 @@ project or the one named like this app, and otherwise stops and lists your proje
         '',
       ].join('\n')
 
-      if (ide === 'cursor') {
-        const rulesPath = nodePath.join(cwd, '.cursorrules')
-        if (opts.dryRun) {
-          printLine(`[dry-run] Would write ${rulesPath}`)
-        } else {
-          await writeFile(rulesPath, rulesContent, 'utf8')
-          printLine(`✓ Written .cursorrules`)
-        }
-      } else if (ide === 'claude') {
-        const rulesDir = nodePath.join(cwd, '.claude', 'rules')
-        const rulesPath = nodePath.join(rulesDir, 'mushi.md')
-        if (opts.dryRun) {
-          printLine(`[dry-run] Would write ${rulesPath}`)
-        } else {
-          await mkdir(rulesDir, { recursive: true })
-          await writeFile(rulesPath, rulesContent, 'utf8')
-          printLine(`✓ Written .claude/rules/mushi.md`)
-        }
-      }
+      const file = ide === 'cursor' ? '.cursorrules' : ide === 'claude' ? '.claude/rules/mushi.md' : null
+      if (file) for (const line of writeRules({ cwd, file, rules: rulesContent, dryRun: opts.dryRun })) printLine(line)
     }
 
     if (!opts.dryRun) {

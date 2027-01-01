@@ -236,6 +236,41 @@ describe('mushi setup: the note for coding agents', () => {
     expect(readFileSync(agents(), 'utf8')).toBe(OWN)
   })
 
+  const withRules = (ide: string, ...more: string[]) => {
+    saved.config = { ...TEST_CONFIG }
+    return runCli(registerSetupCommands, ['setup', '--ide', ide, '--with-rules', '--no-agent-note', ...more], server([{ id: TEST_PROJECT_ID, name: 'shop' }]))
+  }
+  const RULES_HEAD = '# Mushi Mushi — evolution-loop coding rules'
+
+  it.each([['cursor', '.cursorrules'], ['claude', join('.claude', 'rules', 'mushi.md')]])('--with-rules for %s keeps what a person wrote in %s, before and after ours', async (ide, file) => {
+    const path = join(dir, file)
+    mkdirSync(join(path, '..'), { recursive: true })
+    writeFileSync(path, 'Use tabs.\n')
+    await withRules(ide)
+    const once = readFileSync(path, 'utf8')
+    expect(once.startsWith('Use tabs.\n')).toBe(true)
+    expect(once).toContain(RULES_HEAD)
+    writeFileSync(path, `${once.replace('## Before writing a fix', '## Old words')}\nNever touch billing.\n`)
+    await withRules(ide)
+    const twice = readFileSync(path, 'utf8')
+    expect(twice).toBe(`${once}\nNever touch billing.\n`)
+    expect(twice.split(RULES_HEAD)).toHaveLength(2)
+  })
+
+  it('--with-rules puts markers around the text an older version wrote, once; a dry run writes nothing', async () => {
+    const path = join(dir, '.cursorrules')
+    await withRules('cursor', '--dry-run')
+    expect(existsSync(path)).toBe(false)
+    await withRules('cursor')
+    const marked = readFileSync(path, 'utf8')
+    const unmarked = marked.split('\n').filter((l) => !/mushi:(start|end)/.test(l)).join('\n')
+    writeFileSync(path, `${unmarked}Mine.\n`)
+    for (let run = 0; run < 2; run++) {
+      await withRules('cursor')
+      expect(readFileSync(path, 'utf8')).toBe(`${marked}Mine.\n`)
+    }
+  })
+
   it('names no project when every project is wired', async () => {
     await setup(['--all-projects'], server([{ id: TEST_PROJECT_ID, name: 'Shop' }, { id: OTHER, name: 'Blog' }]))
     const text = readFileSync(agents(), 'utf8')
