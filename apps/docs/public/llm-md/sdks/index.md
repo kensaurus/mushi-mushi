@@ -36,7 +36,7 @@ Mushi Mushi's npm packages ship on independent semver tracks (see [npm](https://
 
 | Package | Version |
 | --- | --- |
-| @mushi-mushi/core, @mushi-mushi/web | 1.51.x |
+| @mushi-mushi/core, @mushi-mushi/web | 1.52.x |
 | @mushi-mushi/react | 1.41.x |
 | @mushi-mushi/react-native | 0.30.x |
 | @mushi-mushi/cli | 0.56.x |
