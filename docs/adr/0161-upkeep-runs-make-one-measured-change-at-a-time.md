@@ -1,7 +1,11 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # 0161. Upkeep runs make one small, measured change at a time and end in one pull request
 
-Status: Proposed (2026-12-24). Written by an agent; not accepted yet. Upkeep is off for every app.
+Status: Accepted for a trial on this repository only (2027-01-01). The owner asked the agent to decide; three
+independent reviews agreed. Upkeep stays off for every other app until the trial is judged.
+Trial: from 2027-01-04, unused code only, at most 10 jobs, one pull request, a person merges. Packages published to
+npm are left out: what is unused here may be used by someone else. It ends when 10 jobs are done, 3 of 10 are
+thrown away, a merged change breaks anything, or its pull request waits 7 days.
 Date: 2026-12-24
 Serves promise: N4, N6 (ADR [0131](0131-the-experience-promise-and-seven-promises.md))
 Extends: ADR [0042](0042-skill-runs-apply-a-catalog-skill-round-by-round.md) (skill runs), ADR
