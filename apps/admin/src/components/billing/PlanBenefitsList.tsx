@@ -74,7 +74,7 @@ export function PlanBenefitsList({ planId, planName, upgradePlan, flags, retenti
       included: Boolean(flags.intelligence_reports),
     },
     {
-      label: 'Single sign-on (SAML)',
+      label: 'SAML single sign-on',
       meta: 'on request',
       included: Boolean(flags.sso),
     },

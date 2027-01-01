@@ -144,7 +144,7 @@ const GROUPS: FeatureGroup[] = [
     rows: [
       {
         key: 'sso',
-        label: 'Single sign-on (SAML)',
+        label: 'SAML single sign-on',
         hint: 'Your team signs in with your company’s own accounts. We set it up with you when you ask.',
         note: 'on request',
         render: p => Boolean(p.feature_flags?.sso),

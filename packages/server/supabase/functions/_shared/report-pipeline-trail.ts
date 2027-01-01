@@ -394,7 +394,7 @@ export function buildReportTrail(input: TrailInput): ReportTrail {
         state: 'failed',
         startedAt,
         problem: input.limitReached === false
-          ? `${limitLine(report.processing_error)} There is room now, so Retry starts it. Above your included diagnoses it costs extra.`
+          ? 'This report came in when your plan limit or spend cap was reached, so it has no diagnosis yet. There is room now: Re-run diagnosis starts it. Above your included diagnoses it costs extra.'
           : limitLine(report.processing_error),
         retry: triageRetry(true),
       })

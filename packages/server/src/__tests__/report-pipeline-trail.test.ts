@@ -251,11 +251,11 @@ describe('buildReportTrail', () => {
   it('a used-up diagnosis quota fails Diagnosis with the way out; Retry opens once there is room', () => {
     const input = { report: held(), queue: [job({ status: 'completed' })], fix: null, deploys: [], now: NOW }
     expect(stage(buildReportTrail({ ...input, limitReached: false }), 'diagnosis').retry).toEqual({ kind: 'triage', allowed: true, reason: null })
-    expect(stage(buildReportTrail({ ...input, limitReached: false }), 'diagnosis').problem).toContain('Retry starts it. Above your included diagnoses it costs extra.')
+    expect(stage(buildReportTrail({ ...input, limitReached: false }), 'diagnosis').problem).toContain('Re-run diagnosis starts it. Above your included diagnoses it costs extra.')
     const t = buildReportTrail({ ...input, limitReached: true })
     expect(stage(t, 'diagnosis')).toMatchObject({ state: 'failed', retry: { kind: 'triage', allowed: false } })
     expect(stage(t, 'diagnosis').problem).toMatch(/Billing/)
-    expect(stage(t, 'diagnosis').problem).not.toMatch(/Retry/)
+    expect(stage(t, 'diagnosis').problem).not.toMatch(/Re-run/)
   })
 
   it('skipped CI is not green', () => {
