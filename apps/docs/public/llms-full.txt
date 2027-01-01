@@ -26234,20 +26234,20 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/admin/skills` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/skills/{slug}` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/skills/cloud-readiness` | API key or console session | `console-only` | api-ext |
-| GET | `/v1/admin/skills/pipelines` | API key or console session | `contract-debt` | api-ext |
-| POST | `/v1/admin/skills/pipelines` | API key or console session | `contract-debt` | api-ext |
-| DELETE | `/v1/admin/skills/pipelines/{id}` | API key or console session | `console-only` | api-ext |
-| GET | `/v1/admin/skills/pipelines/{id}` | API key or console session | `contract-debt` | api-ext |
-| POST | `/v1/admin/skills/pipelines/{runId}/start` | API key or console session | `no-known-caller` | api-ext |
-| POST | `/v1/admin/skills/pipelines/{runId}/steps/{stepIndex}/checkin` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/skills/sources` | API key or console session | `contract-debt` | api-ext |
-| POST | `/v1/admin/skills/sources` | API key or console session | `console-only` | api-ext |
-| DELETE | `/v1/admin/skills/sources/{id}` | API key or console session | `console-only` | api-ext |
-| POST | `/v1/admin/skills/sources/{id}/sync` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/skills/stats` | API key or console session | `console-only` | api-ext |
+| GET | `/v1/admin/skills` | API key or console session | `contract-debt` | api-work |
+| GET | `/v1/admin/skills/{slug}` | API key or console session | `contract-debt` | api-work |
+| GET | `/v1/admin/skills/cloud-readiness` | API key or console session | `console-only` | api-work |
+| GET | `/v1/admin/skills/pipelines` | API key or console session | `contract-debt` | api-work |
+| POST | `/v1/admin/skills/pipelines` | API key or console session | `contract-debt` | api-work |
+| DELETE | `/v1/admin/skills/pipelines/{id}` | API key or console session | `console-only` | api-work |
+| GET | `/v1/admin/skills/pipelines/{id}` | API key or console session | `contract-debt` | api-work |
+| POST | `/v1/admin/skills/pipelines/{runId}/start` | API key or console session | `no-known-caller` | api-work |
+| POST | `/v1/admin/skills/pipelines/{runId}/steps/{stepIndex}/checkin` | API key or console session | `contract-debt` | api-work |
+| GET | `/v1/admin/skills/sources` | API key or console session | `contract-debt` | api-work |
+| POST | `/v1/admin/skills/sources` | API key or console session | `console-only` | api-work |
+| DELETE | `/v1/admin/skills/sources/{id}` | API key or console session | `console-only` | api-work |
+| POST | `/v1/admin/skills/sources/{id}/sync` | API key or console session | `contract-debt` | api-work |
+| GET | `/v1/admin/skills/stats` | API key or console session | `console-only` | api-work |
 
 ### admin/stats
 
