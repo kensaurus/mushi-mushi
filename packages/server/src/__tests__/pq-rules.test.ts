@@ -123,10 +123,11 @@ describe('repo layers', () => {
     expect(layer(inputs(), 'pq_db_tls').reason).toBe('No database connection in the 12 files Mushi Mushi read (config, and code named for databases, keys or TLS) turns off certificate checks.')
   })
 
-  it('Android through the platform TLS: an app update, not urgent', () => {
+  it('Android through the platform TLS: something to know, not a risk to act on, with the fix kept', () => {
     const facts: RepoPqFacts = { ...emptyRepo, mobile: { ...emptyRepo.mobile, capacitor: true, capacitorHttp: { path: 'capacitor.config.ts', line: 5, kind: 'found' }, hasAndroid: true, hasIos: true } }
     const r = layer(inputs({ repo: { kind: 'read', facts, partial: false, filesRead: 4 } }), 'pq_mobile_stack')
-    expect(r.reason).toBe("Your Android app's own requests use the older key exchange. It needs an app update; not urgent.")
+    expect(r.reason).toBe("Your Android app's own requests use the older key exchange for now. Not urgent: a later app update can add the new one.")
+    expect(r.findings.map((f) => f.severity)).toEqual(['info'])
     expect(r.findings[0].fix).toContain('CapacitorHttp off')
   })
 

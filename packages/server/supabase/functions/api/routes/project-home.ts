@@ -54,6 +54,7 @@ import {
   ciSignal,
   setupSignal,
   type SetupInput,
+  type SiteInput,
   currentTrain,
   detectPlatforms,
   errorSection,
@@ -413,7 +414,7 @@ export async function readProjectHome(
     return keys.filter((k) => !k.is_active && k.revoked_seen_at != null).map((k) => ({ scopes: k.scopes, revoked_seen_at: k.revoked_seen_at ?? null }))
   }))
   const watchP = settle(
-    one<{ base_url: string; status: string; last_checked_at: string | null; last_error: string | null; last_summary: { blocked?: number | null } | null }>(
+    one<{ base_url: string; status: string; last_checked_at: string | null; last_error: string | null; last_summary: NonNullable<SiteInput['watch']>['last_summary'] }>(
       'site_watches',
       db.from('site_watches').select('base_url, status, last_checked_at, last_error, last_summary').eq('project_id', id).maybeSingle(),
     ),

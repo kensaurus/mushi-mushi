@@ -23,6 +23,7 @@ import { rootCauses, type HealthCheck, type HealthFix, type HealthPart, type Hea
 import { JUDGE_AGREEMENT_BAR, JUDGE_AGREEMENT_DAYS, judgeAgreementNeedsYou } from './judge-agreement.ts'
 import type { EndingProviderKey } from './provider-key-end.ts'
 import { siteWatchRun } from './check-outcome.ts'
+import type { FrontPageCheck } from './site-front-page.ts'
 
 // ── Section envelope ────────────────────────────────────────────────────────
 
@@ -111,8 +112,11 @@ export interface SiteInput {
     status: string
     last_checked_at: string | null
     last_error: string | null
-    /** The last check's counts; `blocked`: pages whose crawl a bot wall stopped (site-watch processCheck). */
-    last_summary?: { blocked?: number | null } | null
+    /**
+     * The last check's counts; `blocked`: pages whose crawl a bot wall stopped (site-watch processCheck).
+     * `frontPage`: a plain request to the address, made when the watch could not run (site-front-page.ts).
+     */
+    last_summary?: { blocked?: number | null; frontPage?: FrontPageCheck | null } | null
   } | null
   /**
    * The edge canaries (ADR 0061), read only when there is no watch: an app with canaries and no
@@ -156,6 +160,8 @@ export function siteSignal(input: SiteInput): HealthSignal {
   // reads "Did not run" with its reason and a neutral light, never "Last check failed".
   const run = siteWatchRun(w.last_error, at)
   if (run.state === 'did_not_run') {
+    const front = w.last_summary?.frontPage
+    if (front && input.now.getTime() - Date.parse(front.at) <= SITE_STALE_MS) return frontPageSignal(base, hostOf(w.base_url), front, run.reason, input.now)
     return { ...base, status: 'ok', light: 'off', headline: 'Last check did not run', detail: run.reason, at, connect: null }
   }
   if (run.state === 'failed') {
@@ -185,6 +191,23 @@ export function siteSignal(input: SiteInput): HealthSignal {
     return { ...base, status: 'ok', light: 'warn', headline: 'Up, but slow', detail: speed, at, connect: null }
   }
   return upSignal(base, at, input.now, speed ?? `No broken pages on ${hostOf(w.base_url)}.`)
+}
+
+/**
+ * The watch could not run, but the address was asked with a plain request: say what that shows, and
+ * that it is the front page only. The headline says so too, because a green light hides its detail.
+ */
+function frontPageSignal(base: Pick<HealthSignal, 'id' | 'label' | 'href'>, host: string, front: FrontPageCheck, whyNotRun: string | null, now: Date): HealthSignal {
+  const rest = `Its other pages are not checked${whyNotRun ? `: ${whyNotRun}` : '.'}`
+  const row = { ...base, status: 'ok' as const, at: front.at, connect: null }
+  if (front.state === 'up') {
+    const fresh = now.getTime() - Date.parse(front.at) <= SITE_FRESH_MS
+    return { ...row, light: fresh ? 'good' : 'off', headline: fresh ? 'Front page is up' : 'Front page was up', detail: `${host} answers. ${rest}` }
+  }
+  if (front.state === 'refused') {
+    return { ...row, light: 'off', headline: 'Front page not checked', detail: `${host} answered, but refused the check (${front.status}). ${rest}` }
+  }
+  return { ...row, light: 'bad', headline: 'Front page is down', detail: `${host} ${front.status === null ? 'did not answer' : `answered ${front.status}`}, two times in a row. ${rest}` }
 }
 
 /**

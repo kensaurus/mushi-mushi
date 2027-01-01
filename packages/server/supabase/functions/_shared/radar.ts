@@ -12,8 +12,9 @@
  *   byok_key_invalid        a stored provider key the provider now rejects
  *   spend_cap_unset         no monthly AI budget, or no auto-fix spend / daily
  *                           cap (warn when auto-fix is on; info when it is off)
- *   webhook_never_delivered an inbound integration configured 7+ days ago that
- *                           never had a delivery accepted
+ *   webhook_never_delivered an inbound integration configured 7+ days ago whose
+ *                           events never arrived (Slack: only when its
+ *                           deliveries fail the signature check)
  *   index_branch_mismatch   the code index follows a branch that is not the
  *                           repo's GitHub default
  *   index_stale             the newest index is 14+ days old while the repo
@@ -201,7 +202,20 @@ export interface InboundWebhookState {
   configuredSince: string | null
   accepted: number
   rejectedSignature: number
+  /**
+   * Its events reached this app another way. A Sentry integration posts every
+   * Sentry project to one address, and the receiver files each event under the
+   * app it belongs to: the delivery is logged under the app in the address only.
+   */
+  filedFromDelivery?: boolean
 }
+
+/**
+ * Slack sends Mushi something only when a person presses a button or writes to
+ * the bot. An app that only receives messages there is set up correctly, so
+ * silence is not a finding; a failed signature still is.
+ */
+const QUIET_IS_NORMAL: ReadonlySet<InboundWebhookState['source']> = new Set(['slack'])
 
 const INBOUND_LABEL: Record<InboundWebhookState['source'], { name: string; setup: string }> = {
   sentry: { name: 'Sentry', setup: 'In Sentry, add the Mushi Mushi webhook URL under Settings → Integrations → Internal Integration, then send a test alert.' },
@@ -219,6 +233,7 @@ export function detectWebhookNeverDelivered(states: InboundWebhookState[], nowMs
     const since = floor && floor > s.configuredSince ? floor : s.configuredSince
     if (nowMs - new Date(since).getTime() < WEBHOOK_GRACE_MS) continue
     if (s.accepted > 0) continue
+    if (s.rejectedSignature === 0 && (s.filedFromDelivery || QUIET_IS_NORMAL.has(s.source))) continue
     const label = INBOUND_LABEL[s.source]
     out.push(
       s.rejectedSignature > 0
@@ -227,7 +242,7 @@ export function detectWebhookNeverDelivered(states: InboundWebhookState[], nowMs
             severity: 'error',
             message:
               `${label.name} has sent ${s.rejectedSignature} webhook(s), and every one failed the signature check. ` +
-              `The signing secret in ${label.name} does not match the one saved in Mushi Mushi, so no event has ever been accepted.`,
+              `The signing secret in ${label.name} does not match the one saved in Mushi Mushi, so none of them was accepted.`,
             suggested_fix: { kind: 'setup', source: s.source, step: 'Copy the signing secret again from Integrations and paste it into ' + label.name + '.' },
           }
         : {

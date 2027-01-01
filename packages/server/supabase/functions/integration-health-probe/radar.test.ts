@@ -138,6 +138,15 @@ Deno.test('webhook_never_delivered: configured 7+ days, nothing accepted', () =>
   assert(f[1].message.includes('signature'))
 })
 
+Deno.test('webhook_never_delivered: events filed through another address, and a quiet Slack, are not findings', () => {
+  const old = new Date(NOW - WEBHOOK_GRACE_MS - 1).toISOString()
+  const state = { configuredSince: old, accepted: 0, rejectedSignature: 0 }
+  assertEquals(detectWebhookNeverDelivered([{ ...state, source: 'sentry', filedFromDelivery: true }, { ...state, source: 'slack' }], NOW), [])
+  // A wrong signing secret is still said, whatever else arrives.
+  const bad = detectWebhookNeverDelivered([{ ...state, source: 'sentry', filedFromDelivery: true, rejectedSignature: 2 }, { ...state, source: 'slack', rejectedSignature: 1 }], NOW)
+  assertEquals(bad.map((f) => f.severity), ['error', 'error'])
+})
+
 Deno.test('webhook_never_delivered: Linear/GitHub count only from when deliveries carry a project id', () => {
   const longAgo = '2026-06-01T00:00:00Z'
   const states = [{ source: 'linear' as const, configuredSince: longAgo, accepted: 0, rejectedSignature: 0 }]
