@@ -260,5 +260,5 @@ read-only access token, as its instructions describe.
 
 - [Mushi Mushi health](/admin/health): verify keys with live round-trip tests
 - [Storage](/admin/storage): configure your own object storage
-- [SSO](/admin/sso): SAML/OIDC identity provider registration
+- [SSO](/admin/sso): SAML single sign-on (Enterprise, on request)
 - [Team members](/admin/teams): manage access and roles

@@ -54,7 +54,7 @@ import { trackUpgradeClicked, upgradeCtaCopy } from './UpgradePrompt'
  */
 const NUDGE_COPY: Record<FeatureFlag, { tagline: string; pillLabel: string }> = {
   sso: {
-    tagline: 'Single Sign-On is on Enterprise. Connect your identity provider.',
+    tagline: 'Single sign-on is on Enterprise, on request.',
     pillLabel: 'Enterprise',
   },
   byok: {

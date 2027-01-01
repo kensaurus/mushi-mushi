@@ -266,13 +266,13 @@ export const PRICING_TIERS: readonly PricingTierRow[] = [
     diagnoses: 'Custom',
     retention: 'Up to 365 days',
     seats: 'Unlimited',
-    // SAML SSO is a real, shipped feature (console → SSO). SOC 2 is evidence
+    // SAML SSO is built (console → SSO) but switched on per team on request. SOC 2 is evidence
     // collection toward it (nightly snapshots of five controls, see
     // /security/soc2), not a certification. Only the Tokyo cluster is live
     // (see /security/data-residency); no regional cluster or SLA is promised
     // here. SCIM is omitted: Mushi does not offer it (ADR 0093).
-    highlights: 'SAML SSO, SOC 2 evidence collection (not a certification), priority support',
+    highlights: 'SAML SSO on request, SOC 2 evidence collection (not a certification), priority support',
     cloudNotes:
-      'SAML SSO, SOC 2 evidence collection, 365-day retention, managed in your own cloud account',
+      'SAML SSO on request, SOC 2 evidence collection, 365-day retention, managed in your own cloud account',
   },
 ] as const

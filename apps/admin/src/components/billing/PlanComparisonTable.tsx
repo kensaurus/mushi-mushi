@@ -144,8 +144,9 @@ const GROUPS: FeatureGroup[] = [
     rows: [
       {
         key: 'sso',
-        label: 'SSO (SAML / OIDC)',
-        hint: 'Enterprise identity provider integration via Supabase Auth.',
+        label: 'Single sign-on (SAML)',
+        hint: 'Your team signs in with your company’s own accounts. We set it up with you when you ask.',
+        note: 'on request',
         render: p => Boolean(p.feature_flags?.sso),
       },
       {
