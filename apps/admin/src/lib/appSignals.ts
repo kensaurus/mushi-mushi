@@ -166,7 +166,7 @@ export function appSignals(card: PortfolioCard, checkIns: ReadonlyMap<string, st
     reasons.push({
       id: 'bugs',
       title: 'Open bug reports',
-      short: `${n} open ${openBugs.value === 1 ? 'bug' : 'bugs'}${urgent > 0 && openBugs.value > 1 ? `, ${urgent} urgent` : ''}`,
+      short: `${n} open ${openBugs.value === 1 ? 'bug' : 'bugs'}${urgent > 0 && openBugs.value > 1 ? ` (${urgent} urgent)` : ''}`,
       to: '/reports',
       weight: 8 * Math.log2(1 + openBugs.value) + 6 * Math.min(urgent, 5),
     })

@@ -17,7 +17,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { usePageData } from '../../lib/usePageData'
-import { pluralizeWithCount } from '../../lib/format'
+import { consoleDate, pluralizeWithCount } from '../../lib/format'
 import { DEPLOY_FIRST_ROWS, olderDeploysLabel } from '../../lib/deployTimeline'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { CONFIRMED_WORD, LIVE_WORD } from '../../lib/doneWords'
@@ -148,6 +148,9 @@ function FixList({ fixes, more = 0, repoUrl, done = false }: { fixes: TimelineFi
  */
 function DeployLine({ row, repoUrl, first, showWorkflow }: { row: DeployRow; repoUrl: string | null; first: boolean; /** Named only where the app has more than one. */ showWorkflow: boolean }) {
   const fixCount = row.fixes.length + row.moreFixes
+  // A commit code is no name (six rows of them told a person nothing): the version, else the day and time; the code follows.
+  const code = row.commit.slice(0, 7)
+  const name = row.version ? appVersionLabel(row.version) : consoleDate(row.at, { time: true })
   const when = (
     // On a phone the age of a row that does not open starts under its title (flag cell + gap), not under the flag.
     <span className={`whitespace-nowrap tabular-nums ${row.ok && row.fixes.length === 0 ? 'max-sm:pl-13' : ''}`}>
@@ -159,7 +162,7 @@ function DeployLine({ row, repoUrl, first, showWorkflow }: { row: DeployRow; rep
       data-testid="release-deploy-row"
       data={{ ok: row.ok ? 'true' : 'false' }}
       defaultOpen={first}
-      toggleLabel={`Fixes in ${row.version ? appVersionLabel(row.version) : row.commit.slice(0, 7)}`}
+      toggleLabel={`Fixes in the deploy ${name}`}
       mark={
         <span className="deploy-cell" data-ok={row.ok} title={row.ok ? 'Deployed to production.' : 'The deploy run failed: this commit did not go live.'}>
           <svg viewBox="-12 -30 26 34" width={22} height={28} aria-hidden="true"><DeployFlag x={row.ok ? -5 : 0} y={0} ok={row.ok} tall={fixCount > 0} i={0} /></svg>
@@ -169,9 +172,8 @@ function DeployLine({ row, repoUrl, first, showWorkflow }: { row: DeployRow; rep
       title={
         // One line: in the row's actions the failed run's link took its width from every other row's title.
         <span className="flex min-w-0 max-w-full items-center gap-x-3 text-sm max-sm:flex-wrap">
-          <Ext href={commitHref(repoUrl, row.commit)} className="whitespace-nowrap tabular-nums">
-            {row.version ? appVersionLabel(row.version) : row.commit.slice(0, 7)}
-          </Ext>
+          <span className="whitespace-nowrap tabular-nums">{name}</span>
+          <Ext href={commitHref(repoUrl, row.commit)} className="whitespace-nowrap font-normal tabular-nums">{code}</Ext>
           {row.prNumber ? <Ext href={prHref(repoUrl, row.prNumber, row.prUrl)} className="whitespace-nowrap">PR #{row.prNumber}</Ext> : null}
           {row.ok ? null : row.runUrl ? (
             <Ext href={row.runUrl} className="whitespace-nowrap font-medium">
