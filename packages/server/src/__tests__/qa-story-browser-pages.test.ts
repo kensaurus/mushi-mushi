@@ -38,7 +38,7 @@ const story = (over: Row = {}): Row => ({
   browser_provider: 'firecrawl_actions', schedule_cron: '0 3 * * *', enabled: true, approval_status: 'approved', byok_provider: null,
   target_url: 'https://example.com/advise', last_run_status: 'passed', consecutive_failures: 0, slack_failure_ts: null, last_notified_at: null, ...over,
 })
-const unread = (over: Row = {}): Row => ({ id: 'run-0', story_id: STORY_ID, status: 'skipped', error_message: 'page_reader_unavailable', created_at: ago(3), ...over })
+const unread = (over: Row = {}): Row => ({ id: 'run-0', story_id: STORY_ID, status: 'skipped', error_message: 'page_reader_unavailable', latency_ms: 800, created_at: ago(3), ...over })
 
 /** The few tables the entry touches, with filters that really filter. */
 function useDb(stories: Row[], runs: Row[]) {
@@ -51,13 +51,20 @@ function useDb(stories: Row[], runs: Row[]) {
   const from = (table: string) => {
     const tests: Array<(r: Row) => boolean> = []
     let change: Row | null = null
+    let newestFirst = false
+    let most = Infinity
     const hits = () => {
       const rows = tables[table].filter((r) => tests.every((t) => t(r)))
+      if (newestFirst) rows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+      rows.splice(most)
       if (change) for (const r of rows) Object.assign(r, change)
       return rows
     }
     const chain: Record<string, unknown> = {
-      select: () => chain, order: () => chain, limit: () => chain,
+      select: () => chain,
+      order: (k: string, o: { ascending: boolean }) => ((newestFirst = k === 'created_at' && !o.ascending), chain),
+      limit: (n: number) => ((most = n), chain),
+      not: (k: string, _is: string, v: unknown) => (tests.push((r) => (r[k] ?? null) !== v), chain),
       eq: (k: string, v: unknown) => (tests.push((r) => r[k] === v), chain),
       gte: (k: string, v: string) => (tests.push((r) => String(r[k]) >= v), chain),
       update: (values: Row) => ((change = values), chain),
@@ -161,6 +168,15 @@ describe('the daily browser job', () => {
     expect((await (await call('GET')).json()).data.pages).toEqual([])
     expect(await bring('Ask for advice')).toEqual({ stored: false })
     expect(runs).toHaveLength(1)
+  })
+
+  it('leaves a page alone that the schedule has read since, and comes back to one it still cannot read', async () => {
+    const since = unread({ id: 'run-1', status: 'passed', error_message: null, created_at: ago(1) })
+    useDb([story()], [unread(), since])
+    expect((await (await call('GET')).json()).data.pages).toEqual([])
+    // The same pass brought by the browser job itself says nothing about the schedule.
+    useDb([story()], [unread(), { ...since, latency_ms: null }])
+    expect((await (await call('GET')).json()).data.pages).toHaveLength(1)
   })
 
   it('stores nothing without text, for an unknown story, or over the size limit', async () => {

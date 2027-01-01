@@ -20,8 +20,8 @@ every run said "skipped". An edge function cannot open a browser.
 3. **Its key is a GitHub identity token,** checked as for `sdk-versions-cron`: our repository and owner by number, this
    workflow file, master, on the schedule or by hand. No secret is stored anywhere. With this token `qa-story-runner`
    answers only this entry; the scheduled and the manual runs stay out of reach.
-4. **Only tests that wait for it:** switched on, approved, no clicks, a public https page, an app of the operator, and a
-   "page reader unavailable" run in the last 48 hours. So a page the server can read by itself never comes here, and a
+4. **Only tests that wait for it:** switched on, approved, no clicks, a public https page, an app of the operator, and the
+   schedule's own last run, within 48 hours, says "page reader unavailable". So a page the server can read by itself never comes here, and a
    customer's page is never opened in our CI.
 5. **No text is no answer.** An error page, another site, an empty page or more than 400 KB sends nothing, and the test
    stays skipped. A skipped test never counts as passed.

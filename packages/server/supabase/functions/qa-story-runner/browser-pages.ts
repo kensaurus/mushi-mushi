@@ -20,7 +20,7 @@ import { isApprovedForSchedule } from './cron-tick.ts'
 import type { QaStory, RunResult } from './index.ts'
 import { READER_UNAVAILABLE, readerMayRun } from './page-reader.ts'
 
-/** A page waits for the browser when the schedule could not read it in this time: one day, and one to spare. */
+/** A page waits for the browser when the last thing the schedule said of it, in this time, is that it could not read it. */
 const WAITS_FOR_MS = 48 * 60 * 60_000
 
 /** An address or words in the body are refused, not ignored. */
@@ -40,13 +40,14 @@ async function waitingPage(db: SupabaseClient, story: QaStory, deps: BrowserPage
   if (story.enabled !== true || !isApprovedForSchedule(story) || story.browser_provider !== 'firecrawl_actions') return null
   const { data } = await db
     .from('qa_story_runs')
-    .select('id')
+    .select('status, error_message')
     .eq('story_id', story.id)
-    .eq('status', 'skipped')
-    .eq('error_message', READER_UNAVAILABLE)
+    // The schedule times its own runs; a text the browser job brought has no time.
+    .not('latency_ms', 'is', null)
     .gte('created_at', new Date(Date.now() - WAITS_FOR_MS).toISOString())
+    .order('created_at', { ascending: false })
     .limit(1)
-  if (!data?.length) return null
+  if (data?.[0]?.status !== 'skipped' || data[0].error_message !== READER_UNAVAILABLE) return null
   const url = await deps.resolveTargetUrl(db, story, story.project_id)
   // readerMayRun: only the operator's own apps, and no story that has to click.
   return url && assertSafeOutboundUrl(url).ok && (await readerMayRun(db, story, url)) ? url : null
