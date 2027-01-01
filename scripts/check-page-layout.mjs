@@ -72,7 +72,7 @@ import { navEntries } from './check-status-forms.mjs'
 import { batchedReads, dbReadsFor } from './console-read-budget.mjs'
 import { allowedTokens, unknownTokens } from './page-layout/fixture-tokens.mjs'
 import { loneHints, loneHintSelfTest } from './page-layout/hints.mjs'
-import { phoneFrame, phoneFrameProblems, phoneFrameSelfTest, phoneViewsHidden } from './page-layout/phone.mjs'
+import { phoneFrameProblems, phoneFrameSelfTest, phoneViewsHidden, readSettledPhoneFrame } from './page-layout/phone.mjs'
 import { smallSentences } from './page-layout/sentences.mjs'
 import { crowdedSelfTest, crowdedTargets, smallTargets } from './page-layout/targets.mjs'
 
@@ -416,7 +416,8 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
   for (const w of [390, 360]) {
     await page.setViewportSize({ width: w, height: 900 })
     await clock.run(page, 400)
-    const frame = phoneFrameProblems(await page.evaluate(phoneFrame))
+    // The paused clock can leave the split at its wide width; read once the widths hold.
+    const frame = phoneFrameProblems(await readSettledPhoneFrame(page, () => clock.run(page, ROUND_TRIP_MS)))
     const hidden = await page.evaluate(phoneViewsHidden)
     phone.push([w, hidden ? [...frame, hidden] : frame])
   }

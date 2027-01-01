@@ -7,7 +7,7 @@
  * and whatever says so with `data-keep-frame`.
  */
 
-/** @returns {{ top: number, views: boolean, left: number | null, right: number | null, boxes: string[], short: string[], deep: string[], atInset: boolean } | null} */
+/** @returns {{ top: number, views: boolean, left: number | null, right: number | null, topWho: string | null, leftWho: string | null, rightWho: string | null, boxes: string[], short: string[], deep: string[], atInset: boolean } | null} */
 export function phoneFrame() {
   const main = document.querySelector('#main-content')
   if (!main) return null
@@ -19,12 +19,18 @@ export function phoneFrame() {
   const seen = (el) => el.checkVisibility({ contentVisibilityAuto: true, opacityProperty: true, visibilityProperty: true })
   // One line cut with "…", or words only a screen reader gets.
   const cut = (el) => { for (let p = el; p && p !== main; p = p.parentElement) { const s = getComputedStyle(p); if (s.textOverflow === 'ellipsis' && s.overflowX !== 'visible' || s.clipPath === 'inset(50%)') return true } return false }
-  const name = (el) => `${el.tagName.toLowerCase()}${el.dataset.testid ? `[${el.dataset.testid}]` : ''} "${el.textContent.trim().replace(/\s+/g, ' ').slice(0, 40)}"`
+  const name = (el) => {
+    const role = el.getAttribute('role')
+    const id = el.dataset.testid
+    return `${el.tagName.toLowerCase()}${role ? `[role=${role}]` : ''}${id ? `[${id}]` : ''} "${el.textContent.trim().replace(/\s+/g, ' ').slice(0, 40)}"`
+  }
 
   // Where words start and end. A line in a sideways strip is measured by the strip.
   const strips = [...main.querySelectorAll('*')].filter((el) => /auto|scroll/.test(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth + 1 && el.clientHeight < 200)
   let left = null
   let top = null
+  let leftWho = null
+  let topWho = null
   const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT)
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
     const el = n.parentElement
@@ -33,8 +39,14 @@ export function phoneFrame() {
     range.selectNodeContents(n)
     const r = range.getClientRects()[0]
     if (!r || r.width < 2 || r.bottom <= above) continue
-    if (getComputedStyle(el).textAlign !== 'center') left = left === null ? r.left : Math.min(left, r.left)
-    top = top === null ? r.top : Math.min(top, r.top)
+    if (getComputedStyle(el).textAlign !== 'center' && (left === null || r.left < left)) {
+      left = r.left
+      leftWho = name(el)
+    }
+    if (top === null || r.top < top) {
+      top = r.top
+      topWho = name(el)
+    }
   }
 
   // A block that starts at the screen's edge ends at the other one.
@@ -49,21 +61,31 @@ export function phoneFrame() {
   // them on the same line (a button at the right edge) end where that ends, so the room is what is left after it.
   const lineEnd = (el, r) => {
     let end = r.right
+    let who = el
     for (const next of el.parentElement.children) {
       const n = next.getBoundingClientRect()
       const drawn = next.textContent.trim() || next.matches('svg, img, input, select') || next.querySelector('svg, img, input, select')
-      if (next !== el && drawn && n.width > 1 && n.left >= r.right - 1 && n.top < r.bottom - 1 && n.bottom > r.top + 1 && seen(next)) end = Math.max(end, n.right)
+      if (next !== el && drawn && n.width > 1 && n.left >= r.right - 1 && n.top < r.bottom - 1 && n.bottom > r.top + 1 && seen(next) && n.right > end) {
+        end = n.right
+        who = next
+      }
     }
-    return end
+    return { end, who }
   }
   let right = null
+  let rightWho = null
   if (left !== null) {
     for (const el of main.querySelectorAll('*')) {
       const r = el.getBoundingClientRect()
       if (Math.abs(r.left - left) > 1 || r.width < width / 2 || el.closest(own) || strips.some((s) => s === el || s.contains(el)) || !seen(el) || cut(el.parentElement)) continue
       // What stands beside it may reach past the words' margin; that is no empty room.
       const room = width - r.right
-      right = Math.min(right ?? Infinity, Math.max(Math.min(room, 16), width - lineEnd(el, r)))
+      const beside = lineEnd(el, r)
+      const got = Math.max(Math.min(room, 16), width - beside.end)
+      if (right === null || got < right) {
+        right = got
+        rightWho = name(beside.who)
+      }
     }
   }
 
@@ -115,7 +137,33 @@ export function phoneFrame() {
     return r.top >= above - 1 && r.width > width / 2 && r.height > 8 && el.textContent.trim() && !el.closest('[data-phone-views], .sr-only') && seen(el)
   })
   const round = (v) => (v === null || v === undefined ? null : Math.round(v))
-  return { top: round(first?.getBoundingClientRect().top ?? top), views: Boolean(views), left: round(left), right: round(right), boxes, short, deep, atInset }
+  if (first) topWho = name(first)
+  return { top: round(first?.getBoundingClientRect().top ?? top), views: Boolean(views), left: round(left), right: round(right), topWho, leftWho, rightWho, boxes, short, deep, atInset }
+}
+
+/** Widths of the phone page, so a later read can see whether layout has stopped changing. */
+export function phoneWidths() {
+  const main = document.querySelector('#main-content')
+  if (!main) return ''
+  const w = (el) => Math.round(el.getBoundingClientRect().width)
+  return `${document.documentElement.clientWidth}:${[main, ...main.querySelectorAll('*')].map(w).join(',')}`
+}
+
+/**
+ * Read the phone frame once those widths have stayed the same.
+ * The check's clock is paused, so a resize observer may not run until a frame is drawn:
+ * a 1 px screenshot draws one. `yieldTurn` then lets React and timers run. Not a fixed wait.
+ */
+export async function readSettledPhoneFrame(page, yieldTurn = async () => {}) {
+  let prev = null
+  for (let i = 0; i < 24; i++) {
+    await page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: 1, height: 1 } })
+    await yieldTurn()
+    const next = await page.evaluate(phoneWidths)
+    if (prev !== null && next === prev) return page.evaluate(phoneFrame)
+    prev = next
+  }
+  return page.evaluate(phoneFrame)
 }
 
 /**
@@ -163,10 +211,11 @@ export function phoneFrameProblems(frame) {
   if (!frame) return ['the page has no main part']
   const out = []
   const most = frame.views ? PHONE_TOP.views : PHONE_TOP.plain
-  if (frame.top !== null && frame.top > most) out.push(`the content starts ${frame.top} px down (at most ${most}${frame.views ? ' with views' : ''})`)
+  const named = (who) => (who ? `: ${who}` : '')
+  if (frame.top !== null && frame.top > most) out.push(`the content starts ${frame.top} px down (at most ${most}${frame.views ? ' with views' : ''})${named(frame.topWho)}`)
   // Words may stand behind a mark: then the mark is at the 16 px.
-  if (frame.left !== null && (frame.left < PHONE_INSET - 1 || (frame.left > PHONE_INSET + 1 && !frame.atInset))) out.push(`words start ${frame.left} px from the left edge (${PHONE_INSET})`)
-  if (frame.right !== null && Math.abs(frame.right - PHONE_INSET) > 1) out.push(`${frame.right} px are left on the right (${PHONE_INSET})`)
+  if (frame.left !== null && (frame.left < PHONE_INSET - 1 || (frame.left > PHONE_INSET + 1 && !frame.atInset))) out.push(`words start ${frame.left} px from the left edge (${PHONE_INSET})${named(frame.leftWho)}`)
+  if (frame.right !== null && Math.abs(frame.right - PHONE_INSET) > 1) out.push(`${frame.right} px are left on the right (${PHONE_INSET})${named(frame.rightWho)}`)
   if (frame.boxes.length) out.push(`${frame.boxes.length} box${frame.boxes.length === 1 ? '' : 'es'} inside a margin: ${frame.boxes.slice(0, 3).join('; ')}`)
   if (frame.short.length) out.push(`stops before the right edge: ${frame.short.slice(0, 3).join('; ')}`)
   if (frame.deep.length) out.push(`a section starts off the ${PHONE_INSET} px: ${frame.deep.slice(0, 4).join('; ')}`)
