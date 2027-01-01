@@ -1947,7 +1947,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       const isOn = (tool: string) => listed.has(tool)
       return {
         steps: (ctx.chatConnection ? steps.map(chatStep) : steps).map((s) =>
-          followableStep(s, isOn, (tool) => TOOL_FEATURE_MAP[tool] && (callable.has(tool) ? TOOL_FEATURE_MAP[tool] : null)),
+          followableStep(s, isOn, (tool) => TOOL_FEATURE_MAP[tool] && (callable.has(tool) ? TOOL_FEATURE_MAP[tool] : null), args.projectId as string | undefined),
         ),
         summary,
         hidden: samples.hidden,

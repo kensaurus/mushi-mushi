@@ -33,13 +33,13 @@ afterEach(async () => {
   client = null
 })
 
-async function connect(newest: Row[], worstOpen: Row[] = [], features: FeatureFilter = ['core'], scopes: readonly McpScope[] = ALL_SCOPES) {
+async function connect(newest: Row[], worstOpen: Row[] = [], features: FeatureFilter = ['core'], scopes: readonly McpScope[] = ALL_SCOPES, projectId: string | null = PROJECT_ID) {
   const sent: Array<{ path: string; body: unknown }> = []
   const server = createMushiServer({
     version: '0.0.0-test',
     apiEndpoint: 'https://api.test.mushimushi.dev',
     apiKey: 'mushi_test_key_0123456789', // gitleaks:allow
-    projectId: PROJECT_ID,
+    projectId: projectId ?? undefined,
     features,
     scopes,
     fetch: (async (input: unknown, init?: RequestInit) => {
@@ -128,6 +128,14 @@ describe('the default tools lead from "fix the worst bug" to the fix context', (
       [row(3, { status: 'reopened', severity: 'critical' }), row(4, { status: 'grouped', severity: 'high' }), row(2, { severity: 'low' })],
     )
     expect((await steps(c)).map((s) => s.args.reportId)).toEqual([id(3), id(4), id(2)])
+  })
+
+  it('on an account connection a step keeps the project the caller named, and can be called as it is', async () => {
+    const { c } = await connect([row(1)], [], ['core'], ALL_SCOPES, null)
+    const res = await c.callTool({ name: 'triage_next_steps', arguments: { projectId: PROJECT_ID } })
+    const [first] = (res.structuredContent as { steps: Step[] }).steps
+    expect(first!.args).toEqual({ reportId: id(1), projectId: PROJECT_ID })
+    expect((await c.callTool({ name: first!.tool, arguments: first!.args })).isError).toBeFalsy()
   })
 
   it('serious bugs behind a page of maintenance chores come first, as on Home', async () => {

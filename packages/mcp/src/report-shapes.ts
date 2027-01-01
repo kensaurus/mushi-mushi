@@ -428,13 +428,16 @@ export function withWorstOpen(newest: Row[], worstOpen: Row[]): Row[] {
  * (2027-01-01). A report tool that is off gives way to get_report_detail, and
  * the reason says how to get each tool it names. `toolsetOf` answers with the
  * toolset that turns a tool on, null when this key may not use it, and
- * undefined for a word that is no tool.
+ * undefined for a word that is no tool. `projectId` is the project the caller
+ * named: a step about a report carries it, since an account connection has none.
  */
 export function followableStep<T extends TriageAction>(
-  step: T,
+  given: T,
   isOn: (tool: string) => boolean,
   toolsetOf: (tool: string) => string | null | undefined,
+  projectId?: string,
 ): T {
+  const step = projectId && given.args?.reportId ? { ...given, args: { ...given.args, projectId } } : given
   const named = [step.tool ?? '', ...(step.reason.match(/\b(?:get|reply)(?:_[a-z]+)+\b/g) ?? [])]
   const off = [...new Set(named)].filter((t) => toolsetOf(t) !== undefined && !isOn(t))
   if (off.length === 0) return step

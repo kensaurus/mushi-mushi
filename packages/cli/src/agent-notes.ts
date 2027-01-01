@@ -19,7 +19,10 @@ const END = '<!-- mushi:end -->'
 const START_RE = /^[ \t]*<!-- mushi:start\b[^\n]*$/gm
 const END_RE = /^[ \t]*<!-- mushi:end\b[^\n]*$/gm
 
-/** The note itself. `projectId` is left out when one file serves several projects. */
+/**
+ * The note itself. `projectId` is left out when one file serves several projects.
+ * @internal Exported for tests only.
+ */
 export function agentNote(projectId?: string): string {
   return [
     START,
@@ -34,7 +37,7 @@ export function agentNote(projectId?: string): string {
   ].join('\n')
 }
 
-export type NoteEdit =
+type NoteEdit =
   | { kind: 'write'; text: string }
   | { kind: 'same' }
   /** The markers are not one start line followed by one end line: a person has to look. */
@@ -43,6 +46,7 @@ export type NoteEdit =
 /**
  * `existing` with the note in it: replaced between its markers, or added at the
  * end. Line endings follow the file.
+ * @internal Exported for tests only.
  */
 export function withAgentNote(existing: string, note: string): NoteEdit {
   const eol = existing.includes('\r\n') ? '\r\n' : '\n'
@@ -72,6 +76,7 @@ const importsAgents = (claudeMd: string): boolean => /^\s*(?:[-*]\s+)?@(?:\.\/|\
  * A CLAUDE.md is never made next to an AGENTS.md: Claude Code reads AGENTS.md
  * only while the project has no CLAUDE.md, so a new one would switch off the
  * rules a person wrote. A CLAUDE.md that imports AGENTS.md needs no second copy.
+ * @internal Exported for tests only.
  */
 export function agentNoteFiles(cwd: string, ide: McpClient): string[] {
   const claude = ['CLAUDE.md', '.claude/CLAUDE.md'].find((f) => existsSync(join(cwd, f)))

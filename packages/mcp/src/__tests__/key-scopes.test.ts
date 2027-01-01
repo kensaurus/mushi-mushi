@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { ALL_SCOPES } from '../catalog.js'
-import { chooseKey, decideScopes, fetchKeyScopes, keyKind, otherProjectReport, sdkKeyReport } from '../key-scopes.js'
+import { chooseKey, decideScopes, fetchKeyIdentity, keyKind, otherProjectReport, sdkKeyReport } from '../key-scopes.js'
 import { createSetupModeServer, MUSHI_CONSOLE_URL } from '../server.js'
 import { unwrapUntrustedJson } from '../wrap-untrusted.js'
 
@@ -41,14 +41,14 @@ describe('decideScopes', () => {
   })
 })
 
-describe('fetchKeyScopes', () => {
-  it('reads data.scopes from /v1/sync/whoami with the key', async () => {
+describe('fetchKeyIdentity', () => {
+  it('reads the scopes and the project from /v1/sync/whoami with the key', async () => {
     let seen: { url: string; key: string | null } | null = null
     const stub = (async (url: string, init?: RequestInit) => {
       seen = { url, key: new Headers(init?.headers).get('X-Mushi-Api-Key') }
       return json({ ok: true, data: { project_id: 'p', scopes: ['report:write'] } })
     }) as unknown as typeof fetch
-    expect(await fetchKeyScopes({ apiEndpoint: 'https://api.test/fn/', apiKey: 'k1', fetch: stub })).toEqual(['report:write'])
+    expect(await fetchKeyIdentity({ apiEndpoint: 'https://api.test/fn/', apiKey: 'k1', fetch: stub })).toEqual({ scopes: ['report:write'], projectId: 'p' })
     expect(seen).toEqual({ url: 'https://api.test/fn/v1/sync/whoami', key: 'k1' })
   })
 
@@ -59,7 +59,7 @@ describe('fetchKeyScopes', () => {
       throw new Error('ECONNREFUSED')
     }) as unknown as typeof fetch
     for (const stub of [old, denied, offline]) {
-      expect(await fetchKeyScopes({ apiEndpoint: 'https://api.test', apiKey: 'k', fetch: stub })).toBeNull()
+      expect(await fetchKeyIdentity({ apiEndpoint: 'https://api.test', apiKey: 'k', fetch: stub })).toBeNull()
     }
   })
 })
@@ -138,6 +138,14 @@ describe('chooseKey', () => {
   it("works on the key's own project when only a saved sign-in named another", async () => {
     const { stub } = api({ sdk: { scopes: ['mcp:read'], project_id: OTHER } })
     expect(await ask(stub, { projectNamed: false })).toMatchObject({ kind: 'serve', apiKey: 'sdk', projectId: OTHER })
+  })
+
+  it("does not swap an app's SDK key for the saved key of another app", async () => {
+    const sdkOfOther = { scopes: ['report:write'], project_id: OTHER }
+    const { stub } = api({ sdk: sdkOfOther, saved: { scopes: ['mcp:read'], project_id: PROJECT } })
+    expect(await ask(stub, { projectNamed: false })).toEqual({ kind: 'sdk-key', keyScopes: ['report:write'], savedKey: 'other-project', projectId: OTHER })
+    const same = api({ sdk: sdkOfOther, saved: { scopes: ['mcp:read'], project_id: OTHER } })
+    expect(await ask(same.stub, { projectNamed: false })).toMatchObject({ kind: 'serve', apiKey: 'saved', projectId: OTHER })
   })
 
   it('stays in account mode when no project is set', async () => {

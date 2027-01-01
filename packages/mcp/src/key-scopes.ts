@@ -32,8 +32,11 @@ interface KeyQuestion {
   timeoutMs?: number
 }
 
-/** What GET /v1/sync/whoami says about a key, or null when it cannot be read. */
-async function fetchKeyIdentity(opts: KeyQuestion): Promise<{ scopes: string[]; projectId?: string } | null> {
+/**
+ * What GET /v1/sync/whoami says about a key, or null when it cannot be read.
+ * @internal Exported for tests only.
+ */
+export async function fetchKeyIdentity(opts: KeyQuestion): Promise<{ scopes: string[]; projectId?: string } | null> {
   const doFetch = opts.fetch ?? fetch
   try {
     const res = await doFetch(`${opts.apiEndpoint.replace(/\/+$/, '')}/v1/sync/whoami`, {
@@ -57,14 +60,6 @@ async function fetchKeyIdentity(opts: KeyQuestion): Promise<{ scopes: string[]; 
   }
 }
 
-/**
- * The key's scopes, or null when they cannot be read.
- * @internal Exported for tests only.
- */
-export async function fetchKeyScopes(opts: KeyQuestion): Promise<string[] | null> {
-  return (await fetchKeyIdentity(opts))?.scopes ?? null
-}
-
 export type ScopeDecision =
   | {
       kind: 'serve'
@@ -78,6 +73,7 @@ export type ScopeDecision =
  * What to serve for a key: `mcp:write` implies `mcp:read`; a key with
  * neither is an SDK key. `configured` (MUSHI_SCOPES) is the upper bound.
  * Scopes that could not be read (null) serve the read tools only.
+ * @internal Exported for tests only.
  */
 export function decideScopes(keyScopes: string[] | null, configured: readonly McpScope[]): ScopeDecision {
   if (keyScopes === null) return { kind: 'serve', scopes: configured.filter((s) => s === 'mcp:read'), unread: true }
@@ -106,7 +102,7 @@ export type KeyChoice =
       /** The project to work on: the key's own, unless the entry names one. */
       projectId?: string
     }
-  | { kind: 'sdk-key'; keyScopes: string[]; savedKey: SavedKeyState }
+  | { kind: 'sdk-key'; keyScopes: string[]; savedKey: SavedKeyState; projectId?: string }
   /** The key is for `keyProjectId`, and this server's entry names another project. */
   | { kind: 'other-project'; keyProjectId: string; savedKey: SavedKeyState }
 
@@ -146,22 +142,24 @@ export async function chooseKey(opts: {
   const own = decideScopes(identity?.scopes ?? null, configured)
   const keyProjectId = identity?.projectId
   const wrongProject = projectNamed && differs(projectId, keyProjectId)
+  // The app this server works for: the one named, else the one the configured key belongs to.
+  const wanted = projectNamed ? projectId : projectId && (keyProjectId ?? projectId)
   if (own.kind === 'serve' && !wrongProject) {
     if (own.unread && scopesGiven) return asConfigured
-    return { ...own, apiKey, projectId: projectNamed ? projectId : projectId && (keyProjectId ?? projectId) }
+    return { ...own, apiKey, projectId: wanted }
   }
   const refused = (state: SavedKeyState): KeyChoice =>
     wrongProject
       ? { kind: 'other-project', keyProjectId: keyProjectId ?? '', savedKey: state }
-      : { kind: 'sdk-key', keyScopes: identity?.scopes ?? [], savedKey: state }
+      : { kind: 'sdk-key', keyScopes: identity?.scopes ?? [], savedKey: state, projectId: wanted }
   if (!savedKey) return refused('none')
   const saved = await fetchKeyIdentity({ ...ask, apiKey: savedKey })
   if (!saved) return refused('unread')
   // A project key answers for its own project, whatever project was asked for.
-  if (differs(projectId, saved.projectId)) return refused('other-project')
+  if (differs(wanted, saved.projectId)) return refused('other-project')
   const decision = decideScopes(saved.scopes, configured)
   if (decision.kind === 'sdk-key') return refused('sdk-key')
-  return { ...decision, apiKey: savedKey, usedSavedKey: wrongProject ? 'other-project' : 'sdk-key', projectId }
+  return { ...decision, apiKey: savedKey, usedSavedKey: wrongProject ? 'other-project' : 'sdk-key', projectId: wanted }
 }
 
 /** What a served key may do, for the log. Never the key. */

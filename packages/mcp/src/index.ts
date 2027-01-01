@@ -255,7 +255,7 @@ async function main() {
     scopesGiven: !!SCOPES_RAW,
   })
   if (choice.kind === 'sdk-key') {
-    const sdkKeyFix = { projectId: PROJECT_ID || undefined, savedKey: choice.savedKey }
+    const sdkKeyFix = { projectId: choice.projectId, savedKey: choice.savedKey }
     const report = sdkKeyReport(choice.keyScopes, MUSHI_CONSOLE_URL, sdkKeyFix)
     process.stderr.write(report)
     log.warn('The API key has no MCP scope (mcp:read / mcp:write) — serving setup mode.', {

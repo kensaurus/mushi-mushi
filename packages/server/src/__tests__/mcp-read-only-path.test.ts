@@ -52,13 +52,17 @@ beforeAll(async () => {
       handler = h
     },
   }
-  globalThis.fetch = (async (input: string | URL | Request) => {
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input)
     if (url.includes('/rest/v1/project_api_keys')) {
       return Response.json([{ id: 'k1', project_id: projectId, is_org_scoped: projectId === null, scopes: ['mcp:read', 'mcp:write'], owner_user_id: 'u1' }])
     }
     if (!url.includes('/functions/v1/api/')) return Response.json([])
     apiCalls.push(url)
+    // Like the API: an account key must say which project (X-Mushi-Project-Id).
+    const named = projectId ?? new Headers(init?.headers).get('X-Mushi-Project-Id')
+    const one = reports?.find((r) => url.endsWith(`/v1/admin/reports/${String(r.id)}`))
+    if (one && named) return Response.json({ ok: true, data: one })
     if (reports && url.includes('/v1/admin/reports?')) return Response.json({ ok: true, data: { reports, total: reports.length } })
     return Response.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'stub' } }, { status: 400 })
   }) as typeof fetch
@@ -167,6 +171,24 @@ describe('the read-only MCP address', () => {
     expect(steps.indexOf('Checkout fails')).toBeLessThan(steps.indexOf('Typo'))
     expect(apiCalls.some((u) => u.includes('status=open&sort=severity'))).toBe(true)
     expect(await text('use_mushi', { intent: 'fix the worst bug of this app' })).toContain('Call `triage_next_steps` to get started.')
+  })
+
+  // An account connection has no project of its own: a step without it asked for one (2027-01-01).
+  it('on an account connection, a step can be called exactly as it is returned', async () => {
+    projectId = null
+    reports = [{ id: '55555555-5555-4555-8555-000000000001', status: 'classified', severity: 'high', title: 'Checkout fails' }]
+    try {
+      const call = async (name: string, args: unknown) =>
+        (await rpc('/', 'tools/call', { name, arguments: args })).body.result as unknown as { isError?: boolean; content: Array<{ text: string }> }
+      const first = await call('triage_next_steps', { projectId: PROJECT })
+      expect(first.isError, first.content[0]!.text).toBeFalsy()
+      const step = JSON.parse(/"args": ?(\{[^}]*\})/.exec(first.content[0]!.text)![1]!) as Record<string, string>
+      expect(step).toEqual({ reportId: '55555555-5555-4555-8555-000000000001', projectId: PROJECT })
+      expect((await call('get_fix_context', step)).isError).toBeFalsy()
+    } finally {
+      projectId = PROJECT
+      reports = null
+    }
   })
 
   // Two serious bugs were on Home and not in the steps: each side had its own list of open statuses (2027-01-01).
