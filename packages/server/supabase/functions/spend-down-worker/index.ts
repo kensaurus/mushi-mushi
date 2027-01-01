@@ -49,6 +49,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getServiceClient } from '../_shared/db.ts'
 import { SAMPLE_REPORT_OR_FILTER } from '../_shared/sample-report.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { checkAutofixBudget, type AutofixBudgetCheck, type AutofixBudgetSettings } from '../_shared/autofix-budget.ts'
@@ -301,7 +302,7 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
   // unreadable lease skips this app's reports for this tick.
   const claimed = await activeWorkClaims(db, rows.map((r) => r.id), now)
   if ('error' in claimed) {
-    log.warn('spend-down: local worker claims unreadable; skipping the app this tick', { projectId, err: claimed.error })
+    log.warn('spend-down: local worker claims unreadable; skipping the app this tick', { projectId, err: errorForLog(claimed.error) })
     return []
   }
   // A report waiting in a local lane's queue is reserved for that machine (a
@@ -310,7 +311,7 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
   // agent would race the lane for it. A dead machine reserves nothing.
   const queued = await queuedForLocalLanes(db, rows.map((r) => r.id), undefined, now)
   if ('error' in queued) {
-    log.warn('spend-down: local worker queues unreadable; skipping the app this tick', { projectId, err: queued.error })
+    log.warn('spend-down: local worker queues unreadable; skipping the app this tick', { projectId, err: errorForLog(queued.error) })
     return []
   }
   return rankSpendDownCandidates(
@@ -396,7 +397,7 @@ export async function runSpendDownForKey(
   if (resetErr) {
     log.warn('spend-down stop-loss resets not read (migration not applied?); using the 14-day limit only', {
       keyId: key.id,
-      err: resetErr,
+      err: errorForLog(resetErr),
     })
   }
   const effective = effectiveStopLossResets(resets, key.spend_down_last_summary)
@@ -414,7 +415,7 @@ export async function runSpendDownForKey(
       // A probe-driven resume restarts the window at the resuming probes;
       // otherwise the next tick would read the old window and pause again.
       const err = await writeStopLossReset(db, projectId, stopLoss.resetAt)
-      if (err) log.warn('spend-down probe resume not stored on the app; kept in the tick summary', { keyId: key.id, projectId, err })
+      if (err) log.warn('spend-down probe resume not stored on the app; kept in the tick summary', { keyId: key.id, projectId, err: errorForLog(err) })
       effective.set(projectId, stopLoss.resetAt)
     }
     const resetAt = effective.get(projectId)
@@ -587,7 +588,7 @@ export async function runSpendDown(db: SupabaseClient, deps: SpendDownDeps = {})
     } catch (err) {
       log.warn('spend-down tick failed for key (will retry next tick)', {
         keyId: key.id,
-        err: err instanceof Error ? err.message : String(err),
+        err: errorForLog(err),
       })
       if (claim === 'claimed') await db.from('byok_keys').update(release).eq('id', key.id)
       continue
@@ -597,7 +598,7 @@ export async function runSpendDown(db: SupabaseClient, deps: SpendDownDeps = {})
       .from('byok_keys')
       .update({ spend_down_last_run_at: now.toISOString(), spend_down_last_summary: summary, ...release })
       .eq('id', key.id)
-    if (writeErr) log.warn('spend-down summary not stored', { keyId: key.id, err: writeErr.message })
+    if (writeErr) log.warn('spend-down summary not stored', { keyId: key.id, err: errorForLog(writeErr) })
   }
   log.info('spend-down.done', {
     keys: summaries.length,

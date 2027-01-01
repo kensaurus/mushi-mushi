@@ -17,6 +17,7 @@ import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 
 export const SCOREBOARD_DAYS = 60
 export const SCOREBOARD_TTL_MS = 15 * 60_000
@@ -86,7 +87,7 @@ export function registerPublicScoreboardRoutes(app: Hono<{ Variables: Variables 
     const db = getServiceClient()
     const { data, error } = await db.rpc('public_scoreboard', { p_days: SCOREBOARD_DAYS })
     if (error || !data) {
-      log.warn('public scoreboard read failed', { err: error?.message })
+      log.warn('public scoreboard read failed', { err: errorForLog(error) })
       // A stale board beats an empty page; it still says when it was counted.
       if (cached) return c.json({ ok: true, data: cached.data })
       return c.json({ ok: false, error: { code: 'UNAVAILABLE', message: 'The numbers are not available right now.' } }, 503)

@@ -17,6 +17,7 @@
 import type { Context } from 'npm:hono@4'
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { freshEyesRunner, type Runner, type RunnerHost, type RunnerLane } from './fresh-eyes-queue.ts'
 import { releaseRunBudget } from './llm-reservations.ts'
 import { isWorkerOnlyKey } from './work-claims.ts'
@@ -97,7 +98,7 @@ async function failRun(db: Db, run: Pick<CaptureRunRow, 'id'>, patch: Record<str
   const at = now.toISOString()
   const { data, error } = await db.from('ux_runs').update({ ...patch, finished_at: at, updated_at: at }).eq('id', run.id).in('status', ['queued', 'running']).select('id')
   if (error) {
-    clog.warn('capture run not ended', { runId: run.id, err: error.message })
+    clog.warn('capture run not ended', { runId: run.id, err: errorForLog(error) })
     return false
   }
   if (!data || (data as unknown[]).length === 0) return false
@@ -109,7 +110,7 @@ async function failRun(db: Db, run: Pick<CaptureRunRow, 'id'>, patch: Record<str
 export async function expireQueuedCaptures(db: Db, projectId: string, now: Date): Promise<number> {
   const { data, error } = await db.from('ux_runs').select(CAPTURE_RUN_COLUMNS).eq('project_id', projectId).eq('kind', 'scorecard').eq('status', 'queued').limit(20)
   if (error) {
-    clog.warn('queued captures unreadable', { projectId, err: error.message })
+    clog.warn('queued captures unreadable', { projectId, err: errorForLog(error) })
     return 0
   }
   let n = 0

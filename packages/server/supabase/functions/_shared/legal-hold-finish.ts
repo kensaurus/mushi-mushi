@@ -27,6 +27,7 @@ import { consolePageUrl } from './console-page-url.ts'
 import { emailProviderConfigured, sendTransactionalEmail } from './email.ts'
 import { heldProjectsOfOrg, IDENTITY_KEPT, isLegalHoldError, legalHoldFor } from './legal-hold.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { deleteStoredObject } from './report-objects.ts'
 import { type EraseDeps, runSubjectErasure } from './run-subject-erasure.ts'
 import { buildBudgetAlertEmail } from './usage-alert-email.ts'
@@ -142,7 +143,7 @@ export async function finishWaitingErasures(db: Db, now: Date, deps: HoldFinishD
         stats.notices++
       } catch (err) {
         stats.failed++
-        log.error('hold_ended_notice_failed', { projectId: project.id, err: String(err).slice(0, 200) })
+        log.error('hold_ended_notice_failed', { projectId: project.id, err: errorForLog(err) })
       }
       continue
     }
@@ -155,7 +156,7 @@ export async function finishWaitingErasures(db: Db, now: Date, deps: HoldFinishD
         if (await finishOne(db, row, project, deps, erasedPeople)) stats.finished++
       } catch (err) {
         stats.failed++
-        log.error('hold_erasure_failed', { projectId: project.id, requestId: row.id, err: String(err).slice(0, 200) })
+        log.error('hold_erasure_failed', { projectId: project.id, requestId: row.id, err: errorForLog(err) })
       }
     }
   }

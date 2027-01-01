@@ -29,6 +29,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { loadFixOutcomeStrata } from '../../_shared/fix-outcome-strata-db.ts'
 import { kindWords, STRATA_RULES } from '../../_shared/fix-outcome-strata.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { callerCanAccessProject, dbError } from '../shared.ts'
 import type { Variables } from '../types.ts'
 
@@ -164,7 +165,7 @@ export function registerAutofixRoutes(
           userId,
           via,
           enabled,
-          err: err instanceof Error ? err.message : String(err),
+          err: errorForLog(err),
         })
       })
 

@@ -37,6 +37,7 @@ import { runInBackground } from '../../_shared/background.ts'
 import { parseCursorKeyChoice } from '../../_shared/cursor-payer.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { skillScope } from '../../_shared/skill-catalog.ts'
 import { modelFamily } from '../../_shared/model-router.ts'
 import { AUDIT_MAX_STEPS, isReadOnlySkill } from '../../_shared/skill-audit-steps.ts'
@@ -70,7 +71,7 @@ function kickPoller(): void {
   runInBackground(
     fetch(`${url}/functions/v1/agent-status-poll`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: '{}' })
       .then(() => undefined)
-      .catch((err) => alog.warn('agent-status-poll trigger failed', { err: String(err).slice(0, 200) })),
+      .catch((err) => alog.warn('agent-status-poll trigger failed', { err: errorForLog(err) })),
     'audit-pipeline-start',
   )
 }

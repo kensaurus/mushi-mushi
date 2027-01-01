@@ -17,7 +17,8 @@
 import type { Context } from 'npm:hono@4';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { log } from './logger.ts';
-import { dbDiagnosticMessage, logDbFailure } from './error-codes.ts';
+import { errorForLog } from './log-error.ts';
+import { logDbFailure } from './error-codes.ts';
 import type { AuditAction } from './audit.ts';
 import { logAudit } from './audit.ts';
 
@@ -116,7 +117,7 @@ export async function claimTenantRateLimit(
   // `err` (2026-10-31). Any coded or unknown error stays an error.
   logDbFailure(tenantLog, 'scoped_rate_limit_claim failed — allowing request', error, {
     scopeKey,
-    err: dbDiagnosticMessage(msg),
+    err: errorForLog(error),
   });
   return { allowed: true };
 }
@@ -152,7 +153,7 @@ export async function claimTenantRateLimitStrict(
   }
   logDbFailure(tenantLog, 'scoped_rate_limit_claim failed — denying request (strict)', error, {
     scopeKey,
-    err: dbDiagnosticMessage(msg),
+    err: errorForLog(error),
   });
   return { allowed: false, retryAfterSec: 30, unavailable: true };
 }
@@ -206,7 +207,7 @@ export async function logOrgAudit(db: SupabaseClient, input: OrgAuditInput): Pro
     resource_id: resourceId ?? null,
     metadata: metadata ?? {},
   }).then(({ error }) => {
-    if (error) tenantLog.error('org_audit_events insert failed', { action, err: error.message });
+    if (error) tenantLog.error('org_audit_events insert failed', { action, err: errorForLog(error) });
   });
 }
 
@@ -223,7 +224,7 @@ export async function countActiveJobsForProject(
     .eq('project_id', projectId)
     .in('status', activeStatuses);
   if (error) {
-    tenantLog.warn('countActiveJobsForProject failed', { table, projectId, err: error.message });
+    tenantLog.warn('countActiveJobsForProject failed', { table, projectId, err: errorForLog(error) });
     return 0;
   }
   return count ?? 0;

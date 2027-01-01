@@ -23,6 +23,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { readProjectOrganizationId } from './project-org.ts'
 
 const log = rootLog.child('ai-provider')
@@ -45,7 +46,7 @@ export async function aiProviderForProject(db: SupabaseClient, projectId: string
     log.warn('AI provider unreadable; keeping the default', {
       projectId,
       default: 'anthropic',
-      err: err instanceof Error ? err.message : String(err),
+      err: errorForLog(err),
     })
     return 'anthropic'
   }

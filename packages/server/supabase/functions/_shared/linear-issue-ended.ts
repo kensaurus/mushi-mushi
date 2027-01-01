@@ -12,6 +12,7 @@ import { cancelCloudAgentAttempt } from './agent-adapters.ts'
 import { logAudit } from './audit.ts'
 import { isFixUndone } from './fix-report-truth.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { CLOSING_STATUSES, stopWorkOnClose } from './report-close-runs.ts'
 import { applyReportStatusTransition, LINEAR_WEBHOOK_ACTOR } from './report-transition.ts'
 import { postTeamNote } from './reporter-comms.ts'
@@ -80,7 +81,7 @@ export async function applyLinearIssueEnd(
       .eq('project_id', projectId)
       .maybeSingle()
     if (readError) {
-      log.error('Reading the report failed, nothing changed', { ...at, err: readError.message })
+      log.error('Reading the report failed, nothing changed', { ...at, err: errorForLog(readError) })
       failures++
       continue
     }
@@ -99,7 +100,7 @@ export async function applyLinearIssueEnd(
       })
       if (!result.ok) {
         failures++
-        log.error('The report was not changed', { ...at, err: result.message })
+        log.error('The report was not changed', { ...at, err: errorForLog(result.message) })
         continue
       }
       if (!result.changed) continue // someone else closed it in the same moment
@@ -112,7 +113,7 @@ export async function applyLinearIssueEnd(
     }
     const saved = await postTeamNote(db, { projectId, reportId: link.report_id, body: note, authorName: 'Linear' })
     if (saved.ok) continue
-    log.warn('The team note was not saved', { ...at, err: saved.error })
+    log.warn('The team note was not saved', { ...at, err: errorForLog(saved.error) })
     // For a canceled issue the note is all there is; a closed report is not closed again for its note.
     if (!end.completed) failures++
   }

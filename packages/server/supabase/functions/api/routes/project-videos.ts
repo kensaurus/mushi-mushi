@@ -26,6 +26,7 @@ import { adminOrApiKey } from '../../_shared/auth.ts'
 import { boundedArray } from '../../_shared/bounded-array.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { readBodyCapped } from '../../_shared/read-body-capped.ts'
 import { getVoices, listPicks, MAX_VOICES, MIN_VOICES, pickVoice, putVoices, VOICE_LANGS, voiceAudioProblem } from '../../_shared/project-video-voices.ts'
@@ -144,7 +145,7 @@ async function withProject(c: Context, deps: ProjectVideoRouteDeps, mode: 'read'
     return await handler(c, deps, db, projectId)
   } catch (err) {
     if (err instanceof VideosMigrationPending) return jsonError(c, 'MIGRATION_PENDING', err.message, 409)
-    vlog.warn('app video request failed', { projectId, err: String(err).slice(0, 200) })
+    vlog.warn('app video request failed', { projectId, err: errorForLog(err) })
     return jsonError(c, 'DB_ERROR', 'The app videos could not be read or saved. Try again in a moment.', 500)
   }
 }

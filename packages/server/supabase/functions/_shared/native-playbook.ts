@@ -14,6 +14,7 @@
 
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { matchNativeErrorPlaybook, nativeErrorPlaybookSection, nativePlaybookText, PLAYBOOK_LOG_LINES, type NativeConfigFindingRef } from './native-error-playbook.ts'
 import { reportForModel } from './report-for-model.ts'
 
@@ -85,7 +86,7 @@ export async function nativePlaybookForReport(
     const findings = projectId ? await openNativeConfigFindings(db, projectId) : []
     return nativeErrorPlaybookSection({ text, nativeConfigFindings: findings, quoteEvidence: opts.quoteEvidence })
   } catch (err) {
-    plog.warn('native playbook section failed', { reportId: row.id, error: err instanceof Error ? err.message : String(err) })
+    plog.warn('native playbook section failed', { reportId: row.id, error: errorForLog(err) })
     return ''
   }
 }

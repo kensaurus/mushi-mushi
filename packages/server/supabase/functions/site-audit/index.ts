@@ -26,6 +26,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getServiceClient } from '../_shared/db.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { resolveFirecrawl } from '../_shared/firecrawl.ts'
@@ -251,7 +252,7 @@ async function fileFindings(db: SupabaseClient, a: SiteAuditRow, appName: string
         created_at: nowIso,
       })
       if (error) {
-        log.warn('site-audit report insert failed', { auditId: a.id, rule: draft.rule, err: error.message })
+        log.warn('site-audit report insert failed', { auditId: a.id, rule: draft.rule, err: errorForLog(error) })
         continue
       }
       reportId = id

@@ -33,6 +33,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { keepAlive } from './background.ts'
 
 export type FunnelEventName =
@@ -93,12 +94,12 @@ async function writeFunnelEvent(
       p_metadata: payload.metadata ?? {},
     })
     if (error) {
-      log.warn('setup-funnel: emit failed', { event: payload.eventName, error: error.message })
+      log.warn('setup-funnel: emit failed', { event: payload.eventName, error: errorForLog(error) })
     }
   } catch (err) {
     log.warn('setup-funnel: unexpected error', {
       event: payload.eventName,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorForLog(err),
     })
   }
 }

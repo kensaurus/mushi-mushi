@@ -11,6 +11,7 @@
  * No npm imports: llm-failover.ts reads the error classes below.
  */
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const log = rootLog.child('text-stream')
 
@@ -124,7 +125,7 @@ export async function pipeTextStream<U>(
   let wrote = false
   const fail = (error: unknown): never => {
     if (!wrote) throw error
-    log.warn('A streamed answer stopped after its text had started', { err: String(error).slice(0, 200) })
+    log.warn('A streamed answer stopped after its text had started', { err: errorForLog(error) })
     throw new StreamCutError()
   }
 

@@ -27,6 +27,7 @@ import { isNonRealReport } from '../../_shared/first-report.ts';
 import { loadIntegrationSignals, loadProjectSetupSignals } from '../../_shared/setup-signals.ts';
 import { loadActivationSteps } from '../../_shared/activation-steps-load.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { codeIsRead, loadCodeIndexUse } from '../../_shared/code-index-use.ts';
 
 export function registerActivationRoutes(app: Hono<{ Variables: Variables }>): void {
@@ -95,7 +96,7 @@ export function registerActivationRoutes(app: Hono<{ Variables: Variables }>): v
       // cannot be read, and every other field is unchanged.
       orgId
         ? loadActivationSteps(db, orgId, isOneAppKey(c) ? pid : undefined).catch((err) => {
-            log.warn('activation: A1-A3 read failed', { projectId: pid, err: err instanceof Error ? err.message : String(err) });
+            log.warn('activation: A1-A3 read failed', { projectId: pid, err: errorForLog(err) });
             return null;
           })
         : Promise.resolve(null),

@@ -15,6 +15,7 @@
  */
 
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 /** Newest rows read when the latency function is missing. */
 export const LATENCY_SAMPLE_ROWS = 500
@@ -124,7 +125,7 @@ export async function loadLlmWindowStats(
     // The aggregate function is not deployed yet (or failed): use the newest
     // rows and say so, rather than fail the whole Health page.
     log.warn('llm_latency_window_stats unavailable; latency is a sample', {
-      err: latencyRes.error?.message ?? 'no row',
+      err: latencyRes.error ? errorForLog(latencyRes.error) : 'no row',
     })
     const { data, error } = await db
       .from('llm_invocations')

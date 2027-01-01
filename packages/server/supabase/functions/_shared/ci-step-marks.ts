@@ -11,6 +11,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const mlog = log.child('ci-step-marks')
 
@@ -65,6 +66,6 @@ export async function endMark(db: SupabaseClient, mark: Pick<StepMark, 'key' | '
 export async function markCut(db: SupabaseClient, run: string): Promise<number> {
   const { data, error } = await db.rpc('cut_ci_step', { p_run: run })
   // Its lease runs out by itself.
-  if (error) mlog.warn('cut not noted', { why: error.message })
+  if (error) mlog.warn('cut not noted', { why: errorForLog(error) })
   return Number(data) || 0
 }

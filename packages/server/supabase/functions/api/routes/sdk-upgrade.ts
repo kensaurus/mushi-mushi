@@ -36,6 +36,7 @@ import { viewerOnly } from '../viewer-gate.ts'
 import { dbErrorAs, dbError, callerCanAccessProject, stillHasAccess, STREAM_ACCESS_RECHECK_MS } from '../shared.ts'
 import { runSdkUpgradeJob } from '../../_shared/sdk-upgrade-runner.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { findOpenPrByHeadPrefix, ghFetchOptional } from '../../_shared/github-pr.ts'
 import { pickSdkUpgradeRepo, type SdkUpgradeRepoRow } from '../../_shared/sdk-upgrade-repo.ts'
 import { lockfileHelperState, openLockfileHelperPr } from '../../_shared/sdk-lockfile-helper-pr.ts'
@@ -90,7 +91,7 @@ async function githubDefaultBranch(token: string, t: UpgradeTarget): Promise<str
 
 function scheduleSdkUpgradeRun(jobId: string): void {
   const run = runSdkUpgradeJob(jobId).catch((err) => {
-    log.warn('inline runner failed', { scope: 'sdk-upgrade', jobId, err: String(err) })
+    log.warn('inline runner failed', { scope: 'sdk-upgrade', jobId, err: errorForLog(err) })
   })
   const edgeRuntime = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } })
     .EdgeRuntime

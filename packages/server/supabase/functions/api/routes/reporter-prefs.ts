@@ -25,6 +25,7 @@ import { limitBody } from '../../_shared/body-limit.ts';
 import { apiKeyAuth } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import {
   removeReporterPushSubscription,
   reporterPrefsView,
@@ -60,7 +61,7 @@ async function claim(scope: string, key: string, max: number): Promise<'ok' | 'l
   });
   if (!error) return 'ok';
   if ((error.message ?? '').includes('rate_limit_exceeded')) return 'limit';
-  prefsLog.error('rate limit check failed — failing closed', { scope, err: error.message });
+  prefsLog.error('rate limit check failed — failing closed', { scope, err: errorForLog(error) });
   return 'error';
 }
 

@@ -18,6 +18,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { resolveProjectBilling } from './org-billing.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const FREE_PLAN_IDS: ReadonlySet<string> = new Set(['free_cloud', 'hobby'])
 
@@ -38,7 +39,7 @@ export async function brandFooterDefaultForProject(db: SupabaseClient, projectId
   } catch (err) {
     log.warn('brand-footer: plan lookup failed, defaulting to off', {
       projectId,
-      err: err instanceof Error ? err.message : String(err),
+      err: errorForLog(err),
     })
     return false
   }

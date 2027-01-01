@@ -25,6 +25,7 @@
 
 import { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { notifyTeamFixEvent } from './team-notify.ts'
 import { featureRequestDispatchBlock } from './report-category.ts'
 import { signalDispatchBlock } from './report-signal.ts'
@@ -268,7 +269,7 @@ export async function dispatchFixForReport(input: DispatchInput): Promise<Dispat
     log.warn('worker invocation failed', {
       scope: 'dispatch',
       dispatchId: job.id,
-      err: String(err),
+      err: errorForLog(err),
     })
   })
 
@@ -288,7 +289,7 @@ export async function dispatchFixForReport(input: DispatchInput): Promise<Dispat
       log.warn('team dispatch notification failed', {
         scope: 'dispatch',
         dispatchId: job.id,
-        err: String(err),
+        err: errorForLog(err),
       })
     })
   }

@@ -26,6 +26,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getServiceClient } from '../_shared/db.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { parsePrRepoRef } from '../_shared/fix-merge.ts'
@@ -192,7 +193,7 @@ export async function processRun(db: SupabaseClient, run: RunRow): Promise<strin
         state: 'queued',
         queued_by: run.created_by,
       }, { onConflict: 'fix_attempt_id', ignoreDuplicates: true })
-      if (error) log.warn('skill run: merge queue insert failed', { runId: run.id, err: error.message })
+      if (error) log.warn('skill run: merge queue insert failed', { runId: run.id, err: errorForLog(error) })
       await db.from('skill_runs').update({ updated_at: new Date().toISOString(), claimed_until: null }).eq('id', run.id)
       return 'queued'
     }
@@ -268,8 +269,7 @@ export async function runUpkeepEnds(db: SupabaseClient, runId?: string): Promise
     try {
       outcome = await endUpkeepRun(db, run)
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      log.warn('upkeep run failed', { runId: id, err: message })
+      log.warn('upkeep run failed', { runId: id, err: errorForLog(err) })
       failed = { stop_reason: 'Something went wrong on the way to the pull request. Mushi Mushi tries again.' }
       outcome = 'error'
     }

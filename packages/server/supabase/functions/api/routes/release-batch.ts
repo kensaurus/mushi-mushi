@@ -22,6 +22,7 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { fetchPullRequestFiles, parseGithubRepoUrl, resolveProjectGithubToken } from '../../_shared/github.ts'
 import { ciJobsForHeads } from '../../_shared/review-followup-db.ts'
 import { ciHeadStateWithChecks } from '../../_shared/review-followup.ts'
@@ -177,7 +178,7 @@ export async function readReleaseBatch(db: Db, projectIds: string[], deps: Relea
     }
   } catch (err) {
     partial.push('ci')
-    rlog.warn('ci jobs read failed', { err: err instanceof Error ? err.message : String(err) })
+    rlog.warn('ci jobs read failed', { err: errorForLog(err) })
   }
 
   // One batch per repo: every connected repo, plus any repo with a queue row or a train.

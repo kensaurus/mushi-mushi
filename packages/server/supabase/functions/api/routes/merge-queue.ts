@@ -21,6 +21,7 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import { parsePrRepoRef } from '../../_shared/fix-merge.ts';
@@ -66,7 +67,7 @@ function runSoon(projectId: string): void {
       body: JSON.stringify({ projectId }),
     })
       .then(() => undefined)
-      .catch((err) => qlog.warn('merge-queue trigger failed', { err: String(err).slice(0, 200) })),
+      .catch((err) => qlog.warn('merge-queue trigger failed', { err: errorForLog(err) })),
     'merge-queue-run',
   );
 }

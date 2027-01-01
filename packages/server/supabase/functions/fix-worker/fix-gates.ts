@@ -15,6 +15,7 @@
 
 import { getServiceClient } from '../_shared/db.ts';
 import { log as rootLog, type Logger } from '../_shared/logger.ts';
+import { errorForLog } from '../_shared/log-error.ts';
 import { dispatchTrigger, isSiblingDispatch } from '../_shared/autofix-budget.ts';
 import { activeWorkClaims, localWorkClaims } from '../_shared/work-claims.ts';
 import { askForDispatch, type DispatchedAsk } from '../_shared/person-changes-db.ts';
@@ -225,7 +226,7 @@ export async function stampReportAutofixBlocked(
   if (error) {
     rootLog.child('fix-worker').warn('Failed to stamp autofix_blocked on report', {
       reportId: job.report_id,
-      error: error.message,
+      error: errorForLog(error),
     });
   }
 }
@@ -257,7 +258,7 @@ async function automaticFixGateVerdict(
   purpose: CertifyPurpose = 'auto',
 ): Promise<BrakeVerdict> {
   const unread = (what: string, err: string): BrakeVerdict => {
-    log.warn('autofix gate: read failed, skipping', { projectId, reportId, what, err });
+    log.warn('autofix gate: read failed, skipping', { projectId, reportId, what, err: errorForLog(err) });
     return { allowed: false, brake: 'autonomy', reason: `Skipped: could not read ${what}; the next dispatch tries again.` };
   };
   let settings: Record<string, unknown> | null;
@@ -350,7 +351,7 @@ async function autofixBrakeVerdict(
 
   const open = await readOpenFixPrs(db as never, projectId);
   if ('error' in open) {
-    log.warn('autofix brake: open fix PRs not counted', { projectId, err: open.error });
+    log.warn('autofix brake: open fix PRs not counted', { projectId, err: errorForLog(open.error) });
     return {
       allowed: false,
       brake: 'open_pr_cap',
@@ -379,7 +380,7 @@ async function autofixBrakeVerdict(
     .order('started_at', { ascending: false, nullsFirst: false })
     .limit(BRAKE_CI_RUNS_READ);
   if (runsErr) {
-    log.warn('autofix brake: CI runs not read, not pausing', { projectId, err: runsErr.message });
+    log.warn('autofix brake: CI runs not read, not pausing', { projectId, err: errorForLog(runsErr) });
     return { allowed: true };
   }
   if (!runs || runs.length === 0) return { allowed: true };

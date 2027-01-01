@@ -16,6 +16,7 @@
  */
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { reportDisplayTitle } from './report-display-title.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -63,7 +64,7 @@ export async function auditReportNames(
   const attemptIds = projectIds.length > 0 ? distinct(rows.map(attemptIdOf)) : []
   if (attemptIds.length > 0) {
     const { data, error } = await db.from('fix_attempts').select('id, report_id').in('id', attemptIds).in('project_id', [...projectIds])
-    if (error) log.warn('audit log: fix attempts not read, rows keep their ids', { err: error.message })
+    if (error) log.warn('audit log: fix attempts not read, rows keep their ids', { err: errorForLog(error) })
     for (const attempt of (data ?? []) as Array<{ id: string; report_id: string | null }>) {
       if (attempt.report_id) reportOfAttempt.set(attempt.id, attempt.report_id)
     }
@@ -79,7 +80,7 @@ export async function auditReportNames(
       .in('id', reportIds)
       .in('project_id', [...projectIds])
       .is('restricted_at', null)
-    if (error) log.warn('audit log: report titles not read, rows keep their ids', { err: error.message })
+    if (error) log.warn('audit log: report titles not read, rows keep their ids', { err: errorForLog(error) })
     for (const report of (data ?? []) as Array<{ id: string; title: string | null; summary: string | null; description: string | null }>) {
       const title = reportDisplayTitle(report)
       if (title) titles.set(report.id, title)

@@ -25,6 +25,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { log as rootLog } from './logger.ts';
+import { errorForLog } from './log-error.ts';
 import { firecrawlSearch, resolveFirecrawl } from './firecrawl.ts';
 
 const log = rootLog.child('known-issues');
@@ -206,7 +207,7 @@ export async function knownIssuesSearchEnabled(db: SupabaseClient, projectId: st
     .eq('project_id', projectId)
     .maybeSingle();
   if (error) {
-    log.warn('known-issue opt-in unreadable; treating as off', { projectId, err: error.message });
+    log.warn('known-issue opt-in unreadable; treating as off', { projectId, err: errorForLog(error) });
     return false;
   }
   return (data as { known_issues_search_enabled?: unknown } | null)?.known_issues_search_enabled === true;
@@ -280,7 +281,7 @@ export async function lookupKnownIssues(
       scrape: false,
       bypassCache: input.force,
     }).catch((err) => {
-      log.warn('developer-index search failed; using web results only', { err: String(err).slice(0, 200) });
+      log.warn('developer-index search failed; using web results only', { err: errorForLog(err) });
       return [];
     });
     let results = developer;
@@ -327,7 +328,7 @@ export async function lookupKnownIssues(
     log.warn('known-issue lookup failed (non-fatal)', {
       projectId: input.projectId,
       reportId: input.reportId,
-      err: String(err).slice(0, 200),
+      err: errorForLog(err),
     });
     return { attached: 0, query, skipped: 'error' };
   }

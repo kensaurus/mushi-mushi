@@ -11,6 +11,7 @@
 
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { newLocalRunId } from './fresh-eyes-queue.ts'
 import { releaseRunBudget, reserveRunBudget, scorecardReserveUsd } from './llm-reservations.ts'
 import { UX_SCORECARD_PROMPT_VERSION } from './ux-scorecard.ts'
@@ -88,7 +89,7 @@ async function phoneAddresses(db: Db, projectId: string, serve: string, known: r
   if (known.length === 0) return none
   const read = async (like: string): Promise<string[] | null> => {
     const { data, error } = await db.from('project_codebase_files').select('file_path').eq('project_id', projectId).is('tombstoned_at', null).like('file_path', like).limit(ROUTE_ROWS)
-    if (error) qlog.warn('route files unreadable; no address is left out', { projectId, err: error.message })
+    if (error) qlog.warn('route files unreadable; no address is left out', { projectId, err: errorForLog(error) })
     return error ? null : ((data ?? []) as Array<{ file_path: string }>).map((r) => r.file_path)
   }
   const layouts = await read('%app/\\_layout.%')
@@ -203,7 +204,7 @@ async function queueCapture(
   if (error) {
     await releaseRunBudget(db, id)
     if ((error as { code?: string }).code === '23505') return { ok: false, code: 'ALREADY_CAPTURED', message: `A capture of this ${isFix ? 'fix' : 'pull request'} is already waiting for a worker.` }
-    qlog.warn('branch capture not queued', { projectId: input.projectId, err: error.message })
+    qlog.warn('branch capture not queued', { projectId: input.projectId, err: errorForLog(error) })
     return { ok: false, code: 'DB_ERROR', message: 'The capture could not be queued. Try again in a minute.' }
   }
   return { ok: true, runId: localRunId, uxRunId: id, created: true }

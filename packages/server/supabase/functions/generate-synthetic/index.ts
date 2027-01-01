@@ -4,6 +4,7 @@ import { z } from 'npm:zod@3';
 import { getServiceClient } from '../_shared/db.ts';
 import { createTrace } from '../_shared/observability.ts';
 import { log } from '../_shared/logger.ts';
+import { errorForLog } from '../_shared/log-error.ts';
 import { withSentry } from '../_shared/sentry.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
 import { SYNTHETIC_EFFORT, SYNTHETIC_FALLBACK, SYNTHETIC_MODEL, ANTHROPIC_HAIKU, OPENAI_MINI } from '../_shared/models.ts';
@@ -289,7 +290,7 @@ Deno.serve(
               // rerun eval-only later (`prompt-auto-tune` re-classifies
               // synthetics on schedule).
               evalSpan.end({ error: String(evalErr).slice(0, 240) });
-              synthLog.warn('Eval failed (non-fatal)', { rowId, err: String(evalErr) });
+              synthLog.warn('Eval failed (non-fatal)', { rowId, err: errorForLog(evalErr) });
             }
           }
 
@@ -298,7 +299,7 @@ Deno.serve(
       );
       for (const r of results) {
         if (r.status === 'fulfilled') generated.push(r.value);
-        else synthLog.error('Generation failed', { err: String(r.reason) });
+        else synthLog.error('Generation failed', { err: errorForLog(r.reason) });
       }
     }
 

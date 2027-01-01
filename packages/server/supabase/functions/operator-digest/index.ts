@@ -16,6 +16,7 @@
 
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { collectDigest, composeDigest, deliverDigest, isDigestDue, isGtmDay, type DigestSettings } from '../_shared/operator-digest.ts'
@@ -56,7 +57,7 @@ async function handler(req: Request): Promise<Response> {
   if (only) q = q.eq('organization_id', only)
   const { data, error } = await q
   if (error) {
-    dlog.error('failed to read digest settings', { err: error.message })
+    dlog.error('failed to read digest settings', { err: errorForLog(error) })
     return json({ ok: false, error: error.message }, 500)
   }
   const due = ((data ?? []) as Array<DigestSettings & { send_hour_utc: number; gtm_weekday: number | null; last_sent_at: string | null }>).filter((r) => isDigestDue(r, now, force))
@@ -74,8 +75,7 @@ async function handler(req: Request): Promise<Response> {
       }).eq('organization_id', row.organization_id)
       results.push({ organizationId: row.organization_id, status: delivery.status })
     } catch (err) {
-      const message = String((err as Error)?.message ?? err).slice(0, 300)
-      dlog.error('digest failed', { organizationId: row.organization_id, err: message })
+      dlog.error('digest failed', { organizationId: row.organization_id, err: errorForLog(err) })
       await db.from('operator_digest_settings').update({ last_status: 'failed', last_error: DIGEST_NOT_BUILT, last_sent_at: now.toISOString() }).eq('organization_id', row.organization_id)
       results.push({ organizationId: row.organization_id, status: 'failed' })
     }

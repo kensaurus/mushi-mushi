@@ -5,6 +5,7 @@ import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import { dbError, callerProjectIds, isProjectAdmin, requireProjectAdmin, resolveOwnedProject } from '../shared.ts';
 import { backupModelOverLimit, loadLlmWindowStats } from '../../_shared/llm-window-stats.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { triggerClassification } from '../helpers.ts';
 import { recoverStranded, recoverSummary } from '../queue-actions.ts';
@@ -214,7 +215,7 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
     ]);
 
     if (llmStats instanceof Error) {
-      log.error('health/stats: llm totals failed', { projectId: pid, err: llmStats.message });
+      log.error('health/stats: llm totals failed', { projectId: pid, err: errorForLog(llmStats) });
       return c.json(
         { ok: false, error: { code: 'DB_ERROR', message: 'Could not count AI calls for this project. Retry in a moment.' } },
         500,
@@ -389,7 +390,7 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
     try {
       totals = await loadLlmWindowStats(db, projectIds, since);
     } catch (err) {
-      log.error('health/llm: llm totals failed', { err: err instanceof Error ? err.message : String(err) });
+      log.error('health/llm: llm totals failed', { err: errorForLog(err) });
       return c.json(
         { ok: false, error: { code: 'DB_ERROR', message: 'Could not count AI calls. Retry in a moment.' } },
         500,

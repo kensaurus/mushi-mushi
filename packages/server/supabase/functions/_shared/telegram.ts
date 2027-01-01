@@ -23,6 +23,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { fetchWithTimeout } from './http.ts'
 import { extensionForMime, mimeForExtension, normalizeAudioFilename, type AudioExtension } from './stt.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const log = rootLog.child('telegram')
 
@@ -64,7 +65,7 @@ export async function resolveTelegramBotToken(db: SupabaseClient, projectId: str
     .eq('project_id', projectId)
     .maybeSingle()
   if (error) {
-    log.warn('telegram_bot_token_ref lookup failed', { projectId, err: error.message })
+    log.warn('telegram_bot_token_ref lookup failed', { projectId, err: errorForLog(error) })
     return null
   }
   const ref = (data as { telegram_bot_token_ref?: string | null } | null)?.telegram_bot_token_ref ?? null
@@ -75,7 +76,7 @@ export async function resolveTelegramBotToken(db: SupabaseClient, projectId: str
       secret_id: ref.slice('vault://'.length),
     })
     if (vaultErr) {
-      log.warn('vault_get_secret failed for telegram bot token', { projectId, err: vaultErr.message })
+      log.warn('vault_get_secret failed for telegram bot token', { projectId, err: errorForLog(vaultErr) })
       return null
     }
     return typeof secret === 'string' && secret.length > 0 ? secret : null

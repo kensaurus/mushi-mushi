@@ -77,7 +77,7 @@ describe('keepAlive / runInBackground', () => {
     runInBackground(Promise.reject(new Error('db down')), 'unit-test')
     expect(waitUntil).toHaveBeenCalledTimes(1)
     await (waitUntil.mock.calls[0][0] as Promise<unknown>)
-    expect(warn).toHaveBeenCalledWith('background task failed', { task: 'unit-test', err: 'db down' })
+    expect(warn).toHaveBeenCalledWith('background task failed', { task: 'unit-test', err: 'Error: db down' })
   })
 })
 

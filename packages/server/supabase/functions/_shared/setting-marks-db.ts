@@ -16,6 +16,7 @@ import type { Context } from 'npm:hono@4'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { isAgentAccount } from './fix-decisions.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { claimPersonProof, personFactors, proofRefusalBody } from './person-proof-db.ts'
 import type { SettingChange } from './setting-guard.ts'
 import { changeItem, loosens, scopeOf } from './setting-marks.ts'
@@ -54,7 +55,7 @@ export async function markSettings(db: Db, owner: SettingOwner, changes: readonl
       { onConflict: 'scope,scope_id,key' },
     )
     if (error) {
-      log.warn('setting mark not stored', { key: id.key, err: error.message })
+      log.warn('setting mark not stored', { key: id.key, err: errorForLog(error) })
       await db.from('setting_marks').delete().match(id).then(() => undefined, () => undefined)
     }
   }

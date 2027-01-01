@@ -13,13 +13,14 @@ import { resolveLlmKeySources } from './byok.ts'
 import { cursorKeyForNewWork } from './cursor-keys.ts'
 import { fixerRunsOnRequest, type FixAvailabilitySettings } from './fix-availability.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const alog = log.child('fix-availability')
 
 /** Said once per failed read, with what was read and Postgres' code. The caller answers "not known". */
 function unread(what: string, projectId: string, err: unknown): undefined {
   const e = err as { code?: string; message?: string } | null
-  alog.error('Fix availability could not be read', { what, projectId, code: e?.code ?? null, err: (e?.message ?? String(err)).slice(0, 200) })
+  alog.error('Fix availability could not be read', { what, projectId, code: e?.code ?? null, err: errorForLog(err) })
   return undefined
 }
 

@@ -64,6 +64,7 @@ import { createHealthGate } from '../_shared/health-gate.ts'
 import { runAutoDecide } from './auto-decide.ts'
 import { runAutoExpire } from '../_shared/report-expiry.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { noAgentReason } from '../_shared/ai-scan/no-agent.ts'
 import { safetyCheck } from '../_shared/safety-stops.ts'
 
@@ -336,7 +337,7 @@ const liveDeps: MergeQueueDeps = {
           await qualityDecision(db, { attempt, headSha: input.expectedHeadSha, files: () => fetchPullRequestFiles(input.token, input.ref, input.number), now: new Date(), title: pr?.title ?? null })
         }
       } catch (err) {
-        log.warn('quality gate check before merge failed', { err: err instanceof Error ? err.message : String(err) })
+        log.warn('quality gate check before merge failed', { err: errorForLog(err) })
       }
     }
     return gatedMergePullRequest(db, input)
@@ -396,7 +397,7 @@ export async function handler(req: Request): Promise<Response> {
   }
   // A failure here never stops the queue tick.
   const decided = await runAutoDecide(db, decideDeps, { projectId }).catch((err) => {
-    log.child('merge-queue').warn('auto-decide failed', { err: err instanceof Error ? err.message : String(err) })
+    log.child('merge-queue').warn('auto-decide failed', { err: errorForLog(err) })
     return { tally: { error: 1 } as Record<string, number> }
   })
   // Once an hour (the tick at minute 1): set aside waiting reports Mushi gave up on and that saw no
@@ -404,7 +405,7 @@ export async function handler(req: Request): Promise<Response> {
   const now = new Date()
   const expired = now.getUTCMinutes() < 5
     ? await runAutoExpire(db, { now, projectId }).catch((err) => {
-        log.child('merge-queue').warn('auto-expire failed', { err: err instanceof Error ? err.message : String(err) })
+        log.child('merge-queue').warn('auto-expire failed', { err: errorForLog(err) })
         return { expired: 0, looked: 0, failed: true }
       })
     : null

@@ -26,6 +26,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getServiceClient } from './db.ts'
 import { assertResolvesPublic, assertSafeOutboundUrl, runtimeLookup } from './inventory-guards.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { isProjectStorageSecretRef } from './vault-ref.ts'
 import { toPublicSupabaseUrl } from './public-url.ts'
 import { missingStorageCredentialMessage } from './storage-credential-message.ts'
@@ -242,7 +243,7 @@ export async function getStorageAdapter(projectId: string): Promise<StorageAdapt
     storageLog.error('Failed to build BYO storage adapter, falling back to Supabase', {
       projectId,
       provider: settings.provider,
-      err: String(err),
+      err: errorForLog(err),
     })
     return new SupabaseStorageAdapter(getServiceClient(), CLUSTER_DEFAULT_BUCKET)
   }
@@ -426,12 +427,12 @@ async function resolveVaultSecret(ref: string | null, projectId: string): Promis
     const db = getServiceClient()
     const { data, error } = await db.rpc('vault_lookup', { secret_name: ref })
     if (error) {
-      storageLog.error('vault_lookup failed', { ref, error: error.message })
+      storageLog.error('vault_lookup failed', { ref, error: errorForLog(error) })
       return null
     }
     return typeof data === 'string' ? data : null
   } catch (err) {
-    storageLog.error('vault_lookup threw', { ref, err: String(err) })
+    storageLog.error('vault_lookup threw', { ref, err: errorForLog(err) })
     return null
   }
 }

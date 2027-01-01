@@ -18,6 +18,7 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import { skillScope } from '../../_shared/skill-catalog.ts';
@@ -45,7 +46,7 @@ function runSoon(runId: string): void {
       body: JSON.stringify({ runId }),
     })
       .then(() => undefined)
-      .catch((err) => slog.warn('skill-runs trigger failed', { err: String(err).slice(0, 200) })),
+      .catch((err) => slog.warn('skill-runs trigger failed', { err: errorForLog(err) })),
     'skill-runs-run',
   );
 }

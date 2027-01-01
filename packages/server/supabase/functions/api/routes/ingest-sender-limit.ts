@@ -15,6 +15,7 @@
  *          claim function missing during a migration window (classifyIngestRateLimitError).
  */
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { ipRateLimitActorId } from '../../_shared/rate-limit-actor.ts';
 import { classifyIngestRateLimitError } from './ingest-rate-limit.ts';
 
@@ -57,7 +58,7 @@ export async function claimSenderLimits(
       if (outcome === 'breach') return { retryAfterSeconds: limit.retryAfterSeconds, message: 'Too many reports from this sender. Retry later.' };
       if (outcome === 'fail-open') return null;
       if (outcome === 'fail-closed') {
-        log.error('sender ingest limit check failed — failing closed', { scope: limit.by, err: error?.message });
+        log.error('sender ingest limit check failed — failing closed', { scope: limit.by, err: error ? errorForLog(error) : undefined });
         return { retryAfterSeconds: 30, message: 'Report ingest temporarily throttled. Retry in 30 seconds.' };
       }
     }

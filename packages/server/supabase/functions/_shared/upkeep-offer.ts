@@ -7,6 +7,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { isKept, upkeepHead, upkeepLines, type UpkeepJobRow } from './upkeep-queue.ts'
 
 export interface UpkeepOffer {
@@ -67,7 +68,7 @@ export async function upkeepOffers(db: SupabaseClient, projectIds: readonly stri
     })
   } catch (err) {
     // The queue itself is worth showing without this line.
-    log.warn('upkeep to take along could not be read', { err: err instanceof Error ? err.message : String(err) })
+    log.warn('upkeep to take along could not be read', { err: errorForLog(err) })
     return []
   }
 }

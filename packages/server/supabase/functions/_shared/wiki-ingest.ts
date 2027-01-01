@@ -18,6 +18,7 @@ import { parseGithubRepoUrl, resolveProjectGithubToken } from './github.ts'
 import { fetchRepoTreeWithBranchFallback, type RepoTree } from './github-branch.ts'
 import { createEmbeddingBatch } from './embeddings.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const wikiLog = log.child('wiki-ingest')
 
@@ -393,7 +394,7 @@ export async function ingestWikiSource(
     if (readyErr) throw new Error(`wiki source status write failed: ${readyErr.message}`)
     return { status: 'ready', articles: articles.length, chunks: rows.length }
   } catch (err) {
-    wikiLog.error('wiki ingest failed', { sourceId: source.id, err: err instanceof Error ? err.message : String(err) })
+    wikiLog.error('wiki ingest failed', { sourceId: source.id, err: errorForLog(err) })
     return await fail(wikiIngestFailureReason(err))
   }
 }

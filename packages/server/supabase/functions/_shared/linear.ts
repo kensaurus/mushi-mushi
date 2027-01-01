@@ -14,6 +14,7 @@
 import { fetchWithTimeout } from './http.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { dereferenceMaybeVault } from './integration-probes.ts'
 
 const log = rootLog.child('linear')
@@ -139,7 +140,7 @@ export async function refreshLinearToken(
     secret_value: newAccess,
   })
   if (accessErr) {
-    log.error('Failed to store refreshed Linear access token', { projectId, error: accessErr.message })
+    log.error('Failed to store refreshed Linear access token', { projectId, error: errorForLog(accessErr) })
     throw new Error(`Could not store refreshed Linear access token: ${accessErr.message}`)
   }
   if (newRefresh) {
@@ -148,7 +149,7 @@ export async function refreshLinearToken(
       secret_value: newRefresh,
     })
     if (refreshErr) {
-      log.error('Failed to store rotated Linear refresh token', { projectId, error: refreshErr.message })
+      log.error('Failed to store rotated Linear refresh token', { projectId, error: errorForLog(refreshErr) })
       throw new Error(`Could not store rotated Linear refresh token: ${refreshErr.message}`)
     }
   }

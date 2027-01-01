@@ -31,6 +31,7 @@ import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { resolveOwnedProject, jsonOk, jsonError, dbError } from '../shared.ts'
 import { noAnswer } from '../../_shared/no-answer.ts'
@@ -133,11 +134,11 @@ export function registerTelegramAdminRoutes(app: Hono<{ Variables: Variables }>)
     try {
       registered = await setTelegramWebhook(token, webhookUrl, secret)
     } catch (err) {
-      log.error('setWebhook failed', { projectId, err: String(err) })
+      log.error('setWebhook failed', { projectId, err: errorForLog(err) })
       return jsonError(c, 'TELEGRAM_SET_WEBHOOK_FAILED', noAnswer('Telegram', err, { address: false }), 502)
     }
     if (!registered.ok) {
-      log.warn('setWebhook refused', { projectId, status: registered.error_code, err: registered.description })
+      log.warn('setWebhook refused', { projectId, status: registered.error_code, err: errorForLog(registered.description) })
       // Telegram answers 401 or 404 to a token it does not know.
       const badToken = registered.error_code === 401 || registered.error_code === 404
       return jsonError(

@@ -34,6 +34,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import type { SetupGap } from './setup-gaps.ts'
 import { fromSetupGap, type HealthBlock, type HealthCheck } from './health-checks.ts'
 import { readFollowupKeyGap } from './setup-gap-followup.ts'
@@ -175,7 +176,7 @@ export async function recordGateDecision(db: SupabaseClient, projectId: string, 
       p_mode: verdict.mode,
     })
     if (error && !/42P01|42883|PGRST202|PGRST205|does not exist|could not find/i.test(`${error.code ?? ''} ${error.message ?? ''}`)) {
-      glog.warn('health gate decision not counted', { projectId, err: error.message })
+      glog.warn('health gate decision not counted', { projectId, err: errorForLog(error) })
     }
   } catch {
     // Never let a counter decide anything.

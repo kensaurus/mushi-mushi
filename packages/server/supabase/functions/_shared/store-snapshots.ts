@@ -9,6 +9,7 @@
 
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { liveRuntimeDeps, loadConnectorEntries, runConnector } from './connectors/runtime.ts'
 import { STORE_KINDS, storeConnections } from './store-versions.ts'
 
@@ -25,7 +26,7 @@ const GRACE_MS = 10_000
 export async function readStores(db: Db, { budgetMs = 20_000, workers = 3 } = {}): Promise<{ apps: number; read: number }> {
   const t0 = Date.now()
   const { connected, error } = await storeConnections(db)
-  if (error) slog.error('store connections not read', { err: error.message })
+  if (error) slog.error('store connections not read', { err: errorForLog(error) })
   const ids = [...new Set(connected.map((c) => c.projectId))]
   if (!ids.length) return { apps: 0, read: 0 }
   const { data } = await db.from('connector_snapshots').select('project_id, observed_at').in('project_id', ids).in('kind', [...STORE_KINDS]).eq('is_current', true)
@@ -42,7 +43,7 @@ export async function readStores(db: Db, { budgetMs = 20_000, workers = 3 } = {}
         for (const entry of await loadConnectorEntries(db, id, deps, null, STORE_KINDS)) await runConnector(db, entry, null)
         read++
       } catch (err) {
-        slog.error('stores not read', { projectId: id, err: String(err) })
+        slog.error('stores not read', { projectId: id, err: errorForLog(err) })
       }
     }
   }

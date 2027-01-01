@@ -23,6 +23,7 @@ import { markCursorKeyPaid } from './cursor-keys.ts'
 import { readReadOnlyRun, startReadOnlyAgent, type ReadOnlyRun } from './cursor-readonly-agent.ts'
 import { buildPlanPrompt, parsePlanState, planBlock, planStep, PLAN_TEXT_MAX, type FixPlanState, type PlanWriterInputs } from './fix-plan-phase.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { markRouterRunFinished, markRouterRunStarted, recordRouterDecision, type RolePick } from './model-router-db.ts'
 import { projectOrgRow } from './project-org.ts'
 import { safetyCheck } from './safety-stops.ts'
@@ -165,7 +166,7 @@ export async function advancePlanSteps(
       apiKey = await keyFor(row.project_id, state.key_id)
       if (apiKey) run = await readRun(apiKey, state)
     } catch (err) {
-      plog.warn('plan run not read (next tick, or the time limit)', { attemptId: row.id, err: err instanceof Error ? err.message : String(err) })
+      plog.warn('plan run not read (next tick, or the time limit)', { attemptId: row.id, err: errorForLog(err) })
     }
     const step = planStep(state, run, now)
     if (step.kind === 'wait') {

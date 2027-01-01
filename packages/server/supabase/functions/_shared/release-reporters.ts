@@ -19,6 +19,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { buildNotificationMessage, createNotification, notifyFollowers } from './notifications.ts'
 import { runStatusTransitionSideEffects, type TransitionActor } from './report-transition.ts'
 import { toStoredStatus } from './report-status.ts'
@@ -95,7 +96,7 @@ export async function notifyReleaseReporters(
       .or(`fixed_release_id.is.null,fixed_release_id.eq.${release.id}`)
       .select('id')
     if (updErr) {
-      relLog.error('release_report_resolve_failed', { releaseId: release.id, reportId: report.id, error: updErr.message })
+      relLog.error('release_report_resolve_failed', { releaseId: release.id, reportId: report.id, error: errorForLog(updErr) })
       delivery.reporters_failed++
       continue
     }

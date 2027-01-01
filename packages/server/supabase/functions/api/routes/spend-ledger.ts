@@ -18,6 +18,7 @@ import { z } from 'npm:zod@3'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { readBodyCapped } from '../../_shared/read-body-capped.ts'
 import { aggregateBill, BILL_VENDORS, parseBillCsv, type BillVendor } from '../../_shared/spend-bill-csv.ts'
 import { MAX_LEDGER_ROWS_PER_IMPORT, recordBillImport, removeBillImport } from '../../_shared/spend-bill-imports.ts'
@@ -90,7 +91,7 @@ export function registerSpendLedgerRoutes(app: Hono<{ Variables: Variables }>, d
       })
       return c.json({ ok: true, data })
     } catch (err) {
-      slog.error('spend ledger failed', { orgId: access.orgId, err: (err as Error)?.message ?? String(err) })
+      slog.error('spend ledger failed', { orgId: access.orgId, err: errorForLog(err) })
       return jsonError(c, 'SPEND_FAILED', 'The spend ledger could not be built. Try again in a minute.', 500)
     }
   })
@@ -161,7 +162,7 @@ export function registerSpendLedgerRoutes(app: Hono<{ Variables: Variables }>, d
       entries: agg.entries,
     })
     if (!recorded.ok) {
-      slog.error('bill import write failed', { orgId: access.orgId, err: recorded.error })
+      slog.error('bill import write failed', { orgId: access.orgId, err: errorForLog(recorded.error) })
       return jsonError(c, 'DB_ERROR', 'The bill could not be saved. Nothing was imported.', 500)
     }
     const importId = recorded.importId
@@ -199,7 +200,7 @@ export function registerSpendLedgerRoutes(app: Hono<{ Variables: Variables }>, d
       now: deps.now().toISOString(),
     })
     if (!removed.ok) {
-      slog.error('bill import removal failed', { orgId: access.orgId, importId, err: removed.error })
+      slog.error('bill import removal failed', { orgId: access.orgId, importId, err: errorForLog(removed.error) })
       return jsonError(c, 'DB_ERROR', 'The import could not be removed. Try again: a retry finishes what this one started.', 500)
     }
     return c.json({ ok: true, data: { importId, rowsRemoved: removed.rowsRemoved, rowsRestored: removed.rowsRestored, restoredFrom: removed.restoredFrom } })

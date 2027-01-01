@@ -36,6 +36,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { LlmFailoverError, withAnthropicOrOpenAi } from '../_shared/llm-failover.ts'
@@ -228,7 +229,7 @@ suggested_assertions. Otherwise verdict=approved with a one-sentence reason.`
       keySource,
       langfuseTraceId: trace.id,
     })
-    rlog.error('sentinel LLM failed', { test: `${test.file}::${test.name}`, err: String(err) })
+    rlog.error('sentinel LLM failed', { test: `${test.file}::${test.name}`, err: errorForLog(err) })
     return { verdict: 'rejected', reasoning: 'sentinel-audit failed; defaulting to rejected', cached: false }
   }
 }
