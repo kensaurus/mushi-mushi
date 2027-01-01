@@ -169,6 +169,9 @@ export function probeStep(data: AiProbesResponse | null): ProbeStep {
   return 'ready'
 }
 
+/** The server's own list (probe-light.ts PROBE_TO_FIX_STATES): its sentence said "Nothing to fix" in a red box (2027-01-01). */
+const TO_FIX_STATES: ReadonlySet<string> = new Set(['filed', 'open', 'reopened', 'merged_still_open', 'capped'])
+
 /** The section's one status line. Never says "secure" or "passed". */
 export function probeStatusLine(data: AiProbesResponse | null): { text: string; tone: 'info' | 'warn' | 'danger' | 'neutral' } {
   const step = probeStep(data)
@@ -182,11 +185,11 @@ export function probeStatusLine(data: AiProbesResponse | null): { text: string; 
   const s = data!.lastRun?.summary
   if (waiting) {
     const head = s?.waiting?.length ? s.sentence : `${waiting.count} probe${waiting.count === 1 ? '' : 's'} wait${waiting.count === 1 ? 's' : ''} for tomorrow.`
-    const got = (s?.rules ?? []).some((r) => r.outcome === 'reproduced' && r.state !== 'accepted' && r.state !== 'dismissed')
+    const got = (s?.rules ?? []).some((r) => r.outcome === 'reproduced' && TO_FIX_STATES.has(r.state))
     return { text: `${head} Mushi Mushi sends the rest by itself after ${waiting.day} 00:00 UTC, with the daily check at 05:40 UTC.`, tone: got ? 'danger' : 'warn' }
   }
   if (!s) return { text: 'Not run yet.', tone: 'info' }
-  const found = s.rules.filter((r) => r.outcome === 'reproduced' && r.state !== 'accepted' && r.state !== 'dismissed').length
+  const found = s.rules.filter((r) => r.outcome === 'reproduced' && TO_FIX_STATES.has(r.state)).length
   const read = s.results.filter((r) => r.outcome === 'needs_you').length
   return { text: s.sentence, tone: found ? 'danger' : read ? 'warn' : 'neutral' }
 }
