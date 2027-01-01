@@ -37,6 +37,8 @@ export interface NoticeItem {
   urgent: boolean
   /** A fix that failed; the other stuck ones ask something. */
   failed: boolean
+  /** The date of its fix, or of the report: the mail's first look has no better one. */
+  since: string | null
 }
 
 export interface NoticeSettings {
@@ -87,6 +89,7 @@ export function noticeItems(projectId: string, app: string | null, needsYou: rea
       titleByAi: r.title_by_ai === true,
       urgent: kind === 'serious' && (r.severity ?? '').toLowerCase() === 'critical',
       failed: r.bug_state.state === 'fix_failed',
+      since: r.at,
     }
   })
 }
@@ -111,9 +114,18 @@ export interface NoticePlan {
   told: Record<string, string>
 }
 
-export function planNotices(settings: NoticeSettings, items: readonly NoticeItem[], now: Date): NoticePlan {
+/** The memory with these keys as of today, and the ones that left Needs you not long ago. */
+export function rememberKeys(keys: readonly string[], before: Record<string, string> | null, now: Date): Record<string, string> {
   const today = now.toISOString().slice(0, 10)
   const oldest = new Date(now.getTime() - FORGET_AFTER_DAYS * 86_400_000).toISOString().slice(0, 10)
+  const inList = new Set(keys)
+  const past = Object.entries(before ?? {})
+    .filter(([key, day]) => day >= oldest && !inList.has(key))
+    .sort((a, b) => b[1].localeCompare(a[1]))
+  return Object.fromEntries([...keys.map((key): [string, string] => [key, today]), ...past].slice(0, MAX_TOLD))
+}
+
+export function planNotices(settings: NoticeSettings, items: readonly NoticeItem[], now: Date): NoticePlan {
   const before = settings.told
   const current: string[] = []
   const fresh: NoticeItem[] = []
@@ -122,14 +134,7 @@ export function planNotices(settings: NoticeSettings, items: readonly NoticeItem
     if (before === null || item.key in before || !settings[item.kind]) current.push(item.key)
     else fresh.push(item)
   }
-  const inList = new Set(current)
-  const past = Object.entries(before ?? {})
-    .filter(([key, day]) => day >= oldest && !inList.has(key))
-    .sort((a, b) => b[1].localeCompare(a[1]))
-  const remember = (keys: readonly string[]): Record<string, string> =>
-    Object.fromEntries([...keys.map((key): [string, string] => [key, today]), ...past].slice(0, MAX_TOLD))
-
-  const known = remember(current)
+  const known = rememberKeys(current, before, now)
   const quiet = isQuietHour(settings, now)
   const minutes = settings.last_sent_at ? (now.getTime() - Date.parse(settings.last_sent_at)) / 60_000 : Number.POSITIVE_INFINITY
   const urgent = fresh.filter((i) => i.urgent)
@@ -138,8 +143,8 @@ export function planNotices(settings: NoticeSettings, items: readonly NoticeItem
   if (quiet) batch = settings.critical_at_night && criticalNow ? urgent : []
   // A critical bug takes the rest along: the person looks at the phone once.
   else if (criticalNow || minutes >= HOURS_BETWEEN_NOTICES * 60) batch = [...urgent, ...fresh.filter((i) => !i.urgent)]
-  batch = batch.slice(0, Math.max(0, MAX_TOLD - inList.size))
-  return { batch, known, told: batch.length > 0 ? remember([...current, ...batch.map((i) => i.key)]) : known }
+  batch = batch.slice(0, Math.max(0, MAX_TOLD - new Set(current).size))
+  return { batch, known, told: batch.length > 0 ? rememberKeys([...current, ...batch.map((i) => i.key)], before, now) : known }
 }
 
 function count(n: number, one: string, many: string): string {

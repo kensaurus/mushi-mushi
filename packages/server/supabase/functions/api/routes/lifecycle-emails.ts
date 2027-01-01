@@ -1,6 +1,6 @@
 /**
  * FILE: packages/server/supabase/functions/api/routes/lifecycle-emails.ts
- * PURPOSE: Console toggle for the lifecycle (setup) emails —
+ * PURPOSE: Console toggle for the setup emails and the "a bug needs you" emails —
  *          GET|PUT /v1/admin/me/lifecycle-emails. Backs the notifications
  *          switch in /settings. The signed one-click unsubscribe link lives
  *          in routes/public.ts (GET|POST /v1/public/email/unsubscribe).
