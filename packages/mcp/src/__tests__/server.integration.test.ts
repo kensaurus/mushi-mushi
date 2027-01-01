@@ -296,6 +296,7 @@ describe('tool → REST contract', () => {
         total: 3,
       },
     })
+    fetchStub.enqueue({ ok: true, data: { reports: [], total: 0 } }) // the worst open bugs
     const res = await client.callTool({ name: 'triage_next_steps', arguments: {} })
     const out = res.structuredContent as { steps: Array<{ action: string; tool?: string; args?: Record<string, unknown> }>; summary: string }
     expect(out.steps[0]).toMatchObject({ action: 'Answer 2 reporters waiting for a reply', tool: 'get_report_timeline', args: { reportId: 'r-wait' } })
@@ -313,6 +314,7 @@ describe('tool → REST contract', () => {
         total: 2,
       },
     })
+    fetchStub.enqueue({ ok: true, data: { reports: [], total: 0 } }) // the worst open bugs
     const res = await client.callTool({ name: 'triage_next_steps', arguments: {} })
     const out = res.structuredContent as { steps: Array<{ action: string }> }
     expect(out.steps.map((s) => s.action)).toEqual(['Batch 1 maintenance chore (dependency bumps)'])
@@ -504,7 +506,7 @@ describe('tool → REST contract', () => {
     expect(call.method).toBe('PATCH')
     expect(call.url).toBe(`${API_ENDPOINT}/v1/admin/reports/rep_1`)
     // The route keeps `note` as the console's internal Triage note; `reason` was dropped.
-    expect(call.body).toEqual({ status: 'dismissed', note: 'duplicate of rep_7' })
+    expect(call.body).toEqual({ status: 'dismissed', note: 'duplicate of rep_7', via: 'agent' })
   })
 
   it('get_knowledge_graph clamps depth at 4', async () => {

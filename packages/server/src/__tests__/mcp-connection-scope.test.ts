@@ -20,7 +20,7 @@ import {
   instructionsForConnection,
   parsePinnedProject,
   toolEnabledForConnection,
-  withAccountModeHint,
+  withConnectionHint,
 } from '../../supabase/functions/_shared/mcp-connection-scope.ts'
 
 const P = '1000000a-0000-4000-8000-000000000000'
@@ -103,9 +103,28 @@ describe('account-mode guidance', () => {
   it('adds the list_projects step to the instructions and to project-required errors only on an account connection', () => {
     expect(instructionsForConnection('Base.', { accountMode: true })).toBe(`Base. ${ACCOUNT_MODE_INSTRUCTIONS}`)
     expect(instructionsForConnection('Base.', {})).toBe('Base.')
-    expect(withAccountModeHint('projectId is required for get_inventory', { accountMode: true })).toContain('call list_projects')
-    expect(withAccountModeHint('projectId is required for get_inventory', {})).toBe('projectId is required for get_inventory')
-    expect(withAccountModeHint('Report not found', { accountMode: true })).toBe('Report not found')
+    // A connection given one app was told it "reaches several of your projects" (2027-01-01).
+    const limited = instructionsForConnection('Base.', { accountMode: true, limitedToProjects: true })
+    expect(limited).toContain('only the apps the user chose')
+    expect(limited).toContain('connect this server again')
+    expect(limited).not.toContain('several')
+    const given = (ids: string[]) => instructionsForConnection('Base.', { accountMode: true, limitedToProjects: true, onlyProjectIds: ids })
+    expect(given(['a'])).toContain('opens only one app')
+    expect(given(['a', 'b', 'c'])).toContain('opens only the 3 apps')
+    expect(given([])).toContain('was given no app')
+    expect(withConnectionHint('projectId is required for get_inventory', { accountMode: true })).toContain('call list_projects')
+    expect(withConnectionHint('projectId is required for get_inventory', {})).toBe('projectId is required for get_inventory')
+    expect(withConnectionHint('Report not found', { accountMode: true })).toBe('Report not found')
+  })
+
+  it('a "not found" on a connection given only some apps says what to do, and nothing about the other apps', () => {
+    const limited = { accountMode: true, limitedToProjects: true, onlyProjectIds: ['a'] }
+    const hint = withConnectionHint('Report not found', limited)
+    expect(hint).toMatch(/^Report not found — .*connect this server again/)
+    expect(hint).toContain('Check the id')
+    expect(withConnectionHint('projectId is required', limited)).not.toContain('several')
+    expect(withConnectionHint('Rate limit reached', limited)).toBe('Rate limit reached')
+    expect(withConnectionHint('Report not found', { limitedToProjects: true })).toBe('Report not found')
   })
 })
 

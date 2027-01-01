@@ -400,6 +400,59 @@ export interface TriageAction {
 }
 
 /**
+ * Statuses of a bug nobody is working on yet: the api's `?status=open`
+ * (_shared/open-bugs.ts OPEN_REPORT_STATUSES). `fixing` has its own step.
+ */
+const UNCLAIMED_STATUSES: ReadonlySet<unknown> = new Set(['new', 'queued', 'pending', 'submitted', 'classified', 'triaged', 'grouped', 'reopened'])
+
+export function isOpenReport(report: Row): boolean {
+  return UNCLAIMED_STATUSES.has(report.status)
+}
+
+/**
+ * The path triage_next_steps reads beside the newest reports: the worst open
+ * ones, however old. With the newest 100 alone, an app with many fixed bugs
+ * hid its two serious open ones (2027-01-01).
+ */
+export const WORST_OPEN_REPORTS_PATH = '/v1/admin/reports?status=open&sort=severity&limit=100'
+
+/** The newest reports and the worst open ones, each report once. */
+export function withWorstOpen(newest: Row[], worstOpen: Row[]): Row[] {
+  const seen = new Set(newest.map((r) => r.id))
+  return [...newest, ...worstOpen.filter((r) => !seen.has(r.id))]
+}
+
+/**
+ * A next step this connection can follow. A step used to name a tool that is
+ * off by default, so an agent that did as it was told got "tool disabled"
+ * (2027-01-01). A report tool that is off gives way to get_report_detail, and
+ * the reason says how to get each tool it names. `toolsetOf` answers with the
+ * toolset that turns a tool on, null when this key may not use it, and
+ * undefined for a word that is no tool. `turnOn` is this server's way to turn a
+ * toolset on, null when there is none. `projectId` is the project the caller
+ * named: a step about a report carries it, since an account connection has none.
+ */
+export function followableStep<T extends TriageAction>(
+  given: T,
+  isOn: (tool: string) => boolean,
+  toolsetOf: (tool: string) => string | null | undefined,
+  { turnOn, projectId }: { turnOn: (toolset: string) => string | null; projectId?: string },
+): T {
+  const step = projectId && given.args?.reportId ? { ...given, args: { ...given.args, projectId } } : given
+  const named = [step.tool ?? '', ...(step.reason.match(/\b(?:get|reply)(?:_[a-z]+)+\b/g) ?? [])]
+  const off = [...new Set(named)].filter((t) => toolsetOf(t) !== undefined && !isOn(t))
+  if (off.length === 0) return step
+  const notes = off.map((t) => {
+    const toolset = toolsetOf(t)
+    if (!toolset) return `${t} needs a key with mcp:write.`
+    const how = turnOn(toolset)
+    return how ? `${t} is off on this connection. ${how}` : `${t} is off on this connection.`
+  })
+  const swap = !!step.tool && off.includes(step.tool) && typeof step.args?.reportId === 'string' && isOn('get_report_detail')
+  return { ...step, ...(swap ? { tool: 'get_report_detail' } : {}), reason: [step.reason, ...notes].join(' ') }
+}
+
+/**
  * triage_issue's recommended next actions, from the report's state. Every
  * `args` object uses the tool's canonical (camelCase) parameter names.
  */
@@ -1148,4 +1201,9 @@ export function pageRepoDigest(data: unknown, offset = 0, maxChars = REPO_DIGEST
   out.page = pageInfo(end)
   out.text = text.slice(start, end)
   return out
+}
+
+/** A security finding a person set for later (Security page) waits for its day: not a chore yet. */
+export function isPutOff(r: Record<string, unknown>, now = Date.now()): boolean {
+  return typeof r.security_later_until === 'string' && Date.parse(`${r.security_later_until}T00:00:00Z`) > now
 }

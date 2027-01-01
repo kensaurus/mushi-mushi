@@ -210,3 +210,75 @@ describe('approved, but the project belongs to another account', () => {
     expect(error).toContain("Browser sign-in didn't complete")
   })
 })
+
+describe('mushi setup: the note for coding agents', () => {
+  const agents = () => join(dir, 'AGENTS.md')
+  const OWN = '# Rules\n\nNever push on a Friday.\n'
+  beforeEach(() => { saved.config = { ...TEST_CONFIG }; writeFileSync(agents(), OWN) })
+
+  it('adds it once, names this project and keeps what was there', async () => {
+    await setup([], server([]))
+    const once = readFileSync(agents(), 'utf8')
+    expect(once.startsWith(OWN)).toBe(true)
+    expect(once).toContain('get_fix_context')
+    expect(once).toContain(TEST_PROJECT_ID)
+    await setup([], server([]))
+    expect(readFileSync(agents(), 'utf8')).toBe(once)
+  })
+
+  it('writes nothing with --no-agent-note or --dry-run, signed in or not', async () => {
+    await setup(['--no-agent-note'], server([]))
+    const dry = await setup(['--dry-run'], server([]))
+    expect(dry.stdout).toContain('mushi:start')
+    saved.config = { endpoint: TEST_ENDPOINT }
+    const signedOut = await setup(['--dry-run'], server([]))
+    expect(signedOut.stdout).toContain('mushi:start')
+    expect(readFileSync(agents(), 'utf8')).toBe(OWN)
+  })
+
+  const withRules = (ide: string, ...more: string[]) => {
+    saved.config = { ...TEST_CONFIG }
+    return runCli(registerSetupCommands, ['setup', '--ide', ide, '--with-rules', '--no-agent-note', ...more], server([{ id: TEST_PROJECT_ID, name: 'shop' }]))
+  }
+  const RULES_HEAD = '# Mushi Mushi — evolution-loop coding rules'
+
+  it.each([['cursor', '.cursorrules'], ['claude', join('.claude', 'rules', 'mushi.md')]])('--with-rules for %s keeps what a person wrote in %s, before and after ours', async (ide, file) => {
+    const path = join(dir, file)
+    mkdirSync(join(path, '..'), { recursive: true })
+    writeFileSync(path, 'Use tabs.\n')
+    await withRules(ide)
+    const once = readFileSync(path, 'utf8')
+    expect(once.startsWith('Use tabs.\n')).toBe(true)
+    expect(once).toContain(RULES_HEAD)
+    writeFileSync(path, `${once.replace('## Before writing a fix', '## Old words')}\nNever touch billing.\n`)
+    await withRules(ide)
+    const twice = readFileSync(path, 'utf8')
+    expect(twice).toBe(`${once}\nNever touch billing.\n`)
+    expect(twice.split(RULES_HEAD)).toHaveLength(2)
+  })
+
+  it('--with-rules puts markers around the text an older version wrote, once; a dry run writes nothing', async () => {
+    const path = join(dir, '.cursorrules')
+    await withRules('cursor', '--dry-run')
+    expect(existsSync(path)).toBe(false)
+    await withRules('cursor')
+    const marked = readFileSync(path, 'utf8')
+    const unmarked = marked.split('\n').filter((l) => !/mushi:(start|end)/.test(l)).join('\n')
+    writeFileSync(path, `${unmarked}Mine.\n`)
+    for (let run = 0; run < 2; run++) {
+      await withRules('cursor')
+      expect(readFileSync(path, 'utf8')).toBe(`${marked}Mine.\n`)
+    }
+    const windows = (text: string) => text.replace(/\n/g, '\r\n')
+    writeFileSync(path, windows(`${unmarked}Mine.\n`))
+    await withRules('cursor')
+    expect(readFileSync(path, 'utf8')).toBe(windows(`${marked}Mine.\n`))
+  })
+
+  it('names no project when every project is wired', async () => {
+    await setup(['--all-projects'], server([{ id: TEST_PROJECT_ID, name: 'Shop' }, { id: OTHER, name: 'Blog' }]))
+    const text = readFileSync(agents(), 'utf8')
+    expect(text).toContain('mushi:start')
+    expect(text).not.toContain('projectId')
+  })
+})

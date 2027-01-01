@@ -19,7 +19,7 @@ export const CHAT_DESCRIPTION_EDITS: Readonly<Record<string, ReadonlyArray<reado
   ],
   triage_next_steps: [
     [
-      'Call this first when the user asks "what needs my attention / what should I triage or fix".',
+      'Call this first when the user asks "what needs my attention" or "fix the worst bug".',
       'Useful for "what needs my attention?" or "what should I fix next?".',
     ],
   ],
@@ -126,14 +126,13 @@ export function chatDescription(name: string, description: string): string {
 
 /**
  * A triage_next_steps step as a chat connection returns it. Chat has no
- * triage_issue or reply_to_reporter, so the step points at the report and the
- * console. The steps themselves stay word for word the same as the stdio
- * server's (triage-waiting-parity.test.ts).
+ * reply_to_reporter, so the step points at the console. The steps themselves
+ * stay word for word the same as the stdio server's
+ * (triage-waiting-parity.test.ts).
  */
 export function chatStep<T extends { reason: string; tool?: string }>(step: T): T {
   return {
     ...step,
     reason: step.reason.replace(/answer with reply_to_reporter\.$/, 'answer in the Mushi Mushi console.'),
-    ...(step.tool === 'triage_issue' ? { tool: 'get_report_detail' } : {}),
   }
 }

@@ -40,6 +40,20 @@ export interface McpToolInvocationInput {
   }
 }
 
+/**
+ * What mcp_tool_invocations keeps about a failed tool: the api's own code
+ * (NOT_FOUND, INSUFFICIENT_SCOPE), else the JSON-RPC code. Every api failure
+ * used to be stored as "-32000", so nobody could tell a missing bug from a key
+ * without the scope, and any other error stored the start of its message,
+ * which can hold report text. Messages are never kept.
+ */
+export function toolErrorCode(err: unknown): string {
+  const { code, data } = (err ?? {}) as { code?: unknown; data?: { code?: unknown } | null }
+  const apiCode = data?.code
+  if (typeof apiCode === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(apiCode)) return apiCode
+  return typeof code === 'number' ? String(code) : 'INTERNAL'
+}
+
 /** SHA-256 (hex, first 16 chars) of sorted arg key:type pairs — no values. */
 export async function fingerprintToolArgs(
   args: Record<string, unknown> | undefined,

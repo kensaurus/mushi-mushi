@@ -23,6 +23,58 @@ export interface CliConfigSnapshot {
   path: string
   /** True when the file existed and parsed (it may still lack an apiKey). */
   found: boolean
+  /** The profile read, when the file holds several. */
+  profile?: string
+}
+
+const isRow = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/**
+ * The saved sign-in in the CLI's parsed config file. `mushi login` writes
+ * named profiles (`{ version: 2, activeProfile, profiles }`); an older file is
+ * flat and is the `default` profile. This server read only the flat shape, so
+ * on a machine with profiles it found no key at all (2027-01-01).
+ *
+ * The profile is the CLI's choice (packages/cli/src/config.ts
+ * resolveProfileName: MUSHI_PROFILE, then activeProfile, then `default`), with
+ * one addition: when this server's entry names a project and the active
+ * profile is for another one, the profile saved for that project is used. A
+ * MUSHI_PROFILE that does not exist is never replaced by another profile.
+ */
+export function cliConfigFrom(
+  parsed: unknown,
+  path: string,
+  env: Readonly<Record<string, string | undefined>>,
+): CliConfigSnapshot {
+  const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : undefined)
+  const snapshot = (row: Record<string, unknown>, profile?: string): CliConfigSnapshot => ({
+    apiKey: text(row.apiKey),
+    projectId: text(row.projectId),
+    endpoint: text(row.endpoint),
+    apiKeyEndpoint: text(row.apiKeyEndpoint),
+    path,
+    found: true,
+    ...(profile ? { profile } : {}),
+  })
+  const file = isRow(parsed) ? parsed : {}
+  const named = env.MUSHI_PROFILE?.trim()
+  if (!isRow(file.profiles)) return named && named !== 'default' ? snapshot({}, named) : snapshot(file)
+  const profiles = Object.entries(file.profiles).filter((entry): entry is [string, Record<string, unknown>] => isRow(entry[1]))
+  const rowOf = (name: string) => profiles.find(([n]) => n === name)?.[1]
+  const active = named || text(file.activeProfile) || 'default'
+  const project = env.MUSHI_PROJECT_ID?.trim()
+  const forProject =
+    !named && project && rowOf(active)?.projectId !== project
+      ? profiles.find(([, row]) => row.projectId === project && text(row.apiKey))?.[0]
+      : undefined
+  const name = forProject ?? active
+  return snapshot(rowOf(name) ?? {}, name)
+}
+
+/** Where the saved key is, for a message: the file, and the profile when it has several. Never the key. */
+export function savedKeyPlace(cli: CliConfigSnapshot): string {
+  return cli.profile ? `${cli.path} (profile "${cli.profile}")` : cli.path
 }
 
 /** The env vars this binary reads credentials and routing from. */
@@ -48,6 +100,11 @@ export interface ResolvedStdioCredentials {
   apiKey: string
   projectId: string
   endpoint: string
+  /**
+   * False when the key comes from the environment and the project only from the
+   * saved sign-in: the two may be for different apps.
+   */
+  projectNamed: boolean
   /** Where the key came from — '' when there is none. */
   apiKeySource: 'env' | 'cli-config' | ''
   /** Env vars whose value was an unexpanded placeholder, with that literal value. */
@@ -65,6 +122,12 @@ export interface ResolvedStdioCredentials {
    * key is then left out: it goes only to the server it was saved for.
    */
   savedKeyFor: string | null
+  /**
+   * The CLI's saved key for this same server when MUSHI_API_KEY is set to
+   * another one, else ''. key-scopes.ts chooseKey uses it when the env key
+   * turns out to be an SDK key.
+   */
+  savedKey: string
 }
 
 /** Whether two addresses are the same server (scheme, host and port). */
@@ -169,17 +232,20 @@ export function resolveStdioCredentials(
     : null
   const endpoint = endpointError ? '' : configured || defaultEndpoint
   const keyServer = cli.apiKeyEndpoint?.trim() || cliEndpoint || defaultEndpoint
-  const savedKeyFor = !envKey && cliKey && endpoint && !sameOrigin(endpoint, keyServer) ? keyServer : null
+  const keyIsForThisServer = !!endpoint && sameOrigin(endpoint, keyServer)
+  const savedKeyFor = !envKey && cliKey && endpoint && !keyIsForThisServer ? keyServer : null
   const usableCliKey = savedKeyFor ? '' : cliKey
   return {
     apiKey: envKey || usableCliKey,
     projectId: envProject || cli.projectId?.trim() || '',
+    projectNamed: !!envProject || (!envKey && !!cli.projectId?.trim()),
     endpoint,
     apiKeySource: envKey ? 'env' : usableCliKey ? 'cli-config' : '',
     placeholders,
     endpointError,
     endpointWarning,
     savedKeyFor,
+    savedKey: envKey && cliKey !== envKey && keyIsForThisServer ? cliKey : '',
   }
 }
 
@@ -234,7 +300,9 @@ export function missingApiKeyReport({ env, cli, resolved }: MissingKeyReportInpu
       ? `has a key for ${resolved.savedKeyFor}, which is not sent to ${resolved.endpoint}`
       : cli.apiKey
       ? 'present'
-      : 'file exists but has no "apiKey" field'
+      : cli.profile
+        ? `no key in profile "${cli.profile}"`
+        : 'file exists but has no "apiKey" field'
   const endpointEnv = env.MUSHI_API_ENDPOINT?.trim()
   const placeholderLines = placeholderFixLines(resolved.placeholders)
   return [

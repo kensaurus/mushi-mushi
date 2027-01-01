@@ -405,6 +405,8 @@ mushi billing cap 0                    # clear spend cap
 
 Full catalog: **162 tools** in [`packages/mcp/src/catalog.ts`](packages/mcp/src/catalog.ts) — generated docs at [`apps/docs/content/sdks/mcp-tools.mdx`](apps/docs/content/sdks/mcp-tools.mdx). Vibe-coder incident loop: [`apps/docs/content/quickstart/incident-loop.mdx`](apps/docs/content/quickstart/incident-loop.mdx) (`get_fix_context` → prompt `summarize_report_for_fix`).
 
+To fix a bug with these tools: `triage_next_steps` names the worst open one, `get_fix_context` returns its diagnosis and the fix prompt, `transition_status` closes it with what fixed it. `reply_to_reporter` and `get_report_timeline` are off by default; `enable_toolset` turns them on (`fixes` and `triage`). Look here (or call `find_tools`) before you write a script against the API.
+
 Core MCP tools (`mcp:read` scope): `get_recent_reports`, `get_report_detail`, `get_fix_context`, `query_lessons`, `list_lessons`, `list_qa_story_runs`, `get_qa_story_run`
 
 Notification tools (`mcp:write` scope): `test_notification_channel`

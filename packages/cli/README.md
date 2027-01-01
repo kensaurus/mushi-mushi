@@ -27,7 +27,7 @@ It ends with a checklist: dependencies installed, settings written, SDK in your 
 
 **Credentials** come from the [console](https://mushi.kensaur.us): the **project ID** is on the **Manage apps** page; the **API key** is under **Set up → Make an app key** (`report:write`), not the AI keys in Settings. No project yet? The wizard can open the console for you.
 
-For your editor, `mushi setup` writes the hosted MCP entry by default: the editor opens a browser sign-in on first use and no key is stored on disk. Add `--stdio` for a local server instead.
+For your editor, `mushi setup` writes the hosted MCP entry by default: the editor opens a browser sign-in on first use and no key is stored on disk. Add `--stdio` for a local server instead. It also adds a short note to `AGENTS.md` or `CLAUDE.md`, so your coding agent knows when to call Mushi Mushi; your own text stays, and `--no-agent-note` leaves it out.
 
 ## Commands
 
