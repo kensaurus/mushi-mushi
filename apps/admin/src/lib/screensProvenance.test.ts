@@ -59,6 +59,8 @@ describe('checkAgain', () => {
   })
   it('calls a check three days old out of date, even with no fix since', () => {
     expect(checkAgain('2026-11-30T19:20:48Z', { fixes: 0 }, now)?.line).toBe('Your last check is 3 days old. Your app may have changed since.')
+    // No second sentence that only says the date again.
+    expect(checkAgain('2026-11-30T19:20:48Z', { fixes: 0 }, now)?.scoresNote).toBe('')
     expect(checkAgain('2026-12-01T14:02:31Z', { fixes: 0 }, now)).toBeNull()
     expect(checkAgain('2026-12-01T14:02:31Z', null, now)).toBeNull()
   })

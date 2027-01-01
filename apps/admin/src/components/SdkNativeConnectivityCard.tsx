@@ -237,14 +237,6 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
           </div>
         )}
 
-        {/* Healthy summary */}
-        {!loading && diag && status === 'healthy' && (
-          <div className={`flex items-center gap-2 rounded-sm px-3 py-2 text-xs ${CHIP_TONE.ok}`}>
-            <IconCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            <span>{meta.subtitle}</span>
-          </div>
-        )}
-
         {/* Sync result */}
         {syncDone && (
           <div className={`rounded-sm px-3 py-2 text-xs space-y-1 ${nothingWritten ? CHIP_TONE.warn : CHIP_TONE.ok}`}>

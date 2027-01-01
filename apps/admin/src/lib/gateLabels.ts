@@ -111,6 +111,7 @@ export function gateLabel(gate: string): string {
 const RULE_LABELS: Record<string, string> = {
   provider_key_invalid: 'A connected key was rejected',
   byok_key_invalid: 'An AI key was rejected',
+  god_file: 'Very large file',
   spend_cap_unset: 'No spend cap or AI budget',
   webhook_never_delivered: 'A webhook never delivered',
   index_stale: 'The code index is out of date',

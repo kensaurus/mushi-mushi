@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gateLabel } from './gateLabels'
+import { gateLabel, ruleLabel } from './gateLabels'
 
 const GATE_IDS = [
   'dead_handler',
@@ -34,5 +34,9 @@ describe('gateLabel', () => {
 
   it('names dead handlers without a gate number', () => {
     expect(gateLabel('dead_handler')).toBe('Dead handlers')
+  })
+
+  it('says what a "god file" is', () => {
+    expect(ruleLabel('god_file')).toBe('Very large file')
   })
 })

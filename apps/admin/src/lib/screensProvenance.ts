@@ -105,7 +105,7 @@ export interface CheckAgain {
   fixes: number
   /** "Your last check is 12 days old, and 48 fixes shipped since." */
   line: string
-  /** "These scores are from 21 Nov, before them." */
+  /** "These scores are from 21 Nov, before those fixes." Empty with no fix since: the page already says the date. */
   scoresNote: string
 }
 
@@ -146,7 +146,7 @@ export function checkAgain(
       ? `Your last check is ${age}, and ${fixes === 1 ? '1 fix' : `${fixes} fixes`} shipped since.`
       : `Your last check is ${age}. Your app may have changed since.`
   const n = old ? fixes : fixed
-  return { days, fixes, line, scoresNote: n ? `These scores are from ${when}, before ${n === 1 ? 'that fix' : 'those fixes'}.` : `These scores are from ${when}.` }
+  return { days, fixes, line, scoresNote: n ? `These scores are from ${when}, before ${n === 1 ? 'that fix' : 'those fixes'}.` : '' }
 }
 
 /** What a check that ended with an error left out, in one line. Null when it finished whole. */
