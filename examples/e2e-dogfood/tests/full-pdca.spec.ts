@@ -109,7 +109,10 @@ test.describe('Full PDCA dogfood', () => {
   })
 
   test('Plan/dedup — duplicate submission groups under the original', async ({ request }) => {
-    test.skip(!createdReportId, 'First test must succeed before dedup can run')
+    expect(
+      createdReportId,
+      'Plan (report ingest round-trips through fast-filter) must leave a reportId',
+    ).toBeTruthy()
 
     const dupId = await submitReport(request, {
       description: `${MARKER} — login button is unresponsive (dup candidate)`,
@@ -150,7 +153,10 @@ test.describe('Full PDCA dogfood', () => {
   })
 
   test('Do — fix-dispatch picks up the report and opens an attempt', async ({ request }) => {
-    test.skip(!createdReportId, 'Plan must succeed first')
+    expect(
+      createdReportId,
+      'Plan (report ingest round-trips through fast-filter) must leave a reportId',
+    ).toBeTruthy()
     test.skip(!ADMIN_TOKEN, 'MUSHI_ADMIN_JWT required to dispatch via admin API')
 
     // The API mounts the route at `/v1/admin/fixes/dispatch` (plural `fixes`).
@@ -208,21 +214,24 @@ test.describe('Full PDCA dogfood', () => {
   })
 
   test('Act — attempt leaves pending, or has a GitHub PR URL with E2E_LIVE_GITHUB=1', async () => {
-    test.skip(!createdReportId, 'Plan must succeed first')
+    expect(
+      createdReportId,
+      'Plan (report ingest round-trips through fast-filter) must leave a reportId',
+    ).toBeTruthy()
+    // Do cannot dispatch without the admin JWT, so Act cannot run either.
+    test.skip(!ADMIN_TOKEN, 'MUSHI_ADMIN_JWT required to dispatch via admin API')
 
-    // Act only means something if Do actually dispatched an attempt. If the
-    // `fix_attempts` table has no row for our report, it means Do was
-    // skipped (no ADMIN_JWT) — skip Act too so we don't silently pass on
-    // the absence of a fix-worker dispatch.
+    // Act only means something if Do actually dispatched an attempt. A missing
+    // row means Do left nothing behind, so this step fails instead of skipping.
     const { data: precheck } = await db
       .from('fix_attempts')
       .select('id')
       .eq('report_id', createdReportId!)
       .limit(1)
-    test.skip(
-      !precheck || precheck.length === 0,
-      'No fix_attempts row — Do stage did not dispatch (likely MUSHI_ADMIN_JWT missing).',
-    )
+    expect(
+      precheck?.length ?? 0,
+      'Do (fix-dispatch picks up the report and opens an attempt) must leave a fix_attempts row',
+    ).toBeGreaterThan(0)
 
     if (!LIVE_GITHUB) {
       // No GitHub calls are intercepted here. Without E2E_LIVE_GITHUB=1,
