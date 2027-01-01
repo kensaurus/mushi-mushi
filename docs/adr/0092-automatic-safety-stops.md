@@ -35,8 +35,9 @@ Normal lane streaks stayed at 7 or below; ten lanes reached 10 or more.
    - `spend_spike`: window spend ≥ max(3 × the 7-day baseline scaled to the
      window, $5);
    - `spend_ceiling`: window spend ≥ $25;
-   - `failure_streak`: the last 8 cloud fix jobs, or the last 8 counted claims
-     of one lane, all failed, within 7 days.
+   - `failure_streak`: the last 8 cloud fix jobs, or the last 8 counted runs
+     of one lane, all failed, within 7 days (since 2027-01-01 a run that fixes
+     several bugs together counts once, not once per bug).
 
    Thresholds live on `project_settings` with a CHECK on their bounds.
    App-wide stops pause dispatch, fix runs, local lanes and automatic merges;

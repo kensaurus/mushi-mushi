@@ -25,7 +25,7 @@ and none of them trips on a normal day.
 | AI spend spike | AI spend in the window is this many times the usual (the 7 days before, scaled to the window), and past the floor | 3 times, and over $5 | Same as above |
 | AI spend ceiling | AI spend in the window reaches the ceiling, whatever the usual is | $25 in 24 hours | Same as above |
 | Cloud fixes failing | The last runs of cloud fixes all failed | 8 in a row | Cloud fixes only |
-| A local lane failing | The last runs of one local lane all failed (skipped and empty runs do not count) | 8 in a row | That lane only |
+| A local lane failing | The last runs of one local lane all failed (skipped and empty runs do not count). A run that fixes several bugs together counts once | 8 in a row | That lane only |
 
 The Fixes queue shows the same stops at the top, with **Reset** and **Pause** beside each
 ([Fixes](/admin/fixes#what-holds-fixes-and-how-they-were-supervised)).
