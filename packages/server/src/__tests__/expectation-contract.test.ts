@@ -136,6 +136,14 @@ describe('computeExpectation', () => {
       expect(computeExpectation(input([{ filename: 'package.json', patch: p }, lock])).bucket).toBe('le30')
     })
 
+    it('reads a crafted version line at once (REGRESSION 2027-01-01, CodeQL js/redos)', () => {
+      for (const line of [`+!:0.0${'\t\t0'.repeat(60)}!`, `+!:0.0${'\t\t0'.repeat(5000)}!`, `+a${' '.repeat(200_000)}!`]) {
+        const start = performance.now()
+        expect(computeExpectation(input([{ filename: 'package.json', patch: `@@ -1 +1 @@\n${line}` }])).bucket).not.toBe('le10')
+        expect(performance.now() - start).toBeLessThan(500)
+      }
+    })
+
     it('a code change beside it is read as code, without the lockfile lines', () => {
       const e = computeExpectation(input([{ filename: 'package.json', patch: bump }, lock, { filename: 'src/a.ts', patch: patch(30) }]))
       expect(e.bucket).toBe('le30')

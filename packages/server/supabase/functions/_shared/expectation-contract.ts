@@ -174,9 +174,12 @@ export function changeTypeOf(files: ReadonlyArray<{ filename: string; lines: num
 const MANIFEST_FILE = /(^|\/)(package\.json|pnpm-workspace\.yaml)$/i
 /**
  * One `name: version` line of a manifest; the name is captured. Versions and ranges only: a script, a
- * setting, another package's name or an address is not one.
+ * setting, another package's name or an address is not one. Each space can be read in one way only, or a
+ * crafted line takes minutes (CodeQL js/redos).
  */
-const VERSION_LINE = /^[+-]\s*["']?([^"':\s][^"':]*)["']?\s*:\s*["']?[\^~<>=]*\s*\d+\.\d[\w.+-]*(?:\s+[\^~<>=]*\s*\d[\w.+-]*)*["']?,?\s*$/
+const VERSION_LINE = /^[+-]\s*["']?([^"':\s][^"':]*)["']?\s*:\s*["']?(?:[\^~<>=]+\s*)?\d+\.\d[\w.+-]*(?:\s+(?:[\^~<>=]+\s*)?\d[\w.+-]*)*["']?,?\s*$/
+/** No version line is longer; the patch of a pull request is text a stranger can write. */
+const VERSION_LINE_MAX = 400
 /** `minimatch@>=7.0.0 <11.0.10` is an override for a range; the package's name is captured. */
 const RANGE_KEY = /^(.+?)@[\^~<>=\d].*$/
 
@@ -197,7 +200,7 @@ function isVersionUpdate(files: ReadonlyArray<{ filename: string; patch: string 
     for (const line of f.patch.split('\n')) {
       // Not a change, a file header, an empty line or a comment.
       if (!/^[+-]/.test(line) || /^(\+\+\+|---)/.test(line) || /^[+-]\s*(#.*)?$/.test(line)) continue
-      const key = VERSION_LINE.exec(line)?.[1]
+      const key = line.length > VERSION_LINE_MAX ? undefined : VERSION_LINE.exec(line)?.[1]
       if (!key) return false
       const range = RANGE_KEY.exec(key)
       moved[line[0] as '+' | '-'].add(range?.[1] ?? key)
