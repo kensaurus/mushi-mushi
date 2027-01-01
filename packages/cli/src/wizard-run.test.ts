@@ -217,11 +217,42 @@ describe('"Count visits?"', () => {
     expect(code()).toContain('trackSessions: true,')
   })
 
-  it('--yes asks nothing, writes nothing about visits and says they are counted', async () => {
+  // An AI editor usually runs --yes, and nobody saw the question: counting everyone's visits is the owner's to choose.
+  it('--yes asks nothing, writes that visits are off and says so', async () => {
     vanillaApp()
-    expect(await wizard()).toContain('counts visits. Say so in your privacy page, or turn it off')
-    expect(code()).not.toContain('trackSessions')
+    expect(await wizard({ dryRun: true })).toContain('Visits: not counted.')
+    const out = await wizard()
+    expect(out).toContain('counts no visits. To record some for a while')
+    expect(out).not.toMatch(/counts visits|visits are counted/i)
+    expect(code()).toContain("trackSessions: 'on-demand',")
     expect(typed.asked).toEqual([])
+  })
+
+  it('--yes prints the setting where the code is pasted by hand', async () => {
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'demo', dependencies: { react: '19.0.0', vite: '6.0.0' } }))
+    writeFileSync(join(dir, 'package-lock.json'), '{}')
+    mkdirSync(join(dir, 'src'))
+    expect(await wizard()).toContain("trackSessions: 'on-demand',")
+  })
+
+  it('a yes from before stays a yes in a --yes run', async () => {
+    vanillaApp()
+    await atTerminal('yes')
+    const first = code()
+    expect(await wizard()).toContain('counts visits, as you chose')
+    expect(code()).toBe(first)
+  })
+
+  it.each([
+    ["trackSessions: 'on-demand'", 'counts no visits'],
+    ['trackSessions: false', 'counts no visits'],
+    ['', 'counts visits. Say so in your privacy page'],
+  ])('an app whose own code has "%s" keeps it, and the last line says what it does', async (setting, said) => {
+    vanillaApp()
+    const own = `import { Mushi } from 'mushi-mushi'\nMushi.init({ ${setting} })\n`
+    writeFileSync(join(dir, 'src/main.js'), own)
+    expect(await wizard()).toContain(said)
+    expect(code()).toBe(own)
   })
 
   it('an app that already uses the SDK is not asked and not changed', async () => {
@@ -299,7 +330,7 @@ describe('a run ends with what is proven', () => {
     expect(out).toContain('Not finished yet: 4 of 5 done. Next: start your app, open it and send one report with the report button, then run `npx mushi-mushi doctor`')
     expect(out).not.toContain('Setup complete.')
     expect(process.exitCode).toBeUndefined()
-    expect(out).toContain('Mushi Mushi counts visits. Say so in your privacy page, or turn it off with analytics: { enabled: false }')
+    expect(out).toContain('Mushi Mushi counts no visits.')
   })
 
   it('"Setup complete." once the app itself has checked in with these settings', async () => {

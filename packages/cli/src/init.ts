@@ -1479,6 +1479,12 @@ export async function applySnippetPlan(
   return { kind: 'written', file: plan.file };
 }
 
+/** What the app's own code says about visits, for the last line of a run that changes nothing there. */
+async function visitSettingsOf(cwd: string, file: string): Promise<SnippetSetting[]> {
+  const { readFile } = await import('node:fs/promises');
+  return visitSettingsIn(await readFile(resolve(cwd, file), 'utf8').catch(() => ''));
+}
+
 /**
  * Offer (or, with `--yes`, make) the snippet edit. JSX-provider frameworks
  * are never auto-edited: the snippet must wrap the user's render tree, and
@@ -1492,16 +1498,15 @@ async function maybeInjectSnippet(
   installFailed: boolean,
 ): Promise<{ outcome: SnippetOutcome; settings: readonly SnippetSetting[] }> {
   let plan = await planSnippetInjection(cwd, framework);
-  let settings = plan.kind === 'inject' ? plan.settings : [];
+  let settings = plan.kind === 'inject' ? plan.settings : plan.kind === 'present' ? await visitSettingsOf(cwd, plan.file) : [];
   // Only a new app is asked. One that already has the SDK keeps what it has.
   const isNew = plan.kind === 'manual' || (plan.kind === 'inject' && !plan.alreadyInjected);
-  if (isNew && !options.yes && isInteractive() && countsVisits(framework.id)) {
-    const count = await askCountVisits(framework.id);
-    if (count !== null) {
-      const dir = installedDir(cwd, framework.packageName);
-      settings = [visitsSetting(count, framework.id, dir && (readPackageJson(dir)?.version ?? ''))];
-      plan = await planSnippetInjection(cwd, framework, settings);
-    }
+  if (isNew && countsVisits(framework.id)) {
+    // Nobody answered means nobody said yes: visits stay off until the owner records some (ADR 0156).
+    const count = !options.yes && isInteractive() ? ((await askCountVisits(framework.id)) ?? false) : false;
+    const dir = installedDir(cwd, framework.packageName);
+    settings = [visitsSetting(count, framework.id, dir && (readPackageJson(dir)?.version ?? ''))];
+    plan = await planSnippetInjection(cwd, framework, settings);
   }
   if (installFailed && plan.kind === 'inject' && !plan.alreadyInjected) {
     p.log.warn(`Left ${plan.file} alone: importing a package that is not installed would break your app.`);
@@ -2005,7 +2010,7 @@ export function planInitDryRun(input: DryRunInput): string[] {
   if (isNew && countsVisits(framework.id)) {
     lines.push(
       options.yes
-        ? 'Visits: counted. Nobody is asked; the end of the run says how to turn it off.'
+        ? 'Visits: not counted. The snippet says so; you can record some later, from the console.'
         : 'Visits: ask whether to count them, and write the answer into the snippet.',
     );
   }

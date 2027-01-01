@@ -83,7 +83,8 @@ Flags (forwarded to the wizard):
   --endpoint <url>              override the Mushi API endpoint (self-hosted)
   -y, --yes                     take the defaults: detected framework, saved credentials, browser sign-in;
                                 replaces Mushi Mushi settings already in your env file and adds the
-                                snippet to a plain JavaScript app, without asking
+                                snippet to a plain JavaScript app, without asking; a new app counts
+                                no visits until you record some from the console
                                 (required in non-interactive shells such as an AI agent's terminal, where
                                 the sign-in URL is printed and the project is picked by the app's name)
   -v, --version                 print the version and exit
