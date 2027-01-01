@@ -27,8 +27,10 @@ describe('the Do step of a fix with a branch and no pull request', () => {
   })
 
   it('says it was cancelled', () => {
-    const out = html({ status: 'cancelled' })
+    const out = html({ status: 'cancelled', check_run_conclusion: 'success' })
     expect(out).toContain('Cancelled before a pull request opened')
+    expect(out).toContain('Nothing to merge')
+    expect(out).not.toContain('awaiting merge')
     expect(out).not.toContain('agent working')
     expect(out).not.toContain('In flight')
   })

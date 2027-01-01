@@ -186,7 +186,8 @@ function buildReceipts(
   if (shippedOnGithub) actStamp = 'done'
   else if (isFailed) actStamp = 'failed'
   else if (blocker) actStamp = ACT_BLOCKER_STAMP[blocker]
-  else if (ciConclusion === 'success' || hasPr) actStamp = 'pending'
+  // Checks can pass on a branch; without a pull request there is nothing to merge.
+  else if (hasPr) actStamp = 'pending'
   const actProof = shippedOnGithub
     ? fix.merged_at
       ? 'Merged on GitHub — report closed as merged when the webhook ran'
@@ -199,7 +200,9 @@ function buildReceipts(
           ? ciConclusion === 'success'
             ? 'CI passed — awaiting merge from console or GitHub'
             : 'Awaiting merge'
-          : 'Not yet — needs Do + Check first'
+          : isCancelled
+            ? 'Nothing to merge'
+            : 'Not yet — needs Do + Check first'
   const act: StageReceipt = {
     id: 'act',
     stamp: actStamp,

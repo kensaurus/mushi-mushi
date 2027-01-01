@@ -400,7 +400,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
           </label>
           <input
             id="auto-decide-why-input"
-            className="min-w-0 flex-1 rounded-sm border border-edge bg-surface px-2 py-1 text-2xs text-fg"
+            className="min-w-48 flex-1 rounded-sm border border-edge bg-surface px-2 py-1 text-2xs text-fg"
             value={decideWhy}
             maxLength={300}
             onChange={(e) => setDecideWhy(e.target.value)}
