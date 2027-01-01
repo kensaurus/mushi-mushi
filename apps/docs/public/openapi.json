@@ -12661,7 +12661,7 @@
           {
             "name": "source",
             "in": "query",
-            "description": "What filed it.",
+            "description": "What filed it. update: library updates.",
             "schema": {
               "type": "string",
               "enum": [
@@ -12671,7 +12671,19 @@
                 "task",
                 "test",
                 "check",
-                "backlog"
+                "backlog",
+                "update"
+              ]
+            }
+          },
+          {
+            "name": "updates",
+            "in": "query",
+            "description": "apart: leave library updates out of new, classified and reopened, as status=open always does. source=update lists them.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "apart"
               ]
             }
           },
