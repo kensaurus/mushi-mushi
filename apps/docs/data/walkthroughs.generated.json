@@ -77,11 +77,11 @@
     "id": "connect-editor",
     "title": "Connect your AI editor",
     "summary": "Pick your editor, add Mushi Mushi, then ask it to fix the latest bug.",
-    "video": "/walkthroughs/connect-editor.mp4?v=972866293a",
-    "poster": "/walkthroughs/connect-editor.jpg?v=b1497260a9",
+    "video": "/walkthroughs/connect-editor.mp4?v=ee9966bf96",
+    "poster": "/walkthroughs/connect-editor.jpg?v=f35d1080f8",
     "width": 1600,
     "height": 1000,
-    "duration": 29.84,
+    "duration": 29.97,
     "chapters": [
       {
         "t": 3.08,
@@ -89,17 +89,17 @@
         "detail": "Cursor, VS Code and Claude Code are first. Eight more are under Other editors."
       },
       {
-        "t": 10.39,
+        "t": 10.43,
         "title": "Add Mushi Mushi to it",
         "detail": "For Claude Code it is one terminal command. Then you sign in from Claude Code. There is no key to copy."
       },
       {
-        "t": 15.51,
+        "t": 15.64,
         "title": "Then ask your editor for the fix",
         "detail": "“Get the latest Mushi Mushi bug and fix it.” Your editor reads the diagnosis and the fix prompt for you."
       },
       {
-        "t": 19.55,
+        "t": 19.68,
         "title": "Prefer the terminal? Use the CLI",
         "detail": "Three commands to copy: install it, log in, and connect your editor."
       }

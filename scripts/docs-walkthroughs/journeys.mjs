@@ -18,6 +18,7 @@ const SITE = 'https://kensaur.us/mushi-mushi' // the public home page
 export const PRIVACY = [
   ...(process.env.TEST_USER_EMAIL ? [[process.env.TEST_USER_EMAIL, 'you@example.com']] : []),
   ['solo-boss-cloud', 'my-other-app'],
+  ['kensaurus/mushi-mushi', 'my-team/mushi-mushi'],
   ['Kenji', 'Guide'], // the name beside the figure on a page; before the team, which is written small
   ['kenji', 'my-team'], // the team over the menu
   ['overseas-ci', 'my-computer'],
