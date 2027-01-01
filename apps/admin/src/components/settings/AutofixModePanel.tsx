@@ -9,7 +9,7 @@
  *          The server writes autofix_mode and autofix_enabled together, so
  *          the Integrations switch and this control never disagree. Only a
  *          project owner or admin may change it; others see it read-only.
- *          Nothing merges without a person in any position.
+ *          Who merges is another switch, "Decide for me" (autofixMode.ts whoMergesWords).
  */
 
 import { useCallback, useEffect, useState } from 'react'

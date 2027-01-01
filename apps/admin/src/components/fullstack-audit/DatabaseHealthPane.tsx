@@ -31,7 +31,8 @@ export interface DbHealthPayload {
   projectRef: string | null
   /** Set instead of health when the app is not linked yet. */
   reason?: 'no_supabase_pat' | 'no_project_ref'
-  sharedWith?: string[]
+  /** The other apps on the same Supabase project. Null: that could not be read. */
+  sharedWith?: string[] | null
   /** Why size, cache and connections are missing, when the stats read failed. */
   statsError?: string | null
   health?: {
@@ -93,7 +94,17 @@ function advisorWords(c: NonNullable<DbHealthPayload['health']>['counts']): stri
 /** The database in the list: its state, and the one thing to know. */
 export function databaseState(payload: DbHealthPayload | null): { state: StatusWordState; words: string } {
   if (!payload?.health) return { state: 'not_checked', words: payload?.reason === 'no_project_ref' ? 'No Supabase project is linked' : 'No Supabase token is saved' }
-  return { state: GRADE[payload.health.grade], words: advisorWords(payload.health.counts) || 'The Supabase advisors found nothing' }
+  const found = advisorWords(payload.health.counts) || 'The Supabase advisors found nothing'
+  const others = payload.sharedWith?.length ?? 0
+  return { state: GRADE[payload.health.grade], words: others > 0 ? `${found}. Shared with ${pluralizeWithCount(others, 'other app')}` : found }
+}
+
+/** "This app, B and C use one database …"; null when no other app does. */
+function sharedLine(sharedWith: string[] | null | undefined): string | null {
+  if (sharedWith === null) return 'Mushi Mushi could not read whether other apps use this database too.'
+  if (!sharedWith?.length) return null
+  const names = ['This app', ...sharedWith]
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} use one database. Each of them shows these same numbers.`
 }
 
 function Facts({ rows }: { rows: Array<[string, ReactNode]> }) {
@@ -141,7 +152,7 @@ export function DatabaseHealthPane({ payload, readAt }: { payload: DbHealthPaylo
 
 function HealthBody({ payload, h }: { payload: DbHealthPayload; h: NonNullable<DbHealthPayload['health']> }) {
   const facts: Array<[string, ReactNode]> = [['Project', <code key="ref">{payload.projectRef ?? 'unknown'}</code>]]
-  if (payload.sharedWith?.length) facts.push(['Shared with', payload.sharedWith.join(', ')])
+  const shared = sharedLine(payload.sharedWith)
   const sizeWords = sizeLine(h)
   if (sizeWords) facts.push(['Size', sizeWords])
   if (h.cacheHitPct != null) facts.push(['Read from memory', `${h.cacheHitPct}% of reads`])
@@ -149,6 +160,7 @@ function HealthBody({ payload, h }: { payload: DbHealthPayload; h: NonNullable<D
   if (h.statsReset) facts.push(['Last restart', `${consoleDate(h.statsReset)}; reads are counted from then`])
   return (
     <>
+      {shared ? <p className="max-w-reading text-sm text-fg" data-testid="database-shared">{shared}</p> : null}
       <Facts rows={facts} />
       {payload.statsError ? (
         <p className="max-w-reading text-sm text-fg-secondary">Size, cache and connections could not be read this time ({payload.statsError}). The advisors below are current.</p>

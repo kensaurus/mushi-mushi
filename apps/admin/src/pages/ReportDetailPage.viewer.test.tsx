@@ -185,7 +185,7 @@ describe('an open bug as a viewer', () => {
     const asked = document.querySelector('[role="dialog"]')!
     expect(asked.textContent).toContain('Start a fix for this report?')
     expect(asked.textContent).toContain('opens a draft PR on')
-    expect(asked.textContent).toContain('Nothing merges until you review it')
+    expect(asked.textContent).toContain('Your app changes only when that PR is merged.')
     expect(asked.querySelector('[data-testid="dispatch-instructions"]')).not.toBeNull()
     expect([...asked.querySelectorAll('button')].map(words)).toContain('Start a fix')
   })

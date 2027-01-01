@@ -536,7 +536,7 @@ describe('Sentry titles and environment', () => {
   })
 
   it('takes the environment from the event and never assumes production', () => {
-    expect(opsEventFromSentry({ outcome: 'created', issueId: '9', level: 'error', title: 'Error spike: >10 errors in 15min', environment: null })?.facts).toContainEqual({ label: 'Environment', value: 'not set' })
+    expect(opsEventFromSentry({ outcome: 'created', issueId: '9', level: 'error', title: 'Error spike: >10 errors in 15min', environment: null })?.facts?.some((f) => f.label === 'Environment')).toBe(false)
     expect(opsEventFromSentry({ outcome: 'created', issueId: '9', level: 'error', title: 'x', environment: 'production' })?.facts).toContainEqual({ label: 'Environment', value: 'production' })
   })
 

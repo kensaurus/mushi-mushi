@@ -12,7 +12,7 @@
  *                           "confident diagnoses" stays; the model's own
  *                           confidence no longer decides it.
  *
- *          Nothing merges without a person in any position.
+ *          Who merges is another switch, "Decide for me" (ADR 0055).
  *
  *          Stored in project_settings.autofix_mode (migration
  *          20261130180000). `autofix_enabled` stays, derived from the mode and

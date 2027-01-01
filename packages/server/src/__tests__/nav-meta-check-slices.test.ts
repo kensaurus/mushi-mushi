@@ -51,6 +51,7 @@ beforeAll(async () => {
       stub: 0,
       total: 3,
       hasInventory: true,
+      draftProposals: 2,
       lastGateRunAt: '2026-10-25T10:00:00Z',
       topPriority: 'clear',
     },
@@ -114,6 +115,7 @@ describe('nav-meta check slices', () => {
     })
     expect(body.data.slices.inventory).toMatchObject({
       hasInventory: true,
+      draftProposals: 2,
       lastGateRunAt: '2026-10-25T10:00:00Z',
       topPriority: 'clear',
     })

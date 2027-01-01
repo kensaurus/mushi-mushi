@@ -8,7 +8,7 @@
  *          _shared/plain-title.ts, which titles the revert PRs it opens.
  */
 
-import { packageFirst } from './format'
+import { packageFirst, trackerIdLast } from './format'
 import { plainText } from './proposedFix'
 
 /** Default length of a one-line title. */
@@ -55,4 +55,22 @@ export function plainTitleOr(raw: string | null | undefined, fallback: string, m
 export function bugTitle(raw: string, max = PLAIN_TITLE_MAX): string {
   const dash = raw.indexOf(' — ')
   return plainTitleOr(packageFirst(dash >= 12 ? raw.slice(0, dash) : raw), raw, max)
+}
+
+/** Guards a description with no sentence end; the same number as the server's reportTitle. */
+const REPORT_TITLE_MAX = 300
+
+/** A bug's title text, from the server or a row, as one line; a leading tracker id goes last. Empty stays empty. */
+export function reportHeadline(raw: string, max = REPORT_TITLE_MAX): string {
+  return trackerIdLast(bugTitle(raw.trim(), max))
+}
+
+/**
+ * A bug's title, the one way the console picks it: its title, else its summary, else what the reporter
+ * wrote. REGRESSION (2027-01-01): one bug had its title on Bugs and its summary on Fixes and in the search.
+ * The server's _shared/report-display-title.ts `reportTitle` gives the same words (reportTitle.parity.test.ts).
+ */
+export function reportTitle(row: { title?: string | null; summary?: string | null; description?: string | null } | null | undefined, max = REPORT_TITLE_MAX): string | null {
+  const raw = [row?.title, row?.summary, row?.description].map((t) => t?.trim()).find(Boolean)
+  return raw ? reportHeadline(raw, max) : null
 }

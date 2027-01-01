@@ -242,3 +242,28 @@ describe('splitBodyCta and slackChipShown', () => {
     expect(slackChipShown(failed, false)).toBe(true)
   })
 })
+
+describe('alarms that read the same', () => {
+  // REGRESSION (2027-01-01): one error that Sentry split into several issues stood in the list once per issue.
+  const same = (id: string, at: string, over: Partial<OpsEvent> = {}) =>
+    ev({ id, severity: 'warn', kind: 'sentry.new_issue', title: 'Request failed', url: `https://sentry.example/${id}`, thread_key: `sentry:${id}`, occurred_at: at, ...over })
+
+  it('are one row that keeps every alarm, and count once', () => {
+    const view = needsLookView([same('a', '2026-11-15T04:00:00Z'), same('b', '2026-11-17T04:00:00Z'), same('c', '2026-11-16T04:00:00Z')])
+    expect(view.warnings).toHaveLength(1)
+    expect(view.warnings[0]!.ids).toEqual(['b', 'c', 'a'])
+    expect(view.warnings[0]!.alike!.map((e) => e.id)).toEqual(['c', 'a'])
+    expect(view.count).toBe(1)
+  })
+
+  it('stay apart when the app, the severity, the text or a follow-up differs', () => {
+    const view = needsLookView([
+      same('a', '2026-11-17T04:00:00Z'),
+      same('b', '2026-11-17T03:00:00Z', { project_id: 'p2' }),
+      same('c', '2026-11-17T02:00:00Z', { body: 'in checkout()' }),
+      same('d', '2026-11-17T01:00:00Z', { severity: 'urgent' }),
+      same('e', '2026-11-17T00:00:00Z', { acked_at: '2026-11-17T00:30:00Z' }),
+    ])
+    expect([...view.failures, ...view.warnings].map((i) => i.ids)).toEqual([['d'], ['a'], ['b'], ['c']])
+  })
+})

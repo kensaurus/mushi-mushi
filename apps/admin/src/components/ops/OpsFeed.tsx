@@ -13,6 +13,7 @@
 import { useState } from 'react'
 import type { OpsApp, OpsEvent } from '../../lib/opsTypes'
 import { Btn, Badge } from '../ui'
+import { Details } from '../ui/Details'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import {
   SEVERITY_META,
@@ -41,6 +42,9 @@ import { IconChevronDown } from '../icons'
 import { OpsAppIcon } from './OpsCoverage'
 import { OpsEventMark } from './OpsMarks'
 import { consoleDate } from '../../lib/format'
+
+/** Alarms stored before 2027-01-01 say "Environment: not set", which nobody can set here (the server leaves it out now). */
+const saysNothing = (f: OpsEvent['facts'][number]): boolean => f.label === 'Environment' && f.value === 'not set'
 
 /** "Store: Over the air" -> label + value; a fact without a short label stays whole. */
 function factParts(f: string): { label: string | null; value: string } {
@@ -122,7 +126,7 @@ function EventRow({
   // Two incidents with one title read as one unless the open card says the last one ended.
   const again = lastEndedAt ? `A new incident: the last one ended ${agoText(lastEndedAt, now)}` : null
   // A code sent as a value ("Feature: receipt_read") reads as words (scorecard C2).
-  const facts = [again, amountFact(e), ...e.facts.filter((f) => !(severityHeaded && f === levelFact)).map((f) => `${f.label}: ${codeName(f.value)}`)].filter(
+  const facts = [again, amountFact(e), ...e.facts.filter((f) => !(severityHeaded && f === levelFact) && !saysNothing(f)).map((f) => `${f.label}: ${codeName(f.value)}`)].filter(
     (f): f is string => Boolean(f),
   )
   return (
@@ -254,7 +258,18 @@ function ThreadItem({ item, ctx, inGroup = false }: { item: FeedThreadItem; ctx:
   const ackThis = item.ids.length > 1 ? () => onAckMany(item.ids) : onAck
   return (
     <>
-      <EventRow e={event} app={byId.get(event.project_id ?? '')} now={now} canAck={canAck} acking={acking.has(event.id)} onAck={ackThis} focused={focusId === event.id} copies={item.ids.length} inGroup={inGroup} slackEnabled={slackEnabled} severityHeaded={ctx.severityHeaded} lastEndedAt={item.lastEndedAt} latestAt={item.latestAt} first={ctx.firstId === event.id} />
+      <EventRow e={event} app={byId.get(event.project_id ?? '')} now={now} canAck={canAck} acking={acking.has(event.id)} onAck={ackThis} focused={item.ids.includes(focusId ?? '')} copies={item.ids.length} inGroup={inGroup} slackEnabled={slackEnabled} severityHeaded={ctx.severityHeaded} lastEndedAt={item.lastEndedAt} latestAt={item.latestAt} first={ctx.firstId === event.id} />
+      {item.alike && (
+        <Details className="pb-2" summary={`Each of the ${item.alike.length + 1} alarms`} testId={`ops-alike-${event.id}`}>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1">
+            {[event, ...item.alike].map((e) => (
+              <li key={e.id}>
+                {e.url ? <a href={e.url} target="_blank" rel="noopener noreferrer" className={LINK_ACCENT}>{consoleDate(e.occurred_at, { time: true })} ↗</a> : consoleDate(e.occurred_at, { time: true })}
+              </li>
+            ))}
+          </ul>
+        </Details>
+      )}
       {replies.length > 0 && (
         <ol className="ml-8 pb-1" aria-label={`Replies to ${event.title}`}>
           {replies.map((r) => (

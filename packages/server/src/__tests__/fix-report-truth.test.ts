@@ -24,8 +24,8 @@ import {
   failedFixPreviews,
   fixTruthWindowStart,
   FIX_TRUTH_WINDOW_DAYS,
-  reportTitle,
 } from '../../supabase/functions/_shared/fix-report-truth-load.ts'
+import { reportTitle, reportTitleByAi } from '../../supabase/functions/_shared/report-display-title.ts'
 import { GLOT_ATTEMPTS, GLOT_REPORT_IDS, GLOT_REPORTS } from './fixtures/glot-fix-attempts.ts'
 
 const reportsById = new Map<string, TruthReport>(GLOT_REPORTS.map((r) => [r.id, r]))
@@ -186,6 +186,13 @@ describe('credentialFailureProvider', () => {
 })
 
 describe('reportTitle', () => {
+  it('REGRESSION (2027-01-01): prefers the title, as the Bugs page does', () => {
+    expect(reportTitle({ title: 'The cart forgets a voucher', summary: 'applyVoucher() drops state on re-render', description: 'x' })).toBe('The cart forgets a voucher')
+    expect(reportTitle({ title: ' ', summary: 'applyVoucher() drops state', description: 'x' })).toBe('applyVoucher() drops state')
+    expect(reportTitleByAi({ title: 'The cart forgets a voucher', summary: null })).toBe(true)
+    expect(reportTitleByAi({ title: null, summary: ' ', description: 'my voucher is gone' })).toBe(false)
+  })
+
   it('prefers the summary, else the description', () => {
     expect(reportTitle({ summary: '  Audio breaks ', description: 'x' })).toBe('Audio breaks')
     // Was cut at 80 with "…"; since 2026-12-04 the whole first sentence goes out and the console clamps it.

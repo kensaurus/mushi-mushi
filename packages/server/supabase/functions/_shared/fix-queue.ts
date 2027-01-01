@@ -173,7 +173,7 @@ export function answeredWithoutPr(state: { state: string; agent_verdict?: string
 export interface FixQueueRow {
   report_id: string
   title: string | null
-  /** The title is the AI's summary, not the reporter's words. */
+  /** A model wrote the title, not the reporter (report-display-title.ts). */
   title_by_ai?: boolean
   severity?: string | null
   bug_state: { state: string; label: string; line: string; action: { kind: string; label: string; url?: string | null; provider?: string }; fix_offered: boolean; agent_verdict?: string; sentry_quiet?: SentryQuiet | null }

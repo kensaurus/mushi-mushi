@@ -48,6 +48,7 @@ import { comingBack, emptyCopy, sourceCards, type CollectionSource, type SignalP
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { usePromoteSignal } from '../../lib/promoteSignal'
+import { reportTitle } from '../../lib/plainTitle'
 import { reportDetailPath } from '../../lib/reportUrl'
 import { PANE_FROM_REM, PANE_PAD } from '../../lib/pageLayout'
 import { useWideBody } from '../../lib/useWideBody'
@@ -136,7 +137,7 @@ function SourceIcon({ id }: { id: CollectionSource['id'] }) {
 }
 
 function headline(row: ReportRow): string {
-  return (row.title ?? row.summary ?? row.description ?? '').split('\n')[0]!.trim() || 'Untitled'
+  return (row.title || row.summary || row.description || '').split('\n')[0]!.trim()
 }
 
 /** The signal's clicks in words, over all reports of one cause. */
@@ -149,7 +150,7 @@ function clickWords(rows: readonly ReportRow[], text: string | null | undefined)
 export function signalTitle(rows: readonly ReportRow[]): string {
   const title = headline(rows[0]!)
   const clicks = clickWords(rows, title)
-  return clicks ? [clicks.what, clicks.page].filter(Boolean).join(' at ') : title
+  return clicks ? [clicks.what, clicks.page].filter(Boolean).join(' at ') : (reportTitle(rows[0]) ?? 'Untitled')
 }
 
 const PLATFORM_WORD: Readonly<Record<string, string>> = {

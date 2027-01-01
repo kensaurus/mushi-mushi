@@ -263,6 +263,9 @@ describe('VerifiedMergeCard', () => {
     state.settings = { ...SETTINGS, secondJudgeKey: null }
     await render()
     expect(q('verify-judge-key')!.textContent).toContain('No OpenAI or OpenRouter key')
+    // REGRESSION (2027-01-01): "Mushi Mushi never merges on its own" stood here with "Decide for me" on.
+    expect(host.textContent).toContain('verified merge cannot merge')
+    expect(host.textContent).not.toContain('never merges on its own')
   })
 
   it('is read-only for a viewer', async () => {

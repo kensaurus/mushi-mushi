@@ -175,6 +175,26 @@ describe('loadFixQueue: undecided fixes never age out', () => {
   })
 })
 
+// 2027-01-01: Fixes named a bug by its summary, Bugs by its title.
+describe('loadFixQueue: a bug keeps the name it has on Bugs', () => {
+  it('reads the title with the summary, and shows the title', async () => {
+    const t = tables()
+    t.reports = t.reports.map((r) => ({ ...r, title: 'The cart forgets a voucher' }))
+    const db = fakeDb(t) as { from: (table: string) => { select: (cols: string) => unknown } }
+    const asked: string[] = []
+    const q = await loadFixQueue({ from: (table: string) => {
+      const b = db.from(table)
+      const select = b.select
+      b.select = (cols: string) => (asked.push(`${table}: ${cols}`), select(cols))
+      return b
+    } } as never, P, { now: NOW })
+    expect(q.needs_you[0]).toMatchObject({ title: 'The cart forgets a voucher', title_by_ai: true })
+    const named = asked.filter((s) => s.startsWith('reports:') && /\bsummary\b/.test(s))
+    expect(named.length).toBeGreaterThan(0)
+    for (const s of named) expect(s).toMatch(/\btitle\b/)
+  })
+})
+
 // Home waited for the older undecided fixes to load on their own after the window's (2026-12-26).
 describe('loadFixQueue: older undecided fixes load with the window', () => {
   const reads = async (withOlder: boolean) => {

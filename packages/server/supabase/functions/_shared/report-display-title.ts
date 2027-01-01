@@ -21,16 +21,41 @@
  *   picks and trims the stored text.
  */
 
+import { bugTitle } from './plain-title.ts'
+
 const TITLE_CAP = 300
 
-export function reportDisplayTitle(row: {
+export interface ReportTitleText {
   title?: string | null
   summary?: string | null
   description?: string | null
-} | null | undefined): string | null {
-  const raw = [row?.title, row?.summary, row?.description]
+}
+
+/** The text a report is named by: its title, else its summary, else what the reporter wrote. */
+function titleText(row: ReportTitleText | null | undefined): string | null {
+  return [row?.title, row?.summary, row?.description]
     .map((value) => (typeof value === 'string' ? value.trim() : ''))
-    .find((value) => value.length > 0)
+    .find((value) => value.length > 0) ?? null
+}
+
+/**
+ * A bug's title, the same on every page (2027-01-01: Bugs showed the title, Fixes the summary of the same
+ * bug). One line: what stands before the dash, its first sentence. The console clamps it with CSS and shows
+ * it in full on hover; `max` only guards a description with no sentence end.
+ * The console's lib/plainTitle.ts `reportTitle` gives the same words (reportTitle.parity.test.ts).
+ */
+export function reportTitle(row: ReportTitleText | null | undefined, max = TITLE_CAP): string | null {
+  const raw = titleText(row)
+  return raw ? bugTitle(raw, max) : null
+}
+
+/** A model wrote the title that `reportTitle` shows, not the reporter. */
+export function reportTitleByAi(row: ReportTitleText | null | undefined): boolean {
+  return Boolean(row?.title?.trim() || row?.summary?.trim())
+}
+
+export function reportDisplayTitle(row: ReportTitleText | null | undefined): string | null {
+  const raw = titleText(row)
   if (!raw) return null
   const oneLine = raw.replace(/\s+/g, ' ')
   if (oneLine.length <= TITLE_CAP) return oneLine
