@@ -34,6 +34,7 @@ import { boundedArray } from '../../_shared/bounded-array.ts'
 import { apiKeyAuth, getOrgIdFromContext, jwtAuth, requireApiKeyScope, requireServiceRoleAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { mintProjectApiKey, prepareApiKey } from '../../_shared/api-key-mint.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
@@ -383,7 +384,7 @@ async function ingestEvent(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
   )
   if (recorded.status === 'error') {
     if (recorded.missing) return jsonError(c, 'MIGRATION_PENDING', 'The Ops hub is waiting for database update 20261117120000_ops_hub.', 409)
-    olog.error('ops event insert failed', { projectId, err: recorded.error })
+    olog.error('ops event insert failed', { projectId, err: errorForLog(recorded.error) })
     return jsonError(c, 'DB_ERROR', 'The event could not be stored.', 500)
   }
   if (recorded.status === 'duplicate') {
@@ -391,7 +392,7 @@ async function ingestEvent(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
   }
   deps.runInBackground(
     deliverOpsEvent(db as never, recorded.event, { fetchImpl: deps.fetchImpl, now: deps.now, adminBaseUrl: deps.adminBaseUrl() }).catch((err) =>
-      olog.error('ops delivery failed', { id: recorded.event.id, err: String(err).slice(0, 200) }),
+      olog.error('ops delivery failed', { id: recorded.event.id, err: errorForLog(err) }),
     ),
   )
   return c.json({ ok: true, data: { id: recorded.event.id, status: 'created' } }, 202)
@@ -673,7 +674,7 @@ async function putSettings(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
       changed.push(`webhooks.${cat}`)
     }
   } catch (err) {
-    olog.error('ops settings vault write failed', { orgId: org.orgId, err: String(err).slice(0, 200) })
+    olog.error('ops settings vault write failed', { orgId: org.orgId, err: errorForLog(err) })
     return jsonError(c, 'VAULT_ERROR', 'The secret could not be saved. Nothing was changed.', 500)
   }
   for (const cat of OPS_CATEGORIES) {
@@ -717,7 +718,7 @@ async function putSettings(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
   if (error) {
     if (body.rules && (error.code === '42703' || error.code === 'PGRST204')) return jsonError(c, 'MIGRATION_PENDING', 'Alert rules are waiting for database update 20261205600000_ops_alert_rules.', 409)
     if (error.code === '23505') return jsonError(c, 'TEAM_IN_USE', 'This Slack workspace is already connected to another Mushi Mushi team.', 409)
-    olog.error('ops settings save failed', { orgId: org.orgId, err: error.message })
+    olog.error('ops settings save failed', { orgId: org.orgId, err: errorForLog(error) })
     return jsonError(c, 'DB_ERROR', 'The Slack settings could not be saved.', 500)
   }
   void deps
@@ -842,7 +843,7 @@ async function mintOpsKey(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
   if (refused) return refused
   const mint = await deps.mintKey(db, { projectId, label, scopes: OPS_KEY_SCOPES, prepared, createdBy: userId })
   if (!mint.ok) {
-    olog.error('ops key mint failed', { projectId, err: mint.error.message })
+    olog.error('ops key mint failed', { projectId, err: errorForLog(mint.error) })
     return jsonError(c, 'DB_ERROR', 'The ops key could not be created.', 500)
   }
   return c.json({ ok: true, data: { id: mint.minted.id, key: mint.minted.key, prefix: mint.minted.prefix, scopes: [...OPS_KEY_SCOPES], label } }, 201)
@@ -911,7 +912,7 @@ async function postResponseUrl(url: string, reply: SlashReply, deps: OpsRouteDep
       signal: AbortSignal.timeout(5_000),
     })
   } catch (err) {
-    olog.warn('ops response_url post failed', { err: String(err).slice(0, 120) })
+    olog.warn('ops response_url post failed', { err: errorForLog(err) })
   }
 }
 
@@ -972,7 +973,7 @@ async function slackCommand(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
   deps.runInBackground(
     runOpsCommand(db as never, cmd, ctx)
       .catch((err) => {
-        olog.error('ops command failed', { sub: cmd.sub, orgId: ctx.orgId, err: String(err).slice(0, 200) })
+        olog.error('ops command failed', { sub: cmd.sub, orgId: ctx.orgId, err: errorForLog(err) })
         return eph('Something went wrong reading that. Try again in a minute.')
       })
       .then((reply) => postResponseUrl(responseUrl, reply, deps)),
@@ -1069,7 +1070,7 @@ async function slackInteraction(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
         ? 'Could not mute this alert yet: Mushi Mushi is waiting for database update 20261120090000_ops_mutes_scope. Nothing was muted.'
         : 'Could not mute this alert. Try again in a minute.'
     await slackApi(token, 'chat.postMessage', { channel: event.slack_channel, thread_ts: event.slack_thread_ts ?? event.slack_ts, text }, opts)
-  })().catch((err) => olog.error('ops interaction failed', { eventId, err: String(err).slice(0, 200) }))
+  })().catch((err) => olog.error('ops interaction failed', { eventId, err: errorForLog(err) }))
   deps.runInBackground(work)
   await audit.resolve('accepted', 200)
   return c.body(null, 200)

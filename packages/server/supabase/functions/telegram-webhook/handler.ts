@@ -36,6 +36,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { bodyTooLarge, withinBodyLimit } from '../_shared/body-limit.ts'
 import { AI_INTERACTION_LINE, AI_PART, aiNotice } from '../_shared/ai-text-mark.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { constantTimeEqual } from '../_shared/slack-verify.ts'
 import type { VoiceIngestInput, VoiceIngestResult } from '../_shared/voice-intake.ts'
 
@@ -374,7 +375,7 @@ async function ingestAudioMessage(
   try {
     file = await deps.downloadFile(token, media.file_id)
   } catch (err) {
-    log.error('telegram file download failed', { projectId, err: String(err) })
+    log.error('telegram file download failed', { projectId, err: errorForLog(err) })
     await deps.sendMessage(projectId, chatId, `❌ I couldn't fetch that audio — ${String((err as Error).message ?? err)}`, {
       replyToMessageId: message.message_id,
     })
@@ -425,7 +426,7 @@ async function handleCallback(
     return { handled: 'callback_no_token' }
   }
   const answer = (text: string) =>
-    deps.answerCallbackQuery(token, cb.id, text).catch((err) => log.warn('answerCallbackQuery failed', { err: String(err) }))
+    deps.answerCallbackQuery(token, cb.id, text).catch((err) => log.warn('answerCallbackQuery failed', { err: errorForLog(err) }))
 
   const m = /^(vc|vx):(.+)$/.exec(cb.data ?? '')
   if (!m) {
@@ -469,7 +470,7 @@ async function handleCallback(
     try {
       await deps.editMessageText(token, chatId, cb.message.message_id, edited)
     } catch (err) {
-      log.warn('editMessageText failed, sending a new message', { err: String(err) })
+      log.warn('editMessageText failed, sending a new message', { err: errorForLog(err) })
       await deps.sendMessage(projectId, chatId, outcome, { replyToMessageId: cb.message.message_id })
     }
   }
@@ -507,7 +508,7 @@ export async function routeTelegramUpdate(
     const externalId = `telegram:${update.update_id}`
     if (await sessionExists(deps.db, projectId, externalId)) return { handled: 'audio', duplicate: true }
     const work = ingestAudioMessage(projectId, update, message, deps).catch((err) => {
-      log.error('telegram audio ingest failed', { projectId, updateId: update.update_id, err: String(err) })
+      log.error('telegram audio ingest failed', { projectId, updateId: update.update_id, err: errorForLog(err) })
       deps.reportError?.(err, { tags: { source: 'telegram-webhook', kind: 'audio' } })
     })
     ;(deps.waitUntil ?? defaultWaitUntil)(work)
@@ -523,7 +524,7 @@ export async function routeTelegramUpdate(
     const externalId = `telegram:${update.update_id}`
     if (await sessionExists(deps.db, projectId, externalId)) return { handled: 'text', duplicate: true }
     const work = ingestTextMessage(projectId, update, message, text, deps).catch((err) => {
-      log.error('telegram text ingest failed', { projectId, updateId: update.update_id, err: String(err) })
+      log.error('telegram text ingest failed', { projectId, updateId: update.update_id, err: errorForLog(err) })
       deps.reportError?.(err, { tags: { source: 'telegram-webhook', kind: 'text' } })
     })
     ;(deps.waitUntil ?? defaultWaitUntil)(work)
@@ -576,7 +577,7 @@ export async function handleTelegramWebhook(req: Request, deps: TelegramWebhookD
     return json({ ok: true, data: outcome })
   } catch (err) {
     // Never 5xx after auth — Telegram would retry the same update forever.
-    log.error('telegram update failed', { projectId, updateId: update.update_id, err: String(err) })
+    log.error('telegram update failed', { projectId, updateId: update.update_id, err: errorForLog(err) })
     deps.reportError?.(err, { tags: { source: 'telegram-webhook' } })
     return json({ ok: false, error: { code: 'INTERNAL', message: 'Update could not be processed' } }, 200)
   }

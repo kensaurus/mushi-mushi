@@ -48,6 +48,7 @@ import { boundedArray } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey, apiKeyAuth, jwtAuth, requireApiKeyScope } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { mintProjectApiKey } from '../../_shared/api-key-mint.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
@@ -186,7 +187,7 @@ async function mintRunnerKey(c: Context, deps: CiRouteDeps): Promise<Response> {
   if (refused) return refused
   const mint = await deps.mintKey(db, { projectId, label: `runner:${label}`, scopes: RUNNER_KEY_SCOPES, prepared, createdBy: userId })
   if (!mint.ok) {
-    clog.error('runner key mint failed', { projectId, err: mint.error.message })
+    clog.error('runner key mint failed', { projectId, err: errorForLog(mint.error) })
     return jsonError(c, 'DB_ERROR', 'The runner key could not be created.', 500)
   }
   return c.json(
@@ -245,7 +246,7 @@ async function ciOverview(c: Context, deps: CiRouteDeps): Promise<Response> {
       await liveSyncProjects(db as never, { ...deps.collector, fetchImpl: deps.fetchImpl ?? deps.collector.fetchImpl, now: deps.now }, scope)
     } catch (err) {
       // The stored data still renders; the page says how fresh it is.
-      clog.warn('ci live sync failed', { err: err instanceof Error ? err.message : String(err) })
+      clog.warn('ci live sync failed', { err: errorForLog(err) })
     }
   }
 
@@ -263,7 +264,7 @@ async function ciOverview(c: Context, deps: CiRouteDeps): Promise<Response> {
     if (cache.size > OVERVIEW_CACHE_MAX) cache.delete(cache.keys().next().value as string)
     return c.json({ ok: true, data })
   } catch (err) {
-    clog.error('ci overview read failed', { err: err instanceof Error ? err.message : String(err) })
+    clog.error('ci overview read failed', { err: errorForLog(err) })
     return jsonError(c, 'CI_OVERVIEW_FAILED', 'The CI overview could not be read. Try again in a minute.', 500)
   }
 }
@@ -290,7 +291,7 @@ async function ciCompare(c: Context, deps: CiRouteDeps): Promise<Response> {
     }
     return c.json({ ok: true, data })
   } catch (err) {
-    clog.error('ci compare failed', { err: err instanceof Error ? err.message : String(err) })
+    clog.error('ci compare failed', { err: errorForLog(err) })
     return jsonError(c, 'CI_COMPARE_FAILED', 'The CI cost comparison could not be read. Try again in a minute.', 500)
   }
 }
@@ -422,7 +423,7 @@ async function putCostSettings(c: Context, deps: CiRouteDeps): Promise<Response>
   const { error } = await db.from('ci_cost_settings').upsert(row, { onConflict: 'organization_id' })
   if (error) {
     if (isMissingObject(error)) return jsonError(c, 'MIGRATION_PENDING', 'CI cost settings can be saved once the database update 20261022050303_ci_cost_compare is applied.', 409)
-    clog.error('ci cost settings save failed', { orgId: org.orgId, err: error.message })
+    clog.error('ci cost settings save failed', { orgId: org.orgId, err: errorForLog(error) })
     return jsonError(c, 'DB_ERROR', 'The CI cost settings could not be saved.', 500)
   }
   const after = normalizeCostSettings(org.orgId, { ...row, updated_at: now.toISOString() })
@@ -521,7 +522,7 @@ async function rerunFixCi(c: Context, deps: CiRouteDeps): Promise<Response> {
         dedupe_key: `${RERUN_REFUSED_DEDUPE_PREFIX}${a.id}:${at}`,
         payload: { rerunRefused: 'actions_write', by: userId },
       })
-      if (refusedErr) clog.warn('ci rerun refusal fix_event insert failed (non-fatal)', { fixId: a.id, err: refusedErr.message })
+      if (refusedErr) clog.warn('ci rerun refusal fix_event insert failed (non-fatal)', { fixId: a.id, err: errorForLog(refusedErr) })
       return jsonError(c, 'GITHUB_ACTIONS_WRITE_MISSING', 'The GitHub token Mushi Mushi uses cannot re-run workflows. Give it Actions: Read and write (fine-grained token) or the workflow scope.', 403)
     }
     if (status === 409) {
@@ -543,6 +544,6 @@ async function rerunFixCi(c: Context, deps: CiRouteDeps): Promise<Response> {
     dedupe_key: `ci_rerun:${rerun.join(',')}:${now}`,
     payload: { runIds: rerun, headSha, by: userId },
   })
-  if (eventErr) clog.warn('ci rerun fix_event insert failed (non-fatal)', { fixId: a.id, err: eventErr.message })
+  if (eventErr) clog.warn('ci rerun fix_event insert failed (non-fatal)', { fixId: a.id, err: errorForLog(eventErr) })
   return c.json({ ok: true, data: { rerun: rerun.map((runId) => ({ runId })), headSha } })
 }

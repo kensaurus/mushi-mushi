@@ -84,6 +84,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { z } from 'npm:zod@3'
 import { getServiceClient } from '../_shared/db.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { resolveLlmKey, type ResolvedKey } from '../_shared/byok.ts'
@@ -652,7 +653,7 @@ async function insertReviewEvent(
     dedupe_key: ev.dedupe,
     payload: ev.payload,
   })
-  if (error && error.code !== '23505') log.warn('fix_events review insert failed (non-fatal)', { reviewId: target.id, err: error.message })
+  if (error && error.code !== '23505') log.warn('fix_events review insert failed (non-fatal)', { reviewId: target.id, err: errorForLog(error) })
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -977,7 +978,7 @@ async function readPersonRequests(db: ReturnType<typeof getServiceClient>, fixAt
       db.from('fix_dispatch_jobs').select('dispatch_metadata, created_at').eq('fix_attempt_id', fixAttemptId).limit(10),
       db.from('fix_change_requests').select('body, text_erased_at, created_at').eq('fix_attempt_id', fixAttemptId).order('created_at', { ascending: false }).limit(10),
     ])
-    if (jobs.error || asks.error) log.warn('person requests not read; reviewing against the report alone', { fixAttemptId, err: (jobs.error ?? asks.error)?.message })
+    if (jobs.error || asks.error) log.warn('person requests not read; reviewing against the report alone', { fixAttemptId, err: errorForLog(jobs.error ?? asks.error) })
     return personRequestsFrom(
       Array.isArray(jobs.data) ? (jobs.data as Array<{ dispatch_metadata?: unknown; created_at?: string | null }>) : [],
       Array.isArray(asks.data) ? (asks.data as Array<{ body?: string | null; text_erased_at?: string | null; created_at?: string | null }>) : [],
@@ -1064,7 +1065,7 @@ async function readReviewFiles(
     })
     return renderReviewFiles(found, (text) => fenceUntrusted(revealInvisibleUnicode(text)))
   } catch (err) {
-    log.warn('repository files not read; the review sees the diff only', { attemptId: attempt.id, err: err instanceof Error ? err.message : String(err) })
+    log.warn('repository files not read; the review sees the diff only', { attemptId: attempt.id, err: errorForLog(err) })
     return null
   }
 }
@@ -1111,7 +1112,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
       try {
         await readyWithoutReview(db, row, attempt, reason, held, deps)
       } catch (err) {
-        log.warn('PR not marked ready (no review)', { reviewId: row.id, err: err instanceof Error ? err.message : String(err) })
+        log.warn('PR not marked ready (no review)', { reviewId: row.id, err: errorForLog(err) })
       }
     }
     return { outcome: 'skipped', reason }
@@ -1376,7 +1377,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     }
   } catch (err) {
     reviewPath = 'api_fallback'
-    log.warn('Cursor review turn failed; the API review answers', { reviewId: row.id, err: err instanceof Error ? err.message : String(err) })
+    log.warn('Cursor review turn failed; the API review answers', { reviewId: row.id, err: errorForLog(err) })
   }
 
   let result: ModelCallResult
@@ -1553,7 +1554,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
         if (ran) await markAcceptanceQueued(db, attempt.report_id)
       }
     } catch (err) {
-      log.warn('may-already-be-fixed handover failed', { reviewId: row.id, err: err instanceof Error ? err.message : String(err) })
+      log.warn('may-already-be-fixed handover failed', { reviewId: row.id, err: errorForLog(err) })
     }
   }
 
@@ -1571,7 +1572,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
       },
       now,
     )
-    if (queued.error) log.warn('review follow-up not queued (worker discovery retries)', { reviewId: row.id, err: queued.error })
+    if (queued.error) log.warn('review follow-up not queued (worker discovery retries)', { reviewId: row.id, err: errorForLog(queued.error) })
   }
 
   try {
@@ -1584,7 +1585,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     }
   } catch (err) {
     // The verdict is stored and gates merges either way; the comment is a courtesy.
-    log.warn('review comment not posted', { reviewId: row.id, err: err instanceof Error ? err.message : String(err) })
+    log.warn('review comment not posted', { reviewId: row.id, err: errorForLog(err) })
   }
 
   // The newest head (P2-14): read it again. A push during the review that no webhook reported
@@ -1594,7 +1595,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   try {
     current = await (deps.fetchPr ?? fetchPullRequestDetails)(token, ref, pr.number)
   } catch (err) {
-    log.warn('PR head not re-read after the review', { reviewId: row.id, err: err instanceof Error ? err.message : String(err) })
+    log.warn('PR head not re-read after the review', { reviewId: row.id, err: errorForLog(err) })
   }
   if (current?.headSha && current.headSha !== details.headSha && !current.merged && current.state !== 'closed') {
     const requeued = await requeueReviewForNewHead(
@@ -1640,7 +1641,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
       }
     } catch (err) {
       // The verdict gates merges either way; readying the PR only starts CI.
-      log.warn('PR not marked ready', { reviewId: row.id, err: err instanceof Error ? err.message : String(err) })
+      log.warn('PR not marked ready', { reviewId: row.id, err: errorForLog(err) })
     }
   }
 

@@ -2,6 +2,7 @@ import type { Context, Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import { getBlastRadius } from '../../_shared/knowledge-graph.ts';
 import { getAvailableTags } from '../../_shared/ontology.ts';
@@ -79,7 +80,7 @@ async function reportGroupSizes(db: ReturnType<typeof getServiceClient>, groupId
     if (truncated) return sizes;
     for (const r of rows) sizes.set(r.report_group_id, (sizes.get(r.report_group_id) ?? 0) + 1);
   } catch (err) {
-    log.warn('report group sizes read failed', { err: err instanceof Error ? err.message : String(err) });
+    log.warn('report group sizes read failed', { err: errorForLog(err) });
   }
   return sizes;
 }
@@ -97,7 +98,7 @@ export async function reportGroupNames(
     .select('id, title, canonical_report_id')
     .in('id', groups.map((g) => g.label));
   if (error) {
-    log.warn('report group names read failed', { err: error.message });
+    log.warn('report group names read failed', { err: errorForLog(error) });
     return out;
   }
   const byId = new Map(((groupRows ?? []) as ReportGroupRow[]).map((g) => [g.id, g]));
@@ -120,7 +121,7 @@ export async function reportGroupNames(
       .from('report_groups')
       .select('id, title, canonical_report_id')
       .in('id', missingGroupIds);
-    if (moreErr) log.warn('report group names read failed', { err: moreErr.message });
+    if (moreErr) log.warn('report group names read failed', { err: errorForLog(moreErr) });
     else for (const g of (more ?? []) as ReportGroupRow[]) byId.set(g.id, g);
   }
   const sizes = await reportGroupSizes(db, [...byId.keys()]);
@@ -641,7 +642,7 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
           latency_ms: latencyMs,
         })
         .then(({ error }) => {
-          if (error) log.warn('nl_query_history insert failed', { err: error.message });
+          if (error) log.warn('nl_query_history insert failed', { err: errorForLog(error) });
         });
 
       return c.json({ ok: true, data: { ...result, latencyMs } });
@@ -657,7 +658,7 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
           latency_ms: latencyMs,
         })
         .then(({ error }) => {
-          if (error) log.warn('nl_query_history insert failed', { err: error.message });
+          if (error) log.warn('nl_query_history insert failed', { err: errorForLog(error) });
         });
       return c.json({ ok: false, error: { code: 'QUERY_ERROR', message } }, 400);
     }
@@ -751,7 +752,7 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
             mode: 'raw',
           })
           .then(({ error: e }) => {
-            if (e) log.warn('raw_query_history insert failed', { err: e.message });
+            if (e) log.warn('raw_query_history insert failed', { err: errorForLog(e) });
           });
         return c.json({ ok: false, error: { code: 'QUERY_ERROR', message } }, 400);
       }
@@ -771,7 +772,7 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
         mode: 'raw',
       })
       .then(({ error: e }) => {
-        if (e) log.warn('raw_query_history insert failed', { err: e.message });
+        if (e) log.warn('raw_query_history insert failed', { err: errorForLog(e) });
       });
 
     return c.json({

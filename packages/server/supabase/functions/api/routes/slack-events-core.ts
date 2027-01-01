@@ -56,6 +56,7 @@ import type { Variables } from '../types.ts'
 import { limitBody } from '../../_shared/body-limit.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { reportError, reportMessage } from '../../_shared/sentry.ts'
 import { fetchWithTimeout } from '../../_shared/http.ts'
 import { sendBotMessage, buildReportDeepLink } from '../../_shared/slack.ts'
@@ -451,7 +452,7 @@ async function slackFilesInfo(token: string, fileId: string): Promise<SlackFile 
   )
   const json = (await res.json()) as { ok?: boolean; error?: string; file?: SlackFile }
   if (!json.ok || !json.file) {
-    log.warn('files.info failed', { fileId, error: json.error ?? `http_${res.status}` })
+    log.warn('files.info failed', { fileId, error: errorForLog(json.error ?? `http_${res.status}`) })
     return null
   }
   return json.file
@@ -566,7 +567,7 @@ async function postThreaded(
     db,
     projectId,
   })
-  if (!res.ok) log.warn('voice reply post failed', { projectId, channelId, error: res.error })
+  if (!res.ok) log.warn('voice reply post failed', { projectId, channelId, error: res.error == null ? res.error : errorForLog(res.error) })
 }
 
 /** Download one Slack audio file, ingest it, and reply in-thread. */
@@ -589,7 +590,7 @@ export async function ingestSlackAudioFile(
   let file = input.file
   if (!file.url_private_download && !file.aac) {
     const full = await slackFilesInfo(token, fileId).catch((err) => {
-      log.error('files.info failed', { projectId: input.projectId, fileId, err: String(err) })
+      log.error('files.info failed', { projectId: input.projectId, fileId, err: errorForLog(err) })
       return null
     })
     if (!full) {
@@ -605,7 +606,7 @@ export async function ingestSlackAudioFile(
   try {
     audio = await downloadSlackAudio(token, file)
   } catch (err) {
-    log.error('slack clip download failed', { projectId: input.projectId, fileId, err: String(err) })
+    log.error('slack clip download failed', { projectId: input.projectId, fileId, err: errorForLog(err) })
     await postThreaded(db, input.projectId, input.channelId, input.threadTs, {
       text: `:x: I couldn't fetch that clip — ${escapeMrkdwn(String((err as Error).message ?? err))}`,
     })
@@ -894,7 +895,7 @@ export async function runVoiceCommand(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ response_type: 'ephemeral', replace_original: true, ...msg, ...NO_LINK_PREVIEWS }),
-    }).catch((err) => log.error('response_url POST failed', { err: String(err) }))
+    }).catch((err) => log.error('response_url POST failed', { err: errorForLog(err) }))
   }
   return result
 }
@@ -972,7 +973,7 @@ export function registerSlackEventsRoutesWith(app: Hono<{ Variables: Variables }
     }
     const db = getServiceClient()
     const failed = (err: unknown) => {
-      log.error('slack event processing failed', { eventId: envelope.event_id, err: String(err) })
+      log.error('slack event processing failed', { eventId: envelope.event_id, err: errorForLog(err) })
       reportError(err, { tags: { source: 'slack-events', eventType: envelope.event?.type ?? 'unknown' } })
     }
     let plan: SlackEventPlan | null
@@ -1025,7 +1026,7 @@ export function registerSlackEventsRoutesWith(app: Hono<{ Variables: Variables }
     try {
       match = await matchSlackProject(db, { teamId: form.team_id, channelId: form.channel_id })
     } catch (err) {
-      log.error('slack command lookup failed', { err: String(err) })
+      log.error('slack command lookup failed', { err: errorForLog(err) })
       reportError(err, { tags: { source: 'slack-events', command: 'lookup' } })
       await auditRow.resolve('error', 200, Date.now() - t0, 'The app of this workspace could not be read')
       return c.json(eph(':warning: Mushi Mushi could not look up your app just now. Nothing was done. Run the command again in a minute.'))
@@ -1065,7 +1066,7 @@ export function registerSlackEventsRoutesWith(app: Hono<{ Variables: Variables }
     }
     if (cmd.sub === 'voice') {
       const work = runVoiceCommand(db, project.projectId, form, cmd.text, deps).catch((err) => {
-        log.error('voice command failed', { projectId: project.projectId, err: String(err) })
+        log.error('voice command failed', { projectId: project.projectId, err: errorForLog(err) })
         reportError(err, { tags: { source: 'slack-events', command: 'voice' } })
       })
       waitUntil(work)

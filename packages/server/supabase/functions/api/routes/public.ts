@@ -9,6 +9,7 @@ import { getServiceClient } from '../../_shared/db.ts';
 import { requireCiIngestKey } from '../../_shared/ci-ingest-key.ts';
 import { reportColumnsFor } from '../../_shared/key-exposure.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { scrubText, scrubUrl } from '../../_shared/scrub-url.ts';
 import { parseGithubRepoUrl, resolveProjectGithubToken } from '../../_shared/github.ts';
 import { applyHeadCheckRollup, type HeadCheckDb } from '../../_shared/check-run-head.ts';
@@ -184,13 +185,13 @@ async function claimReportIngestBurst(
       // continue so SDK ingestion is not blocked by a missing migration.
       // Retrying the remaining claims would only repeat the same 42883.
       log.warn('report_ingest_rate_limit_claim missing (fail-open, migration window)', {
-        err: rateErr?.message,
+        err: errorForLog(rateErr),
       });
       return null;
     }
     if (rateOutcome === 'fail-closed') {
       log.error('report_ingest_rate_limit_claim failed — failing closed', {
-        err: rateErr?.message,
+        err: errorForLog(rateErr),
         pgCode: (rateErr as { code?: string } | null)?.code,
       });
       return {
@@ -206,7 +207,7 @@ async function claimReportIngestBurst(
 async function linkReopened(db: ReturnType<typeof getServiceClient>, childId: string, endUserId: string | null): Promise<void> {
   if (!endUserId) return;
   const { error } = await db.from('reports').update({ end_user_id: endUserId }).eq('id', childId).is('end_user_id', null);
-  if (error) log.warn('reopened_report_link_failed', { childId, error: error.message });
+  if (error) log.warn('reopened_report_link_failed', { childId, error: errorForLog(error) });
 }
 
 export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void {
@@ -276,7 +277,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       .from('lifecycle_email_optout')
       .upsert({ user_id: userId }, { onConflict: 'user_id', ignoreDuplicates: true });
     if (error) {
-      log.warn('lifecycle unsubscribe write failed', { err: error.message });
+      log.warn('lifecycle unsubscribe write failed', { err: errorForLog(error) });
       return c.html(unsubscribePage('Something went wrong', 'Please try the link again in a minute.'), 500);
     }
     return c.html(
@@ -465,7 +466,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       : recentQuery.is('user_id_hash', null);
     const { data: recent, error: recentErr } = await recentQuery.limit(1).maybeSingle();
     if (recentErr) {
-      log.warn('discovery throttle check failed', { err: recentErr.message });
+      log.warn('discovery throttle check failed', { err: errorForLog(recentErr) });
     }
     if (recent) {
       // Idempotent acceptance — the client should not retry.
@@ -488,7 +489,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       // Route through dbError so the failure ships pg_code-tagged Sentry
       // breadcrumbs + a canonical { code, ... } envelope, instead of echoing
       // the raw pg message back to the SDK (which may leak row hints).
-      log.error('discovery insert failed', { err: insErr.message, projectId, route: event.route });
+      log.error('discovery insert failed', { err: errorForLog(insErr), projectId, route: event.route });
       return dbError(c, insErr);
     }
     return c.json({ ok: true, data: { accepted: true } });
@@ -581,7 +582,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       return c.json({ ok: true, data: { reportId: result.reportId, status: 'submitted' } }, 201);
     } catch (err) {
       // The detail stays in the server log; the caller gets a fixed message.
-      log.error('Unhandled report submission error', { err: String(err) });
+      log.error('Unhandled report submission error', { err: errorForLog(err) });
       return c.json({ ok: false, error: { code: 'INTERNAL_ERROR', message: 'The report could not be saved. Try again.' } }, 500);
     }
   });
@@ -1251,7 +1252,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
           typeof installationId === 'number' ? installationId : null,
         );
       } catch (err) {
-        log.warn('github webhook check rollup failed', { error: err instanceof Error ? err.message : String(err) });
+        log.warn('github webhook check rollup failed', { error: errorForLog(err) });
       }
     }
 
@@ -1266,7 +1267,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       ref: ghRef,
       sha: checkRun.head_sha,
       onRollupError: (err) => log.warn('github webhook check rollup failed', {
-        error: err instanceof Error ? err.message : String(err),
+        error: errorForLog(err),
       }),
     });
 
@@ -1364,7 +1365,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       projectId,
       clientIpOf((n) => c.req.header(n)),
       { scope: 'sdk_reputation', perProjectPerMinute: 600, perIpPerMinute: 60 },
-      (scope, err) => log.error('reputation_rate_limit_claim_failed', { projectId, scope, err }),
+      (scope, err) => log.error('reputation_rate_limit_claim_failed', { projectId, scope, err: errorForLog(err) }),
     );
     if (budget === 'limited') {
       c.header('Retry-After', '60');
@@ -1526,7 +1527,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
         p_note: text ? text.slice(0, REPORTER_NOTE_MAX) : null,
       });
       if (rpcErr) {
-        log.warn('reporter_feedback_rpc_failed', { reportId, error: rpcErr.message });
+        log.warn('reporter_feedback_rpc_failed', { reportId, error: errorForLog(rpcErr) });
       } else if (outcome && typeof outcome === 'object') {
         feedbackOutcome = outcome as Record<string, unknown>;
         const code = typeof feedbackOutcome.code === 'string' ? feedbackOutcome.code : '';
@@ -1543,7 +1544,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
             .eq('status', 'verified')
             .is('verified_at', null)
             .select('id');
-          if (stampErr) log.warn('reporter_confirm_stamp_failed', { reportId, error: stampErr.message });
+          if (stampErr) log.warn('reporter_confirm_stamp_failed', { reportId, error: errorForLog(stampErr) });
           stamped = !stampErr && Array.isArray(moved) && moved.length > 0;
           if (stamped) feedbackOutcome = { ...feedbackOutcome, code: 'VERIFIED' };
         }
@@ -1806,7 +1807,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
         scope: 'github-app-callback',
         installationId,
         projectId,
-        err: repoLookupError.message,
+        err: errorForLog(repoLookupError),
       })
       return c.redirect(`${adminBase}/integrations/config?github_error=link_failed`, 302)
     }
@@ -1822,7 +1823,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
           installationId,
           repoId: primaryRepo.id,
           projectId,
-          err: linkError.message,
+          err: errorForLog(linkError),
         })
         return c.redirect(`${adminBase}/integrations/config?github_error=link_failed`, 302)
       }
@@ -1844,7 +1845,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
           scope: 'github-app-callback',
           installationId,
           projectId,
-          err: pendingError.message,
+          err: errorForLog(pendingError),
         })
         return c.redirect(`${adminBase}/integrations/config?github_error=link_failed`, 302)
       }
@@ -1865,7 +1866,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       void autoRegisterWebhook({ appId, privateKeyPem, installationId, repoUrl: primaryRepo.repo_url, adminBase })
         .catch((err: unknown) => log.warn('webhook auto-register failed (non-fatal)', {
           scope: 'github-app-callback',
-          err: String(err),
+          err: errorForLog(err),
         }))
     }
 
@@ -1929,9 +1930,9 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
         return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'Span ingest rate limit exceeded.' } }, 429);
       }
       if (rateOutcome === 'fail-open') {
-        log.warn('report_ingest_rate_limit_claim missing (fail-open, migration window)', { err: rateErr?.message });
+        log.warn('report_ingest_rate_limit_claim missing (fail-open, migration window)', { err: errorForLog(rateErr) });
       } else if (rateOutcome === 'fail-closed') {
-        log.error('span ingest rate limit claim failed — failing closed', { err: rateErr?.message });
+        log.error('span ingest rate limit claim failed — failing closed', { err: errorForLog(rateErr) });
         c.header('Retry-After', '30');
         return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'Span ingest temporarily unavailable. Retry shortly.' } }, 429);
       }
@@ -2030,9 +2031,9 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'Metric ingest rate limit exceeded. Retry in 60 seconds.' } }, 429);
     }
     if (rateOutcome === 'fail-open') {
-      log.warn('report_ingest_rate_limit_claim missing (fail-open, migration window)', { err: rateErr?.message });
+      log.warn('report_ingest_rate_limit_claim missing (fail-open, migration window)', { err: errorForLog(rateErr) });
     } else if (rateOutcome === 'fail-closed') {
-      log.error('metric ingest rate limit claim failed — failing closed', { err: rateErr?.message });
+      log.error('metric ingest rate limit claim failed — failing closed', { err: errorForLog(rateErr) });
       c.header('Retry-After', '30');
       return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'Metric ingest temporarily unavailable. Retry shortly.' } }, 429);
     }
@@ -2073,7 +2074,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       }));
       const { error: metricErr } = await db.from('metric_series').insert(rows);
       if (metricErr) {
-        log.warn('metric_series insert error (non-fatal)', { err: metricErr.message });
+        log.warn('metric_series insert error (non-fatal)', { err: errorForLog(metricErr) });
       } else {
         metricsInserted = rows.length;
       }
@@ -2104,7 +2105,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
         .single();
 
       if (runErr || !runRow) {
-        log.warn('gate_runs insert error (non-fatal)', { err: runErr?.message });
+        log.warn('gate_runs insert error (non-fatal)', { err: errorForLog(runErr) });
       } else {
         gateRunId = runRow.id as string;
 
@@ -2121,7 +2122,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
 
         const { error: findErr } = await db.from('gate_findings').insert(findingRows);
         if (findErr) {
-          log.warn('gate_findings insert error (non-fatal)', { err: findErr.message });
+          log.warn('gate_findings insert error (non-fatal)', { err: errorForLog(findErr) });
         } else {
           findingsInserted = findingRows.length;
         }
