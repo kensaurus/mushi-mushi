@@ -871,10 +871,10 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload, 
         contextChip={null}
         toolbarSlotId={OPEN_BUG_LINE_ID}
         helpTitle="About this report"
-        helpWhatIsIt="A single bug report submitted from your app, auto-classified by the LLM pipeline and queued for human triage."
+        helpWhatIsIt="One bug from your app: what happened, why Mushi Mushi thinks it broke, and what to do next."
         helpUseCases={[
           'Decide if this report is real, a duplicate, or noise',
-          'Set severity and category to drive routing and notifications',
+          'Correct how serious it is, or what kind of bug it is',
           'Start a fix, or reply to the reporter directly',
         ]}
         helpHowToUse="Copy the fix prompt and paste it into your coding agent: that is the fastest path. The line at the top is the bug's one status; severity, category and the other controls sit in the triage row; Why Mushi Mushi thinks this and each step of the report open from their folds."
