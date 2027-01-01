@@ -19,6 +19,7 @@
  * unit-tested without a database.
  */
 
+import { filesNamedByReport } from './already-fixed-proof.ts'
 import { matchFramePathsToTree, reportFramePaths } from './sentry-frames.ts'
 
 // Moved to sentry-frames.ts so the triage prompts can read it without the seed resolver.
@@ -106,4 +107,10 @@ export async function resolveReportSeeds(
     seeds,
     sources: { stack_frames: stackFrames, fix_files: fixFiles, related_code: relatedCode, dependents },
   }
+}
+
+/** The source files a report's own words name. Its diagnosis is left out: a new one must not search for the old one's guess. */
+export function namedFiles(report: { summary?: unknown; description?: unknown; component?: unknown }): string[] {
+  const text = (v: unknown) => (typeof v === 'string' ? v : null)
+  return filesNamedByReport({ summary: text(report.summary), description: text(report.description), component: text(report.component) })
 }
