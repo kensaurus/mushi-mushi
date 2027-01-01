@@ -75,4 +75,12 @@ describe('ReportPdcaStory rendering', () => {
     expect(out).toContain('42%, Review disagreed with the triage')
     expect(out).not.toContain('Loop blocked')
   })
+
+  it('a cancelled fix is not on its way: no step says "not yet"', () => {
+    const attempt = { ...report.fix_attempts![0]!, status: 'cancelled', error: 'Cancelled by operator.' }
+    const out = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ReportPdcaStory, { report: { ...report, fix_attempts: [attempt] } as ReportDetail, dispatchState: idle })))
+    expect(out).toContain('The fix was cancelled.')
+    expect(out).toContain('Nothing is on its way: the fix was cancelled')
+    expect(out).not.toMatch(/Not yet|Fix attempt recorded/)
+  })
 })
