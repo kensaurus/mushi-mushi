@@ -17,7 +17,7 @@ import type { EmailDoc } from './email-layout.ts'
 
 const MINUTE = 60_000
 const BETWEEN_MAILS = 24 * 60 * MINUTE
-/** Under an hour, so a bug first seen by one hourly round is due in the next. */
+/** Under an hour, so a bug of this hour is due in the next hourly round at the latest. */
 const BEFORE_A_MAIL = 50 * MINUTE
 /** The console stores a visit at most this late (auth.ts, last_active_at). */
 const VISIT_STORED_LATE = 10 * MINUTE
@@ -40,10 +40,20 @@ export interface MailPlan {
   after: Pick<MailMemory, 'waiting' | 'told'>
 }
 
+/**
+ * When the bug began to need them: when its fix ended, or when it was reported. The last round did not see it,
+ * so it was not before that round. `lastRound` null = the first look, where any time in the past can be right.
+ */
+function needsThemSince(item: NoticeItem, lastRound: string | null, now: Date): string {
+  const own = item.since ? Date.parse(item.since) : Number.NaN
+  const at = Number.isFinite(own) ? own : now.getTime()
+  return new Date(Math.min(now.getTime(), Math.max(at, lastRound ? Date.parse(lastRound) : at))).toISOString()
+}
+
 export function planMail(
   memory: MailMemory,
   items: readonly NoticeItem[],
-  opts: { activeAt: string | null; wants: Readonly<Record<NoticeKind, boolean>>; now: Date },
+  opts: { activeAt: string | null; lastRound: string | null; wants: Readonly<Record<NoticeKind, boolean>>; now: Date },
 ): MailPlan {
   const now = opts.now.getTime()
   const active = opts.activeAt ? Date.parse(opts.activeAt) + VISIT_STORED_LATE : Number.NEGATIVE_INFINITY
@@ -56,8 +66,7 @@ export function planMail(
       done.push(item.key)
       continue
     }
-    // On the first look the bug's own date is all we know; later it is when a round first saw it.
-    const since = memory.waiting[item.key] ?? (memory.told === null ? item.since : null) ?? opts.now.toISOString()
+    const since = memory.waiting[item.key] ?? needsThemSince(item, opts.lastRound, opts.now)
     if (active >= Date.parse(since)) {
       seen = true
       done.push(item.key)

@@ -15,7 +15,7 @@
  */
 import type { getServiceClient } from './db.ts'
 import { AI_PART } from './ai-text-mark.ts'
-import { NOTICE_KINDS, type NoticeKind } from './bug-notices.ts'
+import { NOTICE_KINDS, type NoticeItem, type NoticeKind } from './bug-notices.ts'
 import { APPS_PER_ROUND, chunk, heldAmong, itemsOf, sameMemory, type AppNeeds } from './bug-notices-run.ts'
 import { consolePageUrl } from './console-page-url.ts'
 import { renderDocOnKit } from './email-doc-kit.ts'
@@ -154,6 +154,8 @@ export async function runNeedsYouMails(
   ])
   if (dryRun) out.operators = 0
   const memories = new Map(rounds.rows.map((r) => [r.user_id, r]))
+  // Taken now: this round writes its own time into the rows.
+  const lastRound = new Map(rounds.rows.map((r) => [r.user_id, r.told ? r.round_at : null]))
   const people: string[] = []
   for (const id of lastVisit.keys()) {
     const not: MailOutcome | null = tests.has(id) ? 'test_account' : stopped.has(id) ? 'stopped_mails' : devices.has(id) ? 'has_device' : null
@@ -196,7 +198,7 @@ export async function runNeedsYouMails(
       else if (apps.some((id) => !needs.has(id))) result = 'unread'
       else {
         try {
-          result = await mailOne(db, row, apps.map((id) => needs.get(id)!), { activeAt: lastVisit.get(row.user_id) ?? null, wants: wants.get(row.user_id) ?? ALL_KINDS, now, dryRun, secret }, deps)
+          result = await mailOne(db, row, apps.map((id) => needs.get(id)!), { activeAt: lastVisit.get(row.user_id) ?? null, lastRound: lastRound.get(row.user_id) ?? null, wants: wants.get(row.user_id) ?? ALL_KINDS, now, dryRun, secret }, deps)
         } catch (err) {
           log.warn('mail not sent', { userId: row.user_id, err: errorForLog(err) })
           result = 'failed'
@@ -227,17 +229,33 @@ async function kindsOf(db: Db, ids: readonly string[]): Promise<Map<string, Reco
   return new Map(((data ?? []) as Array<{ user_id: string } & Record<NoticeKind, boolean>>).map(({ user_id, ...kinds }) => [user_id, kinds]))
 }
 
+/** When each fix ended: from then on it needs somebody, not from when it was started. A failed read throws. */
+async function endOfFixes(db: Db, items: readonly NoticeItem[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  for (const ids of chunk([...new Set(items.flatMap((i) => (i.attempt_id ? [i.attempt_id] : [])))], 100)) {
+    const { data, error } = await db.from('fix_attempts').select('id, completed_at').in('id', ids)
+    if (error) throw new Error(`fixes: ${error.message}`)
+    for (const a of (data ?? []) as Array<{ id: string; completed_at: string | null }>) if (a.completed_at) out.set(a.id, a.completed_at)
+  }
+  return out
+}
+
 async function mailOne(
   db: Db,
   row: MemoryRow,
   apps: readonly AppNeeds[],
-  o: { activeAt: string | null; wants: Record<NoticeKind, boolean>; now: Date; dryRun: boolean; secret: string | null },
+  o: { activeAt: string | null; lastRound: string | null; wants: Record<NoticeKind, boolean>; now: Date; dryRun: boolean; secret: string | null },
   deps: NeedsYouMailDeps,
 ): Promise<MailOutcome> {
   const all = apps.flatMap((a) => a.items)
   const news = all.filter((i) => row.told?.[i.key] === undefined)
   const held = news.length > 0 ? await heldAmong(db, [...new Set(news.map((i) => i.report_id))], o.now, isSample) : new Set<string>()
-  const plan = planMail(row, all.filter((i) => !held.has(i.report_id) || row.told?.[i.key] !== undefined), o)
+  const ended = await endOfFixes(db, news.filter((i) => row.waiting[i.key] === undefined))
+  const plan = planMail(
+    row,
+    all.filter((i) => !held.has(i.report_id) || row.told?.[i.key] !== undefined).map((i) => ({ ...i, since: (i.attempt_id ? ended.get(i.attempt_id) : null) ?? i.since })),
+    o,
+  )
   const address = plan.batch.length > 0 ? await deps.addressOf(db, row.user_id) : null
   const result: MailOutcome = plan.batch.length > 0 && !address ? 'no_address' : plan.result
   if (o.dryRun) return result

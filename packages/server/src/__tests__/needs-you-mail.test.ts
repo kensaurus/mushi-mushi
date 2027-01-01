@@ -160,9 +160,31 @@ describe('runNeedsYouMails: how often', () => {
     expect(sent).toHaveLength(2)
   })
 
+  it.each([
+    ['ready, then a visit: no mail', 0.1, 0.2, 0],
+    ['a visit, then ready: a mail', 0.3, 0.1, 1],
+  ] as const)('both between two rounds: %s', async (_what, readyAt, visitAt, mails) => {
+    queues.rows = { p: [] }
+    const db = makeDb({ fix_attempts: [{ id: 'a-2', completed_at: at(readyAt).toISOString() }] })
+    await run(db)
+    queues.rows = { p: [ready('2')] }
+    db.tables.organization_members![0]!.last_active_at = at(visitAt).toISOString()
+    for (const h of [1, 2, 3]) await run(db, at(h))
+    expect(sent).toHaveLength(mails)
+  })
+
+  it('on the first look a fix they started is news when it ended after they left', async () => {
+    const db = makeDb({
+      fix_attempts: [{ id: 'a-1', completed_at: '2027-01-02T04:00:00Z' }],
+      organization_members: [{ user_id: OWNER, organization_id: 'o', role: 'owner', last_active_at: '2027-01-02T02:00:00Z' }],
+    })
+    await run(db)
+    expect(sent).toHaveLength(1)
+  })
+
   it('a new bug waits an hour; a visit to the console since it needs them drops it', async () => {
     queues.rows = { p: [] }
-    const db = makeDb()
+    const db = makeDb({ fix_attempts: [{ id: 'a-2', completed_at: at(0.9).toISOString() }] })
     await run(db)
     queues.rows = { p: [ready('2')] }
     expect((await run(db, at(1))).people.later).toBe(1)
@@ -174,7 +196,7 @@ describe('runNeedsYouMails: how often', () => {
 
   it('without a visit the same bug is mailed in the next round', async () => {
     queues.rows = { p: [] }
-    const db = makeDb({ organization_members: [{ user_id: OWNER, organization_id: 'o', role: 'owner', last_active_at: at(0).toISOString() }] })
+    const db = makeDb({ organization_members: [{ user_id: OWNER, organization_id: 'o', role: 'owner', last_active_at: at(0).toISOString() }], fix_attempts: [{ id: 'a-2', completed_at: at(0.5).toISOString() }] })
     await run(db)
     queues.rows = { p: [ready('2')] }
     await run(db, at(1))
@@ -259,7 +281,7 @@ describe('runNeedsYouMails: off, dry and failed reads', () => {
 
 describe('the words', () => {
   const links = { page: (p: string) => `https://console.example${p}`, stop: 'https://api.example/stop' }
-  const item = (over: Row = {}) => ({ key: 'ready:a', kind: 'ready', report_id: 'r', project_id: 'p', app: 'Shop', title: 'Pay button does nothing', titleByAi: true, urgent: false, failed: false, since: null, ...over }) as never
+  const item = (over: Row = {}) => ({ key: 'ready:a', kind: 'ready', report_id: 'r', project_id: 'p', app: 'Shop', title: 'Pay button does nothing', titleByAi: true, urgent: false, failed: false, since: null, attempt_id: null, ...over }) as never
   const said = (m: { doc: { blocks: unknown[] } }) => JSON.stringify(m.doc.blocks)
 
   it('a title in the words of the person who reported it is not quoted', () => {
@@ -283,6 +305,6 @@ describe('the words', () => {
     const told = Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`ready:${i}`, '2027-01-02']))
     const items = [...Object.keys(told).map((key) => item({ key })), item({ key: 'ready:new', since: '2027-01-01T00:00:00Z' })]
     const wants = { serious: true, ready: true, stuck: true }
-    expect(planMail({ waiting: {}, told, last_mail_at: null }, items, { activeAt: null, wants, now: NOON }).batch).toEqual([])
+    expect(planMail({ waiting: {}, told, last_mail_at: null }, items, { activeAt: null, lastRound: null, wants, now: NOON }).batch).toEqual([])
   })
 })

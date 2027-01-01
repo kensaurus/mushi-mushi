@@ -37,8 +37,10 @@ export interface NoticeItem {
   urgent: boolean
   /** A fix that failed; the other stuck ones ask something. */
   failed: boolean
-  /** The date of its fix, or of the report: the mail's first look has no better one. */
+  /** When its report or its try was made. The mail needs to know since when it waits for the person (needs-you-mail-run.ts). */
   since: string | null
+  /** The fix it is about; null for a bug nobody asked a fix for. */
+  attempt_id: string | null
 }
 
 export interface NoticeSettings {
@@ -90,6 +92,7 @@ export function noticeItems(projectId: string, app: string | null, needsYou: rea
       urgent: kind === 'serious' && (r.severity ?? '').toLowerCase() === 'critical',
       failed: r.bug_state.state === 'fix_failed',
       since: r.at,
+      attempt_id: r.attempt?.id ?? null,
     }
   })
 }
