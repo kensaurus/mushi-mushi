@@ -143,8 +143,27 @@ describe('the read-only MCP address', () => {
     reports = null
     expect(chat).toContain('Checkout fails')
     expect((chat.match(/[a-z]+(?:_[a-z]+)+/g) ?? []).filter((w) => w in CATALOG && !listed.includes(w))).toEqual([])
-    expect(editor).toContain('triage_issue')
     expect(editor).toContain('reply_to_reporter')
+  })
+
+  // An editor on the default tools followed the step and got "tool disabled" (2027-01-01).
+  it('the default editor tools lead from "fix the worst bug" to get_fix_context', async () => {
+    const text = async (name: string, args: unknown) =>
+      ((await rpc('/', 'tools/call', { name, arguments: args })).body.result as unknown as { content: Array<{ text: string }> }).content[0]!.text
+    reports = [
+      { id: 'r1', status: 'classified', severity: 'low', title: 'Typo' },
+      { id: 'r2', status: 'reopened', severity: 'critical', title: 'Checkout fails' },
+      { id: 'r3', status: 'fixed', title: 'Answered', last_reporter_reply_at: '2026-12-07T00:00:00Z' },
+    ]
+    const steps = await text('triage_next_steps', {})
+    reports = null
+    const listed = (await rpc('/', 'tools/list')).body.result!.tools!.map((t) => t.name)
+    const tools = [...steps.matchAll(/"tool": ?"([a-z_]+)"/g)].map((m) => m[1]!)
+    expect(tools).toEqual(['get_report_detail', 'get_fix_context', 'get_fix_context'])
+    expect(tools.filter((t) => !listed.includes(t))).toEqual([])
+    expect(steps.indexOf('Checkout fails')).toBeLessThan(steps.indexOf('Typo'))
+    expect(apiCalls.some((u) => u.includes('status=open&sort=severity'))).toBe(true)
+    expect(await text('use_mushi', { intent: 'fix the worst bug of this app' })).toContain('Call `triage_next_steps` to get started.')
   })
 
   // The answer used to be a JSON string of a whole tool result inside the text (2026-12-20).

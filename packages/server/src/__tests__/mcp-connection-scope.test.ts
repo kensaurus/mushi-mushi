@@ -103,6 +103,11 @@ describe('account-mode guidance', () => {
   it('adds the list_projects step to the instructions and to project-required errors only on an account connection', () => {
     expect(instructionsForConnection('Base.', { accountMode: true })).toBe(`Base. ${ACCOUNT_MODE_INSTRUCTIONS}`)
     expect(instructionsForConnection('Base.', {})).toBe('Base.')
+    // A connection given one app was told it "reaches several of your projects" (2027-01-01).
+    const limited = instructionsForConnection('Base.', { accountMode: true, limitedToProjects: true })
+    expect(limited).toContain('only the apps the user chose')
+    expect(limited).toContain('connect this server again')
+    expect(limited).not.toContain('several')
     expect(withAccountModeHint('projectId is required for get_inventory', { accountMode: true })).toContain('call list_projects')
     expect(withAccountModeHint('projectId is required for get_inventory', {})).toBe('projectId is required for get_inventory')
     expect(withAccountModeHint('Report not found', { accountMode: true })).toBe('Report not found')

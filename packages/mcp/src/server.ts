@@ -99,6 +99,10 @@ import {
   reportReadRetryProject,
   reportListResult,
   reportListSamples,
+  followableStep,
+  isOpenReport,
+  withWorstOpen,
+  WORST_OPEN_REPORTS_PATH,
 } from './report-shapes.js';
 
 // stdout belongs to the JSON-RPC framing. `src/index.ts` installs this too,
@@ -4056,14 +4060,17 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const pid = await resolveProjectId(args.projectId);
       const extraHeaders: Record<string, string> =
         pid !== projectId ? { 'X-Mushi-Project-Id': pid } : {};
-      const data = await apiCall<{ reports: Array<Record<string, unknown>>; total: number; facets?: unknown; testFallback?: unknown }>(
-        '/v1/admin/reports?limit=100&facets=1',
-        { headers: extraHeaders },
-      );
+      const [data, worstOpen] = await Promise.all([
+        apiCall<{ reports: Array<Record<string, unknown>>; total: number; facets?: unknown; testFallback?: unknown }>(
+          '/v1/admin/reports?limit=100&facets=1',
+          { headers: extraHeaders },
+        ),
+        apiCall<{ reports?: Array<Record<string, unknown>> }>(WORST_OPEN_REPORTS_PATH, { headers: extraHeaders }),
+      ]);
       // Sample reports are never work: with no real report the list returns
       // them (samplesShown), and they are counted, not triaged.
       const samples = reportListSamples(data);
-      const reports = samples.samplesShown ? [] : (data.reports ?? []);
+      const reports = samples.samplesShown ? [] : withWorstOpen(data.reports ?? [], worstOpen.reports ?? []);
       const isCron = (r: Record<string, unknown>) =>
         typeof r.reporter_token_hash === 'string' && r.reporter_token_hash.startsWith('cron:');
       const isBlocked = (r: Record<string, unknown>) =>
@@ -4125,18 +4132,19 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
 
       const openUserReports = reports
         .filter(
-          (r) => (r.status === 'new' || r.status === 'classified') && !isCron(r) && !isBlocked(r),
+          (r) => isOpenReport(r) && !isCron(r) && !isBlocked(r),
         )
         .sort((a, b) => {
           const rank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
           return (rank[String(a.severity)] ?? 4) - (rank[String(b.severity)] ?? 4);
         });
-      for (const r of openUserReports.slice(0, Math.max(0, 4 - steps.length))) {
+      // At least one, however many steps come before: the worst open bug is never left out.
+      for (const r of openUserReports.slice(0, Math.max(1, 4 - steps.length))) {
         steps.push({
           priority: priority++,
-          action: `Triage [${r.severity}] ${label(r)}`,
-          reason: 'User-felt report awaiting triage — review the packet, then dispatch or dismiss.',
-          tool: 'triage_issue',
+          action: `Fix [${r.severity ?? 'no severity yet'}] ${label(r)}`,
+          reason: 'Open bug, no fix running. get_fix_context returns its diagnosis and the paste-ready fix prompt (empty until the diagnosis is done): fix it in the code, or dismiss it if it is not a bug.',
+          tool: 'get_fix_context',
           args: { reportId: r.id },
         });
       }
@@ -4164,7 +4172,16 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           : `${steps.length} prioritised step${steps.length === 1 ? '' : 's'}: ` +
             steps.map((s) => s.action).join(' → ')) +
         (samples.hidden.sample ? ` (${samples.hidden.sample} sample report${samples.hidden.sample === 1 ? '' : 's'} left out.)` : '');
-      return jsonResult({ steps, summary, hidden: samples.hidden });
+      const registered = toolRegistryOf();
+      const isOn = (tool: string) => Object.prototype.hasOwnProperty.call(registered, tool) && registered[tool]!.enabled;
+      return jsonResult({
+        // A tool missing from the registry is one this key's scope took away.
+        steps: steps.map((s) =>
+          followableStep(s, isOn, (tool) => TOOL_FEATURE_MAP[tool] && (tool in registered ? TOOL_FEATURE_MAP[tool] : null)),
+        ),
+        summary,
+        hidden: samples.hidden,
+      });
     },
   );
 
@@ -4568,7 +4585,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         projectId: z.string().optional().describe('Project UUID. Defaults to configured project.'),
       }),
       outputSchema: z.object({
-        reportId: z.string().describe('The new report id; pass it to triage_issue or dispatch_fix'),
+        reportId: z.string().describe('The new report id; pass it to get_fix_context once it is diagnosed'),
         projectId: z.string(),
         title: z.string(),
         status: z.string().describe('Always new: triage starts right away'),
@@ -4626,6 +4643,16 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           .max(10_000)
           .optional()
           .describe('Optional note posted to the reporter verbatim'),
+        severity: z
+          .enum(['critical', 'high', 'medium', 'low'])
+          .optional()
+          .describe('Also correct how serious the bug is'),
+        component: z.string().max(200).optional().describe('Also correct the area of the app, e.g. "checkout"'),
+        fixedHow: z
+          .string()
+          .max(1_000)
+          .optional()
+          .describe('With status fixed: what fixed it (a commit, a pull request link or a short note), kept as a team note'),
       }),
     },
     async (args) => {
@@ -4637,6 +4664,11 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           note: args.reason,
           closed_reason: args.closedReason,
           reporter_message: args.reporterMessage,
+          severity: args.severity,
+          component: args.component,
+          fixed_how: args.fixedHow,
+          // A dismiss through an agent counts apart from a person's (Progress, R7).
+          via: 'agent',
         }),
       });
       return jsonText(data);

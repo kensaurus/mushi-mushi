@@ -104,9 +104,19 @@ export function applyPinnedProject(
 export const ACCOUNT_MODE_INSTRUCTIONS =
   'This connection reaches several of your projects: call list_projects to see them, then pass projectId to project tools.'
 
+/**
+ * The same sentence for a connection that was given only some of the apps. It
+ * used to say "several of your projects" even for one app, so an agent asked
+ * for another app's bug, got "not found" and gave up (2027-01-01).
+ */
+export const LIMITED_MODE_INSTRUCTIONS =
+  'This connection opens only the apps the user chose when they connected it: call list_projects to see which, then pass projectId to project tools. ' +
+  'A bug in any other app answers "not found": tell the user to connect this server again and choose that app, or all of them.'
+
 /** Server instructions for this connection. */
 export function instructionsForConnection(base: string, scope: ConnectionScope): string {
-  return scope.accountMode ? `${base} ${ACCOUNT_MODE_INSTRUCTIONS}` : base
+  if (!scope.accountMode) return base
+  return `${base} ${scope.limitedToProjects ? LIMITED_MODE_INSTRUCTIONS : ACCOUNT_MODE_INSTRUCTIONS}`
 }
 
 /**

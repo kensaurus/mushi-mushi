@@ -949,7 +949,7 @@
         "properties": {
           "reportId": {
             "type": "string",
-            "description": "The new report id; pass it to triage_issue or dispatch_fix"
+            "description": "The new report id; pass it to get_fix_context once it is diagnosed"
           },
           "projectId": {
             "type": "string"
@@ -7556,7 +7556,7 @@
     },
     "transition_status": {
       "title": "Move report between states",
-      "description": "Move a report to a new workflow state, enforcing the same transition rules as the admin UI. Valid targets: classified, grouped, fixing, fixed, reopened, dismissed (verified is not one: a person confirms that a fix works, in the app or in the console). When dismissing, closedReason (duplicate, not_reproducible, wont_fix, working_as_intended, spam) sets what the reporter is told — spam closes silently, and duplicate needs the report grouped under another one first; reporterMessage posts your note to the reporter verbatim. Returns { ok }. Write; idempotent (setting the current status is a no-op); rejects illegal transitions. Marking it fixed also resolves its linked Sentry issue and completes its linked Linear issue (unless another report linked to that one is open); wont_fix and working_as_intended archive the Sentry issue; closing it stops a fix still running on it. Use to dismiss a duplicate or mark fixed; use merge_fix to mark fixed via a merged PR, or reopen_report for the reopened path.",
+      "description": "Move a report to a new workflow state, enforcing the same transition rules as the admin UI. Valid targets: classified, grouped, fixing, fixed, reopened, dismissed (verified is not one: a person confirms that a fix works, in the app or in the console). When dismissing, closedReason (duplicate, not_reproducible, wont_fix, working_as_intended, spam) sets what the reporter is told — spam closes silently, and duplicate needs the report grouped under another one first; reporterMessage posts your note to the reporter verbatim. Returns { ok }. Write; idempotent (setting the current status is a no-op); rejects illegal transitions. severity and component correct those fields in the same call; fixedHow (with fixed) keeps what fixed it as a team note. Marking it fixed also resolves its linked Sentry issue and completes its linked Linear issue (unless another report linked to that one is open); wont_fix and working_as_intended archive the Sentry issue; closing it stops a fix still running on it. Use to dismiss a duplicate or mark fixed; use merge_fix to mark fixed via a merged PR, or reopen_report for the reopened path.",
       "scope": "mcp:write",
       "annotations": {
         "title": "Move report between states",
@@ -7607,6 +7607,26 @@
             "description": "Optional note posted to the reporter verbatim",
             "type": "string",
             "maxLength": 10000
+          },
+          "severity": {
+            "description": "Also correct how serious the bug is",
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "component": {
+            "description": "Also correct the area of the app, e.g. \"checkout\"",
+            "type": "string",
+            "maxLength": 200
+          },
+          "fixedHow": {
+            "description": "With status fixed: what fixed it (a commit, a pull request link or a short note), kept as a team note",
+            "type": "string",
+            "maxLength": 1000
           }
         },
         "required": [
@@ -8067,7 +8087,7 @@
     },
     "triage_next_steps": {
       "title": "What should I work on now?",
-      "description": "Prioritised \"do this next\" list for the project: blocked auto-fixes first (with the unblock action), then reporters waiting for an answer (they replied in the in-app thread since you last looked), then in-flight fixes to shepherd to merge, then user-felt classified reports by severity, with robot/cron chores (dependency bumps) last. Returns { steps: [{ priority, action, reason, tool, args }], summary }. Read-only. Call this first when the user asks \"what needs my attention / what should I triage or fix\".",
+      "description": "Prioritised \"do this next\" list for the project: blocked auto-fixes first (with the unblock action), then reporters waiting for an answer (they replied in the in-app thread since you last looked), then in-flight fixes to shepherd to merge, then the worst open bugs by severity (step.args has the reportId for get_fix_context), with robot/cron chores (dependency bumps) last. Returns { steps: [{ priority, action, reason, tool, args }], summary }. Read-only. Call this first when the user asks \"what needs my attention\" or \"fix the worst bug\".",
       "scope": "mcp:read",
       "annotations": {
         "title": "What should I work on now?",
