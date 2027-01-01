@@ -10,7 +10,7 @@ import type { MushiLocale } from './types';
  */
 export interface ConsentCopy { title: string; body: string; yes: string; no: string }
 
-export interface AddedLocale {
+interface AddedLocale {
   widget: MushiLocale;
   reporter: ReporterCopy;
   consent: ConsentCopy;

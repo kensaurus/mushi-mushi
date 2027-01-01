@@ -383,6 +383,18 @@ describe('a floating dock', () => {
     w.destroy();
   });
 
+  it('a form with a field named "id" does not break it', async () => {
+    const form = document.createElement('form');
+    form.innerHTML = '<input type="hidden" name="id" value="7">';
+    // In a browser `form.id` is then that field, not a text; jsdom does not do this.
+    Object.defineProperty(form, 'id', { value: form.firstElementChild });
+    document.body.append(form);
+    Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: () => [form, document.body] });
+    const w = await shown({ trigger: 'manual' });
+    expect(offset(notice(w))).toBe('');
+    w.destroy();
+  });
+
   it('nor does a small dock far from the corner of a wide screen', async () => {
     viewport(1280, 740);
     mountBoxes(dock(12, 216));

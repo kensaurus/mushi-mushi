@@ -1077,7 +1077,7 @@ export class MushiWidget {
     // Up the edge in steps smaller than a bar.
     for (const [x, y] of [left ? 24 : W - 24, W / 2].flatMap((x) => [2, 26, 50, 74].map((up) => [x, H - up] as const))) {
       // Our own (the widget, the rewards question and badge) never push each other.
-      const hit = document.elementsFromPoint(x, y).find((el) => !el.id.startsWith('mushi-') && !this.host.contains(el));
+      const hit = document.elementsFromPoint(x, y).find((el) => !el.getAttribute('id')?.startsWith('mushi-') && !this.host.contains(el));
       let flowBar: DOMRect | null = null;
       for (let el: Element | null = hit ?? null; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
         const cs = getComputedStyle(el);

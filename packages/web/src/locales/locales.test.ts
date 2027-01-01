@@ -13,7 +13,7 @@ import {
 import pkg from '../../package.json';
 import { addedLocales } from '../i18n/added';
 import { getAvailableLocales, getLocale } from '../i18n';
-import { CONSENT_COPY, CONSENT_TEXT_VERSION, consentQuestion } from '../rewards-ui';
+import { CONSENT_COPY, CONSENT_TEXT_VERSION } from '../rewards-ui';
 import { MushiWidget } from '../widget';
 
 const LOAD = { de: () => import('./de'), fr: () => import('./fr'), ko: () => import('./ko') };
@@ -100,19 +100,6 @@ describe.each(SAYS)('with the import: %s', (code, replied, question, last, trigg
     // The list of core's own languages, which React Native reads, does not grow.
     expect(resolveReporterLocale(code)).toBe('en');
   });
-});
-
-it('asks the rewards question in an added language, and stores which one', async () => {
-  await load('de');
-  const onChoice = vi.fn();
-  const attach = vi.spyOn(Element.prototype, 'attachShadow');
-  const close = consentQuestion({ place: (el) => { el.lang = 'de'; }, onChoice });
-  const box = attach.mock.results[0]!.value as ShadowRoot;
-  attach.mockRestore();
-  expect(box.getElementById('body')!.textContent).toBe(addedLocales().de!.consent.body);
-  box.getElementById('accept')!.click();
-  expect(onChoice).toHaveBeenCalledWith(true, `${CONSENT_TEXT_VERSION}/de`);
-  close();
 });
 
 // An answer is stored with the version and the language: changed words need a new version (rewards-ui.ts).

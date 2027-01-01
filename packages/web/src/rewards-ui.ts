@@ -4,7 +4,7 @@
  *          demand (rewards.ts): most apps show neither.
  */
 import { MUSHI_COLORS_LIGHT } from '@mushi-mushi/core';
-import { addedLocales, type ConsentCopy } from './i18n/added';
+import type { addedLocales, ConsentCopy } from './i18n/added';
 
 function host(id: string, style: Partial<CSSStyleDeclaration>, html: string): { el: HTMLElement; shadow: ShadowRoot } {
   const el = document.createElement('div');
@@ -100,8 +100,6 @@ export const CONSENT_COPY: Record<string, ConsentCopy> = {
   },
 };
 
-const consentCopy = (lang: string): ConsentCopy | undefined => CONSENT_COPY[lang] ?? addedLocales()[lang]?.consent;
-
 const CONTROLS = 'a[href],button,input,select,textarea,summary,[role="button"],[role="link"],[role="tab"]';
 
 /** Does `el` lie over one of the page's own controls? */
@@ -124,11 +122,14 @@ export interface ConsentQuestionOptions {
   /** Shown even when no free place is left. */
   requested?: boolean;
   /** null: closed with Escape, no answer. The version names the text and language they read. */
+  /** Languages the app imported. Handed in: an import here would make one more file for every page. */
+  added?: ReturnType<typeof addedLocales>;
   onChoice: (granted: boolean | null, textVersion: string) => void;
 }
 
 /** Shows the question. Returns what takes it away. */
-export function consentQuestion({ place, requested, onChoice }: ConsentQuestionOptions): () => void {
+export function consentQuestion({ place, requested, added, onChoice }: ConsentQuestionOptions): () => void {
+  const consentCopy = (code: string) => CONSENT_COPY[code] ?? added?.[code]?.consent;
   const edge = (side: string) => `var(--mushi-${side}, calc(24px + env(safe-area-inset-${side}, 0px)))`;
   const { el, shadow } = host('mushi-consent-banner', { right: '', zIndex: '2147483646' }, `
     <style>
