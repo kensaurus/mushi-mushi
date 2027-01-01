@@ -26,6 +26,7 @@ import {
   DEFAULT_TRAIN_INTERVAL_MINUTES,
   DEFAULT_TRAIN_MAX_MEMBERS,
   RED_TRAIN_DETAIL_PREFIX,
+  SAME_CONTENT_DETAIL_PREFIX,
   TRAIN_BLOCKED_DETAIL_PREFIX,
   TRAIN_RERUN_DETAIL_PREFIX,
   UPKEEP_RED_DETAIL_PREFIX,
@@ -68,6 +69,8 @@ export interface TrainDeps {
   /** Mark a draft PR ready for review, so its CI runs. */
   ready: (token: string, ref: GithubRepoRef, n: number) => Promise<{ ok: boolean; message?: string }>
   branchSha: (token: string, ref: GithubRepoRef, branch: string) => Promise<string | null>
+  /** Whether `head` already contains commit `base`. Null when GitHub could not say. */
+  containsBase?: (token: string, ref: GithubRepoRef, base: string, head: string) => Promise<boolean | null>
   createBranch: (token: string, ref: GithubRepoRef, branch: string, sha: string) => Promise<boolean>
   /** Merge `head` (a commit) into `branch` server-side. 'conflict' when GitHub cannot. */
   mergeInto: (token: string, ref: GithubRepoRef, branch: string, head: string, message: string) => Promise<{ outcome: 'merged' | 'noop' | 'conflict' | 'error'; sha?: string; message?: string }>
@@ -436,10 +439,22 @@ async function redTrain(db: SupabaseClient, train: TrainRow, token: string, ref:
   const { upkeep } = await upkeepAmongFixes(db, (agents ?? []) as Array<{ id: string; agent: string | null }>)
   if (upkeep.size) return redWithUpkeep(db, train, token, ref, names, upkeep, deps)
   const why = `CI failed: ${names}.`
+  const { retry, deferred, failedAlone } = bisectTrain(train.members)
+  // Same content: the head already contains the base this train was judged
+  // against, and the failing checks ran and passed there. Green CI on a
+  // head that does not contain that base is not this case.
+  if (failedAlone && await sameContentAlreadyPassed(token, ref, baseSha, failedAlone.headSha, failed, deps)) {
+    const same = `${SAME_CONTENT_DETAIL_PREFIX} ${names}. The pull request already contains the newest ${train.base_ref}, and those checks passed there. It waits for a new commit in it or on ${train.base_ref} (base ${baseSha}).`
+    await deps.closePr(token, ref, train.pr_number!, `${same} No pull request in it is blamed.`)
+    await deps.deleteBranch(token, ref, train.branch)
+    await setTrainState(db, train.id, { state: 'failed', updated_at: now, detail: same })
+    await setRows(db, [failedAlone.rowId], { state: 'queued', train_id: null, detail: same })
+    await trainEvent(db, [{ fix_attempt_id: failedAlone.fixAttemptId, project_id: train.project_id, repo: train.repo, pr_number: failedAlone.prNumber }], 'pending', 'Release train: same content already passed', same, `train-same:${train.id}`)
+    return 'same_content'
+  }
   await deps.closePr(token, ref, train.pr_number!, `${why} Mushi Mushi retries part of this train to find the pull request that breaks it.`)
   await deps.deleteBranch(token, ref, train.branch)
   await setTrainState(db, train.id, { state: 'failed', updated_at: now, detail: `${RED_TRAIN_DETAIL_PREFIX} ${names}.` })
-  const { retry, deferred, failedAlone } = bisectTrain(train.members)
   if (failedAlone) {
     // Stays out of trains at this head (benchReason reads this train back).
     await setRows(db, [failedAlone.rowId], { state: 'blocked', train_id: null, head_sha: failedAlone.headSha, detail: `${why} It failed alone in a release train; a CI-repair agent may fix it.` })
@@ -448,6 +463,22 @@ async function redTrain(db: SupabaseClient, train: TrainRow, token: string, ref:
   }
   await setRows(db, deferred.map((m) => m.rowId), { state: 'queued', train_id: null, detail: 'Its release train failed CI; it goes in a later one while Mushi Mushi finds the cause.' })
   return buildTrain(db, { token, ref, repo: train.repo, projectId: train.project_id, baseRef: train.base_ref, members: ridersAgain(train, retry), attempt: train.attempt + 1, skippedBefore: deferred.length }, deps)
+}
+
+/**
+ * Whether a lone member's head is the same content the train tested: it
+ * already contains `baseSha`, and every check that failed on the train ran
+ * and passed on that head. A failed or missing compare call is not proof.
+ */
+async function sameContentAlreadyPassed(token: string, ref: GithubRepoRef, baseSha: string | null, headSha: string, failed: string[], deps: TrainDeps): Promise<boolean> {
+  if (!baseSha || !deps.containsBase || !failed.length) return false
+  const contains = await deps.containsBase(token, ref, baseSha, headSha).catch(() => null)
+  if (contains !== true) return false
+  const own = await deps.checks(token, ref, headSha).catch(() => null)
+  if (!own || own.pending > 0 || !own.ran) return false
+  const ran = new Set(own.ran)
+  const failedOwn = new Set(own.failed)
+  return failed.every((n) => ran.has(n) && !failedOwn.has(n))
 }
 
 /** Members of a red train that go again in the next one. */
@@ -562,6 +593,11 @@ export async function runTrainTick(
   }
   let readied = 0
   const titles = new Map<string, string | null>()
+  let benchBase: Promise<string | null> | null = null
+  const benchBaseSha = (base: string | null) => {
+    if (!base) return Promise.resolve(null)
+    return (benchBase ??= deps.branchSha(args.token, ref, base))
+  }
 
   for (const r of args.rows) {
     const pull = await deps.pull(args.token, ref, r.pr_number)
@@ -641,7 +677,8 @@ export async function runTrainTick(
     // red PR cannot sink a train, and a member a red train already found
     // guilty at this head does not ride again until it has a new commit.
     if (isApprovedAtHead(c)) {
-      c.benched = benchReason(history, r.id, c.headSha)
+      const sameWait = history.some((t) => (t.detail ?? '').startsWith(SAME_CONTENT_DETAIL_PREFIX) && t.members.some((m) => m.rowId === r.id && m.headSha === c.headSha))
+      c.benched = benchReason(history, r.id, c.headSha, sameWait ? await benchBaseSha(pull.baseRef ?? null) : undefined)
       if (c.benched) {
         notes.set(r.id, { state: 'blocked', detail: c.benched })
       } else if (c.draft && (!r.queued_by || isAgentAccount(r.queued_by))) {
