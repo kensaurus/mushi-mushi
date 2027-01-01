@@ -32,7 +32,7 @@ jobs:
         with:
           egress-policy: audit
 
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4.3.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: subosito/flutter-action@9a48871cbeff8679f6337339dc79b806ad9a9a13  # v2.9.1
         with:
           flutter-version: '3.24.x'

@@ -105,18 +105,16 @@ overrides:
   'ws@>=8.0.0 <8.23.4': '>=8.23.4 <9'
   'ws@>=7.0.0 <7.5.16': '>=7.5.16 <8'
   'ws@>=6.0.0 <6.2.9': '>=6.2.9 <7'
-  # glob: GHSA-c6wh-w8c3-cv3g and GHSA-qxr8-q827-836c are fixed only in 14.0.6;
-  # there is no fixed 13.x or 11.x, and every parent pins an older major (@expo/*
-  # 55 ask for ^13, workbox-build 7.4.1 for ^11), so this crosses a major on
-  # purpose. glob 14 keeps 13's exports and drops only the `debug` option; those
-  # parents gave the same output on 13.0.7 and 14.0.6 (2026-12-17).
-  # minimatch: GHSA-3924-r96c-gp9w is fixed in 11.0.10; parents still ask for ^10.
+  # glob: the open advisories are fixed only in 15.0.14; there is no fixed 14.x,
+  # 13.x or 11.x, and every parent pins an older major (@expo/* 55 ask for ^13,
+  # workbox-build 7.4.1 for ^11), so this crosses a major on purpose.
+  # minimatch: fixed in 11.0.25; parents still ask for ^10.
   # The applied entries are package.json#pnpm.overrides (`glob@13`,
   # `workbox-build>glob`, `minimatch@10`); these dormant ones keep the same floors.
   # semver 6.3.2 (GHSA-rfgr-cjwv-66j6) needs none: its parents accept ^6.3.1.
-  'glob@>=13.0.0 <14.0.6': '>=14.0.6 <15'
-  'workbox-build>glob': '>=14.0.6 <15'
-  'minimatch@>=10.0.0 <11.0.10': '>=11.0.10 <12'
+  'glob@>=13.0.0 <15.0.14': '>=15.0.14 <16'
+  'workbox-build>glob': '>=15.0.14 <16'
+  'minimatch@>=10.0.0 <11.0.25': '>=11.0.25 <12'
   'shell-quote@<=1.8.4': '1.10.0'
   'react-router@>=7.0.0 <7.15.0': '>=7.15.0'
   'brace-expansion': '5.0.9'
