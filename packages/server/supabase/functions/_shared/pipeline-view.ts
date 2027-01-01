@@ -378,6 +378,8 @@ export interface PipelineInput {
   /** CI jobs were read (a failed read leaves CI-dependent actions offered). */
   ciReadable?: boolean
   actionFacts?: ActionFacts
+  /** Registered local worker lanes already read for this request (ADR 0048). */
+  lanes?: DispatcherInput['lanes']
 }
 
 // ── Thresholds ──────────────────────────────────────────────────────────────
@@ -474,6 +476,11 @@ export const WORKERS_SETTING = { label: 'Workers on your computer', to: '/pipeli
 
 const ACTIVE_QUEUE = new Set(['queued', 'waiting', 'resolving', 'blocked'])
 const ACTIVE_FOLLOWUP = new Set(['queued', 'dispatched', 'running'])
+
+/** A conflicts lane that can still claim: online, not paused, not draining, not past its stop date. */
+function conflictsLaneServes(lanes: PipelineInput['lanes'], projectId: string, now: Date): boolean {
+  return (lanes ?? []).some((l) => l.project_id === projectId && l.mode === 'conflicts' && l.online && !l.paused && !l.drain && !(l.stop_at && Date.parse(l.stop_at) <= now.getTime()))
+}
 
 function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`
@@ -955,7 +962,8 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
     if (q?.state === 'resolving') {
       const since = q.agent_started_at ?? q.queued_at
       const capped = (q.conflict_agents ?? 0) >= CONFLICT_AGENT_CAP
-      const off = queueDetailKind(q.detail) === 'followups_off'
+      // Follow-ups off stops a cloud conflict agent. A conflicts lane still takes the row (ADR 0049).
+      const off = queueDetailKind(q.detail) === 'followups_off' && !conflictsLaneServes(input.lanes, a.project_id, now)
       const stuck = off || age(now, since) > CONFLICT_STUCK_MS
       const text = off
         ? 'merge conflict, and agents may not make review changes: resolve it on GitHub'
@@ -1103,6 +1111,11 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       continue
     }
     if (q.state === 'blocked') {
+      // The worker blocks a follow-ups-off conflict; a conflicts lane still claims that row.
+      if (kind === 'followups_off' && conflictsLaneServes(input.lanes, a.project_id, now)) {
+        groups.add('conflict_running', { stage: 'train', tone: 'moving', noun: PR, text: 'a conflict agent is merging the base in', actions: [] }, itemOf(a, since, { lastError: clip(q.detail) }))
+        continue
+      }
       const spec: Record<string, Omit<GroupSpec, 'stage' | 'noun'>> = {
         followups_off: { tone: 'stuck', text: 'held: merge conflict, and agents may not make review changes: resolve it on GitHub', actions: ['update_branch', 'remove'], settings: FOLLOWUPS_SETTING },
         conflict_person: { tone: 'stuck', text: 'held: merge conflict, needs a person: resolve on GitHub', actions: ['update_branch', 'remove'] },

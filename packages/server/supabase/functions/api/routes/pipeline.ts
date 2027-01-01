@@ -275,7 +275,9 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
       (ids) => new Set(ids.filter((id): id is string => !!id)),
     ),
   );
-  const dispatchersP = started(projectsQ.then((r) => readDispatchers(db, projectIds, (r.data ?? []) as DispatcherProject[], now)));
+  // Lanes are read once here: dispatchers and conflict rows both use them.
+  const lanesP = started(readRegisteredLanes(db, projectIds, now));
+  const dispatchersP = started(Promise.all([projectsQ, lanesP]).then(([r, lanes]) => readDispatchers(db, projectIds, (r.data ?? []) as DispatcherProject[], now, lanes)));
   const intakeP = started(readIntake(db, projectIds, now));
   const localInfraP = started(readLocalInfra(db, projectIds, now));
   const [projectsRes, reportsRes, attemptsRes, failedRes, queueRes, trainsRes, { deploys, deploysUnread }, verdictsRes, noLiveSite] = await Promise.all([
@@ -397,7 +399,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
     }),
   );
   const actionFactsP = started(followupsP.then((followups) => readActionFacts(db, projectIds, attempts, followups, now)));
-  const [fixReports, reviews, followups, events, ci, actionFacts, followupsOn, dispatchers, intake, localInfra, history, expired, reverts, heldReverts] = await Promise.all([
+  const [fixReports, reviews, followups, events, ci, actionFacts, followupsOn, dispatchers, intake, localInfra, history, expired, reverts, heldReverts, lanes] = await Promise.all([
     fixReportsP,
     reviewsP,
     followupsP,
@@ -412,6 +414,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
     expiredP,
     revertsP,
     heldP,
+    lanesP,
   ]);
   const ciJobs = ci.jobs;
   const ciReadable = ci.readable;
@@ -435,6 +438,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
     followupsOn,
     ciReadable,
     actionFacts: actionFacts ?? undefined,
+    lanes,
   });
   const names = new Map(((projectsRes.data ?? []) as Array<{ id: string; name: string }>).map((p) => [p.id, p.name]));
   const withDispatch = withDispatcherGroup(
@@ -713,7 +717,7 @@ export type DispatcherProject = { id: string; name: string; organization_id: str
  * Cursor key, ADR 0028) and its last 48 h, and local `mushi work` lanes.
  * Counts only; no key material is read.
  */
-export async function readDispatchers(db: Db, projectIds: string[], projects: DispatcherProject[], now: Date) {
+export async function readDispatchers(db: Db, projectIds: string[], projects: DispatcherProject[], now: Date, lanesIn?: Awaited<ReturnType<typeof readRegisteredLanes>>) {
   const since48 = new Date(now.getTime() - 2 * DAY).toISOString();
   const since7 = new Date(now.getTime() - 7 * DAY).toISOString();
   const orgIds = [...new Set(projects.map((p) => p.organization_id).filter((x): x is string => !!x))];
@@ -728,7 +732,7 @@ export async function readDispatchers(db: Db, projectIds: string[], projects: Di
       db.from('fix_attempts').select('project_id, agent, status, created_at').in('project_id', projectIds).gte('created_at', since7).limit(5000),
     ]);
     for (const r of [settingsRes, keysRes, ownersRes, jobsRes, attemptsRes]) if (r.error) throw new Error(r.error.message);
-    const lanes = await readRegisteredLanes(db, projectIds, now);
+    const lanes = lanesIn ?? await readRegisteredLanes(db, projectIds, now);
     const orgOwners = new Map<string, Set<string>>();
     for (const m of (ownersRes.data ?? []) as Array<{ organization_id: string; user_id: string }>) {
       orgOwners.set(m.organization_id, (orgOwners.get(m.organization_id) ?? new Set()).add(m.user_id));
