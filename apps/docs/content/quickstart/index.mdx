@@ -19,8 +19,6 @@ import { LANDING_WHERE_TO_START_INTRO, LANDING_QUICKSTART_INTRO } from '@/lib/la
 
 <Lede>{QUICKSTART_HUB_LEDE}</Lede>
 
-<Walkthrough id="report-a-bug" title="What your users will see" />
-
 <Steps>
 
 ### Add the button
@@ -31,13 +29,12 @@ AI editor that can run commands. It adds the code for you:
 <div className="docs-paste" id="rather-let-your-ai-editor-do-it">
 
 ```text
-Add Mushi Mushi to this app. In the project folder, first run
-`npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
-`npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
-I approve it in my browser. If it prints code, add that code to the file it
-names and make sure the app uses it. In Next.js, wrap {children} in
-app/layout.tsx with the new <Providers>. Then run `npx mushi-mushi doctor` and
-tell me which files you changed and what doctor says.
+Add Mushi Mushi to this app.
+In the project folder, first run `npx mushi-mushi --dry-run --yes` and tell me what it will change.
+Then run `npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while I approve it in my browser.
+If it prints code, add that code to the file it names and make sure the app uses it.
+In Next.js, wrap {children} in app/layout.tsx with the new <Providers>.
+Then run `npx mushi-mushi doctor` and tell me which files you changed and what doctor says.
 ```
 
 </div>
@@ -72,6 +69,8 @@ to find.
 
 If you ran the setup yourself, it also asks at the end what is wrong in your app, and prints the
 likely cause. That answer comes from your terminal, so it does not test the button.
+
+<Walkthrough id="report-a-bug" title="What your users will see" />
 
 ### Read why it broke
 

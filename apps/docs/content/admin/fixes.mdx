@@ -286,7 +286,7 @@ mushi fixes refresh-ci <fixId>
 
 After CI passes (or you've reviewed manually), merge the draft PR without leaving
 Mushi Mushi. This is **user-confirmed**: Mushi Mushi merges only what you merge or queue,
-or what passes [verified merge](/admin/verified-merge) when you turned it on.
+or what passes [verified merge](/admin/verified-merge) or **Decide for me** when you turned one of them on.
 
 ### Where merge appears
 

@@ -299,7 +299,7 @@ export const JOURNEYS = [
     // ends on the report button in the made-up shop.
     id: 'install-wizard',
     title: 'Add the report button with one command',
-    summary: 'Run npx mushi-mushi in your app’s folder. A dry run shows every change first; the real run signs you in once and adds the button.',
+    summary: 'Run npx mushi-mushi in your app’s folder. A dry run shows every change first; the real run signs you in once and writes your settings.',
     colorScheme: 'dark',
     captionAt: 'top',
     posterAt: 9,

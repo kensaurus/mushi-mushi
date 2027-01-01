@@ -172,7 +172,7 @@
   "install-wizard": {
     "id": "install-wizard",
     "title": "Add the report button with one command",
-    "summary": "Run npx mushi-mushi in your app’s folder. A dry run shows every change first; the real run signs you in once and adds the button.",
+    "summary": "Run npx mushi-mushi in your app’s folder. A dry run shows every change first; the real run signs you in once and writes your settings.",
     "video": "/walkthroughs/install-wizard.mp4?v=049f2b0f5e",
     "poster": "/walkthroughs/install-wizard.jpg?v=d5f7c8417b",
     "width": 1600,

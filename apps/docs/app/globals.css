@@ -840,14 +840,23 @@ html[data-mushi-signed-in] .mushi-auth-signed-out {
  * ------------------------------------------------------------------------- */
 .docs-quickstart-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* minmax(0, …): a long command line may not push the page wider than a phone. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.875rem;
   margin: 2rem 0;
 }
 
 @media (max-width: 640px) {
   .docs-quickstart-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .docs-quickstart-grid .docs-quickstart-card__header {
+    flex-wrap: wrap;
+  }
+
+  .docs-quickstart-grid .docs-quickstart-card__cmd {
+    white-space: normal;
   }
 }
 
