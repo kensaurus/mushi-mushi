@@ -5,8 +5,8 @@ Status: Accepted 2027-01-01 by Kenji, on a drawing of the menu, Bugs and What we
 Date: 2027-01-01
 Serves promise: N4 (ADR [0131](0131-the-experience-promise-and-seven-promises.md))
 Amends: ADR [0168](0168-one-piece-of-ground.md) (the order of Home's list, and what the menu says under a closed step) and
-ADR [0166](0166-the-menu-follows-a-bug-and-every-page-says-what-it-is-for.md) ("Right now" in the note). ADR 0158 keeps its frame,
-with room for one more line
+ADR [0166](0166-the-menu-follows-a-bug-and-every-page-says-what-it-is-for.md) ("Right now" in the note),
+and ADR [0158](0158-on-a-phone-the-console-is-edge-to-edge.md) (room for one more line over a phone page)
 
 ## Why
 
@@ -20,8 +20,8 @@ its own things stood, and none said where a bug goes next.
 1. **"Needs you" stands at the top of the menu on every page.** It is Home's own list in Home's order, in words: four rows
    at most, the first in yellow, each opening where Home's button goes. No page in the menu carries a number. The
    narrow menu and the browser tab show how many things there are. A read that failed says so.
-2. **Failing code checks on the main branch come first**, on Home, in the menu and on All apps. While they fail no fix can
-   go live. The order is one list, `apps/admin/src/lib/homeFirst.ts`.
+2. **Failing code checks on the main branch come first**, on Home, in the menu and on All apps. No fix can be trusted
+   until they pass. The order is one list, `apps/admin/src/lib/homeFirst.ts`.
 3. **A closed step is its name.** The open step shows the pages of a normal day. Its other pages stand under "More: 5
    pages you open now and then". "More" is open on one of its pages and when one of them needs you. Nothing is removed or
    renamed, and the search finds every page. One page alone is not folded away. Settings keeps its list.
@@ -62,7 +62,7 @@ invented app. An agent stands in for a person here, it had this project's instru
 
 | | Right first press | What the newcomer pressed |
 | --- | --- | --- |
-| Before | 0 of 3 | "Spam 3", three times: the only red label |
+| Before | 0 of 3 | "Spam 3", three times: the only red label, and the invented app had it on all three days |
 | After | 3 of 3 | the failing code checks, the security findings, the bug |
 
 Before, the security findings of the second day were in no part of the menu, so the second and the third day looked the same.
@@ -78,7 +78,7 @@ Before, the security findings of the second day were in no part of the menu, so 
 | Does a live fix work, how many are proved? | no; "0 lately, maybe 3 ever" | no; 0, on all four pages |
 | Pages to ignore | a guess: "nothing says which ones are optional" | the ones under "More" |
 | The site is down, where do I look? | Home, then Alarms | Home, then Alarms, with less to go by |
-| How many open bugs? | 11, and "only 3 a customer would notice" | 3 |
+| How many open bugs? | 11, and "only 3 a customer would notice" | 3, and "for me it may be 6" with the 3 being fixed |
 
 What the newcomer still did not understand afterwards: "1 bug needs you" does not say what it needs, and its button opens Fixes; "Operator"; whether
 yellow means urgent or first; and that the steps of a bug (received, sorted, fixing, live, confirmed) and the steps of the menu
@@ -89,8 +89,9 @@ yellow means urgent or first; and that the steps of a bug (received, sorted, fix
 - A page under "More" is one press further away, unless it needs you or you are on it.
 - Every page but Home asks for the list once a minute at most. That answer also reads the 30 days of shipped fixes.
 - On a phone the line takes two rows (75 px) over the page, on top of the 102 px of ADR
-  [0158](0158-on-a-phone-the-console-is-edge-to-edge.md). Kenji's drawing allowed two rows. Rule C13 measures them apart: a third row, or anything else
-  above the page, still fails.
+  [0158](0158-on-a-phone-the-console-is-edge-to-edge.md). Kenji's drawing allowed two rows. Rule C13 measures them apart:
+  a third row, or anything else above the page, still fails. At 360 px a number of three figures can make a third row, and
+  at 320 px it is always three.
 - A closed step no longer names its pages, so "Alarms" is to be read only while Ship is open.
 - Fixes still calls its parts differently from the line over them: a fix that waits for you is also being fixed.
 - The line counts bugs of one app. While a page shows all apps, it starts with that app's name.
