@@ -18,12 +18,14 @@ import {
   EXPIRABLE_STATUSES,
   EXPIRED_CLOSED_REASON,
   planExpiry,
+  reportHistoryOf,
   STALE_EXPIRE_DAYS,
   unexpireTarget,
   type ExpiryReportRow,
   type ReportHistory,
 } from './stuck-causes.ts'
 import { mapWithConcurrency } from './concurrency.ts'
+import type { TruthAttempt, TruthReport } from './fix-report-truth.ts'
 import { REAL_REPORT_OR_FILTER } from './open-bugs.ts'
 
 const CHUNK = 50
@@ -42,31 +44,34 @@ export interface ExpiryResult {
   message: string
 }
 
-/** Each report's newest fix attempt (any age) and its PR count. Throws on a failed read. */
-export async function readReportHistory(db: SupabaseClient, reportIds: readonly string[]): Promise<Map<string, ReportHistory>> {
-  const out = new Map<string, ReportHistory>()
-  const ids = [...new Set(reportIds)]
+/** Each report's fix history (stuck-causes.ts reportHistoryOf), attempts of any age. Throws on a failed read. */
+export async function readReportHistory(
+  db: SupabaseClient,
+  reports: ReadonlyArray<Pick<TruthReport, 'id' | 'status' | 'reopened_at'>>,
+): Promise<Map<string, ReportHistory>> {
+  const byId = new Map(reports.map((r) => [r.id, r]))
+  const ids = [...byId.keys()]
   const chunks: string[][] = []
   for (let i = 0; i < ids.length; i += HISTORY_CHUNK) chunks.push(ids.slice(i, i + HISTORY_CHUNK))
   // A few chunks at once: the pipeline read waits on this for up to 2000 reports.
   const parts = await mapWithConcurrency(chunks, 4, async (chunk) => {
     const { data, error } = await db
       .from('fix_attempts')
-      .select('id, report_id, status, pr_url, pr_state, merged_at, failure_category, error, created_at, completed_at')
+      .select('id, report_id, status, pr_url, pr_state, merged_at, shipped_at, regressed_at, failure_category, error, created_at, completed_at')
       .in('report_id', chunk)
       .order('created_at', { ascending: false })
       .limit(1000)
     if (error) throw new Error(error.message)
-    return (data ?? []) as Array<ReportHistory['newest'] & { report_id: string }>
+    return (data ?? []) as Array<TruthAttempt & { completed_at: string | null }>
   })
-  for (const rows of parts) {
-    for (const a of rows) {
-      const cur = out.get(a.report_id)
-      const prs = (cur?.prs ?? 0) + (a.pr_url ? 1 : 0)
-      const newest = !cur || a.created_at > cur.newest.created_at ? { ...a, error: a.error ? a.error.slice(0, 600) : null } : cur.newest
-      out.set(a.report_id, { prs, newest })
-    }
+  const attempts = new Map<string, Array<TruthAttempt & { completed_at: string | null }>>()
+  for (const a of parts.flat()) {
+    const list = attempts.get(a.report_id)
+    if (list) list.push(a)
+    else attempts.set(a.report_id, [a])
   }
+  const out = new Map<string, ReportHistory>()
+  for (const [id, list] of attempts) out.set(id, reportHistoryOf(list, byId.get(id))!)
   return out
 }
 
@@ -96,7 +101,7 @@ async function readRows(db: SupabaseClient, ids: readonly string[]): Promise<Exp
 /** Write a plan: each row moves only if it still has the status the plan read. */
 async function applyExpiry(db: SupabaseClient, rows: readonly ExpiryReportRow[], opts: { now: Date; by: string; auto: boolean; max?: number }): Promise<ExpiryResult[]> {
   const ids = rows.map((r) => r.id)
-  const [history, queued] = await Promise.all([readReportHistory(db, ids), queuedReportIds(db, ids)])
+  const [history, queued] = await Promise.all([readReportHistory(db, rows), queuedReportIds(db, ids)])
   const plan = planExpiry(rows, history, { now: opts.now, by: opts.by, auto: opts.auto, queued })
   const results: ExpiryResult[] = plan.refused.map((r) => ({ id: r.id, ok: false, message: r.message }))
   for (const e of plan.expire.slice(0, opts.max ?? plan.expire.length)) {

@@ -21,6 +21,7 @@
 import { isAgentOutOfUsageError } from './agent-out-of-usage.ts'
 import { MAX_PR_ATTEMPTS_PER_REPORT } from './auto-decide.ts'
 import { isEndUserReport, reporterInputOf } from './close-notice.ts'
+import { isAttemptCurrentFix, type TruthAttempt, type TruthReport } from './fix-report-truth.ts'
 import { hookCheckNames, isHookFailure } from './repo-hook-check.ts'
 import { isFeatureRequest } from './report-category.ts'
 
@@ -33,6 +34,8 @@ const VERDICTS: ReadonlySet<string> = new Set(['needs_human', 'already_fixed', '
 /** A report's newest fix attempt, any age, and how many fix PRs it has had. */
 export interface ReportHistory {
   prs: number
+  /** One of its fixes shipped and still stands (fix-report-truth.ts, the rule the Bugs page's status uses). */
+  fixed?: boolean
   newest: {
     id: string
     status: string
@@ -43,6 +46,36 @@ export interface ReportHistory {
     error: string | null
     created_at: string
     completed_at: string | null
+  }
+}
+
+/**
+ * One report's history from all its fix attempts; undefined when it had none. `fixed` reads every
+ * attempt, not only the newest: a fix may ship in another pull request while its own is closed, and a
+ * later try may be closed because it was no longer needed.
+ */
+export function reportHistoryOf(
+  attempts: ReadonlyArray<TruthAttempt & { completed_at?: string | null }>,
+  report: Pick<TruthReport, 'status' | 'reopened_at'> | null | undefined,
+): ReportHistory | undefined {
+  const started = (a: TruthAttempt) => a.created_at ?? ''
+  let a = attempts[0]
+  if (!a) return undefined
+  for (const x of attempts) if (started(x) > started(a)) a = x
+  return {
+    prs: attempts.filter((x) => x.pr_url).length,
+    fixed: attempts.some((x) => isAttemptCurrentFix(x, report)),
+    newest: {
+      id: a.id,
+      status: a.status ?? '',
+      pr_url: a.pr_url ?? null,
+      pr_state: a.pr_state ?? null,
+      merged_at: a.merged_at ?? null,
+      failure_category: a.failure_category ?? null,
+      error: a.error ? a.error.slice(0, 600) : null,
+      created_at: started(a),
+      completed_at: a.completed_at ?? null,
+    },
   }
 }
 
@@ -63,7 +96,7 @@ export type WaitingCause =
   | 'verdict'
   /** Any other failed run, nothing retried it. */
   | 'run_failed'
-  /** Merged, or still running: not waiting at all (the caller skips it). */
+  /** Merged, shipped in another pull request, or still running: not waiting at all (the caller skips it). */
   | 'none'
 
 const REAPED_RE = /^Reaped:/i
@@ -72,6 +105,7 @@ const STOPPED_RE = /timed out|SIGTERM|SIGKILL|stopped by|index file open failed|
 /** Why a report with no fix in flight is waiting, from its newest attempt. */
 export function waitingCause(h: ReportHistory | null | undefined): WaitingCause {
   if (!h) return 'never_tried'
+  if (h.fixed) return 'none'
   const a = h.newest
   if (a.merged_at || a.pr_state === 'merged') return 'none'
   if (a.pr_state === 'open' || a.pr_state === 'draft') return 'none'

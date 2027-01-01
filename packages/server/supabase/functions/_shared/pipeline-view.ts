@@ -183,6 +183,8 @@ export interface ReportRow {
   description: string | null
   created_at: string
   processing_error: string | null
+  /** When it was last reopened: a fix that shipped before that is history. */
+  reopened_at?: string | null
   /** What the reporter called it: an idea waits for a yes or no, not for a fix. */
   user_category?: string | null
   user_intent?: string | null

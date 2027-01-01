@@ -10,7 +10,8 @@
 
 import { describe, expect, it } from 'vitest'
 
-import { AUTO_EXPIRE_PER_RUN, expireReports, runAutoExpire, unexpireReports } from '../../supabase/functions/_shared/report-expiry.ts'
+import { AUTO_EXPIRE_PER_RUN, expireReports, readReportHistory, runAutoExpire, unexpireReports } from '../../supabase/functions/_shared/report-expiry.ts'
+import { waitingCause } from '../../supabase/functions/_shared/stuck-causes.ts'
 import { createFakeDb, eqValue, findQueries, type FakeQuery } from './__stubs__/fake-query-recorder.ts'
 
 const NOW = new Date('2026-12-01T12:00:00Z')
@@ -53,6 +54,35 @@ describe('expireReports', () => {
     const { db } = fake({ reports: [report('r1')], updateHits: () => false })
     const [r] = await expireReports(db, ['r1'], { now: NOW, by: 'u1' })
     expect(r).toEqual({ id: 'r1', ok: false, message: 'It changed while you looked; nothing was done.' })
+  })
+})
+
+// 2026-12-20: two fixes went out inside a release pull request and their own pull requests were closed.
+// Both bugs read "their fix PR was closed and no new fix started", and the timer would have set them aside.
+describe('a fix that shipped in another pull request (shipped_at)', () => {
+  const shipped = (reportId: string, over: Record<string, unknown> = {}) => ({ ...closedPr(reportId, 1, 40)[0]!, created_at: daysAgo(41), shipped_at: daysAgo(39), regressed_at: null, ...over })
+
+  it('is not waiting, so neither the timer nor the button sets its bug aside', async () => {
+    const opts = { reports: [report('r1')], attempts: [shipped('r1')] }
+    const tick = fake(opts)
+    expect(await runAutoExpire(tick.db, { now: NOW })).toEqual({ expired: 0, looked: 1 })
+    const press = fake(opts)
+    expect(await expireReports(press.db, ['r1'], { now: NOW, by: 'u1' })).toEqual([{ id: 'r1', ok: false, message: 'A fix is in flight or merged.' }])
+    for (const { queries } of [tick, press]) expect(findQueries(queries, 'reports', 'update')).toEqual([])
+    expect(findQueries(tick.queries, 'fix_attempts', 'select')[0]!.columns).toContain('shipped_at, regressed_at')
+  })
+
+  it('still stands when a later try was closed, and no longer once it regressed or the bug was reopened', async () => {
+    const cause = async (attempts: unknown[], over: Record<string, unknown> = {}) => {
+      const r = { id: 'r1', status: 'triaged', reopened_at: null, ...over }
+      return waitingCause((await readReportHistory(fake({ reports: [], attempts }).db, [r])).get('r1'))
+    }
+    const later = { ...closedPr('r1', 1, 10)[0]!, id: 'later', created_at: daysAgo(11) }
+    expect(await cause([shipped('r1'), later])).toBe('none')
+    expect(await cause([shipped('r1', { regressed_at: daysAgo(5) })])).toBe('pr_closed')
+    expect(await cause([shipped('r1')], { reopened_at: daysAgo(5) })).toBe('pr_closed')
+    expect(await cause([shipped('r1')], { status: 'reopened' })).toBe('pr_closed')
+    expect(await cause([shipped('r1')], { reopened_at: daysAgo(50) })).toBe('none')
   })
 })
 
