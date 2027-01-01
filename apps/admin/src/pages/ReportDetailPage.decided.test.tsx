@@ -291,3 +291,19 @@ describe('an answer from the coding agent', () => {
     expect(pane.onDecided).toHaveBeenCalledWith({ reportId: ID, app: 'Tally', kind: 'fix', dispatchId: 'd-1' })
   })
 })
+
+it('a refused reopen keeps the dialog and the typed reason, and the bug stays closed', async () => {
+  m.refuse = '/reports/'
+  m.why = 'Your role can read this bug but not change it.'
+  await open({ status: 'dismissed', bug_state: state({ state: 'dismissed', label: 'Closed', line: 'Closed: not a code bug.', action: { kind: 'none', label: '' }, fix_offered: false }) })
+  await press(document, 'Reopen')
+  const why = () => document.querySelector<HTMLTextAreaElement>('[data-testid="bug-state-reopen-reason"]')
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(why(), 'It is back in 2.4')
+    why()!.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await press(dialog(), 'Reopen')
+  expect(m.sent.at(-1)?.body).toEqual({ status: 'reopened', note: 'It is back in 2.4' })
+  expect(why()?.value).toBe('It is back in 2.4')
+  expect(m.toasts).toEqual(['error: Not saved'])
+})

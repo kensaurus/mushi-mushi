@@ -37,10 +37,14 @@ export function RunBand({ decision, onGone }: { decision: BugDecision; onGone: (
   const reopen = async (reason?: string) => {
     // The bug on the screen may be another app's: this request names no app, the bug does.
     const res = await apiFetch(`/v1/admin/reports/${encodeURIComponent(decision.reportId)}`, { method: 'PATCH', body: JSON.stringify({ status: 'reopened', ...(reason ? { note: reason } : {}) }), scope: 'enumeration' })
-    if (!res.ok) return toast.error('Not reopened', res.error?.message ?? 'Try again in a minute.')
+    if (!res.ok) {
+      toast.error('Not reopened', res.error?.message ?? 'Try again in a minute.')
+      return false
+    }
     reopenInRun(decision.reportId)
     toast.success('Reopened', 'It is back in what needs you.')
     onGone()
+    return true
   }
 
   return (
@@ -51,7 +55,7 @@ export function RunBand({ decision, onGone }: { decision: BugDecision; onGone: (
         {notice ? <span className="text-fg-secondary"> You get a notice when it is ready.</span> : null}
       </p>
       {fix && decision.dispatchId ? <StopFixButton target={{ kind: 'dispatch', id: decision.dispatchId }} onDone={(stopped) => { if (stopped) onGone() }} /> : null}
-      {decision.kind === 'closed' ? <ReopenButton onReopen={(reason) => void reopen(reason)} /> : null}
+      {decision.kind === 'closed' ? <ReopenButton onReopen={reopen} /> : null}
     </div>
   )
 }

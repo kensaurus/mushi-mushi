@@ -19,7 +19,7 @@ import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { Badge, Btn, Card, RelativeTime } from '../ui'
 import { PageLoadError } from '../PageLoadError'
-import { humanizeApiError } from '../../lib/humanizeApiError'
+import { describeApiError } from '../../lib/humanizeApiError'
 import { useMayChangeReport } from '../../lib/reportWrite'
 
 interface ReporterViewTimelineItem {
@@ -81,7 +81,7 @@ export function ReporterViewPanel({
         method: 'POST',
         body: JSON.stringify({ question: text }),
       })
-      if (!res.ok) throw new Error(humanizeApiError(res.error?.message ?? 'Request failed', res.error?.code)?.title ?? 'Could not send the question')
+      if (!res.ok) throw new Error(describeApiError(res.error, 'Could not ask the reporter').hint)
       setQuestion('')
       toast.success('Question sent — the report now shows “Waiting on you” to the reporter.')
       reload()

@@ -448,6 +448,21 @@ describe('ReportTriageBar Not a code bug', () => {
     expect(onTriage).toHaveBeenCalledWith({ status: 'dismissed', closed_reason: 'working_as_intended', closed_note: 'fine on the new layout' })
   })
 
+  it('a refused close keeps the form and the note; an accepted one puts it away', async () => {
+    const onTriage = vi.fn(async (): Promise<unknown> => false)
+    await openClosePicker('widget', onTriage as unknown as Parameters<typeof openClosePicker>[1])
+    const field = () => container.querySelector('[data-testid="close-note"]') as HTMLInputElement | null
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), 'fine on the new layout')
+      field()!.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => buttonByText('Close report')!.click())
+    expect(field()?.value).toBe('fine on the new layout')
+    onTriage.mockResolvedValue(true)
+    await act(async () => buttonByText('Close report')!.click())
+    expect(field()).toBeNull()
+  })
+
   // Triage 2026-12-05: the picker said "(group it first)" and nothing in the console could group a report.
   it('"Same as another report" asks which one and sends it as duplicate_of', async () => {
     const onTriage = vi.fn(async () => {})

@@ -174,7 +174,7 @@ import type { SdkStatus } from '../components/SdkVersionBadge'
 import { CHIP_TONE } from '../lib/chipTone'
 import { shortReporterKey } from '../lib/reporterKey'
 import { PageLoadError } from '../components/PageLoadError'
-import { humanizeApiError } from '../lib/humanizeApiError'
+import { describeApiError } from '../lib/humanizeApiError'
 import { reportHasCodeLocation } from '../lib/reportCodeLocation'
 import { offersFix, reportPageFixOffer } from '../lib/fixOffer'
 import { useConfirmedDispatch } from '../components/report-detail/useConfirmedDispatch'
@@ -330,21 +330,24 @@ export function ReportDetailPage() {
       : undefined,
   })
 
-  const handleTriage = async (updates: Record<string, string>) => {
-    if (!id || !report) return
+  const handleTriage = async (updates: Record<string, string>): Promise<boolean> => {
+    if (!id || !report) return false
     setSaving(true)
     const previous = report
-    setReport({ ...report, ...updates })
+    // A new severity or category shows at once. A new status waits for the answer: it takes away the
+    // form that asked, and with it what was typed, if the server then refuses.
+    if (!updates.status) setReport({ ...report, ...updates })
     const res = await apiFetch<CloseAnswer>(`/v1/admin/reports/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(updates),
     })
     if (res.ok) {
+      if (updates.status) setReport({ ...previous, ...updates })
       setSavedAt(Date.now())
       // The server says what closing stopped (ADR 0104), e.g. a fix running on a worker.
       const summary = closeResultLine(describeTriageUpdate(updates) ?? '', res.data)
       if (res.data?.warning) toast.error('Part of it was not saved', res.data.warning)
-      if (updates.status && reportIsClosed(updates.status) && decided({ kind: 'closed', line: summary })) return
+      if (updates.status && reportIsClosed(updates.status) && decided({ kind: 'closed', line: summary })) return true
       if (summary) toast.success('Triage saved', summary)
       // A status change moves the server's bug_state (the header): the optimistic patch above cannot,
       // so read the report again, or the header kept its old state until a manual reload (F7).
@@ -353,10 +356,11 @@ export function ReportDetailPage() {
     } else {
       setReport(previous)
       // Plain English, never `message (CODE)`.
-      const humanized = humanizeApiError(res.error?.message ?? 'Request failed', res.error?.code)
-      toast.error('Could not save triage update', humanized?.title ?? 'Try again in a moment.')
+      const e = describeApiError(res.error, 'Not saved')
+      toast.error(e.title, e.hint)
     }
     setSaving(false)
+    return res.ok
   }
 
   if (!id) {
@@ -454,7 +458,7 @@ function ReportNotFound({ id }: { id: string }) {
 
 interface ReportDetailViewProps {
   report: ReportDetail
-  onTriage: (updates: Record<string, string>) => Promise<void>
+  onTriage: (updates: Record<string, string>) => Promise<unknown>
   saving: boolean
   savedAt: number | null
   onReload: () => void
@@ -957,7 +961,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload, 
                 onDecided={onDecided}
                 mergeAtFoot={mergeAtFoot ? <>{mergeButton}{askForChanges(true)}</> : null}
                 tried={fixedNotConfirmed(report) ? { line: tryItLine(bugState.state), button: <TriedIt key={report.id} reportId={report.id} projectId={report.project_id} stands={bugState.state} onChanged={onReload} /> } : null}
-                onReopen={closed ? (reason) => void onTriage({ status: 'reopened', ...(reason ? { note: reason } : {}) }) : undefined}
+                onReopen={closed ? (reason) => onTriage({ status: 'reopened', ...(reason ? { note: reason } : {}) }) : undefined}
                 prClause={prClause}
                 notInMerge={notInMergeReason(latestFix, report.status)}
                 stop={stopTarget ? { target: stopTarget, onDone: onReload } : null}
