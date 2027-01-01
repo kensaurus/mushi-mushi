@@ -24,6 +24,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import {
   DEFAULT_JUDGE_RUBRIC as PURE_DEFAULT_JUDGE_RUBRIC,
   resolveJudgeWeights as pureResolveJudgeWeights,
@@ -166,7 +167,7 @@ export async function recordPromptResult(
       p_project_id: scope.projectId,
       p_score: judgeScore,
     })
-    if (idError) log.error('Failed to update prompt version score by id', { promptVersionId: scope.promptVersionId, error: idError.message })
+    if (idError) log.error('Failed to update prompt version score by id', { promptVersionId: scope.promptVersionId, error: errorForLog(idError) })
     else if (hit === 0) log.warn('prompt_versions row not found for id', { promptVersionId: scope.promptVersionId })
     return
   }
@@ -178,7 +179,7 @@ export async function recordPromptResult(
     p_stage: scope?.stage ?? null,
   })
   if (error) {
-    log.error('Failed to update prompt version score', { promptVersion, error: error.message })
+    log.error('Failed to update prompt version score', { promptVersion, error: errorForLog(error) })
     return
   }
   if (matched === 0) {

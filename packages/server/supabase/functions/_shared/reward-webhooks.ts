@@ -15,6 +15,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { publicFetch } from './safe-fetch.ts'
 
 const wlog = log.child('reward-webhooks')
@@ -76,7 +77,7 @@ async function loadWebhookSecret(
       secret_id: row.vault_secret_id as string,
     })
     if (vaultErr) {
-      wlog.warn('vault_get_secret failed for reward webhook', { webhookId, error: vaultErr.message })
+      wlog.warn('vault_get_secret failed for reward webhook', { webhookId, error: errorForLog(vaultErr) })
     } else if (typeof secret === 'string' && secret.length > 0) {
       return secret
     }
@@ -113,7 +114,7 @@ export async function dispatchRewardWebhook(
     .eq('enabled', true)
 
   if (error) {
-    wlog.warn('load_webhooks_failed', { organizationId, error: error.message })
+    wlog.warn('load_webhooks_failed', { organizationId, error: errorForLog(error) })
     return []
   }
 
@@ -159,7 +160,7 @@ async function deliverOne(
     })
     status = res.status
   } catch (err) {
-    wlog.warn('delivery_failed', { webhookId: webhook.id, url: webhook.url, error: String(err) })
+    wlog.warn('delivery_failed', { webhookId: webhook.id, url: webhook.url, error: errorForLog(err) })
     status = 0
   }
 

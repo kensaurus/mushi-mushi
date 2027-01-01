@@ -314,7 +314,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   )
 }
 
-/** On a phone: how much of the screen's lower edge a foot or bar takes, so that a message stands above its buttons. */
+/** Room a message needs at the top of the screen when a sheet takes all the rest. */
+const MESSAGE_ROOM = 104
+
+/** On a phone: how much of the screen's lower edge a foot, a bar or an open sheet takes, so that a message stands above its buttons. */
 function useFootHeight(on: boolean): number {
   const [height, setHeight] = useState(0)
   useLayoutEffect(() => {
@@ -325,6 +328,8 @@ function useFootHeight(on: boolean): number {
         const box = el.getBoundingClientRect()
         if (box.height > 0 && box.bottom >= window.innerHeight - 1) taken = Math.max(taken, window.innerHeight - box.top)
       }
+      const sheet = document.querySelector('[data-sheet]')?.getBoundingClientRect()
+      if (sheet && sheet.height > 0) taken = Math.max(taken, Math.min(window.innerHeight - sheet.top, window.innerHeight - MESSAGE_ROOM))
       setHeight(taken)
     }
     measure()

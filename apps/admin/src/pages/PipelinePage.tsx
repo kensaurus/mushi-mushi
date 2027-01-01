@@ -324,12 +324,15 @@ export function PipelinePage() {
           for (const r of out) next.set(r.id, r)
           return next
         })
-        const anyOk = out.some((r) => r.ok)
-        if (anyOk) toast.success(outcomeSummary(out))
-        else toast.error(outcomeSummary(out))
+        if (out.some((r) => r.ok)) {
+          setPending(null)
+          toast.success(outcomeSummary(out))
+        } else {
+          // Refused: the dialog stays with what was typed.
+          toast.error(outcomeSummary(out))
+        }
       } finally {
         setBusyKey(null)
-        setPending(null)
         reload()
       }
     },

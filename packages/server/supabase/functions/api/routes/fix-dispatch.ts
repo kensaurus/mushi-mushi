@@ -7,6 +7,7 @@ import { AguiEmitter } from '../../_shared/agui.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { parseCursorModelSpec } from '../../_shared/cursor-cloud.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { reportError } from '../../_shared/sentry.ts';
 import { apiKeyAuth, jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import {
@@ -548,7 +549,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   invokeFixWorker(job.id, c.get('requestId') as string | undefined).catch((err) => {
     log.warn('fix-dispatch worker invocation failed', {
       dispatchId: job.id,
-      err: String(err),
+      err: errorForLog(err),
     });
   });
 
@@ -597,7 +598,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
       capExceeded: check.capExceeded,
     };
   } catch (err) {
-    log.warn('fix-dispatch budget summary unavailable', { err: String(err) });
+    log.warn('fix-dispatch budget summary unavailable', { err: errorForLog(err) });
     budget = { error: 'Auto-fix spend could not be read' };
   }
 
@@ -655,9 +656,8 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
       // full message+stack here so we can see it in Supabase function
       // logs while we nail down the root cause, then bubble so the
       // standard Sentry handler still fires.
-      const msg = err instanceof Error ? err.message : String(err);
       const stack = err instanceof Error ? err.stack : null;
-      log.error('[fix-dispatch] unhandled error', { message: msg, stack });
+      log.error('[fix-dispatch] unhandled error', { message: errorForLog(err), stack });
       throw err;
     }
     }) // withIdempotency
@@ -799,7 +799,7 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
         externalAgentId: cloudAgent.externalAgentId ?? null,
         externalRunId: cloudAgent.externalRunId ?? null,
       }).catch((err) => {
-        log.warn('cloud agent cancel failed (non-fatal)', { dispatchId, err: String(err) });
+        log.warn('cloud agent cancel failed (non-fatal)', { dispatchId, err: errorForLog(err) });
         return { vendorCancelled: false };
       });
       message = stopped.vendorCancelled
@@ -812,7 +812,7 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
         .update({ status: 'cancelled', error: 'Cancelled by operator.', completed_at: new Date().toISOString() })
         .eq('id', updated.fix_attempt_id as string)
         .in('status', ['queued', 'pending', 'dispatched', 'running']);
-      if (attErr) log.warn('cancelled fix attempt not closed', { dispatchId, err: attErr.message });
+      if (attErr) log.warn('cancelled fix attempt not closed', { dispatchId, err: errorForLog(attErr) });
     }
 
     // Best-effort audit log. Failures here don't abort the cancel — the user

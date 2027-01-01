@@ -40,14 +40,21 @@ function missingModeColumn(err: DbError): boolean {
   return !!err && (err.code === '42703' || err.code === 'PGRST204' || /autofix_mode/.test(err.message))
 }
 
+interface AutofixRow {
+  autofix_mode?: unknown
+  autofix_enabled?: unknown
+  /** "Decide for me": who merges, said beside the dial (Settings, General). */
+  auto_decide_enabled?: unknown
+}
+
 /** The project's settings row for the dial, falling back to autofix_enabled alone. */
 async function readAutofixRow(
   db: ReturnType<typeof getServiceClient>,
   projectId: string,
-): Promise<{ row: { autofix_mode?: unknown; autofix_enabled?: unknown } | null; hasModeColumn: boolean; error: DbError }> {
-  const first = await db.from('project_settings').select('autofix_mode, autofix_enabled').eq('project_id', projectId).maybeSingle()
+): Promise<{ row: AutofixRow | null; hasModeColumn: boolean; error: DbError }> {
+  const first = await db.from('project_settings').select('autofix_mode, autofix_enabled, auto_decide_enabled').eq('project_id', projectId).maybeSingle()
   if (!missingModeColumn(first.error as DbError)) {
-    return { row: (first.data as { autofix_mode?: unknown; autofix_enabled?: unknown } | null) ?? null, hasModeColumn: true, error: first.error as DbError }
+    return { row: (first.data as AutofixRow | null) ?? null, hasModeColumn: true, error: first.error as DbError }
   }
   const legacy = await db.from('project_settings').select('autofix_enabled').eq('project_id', projectId).maybeSingle()
   return { row: (legacy.data as { autofix_enabled?: unknown } | null) ?? null, hasModeColumn: false, error: legacy.error as DbError }
@@ -101,6 +108,7 @@ export function registerAutofixRoutes(
         autofix_enabled: Boolean(row?.autofix_enabled),
         autofix_mode: effectiveAutofixMode(row),
         can_toggle: canToggleAutofix(access.role),
+        auto_decide: row?.auto_decide_enabled === true,
         certified_kinds,
         certified_min_apps: STRATA_RULES.minProjects,
       },

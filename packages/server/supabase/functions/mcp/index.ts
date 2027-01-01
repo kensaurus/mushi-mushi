@@ -174,7 +174,7 @@ import {
 } from './feature-groups.ts'
 import { chatDescription, chatStep } from './chat-descriptions.ts'
 import { agentJson, cleanerForAnswer, storageOriginOverride, structuredUntrusted, wrapUntrustedJson } from './wrap-untrusted.ts'
-import { pinnedProjectRefusal } from './pinned-project.ts'
+import { pinnedProjectRefusal, unreachableProjectRefusal } from './pinned-project.ts'
 import { fenceUntrustedText } from '../_shared/untrusted-fence.ts'
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.ts'
 import { consolePageUrl } from '../_shared/console-page-url.ts'
@@ -2752,6 +2752,12 @@ async function invokeToolAsResult(
   const def = TOOLS[name]
   if (!def) throw new McpError(ERR_METHOD_NOT_FOUND, `tool not found: ${name}`)
   try {
+    const unreachable = ctx.pinnedProjectId ? null : await unreachableProjectRefusal(args, {
+      ownProjectId: ctx.projectIdHint,
+      givenProjectIds: ctx.onlyProjectIds,
+      reaches: (id) => projectReachable(ctx.authHeaders, id, ctx.apiKeyId ? `key:${ctx.apiKeyId}` : `user:${ctx.ownerUserId}`).catch(() => null),
+    })
+    if (unreachable) throw new McpError(ERR_INVALID_PARAMS, unreachable, { code: 'PROJECT_NOT_FOUND' })
     // A connection pinned with ?project= is about that project: another projectId is refused.
     const pinned = pinnedProjectRefusal(args, ctx.pinnedProjectId)
     if (pinned) throw new McpError(ERR_INVALID_PARAMS, pinned)
@@ -3166,15 +3172,21 @@ async function assertPinnedProjectReachable(
   projectId: string,
   principal: string,
 ): Promise<void> {
-  const cacheKey = `${principal}:${projectId}`
-  const until = pinChecks.get(cacheKey)
-  if (until && until > Date.now()) return
-  const data = await apiCall<{ projects?: Array<{ id: string }> }>('/v1/admin/mcp/projects', { headers })
-  if (!(data.projects ?? []).some((p) => p.id === projectId)) {
+  if (!(await projectReachable(headers, projectId, principal))) {
     throw new ConnectionConfigError(403, '?project= names a project this connection cannot reach')
   }
+}
+
+/** Whether `principal` reaches the project; a yes is kept for PIN_CHECK_TTL_MS. Throws when it cannot be read. */
+async function projectReachable(headers: Record<string, string>, projectId: string, principal: string): Promise<boolean> {
+  const cacheKey = `${principal}:${projectId}`
+  const until = pinChecks.get(cacheKey)
+  if (until && until > Date.now()) return true
+  const data = await apiCall<{ projects?: Array<{ id: string }> }>('/v1/admin/mcp/projects', { headers })
+  if (!(data.projects ?? []).some((p) => p.id === projectId)) return false
   if (pinChecks.size > 5000) pinChecks.clear()
   pinChecks.set(cacheKey, Date.now() + PIN_CHECK_TTL_MS)
+  return true
 }
 
 /**

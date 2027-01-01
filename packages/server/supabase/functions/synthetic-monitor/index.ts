@@ -36,6 +36,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { safeErrorResponse } from '../_shared/safe-error.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
@@ -102,7 +103,7 @@ async function loadProbeProjects(db: SupabaseClient): Promise<ProjectSetting[]> 
     )
     .eq('synthetic_monitor_enabled', true)
   if (error) {
-    rlog.warn('project_settings load failed', { error: error.message })
+    rlog.warn('project_settings load failed', { error: errorForLog(error) })
     return []
   }
   return (data ?? []) as ProjectSetting[]
@@ -646,7 +647,7 @@ async function drainPostPrQueue(
       drained += 1
       if (probe.status === 'failed' || probe.status === 'error') failed += 1
     } catch (err) {
-      rlog.warn('post_pr drain failed', { marker_id: m.id, err: String(err) })
+      rlog.warn('post_pr drain failed', { marker_id: m.id, err: errorForLog(err) })
     }
   }
   return { drained, failed }
@@ -714,7 +715,7 @@ async function probeProject(
       db_assertions: probe.dbAssertions ?? null,
       step_results: probe.stepResults ?? null,
     })
-    if (error) rlog.warn('synthetic_runs insert failed', { error: error.message })
+    if (error) rlog.warn('synthetic_runs insert failed', { error: errorForLog(error) })
     if (probe.status === 'failed' || probe.status === 'error') failed += 1
   }
 
@@ -776,7 +777,7 @@ async function handler(req: Request): Promise<Response> {
         totalProbed += s.probed
         totalFailed += s.failed
       } catch (err) {
-        rlog.error('probeProject failed', { project_id: p.project_id, err: String(err) })
+        rlog.error('probeProject failed', { project_id: p.project_id, err: errorForLog(err) })
       }
     }
     await cron.finish({

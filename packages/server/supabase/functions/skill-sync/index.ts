@@ -541,7 +541,7 @@ async function syncSource(
         .upsert(upsertData, { onConflict: 'source_id,slug' })
 
       if (error) {
-        slog.error('Upsert failed', { slug: skill.slug, error: error.message })
+        slog.error('Upsert failed', { slug: skill.slug, error: errorForLog(error) })
         noteFailure(skill.slug, error.message)
       } else {
         slog.debug('Upserted', { slug: skill.slug })
@@ -582,7 +582,7 @@ async function syncSource(
     .eq('id', source.id)
   if (recordErr) {
     // Without this the sync looks fine and last_synced_at silently stops moving.
-    slog.error('Could not record the sync on skill_sources', { error: recordErr.message })
+    slog.error('Could not record the sync on skill_sources', { error: errorForLog(recordErr) })
     throw new Error(`Synced, but could not record it: ${recordErr.message}`)
   }
 
@@ -675,7 +675,7 @@ Deno.serve(withSentry(async (req: Request): Promise<Response> => {
       totals.kept_out += stats.kept_out
       totals.errors += stats.failed + stats.kept_out
     } catch (err) {
-      log.error('Source sync failed', { sourceId: source.id, err: String(err) })
+      log.error('Source sync failed', { sourceId: source.id, err: errorForLog(err) })
       totals.errors++
       await db
         .from('skill_sources')

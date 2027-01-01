@@ -33,6 +33,7 @@
 // ============================================================
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { recordMeterEvent, stripeFromEnv } from '../_shared/stripe.ts'
@@ -98,7 +99,7 @@ const handler = async (req: Request): Promise<Response> => {
         p_event_name: me.internal,
       })
       if (error) {
-        ulog.error('summary_rpc_failed', { event: me.internal, error: error.message })
+        ulog.error('summary_rpc_failed', { event: me.internal, error: errorForLog(error) })
         continue
       }
       const rows = (data ?? []) as SummaryRow[]
@@ -115,7 +116,7 @@ const handler = async (req: Request): Promise<Response> => {
         .select('id, organization_id')
         .in('id', uniqueProjectIds)
       if (projErr) {
-        ulog.error('projects_batch_failed', { event: me.internal, error: projErr.message })
+        ulog.error('projects_batch_failed', { event: me.internal, error: errorForLog(projErr) })
         continue
       }
       const orgByProject = new Map<string, string>()
@@ -131,7 +132,7 @@ const handler = async (req: Request): Promise<Response> => {
             .order('updated_at', { ascending: false })
         : { data: [], error: null }
       if (custBatchErr) {
-        ulog.error('billing_customers_batch_failed', { event: me.internal, error: custBatchErr.message })
+        ulog.error('billing_customers_batch_failed', { event: me.internal, error: errorForLog(custBatchErr) })
         continue
       }
       // Newest row per team wins (one per team once the unique index lands).
@@ -210,7 +211,7 @@ const handler = async (req: Request): Promise<Response> => {
             project_id: row.project_id,
             day_utc: row.day_utc,
             event: me.internal,
-            error: err instanceof Error ? err.message : String(err),
+            error: errorForLog(err),
           })
         }
       }

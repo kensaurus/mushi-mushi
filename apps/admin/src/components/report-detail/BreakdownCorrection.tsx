@@ -13,7 +13,7 @@ import { Input, SelectField } from '../ui/forms'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
-import { humanizeApiError } from '../../lib/humanizeApiError'
+import { describeApiError } from '../../lib/humanizeApiError'
 import { EB_CODES, EB_LABEL, isEbCode, type EbCode } from '../../lib/experienceBreakdown'
 
 /** The labels a person can pick: every breakdown but "No experience impact". */
@@ -47,7 +47,7 @@ export function BreakdownCorrection({ reportId, current, onChanged }: Props) {
     })
     setBusy(false)
     if (!res.ok) {
-      toast.error('Not saved', humanizeApiError(res.error?.message ?? 'Request failed', res.error?.code)?.title ?? 'Try again in a moment.')
+      toast.error('Not saved', describeApiError(res.error, 'Not saved').hint)
       return
     }
     close()

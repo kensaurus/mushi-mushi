@@ -40,6 +40,7 @@ import { Link } from 'react-router-dom'
 import { StatusWord } from '../ui/StatusWord'
 import { StatusMark } from '../signal/StatusMark'
 import { Btn } from '../ui'
+import { FixStartLine } from './FixStartLine'
 import { PromptDialog } from '../ConfirmDialog'
 import { consoleDate } from '../../lib/format'
 import { apiFetch, apiFetchMutate } from '../../lib/supabase'
@@ -234,7 +235,8 @@ export function FixStopsAndon({
       }
     }
     setBusy(false)
-    setPending(null)
+    // Refused: the dialog stays with what was typed, for the stops that are still on.
+    setPending(ok ? null : p.kind === 'reset' ? { ...p, ids: p.ids.slice(reset) } : p)
     if (ok) toast.success(p.kind === 'pause' ? 'Paused.' : 'Stops reset.')
     else if (p.kind === 'reset' && reset > 0) {
       const left = p.ids.length - reset
@@ -352,6 +354,8 @@ export function FixStopsAndon({
           <StatusMark status={everyApp.length || stopped || off.length ? 'cancelled' : 'passed'} />
           {said}
         </span>
+        {/* While something is paused, Fix starts nothing: then only the pause is said. */}
+        {projectId && !everyApp.length && !stopped && !off.length ? <FixStartLine projectId={projectId} /> : null}
         {manage ? (
           <span className="ml-auto flex flex-wrap items-center gap-3">
             {stopped || off.length > 0 ? <Link to="/health?view=safety" className="font-medium text-link underline-offset-2 hover:underline max-sm:min-h-10">{stopped ? 'See why' : 'Turn back on'}</Link> : null}

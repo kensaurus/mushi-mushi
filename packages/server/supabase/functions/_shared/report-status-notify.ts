@@ -31,6 +31,7 @@ import { closeNoticeLine, closeNoticeTells, type CloseNoticeRecord } from './clo
 import { closedReasonText } from './reporter-copy.ts';
 import { FIX_NOTICE_DEDUPE_KEY, fixNoticeMessage, fixRollout, fromEarlierRound, roundKey, type FixNotice, type FixRollout } from './reporter-fix-notice.ts';
 import { log } from './logger.ts';
+import { errorForLog } from './log-error.ts';
 
 const notifyLog = log.child('report-status-notify');
 
@@ -113,7 +114,7 @@ async function reportFixRollout(db: SupabaseClient, reportId: string): Promise<F
     return fixRollout((data ?? []) as Array<{ shipped_at: string | null; live_at: string | null }>, new Date());
   } catch (e) {
     // The notice still goes, worded for a fix to try (`fixed`), never "fixed".
-    notifyLog.warn('fix_rollout_read_failed', { reportId, err: String(e) });
+    notifyLog.warn('fix_rollout_read_failed', { reportId, err: errorForLog(e) });
     return null;
   }
 }
@@ -151,7 +152,7 @@ async function notifyOwnerAndFollowers(
 /** The report's round, as its row says it now. `open`: reopened since the close this notice is about, which is no longer true. */
 async function noticeRound(db: SupabaseClient, reportId: string): Promise<{ dedupeKey?: string | null; open?: boolean }> {
   const { data, error } = await db.from('reports').select('status, reopened_at').eq('id', reportId).maybeSingle();
-  if (error) notifyLog.warn('notice_round_read_failed', { reportId, err: error.message });
+  if (error) notifyLog.warn('notice_round_read_failed', { reportId, err: errorForLog(error) });
   const row = data as { status?: string | null; reopened_at?: string | null } | null;
   return { dedupeKey: roundKey(null, row?.reopened_at), open: Boolean(row?.status) && !CLOSING_STATUSES.has(row!.status!) };
 }
@@ -204,7 +205,7 @@ async function toldFixedSince(db: SupabaseClient, reportId: string, reporterToke
   const sentFrom = (table: 'reporter_notifications' | 'notification_deliveries') =>
     db.from(table).select('created_at').eq('report_id', reportId).eq('reporter_token_hash', reporterTokenHash).eq('status', 'sent').in('notification_type', FIXED_WORDS);
   const reads = await Promise.all([sentFrom('reporter_notifications'), sentFrom('notification_deliveries')]);
-  for (const { error } of reads) if (error) notifyLog.error('told_fixed_read_failed', { reportId, err: error.message });
+  for (const { error } of reads) if (error) notifyLog.error('told_fixed_read_failed', { reportId, err: errorForLog(error) });
   return reads.some(({ data }) => ((data ?? []) as Array<{ created_at?: string | null }>).some((row) => !fromEarlierRound(row.created_at, since)));
 }
 
@@ -219,7 +220,7 @@ async function duplicateNoticeKey(db: SupabaseClient, reportId: string, canonica
     db.from('reports').select('reopened_at').eq('id', reportId).maybeSingle(),
   ]);
   const error = notice.error ?? report.error;
-  if (error) notifyLog.warn('duplicate_round_read_failed', { reportId, err: error.message });
+  if (error) notifyLog.warn('duplicate_round_read_failed', { reportId, err: errorForLog(error) });
   const reopenedAt = (report.data as { reopened_at?: string | null } | null)?.reopened_at;
   const told = notice.data as { created_at?: string | null } | null;
   return (told && fromEarlierRound(told.created_at, reopenedAt) && roundKey(canonical, reopenedAt)) || canonical;
@@ -341,7 +342,7 @@ export async function notifyReportStatusTransition(
     notifyLog.warn('notifyReportStatusTransition failed', {
       reportId,
       newStatus,
-      err: String(e),
+      err: errorForLog(e),
     });
   }
 }

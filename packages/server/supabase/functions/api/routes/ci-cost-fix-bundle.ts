@@ -32,6 +32,7 @@ import { boundedArray } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { buildCiOverview, loadCiOverviewRows } from '../../_shared/ci-overview.ts'
@@ -156,7 +157,7 @@ async function previewRollout(c: Context, deps: CiCostFixBundleRouteDeps): Promi
   try {
     loaded = await deps.loadAdvice(db, writable, now)
   } catch (err) {
-    blog.error('rollout advice read failed', { err: err instanceof Error ? err.message : String(err) })
+    blog.error('rollout advice read failed', { err: errorForLog(err) })
     return jsonError(c, 'CI_ADVICE_FAILED', 'The CI advice could not be read. Try again in a minute.', 500)
   }
   const nowMs = now.getTime()
@@ -222,7 +223,7 @@ async function openBundles(c: Context, deps: CiCostFixBundleRouteDeps): Promise<
       const { advice } = await deps.loadAdvice(db, writable, now)
       adviceByKey = new Map(advice.filter((a) => a.autofix).map((a) => [rolloutKey(a.autofix!), a]))
     } catch (err) {
-      blog.error('bundle advice read failed', { err: err instanceof Error ? err.message : String(err) })
+      blog.error('bundle advice read failed', { err: errorForLog(err) })
       return jsonError(c, 'CI_ADVICE_FAILED', 'The CI advice could not be read, so nothing was opened. Try again in a minute.', 500)
     }
     const { data, error } = await db
@@ -310,7 +311,7 @@ async function openBundles(c: Context, deps: CiCostFixBundleRouteDeps): Promise<
       } else if (missingObject(error.message)) {
         result.error = { code: 'MIGRATION_PENDING', message: 'Opening several CI fixes in one pull request is not set up on this server yet.' }
       } else {
-        blog.error('bundle insert failed', { projectId: g.projectId, err: error.message })
+        blog.error('bundle insert failed', { projectId: g.projectId, err: errorForLog(error) })
         result.error = { code: 'DB_ERROR', message: 'Could not queue the fixes.' }
       }
       continue

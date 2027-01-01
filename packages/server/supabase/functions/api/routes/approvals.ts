@@ -27,6 +27,7 @@ import { adminOrApiKey, jwtAuth, requireServiceRoleAuth } from '../../_shared/au
 import { getServiceClient } from '../../_shared/db.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import {
   ApprovalsUnavailable,
   approvalView,
@@ -156,7 +157,7 @@ async function runApproved(c: Context, db: ReturnType<typeof getServiceClient>, 
       body = ((await res.json().catch(() => null)) as Record<string, unknown> | null) ?? {}
     }
   } catch (err) {
-    log.error('approval action failed', { approvalId: row.id, kind: row.kind, err: String(err) })
+    log.error('approval action failed', { approvalId: row.id, kind: row.kind, err: errorForLog(err) })
     status = 500
     body = { ok: false, error: { code: 'INTERNAL', message: row.kind === 'settings_setup' ? 'The settings could not be saved. Nothing was changed. Send the plan again.' : 'The action failed. Nothing was merged or started.' } }
   }
@@ -184,7 +185,7 @@ async function runApproved(c: Context, db: ReturnType<typeof getServiceClient>, 
             ? await diffReadNextStep(db, (row.target as unknown as FixMergeTarget).fixAttemptId).catch(() => null)
             : null,
         },
-  ).catch((err) => log.warn('approval outcome not stored', { approvalId: row.id, err: String(err) }))
+  ).catch((err) => log.warn('approval outcome not stored', { approvalId: row.id, err: errorForLog(err) }))
   return { status, body }
 }
 
@@ -395,7 +396,7 @@ export function registerApprovalsRoutes(app: Hono<{ Variables: Variables }>): vo
       try {
         rows = await undoSetup(db, row.project_id, result.rows)
       } catch (err) {
-        log.error('setup undo failed', { approvalId: row.id, err: String(err) })
+        log.error('setup undo failed', { approvalId: row.id, err: errorForLog(err) })
         // Nothing was written, so it can be tried again.
         await saveSetupResult(db, row.id, result)
         return c.json({ ok: false, error: { code: 'INTERNAL', message: 'The settings could not be put back. Nothing was changed. Try again.' } }, 500)

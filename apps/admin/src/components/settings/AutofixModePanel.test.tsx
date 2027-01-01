@@ -85,6 +85,22 @@ describe('AutofixModePanel', () => {
     expect(checked()).toBe('Draft a fix when I ask')
   })
 
+  // REGRESSION (2027-01-01): "Nothing merges without you, in any setting." stood here with "Decide for me" on.
+  it.each([
+    [true, 'Decide for me is on: approved fixes merge by themselves, except those that need a person.'],
+    [false, 'Nothing merges without you.'],
+  ])('says who merges, as "Decide for me" stands (%s)', async (auto_decide, words) => {
+    state.get = { ...state.get, auto_decide }
+    await render()
+    expect(container.textContent).toContain(words)
+    expect(container.textContent).not.toContain('in any setting')
+  })
+
+  it('says nothing about merging when the switch was not sent', async () => {
+    await render()
+    expect(container.textContent).not.toMatch(/merge/)
+  })
+
   it('goes back to the saved position when the server refuses', async () => {
     state.postOk = false
     await render()

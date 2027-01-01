@@ -19,6 +19,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { mintInstallationToken, parseGithubRepoUrl, resolveProjectGithubToken } from '../../_shared/github.ts'
 import {
   CONNECT_TTL_SECONDS,
@@ -218,7 +219,7 @@ export function registerGithubConnectRoutes(app: Hono<{ Variables: Variables }>,
     try {
       if (!isOrgAdminRole((await userCanAccessProject(db, state.u, state.p)).role)) return back({ error: 'not_allowed' })
     } catch (err) {
-      log.error('GitHub connect: could not read the role', { projectId: state.p, err: String(err) })
+      log.error('GitHub connect: could not read the role', { projectId: state.p, err: errorForLog(err) })
       return back({ error: 'role_not_read' })
     }
 
@@ -279,7 +280,7 @@ export function registerGithubConnectRoutes(app: Hono<{ Variables: Variables }>,
         repos.push(...(await listInstallationRepos(installationId, token, deps.fetchImpl)).filter((r) => grant.repoIds.has(r.id)))
       } catch (err) {
         unreachable.push(installationId)
-        log.warn('installation repositories unreadable', { installationId, err: err instanceof Error ? err.message : String(err) })
+        log.warn('installation repositories unreadable', { installationId, err: errorForLog(err) })
       }
     }
     repos.sort((a, b) => (b.pushedAt ?? '').localeCompare(a.pushedAt ?? ''))

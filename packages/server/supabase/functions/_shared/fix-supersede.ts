@@ -15,6 +15,7 @@
 
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { OUTSIDE_FIX_AGENT } from './auto-decide.ts'
 import { closePullRequest } from './fix-close.ts'
 import { finalizeFixClosedUnmerged } from './fix-closed-unmerged.ts'
@@ -49,7 +50,7 @@ export async function loadReportFixPrs(db: Db, projectId: string, reportId: stri
     .order('created_at', { ascending: false })
     .limit(50)
   if (error) {
-    slog.warn('fix PRs of the report not read', { reportId, err: error.message })
+    slog.warn('fix PRs of the report not read', { reportId, err: errorForLog(error) })
     return null
   }
   // A combined fix's PR (ADR 0111) fixes other reports too: one report's own
@@ -63,7 +64,7 @@ export async function loadReportFixPrs(db: Db, projectId: string, reportId: stri
   if (own.length === 0) return []
   const { data: kids, error: kidsErr } = await db.from('fix_attempts').select('combined_into').in('combined_into', own.map((r) => r.id))
   if (kidsErr) {
-    if (kidsErr.code !== '42703') slog.warn('combined fixes of the report not read', { reportId, err: kidsErr.message })
+    if (kidsErr.code !== '42703') slog.warn('combined fixes of the report not read', { reportId, err: errorForLog(kidsErr) })
     return kidsErr.code === '42703' ? own : null
   }
   const leads = new Set(((kids ?? []) as Array<{ combined_into: string | null }>).map((k) => k.combined_into))
@@ -103,12 +104,12 @@ export async function supersedeOlderFixPrs(
         db,
         { id: old.id, project_id: old.project_id, report_id: old.report_id ?? input.reportId, agent: old.agent, branch: old.branch ?? null, commit_sha: old.commit_sha, pr_url: old.pr_url, pr_number: old.pr_number },
         { prNumber: old.pr_number, closedAt: new Date().toISOString(), source: 'superseded' },
-      ).catch((err) => slog.warn('finalize after supersede failed', { attemptId: old.id, err: String(err).slice(0, 200) }))
+      ).catch((err) => slog.warn('finalize after supersede failed', { attemptId: old.id, err: errorForLog(err) }))
     }
     if (closed > 0) slog.info('older fix PRs superseded', { reportId: input.reportId, closed, keep: input.keep.prUrl })
     return closed
   } catch (err) {
-    slog.warn('supersede failed (non-fatal)', { reportId: input.reportId, err: String(err).slice(0, 200) })
+    slog.warn('supersede failed (non-fatal)', { reportId: input.reportId, err: errorForLog(err) })
     return 0
   }
 }

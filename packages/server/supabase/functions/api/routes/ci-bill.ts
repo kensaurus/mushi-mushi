@@ -30,6 +30,7 @@ import { boundedArray } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { isMissingObject } from '../../_shared/ci-compare-load.ts'
 import { readAllPages } from '../../_shared/paged-read.ts'
@@ -204,7 +205,7 @@ async function getBill(c: Context, deps: CiBillRouteDeps): Promise<Response> {
     if (pending && !bill.available) bill.unavailableReason = MIGRATION_PENDING
     return c.json({ ok: true, data: bill })
   } catch (err) {
-    blog.error('ci bill read failed', { err: err instanceof Error ? err.message : String(err) })
+    blog.error('ci bill read failed', { err: errorForLog(err) })
     return jsonError(c, 'CI_BILL_FAILED', 'The CI bill could not be read. Try again in a minute.', 500)
   }
 }
@@ -271,7 +272,7 @@ async function pushBill(c: Context, deps: CiBillRouteDeps): Promise<Response> {
     // Stored lowercase, as the collector does: one owner, one bill.
     owner = bound.toLowerCase()
   } catch (err) {
-    blog.error('ci bill push scope failed', { projectId, err: err instanceof Error ? err.message : String(err) })
+    blog.error('ci bill push scope failed', { projectId, err: errorForLog(err) })
     return jsonError(c, 'DB_ERROR', 'Could not read the project.', 500)
   }
 
@@ -304,7 +305,7 @@ async function pushBill(c: Context, deps: CiBillRouteDeps): Promise<Response> {
     const { error } = await db.from('ci_billing_daily').upsert(chunk, { onConflict: 'organization_id,owner,day,repo,sku' })
     if (error) {
       if (isMissingObject(error)) return jsonError(c, 'MIGRATION_PENDING', MIGRATION_PENDING, 409)
-      blog.error('ci bill push upsert failed', { projectId, err: error.message })
+      blog.error('ci bill push upsert failed', { projectId, err: errorForLog(error) })
       return jsonError(c, 'DB_ERROR', 'The bill could not be stored.', 500)
     }
   }
@@ -336,7 +337,7 @@ async function pushBill(c: Context, deps: CiBillRouteDeps): Promise<Response> {
     { onConflict: 'organization_id,owner' },
   )
   if (syncErr) {
-    blog.error('ci bill push sync upsert failed', { projectId, err: syncErr.message })
+    blog.error('ci bill push sync upsert failed', { projectId, err: errorForLog(syncErr) })
     return jsonError(c, 'DB_ERROR', 'The bill was stored but its status could not be saved.', 500)
   }
   const net = Math.round(rows.reduce((n, r) => n + r.net_usd, 0) * 100) / 100

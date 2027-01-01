@@ -30,6 +30,7 @@
 import { withPlainWriting } from '../../_shared/plain-writing.ts'
 import type { Context, Hono } from 'npm:hono@4'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { sanitizeForLLM } from '../../_shared/sanitize.ts'
 import { OPENAI_MINI } from '../../_shared/models.ts'
 import { boundRepos } from '../../_shared/ci-collector.ts'
@@ -235,7 +236,7 @@ async function debugJob(c: Context, deps: AllDeps): Promise<Response> {
     try {
       logPart = await readLog(ciGithub(token.token, 3, deps.fetchImpl), row)
     } catch (err) {
-      dlog.warn('job log read failed', { jobId: row.job_id, err: err instanceof Error ? err.message : String(err) })
+      dlog.warn('job log read failed', { jobId: row.job_id, err: errorForLog(err) })
       logPart = { log: { status: 'unavailable', excerpt: null, linesDropped: 0 }, notes: [] }
     }
   }
@@ -338,14 +339,14 @@ async function explainJob(c: Context, deps: AllDeps): Promise<Response> {
       errorMessage: mapped.code,
       latencyMs: Date.now() - started,
     })
-    if (mapped.code === 'EXPLAIN_FAILED') dlog.error('ci job explain failed', { jobId: row.job_id, err: err instanceof Error ? err.message : String(err) })
+    if (mapped.code === 'EXPLAIN_FAILED') dlog.error('ci job explain failed', { jobId: row.job_id, err: errorForLog(err) })
     return jsonError(c, mapped.code, mapped.message, mapped.status, mapped.fix ? { fix: mapped.fix } : undefined)
   }
   try {
     await storeExplanation(db as never, row, explanation)
   } catch (err) {
     // The answer still goes back; the memory cache holds it in this instance.
-    dlog.warn('ci job explanation not stored', { err: err instanceof Error ? err.message : String(err) })
+    dlog.warn('ci job explanation not stored', { err: errorForLog(err) })
   }
   return c.json({ ok: true, data: { explanation, cached: false } })
 }

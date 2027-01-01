@@ -78,7 +78,9 @@ export function ReportFixActions({ fixId, onChanged, children, statusInHeader = 
   const proof = useVerifyItsYou()
 
   const load = useCallback(async () => {
-    setView(await loadPipelineFix(fixId))
+    // A failed read keeps what is shown, and the dialog over it.
+    const next = await loadPipelineFix(fixId)
+    if (next) setView(next)
   }, [fixId])
 
   useEffect(() => {
@@ -96,11 +98,15 @@ export function ReportFixActions({ fixId, onChanged, children, statusInHeader = 
           prove: (ids) => proof.ask({ title: "Verify it's you: close the pull request", action: 'close fixes', items: ids.map(() => target), gate: false }),
         })
         setResult(out[0] ?? null)
-        if (out.some((r) => r.ok)) toast.success(outcomeSummary(out))
-        else toast.error(outcomeSummary(out))
+        if (out.some((r) => r.ok)) {
+          setPending(null)
+          toast.success(outcomeSummary(out))
+        } else {
+          // Refused: the dialog stays with what was typed.
+          toast.error(outcomeSummary(out))
+        }
       } finally {
         setBusyKey(null)
-        setPending(null)
         void load()
         onChanged?.()
       }

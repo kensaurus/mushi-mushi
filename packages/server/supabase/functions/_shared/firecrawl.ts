@@ -24,6 +24,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { log as rootLog } from './logger.ts';
+import { errorForLog } from './log-error.ts';
 import { createTrace } from './observability.ts';
 import { markKeyUsed, resolveLlmKey } from './byok.ts';
 import { monitorScrapeBody, untagMonitorUrl, type MonitorJobKind } from './monitor-url.ts';
@@ -122,7 +123,7 @@ export async function resolveFirecrawl(
   if (error?.code === '42703') ({ data: settings, error } = await read('byok_firecrawl_key_ref, firecrawl_allowed_domains, firecrawl_max_pages_per_call'));
 
   if (error)
-    log.warn('Failed to read project_settings for Firecrawl', { projectId, error: error.message });
+    log.warn('Failed to read project_settings for Firecrawl', { projectId, error: errorForLog(error) });
 
   const allowedDomains = settings?.firecrawl_allowed_domains ?? [];
   const maxPagesPerCall = settings?.firecrawl_max_pages_per_call ?? 5;
@@ -295,7 +296,7 @@ export async function firecrawlSearch(
       await markKeyUsed(db, projectId, 'firecrawl', resolved.keyId).catch((error) => {
         log.warn('Firecrawl usage bookkeeping failed (non-fatal)', {
           projectId,
-          error: String(error),
+          error: errorForLog(error),
         });
       });
     }
@@ -521,7 +522,7 @@ async function scrapeAllowed(
       await markKeyUsed(db, projectId, 'firecrawl', resolved.keyId).catch((error) => {
         log.warn('Firecrawl usage bookkeeping failed (non-fatal)', {
           projectId,
-          error: String(error),
+          error: errorForLog(error),
         });
       });
     }
@@ -583,7 +584,7 @@ export async function firecrawlBatchScrapeOwnSite(
   if (typeof body.id !== 'string') throw new Error('FIRECRAWL_NO_BATCH_ID');
   if (resolved.source === 'byok') {
     await markKeyUsed(db, projectId, 'firecrawl', resolved.keyId).catch((error) => {
-      log.warn('Firecrawl usage bookkeeping failed (non-fatal)', { projectId, error: String(error) });
+      log.warn('Firecrawl usage bookkeeping failed (non-fatal)', { projectId, error: errorForLog(error) });
     });
   }
   return { id: body.id, sent: own.length };
@@ -674,7 +675,7 @@ export async function firecrawlMapOwnSite(
   await trace.end();
   if (resolved.source === 'byok') {
     await markKeyUsed(db, projectId, 'firecrawl', resolved.keyId).catch((error) => {
-      log.warn('Firecrawl usage bookkeeping failed (non-fatal)', { projectId, error: String(error) });
+      log.warn('Firecrawl usage bookkeeping failed (non-fatal)', { projectId, error: errorForLog(error) });
     });
   }
   return links;
@@ -720,7 +721,7 @@ export async function probeFirecrawl(
         await markKeyUsed(db, projectId, 'firecrawl', resolved.keyId).catch((error) => {
           log.warn('Firecrawl usage bookkeeping failed (non-fatal)', {
             projectId,
-            error: String(error),
+            error: errorForLog(error),
           });
         });
       }

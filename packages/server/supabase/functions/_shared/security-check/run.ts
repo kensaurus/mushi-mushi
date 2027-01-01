@@ -26,6 +26,7 @@
 
 import type { getServiceClient } from '../db.ts'
 import { log } from '../logger.ts'
+import { errorForLog } from '../log-error.ts'
 import { stampCheckFindingBreakdown } from '../experience-writeback.ts'
 import { mcpCallTool, type FetchLike } from '../mcp-http-session.ts'
 import { parseMcpSqlText } from '../connectors/supabase.ts'
@@ -622,7 +623,7 @@ async function completeLinearIssue(db: Db, reportId: string, projectId: string):
     const { resolveExternalIssue } = await import('../integrations.ts')
     await resolveExternalIssue(reportId, projectId, db, { dismissed: true })
   } catch (err) {
-    slog.warn('the Linear issue of an accepted finding was not completed', { reportId, err: String(err) })
+    slog.warn('the Linear issue of an accepted finding was not completed', { reportId, err: errorForLog(err) })
   }
 }
 
@@ -797,7 +798,7 @@ async function checkProject(db: Db, projectId: string, deps: SecurityCheckDeps, 
   const { error: saveErr } = await db.from('security_check_runs').update({ status, finished_at: deps.now().toISOString(), summary: fitRunSummary(summary), error: summary.status === 'error' ? summary.warnings[0] ?? null : null }).eq('id', runId)
   if (saveErr) {
     // Never leave the run "running": the page would wait on it forever.
-    slog.error('security check run not stored', { projectId, err: saveErr.message?.slice(0, 200) })
+    slog.error('security check run not stored', { projectId, err: errorForLog(saveErr) })
     const why = 'The check finished, but Mushi Mushi could not store its result. Scan again.'
     await db.from('security_check_runs').update({ status: 'error', finished_at: deps.now().toISOString(), summary: emptySummary('error', runId, why), error: why }).eq('id', runId)
   }
@@ -1235,6 +1236,6 @@ export const dbSecurityLease: NonNullable<SecurityCheckDeps['lease']> = {
   },
   release: async (db, projectId, runId) => {
     const { error } = await db.rpc('security_check_release', { p_project_id: projectId, p_run_id: runId })
-    if (error) slog.warn('lease not released; it expires on its own', { projectId, err: error.message })
+    if (error) slog.warn('lease not released; it expires on its own', { projectId, err: errorForLog(error) })
   },
 }

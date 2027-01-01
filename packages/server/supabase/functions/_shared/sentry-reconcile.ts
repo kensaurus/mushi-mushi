@@ -22,6 +22,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { log as rootLog } from './logger.ts';
+import { errorForLog } from './log-error.ts';
 import {
   archiveLinkedSentryIssues,
   loadSentryCredentials,
@@ -147,7 +148,7 @@ export async function reconcileSentryLinks(
       }
     } catch (err) {
       summary.failed++;
-      log.warn('Sentry reconcile failed for a report', { reportId: item.reportId, err: String(err).slice(0, 200) });
+      log.warn('Sentry reconcile failed for a report', { reportId: item.reportId, err: errorForLog(err) });
     }
   }
   if (summary.failed > 0) log.warn('Sentry reconcile left some issues open', { ...summary });
@@ -285,7 +286,7 @@ export async function pullSentryResolves(
         allowedCache.set(
           item.projectId,
           allowedSlugs(db, item.projectId).catch((err) => {
-            log.warn('Sentry pull skipped a project: its Sentry settings could not be read', { projectId: item.projectId, err: String(err).slice(0, 200) });
+            log.warn('Sentry pull skipped a project: its Sentry settings could not be read', { projectId: item.projectId, err: errorForLog(err) });
             return null;
           }),
         );
@@ -313,7 +314,7 @@ export async function pullSentryResolves(
       // A deleted issue has nothing to follow. A Sentry outage: try again later.
       if (err instanceof SentryApiError && err.status === 404) continue;
       summary.failed++;
-      log.warn('Sentry pull failed for an issue', { issueId: item.issueId, err: String(err).slice(0, 200) });
+      log.warn('Sentry pull failed for an issue', { issueId: item.issueId, err: errorForLog(err) });
     }
   }
   log.info('Sentry pull', { ...summary });
@@ -356,7 +357,7 @@ export async function webhookResolveCounts(
     const since = [report?.reopened_at, report?.regressed_at].filter((t): t is string => !!t).sort().at(-1) ?? null;
     return followsSentryResolve(issue, since);
   } catch (err) {
-    log.warn('Sentry webhook resolve not verified; the pull will check it', { issueId, err: String(err).slice(0, 200) });
+    log.warn('Sentry webhook resolve not verified; the pull will check it', { issueId, err: errorForLog(err) });
     return false;
   }
 }

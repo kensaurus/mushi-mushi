@@ -18,6 +18,7 @@ import type { Context } from 'npm:hono@4'
 import { AGENT_ACCOUNT, amrOf, freshProofOf, PERSON_PROOF_REQUIRED, proofItems, proofOutcomeOf, proofRefusalMessage, type ProofOutcome, type ProofRefusal } from './person-proof.ts'
 import { isAgentAccount } from './fix-decisions.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const log = rootLog.child('person-proof')
 
@@ -124,12 +125,12 @@ export async function claimPersonProof(c: Context, db: unknown, opts: ClaimOptio
       p_items: proofItems(opts.items),
     })
     if (error) {
-      log.warn('proof not claimed', { err: String(error.message ?? '').slice(0, 200) })
+      log.warn('proof not claimed', { err: errorForLog(error) })
       return { ok: false, code: 'unavailable' }
     }
     return proofOutcomeOf(data, fresh.method)
   } catch (err) {
-    log.warn('proof not claimed', { err: String(err).slice(0, 200) })
+    log.warn('proof not claimed', { err: errorForLog(err) })
     return { ok: false, code: 'unavailable' }
   }
 }
@@ -207,7 +208,7 @@ export async function alertNewFactors(db: unknown, userId: string, email: string
       const marked = await (db as RpcDb).rpc('mark_person_factor_alerted', { p_user: userId, p_factor: f.id })
       if (!marked.error && marked.data === true) sent++
     } catch (err) {
-      log.warn('factor alert not sent', { factorId: f.id, err: String(err).slice(0, 200) })
+      log.warn('factor alert not sent', { factorId: f.id, err: errorForLog(err) })
     }
   }
   return sent

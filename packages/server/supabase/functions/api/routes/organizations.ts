@@ -13,6 +13,7 @@ import { memberRemovalDenial, roleChangeDenial } from '../../_shared/org-member-
 import { sendTransactionalEmail } from '../../_shared/email.ts';
 import { existingUserInviteEmail } from '../../_shared/invite-email.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { retryAfter } from '../../_shared/retry-after.ts';
 import { guestTeamsForUser } from '../guest-teams.ts';
 
@@ -212,7 +213,7 @@ async function claimRateLimit(
       },
     };
   }
-  log.error('rate_limit_claim_failed', { scope, err: error.message });
+  log.error('rate_limit_claim_failed', { scope, err: errorForLog(error) });
   // Unknown RPC failure — surface as a generic 500 so we don't silently
   // bypass the rate limit when the table is unavailable.
   return {
@@ -335,7 +336,7 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
         orgs.push({ ...g, is_personal: false, role: 'guest' });
       }
     } catch (err) {
-      log.warn('guest teams not read', { err: String(err) });
+      log.warn('guest teams not read', { err: errorForLog(err) });
     }
     return c.json({ ok: true, data: { organizations: orgs } });
   });

@@ -336,6 +336,27 @@ describe('PipelinePage', () => {
     expect(state.posts.filter((p) => p.path === '/v1/admin/pipeline/actions')).toEqual([{ path: '/v1/admin/pipeline/actions', body: { action: 'close', fixIds: ['f9'], reason: 'Fixed by hand in #44' } }])
   })
 
+  it('a refused close keeps the dialog and the typed reason', async () => {
+    state.respond = (path) => path === '/v1/admin/me/person-proof'
+      ? { ok: true, data: { factors: [], hasFactor: false, canProve: false, pending: [], windowSeconds: 120, alertsSent: 0, passkeys: false, agent: false } }
+      : { ok: false, error: { message: 'GitHub did not answer.' } }
+    await render()
+    await openReason('draft_no_ci')
+    await click(q('pipeline-group-draft_no_ci-more-actions'))
+    await click(q('pipeline-group-draft_no_ci-close'))
+    await act(async () => {
+      const box = q('pipeline-action-reason') as HTMLTextAreaElement
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, 'Fixed by hand in #44')
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await click(Array.from(document.querySelectorAll('button')).find((b) => b.textContent === 'Close PR' && b.hasAttribute('data-primary'))!)
+    await flush()
+    await click(q('verify-its-you-skip')!)
+    await flush()
+    expect(state.posts.filter((p) => p.path === '/v1/admin/pipeline/actions')).toHaveLength(1)
+    expect((q('pipeline-action-reason') as HTMLTextAreaElement).value).toBe('Fixed by hand in #44')
+  })
+
   it('re-review goes to the existing review route, one PR at a time', async () => {
     state.respond = () => ({ ok: true, data: {} })
     await render()

@@ -31,6 +31,7 @@ import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { requireFeature } from '../../_shared/entitlements.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { reportError } from '../../_shared/sentry.ts'
 import {
   diffInventories,
@@ -1410,10 +1411,10 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
             triggered_by: scope.userId,
             ...(body.story_node_id ? { story_node_id: body.story_node_id } : {}),
           }),
-        }).catch((e) => log.error('crawler.invoke.error', { error: String(e) }))
+        }).catch((e) => log.error('crawler.invoke.error', { error: errorForLog(e) }))
         return c.json({ ok: true, data: { status: 'triggered' } })
       } catch (err) {
-        log.error('crawler.trigger.failed', { projectId, error: String(err) })
+        log.error('crawler.trigger.failed', { projectId, error: errorForLog(err) })
         return c.json(
           {
             ok: false,
@@ -1735,7 +1736,7 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
           triggered_by: userId,
         }),
       }).catch((err) => {
-        log.warn('story-mapper invoke failed (fire-and-forget)', { runId, error: String(err) })
+        log.warn('story-mapper invoke failed (fire-and-forget)', { runId, error: errorForLog(err) })
       })
 
       return c.json({ ok: true, data: { runId, status: 'pending' } })

@@ -44,6 +44,7 @@
 
 import { getServiceClient } from '../_shared/db.ts';
 import { log } from '../_shared/logger.ts';
+import { errorForLog } from '../_shared/log-error.ts';
 import { noAnswer } from '../_shared/no-answer.ts';
 import { withSentry } from '../_shared/sentry.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
@@ -289,7 +290,7 @@ export async function handle(req: Request): Promise<Response> {
     .single();
 
   if (error || !row) {
-    plog.warn('Task not found', { taskId, error: error?.message });
+    plog.warn('Task not found', { taskId, error: error ? errorForLog(error) : undefined });
     return new Response(JSON.stringify({ ok: false, error: 'task_not_found' }), { status: 404 });
   }
 
@@ -360,7 +361,7 @@ export async function handle(req: Request): Promise<Response> {
     status = sent.status >= 200 && sent.status < 300 ? 'ok' : 'error';
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') status = 'timeout';
-    plog.warn('Push got no answer', { taskId, err: String(err) });
+    plog.warn('Push got no answer', { taskId, err: errorForLog(err) });
     // A refusal of ours names its rule and no address.
     const refused = err instanceof Error && err.message.startsWith('outbound-blocked: ');
     excerpt = refused ? err.message : noAnswer('The callback address', err, { address: true });
@@ -380,7 +381,7 @@ export async function handle(req: Request): Promise<Response> {
       response_excerpt: excerpt || null,
     });
   } catch (err) {
-    plog.warn('Failed to log a2a push delivery', { err: String(err) });
+    plog.warn('Failed to log a2a push delivery', { err: errorForLog(err) });
   }
 
   return new Response(JSON.stringify({ ok: status === 'ok', status, httpStatus, durationMs }), {

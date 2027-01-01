@@ -28,6 +28,7 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { fetchWithTimeout } from '../../_shared/http.ts'
 import { runInBackground } from '../../_shared/background.ts'
 import { mintInstallationAccess, parseGithubRepoUrl, platformGithubTokenFor, resolveProjectGithubToken, type GithubRepoRef } from '../../_shared/github.ts'
@@ -110,7 +111,7 @@ async function readStored(db: Db, ids: string[]): Promise<Map<string, { value: P
   if (!ids.length) return out
   const { data, error } = await db.from('setup_gap_results').select('project_id, value, checked_at').in('project_id', ids)
   if (error) {
-    slog.warn('stored setup gaps unreadable; checking live', { err: error.message })
+    slog.warn('stored setup gaps unreadable; checking live', { err: errorForLog(error) })
     return out
   }
   for (const row of (data ?? []) as Array<{ project_id: string; value: ProjectGaps; checked_at: string }>) {
@@ -135,7 +136,7 @@ async function storeResult(db: Db, result: ProjectGaps): Promise<void> {
   const { error } = await db
     .from('setup_gap_results')
     .upsert({ project_id: result.projectId, value: result, checked_at: result.checkedAt }, { onConflict: 'project_id' })
-  if (error) slog.warn('setup gaps not stored', { projectId: result.projectId, err: error.message })
+  if (error) slog.warn('setup gaps not stored', { projectId: result.projectId, err: errorForLog(error) })
 }
 
 interface RepoRow {

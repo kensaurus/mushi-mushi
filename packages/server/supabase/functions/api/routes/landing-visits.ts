@@ -23,6 +23,7 @@ import type { Variables } from '../types.ts'
 import { adminOrApiKey, requireServiceRoleAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { requireOperator } from '../../_shared/operator-gate.ts'
 import {
   PAGE_VIEW_SCOPE,
@@ -63,7 +64,7 @@ export function registerLandingVisitRoutes(app: Hono<{ Variables: Variables }>):
     if (limitErr) {
       if ((limitErr.message ?? '').includes('rate_limit_exceeded')) return c.body(null, 429)
       // Fail closed: a count that cannot be limited is not recorded.
-      log.warn('page-view: rate limit check failed; view not recorded', { err: limitErr.message })
+      log.warn('page-view: rate limit check failed; view not recorded', { err: errorForLog(limitErr) })
       return c.body(null, 503)
     }
 
@@ -73,7 +74,7 @@ export function registerLandingVisitRoutes(app: Hono<{ Variables: Variables }>):
       p_referrer_host: view.referrerHost,
     })
     if (error) {
-      log.warn('page-view: record failed', { err: error.message })
+      log.warn('page-view: record failed', { err: errorForLog(error) })
       return c.body(null, 500)
     }
     return c.body(null, 204)
@@ -125,7 +126,7 @@ export function registerLandingVisitRoutes(app: Hono<{ Variables: Variables }>):
     const db = getServiceClient()
     const { data, error } = await db.rpc('gtm_daily_scorecard', { p_days: days })
     if (error) {
-      log.warn('growth: gtm_daily_scorecard failed', { err: error.message, days })
+      log.warn('growth: gtm_daily_scorecard failed', { err: errorForLog(error), days })
       return c.json(
         { ok: false, error: { code: 'SCORECARD_QUERY_FAILED', message: 'Could not compute the daily scorecard' } },
         500,

@@ -9,9 +9,19 @@ import { Btn } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { Textarea } from '../ui/forms'
 
-export function ReopenButton({ onReopen }: { onReopen: (reason?: string) => void }) {
+/** `onReopen` resolves to false when the server refused it: the dialog then stays with what was typed. */
+export function ReopenButton({ onReopen }: { onReopen: (reason?: string) => unknown }) {
   const [asking, setAsking] = useState(false)
   const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const confirm = async () => {
+    setBusy(true)
+    const done = await onReopen(reason.trim() || undefined)
+    setBusy(false)
+    if (done === false) return
+    setAsking(false)
+    setReason('')
+  }
   return (
     <>
       <Btn kind="send" glyph="undo" size="sm" variant="ghost" className="shrink-0" onClick={() => setAsking(true)} data-testid="bug-state-reopen">
@@ -23,11 +33,8 @@ export function ReopenButton({ onReopen }: { onReopen: (reason?: string) => void
           body="It goes back on the open list, and its reporter is told it is being looked at again."
           confirmLabel="Reopen"
           onCancel={() => setAsking(false)}
-          onConfirm={() => {
-            setAsking(false)
-            onReopen(reason.trim() || undefined)
-            setReason('')
-          }}
+          loading={busy}
+          onConfirm={confirm}
         >
           <Textarea
             label="Why (optional, a team note)"

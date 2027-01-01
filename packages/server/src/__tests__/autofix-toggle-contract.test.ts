@@ -128,8 +128,16 @@ describe('GET /v1/admin/projects/:id/autofix', () => {
     const { app } = setup({ settings: false })
     for (const user of [OWNER, ADMIN]) {
       const res = await app.call('GET', `/v1/admin/projects/${PROJECT}/autofix`, { user })
-      expect(res.body.data, user).toEqual({ autofix_enabled: false, autofix_mode: 'diagnose_only', can_toggle: true, certified_kinds: [], certified_min_apps: 3 })
+      expect(res.body.data, user).toEqual({ autofix_enabled: false, autofix_mode: 'diagnose_only', can_toggle: true, auto_decide: false, certified_kinds: [], certified_min_apps: 3 })
     }
+  })
+
+  // Settings says who merges from this: with "Decide for me" on, approved fixes merge by themselves (ADR 0055).
+  it('says whether "Decide for me" is on', async () => {
+    const { app, db } = setup({ settings: true })
+    Object.assign(db.table('project_settings')[0]!, { auto_decide_enabled: true })
+    const res = await app.call('GET', `/v1/admin/projects/${PROJECT}/autofix`, { user: MEMBER })
+    expect(res.body.data).toMatchObject({ auto_decide: true })
   })
 
   // ADR 0134: what "Draft fixes for confident diagnoses" fixes on its own, in words, largest first.
@@ -154,7 +162,7 @@ describe('GET /v1/admin/projects/:id/autofix', () => {
   it('defaults to off when no project_settings row exists', async () => {
     const { app } = setup()
     const res = await app.call('GET', `/v1/admin/projects/${PROJECT}/autofix`, { user: VIEWER })
-    expect(res.body.data).toEqual({ autofix_enabled: false, autofix_mode: 'diagnose_only', can_toggle: false, certified_kinds: [], certified_min_apps: 3 })
+    expect(res.body.data).toEqual({ autofix_enabled: false, autofix_mode: 'diagnose_only', can_toggle: false, auto_decide: false, certified_kinds: [], certified_min_apps: 3 })
   })
 
   // Until 2026-12-05 the old switch on read as 'confident', so apps drafted fixes on their own

@@ -14,6 +14,7 @@
 
 import type { getServiceClient } from './db.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const log = rootLog.child('fix-together')
 
@@ -44,12 +45,12 @@ export async function combinedChildren(db: Db, leadAttemptId: string): Promise<C
       .eq('combined_into', leadAttemptId)
       .neq('status', 'cancelled')
     if (error) {
-      if (error.code !== '42703' && error.code !== 'PGRST204') log.warn('children of a combined fix unreadable', { leadAttemptId, err: error.message })
+      if (error.code !== '42703' && error.code !== 'PGRST204') log.warn('children of a combined fix unreadable', { leadAttemptId, err: errorForLog(error) })
       return []
     }
     return Array.isArray(data) ? (data as CombinedChild[]) : []
   } catch (err) {
-    log.warn('children of a combined fix unreadable', { leadAttemptId, err: err instanceof Error ? err.message : String(err) })
+    log.warn('children of a combined fix unreadable', { leadAttemptId, err: errorForLog(err) })
     return []
   }
 }
@@ -157,12 +158,12 @@ export async function attachCombinedAttempts(
       .from('fix_attempts')
       .insert(ids.map((reportId) => ({ report_id: reportId, project_id: lead.projectId, agent: lead.agent, status: 'pending', combined_into: lead.attemptId })))
     if (insErr) {
-      log.error('combined fix: the other reports\' attempts were not stored', { leadAttemptId: lead.attemptId, err: insErr.message })
+      log.error('combined fix: the other reports\' attempts were not stored', { leadAttemptId: lead.attemptId, err: errorForLog(insErr) })
       return []
     }
     return ids
   } catch (err) {
-    log.error('combined fix: attaching the other reports failed', { leadAttemptId: lead.attemptId, err: err instanceof Error ? err.message : String(err) })
+    log.error('combined fix: attaching the other reports failed', { leadAttemptId: lead.attemptId, err: errorForLog(err) })
     return []
   }
 }

@@ -13,6 +13,7 @@ import { applyVerdictToSentry, fixEvent, OPEN_ATTEMPT_FILTER, RESOLVABLE_REPORT_
 import { withCloseNotice } from './close-notice.ts';
 import { closeNoticeFor, readReporterUpdateSettings } from './close-notice-db.ts';
 import { log as rootLog } from './logger.ts';
+import { errorForLog } from './log-error.ts';
 import { afterWrongRepo, dispatchRepoId, REPO_EVIDENCE_COLUMNS, repoNames, type LinkedRepo, type RepoEvidence } from './repo-target.ts';
 import { releaseFlagOn } from './rollout.ts';
 import { isMissingColumn } from './sentry-tenant.ts';
@@ -158,7 +159,7 @@ async function rerouteWrongRepo(
     });
     return 'back_in_line';
   } catch (err) {
-    log.error('wrong-repo verdict not handled; the report stays open', { reportId: target.reportId, err: err instanceof Error ? err.message : String(err) });
+    log.error('wrong-repo verdict not handled; the report stays open', { reportId: target.reportId, err: errorForLog(err) });
     return 'error';
   }
 }
@@ -241,12 +242,12 @@ async function closeOnVerdict(
         closeNotice,
         // An agent's verdict, not the reporter's doing: no points lost.
         awardDismissPoints: false,
-      }).catch((e: unknown) => log.warn('verdict close: reporter notice failed', { reportId: target.reportId, err: String(e) }));
+      }).catch((e: unknown) => log.warn('verdict close: reporter notice failed', { reportId: target.reportId, err: errorForLog(e) }));
     }
     // The bug's Linear issue is done when this was its last open report and another one was fixed.
     const { resolveExternalIssue } = await import('./integrations.ts');
     await resolveExternalIssue(target.reportId, target.projectId, db as never, { dismissed: true }).catch((e: unknown) =>
-      log.warn('verdict close: the Linear issue was not completed', { reportId: target.reportId, err: String(e) }));
+      log.warn('verdict close: the Linear issue was not completed', { reportId: target.reportId, err: errorForLog(e) }));
     const why = verdictReasonText(verdict.reason);
     await fixEvent(db, {
       attemptId: target.attemptId,
@@ -260,7 +261,7 @@ async function closeOnVerdict(
     });
     return 'closed';
   } catch (err) {
-    log.error('verdict close failed; the report stays open', { reportId: target.reportId, err: err instanceof Error ? err.message : String(err) });
+    log.error('verdict close failed; the report stays open', { reportId: target.reportId, err: errorForLog(err) });
     return 'error';
   }
 }

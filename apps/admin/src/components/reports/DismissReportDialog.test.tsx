@@ -223,4 +223,12 @@ describe('DismissReportDialog', () => {
     expect(onDismissed).not.toHaveBeenCalled()
     expect(toast.error).toHaveBeenCalledWith('Could not dismiss the report', expect.not.stringContaining('DB_ERROR'))
   })
+
+  it('a refused dismiss gives the reason and stays open, so nothing typed is lost', async () => {
+    apiFetch.mockResolvedValue({ ok: false, error: { code: 'FORBIDDEN_PROJECT', message: 'Your role in this app can read but not change it.' } })
+    const { onClose } = await render()
+    await act(async () => button('Dismiss')?.click())
+    expect(onClose).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledWith('Could not dismiss the report', 'Your role in this app can read but not change it.')
+  })
 })

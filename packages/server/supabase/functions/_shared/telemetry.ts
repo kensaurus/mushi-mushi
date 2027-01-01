@@ -6,6 +6,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { normalizeTokenUsage, priceLlmCall, providerForModel, type LlmCost } from './llm-cost.ts'
 import { EMBEDDING_KIND, langfuseConfigured, randomHex, tracesCallKind } from './langfuse-host.ts'
 import { otlpSpan, setGenAiAttributes, type GenAiProvider } from './otlp-exporter.ts'
@@ -203,7 +204,7 @@ export function logLlmInvocation(
   // Only a written row is sent on, and nobody waits for it.
   const traced = Promise.all([priced, done])
     .then(([cost, { error }]) => (error ? undefined : traceInvocation(rec, cost, endMs)))
-    .catch((err) => log.warn('Generation not sent to Langfuse', { error: String(err).slice(0, 200) }))
+    .catch((err) => log.warn('Generation not sent to Langfuse', { error: errorForLog(err) }))
   // Most callers fire and forget (`void logLlmInvocation(...)`). The price
   // lookup now sits before the insert, so keep the isolate alive until the
   // row (and the hosted debit it schedules) is written.
@@ -419,7 +420,7 @@ function writeInvocation(
   }).then(
     ({ error }) => {
       if (error) {
-        log.warn('llm_invocations insert failed', { error: error.message })
+        log.warn('llm_invocations insert failed', { error: errorForLog(error) })
         return { error: error.message }
       }
       return { error: null }
@@ -461,7 +462,7 @@ export async function startCronRun(
     .single()
 
   if (error) {
-    log.warn('cron_runs insert failed', { jobName, error: error.message })
+    log.warn('cron_runs insert failed', { jobName, error: errorForLog(error) })
   }
 
   const runId = data?.id as string | undefined
@@ -527,8 +528,8 @@ export function logAntiGamingEvent(
       ...(rec.appId ? { app_id: rec.appId } : {}),
     }),
   ).then(({ error }) => {
-    if (error) log.warn('anti_gaming_events insert failed', { error: error.message })
+    if (error) log.warn('anti_gaming_events insert failed', { error: errorForLog(error) })
   }).catch((err: unknown) => {
-    log.warn('anti_gaming_events insert rejected', { error: String(err) })
+    log.warn('anti_gaming_events insert rejected', { error: errorForLog(err) })
   })
 }

@@ -23,6 +23,7 @@ import { z } from 'npm:zod@3'
 
 import { getServiceClient } from '../_shared/db.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { withAnthropicOrOpenAi, LlmFailoverError } from '../_shared/llm-failover.ts'
@@ -156,7 +157,7 @@ async function openStoryTestPr(
   } catch (err) {
     // Written for the person who connected the App: it names the missing permission.
     if (err instanceof GithubAppScopeError) return { reason: err.message }
-    log.warn('PR creation failed (non-fatal)', { project_id: projectId, error: String(err).slice(0, 200) })
+    log.warn('PR creation failed (non-fatal)', { project_id: projectId, error: errorForLog(err) })
     return { reason: 'The pull request could not be opened because of an unexpected error. Try again later.' }
   }
 }
@@ -290,7 +291,7 @@ Deno.serve(
       .maybeSingle()
 
     if (inventoryErr) {
-      log.error('inventory read failed', { project_id, error: inventoryErr.message })
+      log.error('inventory read failed', { project_id, error: errorForLog(inventoryErr) })
       return new Response(
         JSON.stringify({ ok: false, error: { code: 'DB_ERROR', message: 'Could not read the inventory. Try again.' } }),
         { status: 500, headers: { 'Content-Type': 'application/json' } },
@@ -380,8 +381,7 @@ Write a comprehensive Playwright TDD test for this user story.`
       await trace.end().catch(() => {})
       // Log the raw error server-side, but never echo err.message to the
       // client — raw messages can leak internals (CodeQL js/stack-trace-exposure).
-      const detail = err instanceof Error ? err.message : String(err)
-      log.error('test-gen-from-story LLM failed', { project_id, error: detail })
+      log.error('test-gen-from-story LLM failed', { project_id, error: errorForLog(err) })
       const message = err instanceof LlmFailoverError
         ? 'All LLM keys exhausted. Add backup keys in Settings → AI keys.'
         : 'Test generation failed. See server logs for details.'
@@ -434,7 +434,7 @@ Write a comprehensive Playwright TDD test for this user story.`
     // runner flows have nothing to act on, so returning ok:true (and possibly
     // opening a PR) would leave the system in an inconsistent state.
     if (qaErr || !qaStory) {
-      log.error('Failed to insert qa_story', { project_id, story_node_id, error: qaErr?.message })
+      log.error('Failed to insert qa_story', { project_id, story_node_id, error: qaErr ? errorForLog(qaErr) : undefined })
       return new Response(
         JSON.stringify({ ok: false, error: { code: 'QA_STORY_INSERT_FAILED', message: 'Failed to persist the generated QA story.' } }),
         { status: 500, headers: { 'Content-Type': 'application/json' } },
@@ -462,7 +462,7 @@ Write a comprehensive Playwright TDD test for this user story.`
     // than chaining `.catch` (PostgREST builders have no `.catch`).
     if (qaStoryId && prUrl) {
       const { error: prUpdateErr } = await db.from('qa_stories').update({ generated_pr_url: prUrl }).eq('id', qaStoryId)
-      if (prUpdateErr) log.warn('failed to attach PR url to qa_story', { qaStoryId, error: prUpdateErr.message })
+      if (prUpdateErr) log.warn('failed to attach PR url to qa_story', { qaStoryId, error: errorForLog(prUpdateErr) })
     }
 
     // System actor for automated (non-user) runs. actor_id is NOT NULL with no

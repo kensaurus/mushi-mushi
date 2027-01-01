@@ -30,6 +30,7 @@ import { INTEGRATIONS } from './cursor-payer.ts'
 import { resolveChosenCursorKey } from './cursor-payer-db.ts'
 import { readReadOnlyRun, startReadOnlyAgent, type ReadOnlyRun } from './cursor-readonly-agent.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { pickRoleModel, recordRouterDecision, routerAccounts, type RolePick } from './model-router-db.ts'
 import { isAgentAccount } from './fix-decisions.ts'
 import { dispatchPluginEvent } from './plugins.ts'
@@ -324,7 +325,7 @@ export async function startAuditStep(
       .from('skill_pipeline_step_runs')
       .update({ agent_ref: started.agentId, agent_run_id: started.runId, model: pick.spec.slice(0, 200), cursor_key_id: payer.keyId, router_decision_id: decisionId, updated_at: new Date().toISOString() })
       .eq('id', step.id)
-    if (error) alog.warn('audit step started but not stored', { stepId: step.id, agentId: started.agentId, err: error.message })
+    if (error) alog.warn('audit step started but not stored', { stepId: step.id, agentId: started.agentId, err: errorForLog(error) })
     return 'started'
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
@@ -390,7 +391,7 @@ export async function advanceAuditSteps(db: SupabaseClient, opts: { now?: Date; 
       apiKey = await deps.keyFor(db, run.project_id, step.cursor_key_id)
       if (apiKey) result = await deps.readRun(apiKey, step.agent_ref, step.agent_run_id)
     } catch (err) {
-      alog.warn('audit run not read (next tick, or the time limit)', { stepId: step.id, err: err instanceof Error ? err.message : String(err) })
+      alog.warn('audit run not read (next tick, or the time limit)', { stepId: step.id, err: errorForLog(err) })
     }
     const outcome = auditStepOutcome(result, step.started_at, now)
     if (outcome.kind === 'wait') {
@@ -418,13 +419,13 @@ export async function advanceAuditSteps(db: SupabaseClient, opts: { now?: Date; 
     else summary.failed++
     // A finished verification settles the findings already filed from the audit it checked.
     if (passed && run.verifies_run_id) {
-      await applyVerdicts(db, run).catch((err) => alog.warn('verdicts not put on the filed reports', { runId: run.id, err: err instanceof Error ? err.message : String(err) }))
+      await applyVerdicts(db, run).catch((err) => alog.warn('verdicts not put on the filed reports', { runId: run.id, err: errorForLog(err) }))
     }
     try {
       await afterStep(db, run, step, passed, deps)
     } catch (err) {
       summary.errors++
-      alog.warn('audit pipeline not moved on', { runId: run.id, err: err instanceof Error ? err.message : String(err) })
+      alog.warn('audit pipeline not moved on', { runId: run.id, err: errorForLog(err) })
     }
   }
 

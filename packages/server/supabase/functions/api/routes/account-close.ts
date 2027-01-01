@@ -28,6 +28,7 @@ import { getServiceClient } from '../../_shared/db.ts';
 import { emailProviderConfigured, sendTransactionalEmail } from '../../_shared/email.ts';
 import { instanceMode } from '../../_shared/instance-mode.ts';
 import { log } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { LIVE_SUBSCRIPTION_STATUSES } from '../../_shared/org-billing.ts';
 import { signScreenshotLinks } from '../../_shared/report-objects.ts';
 import { ownSupportEmail, SERVER_PERSON } from '../../_shared/support.ts';
@@ -264,11 +265,11 @@ async function closeAccount(c: Context): Promise<Response> {
     // Every device: deleting the user would end the sessions too, but a failure below must not leave them open.
     const token = (c.req.header('authorization') ?? '').replace(/^Bearer\s+/i, '');
     const { error: outErr } = await db.auth.admin.signOut(token, 'global');
-    if (outErr) log.warn('account close: global sign-out failed', { user_id: userId, error: outErr.message });
+    if (outErr) log.warn('account close: global sign-out failed', { user_id: userId, error: errorForLog(outErr) });
     await done(db.auth.admin.deleteUser(userId));
   } catch (err) {
     const support = ownSupportEmail();
-    log.error('account close: stopped', { user_id: userId, error: err instanceof Error ? err.message : String(err) });
+    log.error('account close: stopped', { user_id: userId, error: errorForLog(err) });
     return c.json({ ok: false, error: { code: 'ACCOUNT_CLOSE_FAILED', message: `Your apps are deleted, but your account could not be closed. Sign in and try again, or ${support ? `email ${support}` : `write to ${SERVER_PERSON}`}.` } }, 503);
   }
 
@@ -282,7 +283,7 @@ async function closeAccount(c: Context): Promise<Response> {
     replyTo: support ?? undefined,
     idempotencyKey: `account-closed-${userId}`,
   }).catch((err) => {
-    log.warn('account close: confirmation email failed', { error: String(err) });
+    log.warn('account close: confirmation email failed', { error: errorForLog(err) });
     return { ok: false as const };
   });
   await tellTeamOwners(db, email, userId, plan.losses);
@@ -304,7 +305,7 @@ async function tellTeamOwners(db: Db, closedEmail: string, userId: string, losse
         text: `${closedEmail} closed their Mushi Mushi account and left ${loss.team}. What was theirs went with them:\n\n${loss.lines.map((l) => `- ${l}`).join('\n')}\n\nEverything else in ${loss.team} stays. Open the console to register another worker or pick another key.\n\nQuestions: ${support ?? SERVER_PERSON}`,
         replyTo: support ?? undefined,
         idempotencyKey: `account-closed-team-${userId}-${loss.teamId}-${owner}`,
-      }).catch((err) => log.warn('account close: team owner email failed', { team_id: loss.teamId, error: String(err) }));
+      }).catch((err) => log.warn('account close: team owner email failed', { team_id: loss.teamId, error: errorForLog(err) }));
     }
   }
 }

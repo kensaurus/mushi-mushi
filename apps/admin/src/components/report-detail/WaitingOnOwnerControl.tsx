@@ -15,7 +15,7 @@ import { Textarea } from '../ui/forms'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
-import { humanizeApiError } from '../../lib/humanizeApiError'
+import { describeApiError } from '../../lib/humanizeApiError'
 
 interface Props {
   reportId: string
@@ -44,9 +44,11 @@ export function WaitingOnOwnerControl({ reportId, customMetadata, onChanged, sho
     const res = await apiFetch(`/v1/admin/reports/${reportId}`, { method: 'PATCH', body: JSON.stringify({ waiting_on_owner: value }) })
     setBusy(false)
     if (!res.ok) {
-      toast.error('Not saved', humanizeApiError(res.error?.message ?? 'Request failed', res.error?.code)?.title ?? 'Try again in a moment.')
+      toast.error('Not saved', describeApiError(res.error, 'Not saved').hint)
       return
     }
+    setAsking(false)
+    setReason('')
     onChanged()
   }
 
@@ -75,11 +77,8 @@ export function WaitingOnOwnerControl({ reportId, customMetadata, onChanged, sho
           body="Mushi Mushi stops retrying this bug on its own, for example while it waits on the app's owner. You can still start a fix yourself, and turn retries back on any time."
           confirmLabel="Stop automatic retries"
           onCancel={() => setAsking(false)}
-          onConfirm={() => {
-            setAsking(false)
-            void save({ reason: reason.trim() || null })
-            setReason('')
-          }}
+          loading={busy}
+          onConfirm={() => save({ reason: reason.trim() || null })}
         >
           <Textarea
             label="Why (optional)"

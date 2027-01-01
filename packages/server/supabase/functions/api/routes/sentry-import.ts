@@ -21,6 +21,7 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { adminOrApiKey } from '../../_shared/auth.ts';
 import { log as rootLog } from '../../_shared/logger.ts';
+import { errorForLog } from '../../_shared/log-error.ts';
 import { callerCanAccessProject } from '../shared.ts';
 import { triggerClassification } from '../helpers.ts';
 import {
@@ -54,7 +55,7 @@ function queueFramePathIndexing(projectId: string, paths: string[]): boolean {
         log.warn('frame-path indexing kick failed', { projectId, status: res.status });
       }
     })
-    .catch((err) => log.warn('frame-path indexing kick failed', { projectId, err: String(err) }));
+    .catch((err) => log.warn('frame-path indexing kick failed', { projectId, err: errorForLog(err) }));
   const edgeRuntime = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime;
   if (edgeRuntime?.waitUntil) edgeRuntime.waitUntil(run);
   return true;
@@ -122,7 +123,7 @@ export function registerSentryImportRoutes(app: Hono<{ Variables: Variables }>):
       });
     } catch (err) {
       const status = err instanceof SentryApiError ? err.status : 0;
-      log.warn('Sentry import failed', { projectId, status, err: String(err).slice(0, 200) });
+      log.warn('Sentry import failed', { projectId, status, err: errorForLog(err) });
       return c.json(
         {
           ok: false,
@@ -173,7 +174,7 @@ async function loadSentryProjectSlugs(
     .eq('project_id', projectId)
     .maybeSingle();
   if (!full.error) return full.data;
-  log.warn('sentry_extra_project_slugs unreadable; using the single slug', { projectId, err: full.error.message });
+  log.warn('sentry_extra_project_slugs unreadable; using the single slug', { projectId, err: errorForLog(full.error) });
   const single = await db.from('project_settings').select('sentry_project_slug').eq('project_id', projectId).maybeSingle();
   return single.data;
 }

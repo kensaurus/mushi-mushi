@@ -37,6 +37,7 @@ import { boundedArray } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { resolveProjectGithubToken } from '../../_shared/github.ts'
 import { runInBackground } from '../../_shared/background.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
@@ -280,7 +281,7 @@ async function previewRoute(c: Context, deps: RepoHousekeepingRouteDeps): Promis
       },
     })
   } catch (err) {
-    hlog.error('repo clean-up preview failed', { projectId: a.projectId, err: err instanceof Error ? err.message : String(err) })
+    hlog.error('repo clean-up preview failed', { projectId: a.projectId, err: errorForLog(err) })
     return jsonError(c, 'REPO_CLEANUP_FAILED', 'Mushi Mushi could not build the clean-up list. Try again in a minute.', 500)
   }
 }
@@ -328,7 +329,7 @@ async function requestRoute(c: Context, deps: RepoHousekeepingRouteDeps): Promis
     const actions = await loadActions(db, a.projectId, deps.now())
     preview = (await buildPreview(db, deps, a.projectId, staleDays, actions, repo))[0]
   } catch (err) {
-    hlog.error('repo clean-up request preview failed', { projectId: a.projectId, err: err instanceof Error ? err.message : String(err) })
+    hlog.error('repo clean-up request preview failed', { projectId: a.projectId, err: errorForLog(err) })
     return jsonError(c, 'REPO_CLEANUP_FAILED', 'Mushi Mushi could not build the clean-up list. Try again in a minute.', 500)
   }
   if (!preview) return jsonError(c, 'REPO_NOT_IN_PROJECT', `${body.repo} is not connected to this app.`, 404)
