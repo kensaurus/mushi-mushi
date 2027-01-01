@@ -4,7 +4,7 @@ The README stays short; the pictures live here.
 
 ## Page by page
 
-Pages of the Mushi Mushi console, taken in the project Mushi Mushi uses for its own bugs. The bugs and the numbers are real. The names of the team, the account and other apps are replaced. The [console guide](https://kensaur.us/mushi-mushi/docs/admin) explains every page.
+Pages of the Mushi Mushi console, taken in the project Mushi Mushi uses for its own bugs. The bugs are real. The names of the team, the account and other apps are replaced, and "Nothing needs you" in the menu is an example. The [console guide](https://kensaur.us/mushi-mushi/docs/admin) explains every page.
 
 The menu follows five steps: Catch, Fix, Check, Ship, Improve. Most pages open with a short note: what the page is for, when to come, and what is true right now.
 
@@ -12,9 +12,9 @@ The menu follows five steps: Catch, Fix, Check, Ship, Improve. Most pages open w
 
 **One bug: why it broke and what fixes it**  
 *Open it when* you need to understand a bug in code your AI wrote.  
-The line shows how far the bug got. Below it are the cause, the fix and the pull request.
+The picture on top shows how far the bug got. Below it are what was tried, what should have happened, what happened, and the likely cause.
 
-<img src="./screenshots/report-detail-dark.png" alt="One bug in the Mushi Mushi console: the five steps on top, how far the bug got, why it broke and what fixes it" width="800" />
+<img src="./screenshots/report-detail-dark.png" alt="One bug in the Mushi Mushi console: a picture of how far the bug got, what was tried, what should have happened, what happened, and why it breaks" width="800" />
 
 ### 2. Fix
 

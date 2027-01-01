@@ -40,34 +40,34 @@
     "id": "bug-to-fix",
     "title": "From a bug report to a merged fix",
     "summary": "A real bug from Mushi Mushi’s own console: the plain-English diagnosis, the pull request that fixed it, and the fix prompt for your editor.",
-    "video": "/walkthroughs/bug-to-fix.mp4?v=e3e10d05d6",
-    "poster": "/walkthroughs/bug-to-fix.jpg?v=f3f62793d4",
+    "video": "/walkthroughs/bug-to-fix.mp4?v=a5b89b58c6",
+    "poster": "/walkthroughs/bug-to-fix.jpg?v=8bb9f02449",
     "width": 1600,
     "height": 1000,
-    "duration": 42.52,
+    "duration": 43.04,
     "chapters": [
       {
-        "t": 3.06,
+        "t": 3.08,
         "title": "Read the bug in plain English",
         "detail": "One line says what is wrong: the switcher says “All apps”, the page shows only one."
       },
       {
-        "t": 7.79,
+        "t": 7.81,
         "title": "See why it broke",
         "detail": "The diagnosis names the cause. It read 5 files of the repo to get there."
       },
       {
-        "t": 13.7,
+        "t": 14.68,
         "title": "See how to fix it, and how to check",
         "detail": "A suggested fix, then the steps that show the bug."
       },
       {
-        "t": 24.58,
+        "t": 25.08,
         "title": "Let an agent open the pull request",
         "detail": "A fix agent wrote this one: 4 files, 53 lines, merged. The pull request is public."
       },
       {
-        "t": 31.89,
+        "t": 32.35,
         "title": "Or hand the fix to your own AI editor",
         "detail": "Every open bug has a fix prompt to copy. This is the public sample: try it without an account."
       }
@@ -77,29 +77,29 @@
     "id": "connect-editor",
     "title": "Connect your AI editor",
     "summary": "Pick your editor, add Mushi Mushi, then ask it to fix the latest bug.",
-    "video": "/walkthroughs/connect-editor.mp4?v=8c5ef12624",
-    "poster": "/walkthroughs/connect-editor.jpg?v=da4061c59b",
+    "video": "/walkthroughs/connect-editor.mp4?v=972866293a",
+    "poster": "/walkthroughs/connect-editor.jpg?v=b1497260a9",
     "width": 1600,
     "height": 1000,
-    "duration": 30.07,
+    "duration": 29.84,
     "chapters": [
       {
-        "t": 3.07,
+        "t": 3.08,
         "title": "Pick the editor you use",
         "detail": "Cursor, VS Code and Claude Code are first. Eight more are under Other editors."
       },
       {
-        "t": 10.35,
+        "t": 10.39,
         "title": "Add Mushi Mushi to it",
         "detail": "For Claude Code it is one terminal command. Then you sign in from Claude Code. There is no key to copy."
       },
       {
-        "t": 15.45,
+        "t": 15.51,
         "title": "Then ask your editor for the fix",
         "detail": "“Get the latest Mushi Mushi bug and fix it.” Your editor reads the diagnosis and the fix prompt for you."
       },
       {
-        "t": 19.48,
+        "t": 19.55,
         "title": "Prefer the terminal? Use the CLI",
         "detail": "Three commands to copy: install it, log in, and connect your editor."
       }
@@ -109,31 +109,31 @@
     "id": "fixes-queue",
     "title": "Every repair in one list",
     "summary": "The Fixes page shows what needs you, what is live, and the pull request behind each fix.",
-    "video": "/walkthroughs/fixes-queue.mp4?v=019f134a0e",
-    "poster": "/walkthroughs/fixes-queue.jpg?v=e53952a710",
+    "video": "/walkthroughs/fixes-queue.mp4?v=2b7f76b022",
+    "poster": "/walkthroughs/fixes-queue.jpg?v=3414f92f37",
     "width": 1600,
     "height": 1000,
-    "duration": 27.38,
+    "duration": 28.47,
     "chapters": [
       {
-        "t": 3.07,
-        "title": "The note says where things stand",
-        "detail": "Read one line, and you know if anything needs you."
+        "t": 3.09,
+        "title": "One line says where your bugs are",
+        "detail": "Open, being fixed, live, confirmed. Each number opens its list."
       },
       {
-        "t": 7.78,
+        "t": 7.81,
         "title": "What needs you is on top",
         "detail": "A fix that waits for your decision shows here. Today there is none."
       },
       {
-        "t": 12.48,
+        "t": 12.55,
         "title": "Below it, the bugs a fix shipped for",
         "detail": "Each row says what was wrong and how long ago the fix went live."
       },
       {
-        "t": 17.37,
+        "t": 17.49,
         "title": "The pull request is beside the list",
-        "detail": "The line shows how far the bug got. Below it are the pull request and the day it merged."
+        "detail": "The picture shows how far the bug got. Below it are the pull request and the full report."
       }
     ]
   },
@@ -141,29 +141,29 @@
     "id": "connect-tools",
     "title": "Connect the tools you already use",
     "summary": "GitHub for fix pull requests, Slack, Discord or Teams for alerts, Sentry for errors: one Integrations page.",
-    "video": "/walkthroughs/connect-tools.mp4?v=e87f378502",
-    "poster": "/walkthroughs/connect-tools.jpg?v=5d9576c8e8",
+    "video": "/walkthroughs/connect-tools.mp4?v=3f1c93eb23",
+    "poster": "/walkthroughs/connect-tools.jpg?v=1a3bedd3e0",
     "width": 1600,
     "height": 1000,
-    "duration": 28.21,
+    "duration": 28.9,
     "chapters": [
       {
-        "t": 3.07,
+        "t": 3.08,
         "title": "GitHub is the one Mushi Mushi needs",
-        "detail": "Fixes arrive as pull requests on your repo. The row says if the link works and when it was checked."
+        "detail": "Fixes arrive as pull requests on your repo. The green bars are the last checks: this link works."
       },
       {
-        "t": 7.97,
+        "t": 8.01,
         "title": "Get alerts where you already are",
         "detail": "Slack, Discord or Teams. One channel is enough."
       },
       {
-        "t": 12.28,
+        "t": 12.33,
         "title": "Bring in the errors you already catch",
         "detail": "Errors from Sentry arrive in the same list as your bugs."
       },
       {
-        "t": 17.18,
+        "t": 18.21,
         "title": "Choose which events send an alert",
         "detail": "A new bug, a fix that opened, a fix that merged. Each event that is on goes to every connected channel."
       }
