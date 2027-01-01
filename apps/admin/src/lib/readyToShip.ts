@@ -146,7 +146,10 @@ function probesRow(s: ShipInputs['probes'], ai: ShipInputs['ai'], now: Date): Sh
   const noModel = Boolean(run && run.complete?.llm_calls && run.modelCallFiles === 0)
   if (s.missing || !d?.available) return { ...row, state: noModel ? 'ok' : 'not_checked', detail: noModel ? 'No code in your repo calls a model.' : 'Endpoint probes are not set up on this server.' }
   const openProbe = activeAiFindings(ai.data?.findings ?? []).filter((f) => f.scanner === 'endpoint_probes')
-  if (openProbe.length) return { ...row, state: 'blocks', detail: `${plural(openProbe.length, 'probe finding')} open: your model followed a message it should not.` }
+  // A finding whose fix merged waits for the next probes, not for a fix (the Supabase row's rule, F12).
+  const unfixed = openProbe.filter((f) => f.state !== 'merged_rescan_pending')
+  if (unfixed.length) return { ...row, state: 'blocks', detail: `${plural(unfixed.length, 'probe finding')} open: your model followed a message it should not.` }
+  if (openProbe.length && !d.running) return { ...row, state: 'not_checked', detail: `${plural(openProbe.length, 'fix', 'fixes')} merged. Run the probes again to see if ${openProbe.length === 1 ? 'it' : 'they'} worked.` }
   if (!d.target) return { ...row, state: noModel ? 'ok' : 'not_checked', detail: noModel ? 'No code in your repo calls a model.' : 'Your model endpoint is not set up for probes.' }
   if (d.running) return { ...row, state: 'not_checked', running: true, detail: 'Running now. The result appears here when it finishes.' }
   const last = d.lastRun
