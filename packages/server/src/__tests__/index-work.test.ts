@@ -3,7 +3,7 @@
  * the line Explore shows (_shared/index-work.ts).
  */
 import { describe, expect, it } from 'vitest'
-import { IndexBudget, indexNote, isCurrent, planIndexRemoval, planIndexSwap, planIndexWork, type IndexedFile } from '../../supabase/functions/_shared/index-work.ts'
+import { IndexBudget, indexNote, isCurrent, planIndexRemoval, planIndexSwap, planIndexWork, SWAP_PER_SWEEP, type IndexedFile } from '../../supabase/functions/_shared/index-work.ts'
 
 const held = (over: Partial<IndexedFile> = {}): IndexedFile => ({
   live: true, sha: null, parts: 1, writtenAt: '2026-11-01T00:00:00Z', failedAt: null, uploaded: false, ...over,
@@ -90,6 +90,29 @@ describe('planIndexSwap', () => {
     expect(planIndexSwap({ files, state, framePaths: [], planCap: 3 })).toEqual(['src/a.test.ts'])
     expect(planIndexSwap({ files, state, framePaths: [], planCap: 4 })).toEqual([])
     expect(planIndexSwap({ files: files.slice(0, 2), state, framePaths: [], planCap: 2 })).toEqual([])
+  })
+
+  it('tests and docs go before scripts, a bounded number per sweep, and none of them ever comes back', () => {
+    const scripts = Array.from({ length: 60 }, (_, i) => `scripts/s${i}.mjs`)
+    const tests = Array.from({ length: 200 }, (_, i) => `src/t${i}.test.ts`)
+    const code = Array.from({ length: 230 }, (_, i) => `src/new${i}.ts`)
+    const files = [...scripts, ...tests, ...code].map((p) => file(p))
+    const state = at([...scripts, ...tests])
+    const gone = new Set<string>()
+    const perSweep: number[] = []
+    for (let run = 0; run < 6; run++) {
+      const out = planIndexSwap({ files, state, framePaths: [], planCap: 260 })
+      for (const p of out) { state.delete(p); gone.add(p) }
+      perSweep.push(out.length)
+      if (run < 2) expect(out.every((p) => p.endsWith('.test.ts'))).toBe(true)
+      const work = planIndexWork({ files, state, framePaths: [], planCap: 260 })
+      expect(work.filter((f) => gone.has(f.path))).toEqual([])
+      for (const f of work) state.set(f.path, held({ sha: f.sha }))
+      expect(state.size).toBe(260)
+    }
+    expect(perSweep).toEqual([SWAP_PER_SWEEP, SWAP_PER_SWEEP, 30, 0, 0, 0])
+    expect(code.every((p) => state.has(p))).toBe(true)
+    expect(scripts.filter((p) => state.has(p))).toHaveLength(30)
   })
 
   it('code never makes room for code; a file of an open error and an uploaded one stay', () => {

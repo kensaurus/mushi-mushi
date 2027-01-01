@@ -2,7 +2,6 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { codeIsRead, keepReadable, loadCodeReading } from './code-index-use.ts'
 import { createEmbedding } from './embeddings.ts'
 import { isTestOrDocPath } from './fix-context.ts'
-import { orFilterTerm } from './postgrest-filter.ts'
 import { textForModel } from './report-for-model.ts'
 import { indexAgeLine } from './index-age.ts'
 import { log } from './logger.ts'
@@ -51,8 +50,6 @@ const MATCHES = 5
 const HITS = 50
 /** Of the matches, the most that may be files the report names. */
 const NAMED_MATCHES = 3
-/** Names looked up per report. */
-const NAMES_READ = 8
 /**
  * Of the matches, the most that may be a test or a doc. They repeat a feature's words, so they used to
  * take two of the five places; none at all would hide the file of a bug that is in a test.
@@ -60,31 +57,26 @@ const NAMES_READ = 8
 const TEST_MATCHES = 1
 
 /**
- * The index's path for a name: the same path, or the only one that ends with it. First and last in
- * path order being the same file means it is the only one. A failed read finds nothing (logged).
+ * The app's own files that the names mean: the same path, or the only one that ends with it. The text is
+ * a stranger's, so it is compared here with the paths of this app's index and never put in a query; what
+ * comes back is the index's own path. The most exact names first. A failed read finds nothing (logged).
  */
-async function indexedPath(db: SupabaseClient, projectId: string, name: string): Promise<string | null> {
-  const files = () => db.from('project_codebase_files').select('file_path').eq('project_id', projectId).is('tombstoned_at', null)
-  const ending = `%/${orFilterTerm(name)}`
-  const [same, first, last] = await Promise.all([
-    files().eq('file_path', name).limit(1),
-    files().like('file_path', ending).order('file_path', { ascending: true }).limit(1),
-    files().like('file_path', ending).order('file_path', { ascending: false }).limit(1),
-  ])
-  const error = same.error ?? first.error ?? last.error
+async function indexedPaths(db: SupabaseClient, projectId: string, names: readonly string[]): Promise<string[]> {
+  const asked = [...new Set(names)].sort((a, b) => b.length - a.length)
+  if (asked.length === 0) return []
+  // Every path the app's index holds, in one answer. No repo: only the paths are wanted.
+  const { data, error } = await db.rpc('codebase_index_state', { p_project: projectId, p_repo: null })
   if (error) {
     logDbFailure(ragLog, 'named file lookup failed', error, { projectId })
-    return null
+    return []
   }
-  const path = (r: { data: unknown }) => (r.data as Array<{ file_path: string }> | null)?.[0]?.file_path ?? null
-  return path(same) ?? (path(first) === path(last) ? path(first) : null)
-}
-
-/** The named files the index holds, the most exact names first. */
-async function indexedPaths(db: SupabaseClient, projectId: string, names: readonly string[]): Promise<string[]> {
-  const asked = [...new Set(names)].sort((a, b) => b.length - a.length).slice(0, NAMES_READ)
-  const found = await Promise.all(asked.map((n) => indexedPath(db, projectId, n)))
-  return [...new Set(found.filter((p): p is string => p !== null))].slice(0, NAMED_MATCHES)
+  const held = ((data ?? []) as Array<[string, string | null]>).filter(([, writtenAt]) => writtenAt !== null).map(([path]) => path)
+  const found = asked.flatMap((name) => {
+    if (held.includes(name)) return [name]
+    const ending = held.filter((p) => p.endsWith(`/${name}`))
+    return ending.length === 1 ? ending : []
+  })
+  return [...new Set(found)].slice(0, NAMED_MATCHES)
 }
 
 export interface RagResult {

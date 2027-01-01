@@ -97,11 +97,15 @@ export function planIndexWork(input: {
   return out
 }
 
+/** Files that make room for code in one sweep; the next one goes on. */
+export const SWAP_PER_SWEEP = 100
+
 /**
  * Tests, docs and scripts that leave a full index so that new application code gets in. Files already
  * in the index keep their place in planIndexWork, so an app at its plan's limit never got its new code:
  * one had 1,200 source files outside and 2,100 tests inside. Removed before the new files are read;
  * planIndexWork then fills the room, code first, and nothing comes back while the index is full.
+ * Tests and docs go before scripts, at most SWAP_PER_SWEEP at a time.
  *
  * Never: code for code, a file an open error's stack names (it goes past the limit anyway), or one sent
  * with `mushi index`. A file whose last read failed asks for no room. None go when that would not bring
@@ -128,7 +132,7 @@ export function planIndexSwap(input: {
     }
   }
   const out = low.sort((a, b) => Number(isTestOrDocPath(b)) - Number(isTestOrDocPath(a)) || (a < b ? -1 : 1))
-    .slice(0, wanted === 0 ? 0 : Math.max(0, wanted - room))
+    .slice(0, wanted === 0 ? 0 : Math.min(SWAP_PER_SWEEP, Math.max(0, wanted - room)))
   return room + out.length > 0 ? out : []
 }
 

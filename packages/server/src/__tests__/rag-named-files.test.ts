@@ -16,42 +16,58 @@ const APP = 'p1'
 let similar: string[] = []
 const hit = (file_path: string, similarity = 0.5) => ({ id: file_path, file_path, symbol_name: null, content_preview: 'x', similarity })
 
-function dbWith(indexed: string[], failRead?: (t: string) => string | null) {
-  return makeFakeDb(
+/** Everything the search asked the database for. */
+let asked: string[] = []
+/** `indexed`: this app's paths. Another app holds src/theirs/secret.ts. */
+function dbWith(indexed: string[], over: { repos?: Array<Record<string, unknown>>; files?: Array<Record<string, unknown>>; fail?: boolean } = {}) {
+  const held: Record<string, string[]> = { [APP]: indexed, p2: ['src/theirs/secret.ts'] }
+  const db = makeFakeDb(
     {
       project_settings: [{ project_id: APP, codebase_index_enabled: true }],
-      project_repos: [],
-      project_codebase_files: indexed.flatMap((file_path) =>
-        // A file has one row per part.
-        ['a', 'b'].map((symbol_name) => ({ project_id: APP, file_path, symbol_name, tombstoned_at: null }))),
+      project_repos: over.repos ?? [],
+      project_codebase_index_files: over.files ?? [],
     },
     {
-      failRead,
       rpc: (fn, args) => {
+        asked.push(`${fn} ${JSON.stringify(args)}`)
+        // One row per file: path, when it was written (null: no longer held).
+        if (fn === 'codebase_index_state') return [...held[args.p_project as string]!.map((p) => [p, '2026-12-01']), ['src/left.ts', null]]
         if (fn !== 'match_codebase_files') return null
         const all = args.path_prefix ? [hit(args.path_prefix as string, 0.2)] : similar.map((p) => hit(p))
         return all.slice(0, args.match_count as number)
       },
     },
   )
+  if (over.fail) {
+    const rpc = db.rpc.bind(db)
+    db.rpc = ((fn: string, args: Record<string, unknown>) => fn === 'codebase_index_state' ? Promise.resolve({ data: null, error: { message: 'down' } }) : rpc(fn, args)) as never
+  }
+  return db
 }
 const search = async (db: unknown, named: string[] = []) => (await getRelevantCodeWithReason(db as never, APP, { symptom: 'Pay does nothing', named })).files
 const paths = (files: Array<{ filePath: string }>) => files.map((f) => f.filePath)
 
-beforeEach(() => { similar = ['src/a.ts', 'src/b.ts', 'src/c.ts', 'src/d.ts', 'src/e.ts', 'src/f.ts'] })
+beforeEach(() => { asked = []; similar = ['src/a.ts', 'src/b.ts', 'src/c.ts', 'src/d.ts', 'src/e.ts', 'src/f.ts'] })
 
 describe('files the report names', () => {
   it('come first, by full path or by the end of it, and once', async () => {
     const db = dbWith(['src/pay/Button.tsx', 'src/b.ts', ...similar])
     expect(paths(await search(db, ['pay/Button.tsx', 'src/b.ts']))).toEqual(['src/pay/Button.tsx', 'src/b.ts', 'src/a.ts', 'src/c.ts', 'src/d.ts'])
   })
-  it('a name that fits two files, or none, finds nothing', async () => {
+  it('a name that fits two files, or none, or one that left the index, finds nothing', async () => {
     const db = dbWith(['web/index.ts', 'api/index.ts', ...similar])
-    expect(paths(await search(db, ['index.ts', 'src/gone.ts']))).toEqual(similar.slice(0, 5))
+    expect(paths(await search(db, ['index.ts', 'src/gone.ts', 'src/left.ts']))).toEqual(similar.slice(0, 5))
   })
-  it('an underscore in a name is not a wildcard', async () => {
-    const db = dbWith(['src/payXbutton.ts'])
-    expect(paths(await search(db, ['pay_button.ts']))).toEqual(similar.slice(0, 5))
+  it("a file of another app is not found, and the reporter's text is in no query", async () => {
+    expect(paths(await search(dbWith(['src/pay/Button.tsx']), ['src/theirs/secret.ts', 'pay/Button.tsx', 'x%_/../own.ts']))).toEqual(['src/pay/Button.tsx', ...similar.slice(0, 4)])
+    expect(asked.join('\n')).toContain('"path_prefix":"src/pay/Button.tsx"')
+    expect(asked.join('\n')).not.toMatch(/theirs|own\.ts|p2/)
+  })
+  it('a file of a repo that is switched off stays unread, also when it is named', async () => {
+    const repo = (id: string, indexing_enabled: boolean) => ({ id, project_id: APP, repo_url: id, indexing_enabled, is_primary: indexing_enabled, github_repo_id: null })
+    const row = (file_path: string, repo_id: string) => ({ project_id: APP, repo_id, file_path, indexed_at: '2026-12-01T00:00:00Z' })
+    const db = dbWith(['private/pay.ts', 'src/a.ts'], { repos: [repo('on', true), repo('off', false)], files: [row('private/pay.ts', 'off'), row('src/a.ts', 'on')] })
+    expect(paths(await search(db, ['private/pay.ts']))).toEqual(['src/a.ts'])
   })
   it('take three places at most', async () => {
     const named = ['x/one.ts', 'x/two.ts', 'x/three.ts', 'x/four.ts']
@@ -62,7 +78,7 @@ describe('files the report names', () => {
     expect(paths(rerankCodeContext(files, { route: '/a' }))[0]).toBe('src/pay/Button.tsx')
   })
   it('a lookup that fails leaves the search as it was', async () => {
-    const db = dbWith(['src/pay/Button.tsx'], (t) => (t === 'project_codebase_files' ? 'down' : null))
+    const db = dbWith(['src/pay/Button.tsx'], { fail: true })
     expect(paths(await search(db, ['src/pay/Button.tsx']))).toEqual(similar.slice(0, 5))
   })
   it('are read from the words of the report, never from its last diagnosis', () => {

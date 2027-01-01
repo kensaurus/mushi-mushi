@@ -1880,7 +1880,8 @@ async function sweepIndexRepo(
     await removeFromIndex(db, projectId, removal.remove);
 
     const framePaths = matchFramePathsToTree(await loadOpenSentryFramePaths(db, projectId), treePaths);
-    swapped = indexingRepos > 1 ? [] : planIndexSwap({ files, state, framePaths, planCap: cap });
+    const toSwap = () => indexingRepos > 1 ? [] : planIndexSwap({ files, state, framePaths, planCap: cap });
+    swapped = toSwap();
     if (swapped.length > 0) {
       await removeFromIndex(db, projectId, swapped);
       log.info('sweep: tests and scripts made room for code', { projectId, repo: `${owner}/${repo}`, files: swapped.length, cap });
@@ -1894,7 +1895,8 @@ async function sweepIndexRepo(
 
     // Read back rather than added up: a push may have written files meanwhile.
     state = await loadIndexState(db, projectId, opts.repoId);
-    behind = planIndexWork({ files, state, framePaths, planCap: cap }).length;
+    // New code that still waits for a test to leave is left over too: the next run goes on.
+    behind = planIndexWork({ files, state, framePaths, planCap: cap }).length + toSwap().length;
     coverage = measureIndexCoverage({
       eligiblePaths: treePaths,
       indexedPaths: new Set([...state].filter(([, f]) => f.live).map(([p]) => p)),
@@ -2117,7 +2119,11 @@ async function indexPushForProject(
   // Every file of the commit the index does not hold in that version, also
   // from earlier pushes. Without the tree nobody can count: the sweep will.
   state = await loadIndexState(db, projectId, row.id);
-  const behind = tree ? planIndexWork({ files, state, framePaths: [], planCap: cap }).length : null;
+  // New code a full index had no place for counts: the sweep makes room for it (planIndexSwap).
+  const waitsForRoom = tree && (await countIndexingRepos(db, projectId)) <= 1
+    ? planIndexSwap({ files, state, framePaths: [], planCap: cap }).length
+    : 0;
+  const behind = tree ? planIndexWork({ files, state, framePaths: [], planCap: cap }).length + waitsForRoom : null;
   const caughtUp = behind === 0 && tombstoneFailures === 0 && mayRemove;
 
   log.info('indexed push', {
