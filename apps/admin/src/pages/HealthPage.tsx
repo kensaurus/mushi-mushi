@@ -44,7 +44,6 @@ import { usePageCopy } from '../lib/copy'
 import { describeApiFailure } from '../lib/humanizeApiError'
 import { useEntitlements } from '../lib/useEntitlements'
 import { ReadOnlyLine } from '../components/ReadOnlyLine'
-import { markJudgeBatchSeen } from '../lib/judgeFreshness'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PhoneLead } from '../components/phone/PhoneBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -193,14 +192,6 @@ function HealthPageContent() {
   // fastest job's cadence.
   useVisiblePolling(reloadAll, CRON_POLL_MS)
 
-  useEffect(() => {
-    const lastRun = cron?.byJob['judge-batch']?.lastRun
-    if (!lastRun) return
-    const ts = Date.parse(lastRun)
-    if (!Number.isFinite(ts)) return
-    markJudgeBatchSeen(ts)
-  }, [cron])
-
   const statusParam = searchParams.get('status')
   useEffect(() => {
     if (!statusParam) return
@@ -297,7 +288,6 @@ function HealthPageContent() {
         : healthAmber > 0
           ? `${healthAmber} warning · ${stats.totalCalls} calls`
           : `${verdict} · ${stats.totalCalls} calls`,
-    criticalCount: healthRed,
     questions: stats.hasAnyProject
       ? [
           healthRed > 0

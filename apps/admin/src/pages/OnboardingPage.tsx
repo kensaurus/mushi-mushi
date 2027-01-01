@@ -445,7 +445,6 @@ export function OnboardingPage() {
     route: '/onboarding',
     title: 'Set up',
     filters: { tab: tabParam ?? undefined, project_id: activeProjectId ?? undefined },
-    criticalCount: stats.setupDone ? 0 : stats.requiredTotal - stats.requiredComplete,
   })
 
   // Where a link lands: one of the four steps, or one of the two sections under them.

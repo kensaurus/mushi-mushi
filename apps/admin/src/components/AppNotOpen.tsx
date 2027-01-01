@@ -4,14 +4,12 @@
  *          (lib/unopenableApp.ts). It never says whether the app exists, and offers only the way back.
  */
 
-import { useClaimNextStep } from '../lib/useNextStep'
 import { ADD_FIRST_APP_LABEL, ADD_FIRST_APP_TO } from '../lib/noAppCopy'
 import { useAppPresence } from './NoAppState'
 import { Btn, EmptyState } from './ui'
 
 export function AppNotOpen() {
   const none = useAppPresence() === 'none'
-  useClaimNextStep('page', true)
   return (
     <div data-testid="app-not-open" role="alert">
       <EmptyState

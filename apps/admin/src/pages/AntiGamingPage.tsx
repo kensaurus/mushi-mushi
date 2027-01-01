@@ -8,7 +8,6 @@
 
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { refreshNavCounts } from '../lib/useNavCounts'
 import { THIS_IS_ME_BODY } from '../lib/antiGamingTrust'
 import { PANE_FROM_REM, PANE_PAD, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { apiFetch } from '../lib/supabase'
@@ -244,7 +243,6 @@ export function AntiGamingPage() {
       toast.success('Device unflagged')
       inHand.settled(deviceId)
       reloadAll()
-      refreshNavCounts()
     } catch (err) {
       toast.error('Could not unflag device', err instanceof Error ? err.message : String(err))
     } finally {
@@ -282,7 +280,6 @@ export function AntiGamingPage() {
       if (trusted) inHand.settled(deviceId)
       toast.success(trusted ? 'Marked as yours. It will not be flagged again.' : 'No longer marked as yours.')
       reloadAll()
-      refreshNavCounts()
     } finally {
       setBusy(null)
       setTrustTarget(null)
@@ -452,7 +449,6 @@ export function AntiGamingPage() {
         <EmptyLine text="No flagged devices." hint="Show all devices to see every one that sent a report." />
       ) : (
         <NextStep
-          variant="inline"
           requires={['first_report_received']}
           emptyTitle="No tracked devices yet"
           emptyDescription="Devices appear here once a reporter submits at least one report from them."

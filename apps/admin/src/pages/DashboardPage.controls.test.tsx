@@ -213,7 +213,6 @@ vi.mock('../lib/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.
 vi.mock('../lib/useMilestoneCelebration', () => ({ useMilestoneCelebration: () => ({ triggerKey: 0 }) }))
 vi.mock('../lib/useNextStep', () => ({
   useNextStep: () => ({ step: null, stepId: 'sdk_installed', projectId: PROJECT, loading: false }),
-  useClaimNextStep: () => {},
 }))
 vi.mock('../lib/supabase', () => ({
   apiFetch: vi.fn(async () => ({ ok: true, data: null })),

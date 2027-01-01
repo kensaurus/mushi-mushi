@@ -12,7 +12,6 @@ import {
   signOffLookFor,
   signOffReadTime,
   signOffWhy,
-  signOffBadgeCount,
   signOffDetail,
   signOffHeadline,
   signOffOrder,
@@ -75,15 +74,6 @@ describe("Home's Changes to read line", () => {
     expect(signOffHeadline(counts({ highUnreviewed: 1 }))).toBe('1 high-risk fix went live without an OK, and nobody has read the change since')
     // Plain words, the same time as Sign-offs (review 2026-12-16: "≥2.5 h · +44" was count × 10, in marks).
     expect(signOffDetail(counts())).toBe('at least 8½ hours to read these 17 · 44 more held fixes to read later')
-  })
-})
-
-describe('the sidebar count', () => {
-  it('is the held fixes nobody read since they shipped, only once known', () => {
-    expect(signOffBadgeCount({ kind: 'ready', counts: counts() })).toBe(61)
-    expect(signOffBadgeCount({ kind: 'ready', counts: counts({ unreviewed: 0, highUnreviewed: 0 }) })).toBeNull()
-    expect(signOffBadgeCount({ kind: 'pending' })).toBeNull()
-    expect(signOffBadgeCount({ kind: 'failed' })).toBeNull()
   })
 })
 

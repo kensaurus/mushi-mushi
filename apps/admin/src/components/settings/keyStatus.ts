@@ -80,7 +80,7 @@ function formatDay(iso: string): string {
 }
 
 /** A pooled key of this provider is the one the runtime will actually use. */
-export function hasWorkingPoolKey(keys: readonly PoolKey[], provider: string, now = Date.now()): boolean {
+function hasWorkingPoolKey(keys: readonly PoolKey[], provider: string, now = Date.now()): boolean {
   return keys.some((k) => k.provider_slug === provider && isRuntimeEligiblePoolKey(k, now))
 }
 

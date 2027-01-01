@@ -232,11 +232,6 @@ export function signOffDetail(c: HeldCounts): string {
   return parts.join(' · ')
 }
 
-/** The sidebar badge: held fixes nobody read since they shipped (null: no badge). */
-export function signOffBadgeCount(s: SignOffCountsState): number | null {
-  return s.kind === 'ready' && s.counts.unreviewed > 0 ? s.counts.unreviewed : null
-}
-
 /**
  * Where a `/fixes?view=holds` link goes now: /sign-offs with the `held` and `project` it carried
  * (the Mushi check's "Decide it here" link on GitHub). Null for any other Fixes link.

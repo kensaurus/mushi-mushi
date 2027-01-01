@@ -307,10 +307,6 @@ export function ReportDetailPage() {
         ? `${statusLabel(report.status)} · ${severityLabel(report.severity ?? null) || 'unscored'}`
         : undefined,
     selection: report ? { kind: 'report', id: report.id, label: report.description ?? report.id } : undefined,
-    // A still-open critical report deserves the favicon nudge — the
-    // operator walking away from this tab for a meeting should see the
-    // red dot when they glance back.
-    criticalCount: report && report.severity === 'critical' && report.status !== 'resolved' ? 1 : 0,
     questions: report
       ? [
           'Why did this report happen — root cause in 1 paragraph?',

@@ -19,7 +19,6 @@ vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1'
 vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ has: () => false, isSuperAdmin: h.operator, canEditProject: true }) }))
 vi.mock('../lib/projectMushiEnv', () => ({ isMushiSelfProject: (id: string | null) => id === h.self }))
 vi.mock('../lib/realtime', () => ({ useRealtime: () => undefined }))
-vi.mock('../lib/useNavCounts', () => ({ refreshNavCounts: () => undefined }))
 vi.mock('../lib/supabase', () => ({ apiFetch: async (path: string) => { h.sent.push(path); return { ok: true, data: {} } } }))
 vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: ({ strip }: { strip?: unknown }) => createElement('header', null, strip as never) }))
 vi.mock('../lib/usePageData', () => ({

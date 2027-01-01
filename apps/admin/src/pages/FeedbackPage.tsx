@@ -145,7 +145,6 @@ export function FeedbackPage() {
     // "Help & support · Overview · 0 submissions · 0 active" (2026-11-21).
     title: tabbedPageTitle('Help & support', activeTabMeta.label, activeTabMeta.id === FEEDBACK_TABS[0]!.id),
     filters: { tab: activeTab, project_id: activeProjectId ?? undefined },
-    criticalCount: stats.awaitingReply,
     questions: [
       'Which of my feature requests shipped recently?',
       'Do I have any open tickets waiting for a reply?',

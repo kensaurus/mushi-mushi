@@ -92,11 +92,6 @@ export interface PageContext {
   /** What the open section holds, for a page with no state to report. Never in `summary`: Kenji's note
    *  shows that one after "Right now:", and a list of topics is not how things stand. */
   about?: string
-  /** Optional count of critical-severity items on this page. When > 0,
-   *  `useFaviconBadge` draws a red dot on the favicon so the operator
-   *  sees something needs attention even from another browser tab.
-   *  Pages that don't surface criticals can omit this field. */
-  criticalCount?: number
   /** Active filters as a small key-value map. Values are coerced to
    *  string when rendered as chips; consumers should drop empty strings. */
   filters?: Record<string, string | number | boolean | null | undefined>

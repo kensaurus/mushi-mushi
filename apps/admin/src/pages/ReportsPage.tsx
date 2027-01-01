@@ -596,7 +596,6 @@ export function ReportsPage() {
         : sampleNote
           ? `no real bugs yet, ${pluralizeWithCount(total, 'test or sample bug')} to look at`
         : `${pluralizeWithCount(total, 'report')}${criticalOnPage > 0 ? ` · ${criticalOnPage} critical` : ''}${selected.size > 0 ? ` · ${selected.size} selected` : ''}`,
-    criticalCount: criticalOnPage,
     filters: {
       status: status || 'all',
       severity: severity || 'all',

@@ -138,7 +138,6 @@ export function NotificationsPage() {
     route: '/notifications',
     title: tabbedPageTitle('Answers to reporters', activeMeta.label, activeMeta.id === TABS[0].id),
     filters: { tab: activeTab, show: filter, type: type || undefined, project_id: activeProjectId ?? undefined },
-    criticalCount: stats.notificationsEnabled ? 0 : 1,
   })
 
   const tabOptions = useMemo(
@@ -235,7 +234,6 @@ export function NotificationsPage() {
 
   const nothingSent = (
     <NextStep
-      variant="inline"
       requires={['first_report_received']}
       emptyTitle={projectName ? `No notifications for ${projectName} yet` : 'No notifications yet'}
       emptyDescription="Messages fire when a report is classified, fixed, or rewarded. If reports exist but nothing shows here, check that reporter updates are on in Setup."
