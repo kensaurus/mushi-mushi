@@ -10,6 +10,7 @@
  * partial, so every field is read defensively and rendered as text.
  */
 
+import { isHeldByLimit, limitLine } from './diagnosisLimit'
 import { readRootCause } from './firstDiagnosis'
 
 export interface Stage2Diagnosis {
@@ -30,6 +31,8 @@ type ReportDiagnosisView =
   /** Stage 2 never ran: the stage-1 classifier was confident enough. */
   | { kind: 'stage1_only' }
   | { kind: 'failed'; message: string }
+  /** The plan limit or spend cap is reached: the diagnosis starts by itself once there is room. */
+  | { kind: 'waiting'; message: string }
   /**
    * No model read this report and none will: it was filed already sorted
    * (vuln-watch's plain-English template, the SDK health check, …) or a
@@ -98,6 +101,11 @@ function hasContent(d: Stage2Diagnosis, stage2: Record<string, unknown>): boolea
 /** Statuses a report only reaches after the pipeline (or a person) classified it. */
 const CLASSIFIED_STATUSES = new Set(['classified', 'triaged', 'grouped', 'fixing', 'fixed', 'verified', 'resolved'])
 
+/** For "Why it breaks"; the page's status line says the rest. */
+export function waitingCause(report: DiagnosisSource): string | null {
+  return reportDiagnosisView(report).kind === 'waiting' ? 'Not diagnosed yet: your plan limit or spend cap is reached.' : null
+}
+
 export function reportDiagnosisView(report: DiagnosisSource): ReportDiagnosisView {
   if (isObject(report.stage2_analysis)) {
     const diagnosis = readStage2(report.stage2_analysis, report)
@@ -108,6 +116,7 @@ export function reportDiagnosisView(report: DiagnosisSource): ReportDiagnosisVie
   }
   // fix-worker stamps 'autofix_blocked: …' on the same column; that is about
   // the fix, not the diagnosis, so it must not read as "diagnosis failed".
+  if (isHeldByLimit(report)) return { kind: 'waiting', message: limitLine(report.processing_error)! }
   const error = text(report.processing_error)
   if (error && !error.startsWith('autofix_blocked:')) return { kind: 'failed', message: error }
   if (report.stage1_classification != null) return { kind: 'stage1_only' }

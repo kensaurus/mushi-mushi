@@ -28,6 +28,7 @@
  */
 
 import { deploysSinceMerge, LIVE_LOOKBACK_DAYS, unconfirmedDeployIsSettled } from './live-observation.ts'
+import { isHeldByLimit, limitLine } from './diagnosis-limit.ts'
 import { plainTriageError, screenDetail, type TrailQueueRow } from './triage-queue-text.ts'
 import { humanizeFixError } from './humanize-error.ts'
 import { STUCK_AFTER_MS } from './queue-retry-policy.ts'
@@ -165,6 +166,8 @@ export interface TrailInput {
   fix: TrailFixRow | null
   deploys: TrailDeployRow[]
   now: Date
+  /** See triageRetryDecision; the route reads it only for a report that waits for the plan limit. */
+  limitReached?: boolean | null
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -228,14 +231,21 @@ export type TriageRetryDecision =
  *
  *   diagnosed (stage 2 stored)                    deny: it would spend AI budget again
  *   triaged status (TRIAGED_STATUSES)             deny: it would overwrite the triage
- *   quota_exceeded                                deny: it would stop at the quota again
+ *   waiting for the plan limit, still no room     deny: it would stop there again
+ *   waiting for the plan limit, room now          retry (only the diagnosis runs)
  *   job pending / processing, fresh               already: the worker is on it
  *   job failed / dead_letter                      retry
  *   job pending / processing, waited 15 min       retry (stuck)
  *   job completed, report not diagnosed           retry (classify-report failed after a 200)
  *   no job, report never triaged                  retry (a job is created)
  */
-export function triageRetryDecision(report: TrailReportRow, queue: readonly TrailQueueRow[], nowMs: number): TriageRetryDecision {
+export function triageRetryDecision(
+  report: TrailReportRow,
+  queue: readonly TrailQueueRow[],
+  nowMs: number,
+  /** For a report that waits for the plan limit: false = there is room now. Not known reads as no room. */
+  limitReached: boolean | null = null,
+): TriageRetryDecision {
   const quick = report.stage1_classification != null
   const deep = report.stage2_analysis != null
   if (deep) {
@@ -244,10 +254,10 @@ export function triageRetryDecision(report: TrailReportRow, queue: readonly Trai
   if (TRIAGED_STATUSES.has(statusOf(report))) {
     return { kind: 'deny', reason: 'This report is already triaged. Running triage again would spend AI budget and could overwrite its category and severity.' }
   }
-  if (statusOf(report) === 'quota_exceeded') {
-    return { kind: 'deny', reason: "This plan's diagnosis quota is used up. Raise it on Billing, then retry." }
-  }
   const job = stage1Job(queue)
+  if (isHeldByLimit(report)) {
+    return limitReached === false ? { kind: 'retry', job } : { kind: 'deny', reason: limitLine(report.processing_error)! }
+  }
   if (job && isActiveJob(job.status)) {
     const since = ms(jobSince(job))
     if (since == null || nowMs - since < STUCK_AFTER_MS) {
@@ -274,7 +284,7 @@ export function buildReportTrail(input: TrailInput): ReportTrail {
   const job = stage1Job(input.queue)
   const quick = report.stage1_classification != null
   const deep = report.stage2_analysis != null
-  const decision = triageRetryDecision(report, input.queue, nowMs)
+  const decision = triageRetryDecision(report, input.queue, nowMs, input.limitReached)
   const triageRetry = (offer: boolean): TrailRetry | null =>
     offer
       ? decision.kind === 'retry'
@@ -377,13 +387,13 @@ export function buildReportTrail(input: TrailInput): ReportTrail {
     const status = statusOf(report)
     if (deep) {
       stages.push({ ...base('diagnosis'), ...empty, state: 'passed', startedAt, durationMs: report.stage2_latency_ms ?? null })
-    } else if (status === 'quota_exceeded') {
+    } else if (isHeldByLimit(report)) {
       stages.push({
         ...base('diagnosis'),
         ...empty,
         state: 'failed',
         startedAt,
-        problem: "This plan's diagnosis quota is used up, so the full diagnosis did not run. Raise it on Billing.",
+        problem: limitLine(report.processing_error),
         retry: triageRetry(true),
       })
     } else if (triagedStatus) {

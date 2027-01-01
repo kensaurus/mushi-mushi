@@ -514,7 +514,7 @@ describe('"What is wrong in your app right now?"', () => {
   })
 
   it.each([
-    [{ status: 'quota_exceeded' }, "This month's diagnoses are used up, so there is no answer yet"],
+    [{ status: 'new', processing_error: 'quota_exceeded:NO_SUBSCRIPTION_OVER_FREE' }, "This month's diagnoses are used up, so there is no answer yet"],
     [{ status: 'classified', summary: 'guess', processing_error: 'stage1_llm_unavailable: no key' }, 'no AI answered on your server. Check its AI key: https://console.test/settings?tab=byok'],
     [{ status: 'dismissed' }, `You can read the answer here: ${LINK}`],
   ])('a report without a diagnosis says why: %o', async (row, text) => {

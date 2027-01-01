@@ -22,6 +22,9 @@ import { queueJobTimelineEntries } from '../../supabase/functions/_shared/unifie
 const NOW = new Date('2026-11-19T12:00:00Z')
 const minsAgo = (m: number) => new Date(NOW.getTime() - m * 60_000).toISOString()
 
+/** As the server stores a report over the plan limit (diagnosis-limit.ts). */
+const held = () => report({ stage1_classification: {}, processing_attempts: 1001, processing_error: 'quota_exceeded:NO_SUBSCRIPTION_OVER_FREE' })
+
 function report(over: Partial<TrailReportRow> = {}): TrailReportRow {
   return {
     id: 'r1',
@@ -245,8 +248,10 @@ describe('buildReportTrail', () => {
     expect(stage(deepOnly, 'diagnosis').state).toBe('passed')
   })
 
-  it('a used-up diagnosis quota fails Diagnosis with the way out, and its retry is refused', () => {
-    const t = buildReportTrail({ report: report({ status: 'quota_exceeded', stage1_classification: {} }), queue: [job({ status: 'completed' })], fix: null, deploys: [], now: NOW })
+  it('a used-up diagnosis quota fails Diagnosis with the way out; Retry opens once there is room', () => {
+    const input = { report: held(), queue: [job({ status: 'completed' })], fix: null, deploys: [], now: NOW }
+    expect(stage(buildReportTrail({ ...input, limitReached: false }), 'diagnosis').retry).toEqual({ kind: 'triage', allowed: true, reason: null })
+    const t = buildReportTrail({ ...input, limitReached: true })
     expect(stage(t, 'diagnosis')).toMatchObject({ state: 'failed', retry: { kind: 'triage', allowed: false } })
     expect(stage(t, 'diagnosis').problem).toMatch(/Billing/)
   })
@@ -272,7 +277,11 @@ describe('triageRetryDecision', () => {
       expect(triageRetryDecision(report({ status }), [], NOW.getTime()).kind).toBe('deny')
     }
     expect(triageRetryDecision(report({ stage2_analysis: {} }), [], NOW.getTime()).kind).toBe('deny')
-    expect(triageRetryDecision(report({ status: 'quota_exceeded', stage1_classification: {} }), [], NOW.getTime()).kind).toBe('deny')
+  })
+  it('a report that waits for the plan limit: refused while it is reached or not known, retried with room', () => {
+    expect(triageRetryDecision(held(), [], NOW.getTime(), true).kind).toBe('deny')
+    expect(triageRetryDecision(held(), [], NOW.getTime()).kind).toBe('deny')
+    expect(triageRetryDecision(held(), [], NOW.getTime(), false).kind).toBe('retry')
   })
   it('says already running for a fresh job', () => {
     expect(triageRetryDecision(report(), [job({ status: 'processing', started_at: minsAgo(3) })], NOW.getTime()).kind).toBe('already')

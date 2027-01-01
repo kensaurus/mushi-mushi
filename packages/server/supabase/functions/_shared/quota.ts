@@ -338,7 +338,7 @@ export function decideDiagnosisQuota(input: {
 // Determines whether the project's team may consume a diagnosis this period
 // (diagnoses are pooled across the organization's apps). Hard spend caps are
 // enforced here so classify-report never calls the LLM when the team is over
-// cap. Verdicts are cached per project for 60 s, so a team can overshoot its
+// cap. A "yes" is cached per project for 60 s, so a team can overshoot its
 // quota by what its other apps diagnose inside that window.
 
 export interface DiagnosisQuotaVerdict {
@@ -411,7 +411,18 @@ export async function checkDiagnosisQuota(
 ): Promise<DiagnosisQuotaVerdict> {
   const cached = diagnosisCache.get(projectId)
   if (cached && cached.expiresAt > Date.now()) return cached.verdict
+  const quota = await readDiagnosisQuota(db, projectId)
+  return 'unavailable' in quota ? quota.unavailable : finalizeDiagnosis(projectId, decideDiagnosisQuota(quota.input))
+}
 
+/**
+ * The figures `decideDiagnosisQuota` decides on, read fresh: the team's plan, subscription, count
+ * and cap. `unavailable` is the fail-closed answer when they could not be read.
+ */
+export async function readDiagnosisQuota(
+  db: ReturnType<typeof getServiceClient>,
+  projectId: string,
+): Promise<{ input: Parameters<typeof decideDiagnosisQuota>[0]; projectIds: string[] } | { unavailable: DiagnosisQuotaVerdict }> {
   // Before the team's plan is read, and when that read fails: the calendar month.
   const periodResetsAt = periodWindow().end.toISOString()
 
@@ -430,14 +441,16 @@ export async function checkDiagnosisQuota(
     })
     const free = await getPlan('free_cloud')
     return {
-      allowed: false,
-      overage: false,
-      reason: 'QUOTA_CHECK_UNAVAILABLE',
-      used: 0,
-      limit: free.included_diagnoses_per_month,
-      spendCapUsd: null,
-      plan: planRef(free),
-      periodResetsAt,
+      unavailable: {
+        allowed: false,
+        overage: false,
+        reason: 'QUOTA_CHECK_UNAVAILABLE',
+        used: 0,
+        limit: free.included_diagnoses_per_month,
+        spendCapUsd: null,
+        plan: planRef(free),
+        periodResetsAt,
+      },
     }
   }
   const { plan, liveSub: sub } = billing
@@ -483,34 +496,37 @@ export async function checkDiagnosisQuota(
       err: diagErr.message,
     })
     return {
-      allowed: false,
-      overage: false,
-      reason: 'QUOTA_CHECK_UNAVAILABLE',
-      used: 0,
-      limit: plan.included_diagnoses_per_month,
-      spendCapUsd,
-      plan: planRef(plan),
-      periodResetsAt: periodResetsActual,
+      unavailable: {
+        allowed: false,
+        overage: false,
+        reason: 'QUOTA_CHECK_UNAVAILABLE',
+        used: 0,
+        limit: plan.included_diagnoses_per_month,
+        spendCapUsd,
+        plan: planRef(plan),
+        periodResetsAt: periodResetsActual,
+      },
     }
   }
 
-  return finalizeDiagnosis(
-    projectId,
-    decideDiagnosisQuota({
+  return {
+    input: {
       plan,
       used: diagCount,
       hasSubscription: !!sub,
       spendCapUsd,
       periodResetsAt: periodResetsActual,
       overageBillable,
-    }),
-  )
+    },
+    projectIds: billing.projectIds,
+  }
 }
 
 function finalizeDiagnosis(
   projectId: string,
   verdict: DiagnosisQuotaVerdict,
 ): DiagnosisQuotaVerdict {
-  diagnosisCache.set(projectId, { verdict, expiresAt: Date.now() + CACHE_TTL_MS })
+  // A "no" is not kept: an upgrade or a raised cap counts at once, in every running copy of this code.
+  if (verdict.allowed) diagnosisCache.set(projectId, { verdict, expiresAt: Date.now() + CACHE_TTL_MS })
   return verdict
 }

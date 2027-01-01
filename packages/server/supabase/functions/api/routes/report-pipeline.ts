@@ -31,6 +31,8 @@ import { callerReachableProjectIds, canAccessReportProject, dbError, parseUuidPa
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { triggerClassification } from '../helpers.ts'
 import { applyTriageRetry, type TriggerClassification } from '../queue-actions.ts'
+import { isHeldByLimit } from '../../_shared/diagnosis-limit.ts'
+import { diagnosisLimitReached, releaseHeldReport, type ReleaseOutcome } from '../../_shared/diagnosis-limit-release.ts'
 import { reportLane } from '../../_shared/report-signal.ts'
 import { promoteSignalReport } from '../../_shared/signal-promote.ts'
 import {
@@ -61,6 +63,8 @@ const TRIAGE_STAGES = new Set(['triage', 'diagnosis'])
 export interface ReportPipelineDeps {
   now: () => Date
   trigger: TriggerClassification
+  /** Starts the diagnosis of a report that waited for the plan limit. */
+  release?: (db: Db, reportId: string) => Promise<ReleaseOutcome>
 }
 
 const defaultDeps: ReportPipelineDeps = {
@@ -83,6 +87,10 @@ async function loadReport(c: Ctx, db: Db, reportId: string): Promise<{ report: T
   if (!(await canAccessReportProject(c, db, userId, report.project_id))) return notFound()
   return { report }
 }
+
+/** For a report that waits for the plan limit: is the limit still reached? Not read for any other report. */
+const limitReachedFor = (db: Db, report: TrailReportRow & { project_id: string }): Promise<boolean | null> =>
+  isHeldByLimit(report) ? diagnosisLimitReached(db, report.project_id) : Promise.resolve(null)
 
 async function loadQueue(db: Db, reportId: string): Promise<{ rows: TrailQueueRow[] } | { error: { message: string } }> {
   const { data, error } = await db.from('processing_queue').select(TRAIL_QUEUE_COLUMNS).eq('report_id', reportId).order('created_at', { ascending: true }).limit(20)
@@ -165,7 +173,7 @@ export function registerReportPipelineRoutes(app: Hono<{ Variables: Variables }>
       if (!dErr) deploys = (d ?? []) as TrailDeployRow[]
     }
 
-    const trail = buildReportTrail({ report, queue: queue.rows, fix, deploys, now: deps.now() })
+    const trail = buildReportTrail({ report, queue: queue.rows, fix, deploys, now: deps.now(), limitReached: await limitReachedFor(db, report) })
     return c.json({ ok: true, data: { reportId: report.id, fixId: fix?.id ?? null, generatedAt: deps.now().toISOString(), ...trail } })
   })
 
@@ -202,7 +210,7 @@ export function registerReportPipelineRoutes(app: Hono<{ Variables: Variables }>
     if ('error' in queue) return dbError(c, queue.error)
 
     const now = deps.now()
-    const decision = triageRetryDecision(report, queue.rows, now.getTime())
+    const decision = triageRetryDecision(report, queue.rows, now.getTime(), await limitReachedFor(db, report))
     if (decision.kind === 'deny') {
       return c.json({ ok: false, error: { code: 'NOT_RETRYABLE', message: decision.reason } }, 409)
     }
@@ -228,6 +236,19 @@ export function registerReportPipelineRoutes(app: Hono<{ Variables: Variables }>
         },
         limited ? 429 : 503,
       )
+    }
+
+    if (isHeldByLimit(report)) {
+      const outcome = await (deps.release ?? releaseHeldReport)(db, report.id)
+      if (outcome === 'failed') {
+        return c.json({ ok: false, error: { code: 'RETRY_FAILED', message: 'The diagnosis did not start. Try again in a moment.' } }, 500)
+      }
+      if (outcome === 'started') {
+        await logAudit(db, report.project_id, userId, 'settings.updated', 'queue', report.id, { kind: 'retry_triage', stage }).catch(() => {})
+      }
+      return c.json({ ok: true, data: outcome === 'started'
+        ? { outcome: 'queued', message: 'The diagnosis is running. This page updates when it finishes.' }
+        : { outcome: 'already', message: 'The diagnosis started a moment ago.' } })
     }
 
     const result = await applyTriageRetry(db, { report, projectId: report.project_id, job: decision.job }, deps.trigger, now)

@@ -10,6 +10,7 @@
  *          report-pipeline-trail.ts re-exports everything here.
  */
 
+import { limitLine } from './diagnosis-limit.ts'
 import { sanitizeLlmError } from './llm-error-sanitize.ts'
 
 export interface TrailQueueRow {
@@ -42,6 +43,8 @@ export function screenDetail(raw: string | null | undefined): string | null {
  */
 export function plainTriageError(raw: string | null | undefined): string | null {
   if (!raw || !raw.trim()) return null
+  const held = limitLine(raw)
+  if (held) return held
   const m = raw.toLowerCase()
   if (m.includes('llm_privacy_unavailable')) return 'Mushi Mushi could not read the AI privacy setting. It tries again by itself.'
   if (/stage2 handoff failed/.test(m)) return 'The quick check worked, but handing the report to the full diagnosis failed.'

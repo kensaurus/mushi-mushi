@@ -31,6 +31,7 @@ import { isEndUserReport } from './close-notice.ts'
 import { hookCheckNames, PERSON_WROTE_IT, waitingCause, type ReportHistory, type WaitingCause } from './stuck-causes.ts'
 import { MAX_PR_ATTEMPTS_PER_REPORT } from './auto-decide.ts'
 import { isFeatureRequest } from './report-category.ts'
+import { isHeldByLimit, limitLine } from './diagnosis-limit.ts'
 import { deploysSinceMerge, unconfirmedDeployIsSettled } from './live-observation.ts'
 import { UPKEEP_AGENT, UPKEEP_CONFLICT } from './upkeep-link.ts'
 
@@ -1138,7 +1139,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       prUrl: null,
       queueId: null,
       since: r.created_at,
-      lastError: clip(r.processing_error),
+      lastError: clip(limitLine(r.processing_error) ?? r.processing_error),
       lastEventAt: null,
       lastEventLabel: null,
       failingChecks: [],
@@ -1147,13 +1148,14 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       blocked: isEndUserReport(r) ? { expire: PERSON_WROTE_IT } : {},
     }
     if (TRIAGING_STATUSES.has(r.status ?? '')) {
-      const failed = !!r.processing_error
-      const stuck = failed || age(now, r.created_at) > TRIAGE_STUCK_MS
-      groups.add(failed ? 'triage_failed' : stuck ? 'triage_slow' : 'triage_running', {
+      const held = isHeldByLimit(r)
+      const failed = !held && !!r.processing_error
+      const stuck = held || failed || age(now, r.created_at) > TRIAGE_STUCK_MS
+      groups.add(held ? 'triage_limit' : failed ? 'triage_failed' : stuck ? 'triage_slow' : 'triage_running', {
         stage: 'reported',
         tone: stuck ? 'stuck' : 'moving',
         noun: REPORT,
-        text: failed ? 'the diagnosis failed' : stuck ? 'not diagnosed after an hour' : 'being diagnosed',
+        text: held ? 'waiting: the plan limit or spend cap is reached' : failed ? 'the diagnosis failed' : stuck ? 'not diagnosed after an hour' : 'being diagnosed',
         actions: [],
       }, item)
     } else if (WAITING_FOR_FIX_STATUSES.has(r.status ?? '') && !liveReports.has(r.id) && !inAgentGroup.has(r.id)) {
