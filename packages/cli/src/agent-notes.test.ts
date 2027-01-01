@@ -127,6 +127,19 @@ describe('writeAgentNotes', () => {
     expect(read('AGENTS.md')).toBe(OWN)
   })
 
+  it('says when a CLAUDE.md in a folder above keeps Claude Code from reading the AGENTS.md, and makes nothing', () => {
+    put('shop/AGENTS.md', OWN)
+    const cwd = join(dir, 'shop')
+    const said = (ide: 'claude' | 'cursor') => writeAgentNotes({ cwd, ide, projectId: PROJECT }).join('\n')
+    expect(said('claude')).not.toContain('may not read')
+    put('CLAUDE.md', OWN)
+    expect(said('claude')).toContain('may not read this AGENTS.md')
+    expect(said('cursor')).not.toContain('may not read')
+    expect(existsSync(join(cwd, 'CLAUDE.md'))).toBe(false)
+    put('shop/CLAUDE.md', '@AGENTS.md\n')
+    expect(said('claude')).not.toContain('may not read')
+  })
+
   it('leaves a broken file alone and says what to do', () => {
     const broken = `${OWN}${NOTE.split('\n').slice(0, -1).join('\n')}\n`
     put('AGENTS.md', broken)
