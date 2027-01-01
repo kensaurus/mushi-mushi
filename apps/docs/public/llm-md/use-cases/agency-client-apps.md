@@ -105,11 +105,11 @@ accepted yet, until it is accepted, revoked or expires after 7 days.
 team's included ones costs $0.03, up to a spend cap. The cap covers the whole
 team: $50 a month by default on Builder, $200 on Studio.
 
-- Worst case for a Studio team in a calendar month, at the default cap:
+- Worst case for a Studio team in a billing month, at the default cap:
   $79 + $200 = **$279**, plus any tax, however many apps it has.
 - Want a fixed bill? Open **Team → Billing**, and on any app's card set the
   **Spending cap** to **$0**. The team's diagnoses then pause at 3,000 until
-  the 1st, and the team never pays more than $79 a month.
+  the plan renews, and the team never pays more than $79 a month.
 - Annual plans have no overage at all: they pause at the included diagnoses.
 
 **The brand mark.** On Builder and Studio the widget carries no Mushi Mushi

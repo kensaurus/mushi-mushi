@@ -9,6 +9,7 @@ parked work is visible in one place.
 
 - **Last regenerated:** 2026-11-19 (seventh run; delta against 2026-11-01 below). The rows named in the 2026-12-14 delta below were re-verified that day; that pass was not a full rescan of code markers, skips and plans.
 - **Delta 2027-01-01 (version 2 check):** 9 new (BL-449 to BL-457).
+- **Delta 2027-01-01 (numbers that seem to contradict):** 1 new (BL-458).
 - **Delta 2026-12-30 (owner recommendations):** 4 closed (BL-254, BL-404, BL-429, BL-430).
 - **Delta 2026-12-30 (repairs side by side):** 20 closed (BL-137, BL-442, BL-444, BL-251, BL-272, BL-299, BL-328, BL-329, BL-363, BL-369, BL-384, BL-387, BL-389, BL-392, BL-398, BL-400, BL-424, BL-443, BL-446, BL-447) · BL-137, BL-140, BL-164, BL-175, BL-190, BL-198, BL-217, BL-237, BL-254, BL-315, BL-340, BL-355, BL-370, BL-374, BL-404, BL-411, BL-413, BL-416, BL-418, BL-438, BL-448 say what is left.
 - **Delta 2026-12-30 (old rows read against the code):** 4 closed (BL-080, BL-170, BL-178, BL-428) · BL-122, BL-168, BL-206, BL-220, BL-224, BL-236, BL-244 and BL-425 say what is left.
@@ -125,13 +126,13 @@ parked work is visible in one place.
 - **Added 2026-10-23 (site audit, ADR 0040):** BL-116, a parked part of the site audit. Closed BL-117 on 2026-10-23.
 - **Added 2026-10-24 (local fix worker, `mushi work`):** BL-118..BL-119, parked parts of the local worker.
 - **Delta 2026-10-17:** 7 new (BL-080, BL-081, BL-082, BL-083; BL-084..BL-086 from the dead-code pass) · 3 closed (BL-018 by owner decision, BL-075, BL-078) · 0 newly stale · 1 row moved to verify-done (BL-003) · 6 rows re-scoped with new evidence (BL-004, BL-006, BL-009, BL-067, BL-068, BL-074)
-- **Open items:** 146 · **Not planned:** 36 · **Recently closed:** 194
+- **Open items:** 147 · **Not planned:** 36 · **Recently closed:** 194
 
 | Class | Open |
 |---|---|
 | deferred-plan-phase | 19 |
 | test-gap | 10 |
-| tech-debt | 36 |
+| tech-debt | 37 |
 | known-bug | 17 |
 | decision-needed | 18 |
 | unfinished-feature | 20 |
@@ -144,7 +145,7 @@ parked work is visible in one place.
 
 | Status | Open |
 |---|---|
-| relevant | 142 |
+| relevant | 143 |
 | verify-done | 4 |
 | stale (propose removal) | 0 |
 
@@ -343,6 +344,7 @@ parked work is visible in one place.
 | BL-455 | product | Refunds and payment disputes change nothing in the app: the Stripe events `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed` and `refund.failed` are not handled. A dispute names no customer, only its charge. | relevant | med | `supabase/functions/stripe-webhooks`; the version 2 check of 2027-01-01 | — |
 | BL-456 | decision-needed | Keys for agents have no end date. Proposal: 90 days, with a notice 14 days before. The owner decides. | relevant | med | `supabase/functions/api`, `/mcp` page; the version 2 check of 2027-01-01 | — |
 | BL-457 | tech-debt | The restore was practised once from a logical dump (2027-01-01, `docs/DEPLOYMENT.md` 6.2). Not practised: the dashboard's own daily backup, taking over our triggers on `auth.users` and our policies on `storage.objects` from `managed.sql`, and putting Storage files back. Storage files have no copy outside the project. | relevant | med | `docs/DEPLOYMENT.md` 6.2; the version 2 check of 2027-01-01 | — |
+| BL-458 | tech-debt | Numbers and words on the console that are right but seem to contradict each other (newcomer test, 2027-01-01). (a) "3 being fixed" also counts the fixes that wait for you, "2 fixes being written" on Fixes does not. (b) The tabs on Bugs add up to less than All, because library updates are left out of Open. (c) Supervision counts changes nobody read before they went live, Changes to read those nobody has read since. (d) A bug's age counts from the report on Bugs and from the last fix on Fixes. **Done when:** a newcomer can say why each pair differs, or the pair shows one number | relevant | low | `apps/admin/src/components/fixes/FixGroup.tsx`; `packages/server/supabase/functions/_shared/open-bugs.ts`; `apps/admin/src/components/fixes/FixSupervisionStrip.tsx`; `apps/admin/src/lib/fixQueue.ts` | session |
 
 ## Not planned
 

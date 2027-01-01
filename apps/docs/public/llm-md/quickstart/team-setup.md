@@ -71,6 +71,10 @@ as **draft** pull requests. Nothing lands on your main branch without a merge.
 Each teammate connects with their own GitHub sign-in, and sees only the
 repositories they can open themselves.
 
+Your tests run on a pull request before a person has read it. Keep passwords
+and keys out of workflows that run on branches and pull requests, or put them
+behind a required approval.
+
 **Self-hosted, or no GitHub App?** Open **Use a GitHub token instead** under
 the GitHub card and paste a fine-grained personal access token. It needs
 **Contents: write** and **Pull requests: write** on the repo. Add **Secrets:
@@ -99,7 +103,7 @@ The SDK adds the report button to your app and sends reports to Mushi Mushi.
    redeploy. A missing variable means the report button does not appear.
 5. Deploy.
 
-Prefer the terminal? `mushi connect` writes the variables to `.env.local` and
+Prefer the terminal? `npx mushi-mushi connect` writes the variables to `.env.local` and
 wires your editor in one step. See [Setup from the terminal](/quickstart/cli-console-loop).
 Framework details: [React](/quickstart/react), [Vue](/quickstart/vue),
 [Svelte](/quickstart/svelte), [Vanilla JS](/quickstart/web).

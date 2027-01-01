@@ -384,8 +384,8 @@ hears that a fix was merged, and `fix.applied` webhooks fire. It reads
 Equivalent CLI:
 
 ```bash
-mushi fixes refresh-ci <fixId>
-mushi fixes merge <fixId>
+npx mushi-mushi fixes refresh-ci <fixId>
+npx mushi-mushi fixes merge <fixId>
 ```
 
 See [Fixes → Merging from the console](/admin/fixes#merging-from-the-console)

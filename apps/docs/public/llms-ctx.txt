@@ -248,7 +248,7 @@ share with your team, and each teammate signs in from the IDE on first use.
 Pass `--stdio` (or `--ci` in headless environments) for the previous local
 subprocess entry with a key.
 
-It reads CLI config at **`~/.config/mushi/config.json`**, or **`%APPDATA%\mushi\config.json`** on Windows ([full order](/sdks/cli#config-file); written by `mushi login`; legacy `~/.mushirc` auto-migrates on first load), detects the IDE config path, and writes the `mcpServers` block for you. Restart the IDE and ask the agent: **"list mushi tools"**.
+It reads CLI config at **`~/.config/mushi/config.json`**, or **`%APPDATA%\mushi\config.json`** on Windows ([full order](/sdks/cli#config-file); written by `npx mushi-mushi login`; legacy `~/.mushirc` auto-migrates on first load), detects the IDE config path, and writes the `mcpServers` block for you. Restart the IDE and ask the agent: **"list mushi tools"**.
 
 ## Claude Code plugin
 
@@ -814,8 +814,9 @@ bug you already know about: see
 A diagnosis that names your files needs your GitHub repository connected on
 the console's **Connect** page.
 
-Mushi Mushi counts visits. Say so in your privacy page, or turn it off with
+With the code above, Mushi Mushi counts visits. Say so in your privacy page, or turn it off with
 `analytics: { enabled: false }` ([what is sent](/security/what-leaves-the-browser#without-a-report)).
+The setup command `npx mushi-mushi` asks you first. With `--yes` it asks nothing and leaves visits off.
 
 ## Try it live
 
@@ -912,8 +913,9 @@ The report button shows automatically after `Mushi.init`. Set
 `widget: { trigger: 'hidden' }` to keep it out of sight and open it only
 from your own buttons.
 
-Mushi Mushi counts visits. Say so in your privacy page, or turn it off with
+With the code above, Mushi Mushi counts visits. Say so in your privacy page, or turn it off with
 `analytics: { enabled: false }` ([what is sent](/security/what-leaves-the-browser#without-a-report)).
+The setup command `npx mushi-mushi` asks you first. With `--yes` it asks nothing and leaves visits off.
 
 ### If people sign in to your app
 
@@ -1016,7 +1018,7 @@ entry.
 ## Two transports
 
 - **stdio (local)**: `npx -y @mushi-mushi/mcp@^0.44`. This is what
-  `mushi setup --stdio` writes, and what `setup` always writes for Continue and
+  `npx mushi-mushi setup --stdio` writes, and what `setup` always writes for Continue and
   Zed. Use it for any client that only runs local servers. Your client launches
   the server as a subprocess and pipes JSON-RPC over stdio.
 - **Streamable HTTP (hosted, 2026-05-09 release)**: single endpoint
@@ -1027,7 +1029,7 @@ entry.
   subprocess (typical for OpenAI Agents SDK, ChatGPT Agent, hosted
   CrewAI, or any orchestrator that talks remote MCP).
 
-For browser sign-in, use the URL-only entry `mushi setup` writes. To pass a
+For browser sign-in, use the URL-only entry `npx mushi-mushi setup` writes. To pass a
 key yourself instead (for an orchestrator that cannot open a browser), send
 it as a header. A static key header turns the client's sign-in off:
 

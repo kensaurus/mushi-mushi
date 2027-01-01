@@ -27,9 +27,9 @@ keeps an edit only when accessibility, layout and console measurements did not g
 worse. With `--sync` it mirrors the run here as it goes.
 
 ```bash
-mushi ux ui      # pick the agent, a model from your account, a skill and the pages, then start
+npx mushi-mushi ux ui      # pick the agent, a model from your account, a skill and the pages, then start
 # or straight from the terminal:
-mushi ux run --dev "pnpm dev --port {port}" --agent claude-code --sync
+npx mushi-mushi ux run --dev "pnpm dev --port {port}" --agent claude-code --sync
 ```
 
 The page leads with the open run: how many screens it improved, how many need a
@@ -147,10 +147,10 @@ stuck, or **File what stops them** to turn each problem into a bug report.
 From a terminal it is the same run:
 
 ```bash
-mushi ux fresh-eyes --url https://your-app.com --goal "get my first report" --dry-run
+npx mushi-mushi ux fresh-eyes --url https://your-app.com --goal "get my first report" --dry-run
 # with a test account for your app, mirrored here and filed:
 MUSHI_FRESH_EYES_EMAIL=… MUSHI_FRESH_EYES_PASSWORD=… \
-  mushi ux fresh-eyes --url https://your-app.com --goal "get my first report" --sync --file
+  npx mushi-mushi ux fresh-eyes --url https://your-app.com --goal "get my first report" --sync --file
 ```
 
 The run is signed out in a clean browser. It may only write to your app's own origins

@@ -38,7 +38,7 @@ invites need Studio. Full details are on [pricing](/pricing).
 
 ## Spend controls
 
-Every monthly paid plan has a **hard cap on overage spend** ($50 Builder, $200 Studio by default). The cap covers the whole team and is set in the console under Billing → Spending cap; set it to $0 for a fixed bill. When the cap is reached, Mushi Mushi pauses new diagnoses for the rest of the calendar month with an upgrade prompt. Annual plans have no overage and stop at the included diagnoses. You also receive email alerts at 50%, 80% and 100% of your included diagnoses.
+Every monthly paid plan has a **hard cap on overage spend** ($50 Builder, $200 Studio by default). The cap covers the whole team and is set in the console under Billing → Spending cap; set it to $0 for a fixed bill. When the cap is reached, Mushi Mushi pauses new diagnoses until your plan renews. Annual plans have no overage and stop at the included diagnoses. You also receive email alerts at 50%, 80% and 100% of your included diagnoses.
 
 ## Self-hosting
 

@@ -3174,7 +3174,7 @@
     "/v1/reports": {
       "post": {
         "summary": "File one bug report",
-        "description": "The call every SDK makes. Send it yourself with one curl from a server, a script or a no-code tool. Returns 201 with the report id; the plain-English diagnosis follows in the console and over MCP within about a minute. Rate limit: 120 reports a minute per project by default (project_settings.report_ingest_max_per_minute). The same reporterToken, description and category again within 60 seconds returns 200 status=deduplicated with the first report id. Send a stable `id` to make retries safe: a repeat of an id already stored returns that report instead of filing a second one.",
+        "description": "The call every SDK makes. It also works with one curl from a server, a script or a no-code tool. Returns 201 with the report id; the plain-English diagnosis follows in the console and over MCP within about a minute. Rate limit: 120 reports a minute per project by default. The same reporterToken, description and category within 60 seconds returns 200 status=deduplicated with the first report id. Send a stable `id` to make retries safe: a repeat returns the stored report.",
         "operationId": "createReport",
         "tags": [
           "ingest"
@@ -3305,7 +3305,19 @@
             "$ref": "#/components/responses/ServerError"
           },
           "503": {
-            "$ref": "#/components/responses/AuthUnavailable"
+            "description": "DB_ERROR or AUTH_UNAVAILABLE: nothing is wrong with the report, it could not be stored right now. Send the same one again, with the same `id`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
           }
         }
       }
@@ -3313,7 +3325,7 @@
     "/v1/reports/batch": {
       "post": {
         "summary": "File up to 10 reports in one call (offline queues)",
-        "description": "Only the first 10 entries are kept; the rest are dropped without an error. Each entry is a ReportSubmission and is checked on its own, so one bad entry does not fail the others: read `results`, which is in the order you sent them. Each entry counts against the per-minute rate limit, and a 429 or 402 refuses the whole batch.",
+        "description": "Only the first 10 entries are kept; the rest are dropped without an error. Each entry is a ReportSubmission, checked on its own: read `results`, in the order you sent them. `retry: true` means it could not be stored right now: send that one again, with the same `id`. When none was stored, the answer is 400, or 503 if sending the batch again can help, also with `data.results`. Each entry counts against the per-minute rate limit; a 429 or 402 refuses the whole batch.",
         "operationId": "createReportBatch",
         "tags": [
           "ingest"
@@ -3418,6 +3430,13 @@
                               },
                               "error": {
                                 "type": "string"
+                              },
+                              "deduplicated": {
+                                "type": "boolean"
+                              },
+                              "retry": {
+                                "type": "boolean",
+                                "const": true
                               }
                             }
                           }
@@ -3443,7 +3462,7 @@
             }
           },
           "400": {
-            "description": "INVALID_JSON, or VALIDATION_ERROR: a non-empty reports array is required.",
+            "description": "INVALID_JSON, VALIDATION_ERROR (a non-empty reports array is required), or INGEST_ERROR: every entry was refused, and `data.results` says why.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3478,7 +3497,19 @@
             "$ref": "#/components/responses/ServerError"
           },
           "503": {
-            "$ref": "#/components/responses/AuthUnavailable"
+            "description": "DB_ERROR: no entry could be stored right now, and `data.results` has one line for each. AUTH_UNAVAILABLE: the key could not be checked. Send the batch again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
           }
         }
       }
@@ -8260,7 +8291,7 @@
     "/v1/sdk/events": {
       "post": {
         "summary": "Send product events",
-        "description": "What people did in the app, for funnels and journeys. At most 64 KB. A property whose name looks private (email, phone, token and the like) is left out. An event named identify is not stored: it joins what this device did before to `user_id`. A project keeps at most 200 different names; more are dropped. An event more than 25 hours old or 5 minutes ahead gets the time it arrived. Limits: 600 a minute per project and 300 per address.",
+        "description": "What people did in the app, for funnels and journeys. At most 64 KB. A property with a private-looking name (email, phone, token) is left out. An event named identify is not stored: it joins what this device did before to `user_id`. A project keeps 200 different names; more are dropped. An event over 25 hours old or 5 minutes ahead gets its arrival time. Limits: 600 a minute per project, 300 per address.",
         "operationId": "sendProductEvents",
         "tags": [
           "ingest"
@@ -12522,7 +12553,7 @@
     "/v1/admin/reports": {
       "get": {
         "summary": "List recent reports",
-        "description": "Reports from every project the caller can reach, newest first unless you sort. Filters combine. A filter with a fixed list of values answers 400 for any other value; status, category, severity and the other free-text ones just match nothing. An unknown sort falls back to created_at. Rows carry more fields than are listed here.",
+        "description": "Reports from every project the caller can reach, newest first unless you sort. Filters combine. A filter with a fixed list answers 400 for any other value; a free-text one (status, category, severity) matches nothing. An unknown sort means created_at. Rows carry more fields than listed here.",
         "operationId": "listReports",
         "tags": [
           "reports"
@@ -12679,7 +12710,7 @@
           {
             "name": "updates",
             "in": "query",
-            "description": "apart: leave library updates out of new, classified and reopened, as status=open always does. source=update lists them.",
+            "description": "apart: leave library updates out, as status=open always does.",
             "schema": {
               "type": "string",
               "enum": [
@@ -17063,7 +17094,7 @@
     "/v1/admin/pdca/improve-qa-stories": {
       "post": {
         "summary": "Rewrite the tests that failed",
-        "description": "Rewrites up to five generated tests that failed in the last day and were not improved before, and answers when it is done. Each rewrite is a new test that needs the same approval as the one it replaces. It uses the app’s own AI key. A project can run it 6 times a day, and new tests count toward its daily limit for generated tests. Not for viewers.",
+        "description": "Rewrites up to five generated tests that failed in the last day and were not improved before, and answers when done. Each rewrite is a new test that needs the same approval as the old one. It uses the app’s own AI key. 6 runs a day per project; new tests count toward its daily limit for generated tests. Not for viewers.",
         "operationId": "improveFailedTests",
         "tags": [
           "tests"
@@ -18837,7 +18868,7 @@
     "/v1/intake/voice": {
       "post": {
         "summary": "Voice intake — transcript or audio → report (+ draft-PR confirmation gate)",
-        "description": "Send exactly one of transcript, audio_path (from /upload-url) or audio_base64 with mime (8 MB at most). Voice intake must be on for the project. Audio is transcribed with the project’s OpenAI key. The request becomes a report; if it asks for a fix, the session waits in awaiting_confirm with a one-time token that works for 10 minutes, and nothing starts until /confirm. Requests to merge, deploy or delete are refused, in English and Japanese. Note that the answer is under `session`, not `data`.",
+        "description": "Send exactly one of transcript, audio_path (from /upload-url) or audio_base64 with mime (8 MB at most). Voice intake must be on for the project. Audio is transcribed with the project’s OpenAI key. The request becomes a report; if it asks for a fix, the session waits in awaiting_confirm with a one-time token that works for 10 minutes. Requests to merge, deploy or delete are refused. The answer is under `session`, not `data`.",
         "operationId": "voiceIntake",
         "tags": [
           "voice"

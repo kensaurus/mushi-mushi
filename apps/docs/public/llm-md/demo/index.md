@@ -16,5 +16,3 @@ You can see what Mushi Mushi does before you sign up or install anything.
   cause and the fix prompt your AI can use.
 - **[How it works, on video](/how-it-works)**: short clips of a customer
   reporting a bug and of the bug going from report to fix.
-- **[Check your live site](/check)**: a free check of your own site, with no
-  sign-up. It is separate from bug reports.

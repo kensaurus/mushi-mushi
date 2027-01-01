@@ -61,8 +61,8 @@ From your editor instead: the MCP tools `get_widget_settings` and
 `set_widget_settings`, or the CLI:
 
 ```bash
-mushi widget show
-mushi widget set --accent '#3b5bdb' --position bottom-left --theme dark --trigger-text 'Report a bug'
+npx mushi-mushi widget show
+npx mushi-mushi widget set --accent '#3b5bdb' --position bottom-left --theme dark --trigger-text 'Report a bug'
 ```
 
 No npm publish or app store resubmit required for these knobs.

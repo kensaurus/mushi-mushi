@@ -271,7 +271,7 @@ describe('SecurityPage', () => {
     render()
     expect(host.querySelector('[data-testid="security-no-open"]')!.textContent).toContain('Nothing open in Supabase')
     const link = host.querySelector('[data-testid="security-open-elsewhere"]')!
-    expect(link.textContent).toBe('3 other security findings are open: read them in Bugs')
+    expect(link.textContent).toBe('3 possible security problems are open in Bugs: read them there')
     expect(link.getAttribute('href')).toContain('risk_kind=security')
   })
 

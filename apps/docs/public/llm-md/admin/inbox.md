@@ -21,6 +21,6 @@ now in the **Needs you** section of [Fixes](/admin/fixes):
 - a bug Mushi Mushi has stopped trying to fix,
 - a serious bug that nobody has decided about.
 
-Home shows the same number in its **Needs you** card, and the sidebar shows it on
-**Fixes**. Setup steps stay on Home. Problems with Mushi Mushi's own jobs are for
+Home shows the same number in its **Needs you** card, and so does **Needs you** at the top
+of the menu on every other page. Setup steps stay on Home. Problems with Mushi Mushi's own jobs are for
 the operator and are not counted here.

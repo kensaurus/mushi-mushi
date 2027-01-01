@@ -62,9 +62,9 @@ Old links (`/dashboard?view=users`, `/overview`, `/activity`, `/analytics`,
 
 A new app shows its setup steps instead of 3 to 5.
 
-## Security findings
+## Possible security problems
 
-When security findings are open on the app, Home's first line says how many, how sure they are,
+When possible security problems are open on the app, Home says how many, how sure they are,
 and what is being done: held, fix written and waiting for a merge, being fixed, waiting for a
 release, or not started. Until a finding is rated it reads "not rated yet" and is never red. "Read
 against the code by a second model" is as far as a check goes; only "reproduced" means someone made
@@ -102,17 +102,18 @@ The lights sit under Needs you: they are the app's live status.
 
 ## Needs you
 
-At most five things, most costly first, each one sentence and one button: a broken
-live site, open critical bugs, CI failing on main, an app that stopped
+Each thing is one sentence and one button. Failing checks on your main branch come first, because
+no fix can be trusted until they pass. Then the most costly: a broken
+live site, open critical bugs, an app that stopped
 sending, a local worker that stopped, a setting that blocks every fix (no Claude key
 for reviews, no coding agent, a red base branch), lessons waiting for your approval
 before agents can use them (owners and admins only; see [Rules for your agent](/admin/lessons)),
 and an SDK update. Bugs take one
-row, "N bugs need you", with the same number as the **Needs you** section of
-[Fixes](/admin/fixes) and the sidebar badge: a fix to review, a fix that failed, a
+row, "N bugs need your decision", with the same number as the **Needs you** section of
+[Fixes](/admin/fixes): a fix to review, a fix that failed, a
 decision, a bug Mushi Mushi has stopped trying to fix, or a serious bug nobody has
 decided about. A machine guess and a less serious bug that nobody has tried to fix yet
-are not in it. Needs you is the first thing on Home. When nothing needs you, it is
+are not in it. Needs you is the first thing on Home, and the menu shows its first things at the top of every page. When nothing needs you, it is
 one line, "Nothing needs you right now", above the health lights.
 
 Under the title, a short line says what changed since you last looked on this
