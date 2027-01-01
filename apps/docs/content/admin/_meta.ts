@@ -5,7 +5,7 @@
 // (apps/admin/src/lib/navRegistry.ts, lib/pageHubs.ts). Keys are URL slugs that
 // other docs link to: rename a title, never a key.
 export default {
-  index: 'Console overview',
+  index: 'Your daily five minutes',
 
   '-- Home': { type: 'separator', title: 'Home' },
   dashboard: 'Home',

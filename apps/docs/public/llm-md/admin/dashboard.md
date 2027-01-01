@@ -14,24 +14,25 @@ description: "Home in the Mushi Mushi console shows how one app is doing: is it 
 > **Scenario:** You open Mushi Mushi in the morning and want to know in 30 seconds whether
 > your app is up, whether anything broke overnight, and what needs you today.
 
+  New here? Start with [your daily five minutes](/admin). This page explains every part of Home.
+
 Home is one page per app. It answers five questions without opening any other page:
 is the app up, what needs me, what is shipping, which pages have bugs, and who can
 reach it. Every number links to the list it counts. A part that is not connected yet
 is grey and its button says how to connect it; a part whose read failed says
 "Could not read" instead of showing a 0.
 
-All of it comes from one call, `GET /v1/admin/projects/:id/home`.
-
-Home has no tabs. Kenji's note says the first thing to do, with its button, and **Then these**
-lists the rest, one button per item. With the note hidden, on a phone or while you set up, the
-list is called **Needs you** and starts with that first thing. When nothing needs you it is one
+Home has no tabs. It opens with a picture of your bugs: **open bugs** lie in a hole, bugs
+**being fixed** climb out, a **live** fix is a flag and a **confirmed** one is a tree. Each number opens
+those bugs. Over the picture stands the first thing to do, with its button, and **Then these**
+lists the rest, one button per item. While you set up, or when the first thing comes with steps of
+its own, the list is called **Needs you** and starts with it. When nothing needs you it is one
 line, and the health lights below it are the app's live status.
 A card with nothing to show yet (no release, no page visits, a quiet week) stays
 hidden until it has something.
 
-Above the page, the strip of the five steps is drawn in full on Home: Catch, Fix, Check, Ship and
-Improve, with a line that joins them, what each step gets you and what waits in it now. A step says
-nothing when its count is not known. [The console overview](/admin#the-five-steps) explains the steps.
+The menu beside the page holds the five steps: Catch, Fix, Check, Ship and Improve.
+[What each step is for](/admin#the-five-steps).
 
 The views Home used to carry are tabs of [All apps](/admin/portfolio) now:
 **Overview** ([all apps](/admin/overview), `/portfolio?view=apps`), **User activity**
@@ -200,21 +201,14 @@ reports yet.
 
 ---
 
-## Common tasks
+## After a deploy
 
-### Morning check (1 minute)
-1. All four lights green? Move on.
-2. Clear **Needs you** from the top.
-3. Glance at **Bugs waiting**: any red (critical)?
-
-### After a deploy
-1. Check the version on the app card and under **Release** matches what you shipped.
+1. Check that the version on the app card and under **Release** matches what you shipped.
 2. Watch **Errors today** and **CI on main** for the next hour.
 
 ---
 
-A confetti burst and toast appear the first time a fix-worker PR is merged for your
-project: the "first merged fix" milestone.
+Confetti falls the first time a fix by Mushi Mushi is merged in your account.
 
 ---
 

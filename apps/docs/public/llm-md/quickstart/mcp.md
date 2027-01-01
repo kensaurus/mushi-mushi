@@ -46,17 +46,8 @@ Try *"list mushi tools"*, then *"Get the latest Mushi Mushi report and fix it."*
 
 **You'll see:** the Mushi Mushi tools in the list, then a fix brief: the cause, the files to change and how to check it.
 
-**Prefer your AI editor to do it?** Paste this into Cursor or Claude Code:
-
-```text
-Set up Mushi Mushi in this app. In the project folder, first run
-`npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
-`npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
-I approve it. It sends a test report at the end. If it prints code and names a
-file, add the code there. Then run `npx mushi-mushi doctor` and tell me what it
-reports. Last, run `npx mushi-mushi setup --ide cursor` (or `--ide claude`) so
-you can read Mushi Mushi reports over MCP.
-```
+**Is the report button not in your app yet?** Do that first, with [one prompt for your AI editor](/quickstart).
+Without an app in Mushi Mushi, the sign-in page has nothing to connect to.
 
 The rest of this page is detail: how sign-in works, manual config files,
 the hosted transport for headless agents, and the tool list.

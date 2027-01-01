@@ -133,10 +133,11 @@ export const LANDING_HERO_START = {
  * The prompt a newcomer pastes into their AI editor after connecting it. The
  * AI runs the wizard itself: `--yes` takes the defaults, which an agent's
  * shell needs (no prompts to answer), and the sign-in opens in the person's
- * browser. `npx mushi-mushi test` sends a synthetic report through ingest.
+ * browser. That run sends its own test report, so the prompt asks for no second one.
+ * /quickstart and /sdks/launcher carry the same request, with a dry run first.
  */
 export const LANDING_SETUP_PROMPT =
-  'Add Mushi Mushi to this app. In the project folder run `npx mushi-mushi --yes` and wait while I finish the sign-in in my browser. Then run `npx mushi-mushi test` and use the Mushi Mushi tools to show me that test report and its plain-English diagnosis.'
+  'Add Mushi Mushi to this app. In the project folder run `npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while I approve it in my browser. If it prints code, add that code to the file it names and make sure the app uses it. In Next.js, wrap {children} in app/layout.tsx with the new <Providers>. Then run `npx mushi-mushi doctor` and tell me which files you changed and what doctor says.'
 
 /** What to ask once a real user reports a bug. */
 export const LANDING_FIX_PROMPT = 'Get the latest Mushi Mushi report and fix it.'
@@ -155,16 +156,16 @@ export const LANDING_INSTALL = {
   tabs: [
     // Lovable/Bolt first (ADR 0056): a no-code founder is the same buyer.
     { id: 'lovable', label: 'Lovable or Bolt', connect: 'Sign up free, then copy your script tag from the Script tag tab on the setup page.' },
-    { id: 'claude-code', label: 'Claude Code', connect: 'Run this in your terminal. It adds Mushi Mushi to Claude Code.' },
-    { id: 'cursor', label: 'Cursor', connect: 'Click to add Mushi Mushi to Cursor, then open a chat.' },
-    { id: 'other', label: 'Other editors', connect: 'Pick yours: VS Code, Windsurf, Zed, Claude Desktop and more.' },
+    { id: 'claude-code', label: 'Claude Code', connect: 'Run this in your terminal. It adds Mushi Mushi to Claude Code. Sign in to it after step 2, when your app exists.' },
+    { id: 'cursor', label: 'Cursor', connect: 'Click to add Mushi Mushi to Cursor, then open a chat. Sign in to it after step 2, when your app exists.' },
+    { id: 'other', label: 'Other editors', connect: 'Pick yours: VS Code, Windsurf, Zed, Claude Desktop and more. Sign in to it after step 2, when your app exists.' },
   ],
   steps: {
     connect: 'Connect your editor',
     setup: 'Paste this prompt',
     fix: 'Fix a real bug',
   },
-  setupCheck: 'A report button in your app, and a first test report with Mushi Mushi’s answer.',
+  setupCheck: 'A report button in your app, once you start it again. Tap it and report something that is really wrong.',
   fixLead: 'When someone reports a bug, ask your AI:',
   fixCheck: 'What went wrong, which files to change and how to check it. You review the change before it goes live.',
   cursorAlt: 'Add Mushi Mushi to Cursor',
@@ -449,7 +450,7 @@ export const LANDING_QUICKSTART_PLATFORMS: readonly LandingPlatformCard[] = [
     badge: 'Editor-first',
   },
   {
-    title: 'React',
+    title: 'Next.js and React',
     icon: LANDING_BRAND_MARK,
     iconSlug: 'react',
     iconColor: '#61DAFB',

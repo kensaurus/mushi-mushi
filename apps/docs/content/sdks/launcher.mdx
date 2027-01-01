@@ -67,9 +67,10 @@ Paste this into Cursor (now Grok Build), Claude Code or any AI editor that can r
 Add Mushi Mushi to this app. In the project folder, first run
 `npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
 `npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
-I approve it in my browser. It sends a test report at the end. If it prints
-code and names a file, add the code there. Then run `npx mushi-mushi doctor`
-and tell me which file you changed and what doctor says.
+I approve it in my browser. If it prints code, add that code to the file it
+names and make sure the app uses it. In Next.js, wrap {children} in
+app/layout.tsx with the new <Providers>. Then run `npx mushi-mushi doctor` and
+tell me which files you changed and what doctor says.
 ```
 
 `--yes` takes the default answers, which an AI editor's terminal needs because

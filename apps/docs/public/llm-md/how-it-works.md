@@ -98,7 +98,7 @@ wait for your decision. [Fix progress](/admin/pipeline) explains each stage and 
 
 The console's menu follows a bug in five steps: Catch, Fix, Check, Ship and Improve. A note at the
 top of each page says what the page is, when to come and how things stand now.
-[The console overview](/admin) lists every page.
+[Your daily five minutes](/admin) says what to open, and lists every page.
 
 ## Where to go next
 
