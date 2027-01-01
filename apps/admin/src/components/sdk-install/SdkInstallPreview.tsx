@@ -237,7 +237,7 @@ export function SdkInstallPreview({
             color: ink,
             border: `1px solid ${hairline}`,
             borderRadius: 12,
-            boxShadow: '0 12px 40px rgb(0 0 0 / .18)',
+            boxShadow: 'var(--shadow-raised)',
             fontSize: 11,
             zIndex: 2,
           }}

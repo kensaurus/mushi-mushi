@@ -61,9 +61,11 @@ export function ReleasesGround({ data }: { data: DeployTimelineData }) {
   const failuresUnread = data.unread?.includes('failed deploy runs') ?? false
   const failed = deploys.filter((d) => !d.ok).length
   const fixes = deploys.reduce((n, d) => n + (d.ok ? fixesIn(d) : 0), 0)
-  const liveIs = live ? (live.version ? appVersionLabel(live.version) : live.commit?.slice(0, 7)) : null
+  const liveIs = live ? (live.version ? appVersionLabel(live.version) : 'an earlier one') : null
+  // A commit code is no name: it stands in the small line, for whoever needs it.
+  const code = live && !live.version && live.commit ? ` (${live.commit.slice(0, 7)})` : ''
   const newestFailed = deploys[0]?.ok === false
-  const title: ReactNode = newestFailed ? 'The newest deploy failed' : liveIs ? `${liveIs} is live` : data.noLiveSite ? 'This app has no live site' : deploys.length > 0 ? 'What is live is not known' : 'No deploy seen yet'
+  const title: ReactNode = newestFailed ? 'The newest deploy failed' : liveIs ? `${live!.version ? liveIs : 'Your newest deploy'} is live` : data.noLiveSite ? 'This app has no live site' : deploys.length > 0 ? 'What is live is not known' : 'No deploy seen yet'
   const waiting = data.notLiveYet.length
   return (
     <PlaceGround
@@ -74,7 +76,7 @@ export function ReleasesGround({ data }: { data: DeployTimelineData }) {
       title={title}
       facts={
         <>
-          {live ? <>{newestFailed ? `People still have ${liveIs}, deployed ` : 'Deployed '}<DeployAgeText at={live.at} />. </> : null}
+          {live ? <>{newestFailed ? `People still have ${liveIs}, deployed ` : 'Deployed '}<DeployAgeText at={live.at} />{code}. </> : null}
           {deploys.length === 0 && !live ? 'Each deploy of your app plants a flag here.' : null}
           {!live && data.noLiveSite ? 'A merged fix is done. ' : null}
           {data.moreDeploys > 0 ? `Shown: the newest ${deploys.length} of ${deploys.length + data.moreDeploys} in ${data.windowDays} days.` : deploys.length > 0 ? `Shown: the last ${data.windowDays} days.` : null}

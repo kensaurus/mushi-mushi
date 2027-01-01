@@ -577,7 +577,8 @@ export interface NeedsYouInput {
   health: HealthSignal[]
   criticalWaiting: number | null
   pipeline: PipelineStage[] | null
-  sdk: { status: string; version: string | null; latest: string | null } | null
+  /** `fresh`: behind only by releases of the last days (freshlyBehind), so nothing to chase yet. */
+  sdk: { status: string; version: string | null; latest: string | null; fresh?: boolean } | null
   /** Local worker flags for this app, worst first (work-flags.ts); null when the read failed. */
   workers?: ReadonlyArray<{ id: string; severity: 'danger' | 'warn'; title: string; hostname?: string | null; endsAt?: string }> | null
   /** Saved provider keys within 7 days of their end date or past it, the earliest first (provider-key-end.ts); null when the read failed. */
@@ -819,7 +820,7 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
       action: { label: 'Open Judge', to: `/judge?project=${encodeURIComponent(input.projectId)}` },
     })
   }
-  if (input.sdk && (input.sdk.status === 'outdated' || input.sdk.status === 'deprecated')) {
+  if (input.sdk && ((input.sdk.status === 'outdated' && !input.sdk.fresh) || input.sdk.status === 'deprecated')) {
     const range = input.sdk.version && input.sdk.latest ? ` from ${input.sdk.version} to ${input.sdk.latest}` : ''
     items.push({ id: 'sdk_upgrade', impact: input.sdk.status === 'deprecated' ? 45 : 30, text: `Update the Mushi Mushi SDK${range}.`, action: { label: 'Update', to: '/connect' } })
   }

@@ -35,7 +35,7 @@ import { parseGithubRepoUrl } from '../../_shared/github.ts'
 import { isSdkKey } from '../../_shared/setup-signals.ts'
 import { latestRevokedSeen } from '../../_shared/revoked-key.ts'
 import { VERSION_REPORT_COLUMNS, type VersionReport } from '../../_shared/seen-version.ts'
-import { isSdkVersionDeprecated, latestStableSdk, resolveSdkFreshnessStatus, type SdkCatalogRow } from '../../_shared/sdk-version-compare.ts'
+import { freshlyBehind, isSdkVersionDeprecated, latestStableSdk, resolveSdkFreshnessStatus, type SdkCatalogRow } from '../../_shared/sdk-version-compare.ts'
 import { fetchLatestStampedSdkReports, fetchProjectSdkObservations, resolveProjectSdkIdentity } from '../../_shared/sdk-observation.ts'
 import {
   buildActivity,
@@ -831,7 +831,8 @@ export async function readProjectHome(
         : []
       // "Latest" as All apps and the projects list read it: the newest stable release (console review
       // 2026-12-18). Deprecated is the app's own version, as the catalog marks versions.
-      const latest = identity.sdk_package ? (latestStableSdk(catalog).get(identity.sdk_package)?.latest ?? null) : null
+      const stable = identity.sdk_package ? latestStableSdk(catalog).get(identity.sdk_package) : undefined
+      const latest = stable?.latest ?? null
       const status = resolveSdkFreshnessStatus({ sdkPackage: identity.sdk_package, sdkVersion: identity.sdk_version, catalogVersion: latest?.version ?? null, catalogDeprecated: isSdkVersionDeprecated(catalog, identity.sdk_package, identity.sdk_version) })
       const keyList: Array<{ label: string; kind: KeyKind; lastUsedAt: string | null; createdAt: string }> = keys.ok
         ? keys.value
@@ -844,7 +845,7 @@ export async function readProjectHome(
         createdAt: project.created_at,
         repo: repo.ok && repo.value ? { url: repo.value.repo_url, branch: repo.value.default_branch ?? null } : null,
         members: { total: roles.size, people: shown },
-        sdk: { package: identity.sdk_package, version: identity.sdk_version, latest: latest?.version ?? null, status },
+        sdk: { package: identity.sdk_package, version: identity.sdk_version, latest: latest?.version ?? null, status, fresh: !!stable && !!identity.sdk_version && freshlyBehind(stable, identity.sdk_version, now.getTime()) },
         keys: keyList.slice(0, 6),
         keysTotal: keyList.length,
         keysReadable: keys.ok,

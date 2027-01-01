@@ -142,7 +142,7 @@ interface RunRow {
 // "no release" / "healthy". The project list, gate runs, findings and open
 // reports throw instead: without them the page has nothing true to show.
 
-/** Behind only by a release out under a week (console review 2026-12-18 G4): said, not flagged. */
+/** Behind only by releases out under a week (console review 2026-12-18 G4): said, not flagged. */
 function freshCheck(catalog: ReturnType<typeof latestStableSdk>): (pkg: string, version: string) => boolean {
   const now = Date.now()
   return (pkg, version) => {

@@ -61,7 +61,7 @@ describe('What went live', () => {
   it('says that the newest deploy failed and what people have instead', () => {
     draw(<ReleasesGround data={timeline([deploy(29, false), deploy(28)])} />)
     expect(text('releases-ground')).toContain('The newest deploy failed')
-    expect(text('releases-ground')).toContain('People still have abcdef1')
+    expect(text('releases-ground')).toMatch(/People still have an earlier one, deployed .* \(abcdef1\)\./)
     expect(text('releases-ground')).toMatch(/1 went live.*1 failed/)
   })
   it('does not call it zero failures when the failed runs could not be read', () => {

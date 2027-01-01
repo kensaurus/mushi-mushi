@@ -70,11 +70,11 @@ export interface SdkCatalogRow {
 }
 
 /**
- * Per package, the newest stable release (not deprecated, not a pre-release) and the stable one
- * before it. Home, All apps and the projects list all take "latest" from here (console review
+ * Per package, the newest stable release (not deprecated, not a pre-release) and all stable ones, newest
+ * first. Home, All apps and the projects list all take "latest" from here (console review
  * 2026-12-18: Home counted pre-releases and All apps did not, so they could disagree).
  */
-export function latestStableSdk<T extends SdkCatalogRow>(rows: readonly T[]): Map<string, { latest: T; previous: T | null }> {
+export function latestStableSdk<T extends SdkCatalogRow>(rows: readonly T[]): Map<string, { latest: T; stable: T[] }> {
   const byPackage = new Map<string, T[]>()
   for (const r of rows) {
     if (r.deprecated || r.version.includes('-')) continue
@@ -82,10 +82,10 @@ export function latestStableSdk<T extends SdkCatalogRow>(rows: readonly T[]): Ma
     list.push(r)
     byPackage.set(r.package, list)
   }
-  const out = new Map<string, { latest: T; previous: T | null }>()
+  const out = new Map<string, { latest: T; stable: T[] }>()
   for (const [pkg, list] of byPackage) {
     const sorted = [...list].sort((a, b) => compareSemver(b.version, a.version))
-    out.set(pkg, { latest: sorted[0]!, previous: sorted[1] ?? null })
+    out.set(pkg, { latest: sorted[0]!, stable: sorted })
   }
   return out
 }
@@ -99,12 +99,14 @@ export function isSdkVersionDeprecated(rows: readonly SdkCatalogRow[], pkg: stri
 export const SDK_NEW_RELEASE_DAYS = 7
 
 /**
- * Behind only because a release came out in the last SDK_NEW_RELEASE_DAYS days, and the app is on
- * the stable version just before it. The weekly release (ADR 0062) otherwise marks most apps
- * "behind" every Thursday (console review 2026-12-18, G4).
+ * Behind only by releases of the last SDK_NEW_RELEASE_DAYS days: every stable version above the app's came out
+ * within them. Releases go out as soon as they are ready, and two on one day (1.52.0 and 1.52.1, 2027-01-01)
+ * marked every app "behind" that was up to date the evening before.
  */
-export function freshlyBehind(entry: { latest: SdkCatalogRow; previous: SdkCatalogRow | null }, observed: string, now: number): boolean {
-  if (!entry.previous || compareSemver(observed, entry.previous.version) !== 0) return false
-  const t = Date.parse(entry.latest.created_at ?? '')
-  return Number.isFinite(t) && t <= now && now - t < SDK_NEW_RELEASE_DAYS * 86_400_000
+export function freshlyBehind(entry: { stable: readonly SdkCatalogRow[] }, observed: string, now: number): boolean {
+  const newer = entry.stable.filter((r) => compareSemver(r.version, observed) > 0)
+  return newer.length > 0 && newer.every((r) => {
+    const t = Date.parse(r.created_at ?? '')
+    return Number.isFinite(t) && t <= now && now - t < SDK_NEW_RELEASE_DAYS * 86_400_000
+  })
 }
