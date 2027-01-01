@@ -670,6 +670,15 @@ function leavesStoryStateAlone(result: RunResult): boolean {
   return !!why && (DID_NOT_RUN_ERRORS.has(why) || why === READER_UNAVAILABLE)
 }
 
+/**
+ * Failures in a row after this run. Only a pass ends them: a timeout, or a skipped run (a `local`
+ * story, Browserbase), did not see the page work, so the count stays and nothing says "recovered".
+ */
+function failuresInARow(status: RunResult['status'], before: number): number {
+  if (status === 'failed' || status === 'error') return before + 1
+  return status === 'passed' ? 0 : before
+}
+
 // ── Manual run helper ─────────────────────────────────────────────────────
 // Executes a single story run for an *existing* pending run row (created by
 // the POST /qa-stories/:sid/run API route). Updates that row in-place rather
@@ -716,7 +725,6 @@ export async function executeManualRun(
   // state machine stays in sync regardless of whether the run was manual or cron-driven.
   // A run Firecrawl stopped (no credits, a refused key) returned above, as on the scheduled path,
   // so it neither fails nor clears a failure (review 2026-12-14 M3).
-  const isNowFailing = result.status === 'failed' || result.status === 'error'
   const { data: storyState } = await db
     .from('qa_stories')
     .select('consecutive_failures')
@@ -725,8 +733,8 @@ export async function executeManualRun(
   const prevConsecutive = (storyState?.consecutive_failures as number | null) ?? 0
   await db.from('qa_stories').update({
     last_run_status: result.status,
-    consecutive_failures: isNowFailing ? prevConsecutive + 1 : 0,
-    ...(isNowFailing ? {} : { slack_failure_ts: null }),
+    consecutive_failures: failuresInARow(result.status, prevConsecutive),
+    ...(result.status === 'passed' ? { slack_failure_ts: null } : {}),
   }).eq('id', storyId)
 
   rlog.info('manual_run_complete', { storyId, runId, status: result.status })
@@ -912,15 +920,17 @@ Deno.serve(
         //   pass→fail/error  : post a new rich Block Kit message, store thread ts
         //   consecutive fail : threaded reply on 1st, 3rd, 10th, then once/day
         //   fail→pass        : threaded "recovered after N failures" + reset state
+        //   timeout/skipped  : no message, the failure before it stays open
         // Non-fatal: a missing Slack config never blocks the runner.
         const prevStatus = story.last_run_status
         const newStatus = result.status
         const isNowFailing = newStatus === 'failed' || newStatus === 'error'
-        const wasFailingBefore = prevStatus === 'failed' || prevStatus === 'error'
-        const isRecovery = !isNowFailing && wasFailingBefore
+        // The count, not only the last status: a timeout may stand between a failure and this run.
+        const wasFailingBefore = story.consecutive_failures > 0 || prevStatus === 'failed' || prevStatus === 'error'
+        const isRecovery = newStatus === 'passed' && wasFailingBefore
 
         // Update story state columns regardless of Slack config
-        const newConsecutive = isNowFailing ? (story.consecutive_failures + 1) : 0
+        const newConsecutive = failuresInARow(newStatus, story.consecutive_failures)
         const stateUpdate: Record<string, unknown> = {
           last_run_status: newStatus,
           consecutive_failures: newConsecutive,
@@ -1045,11 +1055,9 @@ Deno.serve(
 
         // Fan-out to subscribed plugins (Discord, Teams, Cursor, Zapier…).
         // Best-effort — a plugin delivery failure never blocks the runner.
-        const isNowFailingForFanout = result.status === 'failed' || result.status === 'error'
-        const wasFailingForFanout = story.last_run_status === 'failed' || story.last_run_status === 'error'
-        const fanoutEvent = isNowFailingForFanout
+        const fanoutEvent = isNowFailing
           ? 'qa_story.failed' as const
-          : (!isNowFailingForFanout && wasFailingForFanout)
+          : isRecovery
             ? 'qa_story.recovered' as const
             : null
 
