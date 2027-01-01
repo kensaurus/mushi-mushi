@@ -924,7 +924,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
       whatIsIt:
         'One page per app: is it up, erroring or slow; what needs you; what is shipping and what is waiting; which pages have bugs; and who can reach it.',
       useCases: [
-        'Check the four lights: site up, errors today, SDK sending, CI on your main branch',
+        'Check the four lights: is my site up, bugs today, the report button, tests on your code',
         'Clear the few things that need you, most costly first',
         'See how far fixes have got toward a release, and how many bugs wait by severity',
         'Compare this week with last week',
