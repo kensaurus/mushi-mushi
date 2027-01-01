@@ -18,6 +18,8 @@ import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { describeBillingError } from '../../lib/billingErrors'
 import { formatBillingMoney } from './billing-tokens'
+import { HistoryLossNotice } from './HistoryLossNotice'
+import type { HistoryLoss } from './types'
 import { consoleDate } from '../../lib/format'
 
 type BillingInterval = 'monthly' | 'annual'
@@ -37,6 +39,7 @@ interface PlanChangePreview {
   currency: string
   resets_billing_date: boolean
   overage_billed: boolean
+  history_loss?: HistoryLoss | null
   lines: Array<{ description: string | null; amount: number }>
 }
 
@@ -153,6 +156,7 @@ export function ChangePlanDialog({ target, onClose, onChanged }: ChangePlanDialo
                 {preview.resets_billing_date ? ' Your billing date moves to today.' : ''}
               </p>
             </ContainedBlock>
+            <HistoryLossNotice loss={preview.history_loss} projectId={target.projectId} subject={target.planName} when="the night after the change" />
             <p className="text-xs text-fg-muted">
               {preview.overage_billed
                 ? 'Diagnoses above the included amount are billed monthly at the plan’s overage rate, up to your spend cap.'

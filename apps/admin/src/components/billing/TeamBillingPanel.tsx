@@ -18,6 +18,7 @@ import { PlanBenefitsList } from './PlanBenefitsList'
 import { isPlanToFill } from './PlanComparisonTable'
 import { SpendCapControl } from './BillingPredictabilityControls'
 import { TeamUsageLine } from './TeamUsageLine'
+import { HistoryLossNotice } from './HistoryLossNotice'
 import { SellerNote } from './SellerNote'
 import { usePageData } from '../../lib/usePageData'
 import { allowanceEnd, allowanceOfTeam, billableRate, hasSpendCapField, isNoChargeTeam, planButtonOf } from '../../lib/diagnosisAllowance'
@@ -200,6 +201,16 @@ export function TeamBillingPanel({
             : 'Team plan: it covers every app in this team, and the diagnoses are shared.'}
         </p>
         {lockedHint && !isComplimentary ? <p className="mt-1 text-xs text-fg-secondary">{lockedHint}</p> : null}
+        {canManage && project.cancel_history_loss ? (
+          <div className="mt-2">
+            <HistoryLossNotice
+              loss={project.cancel_history_loss}
+              projectId={project.project_id}
+              subject={project.subscription?.cancel_at_period_end ? 'The team then moves to Free, which' : 'If you cancel, the team moves to Free, which'}
+              when={project.subscription?.current_period_end ? `the night after ${consoleDate(project.subscription.current_period_end)}` : 'the night after the paid period ends'}
+            />
+          </div>
+        ) : null}
         {pickerOpen && canManage && (
           <PlanPicker
             plans={purchasable}

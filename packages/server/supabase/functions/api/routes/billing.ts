@@ -17,6 +17,7 @@ import { log } from '../../_shared/logger.ts';
 import { diagnosisOverageBillable, usageWindow } from '../../_shared/billing-rules.ts';
 import { diagnosesStopped } from '../../_shared/quota.ts';
 import { projectHasOwnLlmKey } from '../../_shared/byok.ts';
+import { historyLoss, type HistoryLoss } from '../../_shared/retention-policy.ts';
 import { assertTargetProjectAccess, callerProjectIds, callerReachableProjectIds, dbError, isOneAppKey, memberTeams, requireProjectAdmin, requireTeamAdmin } from '../shared.ts';
 
 /** Stripe price IDs of the annual (flat-rate, no overage) base prices. */
@@ -428,6 +429,9 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
     // not, as the gate does (org-billing.ts: such a team has no live subscription).
     const givenOrgs = new Set((orgs ?? []).filter((o) => o.billing_mode === 'complimentary').map((o) => o.id));
     const teamDiagnosesByOrg = new Map<string, number>();
+    // What a paying team loses if it cancels: on Free, older reports are deleted once the paid period ends.
+    const cancelLossByOrg = new Map<string, HistoryLoss>();
+    const freeDays = planRows.find((pl) => pl.id === 'free_cloud')?.retention_days;
     try {
       await Promise.all(
         orgIds.map(async (orgId) => {
@@ -437,6 +441,10 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
           const r = await countOrgUsage(db, ids, 'diagnoses', { startIso: window.start.toISOString() }, { excludeShadow: true });
           if (r.error) throw new Error(r.error.message);
           teamDiagnosesByOrg.set(orgId, r.count);
+          if (!planView && freeDays && live && isLive(live.status) && !givenOrgs.has(orgId)) {
+            const ends = new Date(live.current_period_end ?? Date.now());
+            cancelLossByOrg.set(orgId, await historyLoss(db, ids, freeDays, ends.getTime() > Date.now() ? ends : new Date()));
+          }
         }),
       );
     } catch (err) {
@@ -628,6 +636,7 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
               }
             : effectiveSub,
           customer: oneAppKey ? null : cust,
+          cancel_history_loss: p.organization_id ? cancelLossByOrg.get(p.organization_id) ?? null : null,
           // Surfaces the org-level posture so the FE can render the
           // "Complimentary account" badge and hide checkout/manage CTAs.
           billing_mode: orgInfo?.billing_mode ?? 'stripe',

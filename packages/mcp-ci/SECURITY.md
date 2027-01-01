@@ -11,7 +11,7 @@
 
 | Version | Supported |
 |---------|-----------|
-| 0.x     | Yes       |
+| The latest release of each `@mushi-mushi/*` package and of `mushi-mushi` | Yes |
 
 ## Reporting a Vulnerability
 
