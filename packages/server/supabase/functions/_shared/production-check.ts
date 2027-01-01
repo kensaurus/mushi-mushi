@@ -405,8 +405,8 @@ export function pageFindings(pages: readonly PageResult[]): Finding[] {
         ? `Your site is still called "${titled[0].slice(0, 60)}"`
         : 'Your site still uses the starter template\'s description or share image',
       why: 'That is the text the app builder or template filled in. It is the name on the browser tab, the blue link in search results and the card people see when your link is shared, so the app looks unfinished to someone who has never heard of it.',
-      fix: 'Change the <title>, <meta name="description"> and og:image where your app sets its <head>: index.html, or the root layout if there is no index.html (in Next.js, `metadata` in app/layout). Or ask your AI tool: "Replace the template title, description and share image of this app with my app\'s real name, a one-sentence description and my own image."',
-      prompt: 'My published site still shows the starter template\'s title, description or share image. Replace them, wherever this project sets its <head>, with my app\'s real name, one sentence about what it does, and my own share image. Ask me for anything you need.',
+      fix: 'Change the <title>, <meta name="description"> and og:image of every page: in index.html, or in the root layout if your project has no index.html (in Next.js, `metadata` in app/layout). Or ask your AI tool: "Replace the template title, description and share image on every page with my app\'s real name, a one-sentence description and my own image."',
+      prompt: 'My published site still shows the starter template\'s title, description or share image. Replace them on every page with my app\'s real name, one sentence about what it does, and my own share image. Ask me for anything you need.',
       where: list(placeholders.map((x) => `${pathOf(x.page.url)} (${x.parts.join(', ')})`)),
     })
   }
