@@ -27,6 +27,7 @@ import { AppNotOpen } from './AppNotOpen'
 import { useUnopenableApp } from '../lib/unopenableApp'
 import { useActiveGoal, useGoalFirstStepDone, useStartingPointOn } from '../lib/startingPoint'
 import { OrgSwitcher } from './OrgSwitcher'
+import { MenuApp } from './phone/MenuApp'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { stageForPath, type PdcaStageId } from '../lib/pdca'
 import { NAV_ITEM_BY_PATH, buildOperatorNav, type BuiltNavItem, type BuiltNavSection } from '../lib/buildNav'
@@ -401,11 +402,6 @@ export function Layout({ children }: { children: ReactNode }) {
   [isOperator, isSuperAdmin, has, sidebarPages.choices])
   const here = activePlace(pathname, search)
   const isCurrent = (path: string) => isSidebarRowCurrent(pathname, search, path)
-  const isNeeded = (path: string) => (needs.summary?.needs ?? []).some((n) => {
-    if (n.external) return false
-    const [at, query] = n.to.split('#')[0]!.split('?')
-    return isSidebarRowCurrent(at!, query ? `?${query}` : '', path)
-  })
   const onOperatorPage = here === 'operator' && isOperator
   // The Operator section is folded until you open it or are on one of its pages.
   const [operatorOpenByHand, setOperatorOpenByHand] = useState(false)
@@ -618,16 +614,21 @@ export function Layout({ children }: { children: ReactNode }) {
           <ProjectSwitcher menu={compact ? 'rail' : 'wide'} />
         </>
       ) : null}
-      {/* The phone's header line shows no team, so the menu says which one this is. */}
-      {phone && !desktop ? <div ref={setMenuTeamSlot} className="shrink-0 bg-surface-raised px-2 py-1" data-testid="menu-team" /> : null}
+      {/* The phone's header line shows the app's picture alone: the menu names the team and the app, as on a wide screen. */}
+      {phone && !desktop ? (
+        <>
+          <div ref={setMenuTeamSlot} className="relative shrink-0" data-testid="menu-team" />
+          <MenuApp app={appNotOpen ? null : setupStatus.activeProject} onOpen={() => setMobileOpen(false)} />
+        </>
+      ) : null}
       {/* Navigation — ghost scrollbar at rest; thin bar on hover/focus only. */}
       <div className="on-pine sidebar-rail-nav-wrap relative flex min-h-0 flex-1 flex-col">
       <nav aria-label="Main navigation" className={`min-h-0 flex-1 overflow-y-auto ${compact ? 'px-1 py-2' : 'py-2 px-2'}`}>
         {/* The icon rail keeps one icon for each place. */}
         {compact ? null : (
           <>
-          {activeProjectId && !appNotOpen ? <NeedsYouBox needs={needs} projectId={activeProjectId} appName={inViewAppName} onNavigate={() => setMobileOpen(false)} /> : null}
-          <PlaceMenu places={places} here={here} folds={!desktop} isNeeded={isNeeded} projectId={activeProjectId} bugs={needs.way} foot={(place) => (place.id === 'settings' ? choosePages : null)} {...placeRows} />
+          {activeProjectId && !appNotOpen ? <NeedsYouBox needs={needs} projectId={activeProjectId} appName={inViewAppName} onHome={pathname === '/dashboard'} onNavigate={() => setMobileOpen(false)} /> : null}
+          <PlaceMenu places={places} here={here} folds={!desktop} projectId={activeProjectId} bugs={needs.way} foot={(place) => (place.id === 'settings' ? choosePages : null)} {...placeRows} />
           </>
         )}
         {visibleNav.filter((section) => compact || section.id !== 'core').map((section) => {

@@ -37,10 +37,10 @@ afterEach(() => {
   box.remove()
 })
 
-function draw(here: NavParentId, { at = '/x', needed = [] as string[], places = ALL, app = 'a', bugs = null as BugCounts | null } = {}) {
+function draw(here: NavParentId, { at = '/x', places = ALL, app = 'a', bugs = null as BugCounts | null } = {}) {
   act(() => root.render(
     <MemoryRouter>
-      <PlaceMenu places={places} here={here} isCurrent={(p) => p === at} isNeeded={(p) => needed.includes(p)} after={() => null} onNavigate={() => {}} projectId={app} bugs={bugs} />
+      <PlaceMenu places={places} here={here} isCurrent={(p) => p === at} after={() => null} onNavigate={() => {}} projectId={app} bugs={bugs} />
     </MemoryRouter>,
   ))
 }
@@ -71,16 +71,18 @@ describe('the pages of a step', () => {
     expect(pages()).toEqual(['/reports'])
   })
 
-  it('opens "More" on one of its pages and when one of them needs you, and it can be shut again', () => {
+  it('a page of "More" you are on stands over it, and the list stays shut until you open it', () => {
     draw('catch', { at: '/signals' })
-    expect(box.querySelector('a[href="/signals"][aria-current="page"]')).not.toBeNull()
-    act(() => more()!.click())
-    expect(pages()).toEqual(['/reports'])
-    // Another page, then back: what was shut by hand does not hide the page you are on.
-    draw('catch', { at: '/reports' })
+    expect(pages()).toEqual(['/reports', '/signals'])
+    expect(box.querySelector('a[href="/signals"]')!.getAttribute('aria-current')).toBe('page')
     expect(more()!.getAttribute('aria-expanded')).toBe('false')
-    draw('catch', { at: '/reports', needed: ['/notifications'] })
-    expect(pages()).toContain('/notifications')
+    act(() => more()!.click())
+    expect(pages().filter((p) => p === '/signals')).toHaveLength(1)
+    // Opened by hand, it stays open while you go from page to page of the step.
+    draw('catch', { at: '/notifications' })
+    expect(more()!.getAttribute('aria-expanded')).toBe('true')
+    draw('fix')
+    expect(more()!.getAttribute('aria-expanded')).toBe('false')
   })
 
   it('has no "More" where nothing or one page would be in it, and none in Settings', () => {

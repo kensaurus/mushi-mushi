@@ -8,7 +8,8 @@
  *          - Beside the page a step is a link to its first page. In the phone's menu it folds open and
  *            shut, because a link there would close the menu.
  *          - Each step has its own colour (tokens `--color-step-*`), the same one the page's bar wears.
- *          - "More" is open when you are on one of its pages and when one of them needs you (ADR 0176).
+ *          - "More" opens by hand. The page you are on is never inside it: it stands over it, so the menu keeps
+ *            its height and the five steps and Settings stay in view (ADR 0176).
  *          - The dot walks down the line when a bug moved a step since your last look (lib/stepWalk).
  *          - The names come from the tree (lib/sidebarTree.ts), never from a list written here.
  */
@@ -72,21 +73,15 @@ function Rows({ groups, isCurrent, after, onNavigate, inStep }: RowProps & { gro
   ))
 }
 
-function More({ groups, isNeeded, ...rows }: RowProps & { groups: PlaceGroup[]; isNeeded: (path: string) => boolean }) {
+function More({ groups, ...rows }: RowProps & { groups: PlaceGroup[] }) {
   const pages = groups.flatMap((g) => g.items)
-  const wanted = pages.some((p) => rows.isCurrent(p.path) || isNeeded(p.path))
-  // Opened or shut by hand, until you come to one of its pages or leave them.
-  const [byHand, setByHand] = useState<boolean | null>(null)
-  const [was, setWas] = useState(wanted)
-  if (was !== wanted) {
-    setWas(wanted)
-    setByHand(null)
-  }
-  const open = byHand ?? wanted
+  const [open, setOpen] = useState(false)
+  const here = open ? [] : pages.filter((p) => rows.isCurrent(p.path))
   const listId = `nav-more-${groups[0]!.id}`
   return (
     <>
-      <button type="button" aria-expanded={open} aria-controls={listId} onClick={() => setByHand(!open)} className="nav-more tap" data-testid="nav-more">
+      {here.length > 0 ? <Rows groups={[{ id: `${groups[0]!.id}-here`, title: null, items: here }]} inStep {...rows} /> : null}
+      <button type="button" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)} className="nav-more tap" data-testid="nav-more">
         <span className="min-w-0 flex-1">More: {pages.length} pages you open now and then</span>
         <IconChevronRight className={`mt-1 size-3 shrink-0 motion-safe:transition-transform ${open ? 'rotate-90' : ''}`} />
       </button>
@@ -95,15 +90,13 @@ function More({ groups, isNeeded, ...rows }: RowProps & { groups: PlaceGroup[]; 
   )
 }
 
-export function PlaceMenu({ places, here, foot, folds = false, isNeeded = () => false, projectId = null, bugs = null, ...rows }: RowProps & {
+export function PlaceMenu({ places, here, foot, folds = false, projectId = null, bugs = null, ...rows }: RowProps & {
   places: MenuPlace[]
   here: NavParentId | null
   /** Under a place's pages. */
   foot?: (place: MenuPlace) => ReactNode
   /** The phone's menu: a step opens and shuts in place. */
   folds?: boolean
-  /** One of the things that need you is on this page. */
-  isNeeded?: (path: string) => boolean
   /** The app and where its bugs are, for the dot on the line. */
   projectId?: string | null
   bugs?: BugCounts | null
@@ -152,7 +145,7 @@ export function PlaceMenu({ places, here, foot, folds = false, isNeeded = () => 
               {isOpen ? (
                 <div id={listId} className={`pb-1.5 ${step ? 'pl-8' : ''}`}>
                   <Rows groups={day} inStep {...rows} />
-                  {more.length > 0 ? <More key={place.id} groups={more} isNeeded={isNeeded} {...rows} /> : null}
+                  {more.length > 0 ? <More key={place.id} groups={more} {...rows} /> : null}
                   {foot?.(place)}
                 </div>
               ) : null}

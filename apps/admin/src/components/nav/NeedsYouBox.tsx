@@ -12,13 +12,18 @@ import type { MenuNeed } from '../../lib/homeList'
 import type { MenuNeeds } from '../../lib/useMenuNeeds'
 import { getStoredProjectScopeMode, openAppOnly } from '../../lib/projectScope'
 
-/** Rows before "and 2 more". */
-const SHOWN = 4
+/** Rows before "2 more on Home": with five things and a step open, the five steps and Settings still fit a 900 px screen. */
+const SHOWN = 3
 
-function Row({ need, first, onOpen }: { need: MenuNeed; first: boolean; onOpen: () => void }) {
+/** One thing too many is shown, never counted: "1 more" of what? */
+export const rowsShown = (n: number): number => (n === SHOWN + 1 ? n : Math.min(n, SHOWN))
+
+/** `first`: the strong row, and it says why: the colour alone read as an alarm (newcomers, 2027-01-01). */
+function Row({ need, first, alone, onOpen }: { need: MenuNeed; first: boolean; alone: boolean; onOpen: () => void }) {
   const look = { className: 'needs-row', 'data-first': first ? '' : undefined, onClick: onOpen }
   const words = (
     <>
+      {first && !alone ? 'First: ' : null}
       {need.count === null ? null : <b className="tabular-nums">{need.count.toLocaleString('en-US')}</b>} {need.words}
     </>
   )
@@ -33,11 +38,13 @@ function Row({ need, first, onOpen }: { need: MenuNeed; first: boolean; onOpen: 
   )
 }
 
-export function NeedsYouBox({ needs: { summary, retry }, projectId, appName, onNavigate }: {
+export function NeedsYouBox({ needs: { summary, retry }, projectId, appName, onHome = false, onNavigate }: {
   needs: MenuNeeds
   projectId: string
   /** Named while the pages show every app: the list is one app's. */
   appName: string | null
+  /** Home lists the rest under it. */
+  onHome?: boolean
   onNavigate: () => void
 }) {
   // As Home's buttons do: the row opens this app's things, not every app's together.
@@ -46,21 +53,22 @@ export function NeedsYouBox({ needs: { summary, retry }, projectId, appName, onN
     onNavigate()
   }
   const rows = summary?.needs ?? []
-  const more = rows.length - SHOWN
+  const shown = rowsShown(rows.length)
+  const more = rows.length - shown
   return (
     <section className="needs-box" aria-labelledby="menu-needs-title" aria-busy={summary === null} data-testid="menu-needs">
       <h2 id="menu-needs-title" className="needs-title">{appName ? `Needs you in ${appName}` : 'Needs you'}</h2>
       {rows.length > 0 ? (
         <ol>
-          {rows.slice(0, SHOWN).map((need, i) => <Row key={need.id} need={need} first={i === 0} onOpen={open} />)}
+          {rows.slice(0, shown).map((need, i) => <Row key={need.id} need={need} first={i === 0} alone={rows.length === 1} onOpen={open} />)}
         </ol>
       ) : null}
-      {more > 0 ? <Link to="/dashboard" onClick={open} className="needs-more">and {more} more</Link> : null}
+      {more <= 0 ? null : onHome ? <p className="needs-line">{more} more on this page</p> : <Link to="/dashboard" onClick={open} className="needs-more">{more} more on Home</Link>}
       {summary === null ? (
         <p className="needs-line">Checking…</p>
       ) : summary.unread ? (
         <p className="needs-line" role="status">
-          Could not be read just now. <button type="button" onClick={retry} className="font-semibold underline">Try again</button>
+          Could not check. <button type="button" onClick={retry} className="font-semibold underline">Try again</button>
         </p>
       ) : summary.partial ? (
         <p className="needs-line" role="status">
