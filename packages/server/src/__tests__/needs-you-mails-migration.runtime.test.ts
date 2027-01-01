@@ -21,6 +21,7 @@ describe('migration 20270101154000_needs_you_mails on Postgres', () => {
       create role anon nologin;
       create role authenticated nologin;
       create role service_role nologin;
+      create function public.require_second_step(regclass) returns void language sql as $$ select $$;
       create schema auth;
       create table auth.users (id uuid primary key);
       alter default privileges in schema public grant all on tables to anon, authenticated, service_role;

@@ -35,6 +35,7 @@ comment on column public.needs_you_mails.round_at is
   'When a round last took this row. Whoever waited longest is first in the next round, and of two rounds at once only one saves and sends.';
 
 alter table public.needs_you_mails enable row level security;
+select public.require_second_step('public.needs_you_mails');
 revoke all on public.needs_you_mails from public, anon, authenticated;
 grant all on public.needs_you_mails to service_role;
 
