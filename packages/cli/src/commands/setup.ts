@@ -421,10 +421,18 @@ project or the one named like this app, and otherwise stops and lists your proje
           }
         }
         if (opts.dryRun) {
-          printLine(`[dry-run] Would add ${allProjectsList.length} mushi-* entries to ${configPath}`)
+          printLine(`[dry-run] Would add ${allProjectsList.length} mushi-* ${allProjectsList.length === 1 ? 'entry' : 'entries'} to ${configPath}`)
         } else {
-          printLine(`✓ Added ${allProjectsList.length} mushi-* server entries (${allProjectsList.map((p) => p.name ?? p.id.slice(0, 8)).join(', ')})`)
+          printLine(`✓ Added ${allProjectsList.length} mushi-* server ${allProjectsList.length === 1 ? 'entry' : 'entries'} (${allProjectsList.map((p) => p.name ?? p.id.slice(0, 8)).join(', ')})`)
           if (!inlineKey) printKeyExportHint(ide)
+        }
+        // The api tells a key for one app about that app only, so the others cannot be named here.
+        const key = await apiCall<IngestSetupPayload>('/v1/sync/ingest-setup', config)
+        if (key.ok && key.data.project_id) {
+          printLine('')
+          printLine(`  Your key opens only ${key.data.project_name ?? key.data.project_id}, so no other app ${opts.dryRun ? 'would be' : 'was'} added.`)
+          printLine('  For all your apps, make an account key in the console (Editor agents → Account keys), then:')
+          printLine('    mushi login --api-key <account key>   and this command again')
         }
       } else {
         if (opts.dryRun) {
