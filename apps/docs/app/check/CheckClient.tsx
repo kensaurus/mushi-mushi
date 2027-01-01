@@ -2,13 +2,18 @@
 
 /**
  * Client half of /check: the form, the wait, and the report. A report id in
- * the URL (`?id=` or `/check/<uuid>`) skips the form and loads that report.
+ * the URL (`?id=` or `/check/<uuid>`) skips the form and loads that report,
+ * also while the check itself is off. Without one, the form shows only while
+ * the server says the check is on (lib/check-offer.ts); otherwise the page says
+ * it is paused and leads to the setup.
  */
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link'
+import { CheckOffer, checkWentOff, useCheckState } from '@/lib/check-offer'
 import {
   CHECK_NEXT,
+  CHECK_OFF_CODE,
   CHECK_PAGE_URL,
   checkClaim,
   allFindingsPrompt,
@@ -76,6 +81,7 @@ const SEVERITY_TONE: Record<Severity, string> = {
 export function CheckClient() {
   const [view, setView] = useState<View>({ kind: 'loading' })
   const [notice, setNotice] = useState<string | null>(null)
+  const check = useCheckState()
   const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const follow = useCallback((id: string, host: string) => {
@@ -120,7 +126,10 @@ export function CheckClient() {
     if (!url) return setView({ kind: 'form', error: 'Enter your app’s address, like https://my-app.lovable.app.' })
     setView({ kind: 'loading' })
     const r = await startCheck({ url, email: email || undefined, src: srcFromSearch(window.location.search) })
-    if (!r.ok) return setView({ kind: 'form', error: r.message })
+    if (!r.ok) {
+      if (r.code === CHECK_OFF_CODE) checkWentOff()
+      return setView({ kind: 'form', error: r.message })
+    }
     setNotice(cachedNotice(r.data.cached, Boolean(email), r.data.emailed === true))
     const next = new URL(window.location.href)
     next.searchParams.set('id', r.data.id)
@@ -137,12 +146,51 @@ export function CheckClient() {
             {notice}
           </p>
         )}
-        {view.kind === 'form' &&<CheckForm error={view.error} onSubmit={onSubmit} defaultUrl={urlFromSearch(window.location.search) ?? undefined} />}
-        {view.kind === 'loading' && <p className="text-sm text-mushi-ink-muted">One moment…</p>}
+        {view.kind === 'form' && check === 'on' && (
+          <CheckForm error={view.error} onSubmit={onSubmit} defaultUrl={urlFromSearch(window.location.search) ?? undefined} />
+        )}
+        {view.kind === 'form' && check === 'off' && <Paused />}
+        {(view.kind === 'loading' || (view.kind === 'form' && check === 'asking')) && <p className="text-sm text-mushi-ink-muted">One moment…</p>}
         {view.kind === 'running' && <Running host={view.host} />}
         {view.kind === 'missing' && <Missing message={view.message} />}
         {view.kind === 'report' && <Report report={view.report} />}
       </div>
+    </div>
+  )
+}
+
+/** The check is off: say so, and lead to what works. @internal Exported for tests. */
+export function Paused() {
+  return (
+    <div className="space-y-4" data-testid="check-paused">
+      <h1 className="text-3xl font-bold tracking-tight text-mushi-ink sm:text-4xl">The free check is paused right now</h1>
+      <p className="text-base text-mushi-ink">
+        We can’t check sites at the moment. Reports that were already made still open from their link.
+      </p>
+      <p className="text-base text-mushi-ink">
+        You can add the report button to your app today. People tap it when something is broken, and Mushi Mushi tells
+        you the likely cause in plain English. It is free for three apps, with no card.
+      </p>
+      <Link
+        href="/#install"
+        data-mushi-cta="check_paused_setup"
+        data-mushi-location="check_paused"
+        className="inline-block rounded-md bg-mushi-accent-fill px-4 py-3 text-base font-semibold text-white hover:opacity-90"
+      >
+        Add the report button to your app
+      </Link>
+      <p className="text-sm">
+        <Link href="/demo/diagnosis" className="font-medium text-mushi-vermillion hover:underline">
+          Or see a sample diagnosis first →
+        </Link>
+      </p>
+      <p lang="ja" className="text-sm text-mushi-ink-muted">
+        無料チェックは、いま休止中です。作成済みのレポートは、リンクからそのまま開けます。報告ボタンの追加は
+        <Link href="/ja#install" className="font-medium text-mushi-vermillion hover:underline">
+          こちら
+        </Link>
+        から。
+      </p>
     </div>
   )
 }
@@ -228,9 +276,11 @@ function Missing({ message }: { message: string }) {
     <div className="space-y-3">
       <h1 className="text-2xl font-bold tracking-tight text-mushi-ink">No report here</h1>
       <p className="text-sm text-mushi-ink-muted">{message}</p>
-      <a href={CHECK_PAGE_URL} className="inline-block text-sm font-medium text-mushi-vermillion hover:underline">
-        Run a new check →
-      </a>
+      <CheckOffer>
+        <a href={CHECK_PAGE_URL} className="inline-block text-sm font-medium text-mushi-vermillion hover:underline">
+          Run a new check →
+        </a>
+      </CheckOffer>
     </div>
   )
 }
@@ -251,14 +301,16 @@ function Unreachable({ report, host }: { report: CheckApiReport; host: string })
         <span className="font-medium">What to try: </span>
         {report.advice ?? 'Open the address yourself in a private window. If it works for you, check again in a few minutes.'}
       </p>
-      <a
-        href={`${CHECK_PAGE_URL}?url=${encodeURIComponent(report.url)}`}
-        data-mushi-cta="production_check_retry"
-        data-mushi-location="check_unreachable"
-        className="inline-block rounded-md bg-mushi-accent-fill px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
-      >
-        Check again
-      </a>
+      <CheckOffer>
+        <a
+          href={`${CHECK_PAGE_URL}?url=${encodeURIComponent(report.url)}`}
+          data-mushi-cta="production_check_retry"
+          data-mushi-location="check_unreachable"
+          className="inline-block rounded-md bg-mushi-accent-fill px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+        >
+          Check again
+        </a>
+      </CheckOffer>
     </div>
   )
 }
@@ -318,9 +370,11 @@ function Report({ report }: { report: CheckApiReport }) {
       <div className="space-y-3" role="status" data-testid="check-did-not-run">
         <h1 className="text-2xl font-bold tracking-tight text-mushi-ink">{words.heading}</h1>
         <p className="text-sm text-mushi-ink-muted">{words.line}</p>
-        <a href={`${CHECK_PAGE_URL}?url=${encodeURIComponent(report.url)}`} className="inline-block text-sm font-medium text-mushi-vermillion hover:underline">
-          Check again →
-        </a>
+        <CheckOffer>
+          <a href={`${CHECK_PAGE_URL}?url=${encodeURIComponent(report.url)}`} className="inline-block text-sm font-medium text-mushi-vermillion hover:underline">
+            Check again →
+          </a>
+        </CheckOffer>
       </div>
     )
   }
@@ -330,9 +384,11 @@ function Report({ report }: { report: CheckApiReport }) {
       <div className="space-y-3">
         <h1 className="text-2xl font-bold tracking-tight text-mushi-ink">The check of {host} did not finish</h1>
         <p className="text-sm text-mushi-ink-muted">{report.error ?? 'Try again in a few minutes.'}</p>
-        <a href={CHECK_PAGE_URL} className="inline-block text-sm font-medium text-mushi-vermillion hover:underline">
-          Run a new check →
-        </a>
+        <CheckOffer>
+          <a href={CHECK_PAGE_URL} className="inline-block text-sm font-medium text-mushi-vermillion hover:underline">
+            Run a new check →
+          </a>
+        </CheckOffer>
       </div>
     )
   }

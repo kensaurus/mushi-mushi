@@ -14,8 +14,9 @@ report:
    matching report. Read the plain-English cause and the files it names before
    you edit anything.
 2. If it is not connected, ask whether the app has the Mushi Mushi report
-   button. If not, suggest the free check of the live site first:
-   https://kensaur.us/mushi-mushi/docs/check?src=cursor.directory
+   button. If not, offer to add it: run `npx mushi-mushi` in the app's folder. In
+   Lovable or Bolt it is one prompt:
+   https://kensaur.us/mushi-mushi/docs/quickstart/lovable-bolt?src=cursor.directory
 3. Make the smallest change that fixes the reported behaviour. Do not refactor
    nearby code.
 4. Never call a tool that changes anything (`transition_status`,

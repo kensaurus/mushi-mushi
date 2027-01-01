@@ -8,6 +8,7 @@
  *   - `import … from '…'` / `export …` statements, including multi-line
  *     `import {\n  A,\n  B,\n} from '…'` blocks that a one-line regex missed;
  *   - `{/* … *\/}` comments;
+ *   - `<CheckOffer>` with its words: the free check may be off;
  *   - lines that are only a shared sentence, such as `{QUICKSTART_ONE_KEY_CALLOUT}`
  *     or `<Lede>{QUICKSTART_HUB_LEDE}</Lede>`, become that sentence when the
  *     caller passes it (sharedSentences);
@@ -25,6 +26,11 @@ const IMPORT_STATEMENT = /^import\s(?:[^;\n]|\n(?!\s*\n))*?\sfrom\s+['"][^'"\n]+
 /** Side-effect import: `import './x.css'`. */
 const BARE_IMPORT = /^import\s+['"][^'"\n]+['"][ \t]*;?[ \t]*$/gm
 const EXPORT_LINE = /^export\s+(?:default\s+)?(?:const|function|class)\s.*$/gm
+/**
+ * Words about the free check, which the site shows only while that check is on
+ * (apps/docs/lib/check-offer.ts). These files cannot ask, so they leave them out.
+ */
+const CHECK_OFFER = /[ \t]*<CheckOffer>[\s\S]*?<\/CheckOffer>/g
 const MDX_COMMENT = /\{\/\*[\s\S]*?\*\/\}/g
 /** A line that is nothing but `{expr}` groups — identifiers and member access only. */
 const EXPRESSION_ONLY_LINE = /^[ \t]*\{[A-Za-z_$][\w$.]*\}(?:[ \t]+\{[A-Za-z_$][\w$.]*\})*[ \t]*$/gm
@@ -93,6 +99,7 @@ export function mdxToPlainMarkdown(src, sentences = new Map()) {
     stripMarkupToFixpoint(
       prose
         .replace(MDX_COMMENT, '')
+        .replace(CHECK_OFFER, '')
         .replace(IMPORT_STATEMENT, '')
         .replace(BARE_IMPORT, '')
         .replace(EXPORT_LINE, '')

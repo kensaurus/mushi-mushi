@@ -1,8 +1,8 @@
 'use client'
 
 /**
- * The hero's primary action since ADR 0056: "Check your live app free". An
- * address box that starts the free Production Check in place (no sign-up,
+ * The hero's action while the free check is on (LandingHeroAction, ADR 0056 and
+ * 0150): "Check your live app free". An address box that starts the free Production Check in place (no sign-up,
  * nothing to install) and then opens its report on /check, which polls it.
  *
  * It starts the check on submit rather than linking to a pre-filled /check
@@ -14,7 +14,7 @@ import { useState, type FormEvent } from 'react'
 import { normalizeCheckUrl } from '@/lib/landing-copy'
 import { landingCopy } from '@/lib/landing-copy-ja'
 import { useLandingLang } from './landing-lang'
-import { startCheck } from '@/lib/production-check'
+import { CHECK_OFF_CODE, startCheck } from '@/lib/production-check'
 import { publicAssetPath } from '@/lib/public-asset-path'
 
 export function LandingCheckBox() {
@@ -35,7 +35,7 @@ export function LandingCheckBox() {
     const r = await startCheck({ url, src: LANDING_CHECK.src })
     if (!r.ok) {
       setBusy(false)
-      setError(r.message)
+      setError(r.code === CHECK_OFF_CODE ? LANDING_CHECK.offError : r.message)
       return
     }
     // A full load: /check reads the report id from the address on mount.

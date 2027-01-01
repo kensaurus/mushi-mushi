@@ -22,7 +22,8 @@ A user taps it; you get the cause in plain English with the file and line, and a
 - **Who it is for:** the solo builder who ships with Cursor (now Grok Build), Claude Code, Lovable or Bolt. I am one, and I made it for people like me.
 - **Who it is not for:** teams who mainly want performance traces and release health. [Sentry](https://kensaur.us/mushi-mushi/docs/compare/sentry-vs-mushi?src=github-readme) fits better, and the two work together.
 - **Start:** run `npx mushi-mushi` in your app's folder. Free for 3 apps and 300 diagnoses a month, no card. You need neither Sentry nor an AI key.
-- **Try it first, no sign-up:** [check your live app](https://kensaur.us/mushi-mushi/docs/check?src=github-readme) or [see a sample diagnosis](https://kensaur.us/mushi-mushi/docs/demo/diagnosis?src=github-readme).
+- **No terminal:** [add it to Lovable or Bolt with one prompt](https://kensaur.us/mushi-mushi/docs/quickstart/lovable-bolt?src=github-readme).
+- **Look first, no sign-up:** [see a sample diagnosis](https://kensaur.us/mushi-mushi/docs/demo/diagnosis?src=github-readme).
 - **Where it is live:** the [console](https://kensaur.us/mushi-mushi/admin/?src=github-readme) and the [docs](https://kensaur.us/mushi-mushi/docs?src=github-readme). You can also [run it yourself](#run-it-yourself).
 - **Not finished:** the iOS, Android and Flutter SDKs are previews, and hosted data is in Tokyo only. See [where it stops](#where-it-stops).
 

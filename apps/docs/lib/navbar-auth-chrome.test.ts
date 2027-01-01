@@ -1,8 +1,9 @@
 /**
  * The docs navbar as the static export ships it (server render, before
- * hydration). A first-time visitor must get a no-account path — the free
- * Production Check — instead of a lone "Console" link that lands on the
- * console's login wall (MUSHI-f2ccc05f).
+ * hydration). A first-time visitor must get a no-account path — the setup
+ * guide, or the free Production Check while it is on (check-offer.test.ts) —
+ * instead of a lone "Console" link that lands on the console's login wall
+ * (MUSHI-f2ccc05f).
  */
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -14,9 +15,13 @@ describe('NavbarAuthChrome static markup', () => {
   const html = renderToStaticMarkup(createElement(NavbarAuthChrome))
   const hrefs = [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1])
 
-  it('offers the free check, which needs no account', () => {
-    expect(hrefs).toContain('/check')
-    expect(html).toContain('Free check')
+  it('leads to the setup guide, which needs no account, and not to a check that may be off', () => {
+    expect(hrefs).toContain('/quickstart')
+    expect(html).toContain('>Get started</a>')
+    // On every width: below sm it is the only button in the row.
+    expect(html.match(/<a class="([^"]*)" href="\/quickstart"/)?.[1] ?? html.match(/<a [^>]*href="\/quickstart"[^>]*>/)?.[0]).not.toContain('hidden')
+    expect(hrefs).not.toContain('/check')
+    expect(html).not.toContain('Free check')
   })
 
   it('offers sign-up and sign-in', () => {

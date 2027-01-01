@@ -60,10 +60,16 @@ export const LANDING_SAMPLE_LINK = {
   href: '/demo/diagnosis',
 } as const
 
+/** The hero's action while the free check is off: LANDING_INSTALL_LEAD on the button, this under it. */
+export const LANDING_HERO_SETUP = {
+  id: 'landing-hero-setup',
+  note: 'For Lovable, Bolt, Cursor, Claude Code and more.',
+} as const
+
 /**
- * The hero's PRIMARY action since ADR 0056: value before trust. A URL box that
- * starts the free Production Check in place (no sign-up, nothing to install)
- * and opens its report on /check. `src` is the funnel id the check records.
+ * The hero's action while the free check is on (ADR 0056): value before trust.
+ * A URL box that starts the free Production Check in place (no sign-up, nothing
+ * to install) and opens its report on /check. `src` is the funnel id the check records.
  */
 export const LANDING_CHECK = {
   id: 'landing-check',
@@ -74,6 +80,7 @@ export const LANDING_CHECK = {
   button: 'Check my app',
   note: 'No sign-up, nothing to install. About 30 seconds.',
   emptyError: 'Enter your app’s address, like your-app.com.',
+  offError: 'The free check is paused right now. You can add the report button to your app instead: the steps are further down this page.',
 } as const
 
 /**

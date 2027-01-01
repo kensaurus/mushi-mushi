@@ -1,7 +1,7 @@
 /**
  * Landing hero (ADR 0056, 0150): H1, the plain subline, then exactly one
- * action: the free check's address box (no sign-up, nothing to install), with
- * a facts row under it. Beside them one picture of one bug, from the tap to
+ * action (LandingHeroAction): "Add the report button to your app", or the free
+ * check's address box while the check is on, with a facts row under it. Beside them one picture of one bug, from the tap to
  * its cause (LandingHeroVisual). A diagnosis follows the hero, and the second
  * action, the install box, follows that (LandingInstall).
  *
@@ -11,14 +11,14 @@
 import type { ReactNode } from 'react'
 import { landingCopy, type LandingLang } from '../../lib/landing-copy-ja'
 import { LandingLangProvider } from './landing-lang'
-import { LandingCheckBox } from './LandingCheckBox'
+import { LandingHeroAction } from './LandingHeroAction'
 import { LandingHeroVisual } from './LandingHeroVisual'
 
 interface CinematicEditorialHeroProps {
   eyebrow?: string
   title: ReactNode
   lead?: ReactNode
-  /** The page language (/ is en, /ja is ja). The check box reads it from context. */
+  /** The page language (/ is en, /ja is ja). The action reads it from context. */
   lang?: LandingLang
 }
 
@@ -39,8 +39,7 @@ export function CinematicEditorialHero({ eyebrow, title, lead, lang = 'en' }: Ci
           ) : null}
           <h1 className="docs-editorial-hero__title">{title}</h1>
           {lead ? <p className="docs-editorial-hero__lead">{lead}</p> : null}
-          {/* Primary action (ADR 0056): value before trust. */}
-          <LandingCheckBox />
+          <LandingHeroAction />
           <ul className="landing-hero-facts" aria-label={UI.factsLabel}>
             {LANDING_HERO.facts.map((fact) => (
               <li key={fact}>{fact}</li>

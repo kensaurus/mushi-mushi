@@ -28,6 +28,7 @@ import {
   LANDING_FIX_PROMPT,
   LANDING_HERO,
   LANDING_HERO_START,
+  LANDING_HERO_SETUP,
   LANDING_HERO_STORY,
   LANDING_HOW_IT_WORKS,
   LANDING_HOW_STEPS,
@@ -112,6 +113,11 @@ const LANDING_SAMPLE_LINK_JA: Localized<typeof LANDING_SAMPLE_LINK> = {
   href: LANDING_SAMPLE_LINK.href,
 }
 
+const LANDING_HERO_SETUP_JA: Localized<typeof LANDING_HERO_SETUP> = {
+  id: LANDING_HERO_SETUP.id,
+  note: 'Lovable、Bolt、Cursor、Claude Code などで使えます。',
+}
+
 const LANDING_CHECK_JA: Localized<typeof LANDING_CHECK> = {
   id: LANDING_CHECK.id,
   src: 'ja-landing-hero',
@@ -121,6 +127,7 @@ const LANDING_CHECK_JA: Localized<typeof LANDING_CHECK> = {
   button: 'チェックする',
   note: '登録もインストールも不要です。30 秒ほどで終わります。',
   emptyError: 'アプリのアドレスを入力してください（例：your-app.com）。',
+  offError: '無料チェックは、いま休止中です。先にアプリへ報告ボタンを追加できます。手順はこのページの下にあります。',
 }
 
 const LANDING_INSTALL_LEAD_JA: Localized<typeof LANDING_INSTALL_LEAD> = 'アプリに報告ボタンを追加する'
@@ -599,6 +606,7 @@ export function landingCopy(lang: LandingLang = 'en') {
     LANDING_HERO: ja ? LANDING_HERO_JA : (LANDING_HERO as Localized<typeof LANDING_HERO>),
     LANDING_HERO_STORY: ja ? LANDING_HERO_STORY_JA : (LANDING_HERO_STORY as Localized<typeof LANDING_HERO_STORY>),
     LANDING_SAMPLE_LINK: ja ? LANDING_SAMPLE_LINK_JA : (LANDING_SAMPLE_LINK as Localized<typeof LANDING_SAMPLE_LINK>),
+    LANDING_HERO_SETUP: ja ? LANDING_HERO_SETUP_JA : (LANDING_HERO_SETUP as Localized<typeof LANDING_HERO_SETUP>),
     LANDING_CHECK: ja ? LANDING_CHECK_JA : (LANDING_CHECK as Localized<typeof LANDING_CHECK>),
     LANDING_INSTALL_LEAD: ja ? LANDING_INSTALL_LEAD_JA : LANDING_INSTALL_LEAD,
     LANDING_HERO_START: ja ? LANDING_HERO_START_JA : (LANDING_HERO_START as Localized<typeof LANDING_HERO_START>),

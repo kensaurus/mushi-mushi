@@ -199,9 +199,10 @@ describe('landing cinematic copy SSOT', () => {
     expect(LANDING_HERO.lead).toMatch(/fix prompt/)
   })
 
-  it('has one action in the hero, the free check box; the install box comes after the diagnosis (ADR 0056, 0150)', () => {
+  it('has one action in the hero, the setup button or the free check box; the install box comes after the diagnosis (ADR 0056, 0150)', () => {
     const hero = read('components', 'landing', 'CinematicEditorialHero.tsx')
-    expect(hero.match(/<LandingCheckBox \/>/g)).toHaveLength(1)
+    expect(hero.match(/<LandingHeroAction \/>/g)).toHaveLength(1)
+    expect(hero).not.toContain('<LandingCheckBox')
     expect(hero).not.toContain('<LandingInstall')
     // No links of the hero's own compete with it.
     expect(hero).not.toMatch(/<Link\s/)

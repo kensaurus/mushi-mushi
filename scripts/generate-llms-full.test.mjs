@@ -69,6 +69,11 @@ test('inline code keeps its placeholders while prose loses its tags', () => {
   assert.match(out, /`<a>` and ``code with ` inside <b>``, and a bare  tag\./)
 })
 
+test('words about the free check stay out: these files cannot ask whether it is on', () => {
+  const page = 'Not everyone tells you. <CheckOffer>You can [check your site](/check).</CheckOffer> Later more.\n\n<CheckOffer>\n\n**Free check.**\n\n[Check](/check).\n\n</CheckOffer>\n\n## Next'
+  assert.equal(mdxToPlainMarkdown(page), 'Not everyone tells you. Later more.\n\n## Next')
+})
+
 test('a shared sentence is written out, not dropped and not left as {NAME}', () => {
   const sentences = sharedSentences("export const A_LEDE =\n  'It\\'s one sentence.'\nexport const LIST = ['x']\n")
   assert.deepEqual([...sentences], [['A_LEDE', "It's one sentence."]])

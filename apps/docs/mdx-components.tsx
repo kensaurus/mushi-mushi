@@ -29,6 +29,7 @@ import { Walkthrough } from './components/Walkthrough'
 import { HowItWorksFlow } from './components/HowItWorksFlow'
 import { FrameworkPicker } from './components/FrameworkPicker'
 import { Mascot } from './components/Mascot'
+import { CheckOffer } from './lib/check-offer'
 import {
   CinematicEditorialHero,
   DiagnosisScrollStage,
@@ -93,6 +94,8 @@ export const useMDXComponents = (components?: Record<string, unknown>) => ({
   YouWillSee,
   FrameworkPicker,
   Mascot,
+  // Words about the free check show only while it is on (ADR 0150).
+  CheckOffer,
   CinematicEditorialHero,
   DiagnosisScrollStage,
   ScrollReveal,

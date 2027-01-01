@@ -71,7 +71,9 @@ Measured 2026-11-11 (queries in the GTM research note of that day):
    app with AI (Lovable, Bolt, Cursor, Claude Code) and has real users. A
    no-code founder is the same buyer, so the Lovable/Bolt path is listed
    first wherever the install paths are listed.
-5. **The landing's front door is the free Production Check.** The primary
+5. **The landing's front door is the free Production Check.** (Note of 2027-01-01, Accepted by Kenji 2027-01-01: only
+   while the check is on. While it is off the front door is "Add the report button to your app", see ADR
+   [0150](0150-the-homepage-shows-a-diagnosis-first.md) §2.) The primary
    action is "Check your live app free" (a URL box, no sign-up). The install
    box is the second action. The sample diagnosis stays one scroll down. This
    is allowed only after the check:
