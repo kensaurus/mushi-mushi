@@ -23,7 +23,7 @@ const REFUSED: ReadonlySet<number> = new Set([401, 403, 429])
 const TIMEOUT_MS = 8_000
 const SECOND_TRY_MS = 3_000
 
-export interface FrontPageDeps {
+interface FrontPageDeps {
   get?: (url: string) => Promise<{ status: number }>
   sleep: (ms: number) => Promise<void>
   now: () => Date
