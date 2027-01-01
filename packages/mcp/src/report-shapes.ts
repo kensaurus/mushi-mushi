@@ -501,7 +501,7 @@ export function triageRecommendedActions(report: Row | null, reportId: string): 
     // No root cause yet, so a fix would only guess.
     actions.push({
       action: 'wait_for_diagnosis',
-      reason: "Not diagnosed yet: the team's plan limit or spend cap is reached. Mushi Mushi diagnoses it by itself once there is room: after an upgrade, a raised cap, or when the count starts again.",
+      reason: "Not diagnosed yet: the team's plan limit or spend cap is reached. Mushi Mushi diagnoses it by itself once the included diagnoses have room: after an upgrade, or when the count starts again. If the spend cap stopped it, raising the cap in the same period starts it too.",
       tool: 'get_usage',
       args: {},
     })

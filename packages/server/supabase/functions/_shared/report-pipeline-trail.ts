@@ -393,7 +393,9 @@ export function buildReportTrail(input: TrailInput): ReportTrail {
         ...empty,
         state: 'failed',
         startedAt,
-        problem: limitLine(report.processing_error),
+        problem: input.limitReached === false
+          ? `${limitLine(report.processing_error)} There is room now, so Retry starts it. Above your included diagnoses it costs extra.`
+          : limitLine(report.processing_error),
         retry: triageRetry(true),
       })
     } else if (triagedStatus) {

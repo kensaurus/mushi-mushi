@@ -417,12 +417,12 @@ export async function checkDiagnosisQuota(
 
 /**
  * The figures `decideDiagnosisQuota` decides on, read fresh: the team's plan, subscription, count
- * and cap. `unavailable` is the fail-closed answer when they could not be read.
+ * and cap, with the start of the days they are counted over. `unavailable` is the fail-closed answer when they could not be read.
  */
 export async function readDiagnosisQuota(
   db: ReturnType<typeof getServiceClient>,
   projectId: string,
-): Promise<{ input: Parameters<typeof decideDiagnosisQuota>[0]; projectIds: string[] } | { unavailable: DiagnosisQuotaVerdict }> {
+): Promise<{ input: Parameters<typeof decideDiagnosisQuota>[0]; projectIds: string[]; periodStart: string } | { unavailable: DiagnosisQuotaVerdict }> {
   // Before the team's plan is read, and when that read fails: the calendar month.
   const periodResetsAt = periodWindow().end.toISOString()
 
@@ -519,6 +519,7 @@ export async function readDiagnosisQuota(
       overageBillable,
     },
     projectIds: billing.projectIds,
+    periodStart: window.start.toISOString(),
   }
 }
 

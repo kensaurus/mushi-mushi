@@ -23,6 +23,6 @@ export function isHeldByLimit(row: LimitRow): boolean {
 export function limitLine(processingError: string | null | undefined): string | null {
   if (!processingError?.startsWith(PREFIX)) return null
   return processingError.includes('SPEND_CAP_REACHED')
-    ? 'Your team reached its spend cap, so this report has no diagnosis yet. Mushi Mushi diagnoses it by itself after you raise the cap on Billing, or when the count starts again.'
-    : "This month's diagnoses are used up, so this report has no diagnosis yet. Mushi Mushi diagnoses it by itself after an upgrade on Billing, or when the count starts again."
+    ? 'Your team reached its spend cap when this report came in, so it has no diagnosis yet. Mushi Mushi diagnoses it by itself if you raise the cap on Billing in that same period, or once your included diagnoses have room again.'
+    : "This month's included diagnoses are used up, so this report has no diagnosis yet. Mushi Mushi diagnoses it by itself after an upgrade on Billing or when the count starts again, as far as your included diagnoses reach."
 }

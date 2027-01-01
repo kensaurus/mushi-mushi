@@ -11,6 +11,11 @@
  * diagnosis is counted, so its own gate cannot see what this run started. Each
  * start is added to the count here, and the gate's own rule decides.
  *
+ * The bill: a start above the included diagnoses costs the team extra, so only
+ * reports held by the spend cap in this same period start there. They can only
+ * start because someone raised the cap. Every other one waits for room in the
+ * included diagnoses, or for a press on Retry (lead, 2027-01-01).
+ *
  * Only classify-report is called. The first check ran and was paid for before
  * the report was held, and its result is on the row.
  */
@@ -42,6 +47,7 @@ const RELEASED_ATTEMPTS = 3
 interface HeldRow {
   id: string
   project_id: string
+  created_at: string
   processing_error: string | null
   stage1_classification: unknown
   extracted_symptoms: unknown
@@ -65,7 +71,9 @@ const startDiagnosis: StartDiagnosis = async (row) => {
   return { status: res.status }
 }
 
-const HELD_COLUMNS = 'id, project_id, processing_error, stage1_classification, extracted_symptoms'
+const HELD_COLUMNS = 'id, project_id, created_at, processing_error, stage1_classification, extracted_symptoms'
+
+const CAP_MARKER = limitMarker('SPEND_CAP_REACHED')
 
 /** Waiting reports only: still new, nothing diagnosed, and no erasure waiting for a legal hold. */
 // deno-lint-ignore no-explicit-any
@@ -153,7 +161,7 @@ async function appsWithHeld(db: Db): Promise<Array<{ projectId: string; oldest: 
   return apps.sort((a, b) => a.oldest.localeCompare(b.oldest))
 }
 
-/** Start what fits into each team's limit, oldest first. Returns how many started. */
+/** Start what fits into each team's included diagnoses, or under a raised cap, oldest first. Returns how many started. */
 export async function releaseHeldReports(db: Db, start: StartDiagnosis = startDiagnosis): Promise<number> {
   const waiting = (await appsWithHeld(db)).map((a) => a.projectId)
   const done = new Set<string>()
@@ -172,15 +180,17 @@ export async function releaseHeldReports(db: Db, start: StartDiagnosis = startDi
 
     // Free and used up: only an app with its own AI key goes on, and for that one there is no limit.
     let used: number | null = quota.input.used
-    if (decideDiagnosisQuota(quota.input).reason === 'NO_SUBSCRIPTION_OVER_FREE') {
+    const now = decideDiagnosisQuota(quota.input)
+    if (now.reason === 'NO_SUBSCRIPTION_OVER_FREE') {
       const own = await Promise.all(apps.map((id) => projectHasOwnLlmKey(db, id)))
       apps = apps.filter((_, i) => own[i])
       used = null
     }
     if (apps.length === 0) continue
 
-    const { data, error } = await held(db, HELD_COLUMNS)
-      .in('project_id', apps)
+    let rows = held(db, HELD_COLUMNS).in('project_id', apps)
+    if (now.overage) rows = rows.eq('processing_error', CAP_MARKER).gte('created_at', quota.periodStart)
+    const { data, error } = await rows
       .order('created_at', { ascending: true })
       .limit(Math.min(PER_TEAM, PER_RUN - started))
     if (error) {
@@ -189,7 +199,12 @@ export async function releaseHeldReports(db: Db, start: StartDiagnosis = startDi
     }
     for (const row of (data ?? []) as HeldRow[]) {
       if (Date.now() > stopAt) break
-      if (used !== null && !decideDiagnosisQuota({ ...quota.input, used }).allowed) break
+      if (used !== null) {
+        const verdict = decideDiagnosisQuota({ ...quota.input, used })
+        if (!verdict.allowed) break
+        // The included diagnoses ran out during this run.
+        if (verdict.overage && !(row.processing_error === CAP_MARKER && Date.parse(row.created_at) >= Date.parse(quota.periodStart))) continue
+      }
       if ((await release(db, row, start)) !== 'started') continue
       started++
       if (used !== null) used++

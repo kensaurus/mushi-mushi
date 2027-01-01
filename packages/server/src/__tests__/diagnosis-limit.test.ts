@@ -35,6 +35,7 @@ vi.mock('../../supabase/functions/_shared/quota.ts', async (original) => ({
     if (t.broken) return { unavailable: { allowed: false, reason: 'QUOTA_CHECK_UNAVAILABLE' } }
     return {
       projectIds: t.apps,
+      periodStart: '2026-12-01T00:00:00.000Z',
       input: {
         plan: { id: 'p', display_name: 'P', included_diagnoses_per_month: t.limit, overage_unit_amount_decimal_diagnoses: t.overage ?? null },
         used: t.used,
@@ -70,6 +71,7 @@ function fakeDb(reports: Row[]) {
       eq: (c: string, v: unknown) => keep((r) => r[c] === v),
       in: (c: string, v: unknown[]) => keep((r) => v.includes(r[c])),
       is: (c: string, v: unknown) => keep((r) => (r[c] ?? null) === v),
+      gte: (c: string, v: string) => keep((r) => Date.parse(String(r[c])) >= Date.parse(v)),
       gt: (c: string, v: string) => keep((r) => String(r[c]) > v),
       // Stable sorts applied last key first would need the whole list; the callers' keys are independent here.
       order: (c: string) => { rows = [...rows].sort((a, b) => (c === 'created_at' && lastOrder === 'project_id' && a.project_id !== b.project_id ? 0 : String(a[c]).localeCompare(String(b[c])))); lastOrder = c; return q },
@@ -153,10 +155,39 @@ describe('releaseHeldReports', () => {
     expect(rows[3]).toMatchObject({ processing_attempts: LIMIT_HELD_ATTEMPTS })
   })
 
-  it('stops at the spend cap', async () => {
+  const byCap = { processing_error: limitMarker('SPEND_CAP_REACHED') }
+
+  it('after a raised cap starts what the cap stopped, up to the new cap', async () => {
     world.teams = [{ apps: ['a'], limit: 10, used: 10, overage: 0.5, cap: 1, paid: true }]
     const start = accepted()
+    expect(await releaseHeldReports(fakeDb([1, 2, 3, 4].map((d) => waiting('a', d, byCap))), start)).toBe(2)
+    expect(ids(start)).toEqual(['r1', 'r2'])
+  })
+
+  it('never charges for a backlog by itself: above the included diagnoses the other reports wait', async () => {
+    world.teams = [{ apps: ['a'], limit: 10, used: 10, overage: 0.5, cap: 50, paid: true }]
+    const rows = [waiting('a', 1), waiting('a', 2, { processing_error: limitMarker('OVER_INCLUDED_NO_OVERAGE') }), waiting('a', 3, byCap)]
+    const start = accepted()
+    expect(await releaseHeldReports(fakeDb(rows), start)).toBe(1)
+    expect(ids(start)).toEqual(['r3'])
+    expect(rows[0]).toMatchObject({ processing_attempts: LIMIT_HELD_ATTEMPTS })
+  })
+
+  it('after an upgrade starts the backlog as far as the included diagnoses reach, and no further', async () => {
+    world.teams = [{ apps: ['a'], limit: 10, used: 8, overage: 0.5, cap: 50, paid: true }]
+    const start = accepted()
     expect(await releaseHeldReports(fakeDb([1, 2, 3, 4].map((d) => waiting('a', d))), start)).toBe(2)
+    expect(ids(start)).toEqual(['r1', 'r2'])
+  })
+
+  it('a new period is no raised cap: what the cap stopped before it also waits for the included diagnoses', async () => {
+    world.teams = [{ apps: ['a'], limit: 10, used: 9, overage: 0.5, cap: 50, paid: true }]
+    const before = { ...byCap, created_at: '2026-11-20T00:00:00+00:00' }
+    const rows = [waiting('a', 1, before), waiting('a', 2, before)]
+    const start = accepted()
+    expect(await releaseHeldReports(fakeDb(rows), start)).toBe(1)
+    world.teams[0]!.used = 10
+    expect(await releaseHeldReports(fakeDb(rows), start)).toBe(0)
   })
 
   it('takes a limited batch per run, and a team with no room does not hold up another', async () => {
