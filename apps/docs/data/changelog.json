@@ -1,13 +1,5 @@
 [
   {
-    "majorMinor": "next",
-    "headline": "Unreleased",
-    "pending": true,
-    "versions": [],
-    "highlights": [],
-    "packages": []
-  },
-  {
     "majorMinor": "1.52",
     "headline": null,
     "pending": false,
@@ -2026,7 +2018,7 @@
       },
       {
         "name": "@mushi-mushi/mcp",
-        "version": "0.44.0"
+        "version": "0.44.1"
       }
     ]
   },
