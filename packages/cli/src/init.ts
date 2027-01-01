@@ -1526,7 +1526,7 @@ async function maybeOfferConnect(
 
   const answer = await p.confirm({
     message:
-      'Set up Cursor and wait for your app to check in? (writes .cursor/mcp.json; waits up to 2 minutes while you start your app)',
+      'Set up Cursor and wait for your app to check in? (writes .cursor/mcp.json and a short note in AGENTS.md or CLAUDE.md; waits up to 2 minutes while you start your app)',
     initialValue: false,
   });
   if (p.isCancel(answer) || !answer) return null;
@@ -1977,7 +1977,7 @@ export function planInitDryRun(input: DryRunInput): string[] {
     );
   }
 
-  if (!options.yes) lines.push('Cursor: offer to write .cursor/mcp.json and wait for your app to check in.');
+  if (!options.yes) lines.push('Cursor: offer to write .cursor/mcp.json and a short note in AGENTS.md or CLAUDE.md, and wait for your app to check in.');
   if (options.sendTestReport !== false) {
     lines.push(
       options.yes

@@ -19,6 +19,7 @@ import {
   type McpClient,
   type McpServerEntry,
 } from '../mcp-config.js';
+import { writeAgentNotes } from '../agent-notes.js';
 import { MUSHI_MCP_PIN_SPEC } from '../version.js';
 import { printErrLine, printErrText, printLine } from '../print.js';
 
@@ -187,6 +188,7 @@ program
   .option('--project-slug <slug>', 'Override the project slug in the server name (default: fetched from API or ID prefix)')
   .option('--all-projects', 'Write a separate mushi-<name> server entry for every accessible project')
   .option('--with-rules', 'Also write the .cursorrules / .claude/rules/mushi.md lesson-library hook')
+  .option('--no-agent-note', 'Do not add the short note about Mushi Mushi to AGENTS.md or CLAUDE.md')
   .option('--dry-run', 'Print what would be written without making changes (never signs in or saves anything)')
   .option('--verify', 'Probe the MCP key after writing to confirm it has mcp:read scope (default: on)')
   .option('--no-verify', 'Skip the post-write key probe')
@@ -212,6 +214,10 @@ Supported IDEs:
   continue  — merges into .continue/mcp.json (stdio only)
   zed       — merges into ~/.config/zed/settings.json context_servers (stdio only)
 
+It also adds a short note to AGENTS.md or CLAUDE.md, so your coding agent knows
+when to use Mushi Mushi. Your own text stays; the note sits between two
+mushi:start / mushi:end lines. Leave it out with --no-agent-note.
+
 For cursor and claude the default entry is the hosted MCP URL: your IDE opens
 the browser consent page on first use (OAuth + PKCE) and stores a revocable
 key for you — nothing sensitive is written to the repo. Pass --stdio/--ci to
@@ -223,7 +229,7 @@ Credentials are read from the CLI config at:
 If you are not signed in yet, setup runs browser sign-in first, then writes the MCP config.
 Without a terminal it never makes a new project: it uses --project-id, the configured
 project or the one named like this app, and otherwise stops and lists your projects.`)
-  .action(async (opts: { ide?: string; projectId?: string; projectSlug?: string; allProjects?: boolean; withRules?: boolean; dryRun?: boolean; verify?: boolean; endpoint?: string; stdio?: boolean; ci?: boolean; inlineKey?: boolean }) => {
+  .action(async (opts: { ide?: string; projectId?: string; projectSlug?: string; allProjects?: boolean; withRules?: boolean; agentNote?: boolean; dryRun?: boolean; verify?: boolean; endpoint?: string; stdio?: boolean; ci?: boolean; inlineKey?: boolean }) => {
     const { writeFile, mkdir, readFile } = await import('node:fs/promises')
     const nodePath = await import('node:path')
     const os = await import('node:os')
@@ -241,6 +247,11 @@ project or the one named like this app, and otherwise stops and lists your proje
     const inlineKey = Boolean(opts.inlineKey)
     const useStdio = Boolean(opts.stdio || opts.ci)
     const flagProjectId = opts.projectId === undefined ? undefined : requireUuid(opts.projectId, 'project id')
+    const addAgentNote = (projectId: string | undefined): void => {
+      if (opts.agentNote === false) return
+      const lines = writeAgentNotes({ cwd, ide, projectId: opts.allProjects ? undefined : projectId, dryRun: opts.dryRun })
+      for (const line of lines) printLine(line)
+    }
 
     // First-run: no credentials yet — trigger the same device-auth flow as
     // `mushi login` inline instead of erroring out, so `npx mushi-mushi setup`
@@ -271,6 +282,7 @@ project or the one named like this app, and otherwise stops and lists your proje
         printLine('[dry-run] Not signed in — a real run starts browser sign-in first. Nothing was sent or saved.')
         printLine(`[dry-run] Would merge into ${configPath}:`)
         console.log(JSON.stringify(preview, null, 2))
+        addAgentNote(flagProjectId ?? '<project-id>')
         return
       }
       await runLogin({
@@ -469,6 +481,8 @@ project or the one named like this app, and otherwise stops and lists your proje
         if (!inlineKey) printKeyExportHint(ide)
       }
     }
+
+    addAgentNote(config.projectId)
 
     if (opts.withRules) {
       const rulesContent = [

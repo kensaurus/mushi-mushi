@@ -210,3 +210,36 @@ describe('approved, but the project belongs to another account', () => {
     expect(error).toContain("Browser sign-in didn't complete")
   })
 })
+
+describe('mushi setup: the note for coding agents', () => {
+  const agents = () => join(dir, 'AGENTS.md')
+  const OWN = '# Rules\n\nNever push on a Friday.\n'
+  beforeEach(() => { saved.config = { ...TEST_CONFIG }; writeFileSync(agents(), OWN) })
+
+  it('adds it once, names this project and keeps what was there', async () => {
+    await setup([], server([]))
+    const once = readFileSync(agents(), 'utf8')
+    expect(once.startsWith(OWN)).toBe(true)
+    expect(once).toContain('get_fix_context')
+    expect(once).toContain(TEST_PROJECT_ID)
+    await setup([], server([]))
+    expect(readFileSync(agents(), 'utf8')).toBe(once)
+  })
+
+  it('writes nothing with --no-agent-note or --dry-run, signed in or not', async () => {
+    await setup(['--no-agent-note'], server([]))
+    const dry = await setup(['--dry-run'], server([]))
+    expect(dry.stdout).toContain('mushi:start')
+    saved.config = { endpoint: TEST_ENDPOINT }
+    const signedOut = await setup(['--dry-run'], server([]))
+    expect(signedOut.stdout).toContain('mushi:start')
+    expect(readFileSync(agents(), 'utf8')).toBe(OWN)
+  })
+
+  it('names no project when every project is wired', async () => {
+    await setup(['--all-projects'], server([{ id: TEST_PROJECT_ID, name: 'Shop' }, { id: OTHER, name: 'Blog' }]))
+    const text = readFileSync(agents(), 'utf8')
+    expect(text).toContain('mushi:start')
+    expect(text).not.toContain('projectId')
+  })
+})
