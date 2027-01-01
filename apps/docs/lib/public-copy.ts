@@ -55,7 +55,7 @@ export const DIAGNOSIS_PLAIN =
  * at click time.
  */
 export const PRICING_CTA = {
-  label: 'Start free — 3 apps, 300 diagnoses/mo, no card',
+  label: 'Sign up free — 3 apps, 300 diagnoses/mo, no card',
   href: `${ADMIN_DEMO_BASE}/signup?src=pricing`,
   note: 'Move to Builder for 1,000 diagnoses a month. Upgrade from Billing, no sales call.',
 } as const
@@ -74,14 +74,14 @@ export interface PricingTierCta {
  */
 export const PRICING_TIER_CTAS: Readonly<Record<string, PricingTierCta>> = {
   'self-host': { label: 'Read the guide', href: '/self-hosting', external: false },
-  free: { label: 'Start free', href: `${ADMIN_DEMO_BASE}/signup?src=pricing-free`, external: true },
+  free: { label: 'Sign up free', href: `${ADMIN_DEMO_BASE}/signup?src=pricing-free`, external: true },
   indie: {
-    label: 'Start free, upgrade later',
+    label: 'Sign up free, upgrade later',
     href: `${ADMIN_DEMO_BASE}/signup?src=pricing-indie`,
     external: true,
   },
   pro: {
-    label: 'Start free, upgrade later',
+    label: 'Sign up free, upgrade later',
     href: `${ADMIN_DEMO_BASE}/signup?src=pricing-pro`,
     external: true,
   },

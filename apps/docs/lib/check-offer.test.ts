@@ -118,7 +118,7 @@ describe('what a visitor sees', () => {
   })
 
   it('the hero button leads to a box that is on the page', () => {
-    expect(readFileSync(join(DOCS, 'components/landing/LandingInstallStrip.tsx'), 'utf8')).toContain('<section id="install"')
+    expect(readFileSync(join(DOCS, 'components/landing/LandingInstall.tsx'), 'utf8')).toContain('<div id="install"')
     expect(LANDING_INSTALL_LEAD).toBe('Add the report button to your app')
     expect(LANDING_HERO_SETUP.id).not.toBe(LANDING_CHECK.id)
   })
@@ -127,13 +127,16 @@ describe('what a visitor sees', () => {
     const on = await html('on', '../components/NavbarAuthChrome', 'NavbarAuthChrome')
     expect(on).toContain('href="/check"')
     expect(on).toContain('>Free check</a>')
-    expect(on).not.toContain('Get started')
+    expect(on).not.toContain('Setup guide')
   })
 
   it('/check opened while the check is off says it is paused and leads to the setup, in both languages', async () => {
     const page = await html('off', '../app/check/CheckClient', 'Paused')
     expect(page).toContain('The free check is paused right now')
     expect(page).toContain('無料チェックは、いま休止中です')
+    // What the check does, for somebody who came by a friend's link.
+    expect(page).toContain('opens your live site like a first visitor')
+    expect(page).toContain('開けないページや切れたリンクを見つける')
     expect(page).toContain('href="/#install"')
     expect(page).toContain('href="/ja#install"')
     expect(page).not.toContain('<form')

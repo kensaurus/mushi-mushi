@@ -9,6 +9,7 @@ import { MUSHI_EVENTS } from '@mushi-mushi/core'
 import {
   buildFirstTouch,
   commitFirstTouch,
+  consentBarMayShow,
   consentKey,
   ctaHrefKind,
   decorateSignupHref,
@@ -199,6 +200,22 @@ describe('UTM + referrer → reserved props', () => {
     expect(reservedViewProps({ search: '', referrer: '', pathname: '/pricing/', firstTouch: false })).toEqual({
       $route: '/pricing',
     })
+  })
+})
+
+describe('consentBarMayShow', () => {
+  const phone = { innerHeight: 844, scrollHeight: 9000 }
+
+  it('waits for the first scroll, unless the page is too short to scroll', () => {
+    expect(consentBarMayShow({ ...phone, scrollY: 0, waitBottoms: [] })).toBe(false)
+    expect(consentBarMayShow({ ...phone, scrollY: 200, waitBottoms: [] })).toBe(true)
+    expect(consentBarMayShow({ innerHeight: 844, scrollHeight: 844, scrollY: 0, waitBottoms: [] })).toBe(true)
+  })
+
+  it('never covers the part a button sent the person to, and comes once they are past it', () => {
+    expect(consentBarMayShow({ ...phone, scrollY: 2000, waitBottoms: [-400, 900] })).toBe(false)
+    expect(consentBarMayShow({ ...phone, scrollY: 2000, waitBottoms: [-400, 780] })).toBe(false)
+    expect(consentBarMayShow({ ...phone, scrollY: 2400, waitBottoms: [-800, 500] })).toBe(true)
   })
 })
 

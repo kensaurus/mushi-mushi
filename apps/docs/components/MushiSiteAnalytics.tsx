@@ -66,6 +66,7 @@ import {
   SITE_ANALYTICS_ENV,
   buildFirstTouch,
   commitFirstTouch,
+  consentBarMayShow,
   ctaHrefKind,
   decorateSignupHref,
   dntActive,
@@ -103,13 +104,6 @@ const SITE_ANALYTICS_CONSENT_COPY = {
 
 /** The pages written in Japanese: the landing and the commercial-law notice. Everything else is English. */
 const JAPANESE_PAGES = new Set(['/ja', '/legal/tokushoho'])
-
-/**
- * The bar waits for the first scroll, so it never sits on the landing's
- * address box, facts row or install tabs when the page opens (it covered them
- * at 390 px). A page too short to scroll shows it at once.
- */
-const CONSENT_BAR_SCROLL_PX = 120
 
 /**
  * Module singleton: survives React StrictMode double-mount and client
@@ -193,21 +187,36 @@ export function MushiSiteAnalytics() {
   // so landing_view never fired (lib/site-pathname.ts).
   const pathname = toSitePathname(usePathname())
   const [showBar, setShowBar] = useState(false)
-  // Consent is still undecided: show the bar once the visitor has scrolled.
+  // Consent is still undecided: show the bar where it covers nothing the person came for.
   const [barPending, setBarPending] = useState(false)
+  const barRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     if (!barPending) return
-    const reveal = () => {
-      const canScroll = document.documentElement.scrollHeight > window.innerHeight + CONSENT_BAR_SCROLL_PX
-      if (canScroll && window.scrollY < CONSENT_BAR_SCROLL_PX) return
-      setShowBar(true)
-      setBarPending(false)
+    const place = () => {
+      // Never taken away under somebody's keyboard focus.
+      if (barRef.current?.contains(document.activeElement)) return
+      setShowBar(
+        consentBarMayShow({
+          scrollY: window.scrollY,
+          innerHeight: window.innerHeight,
+          scrollHeight: document.documentElement.scrollHeight,
+          waitBottoms: [...document.querySelectorAll('[data-consent-waits]')].map((el) => el.getBoundingClientRect().bottom),
+        }),
+      )
     }
-    reveal()
-    window.addEventListener('scroll', reveal, { passive: true })
-    return () => window.removeEventListener('scroll', reveal)
-  }, [barPending])
+    place()
+    // The page grows when a step or an answer opens, and changes on a client navigation.
+    const grown = new ResizeObserver(place)
+    grown.observe(document.body)
+    window.addEventListener('scroll', place, { passive: true })
+    window.addEventListener('resize', place)
+    return () => {
+      grown.disconnect()
+      window.removeEventListener('scroll', place)
+      window.removeEventListener('resize', place)
+    }
+  }, [barPending, pathname])
 
   const consentRef = useRef<StoredConsent | 'pending' | 'blocked'>('pending')
   const trackerRef = useRef<Tracker | null>(null)
@@ -410,7 +419,7 @@ export function MushiSiteAnalytics() {
   const words = SITE_ANALYTICS_CONSENT_COPY[lang]
 
   return (
-    <div className="docs-consent-bar not-prose" role="region" aria-label={words.region} lang={lang}>
+    <div ref={barRef} className="docs-consent-bar not-prose" role="region" aria-label={words.region} lang={lang}>
       <p className="docs-consent-bar__text">{words.text}</p>
       <div className="docs-consent-bar__actions">
         <button

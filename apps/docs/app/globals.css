@@ -1336,15 +1336,6 @@ article .nextra-border[class*='float-end'] {
   .landing-install-row .landing-install-box {
     max-width: none;
   }
-
-  .landing-install-row .landing-install-box__steps {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .landing-install-row .landing-install-box__step + .landing-install-box__step {
-    border-top: 0;
-    border-left: 1px dashed var(--mushi-rule);
-  }
 }
 
 .landing-hero-line {
@@ -1774,8 +1765,6 @@ html:has(> head > meta[name='mushi-landing']) {
 }
 
 .landing-install-box__step {
-  display: flex;
-  gap: 0.8rem;
   margin: 0 !important;
   padding: 0.9rem 1rem;
 }

@@ -17,7 +17,7 @@ describe('NavbarAuthChrome static markup', () => {
 
   it('leads to the setup guide, which needs no account, and not to a check that may be off', () => {
     expect(hrefs).toContain('/quickstart')
-    expect(html).toContain('>Get started</a>')
+    expect(html).toContain('>Setup guide</a>')
     // On every width: below sm it is the only button in the row.
     expect(html.match(/<a class="([^"]*)" href="\/quickstart"/)?.[1] ?? html.match(/<a [^>]*href="\/quickstart"[^>]*>/)?.[0]).not.toContain('hidden')
     expect(hrefs).not.toContain('/check')
@@ -29,7 +29,7 @@ describe('NavbarAuthChrome static markup', () => {
     expect(hrefs).toContain(`${ADMIN_CONSOLE_URL}/login`)
   })
 
-  it('keeps the tablet row short: "Start free" waits for xl, "Sign in" shows from sm (2026-11-14)', () => {
+  it('keeps the tablet row short: "Sign up free" waits for xl, "Sign in" shows from sm (2026-11-14)', () => {
     const anchor = (href: string) => html.match(new RegExp(`<a href="${href.replace(/[?]/g, '\\?')}"[^>]*>`))?.[0] ?? ''
     expect(anchor(`${ADMIN_CONSOLE_URL}/signup?src=docs-nav`)).toContain('xl:inline-block')
     expect(anchor(`${ADMIN_CONSOLE_URL}/login`)).toContain('sm:inline-block')
@@ -48,7 +48,7 @@ describe('NavbarAuthChrome static markup', () => {
     expect(signedOut).not.toContain(`${ADMIN_CONSOLE_URL}/dashboard`)
     expect(signedOut).not.toContain('Console<')
     expect(signedOut).toContain('Sign in')
-    expect(signedOut).toContain('Start free')
+    expect(signedOut).toContain('Sign up free')
   })
 
   it('gives a signed-in visitor "Open console" and no sign-in or sign-up', () => {
@@ -57,7 +57,7 @@ describe('NavbarAuthChrome static markup', () => {
     // "Open console" pushed the logo off the left edge at 360px; phones read "Console".
     expect(signedIn).toContain('<span class="sm:hidden">Console</span>')
     expect(signedIn).toContain('<span class="hidden sm:inline">Open console</span>')
-    expect(signedIn).not.toMatch(/Sign in|Start free|\/login|\/signup/)
+    expect(signedIn).not.toMatch(/Sign in|Sign up free|\/login|\/signup/)
   })
 
   it('never links to the auth-gated console root', () => {

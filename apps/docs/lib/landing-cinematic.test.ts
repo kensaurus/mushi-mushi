@@ -66,7 +66,8 @@ describe('landing cinematic copy SSOT', () => {
   it('keeps the free-plan claim and the setup facts in the hero facts row (ADR 0056)', () => {
     // Free since 2026-11-19: three apps, 300 diagnoses a month (migration 20261119090000).
     expect(LANDING_HERO.facts[0]).toMatch(/free for three apps: 300 diagnoses/i)
-    expect(LANDING_HERO.facts).toContain('About 5 minutes to set up')
+    // The time moved to the step it is about (ADR 0150, 2027-01-01).
+    expect(LANDING_HOW_STEPS[0]?.you).toContain('About 5 minutes.')
     expect(LANDING_HERO.facts).toContain('No coding needed with Lovable or Bolt')
     const hero = read('components', 'landing', 'CinematicEditorialHero.tsx')
     expect(hero).toContain('LANDING_HERO.facts')
@@ -109,7 +110,7 @@ describe('landing cinematic copy SSOT', () => {
 
   it('keeps a clear closing question and a tracked solo CTA to console signup', () => {
     expect(LANDING_OPERATOR.question.length).toBeGreaterThan(0)
-    expect(LANDING_OPERATOR.soloCta).toBe('Start free →')
+    expect(LANDING_OPERATOR.soloCta).toBe('Sign up free →')
     expect(LANDING_OPERATOR.soloHref).toBe(`${ADMIN_DEMO_BASE}/signup?src=landing-closing`)
     expect(LANDING_OPERATOR.soloCtaId).toBe('landing-closing')
   })
@@ -156,7 +157,7 @@ describe('landing cinematic copy SSOT', () => {
     expect(LANDING_FIX_PROMPT).toMatch(/latest Mushi Mushi report/)
     // One box, in LandingInstall, once on each page (ADR 0150); the diagnosis page links to its #install.
     expect(read('components', 'landing', 'LandingInstall.tsx').match(/<LandingInstallStrip \/>/g)).toHaveLength(1)
-    expect(read('components', 'landing', 'LandingInstallStrip.tsx')).toContain('id="install"')
+    expect(read('components', 'landing', 'LandingInstall.tsx')).toContain('id="install"')
     for (const page of ['index.mdx', 'ja.mdx']) expect(read('content', page).match(/<LandingInstall[ /]/g), page).toHaveLength(1)
   })
 
@@ -164,22 +165,33 @@ describe('landing cinematic copy SSOT', () => {
     const tab = LANDING_INSTALL.tabs.find((t) => t.id === 'lovable')
     expect(tab?.label).toBe('Lovable or Bolt')
     // The same loader URL the script-tag quickstart documents.
-    const loaderUrl = LANDING_INSTALL_LOVABLE.prompt.match(/src="([^"]+)"/)?.[1] ?? ''
+    const loaderUrl = LANDING_INSTALL_LOVABLE.byHand.line.match(/src="([^"]+)"/)?.[1] ?? ''
     expect(loaderUrl).toMatch(/^https:\/\/cdn\.jsdelivr\.net\/npm\/@mushi-mushi\/web@\d+\/dist\/mushi\.loader\.global\.js$/)
     expect(read('content', 'quickstart', 'web.mdx')).toContain(loaderUrl)
-    expect(LANDING_INSTALL_LOVABLE.prompt).toContain('data-project="YOUR_PROJECT_ID"')
+    expect(LANDING_INSTALL_LOVABLE.byHand.line).toContain('data-project="YOUR_PROJECT_ID"')
     // One placeholder name everywhere: the one the console's Script tag tab prints.
-    expect(LANDING_INSTALL_LOVABLE.prompt).toContain('data-key="YOUR_SDK_KEY"')
+    expect(LANDING_INSTALL_LOVABLE.byHand.line).toContain('data-key="YOUR_SDK_KEY"')
     expect(read('..', 'admin', 'src', 'lib', 'sdkSnippets.ts')).toContain("const API_KEY_PLACEHOLDER = 'YOUR_SDK_KEY'")
     const guide = read('content', 'quickstart', 'lovable-bolt.mdx')
     expect(guide).toContain('data-project="YOUR_PROJECT_ID" data-key="YOUR_SDK_KEY"')
     expect(`${guide}${JSON.stringify(LANDING_INSTALL_LOVABLE)}`).not.toContain('YOUR_API_KEY')
-    // The landing line is an example, and its button says so.
-    expect(LANDING_INSTALL_LOVABLE.copyLabel).toBe('Copy example')
-    expect(LANDING_INSTALL_LOVABLE.setupLead).toBe('This is an example. Your real line is waiting after sign-up.')
-    expect(read('components', 'landing', 'LandingInstallStrip.tsx')).toContain('L.copyLabel')
-    // No terminal step: Lovable and Bolt have none.
-    expect(LANDING_INSTALL_LOVABLE.prompt).not.toMatch(/\bnpx\b|\bnpm (?:i|install)\b|terminal/)
+    // The step says where to paste it. The line on the page is an example that cannot work: behind a tap,
+    // named an example, and never on a Copy button (newcomer test, 2027-01-01).
+    expect(LANDING_INSTALL_LOVABLE.steps.setup).toBe('Paste it into the Lovable or Bolt chat')
+    expect(LANDING_INSTALL_LOVABLE.byHand.lead).toContain('This is an example')
+    const box = read('components', 'landing', 'LandingInstallStrip.tsx')
+    expect(box).toMatch(/<summary>\{L\.byHand\.label\}<\/summary>[\s\S]*?\{L\.byHand\.line\}<\/pre>\s*<\/details>/)
+    expect(box.match(/byHand\.line/g)).toHaveLength(1)
+    expect(LANDING_HERO_START.console.label).toBe('Sign up free to get your line')
+    // The message people paste asks for every page: Lovable's new projects are not one index.html.
+    for (const [file, ask] of [
+      ['content/quickstart/lovable-bolt.mdx', 'to the <head> of every page of this app'],
+      ['../admin/src/lib/hostingEnvHint.ts', 'to the <head> of every page of this app'],
+      ['content/ja.mdx', 'このアプリのすべてのページの <head> に'],
+    ]) expect(read(file!), file).toContain(ask)
+    // No terminal step: Lovable and Bolt have none. No code before the tap.
+    const { byHand: _, ...shown } = LANDING_INSTALL_LOVABLE
+    expect(JSON.stringify(shown)).not.toMatch(/\bnpx\b|\bnpm (?:i|install)\b|terminal|<script|<head>|index\.html/)
     expect(LANDING_INSTALL_LOVABLE.guide.href).toBe('/quickstart/lovable-bolt')
     expect(existsSync(join(DOCS, 'content', 'quickstart', 'lovable-bolt.mdx'))).toBe(true)
     // The connector guide is launch-connector's page (feat/launch-connector).
@@ -188,15 +200,19 @@ describe('landing cinematic copy SSOT', () => {
     expect(read('components', 'landing', 'LandingInstallStrip.tsx')).toContain('LANDING_HERO_START.console.href')
   })
 
-  it('leads with the plain subline from the brand ladder: the button, then what every bug gets (ADR 0075)', () => {
-    // Word for word but one phrase: without a connected repo nothing is read "in your code".
-    expect(MUSHI_TAGLINE_V2.subHero).toContain('finds the cause in your code')
-    expect(LANDING_HERO.lead).toBe(MUSHI_TAGLINE_V2.subHero.replace('finds the cause in your code', 'works out the likely cause'))
-    expect(LANDING_HERO.lead).toMatch(/taps it to report a bug/)
+  it('leads with the shortest line of the brand ladder, and says "likely" (ADR 0075, 0150)', () => {
+    expect(MUSHI_TAGLINE_V2.micro).toContain('the cause')
+    expect(LANDING_HERO.lead).toBe(MUSHI_TAGLINE_V2.micro.replace('the cause', 'the likely cause'))
+    expect(LANDING_HERO.lead).toMatch(/taps it/)
+    // One idea on the first screen: nothing only a programmer knows.
+    for (const lang of ['en', 'ja'] as const) {
+      const { lead, facts } = landingCopy(lang).LANDING_HERO
+      expect([lead, ...facts].join(' ')).not.toMatch(/console|network|prompt|コンソール|通信ログ|プロンプト/i)
+      expect(facts).toHaveLength(2)
+    }
     // What a connected repo adds stands once on the page, in both languages.
     expect(read('content', 'index.mdx')).toContain('**Connect your GitHub repo and it names the file and line.**')
     expect(read('content', 'ja.mdx')).toContain('**GitHub のリポジトリをつなぐと、ファイル名と行番号まで出ます。**')
-    expect(LANDING_HERO.lead).toMatch(/fix prompt/)
   })
 
   it('has one action in the hero, the setup button or the free check box; the install box comes after the diagnosis (ADR 0056, 0150)', () => {

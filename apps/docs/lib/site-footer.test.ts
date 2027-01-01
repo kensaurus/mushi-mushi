@@ -24,4 +24,6 @@ it('leads to the page that says where to ask for help', () => {
   expect(renderToStaticMarkup(createElement(SiteFooter))).toMatch(/<a[^>]*href="\/admin\/feedback"[^>]*>Help and contact<\/a>/)
   const page = readFileSync(new URL('../content/admin/feedback.mdx', import.meta.url), 'utf8')
   for (const way of ['github.com/kensaurus/mushi-mushi/discussions', 'mailto:kensaurus@gmail.com', '/security#report-a-vulnerability']) expect(page).toContain(way)
+  // A person by mail comes first: most people who ask have no GitHub account.
+  expect(page.indexOf('mailto:')).toBeLessThan(page.indexOf('/discussions'))
 })
