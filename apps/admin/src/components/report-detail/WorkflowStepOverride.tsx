@@ -32,7 +32,7 @@ const OVERRIDE_STEPS = WORKFLOW_STEPS.filter((s) => s !== 'dismissed')
 
 interface Props {
   status: string
-  onTriage: (updates: Record<string, string>) => Promise<void>
+  onTriage: (updates: Record<string, string>) => Promise<unknown>
   saving: boolean
 }
 

@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
+import { describeApiError } from '../../lib/humanizeApiError'
 import { CloseReasonSelect } from './CloseReasonSelect'
 import { closeNoteField, duplicateOfId, reporterNoticeChoice, reporterNoticeFields, reporterNoticeReady } from '../../lib/closeReasons'
 import { closeLabel, closeResultLine, runningFixLine, type CloseAnswer } from '../../lib/closeResult'
@@ -61,14 +62,16 @@ export function DismissReportDialog({ report, onClose, onDismissed }: Props) {
       }),
     })
     setBusy(false)
-    onClose()
     if (res.ok) {
+      onClose()
       // The server says what closing stopped, e.g. a fix running on a worker (ADR 0104).
       if (onDismissed(closeResultLine('Dismissed.', res.data)) !== true) {
         toast.success('Report dismissed', closeResultLine('To undo it, open the report and change its status.', res.data))
       }
     } else {
-      toast.error('Could not dismiss the report', 'Nothing was changed. Try again in a moment.')
+      // The dialog stays open, so the reason and the note are still there to send again.
+      const e = describeApiError(res.error, 'Could not dismiss the report')
+      toast.error(e.title, e.hint)
     }
   }
 

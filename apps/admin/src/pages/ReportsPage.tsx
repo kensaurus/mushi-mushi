@@ -472,11 +472,11 @@ export function ReportsPage() {
   const [bulkNotice, setBulkNotice] = useState(() => reporterNoticeChoice(''))
 
   const runBulk = useCallback(
-    async (action: 'set_status' | 'set_severity' | 'dismiss' | 'close_fixed', value?: string, reason?: string, note?: string, extra?: Record<string, string>) => {
-      if (selected.size === 0) return
+    async (action: 'set_status' | 'set_severity' | 'dismiss' | 'close_fixed', value?: string, reason?: string, note?: string, extra?: Record<string, string>): Promise<boolean> => {
+      if (selected.size === 0) return false
       if (allApps && selectionCrossesPinnedApp(reports, selected, activeProjectId)) {
         toast.error('Bulk actions stay on one app', OTHER_APP_BULK_REASON)
-        return
+        return false
       }
       setBulkBusy(true)
       const ids = [...selected]
@@ -493,7 +493,7 @@ export function ReportsPage() {
       if (!res.ok) {
         // The server's words when it refused on purpose (a viewer, two apps, the audit log down).
         toast.error('Bulk action failed', res.error?.message ?? 'Nothing was changed. Try again in a moment.')
-        return
+        return false
       }
       const verb =
         action === 'dismiss'
@@ -523,6 +523,7 @@ export function ReportsPage() {
       )
       clearSelection()
       reload()
+      return true
     },
     [selected, toast, clearSelection, reload, undoable, allApps, reports, activeProjectId],
   )
@@ -1385,8 +1386,9 @@ export function ReportsPage() {
           onConfirm={async () => {
             const { action, value } = pendingBulk
             const closing = action === 'dismiss' || value === 'dismissed'
-            await runBulk(action, value, closing ? bulkReason : undefined, action === 'close_fixed' || closing ? bulkNote.trim() : undefined, closing ? reporterNoticeFields(bulkNotice, bulkReason) : undefined)
-            setPendingBulk(null)
+            const done = await runBulk(action, value, closing ? bulkReason : undefined, action === 'close_fixed' || closing ? bulkNote.trim() : undefined, closing ? reporterNoticeFields(bulkNotice, bulkReason) : undefined)
+            // Refused: the dialog stays with what was typed.
+            if (done) setPendingBulk(null)
           }}
         >
           {(pendingBulk.action === 'dismiss' || pendingBulk.value === 'dismissed') && (

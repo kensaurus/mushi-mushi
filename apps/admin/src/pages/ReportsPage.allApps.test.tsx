@@ -48,7 +48,7 @@ const ROWS = [
   },
 ]
 
-const calls = vi.hoisted(() => ({ list: [] as Array<{ path: string; scope?: string }>, bulk: null as unknown }))
+const calls = vi.hoisted(() => ({ list: [] as Array<{ path: string; scope?: string }>, bulk: null as unknown, bulkError: null as string | null }))
 
 vi.mock('../lib/supabase', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
@@ -56,7 +56,7 @@ vi.mock('../lib/supabase', async (importOriginal) => {
     ...actual,
     apiFetch: async (path: string, opts: { scope?: string } = {}) => {
       calls.list.push({ path, scope: opts.scope })
-      if (path === '/v1/admin/reports/bulk') return { ok: true, data: calls.bulk }
+      if (path === '/v1/admin/reports/bulk') return calls.bulkError ? { ok: false, error: { message: calls.bulkError } } : { ok: true, data: calls.bulk }
       if (path.startsWith('/v1/admin/reports?')) return { ok: true, data: { reports: ROWS, total: ROWS.length } }
       if (path.startsWith('/v1/admin/reports/stats')) {
         return { ok: true, data: { ...EMPTY_REPORTS_STATS, hasAnyProject: true, projectCount: 2, totalAllTime: 5 } }
@@ -209,6 +209,23 @@ describe('ReportsPage All apps', () => {
     expect(document.body.textContent).toContain('Nothing changed')
     expect(document.body.textContent).toContain(line)
     expect(document.body.textContent).not.toContain('Severity → low')
+  })
+
+  it('a refused bulk close keeps the dialog and what was typed', async () => {
+    calls.bulkError = 'The audit log did not answer.'
+    await render(`/reports?project=${PINNED}`)
+    await act(async () => row('Pinned summary')!.querySelector<HTMLInputElement>('input[aria-label="Select report"]')!.click())
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Close as fixed')!.click())
+    const how = () => document.querySelector<HTMLInputElement>('[data-testid="fixed-how"]')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(how(), 'Fixed by hand in #44')
+      how()!.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] button[data-primary]')!.click())
+    await settle()
+    calls.bulkError = null
+    expect(document.body.textContent).toContain('The audit log did not answer.')
+    expect(how()?.value).toBe('Fixed by hand in #44')
   })
 
   it('does not apply the pinned app checklist or bulk edit to a bug from another app', async () => {
