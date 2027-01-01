@@ -401,6 +401,9 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm check:nav-registry
 
+      - name: Check text link colour (the link colour, not the brand colour)
+        run: pnpm check:secondary-link-brand
+
       - name: Check console assistant corpus
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # console-routes.generated.ts and console-knowledge-corpus.json are

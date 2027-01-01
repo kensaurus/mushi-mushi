@@ -8,7 +8,7 @@ regenerating it.** Plans stay the source of truth for their own detail
 parked work is visible in one place.
 
 - **Last regenerated:** 2026-11-19 (seventh run; delta against 2026-11-01 below). The rows named in the 2026-12-14 delta below were re-verified that day; that pass was not a full rescan of code markers, skips and plans.
-- **Delta 2027-01-02 (small ones):** 2 closed (BL-123, BL-395) · 1 not planned (BL-374).
+- **Delta 2027-01-02 (small ones):** 3 closed (BL-123, BL-336, BL-395) · 1 not planned (BL-374).
 - **Delta 2027-01-01 (version 2 check):** 9 new (BL-449 to BL-457).
 - **Delta 2027-01-01 (numbers that seem to contradict):** 1 new (BL-458).
 - **Delta 2026-12-30 (owner recommendations):** 4 closed (BL-254, BL-404, BL-429, BL-430).
@@ -127,13 +127,13 @@ parked work is visible in one place.
 - **Added 2026-10-23 (site audit, ADR 0040):** BL-116, a parked part of the site audit. Closed BL-117 on 2026-10-23.
 - **Added 2026-10-24 (local fix worker, `mushi work`):** BL-118..BL-119, parked parts of the local worker.
 - **Delta 2026-10-17:** 7 new (BL-080, BL-081, BL-082, BL-083; BL-084..BL-086 from the dead-code pass) · 3 closed (BL-018 by owner decision, BL-075, BL-078) · 0 newly stale · 1 row moved to verify-done (BL-003) · 6 rows re-scoped with new evidence (BL-004, BL-006, BL-009, BL-067, BL-068, BL-074)
-- **Open items:** 144 · **Not planned:** 37 · **Recently closed:** 196
+- **Open items:** 143 · **Not planned:** 37 · **Recently closed:** 197
 
 | Class | Open |
 |---|---|
 | deferred-plan-phase | 19 |
 | test-gap | 9 |
-| tech-debt | 35 |
+| tech-debt | 34 |
 | known-bug | 17 |
 | decision-needed | 18 |
 | unfinished-feature | 20 |
@@ -146,7 +146,7 @@ parked work is visible in one place.
 
 | Status | Open |
 |---|---|
-| relevant | 140 |
+| relevant | 139 |
 | verify-done | 4 |
 | stale (propose removal) | 0 |
 
@@ -287,7 +287,6 @@ parked work is visible in one place.
 | BL-303 | tech-debt | `webhooks-github-indexer` answers a push only after it has indexed the changed files. GitHub waits 10 seconds for an answer and does not send a delivery again by itself, so a large push can look failed in the repo's webhook settings although it was indexed (lead, 2026-12-23). Since 2026-12-24 a push indexes at most 100 files, stops well before the function's computing-time limit, and the sweep goes on with the rest every 10 minutes; before, two pushes of 631 and 1,976 files were cut off (status 546). **Done when:** the delivery is saved and answered with 202 first and the files are indexed after that; a delivery that stopped midway is picked up again; a push of 2,000 files has ended on the hosted function without a 546 | relevant | med | `packages/server/supabase/functions/webhooks-github-indexer/index.ts` | — |
 | BL-275 | tech-debt | Signed-in people can read 213 of 334 public tables (a default privilege grants SELECT on every new public table), 176 of them neither published to Realtime nor read directly by the console: in 24 h on 2026-12-17 people made 6 direct REST calls, to `report_presence`, `report_comments` and one HEAD on `reports`. Row security and the second-step policy hold them, but each grant is surface. **Done when:** SELECT is revoked from `authenticated` on the tables no client reads, the default privilege for new tables no longer grants it, and a test keeps a list of what people may read directly. **2026-12-24:** Its own release, after npm 1.50.0 (decided by the lead agent, 24 December 2026). | relevant | low | migrations `20261218350000`–`20261218354000`; `scripts/check-second-step-policy.mjs`; production counts 2026-12-17 | — |
 | BL-335 | product | Phone apps that send no sign of a live update: yen-yen, glot.it, The Wanting Mind and lets-talk. Their phone reporters hear about a fix 7 days after the merge, because only Cheezu tells Mushi Mushi when an update is out. **Done when:** the release workflow of each of the four sends the event from the docs page Ops hub ("Tell reporters when a phone update is out"), and a fix in each was announced by it | relevant | low | `packages/server/supabase/functions/_shared/phone-update.ts`; `apps/docs/content/integrations/ops-hub.mdx`; the release workflows of the four apps | — |
-| BL-336 | tech-debt | Two repo checks are red on master and no workflow runs them. `check:secondary-link-brand` finds 47 text links in the console in the brand colour instead of the link colour. `check:activation-contract` still asks for the build flag of the activation checklist, which the console no longer reads. **2026-12-30:** both checks are green. **Left:** `pnpm check:secondary-link-brand` as a step after "Check nav registry" in `ci.yml`. **Done when:** the first one is green and runs in the lint job, and the second one checks only the route and the MCP catalog or is gone, with the reason in its commit. **2026-12-24:** Both checks are green, and `check:activation-contract` asks only for the route and the MCP catalog. Left: `check:secondary-link-brand` runs in the lint job. | relevant | low | `scripts/audit-secondary-link-brand.mjs`; `scripts/check-activation-contract.mjs`; `apps/admin/src` | — |
 | BL-340 | tech-debt | `mushi work <report>` started by hand takes its start rules from the same list as the server (`NO_AGENT_RULES`), so a new rule is added in one place. **Done when:** `run-store.ts` asks the rules of that list that a checkout can answer, with a test for each (lead, 2026-12-24: the client release after 1.50.0) **2026-12-30:** the accepted findings have to reach the machine first; `agent_autorun_planted` has the same gap today. | relevant | small | `packages/cli/src/worker/run-store.ts`; `packages/cli/src/ai-scan/core.ts`; `packages/server/supabase/functions/_shared/ai-scan/settings.ts` | — |
 | BL-323 | known-bug | A page that shows something random each time can be held for "buttons or links are gone" although the change never touched it (seen 2026-12-24: a lesson that deals six letters each time it opens). Two loads a side help only in part: a letter can be in both loads before and in neither after by chance. In a simulation with `compareLoads`, one load a side was wrong 96 to 100% of the time and two loads 27 to 64%. The words alone cannot tell such a letter from a button that really left; its place can. The capture has to say where each control sits, and a place whose controls already differ between the two loads before is not compared ("this page shows something different each time"). **Done when:** a test with a page that deals random cards is never held, and a button that is in both loads before and in neither after, in a place that holds still, still holds. **2026-12-30:** the studio leaves out places that differ between two loads of the unedited page (`packages/ux/src/image.ts`); the server's release check is still open. Comparing by exact place was tried on 2027-01-01 and not taken: a new line above moves every button, and all of them would count as gone. Use the place only to leave out names that stood in a place that differs between the two loads before; compare the rest by name as today. The capture has to send label, x and y for each control first. | relevant | medium | `packages/server/supabase/functions/_shared/screen-loads.ts` `goneControls`; `packages/ux/src/probes.ts` | — |
 | BL-315 | tech-debt | One function for which files are tests. `test-weakening.ts` counts `.unit`, `.e2e` and `.cy` files since 2026-12-24; the copies in `pr-check-rules.ts`, `quality-gate.ts` and `api-contract-item.ts` do not. **Done when:** all of them use one function, with one test, and a comparison over 30 days of pull requests shows which results change. **2026-12-24:** Next release, nobody has it yet. **2026-12-30:** `pr-check-rules.ts` uses the shared rule. **Left:** `api-contract-item.ts` and `test-weakening.ts`, after the 30-day comparison, because one rule would exempt more files. | relevant | low | `packages/server/supabase/functions/_shared/test-weakening.ts` (`isTestPath`) | — |
@@ -393,6 +392,7 @@ would bring it back.
 
 | ID | Title | Closed | Evidence |
 |---|---|---|---|
+| BL-336 | Two repo checks were red on master and no workflow ran them | 2027-01-02 | both are green; `check:secondary-link-brand` runs in the lint job, and `check:activation-contract` asks only for the route and the MCP catalog |
 | BL-123 | A broken step of the example's end-to-end tests read as skipped | 2027-01-02 | a later step of the same story fails now and names the earlier one (`user-story-triage.spec.ts`, `full-pdca.spec.ts`). A missing key or sign-in still skips. A page without text stays skipped in `inbox-no-unicode-escapes.spec.ts` on purpose: the dead-button sweep covers it. Type checked, not run: these tests need an account |
 | BL-395 | Errors in the server's log lines were each written in their own way | 2027-01-02 | `errorForLog` (`_shared/log-error.ts`) in 982 of 1,050 lines; the other 68 use the same text for more than the log, so they stay. `check:error-shapes` refuses a 69th |
 | BL-217 | Rewards numbers counted the whole team while the page was on one app | 2027-01-01 | testers, points and activity since 2026-12-30, the quest count now too: the open app's quests and the team-wide ones. Tiers, all-time points and payouts stay team-wide on purpose; `rewards-30d-total.test.ts` |
