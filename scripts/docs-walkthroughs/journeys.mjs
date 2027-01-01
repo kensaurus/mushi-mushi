@@ -16,7 +16,7 @@ const SITE = 'https://kensaur.us/mushi-mushi' // the public home page
 
 /** Text swapped out of every page before it is filmed. In order: the address goes before the names it may hold. */
 export const PRIVACY = [
-  ...(process.env.TEST_USER_EMAIL ? [[process.env.TEST_USER_EMAIL, 'you@example.com']] : []),
+  ...(process.env.TEST_USER_EMAIL ? [[process.env.TEST_USER_EMAIL, 'Your account']] : []),
   ['solo-boss-cloud', 'my-other-app'],
   ['kensaurus/mushi-mushi', 'my-team/mushi-mushi'],
   ['Kenji', 'Guide'], // the name beside the figure on a page; before the team, which is written small
@@ -228,7 +228,7 @@ export const JOURNEYS = [
       { do: 'chapter', title: 'See where your bugs are', detail: 'Open bugs lie in the hole. A flag is a fix that is live. A tree is one that somebody saw work.' },
       { do: 'ring', target: null },
       { do: 'wait', ms: 3600 },
-      { do: 'chapter', title: 'Press a number to open its list', detail: 'Here 2 bugs are open and nobody is fixing them. A fix starts when you press Fix.' },
+      { do: 'chapter', title: 'Press a number to open its list', detail: 'Here 2 less serious bugs are open. They can wait. A fix starts when you press Fix.' },
       { do: 'point', target: (p) => p.getByTestId('ground-open'), hold: 2200 },
       { do: 'point', target: (p) => p.getByTestId('ground-fixing'), hold: 2200 },
       { do: 'chapter', title: 'Check that your app is up', detail: 'Your site, new bugs, the report button and the tests on your code.' },
