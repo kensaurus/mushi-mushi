@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { ADVISORY_CHECKS, checksView, conflictPrompt, failuresOnBase, NO_CI_DETAIL, nextQueueStep, nothingTested, queueLine, reviewRefusal } from '../../supabase/functions/_shared/merge-queue.ts'
+import { VERIFY_CHECK_NAME } from '../../supabase/functions/_shared/fix-verify.ts'
 
 const pr = (over: Partial<Parameters<typeof nextQueueStep>[0]> = {}) => ({
   state: 'open',
@@ -134,6 +135,35 @@ describe('checksView / conflictPrompt / queueLine', () => {
     expect(checksView([{ name, status: 'queued' }]).pending).toBe(0)
     // Only the exact name: a required check that fails still fails.
     expect(checksView([{ name: `${name} (required)`, status: 'completed', conclusion: 'failure' }]).failed).toEqual([`${name} (required)`])
+  })
+  it.each([
+    // requiredChecks reads rulesets only: a branch on GitHub's older protection names none.
+    ['older branch protection', []],
+    ['a ruleset without it', ['gate']],
+    ['a ruleset that lists it', ['gate', 'Mushi verify', 'Mushi verify run']],
+  ])('merges whatever "Mushi verify" says: %s', (_kind, names) => {
+    const required = new Set(names)
+    const gate = { name: 'gate', status: 'completed', conclusion: 'success' }
+    const states = [
+      ...['failure', 'neutral', 'cancelled', 'timed_out', 'stale', 'skipped', 'success'].map((conclusion) => ({ status: 'completed', conclusion })),
+      { status: 'queued', conclusion: null },
+      { status: 'in_progress', conclusion: null },
+    ]
+    for (const s of states) {
+      const view = checksView([gate, { name: VERIFY_CHECK_NAME, ...s }, { name: `${VERIFY_CHECK_NAME} run`, ...s }], required)
+      expect(view).toMatchObject({ pending: 0, failed: [] })
+      expect(view.stopped).toBeUndefined()
+      expect(nextQueueStep(pr({ mergeableState: 'unstable' }), view)).toEqual({ do: 'merge' })
+    }
+    // Not reported yet: nothing to wait for. A red gate still blocks.
+    expect(checksView([gate], required)).toMatchObject({ pending: 0, failed: [] })
+    expect(checksView([{ ...gate, conclusion: 'failure' }], required).failed).toEqual(['gate'])
+  })
+  it('a "no test" note is not CI: with nothing else on the commit, nothing tested it', () => {
+    const job = { name: 'Mushi verify run', status: 'completed', conclusion: 'success' }
+    const note = (conclusion: string) => checksView([job, { name: VERIFY_CHECK_NAME, status: 'completed', conclusion }])
+    expect(nothingTested(note('neutral'))).toBe(true)
+    expect(nothingTested(note('success'))).toBe(false)
   })
   it('holds only on the checks the base branch requires, when it names any (glot.it trains, 2026-11-25)', () => {
     const required = new Set(['gate'])

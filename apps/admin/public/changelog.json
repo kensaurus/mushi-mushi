@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2027-01-02-mushi-verify-never-holds-a-merge",
+      "date": "2027-01-02",
+      "title": "The check \"Mushi verify\" never holds a merge",
+      "summary": "It tells you whether a test proves the fix. That is a note for the person who reads the change, so a merge you start no longer waits for it. It also no longer counts as a test run when there was no test.",
+      "upgrade": {
+        "change": "A merge you start in the console, the merge queue and a release train go on while \"Mushi verify\" is running or red. Automatic merging still needs a test that proves the fix. And if no other check ran, a green \"Mushi verify\" counts as tested only when there was a test.",
+        "default": "applies",
+        "turnOff": "To make it block a merge again, set \"Mushi verify\" as a required check in your repository's settings on GitHub. GitHub then refuses the merge until it is green."
+      }
+    },
+    {
       "id": "2027-01-01-reports-survive-an-outage",
       "date": "2027-01-01",
       "title": "A bug report is not lost when Mushi Mushi is down",

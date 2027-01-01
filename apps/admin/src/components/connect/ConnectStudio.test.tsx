@@ -14,6 +14,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useState, type ReactNode } from 'react'
 
 const CLIENT_IDS = vi.hoisted(() => ['cursor', 'vscode', 'vscode-insiders', 'windsurf', 'cline', 'claude-code', 'claude-desktop', 'zed', 'any', 'lovable'])
+const CLI_IDE: Record<string, 'cursor' | 'claude' | 'zed'> = { cursor: 'cursor', 'claude-code': 'claude', zed: 'zed' }
+const CLIENT_METHOD: Record<string, string> = {
+  cursor: 'deeplink',
+  vscode: 'deeplink',
+  'vscode-insiders': 'deeplink',
+  windsurf: 'config-json',
+  cline: 'config-json',
+  'claude-code': 'cli-command',
+  'claude-desktop': 'config-json',
+  zed: 'config-json',
+  any: 'remote-url',
+  lovable: 'remote-url',
+}
 
 vi.mock('@mushi-mushi/marketing-ui', () => ({
   // Renders what the real shell would: the chips it is given, the slot after them, and the lane body.
@@ -22,23 +35,37 @@ vi.mock('@mushi-mushi/marketing-ui', () => ({
     afterClients?: ReactNode
     lanes?: string[]
     activeLane: string
+    onSelectClient?: (id: string) => void
     renderLane: (lane: string, client: { id: string; label: string }) => ReactNode
   }) =>
     createElement(
       'div',
       { 'data-testid': 'lane-picker', 'data-lanes': (p.lanes ?? ['mcp', 'cli', 'skills']).join(',') },
-      createElement('ul', null, ...p.clients.map((c) => createElement('li', { key: c.id, 'data-client': c.id }, c.id))),
+      createElement(
+        'ul',
+        null,
+        ...p.clients.map((c) =>
+          createElement('li', { key: c.id, 'data-client': c.id, onClick: () => p.onSelectClient?.(c.id) }, c.id),
+        ),
+      ),
       p.afterClients,
       createElement('div', { 'data-testid': 'lane-body', 'data-lane': p.activeLane }),
     ),
   useConnectSelection: () => {
     const [activeLane, setActiveLane] = useState('mcp')
+    const [selectedId, setSelectedId] = useState('cursor')
     return {
-      clients: CLIENT_IDS.map((id) => ({ id, label: id, description: id, method: 'deeplink' })),
-      selectedId: 'cursor',
+      clients: CLIENT_IDS.map((id) => ({
+        id,
+        label: id,
+        description: id,
+        method: CLIENT_METHOD[id] ?? 'deeplink',
+        ...(CLI_IDE[id] ? { cliIde: CLI_IDE[id] } : {}),
+      })),
+      selectedId,
       activeLane,
       setActiveLane,
-      selectClient: () => {},
+      selectClient: setSelectedId,
     }
   },
   renderConnectClientIcon: () => null,
@@ -110,5 +137,26 @@ describe('ConnectStudio', () => {
     expect(alt.textContent).toContain('npx skills add kensaurus/mushi-mushi')
     // The picker itself stays on the MCP one-click.
     expect(host.querySelector('[data-testid="lane-body"]')!.getAttribute('data-lane')).toBe('mcp')
+  })
+
+  it('CLI setup wires Cursor; VS Code keeps install and login without another editor setup', () => {
+    render(null)
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="connect-alt-lanes-toggle"]')!.click())
+    const alt = () => host.querySelector('#connect-alt-lanes')!
+    expect(alt().textContent).toContain('mushi setup --ide cursor')
+    expect(alt().textContent).toContain('mushi login')
+
+    act(() => host.querySelector<HTMLElement>('[data-client="vscode"]')!.click())
+    expect(alt().textContent).toContain('npm install -g @mushi-mushi/cli@latest')
+    expect(alt().textContent).toContain('mushi login')
+    expect(alt().textContent).not.toContain('mushi setup')
+    expect(alt().textContent).toContain('Read and work with reports in the terminal')
+    expect(alt().textContent).toContain('button on this page')
+    expect(alt().textContent).not.toContain('wire vscode')
+
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="connect-other-editors"]')!.click())
+    act(() => host.querySelector<HTMLElement>('[data-client="windsurf"]')!.click())
+    expect(alt().textContent).not.toContain('mushi setup')
+    expect(alt().textContent).toContain('config on this page')
   })
 })

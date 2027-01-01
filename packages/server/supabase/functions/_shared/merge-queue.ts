@@ -74,8 +74,11 @@ export const NO_CI_DETAIL =
  * but do not hold a PR or a train: "Compare @mushi-mushi/* to npm latest" stays
  * red until the host's SDK upgrade lands, whatever the PR changes, so on
  * 2026-11-01 it held fix PRs in the queue on a check none of them could pass.
+ * "Mushi verify" and its job say whether a test proves the fix: a note for the
+ * reader, so a red, running or stopped one holds nothing, even when the branch
+ * lists it as required. The verified-merge gate reads its result on its own.
  */
-export const ADVISORY_CHECKS: ReadonlySet<string> = new Set(['Compare @mushi-mushi/* to npm latest'])
+export const ADVISORY_CHECKS: ReadonlySet<string> = new Set(['Compare @mushi-mushi/* to npm latest', 'Mushi verify', 'Mushi verify run'])
 
 /**
  * Whether a check holds a PR or a train. When the base branch's rules name
@@ -86,7 +89,7 @@ export const ADVISORY_CHECKS: ReadonlySet<string> = new Set(['Compare @mushi-mus
  * held each one for a check none of them broke. With no required checks
  * declared, every check holds, except ADVISORY_CHECKS.
  */
-function checkHolds(name: string, required: ReadonlySet<string> = new Set()): boolean {
+export function checkHolds(name: string, required: ReadonlySet<string> = new Set()): boolean {
   if (ADVISORY_CHECKS.has(name)) return false
   return required.size === 0 || required.has(name)
 }
@@ -258,7 +261,10 @@ export function checksView(
         pending++
         stopped.push(r.name ?? 'a check')
       }
-      if (r.conclusion !== 'skipped') ran.push(r.name ?? 'a check')
+      // "Mushi verify" shows that something was tested only when it is green. Its job is
+      // always green, also for a pull request with no test.
+      const noProof = r.name === 'Mushi verify run' || (r.name === 'Mushi verify' && r.conclusion !== 'success')
+      if (r.conclusion !== 'skipped' && !noProof) ran.push(r.name ?? 'a check')
     }
   }
   // A commit status (Vercel, Netlify, an old CI) that reported a result is

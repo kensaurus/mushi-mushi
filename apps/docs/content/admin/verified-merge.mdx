@@ -121,6 +121,11 @@ jobs:
           test-command: "pnpm vitest run {files}"
 ```
 
+The check is a note. Red, still running or stopped, it never holds a merge from the
+console, the merge queue or a release train; only automatic merge needs the proof.
+If you make it a required check on GitHub, GitHub itself refuses the merge until it
+is green.
+
 It runs only on PRs from `cursor/…`, `mushi/…` and `copilot/…` branches, or a
 branch that names a Mushi report (`…/MUSHI-…`, as local workers and the LLM fix
 path name theirs), in

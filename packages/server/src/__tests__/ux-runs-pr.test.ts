@@ -313,4 +313,13 @@ describe('summarizeChecks', () => {
     expect(summarizeChecks([], [{ name: 'a', status: 'completed', conclusion: 'failure' }])).toMatchObject({ passing: false, failing: 1 })
     expect(summarizeChecks([], [{ name: 'a', status: 'completed', conclusion: 'skipped' }]).passing).toBe(true)
   })
+  it.each([[[]], [['gate', 'Mushi verify']]])('shows "Mushi verify" but never waits for it (required: %j)', (required) => {
+    const s = summarizeChecks(required, [
+      { name: 'gate', status: 'completed', conclusion: 'success' },
+      { name: 'Mushi verify', status: 'completed', conclusion: 'failure' },
+      { name: 'Mushi verify run', status: 'in_progress', conclusion: null },
+    ])
+    expect(s).toMatchObject({ passing: true, pending: 0, failing: 0 })
+    expect(s.items).toHaveLength(3)
+  })
 })

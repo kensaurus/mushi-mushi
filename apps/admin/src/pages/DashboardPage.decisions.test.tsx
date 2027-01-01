@@ -460,6 +460,9 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
       await mount(false, NOW)
       expect(says()).toBe('Nothing needs you right now.')
       expect(container.textContent!.split('Nothing needs you right now')).toHaveLength(2)
+      // An empty list leaves no white strip under the picture.
+      const row = container.querySelector('[data-testid="home-needs-row"]')!
+      expect([row.childNodes.length, row.className]).toEqual([0, 'empty:hidden'])
     })
 
     it('two security steps and nothing else: one is said, the other has its row', async () => {

@@ -138,7 +138,8 @@ test.describe('User story: real user drives glot.it → admin PDCA', () => {
   })
 
   test('2. admin /reports surfaces the new report within 15 s', async ({ page }) => {
-    test.skip(!reportId || !accessToken, 'prior steps failed')
+    expect(accessToken, 'Step 0 (pre-auth: obtain an admin session token) must leave an access token').toBeTruthy()
+    expect(reportId, 'Step 1 (submit report from glot.it shake widget) must leave a reportId').toBeTruthy()
     await injectAdminSession(page, accessToken!)
     await page.goto(`${ADMIN_URL}/reports`)
 
@@ -160,7 +161,8 @@ test.describe('User story: real user drives glot.it → admin PDCA', () => {
   })
 
   test('3. report detail renders 4 PDCA stamps', async ({ page }) => {
-    test.skip(!reportId || !accessToken, 'prior steps failed')
+    expect(accessToken, 'Step 0 (pre-auth: obtain an admin session token) must leave an access token').toBeTruthy()
+    expect(reportId, 'Step 1 (submit report from glot.it shake widget) must leave a reportId').toBeTruthy()
     await injectAdminSession(page, accessToken!)
     await page.goto(`${ADMIN_URL}/reports/${reportId}`)
 
@@ -180,7 +182,8 @@ test.describe('User story: real user drives glot.it → admin PDCA', () => {
   })
 
   test('4. dispatch a fix and watch SSE stream', async ({ page, request }) => {
-    test.skip(!reportId || !accessToken, 'prior steps failed')
+    expect(accessToken, 'Step 0 (pre-auth: obtain an admin session token) must leave an access token').toBeTruthy()
+    expect(reportId, 'Step 1 (submit report from glot.it shake widget) must leave a reportId').toBeTruthy()
     await injectAdminSession(page, accessToken!)
     await page.goto(`${ADMIN_URL}/reports/${reportId}`)
 
@@ -216,7 +219,7 @@ test.describe('User story: real user drives glot.it → admin PDCA', () => {
   })
 
   test('5. /judge — Run judge now surfaces a fresh ResultChip', async ({ page, request }) => {
-    test.skip(!accessToken, 'prior steps failed')
+    expect(accessToken, 'Step 0 (pre-auth: obtain an admin session token) must leave an access token').toBeTruthy()
     await injectAdminSession(page, accessToken!)
     await page.goto(`${ADMIN_URL}/judge`)
 
@@ -239,7 +242,8 @@ test.describe('User story: real user drives glot.it → admin PDCA', () => {
   })
 
   test('6. /repo renders and (optionally) shows a branch card', async ({ page }) => {
-    test.skip(!reportId || !accessToken, 'prior steps failed')
+    expect(accessToken, 'Step 0 (pre-auth: obtain an admin session token) must leave an access token').toBeTruthy()
+    expect(reportId, 'Step 1 (submit report from glot.it shake widget) must leave a reportId').toBeTruthy()
     await injectAdminSession(page, accessToken!)
     await page.goto(`${ADMIN_URL}/repo`)
 
