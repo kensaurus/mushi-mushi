@@ -3,9 +3,9 @@
  */
 
 /**
- * Home's sign-off tile (console review 2026-12-18, N4a): the card said 18 while its headline, read by
- * a screen reader, said 17. The tile shows the headline's number; the fix that only changes a check's
- * own baseline is said once, in the (i), beside the reading time that covers it.
+ * Home's "Changes to read" tile says the number the menu and the list say, and how many of them are high
+ * risk, as its headline does (2027-01-01: 10 in the menu stood over 7 here). The fix that only changes a
+ * check's own baseline is said once, in the (i).
  */
 
 import { act, createElement } from 'react'
@@ -36,11 +36,12 @@ const render = (counts: HeldCounts) =>
   act(async () => root.render(createElement(MemoryRouter, null, createElement(SignOffHero, { state: { kind: 'ready', counts }, projectId: 'p1' }))))
 
 describe('Home sign-off tile', () => {
-  it('shows the number its headline says, and says the baseline-only fix once', async () => {
+  it('shows the number of the menu, the high-risk ones its headline counts, and says the baseline-only fix once', async () => {
     await render(COUNTS)
     const tile = container.querySelector('[data-testid="home-sign-off-hero"]')!
     const value = tile.querySelector('.text-3xl')!.textContent
-    expect(value).toBe('17')
+    expect(value).toBe('61')
+    expect(tile.querySelector('.text-3xl')!.nextElementSibling!.textContent).toBe('17 of them high risk')
     const help = tile.querySelector('button')!.getAttribute('aria-label')!
     expect(help.startsWith(signOffHeadline(COUNTS))).toBe(true)
     expect(signOffHeadline(COUNTS)).toMatch(/^17 high-risk changes/)
@@ -54,9 +55,8 @@ describe('Home sign-off tile', () => {
   it('says the reading time on its own line, never broken inside the time, in the fact\'s one wording', async () => {
     await render({ ...COUNTS, highUnreadLeastMinutes: 2_130 })
     const tile = container.querySelector('[data-testid="home-sign-off-hero"]')!
-    expect(tile.querySelector('.text-3xl')!.nextElementSibling!.textContent).toBe('high-risk')
     const line = tile.querySelector<HTMLElement>('[data-testid="home-sign-off-time"]')!
-    expect(line.textContent).toBe('at least 35½ hours to read')
+    expect(line.textContent).toBe('at least 35½ hours for the risky ones')
     expect(line.dataset.fact).toBe('held.read_least_minutes')
     expect(line.dataset.factValue).toBe('2130')
     const time = line.querySelector('span')!
@@ -66,16 +66,17 @@ describe('Home sign-off tile', () => {
 
   it('does not call a fix high-risk when nobody knows its risk', async () => {
     await render({ ...COUNTS, riskUnknown: 4, riskUnknownUnreviewed: 4, highUnreviewed: 4, leadUnreviewed: 4 })
-    expect(container.querySelector('.text-3xl')!.nextElementSibling!.textContent).toBe('to read first')
+    expect(container.querySelector('.text-3xl')!.nextElementSibling!.textContent).toBe('0 of them high risk')
     // The parts add up to the number, as the row of the list says them.
     await render({ ...COUNTS, riskUnknown: 1, riskUnknownUnreviewed: 1, highUnreviewed: 5, leadUnreviewed: 5, unreviewed: 31 })
-    expect(container.querySelector('.text-3xl')!.textContent).toBe('5')
+    expect(container.querySelector('.text-3xl')!.textContent).toBe('31')
+    expect(container.querySelector('.text-3xl')!.nextElementSibling!.textContent).toBe('4 of them high risk')
     expect(container.querySelector('[data-testid="stacked-share-bar"]')!.getAttribute('aria-label')).toContain('high risk 4, risk unknown 1, can wait 26')
   })
 
   it('an older server sends no tiers: every high-risk one leads', async () => {
     const { leadUnreviewed: _drop, ...old } = COUNTS
     await render(old)
-    expect(container.querySelector('[data-testid="home-sign-off-hero"] .text-3xl')!.textContent).toBe('18')
+    expect(container.querySelector('[data-testid="home-sign-off-hero"] .text-3xl')!.nextElementSibling!.textContent).toBe('18 of them high risk')
   })
 })

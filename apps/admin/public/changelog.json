@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2027-01-01-menu-says-what-needs-you",
+      "date": "2027-01-01",
+      "title": "The menu says what needs you, on every page",
+      "summary": "\"Needs you\" stands at the top of the menu: up to three things in words, the most important first. Each opens a list with exactly that many rows. Pages for a normal day come first; the others are under \"More\", and search finds every page.",
+      "upgrade": {
+        "change": "The list of open bugs, in the console and from GET /v1/admin/reports?status=open, no longer holds library updates. The number of open bugs and the list now agree.",
+        "default": "applies",
+        "turnOff": "There is nothing to turn off. Library updates have their own list: pick Library updates under From on the Bugs page, or use source=update in the API."
+      }
+    },
+    {
       "id": "2027-01-01-home-counts-like-all-apps",
       "date": "2027-01-01",
       "title": "Home and the Fixes page say what is really going on",
