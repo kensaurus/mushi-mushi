@@ -13,6 +13,7 @@
 
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { ACCOUNT_GRANT_MS, newLocalRunId } from './fresh-eyes-queue.ts'
 import { releaseRunBudget, reserveRunBudget, scorecardReserveUsd } from './llm-reservations.ts'
 import { UX_SCORECARD_PROMPT_VERSION } from './ux-scorecard.ts'
@@ -36,7 +37,7 @@ export async function pageVisits(db: Db, projectId: string, now: Date): Promise<
     .order('ts', { ascending: false })
     .limit(VISITS_READ)
   if (error) {
-    clog.warn('page visits unreadable; the capture takes the launch screen only', { projectId, err: error.message })
+    clog.warn('page visits unreadable; the capture takes the launch screen only', { projectId, err: errorForLog(error) })
     return []
   }
   const n = new Map<string, number>()
@@ -64,7 +65,7 @@ export async function lastPhoneCaptureScreens(db: Db, projectId: string): Promis
     .order('started_at', { ascending: false })
     .limit(5)
   if (error) {
-    clog.warn('last capture unreadable; the budget is held for the plan only', { projectId, err: error.message })
+    clog.warn('last capture unreadable; the budget is held for the plan only', { projectId, err: errorForLog(error) })
     return null
   }
   const last = ((data ?? []) as Array<{ counts?: { pages?: unknown } | null; current_progress?: { kind?: unknown } | null }>).find((r) => r.current_progress?.kind !== 'branch_capture')
@@ -146,7 +147,7 @@ export async function queueWorkerCapture(
       const raced = await openWorkerCapture(db, input.projectId).catch(() => null)
       if (raced) return { ok: true, run: raced, created: false }
     }
-    clog.warn('capture not queued', { projectId: input.projectId, err: error.message })
+    clog.warn('capture not queued', { projectId: input.projectId, err: errorForLog(error) })
     return { ok: false, code: 'DB_ERROR', message: 'The capture could not be queued. Try again in a minute.', status: 500 }
   }
   return { ok: true, run: { id, local_run_id: localRunId, project_id: input.projectId, status: 'queued', started_at: at, error: null, claim_id: null, current_progress: progress }, created: true }
@@ -237,7 +238,7 @@ export async function queueWebCapture(
       const raced = await openWorkerCapture(db, input.projectId).catch(() => null)
       if (raced) return { ok: true, run: raced, created: false }
     }
-    clog.warn('signed-in check not queued', { projectId: input.projectId, err: error.message })
+    clog.warn('signed-in check not queued', { projectId: input.projectId, err: errorForLog(error) })
     return { ok: false, code: 'DB_ERROR', message: 'The check could not be queued. Try again in a minute.', status: 500 }
   }
   return { ok: true, run: { id, local_run_id: localRunId, project_id: input.projectId, status: 'queued', started_at: at, error: null, claim_id: null, current_progress: progress }, created: true }

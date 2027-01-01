@@ -22,6 +22,7 @@ import { logAudit } from '../../_shared/audit.ts'
 import { canToggleAutofix } from '../../_shared/autofix-toggle.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { FIX_ROLES, isFixRole, validateModelSpec, type FixRole } from '../../_shared/model-router.ts'
 import { loadRouterCatalog, loadRouterPriors, readRoleSettings, routerAccounts, routerFlagOn, withInheritedPriors } from '../../_shared/model-router-db.ts'
 import { callerCanAccessProject, dbError } from '../shared.ts'
@@ -97,7 +98,7 @@ export function registerFixRolesRoutes(app: Hono<{ Variables: Variables }>, deps
       if (error) return dbError(c, error)
       await deps
         .logAudit(db, projectId, userId, 'settings.updated', 'fix_roles', projectId, { action: 'fix_plan_mode.set', from, to: mode, via: 'console' })
-        .catch((err: unknown) => log.warn('fix plan mode audit write failed', { projectId, userId, err: err instanceof Error ? err.message : String(err) }))
+        .catch((err: unknown) => log.warn('fix plan mode audit write failed', { projectId, userId, err: errorForLog(err) }))
       return c.json({ ok: true, data: { plan_mode: mode } })
     }
     if (!isFixRole(body?.role)) return c.json({ ok: false, error: { code: 'INVALID_ROLE', message: `role must be one of ${FIX_ROLES.join(', ')}.` } }, 400)
@@ -123,7 +124,7 @@ export function registerFixRolesRoutes(app: Hono<{ Variables: Variables }>, deps
         to: model,
         via: 'console',
       })
-      .catch((err: unknown) => log.warn('fix role audit write failed', { projectId, userId, err: err instanceof Error ? err.message : String(err) }))
+      .catch((err: unknown) => log.warn('fix role audit write failed', { projectId, userId, err: errorForLog(err) }))
     return c.json({ ok: true, data: { role, model } })
   })
 }

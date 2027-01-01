@@ -9,6 +9,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { BUG_GUARD_FLAGS } from './bug-guards-ship.ts'
 import { REGRESSION_WATCH_MS } from './fix-verify.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { releaseFlagOn } from './rollout.ts'
 
 const log = rootLog.child('bug-guards')
@@ -39,7 +40,7 @@ export async function recordRecurrence(
       .eq('report_id', input.reportId)
       .eq('state', 'active')
       .select('id')
-    if (laxErr && !isMissingRelation(laxErr)) log.warn('Marking guards lax failed', { reportId: input.reportId, err: laxErr.message })
+    if (laxErr && !isMissingRelation(laxErr)) log.warn('Marking guards lax failed', { reportId: input.reportId, err: errorForLog(laxErr) })
     out.laxGuards = (lax ?? []).length
 
     const { data: gates } = await db
@@ -65,12 +66,12 @@ export async function recordRecurrence(
       { onConflict: 'fix_attempt_id,signal', ignoreDuplicates: true },
     )
     if (regErr) {
-      if (!isMissingRelation(regErr)) log.warn('Recording a recurrence failed', { reportId: input.reportId, err: regErr.message })
+      if (!isMissingRelation(regErr)) log.warn('Recording a recurrence failed', { reportId: input.reportId, err: errorForLog(regErr) })
       return out
     }
     out.regression = true
   } catch (err) {
-    log.warn('Recurrence linking failed', { reportId: input.reportId, err: String(err) })
+    log.warn('Recurrence linking failed', { reportId: input.reportId, err: errorForLog(err) })
   }
   return out
 }

@@ -129,7 +129,7 @@ Deno.serve(
     if (only) q = q.eq('project_id', only)
     const { data: watches, error } = await q
     if (error) {
-      plog.error('failed to read site watches', { err: error.message })
+      plog.error('failed to read site watches', { err: errorForLog(error) })
       return json({ ok: false, error: { code: 'WATCHES_READ_FAILED', message: 'Could not read the site watches.' } }, 500)
     }
 
@@ -218,7 +218,7 @@ Deno.serve(
           if (err instanceof FirecrawlMonitorError && err.status === 404) throw err
           plog.warn('site watch page-list refresh failed', {
             projectId: w.project_id,
-            err: (err instanceof Error ? err.message : String(err)).slice(0, 300),
+            err: errorForLog(err),
           })
         }
         // Confirm scrapes bill the project's own key (own or shared, ADR
@@ -257,7 +257,7 @@ Deno.serve(
       const confirmable = ready.filter((r) => r.confirmKey).map((r) => r.w)
       allocation = allocateConfirms(await pendingConfirmsByWatch(db, confirmable, now), CONFIRM_SCRAPES_PER_RUN)
     } catch (err) {
-      plog.warn('site watch confirm allocation failed', { err: String(err).slice(0, 300) })
+      plog.warn('site watch confirm allocation failed', { err: errorForLog(err) })
     }
     const frontPages = Promise.all(
       notRun.map((w) =>
@@ -280,7 +280,7 @@ Deno.serve(
           })
           results.push({ ...line, filed: settled.filed, confirmScrapes: settled.scrapes, dismissed: settled.dismissed, status: 'ok' })
         } catch (err) {
-          plog.warn('site watch settle failed', { projectId: w.project_id, err: String(err).slice(0, 300) })
+          plog.warn('site watch settle failed', { projectId: w.project_id, err: errorForLog(err) })
           results.push({ ...line, status: 'error' })
         }
       }),
@@ -301,7 +301,7 @@ Deno.serve(
           onTransition: (t) => scheduleCanaryOps(db as never, t),
         })) }
       } catch (err) {
-        plog.warn('edge canaries failed', { err: String(err).slice(0, 300) })
+        plog.warn('edge canaries failed', { err: errorForLog(err) })
         canaries = { error: 'edge canaries failed; the next hourly pass retries' }
       }
     }

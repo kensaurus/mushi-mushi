@@ -43,6 +43,7 @@ import { ghFetch, openPullRequestForBranch } from './github-pr.ts'
 import { githubJobScope } from './github-job-scope.ts'
 import { installationIdForRepo, resolveProjectGithubToken } from './github.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { markRouterRunStarted } from './model-router-db.ts'
 import { canonicalPrUrl } from './pr-substance.ts'
 import { safetyCheck } from './safety-stops.ts'
@@ -122,7 +123,7 @@ async function save(db: SupabaseClient, attemptId: string, read: PerBugState, ne
     .eq('fix_plan->>rev', String(read.rev))
     .in('status', OPEN_ATTEMPT_STATUSES)
     .select('id')
-  if (error) plog.warn('per-bug state not saved (next tick)', { attemptId, err: error.message })
+  if (error) plog.warn('per-bug state not saved (next tick)', { attemptId, err: errorForLog(error) })
   return !error && data?.length ? state : null
 }
 
@@ -178,7 +179,7 @@ export async function startPerBug(
     if (!gh || !headSha) throw new Error(gh ? `${input.base_ref} was not found` : 'no GitHub token')
     await gh.create(input.branch, headSha)
   } catch (err) {
-    plog.warn('no branch for one run per bug; one agent takes every bug', { attemptId: row.id, err: text(err) })
+    plog.warn('no branch for one run per bug; one agent takes every bug', { attemptId: row.id, err: errorForLog(err) })
     return null
   }
   const first = input.steps.findIndex((s) => !s.outcome)
@@ -186,7 +187,7 @@ export async function startPerBug(
   const { error } = await db.from('fix_attempts').update({ fix_plan: state, branch_name: state.branch, started_at: now.toISOString() }).eq('id', row.id)
   if (error) {
     // Before the fix_plan column there is nowhere to keep the runs.
-    plog.warn('per-bug state not stored; one agent takes every bug', { attemptId: row.id, err: error.message })
+    plog.warn('per-bug state not stored; one agent takes every bug', { attemptId: row.id, err: errorForLog(error) })
     return null
   }
   return (await startStep(db, row, state, now)) ?? state
@@ -202,7 +203,7 @@ async function readStep(db: SupabaseClient, row: PerBugRow, state: PerBugState, 
     try {
       run = await (deps.readRun ?? readReadOnlyRun)(apiKey, step.agent_id, step.run_id ?? null)
     } catch (err) {
-      plog.warn('per-bug run not read (next tick, or the time limit)', { attemptId: row.id, err: text(err) })
+      plog.warn('per-bug run not read (next tick, or the time limit)', { attemptId: row.id, err: errorForLog(err) })
     }
   }
   const ended = runEnd(step, run, now)
@@ -348,7 +349,7 @@ async function advanceOne(db: SupabaseClient, row: PerBugRow, read: PerBugState,
       } catch (err) {
         if (err instanceof FixStoppedError) return 'lost'
         if (passing(err) && age < PER_BUG_START_RETRY_MS) {
-          plog.warn("the next bug's agent did not start (next tick)", { attemptId: row.id, err: text(err) })
+          plog.warn("the next bug's agent did not start (next tick)", { attemptId: row.id, err: errorForLog(err) })
           return 'waiting'
         }
         why = text(err)
@@ -370,7 +371,7 @@ async function keepChildrenAlive(db: SupabaseClient, leadId: string, now: Date):
     .update({ status: 'running', started_at: now.toISOString(), completed_at: null, error: null })
     .eq('combined_into', leadId)
     .neq('status', 'cancelled')
-  if (error) plog.warn("the other bugs' attempts not kept open", { leadId, err: error.message })
+  if (error) plog.warn("the other bugs' attempts not kept open", { leadId, err: errorForLog(error) })
 }
 
 export interface PerBugSummary {
@@ -395,7 +396,7 @@ export async function advancePerBug(db: SupabaseClient, deps: PerBugDeps = {}): 
     .order('updated_at', { ascending: true })
     .limit(PER_BUG_BATCH)
   if (error) {
-    plog.warn('per-bug scan failed (next tick)', { err: error.message })
+    plog.warn('per-bug scan failed (next tick)', { err: errorForLog(error) })
     return summary
   }
   for (const row of (data ?? []) as Array<PerBugRow & { fix_plan: unknown }>) {
@@ -416,7 +417,7 @@ export async function advancePerBug(db: SupabaseClient, deps: PerBugDeps = {}): 
     } catch (err) {
       // GitHub or the database did not answer: the state is as it was, and the next tick goes on.
       summary.errors++
-      plog.warn('per-bug fix not advanced (next tick)', { attemptId: row.id, err: text(err) })
+      plog.warn('per-bug fix not advanced (next tick)', { attemptId: row.id, err: errorForLog(err) })
       await keepChildrenAlive(db, row.id, deps.now ?? new Date())
     }
   }

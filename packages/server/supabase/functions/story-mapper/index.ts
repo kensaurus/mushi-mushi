@@ -17,6 +17,7 @@
 
 import { getServiceClient } from '../_shared/db.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { withAnthropicOrOpenAi, WalletDeniedError } from '../_shared/llm-failover.ts'
@@ -280,7 +281,7 @@ Deno.serve(
           // hits the bridge again and would stringify away `reason` /
           // `balanceMicro`, which the caller needs to prompt a top-up.
           if (err instanceof WalletDeniedError) throw err
-          log.warn('LLM call failed on story-mapper attempt', { run_id, attempt, error: String(err).slice(0, 200) })
+          log.warn('LLM call failed on story-mapper attempt', { run_id, attempt, error: errorForLog(err) })
           lastIssues = String(err).slice(0, 300)
         }
         attempt++
@@ -371,7 +372,7 @@ Deno.serve(
             }
           }
         } catch (err) {
-          log.warn('Cursor Cloud refinement failed (non-fatal)', { run_id, error: String(err).slice(0, 200) })
+          log.warn('Cursor Cloud refinement failed (non-fatal)', { run_id, error: errorForLog(err) })
         }
       }
 
@@ -409,7 +410,7 @@ Deno.serve(
         error_message: message.slice(0, 1000),
         finished_at: new Date().toISOString(),
       }).eq('id', run_id)
-      if (failErr) log.warn('failed to mark story_map_run failed', { run_id, error: failErr.message })
+      if (failErr) log.warn('failed to mark story_map_run failed', { run_id, error: errorForLog(failErr) })
 
       // An empty hosted-LLM wallet is the caller's to fix (top up or add a
       // key), not a server failure: 402 with what the top-up prompt needs.

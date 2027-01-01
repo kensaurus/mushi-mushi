@@ -24,6 +24,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { UX_CAPTURES_BUCKET } from '../../_shared/ux-runs.ts'
@@ -74,7 +75,7 @@ async function signPaths(db: Db, paths: string[]): Promise<Map<string, string>> 
   if (!unique.length) return out
   const { data, error } = await db.storage.from(UX_CAPTURES_BUCKET).createSignedUrls(unique, READ_URL_TTL_SEC)
   if (error) {
-    tlog.warn('could not sign baseline urls', { err: error.message })
+    tlog.warn('could not sign baseline urls', { err: errorForLog(error) })
     return out
   }
   for (const u of data ?? []) if (u.path && u.signedUrl) out.set(u.path, toPublicSupabaseUrl(u.signedUrl))
@@ -103,7 +104,7 @@ async function readFixes(db: Db, projectId: string, since: string): Promise<Time
     .order('repaired_at', { ascending: false })
     .limit(2000)
   if (error) {
-    tlog.warn('could not read the repairs', { err: error.message })
+    tlog.warn('could not read the repairs', { err: errorForLog(error) })
     return null
   }
   // Upkeep repairs no bug. Its report has the id of its fix, so the few ids are read by name.

@@ -25,6 +25,7 @@ import { getServiceClient } from './db.ts'
 import { dispatchRewardWebhook } from './reward-webhooks.ts'
 import { evaluateTier } from './tier-evaluator.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const qlog = log.child('quest-tracker')
 
@@ -70,11 +71,11 @@ export async function evaluateQuestProgress(opts: {
     .select('id, name, project_id, steps, repeatable, expires_after_days')
     .eq('organization_id', organizationId)
     .eq('enabled', true)
-  if (error) return qlog.warn('quests_read_failed', { organizationId, error: error.message })
+  if (error) return qlog.warn('quests_read_failed', { organizationId, error: errorForLog(error) })
   const quests = ((data ?? []) as QuestRow[]).filter((q) => (!q.project_id || q.project_id === projectId) && q.steps?.length)
 
   for (const quest of quests) {
-    const failed = (what: string, message: string) => qlog.warn(what, { questId: quest.id, endUserId, error: message })
+    const failed = (what: string, err: unknown) => qlog.warn(what, { questId: quest.id, endUserId, error: errorForLog(err) })
 
     const { data: running, error: runningErr } = await db
       .from('quest_progress')
@@ -83,7 +84,7 @@ export async function evaluateQuestProgress(opts: {
       .eq('end_user_id', endUserId)
       .eq('status', 'in_progress')
       .maybeSingle()
-    if (runningErr) { failed('quest_progress_read_failed', runningErr.message); continue }
+    if (runningErr) { failed('quest_progress_read_failed', runningErr); continue }
 
     const last = quest.steps.length - 1
     let progress = running as ProgressRow | null
@@ -99,7 +100,7 @@ export async function evaluateQuestProgress(opts: {
           .eq('end_user_id', endUserId)
           .eq('status', 'completed')
           .limit(1)
-        if (doneErr) { failed('quest_progress_read_failed', doneErr.message); continue }
+        if (doneErr) { failed('quest_progress_read_failed', doneErr); continue }
         if ((done ?? []).length > 0) continue
       }
 
@@ -119,12 +120,12 @@ export async function evaluateQuestProgress(opts: {
         .select('id, next_step_index, expires_at')
         .single()
       // 23505: the same person started it at the same moment, from another request.
-      if (createErr) { if (createErr.code !== '23505') failed('quest_start_failed', createErr.message); continue }
+      if (createErr) { if (createErr.code !== '23505') failed('quest_start_failed', createErr); continue }
       progress = created as ProgressRow
       if (last > 0) continue
     } else if (progress.expires_at && new Date(progress.expires_at) < new Date()) {
       const { error: expireErr } = await db.from('quest_progress').update({ status: 'expired' }).eq('id', progress.id).eq('status', 'in_progress')
-      if (expireErr) failed('quest_expire_failed', expireErr.message)
+      if (expireErr) failed('quest_expire_failed', expireErr)
       continue
     }
 
@@ -138,7 +139,7 @@ export async function evaluateQuestProgress(opts: {
         .eq('id', progress.id)
         .eq('status', 'in_progress')
         .eq('next_step_index', step)
-      if (stepErr) failed('quest_step_failed', stepErr.message)
+      if (stepErr) failed('quest_step_failed', stepErr)
       continue
     }
 
@@ -147,7 +148,7 @@ export async function evaluateQuestProgress(opts: {
       p_project_id: projectId,
       p_step: step,
     })
-    if (completeErr) { failed('quest_complete_failed', completeErr.message); continue }
+    if (completeErr) { failed('quest_complete_failed', completeErr); continue }
     const outcome = result as { completed: boolean; points: number; reason?: string }
     if (!outcome.completed) { qlog.info('quest_not_completed', { questId: quest.id, endUserId, reason: outcome.reason }); continue }
 
@@ -165,7 +166,7 @@ async function onQuestCompleted(opts: { quest: QuestRow; endUserId: string; orga
     try {
       await evaluateTier(db, endUserId, organizationId, points)
     } catch (err) {
-      qlog.warn('quest_tier_failed', { questId: quest.id, error: String(err) })
+      qlog.warn('quest_tier_failed', { questId: quest.id, error: errorForLog(err) })
     }
   }
 
@@ -180,6 +181,6 @@ async function onQuestCompleted(opts: { quest: QuestRow; endUserId: string; orga
       bonus_points: points,
     })
   } catch (err) {
-    qlog.warn('quest_webhook_failed', { questId: quest.id, error: String(err) })
+    qlog.warn('quest_webhook_failed', { questId: quest.id, error: errorForLog(err) })
   }
 }

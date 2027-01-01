@@ -25,6 +25,7 @@
  */
 
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const log = rootLog.child('fix-decisions')
 
@@ -311,12 +312,12 @@ export async function recordFixDecision(
       ...(rec.decider.evidence === 'person_verified' ? { p_proof_id: rec.decider.proofId ?? null } : {}),
     })
     if (error) {
-      log.warn('fix decision not recorded', { fixAttemptId, decision: rec.decision, err: String(error.message ?? '').slice(0, 200) })
+      log.warn('fix decision not recorded', { fixAttemptId, decision: rec.decision, err: errorForLog(error) })
       return null
     }
     return typeof data === 'string' ? data : null
   } catch (err) {
-    log.warn('fix decision not recorded', { fixAttemptId, decision: rec.decision, err: String(err).slice(0, 200) })
+    log.warn('fix decision not recorded', { fixAttemptId, decision: rec.decision, err: errorForLog(err) })
     return null
   }
 }
@@ -335,12 +336,12 @@ export async function markMergeOverReview(db: unknown, fixAttemptId: string, rea
       .eq('decided_by_kind', 'person')
       .eq('actor_evidence', 'person_verified')
     if (error) {
-      log.warn('merge over review not recorded', { fixAttemptId, err: String(error.message ?? '').slice(0, 200) })
+      log.warn('merge over review not recorded', { fixAttemptId, err: errorForLog(error) })
       return false
     }
     return true
   } catch (err) {
-    log.warn('merge over review not recorded', { fixAttemptId, err: String(err).slice(0, 200) })
+    log.warn('merge over review not recorded', { fixAttemptId, err: errorForLog(err) })
     return false
   }
 }

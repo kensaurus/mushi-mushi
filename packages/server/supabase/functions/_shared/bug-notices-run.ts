@@ -21,6 +21,7 @@ import { AI_PART, withPlainAiNotice } from './ai-text-mark.ts'
 import { noticeItems, noticeText, planNotices, type NoticeItem, type NoticeSettings } from './bug-notices.ts'
 import { loadFixQueues } from './fix-queue-load.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { DEFAULT_PAGE_ROWS, readAllPages } from './paged-read.ts'
 import { accessibleProjectIds, writableApps } from './project-access.ts'
 import { putOffUntil } from './security-check/later.ts'
@@ -150,7 +151,7 @@ export async function runBugNotices(db: Db, now: Date = new Date(), deps: BugNot
         try {
           appsOf.set(userId, await deps.appsOf(db, userId))
         } catch (err) {
-          log.warn('apps of a person could not be read', { userId, err: String(err).slice(0, 200) })
+          log.warn('apps of a person could not be read', { userId, err: errorForLog(err) })
         }
       }),
     )
@@ -165,7 +166,7 @@ export async function runBugNotices(db: Db, now: Date = new Date(), deps: BugNot
       try {
         if (await tellOne(db, row, mine, apps.map((id) => needs.get(id)!), now, deps)) out.notices += 1
       } catch (err) {
-        log.warn('notice not sent', { userId: row.user_id, err: String(err).slice(0, 200) })
+        log.warn('notice not sent', { userId: row.user_id, err: errorForLog(err) })
       }
     }
   }
@@ -190,7 +191,7 @@ async function tellOne(db: Db, row: SettingsRow, taken: string, apps: readonly A
       .eq('user_id', row.user_id)
       .eq('round_at', from)
       .select('user_id')
-    if (error) log.warn('memory of notices not saved', { userId: row.user_id, err: error.message })
+    if (error) log.warn('memory of notices not saved', { userId: row.user_id, err: errorForLog(error) })
     return !error && (data ?? []).length > 0
   }
   // One millisecond on: a round that took the row in the same millisecond finds it changed too.
@@ -209,7 +210,7 @@ async function tellOne(db: Db, row: SettingsRow, taken: string, apps: readonly A
     )
     .catch((err: unknown) => ({ sent: 0, failed: 0, error: String(err).slice(0, 200) }))
   if (res.sent > 0) return true
-  log.warn('notice reached no device', { userId: row.user_id, err: res.error ?? `${res.failed} refused` })
+  log.warn('notice reached no device', { userId: row.user_id, err: res.error == null ? `${res.failed} refused` : errorForLog(res.error) })
   await save(saved, taken, { told: plan.known })
   return false
 }

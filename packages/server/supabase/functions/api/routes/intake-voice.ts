@@ -29,6 +29,7 @@ import { boundedArray } from '../../_shared/bounded-array.ts'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { withIdempotency } from '../../_shared/idempotency.ts'
 import { getStorageSettings } from '../../_shared/storage.ts'
@@ -190,9 +191,9 @@ export function registerIntakeVoiceRoutes(app: Hono<{ Variables: Variables }>): 
           return jsonError(c, 'RATE_LIMITED', 'Voice intake rate limit exceeded. Retry in 60 seconds.', 429)
         }
         if (rateOutcome === 'fail-open') {
-          vlog.warn('report_ingest_rate_limit_claim missing (fail-open, migration window)', { err: rateErr?.message })
+          vlog.warn('report_ingest_rate_limit_claim missing (fail-open, migration window)', { err: rateErr ? errorForLog(rateErr) : undefined })
         } else if (rateOutcome === 'fail-closed') {
-          vlog.error('voice intake rate limit claim failed — failing closed', { err: rateErr?.message })
+          vlog.error('voice intake rate limit claim failed — failing closed', { err: rateErr ? errorForLog(rateErr) : undefined })
           c.header('Retry-After', '30')
           return jsonError(c, 'RATE_LIMITED', 'Voice intake temporarily unavailable. Retry shortly.', 429)
         }
@@ -285,7 +286,7 @@ export function registerIntakeVoiceRoutes(app: Hono<{ Variables: Variables }>): 
     const path = `${projectId}/${crypto.randomUUID()}.${ext}`
     const { data, error } = await db.storage.from(VOICE_INTAKE_BUCKET).createSignedUploadUrl(path)
     if (error || !data) {
-      vlog.error('createSignedUploadUrl failed', { projectId, err: error?.message })
+      vlog.error('createSignedUploadUrl failed', { projectId, err: error ? errorForLog(error) : undefined })
       return jsonError(c, 'UPSTREAM_ERROR', 'Could not mint an upload URL. Retry in a moment.', 502)
     }
     return c.json({

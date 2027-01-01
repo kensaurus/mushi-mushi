@@ -19,6 +19,7 @@ import { sendBotMessage } from './slack.ts'
 import { sendTelegramMessage } from './telegram.ts'
 import { sendWebPushToUser } from './web-push.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 
 const log = rootLog.child('voice-return')
 
@@ -106,7 +107,7 @@ export async function notifyVoiceSessionsForReport(
       .eq('report_id', reportId)
       .in('status', ['dispatched', 'notified'])
     if (error) {
-      log.warn('voice return lookup failed', { projectId, reportId, err: error.message })
+      log.warn('voice return lookup failed', { projectId, reportId, err: errorForLog(error) })
       return
     }
     const sessions = (data as ReturnSessionRow[] | null) ?? []
@@ -174,9 +175,9 @@ export async function notifyVoiceSessionsForReport(
       const patch: Record<string, unknown> = { status: 'notified' }
       if (details.prUrl) patch.pr_url = details.prUrl
       const { error: updErr } = await db.from('voice_intake_sessions').update(patch).eq('id', session.id)
-      if (updErr) log.warn('voice session notified update failed', { sessionId: session.id, err: updErr.message })
+      if (updErr) log.warn('voice session notified update failed', { sessionId: session.id, err: errorForLog(updErr) })
     }
   } catch (err) {
-    log.warn('voice return path failed', { projectId, reportId, event, err: String(err).slice(0, 300) })
+    log.warn('voice return path failed', { projectId, reportId, event, err: errorForLog(err) })
   }
 }
