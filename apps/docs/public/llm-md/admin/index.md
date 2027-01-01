@@ -133,5 +133,3 @@ It never says that a job failed when nobody reported that.
 ## See it
 
 The report button on a real app (glot.it), and the Fixes page of the Mushi Mushi console. Click a picture to open the live page.
-
-The picture of Fixes is older than the menu: the five steps now stand in the menu at the side, not on top.
