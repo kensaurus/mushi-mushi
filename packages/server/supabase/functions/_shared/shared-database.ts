@@ -38,8 +38,8 @@ export function codeIndexUse(db: SupabaseClient): PrefixUse {
     return n
   }
   return {
-    // `_` is a wildcard in LIKE.
-    rows: (projectId, prefix) => count(live(projectId).like('content_preview', `%${prefix.replace(/_/g, '\\_')}%`)),
+    // `_` and `%` are wildcards in LIKE, `\` is its escape.
+    rows: (projectId, prefix) => count(live(projectId).like('content_preview', `%${prefix.replace(/[\\%_]/g, '\\$&')}%`)),
     indexed: async (projectId) => (await count(live(projectId))) > 0,
   }
 }
