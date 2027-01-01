@@ -16,7 +16,7 @@ import { getStoredProjectScopeMode, openAppOnly } from '../../lib/projectScope'
 const SHOWN = 3
 
 /** One thing too many is shown, never counted: "1 more" of what? */
-export const rowsShown = (n: number): number => (n === SHOWN + 1 ? n : Math.min(n, SHOWN))
+const rowsShown = (n: number): number => (n === SHOWN + 1 ? n : Math.min(n, SHOWN))
 
 /** `first`: the strong row, and it says why: the colour alone read as an alarm (newcomers, 2027-01-01). */
 function Row({ need, first, alone, onOpen }: { need: MenuNeed; first: boolean; alone: boolean; onOpen: () => void }) {

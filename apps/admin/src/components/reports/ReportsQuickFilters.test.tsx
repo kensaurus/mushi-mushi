@@ -74,7 +74,7 @@ describe('the state tabs and severity numbers', () => {
     act(() => unknown.querySelector('button')!.click())
     expect(onRetry).toHaveBeenCalledTimes(1)
     // The tabs still open each list.
-    expect(tabs().map((t) => t.textContent)).toEqual(['Open', 'Reopened', 'Fixing', 'All'])
+    expect(tabs().map((t) => t.textContent)).toEqual(['Open', 'Came back', 'Fixing', 'All'])
     // While it loads, and once it is read, nothing says so.
     show({ facets: undefined })
     expect(host.querySelector('[data-testid="reports-counts-unknown"]')).toBeNull()
@@ -112,7 +112,7 @@ describe('the state tabs and severity numbers', () => {
 
   it('shows the four usual tabs while the counts load, so they do not jump when these come', () => {
     show({ facets: undefined })
-    expect(tabs().map((t) => t.textContent)).toEqual(['Open…', 'Reopened…', 'Fixing…', 'All…'])
+    expect(tabs().map((t) => t.textContent)).toEqual(['Open…', 'Came back…', 'Fixing…', 'All…'])
     expect(host.textContent).not.toContain('Any status:')
     show({ facets: undefined, status: 'dismissed' })
     expect(tab('Dismissed').getAttribute('aria-selected')).toBe('true')
@@ -129,8 +129,8 @@ describe('the state tabs and severity numbers', () => {
 
   it('a bug that came back is counted beside Open, never only under More', () => {
     const set = show({ facets: { ...FACETS, byStatus: { ...FACETS.byStatus, reopened: 2 } } })
-    expect(tabs().slice(0, 2).map((t) => t.textContent)).toEqual(['Open63', 'Reopened2'])
-    act(() => tab('Reopened').click())
+    expect(tabs().slice(0, 2).map((t) => t.textContent)).toEqual(['Open63', 'Came back2'])
+    act(() => tab('Came back').click())
     expect(set).toHaveBeenLastCalledWith('status', 'reopened')
   })
 
