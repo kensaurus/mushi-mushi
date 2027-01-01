@@ -30,6 +30,7 @@ import {
   parseCursorModelSpec,
   readCursorArtifact,
 } from '../../_shared/cursor-cloud.ts'
+import { noAgentStart } from '../../_shared/ai-scan/no-agent.ts'
 import { cursorKeyById } from '../../_shared/cursor-key-by-id.ts'
 import { readReadOnlyRun } from '../../_shared/cursor-readonly-agent.ts'
 import { repoKey } from '../../_shared/cursor-repo-reach.ts'
@@ -60,6 +61,7 @@ export interface PatchRunDeps {
   keyById: typeof cursorKeyById
   repo: typeof auditRepo
   safety: typeof safetyCheck
+  noAgent: typeof noAgentStart
   rateLimit: typeof claimTenantRateLimitStrict
   logAudit: typeof logAudit
   isAgentAccount: typeof isAgentAccount
@@ -83,6 +85,7 @@ const defaultDeps: PatchRunDeps = {
   keyById: cursorKeyById,
   repo: auditRepo,
   safety: safetyCheck,
+  noAgent: noAgentStart,
   rateLimit: claimTenantRateLimitStrict,
   logAudit,
   isAgentAccount,
@@ -136,6 +139,8 @@ export function registerPatchRunRoutes(app: Hono<{ Variables: Variables }>, deps
     if (typeof task !== 'string' || !task.trim() || task.length > TASK_MAX) return no(c, 'BAD_REQUEST', `task must be text of at most ${TASK_MAX} characters`, 400)
     const safety = await deps.safety(o.db, o.projectId, 'fix')
     if (!safety.allowed) return no(c, safety.code, safety.reason, safety.code === 'SAFETY_UNAVAILABLE' ? 503 : 409)
+    const noAgent = await deps.noAgent(o.db, o.projectId)
+    if (noAgent) return no(c, 'REPO_NEEDS_A_PERSON', noAgent.reason, 409)
     const repo = await deps.repo(o.db, o.projectId)
     if (!repo) return no(c, 'NO_REPO', 'Connect a GitHub repo to this app first.', 400)
     if (!(await deps.isPublic(repo.url))) return no(c, 'REPO_NOT_PUBLIC', "Only a public repo can be worked on by an account that has no access to it.", 409)

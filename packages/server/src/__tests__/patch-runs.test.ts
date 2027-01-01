@@ -23,7 +23,7 @@ const KEY = '10000000-0000-4000-8000-000000000002'
 const START = { cursorKeyId: KEY, name: 'bl-12', model: 'grok-4.7?reasoning_effort=high', task: 'Repair row BL-12.' }
 const S3 = 'https://cloud-agent-artifacts.s3.us-east-1.amazonaws.com/x?sig=1'
 
-function setup(o: { spendDown?: boolean; agent?: boolean; isPublic?: boolean; paused?: boolean; role?: string; conflict?: boolean; size?: number; address?: string; limited?: boolean } = {}) {
+function setup(o: { spendDown?: boolean; agent?: boolean; isPublic?: boolean; paused?: boolean; dirty?: boolean; role?: string; conflict?: boolean; size?: number; address?: string; limited?: boolean } = {}) {
   const calls: Array<{ url: string; method: string; auth: string | null; body: any }> = []
   const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status })
   const cursorFetch = (async (url: string, init: RequestInit = {}) => {
@@ -41,6 +41,7 @@ function setup(o: { spendDown?: boolean; agent?: boolean; isPublic?: boolean; pa
     getServiceClient: () => ({}), access: async () => ({ allowed: true, role: o.role ?? 'member' }),
     keyState: async () => ({ active: true, spendDown: o.spendDown ?? true }), keyById: vi.fn(async () => ({ ok: true, apiKey: 'crsr_secret', keyId: KEY })),
     repo: async () => ({ url: 'https://github.com/o/r', installationId: null, uncovered: [] }), safety: async () => (o.paused ? { allowed: false, code: 'PROJECT_PAUSED', reason: 'Paused.' } : { allowed: true }),
+    noAgent: async () => (o.dirty ? { reason: 'A person must clean this repo first.' } : null),
     rateLimit: async () => ({ allowed: !o.limited }), logAudit: async (...a: unknown[]) => { audits.push(a) }, isAgentAccount: () => o.agent ?? false, isPublic: async () => o.isPublic ?? true, cursorFetch,
   } as unknown as PatchRunDeps
   const app = new Hono()
@@ -64,6 +65,7 @@ describe('starting a run', () => {
   it.each([
     ['a private repo', { isPublic: false }, 'REPO_NOT_PUBLIC', 409],
     ['a paused app', { paused: true }, 'PROJECT_PAUSED', 409],
+    ['a repo a person must clean first', { dirty: true }, 'REPO_NEEDS_A_PERSON', 409],
     ['a viewer', { role: 'viewer' }, 'FORBIDDEN', 403],
     ['an agent naming an account its owner kept', { spendDown: false, agent: true }, 'ACCOUNT_CANNOT_PAY', 409],
     ['too many in an hour', { limited: true }, 'RATE_LIMITED', 429],
