@@ -11,8 +11,8 @@ import { checkInSource, type IngestSetupPayload } from './heartbeat-wait.js'
 export interface WizardEvidence {
   install: { ok: boolean; failed: boolean; command: string }
   settings: { ok: boolean; file: string }
-  /** The file that imports the SDK, or where the snippet still has to go. */
-  code: { file: string } | { pasteInto: string }
+  /** The file where the app uses the SDK, what is left when its code is there unused, or where the snippet still has to go. */
+  code: { file: string } | { unused: string } | { pasteInto: string }
   /** A check-in from the app itself, not from this terminal. */
   appCheckIn: { seenAt: string; from: string | null } | null
   /** How this kind of app makes its first check-in. */
@@ -43,7 +43,9 @@ export function wizardMilestones(e: WizardEvidence): Milestone[] {
     {
       label: "SDK added to your app's code",
       done: codeFile !== null,
-      detail: codeFile ?? `paste the snippet above into ${'pasteInto' in e.code ? e.code.pasteInto : 'your app'}`,
+      detail: 'unused' in e.code
+        ? `added, not yet used: ${e.code.unused}`
+        : 'pasteInto' in e.code ? `paste the snippet above into ${e.code.pasteInto}` : e.code.file,
     },
     {
       label: 'App connected',

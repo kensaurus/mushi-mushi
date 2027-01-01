@@ -38,8 +38,8 @@ It opens your browser once, where you sign in or make a free account. Then it in
 package and writes your settings. In most apps the last part is yours: it prints a few lines of
 code for you to paste.
 
-**Next.js needs two files.** The terminal prints `app/providers.tsx`. The button appears only
-after `app/layout.tsx` uses it: [copy both files](/quickstart/react#nextjs-app-router).
+**Next.js needs two files.** The terminal prints both, `app/providers.tsx` and `app/layout.tsx`. The
+button appears only after the second one uses the first: [see both files](/quickstart/react#nextjs-app-router).
 Another kind of app? [Pick it below](#pick-your-framework).
 
 Now start your app, or restart it if it was running, and open it in your browser.

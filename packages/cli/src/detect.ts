@@ -92,7 +92,8 @@ export const FRAMEWORKS: Record<FrameworkId, Framework> = {
     packageName: 'mushi-mushi',
     importPath: 'mushi-mushi/react',
     needsWebPackage: false,
-    snippet: () => `// app/providers.tsx (or pages/_app.tsx for /pages router)
+    // This file alone shows no button: the second edit is nextLayoutStep (sdk-use.ts).
+    snippet: () => `// app/providers.tsx (src/app/providers.tsx when your app folder is in src)
 'use client'
 import { MushiProvider } from 'mushi-mushi/react'
 

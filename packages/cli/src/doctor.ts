@@ -9,7 +9,7 @@
 
 import { addressProblem } from './server-address.js';
 import { ANGULAR_SETTINGS_FILE, hasAngularSettings, readAngularSettings } from './angular-settings.js';
-import { isLauncherOnly, isMushiSdkPackage } from './detect.js';
+import { detectFramework, isLauncherOnly, isMushiSdkPackage, readPackageJson } from './detect.js';
 import { CLOUD_API_ENDPOINT, CLOUD_MCP_OAUTH_URL } from './endpoint.js';
 import { checkInSource, fetchIngestSetup } from './heartbeat-wait.js';
 import { apiKeyHeaders, sanitizeCliCredentials, sanitizeEndpoint } from './sanitize-config.js';
@@ -1421,17 +1421,24 @@ export async function runDoctor(
   // adding the init snippet is the single most common half-setup, and it
   // used to be indistinguishable from a fully wired app.
   if (sdkCheck?.ok && !sdkCheck.warn) {
-    const { findSdkImport } = await import('./snippet-inject.js');
-    const imported = await findSdkImport(options.cwd ?? process.cwd());
+    const { findSdkUse, nextLayoutStep, unusedHint } = await import('./sdk-use.js');
+    const cwd = options.cwd ?? process.cwd();
+    const framework = detectFramework(cwd, readPackageJson(cwd)).id;
+    const use = await findSdkUse(cwd, framework);
+    const layout = framework === 'next' ? await nextLayoutStep(cwd) : null;
+    const imported = use ? null : await (await import('./snippet-inject.js')).findSdkImport(cwd);
     checks.push(
-      imported
-        ? { name: 'SDK init snippet wired', ok: true, detail: `Found SDK usage in ${imported.file}` }
+      use
+        ? use.used
+          ? { name: 'SDK init snippet wired', ok: true, detail: `Found SDK usage in ${use.file}` }
+          : { name: 'SDK init snippet wired', ok: true, warn: true, detail: `Added in ${use.file}, not yet used: ${unusedHint(use.file, layout)}` }
         : {
             name: 'SDK init snippet wired',
             ok: true,
             warn: true,
-            detail:
-              'Package installed but no @mushi-mushi import found in src/app — paste the init snippet from `mushi init` into your entry file.',
+            detail: imported
+              ? `${(await import('node:path')).relative(cwd, imported.file)} imports Mushi Mushi, but nothing that starts it was found. \`npx mushi-mushi\` prints the code.`
+              : 'Package installed but no @mushi-mushi import found in src/app — paste the init snippet from `mushi init` into your entry file.',
           },
     );
     const address = await addressProblem(options.cwd ?? process.cwd(), config.endpoint);

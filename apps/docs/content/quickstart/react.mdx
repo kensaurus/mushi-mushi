@@ -104,9 +104,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 ```
 
-`npx mushi-mushi` prints only the first file. It does not change your app's code, and its
-checklist ticks the code as added once the first file is there. Without the second file there is
-no button.
+`npx mushi-mushi` does not change these files for you. From version 0.57.0 of the CLI it prints
+both, with the paths of your app, and its checklist ticks the code only when a layout (or
+`pages/_app`) really uses the first file. Until then the line says "added, not yet used", and
+there is no button.
 
 Keep callbacks such as `beforeSend` inside `providers.tsx`, because a Server
 Component cannot pass functions to a client one.

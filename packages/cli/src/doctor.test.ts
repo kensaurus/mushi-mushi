@@ -5,6 +5,7 @@
  */
 
 import { apiRoutes, refusalOf } from '../../../scripts/lib/caller-routes.mjs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -698,5 +699,41 @@ describe('a check-in from this terminal is not the app', () => {
     expect(await heartbeat(null, 'node')).toMatchObject({ ok: true, warn: true });
     expect((await heartbeat(null, 'node'))?.detail).toContain("doesn't prove your app's SDK works");
     expect((await heartbeat('http://localhost:3000', 'Mozilla/5.0'))?.warn).toBeFalsy();
+  });
+});
+
+describe('the check of the code in a Next.js app', () => {
+  const PROVIDERS = "import { MushiProvider } from 'mushi-mushi/react'\nexport const Providers = ({ children }) => <MushiProvider config={{}}>{children}</MushiProvider>";
+  const wired = async (layout: string, providers = PROVIDERS) => {
+    const cwd = mkdtempSync(join(tmpdir(), 'mushi-doctor-next-'));
+    try {
+      mkdirSync(join(cwd, 'app'));
+      mkdirSync(join(cwd, 'node_modules/mushi-mushi'), { recursive: true });
+      writeFileSync(join(cwd, 'node_modules/mushi-mushi/package.json'), JSON.stringify({ name: 'mushi-mushi', version: '1.51.0' }));
+      writeFileSync(join(cwd, 'package.json'), JSON.stringify({ dependencies: { next: '16.0.0', 'mushi-mushi': '^1.51.0' } }));
+      writeFileSync(join(cwd, 'app/providers.tsx'), providers);
+      writeFileSync(join(cwd, 'app/layout.tsx'), layout);
+      const { checks } = await runDoctor(makeConfig(), { cwd, fetch: mockFetch(200) });
+      return checks.find((c) => c.name === 'SDK init snippet wired');
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  };
+
+  it('warns while no layout uses the provider, and says what to do', async () => {
+    expect(await wired('export default ({ children }) => <html>{children}</html>')).toMatchObject({
+      warn: true,
+      detail: 'Added in app/providers.tsx, not yet used: in app/layout.tsx, wrap {children} in <Providers>',
+    });
+  });
+
+  it('names the file that only reports errors, instead of saying that there is no import', async () => {
+    const check = await wired("import { MushiErrorBoundary } from 'mushi-mushi/react'\nexport default ({ children }) => <MushiErrorBoundary>{children}</MushiErrorBoundary>", '');
+    expect(check).toMatchObject({ warn: true, detail: expect.stringMatching(/^app[\\/]layout\.tsx imports Mushi Mushi, but nothing that starts it was found/) });
+  });
+
+  it('is fine once the layout renders it', async () => {
+    const check = await wired("import { Providers } from './providers'\nexport default ({ children }) => <html><Providers>{children}</Providers></html>");
+    expect(check).toEqual({ name: 'SDK init snippet wired', ok: true, detail: 'Found SDK usage in app/layout.tsx' });
   });
 });
