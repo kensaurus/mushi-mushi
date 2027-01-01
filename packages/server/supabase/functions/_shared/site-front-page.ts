@@ -12,14 +12,14 @@
 import { publicFetch } from './safe-fetch.ts'
 
 export interface FrontPageCheck {
-  /** `refused`: it answered, but turned the check away (401, 403, 429), so nobody knows what a visitor sees. */
+  /** `down`: no answer, a server error, or no such page. `refused`: any other 4xx, so nobody knows what a visitor sees. */
   state: 'up' | 'down' | 'refused'
   /** The HTTP status; null when nothing answered. */
   status: number | null
   at: string
 }
 
-const REFUSED: ReadonlySet<number> = new Set([401, 403, 429])
+const isDown = (status: number) => status >= 500 || status === 404 || status === 410
 const TIMEOUT_MS = 8_000
 const SECOND_TRY_MS = 3_000
 
@@ -36,7 +36,7 @@ export async function checkFrontPage(url: string, deps: FrontPageDeps): Promise<
   const once = async (): Promise<Omit<FrontPageCheck, 'at'> | null> => {
     try {
       const { status } = await (deps.get ?? plainGet)(url)
-      return { state: status < 400 ? 'up' : REFUSED.has(status) ? 'refused' : 'down', status }
+      return { state: status < 400 ? 'up' : isDown(status) ? 'down' : 'refused', status }
     } catch (err) {
       const why = String(err)
       if (why.includes('outbound-blocked') && !why.includes('DNS_FAILED')) return null
