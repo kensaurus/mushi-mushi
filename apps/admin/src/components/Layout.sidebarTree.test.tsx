@@ -139,6 +139,11 @@ const heads = () => [...nav().querySelectorAll<HTMLAnchorElement>('[data-place-r
 const stepNow = () => heads().filter((a) => a.getAttribute('aria-current') === 'step').map((a) => a.getAttribute('href'))
 const place = () => nav().querySelector('[data-testid="place-menu"]')?.getAttribute('data-place') ?? null
 const rows = (root: Element = nav()) => [...root.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'))
+/** Opens the open step's "More" (ADR 0176). */
+function openMore(): void {
+  const more = nav().querySelector<HTMLButtonElement>('[data-testid="nav-more"][aria-expanded="false"]')
+  if (more) act(() => more.click())
+}
 /** The pages of the step that is open. */
 const openPages = () => rows(nav().querySelector('[id^="nav-place-"]')!)
 
@@ -342,6 +347,7 @@ describe("the phone's menu", () => {
     expect([...menu.querySelectorAll('button[aria-expanded]')].filter((b) => b.getAttribute('data-testid')?.startsWith('nav-place')).map((b) => b.getAttribute('aria-expanded'))).toEqual(['false', 'false', 'true', 'false', 'false', 'false'])
     expect(menu.querySelector('#nav-place-check a[href="/qa-coverage"][aria-current="page"]')).not.toBeNull()
     act(() => toggle('catch').click())
+    openMore()
     expect(menu.querySelector('#nav-place-catch a[href="/signals"]')).not.toBeNull()
     expect(menu.querySelector('#nav-place-check')).toBeNull()
   })
@@ -353,6 +359,7 @@ describe("the phone's menu", () => {
     const seen: Array<string | null> = rows(menu)
     for (const id of ['catch', 'fix', 'check', 'ship', 'improve', 'settings']) {
       if (toggle(id).getAttribute('aria-expanded') === 'false') act(() => toggle(id).click())
+      openMore()
       seen.push(...rows(menu.querySelector(`#nav-place-${id}`)!))
     }
     for (const p of ['/portfolio', '/rewards', '/lessons', '/security', '/releases', '/ops', '/journeys', '/health?view=upkeep', '/health?view=checks', '/team', '/connect']) expect(seen, p).toContain(p)
@@ -436,12 +443,22 @@ describe('what needs you stands over the menu, once', () => {
       const box = nav().querySelector('[data-testid="menu-needs"]')!
       expect([...box.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['3 code checks fail', '9 bugs need you'])
       expect(box.compareDocumentPosition(nav().querySelector('[data-testid="place-menu"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-      // The step numbers are the only digits of the menu itself.
-      expect(nav().querySelector('[data-testid="place-menu"]')!.textContent!.replace(/[1-5](?=Catch|Fix|Check|Ship|Improve)/g, '')).not.toMatch(/\d/)
+      // The step numbers, and how many pages "More" holds, are the only digits of the menu itself.
+      expect(nav().querySelector('[data-testid="place-menu"]')!.textContent!.replace(/More: \d+ pages/, '').replace(/[1-5](?=Catch|Fix|Check|Ship|Improve)/g, '')).not.toMatch(/\d/)
       act(() => root!.unmount())
       root = createRoot(container!)
     }
     expect(new Set(state.needsAsked)).toEqual(new Set(['p1']))
+  })
+
+  it('opens "More" on the page that needs you', () => {
+    renderAt('/reports')
+    expect(openPages()).toEqual(['/reports'])
+    act(() => root!.unmount())
+    root = createRoot(container!)
+    state.needs = { ...NEEDS, needs: [{ id: 'replies', count: 1, words: 'answer to send', to: '/notifications?view=waiting#first' }] }
+    renderAt('/reports')
+    expect(openPages()).toContain('/notifications')
   })
 
   it('at the top of the phone\'s menu', () => {

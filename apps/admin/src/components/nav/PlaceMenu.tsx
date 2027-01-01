@@ -1,19 +1,24 @@
 /**
  * FILE: apps/admin/src/components/nav/PlaceMenu.tsx
  * PURPOSE: The console's one menu (ADR 0168): Home and All apps, the five steps of the work in order, and
- *          Settings. The step you are in is open and lists its pages; a closed step is its name alone. What waits
+ *          Settings. The step you are in is open: the pages of a normal day, and the others under "More". A closed
+ *          step is its name alone. What waits
  *          for you stands over the menu, once (NeedsYouBox, ADR 0176), so no page here carries a number.
  *
  *          - Beside the page a step is a link to its first page. In the phone's menu it folds open and
  *            shut, because a link there would close the menu.
  *          - Each step has its own colour (tokens `--color-step-*`), the same one the page's bar wears.
+ *          - "More" is open when you are on one of its pages and when one of them needs you (ADR 0176).
+ *          - The dot walks down the line when a bug moved a step since your last look (lib/stepWalk).
  *          - The names come from the tree (lib/sidebarTree.ts), never from a list written here.
  */
 
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { BuiltNavItem } from '../../lib/buildNav'
-import { JOURNEY_STEPS, NAV_PARENTS, type JourneyStepId, type NavParentId } from '../../lib/navRegistry'
+import type { BugCounts } from '../../lib/bugCounts'
+import { DAY_PAGES, JOURNEY_STEPS, NAV_PARENTS, type JourneyStepId, type NavParentId } from '../../lib/navRegistry'
+import { useStepWalk } from '../../lib/stepWalk'
 import { IconChevronRight } from '../icons'
 
 interface PlaceGroup {
@@ -34,9 +39,15 @@ interface RowProps {
   onNavigate: () => void
 }
 
-function stepNumber(id: NavParentId): number | null {
-  const i = JOURNEY_STEPS.indexOf(id as JourneyStepId)
-  return i === -1 ? null : i + 1
+const stepOf = (id: NavParentId): JourneyStepId | null => JOURNEY_STEPS.find((s) => s === id) ?? null
+
+/** A step's pages: those of a normal day, and the others with their headings. One page alone is not folded away. */
+function dayAndMore(step: JourneyStepId | null, groups: PlaceGroup[]): { day: PlaceGroup[]; more: PlaceGroup[] } {
+  const isDay = (item: BuiltNavItem) => step === null || DAY_PAGES[step].includes(item.path)
+  const pages = (of: PlaceGroup[]) => of.flatMap((g) => g.items)
+  const more = groups.map((g) => ({ ...g, items: g.items.filter((i) => !isDay(i)) })).filter((g) => g.items.length > 0)
+  if (step === null || pages(more).length < 2) return { day: groups, more: [] }
+  return { day: [{ id: `${step}-day`, title: null, items: pages(groups).filter(isDay) }], more }
 }
 
 function Rows({ groups, isCurrent, after, onNavigate, inStep }: RowProps & { groups: PlaceGroup[]; inStep: boolean }) {
@@ -61,14 +72,43 @@ function Rows({ groups, isCurrent, after, onNavigate, inStep }: RowProps & { gro
   ))
 }
 
-export function PlaceMenu({ places, here, foot, folds = false, ...rows }: RowProps & {
+function More({ groups, isNeeded, ...rows }: RowProps & { groups: PlaceGroup[]; isNeeded: (path: string) => boolean }) {
+  const pages = groups.flatMap((g) => g.items)
+  const wanted = pages.some((p) => rows.isCurrent(p.path) || isNeeded(p.path))
+  // Opened or shut by hand, until you come to one of its pages or leave them.
+  const [byHand, setByHand] = useState<boolean | null>(null)
+  const [was, setWas] = useState(wanted)
+  if (was !== wanted) {
+    setWas(wanted)
+    setByHand(null)
+  }
+  const open = byHand ?? wanted
+  const listId = `nav-more-${groups[0]!.id}`
+  return (
+    <>
+      <button type="button" aria-expanded={open} aria-controls={listId} onClick={() => setByHand(!open)} className="nav-more tap" data-testid="nav-more">
+        <span className="min-w-0 flex-1">More: {pages.length} pages you open now and then</span>
+        <IconChevronRight className={`mt-1 size-3 shrink-0 motion-safe:transition-transform ${open ? 'rotate-90' : ''}`} />
+      </button>
+      <div id={listId} hidden={!open}>{open ? <Rows groups={groups} inStep {...rows} /> : null}</div>
+    </>
+  )
+}
+
+export function PlaceMenu({ places, here, foot, folds = false, isNeeded = () => false, projectId = null, bugs = null, ...rows }: RowProps & {
   places: MenuPlace[]
   here: NavParentId | null
   /** Under a place's pages. */
   foot?: (place: MenuPlace) => ReactNode
   /** The phone's menu: a step opens and shuts in place. */
   folds?: boolean
+  /** One of the things that need you is on this page. */
+  isNeeded?: (path: string) => boolean
+  /** The app and where its bugs are, for the dot on the line. */
+  projectId?: string | null
+  bugs?: BugCounts | null
 }) {
+  const [walk, walked] = useStepWalk(projectId, bugs)
   const [byHand, setByHand] = useState<NavParentId | 'none' | null>(null)
   const open = (folds ? byHand : null) ?? here
   const home = places.find((p) => p.id === 'home')
@@ -78,13 +118,16 @@ export function PlaceMenu({ places, here, foot, folds = false, ...rows }: RowPro
       <ul className="mt-1.5 border-t border-rule-subtle pt-1.5">
         {places.filter((p) => p.id !== 'home').map((place) => {
           const { title, say, path } = NAV_PARENTS[place.id]
-          const step = stepNumber(place.id)
+          const step = stepOf(place.id)
+          const { day, more } = dayAndMore(step, place.groups)
+          // The dot starts at the step before the one a bug walked into, and goes the length of its row.
+          const walks = walk !== null && step !== null && JOURNEY_STEPS.indexOf(step) === JOURNEY_STEPS.indexOf(walk) - 1
           const isOpen = open === place.id
           const listId = `nav-place-${place.id}`
           const head = (
             <>
               {step ? (
-                <span aria-hidden="true" className="step-number relative z-1">{step}</span>
+                <span aria-hidden="true" className="step-number relative z-1">{JOURNEY_STEPS.indexOf(step) + 1}</span>
               ) : null}
               <span className="min-w-0 flex-1">
                 <span className="block text-base leading-snug font-semibold text-fg">{title}</span>
@@ -96,6 +139,7 @@ export function PlaceMenu({ places, here, foot, folds = false, ...rows }: RowPro
           const look = 'tap flex w-full items-start gap-2.5 rounded-sm px-2.5 py-1 text-left hover:bg-surface-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand'
           return (
             <li key={place.id} data-place-row={place.id} data-menu-step={step ? place.id : undefined} data-here={here === place.id ? '' : undefined} className={step ? 'menu-step relative' : 'mt-1.5 border-t border-rule-subtle pt-1.5'}>
+              {walks ? <span aria-hidden="true" className="menu-walker" data-testid="menu-walker" onAnimationEnd={walked} /> : null}
               {folds ? (
                 <button type="button" aria-expanded={isOpen} aria-controls={listId} onClick={() => setByHand(isOpen ? 'none' : place.id)} data-testid={`nav-place-toggle-${place.id}`} className={`${look} min-h-11`}>
                   {head}
@@ -107,7 +151,8 @@ export function PlaceMenu({ places, here, foot, folds = false, ...rows }: RowPro
               )}
               {isOpen ? (
                 <div id={listId} className={`pb-1.5 ${step ? 'pl-8' : ''}`}>
-                  <Rows groups={place.groups} inStep {...rows} />
+                  <Rows groups={day} inStep {...rows} />
+                  {more.length > 0 ? <More key={place.id} groups={more} isNeeded={isNeeded} {...rows} /> : null}
                   {foot?.(place)}
                 </div>
               ) : null}

@@ -1,0 +1,138 @@
+/**
+ * @vitest-environment jsdom
+ */
+
+/**
+ * FILE: apps/admin/src/components/nav/PlaceMenu.test.tsx
+ * PURPOSE: The open step shows the pages of a normal day and folds the others under "More", and the dot walks one
+ *          step, once, when a bug moved on since the last look (ADR 0176).
+ */
+
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { BugCounts } from '../../lib/bugCounts'
+import { DAY_PAGES, JOURNEY_STEPS, NAV_PARENTS, navParentOf, pageEntryFor, type NavParentId } from '../../lib/navRegistry'
+import { NAV_CHILDREN, sidebarPlaces } from '../../lib/sidebarTree'
+import { PlaceMenu, type MenuPlace } from './PlaceMenu'
+
+const icon = () => null
+const ALL: MenuPlace[] = sidebarPlaces({ isOperator: false, isSuperAdmin: false }, {}).map((p) => ({
+  id: p.id,
+  groups: p.groups.map((g) => ({ id: g.id, title: g.title, items: g.entries.map((e) => ({ label: e.label ?? e.path, path: e.path, icon, tip: '', description: '' }) as never) })),
+}))
+
+let root: Root
+let box: HTMLDivElement
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  window.sessionStorage.clear()
+  box = document.createElement('div')
+  document.body.appendChild(box)
+  root = createRoot(box)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  box.remove()
+})
+
+function draw(here: NavParentId, { at = '/x', needed = [] as string[], places = ALL, app = 'a', bugs = null as BugCounts | null } = {}) {
+  act(() => root.render(
+    <MemoryRouter>
+      <PlaceMenu places={places} here={here} isCurrent={(p) => p === at} isNeeded={(p) => needed.includes(p)} after={() => null} onNavigate={() => {}} projectId={app} bugs={bugs} />
+    </MemoryRouter>,
+  ))
+}
+const more = () => box.querySelector<HTMLButtonElement>('[data-testid="nav-more"]')
+const pages = () => [...box.querySelectorAll('[id^="nav-place-"] a')].map((a) => a.getAttribute('href'))
+const walker = () => box.querySelector('[data-testid="menu-walker"]')?.closest('li')?.getAttribute('data-menu-step') ?? null
+
+describe('the pages of a step', () => {
+  it('names day pages that are in their step, its first page always among them', () => {
+    for (const step of JOURNEY_STEPS) {
+      expect(DAY_PAGES[step], step).toContain(NAV_PARENTS[step].path)
+      for (const p of DAY_PAGES[step]) expect(navParentOf(pageEntryFor(p)!), p).toBe(step)
+    }
+  })
+
+  it('shows the day pages, and every other page of the step under "More", none lost', () => {
+    draw('catch')
+    expect(pages()).toEqual(['/reports'])
+    expect(more()!.textContent).toMatch(/^More: \d+ pages you open now and then$/)
+    expect(more()!.getAttribute('aria-expanded')).toBe('false')
+    act(() => more()!.click())
+    expect(more()!.getAttribute('aria-expanded')).toBe('true')
+    expect(box.querySelector(`#${more()!.getAttribute('aria-controls')}`)).not.toBeNull()
+    const inMenu = ALL.find((p) => p.id === 'catch')!.groups.flatMap((g) => g.items.map((i) => i.path))
+    expect([...pages()].sort()).toEqual([...inMenu].sort())
+    expect(inMenu.every((p) => p === '/reports' || NAV_CHILDREN['/reports']!.includes(p))).toBe(true)
+    act(() => more()!.click())
+    expect(pages()).toEqual(['/reports'])
+  })
+
+  it('opens "More" on one of its pages and when one of them needs you, and it can be shut again', () => {
+    draw('catch', { at: '/signals' })
+    expect(box.querySelector('a[href="/signals"][aria-current="page"]')).not.toBeNull()
+    act(() => more()!.click())
+    expect(pages()).toEqual(['/reports'])
+    // Another page, then back: what was shut by hand does not hide the page you are on.
+    draw('catch', { at: '/reports' })
+    expect(more()!.getAttribute('aria-expanded')).toBe('false')
+    draw('catch', { at: '/reports', needed: ['/notifications'] })
+    expect(pages()).toContain('/notifications')
+  })
+
+  it('has no "More" where nothing or one page would be in it, and none in Settings', () => {
+    draw('ship')
+    expect(more()).toBeNull()
+    expect(pages()).toEqual(['/releases', '/ops'])
+    const two = ALL.map((p) => (p.id === 'catch' ? { ...p, groups: p.groups.map((g) => ({ ...g, items: g.items.filter((i) => ['/reports', '/signals'].includes(i.path)) })).filter((g) => g.items.length) } : p))
+    draw('catch', { places: two })
+    expect(more()).toBeNull()
+    expect(pages()).toEqual(['/reports', '/signals'])
+    draw('settings')
+    expect(more()).toBeNull()
+  })
+})
+
+describe('the dot on the line', () => {
+  const bugs = (over: Partial<BugCounts> = {}): BugCounts => ({ open: 3, fixing: 0, live: 8, confirmed: 0, days: 30, ...over })
+
+  it('walks once from the step before, when a bug moved since the last look', () => {
+    draw('catch', { bugs: bugs() })
+    expect(walker()).toBeNull()
+    draw('catch', { bugs: bugs({ open: 2, fixing: 1 }) })
+    expect(walker()).toBe('catch')
+    // jsdom knows only the prefixed name.
+    act(() => ['animationend', 'webkitAnimationEnd'].forEach((name) => box.querySelector('[data-testid="menu-walker"]')?.dispatchEvent(new Event(name, { bubbles: true }))))
+    expect(walker()).toBeNull()
+    draw('fix', { bugs: bugs({ open: 2, fixing: 1 }) })
+    expect(walker()).toBeNull()
+  })
+
+  it('does not walk when the page or the menu is opened again, and does when a bug moved while the menu was away', () => {
+    draw('catch', { bugs: bugs() })
+    act(() => root.unmount())
+    root = createRoot(box)
+    draw('catch', { bugs: bugs() })
+    expect(walker()).toBeNull()
+    act(() => root.unmount())
+    root = createRoot(box)
+    draw('catch', { bugs: bugs({ live: 9 }) })
+    expect(walker()).toBe('check')
+  })
+
+  it('never walks for another app, and a count that failed is not a change', () => {
+    draw('catch', { bugs: bugs() })
+    draw('catch', { app: 'b', bugs: bugs({ fixing: 5, live: 20 }) })
+    expect(walker()).toBeNull()
+    draw('catch', { app: 'a', bugs: bugs({ live: null }) })
+    draw('catch', { app: 'a', bugs: bugs() })
+    expect(walker()).toBeNull()
+    draw('catch', { app: 'a', bugs: bugs({ live: 9, confirmed: 1 }) })
+    expect(walker()).toBe('ship')
+    draw('catch', { app: 'b', bugs: bugs({ fixing: 5, live: 20 }) })
+    expect(walker()).toBeNull()
+  })
+})

@@ -401,6 +401,11 @@ export function Layout({ children }: { children: ReactNode }) {
   [isOperator, isSuperAdmin, has, sidebarPages.choices])
   const here = activePlace(pathname, search)
   const isCurrent = (path: string) => isSidebarRowCurrent(pathname, search, path)
+  const isNeeded = (path: string) => (needs.summary?.needs ?? []).some((n) => {
+    if (n.external) return false
+    const [at, query] = n.to.split('#')[0]!.split('?')
+    return isSidebarRowCurrent(at!, query ? `?${query}` : '', path)
+  })
   const onOperatorPage = here === 'operator' && isOperator
   // The Operator section is folded until you open it or are on one of its pages.
   const [operatorOpenByHand, setOperatorOpenByHand] = useState(false)
@@ -622,7 +627,7 @@ export function Layout({ children }: { children: ReactNode }) {
         {compact ? null : (
           <>
           {activeProjectId && !appNotOpen ? <NeedsYouBox needs={needs} projectId={activeProjectId} appName={inViewAppName} onNavigate={() => setMobileOpen(false)} /> : null}
-          <PlaceMenu places={places} here={here} folds={!desktop} foot={(place) => (place.id === 'settings' ? choosePages : null)} {...placeRows} />
+          <PlaceMenu places={places} here={here} folds={!desktop} isNeeded={isNeeded} projectId={activeProjectId} bugs={needs.way} foot={(place) => (place.id === 'settings' ? choosePages : null)} {...placeRows} />
           </>
         )}
         {visibleNav.filter((section) => compact || section.id !== 'core').map((section) => {
