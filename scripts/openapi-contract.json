@@ -691,6 +691,9 @@
     "GET /v1/public/marketplace/leaderboard": {
       "reason": "no-api-key"
     },
+    "GET /v1/public/production-check": {
+      "reason": "no-api-key"
+    },
     "GET /v1/public/production-check/{id}": {
       "reason": "no-api-key"
     },

@@ -171,6 +171,11 @@ export const DECLARATIONS = {
     ownership: 'none',
     reason: 'The free production check of a public URL; limited per visitor hash; reads no tenant data',
   },
+  'GET /v1/public/production-check': {
+    auth: 'public',
+    ownership: 'none',
+    reason: 'Whether the free production check can run right now: one yes or no, no tenant data',
+  },
   'GET /v1/public/production-check/:id': {
     auth: 'public',
     ownership: 'token',

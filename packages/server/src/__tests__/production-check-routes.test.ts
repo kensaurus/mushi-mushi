@@ -4,7 +4,8 @@
  *          served by api-repo) on an in-memory database:
  *            - a private or local address is refused before anything is
  *              spent (no rate-limit claim, no row);
- *            - no Firecrawl key on Mushi's own project → 503, nothing spent;
+ *            - no Firecrawl key on Mushi's own project → 503, nothing spent,
+ *              and the public yes/no the docs site asks first says no;
  *            - one check per address per 24 h: a repeat of the same address
  *              (with or without https:// or a trailing slash) gets the same
  *              report id and spends no IP or daily budget; another app under
@@ -389,6 +390,45 @@ describe('POST /v1/public/production-check', () => {
     expect(body.data).toMatchObject({ cached: true, emailed: false })
     expect(state.emails).toHaveLength(0)
     expect(claims()).toHaveLength(0)
+  })
+})
+
+describe('GET /v1/public/production-check (may the site offer the check?)', () => {
+  const ask = async () => {
+    const res = await app().request('/v1/public/production-check')
+    return { status: res.status, cache: res.headers.get('cache-control'), body: await res.json() }
+  }
+  const yes = { ok: true, data: { available: true } }
+  const no = { ok: true, data: { available: false } }
+
+  it('says yes while the key resolves, says no more than that, and spends nothing', async () => {
+    expect(await ask()).toEqual({ status: 200, cache: 'public, max-age=300', body: yes })
+    expect(claims()).toEqual([])
+    expect(db.table('production_checks')).toEqual([])
+  })
+
+  it('says no when no key resolves, just as the check itself refuses', async () => {
+    state.firecrawl = null
+    expect((await ask()).body).toEqual(no)
+    expect((await post({ url: 'https://acme.app' })).status).toBe(503)
+  })
+
+  it('says no for a day after a check our own account stopped, and yes again after one that ran', async () => {
+    const at = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
+    db.table('production_checks').push({ id: 'a', status: 'failed', error: PRODUCTION_CHECK_DID_NOT_RUN, created_at: at(2) })
+    expect((await ask()).body).toEqual(no)
+    db.table('production_checks').push({ id: 'b', status: 'done', error: null, created_at: at(1) })
+    expect((await ask()).body).toEqual(yes)
+  })
+
+  it('a stop from before yesterday does not keep it off', async () => {
+    db.table('production_checks').push({ id: 'a', status: 'failed', error: PRODUCTION_CHECK_DID_NOT_RUN, created_at: new Date(Date.now() - 25 * 3_600_000).toISOString() })
+    expect((await ask()).body).toEqual(yes)
+  })
+
+  it('a read that fails is a no', async () => {
+    state.db = { from: () => { throw new Error('connection reset') } }
+    expect(await ask()).toMatchObject({ status: 200, body: no })
   })
 })
 
