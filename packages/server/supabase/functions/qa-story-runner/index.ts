@@ -741,6 +741,178 @@ export async function executeManualRun(
   return new Response(JSON.stringify({ ok: true, status: result.status }), { status: 200 })
 }
 
+/**
+ * What a run on the schedule changes beside its own row: the story's status and failure count, and
+ * the messages to Slack, Discord and the plugins.
+ */
+async function afterScheduledRun(db: SupabaseClient, story: QaStory, runId: string, result: RunResult): Promise<void> {
+  // No Firecrawl credits, or the reader could not run: see leavesStoryStateAlone.
+  if (leavesStoryStateAlone(result)) return
+  const pid = story.project_id
+  const provider = story.browser_provider
+
+  // ── Transition-aware, threaded Slack notifications ──────────────────
+  // Policy (prevents hourly spam on persistent failures):
+  //   pass→fail/error  : post a new rich Block Kit message, store thread ts
+  //   consecutive fail : threaded reply on 1st, 3rd, 10th, then once/day
+  //   fail→pass        : threaded "recovered after N failures" + reset state
+  //   timeout/skipped  : no message, the failure before it stays open
+  // Non-fatal: a missing Slack config never blocks the runner.
+  const prevStatus = story.last_run_status
+  const newStatus = result.status
+  const isNowFailing = newStatus === 'failed' || newStatus === 'error'
+  // The count, not only the last status: a timeout may stand between a failure and this run.
+  const wasFailingBefore = story.consecutive_failures > 0 || prevStatus === 'failed' || prevStatus === 'error'
+  const isRecovery = newStatus === 'passed' && wasFailingBefore
+
+  // Update story state columns regardless of Slack config
+  const newConsecutive = failuresInARow(newStatus, story.consecutive_failures)
+  const stateUpdate: Record<string, unknown> = {
+    last_run_status: newStatus,
+    consecutive_failures: newConsecutive,
+  }
+
+  try {
+    const { data: ps } = await db
+      .from('project_settings')
+      .select('slack_channel_id, slack_webhook_url, discord_webhook_url, notification_prefs')
+      .eq('project_id', pid)
+      .maybeSingle()
+
+    // Check notification preference for this event type
+    const prefs = (ps as Record<string, unknown> | null)?.notification_prefs as Record<string, unknown> | null ?? {}
+    const prefKey = isRecovery ? 'qa_story.recovered' : 'qa_story.failed'
+    if (prefs[prefKey] === false) {
+      rlog.info('slack notif suppressed by notification_prefs', { storyId: story.id, prefKey })
+      // Still persist state but skip the message
+      await db.from('qa_stories').update(stateUpdate).eq('id', story.id)
+      return
+    }
+
+    const adminBase = Deno.env.get('ADMIN_BASE_URL')?.replace(/\/$/, '') ?? ''
+    const runUrl = adminBase
+      ? `${adminBase}/qa-coverage?${new URLSearchParams({
+          project: pid,
+          story: story.id,
+          run: runId,
+        }).toString()}`
+      : null
+    const channelId = ps?.slack_channel_id ?? null
+    const webhookUrl = ps?.slack_webhook_url ?? null
+    const discordWebhookUrl = (ps as Record<string, unknown> | null)?.discord_webhook_url as string | null ?? null
+    const hasSlack = !!(channelId || webhookUrl)
+
+    if (hasSlack) {
+      const { data: proj } = await db
+        .from('projects')
+        .select('name')
+        .eq('id', pid)
+        .maybeSingle()
+      const projectName = (proj as { name?: string } | null)?.name ?? 'Unknown project'
+
+      // Determine whether to notify and what kind
+      const isNewFailure = isNowFailing && !wasFailingBefore
+      const now = new Date()
+      const lastNotified = story.last_notified_at ? new Date(story.last_notified_at) : null
+      const hoursSinceLast = lastNotified
+        ? (now.getTime() - lastNotified.getTime()) / 3_600_000
+        : Infinity
+
+      // For consecutive failures: notify on 1st, 3rd, 10th, then once/day
+      const shouldNotifyRepeat = isNowFailing && wasFailingBefore && (
+        newConsecutive === 3 ||
+        newConsecutive === 10 ||
+        hoursSinceLast >= 24
+      )
+
+      if (isNewFailure || shouldNotifyRepeat || isRecovery) {
+        // Both chats get this text: no labelled link or mention in the name for either.
+        const storyName = slackText(discordText(story.name, 200), 300)
+        if (isRecovery) {
+          // Post a threaded recovery message
+          const recoveryText = `\u{1F7E2} QA story *${storyName}* recovered after ${story.consecutive_failures} consecutive failure(s).${runUrl ? ` <${runUrl}|View run>` : ''}`
+          if (channelId && story.slack_failure_ts) {
+            await sendBotMessage({ channel: channelId, text: recoveryText, threadTs: story.slack_failure_ts, db, projectId: pid })
+          } else if (channelId) {
+            await sendBotMessage({ channel: channelId, text: recoveryText, db, projectId: pid })
+          } else if (webhookUrl) {
+            await sendSlackText(webhookUrl, recoveryText)
+          }
+          if (discordWebhookUrl) {
+            await sendDiscordNotification(discordWebhookUrl, recoveryText, { title: 'QA Story Recovered', color: 0x57f287 })
+          }
+          stateUpdate.slack_failure_ts = null
+          stateUpdate.last_notified_at = now.toISOString()
+        } else {
+          // Failure notification — rich Block Kit for new failures, threaded reply for repeats
+          const blocks = buildQaStoryRunBlocks({
+            storyId: story.id,
+            storyName: story.name,
+            projectName,
+            runId,
+            status: newStatus as 'failed' | 'error',
+            provider: provider,
+            latencyMs: result.latency_ms,
+            summary: result.summary,
+            errorMessage: result.error_message,
+            assertionFailures: result.assertion_failures,
+            consecutiveFailures: newConsecutive,
+            runUrl,
+          })
+          const failCount = result.assertion_failures?.length ?? 0
+          const fallbackText = `\u26A0\uFE0F QA story *${storyName}* ${newStatus === 'error' ? 'errored' : `failed ${failCount} assertion(s)`} (run ${newConsecutive}).${runUrl ? ` <${runUrl}|View run>` : ''}`
+
+          if (channelId) {
+            const threadTs = isNewFailure ? null : (story.slack_failure_ts ?? null)
+            const r = await sendBotMessage({ channel: channelId, blocks, text: fallbackText, threadTs, db, projectId: pid })
+            // Store thread ts from first failure so we can thread follow-ups
+            if (isNewFailure && r.ok && r.ts) {
+              stateUpdate.slack_failure_ts = r.ts
+            }
+          } else if (webhookUrl) {
+            await sendSlackText(webhookUrl, fallbackText)
+          }
+          if (discordWebhookUrl) {
+            await sendDiscordNotification(discordWebhookUrl, fallbackText, { title: 'QA Story Failed', color: 0xed4245 })
+          }
+          stateUpdate.last_notified_at = now.toISOString()
+          rlog.info('slack notif sent', { storyId: story.id, runId, consecutive: newConsecutive, isNew: isNewFailure })
+        }
+      } else {
+        rlog.info('slack notif skipped (backoff)', { storyId: story.id, consecutive: newConsecutive, hoursSinceLast })
+      }
+    }
+  } catch (slackErr) {
+    rlog.warn('slack notif failed — non-fatal', { err: String(slackErr) })
+  }
+
+  // Persist notification state to qa_stories
+  await db.from('qa_stories').update(stateUpdate).eq('id', story.id)
+
+  // Fan-out to subscribed plugins (Discord, Teams, Cursor, Zapier…).
+  // Best-effort — a plugin delivery failure never blocks the runner.
+  const fanoutEvent = isNowFailing
+    ? 'qa_story.failed' as const
+    : isRecovery
+      ? 'qa_story.recovered' as const
+      : null
+
+  if (fanoutEvent) {
+    dispatchPluginEventDetached(db, pid, fanoutEvent, {
+      story_id: story.id,
+      story_name: story.name,
+      run_id: runId,
+      status: result.status,
+      summary: result.summary,
+      consecutive_failures: (stateUpdate.consecutive_failures as number | undefined) ?? 0,
+    }).catch((err: unknown) => {
+      rlog.warn('plugin fanout failed — non-fatal', { err: String(err) })
+    })
+  }
+
+  rlog.info('story run complete', { storyId: story.id, runId, status: result.status })
+}
+
 // ── Main handler ──────────────────────────────────────────────────────────
 Deno.serve(
   withSentry('qa-story-runner', async (req: Request) => {
@@ -912,169 +1084,7 @@ Deno.serve(
         const result = await dispatchStory(db, story)
         await persistRun(db, runId, result, provider)
 
-        // No Firecrawl credits, or the reader could not run: see leavesStoryStateAlone.
-        if (leavesStoryStateAlone(result)) continue
-
-        // ── Transition-aware, threaded Slack notifications ──────────────────
-        // Policy (prevents hourly spam on persistent failures):
-        //   pass→fail/error  : post a new rich Block Kit message, store thread ts
-        //   consecutive fail : threaded reply on 1st, 3rd, 10th, then once/day
-        //   fail→pass        : threaded "recovered after N failures" + reset state
-        //   timeout/skipped  : no message, the failure before it stays open
-        // Non-fatal: a missing Slack config never blocks the runner.
-        const prevStatus = story.last_run_status
-        const newStatus = result.status
-        const isNowFailing = newStatus === 'failed' || newStatus === 'error'
-        // The count, not only the last status: a timeout may stand between a failure and this run.
-        const wasFailingBefore = story.consecutive_failures > 0 || prevStatus === 'failed' || prevStatus === 'error'
-        const isRecovery = newStatus === 'passed' && wasFailingBefore
-
-        // Update story state columns regardless of Slack config
-        const newConsecutive = failuresInARow(newStatus, story.consecutive_failures)
-        const stateUpdate: Record<string, unknown> = {
-          last_run_status: newStatus,
-          consecutive_failures: newConsecutive,
-        }
-
-        try {
-          const { data: ps } = await db
-            .from('project_settings')
-            .select('slack_channel_id, slack_webhook_url, discord_webhook_url, notification_prefs')
-            .eq('project_id', pid)
-            .maybeSingle()
-
-          // Check notification preference for this event type
-          const prefs = (ps as Record<string, unknown> | null)?.notification_prefs as Record<string, unknown> | null ?? {}
-          const prefKey = isRecovery ? 'qa_story.recovered' : 'qa_story.failed'
-          if (prefs[prefKey] === false) {
-            rlog.info('slack notif suppressed by notification_prefs', { storyId: story.id, prefKey })
-            // Still persist state but skip the message
-            await db.from('qa_stories').update(stateUpdate).eq('id', story.id)
-            continue
-          }
-
-          const adminBase = Deno.env.get('ADMIN_BASE_URL')?.replace(/\/$/, '') ?? ''
-          const runUrl = adminBase
-            ? `${adminBase}/qa-coverage?${new URLSearchParams({
-                project: pid,
-                story: story.id,
-                run: runId,
-              }).toString()}`
-            : null
-          const channelId = ps?.slack_channel_id ?? null
-          const webhookUrl = ps?.slack_webhook_url ?? null
-          const discordWebhookUrl = (ps as Record<string, unknown> | null)?.discord_webhook_url as string | null ?? null
-          const hasSlack = !!(channelId || webhookUrl)
-
-          if (hasSlack) {
-            const { data: proj } = await db
-              .from('projects')
-              .select('name')
-              .eq('id', pid)
-              .maybeSingle()
-            const projectName = (proj as { name?: string } | null)?.name ?? 'Unknown project'
-
-            // Determine whether to notify and what kind
-            const isNewFailure = isNowFailing && !wasFailingBefore
-            const now = new Date()
-            const lastNotified = story.last_notified_at ? new Date(story.last_notified_at) : null
-            const hoursSinceLast = lastNotified
-              ? (now.getTime() - lastNotified.getTime()) / 3_600_000
-              : Infinity
-
-            // For consecutive failures: notify on 1st, 3rd, 10th, then once/day
-            const shouldNotifyRepeat = isNowFailing && wasFailingBefore && (
-              newConsecutive === 3 ||
-              newConsecutive === 10 ||
-              hoursSinceLast >= 24
-            )
-
-            if (isNewFailure || shouldNotifyRepeat || isRecovery) {
-              // Both chats get this text: no labelled link or mention in the name for either.
-              const storyName = slackText(discordText(story.name, 200), 300)
-              if (isRecovery) {
-                // Post a threaded recovery message
-                const recoveryText = `\u{1F7E2} QA story *${storyName}* recovered after ${story.consecutive_failures} consecutive failure(s).${runUrl ? ` <${runUrl}|View run>` : ''}`
-                if (channelId && story.slack_failure_ts) {
-                  await sendBotMessage({ channel: channelId, text: recoveryText, threadTs: story.slack_failure_ts, db, projectId: pid })
-                } else if (channelId) {
-                  await sendBotMessage({ channel: channelId, text: recoveryText, db, projectId: pid })
-                } else if (webhookUrl) {
-                  await sendSlackText(webhookUrl, recoveryText)
-                }
-                if (discordWebhookUrl) {
-                  await sendDiscordNotification(discordWebhookUrl, recoveryText, { title: 'QA Story Recovered', color: 0x57f287 })
-                }
-                stateUpdate.slack_failure_ts = null
-                stateUpdate.last_notified_at = now.toISOString()
-              } else {
-                // Failure notification — rich Block Kit for new failures, threaded reply for repeats
-                const blocks = buildQaStoryRunBlocks({
-                  storyId: story.id,
-                  storyName: story.name,
-                  projectName,
-                  runId,
-                  status: newStatus as 'failed' | 'error',
-                  provider: provider,
-                  latencyMs: result.latency_ms,
-                  summary: result.summary,
-                  errorMessage: result.error_message,
-                  assertionFailures: result.assertion_failures,
-                  consecutiveFailures: newConsecutive,
-                  runUrl,
-                })
-                const failCount = result.assertion_failures?.length ?? 0
-                const fallbackText = `\u26A0\uFE0F QA story *${storyName}* ${newStatus === 'error' ? 'errored' : `failed ${failCount} assertion(s)`} (run ${newConsecutive}).${runUrl ? ` <${runUrl}|View run>` : ''}`
-
-                if (channelId) {
-                  const threadTs = isNewFailure ? null : (story.slack_failure_ts ?? null)
-                  const r = await sendBotMessage({ channel: channelId, blocks, text: fallbackText, threadTs, db, projectId: pid })
-                  // Store thread ts from first failure so we can thread follow-ups
-                  if (isNewFailure && r.ok && r.ts) {
-                    stateUpdate.slack_failure_ts = r.ts
-                  }
-                } else if (webhookUrl) {
-                  await sendSlackText(webhookUrl, fallbackText)
-                }
-                if (discordWebhookUrl) {
-                  await sendDiscordNotification(discordWebhookUrl, fallbackText, { title: 'QA Story Failed', color: 0xed4245 })
-                }
-                stateUpdate.last_notified_at = now.toISOString()
-                rlog.info('slack notif sent', { storyId: story.id, runId, consecutive: newConsecutive, isNew: isNewFailure })
-              }
-            } else {
-              rlog.info('slack notif skipped (backoff)', { storyId: story.id, consecutive: newConsecutive, hoursSinceLast })
-            }
-          }
-        } catch (slackErr) {
-          rlog.warn('slack notif failed — non-fatal', { err: String(slackErr) })
-        }
-
-        // Persist notification state to qa_stories
-        await db.from('qa_stories').update(stateUpdate).eq('id', story.id)
-
-        // Fan-out to subscribed plugins (Discord, Teams, Cursor, Zapier…).
-        // Best-effort — a plugin delivery failure never blocks the runner.
-        const fanoutEvent = isNowFailing
-          ? 'qa_story.failed' as const
-          : isRecovery
-            ? 'qa_story.recovered' as const
-            : null
-
-        if (fanoutEvent) {
-          dispatchPluginEventDetached(db, pid, fanoutEvent, {
-            story_id: story.id,
-            story_name: story.name,
-            run_id: runId,
-            status: result.status,
-            summary: result.summary,
-            consecutive_failures: (stateUpdate.consecutive_failures as number | undefined) ?? 0,
-          }).catch((err: unknown) => {
-            rlog.warn('plugin fanout failed — non-fatal', { err: String(err) })
-          })
-        }
-
-        rlog.info('story run complete', { storyId: story.id, runId, status: result.status })
+        await afterScheduledRun(db, story, runId, result)
       }
 
       await cronRun.finish({
