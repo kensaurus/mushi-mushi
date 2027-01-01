@@ -27,6 +27,27 @@ export const AUTOFIX_MODE_OPTIONS: ReadonlyArray<{ id: AutofixMode; label: strin
   },
 ]
 
+/** Where the position is changed. */
+export const AUTOFIX_MODE_PATH = '/settings?tab=general#autofix-mode'
+
+/** What starts a fix, for the places that show fixes (components/fixes/FixStartLine.tsx). */
+export function fixStartWords(mode: AutofixMode): string {
+  if (mode === 'on_request') return 'A fix starts when you press Fix.'
+  if (mode === 'confident') return 'A fix starts when you press Fix, or on its own for kinds of report whose fixes usually ship.'
+  return 'Mushi Mushi explains bugs and writes no fixes.'
+}
+
+/**
+ * Who merges. With "Decide for me" on, approved fixes merge by themselves except those that need a person
+ * (ADR 0055, ADR 0075 point 5). REGRESSION (2027-01-01): "Nothing merges without you, in any setting." An answer
+ * without the switch (an older server) says neither.
+ */
+export function whoMergesWords(autoDecide: unknown): string | undefined {
+  if (autoDecide === true) return 'Decide for me is on: approved fixes merge by themselves, except those that need a person.'
+  if (autoDecide === false) return 'Nothing merges without you.'
+  return undefined
+}
+
 export function isAutofixMode(v: unknown): v is AutofixMode {
   return AUTOFIX_MODE_OPTIONS.some((o) => o.id === v)
 }

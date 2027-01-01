@@ -18,6 +18,7 @@ import { usePaneList, withParam } from '../lib/usePaneList'
 import { useWideBody } from '../lib/useWideBody'
 import { useEntitlements } from '../lib/useEntitlements'
 import { useToast } from '../lib/toast'
+import { isMushiSelfProject } from '../lib/projectMushiEnv'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { ReadOnlyLine } from '../components/ReadOnlyLine'
@@ -114,9 +115,12 @@ export function AntiGamingPage() {
     statsQuery.reload()
   }, [devicesQuery, eventsQuery, statsQuery])
 
-  // Mushi Bounties: withheld tester redemptions (the endpoint is super-admin only, so nobody else asks).
+  // Mushi Bounties: withheld tester redemptions. A tester's reward belongs to no app, so only the operator
+  // sees it, on Mushi Mushi's own app. REGRESSION (2027-01-01): one withheld reward stood on every app's Spam page.
   const { isSuperAdmin, canEditProject } = useEntitlements()
-  const withheldQuery = usePageData<{ count: number; items: WithheldRedemption[] }>(isSuperAdmin ? '/v1/admin/tester-redemptions/withheld' : null)
+  const withheldQuery = usePageData<{ count: number; items: WithheldRedemption[] }>(
+    isSuperAdmin && isMushiSelfProject(projectId) ? '/v1/admin/tester-redemptions/withheld' : null,
+  )
   const withheld = withheldQuery.data?.items ?? []
 
   useRealtime({ table: 'reporter_devices' }, devicesQuery.reload)
