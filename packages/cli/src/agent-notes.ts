@@ -108,6 +108,16 @@ function staysInside(cwd: string, path: string): boolean {
   return !rel.startsWith('..') && !isAbsolute(rel)
 }
 
+/** The file's text, '' when it is not there. One read, no check before it (CodeQL js/file-system-race). */
+function textOf(path: string): string {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return ''
+    throw err
+  }
+}
+
 /**
  * Put our block into one file and return the lines to print. A file that cannot
  * be written is said out loud and never stops setup: the MCP entry works without it.
@@ -127,7 +137,7 @@ function writeBlock(opts: {
   try {
     if (!staysInside(cwd, path)) return [`! ${file} is a link to a file outside this folder. It was left alone.`]
     // Read each file just before writing it: CLAUDE.md may be a link to the AGENTS.md written a moment ago.
-    const existing = existsSync(path) ? readFileSync(path, 'utf8') : ''
+    const existing = textOf(path)
     // With markers there is no old text to find: our block holds the same words.
     const theirEnds = (text: string) => (existing.includes('\r\n') ? text.replace(/\n/g, '\r\n') : text)
     const old = unmarked && !existing.includes('<!-- mushi:start') ? existing.replace(theirEnds(unmarked), () => theirEnds(`${block}\n`)) : existing
