@@ -1,5 +1,21 @@
 # @mushi-mushi/cli
 
+## 0.58.0
+
+### Minor Changes
+
+- 3468194: `npx mushi-mushi --yes` no longer counts visits in a new app. Nobody is asked in such a run, so it now writes `trackSessions: 'on-demand'` into the code: no visits are sent until you start a recording in the console. The last line of the run says so. An app that already has Mushi Mushi keeps the setting it has.
+
+### Patch Changes
+
+- 3468194: `mushi billing cap 0` now sets a cap of $0, as the pricing page says: you pay only the plan price, and diagnoses pause at the included amount. Before, it removed your cap and the plan's own cap came back. To do that, use the new `mushi billing cap default`.
+- 3468194: Every command the CLI tells you to type now starts with `npx mushi-mushi`, so it works without an install. Before, many messages said `mushi login` or `mushi doctor`, which only work after a global install.
+
+  Without a connection, the setup now says "Could not reach Mushi Mushi. Check your connection and run the same command again." Before, it showed "fetch failed", asked for a key and called it a possible bug. The help now links to the docs and to the console.
+
+- 3468194: A report over your plan limit or spend cap now says so. Your agent reads that the diagnosis waits for room, not that the report is ready for a fix. The setup wizard says the same instead of waiting for a diagnosis that cannot come yet. The diagnosis starts by itself, as far as your plan's included diagnoses reach.
+- 3468194: The rules that `setup --with-rules` writes no longer tell your coding agent to call `list_lessons`, a tool that is off when it first connects. They point to the lessons file in your repo, and to `find_tools` when there is none.
+
 ## 0.57.0
 
 ### Minor Changes

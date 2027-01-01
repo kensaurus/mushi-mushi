@@ -1,5 +1,18 @@
 # @mushi-mushi/mcp
 
+## 0.44.2
+
+### Patch Changes
+
+- 3468194: Every command the CLI tells you to type now starts with `npx mushi-mushi`, so it works without an install. Before, many messages said `mushi login` or `mushi doctor`, which only work after a global install.
+
+  Without a connection, the setup now says "Could not reach Mushi Mushi. Check your connection and run the same command again." Before, it showed "fetch failed", asked for a key and called it a possible bug. The help now links to the docs and to the console.
+
+- f24ff2e: The docs search knows the console's new menu: what needs you stands at the top of every page.
+- 3468194: A report over your plan limit or spend cap now says so. Your agent reads that the diagnosis waits for room, not that the report is ready for a fix. The setup wizard says the same instead of waiting for a diagnosis that cannot come yet. The diagnosis starts by itself, as far as your plan's included diagnoses reach.
+- Updated dependencies [3468194]
+  - @mushi-mushi/core@1.53.0
+
 ## 0.44.1
 
 ### Patch Changes
