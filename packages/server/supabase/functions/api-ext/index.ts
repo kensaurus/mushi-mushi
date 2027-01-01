@@ -42,7 +42,7 @@
  *          dependencies (ADR 0038) and repo clean-up (ADR 0051) since 2026-11-30.
  *          SDK upgrade PRs run in `api-repo` since 2026-12-09 (api-ext over its
  *          upload budget), and skill runs since 2026-12-16 (the same budget).
- *          Agent skills run in `api-work` since 2027-01-01 (the same budget).
+ *          Agent skills and the portfolio funnel run in `api-work` since 2027-01-01 (the same budget).
  */
 
 import { Hono } from 'npm:hono@4'
@@ -82,7 +82,6 @@ import { registerSentryImportRoutes } from '../api/routes/sentry-import.ts'
 import { registerSentryPolicyRoutes } from '../api/routes/sentry-policy.ts'
 import { registerRecipeChangeRoutes } from '../api/routes/recipe-changes.ts'
 import { registerEventsAdminRoutes } from '../api/routes/events-admin.ts'
-import { registerPortfolioFunnelRoutes } from '../api/routes/portfolio-funnel.ts'
 import { registerPushRoutes } from '../api/routes/push.ts'
 import { registerPublishedAppsRoutes } from '../api/routes/published-apps.ts'
 import { registerProjectHomeRoutes } from '../api/routes/project-home.ts'
@@ -163,9 +162,8 @@ registerSentryPolicyRoutes(app)
 // Recipe change jobs, portfolio changes, org releases and connector actions (recipe-changes.ts),
 // moved from api for its upload budget (release 11).
 registerRecipeChangeRoutes(app)
-// Analytics reads, the portfolio funnel and browser notifications, moved from api for its upload budget (release 15).
+// Analytics reads and browser notifications, moved from api for its upload budget (release 15).
 registerEventsAdminRoutes(app)
-registerPortfolioFunnelRoutes(app)
 registerPushRoutes(app)
 // The Signals tab's 30-day strip per screen (North Star spec 2026-12-14, §3.5), from api-more for its upload budget (2026-12-24).
 registerSignalHeatRoutes(app)
@@ -244,9 +242,9 @@ for (const path of [
   )
 }
 
-// Agent skills moved to api-work on 2027-01-01 for this function's upload budget. The previous `api` still sends
+// Agent skills and the portfolio funnel moved to api-work on 2027-01-01 for this function's upload budget. The previous `api` still sends
 // them here while a deploy runs and after a rollback of api alone. Remove after the next release.
-for (const path of ['/v1/admin/skills', '/v1/admin/skills/*']) {
+for (const path of ['/v1/admin/skills', '/v1/admin/skills/*', '/v1/admin/orgs/:orgId/funnel']) {
   app.all(path, (c) =>
     proxyToFunction(c.req.raw, 'api-work', c.req.path.replace(/^\/api-ext(?=\/)/, ''), {
       supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',

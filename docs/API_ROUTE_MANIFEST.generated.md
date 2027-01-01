@@ -449,8 +449,8 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/admin/orgs/:orgId/digest/send` | `jwtAuth` | jwt | checked | portfolioAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/digest.ts` |
 | PUT | `/v1/admin/orgs/:orgId/digest/settings` | `jwtAuth` | jwt | checked | portfolioAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/digest.ts` |
 | PATCH | `/v1/admin/orgs/:orgId/domains/:id` | `adminOrApiKey` | adminOrApiKey | checked | forWrite, portfolioAccess, projectIds, withAccount | internal | api-loop | `packages/server/supabase/functions/api/routes/accounts-register.ts` |
-| GET | `/v1/admin/orgs/:orgId/funnel` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess, projectsWithoutEvents | internal | api-ext | `packages/server/supabase/functions/api/routes/portfolio-funnel.ts` |
-| PUT | `/v1/admin/orgs/:orgId/funnel` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/portfolio-funnel.ts` |
+| GET | `/v1/admin/orgs/:orgId/funnel` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess, projectsWithoutEvents | internal | api-work | `packages/server/supabase/functions/api/routes/portfolio-funnel.ts` |
+| PUT | `/v1/admin/orgs/:orgId/funnel` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-work | `packages/server/supabase/functions/api/routes/portfolio-funnel.ts` |
 | GET | `/v1/admin/orgs/:orgId/monetization` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/connectors.ts` |
 | GET | `/v1/admin/orgs/:orgId/portfolio` | `adminOrApiKey` | adminOrApiKey | checked | buildPortfolio, filterToGroup, groupRepeatedFindings, llmCostByProjectSince, loadDeclaredKinds, loadLatestReleases, loadLatestRuns, loadLatestRunsByApp, loadOpenReports, loadPresence, loadSdk, loadSpend, newestPerApp, openBugsAndUpdatesQuery, portfolioAccess, projectIds, refreshAppIcons, refreshIcons, repeatedFailureIds, scopeToGroup, sdkSkew, startRecipePageReads | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
 | POST | `/v1/admin/orgs/:orgId/portfolio/changes` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/recipe-changes.ts` |
@@ -1423,7 +1423,7 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/orgs/:orgId/digest/send` | api, api-ext | api-repo |
 | ALL | `/v1/admin/orgs/:orgId/digest/settings` | api, api-ext | api-repo |
 | ALL | `/v1/admin/orgs/:orgId/domains/:id` | api | api-loop |
-| ALL | `/v1/admin/orgs/:orgId/funnel` | api | api-ext |
+| ALL | `/v1/admin/orgs/:orgId/funnel` | api, api-ext | api-work |
 | ALL | `/v1/admin/orgs/:orgId/monetization` | api | api-loop |
 | ALL | `/v1/admin/orgs/:orgId/portfolio/changes` | api | api-ext |
 | ALL | `/v1/admin/orgs/:orgId/portfolio/resources` | api | api-more |

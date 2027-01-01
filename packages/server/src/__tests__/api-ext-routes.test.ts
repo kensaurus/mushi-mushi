@@ -35,9 +35,8 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
   // Release 11, api upload budget: recipe change jobs, portfolio changes, org releases and
   // connector actions (the GET and POST share one path).
   { file: 'recipe-changes', register: 'registerRecipeChangeRoutes', count: 7 },
-  // Release 15, api upload budget: Analytics reads, the portfolio funnel and browser notifications.
+  // Release 15, api upload budget: Analytics reads and browser notifications.
   { file: 'events-admin', register: 'registerEventsAdminRoutes', count: 5 },
-  { file: 'portfolio-funnel', register: 'registerPortfolioFunnelRoutes', count: 1 },
   { file: 'push', register: 'registerPushRoutes', count: 4 },
   // 2026-12-24, from api-more (its upload budget): the Signals tab's strip per screen.
   { file: 'signal-heat', register: 'registerSignalHeatRoutes', count: 1 },
@@ -470,7 +469,15 @@ describe('route groups that run in api-ext', () => {
     expect(api).not.toContain('registerSkillsRoutes(app)')
     expect(work).toContain('registerSkillsRoutes(app)')
     expect(ext).not.toContain('registerSkillsRoutes(app)')
-    expect(ext).toContain("for (const path of ['/v1/admin/skills', '/v1/admin/skills/*'])")
+    expect(ext).toContain("for (const path of ['/v1/admin/skills', '/v1/admin/skills/*',")
+  })
+
+  it('api forwards the portfolio funnel to api-work, and api-ext passes it on', () => {
+    expect(fn('api/routes/portfolio-funnel.ts').match(/app\.(get|put)\('\/v1\/admin\/orgs\/:orgId\/funnel'/g)).toHaveLength(2)
+    expect(api).toContain("forwardToApiWork(['/v1/admin/orgs/:orgId/funnel'])")
+    expect(work).toContain('registerPortfolioFunnelRoutes(app)')
+    expect(ext).not.toContain('registerPortfolioFunnelRoutes')
+    expect(ext).toMatch(/for \(const path of \[[^\]]*'\/v1\/admin\/orgs\/:orgId\/funnel'\]\)/)
   })
 
   // 2026-11-11 audit: a forward is a second edge invocation. The runner push
