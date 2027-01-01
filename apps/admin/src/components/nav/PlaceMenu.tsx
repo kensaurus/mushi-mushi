@@ -105,6 +105,8 @@ export function PlaceMenu({ places, here, foot, folds = false, projectId = null,
   const [byHand, setByHand] = useState<NavParentId | 'none' | null>(null)
   const open = (folds ? byHand : null) ?? here
   const home = places.find((p) => p.id === 'home')
+  // A closed step names its pages where there is room: no step is open, or the menu is a phone's.
+  const named = folds || open === null || open === 'home'
   return (
     <div data-testid="place-menu" data-place={here ?? undefined}>
       {home ? <Rows groups={home.groups} inStep={false} {...rows} /> : null}
@@ -117,6 +119,7 @@ export function PlaceMenu({ places, here, foot, folds = false, projectId = null,
           const walks = walk !== null && step !== null && JOURNEY_STEPS.indexOf(step) === JOURNEY_STEPS.indexOf(walk) - 1
           const isOpen = open === place.id
           const listId = `nav-place-${place.id}`
+          const names = named && !isOpen && step ? [...day.flatMap((g) => g.items.map((i) => i.label)), ...(more.length > 0 ? [`${more.flatMap((g) => g.items).length} more`] : [])].map((n) => n.replaceAll(' ', '\u00a0')).join(' · ') : null
           const head = (
             <>
               {step ? (
@@ -125,6 +128,7 @@ export function PlaceMenu({ places, here, foot, folds = false, projectId = null,
               <span className="min-w-0 flex-1">
                 <span className="block text-base leading-snug font-semibold text-fg">{title}</span>
                 {isOpen && say ? <span className="block text-xs text-fg-secondary">{say}</span> : null}
+                {names ? <span className="block text-xs leading-snug text-fg-secondary" data-testid={`nav-place-${place.id}-pages`}>{names}</span> : null}
               </span>
               {folds ? <IconChevronRight className={`mt-1.5 size-3 shrink-0 text-fg-muted motion-safe:transition-transform ${isOpen ? 'rotate-90' : ''}`} /> : null}
             </>

@@ -158,9 +158,13 @@ describe('the menu shows where you are', () => {
   })
 
   // ADR 0176: the pages of a closed step are in the search and one press away; only what waits is named, over the menu.
-  it('names a closed step alone', () => {
-    renderAt('/dashboard')
+  it('names a closed step alone beside an open one, and with its pages on Home', () => {
+    renderAt('/fixes')
     expect(nav().querySelector('[data-place-row="catch"]')!.textContent).toBe('1Catch')
+    act(() => root!.unmount())
+    root = createRoot(container!)
+    renderAt('/dashboard')
+    expect(nav().querySelector('[data-place-row="catch"]')!.textContent).toMatch(/^1CatchBugs · \d+\smore$/)
     expect(stepNow()).toEqual([])
   })
 
@@ -169,8 +173,10 @@ describe('the menu shows where you are', () => {
     expect(stepNow()).toEqual(['/sign-offs'])
     expect(place()).toBe('check')
     expect(current()).toEqual(['/checks'])
-    expect(openPages()).toContain('/qa-coverage')
     expect(openPages()).toContain('/security')
+    expect(openPages()).not.toContain('/qa-coverage')
+    act(() => nav().querySelector<HTMLButtonElement>('[data-testid="nav-more"]')!.click())
+    expect(openPages()).toContain('/qa-coverage')
     expect(openPages()).not.toContain('/reports')
   })
 
@@ -414,6 +420,7 @@ describe('the Operator section (ADR 0148)', () => {
 describe('the open step', () => {
   it('heads the three parts of Improve', () => {
     renderAt('/personas')
+    act(() => nav().querySelector<HTMLButtonElement>('[data-testid="nav-more"]')!.click())
     expect([...nav().querySelectorAll('[data-testid^="nav-child-group-"] > p')].map((p) => p.textContent)).toEqual(['Your screens', 'Your people', 'Your code'])
     expect(nav().querySelector('[data-testid="nav-child-group-improve-people"] a[href="/personas"][aria-current="page"]')).not.toBeNull()
   })
@@ -441,24 +448,21 @@ describe('what needs you stands over the menu, once', () => {
     for (const at of ['/credits', '/reports', '/dashboard']) {
       renderAt(at)
       const box = nav().querySelector('[data-testid="menu-needs"]')!
-      expect([...box.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['3 code checks fail', '9 bugs need you'])
+      expect([...box.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['First: 3 code checks fail', '9 bugs need you'])
       expect(box.compareDocumentPosition(nav().querySelector('[data-testid="place-menu"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-      // The step numbers, and how many pages "More" holds, are the only digits of the menu itself.
-      expect(nav().querySelector('[data-testid="place-menu"]')!.textContent!.replace(/More: \d+ pages/, '').replace(/[1-5](?=Catch|Fix|Check|Ship|Improve)/g, '')).not.toMatch(/\d/)
+      // The step numbers, and how many more pages a step has, are the only digits of the menu itself.
+      expect(nav().querySelector('[data-testid="place-menu"]')!.textContent!.replace(/More: \d+ pages/, '').replace(/· \d+\smore/g, '').replace(/[1-5](?=Catch|Fix|Check|Ship|Improve)/g, '')).not.toMatch(/\d/)
       act(() => root!.unmount())
       root = createRoot(container!)
     }
     expect(new Set(state.needsAsked)).toEqual(new Set(['p1']))
   })
 
-  it('opens "More" on the page that needs you', () => {
-    renderAt('/reports')
-    expect(openPages()).toEqual(['/reports'])
-    act(() => root!.unmount())
-    root = createRoot(container!)
+  it('leaves "More" shut for a page that needs you: the box opens that page', () => {
     state.needs = { ...NEEDS, needs: [{ id: 'replies', count: 1, words: 'answer to send', to: '/notifications?view=waiting#first' }] }
     renderAt('/reports')
-    expect(openPages()).toContain('/notifications')
+    expect(openPages()).toEqual(['/reports'])
+    expect(nav().querySelector('[data-testid="menu-needs"] a')!.getAttribute('href')).toBe('/notifications?view=waiting#first')
   })
 
   it('at the top of the phone\'s menu', () => {
@@ -466,7 +470,7 @@ describe('what needs you stands over the menu, once', () => {
     state.needs = NEEDS
     renderAt('/reports')
     act(() => container!.querySelector<HTMLButtonElement>('[data-phone-bar] [aria-label="Open navigation menu"]')!.click())
-    expect(nav().querySelector('[data-testid="menu-needs"] li')!.textContent).toBe('3 code checks fail')
+    expect(nav().querySelector('[data-testid="menu-needs"] li')!.textContent).toBe('First: 3 code checks fail')
   })
 
   it('as one number in the icon rail, on Home, said in words', () => {

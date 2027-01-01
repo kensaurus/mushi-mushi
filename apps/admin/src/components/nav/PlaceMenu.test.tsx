@@ -37,10 +37,10 @@ afterEach(() => {
   box.remove()
 })
 
-function draw(here: NavParentId, { at = '/x', places = ALL, app = 'a', bugs = null as BugCounts | null } = {}) {
+function draw(here: NavParentId, { at = '/x', places = ALL, app = 'a', bugs = null as BugCounts | null, folds = false } = {}) {
   act(() => root.render(
     <MemoryRouter>
-      <PlaceMenu places={places} here={here} isCurrent={(p) => p === at} after={() => null} onNavigate={() => {}} projectId={app} bugs={bugs} />
+      <PlaceMenu places={places} here={here} isCurrent={(p) => p === at} after={() => null} onNavigate={() => {}} projectId={app} bugs={bugs} folds={folds} />
     </MemoryRouter>,
   ))
 }
@@ -95,6 +95,26 @@ describe('the pages of a step', () => {
     expect(pages()).toEqual(['/reports', '/signals'])
     draw('settings')
     expect(more()).toBeNull()
+  })
+})
+
+describe('the names under a closed step', () => {
+  const names = (step: NavParentId) => box.querySelector(`[data-testid="nav-place-${step}-pages"]`)?.textContent?.replaceAll('\u00a0', ' ') ?? null
+
+  it('stand on Home, where no step is open, and say how many more there are', () => {
+    draw('home')
+    const inMore = ALL.find((p) => p.id === 'catch')!.groups.flatMap((g) => g.items).length - 1
+    expect(names('catch')).toBe(`Bugs · ${inMore} more`)
+    expect(names('ship')).toBe('What went live · Alarms')
+    expect(names('settings')).toBeNull()
+  })
+
+  it('leave when a step is open, and stay in the menu of a phone', () => {
+    draw('catch')
+    expect(JOURNEY_STEPS.map(names)).toEqual([null, null, null, null, null])
+    draw('catch', { folds: true })
+    expect(names('catch')).toBeNull()
+    expect(names('ship')).toBe('What went live · Alarms')
   })
 })
 
