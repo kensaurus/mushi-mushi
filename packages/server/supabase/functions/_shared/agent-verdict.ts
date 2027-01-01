@@ -39,6 +39,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { AI_PART, aiNotice } from './ai-text-mark.ts';
 import { log as rootLog } from './logger.ts';
+import { errorForLog } from './log-error.ts';
 import {
   archiveSentryIssue,
   assignSentryIssue,
@@ -119,7 +120,7 @@ export async function fixEvent(
     dedupe_key: row.dedupeKey,
     payload: row.payload ?? null,
   });
-  if (error && error.code !== '23505') log.error('fix_events insert failed for an agent verdict', { attemptId: row.attemptId, err: error.message });
+  if (error && error.code !== '23505') log.error('fix_events insert failed for an agent verdict', { attemptId: row.attemptId, err: errorForLog(error) });
 }
 
 /** The agent's reason, safe to post: one line, no mentions, bounded. @internal Exported for unit tests. */
@@ -201,7 +202,7 @@ async function claimNote(db: SupabaseClient, target: VerdictTarget, issueId: str
   });
   if (!error) return 'claimed';
   if (error.code === '23505') return 'taken';
-  log.error('Sentry verdict claim failed', { projectId: target.projectId, issueId, verdict, err: error.message });
+  log.error('Sentry verdict claim failed', { projectId: target.projectId, issueId, verdict, err: errorForLog(error) });
   return 'error';
 }
 
@@ -212,7 +213,7 @@ async function releaseNote(db: SupabaseClient, target: VerdictTarget, issueId: s
     .eq('project_id', target.projectId)
     .eq('external_id', issueId)
     .eq('verdict', verdict);
-  if (error) log.error('Sentry verdict claim not released', { projectId: target.projectId, issueId, verdict, err: error.message });
+  if (error) log.error('Sentry verdict claim not released', { projectId: target.projectId, issueId, verdict, err: errorForLog(error) });
 }
 
 function defaultKick(reportId: string, projectId: string): void {
@@ -228,7 +229,7 @@ function defaultKick(reportId: string, projectId: string): void {
     .then((res) => {
       if (!res.ok) log.warn('Classification kick for a routed Sentry issue failed', { reportId, status: res.status });
     })
-    .catch((err) => log.warn('Classification kick for a routed Sentry issue failed', { reportId, err: String(err) }));
+    .catch((err) => log.warn('Classification kick for a routed Sentry issue failed', { reportId, err: errorForLog(err) }));
   (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(run);
 }
 
@@ -329,7 +330,7 @@ export async function applyVerdictToSentry(
     try {
       allowed = await loadAllowedSentrySlugs(db, target.projectId);
     } catch (err) {
-      log.error('Agent verdict not sent to Sentry: the project Sentry settings could not be read', { projectId: target.projectId, err: String(err).slice(0, 200) });
+      log.error('Agent verdict not sent to Sentry: the project Sentry settings could not be read', { projectId: target.projectId, err: errorForLog(err) });
       return { ...result, failed: links.map((l) => ({ issueId: l.external_id, error: 'settings_unreadable' })) };
     }
     const lookup = async (issueId: string) => (await getSentryIssue(creds.token, creds.orgSlug, issueId, deps.fetchImpl)).project?.slug ?? null;
@@ -424,7 +425,7 @@ export async function applyVerdictToSentry(
             hint = '';
             throw new Error(`Sentry has already resolved the issue, but the link was not saved: ${stampErr.message}`);
           }
-          if (stampErr) log.error('Sentry issue archived but archived_at stamp failed', { linkId: link.id, err: stampErr.message });
+          if (stampErr) log.error('Sentry issue archived but archived_at stamp failed', { linkId: link.id, err: errorForLog(stampErr) });
         }
         if (doNote && settings.comments) {
           await commentOnSentryIssue(
@@ -670,7 +671,7 @@ export async function resolveAlreadyFixed(
     if (sentry?.failed?.length) log.error('Sentry resolve on already-fixed failed', { reportId: target.reportId, failed: sentry.failed });
     return 'resolved';
   } catch (err) {
-    log.error('already-fixed report not resolved', { reportId: target.reportId, err: err instanceof Error ? err.message : String(err) });
+    log.error('already-fixed report not resolved', { reportId: target.reportId, err: errorForLog(err) });
     return 'error';
   }
 }
@@ -729,7 +730,7 @@ export async function confirmAlreadyFixedBySiteCheck(
       { proof },
     );
   } catch (err) {
-    log.error('Site-check confirmation of an already-fixed verdict failed', { reportId: input.reportId, err: String(err).slice(0, 300) });
+    log.error('Site-check confirmation of an already-fixed verdict failed', { reportId: input.reportId, err: errorForLog(err) });
     return 'error';
   }
 }
@@ -765,7 +766,7 @@ export async function applyDeferredAlreadyFixed(
       { reason: reasonFromVerdictError(latest.error) },
     );
   } catch (err) {
-    log.error('Deferred already-fixed resolve failed', { reportId: input.reportId, err: String(err).slice(0, 300) });
+    log.error('Deferred already-fixed resolve failed', { reportId: input.reportId, err: errorForLog(err) });
     return 'error';
   }
 }

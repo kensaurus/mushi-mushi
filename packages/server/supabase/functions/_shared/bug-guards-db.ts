@@ -38,6 +38,7 @@ import {
 } from './bug-guards.ts'
 import { BUG_GUARD_FLAGS } from './bug-guards-ship.ts'
 import { log as rootLog } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { parsePullRequestUrl } from './pr-substance.ts'
 import { releaseFlagOn } from './rollout.ts'
 
@@ -76,7 +77,7 @@ export async function recordGuardsForShippedFix(db: SupabaseClient, attempt: Shi
       .order('evaluated_at', { ascending: false })
       .limit(20)
     if (error) {
-      if (!isMissingRelation(error)) log.warn('Reading the fix proof for guards failed', { attemptId: attempt.id, err: error.message })
+      if (!isMissingRelation(error)) log.warn('Reading the fix proof for guards failed', { attemptId: attempt.id, err: errorForLog(error) })
       return 0
     }
     const rows = (data ?? []) as Array<GateRowLike & { repo?: string | null }>
@@ -92,12 +93,12 @@ export async function recordGuardsForShippedFix(db: SupabaseClient, attempt: Shi
       .from('bug_guards')
       .upsert(inserts, { onConflict: 'project_id,repo,test_path,test_name,report_id', ignoreDuplicates: true })
     if (insErr) {
-      if (!isMissingRelation(insErr)) log.warn('Writing bug guards failed', { attemptId: attempt.id, err: insErr.message })
+      if (!isMissingRelation(insErr)) log.warn('Writing bug guards failed', { attemptId: attempt.id, err: errorForLog(insErr) })
       return 0
     }
     return inserts.length
   } catch (err) {
-    log.warn('Recording bug guards failed', { attemptId: attempt.id, err: String(err) })
+    log.warn('Recording bug guards failed', { attemptId: attempt.id, err: errorForLog(err) })
     return 0
   }
 }
@@ -134,7 +135,7 @@ export async function recordShippedGuards(db: SupabaseClient, now = new Date()):
       out.recorded += await recordGuardsForShippedFix(db, a)
     }
   } catch (err) {
-    log.warn('The bug guard sweep failed', { err: String(err) })
+    log.warn('The bug guard sweep failed', { err: errorForLog(err) })
   }
   return out
 }
@@ -168,7 +169,7 @@ export async function recordRecentRecurrences(db: SupabaseClient, now = new Date
       if (res.regression) out.regressions++
     }
   } catch (err) {
-    log.warn('The recurrence sweep failed', { err: String(err) })
+    log.warn('The recurrence sweep failed', { err: errorForLog(err) })
   }
   return out
 }
@@ -190,7 +191,7 @@ export async function loadLiveGuards(db: SupabaseClient, projectId: string, repo
     .order('created_at', { ascending: false })
     .limit(MAX_LIVE_GUARDS)
   if (error) {
-    if (!isMissingRelation(error)) log.warn('Reading live bug guards failed', { projectId, err: error.message })
+    if (!isMissingRelation(error)) log.warn('Reading live bug guards failed', { projectId, err: errorForLog(error) })
     return []
   }
   return ((data ?? []) as Array<{ id: string; report_id: string; test_path: string; reports?: { summary?: string | null } | null }>).map((g) => ({
@@ -234,7 +235,7 @@ export async function applyGuardMerge(
         .eq('project_id', input.projectId)
         .neq('state', 'retired')
         .select('id')
-      if (mErr) log.warn('Moving a renamed bug guard failed', { guardId: m.guardId, err: mErr.message })
+      if (mErr) log.warn('Moving a renamed bug guard failed', { guardId: m.guardId, err: errorForLog(mErr) })
       else out.moved += (moved ?? []).length
     }
     for (const r of change.retire) {
@@ -249,11 +250,11 @@ export async function applyGuardMerge(
         .eq('project_id', input.projectId)
         .eq('state', 'active')
         .select('id')
-      if (lErr) log.warn('Marking overridden guards failed', { pr: input.prNumber, err: lErr.message })
+      if (lErr) log.warn('Marking overridden guards failed', { pr: input.prNumber, err: errorForLog(lErr) })
       else out.lax += (marked ?? []).length
     }
   } catch (err) {
-    log.warn('Applying a merge to bug guards failed', { projectId: input.projectId, pr: input.prNumber, err: String(err) })
+    log.warn('Applying a merge to bug guards failed', { projectId: input.projectId, pr: input.prNumber, err: errorForLog(err) })
   }
   return out
 }
@@ -274,7 +275,7 @@ export async function applyGuardMergeForPr(db: SupabaseClient, input: { repo: st
     const projects = [...new Set(((data ?? []) as Array<{ project_id: string }>).map((r) => r.project_id))]
     for (const projectId of projects) if (!input.foreign?.has(projectId)) await applyGuardMerge(db, { projectId, repo: input.repo, prNumber: input.prNumber, headSha: input.headSha })
   } catch (err) {
-    log.warn('Applying a merged pull request to bug guards failed', { repo: input.repo, pr: input.prNumber, err: String(err) })
+    log.warn('Applying a merged pull request to bug guards failed', { repo: input.repo, pr: input.prNumber, err: errorForLog(err) })
   }
 }
 
@@ -294,7 +295,7 @@ export async function retireGuard(
     .neq('state', 'retired')
     .select('id')
   if (error) {
-    log.warn('Retiring a bug guard failed', { guardId: input.guardId, err: error.message })
+    log.warn('Retiring a bug guard failed', { guardId: input.guardId, err: errorForLog(error) })
     return 0
   }
   return (data ?? []).length
@@ -327,7 +328,7 @@ export async function guardCheckFor(
     const gate = Array.isArray(gates) ? ((gates as ProofGateLike[]).find((g) => (g as { id?: string })?.id === 'fail_to_pass') ?? null) : null
     return guardProofCheck(gate, policy, { workflowInstalled: gate?.status === 'not_set_up' ? false : null })
   } catch (err) {
-    log.warn('Reading the guard check failed', { attemptId: attempt.id, err: String(err) })
+    log.warn('Reading the guard check failed', { attemptId: attempt.id, err: errorForLog(err) })
     return null
   }
 }
@@ -364,9 +365,9 @@ export async function linkFingerprint(
       .update({ error_fingerprint: out.fingerprint, ...(out.possibleOf ? { regression_of_report_id: out.possibleOf } : {}) })
       .eq('id', input.reportId)
       .eq('project_id', input.projectId)
-    if (error && !isMissingRelation(error)) log.warn('Storing the error fingerprint failed', { reportId: input.reportId, err: error.message })
+    if (error && !isMissingRelation(error)) log.warn('Storing the error fingerprint failed', { reportId: input.reportId, err: errorForLog(error) })
   } catch (err) {
-    log.warn('Fingerprint linking failed', { reportId: input.reportId, err: String(err) })
+    log.warn('Fingerprint linking failed', { reportId: input.reportId, err: errorForLog(err) })
   }
   return out
 }

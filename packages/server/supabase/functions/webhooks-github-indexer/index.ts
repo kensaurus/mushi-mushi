@@ -28,6 +28,7 @@ import {
 } from '../_shared/indexer-internal.ts';
 import { createEmbedding, createEmbeddingBatch } from '../_shared/embeddings.ts';
 import { log as rootLog } from '../_shared/logger.ts';
+import { errorForLog } from '../_shared/log-error.ts';
 import { deliveryLogFields } from '../_shared/github-delivery-log.ts';
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
@@ -299,7 +300,7 @@ async function emitFixEvent(
   if (error) {
     // Unique-violation on dedupe_key is expected on retries — don't warn.
     if (error.code !== '23505') {
-      log.warn('fix_events insert failed (non-fatal)', { err: error.message, kind: row.kind });
+      log.warn('fix_events insert failed (non-fatal)', { err: errorForLog(error), kind: row.kind });
     }
   }
 }
@@ -630,7 +631,7 @@ async function handlePullRequestState(
     const outside =
       !cloudAttempt && (isOpening || payload.action === 'edited')
         ? await adoptOutsideFixPr(db as never, payload as OutsidePrPayload, (name) => projectIdsForRepo(db, name, foreign)).catch((err) => {
-          log.warn('outside fix PR adoption failed', { prUrl, err: String(err).slice(0, 200) });
+          log.warn('outside fix PR adoption failed', { prUrl, err: errorForLog(err) });
           return null;
         })
         : null;
@@ -867,7 +868,7 @@ async function handleCheckRun(
     } catch (err) {
       log.warn('check_run rollup read failed (non-fatal)', {
         headSha,
-        err: err instanceof Error ? err.message : String(err),
+        err: errorForLog(err),
       });
     }
   }
@@ -881,7 +882,7 @@ async function handleCheckRun(
     sha: headSha ?? null,
     onRollupError: (err) => log.warn('check_run rollup read failed (non-fatal)', {
       headSha,
-      err: err instanceof Error ? err.message : String(err),
+      err: errorForLog(err),
     }),
     // A cancelled / failed job may be the machine, not the code (Plan 022,
     // ADR 0033): read the job and its annotations (two calls at most) before
@@ -952,7 +953,7 @@ async function classifyCheckRunJob(
     log.warn('check_run job classification failed (non-fatal)', {
       repo,
       checkRunId: input.checkRunId,
-      err: err instanceof Error ? err.message : String(err),
+      err: errorForLog(err),
     });
     return null;
   }
@@ -989,7 +990,7 @@ async function handleWorkflowJob(
       const token = await resolveCiGithubToken(db, projectIds[0], payload.installation?.id ?? null);
       if (token) annotations = await fetchJobAnnotations(ciGithub(token, 1), job.check_run_url);
     } catch (err) {
-      log.warn('workflow_job annotation read failed (non-fatal)', { repo, err: err instanceof Error ? err.message : String(err) });
+      log.warn('workflow_job annotation read failed (non-fatal)', { repo, err: errorForLog(err) });
     }
   }
   const now = new Date();
@@ -1132,7 +1133,7 @@ async function handleFixPrMerged(payload: {
     } catch (err) {
       log.warn('fix_corpus indexing failed (non-fatal)', {
         fix_attempt_id: attempt.id,
-        err: err instanceof Error ? err.message : String(err),
+        err: errorForLog(err),
       });
     }
   }
@@ -1202,7 +1203,7 @@ async function indexFixIntoCorpus(
     // trail is intact; a backfill cron can re-embed later.
     log.warn('fix_corpus embedding failed (will insert without)', {
       fix_attempt_id: attempt.id,
-      err: err instanceof Error ? err.message : String(err),
+      err: errorForLog(err),
     });
   }
 
@@ -1223,7 +1224,7 @@ async function indexFixIntoCorpus(
   if (error) {
     log.warn('fix_corpus insert failed', {
       fix_attempt_id: attempt.id,
-      err: error.message,
+      err: errorForLog(error),
     });
   }
 }
@@ -1418,10 +1419,9 @@ async function handleSweep(
           ? await mintInstallationToken(installationId)
           : await resolveProjectGithubToken(db, repo.project_id);
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
         log.warn('sweep: App install token mint failed; falling back to PAT', {
           repo: repo.repo_url,
-          error: msg,
+          error: errorForLog(err),
         });
         token = await resolveProjectGithubToken(db, repo.project_id);
       }
@@ -1563,8 +1563,7 @@ async function handleSweep(
   if (ranOutOfBand && edgeRuntime && typeof edgeRuntime.waitUntil === 'function') {
     edgeRuntime.waitUntil(
       runSweep().catch((err) => {
-        const msg = err instanceof Error ? err.message : String(err);
-        log.error('sweep: background task crashed', { error: msg });
+        log.error('sweep: background task crashed', { error: errorForLog(err) });
       }),
     );
     return new Response(
@@ -1629,7 +1628,7 @@ async function otherRepoTrees(db: ReturnType<typeof getDb>, projectId: string, r
     } catch (err) {
       log.warn('sweep: another repo of the app could not be read; no file is marked as deleted', {
         projectId,
-        error: err instanceof Error ? err.message : String(err),
+        error: errorForLog(err),
       });
       return null;
     }
@@ -1653,7 +1652,7 @@ async function rebuildGraphAfterSweep(db: ReturnType<typeof getDb>, projectId: s
     // The pg_cron drain runs it within 10 minutes.
     await enqueueCodebaseAnalyzeJob(db, { projectId, trigger: 'index_sweep' });
   } catch (err) {
-    log.warn('sweep: analyze enqueue failed (non-fatal)', { projectId, err: err instanceof Error ? err.message : String(err) });
+    log.warn('sweep: analyze enqueue failed (non-fatal)', { projectId, err: errorForLog(err) });
   }
 }
 
@@ -1713,7 +1712,7 @@ async function loadOpenSentryFramePaths(db: ReturnType<typeof getDb>, projectId:
     .order('created_at', { ascending: false })
     .limit(50);
   if (error) {
-    log.warn('sweep: sentry frame lookup failed', { projectId, error: error.message });
+    log.warn('sweep: sentry frame lookup failed', { projectId, error: errorForLog(error) });
     return [];
   }
   const out = new Set<string>();
@@ -1740,7 +1739,7 @@ async function projectIndexFileCap(
     const fallback = indexFileCapForPlan(null, envValue);
     log.warn('sweep: plan lookup failed; using the last known index cap', {
       projectId,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorForLog(err),
       lastCap,
     });
     return lastCap && fallback.source !== 'env' ? { cap: lastCap, source: 'default', planId: null } : fallback;
@@ -1975,7 +1974,7 @@ async function indexPushForProject(
     );
   } catch (err) {
     log.warn('emitCommitEventsForPush failed (non-fatal)', {
-      err: err instanceof Error ? err.message : String(err),
+      err: errorForLog(err),
     });
   }
 
@@ -2012,7 +2011,7 @@ async function indexPushForProject(
   // that goes on every 10 minutes reads only this mark. The end of this run sets it to what is true then.
   if (eligibleChanged.length + eligibleRemoved.length > 0) {
     const { error } = await db.from('project_repos').update({ index_continue: true }).eq('id', row.id);
-    if (error) log.warn('push: could not ask for the next sweep', { projectId, repoFullName, error: error.message });
+    if (error) log.warn('push: could not ask for the next sweep', { projectId, repoFullName, error: errorForLog(error) });
   }
 
   // The stored inventory follows the repo's inventory file. Not limited by
@@ -2031,7 +2030,7 @@ async function indexPushForProject(
   } catch (err) {
     log.warn('push: inventory sync failed (non-fatal)', {
       projectId,
-      err: err instanceof Error ? err.message : String(err),
+      err: errorForLog(err),
     });
   }
 
@@ -2057,7 +2056,7 @@ async function indexPushForProject(
     try {
       tree = await fetchRepoTreeAt({ token, owner, repo, commit: ref });
     } catch (err) {
-      log.warn('push: file list not read; the sweep indexes it', { projectId, repoFullName, error: err instanceof Error ? err.message : String(err) });
+      log.warn('push: file list not read; the sweep indexes it', { projectId, repoFullName, error: errorForLog(err) });
     }
   }
   const files = tree ? storableFiles(tree).filter((f) => isEligible(f.path)) : [];
@@ -2079,7 +2078,7 @@ async function indexPushForProject(
     unindexed = gone.length;
   } catch (err) {
     tombstoneFailures = gone.length;
-    log.warn('tombstone failed', { projectId, files: gone.length, error: err instanceof Error ? err.message : String(err) });
+    log.warn('tombstone failed', { projectId, files: gone.length, error: errorForLog(err) });
   }
 
   // A push of hundreds of files used to be stopped by the computing-time limit
@@ -2158,11 +2157,11 @@ async function indexPushForProject(
       ...(coverageUpdate ?? {}),
     })
     .eq('id', row.id);
-  if (headErr) log.error('push: project_repos head update failed', { projectId, error: headErr.message });
+  if (headErr) log.error('push: project_repos head update failed', { projectId, error: errorForLog(headErr) });
   // A clean push clears an earlier failed forward's error ("push indexing …"),
   // so the console and doctor stop showing a push failure this one resolved.
   const cleared = await clearResolvedPushIndexError(db, row.id, { upsertFailures, tombstoneFailures, embedFailures });
-  if (cleared.error) log.error('push: clearing the resolved push error failed', { projectId, error: cleared.error });
+  if (cleared.error) log.error('push: clearing the resolved push error failed', { projectId, error: errorForLog(cleared.error) });
 
   try {
     const { invalidateCodebaseUnderstandCaches } = await import('../_shared/codebase-impact-resolve.ts')
@@ -2198,7 +2197,7 @@ async function indexPushForProject(
     }
   } catch (err) {
     log.warn('post-index analyze enqueue failed (non-fatal)', {
-      err: err instanceof Error ? err.message : String(err),
+      err: errorForLog(err),
     })
   }
 

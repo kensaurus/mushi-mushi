@@ -62,6 +62,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getServiceClient } from '../_shared/db.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { NO_AGENT_UNREADABLE, noAgentReason } from '../_shared/ai-scan/no-agent.ts'
 import { safetyCheck, type SafetyVerdict } from '../_shared/safety-stops.ts'
 import { withSentry } from '../_shared/sentry.ts'
@@ -397,7 +398,7 @@ async function followupEvent(
     dedupe_key: ev.dedupe,
     payload: { followupId: row.id, ...ev.payload },
   })
-  if (error && error.code !== '23505') log.warn('fix_events follow-up insert failed (non-fatal)', { followupId: row.id, err: error.message })
+  if (error && error.code !== '23505') log.warn('fix_events follow-up insert failed (non-fatal)', { followupId: row.id, err: errorForLog(error) })
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -459,7 +460,7 @@ async function livePr(db: SupabaseClient, d: Required<FollowupDeps>, attempt: At
       baseRef: details.baseRef ?? null,
     }
   } catch (err) {
-    log.warn('PR read failed', { attemptId: attempt.id, err: err instanceof Error ? err.message : String(err) })
+    log.warn('PR read failed', { attemptId: attempt.id, err: errorForLog(err) })
     return null
   }
 }
@@ -479,7 +480,7 @@ async function changedFiles(db: SupabaseClient, d: Required<FollowupDeps>, attem
       patches: listed.files.map((f) => f.patch ?? ''),
     }
   } catch (err) {
-    log.warn('PR files read failed', { attemptId: attempt.id, err: err instanceof Error ? err.message : String(err) })
+    log.warn('PR files read failed', { attemptId: attempt.id, err: errorForLog(err) })
     return null
   }
 }
@@ -608,7 +609,7 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
       autofix_approval_cost_threshold_usd: (s.autofix_approval_cost_threshold_usd as number | null) ?? null,
     })
   } catch (err) {
-    log.warn('auto-fix budget read failed', { followupId: row.id, err: err instanceof Error ? err.message : String(err) })
+    log.warn('auto-fix budget read failed', { followupId: row.id, err: errorForLog(err) })
   }
 
   // A "merge" review earns a CI repair only while CI on its head fails on
@@ -633,7 +634,7 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
         if (onBase) ci = ciHeadState(rows, onBase)
         else log.warn('base branch checks not read (CI repair proceeds)', { followupId: row.id })
       } catch (err) {
-        log.warn('base branch checks read failed (CI repair proceeds)', { followupId: row.id, err: err instanceof Error ? err.message : String(err) })
+        log.warn('base branch checks read failed (CI repair proceeds)', { followupId: row.id, err: errorForLog(err) })
       }
     }
   }
@@ -771,7 +772,7 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
             excerpt = ex.text || null
           }
         } catch (err) {
-          log.warn('CI job log read failed (sent without it)', { followupId: row.id, jobId: job.jobId, err: err instanceof Error ? err.message : String(err) })
+          log.warn('CI job log read failed (sent without it)', { followupId: row.id, jobId: job.jobId, err: errorForLog(err) })
         }
       }
       checks.push({ name: job.name, workflow: job.workflow, failedSteps: job.failedSteps, excerpt })
@@ -1084,7 +1085,7 @@ export async function pollOne(db: SupabaseClient, row: FollowupRow, deps: Follow
       // The pushed head, so the review never reads a lagging GitHub head (P2-14).
       { force: true, now, headSha: headAfter },
     )
-    if (!res.queued) log.warn('re-review not queued after follow-up push', { followupId: row.id, err: res.error ?? null })
+    if (!res.queued) log.warn('re-review not queued after follow-up push', { followupId: row.id, err: res.error == null ? null : errorForLog(res.error) })
   } else if (!headKnown) {
     // GitHub could not be read: do not claim the agent changed nothing.
     await followupEvent(db, row, {
@@ -1209,7 +1210,7 @@ export async function discover(db: SupabaseClient, now: Date): Promise<number> {
       ciByHead = await ciJobsForHeads(db, [...new Set(mergeReviews.map((r) => r.project_id))], mergeReviews.map((r) => r.head_sha as string))
     } catch (err) {
       // Next tick reads again; fix_first follow-ups are not held up by it.
-      log.warn('CI jobs read for CI repairs failed (next tick)', { err: err instanceof Error ? err.message : String(err) })
+      log.warn('CI jobs read for CI repairs failed (next tick)', { err: errorForLog(err) })
     }
   }
   const mergeIds = new Set(mergeReviews.map((r) => r.id))
@@ -1246,7 +1247,7 @@ export async function discover(db: SupabaseClient, now: Date): Promise<number> {
     }
   }
   // Once per tick: e.g. the kind column missing before migration 20261022100000.
-  if (enqueueErrors > 0) log.warn('review follow-up enqueue failed', { count: enqueueErrors, err: firstEnqueueError })
+  if (enqueueErrors > 0) log.warn('review follow-up enqueue failed', { count: enqueueErrors, err: errorForLog(firstEnqueueError) })
   return queued
 }
 
@@ -1350,7 +1351,7 @@ export async function runReviewFollowups(db: SupabaseClient, deps: FollowupDeps 
   try {
     summary.settled = await settleVerdicts(db, now)
   } catch (err) {
-    log.warn('settling verdicts failed (next tick)', { err: err instanceof Error ? err.message : String(err) })
+    log.warn('settling verdicts failed (next tick)', { err: errorForLog(err) })
   }
   // What a person asked for goes first; a follow-up on the same pull request then waits for it.
   await runAsks(db, defaults(deps))
@@ -1382,7 +1383,7 @@ export async function runReviewFollowups(db: SupabaseClient, deps: FollowupDeps 
       tally(row, o)
     } catch (err) {
       // The claim expires after 15 minutes and the row is tried again.
-      log.warn('follow-up dispatch failed unexpectedly', { followupId: row.id, err: err instanceof Error ? err.message : String(err) })
+      log.warn('follow-up dispatch failed unexpectedly', { followupId: row.id, err: errorForLog(err) })
     }
   }
 
@@ -1404,7 +1405,7 @@ export async function runReviewFollowups(db: SupabaseClient, deps: FollowupDeps 
       if ((o.outcome === 'pushed' || o.outcome === 'no_change' || o.outcome === 'head_unknown') && row.dispatched_at &&
         now.getTime() - Date.parse(row.dispatched_at) >= FOLLOWUP_RUN_TIMEOUT_MS) summary.timedOut++
     } catch (err) {
-      log.warn('follow-up poll failed unexpectedly', { followupId: row.id, err: err instanceof Error ? err.message : String(err) })
+      log.warn('follow-up poll failed unexpectedly', { followupId: row.id, err: errorForLog(err) })
     }
   }
 

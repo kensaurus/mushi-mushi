@@ -29,6 +29,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { markRouterRunFinished } from './model-router-run.ts'
 import { log } from './logger.ts'
+import { errorForLog } from './log-error.ts'
 import { keyScopeFor, ownerUserColumnReady, projectKeyOwner, withOwnerUserColumn } from './byok-scope.ts'
 import { isCursorKeyLimitError } from './spend-down.ts'
 import {
@@ -328,7 +329,7 @@ export async function markCursorKeyExhausted(db: SupabaseClient, keyId: string, 
       .from('byok_keys')
       .update({ usage_reading: { ...usage, other: 100 }, last_error: reason.slice(0, 500) })
       .eq('id', keyId)
-    if (error) alog.warn('Cursor key other pool not marked full', { keyId, err: error.message })
+    if (error) alog.warn('Cursor key other pool not marked full', { keyId, err: errorForLog(error) })
     return
   }
   const until = cursorKeyRestUntil(Date.now(), row.exhausted_until, creditsEndFor(row.credits_expire_at, storedUsage(row.usage_reading)))
@@ -336,7 +337,7 @@ export async function markCursorKeyExhausted(db: SupabaseClient, keyId: string, 
     .from('byok_keys')
     .update({ exhausted_until: until.toISOString(), last_error: reason.slice(0, 500) })
     .eq('id', keyId)
-  if (error) alog.warn('Cursor key not marked used up', { keyId, err: error.message })
+  if (error) alog.warn('Cursor key not marked used up', { keyId, err: errorForLog(error) })
 }
 
 /** The key that started this attempt's run (recorded on it), else the app's current first key. */
@@ -363,7 +364,7 @@ export async function resolveGithubUserToken(db: SupabaseClient, projectId: stri
   if (error) {
     alog.warn('github_user_token_ref not readable (column missing?) — falling back to GITHUB_TOKEN', {
       projectId,
-      error: error.message,
+      error: errorForLog(error),
     })
   } else {
     const ref = (data as { github_user_token_ref?: string | null } | null)?.github_user_token_ref ?? null
@@ -887,7 +888,7 @@ export async function takeOverPrFromSameReport(db: SupabaseClient, target: Cloud
   const holderAt = Date.parse(holder.created_at ?? '')
   if (Number.isFinite(mineAt) && Number.isFinite(holderAt) && mineAt < holderAt) return
   const moved = await transferFixPr(db as unknown as FixPrTransferDb, { fromAttemptId: holder.id, toAttemptId: target.attemptId, now: new Date() })
-  if (!moved.ok) alog.warn('PR not moved to the retry', { from: holder.id, to: target.attemptId, err: moved.error })
+  if (!moved.ok) alog.warn('PR not moved to the retry', { from: holder.id, to: target.attemptId, err: errorForLog(moved.error) })
 }
 
 /** `unread`: GitHub or the database did not answer, so the run is not judged yet. */
@@ -1097,7 +1098,7 @@ export async function applyCloudAgentOutcome(
     // older attempt of the same report lets go of it first (pr_url is
     // unique, ADR 0075 §6 one PR per bug); another report's PR stays theirs.
     await (deps.takeOverPr ?? takeOverPrFromSameReport)(db, target, outcome.prUrl).catch((err) =>
-      alog.warn('PR take-over from an earlier attempt failed', { attemptId: target.attemptId, err: String(err).slice(0, 200) }),
+      alog.warn('PR take-over from an earlier attempt failed', { attemptId: target.attemptId, err: errorForLog(err) }),
     )
     const inspection = await (deps.inspectPr ?? inspectCloudAgentPr)(db, target.projectId, outcome.prUrl).catch(
       (err): CloudPrInspection => ({ kind: 'unread', reason: String(err).slice(0, 200) }),
@@ -1162,7 +1163,7 @@ export async function applyCloudAgentOutcome(
         })
         return { applied: false, reason: 'pr_url_conflict' }
       }
-      alog.error('fix_attempts PR update failed', { attemptId: target.attemptId, error: claim.error.message })
+      alog.error('fix_attempts PR update failed', { attemptId: target.attemptId, error: errorForLog(claim.error) })
       return { applied: false, reason: 'update_failed' }
     }
     if (!claim.claimed) {
@@ -1182,11 +1183,11 @@ export async function applyCloudAgentOutcome(
     // One PR per bug: the report's older open PRs in this repo are closed
     // with a link to this one. Never throws.
     await (deps.supersede ?? supersedeAfterCloudPr)(db, target, outcome.prUrl).catch((err) =>
-      alog.warn('supersede after a cloud PR failed', { attemptId: target.attemptId, err: String(err).slice(0, 200) }),
+      alog.warn('supersede after a cloud PR failed', { attemptId: target.attemptId, err: errorForLog(err) }),
     )
     // Marked AI-generated (EU AI Act Art. 50). Never throws.
     await (deps.disclose ?? discloseCloudPr)(db, target, outcome.prUrl).catch((err) =>
-      alog.warn('AI-generated label on a cloud PR failed', { attemptId: target.attemptId, err: String(err).slice(0, 200) }),
+      alog.warn('AI-generated label on a cloud PR failed', { attemptId: target.attemptId, err: errorForLog(err) }),
     )
 
     // Mirror onto the report exactly like the in-edge success path and
@@ -1227,7 +1228,7 @@ export async function applyCloudAgentOutcome(
       prUrl: outcome.prUrl,
     })
     if (!queued.queued) {
-      alog.warn('Agent PR review not queued (non-fatal)', { attemptId: target.attemptId, err: queued.error ?? null })
+      alog.warn('Agent PR review not queued (non-fatal)', { attemptId: target.attemptId, err: queued.error != null ? errorForLog(queued.error) : null })
     }
 
     dispatchPluginEventDetached(db, target.projectId, 'fix.proposed', {
@@ -1239,12 +1240,12 @@ export async function applyCloudAgentOutcome(
         prUrl: outcome.prUrl,
         summary: outcome.summary ?? null,
       },
-    }).catch((e) => alog.warn('Plugin dispatch failed', { event: 'fix.proposed', err: String(e) }))
+    }).catch((e) => alog.warn('Plugin dispatch failed', { event: 'fix.proposed', err: errorForLog(e) }))
 
     void notifyTeamFixEvent(db, target.projectId, target.reportId, 'fix_pr_opened', {
       prUrl: outcome.prUrl,
       branch: outcome.branch ?? null,
-    }).catch((e) => alog.warn('Team fix notification failed', { event: 'fix_pr_opened', err: String(e) }))
+    }).catch((e) => alog.warn('Team fix notification failed', { event: 'fix_pr_opened', err: errorForLog(e) }))
 
     return { applied: true }
   }
@@ -1312,7 +1313,7 @@ export async function applyCloudAgentOutcome(
     .in('status', OPEN_ATTEMPT_STATUSES)
     .select('id')
   if (closeErr) {
-    alog.error('fix_attempts close failed', { attemptId: target.attemptId, error: closeErr.message })
+    alog.error('fix_attempts close failed', { attemptId: target.attemptId, error: errorForLog(closeErr) })
     return { applied: false, reason: 'update_failed' }
   }
   if (!closed || closed.length === 0) return { applied: false, reason: 'not_open' }
@@ -1364,12 +1365,12 @@ export async function applyCloudAgentOutcome(
   dispatchPluginEventDetached(db, target.projectId, 'fix.failed', {
     report: { id: target.reportId },
     fix: { id: target.attemptId, agent: target.agent, error: errorText.slice(0, 500) },
-  }).catch((e) => alog.warn('Plugin dispatch failed', { event: 'fix.failed', err: String(e) }))
+  }).catch((e) => alog.warn('Plugin dispatch failed', { event: 'fix.failed', err: errorForLog(e) }))
 
   void notifyTeamFixEvent(db, target.projectId, target.reportId, 'fix_failed', {
     error: errorText.slice(0, 500),
     failureCategory,
-  }).catch((e) => alog.warn('Team fix notification failed', { event: 'fix_failed', err: String(e) }))
+  }).catch((e) => alog.warn('Team fix notification failed', { event: 'fix_failed', err: errorForLog(e) }))
 
   return { applied: true }
 }
@@ -1401,7 +1402,7 @@ async function finishWithoutOwnPr(
     .in('status', OPEN_ATTEMPT_STATUSES)
     .select('id')
   if (error) {
-    alog.error('fix_attempts close failed', { attemptId: target.attemptId, error: error.message })
+    alog.error('fix_attempts close failed', { attemptId: target.attemptId, error: errorForLog(error) })
     return { applied: false, reason: 'update_failed' }
   }
   if (!closed || closed.length === 0) return { applied: false, reason: 'not_open' }
@@ -1459,7 +1460,7 @@ async function applyNeedsInvestigationPr(
       alog.warn('PR already attached to another fix attempt — skipping', { attemptId: target.attemptId, prUrl: outcome.prUrl })
       return { applied: false, reason: 'pr_url_conflict' }
     }
-    alog.error('fix_attempts needs-investigation update failed', { attemptId: target.attemptId, error: claim.error.message })
+    alog.error('fix_attempts needs-investigation update failed', { attemptId: target.attemptId, error: errorForLog(claim.error) })
     return { applied: false, reason: 'update_failed' }
   }
   if (!claim.claimed) {
@@ -1497,12 +1498,12 @@ async function applyNeedsInvestigationPr(
   dispatchPluginEventDetached(db, target.projectId, 'fix.failed', {
     report: { id: target.reportId },
     fix: { id: target.attemptId, agent: target.agent, error: errorText.slice(0, 500), prUrl: outcome.prUrl },
-  }).catch((e) => alog.warn('Plugin dispatch failed', { event: 'fix.failed', err: String(e) }))
+  }).catch((e) => alog.warn('Plugin dispatch failed', { event: 'fix.failed', err: errorForLog(e) }))
 
   void notifyTeamFixEvent(db, target.projectId, target.reportId, 'fix_failed', {
     error: errorText.slice(0, 500),
     failureCategory: 'validation_rejected',
-  }).catch((e) => alog.warn('Team fix notification failed', { event: 'fix_failed', err: String(e) }))
+  }).catch((e) => alog.warn('Team fix notification failed', { event: 'fix_failed', err: errorForLog(e) }))
 
   return { applied: true, needsInvestigation: true }
 }
@@ -1568,7 +1569,7 @@ async function attachPendingPr(
       alog.warn('PR already attached to another fix attempt — skipping', { attemptId: target.attemptId, prUrl: outcome.prUrl })
       return { applied: false, reason: 'pr_url_conflict' }
     }
-    alog.error('fix_attempts pending PR attach failed', { attemptId: target.attemptId, error: error.message })
+    alog.error('fix_attempts pending PR attach failed', { attemptId: target.attemptId, error: errorForLog(error) })
     return { applied: false, reason: 'update_failed' }
   }
   if (!attached || attached.length === 0) return { applied: false, reason: 'already_has_pr' }
@@ -1617,7 +1618,7 @@ async function closeAttemptWhosePrClosed(
     .in('status', OPEN_ATTEMPT_STATUSES)
     .select('id')
   if (error) {
-    alog.error('fix_attempts close (PR closed) failed', { attemptId: target.attemptId, error: error.message })
+    alog.error('fix_attempts close (PR closed) failed', { attemptId: target.attemptId, error: errorForLog(error) })
     return { applied: false, reason: 'update_failed' }
   }
   if (!closed || closed.length === 0) return null
@@ -1667,7 +1668,7 @@ async function insertFixEvent(
   })
   // 23505 on dedupe_key is the expected replay signal — not a warning.
   if (error && error.code !== '23505') {
-    alog.warn('fix_events insert failed (non-fatal)', { kind: row.kind, err: error.message })
+    alog.warn('fix_events insert failed (non-fatal)', { kind: row.kind, err: errorForLog(error) })
   }
 }
 

@@ -18,6 +18,7 @@ import { awardPoints } from '../_shared/reputation.ts'
 import { createNotification, buildNotificationMessage } from '../_shared/notifications.ts'
 import { buildReportGraph, detectRegression } from '../_shared/knowledge-graph.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { errorForLog } from '../_shared/log-error.ts'
 import { rowIsGone } from '../_shared/error-codes.ts'
 import { linkFingerprint } from '../_shared/bug-guards-db.ts'
 import { type Stage1Result } from '../_shared/stage1-prompt.ts'
@@ -472,7 +473,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
           log.info('Similar reports found', { similarCount: group.similarCount, groupId: group.groupId })
           // ADR 0063: an automated report that matches an OPEN report closes as its duplicate child.
           const parentId = await mergeDuplicate(db, reportId, projectId, group.similar ?? [], group.threshold ?? 1).catch((err) => {
-            log.warn('Duplicate merge skipped', { reportId, err: String(err) })
+            log.warn('Duplicate merge skipped', { reportId, err: errorForLog(err) })
             return null
           })
           if (parentId) log.info('Duplicate merged into an open report', { reportId, parentId })
@@ -492,19 +493,19 @@ Deno.serve(withSentry('fast-filter', async (req) => {
         const fp = await linkFingerprint(db, { projectId, reportId, consoleLogs: report.console_logs })
         if (fp.possibleOf) log.info('Same error as a fixed report', { reportId, possibleOf: fp.possibleOf })
       })
-      .catch((err) => log.error('Embedding/dedup/graph pipeline failed', { err: String(err) }))
+      .catch((err) => log.error('Embedding/dedup/graph pipeline failed', { err: errorForLog(err) }))
 
     // Award reputation points for submission
     awardPoints(db, projectId, report.reporter_token_hash, { action: 'submit' }, reportId)
-      .catch(err => log.error('Reputation award failed', { action: 'submit', err: String(err) }))
+      .catch(err => log.error('Reputation award failed', { action: 'submit', err: errorForLog(err) }))
 
     if (report.screenshot_path) {
       awardPoints(db, projectId, report.reporter_token_hash, { action: 'screenshot' }, reportId)
-        .catch(err => log.error('Reputation award failed', { action: 'screenshot', err: String(err) }))
+        .catch(err => log.error('Reputation award failed', { action: 'screenshot', err: errorForLog(err) }))
     }
     if (report.selected_element) {
       awardPoints(db, projectId, report.reporter_token_hash, { action: 'element_select' }, reportId)
-        .catch(err => log.error('Reputation award failed', { action: 'element_select', err: String(err) }))
+        .catch(err => log.error('Reputation award failed', { action: 'element_select', err: errorForLog(err) }))
     }
 
     // A project's first real report always gets the full Stage-2 diagnosis.
@@ -567,7 +568,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
         .order('id', { ascending: true })
         .limit(50)
       if (oldestErr) {
-        log.error('First-report lookup failed; keeping the Stage 1 result', { err: oldestErr.message })
+        log.error('First-report lookup failed; keeping the Stage 1 result', { err: errorForLog(oldestErr) })
       } else {
         const rows = (oldest ?? []) as Array<OldestReportRow & ActivationCandidateRow>
         const firstReal = isEarlyRealReport(rows, reportId)
@@ -675,8 +676,8 @@ Deno.serve(withSentry('fast-filter', async (req) => {
                 log.debug('Stored slack_message_ts', { reportId, slackTs })
               })
             }
-          }).catch(e => log.error('Slack notification failed', { err: String(e) }))
-        }).catch((e) => log.warn('Rich Slack context failed — no message sent', { err: String(e) }))
+          }).catch(e => log.error('Slack notification failed', { err: errorForLog(e) }))
+        }).catch((e) => log.warn('Rich Slack context failed — no message sent', { err: errorForLog(e) }))
       }
 
       if (notifyClassified && settings?.discord_webhook_url) {
@@ -687,7 +688,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
           summary,
           reportId,
           ai: usedHeuristic ? undefined : AI_PART.summary,
-        }).catch(e => log.error('Discord notification failed', { err: String(e) }))
+        }).catch(e => log.error('Discord notification failed', { err: errorForLog(e) }))
       }
 
       if (notifyClassified && settings?.teams_webhook_url) {
@@ -698,7 +699,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
           summary,
           reportId,
           ai: usedHeuristic ? undefined : AI_PART.summary,
-        }).catch(e => log.error('Teams notification failed', { err: String(e) }))
+        }).catch(e => log.error('Teams notification failed', { err: errorForLog(e) }))
       }
 
       // Operator-side triage firehose. This branch is Stage 1 terminal
@@ -732,7 +733,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
             reportId,
             userIdentifier: report.end_user_id ?? report.reporter_user_id ?? report.reporter_token_hash ?? null,
           })
-        })().catch(e => log.warn('Discord triage notify failed', { err: String(e) })))
+        })().catch(e => log.warn('Discord triage notify failed', { err: errorForLog(e) })))
       }
 
       if (settings?.reporter_notifications_enabled) {
@@ -745,12 +746,12 @@ Deno.serve(withSentry('fast-filter', async (req) => {
           category: classification.category,
           severity: classification.severity,
           reportId,
-        }).catch(e => log.error('Reporter notification failed', { err: String(e) }))
+        }).catch(e => log.error('Reporter notification failed', { err: errorForLog(e) }))
       }
 
       // Same triage points as a Stage 2 report: a clear report must not earn
       // less (_shared/triage-points.ts). Awaited so it runs inside the request.
-      await awardTriagedPoints(db, reportId).catch((e) => log.warn('report.triaged award failed', { reportId, err: String(e) }))
+      await awardTriagedPoints(db, reportId).catch((e) => log.warn('report.triaged award failed', { reportId, err: errorForLog(e) }))
 
       return new Response(JSON.stringify({
         ok: true,
@@ -836,13 +837,13 @@ Deno.serve(withSentry('fast-filter', async (req) => {
         }
       }
     } catch (err) {
-      log.error('Stage 2 invocation failed', { err: String(err) })
+      log.error('Stage 2 invocation failed', { err: errorForLog(err) })
       await db
         .from('reports')
         .update({ processing_error: `stage2 handoff failed: ${String(err).slice(0, 300)}` })
         .eq('id', reportId)
         .then(({ error }) => {
-          if (error) log.warn('Failed to record stage2 handoff error', { err: error.message })
+          if (error) log.warn('Failed to record stage2 handoff error', { err: errorForLog(error) })
         })
     }
 
@@ -873,7 +874,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
         .eq('id', failureReportId)
       if (stampError) {
         rootLog.child('fast-filter').warn('Failed to stamp stage1_unhandled', {
-          err: stampError.message,
+          err: errorForLog(stampError),
           sentry: false,
         })
       }

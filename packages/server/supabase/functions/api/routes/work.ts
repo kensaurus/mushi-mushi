@@ -57,7 +57,6 @@
  * reads, so a report a lane holds gets no cloud agent at the same time.
  */
 
-import { cleanText } from '../../_shared/clean-text.ts'
 import { asRead } from '../../_shared/request-write-scope.ts'
 import { askIdOf, claimAsk, settleAskClaim, type ReadPull } from '../../_shared/work-asks.ts'
 import { limitBody } from '../../_shared/body-limit.ts'
@@ -67,6 +66,7 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
+import { errorForLog } from '../../_shared/log-error.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { hashApiKey } from '../../_shared/api-key-mint.ts'
@@ -349,7 +349,7 @@ async function autoRequeue(db: Db, claim: ClaimRow, failureKind: string | null, 
       .eq('auto_requeued', true)
       .gte('claimed_at', since)
     if (error) {
-      wlog.warn('auto requeue skipped: earlier requeues unreadable', { claimId: claim.id, err: error.message })
+      wlog.warn('auto requeue skipped: earlier requeues unreadable', { claimId: claim.id, err: errorForLog(error) })
       return false
     }
     if (!mayAutoRequeue({ failureKind: failureKind as 'infra' | 'code' | null }, (earlier ?? []) as Array<{ claimed_at: string }>, now)) return false
@@ -364,7 +364,7 @@ async function autoRequeue(db: Db, claim: ClaimRow, failureKind: string | null, 
   const lane: QueueLane = { id: claim.lane_id, projectId: claim.project_id, hostId: claim.host_id }
   const q = await enqueueReports(db, lane, [claim.report_id!], { source, front: true, now, ...(combined.length ? { combined } : {}), ...(personAnswer ? { personAnswer } : {}) })
   if ('error' in q) {
-    wlog.warn('auto requeue failed', { claimId: claim.id, err: q.error })
+    wlog.warn('auto requeue failed', { claimId: claim.id, err: errorForLog(q.error) })
     return false
   }
   // The once-a-week mark is for the report's own failures, not a spent account's.
@@ -386,7 +386,7 @@ export async function expireLeases(db: Db, projectId: string, now: Date): Promis
     .lt('lease_until', now.toISOString())
     .limit(50)
   if (error) {
-    wlog.warn('lease expiry read failed', { projectId, err: error.message })
+    wlog.warn('lease expiry read failed', { projectId, err: errorForLog(error) })
     return 0
   }
   let n = 0
@@ -749,11 +749,11 @@ async function claimCombinedChildren(
     // 23505: another lane or worker holds it now; it drops out of this fix. So does one a cloud fix just started on.
     if (!error) {
       const yields = await claimYieldsToCloudFix(db, { id: (data as { id: string }).id, reportId: id, projectId: lead.projectId, child: true }, lead.now).catch((e: unknown) => {
-        wlog.warn('combined fix: a child claim could not be checked', { claimId: lead.claimId, reportId: id, err: e instanceof Error ? e.message : String(e) })
+        wlog.warn('combined fix: a child claim could not be checked', { claimId: lead.claimId, reportId: id, err: errorForLog(e) })
         return true
       })
       if (!yields) went.push(id)
-    } else if (error.code !== '23505') wlog.warn('combined fix: a child claim was not stored', { claimId: lead.claimId, reportId: id, err: error.message })
+    } else if (error.code !== '23505') wlog.warn('combined fix: a child claim was not stored', { claimId: lead.claimId, reportId: id, err: errorForLog(error) })
   }
   return went
 }
@@ -882,7 +882,7 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     try {
       fe = await claimFreshEyes(db, lane, host, now, leaseUntil, deps.freshEyes())
     } catch (e) {
-      wlog.warn('fresh-eyes claim failed', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
+      wlog.warn('fresh-eyes claim failed', { laneId: lane.id, err: errorForLog(e) })
       return err(c, 'DB_ERROR', 'Could not read the queued tests. Try again in a minute.', 503)
     }
     if (fe) {
@@ -900,7 +900,7 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
       // A signed-in check's account is made under the first-time user test's grant rules (ADR 0110).
       cap = await claimCapture(db, lane, host, now, leaseUntil, { ...capDeps, account: capDeps.account ?? ((d, row, h, at, o) => webCaptureAccount(d, row, h, at, deps.freshEyes(), o)) })
     } catch (e) {
-      wlog.warn('capture claim failed', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
+      wlog.warn('capture claim failed', { laneId: lane.id, err: errorForLog(e) })
       return err(c, 'DB_ERROR', 'Could not read the queued captures. Try again in a minute.', 503)
     }
     if (cap) {
@@ -951,7 +951,7 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   try {
     candidates = await claimCandidates(db, lane, now, { together: (host.takes ?? []).includes(FIX_TOGETHER_TAKE), answers: (host.takes ?? []).includes(PERSON_ANSWER_TAKE), asks: queuedAsks })
   } catch (e) {
-    wlog.warn('claim candidates unreadable', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
+    wlog.warn('claim candidates unreadable', { laneId: lane.id, err: errorForLog(e) })
     return err(c, 'DB_ERROR', 'Could not read what the lane may take. Try again in a minute.', 503)
   }
   // C2: a machine running its agents without the sandbox takes no security or high-risk report
@@ -963,7 +963,7 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     try {
       security = await unsandboxedHeldIds(db, [...candidates.flatMap((r) => [r.id, ...(r.combined ?? [])]), ...queuedAsks.map((q) => q.reportId)])
     } catch (e) {
-      wlog.warn('security check of claim candidates failed', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
+      wlog.warn('security check of claim candidates failed', { laneId: lane.id, err: errorForLog(e) })
       return err(c, 'DB_ERROR', 'Could not read what the lane may take. Try again in a minute.', 503)
     }
     const before = candidates.length + queuedAsks.length
@@ -976,7 +976,7 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     const taken = await claimAsk(db as never, lane, q, now, async () => {
       const row = { kind: 'fix', lane_id: lane.id, host_id: host.id, project_id: lane.project_id, report_id: q.reportId, status: 'active', from_queue: true, lease_until: leaseUntil, claimed_at: now.toISOString(), updated_at: now.toISOString(), person_answer: { kind: 'changes', ask: q.askId } }
       const { data, error } = await db.from('work_claims').insert({ ...row, ...madeBy }).select('id').single()
-      if (error && error.code !== '23505') wlog.warn('ask claim not stored', { askId: q.askId, err: error.message })
+      if (error && error.code !== '23505') wlog.warn('ask claim not stored', { askId: q.askId, err: errorForLog(error) })
       return (data as { id: string } | null)?.id ?? null
     }, deps.readPull)
     if (!taken) continue
@@ -1009,7 +1009,7 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     return (await claimYieldsToCloudFix(db, { id: claimId, reportId: r.id, projectId: lane.project_id }, now)) ? { won: false as const } : { won: true as const, claimId }
   }).catch((e: unknown) => e as Error)
   if (won instanceof Error) {
-    wlog.error('claim failed', { laneId: lane.id, err: won.message })
+    wlog.error('claim failed', { laneId: lane.id, err: errorForLog(won) })
     return err(c, 'DB_ERROR', 'The claim could not be stored. Try again in a minute.', 500)
   }
   if (!won) {
@@ -1041,7 +1041,7 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   } catch (e) {
     // Give the claim back: the worker cannot work without the report.
     await db.from('work_claims').update({ status: 'done', outcome: 'skipped', finished_at: now.toISOString(), detail: 'The report could not be read.' }).or(`id.eq.${won.claimId},combined_into.eq.${won.claimId}`)
-    wlog.warn('claimed report unreadable', { claimId: won.claimId, err: e instanceof Error ? e.message : String(e) })
+    wlog.warn('claimed report unreadable', { claimId: won.claimId, err: errorForLog(e) })
     return err(c, 'DB_ERROR', 'The claimed report could not be read; the claim was given back.', 503)
   }
   return c.json({
@@ -1073,7 +1073,7 @@ async function claimConflictMode(c: Ctx, db: Db, lane: LaneRow, now: Date, lease
   try {
     res = await claimConflict(db, lane, now, leaseUntil, madeBy)
   } catch (e) {
-    wlog.warn('conflict claim failed', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
+    wlog.warn('conflict claim failed', { laneId: lane.id, err: errorForLog(e) })
     return err(c, 'DB_ERROR', 'Could not read the merge queue. Try again in a minute.', 503)
   }
   if ('reason' in res) return c.json({ ok: true, data: { claim: null, reason: res.reason } })
@@ -1254,7 +1254,7 @@ async function done(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
       .update({ status: 'done', outcome: d.outcome, failure_kind: d.failureKind, pr_url: d.prUrl, detail: d.detail, finished_at: now.toISOString(), updated_at: now.toISOString() })
       .eq('combined_into', own.id)
       .eq('status', 'active')
-    if (kidsErr && kidsErr.code !== '42703') wlog.warn('combined fix: child claims not ended', { claimId: own.id, err: kidsErr.message })
+    if (kidsErr && kidsErr.code !== '42703') wlog.warn('combined fix: child claims not ended', { claimId: own.id, err: errorForLog(kidsErr) })
   }
   if (own.kind === 'conflict') {
     const { data: laneRow } = await db.from('work_lanes').select('name').eq('id', own.lane_id).maybeSingle()
@@ -1314,12 +1314,12 @@ async function closeGoneReport(db: Db, projectId: string, reportId: string, reas
     .in('status', [...OPEN_FOR_GONE])
     .select('id')
   if (error) {
-    console.warn('work: gone report not closed', { reportId, error: cleanText(error.message) })
+    console.warn('work: gone report not closed', { reportId, error: errorForLog(error) })
     return
   }
   if (!data || (data as unknown[]).length === 0) return
   const note = await postTeamNote(db, { projectId, reportId, body: reason || 'Closed by a local worker: already fixed on the base branch.', authorName: 'Local worker' })
-  if (!note.ok) console.warn('work: gone note not saved', { reportId, error: cleanText(note.error) })
+  if (!note.ok) console.warn('work: gone note not saved', { reportId, error: errorForLog(note.error) })
 }
 
 /** The statuses a `gone` claim may close: open ones, never one a person already closed or one in fixing with a live PR. */
@@ -2233,7 +2233,7 @@ async function mintWorkerKey(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     .select('id')
     .single()
   if (error) {
-    wlog.error('worker key mint failed', { err: error.message })
+    wlog.error('worker key mint failed', { err: errorForLog(error) })
     return err(c, 'DB_ERROR', 'The worker key could not be created.', 500)
   }
   const id = (data as { id?: string } | null)?.id ?? keyId

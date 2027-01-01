@@ -3,6 +3,7 @@ import type { Context } from 'npm:hono@4';
 import { getServiceClient } from '../_shared/db.ts';
 import { propagateRequestId } from '../_shared/internal-headers.ts';
 import { log } from '../_shared/logger.ts';
+import { errorForLog } from '../_shared/log-error.ts';
 import { checkIngestQuota } from '../_shared/quota.ts';
 import { getStorageAdapter } from '../_shared/storage.ts';
 import { APP_VERSION_MAX, cutLabel, reportProjectFromKey, reportSubmissionSchema } from '../_shared/schemas.ts';
@@ -278,7 +279,7 @@ function countReportRejected(projectId: string, stage: string, reason: string, s
   const warnOnce = (err: unknown) => {
     if (rejectionCounterWarned) return;
     rejectionCounterWarned = true;
-    log.warn('report rejection counter failed', { err: err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err) });
+    log.warn('report rejection counter failed', { err: errorForLog(err) });
   };
   try {
     runInBackground(
@@ -485,7 +486,7 @@ export async function ingestReport(
         screenshotPath = result.storagePath;
       }
     } catch (err) {
-      log.error('Screenshot upload failed', { err: String(err) });
+      log.error('Screenshot upload failed', { err: errorForLog(err) });
     }
   }
 
@@ -521,7 +522,7 @@ export async function ingestReport(
           replayPath = result.storagePath;
         }
       } catch (err) {
-        log.error('Replay upload failed', { err: String(err) });
+        log.error('Replay upload failed', { err: errorForLog(err) });
       }
     }
   }
@@ -761,7 +762,7 @@ export async function ingestReport(
           status: 'pending',
         });
         if (reQueueErr && (reQueueErr as { code?: string }).code !== '23505') {
-          log.warn('Re-queue after duplicate report failed', { reportId, errMsg: reQueueErr.message });
+          log.warn('Re-queue after duplicate report failed', { reportId, errMsg: errorForLog(reQueueErr) });
         }
       }
       return { ok: true, reportId };
@@ -771,7 +772,7 @@ export async function ingestReport(
       // Renamed from `error` → `errMsg` so Sentry's default data scrubbers
       // don't mask the actual Postgres failure. Without this we only see
       // `"[Filtered]"` in Sentry and can't triage the root cause.
-      errMsg: insertError.message,
+      errMsg: errorForLog(insertError),
       errCode,
       errDetails: dbDetail((insertError as { details?: string }).details),
       errHint: dbDetail((insertError as { hint?: string }).hint),
@@ -823,7 +824,7 @@ export async function ingestReport(
           dedupKey: `first_report_received:${projectId}`,
         });
       })().catch((err: unknown) =>
-        log.warn('first_report_received emit failed (non-fatal)', { projectId, err: String(err) }),
+        log.warn('first_report_received emit failed (non-fatal)', { projectId, err: errorForLog(err) }),
       ), 'first_report_received');
     }
   }
@@ -900,7 +901,7 @@ export async function ingestReport(
       if (options?.userToken) {
         const verified = await verifyEndUserToken(db, projectId, options.userToken).catch(
           (err: unknown) => {
-            log.warn('verifyEndUserToken threw (fail-open)', { reportId, err: String(err) });
+            log.warn('verifyEndUserToken threw (fail-open)', { reportId, err: errorForLog(err) });
             return null;
           },
         );
@@ -927,7 +928,7 @@ export async function ingestReport(
             reportId,
             metadata: { source: 'sdk_report_verified' },
           }).catch((err: unknown) =>
-            log.warn('report.submitted award failed (verified)', { reportId, err: String(err) }),
+            log.warn('report.submitted award failed (verified)', { reportId, err: errorForLog(err) }),
           );
           return; // Verified path done — skip unsigned fallback.
         }
@@ -966,11 +967,11 @@ export async function ingestReport(
           reportId,
           metadata: { source: 'sdk_report' },
         }).catch((err: unknown) =>
-          log.warn('report.submitted award failed', { reportId, err: String(err) }),
+          log.warn('report.submitted award failed', { reportId, err: errorForLog(err) }),
         );
       }
     } catch (err) {
-      log.warn('end_user linkage failed', { reportId, err: String(err) });
+      log.warn('end_user linkage failed', { reportId, err: errorForLog(err) });
     }
   })(), 'end_user linkage');
 
@@ -994,7 +995,7 @@ export async function ingestReport(
       // scheduled reconciler picks it up. Elevated to error so monitoring alerts fire.
       log.error('Queue insert failed — report stored but not queued for classification', {
         reportId,
-        errMsg: queueError.message,
+        errMsg: errorForLog(queueError),
         errCode: qErrCode,
       });
     }
@@ -1015,7 +1016,7 @@ export async function ingestReport(
           metadata: { report_id: reportId },
         }),
     ).then(({ error }) => {
-      if (error) log.warn('Usage event insert failed', { reportId, error: error.message });
+      if (error) log.warn('Usage event insert failed', { reportId, error: errorForLog(error) });
     }),
     'usage_events insert',
   );
@@ -1035,10 +1036,10 @@ export async function ingestReport(
       },
       source: (report.metadata as Record<string, unknown> | undefined)?.source ?? null,
     }).then(undefined, (err: unknown) =>
-      log.warn('Plugin dispatch failed', { event: 'report.created', err: String(err) }),
+      log.warn('Plugin dispatch failed', { event: 'report.created', err: errorForLog(err) }),
     );
   } catch (err) {
-    log.warn('Plugin dispatch failed (sync)', { event: 'report.created', err: String(err) });
+    log.warn('Plugin dispatch failed (sync)', { event: 'report.created', err: errorForLog(err) });
   }
 
   // The caller classifies this report itself (precomputed test diagnosis).
@@ -1070,7 +1071,7 @@ export async function ingestReport(
           await sendBotMessage({ channel: ps.slack_channel_id, text, db, projectId });
         }
       } catch (err) {
-        log.warn('Circuit-breaker Slack notify failed', { reportId, err: String(err) });
+        log.warn('Circuit-breaker Slack notify failed', { reportId, err: errorForLog(err) });
       }
     })(), 'circuit-breaker slack notify');
   }
@@ -1095,7 +1096,7 @@ async function checkCircuitBreaker(db: ReturnType<typeof getServiceClient>): Pro
     return (failedCount ?? 0) / totalCount < 0.5;
   } catch (err) {
     log.warn('circuit_breaker_check_failed', {
-      err: err instanceof Error ? err.message : String(err),
+      err: errorForLog(err),
       action: 'fail_open',
     });
     return true;
@@ -1140,7 +1141,7 @@ export function triggerClassification(reportId: string, projectId: string, reque
       (globalThis as unknown as Record<string, unknown> & { EdgeRuntime: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime.waitUntil(classifyPromise);
     }
   } catch (err) {
-    log.error('Failed to invoke fast-filter', { reportId, err: String(err) });
+    log.error('Failed to invoke fast-filter', { reportId, err: errorForLog(err) });
   }
 }
 

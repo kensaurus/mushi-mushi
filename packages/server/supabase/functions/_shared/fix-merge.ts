@@ -13,6 +13,7 @@ import {
   type GithubRepoRef,
 } from './github.ts';
 import { log } from './logger.ts';
+import { errorForLog } from './log-error.ts';
 import { dispatchPluginEventDetached } from './plugins.ts';
 import { notifyTeamFixEvent } from './team-notify.ts';
 import { notifyReportStatusTransition } from './report-status-notify.ts';
@@ -200,7 +201,7 @@ async function emitFirstFixMerged(db: Db, attempt: FixAttemptMergeRow, actorUser
       funnelStepMemo.release('first_fix_merged', attempt.project_id);
       log.warn('first_fix_merged: earlier-merge lookup failed; step not recorded yet', {
         projectId: attempt.project_id,
-        err: error?.message ?? 'no count',
+        err: error ? errorForLog(error) : 'no count',
       });
       return;
     }
@@ -213,7 +214,7 @@ async function emitFirstFixMerged(db: Db, attempt: FixAttemptMergeRow, actorUser
     });
   } catch (err) {
     funnelStepMemo.release('first_fix_merged', attempt.project_id);
-    log.warn('first_fix_merged emit failed', { projectId: attempt.project_id, err: String(err) });
+    log.warn('first_fix_merged emit failed', { projectId: attempt.project_id, err: errorForLog(err) });
   }
 }
 
@@ -323,7 +324,7 @@ export async function finalizeFixMerge(
         ...(shipEvent.pastHold ? { past_review: shipEvent.pastHold, person_decided: false, ...(pastReview.person === 'needs_fix' ? { person_said: 'needs_fix' } : {}) } : {}),
       },
     });
-    if (eventErr && eventErr.code !== '23505') log.warn('fix_events insert failed for a shipped fix', { fixAttemptId: attempt.id, err: eventErr.message });
+    if (eventErr && eventErr.code !== '23505') log.warn('fix_events insert failed for a shipped fix', { fixAttemptId: attempt.id, err: errorForLog(eventErr) });
   }
 
   // A cloud agent's PR attached while the agent was still working leaves its
@@ -336,7 +337,7 @@ export async function finalizeFixMerge(
     .eq('id', attempt.id)
     .in('status', ['running', 'queued', 'dispatched', 'pending']);
   if (openCloseErr) {
-    log.error('closing the still-open attempt of a merged PR failed', { fixAttemptId: attempt.id, err: openCloseErr.message });
+    log.error('closing the still-open attempt of a merged PR failed', { fixAttemptId: attempt.id, err: errorForLog(openCloseErr) });
   } else {
     await db
       .from('fix_dispatch_jobs')
@@ -450,11 +451,11 @@ export async function finalizeFixMerge(
             prUrl: meta.prUrl,
           });
         } catch (e) {
-          log.error('Sentry resolve-back crashed', { reportId: attempt.report_id, err: String(e) });
+          log.error('Sentry resolve-back crashed', { reportId: attempt.report_id, err: errorForLog(e) });
         }
         if (resolveExternal) {
           await resolveExternalIssue(attempt.report_id, attempt.project_id, db).catch((e: unknown) =>
-            log.warn('resolveExternalIssue failed', { reportId: attempt.report_id, err: String(e) }),
+            log.warn('resolveExternalIssue failed', { reportId: attempt.report_id, err: errorForLog(e) }),
           );
         }
       })(),
@@ -467,7 +468,7 @@ export async function finalizeFixMerge(
       reportId: attempt.report_id,
       projectId: attempt.project_id,
       reportStatus: 'fixed',
-    }).catch((e: unknown) => log.warn('Closing the report pipelines failed', { reportId: attempt.report_id, err: String(e) }));
+    }).catch((e: unknown) => log.warn('Closing the report pipelines failed', { reportId: attempt.report_id, err: errorForLog(e) }));
   }
 
   // The reporter hears `merged`: the fix is not in their app yet. fix-verifier sends `fixed` once
@@ -481,7 +482,7 @@ export async function finalizeFixMerge(
       previousStatus,
       newStatus: 'fixed',
       via: 'fix_merge',
-    }).catch((e) => log.warn('Notification failed', { type: 'merged', err: String(e) }));
+    }).catch((e) => log.warn('Notification failed', { type: 'merged', err: errorForLog(e) }));
   }
 
   if (onTime && reportStatus === 'fixed' && previousStatus !== 'fixed') {
@@ -491,10 +492,10 @@ export async function finalizeFixMerge(
         previousStatus,
         actor: meta.actorUserId ? { kind: 'admin', userId: meta.actorUserId } : { kind: 'system' },
       }).catch((e) =>
-        log.warn('Plugin dispatch failed', { event: 'report.status_changed', err: String(e) }),
+        log.warn('Plugin dispatch failed', { event: 'report.status_changed', err: errorForLog(e) }),
       );
     } catch (e) {
-      log.warn('Plugin dispatch failed (sync)', { event: 'report.status_changed', err: String(e) });
+      log.warn('Plugin dispatch failed (sync)', { event: 'report.status_changed', err: errorForLog(e) });
     }
   }
 
@@ -532,13 +533,13 @@ export async function finalizeFixMerge(
           commitSha: attempt.commit_sha,
           repository: meta.repository,
         },
-      }).catch((e) => log.warn('Plugin dispatch failed', { event: 'fix.applied', err: String(e) }));
+      }).catch((e) => log.warn('Plugin dispatch failed', { event: 'fix.applied', err: errorForLog(e) }));
 
       void notifyTeamFixEvent(db, attempt.project_id, attempt.report_id, 'fix_merged', {
         prUrl: meta.prUrl,
         prNumber: meta.prNumber ?? attempt.pr_number,
         branch: attempt.branch,
-      }).catch((e) => log.warn('Team fix notification failed', { event: 'fix_merged', err: String(e) }));
+      }).catch((e) => log.warn('Team fix notification failed', { event: 'fix_merged', err: errorForLog(e) }));
     }
 
     const { data: existing } = meter
@@ -568,7 +569,7 @@ export async function finalizeFixMerge(
       });
       if (usageErr) {
         log.warn('usage_events fixes_succeeded insert failed (non-fatal)', {
-          err: usageErr.message,
+          err: errorForLog(usageErr),
           fixAttemptId: attempt.id,
         });
       }
@@ -622,7 +623,7 @@ export async function holdReportsFoldedLate(
   ]);
   const readErr = reportsRes.error ?? attemptsRes.error;
   if (readErr) {
-    log.error('late fold: read failed', { batch: o.batch.number, err: readErr.message });
+    log.error('late fold: read failed', { batch: o.batch.number, err: errorForLog(readErr) });
     return [];
   }
   type AttemptRow = {
@@ -673,7 +674,7 @@ export async function holdReportsFoldedLate(
       .eq('status', report.status)
       .select('id')
       .maybeSingle();
-    if (keepErr) log.error('late fold: report update failed', { reportId: report.id, err: keepErr.message });
+    if (keepErr) log.error('late fold: report update failed', { reportId: report.id, err: errorForLog(keepErr) });
     if (!kept) continue;
     moved.push(report.id);
 
@@ -689,13 +690,13 @@ export async function holdReportsFoldedLate(
       payload: { state: 'closed', merged: false, folded_into: o.batch.number, folded_into_url: o.batch.url, source: 'webhook' },
     });
     if (eventErr && eventErr.code !== '23505') {
-      log.error('fix_events insert failed for folded PR', { fixAttemptId: fix.id, err: eventErr.message });
+      log.error('fix_events insert failed for folded PR', { fixAttemptId: fix.id, err: errorForLog(eventErr) });
     }
     dispatchPluginEventDetached(db, report.project_id, 'report.status_changed', {
       report: { id: report.id, status: 'fixing' },
       previousStatus: report.status,
       actor: { kind: 'system' },
-    }).catch((e) => log.warn('Plugin dispatch failed', { event: 'report.status_changed', err: String(e) }));
+    }).catch((e) => log.warn('Plugin dispatch failed', { event: 'report.status_changed', err: errorForLog(e) }));
   }
   return moved;
 }
@@ -739,7 +740,7 @@ export async function reconcileStuckFixingReports(
       .order('id', { ascending: true })
       .range(offset, offset + RECONCILE_PAGE - 1);
     if (error) {
-      log.warn('fixing-report scan failed', { err: error.message });
+      log.warn('fixing-report scan failed', { err: errorForLog(error) });
       break;
     }
     if (!reports?.length) break;
@@ -845,7 +846,7 @@ async function reconcileFixingPage(
         report: { id: report.id, status: nextStatus },
         previousStatus: 'fixing',
         actor: { kind: 'system' },
-      }).catch((e) => log.warn('Plugin dispatch failed', { event: 'report.status_changed', err: String(e) }));
+      }).catch((e) => log.warn('Plugin dispatch failed', { event: 'report.status_changed', err: errorForLog(e) }));
     }
   }
   return acted;
