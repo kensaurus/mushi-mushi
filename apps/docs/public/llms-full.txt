@@ -1887,7 +1887,7 @@ a prompt. There is nothing to download. It takes about five minutes.
 Send the message in your project's chat. It looks like this:
 
 ```text
-Add this script tag inside the <head> of index.html exactly as written, and change nothing else:
+Add this script tag to the <head> of every page of this app, exactly as written, and change nothing else:
 <script async src="https://cdn.jsdelivr.net/npm/@mushi-mushi/web@1/dist/mushi.loader.global.js" data-project="YOUR_PROJECT_ID" data-key="YOUR_SDK_KEY"></script>
 ```
 
@@ -1968,7 +1968,7 @@ This app uses Mushi Mushi to collect bug reports. When you send a report, it inc
 
 ## How to remove it
 
-1. Ask Lovable or Bolt: "Remove the Mushi Mushi script tag from index.html."
+1. Ask Lovable or Bolt: "Remove the Mushi Mushi script tag from every page."
 2. Publish your app. The report button is gone and nothing more is sent.
 3. To delete what was already collected, open **Manage apps** in the console (in the menu under **Settings**), open the **⋯** menu next to your app and choose **Delete app**. You type the app's short name to confirm, and you have 8 seconds to undo. This deletes its reports and keys.
 4. To delete your whole account, email [kensaurus@gmail.com](mailto:kensaurus@gmail.com) from the address you signed up with.
@@ -2009,10 +2009,9 @@ The full list is on the [script-tag reference](/quickstart/web#no-bundler-script
   older keys keep working.
 - **Your line says `YOUR_SDK_KEY`:** the key is not filled in yet. Make one as
   above, then copy the line again and replace the old one in your app.
-- **No button:** ask Lovable or Bolt to show you the `<head>` of
-  `index.html` and check the line is there, unchanged. Then publish again.
-- **Your project has no `index.html`** (a Next.js app, for example): ask it to
-  add the same line to the page `<head>` of the root layout instead.
+- **No button:** ask Lovable or Bolt: "Is the Mushi Mushi line in the `<head>`
+  of every page, unchanged?" It belongs in `index.html`, or in the root layout
+  if your project has no `index.html`. Then publish again.
 - **Button, but no report in the console:** check that `data-project` and
   `data-key` in your app match the line in the console exactly, with no spaces.
 - **Still stuck:** the [troubleshooting list](/quickstart#troubleshooting)
@@ -3463,7 +3462,7 @@ From $499 a month, billed annually: unlimited apps, SAML SSO on request, the SOC
 
 Use the interactive estimator above, or run `mushi billing status` after wiring the SDK: it shows diagnoses used, limit, and spend cap for the current period.
 
-## Start free
+## Sign up free
 
 Prefer the terminal? `npx mushi-mushi` runs the wizard: detect framework, install the SDK, write env vars, connect MCP. Then go [from a report to a fix](/quickstart/incident-loop), or [create your free account in the console](https://mushi.kensaur.us/signup?src=pricing-text).
 
@@ -25491,7 +25490,7 @@ Lovable・Bolt の場合（約 5 分）
 2. **Lovable または Bolt のチャットに送る。** 次の文に続けて、コピーした自分のタグをそのまま貼ってください。
 
    ```text
-   index.html の <head> の中に、次のスクリプトタグを書かれているとおりに追加してください。ほかは何も変更しないでください：
+   このアプリのすべてのページの <head> に、次のスクリプトタグを書かれているとおりに追加してください。ほかは何も変更しないでください：
    ```
 
 3. **公開して、最初の報告を送る。** 公開したサイトを開き、報告ボタンを押して、本当に困っていることを 1 文で送ります。10 秒ほどで、管理画面に深刻度とありそうな原因が出ます。
@@ -25585,11 +25584,11 @@ collects, are on the [home page](/#landing-faq-heading). [日本語はこちら]
 
 ## What is Mushi Mushi, in plain terms?
 
-It is a button in your app that people tap when something goes wrong. Mushi Mushi reads what they wrote and what the app was doing, works out what probably broke, and writes instructions your AI can follow to fix it. You paste those into Lovable or Bolt, or the AI in your code editor reads them itself. You can also check your live site once for free, without signing up. That looks for pages that fail, dead links and images, and a title still saying "Lovable App". The name comes from 虫 (mushi), Japanese for insect. A bug, in other words.
+It is a button in your app that people tap when something goes wrong. Mushi Mushi reads what they wrote and what the app was doing, works out what probably broke, and writes instructions your AI can follow to fix it. You paste those into Lovable or Bolt, or the AI in your code editor reads them itself. The name comes from 虫 (mushi), Japanese for insect. A bug, in other words.
 
 ## I build in Lovable or Bolt and have no terminal. Can I use it?
 
-Yes. Sign up free and copy the script tag from your setup page. Ask Lovable or Bolt to put it in the `<head>` of index.html, then publish. Your app now has a report button. When someone uses it, you get a note about what went wrong and a prompt to paste back into Lovable or Bolt.
+Yes. Sign up free and copy the message from your setup page. Paste it into the Lovable or Bolt chat, then publish. Your app now has a report button. When someone uses it, you get a note about what went wrong and a prompt to paste back into Lovable or Bolt.
 
 ## Who makes it, and can I use it today?
 
@@ -25615,11 +25614,11 @@ No. If you already have Sentry (a popular service that records errors when code 
 
 ### Mushi Mushi とは、ひとことで言うと何ですか？
 
-アプリに置く、「うまく動かない」と伝えるためのボタンです。誰かが押すと、Mushi Mushi が書かれた文とそのときのアプリの様子を読んで、どこが壊れていそうかを考え、AI が直すための指示を書きます。指示は Lovable や Bolt に貼るか、コードエディタの AI がそのまま読みます。登録なしで、公開中のサイトを 1 回無料でチェックすることもできます。エラーになるページ、切れたリンクや出ない画像、「Lovable App」のままのタイトルなどを探します。名前は「虫（バグ）」からきています。
+アプリに置く、「うまく動かない」と伝えるためのボタンです。誰かが押すと、Mushi Mushi が書かれた文とそのときのアプリの様子を読んで、どこが壊れていそうかを考え、AI が直すための指示を書きます。指示は Lovable や Bolt に貼るか、コードエディタの AI がそのまま読みます。名前は「虫（バグ）」からきています。
 
 ### Lovable や Bolt で作っていて、ターミナルがありません。使えますか？
 
-はい。無料で登録して、セットアップ画面のスクリプトタグをコピーします。それを index.html の `<head>` に入れるよう Lovable や Bolt に頼み、公開します。これで報告ボタンが付きます。誰かが使うと、何が起きたかの説明と、Lovable や Bolt に貼るプロンプトが届きます（英語）。
+はい。無料で登録して、セットアップ画面のメッセージをコピーします。それを Lovable や Bolt のチャットに貼り、公開します。これで報告ボタンが付きます。誰かが使うと、何が起きたかの説明と、Lovable や Bolt に貼るプロンプトが届きます（英語）。
 
 ### 誰が作っていますか？今すぐ使えますか？
 
@@ -29674,23 +29673,24 @@ description: Where to ask for help with Mushi Mushi, what to write so you get a 
 
 ## Where to ask
 
-- **A question, or something that does not work:** open a discussion on
-  [GitHub Discussions](https://github.com/kensaurus/mushi-mushi/discussions).
-  Discussions are public: leave out secrets and personal data.
-- **No GitHub account, or something private such as a bill:** write to
-  [kensaurus@gmail.com](mailto:kensaurus@gmail.com).
-- **You are signed in:** open **Help & support** at the foot of the console's
-  menu and press **Report a bug**. The answer shows on the same page.
-- **A security problem:** do not post it in public. [How to report it](/security#report-a-vulnerability).
+**Write to [kensaurus@gmail.com](mailto:kensaurus@gmail.com)**, with any question,
+in English or Japanese. A person reads it and answers: Kenji, who makes Mushi Mushi.
+
+Other ways:
+
+- **In public:** [GitHub Discussions](https://github.com/kensaurus/mushi-mushi/discussions),
+  if you have a GitHub account. Leave out secrets and personal data.
+- **Signed in:** open **Help & support** at the foot of the console's menu and press
+  **Report a bug**. The answer shows on the same page.
+- **A security problem:** never in public. [How to report it](/security#report-a-vulnerability).
 
 ## What to write
 
-- What you did, what you expected, and what happened instead.
-- The page or the command, and the exact error message.
-- Your framework, such as Next.js or Vue, and the tool you build with, such as
-  Cursor or Lovable.
-- If the setup failed: what `npx mushi-mushi doctor` prints in your app's folder.
+- What you did, and what happened instead.
+- The exact words of the error, or a picture of the screen.
+- What you build with, such as Lovable or Cursor.
 
+If you have a terminal and the setup failed, add what `npx mushi-mushi doctor` prints.
 Never send an API key or a password.
 
 ## Your messages in the console

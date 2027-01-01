@@ -177,6 +177,6 @@ From $499 a month, billed annually: unlimited apps, SAML SSO on request, the SOC
 
 Use the interactive estimator above, or run `mushi billing status` after wiring the SDK: it shows diagnoses used, limit, and spend cap for the current period.
 
-## Start free
+## Sign up free
 
 Prefer the terminal? `npx mushi-mushi` runs the wizard: detect framework, install the SDK, write env vars, connect MCP. Then go [from a report to a fix](/quickstart/incident-loop), or [create your free account in the console](https://mushi.kensaur.us/signup?src=pricing-text).
