@@ -2604,7 +2604,7 @@ describe('Ask tab AI disclosure', () => {
     const { getLocale, getAvailableLocales } = await import('./i18n');
     for (const code of getAvailableLocales()) {
       const notice = getLocale(code).assistant.aiNotice;
-      expect(notice, code).toMatch(/\bAI\b|\bIA\b|AI/);
+      expect(notice, code).toMatch(/\bIA\b|\bKI\b|AI/);
       if (code !== 'en') expect(notice, code).not.toBe(getLocale('en').assistant.aiNotice);
     }
   });
@@ -2784,6 +2784,9 @@ describe('What happened? step', () => {
     ['zh', '发生了什么？（可选）', '数字或状态对不上'],
     ['th', 'เกิดอะไรขึ้น (ไม่บังคับ)', 'ตัวเลขหรือสถานะไม่ตรงกัน'],
     ['es', '¿Qué pasó? (opcional)', 'Los números o el estado no cuadran'],
+    ['de', 'Was ist passiert? (optional)', 'Die Zahlen oder der Status stimmen nicht'],
+    ['fr', 'Que s’est-il passé\u00a0? (facultatif)', 'Les chiffres ou l’état ne sont pas justes'],
+    ['ko', '무슨 일이 있었나요? (선택)', '숫자나 상태가 맞지 않아요'],
   ])('speaks the language of the form: %s', (locale, question, last) => {
     const { w } = open({ locale } as never);
     expect(q(w, '#mushi-feeling-q')!.textContent).toBe(question);

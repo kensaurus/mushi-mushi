@@ -229,7 +229,8 @@ export interface MushiWidgetConfig {
   mobileTrigger?: 'edge-tab' | 'auto';
   /**
    * Lift the launcher, panel and toast above fixed or sticky host bars that
-   * touch the bottom of the viewport (tab bars, cookie strips, chat composers).
+   * touch the bottom of the viewport (tab bars, cookie strips, chat composers),
+   * and above a fixed dock that floats just over it.
    * Default `true`. The lift is a floor: an explicit `inset.bottom` or
    * `anchor.bottom` that is already higher wins. Set `false` to keep the
    * launcher exactly where `inset` / `anchor` puts it.

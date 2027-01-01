@@ -27,6 +27,12 @@ describe('getLocale', () => {
     expect(getLocale('zh-CN').step1.categories.bug).toBe('错误');
   });
 
+  it('returns German, French and Korean, with their regions', () => {
+    expect(getLocale('de-AT').widget.close).toBe('Schließen');
+    expect(getLocale('fr-CA').widget.close).toBe('Fermer');
+    expect(getLocale('ko-KR').widget.close).toBe('닫기');
+  });
+
   it('falls back to English for unknown locale', () => {
     const locale = getLocale('zz');
     expect(locale.widget.trigger).toBe('Report Issue');
@@ -98,8 +104,8 @@ describe('languages an app leaves out', () => {
     vi.resetModules();
   });
 
-  it('carries all five when no flag is set', () => {
-    expect(getAvailableLocales()).toEqual(['en', 'ja', 'th', 'es', 'zh']);
+  it('carries all eight when no flag is set', () => {
+    expect(getAvailableLocales()).toEqual(['en', 'ja', 'th', 'es', 'zh', 'de', 'fr', 'ko']);
   });
 
   it('drops only the language whose flag is false, and answers it in English', async () => {
@@ -107,8 +113,15 @@ describe('languages an app leaves out', () => {
     vi.stubGlobal('__MUSHI_LOCALE_JA__', true);
     vi.resetModules();
     const lean = await import('./index');
-    expect(lean.getAvailableLocales()).toEqual(['en', 'ja', 'es', 'zh']);
+    expect(lean.getAvailableLocales()).toEqual(['en', 'ja', 'es', 'zh', 'de', 'fr', 'ko']);
     expect(lean.getLocale('th').widget.trigger).toBe('Report Issue');
     expect(lean.getLocale('ja').widget.trigger).toBe('問題を報告');
+  });
+
+  it('has a flag for every language but English', async () => {
+    const codes = getAvailableLocales().filter((code) => code !== 'en');
+    for (const code of codes) vi.stubGlobal(`__MUSHI_LOCALE_${code.toUpperCase()}__`, false);
+    vi.resetModules();
+    expect((await import('./index')).getAvailableLocales()).toEqual(['en']);
   });
 });

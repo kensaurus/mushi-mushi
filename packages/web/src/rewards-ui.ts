@@ -57,7 +57,7 @@ export function tierBadge(name: string): HTMLElement {
  * any language, and this changes with it: older answers then name the words
  * they were given to.
  */
-export const CONSENT_TEXT_VERSION = 'mushi-2026-12-23c';
+export const CONSENT_TEXT_VERSION = 'mushi-2027-01-01';
 
 /**
  * What a yes records (rewards.ts, end_user_activity), all of it: pages, minutes, pressed
@@ -96,6 +96,24 @@ export const CONSENT_COPY: Record<string, { title: string; body: string; yes: st
     body: '帮助改进此应用，即可获得积分、徽章和福利。如果您同意，应用会将以下内容与您的账户一起记录：您打开的页面、停留时间、点击的按钮以及完成的其他操作。您提交的报告会获得积分，除非您选择不参加。',
     yes: '开启',
     no: '不用了',
+  },
+  de: {
+    title: 'Belohnungen verdienen',
+    body: 'Hilf mit, diese App besser zu machen, und verdiene Punkte, Abzeichen und Vorteile. Wenn du zustimmst, speichert die App zu deinem Konto: die Seiten, die du öffnest, wie lange du bleibst, die Knöpfe, die du drückst, und andere Schritte, die du abschließt. Meldungen, die du sendest, bringen Punkte, außer du lehnst ab.',
+    yes: 'Mitmachen',
+    no: 'Nein danke',
+  },
+  fr: {
+    title: 'Gagner des récompenses',
+    body: 'Aidez à améliorer cette appli et gagnez des points, des badges et des avantages. Si vous acceptez, l’appli enregistre avec votre compte : les pages que vous ouvrez, le temps que vous y passez, les boutons que vous touchez et les autres étapes que vous terminez. Les signalements que vous envoyez rapportent des points, sauf si vous refusez.',
+    yes: 'Participer',
+    no: 'Non merci',
+  },
+  ko: {
+    title: '리워드 받기',
+    body: '이 앱을 더 좋게 만드는 데 참여하고 포인트, 배지, 혜택을 받으세요. 참여하면 앱이 회원님의 계정과 함께 다음 내용을 기록해요: 여는 페이지, 머무는 시간, 누르는 버튼, 완료한 그 밖의 단계. 보내신 제보에는 거절하지 않는 한 포인트가 쌓여요.',
+    yes: '참여하기',
+    no: '괜찮아요',
   },
 };
 

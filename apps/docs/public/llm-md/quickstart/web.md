@@ -120,7 +120,7 @@ start a second copy. With no `data-project` and `data-key` it does nothing.
 | `data-banner-position` | `widget.bannerConfig.position` (`top` or `bottom`) |
 | `data-accent` | `widget.accent` (`#rrggbb`, `rgb()`, `hsl()` or `oklch()`) |
 | `data-accent-text` | `widget.accentText` (picked for you when left out) |
-| `data-locale` | `widget.locale` (`auto`, `en`, `ja`, `th`, `es` or `zh`) |
+| `data-locale` | `widget.locale` (`auto`, `en`, `ja`, `th`, `es`, `zh`, `de`, `fr` or `ko`) |
 | `data-hide-on-routes` | `widget.hideOnRoutes`, comma-separated (`/admin/*, /checkout`) |
 | `data-endpoint` | `apiEndpoint`, for a self-hosted server |
 | `data-debug` | `debug` when set to `"true"` |

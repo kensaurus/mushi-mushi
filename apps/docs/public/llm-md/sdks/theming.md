@@ -38,7 +38,7 @@ Add attributes to the tag you pasted:
 | `data-accent-text` | Text colour on the accent (picked for you when left out) | the same, plus `black` or `white` |
 | `data-theme` | Light or dark widget. `auto` follows the visitor's OS setting, so an app that is light only should set `light` (or `inherit`) | `auto` (default), `light`, `dark`, `inherit` (read your page's class or `data-theme`) |
 | `data-position` | Corner for the launcher | `bottom-right` (default), `bottom-left`, `top-right`, `top-left` |
-| `data-locale` | Widget language | `auto` (browser language, default), `en`, `ja`, `th`, `es`, `zh`; region tags such as `ja-JP` work |
+| `data-locale` | Widget language | `auto` (browser language, default), `en`, `ja`, `th`, `es`, `zh`, `de`, `fr`, `ko`; region tags such as `ja-JP` work |
 | `data-hide-on-routes` | Pages where the launcher stays hidden | comma-separated [route rules](#route-rules) |
 | `data-trigger` | Launcher style | `auto`, `banner`, `edge-tab`, `attach`, `manual`, `hidden` |
 | `data-trigger-text` | Launcher label | any text |

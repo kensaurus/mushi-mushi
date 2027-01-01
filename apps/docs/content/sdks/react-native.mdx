@@ -192,7 +192,7 @@ Customize the report button → Privacy caption on screenshot preview** (runtime
 
 ### Language
 
-The form, "Your reports" and the update notice follow the phone's language: English, Japanese, Thai, Spanish or Chinese, else English. If people pick a language inside your app, pass it: `widget: { locale: 'th' }`.
+The form, "Your reports" and the update notice follow the phone's language: English, Japanese, Thai, Spanish, Chinese, German, French or Korean, else English. If people pick a language inside your app, pass it: `widget: { locale: 'th' }`.
 
 ### Theming the report sheet
 

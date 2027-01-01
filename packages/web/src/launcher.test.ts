@@ -295,8 +295,154 @@ describe('fixed bottom bars', () => {
   });
 });
 
+/** What is pinned over the page: each box is hit only where it is, as in a browser. */
+function mountBoxes(...boxes: Array<{ top: number; height: number; left?: number; width?: number; position?: string; id?: string }>): void {
+  const els = boxes.map(({ top, height, left = 0, width = window.innerWidth, position = 'fixed', id = '' }) => {
+    const el = document.body.appendChild(document.createElement('nav'));
+    el.style.position = position;
+    el.id = id;
+    el.getBoundingClientRect = () => rect(top, height, left, width);
+    return el;
+  });
+  Object.defineProperty(document, 'elementsFromPoint', {
+    configurable: true,
+    value: (x: number, y: number) => [
+      ...els.filter((el) => {
+        const r = el.getBoundingClientRect();
+        return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+      }),
+      document.body,
+    ],
+  });
+}
+
+const notice = (w: MushiWidget) => q(w, '.mushi-toast')!;
+const offset = (el: HTMLElement) => el.style.getPropertyValue('--mushi-bottom');
+
+/** A phone with a dock that floats above the bottom edge (lets-talk): 62 px high, 12 px up plus the phone's own strip. */
+describe('a floating dock', () => {
+  const size = { w: window.innerWidth, h: window.innerHeight };
+  const viewport = (w: number, h: number) => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: h });
+    stubViewport(w);
+  };
+  beforeEach(() => viewport(360, 740));
+  afterEach(() => viewport(size.w, size.h));
+
+  const dock = (gap: number, width = 328) => ({ top: 740 - gap - 62, height: 62, left: (window.innerWidth - width) / 2, width });
+  const shown = async (config: ConstructorParameters<typeof MushiWidget>[0]) => {
+    const w = new MushiWidget(config, noopCallbacks);
+    w.mount();
+    await nextFrame();
+    expect(w.showUpdateToast({ text: 'The developer replied to your report' })).toBe(true);
+    return w;
+  };
+
+  it.each([[0, 12], [24, 32], [48, 56]])('the notice stands clear of it: strip %i px', async (_strip, gap) => {
+    mountBoxes(dock(gap));
+    const w = await shown({ trigger: 'manual' });
+    expect(offset(notice(w))).toContain(`${gap + 62 + 8}px`);
+    w.destroy();
+  });
+
+  it('so does the launcher', async () => {
+    mountBoxes(dock(12));
+    const w = await shown({});
+    expect(offset(trigger(w)!)).toContain('82px');
+    w.destroy();
+  });
+
+  it('also when it is drawn small in the middle of a wider phone', async () => {
+    viewport(620, 740);
+    mountBoxes(dock(12, 216));
+    const w = await shown({ trigger: 'manual' });
+    expect(offset(notice(w))).toContain('82px');
+    w.destroy();
+  });
+
+  it('one that came after the widget is seen when the notice comes', async () => {
+    const w = new MushiWidget({ trigger: 'manual' }, noopCallbacks);
+    w.mount();
+    await nextFrame();
+    mountBoxes(dock(12));
+    w.showUpdateToast({ text: 'The developer replied to your report' });
+    expect(offset(notice(w))).toContain('82px');
+    w.destroy();
+  });
+
+  it.each([
+    ['a round button in the corner', { top: 660, height: 56, left: 288, width: 56 }],
+    ['a bar further up', { top: 500, height: 62 }],
+    ['a list heading that scrolls by', { top: 660, height: 40, position: 'sticky' }],
+    ['our own question about rewards', { top: 600, height: 116, left: 56, width: 280, id: 'mushi-consent-banner' }],
+  ])('%s lifts nothing', async (_, box) => {
+    mountBoxes(box);
+    const w = await shown({ trigger: 'manual' });
+    expect(offset(notice(w))).toBe('');
+    w.destroy();
+  });
+
+  it('nor does a small dock far from the corner of a wide screen', async () => {
+    viewport(1280, 740);
+    mountBoxes(dock(12, 216));
+    const w = await shown({ trigger: 'manual' });
+    expect(offset(notice(w))).toBe('');
+    w.destroy();
+  });
+});
+
+describe('the room the notice keeps for the launcher', () => {
+  const gap = (w: MushiWidget) => notice(w).style.getPropertyValue('--_gap');
+  const say = (w: MushiWidget) => w.showUpdateToast({ text: 'The developer replied to your report' });
+
+  it('is there with a launcher and gone without one', async () => {
+    const w = new MushiWidget({}, noopCallbacks);
+    w.mount();
+    say(w);
+    expect(gap(w)).toBe('');
+    // It goes with the launcher, under an open notice too.
+    w.updateConfig({ trigger: 'manual' });
+    expect(trigger(w)).toBeNull();
+    expect(gap(w)).toBe('0px');
+    w.updateConfig({ trigger: 'auto' });
+    expect(gap(w)).toBe('');
+    w.destroy();
+  });
+
+  // Apps that place the notice themselves took the 64 px into account (The Wanting Mind, lets-talk).
+  it('stays where the app set the place itself', () => {
+    for (const config of [{ anchor: { bottom: '40px' } }, { inset: { bottom: 40 } }, { position: 'top-right', inset: { top: 8 } }] as const) {
+      const w = new MushiWidget({ trigger: 'manual', ...config }, noopCallbacks);
+      w.mount();
+      say(w);
+      expect(gap(w), JSON.stringify(config)).toBe('');
+      w.destroy();
+    }
+    // Only for the edge it set.
+    const side = new MushiWidget({ trigger: 'manual', anchor: { right: '8px' } }, noopCallbacks);
+    side.mount();
+    say(side);
+    expect(gap(side)).toBe('0px');
+    side.destroy();
+
+    document.documentElement.style.setProperty('--mushi-bottom', '40px');
+    const byCss = new MushiWidget({ trigger: 'manual' }, noopCallbacks);
+    byCss.mount();
+    say(byCss);
+    expect(gap(byCss)).toBe('');
+    byCss.destroy();
+    document.documentElement.style.removeProperty('--mushi-bottom');
+  });
+});
+
 describe('stylesheet', () => {
   const css = getWidgetStyles('light');
+
+  it('the notice clears the phone\'s own strip and the launcher, when there is one', () => {
+    expect(css).toContain('.mushi-toast.bottom-left { bottom: calc(var(--mushi-bottom, calc(24px + env(safe-area-inset-bottom, 0px))) + var(--_gap, 64px)); }');
+    expect(css).toContain('.mushi-toast.top-left { top: calc(var(--mushi-top, calc(24px + env(safe-area-inset-top, 0px))) + var(--_gap, 64px)); }');
+  });
 
   it('keeps the edge tab flush with the edge inside the safe area', () => {
     expect(css).toMatch(/\.mushi-trigger\.edge-tab\.bottom-right,\s*\.mushi-trigger\.edge-tab\.top-right\s*\{\s*right: calc\(var\(--mushi-safe-area, 1\) \* env\(safe-area-inset-right, 0px\)\);/);

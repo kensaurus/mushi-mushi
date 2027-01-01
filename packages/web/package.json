@@ -134,7 +134,7 @@
     {
       "name": "Core SDK bundle (minified + gzipped)",
       "path": "dist/index.js",
-      "limit": "97.7 KB",
+      "limit": "104 KB",
       "gzip": true
     },
     {
@@ -166,7 +166,7 @@
     {
       "name": "On-demand chunk: rewards badge and consent question (gzipped)",
       "path": "dist/chunks/rewards-ui-*.js",
-      "limit": "4 KB",
+      "limit": "4.8 KB",
       "gzip": true
     },
     {

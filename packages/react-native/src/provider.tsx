@@ -122,7 +122,7 @@ export interface MushiRNConfig {
   widget?: {
     /**
      * Language of the form, "Your reports" and the update toast: 'en', 'ja',
-     * 'th', 'es' or 'zh' (a tag such as 'ja-JP' works too). Pass your app's own
+     * 'th', 'es', 'zh', 'de', 'fr' or 'ko' (a tag such as 'ja-JP' works too). Pass your app's own
      * language when it has a setting for it. 'auto' (default) follows the phone;
      * a language not listed here shows English.
      */
