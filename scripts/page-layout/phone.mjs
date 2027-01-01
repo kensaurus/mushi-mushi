@@ -7,7 +7,10 @@
  * and whatever says so with `data-keep-frame`.
  */
 
-/** @returns {{ top: number, views: boolean, left: number | null, right: number | null, topWho: string | null, leftWho: string | null, rightWho: string | null, boxes: string[], short: string[], deep: string[], atInset: boolean } | null} */
+/**
+ * @returns {{ top: number, views: boolean, left: number | null, right: number | null, topWho: string | null, leftWho: string | null, rightWho: string | null, boxes: string[], short: string[], deep: string[], atInset: boolean } | null}
+ * @internal Exported for its test.
+ */
 export function phoneFrame() {
   const main = document.querySelector('#main-content')
   if (!main) return null
@@ -142,7 +145,7 @@ export function phoneFrame() {
 }
 
 /** Widths of the phone page, so a later read can see whether layout has stopped changing. */
-export function phoneWidths() {
+function phoneWidths() {
   const main = document.querySelector('#main-content')
   if (!main) return ''
   const w = (el) => Math.round(el.getBoundingClientRect().width)

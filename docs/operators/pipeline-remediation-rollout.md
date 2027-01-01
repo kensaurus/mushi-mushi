@@ -33,7 +33,7 @@ Publish patch releases:
 
 1. Mint `{slug}-mcp-dev` keys per project (Console → API Keys).
 2. Copy `.cursor/mcp.json.example` → `.cursor/mcp.json` in each workspace.
-3. Run `scripts/sync-host-identity-secret.mjs --project <uuid> --rotate` and set host edge secrets.
+3. Run `scripts/sync-host-identity-secret.mjs --project <uuid> --rotate` (yen-yen and glot.it only) and put the secret where it says.
 
 ## 5. Host repos
 

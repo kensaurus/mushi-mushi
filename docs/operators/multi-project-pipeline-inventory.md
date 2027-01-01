@@ -25,15 +25,14 @@ API base: `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api`
 
 ## Identity secret (signed reporter)
 
-| Host | Edge function | Mushi Vault |
-|------|---------------|-------------|
-| yen-yen | `mushi-identity-token` | Manage apps → the app → Signed identity |
-| glot.it | `glot-mushi-identity-token` | same |
-| TWM / HHTP | verify in repo | same |
+| Host | Edge function | Where it reads the secret | Mushi Vault |
+|------|---------------|---------------------------|-------------|
+| yen-yen | `mushi-identity-token`, `account-deletion` | the row in `private.mushi_identity_config`; the edge secrets count only when that row is missing | Manage apps → the app → Signed identity |
+| glot.it | `glot-mushi-identity-token` | the edge secrets `MUSHI_IDENTITY_SECRET` and `MUSHI_PROJECT_ID` | same |
+| TWM / HHTP | none: neither signs identities (read in their code on 2027-01-01) | nowhere | not needed |
 
-Align with `scripts/sync-host-identity-secret.mjs` — host `MUSHI_IDENTITY_SECRET` must match Mushi Vault.
-
-yen-yen: prefer edge secret `MUSHI_IDENTITY_SECRET` over `private.mushi_identity_config` (env wins).
+The secret there must match Mushi Vault. `scripts/sync-host-identity-secret.mjs` prints a new one with its place, and
+refuses an app that is not in its list.
 
 ## Audit reports (yen-yen, Jun 2026)
 
