@@ -309,7 +309,7 @@ jobs:
         # An audit that cannot reach npm fails too (2026-12-22). The dated
         # tolerance for npm's July outage is gone: both advisory endpoints
         # answer, and a gate that passes without reading anything is no gate.
-        run: pnpm audit --audit-level=high
+        run: pnpm audit --audit-level=high && node scripts/audit-deno-lock.mjs
 
       - name: Check generated LLM docs are fresh
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
