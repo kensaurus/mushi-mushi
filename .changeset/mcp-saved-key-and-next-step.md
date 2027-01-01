@@ -10,4 +10,6 @@ The server never reads another app's bugs by mistake. When the key is for anothe
 
 "Fix the worst bug" works with the tools that are on by default. `triage_next_steps` and `use_mushi` now point at `get_fix_context`; before, they named `triage_issue`, which is off. `triage_next_steps` also finds serious open bugs older than the newest 100 reports, and reopened ones. When a step needs a tool that is off, it says how to turn it on.
 
+`find_tools` no longer sends an agent on the hosted server to `enable_toolset`, which cannot change a hosted session. Its answer says how to turn a tool on: the local server names `enable_toolset`, the hosted server gives the whole server address to use.
+
 `transition_status` also takes `severity`, `component` and `fixedHow` (what fixed it).

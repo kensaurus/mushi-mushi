@@ -4175,7 +4175,10 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       return jsonResult({
         // A tool missing from the registry is one this key's scope took away.
         steps: steps.map((s) =>
-          followableStep(s, isOn, (tool) => TOOL_FEATURE_MAP[tool] && (tool in registered ? TOOL_FEATURE_MAP[tool] : null), pid !== projectId ? pid : undefined),
+          followableStep(s, isOn, (tool) => TOOL_FEATURE_MAP[tool] && (tool in registered ? TOOL_FEATURE_MAP[tool] : null), {
+            turnOn: (toolset) => (isOn('enable_toolset') ? `Call enable_toolset with "${toolset}" to turn it on.` : null),
+            projectId: pid !== projectId ? pid : undefined,
+          }),
         ),
         summary,
         hidden: samples.hidden,

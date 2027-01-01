@@ -92,8 +92,8 @@ describe('the default tools lead from "fix the worst bug" to the fix context', (
     }
     const waiting = all.find((s) => s.action.startsWith('Answer'))!
     expect(waiting.tool).toBe('get_report_detail')
-    expect(waiting.reason).toContain('get_report_timeline is off on this connection: enable_toolset "triage" turns it on')
-    expect(waiting.reason).toContain('reply_to_reporter is off on this connection: enable_toolset')
+    expect(waiting.reason).toContain('get_report_timeline is off on this connection. Call enable_toolset with "triage" to turn it on.')
+    expect(waiting.reason).toContain('reply_to_reporter is off on this connection. Call enable_toolset with')
   })
 
   it('says a write tool needs another key when this one only reads', async () => {

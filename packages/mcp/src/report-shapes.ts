@@ -428,26 +428,26 @@ export function withWorstOpen(newest: Row[], worstOpen: Row[]): Row[] {
  * (2027-01-01). A report tool that is off gives way to get_report_detail, and
  * the reason says how to get each tool it names. `toolsetOf` answers with the
  * toolset that turns a tool on, null when this key may not use it, and
- * undefined for a word that is no tool. `projectId` is the project the caller
+ * undefined for a word that is no tool. `turnOn` is this server's way to turn a
+ * toolset on, null when there is none. `projectId` is the project the caller
  * named: a step about a report carries it, since an account connection has none.
  */
 export function followableStep<T extends TriageAction>(
   given: T,
   isOn: (tool: string) => boolean,
   toolsetOf: (tool: string) => string | null | undefined,
-  projectId?: string,
+  { turnOn, projectId }: { turnOn: (toolset: string) => string | null; projectId?: string },
 ): T {
   const step = projectId && given.args?.reportId ? { ...given, args: { ...given.args, projectId } } : given
   const named = [step.tool ?? '', ...(step.reason.match(/\b(?:get|reply)(?:_[a-z]+)+\b/g) ?? [])]
   const off = [...new Set(named)].filter((t) => toolsetOf(t) !== undefined && !isOn(t))
   if (off.length === 0) return step
-  const notes = off.map((t) =>
-    toolsetOf(t) === null
-      ? `${t} needs a key with mcp:write.`
-      : isOn('enable_toolset')
-        ? `${t} is off on this connection: enable_toolset "${toolsetOf(t)}" turns it on or says how.`
-        : `${t} is off on this connection.`,
-  )
+  const notes = off.map((t) => {
+    const toolset = toolsetOf(t)
+    if (!toolset) return `${t} needs a key with mcp:write.`
+    const how = turnOn(toolset)
+    return how ? `${t} is off on this connection. ${how}` : `${t} is off on this connection.`
+  })
   const swap = !!step.tool && off.includes(step.tool) && typeof step.args?.reportId === 'string' && isOn('get_report_detail')
   return { ...step, ...(swap ? { tool: 'get_report_detail' } : {}), reason: [step.reason, ...notes].join(' ') }
 }

@@ -210,6 +210,58 @@ describe('a tool that is off on this connection', () => {
     expect(message).toMatch(/\?features=chat,\w+&read_only=1 /)
   })
 
+  /** The address in an answer, asked for its tool list the way a client would after the change. */
+  const listedAt = async (text: string): Promise<string[]> => {
+    const address = text.match(/https:\/\/\S+/)![0]
+    expect(address).toMatch(/^https:\/\/project\.test\/functions\/v1\/mcp\?features=/)
+    const res = await hosted(
+      new Request(address, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json', 'x-mushi-api-key': 'TEST-FIXTURE-NOT-A-REAL-SECRET' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+      }),
+    )
+    return ((await res.json()) as { result: { tools: Array<{ name: string }> } }).result.tools.map((t) => t.name)
+  }
+
+  it('find_tools: the hosted one gives the whole address, the local one names the tool that works there', async () => {
+    const setup: Setup = { features: ['core'] }
+    const args = { query: 'run_qa_story' }
+    expect(textOf(await askLocal('find_tools', args, setup))).toContain('Call enable_toolset with')
+    const there = textOf(await askHosted('find_tools', args, setup))
+    expect(there).not.toContain('enable_toolset with')
+    const listed = await listedAt(JSON.parse(there).next)
+    expect(listed).toEqual(expect.arrayContaining(['run_qa_story', 'get_fix_context']))
+  })
+
+  it('enable_toolset gives the same address, and keeps what the connection has', async () => {
+    const { next } = JSON.parse(textOf(await askHosted('enable_toolset', { toolset: 'qa' }, { features: ['core', 'triage'] })))
+    expect(next).toContain('?features=core,triage,qa and reconnect')
+    expect(await listedAt(next)).toEqual(expect.arrayContaining(['run_qa_story', 'get_report_timeline', 'get_fix_context']))
+  })
+
+  it('the address keeps the one project and the read-only limit', async () => {
+    const pinned = JSON.parse(textOf(await askHosted('enable_toolset', { toolset: 'qa' }, { features: ['core'] }, `&project=${PROJECT}&read_only=1`)))
+    expect(pinned.next).toContain(`?features=core,qa&read_only=1&project=${PROJECT} and reconnect`)
+  })
+
+  it('the hosted instructions send nobody to enable_toolset; the local ones do', async () => {
+    scopes = ['mcp:read', 'mcp:write']
+    const res = await hosted(
+      new Request('https://mcp.test/functions/v1/mcp', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json', 'x-mushi-api-key': 'TEST-FIXTURE-NOT-A-REAL-SECRET' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '0' } } }),
+      }),
+    )
+    const { instructions } = ((await res.json()) as { result: { instructions: string } }).result
+    expect(instructions).not.toContain('enable_toolset')
+    expect(instructions).toContain('gives the server address')
+    expect(instructions.length).toBeLessThanOrEqual(1100)
+    const { MUSHI_SERVER_INSTRUCTIONS } = await import('../../../mcp/src/catalog.ts')
+    expect(MUSHI_SERVER_INSTRUCTIONS).toContain('enable_toolset turns a toolset on')
+  })
+
   it('a key that may only read: both blame the key', async () => {
     const setup: Setup = { features: ['fixes'], scopes: ['mcp:read'] }
     for (const ask of [askLocal, askHosted]) {

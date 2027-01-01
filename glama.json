@@ -29,7 +29,7 @@
     },
     {
       "name": "setup_options",
-      "description": "List everything one plan may change in a project: { settings: [{ id, group (button | screenshot | assistant | alerts), what, does, type (switch | choice | text | list), choices, max, items, now }], staysWithThePerson }. Read it before propose_setup: a setting that is not listed cannot be proposed, and what stays with the person (keys, spending, connecting channels, members) is theirs to do in the console. Optional projectId. Read-only."
+      "description": "List everything one plan may change in a project: { settings: [{ id, group (button | screenshot | assistant | alerts | fixes), what, does, type (switch | choice | text | list), choices, max, items, now }], staysWithThePerson }. Read it before propose_setup: a setting that is not listed cannot be proposed, and what stays with the person (keys, spending, connecting channels, members) is theirs to do in the console. Optional projectId. Read-only."
     },
     {
       "name": "propose_setup",
@@ -41,7 +41,7 @@
     },
     {
       "name": "transition_status",
-      "description": "Move a report to a new workflow state, enforcing the same transition rules as the admin UI. Valid targets: classified, grouped, fixing, fixed, reopened, dismissed (verified is not one: a person confirms that a fix works, in the app or in the console). When dismissing, closedReason (duplicate, not_reproducible, wont_fix, working_as_intended, spam) sets what the reporter is told — spam closes silently, and duplicate needs the report grouped under another one first; reporterMessage posts your note to the reporter verbatim. Returns { ok }. Write; idempotent (setting the current status is a no-op); rejects illegal transitions. Marking it fixed also resolves its linked Sentry issue and completes its linked Linear issue (unless another report linked to that one is open); wont_fix and working_as_intended archive the Sentry issue; closing it stops a fix still running on it. Use to dismiss a duplicate or mark fixed; use merge_fix to mark fixed via a merged PR, or reopen_report for the reopened path."
+      "description": "Move a report to a new workflow state, enforcing the same transition rules as the admin UI. Valid targets: classified, grouped, fixing, fixed, reopened, dismissed (verified is not one: a person confirms that a fix works, in the app or in the console). When dismissing, closedReason (duplicate, not_reproducible, wont_fix, working_as_intended, spam) sets what the reporter is told — spam closes silently, and duplicate needs the report grouped under another one first; reporterMessage posts your note to the reporter verbatim. Returns { ok }. Write; idempotent (setting the current status is a no-op); rejects illegal transitions. severity and component correct those fields in the same call; fixedHow (with fixed) keeps what fixed it as a team note. Marking it fixed also resolves its linked Sentry issue and completes its linked Linear issue (unless another report linked to that one is open); wont_fix and working_as_intended archive the Sentry issue; closing it stops a fix still running on it. Use to dismiss a duplicate or mark fixed; use merge_fix to mark fixed via a merged PR, or reopen_report for the reopened path."
     },
     {
       "name": "file_report",
@@ -49,7 +49,7 @@
     },
     {
       "name": "triage_next_steps",
-      "description": "Prioritised \"do this next\" list for the project: blocked auto-fixes first (with the unblock action), then reporters waiting for an answer (they replied in the in-app thread since you last looked), then in-flight fixes to shepherd to merge, then user-felt classified reports by severity, with robot/cron chores (dependency bumps) last. Returns { steps: [{ priority, action, reason, tool, args }], summary }. Read-only. Call this first when the user asks \"what needs my attention / what should I triage or fix\"."
+      "description": "Prioritised \"do this next\" list for the project: blocked auto-fixes first (with the unblock action), then reporters waiting for an answer (they replied in the in-app thread since you last looked), then in-flight fixes to shepherd to merge, then the worst open bugs by severity (step.args has the reportId for get_fix_context), with robot/cron chores (dependency bumps) last. Returns { steps: [{ priority, action, reason, tool, args }], summary }. Read-only. Call this first when the user asks \"what needs my attention\" or \"fix the worst bug\"."
     },
     {
       "name": "use_mushi",
@@ -57,7 +57,7 @@
     },
     {
       "name": "find_tools",
-      "description": "Search every Mushi Mushi tool by keyword, including the ones not turned on for this connection. Returns { tools: [{ name, description, toolset, enabled }] }: one line per tool, best match first. Read-only; makes no API call. Use when the core tools do not cover the task, then enable_toolset to turn on the toolset a result names."
+      "description": "Search every Mushi Mushi tool by keyword, including the ones not turned on for this connection. Returns { tools: [{ name, description, toolset, enabled }] }: one line per tool, best match first. Read-only; makes no API call. Use when the core tools do not cover the task; `next` in the answer says how to turn on a tool that is off."
     },
     {
       "name": "enable_toolset",

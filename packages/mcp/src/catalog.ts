@@ -1932,7 +1932,7 @@ export const TDD_TOOL_CATALOG: ToolSpec[] = [
     description:
       'Search every Mushi Mushi tool by keyword, including the ones not turned on for this connection. ' +
       'Returns { tools: [{ name, description, toolset, enabled }] }: one line per tool, best match first. ' +
-      'Read-only; makes no API call. Use when the core tools do not cover the task, then enable_toolset to turn on the toolset a result names.',
+      'Read-only; makes no API call. Use when the core tools do not cover the task; `next` in the answer says how to turn on a tool that is off.',
     scope: 'mcp:read',
     hints: { readOnly: true, idempotent: true, openWorld: false },
     useCase: 'Is there a Mushi Mushi tool for QA stories / CI costs / store reviews?',
@@ -2102,7 +2102,8 @@ export function routeUseMushiIntent(
  * and the bare tool names at session start, so it says what Mushi is, where
  * to start, and which calls need the user's say-so. The hosted server keeps a
  * copy (functions/mcp/index.ts SERVER_INSTRUCTIONS) that
- * packages/mcp/scripts/check-catalog-sync.mjs holds equal to this one.
+ * packages/mcp/scripts/check-catalog-sync.mjs holds equal to this one, but for
+ * the last line: only this server can turn a toolset on in a session.
  */
 export const MUSHI_SERVER_INSTRUCTIONS = [
   'Mushi Mushi turns bug reports from the real users of this app into a plain-English diagnosis and a paste-ready fix prompt.',
