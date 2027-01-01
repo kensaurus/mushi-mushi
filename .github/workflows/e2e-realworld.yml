@@ -8,6 +8,11 @@
 # are set, which this job does not do.
 #
 # Run locally: MUSHI_REALWORLD=1 pnpm e2e:realworld
+#
+# The second job, robot-pages, has nothing to do with the suite. It is here for
+# the daily run: it opens the pages of our robot tests that only a browser can
+# read (ADR 0175). The nightly console run was no home for it: there a push to
+# master cancels the daily run.
 
 name: RealWorld e2e
 
@@ -77,3 +82,35 @@ jobs:
             examples/realworld/test-results/
           retention-days: 7
           if-no-files-found: ignore
+
+  robot-pages:
+    name: Open the robot tests' pages
+    # Brings the text of each page to qa-story-runner, which knows the words to
+    # look for and decides. It trusts a GitHub OIDC token of this file on master
+    # (packages/server/supabase/functions/_shared/github-oidc.ts), so the job
+    # holds no Supabase key. Renaming this file closes that door.
+    #
+    # Nothing is installed here, because whatever runs in this job can ask for a
+    # token: the script uses Node's own modules and the Chrome of the image.
+    # Public log: it prints numbers, never an address or a page's text.
+    if: ${{ github.repository == 'kensaurus/mushi-mushi' && github.ref == 'refs/heads/master' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    # A page takes up to 30 s. The list had 7 pages on 2027-01-01.
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: step-security/harden-runner@8d3c67de8e2fe68ef647c8db1e6a09f647780f40  # v2.19.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Open the pages and bring their text
+        env:
+          ENTRY_URL: https://${{ secrets.SUPABASE_PROJECT_REF }}.supabase.co/functions/v1/qa-story-runner
+          OIDC_AUDIENCE: mushi-robot-pages
+        run: node scripts/robot-pages.mjs

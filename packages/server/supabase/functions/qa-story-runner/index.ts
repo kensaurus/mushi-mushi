@@ -52,6 +52,7 @@ import { log } from '../_shared/logger.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { isTransientDbConnectionError } from '../_shared/error-codes.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
+import { authorizeServiceRoleOrGithubOidc, ROBOT_PAGES_OIDC_POLICY } from '../_shared/github-oidc.ts'
 import { parseBody, QaStoryRunnerBodySchema, type QaStoryRunnerBody } from '../_shared/validate.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
 import { resolveLlmKey } from '../_shared/byok.ts'
@@ -66,6 +67,7 @@ import { edgeCannotRun, skippedAlreadyToday } from './skip-once-a-day.ts'
 import { AUTH_REJECTED_SUMMARY, BROWSERBASE_KEY_MISSING, DID_NOT_RUN_ERRORS, FIRECRAWL_AUTH_REJECTED, FIRECRAWL_KEY_MISSING, FIRECRAWL_NO_CREDITS, isAuthRejectedResponse, isNoCreditsResponse, NO_CREDITS_SUMMARY, pausedForNoCredits } from './firecrawl-credits.ts'
 import { cronTickTime, isApprovedForSchedule } from './cron-tick.ts'
 import { READER_UNAVAILABLE, readerMayRun, runPageReader } from './page-reader.ts'
+import { answerBrowserPages } from './browser-pages.ts'
 import { providerCannotMessage } from '../_shared/web-fetch-provider.ts'
 
 /**
@@ -83,7 +85,7 @@ declare const Deno: {
 const rlog = log.child('qa-story-runner')
 const MAX_CONCURRENT_PER_PROJECT = 3
 
-interface QaStory {
+export interface QaStory {
   id: string
   project_id: string
   name: string
@@ -106,9 +108,10 @@ interface QaStory {
   last_notified_at: string | null
 }
 
-interface RunResult {
+export interface RunResult {
   status: 'passed' | 'failed' | 'error' | 'timeout' | 'skipped'
-  latency_ms: number
+  /** Null when the page was opened elsewhere (browser-pages.ts) and nobody measured it. */
+  latency_ms: number | null
   summary: string | null
   assertion_failures: Array<{ step: string; expected: string | null; actual: string | null }>
   provider_session_url: string | null
@@ -913,13 +916,29 @@ async function afterScheduledRun(db: SupabaseClient, story: QaStory, runId: stri
   rlog.info('story run complete', { storyId: story.id, runId, status: result.status })
 }
 
+/** A result the daily browser job brought (browser-pages.ts): stored like a scheduled run. */
+async function storeBrowserRun(db: SupabaseClient, story: QaStory, result: RunResult): Promise<boolean> {
+  const { data: run, error } = await db
+    .from('qa_story_runs')
+    .insert({ story_id: story.id, project_id: story.project_id, status: 'running' })
+    .select('id')
+    .single()
+  if (error || !run) return false
+  await persistRun(db, run.id, result, story.browser_provider)
+  await afterScheduledRun(db, story, run.id, result)
+  return true
+}
+
 // ── Main handler ──────────────────────────────────────────────────────────
 Deno.serve(
   withSentry('qa-story-runner', async (req: Request) => {
-    const unauthorized = requireServiceRoleAuth(req)
-    if (unauthorized) return unauthorized
+    const auth = await authorizeServiceRoleOrGithubOidc(req, { serviceRoleCheck: requireServiceRoleAuth, policy: ROBOT_PAGES_OIDC_POLICY })
+    if (!auth.ok) return auth.response
 
     const db = getServiceClient()
+    // The credential decides, never the body: the browser job reaches its own entry and nothing below.
+    if (auth.via === 'github_oidc') return await answerBrowserPages(req, db, { resolveTargetUrl, storeRun: storeBrowserRun })
+
     const now = new Date()
 
     // Check if this is a manual trigger with a specific story_id + run_id.

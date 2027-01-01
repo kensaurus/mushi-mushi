@@ -393,7 +393,7 @@ export interface QaRunPayload {
   runId: string
   status: 'failed' | 'error'
   provider: string
-  latencyMs: number
+  latencyMs: number | null
   summary: string | null
   errorMessage: string | null
   assertionFailures: Array<{ step: string; expected: string | null; actual: string | null }>
@@ -432,7 +432,7 @@ export function buildQaStoryRunBlocks(payload: QaRunPayload): unknown[] {
           text: [
             `:file_folder: *${slackText(payload.projectName, 100)}*`,
             `:gear: ${slackText(payload.provider, 60)}`,
-            `:stopwatch: ${(payload.latencyMs / 1000).toFixed(1)}s`,
+            payload.latencyMs === null ? null : `:stopwatch: ${(payload.latencyMs / 1000).toFixed(1)}s`,
             payload.consecutiveFailures > 1
               ? `:repeat: *${payload.consecutiveFailures}× consecutive failures*`
               : null,
