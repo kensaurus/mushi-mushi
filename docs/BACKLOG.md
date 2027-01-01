@@ -8,6 +8,7 @@ regenerating it.** Plans stay the source of truth for their own detail
 parked work is visible in one place.
 
 - **Last regenerated:** 2026-11-19 (seventh run; delta against 2026-11-01 below). The rows named in the 2026-12-14 delta below were re-verified that day; that pass was not a full rescan of code markers, skips and plans.
+- **Delta 2027-01-01 (version 2 check):** 9 new (BL-449 to BL-457).
 - **Delta 2026-12-30 (owner recommendations):** 4 closed (BL-254, BL-404, BL-429, BL-430).
 - **Delta 2026-12-30 (repairs side by side):** 20 closed (BL-137, BL-442, BL-444, BL-251, BL-272, BL-299, BL-328, BL-329, BL-363, BL-369, BL-384, BL-387, BL-389, BL-392, BL-398, BL-400, BL-424, BL-443, BL-446, BL-447) · BL-137, BL-140, BL-164, BL-175, BL-190, BL-198, BL-217, BL-237, BL-254, BL-315, BL-340, BL-355, BL-370, BL-374, BL-404, BL-411, BL-413, BL-416, BL-418, BL-438, BL-448 say what is left.
 - **Delta 2026-12-30 (old rows read against the code):** 4 closed (BL-080, BL-170, BL-178, BL-428) · BL-122, BL-168, BL-206, BL-220, BL-224, BL-236, BL-244 and BL-425 say what is left.
@@ -124,17 +125,17 @@ parked work is visible in one place.
 - **Added 2026-10-23 (site audit, ADR 0040):** BL-116, a parked part of the site audit. Closed BL-117 on 2026-10-23.
 - **Added 2026-10-24 (local fix worker, `mushi work`):** BL-118..BL-119, parked parts of the local worker.
 - **Delta 2026-10-17:** 7 new (BL-080, BL-081, BL-082, BL-083; BL-084..BL-086 from the dead-code pass) · 3 closed (BL-018 by owner decision, BL-075, BL-078) · 0 newly stale · 1 row moved to verify-done (BL-003) · 6 rows re-scoped with new evidence (BL-004, BL-006, BL-009, BL-067, BL-068, BL-074)
-- **Open items:** 138 · **Not planned:** 36 · **Recently closed:** 194
+- **Open items:** 147 · **Not planned:** 36 · **Recently closed:** 194
 
 | Class | Open |
 |---|---|
 | deferred-plan-phase | 19 |
 | test-gap | 10 |
-| tech-debt | 34 |
+| tech-debt | 37 |
 | known-bug | 17 |
-| decision-needed | 15 |
+| decision-needed | 18 |
 | unfinished-feature | 20 |
-| product | 12 |
+| product | 15 |
 | perf | 2 |
 | dependency | 2 |
 | finding | 1 |
@@ -143,7 +144,7 @@ parked work is visible in one place.
 
 | Status | Open |
 |---|---|
-| relevant | 134 |
+| relevant | 143 |
 | verify-done | 4 |
 | stale (propose removal) | 0 |
 
@@ -334,6 +335,15 @@ parked work is visible in one place.
 | BL-440 | known-bug | React Native bug button, Android: with a keyboard that shows a row of suggestions (Japanese), the lower half of Send is hidden behind it. Seen on a test phone with 0.30.0-next, 2026-12-30. Cause not found: React Native 0.86.2 does report the new height again, so the old guess is wrong. The form sits in its own window (`Modal`) and the height comes from the app's main window. | relevant | low | packages/react-native/src/components/MushiBottomSheet.tsx | — |
 | BL-445 | known-bug | `mushi login --api-key` and `mushi connect` save a key to the file only, while the keychain is read first, so an older key can win (read in the code, not tried). `login --api-key` also replaces the saved key before it knows that the new one works. **Done when:** the new key is checked first, then saved in both places (found 2026-12-30) | relevant | med | `packages/cli/src/` (`saveConfig`, `syncKeychainAfterKeyChange`) | session |
 | BL-448 | security | The studio copies `.env` files into the folder its agent works in, so the agent can read them, and `scrubbedEnv` lets names like `DATABASE_URL` through to it. The same agent can read the files in the project itself, so this is no new access, but the repair does not need them. **Done when:** the app still starts and the agent is given neither, or the page says what it can see (found 2026-12-30) **2026-12-30:** secret names, database addresses and addresses with a password no longer reach the agent. **Left:** the copied `.env` files. | relevant | med | `packages/ux/src/worktree.ts`; `packages/ux/src/proc.ts` | session |
+| BL-449 | tech-debt | Reports that got only the quick check while no AI key worked (`heuristic`) are never diagnosed again. Sending them through the first check once more would post a second team alert and a second notice to the reporter, give points twice and overwrite a category or severity a person set. Needed: a second run without those side effects, a sign that a key works again, and a limit (last 7 days, about 10 a run, inside the plan). | relevant | med | `supabase/functions/fast-filter`, `recover_stranded_pipeline()`; the version 2 check of 2027-01-01 | — |
+| BL-450 | product | When only file storage is down, a report is stored without its picture and nobody is told. Say so to the sender, or keep the picture for a second try. | relevant | low | `supabase/functions/api/helpers.ts` (`ingestReport`); the version 2 check of 2027-01-01 | — |
+| BL-451 | tech-debt | Tester marketplace: a submission stays when storing its report fails, and nobody is told. | relevant | low | `supabase/functions/api/routes/tester-marketplace.ts`; the version 2 check of 2027-01-01 | — |
+| BL-452 | decision-needed | After a move to a smaller plan, older reports are deleted in the next nightly run. The console warns before the change; a few days of grace are the owner's decision. | relevant | med | `supabase/functions/retention-sweep`, `apps/docs/content/legal/terms.mdx`; the version 2 check of 2027-01-01 | — |
+| BL-453 | decision-needed | Terms section 8 says the spend cap is per app; it is per team. A change of the Terms needs the owner and a date. | relevant | med | `apps/docs/content/legal/terms.mdx` section 8; the version 2 check of 2027-01-01 | — |
+| BL-454 | product | The download of all reports before a smaller plan or a cancellation works for a team of one. A team with several members has no download yet. | relevant | med | `apps/admin/src/components/billing`; the version 2 check of 2027-01-01 | — |
+| BL-455 | product | Refunds and payment disputes change nothing in the app: the Stripe events `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed` and `refund.failed` are not handled. A dispute names no customer, only its charge. | relevant | med | `supabase/functions/stripe-webhooks`; the version 2 check of 2027-01-01 | — |
+| BL-456 | decision-needed | Keys for agents have no end date. Proposal: 90 days, with a notice 14 days before. The owner decides. | relevant | med | `supabase/functions/api`, `/mcp` page; the version 2 check of 2027-01-01 | — |
+| BL-457 | tech-debt | The restore was practised once from a logical dump (2027-01-01, `docs/DEPLOYMENT.md` 6.2). Not practised: the dashboard's own daily backup, taking over our triggers on `auth.users` and our policies on `storage.objects` from `managed.sql`, and putting Storage files back. Storage files have no copy outside the project. | relevant | med | `docs/DEPLOYMENT.md` 6.2; the version 2 check of 2027-01-01 | — |
 
 ## Not planned
 
