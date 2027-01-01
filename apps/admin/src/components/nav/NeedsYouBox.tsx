@@ -12,7 +12,7 @@ import type { MenuNeed } from '../../lib/homeList'
 import type { MenuNeeds } from '../../lib/useMenuNeeds'
 import { getStoredProjectScopeMode, openAppOnly } from '../../lib/projectScope'
 
-/** Rows before "2 more on Home": with five things and a step open, the five steps and Settings still fit a 900 px screen. */
+/** Rows before "2 more things on Home": with five things and a step open, the five steps and Settings still fit a 900 px screen. */
 const SHOWN = 3
 
 /** One thing too many is shown, never counted: "1 more" of what? */
@@ -63,7 +63,7 @@ export function NeedsYouBox({ needs: { summary, retry }, projectId, appName, onH
           {rows.slice(0, shown).map((need, i) => <Row key={need.id} need={need} first={i === 0} alone={rows.length === 1} onOpen={open} />)}
         </ol>
       ) : null}
-      {more <= 0 ? null : onHome ? <p className="needs-line">{more} more on this page</p> : <Link to="/dashboard" onClick={open} className="needs-more">{more} more on Home</Link>}
+      {more <= 0 ? null : onHome ? <p className="needs-line">{more} more things on this page</p> : <Link to="/dashboard" onClick={open} className="needs-more">{more} more things on Home</Link>}
       {summary === null ? (
         <p className="needs-line">Checking…</p>
       ) : summary.unread ? (

@@ -18,7 +18,7 @@ its own things stood, and none said where a bug goes next.
 ## Decision
 
 1. **"Needs you" stands at the top of the menu on every page.** It is Home's own list in Home's order, in words: three rows
-   and "2 more on Home" (four things are all shown, so nothing is counted away alone). The first says "First:" and is the one
+   and "2 more things on Home" (four things are all shown, so nothing is counted away alone). The first says "First:" and is the one
    thing in yellow. Each opens the list that holds as many rows as its number says; `menuRowLands.test.tsx` has one case for each. No page in the menu carries a number. The
    narrow menu and the browser tab show how many things there are. A read that failed says so.
 2. **Failing code checks on the main branch come first**, on Home, in the menu and on All apps. No fix can be trusted

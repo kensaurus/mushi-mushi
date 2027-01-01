@@ -35,13 +35,13 @@ describe('NeedsYouBox', () => {
     expect(lines(four)).toEqual(['First: 1 bugs need you', '2 bugs need you', '3 bugs need you', '4 bugs need you'])
     expect([...four.querySelectorAll('.needs-row')].map((r) => r.hasAttribute('data-first'))).toEqual([true, false, false, false])
     const six = draw({ needs: [1, 2, 3, 4, 5, 6].map(need) })
-    expect(lines(six)).toEqual(['First: 1 bugs need you', '2 bugs need you', '3 bugs need you', '3 more on Home'])
+    expect(lines(six)).toEqual(['First: 1 bugs need you', '2 bugs need you', '3 bugs need you', '3 more things on Home'])
     expect(six.querySelector('.needs-more')!.getAttribute('href')).toBe('/dashboard')
   })
 
   it('on Home the rest is on the page, so it is no link to where you are', () => {
     const h = draw({ needs: [1, 2, 3, 4, 5].map(need) }, null, true)
-    expect(lines(h).at(-1)).toBe('2 more on this page')
+    expect(lines(h).at(-1)).toBe('2 more things on this page')
     expect(h.querySelector('.needs-more')).toBeNull()
   })
 
