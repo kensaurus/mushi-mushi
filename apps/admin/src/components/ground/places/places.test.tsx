@@ -13,7 +13,7 @@ import { resetGroundEntrance } from '../GroundBand'
 import { failedCallLamps, HealthGround, healthLamps, healthTitle, layLamps } from './HealthGround'
 import { signState } from './IntegrationsGround'
 import { PointsGround } from './PointsGround'
-import { ReleasesGround, flagPlaces } from './ReleasesGround'
+import { ReleasesGround, dayLabels, flagPlaces } from './ReleasesGround'
 import { changedAtSync, layBeds, skillBeds } from './SkillsGround'
 
 let root: Root
@@ -45,6 +45,13 @@ describe('What went live', () => {
     expect(places.map((p) => p.row.commit)).toEqual(['c27true', 'x', 'c28true'])
     expect(places.filter((p) => p.day)).toHaveLength(2)
     expect(places[1]!.x - places[0]!.x).toBeGreaterThan(places[2]!.x - places[1]!.x)
+  })
+  // yen-yen, 2027-01-01: "30 Dec" and "1 Jan" were written over each other.
+  it('never writes one day over the next, and always names the newest', () => {
+    const named = dayLabels(flagPlaces([29, 28, 27, 26, 25].map((d) => deploy(d)), 0, 500))
+    expect(named.at(-1)!.day).toBe('29 Dec')
+    named.slice(1).forEach((d, i) => expect(d.x - named[i]!.x).toBeGreaterThan(50))
+    expect(dayLabels([{ x: 0, day: '27 Dec' }, { x: 40, day: '28 Dec' }, { x: 75, day: '29 Dec' }]).map((d) => d.day)).toEqual(['27 Dec', '29 Dec'])
   })
   it('leaves out the oldest flags when there is no room, never the newest', () => {
     const places = flagPlaces(Array.from({ length: 40 }, (_, i) => deploy(28, true, { commit: `n${i}` })), 0, 100)

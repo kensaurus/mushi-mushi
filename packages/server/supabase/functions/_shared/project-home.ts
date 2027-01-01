@@ -18,6 +18,7 @@ import type { PipelineStage } from './pipeline-view.ts'
 import { reporterKindOf, type ReporterKindInput } from './reporter-kind.ts'
 import { revokedKeyInUse } from './revoked-key.ts'
 import { canonicalRoute } from './app-sessions.ts'
+import { testsLiveCode } from './ci-live-code.ts'
 import { rootCauses, type HealthCheck, type HealthFix, type HealthPart, type HealthSeverity } from './health-checks.ts'
 import { JUDGE_AGREEMENT_BAR, JUDGE_AGREEMENT_DAYS, judgeAgreementNeedsYou } from './judge-agreement.ts'
 import type { EndingProviderKey } from './provider-key-end.ts'
@@ -323,6 +324,8 @@ export function sdkSignal(input: SdkInput): HealthSignal {
 
 export interface CiJobRow {
   run_id: number
+  workflow_name?: string | null
+  event?: string | null
   run_attempt: number
   job_name: string
   status: string
@@ -355,6 +358,18 @@ export function ciFailedDetail(names: readonly string[]): string {
   return `${plural(n, 'check')} failed: ${list}.`
 }
 
+/** The latest attempt of each job in the newest run (a re-run replaces it). */
+function newestRun(rows: readonly CiJobRow[]): CiJobRow[] {
+  const newest = Math.max(...rows.map((j) => j.run_id))
+  const latest = new Map<string, CiJobRow>()
+  for (const j of rows) {
+    if (j.run_id !== newest) continue
+    const prev = latest.get(j.job_name)
+    if (!prev || j.run_attempt > prev.run_attempt) latest.set(j.job_name, j)
+  }
+  return [...latest.values()]
+}
+
 export function ciSignal(input: CiInput): HealthSignal {
   const base = { id: 'ci' as const, label: `CI on ${input.branch ?? 'main'}`, href: '/ci' }
   if (!input.repo) {
@@ -363,16 +378,18 @@ export function ciSignal(input: CiInput): HealthSignal {
   if (input.jobs.length === 0) {
     return { ...base, status: 'not_connected', light: 'off', headline: 'No runs seen', detail: `No CI run on ${input.branch ?? 'main'} in the last 30 days.`, at: null, connect: { label: 'Open CI', to: '/ci' } }
   }
-  const newest = Math.max(...input.jobs.map((j) => j.run_id))
-  // The latest attempt of each job in the newest run (a re-run replaces it).
-  const latest = new Map<string, CiJobRow>()
-  for (const j of input.jobs.filter((x) => x.run_id === newest)) {
-    const prev = latest.get(j.job_name)
-    if (!prev || j.run_attempt > prev.run_attempt) latest.set(j.job_name, j)
-  }
-  const jobs = [...latest.values()]
+  // GitHub's update bot runs on the branch too, and tests nothing of the app.
+  const own = input.jobs.filter((j) => testsLiveCode(j))
+  const jobs = newestRun(own.length > 0 ? own : input.jobs)
   const at = jobs.map((j) => j.completed_at ?? j.gh_created_at).sort().at(-1) ?? null
   const red = jobs.filter((j) => j.conclusion && CI_FAIL.has(j.conclusion))
+  // A nightly scan that failed is not healed by the next push of another workflow: each one's newest run of the
+  // week counts. Home read "Passing" while All apps said "2 code checks failing" (2027-01-01).
+  const weekAgo = input.now ? input.now.getTime() - 7 * DAY : Infinity
+  const others = own.filter((j) => j.workflow_name && j.workflow_name !== jobs[0]?.workflow_name && Date.parse(j.gh_created_at) >= weekAgo)
+  for (const name of new Set(others.map((j) => j.workflow_name))) {
+    red.push(...newestRun(others.filter((j) => j.workflow_name === name)).filter((j) => j.conclusion && CI_FAIL.has(j.conclusion) && !j.infra))
+  }
   // ADR 0033: a lost runner or expired queue is not a code failure.
   const codeRed = red.filter((j) => !j.infra)
   if (codeRed.length > 0) {

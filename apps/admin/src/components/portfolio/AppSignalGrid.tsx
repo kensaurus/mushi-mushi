@@ -40,7 +40,7 @@ const COLUMNS: HeatColumn[] = [
   { id: 'risks', label: 'Risks', scale: 'bad', hint: 'Open risks from the daily checks: serious plus to look at.' },
   { id: 'sdk', label: 'SDK version', scale: 'state', hint: 'The Mushi Mushi SDK in the app against its latest release.' },
   { id: 'release', label: 'Release age', scale: 'bad', max: RELEASE_AGE_TOP_DAYS, hint: `Days since the app last shipped: its newest production deploy, else its newest release. Darkest at ${RELEASE_AGE_TOP_DAYS} days.` },
-  { id: 'ci', label: 'Code checks failing', scale: 'bad', hint: 'Automatic checks on your code (CI jobs) that failed since midnight UTC and have not passed since. A lost machine or an expired queue is not counted.' },
+  { id: 'ci', label: 'Code checks failing', scale: 'bad', hint: 'Automatic checks on your live code (CI jobs) that failed since midnight UTC and have not passed since. Not counted: pull requests still in work, a lost machine, an expired queue.' },
   { id: 'checkin', label: 'Last check-in', scale: 'state', hint: 'When the SDK last called Mushi Mushi: under 1 hour live, up to 7 days quiet, then silent.' },
 ]
 
@@ -86,7 +86,7 @@ function signalCells(r: AppSignals, now: number): Record<string, HeatCellValue> 
     tone == null
       ? { value: null, title: 'Last SDK check-in: not known' }
       : { value: r.checkIn.at ? 1 : 0, tone, display: shortAge(r.checkIn.at, now), title: r.checkIn.at ? `Last SDK check-in ${shortAge(r.checkIn.at, now)} ago` : 'The SDK has never checked in' }
-  return { bugs: { value: r.openBugs.value, display: bugs, title: `Open bugs: ${bugs}` }, risks, sdk, release, ci, checkin }
+  return { bugs: { value: r.openBugs.value, display: bugs, title: `Open bugs: ${bugs}${r.updates ? `, and ${r.updates}` : ''}` }, risks, sdk, release, ci, checkin }
 }
 
 /** A column the grid leaves out because (nearly) no app has a value in it. */

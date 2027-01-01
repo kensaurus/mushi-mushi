@@ -143,6 +143,15 @@ describe('radarStateMeta', () => {
     expect(releaseText(read)).toBe('None yet')
     expect(openReportsText(read)).toBe('0')
   })
+
+  it('library updates are not called bugs, and an app with only updates is not "Bugs to fix"', () => {
+    const mixed = card({ openReports: 11, libraryUpdates: 8 })
+    expect(openReportsText(mixed)).toBe('3')
+    expect(appUrgency(mixed).short).toBe('3 open bugs')
+    const updates = card({ openReports: 8, libraryUpdates: 8 })
+    expect(appUrgency(updates)).toMatchObject({ level: 'behind', short: '8 library updates' })
+    expect(cardStatusChips(updates)[0]).toMatchObject({ text: '0 bugs', tone: 'ok', hint: 'No open bug reports. Also 8 library updates to make.' })
+  })
 })
 
 describe('groupRadarDetectors', () => {

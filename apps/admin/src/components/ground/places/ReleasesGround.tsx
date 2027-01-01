@@ -43,6 +43,18 @@ export function flagPlaces(deploys: readonly DeployRow[], from: number, to: numb
   return out
 }
 
+/** @internal Exported for tests. The days that are written out: the newest first, each one clear of the next ("30 Dec" and "1 Jan" lay over each other). */
+export function dayLabels(places: ReadonlyArray<{ x: number; day: string | null }>): Array<{ x: number; day: string }> {
+  const out: Array<{ x: number; day: string }> = []
+  for (const { x, day: full } of [...places].reverse()) {
+    // From 1 January the days before it carry their year ("30 Dec 2026"): a picture of 30 days does not need it.
+    const day = full?.replace(/ \d{4}$/, '')
+    // About 7.5 px a letter in the scene's small bold type, and a gap.
+    if (day && (out.length === 0 || out[0]!.x - x >= day.length * 7.5 + 10)) out.unshift({ x, day })
+  }
+  return out
+}
+
 export function ReleasesGround({ data }: { data: DeployTimelineData }) {
   const { deploys, live, seenInApp } = data
   // The server names what it could not read: without the failed runs, no failure is not known to be none.
@@ -84,9 +96,9 @@ export function ReleasesGround({ data }: { data: DeployTimelineData }) {
               {live ? <DeployFlag x={flagX} y={y(flagX)} ok tall live i={26} /> : null}
             </>
           ),
-          over: at.filter((p) => p.day).map((p, i, all) => (all[i + 1] && all[i + 1]!.x - p.x < 52 ? null : (
+          over: dayLabels(at).map((p) => (
             <span key={p.day} className="ground-day" style={{ left: p.x - 6 }} aria-hidden="true">{p.day}</span>
-          ))),
+          )),
         }
       }}
       numbers={[

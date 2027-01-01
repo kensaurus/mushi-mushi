@@ -232,6 +232,18 @@ describe('ciSignal', () => {
     expect(s.label).toBe('CI on main')
   })
 
+  // All apps said "2 code checks failing" while Home said "Passing": a red nightly scan is an older run than the last push.
+  it("another workflow's failed newest run is red too, an old one is not, and the update bot is not counted", () => {
+    const now = new Date(Date.parse(ago(0)))
+    const push = job({ run_id: 9, workflow_name: 'CI', event: 'push' })
+    const scan = (over: Record<string, unknown>) => job({ run_id: 5, workflow_name: 'Security scans', event: 'schedule', job_name: 'CVE scan', conclusion: 'failure', ...over })
+    const light = (jobs: unknown[]) => ciSignal({ repo: 'o/r', branch: 'main', jobs: jobs as never, now })
+    expect(light([push, scan({})])).toMatchObject({ light: 'bad', detail: '1 check failed: CVE scan.' })
+    expect(light([push, scan({}), scan({ run_id: 6, conclusion: 'success' })]).light).toBe('good')
+    expect(light([push, scan({ gh_created_at: ago(9 * 24 * H) })]).light).toBe('good')
+    expect(light([push, scan({ run_id: 10, workflow_name: 'npm updates', event: 'dynamic' })]).light).toBe('good')
+  })
+
   it('a code failure is red; a test machine stop is amber (ADR 0033)', () => {
     expect(ciSignal({ repo: 'o/r', branch: 'main', jobs: [job({ conclusion: 'failure' })] }).light).toBe('bad')
     const infra = ciSignal({ repo: 'o/r', branch: 'main', jobs: [job({ conclusion: 'failure', infra: true })] })

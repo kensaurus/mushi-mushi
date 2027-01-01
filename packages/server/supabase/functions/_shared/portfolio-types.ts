@@ -62,6 +62,10 @@ export interface PortfolioCard {
    */
   needsLook: PortfolioCardProblem[]
   openReports: number
+  /** Of `openReports`: library updates to make, not bugs (2027-01-01: 27 of 56 "open bugs" were updates). */
+  libraryUpdates?: number
+  /** Of the other ones: critical or high. */
+  urgentBugs?: number
   sdk: SdkSkewEntry[]
   latestRelease: { version: string; publishedAt: string | null } | null
   /**

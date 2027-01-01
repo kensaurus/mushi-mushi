@@ -92,6 +92,7 @@ export function AppsGround({ lead, reading, purpose, ranked, iconFor, className 
             {apps.map((a) => {
               const { projectId, name } = a.card
               const top = a.reasons[0]
+              const inList = [`${a.openBugs.value} ${a.openBugs.value === 1 ? 'bug' : 'bugs'}`, a.updates].filter(Boolean).join(' and ')
               return (
                 <GroundNumber
                   key={projectId}
@@ -101,11 +102,12 @@ export function AppsGround({ lead, reading, purpose, ranked, iconFor, className 
                   unread="not read"
                   to={appLink('/reports?status=open', projectId)}
                   onClick={() => openApp(projectId)}
-                  title={`Open the bugs of ${name}`}
+                  title={`Open the list of ${name}: ${inList}`}
                   testId={`ground-app-${projectId}`}
                 >
                   <span className="block truncate font-semibold text-on-deep" title={name}>{name}</span>
-                  {top && top.id !== 'bugs' ? (
+                  {a.updates ? <span className="block text-xs leading-4 text-pretty" data-testid={`ground-updates-${projectId}`}>{a.updates}</span> : null}
+                  {top && top.id !== 'bugs' && top.id !== 'updates' ? (
                     <Link to={appLink(top.to, projectId)} onClick={() => openApp(projectId)} className="block text-xs leading-4 text-pretty underline-offset-2 hover:underline">{top.short}</Link>
                   ) : null}
                 </GroundNumber>

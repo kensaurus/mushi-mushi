@@ -94,6 +94,19 @@ describe('appSignals', () => {
   })
 })
 
+describe('bugs and library updates', () => {
+  it('counts them apart, and a few urgent bugs weigh more than many updates', () => {
+    const noisy = card({ name: 'noisy', openReports: 11, libraryUpdates: 9 })
+    const urgent = card({ name: 'urgent', openReports: 2, libraryUpdates: 0, urgentBugs: 2 })
+    const s = appSignals(noisy, NONE, NOW)
+    expect(s.openBugs.value).toBe(2)
+    expect(s.updates).toBe('9 library updates')
+    expect(s.reasons.map((r) => r.short)).toEqual(['2 open bugs', '9 library updates'])
+    expect(rankApps([noisy, urgent], NONE, NOW).map((r) => r.card.name)).toEqual(['urgent', 'noisy'])
+    expect(appSignals(urgent, NONE, NOW).reasons[0]!.short).toBe('2 open bugs, 2 urgent')
+  })
+})
+
 describe('rankApps', () => {
   // Every one of these used to read "Bugs to fix" with nothing standing out.
   const apps = [

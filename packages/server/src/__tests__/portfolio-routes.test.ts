@@ -386,6 +386,22 @@ describe('portfolio CI failures today (Apps heat grid, 2026-11-18)', () => {
     expect(card.ciFailsToday).toBe(2)
   })
 
+  it('counts the code people have: not a pull request, not the update bot, not a side branch of a known repo', async () => {
+    const db = seed({
+      project_repos: [{ id: 'r1', project_id: pid(1), default_branch: 'main' }],
+      ci_jobs: [
+        job(1, { event: 'push' }),
+        job(2, { event: 'schedule' }),
+        job(3, { event: 'pull_request', head_branch: 'feat/a' }),
+        job(4, { event: 'dynamic', job_name: 'Dependabot' }),
+        job(5, { event: 'push', head_branch: 'feat/b' }),
+      ],
+    })
+    const res = await harness(db).app.call(`/v1/admin/orgs/${ORG_A}/portfolio`)
+    const card = res.body.data.cards.find((c: { projectId: string }) => c.projectId === pid(1))
+    expect(card.ciFailsToday).toBe(2)
+  })
+
   it('a failed CI read is unknown on every card and named, never 0', async () => {
     const db = seed({ project_repos: [{ id: 'r1', project_id: pid(1) }] }, { failRead: (t: string) => (t === 'ci_jobs' ? 'relation "ci_jobs" is unavailable' : null) })
     const res = await harness(db).app.call(`/v1/admin/orgs/${ORG_A}/portfolio`)

@@ -18,6 +18,7 @@
 import { cleanText } from './clean-text.ts'
 import { adviseCi, percentile, slowSteps, STALE_HEARTBEAT_MS, type AdvisorJob } from './ci-advisor.ts'
 import { repeatedFailureIds } from './ci-repeats.ts'
+import { defaultBranches, testsLiveCode } from './ci-live-code.ts'
 import { runnerBaseName, runnerKindOf, runnerNameMatches } from './ci-infra.ts'
 import type { CiJobKind, CiOverview } from './ci-overview-types.ts'
 import type { RepoPermissions } from './ci-collector.ts'
@@ -51,6 +52,8 @@ export interface JobRow {
   workflow_name: string | null
   job_name: string
   head_branch: string | null
+  /** What started the run: push, schedule, pull_request, dynamic (GitHub's update bot)… */
+  event?: string | null
   pr_number: number | null
   status: string
   conclusion: string | null
@@ -59,6 +62,8 @@ export interface JobRow {
   infra_detail: string | null
   /** Failed only because another job of its run did (ci_repeated_failures); set on read. */
   repeats?: boolean
+  /** It tested a pull request or ran for the update bot, not the code people have (ci-live-code.ts); set on read. */
+  not_live?: boolean
   runner_name: string | null
   runner_kind: 'self_hosted' | 'github_hosted' | 'unknown'
   /** "GitHub Actions" for hosted runners; read to heal rows stored as unknown before 2026-10-22. */
@@ -142,7 +147,7 @@ export interface HourCount {
 
 /** Everything the overview reads except `steps` (loaded later, by primary key). */
 const NARROW_JOB_COLUMNS =
-  'id, project_id, repo, run_id, run_attempt, job_id, workflow_name, job_name, head_branch, pr_number, status, conclusion, ci_kind, infra, infra_detail, runner_name, runner_kind, runner_group_name, runner_labels, queue_seconds, duration_seconds, gh_created_at, started_at, completed_at, html_url'
+  'id, project_id, repo, run_id, run_attempt, job_id, workflow_name, job_name, head_branch, event, pr_number, status, conclusion, ci_kind, infra, infra_detail, runner_name, runner_kind, runner_group_name, runner_labels, queue_seconds, duration_seconds, gh_created_at, started_at, completed_at, html_url'
 
 function throwIfReadFailed(what: string, error: { message?: string } | null | undefined): void {
   if (error) throw new Error(`${what} read failed: ${error.message ?? 'unknown error'}`)
@@ -235,7 +240,7 @@ export async function loadCiOverviewRows(db: Db, projectIds: string[], from: Dat
   }
   const [projectsRes, reposRes, runnersRes, stateRes, snapsRes, jobs, hourCounts, repeats] = await Promise.all([
     db.from('projects').select('id, name, organization_id').in('id', projectIds),
-    db.from('project_repos').select('project_id, repo_url').in('project_id', projectIds),
+    db.from('project_repos').select('project_id, repo_url, default_branch').in('project_id', projectIds),
     db.from('ci_runners').select('project_id, repo, runner_name, status, busy, labels, kind, first_seen_at, last_job_at').in('project_id', projectIds),
     db.from('ci_collector_state').select('project_id, permissions, last_live_sync_at, last_collected_at, last_error').in('project_id', projectIds),
     db.from('connector_snapshots').select('project_id, snapshot').in('project_id', projectIds).eq('kind', 'github').eq('is_current', true).eq('ok', true),
@@ -271,7 +276,11 @@ export async function loadCiOverviewRows(db: Db, projectIds: string[], from: Dat
   }
 
   const { unfinished, finished } = jobs
-  for (const j of finished) if (repeats.has(j.id)) j.repeats = true
+  const branches = defaultBranches((reposRes.data ?? []) as Array<{ project_id: string; default_branch?: string | null }>)
+  for (const j of finished) {
+    if (repeats.has(j.id)) j.repeats = true
+    if (!testsLiveCode(j, branches.get(j.project_id))) j.not_live = true
+  }
   const runners = check<RunnerRow>(runnersRes, 'ci_runners')
   healRunnerKinds([...unfinished, ...finished], runners)
 
@@ -589,6 +598,7 @@ export function buildCiOverview(rows: OverviewRows, opts: { now: Date; days: num
     memPeakMb: j.runner_name ? peakOf.get(`${j.repo}|${j.run_id}|${j.run_attempt}|${j.runner_name}`) ?? null : null,
     failedStep: firstFailedStep(j.steps),
     ...(j.repeats ? { repeats: true as const } : {}),
+    ...(j.not_live ? { notLive: true as const } : {}),
   }))
 
   const finished = rows.finished
